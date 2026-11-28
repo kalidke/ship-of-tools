@@ -3757,7 +3757,11 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
     installed by archive from 13:54 to 13:55, with 33 sessions before and after, the window computer's session
     was asked at 13:53 and reported its install at 13:58, and the comm matrix passed at 13:58, six lines of
     six. Thirty-five minutes from the cut to both computers: 23 the release workflow's first run, 6 its second,
-    2 the hub, and the window computer's install beside the hub's. The draft is not published.
+    2 the hub, and the window computer's install beside the hub's. The manual's page for the release was
+    drafted during the workflow's run, read by a reviewer against the pages it links to, shown to the
+    maintainer and landed on his yes at 14:25. He gave the word to publish at about 14:48, and the release was
+    published at 14:49, 86 minutes after the cut; of the 51 minutes after both computers ran it, most were his
+    reading of the page and other work.
     - The first watch of the workflow reported success for a red run, because its command ended in a pipe
       whose last step passed. A run's result is read from the run itself, never from the exit status of a
       command that watched it.
