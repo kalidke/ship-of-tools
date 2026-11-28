@@ -231,8 +231,13 @@ maintaining session on the hub (the daemon restarted, every session there after 
 its own channel then worked. The window computer the maintainer uses was installed by archive that afternoon by
 its own session, once that computer was up (asked at the hub's install and again three hours later, it installed
 within the half hour of the second ask), and the comm matrix then passed between the two, six lines of six; the
-other window computers stay on 0.7.3. The maintainer used it that afternoon at that window and a session used it
-on the hub; where this page says below that something was used on the fourth candidate, it is that use.
+other window computers stay on 0.7.3. The maintainer used it that afternoon and the next day at that window and
+a session used it on the hub; where this page says below that something was used on the fourth candidate, it is
+that use. On the second day the maintainer and that session went through what no one had yet seen on it: a
+file shared where the Slack app cannot see, a post of his in the session's channel and the session's refused
+delete of it, the window's mark on a Codex session that mail does not wake, and the session's delete of a text
+post, of a thread's first message with a reply under it, of a reply asked for without its thread's time and of
+a picture post; each came out as this page says, and the maintainer then asked for the release to be cut.
 `main` carries 0.7.4-rc.5-dev, and past 0.7.3 it holds that fault's fix, which the maintainer used on the candidate
 and reported as passing (a page of twelve large tables, a switch away and back): built table sets are
 kept within a budget so a return to such a session draws them at once, no table is built in the frame that first
@@ -566,10 +571,11 @@ another could not name its file posts to the delete; CHAT-POST-UNKNOWN-NOT-READ-
 CHAT-DELETE-CANNOT-REACH-A-FILE-POST, Closed; on the second candidate a session's read of a thread worked and its
 read of a channel was refused, as told above, and its two file posts, one with a comment at the top level and one
 with none into that post's thread, each printed their time; the checks still owed are in CHAT-READ-UNMEASURED);
-and, the same day and used by no person, three chat words a session found
+and, the same day, three chat words a session found
 unclear (a pairing that delivers says new posts reach this project's session when it is the session's own, an unpairing says a
 delivering channel's posts no longer reach it, and a chat mail's first line names the channel as `#<name> (<id>)` when the
-daemon's name cache holds it);
+daemon's name cache holds it; the last was seen on the fourth candidate, in the mail of a post the maintainer made
+in a session's channel, and the first two are seen by no person);
 SlackClaw's pause switch (its PR 18) merges on his word when the
 first channel moves. Also in progress: the agent sees what the user draws (`requirements.md`); the wire's drawing has
 landed, and so has the daemon's picture (the figure with the person's ink, inside the project), written through
@@ -622,7 +628,7 @@ through Codex's own queue, once for each batch of unread mail, with nothing type
 Codex rows had seen them never woken by mail, CODEX-IDLE-ROW-NOT-WOKEN, Closed; seen once in a live session, on the
 second candidate: mail filed to an idle Codex session began a turn there within seconds, by the queued request and
 with nothing typed into its terminal, and the session answered; the other checks of CODEX-WAKE-QUEUE-LIVE are owed,
-open); and, since 2026-11-25 and used by no person, a Codex
+open); and, since 2026-11-25, a Codex
 session that mail does not wake, because its agent was started without the session's Codex hooks and has named
 no conversation, is marked `[not woken by mail]` in the window's Sessions list and listed by `sotd status`, and
 `sot-fe restart <session>` starts such a session's agent again under the current daemon, in a new conversation
@@ -634,7 +640,8 @@ only where that computer's install starts Codex with the hooks, which the comman
 both on the second candidate: `sotd status` listed the two Codex sessions that had run through the updates, a
 restart of one, asked by another session, started a new conversation, took the session off that list and was
 followed by the wake told above, and a restart of the asker's own session and of an unknown name were refused;
-the window's mark is not seen); and, since 2026-11-23, a Codex row's work state belongs to
+the maintainer saw the window's mark on the fourth candidate, on a Codex session that had run through the
+updates; no person has used the restart); and, since 2026-11-23, a Codex row's work state belongs to
 the root turn that set it: an interrupted turn releases the row's working state where the row had stayed working, and
 a late event of an older turn no longer clears or completes the newer one, by rules built on what Codex 0.171.0 was
 measured to send to its hooks in a scratch home (CODEX-TURN-OWNERSHIP-LIMITS has the limits; no live row's interrupt

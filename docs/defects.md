@@ -1508,8 +1508,17 @@ owned by `docs/CLAUDE.md`.
   `deleted <ts>` and `file <id> deleted` in three seconds, with no file kept as shared elsewhere; he then reported the file
   gone from the direct message too. So the app is not told of a share into a conversation it is not in, and such a file goes
   with the post, as the manual and the session skill already said from reading; the maintainer decided that day to accept
-  that limit as stated and to keep the delete of files. Not seen: C4's other half (a file also shared into a second channel
-  the app is in is kept), C5 with this command, C6, C7 and C1's image. Limits of the delete as built,
+  that limit as stated and to keep the delete of files. Seen the same day by that session in its channel, on the
+  maintainer's word for the checks: C5's first half (a message the maintainer had typed in Slack, which he asked the session
+  to try to delete, answered `refused not_own_message` in one second and stayed); the first half of C2 (a reply that shared a
+  file, asked for without `--thread`, answered `gone` with the words that a reply was not looked for, and the thread's read
+  still listed it with its file; asked for with `--thread` it answered `deleted <ts>` and `file <id> deleted`); C6 and C7 (a
+  text post with one reply left under it answered `deleted <ts>` with no file line, asked again it answered `gone`, the reply
+  stayed, and the channel's read showed one `not-shown` line for the thread until the reply was deleted too); and C1's
+  image (a post of one PNG of 20 KB answered `deleted <ts>` and `file <id> deleted`, and `gone` when asked again). Not seen:
+  C4's other half (a file also shared into a second channel the app is in is kept), C5's second half (a post a person made
+  with a file from the Chat drawer) and its line in the daemon's log, a file's `files.info` read by hand after a delete, and
+  several files in one message. Limits of the delete as built,
   from its review: (a) finishing a half-done delete rests on Slack still answering `file_deleted` for a file it deleted (measured
   the same day only); an answer of `file_not_found` there makes the post `unclear_file`, with the message left standing, and
   counting the `{id, mode: "tombstone"}` entry the daemon's own read already shows as deleted, with no call, would remove that

@@ -3732,7 +3732,12 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
     listed what no one had seen on the candidate. He took the unsafe one first: the session posted a test file at
     12:19, he shared it into a direct message, the session's delete at 12:21 took the file, and he reported it
     gone from the direct message; he chose to keep the delete of files with that limit stated, as the manual and
-    the skill state it.
+    the skill state it. He then saw the window's mark on the Codex session that mail does not wake, and at 13:06
+    posted in the session's channel: the mail reached the session the same second, named the channel and said
+    the post was its user's own, and the delete he asked for in the session's pane at 13:08 was refused. At about
+    13:12 he asked for the session's own delete checks and, if they passed, the cut of the release: four posts
+    made and seven deletes asked from 13:12 to 13:13 (a reply without its thread's time, the same with it, a
+    thread's first message twice, the reply left under it, a picture post twice), every answer as written.
     - The first run of the whole gate, at 13:00 on 2026-11-26, was red in two jobs the change could not touch:
       a Julia test that ran out its time and an install smoke. The gate host's disk was full, and the gate's own
       build cache held most of it, grown over weeks of gates with incremental builds on. The cache was deleted,
