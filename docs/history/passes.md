@@ -3747,3 +3747,17 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       that the maintainer had said yes in a chat channel; the session did not cut on it, by the rule that a
       relayed word does not cut a tag, and prepared everything short of the tag (the release clone at `main`'s
       head, the dry run) so that the cut took one command when the answer came in its pane.
+- The 0.7.4 release's cut, 2026-11-28: the records of that day's checks were committed at 13:14 and the whole
+    local gate passed on that commit from 13:15 to 13:21, building cold; it became `main`'s head and the cut
+    followed at 13:23, ten minutes after the maintainer's word. The release workflow ended at 13:46 with one job
+    red and no draft: the macOS install smoke that installs the release before and then updates it had failed
+    inside that older installer, where Julia crashed as it exited (INSTALL-JULIA-EXIT-CRASH-FAILS-AN-INSTALL).
+    The one job was run again at 13:47 and passed; the draft stood at 13:53, thirty minutes after the cut. The
+    maintainer had asked at 13:27 for the hub and the window computer he uses to be moved to it: the hub was
+    installed by archive from 13:54 to 13:55, with 33 sessions before and after, the window computer's session
+    was asked at 13:53 and reported its install at 13:58, and the comm matrix passed at 13:58, six lines of
+    six. Thirty-five minutes from the cut to both computers: 23 the release workflow's first run, 6 its second,
+    2 the hub, and the window computer's install beside the hub's. The draft is not published.
+    - The first watch of the workflow reported success for a red run, because its command ended in a pipe
+      whose last step passed. A run's result is read from the run itself, never from the exit status of a
+      command that watched it.

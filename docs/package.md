@@ -238,7 +238,17 @@ file shared where the Slack app cannot see, a post of his in the session's chann
 delete of it, the window's mark on a Codex session that mail does not wake, and the session's delete of a text
 post, of a thread's first message with a reply under it, of a reply asked for without its thread's time and of
 a picture post; each came out as this page says, and the maintainer then asked for the release to be cut.
-`main` carries 0.7.4-rc.5-dev, and past 0.7.3 it holds that fault's fix, which the maintainer used on the candidate
+v0.7.4 (2026-11-28) is an unpublished draft: the fourth candidate's code under the final stamp (only the version
+stamps and the records differ), cut from `main` that afternoon on that word, after the whole local gate had
+passed at the commit before the release's. Its release workflow's builds, smokes and install smokes passed, one
+macOS install smoke on its second run: in the first, Julia ended with a crash at its exit inside the installer
+of the release before, on the hosted runner, and the installer counted its Julia step as failed
+(`docs/defects.md`, INSTALL-JULIA-EXIT-CRASH-FAILS-AN-INSTALL). It was installed by archive within the half hour
+of the cut, on the maintainer's word in a session's pane, by the maintaining session on the hub (the daemon
+restarted, every session there after it) and by its own session on the window computer he uses, and the comm
+matrix then passed between the two, six lines of six; the other window computers stay on 0.7.3. No updater sees
+it until it is published, which waits for the maintainer's word.
+`main` carries 0.7.5-dev, and past 0.7.3 it holds, as the draft does, the fix for the preview fault named above, which the maintainer used on the candidate
 and reported as passing (a page of twelve large tables, a switch away and back): built table sets are
 kept within a budget so a return to such a session draws them at once, no table is built in the frame that first
 draws an arriving session or uncovers the preview, and a covered preview builds nothing and keeps what it holds;

@@ -1196,6 +1196,18 @@ owned by `docs/CLAUDE.md`.
   may keep filling the wrong one. Only a repair preserves untracked manifests. Other install runs drop them and
   resolve again, which also fills the store.
 
+- **INSTALL-JULIA-EXIT-CRASH-FAILS-AN-INSTALL** [note] Seen once, in a hosted run on 2026-11-28 (the release workflow of
+  0.7.4, the macOS install smoke that installs the release before and then updates it): during the 0.7.3 installer's
+  instantiation of the kernel's environment, Julia 1.12.7 on macOS (arm64) ended with a segmentation fault as it exited, in
+  its bundled libcurl (`curl_multi_cleanup`, called from an exit hook), after the packages had been installed and
+  precompiled. The installer reads the step's exit status, so it ended `FAIL: julia: instantiating julia/kernel failed; run
+  it again`, with nothing wrong in the install it had made. The job passed when run again, the run of the day before had
+  used the same Julia with no crash, and the three other macOS install smokes of the same run passed, two of them through
+  the same installer. So a person's install on a Mac can fail this way, and the installer's words say what to do. Not
+  tried: whether the installer could tell a crash at exit from a failed instantiation (the step could be run once more
+  by the installer itself, or judged by the manifest and the package sources it left, as the final check already reads
+  them).
+
 - **INSTALL-SHELL-DEPOT-DIFFERS-FROM-SERVICE** [note] Measured in an isolated Linux user service on 2026-11-22.
   An installer inherits `JULIA_DEPOT_PATH` exported in its shell. The managed daemon's launch command received an
   override exported by its shell startup file, but an export made only in the installer's shell was absent. The source
