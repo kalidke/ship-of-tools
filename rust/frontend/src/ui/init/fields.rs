@@ -61,6 +61,7 @@ impl State {
             ),
             raster: RasterView::new(preview_png),
             ink: Default::default(),
+            pdf_select: Default::default(),
             preview_notice: Default::default(),
             shaped: ShapedPreview::new(preview_md, highlight_service, md_rect_px),
             monitor: crate::ui::drawer::monitor::MonitorPane::new(monitor_hub),
@@ -86,6 +87,7 @@ impl State {
                 initial_active_workspace_id(cli, resume_matches_last_host, &persisted_geom),
             ),
             hosts: crate::net::hosts::HostTable {
+                preview_links: Default::default(),
                 host_connected: HashMap::new(),
                 last_disconnect: HashMap::new(),
                 // Filled by `resumed()` from the same `PendingTransport` list
@@ -132,6 +134,7 @@ impl State {
             exit_deadline: ExitDeadline::new(),
             last_key: None,
             battery: BatteryGauge::default(),
+            update_mark: UpdateMark::new(harness),
             pacer: crate::ui::app::pacing::FramePacer::new(),
             strip_motion: Default::default(),
             focus_prompts: FocusPrompts::new(initial_focus(cli)),

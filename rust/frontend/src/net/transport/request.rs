@@ -215,6 +215,17 @@ pub enum OutgoingReq {
         /// generation. See `ConceptRead::generation`.
         generation: u64,
     },
+    /// A page's words (`preview.get` with `words`, wire's guarantee 17) for the PDF `node_id` at `page`. Not replayable, and
+    /// written only on a connection whose hello said the daemon serves them: on any other it is answered
+    /// `PageWordsReply::Unsupported` and never written, since an older daemon would answer with the page's picture. A request
+    /// waiting or unanswered when its connection ends yields one `PageWordsReply::Ended`. The reply surfaces as
+    /// `IncomingEvt::PageWords`.
+    /// `serial` is the asker's number for this request, which the event answering it returns: a reply is taken only for the
+    /// request that was asked.
+    PageWords { node_id: String, workspace_id: Option<String>, page: u32, serial: u64 },
+    /// The check of a parked file on a return to its session: `preview.get` on the wire, with no page, and never
+    /// replayed, so it is written on the connection current when it was enqueued or on none.
+    ReturnPreview { node_id: String, workspace_id: Option<String>, fit_w: Option<u32>, fit_h: Option<u32>, generation: u64 },
     /// Persist a user-entered physical scale for a raster and get the
     /// re-rendered preview back (ADR 0034 §4/§5 live entry).
     ///
@@ -448,7 +459,7 @@ impl OutgoingReq {
     /// `FileUpload`, `WorkspaceCreate`, `WorkspaceDestroy`, `ToggleHidden`, `AgentSend`, `ReplInterrupt`).
     pub(crate) fn replayable(&self) -> bool {
         match self {
-            OutgoingReq::PageReply { .. } | OutgoingReq::SelectionSet { .. } | OutgoingReq::ChatPost { .. } | OutgoingReq::ChatPostFile { .. } | OutgoingReq::ChatConnect { .. } | OutgoingReq::ChatPair { .. } | OutgoingReq::ChatWatch { .. } | OutgoingReq::ChatHistory { .. } | OutgoingReq::ChatFile { .. } | OutgoingReq::ReplEval { .. } | OutgoingReq::ReplRunFile { .. } => false,
+            OutgoingReq::ReturnPreview { .. } | OutgoingReq::PageWords { .. } | OutgoingReq::PageReply { .. } | OutgoingReq::SelectionSet { .. } | OutgoingReq::ChatPost { .. } | OutgoingReq::ChatPostFile { .. } | OutgoingReq::ChatConnect { .. } | OutgoingReq::ChatPair { .. } | OutgoingReq::ChatWatch { .. } | OutgoingReq::ChatHistory { .. } | OutgoingReq::ChatFile { .. } | OutgoingReq::ReplEval { .. } | OutgoingReq::ReplRunFile { .. } => false,
             OutgoingReq::ResultTree { .. }
             | OutgoingReq::TreeChildren { .. }
             | OutgoingReq::TreeRoot { .. }
@@ -524,7 +535,9 @@ pub(super) async fn send_request<W: AsyncWrite + Unpin>(
         OutgoingReq::FileDelete { node_id, workspace_id } => send_file_delete(&mut tx, pending, id, node_id, workspace_id).await?,
         OutgoingReq::DirCreate { node_id, workspace_id } => send_dir_create(&mut tx, pending, id, node_id, workspace_id).await?,
         OutgoingReq::FileParse { path, workspace_id } => send_file_parse(&mut tx, pending, id, path, workspace_id).await?,
+        OutgoingReq::ReturnPreview { node_id, workspace_id, fit_w, fit_h, generation } => send_preview_get(&mut tx, pending, id, node_id, workspace_id, None, fit_w, fit_h, generation).await?,
         OutgoingReq::PreviewGet { node_id, workspace_id, page, fit_w, fit_h, generation } => send_preview_get(&mut tx, pending, id, node_id, workspace_id, page, fit_w, fit_h, generation).await?,
+        OutgoingReq::PageWords { node_id, workspace_id, page, serial } => send_page_words(&mut tx, pending, id, node_id, workspace_id, page, serial).await?,
         OutgoingReq::PreviewSetScale { node_id, nm_per_px, workspace_id, generation } => send_preview_set_scale(&mut tx, pending, id, node_id, nm_per_px, workspace_id, generation).await?,
         OutgoingReq::FigureGet { url, node_id, workspace_id } => {
             tracing::debug!(%url, %node_id, ?workspace_id, id, "→ figure.get (preview.get)");
@@ -581,7 +594,7 @@ pub(super) async fn send_request<W: AsyncWrite + Unpin>(
         }
         OutgoingReq::ChatChannels { workspace } => {
             let kind = PendingKind::ChatChannels { workspace: workspace.clone() };
-            send_chat(&mut tx, pending, id, op::CHAT_CHANNELS, sot_protocol::ops::ChatChannelsReq { workspace }, Some(kind)).await?
+            send_chat(&mut tx, pending, id, op::CHAT_CHANNELS, sot_protocol::ops::ChatChannelsReq { workspace, by: None }, Some(kind)).await?
         }
         OutgoingReq::ChatPair { row, workspace, channel } => {
             let kind = PendingKind::ChatPair { row: row.clone(), channel: channel.clone() };

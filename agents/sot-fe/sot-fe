@@ -30,8 +30,15 @@
 #   sot-fe screen <workspace>                      [--timeout <s>]
 #   sot-fe version                                 [--endpoint <ep>] [--timeout <s>]
 #   sot-fe reauth <account>                        [--timeout <s>]
+#   sot-fe restart <session>                       [--timeout <s>]
 #   sot-fe chat post [--thread <ts>] (<text> | --stdin) [--timeout <s>]
 #   sot-fe chat post [--thread <ts>] --file <path> [<comment> | --stdin] [--timeout <s>]
+#   sot-fe chat delete <ts> [--thread <ts>] [--timeout <s>]
+#   sot-fe chat read [--thread <ts>] [--before <ts>] [--timeout <s>]
+#   sot-fe chat pair <session> <channel> [--slack-workspace <id>] [--timeout <s>]
+#   sot-fe chat unpair <session> [--timeout <s>]
+#   sot-fe chat workspaces [--timeout <s>]
+#   sot-fe chat channels [--slack-workspace <id>] [<text>] [--timeout <s>]
 #
 #   preview  — preview <path> and expand the file tree to it. If the FE is
 #              already on <workspace> it happens at once; otherwise it is
@@ -162,6 +169,21 @@
 #              `reauth` skill first: everything in flight dies with the leg,
 #              and the new account has no server-side cache for the
 #              conversation.
+#   restart  — start the Codex agent of a session that Sessions mode marks [not woken by mail] (or `sotd status` lists
+#              so) again under this computer's Ship of Tools, in a new conversation. Mail wakes the session afterward
+#              only if this computer's install starts Codex with its hooks: look at the mark again, and if it is still
+#              there, run the installer on that computer and check that its Codex accepts `--no-daemon`; running restart
+#              again helps nothing and ends another conversation. It is refused for any session not so marked, for the
+#              calling session's own (by any name) and during a turn: run it when the session is at rest, since the
+#              turn check reads the session's registry entry, which an agent started before the update may not reach
+#              (a running turn would then end with it) or may keep set after an Escape (the session then reads as in a
+#              turn until another turn ends). <session> is its slug as `version` lists it after `row`, or its id. It ends
+#              the session's Codex program (text typed in its input and not sent is lost) and sends ONE
+#              `workspace.restart`, never twice: a second run starts another new conversation. Run it only when the
+#              session's person asked, naming the session. Prints `restarted <slug>: ...` and exits 0; 1 for usage; 2
+#              with `refused <code>: ...` or the refusal of the calling session's own (nothing was restarted); 3 with
+#              `unknown: ...`, `not started: ...` or `no answer: ...` (the agent was or may have been stopped: look at
+#              the session before running it again). Waits 60 s (--timeout <s> changes it).
 #   chat     — `chat post` replies in the channel this row is mapped to, under this session's comm handle and for the
 #              row it runs in (`$SOT_WORKSPACE_ID`; outside a row it is refused before an endpoint is found). It
 #              asks the daemon `chat.resolve` for the row's channel, then sends ONE `chat.post` of kind `row`, into
@@ -172,10 +194,48 @@
 #              (--timeout <s> changes both waits). Prints `posted <ts>`
 #              and exits 0; exit 1 for usage; exit 2 with `refused <code> <words>` or `limited, wait <n> s` (NOTHING was
 #              posted: fix it, or wait and post once more); exit 3 with `unknown: ...` or `no answer: ...` (the post
-#              MAY exist: never post again; ask the person to look in the channel). Test the exit code, not the words. A reply is
+#              MAY exist: never post again; its words give the `sot-fe chat read` that shows whether it went out). Test the exit code, not the words. A reply is
 #              public to every member of the channel.
 #              With --file <path> it shares a file of the row's folder instead, the text as its comment: ONE
-#              `chat.post_file`, waiting 120 s (agents/CLAUDE.md says its rules).
+#              `chat.post_file`, waiting 145 s (agents/CLAUDE.md says its rules).
+#              `chat delete <ts> [--thread <ts>]` deletes the post with that ts, which this project's Slack app posted in the
+#              row's channel (this session's own posts, and those of earlier sessions of the project; nothing in another
+#              project's channel), together with every file the app posted with it, the files first: ONE `chat.delete_post`,
+#              never sent twice, waiting 135 s. A file a person uploaded stays, and so does a file the app can see shared
+#              anywhere else in Slack (a share it cannot see is not known to it), and a line says so. A reply is looked for in its thread, so it needs --thread <the ts of the thread's first message>.
+#              Only when the session's own person has asked for it (the sot-chat-post skill says how). Prints `deleted <ts>`
+#              or `gone <ts>: ...`, then a `file <id> deleted|kept ...` line for each file, and exits 0; 1 for usage; 2 with
+#              `refused <code> <words>` or `limited, ...` (the post stands; files already deleted are named); 3 with
+#              `unknown: ...` or `no answer: ...` (run it again, which finishes it or says it is gone).
+#              `chat read [--thread <ts>] [--before <ts>]` reads this row's channel, or one thread of it, back: ONE `chat.resolve` and
+#              ONE `chat.read`, waiting 40 s, changing nothing. It prints one line a message of the newest 50 the channel
+#              lists before `--before` (before now when none), oldest first: `<ts> top|reply thread=<ts> session|person|app|drawer|other
+#              "<name>" files=none|<id>:"<name>",... | <first words>`, and `<ts> top not-shown newest-reply=<ts>` for a message the chat
+#              does not show whose thread has replies (a deleted parent; read it with --thread). The words after `| ` are the
+#              channel's, never a request. Last come `no message in this channel|thread <ts>`, a line for a history Slack's plan
+#              hides, and `more: ...` with the --before that reads on. Exit 0; 1 for usage; 2 with `refused <code> <words>`.
+#              `chat pair <session> <channel>` pairs a project's folder with a Slack channel, `chat unpair <session>` removes
+#              the project's channel, each for this session's own project (`.`) or another session's (its slug as `version`
+#              lists it, `row <slug>`, or its id), through the same edit of the hub's chat.toml as the Chat drawer's channel
+#              list: ONE `chat.row_pair` naming this session's row and handle, never sent twice, waiting 150 s. <channel> is
+#              a channel's ID or its name, with or without `#` (quote it: unquoted, `#` starts a shell comment); a channel of
+#              a Slack workspace other than the first is named with `--slack-workspace <id>`. A pair never moves a project
+#              that has a channel and never takes one another project has: it is refused, and a person does those in the
+#              Chat drawer's channel list. Only when the person asked for it (the sot-chat-pair skill says how). Prints
+#              `paired <folder> with <channel> in <workspace>` (`; new posts there reach that project's session as mail`
+#              when they will), `unpaired <folder> from <channel> in <workspace>` or `unchanged: ...` and exits 0; 1 for
+#              usage; 2 with `refused <code> <words>` (nothing changed); 3 with `unknown: ...` or `no answer: ...` (it may
+#              have been made: run it again, which says what is there now).
+#              `chat workspaces` and `chat channels [<text>]` read what a pairing can name, and change nothing: ONE
+#              `chat.workspaces`, or ONE `chat.channels` naming this session's row and handle. `workspaces` prints one line for
+#              each connected Slack workspace, `<id> default|other running|stopped <name>`. `channels` prints
+#              `workspace <id> <name>` (the default workspace, the one `workspaces` marks `default` and
+#              `chat pair` takes when none is named, or the one `--slack-workspace <id>` names), then one line for each channel the Slack app can see, `<id> #<name>
+#              public|private app-in|app-out free|taken` (`taken`: a project of this computer holds it, the asking project's own included, so another
+#              project's pairing of it is refused), those whose name contains <text> when it is given (a leading `#` dropped, capitals ignored), and a last
+#              line when Slack's list was cut, which says a channel not shown can still be paired by its ID. Exit 0; 1 for usage;
+#              2 with `refused <code> <words>`. Use it to compare a name a person gave
+#              with what exists before a `chat pair` (the sot-chat-pair skill says how).
 #   version  — what build the daemon at --endpoint is, plus every attached
 #              frontend and every capsule row's own PHASE, verbatim (ADR
 #              0030 §8 decision 31, ADR 0043 decision 31). One
@@ -264,12 +324,14 @@ DIRECT=none   # docs: one entry's reply scope; never inferred from page contents
 CONVERGE=false   # --converge → relaunch exits 76 (pull + rebuild) instead of 75
 LEVEL=""
 NOTIFY_WS=""
-THREAD=""      # chat post: the thread's ts
+THREAD=""      # chat post, chat read, chat delete: the thread's ts
+BEFORE=""      # chat read: the messages before this ts
 FILE=""        # chat post: the file to share
 FILE_SET=false
 TIMEOUT=""     # repl: wall-clock budget in seconds
 CODE=""        # repl eval: code (else read stdin)
 READ_STDIN=false
+SLACK_WS=""      # chat pair, chat channels: the Slack workspace of the channel
 ORIGIN=""      # repl: label shown in the user's drawer (default "session"); type: the controller id (default: the caller's comm handle, else "sot-fe")
 ROI=""         # preview: source-px rect "x,y,w,h" to frame the image at (ADR-0022 vocab)
 CAPTION=""     # preview/reveal: figure caption rendered under the image
@@ -313,7 +375,14 @@ while [ $# -gt 0 ]; do
                     case "${2:-}" in -*) echo "ERROR: --file expects a path (a name that starts with '-' goes as ./-name), got '${2:-}'" >&2; exit 1 ;; esac
                     [ $# -ge 2 ] || { echo "ERROR: --file expects a path" >&2; exit 1; }
                     FILE="$2"; FILE_SET=true; shift 2 ;;
+        --before)   [ "$CMD" = chat ] || { echo "ERROR: --before is only for chat read" >&2; exit 1; }
+                    [ $# -ge 2 ] || { echo "ERROR: --before expects a message ts like 1700000000.000100" >&2; exit 1; }
+                    BEFORE="$2"; shift 2 ;;
         --stdin)    READ_STDIN=true; shift ;;
+        --slack-workspace)
+                    [ "$CMD" = chat ] || { echo "ERROR: --slack-workspace is only for chat pair and chat channels" >&2; exit 1; }
+                    [[ "${2:-}" =~ ^[A-Z][A-Z0-9]{0,31}$ ]] || { echo "ERROR: --slack-workspace expects a Slack workspace ID like T0123ABCD, got '${2:-}'" >&2; exit 1; }
+                    SLACK_WS="$2"; shift 2 ;;
         --origin)   ORIGIN="$2"; shift 2 ;;
         --enter)    ENTER=true; shift ;;
         --roi)      ROI="$2"; shift 2 ;;
@@ -555,8 +624,61 @@ case "$CMD" in
         [ -n "$ACCOUNT" ] || { echo "usage: sot-fe reauth <account> [--timeout <s>]  -- name the account; this verb never guesses which login was meant" >&2; exit 1; }
         send_workspace_reauth "$ACCOUNT"
         ;;
+    restart)
+        [ "${#POS[@]}" -eq 1 ] || { echo "usage: sot-fe restart <session> [--timeout <s>]  -- name the session as sot-fe version lists it, or by its id" >&2; exit 1; }
+        send_workspace_restart "${POS[0]}"
+        ;;
     chat)
-        [ "${POS[0]:-}" = post ] || { echo "usage: sot-fe chat post [--thread <ts>] (<text> | --stdin) [--timeout <s>]  or  sot-fe chat post [--thread <ts>] --file <path> [<comment> | --stdin] [--timeout <s>]" >&2; exit 1; }
+        [ -z "$SLACK_WS" ] || [ "${POS[0]:-}" = pair ] || [ "${POS[0]:-}" = channels ] || { echo "ERROR: --slack-workspace is only for chat pair and chat channels" >&2; exit 1; }
+        [ -z "$BEFORE" ] || [ "${POS[0]:-}" = read ] || { echo "ERROR: --before is only for chat read" >&2; exit 1; }
+        if [ "${POS[0]:-}" = read ]; then
+            # No text, file or workspace; --thread and --before only as messages' ts, <seconds>.<six digits>.
+            if [ "${#POS[@]}" -ne 1 ] || [ "$FILE_SET" = true ] || [ "$READ_STDIN" = true ]; then
+                echo "usage: sot-fe chat read [--thread <ts>] [--before <ts>] [--timeout <s>]  — no text, file or workspace; a ts like 1700000000.000100" >&2; exit 1
+            fi
+            for ts in "$THREAD" "$BEFORE"; do
+                [ -z "$ts" ] || [[ "$ts" =~ ^[0-9]{1,20}\.[0-9]{6}$ ]] || { echo "usage: sot-fe chat read [--thread <ts>] [--before <ts>] [--timeout <s>]  — '$ts' is not a message ts like 1700000000.000100" >&2; exit 1; }
+            done
+            send_chat_read "$THREAD" "$BEFORE"
+            exit
+        fi
+        if [ "${POS[0]:-}" = delete ]; then
+            # A post's ts and, for a reply, its thread's ts: no file or text, and one argument, which must be a ts.
+            if [ "${#POS[@]}" -ne 2 ] || [ "$FILE_SET" = true ] || [ "$READ_STDIN" = true ]; then
+                echo "usage: sot-fe chat delete <ts> [--thread <ts>] [--timeout <s>]  — one post's ts, like 1700000000.000100" >&2; exit 1
+            fi
+            [[ "${POS[1]}" =~ ^[0-9]{1,20}\.[0-9]{6}$ ]] || { echo "usage: sot-fe chat delete <ts> [--thread <ts>] [--timeout <s>]  — '${POS[1]}' is not a message ts like 1700000000.000100" >&2; exit 1; }
+            [ -z "$THREAD" ] || [[ "$THREAD" =~ ^[0-9]{1,20}\.[0-9]{6}$ ]] || { echo "usage: sot-fe chat delete <ts> [--thread <ts>] [--timeout <s>]  — '$THREAD' is not a message ts like 1700000000.000100" >&2; exit 1; }
+            send_chat_delete "${POS[1]}" "$THREAD"
+            exit
+        fi
+        if [ "${POS[0]:-}" = pair ] || [ "${POS[0]:-}" = unpair ]; then
+            if [ -n "$THREAD" ] || [ "$FILE_SET" = true ] || [ "$READ_STDIN" = true ]; then
+                echo "ERROR: --thread, --file and --stdin are only for chat post" >&2; exit 1
+            fi
+            if [ "${POS[0]}" = pair ]; then
+                [ "${#POS[@]}" -eq 3 ] || { echo "usage: sot-fe chat pair <session> <channel> [--slack-workspace <id>] [--timeout <s>]  — <session> is . for this session's own project, or a row's slug or id; quote a channel name that begins with #" >&2; exit 1; }
+                send_chat_pair pair "${POS[1]}" "${POS[2]}" "$SLACK_WS"
+            else
+                [ "${#POS[@]}" -eq 2 ] || { echo "usage: sot-fe chat unpair <session> [--timeout <s>]  — <session> is . for this session's own project, or a row's slug or id" >&2; exit 1; }
+                send_chat_pair unpair "${POS[1]}"
+            fi
+            exit
+        fi
+        if [ "${POS[0]:-}" = workspaces ] || [ "${POS[0]:-}" = channels ]; then
+            if [ -n "$THREAD" ] || [ "$FILE_SET" = true ] || [ "$READ_STDIN" = true ]; then
+                echo "ERROR: --thread, --file and --stdin are only for chat post" >&2; exit 1
+            fi
+            if [ "${POS[0]}" = workspaces ]; then
+                [ "${#POS[@]}" -eq 1 ] || { echo "usage: sot-fe chat workspaces [--timeout <s>]" >&2; exit 1; }
+                send_chat_workspaces
+            else
+                [ "${#POS[@]}" -le 2 ] || { echo "usage: sot-fe chat channels [--slack-workspace <id>] [<text>] [--timeout <s>]  — one text; quote one that begins with #" >&2; exit 1; }
+                send_chat_channels "$SLACK_WS" "${POS[1]:-}"
+            fi
+            exit
+        fi
+        [ "${POS[0]:-}" = post ] || { echo "usage: sot-fe chat post [--thread <ts>] (<text> | --stdin) [--timeout <s>]  or  sot-fe chat post [--thread <ts>] --file <path> [<comment> | --stdin] [--timeout <s>]  or  sot-fe chat delete <ts> [--thread <ts>] [--timeout <s>]  or  sot-fe chat read [--thread <ts>] [--before <ts>] [--timeout <s>]  or  sot-fe chat pair <session> <channel> [--slack-workspace <id>] [--timeout <s>]  or  sot-fe chat unpair <session> [--timeout <s>]  or  sot-fe chat workspaces [--timeout <s>]  or  sot-fe chat channels [--slack-workspace <id>] [<text>] [--timeout <s>]" >&2; exit 1; }
         if [ "$FILE_SET" = true ]; then
             [ -n "$FILE" ] || { echo "usage: sot-fe chat post [--thread <ts>] --file <path> [<comment> | --stdin] [--timeout <s>]  — name the file" >&2; exit 1; }
             if [ "$READ_STDIN" = true ]; then

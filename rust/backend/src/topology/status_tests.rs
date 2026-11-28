@@ -78,12 +78,14 @@ fn ws(phase: Option<&str>, account: &str) -> WorkspaceListEntry {
         agent_state: String::new(),
         agent_summary: String::new(),
         agent_status_at: String::new(),
+        active_at: "2026-01-01T00:00:00Z".to_string(),
         repl_state: String::new(),
         runtime: "tmux".to_string(),
         state_dir: None,
         phase: phase.map(str::to_string),
         activation_error: None,
         account: account.to_string(),
+        not_woken_by_mail: false,
     }
 }
 
@@ -113,6 +115,7 @@ fn renders_the_plans_worked_example_declared_and_derived_columns() {
             reported_host: "hub-a".to_string(),
             clients: vec![cv("fe", "desktop", true), cv("fe", "laptop", false), cv("bridge", "server-a", false), cv("bridge", "server-a", false)],
             rows: vec![ws(Some("READY"), ""); 3],
+            update: None,
         },
     );
     // `laptop` never gets a `Probe` at all — this fixture simply omits
@@ -147,6 +150,7 @@ fn rows_cell_names_a_non_default_account_but_stays_compact_without_one() {
             reported_host: "hub-a".to_string(),
             clients: Vec::new(),
             rows: vec![ws(Some("READY"), ""), ws(Some("READY"), "team"), ws(Some("READY"), "team")],
+            update: None,
         },
     );
     let text = render_text(&report(&topo, &probes));
@@ -155,10 +159,10 @@ fn rows_cell_names_a_non_default_account_but_stays_compact_without_one() {
     let mut default_only_probes = BTreeMap::new();
     default_only_probes.insert(
         "hub-a".to_string(),
-        Probe::Up { build: "0.6.0-rc.29".to_string(), reported_host: "hub-a".to_string(), clients: Vec::new(), rows: vec![ws(Some("READY"), ""); 2] },
+        Probe::Up { build: "0.6.0-rc.29".to_string(), reported_host: "hub-a".to_string(), clients: Vec::new(), rows: vec![ws(Some("READY"), ""); 2], update: None },
     );
     let default_only_text = render_text(&report(&topo, &default_only_probes));
-    assert!(default_only_text.contains("2 (ready:2) -\n"), "{default_only_text}");
+    assert!(default_only_text.contains("2 (ready:2) - not reported\n"), "{default_only_text}");
     assert!(!default_only_text.contains("accounts:"), "{default_only_text}");
 }
 
@@ -166,7 +170,7 @@ fn rows_cell_names_a_non_default_account_but_stays_compact_without_one() {
 fn a_host_with_no_daemon_flag_at_all_is_never_probed_and_renders_a_dash() {
     let topo = Topology { hub: "hub-a".to_string(), hosts: vec![host("hub-a", true, false), host("shell-only", false, false)], monitor: Vec::new(), warnings: Vec::new() };
     let mut probes = BTreeMap::new();
-    probes.insert("hub-a".to_string(), Probe::Up { build: "0.6.0".to_string(), reported_host: "hub-a".to_string(), clients: Vec::new(), rows: Vec::new() });
+    probes.insert("hub-a".to_string(), Probe::Up { build: "0.6.0".to_string(), reported_host: "hub-a".to_string(), clients: Vec::new(), rows: Vec::new(), update: None });
     let rep = report(&topo, &probes);
     let row = rep.rows.iter().find(|r| r.host == "shell-only").expect("row present");
     assert_eq!(row.daemon, DaemonCell::NotDeclared);
@@ -178,7 +182,7 @@ fn a_host_with_no_daemon_flag_at_all_is_never_probed_and_renders_a_dash() {
 fn an_unreachable_daemon_host_is_printed_never_omitted() {
     let topo = Topology { hub: "hub-a".to_string(), hosts: vec![host("hub-a", true, false), host("dead-box", true, false)], monitor: Vec::new(), warnings: Vec::new() };
     let mut probes = BTreeMap::new();
-    probes.insert("hub-a".to_string(), Probe::Up { build: "0.6.0".to_string(), reported_host: "hub-a".to_string(), clients: Vec::new(), rows: Vec::new() });
+    probes.insert("hub-a".to_string(), Probe::Up { build: "0.6.0".to_string(), reported_host: "hub-a".to_string(), clients: Vec::new(), rows: Vec::new(), update: None });
     probes.insert("dead-box".to_string(), Probe::Unreachable("connection refused".to_string()));
     let rep = report(&topo, &probes);
     let text = render_text(&rep);
@@ -199,7 +203,7 @@ fn hub_unreachable_makes_active_frontend_honestly_unknown_not_none() {
 fn json_round_trips_the_same_facts_as_the_text_table() {
     let topo = example_topology();
     let mut probes = BTreeMap::new();
-    probes.insert("hub-a".to_string(), Probe::Up { build: "0.6.0-rc.29".to_string(), reported_host: "hub-a".to_string(), clients: vec![cv("fe", "desktop", true)], rows: vec![ws(None, "")] });
+    probes.insert("hub-a".to_string(), Probe::Up { build: "0.6.0-rc.29".to_string(), reported_host: "hub-a".to_string(), clients: vec![cv("fe", "desktop", true)], rows: vec![ws(None, "")], update: None });
     let rep = report(&topo, &probes);
     let json = render_json(&rep);
     let v: serde_json::Value = serde_json::from_str(&json).expect("valid json");
@@ -208,4 +212,116 @@ fn json_round_trips_the_same_facts_as_the_text_table() {
     let hub_row = v["rows"].as_array().unwrap().iter().find(|r| r["host"] == "hub-a").unwrap();
     assert_eq!(hub_row["daemon_state"], "up");
     assert_eq!(hub_row["rows_total"], 1);
+}
+
+/// Each row of the table ends with what its daemon says of its own update, in the wire's one text; a daemon that
+/// answered without one (a daemon built before it told one) reads `not reported`, and a row whose daemon was not asked or did not
+/// answer has a dash. The five columns before it and the last line stay where they were, and `--json` carries the
+/// same state as this sotd read it. A state its daemon could not read from disk just now says so, and a reason that
+/// holds a newline or an escape sequence adds no row and moves no cursor.
+#[test]
+fn each_row_ends_with_its_update_state_and_an_older_daemon_reads_not_reported() {
+    use sot_protocol::ops::UpdatePhase;
+    let topo = Topology {
+        hub: "hub-a".to_string(),
+        hosts: vec![host("hub-a", true, false), host("old-box", true, false), host("dead-box", true, false), host("server-a", false, false), host("laptop", true, true)],
+        monitor: vec![("gpu".to_string(), "other@gpu-box".to_string())],
+        warnings: Vec::new(),
+    };
+    let ready = UpdateState {
+        version: "0.7.4".to_string(),
+        detail: "applies when that computer's sotd.service next starts (a start of Ship of Tools there, or a restart of the service)".to_string(),
+        checked_s: Some(3 * 3600),
+        ..UpdateState::of(UpdatePhase::Ready)
+    };
+    let up = |host: &str, update: Option<UpdateState>| Probe::Up { build: "0.7.3".to_string(), reported_host: host.to_string(), clients: Vec::new(), rows: Vec::new(), update };
+    let mut probes = BTreeMap::new();
+    probes.insert("hub-a".to_string(), up("hub-a", Some(ready.clone())));
+    probes.insert("old-box".to_string(), up("old-box", None));
+    probes.insert("dead-box".to_string(), Probe::Unreachable("connection refused".to_string()));
+    let rep = report(&topo, &probes);
+
+    let text = render_text(&rep);
+    let lines: Vec<&str> = text.lines().collect();
+    let want = [
+        "HOST DECLARED DAEMON ROWS CLIENTS UPDATE",
+        "hub-a hub,daemon 0.7.3 up (host: hub-a) 0 - 0.7.4 ready: applies when that computer's sotd.service next starts (a start of Ship of Tools there, or a restart of the service)",
+        "old-box daemon 0.7.3 up (host: old-box) 0 - not reported",
+        "dead-box daemon unreachable: connection refused - - -",
+        "server-a shell - - - -",
+        "laptop daemon,frontend not dialable here - - -",
+        "gpu monitor-only other@gpu-box - - - -",
+        "active frontend of the hub: none",
+    ];
+    assert_eq!(lines, want, "{text}");
+
+    // An up-to-date daemon says when it was checked, and one with checks off says why.
+    let cell = |state: UpdateState| {
+        let mut probes = BTreeMap::new();
+        probes.insert("hub-a".to_string(), up("hub-a", Some(state)));
+        render_text(&report(&topo, &probes)).lines().nth(1).unwrap().to_string()
+    };
+    assert!(cell(UpdateState { checked_s: Some(3 * 3600), ..UpdateState::of(UpdatePhase::None) }).ends_with(" - up to date (checked 3 h ago)"));
+    assert!(cell(UpdateState { detail: "dev build".to_string(), ..UpdateState::of(UpdatePhase::Off) }).ends_with(" - off: dev build"));
+    assert!(cell(UpdateState { unread: true, ..UpdateState::of(UpdatePhase::Unchecked) }).ends_with(" - not checked yet; as last read, the disk did not answer in time"));
+
+    // A reason as a file or a child's output can hold it, read from the wire as a probe reads it: one row, no control byte.
+    let hostile: UpdateState = serde_json::from_value(serde_json::json!({
+        "phase": "not_applied", "version": "9.9.9",
+        "detail": "armed over 9.9.7\nforged-host hub,daemon 9.9.9 up (host: forged) 0 - up to date \u{1b}[2K\u{1b}[31mRED; it no longer fits",
+    }))
+    .unwrap();
+    let mut probes = BTreeMap::new();
+    probes.insert("hub-a".to_string(), up("hub-a", Some(hostile)));
+    let table = render_text(&report(&topo, &probes));
+    assert_eq!(table.lines().count(), want.len(), "a reason added a row: {table}");
+    assert!(!table.chars().any(|c| c.is_control() && c != '\n'), "a control character reached the table: {table:?}");
+    assert!(table.lines().nth(1).unwrap().ends_with("9.9.9 not applied: armed over 9.9.7 forged-host hub,daemon 9.9.9 up (host: forged) 0 - up to date  [2K [31mRED; it no longer fits"), "{table}");
+
+    let v: serde_json::Value = serde_json::from_str(&render_json(&rep)).expect("valid json");
+    let row = |host: &str| v["rows"].as_array().unwrap().iter().find(|r| r["host"] == host).unwrap().clone();
+    assert_eq!(row("hub-a")["daemon_update"], serde_json::to_value(&ready).unwrap(), "the state as this sotd read it");
+    assert_eq!(row("hub-a")["daemon_update"]["phase"], "ready");
+    for none in ["old-box", "dead-box", "server-a", "laptop", "gpu"] {
+        assert!(row(none)["daemon_update"].is_null(), "{none}: {}", row(none));
+    }
+}
+
+/// A daemon that lists Codex sessions as not woken by mail gets one line each, after the table and before the last line:
+/// the host, the session and the command that starts its agent again. A host with none, a daemon that listed none and a
+/// host nobody answered add nothing, and the table is as it was. A slug is data from another computer's daemon: a newline or an
+/// escape in it becomes a space, so it adds no line and moves no cursor. `--json` carries the slugs for each host, an empty
+/// list where there are none.
+#[test]
+fn a_daemon_that_lists_a_codex_session_not_woken_by_mail_gets_a_line_naming_the_restart() {
+    let topo = example_topology();
+    let marked = |slug: &str| WorkspaceListEntry { slug: slug.to_string(), not_woken_by_mail: true, ..ws(Some("ready"), "") };
+    let mut probes = BTreeMap::new();
+    probes.insert(
+        "hub-a".to_string(),
+        Probe::Up {
+            build: "0.7.4".to_string(),
+            reported_host: "hub-a".to_string(),
+            clients: vec![cv("fe", "desktop", true)],
+            rows: vec![marked("alpha"), ws(Some("ready"), ""), marked("be\nta\u{1b}[31m")],
+            update: None,
+        },
+    );
+    let plain = {
+        let mut other = probes.clone();
+        other.insert("hub-a".to_string(), Probe::Up { build: "0.7.4".to_string(), reported_host: "hub-a".to_string(), clients: vec![cv("fe", "desktop", true)], rows: vec![ws(Some("ready"), "")], update: None });
+        render_text(&report(&topo, &other))
+    };
+    let text = render_text(&report(&topo, &probes));
+    let line = |slug: &str| format!("hub-a: {slug} is not woken by mail: its Codex agent started without Ship of Tools' Codex hooks, so mail waits for its next turn; sot-fe restart {slug} on hub-a starts it again in a new conversation\n");
+    let want = format!("{}{}", line("alpha"), line("be ta [31m"));
+    let (table, last) = text.split_at(text.rfind("active frontend of the hub:").expect("the last line"));
+    assert_eq!(last, "active frontend of the hub: fe@desktop\n", "{text}");
+    assert!(table.ends_with(&want), "two lines, in the listed order, after the table: {text}");
+    assert_eq!(table.len() - want.len(), plain.rfind("active frontend of the hub:").unwrap(), "the table itself is as it was");
+    assert_eq!(text.lines().count(), plain.lines().count() + 2, "a newline in a slug added a line: {text}");
+    let v: serde_json::Value = serde_json::from_str(&render_json(&report(&topo, &probes))).expect("valid json");
+    let slugs = |host: &str| v["rows"].as_array().unwrap().iter().find(|r| r["host"] == host).unwrap()["not_woken_by_mail"].clone();
+    assert_eq!(slugs("hub-a"), serde_json::json!(["alpha", "be\nta\u{1b}[31m"]));
+    assert_eq!(slugs("server-a"), serde_json::json!([]), "a host with no daemon answer");
 }

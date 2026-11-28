@@ -236,7 +236,7 @@ fn the_reply_says_who_will_hear() {
     // 2. a kind that takes none is refused and loses its file; a clear answers shared for any row
     insert("ws-claude-k", "claude");
     assert!(ask(true, "ws-claude-k", good()).is_ok(), "row 2: claude takes one");
-    for kind in ["codex", "none", "gemini", ""] {
+    for kind in ["none", "gemini", ""] {
         let id = format!("ws-{kind}-k");
         insert(&id, kind);
         std::fs::write(file(&id), "old").unwrap();
@@ -246,16 +246,32 @@ fn the_reply_says_who_will_hear() {
     }
 
     // 3. an accepted selection is shared when the marker exists and held when it does not
-    assert_eq!(ask(true, "ws-claude", good()), Ok(SelectionState::Held), "row 3: no marker");
-    std::fs::write(state_dir_for(state.path(), "ws-claude").join(MARKER_NAME), "").unwrap();
-    assert_eq!(ask(true, "ws-claude", good()), Ok(SelectionState::Shared), "row 3: marker");
-    std::fs::remove_file(state_dir_for(state.path(), "ws-claude").join(MARKER_NAME)).unwrap();
-    assert_eq!(ask(true, "ws-claude", good()), Ok(SelectionState::Held), "row 3: marker removed");
+    insert("ws-codex", "codex");
+    for id in ["ws-claude", "ws-codex"] {
+        let marker = state_dir_for(state.path(), id).join(MARKER_NAME);
+        assert_eq!(
+            ask(true, id, good()),
+            Ok(SelectionState::Held),
+            "{id}: no marker"
+        );
+        std::fs::write(&marker, "").unwrap();
+        assert_eq!(
+            ask(true, id, good()),
+            Ok(SelectionState::Shared),
+            "{id}: marker"
+        );
+        std::fs::remove_file(marker).unwrap();
+        assert_eq!(
+            ask(true, id, good()),
+            Ok(SelectionState::Held),
+            "{id}: marker removed"
+        );
+    }
 }
 
 /// The marker the launch writes, read by the handler: a leg answers `shared` only when it carries the variable and (Claude)
-/// the hook in its argv, and the marker of an earlier leg does not outlive a leg that lacks them. A Codex leg writes no
-/// marker, and its row is answered `no_agent`.
+/// the hook in its argv, and the marker of an earlier leg does not outlive a leg that lacks them. The Codex launcher owns its
+/// marker whichever process finishes first.
 #[test]
 fn the_marker_follows_the_leg_that_wrote_it() {
     let state = tempfile::tempdir().unwrap();
@@ -293,10 +309,13 @@ fn the_marker_follows_the_leg_that_wrote_it() {
     launch("ws-mk-claude", "claude", &var, &hooked);
     launch("ws-mk-claude", "claude", &[], &hooked);
     assert_eq!(answer("ws-mk-claude"), Ok(SelectionState::Held), "row 2: no variable, the earlier marker removed");
-    // 3. a Codex leg has none, whatever its argv, until its wiring is built
+    // The daemon may finish spawning before or after ccx stamps the Codex leg.
+    let marker = folder("ws-mk-codex").join(MARKER_NAME);
     launch("ws-mk-codex", "codex", &var, &hooked);
-    assert!(!folder("ws-mk-codex").join(MARKER_NAME).exists(), "row 3: a codex leg writes no marker");
-    assert_eq!(answer("ws-mk-codex"), Err(selection_code::NO_AGENT), "row 3: codex");
+    assert_eq!(answer("ws-mk-codex"), Ok(SelectionState::Held));
+    std::fs::write(&marker, "").unwrap();
+    launch("ws-mk-codex", "codex", &[], &plain);
+    assert_eq!(answer("ws-mk-codex"), Ok(SelectionState::Shared));
     // 4. a folder the supervisor has not made yet is made for the marker
     let fresh = folder("ws-mk-fresh").join("nested");
     write_marker(&fresh, "claude", &var, &hooked).unwrap();
@@ -308,8 +327,19 @@ fn a_setters_end_or_the_start_up_walk_withdraws_only_stale_selections() {
     let state = tempfile::tempdir().unwrap();
     let project = tempfile::tempdir().unwrap();
     let workspaces = Workspaces::new();
-    for id in ["ws-wd-1", "ws-wd-2", "ws-wd-3"] {
-        let mut row = Workspace::from_label(id, project.path().to_path_buf(), false, "claude".into(), String::new(), String::new());
+    for (id, kind) in [
+        ("ws-wd-1", "codex"),
+        ("ws-wd-2", "claude"),
+        ("ws-wd-3", "codex"),
+    ] {
+        let mut row = Workspace::from_label(
+            id,
+            project.path().to_path_buf(),
+            false,
+            kind.into(),
+            String::new(),
+            String::new(),
+        );
         row.workspace_id = id.to_string();
         std::fs::create_dir_all(state_dir_for(state.path(), id)).unwrap();
         workspaces.insert(row);
@@ -427,9 +457,26 @@ fn digest_of(d: &Drawing) -> String {
 
 #[tokio::test]
 async fn a_drawing_is_the_rows_selection_until_it_is_withdrawn() {
-    let (state, project, workspaces, folder) = drawing_row("claude", "ws-dr-1");
+    check_drawing_lifetime("claude").await;
+    #[cfg(unix)]
+    check_drawing_lifetime("codex").await;
+
+    let d = drawing(InkBase::Canvas, 30_000);
+    let refused: &[&str] = if cfg!(unix) { &["none", ""] } else { &["codex", "none", ""] };
+    for &kind in refused {
+        let (state, project, workspaces, folder) = drawing_row(kind, "ws-dr-k");
+        std::fs::write(folder.join(FILE_NAME), "old").unwrap();
+        let got = set_drawing(Some(state.path()), &workspaces, true, 9_003_005, "ws-dr-k", &d).await;
+        assert_eq!(got, Err(selection_code::NO_AGENT), "row 5: {kind:?}");
+        assert!(!folder.join(FILE_NAME).exists(), "row 5: {kind:?} refusal removes the file");
+        assert!(!project.path().join(".sot").exists(), "row 5: {kind:?} composes nothing");
+    }
+}
+
+async fn check_drawing_lifetime(kind: &str) {
+    let (state, project, workspaces, folder) = drawing_row(kind, "ws-dr-1");
     let file = folder.join(FILE_NAME);
-    let figure = || InkBase::Figure { node_id: "files:fig.png".to_string() };
+    let figure = || InkBase::Figure { node_id: "files:fig.png".to_string(), page: None };
     let draw = |serial: u64, id: &str, d: Drawing| {
         let (workspaces, root) = (workspaces.clone(), state.path().to_path_buf());
         let id = id.to_string();
@@ -439,7 +486,7 @@ async fn a_drawing_is_the_rows_selection_until_it_is_withdrawn() {
 
     // 1. a shared drawing publishes the file, which names a picture that exists and the drawing's digest
     let d = drawing(figure(), 30_000);
-    assert_eq!(draw(9_003_001, "ws-dr-1", d.clone()).await, Ok(SelectionState::Held), "row 1: no marker");
+    assert_eq!(draw(9_003_001, "ws-dr-1", d.clone()).await, Ok(SelectionState::Held), "row 1: {kind} without marker");
     let (named, digest) = named_by(&file);
     assert_eq!(std::fs::canonicalize(&named).unwrap(), std::fs::canonicalize(&picture).unwrap(), "row 1: the picture");
     assert_eq!(digest, digest_of(&d), "row 1: the digest");
@@ -458,11 +505,11 @@ async fn a_drawing_is_the_rows_selection_until_it_is_withdrawn() {
     // 3. a refusal and a failed composite leave no file
     assert!(draw(9_003_001, "ws-dr-1", d.clone()).await.is_ok());
     std::fs::write(project.path().join("junk.png"), b"not a png").unwrap();
-    let junk = drawing(InkBase::Figure { node_id: "files:junk.png".into() }, 30_000);
+    let junk = drawing(InkBase::Figure { node_id: "files:junk.png".into(), page: None }, 30_000);
     assert_eq!(draw(9_003_001, "ws-dr-1", junk).await, Err(selection_code::NOT_AN_IMAGE), "row 3: not an image");
     assert!(!file.exists(), "row 3: the refusal removes the file");
     assert!(draw(9_003_001, "ws-dr-1", d.clone()).await.is_ok());
-    let gone = drawing(InkBase::Figure { node_id: "files:nope.png".into() }, 30_000);
+    let gone = drawing(InkBase::Figure { node_id: "files:nope.png".into(), page: None }, 30_000);
     assert_eq!(draw(9_003_001, "ws-dr-1", gone).await, Err(selection_code::NOT_AN_IMAGE), "row 3: a missing figure");
     assert!(!file.exists(), "row 3: a failed composite removes the file");
     assert!(picture.exists(), "row 3: the old picture stays, named by nothing");
@@ -491,16 +538,47 @@ async fn a_drawing_is_the_rows_selection_until_it_is_withdrawn() {
     forget(9_003_004);
     std::fs::write(&file, "from an earlier process").unwrap();
     assert!(clear_unowned(state.path(), "ws-dr-1") && !file.exists(), "row 4: the walk removes an unowned file");
+}
 
-    // 5. only a Claude row takes a drawing
-    for kind in ["codex", "none", ""] {
-        let (state, project, workspaces, folder) = drawing_row(kind, "ws-dr-k");
-        std::fs::write(folder.join(FILE_NAME), "old").unwrap();
-        let got = set_drawing(Some(state.path()), &workspaces, true, 9_003_005, "ws-dr-k", &d).await;
-        assert_eq!(got, Err(selection_code::NO_AGENT), "row 5: {kind:?}");
-        assert!(!folder.join(FILE_NAME).exists(), "row 5: {kind:?} refusal removes the file");
-        assert!(!project.path().join(".sot").exists(), "row 5: {kind:?} composes nothing");
-    }
+/// A drawing on a page of a paged file is composed over the page the row's kernel draws and published naming the
+/// file and the page; a page the kernel did not draw is refused and withdraws the row's file; and a row whose agent
+/// takes no drawing asks its kernel nothing.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_page_drawing_is_composed_over_the_kernels_page() {
+    use crate::files::preview::ink_tests::{drawn_page, row_with_kernel};
+    let (state, project, dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    std::fs::write(project.path().join("doc.pdf"), b"%PDF-1.4").unwrap();
+    let workspaces = Workspaces::new();
+    workspaces.insert(row_with_kernel(dir.path(), project.path(), "ws-pg-1", "claude", drawn_page(2)));
+    let folder = state_dir_for(state.path(), "ws-pg-1");
+    std::fs::create_dir_all(&folder).unwrap();
+    let file = folder.join(FILE_NAME);
+    let page = |page: u32| drawing(InkBase::Figure { node_id: "files:doc.pdf".into(), page: Some(page) }, 30_000);
+
+    let d = page(2);
+    assert_eq!(set_drawing(Some(state.path()), &workspaces, true, 9_005_001, "ws-pg-1", &d).await, Ok(SelectionState::Held));
+    let doc: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    assert_eq!(doc["systemMessage"], "Drawing: doc.pdf page 2 (1 stroke)");
+    let context = doc["hookSpecificOutput"]["additionalContext"].as_str().unwrap();
+    assert!(context.starts_with("The user drew over page 2 of ") && context.contains("doc.pdf in the Ship of Tools window"), "{context}");
+    assert_eq!(named_by(&file).1, digest_of(&d), "the digest is the page drawing's");
+    // the picture is the kernel's page (30 by 40, one color) with the ink on it
+    let picture = image::open(project.path().join(".sot/captures/ink-ws-pg-1.png")).unwrap().to_rgb8();
+    assert_eq!(picture.dimensions(), (30, 40));
+    assert_eq!(picture.get_pixel(2, 2).0, [20, 40, 220]);
+    assert_eq!(picture.get_pixel(13, 18).0, sot_protocol::ink::INK_RGB);
+
+    // the kernel says it drew page 2, so a drawing on page 7 is refused and the file goes
+    assert_eq!(set_drawing(Some(state.path()), &workspaces, true, 9_005_001, "ws-pg-1", &page(7)).await, Err(selection_code::NOT_AN_IMAGE));
+    assert!(!file.exists(), "the refusal removes the file");
+    forget(9_005_001);
+
+    // an agent that takes no drawing is refused before its kernel is asked anything
+    let quiet = tempfile::tempdir().unwrap();
+    workspaces.insert(row_with_kernel(quiet.path(), project.path(), "ws-pg-2", "none", drawn_page(2)));
+    assert_eq!(set_drawing(Some(state.path()), &workspaces, true, 9_005_002, "ws-pg-2", &page(2)).await, Err(selection_code::NO_AGENT));
+    assert!(!quiet.path().join("asked").exists(), "no kernel request for a row that takes no drawing");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -528,7 +606,7 @@ async fn two_drawings_at_once_leave_the_file_naming_the_picture_it_holds() {
     // The second drawing's picture is the one on disk, and the file names it.
     let apart = tempfile::tempdir().unwrap();
     let files = crate::files::tree::FilesMode::new(apart.path().to_path_buf()).unwrap();
-    let alone = crate::files::preview::ink::compose(&files, "alone", &b).unwrap();
+    let alone = crate::files::preview::ink::compose(&files, "alone", &b, None).unwrap();
     assert_eq!(std::fs::read(&picture).unwrap(), std::fs::read(alone).unwrap(), "the picture holds the second drawing");
     assert_eq!(named_by(&file).1, digest_of(&b), "the file names the picture it holds");
     forget(9_004_001);

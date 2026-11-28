@@ -327,9 +327,35 @@ async fn a_hello_says_whether_the_daemon_posts_as_the_person_and_an_old_daemon_d
     assert_eq!(seen, [("posts-as-person", true), ("old-daemon-chat", false)]);
 }
 
-/// The accepted hello sets the connection's `takes_drawing` and `posts_plain_text` each from what the daemon said; a hello
-/// without a field leaves it false. An earlier release's hello (a drawing taken, no word on plain text) tells the two
-/// apart: the window may send it a drawing and must not post to it.
+/// A hello that carries the state of the daemon's update gives it to the window as the one typed event, right after
+/// that connection's `Connected`. A daemon that predates the field gives none, and neither does a hello whose field is
+/// no state: both still connect.
+#[tokio::test]
+async fn a_hello_with_an_update_state_emits_it_after_connected_and_an_old_daemons_emits_none() {
+    let _env = crate::net::state::test_env::set_test_env();
+    let mut says = hello_ok();
+    says["update"] = serde_json::json!({"phase": "ready", "version": "0.7.4", "detail": "applies at the next start"});
+    let mut garbled = hello_ok();
+    garbled["update"] = serde_json::json!({"phase": 7});
+    let mut seen = Vec::new();
+    for (host, reply) in [("update-state", says), ("update-old-daemon", hello_ok()), ("update-garbled", garbled)] {
+        let events = events_until_the_daemon_closes(host, reply, Vec::new()).await;
+        let connected = events.iter().position(|e| e.starts_with("Connected")).expect("the hello was accepted");
+        let updates: Vec<(usize, bool)> = events
+            .iter()
+            .enumerate()
+            .filter(|(_, e)| e.starts_with("Update"))
+            .map(|(at, e)| (at - connected, e.contains("phase: Ready") && e.contains("version: \"0.7.4\"")))
+            .collect();
+        seen.push((host, updates));
+    }
+    assert_eq!(seen, [("update-state", vec![(1, true)]), ("update-old-daemon", vec![]), ("update-garbled", vec![])]);
+}
+
+/// The accepted hello sets the connection's `takes_drawing`, `draws_pages` and `posts_plain_text` each from what the
+/// daemon said; a hello without a field leaves it false. An earlier release's hello (a drawing taken, no word on plain
+/// text or on pages) tells them apart: the window may send it a picture's drawing and must not post to it or send it a
+/// page's.
 #[test]
 fn the_accepted_hello_sets_whether_the_connection_takes_a_drawing_and_posts_plain_text() {
     let _env = crate::net::state::test_env::set_test_env();
@@ -341,13 +367,34 @@ fn the_accepted_hello_sets_whether_the_connection_takes_a_drawing_and_posts_plai
         if plain {
             says["posts_plain_text"] = serde_json::json!(true);
         }
+        // the word on pages is told apart from both: it is said exactly when the two others differ
+        if drawing != plain {
+            says["draws_pages"] = serde_json::json!(true);
+        }
         says
     };
     for (reply, want) in [(with(true, true), (true, true)), (with(false, false), (false, false)), (with(true, false), (true, false)), (with(false, true), (false, true))] {
         let host: HostKey = "takes-drawing".to_string();
-        let mut session = SessionState { host: host.clone(), memory: crate::net::state::SessionMemory::fresh(), gate: StateSaveGate::new(), takes_drawing: !want.0, posts_plain_text: !want.1 };
+        let mut session = SessionState { host: host.clone(), memory: crate::net::state::SessionMemory::fresh(), gate: StateSaveGate::new(), takes_drawing: !want.0, draws_pages: want.0 == want.1, posts_plain_text: !want.1, serves_page_words: false };
         accept_hello(Frame::res(1, op::HELLO, reply), &host, &mut session, ResolvedDial::Local, &|_| {}, &NoWindow).unwrap();
-        assert_eq!((session.takes_drawing, session.posts_plain_text), want);
+        assert_eq!((session.takes_drawing, session.posts_plain_text, session.draws_pages), (want.0, want.1, want.0 != want.1));
+    }
+}
+
+/// The accepted hello sets the connection's `serves_page_words` from what the daemon said; a hello without the field
+/// leaves it false, so a window sends no words request to an older daemon.
+#[test]
+fn the_accepted_hello_sets_whether_the_connection_serves_page_words() {
+    let _env = crate::net::state::test_env::set_test_env();
+    for says in [true, false] {
+        let mut reply = hello_ok();
+        if says {
+            reply["serves_page_words"] = serde_json::json!(true);
+        }
+        let host: HostKey = "serves-words".to_string();
+        let mut session = SessionState { host: host.clone(), memory: crate::net::state::SessionMemory::fresh(), gate: StateSaveGate::new(), takes_drawing: false, draws_pages: false, posts_plain_text: false, serves_page_words: !says };
+        accept_hello(Frame::res(1, op::HELLO, reply), &host, &mut session, ResolvedDial::Local, &|_| {}, &NoWindow).unwrap();
+        assert_eq!(session.serves_page_words, says);
     }
 }
 
@@ -961,4 +1008,40 @@ async fn connect_pipe_refuses_a_pipe_another_account_serves() {
         Err(e) => format!("{e:#}"),
     };
     assert!(refused.contains("not connecting"), "{refused}");
+}
+
+#[tokio::test]
+async fn the_preamble_and_retirement_bound_a_return_to_one_connection() {
+    let host = "return-connection-lifetime".to_string();
+    let (events, _) = std::sync::mpsc::channel();
+    let (requests, rx) = outgoing_channel();
+    let mut outbox = Outbox::new(rx);
+    let mut phase = outbox.preview_link.subscribe();
+    let (near, far) = tokio::io::duplex(16 * 1024);
+    let (rx, tx) = tokio::io::split(near);
+    let session = run_protocol(host.clone(), codec::buffered(rx), tx, None, &events, &mut outbox, &NoWindow, ResolvedDial::Local, None);
+    let daemon = async {
+        let (rx, mut tx) = tokio::io::split(far);
+        let mut rx = codec::buffered(rx);
+        for op in [op::HELLO, op::TREE_ROOT, op::PREVIEW_GET] {
+            let (request, _) = codec::read_frame(&mut rx).await.unwrap();
+            assert_eq!(request.op, op);
+            assert_eq!(*phase.borrow(), PreviewLink::Preamble);
+            let reply = if op == op::HELLO { hello_ok() } else { serde_json::json!({"error":"refused"}) };
+            codec::write_frame(&mut tx, &Frame::res(request.id, op, reply), None).await.unwrap();
+        }
+        phase.wait_for(|p| *p == PreviewLink::Ready).await.unwrap();
+    };
+    let (_, ended) = tokio::time::timeout(std::time::Duration::from_secs(5), async { tokio::join!(daemon, session) })
+        .await.expect("the session ends when the fixture drops its live stream");
+    assert!(ended.is_err());
+    assert_eq!(*phase.borrow(), PreviewLink::Down);
+
+    // The next hello retires even a request that raced the previous connection's end.
+    requests.send(OutgoingReq::ReturnPreview { node_id: "check".into(), workspace_id: None, fit_w: None, fit_h: None, generation: 1 }).unwrap();
+    requests.send(OutgoingReq::PreviewGet { node_id: "queued".into(), workspace_id: None, page: Some(2), fit_w: None, fit_h: None, generation: 2 }).unwrap();
+    drop(requests);
+    outbox.retire(&events, &host).await;
+    assert!(matches!(outbox.recv().await, Some(OutgoingReq::PreviewGet { page: Some(2), generation: 2, .. })));
+    assert!(outbox.recv().await.is_none());
 }

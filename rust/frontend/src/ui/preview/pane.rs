@@ -43,6 +43,9 @@ pub(in crate::ui) fn resolve_previewed_path(installed: Option<&str>, root: Optio
 /// or if the content looks binary, the pane shows a one-line summary instead.
 const PREVIEW_TEXT_CAP: usize = 512 * 1024;
 
+#[cfg(all(test, feature = "test-window-progress"))]
+thread_local! { pub(in crate::ui) static PREVIEW_RENDERS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
+
 /// Heuristic: does this blob look like binary (not safe to shape as text)?
 /// A NUL byte in the leading window is the classic giveaway — text files
 /// don't contain `0x00`, but HDF5 / images / archives / most binaries do
@@ -285,6 +288,8 @@ impl State {
     /// font-rescale path (which replays against the cached source).
     #[allow(clippy::too_many_lines, reason = "routes a preview blob to its renderer by mime; predates the 100-line limit")]
     pub(in crate::ui) fn render_preview_source(&mut self, mime: &str, bytes: &[u8]) {
+        #[cfg(all(test, feature = "test-window-progress"))]
+        PREVIEW_RENDERS.set(PREVIEW_RENDERS.get() + 1);
         self.shaped.clear_selection();
         let scale = self.canvas.scale() * self.canvas.text_scale_mult();
         let route = match preview_route(mime) {
@@ -318,7 +323,7 @@ impl State {
                 Ok((q, src_w, src_h)) => {
                     // Pre-downsample size for the ADR-0034 scalebar (see field
                     // docs). Same as the texture's unless the GPU-fit shrank it.
-                    self.raster.install(q, (src_w, src_h), self.preview_source.node_id());
+                    self.raster.install(q, (src_w, src_h), self.preview_source.node_id(), self.pages.page().map(|(page, _)| page));
                     if self.pages.take_keep_view() {
                         // Zoom re-raster of the same page (ADR 0021): the new
                         // bitmap is the same page at higher resolution. Fit-to-
@@ -343,6 +348,9 @@ impl State {
                             .filter(|nid| Self::is_image_node_id(nid))
                             .map(str::to_owned);
                         self.raster.reset_view(carry.as_deref());
+                        // A fresh page, or the same file read again: the words and the selection were the old one's.
+                        let said = self.pdf_select.forget();
+                        self.drop_notice(said);
                     }
                 }
                 Err(e) => tracing::warn!(error = %e, "preview-png decode failed"),
@@ -470,7 +478,7 @@ impl State {
                 let (device, queue, pipeline) = (self.gpu.device(), self.gpu.queue(), self.brushes.pipeline());
                 match Quad::from_rgba8(device, queue, pipeline, &picture.rgba, picture.w, picture.h) {
                     Ok(quad) => {
-                        self.raster.install(quad, (picture.w, picture.h), self.preview_source.node_id());
+                        self.raster.install(quad, (picture.w, picture.h), self.preview_source.node_id(), None);
                         self.raster.reset_view(None);
                         self.window.request_redraw();
                         return true;

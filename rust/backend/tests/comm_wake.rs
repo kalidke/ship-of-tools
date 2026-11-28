@@ -143,9 +143,13 @@ fn append_mail_to(env: &Env, handle: &str, n: usize) {
 
 /// Marks `HANDLE`'s first `n` inbox lines read, as `comm-poll.sh` or the Stop hook does: the cursor's count form.
 fn read_mail(env: &Env, n: usize) {
+    read_mail_of(env, HANDLE, n);
+}
+
+fn read_mail_of(env: &Env, handle: &str, n: usize) {
     let dir = env.comm_root.join("read");
     std::fs::create_dir_all(&dir).expect("mkdir read");
-    std::fs::write(dir.join(format!("{HANDLE}.cursor")), format!("{n}\n")).expect("write cursor");
+    std::fs::write(dir.join(format!("{handle}.cursor")), format!("{n}\n")).expect("write cursor");
 }
 
 async fn wait_pings(log: &Path, want: usize, within: Duration) -> bool {
@@ -195,14 +199,14 @@ impl Row {
 }
 
 /// A second ready capsule row declaring `handle`.
-async fn add_row(row: &mut Row, label: &str, handle: &str, root: &str) -> String {
+async fn add_row(row: &mut Row, label: &str, handle: &str, root: &str, agent: &str) -> String {
     let root = row.env._tmp.path().join(root);
     std::fs::create_dir_all(&root).expect("mkdir second root");
     let create = serde_json::json!({
         "label": label,
         "project_root": root.to_string_lossy(),
         "runtime": "capsule",
-        "agent": "claude",
+        "agent": agent,
     });
     let res = call(&mut row.conn, row.next_id, op::WORKSPACE_CREATE, create).await;
     row.next_id += 1;
@@ -238,12 +242,12 @@ async fn start(tag: &str, log: Option<PathBuf>, in_dialog: bool) -> Row {
 /// env vars on the daemon. The wake's points `comm.wake.hold`, `final_ok`, `done` and `looked` (keyed by `HANDLE`) are armed on the row's holds folder
 /// before the daemon starts, counting only.
 async fn start_with(tag: &str, log: Option<PathBuf>, in_dialog: bool, ctl: &[&str], extra: &[(&str, &str)]) -> Row {
-    start_full(tag, log, in_dialog, ctl, extra, 0, 0).await
+    start_full(tag, log, in_dialog, ctl, extra, (0, 0), HANDLE).await
 }
 
 /// [`start_with`], the first `hold_holds` arrivals at `comm.wake.hold` held (as the wake's hold begins) and the first
 /// `final_holds` at `comm.wake.final_ok` held (after the wake's last check, before its typing) until the test releases them.
-async fn start_full(tag: &str, log: Option<PathBuf>, in_dialog: bool, ctl: &[&str], extra: &[(&str, &str)], hold_holds: usize, final_holds: usize) -> Row {
+async fn start_full(tag: &str, log: Option<PathBuf>, in_dialog: bool, ctl: &[&str], extra: &[(&str, &str)], (hold_holds, final_holds): (usize, usize), observed_handle: &str) -> Row {
     assert!(sot_capsule_exe().is_file(), "{CAPSULE_EXE_NAME} not found next to sotd — build it first (cargo build -p sot-capsule --bin sot-capsule)");
     let env = Env::new(tag);
     let log = log.unwrap_or_else(|| env._tmp.path().join("ping.log"));
@@ -263,7 +267,7 @@ async fn start_full(tag: &str, log: Option<PathBuf>, in_dialog: bool, ctl: &[&st
     let hold = env.holds.arm("comm.wake.hold").hold(hold_holds);
     let final_ok = env.holds.arm("comm.wake.final_ok").hold(final_holds);
     let done = env.holds.arm("comm.wake.done").hold(0);
-    let looked = env.holds.arm("comm.wake.looked").key(HANDLE).hold(0);
+    let looked = env.holds.arm("comm.wake.looked").key(observed_handle).hold(0);
     env.spawn_sotd_with_path_and_env(&stub_dir, extra);
     let (mut conn, mut next_id) = connect_and_hello(&env.socket_path).await;
     let create = serde_json::json!({
@@ -293,6 +297,389 @@ async fn an_idle_row_is_woken_once() {
     // The mail is still unread; the same batch is not woken again.
     two_looks(&row).await;
     assert_eq!(pings(&row.log), 1);
+    row.env.kill_daemon_bounded().await;
+}
+
+const CODEX: &str = "codexh";
+const THREAD: &str = "aaaaaaaa-1111-4222-8333-444444444444";
+const WAKE_LINE: &str = "[sot-comm] you have mail: run comm-poll.sh";
+
+/// A stand-in `codex`, `<d>` its folder of records and controls. Asked for its queue command's help it logs the
+/// question in `<d>/helped` and names the command's two options, or neither with `<d>/no-queue`. A queue run is
+/// recorded in `<d>/queued` (its folder, its home, `NO_COLOR`, its arguments) and then acknowledged, or with
+/// `hang` in `<d>/mode` it hangs with a child of its own, whose pid goes to `<d>/child`. Anything else is a session, the
+/// row's leg: it names its conversation as the row plugin's hook does, moving `<d>/bind` to the row's binding file
+/// whenever a test writes one, draws a free prompt as Claude Code's is drawn (so a wake that typed would type here) and
+/// records every byte it is sent, Enter included, in `<d>/typed`.
+const STAND_IN_CODEX: &str = r#"#!/bin/sh
+d='<d>'
+case "$*" in
+    'queue --help')
+        echo asked >> "$d/helped"
+        if [ -f "$d/no-queue" ]; then echo 'Usage: codex [OPTIONS] [PROMPT]'; else echo 'Usage: codex queue [OPTIONS] --thread <THREAD> --message <TEXT>'; fi
+        exit 0 ;;
+    *--help) exit 0 ;;
+esac
+if [ "$1" = queue ]; then
+    { printf 'cwd=%s\nhome=%s\nno_color=%s\n' "$PWD" "$HOME" "${NO_COLOR-unset}"; for a in "$@"; do printf 'arg=%s\n' "$a"; done; } >> "$d/queued"
+    if [ "$(cat "$d/mode" 2>/dev/null)" = hang ]; then sleep 300 & echo $! > "$d/child"; wait; fi
+    echo "Queued message cccccccc-1111-4222-8333-444444444444 for thread $3."
+    exit 0
+fi
+( while :; do [ ! -f "$d/bind" ] || mv "$d/bind" "$SOT_CODEX_THREAD_FILE"; sleep 0.1; done ) &
+rule=''; i=0; while [ $i -lt 60 ]; do rule="$rule$(printf '\342\224\200')"; i=$((i+1)); done
+printf '%s\033[K\n\342\235\257\302\240\033[K\n%s\033[K\n footer 0\033[K\033[2A\033[3G' "$rule" "$rule"
+: > "$d/session"
+stty raw -echo
+exec cat >> "$d/typed"
+"#;
+
+/// A Ready Codex row declaring [`CODEX`]: its leg is the repo's real `ccx` and [`STAND_IN_CODEX`], both in the daemon's
+/// stub folder, so the wake resolves the launcher and the launcher the binary as an installed row's do.
+struct Codex {
+    dir: PathBuf,
+    ws: String,
+}
+
+impl Codex {
+    fn read(&self, name: &str) -> String {
+        std::fs::read_to_string(self.dir.join(name)).unwrap_or_default()
+    }
+
+    /// How many times the queue command ran.
+    fn runs(&self) -> usize {
+        self.read("queued").matches("arg=queue\n").count()
+    }
+
+    /// Writes the row's binding file through its session, as the hook would, and waits until it is there.
+    async fn bind(&self, text: &str) {
+        std::fs::write(self.dir.join("bind.new"), text).unwrap();
+        std::fs::rename(self.dir.join("bind.new"), self.dir.join("bind")).unwrap();
+        wait_for("the session's binding write", || !self.dir.join("bind").exists()).await;
+    }
+}
+
+/// Where the daemon reads a row's binding: `codex-thread` in the row's state folder.
+fn binding_file(env: &Env, ws: &str) -> PathBuf {
+    env.state_root.join("sot").join("workspaces").join(ws).join("codex-thread")
+}
+
+/// `ctl`: the stand-in's control files (`name` or `name=content`) there before the row starts.
+async fn add_codex_row(row: &mut Row, ctl: &[&str]) -> Codex {
+    let dir = codex_stand_in(row, ctl);
+    let ws = add_row(row, "codex-row", CODEX, "codex-root", "codex").await;
+    wait_for("the Codex row's session", || dir.join("session").exists()).await;
+    Codex { dir, ws }
+}
+
+/// Puts [`STAND_IN_CODEX`] and the repo's `ccx` in the daemon's stub folder; returns the stand-in's folder.
+fn codex_stand_in(row: &Row, ctl: &[&str]) -> PathBuf {
+    let dir = row.env._tmp.path().join("cx");
+    std::fs::create_dir_all(&dir).unwrap();
+    for entry in ctl {
+        let (name, content) = entry.split_once('=').unwrap_or((entry, ""));
+        std::fs::write(dir.join(name), content).unwrap();
+    }
+    sot_platform::test_exec::write_executable(&row.stub_dir.join("codex"), STAND_IN_CODEX.replace("<d>", &dir.to_string_lossy()));
+    let ccx = concat!(env!("CARGO_MANIFEST_DIR"), "/../../agents/codex/bin/ccx");
+    sot_platform::test_exec::write_executable(&row.stub_dir.join("ccx"), std::fs::read(ccx).unwrap());
+    dir
+}
+
+/// Appends one complete inbox line per `(from, to)` pair to `handle`'s inbox, in one write.
+fn append_lines(env: &Env, handle: &str, lines: &[(&str, &str)]) {
+    let dir = env.comm_root.join("inbox");
+    std::fs::create_dir_all(&dir).expect("mkdir inbox");
+    let text: String = lines.iter().map(|(from, to)| format!("{{\"from\":\"{from}\",\"to\":\"{to}\",\"repo\":\"r\",\"msg\":\"hi\",\"ts\":\"2026-01-01T00:00:00Z\"}}\n")).collect();
+    let mut f = std::fs::OpenOptions::new().create(true).append(true).open(dir.join(format!("{handle}.jsonl"))).expect("open inbox");
+    std::io::Write::write_all(&mut f, text.as_bytes()).expect("append inbox");
+}
+
+/// Rules 1, 3, 6 and 7. Directed unread mail to a Ready Codex row runs the row's own queue command once: the
+/// launcher's binary, in the row's folder, under the daemon's home and without its nesting variables, for the
+/// conversation the row's binding names, the fixed line its one message. Lines the unread rule does not count ask
+/// nothing. While that mail is unread nothing more is asked, with more mail on top too; once it is read newer mail is
+/// asked for, and so is a conversation the binding newly names. Not one byte reaches the Codex row's terminal and no
+/// wake attempt attaches to it: the only attempt that ends in this daemon before the Claude row's own mail is that
+/// row's boot look, and no pen is taken. Beside it a page reply to the Codex row is refused as before and the Claude
+/// row is woken by typing as before. Red before the change: the daemon skipped a Codex row and ran nothing. With a
+/// keyboard path enabled for a Codex row this fails on the typed bytes and on the attempt counts.
+#[tokio::test]
+async fn mail_asks_a_ready_codex_rows_conversation_once_and_types_nothing() {
+    const OTHER: &str = "dddddddd-1111-4222-8333-444444444444";
+    let _serial = SERIAL.lock().await;
+    let mut row = start_full("cw-codex", None, false, &[], &[("NO_COLOR", "1")], (0, 0), CODEX).await;
+    pass_boot_look(&row).await;
+    let cx = add_codex_row(&mut row, &[]).await;
+    cx.bind(&format!("{THREAD}\n")).await;
+    assert_eq!(std::fs::read_to_string(binding_file(&row.env, &cx.ws)).unwrap(), format!("{THREAD}\n"), "the binding file is not where this suite looks");
+    append_lines(&row.env, CODEX, &[("other", ""), (CODEX, CODEX), ("other", "someone-else")]);
+    two_looks(&row).await;
+    assert_eq!(cx.runs(), 0, "a broadcast copy, an own line or another handle's line asked the row");
+    append_mail_to(&row.env, CODEX, 1);
+    wait_for("the queue command", || cx.runs() == 1).await;
+    let root = row.env._tmp.path().join("codex-root").canonicalize().unwrap();
+    let asked = |thread: &str| format!("cwd={}\nhome={}\nno_color=unset\narg=queue\narg=--thread\narg={thread}\narg=--message\narg={WAKE_LINE}\n", root.display(), row.env.home_root.display());
+    assert_eq!(cx.read("queued"), asked(THREAD));
+    append_mail_to(&row.env, CODEX, 1);
+    two_looks(&row).await;
+    assert_eq!(cx.runs(), 1, "a second request for mail already asked for");
+    read_mail_of(&row.env, CODEX, 5);
+    two_looks(&row).await;
+    assert_eq!(cx.runs(), 1, "a read inbox asked the row");
+    append_mail_to(&row.env, CODEX, 1);
+    wait_for("the request for newer mail", || cx.runs() == 2).await;
+    cx.bind(&format!("{OTHER}\n")).await;
+    wait_for("the request to the newly named conversation", || cx.runs() == 3).await;
+    two_looks(&row).await;
+    assert_eq!(cx.read("queued"), asked(THREAD).repeat(2) + &asked(OTHER));
+    let reply = call(&mut row.conn, row.next_id, "page.reply", serde_json::json!({ "workspace_id": cx.ws, "handle": CODEX, "line": "[sot-page] approve" })).await.payload;
+    row.next_id += 1;
+    assert_eq!((reply["outcome"].as_str(), reply["detail"].as_str()), (Some("refused"), Some("not_typeable")));
+    assert_eq!(cx.read("typed"), "", "bytes reached the Codex row's terminal");
+    assert_eq!((row.hold.arrivals(), row.done.arrivals()), (0, 1), "a wake attempt took a pen, or attached beyond the Claude row's boot look");
+    append_mail(&row.env, 1);
+    assert!(wait_pings(&row.log, 1, WAKE_WITHIN).await, "the Claude row was not woken beside the Codex row");
+    assert_eq!(cx.read("typed"), "", "bytes reached the Codex row's terminal");
+    row.env.kill_daemon_bounded().await;
+}
+
+/// Rule 2. A Codex row whose session has named no conversation, or whose binding file holds something that is no
+/// conversation id, is asked nothing: neither the launcher nor the binary runs, the mail stays unread, and the daemon
+/// says so once for the episode, not once a look. When the session names one, that mail is asked for.
+#[tokio::test]
+async fn a_codex_row_that_names_no_conversation_is_asked_nothing_until_it_does() {
+    let _serial = SERIAL.lock().await;
+    let mut row = start_full("cw-codex-unbound", None, false, &[], &[], (0, 0), CODEX).await;
+    let cx = add_codex_row(&mut row, &[]).await;
+    append_mail_to(&row.env, CODEX, 1);
+    two_looks(&row).await;
+    cx.bind("not a conversation id\n").await;
+    two_looks(&row).await;
+    assert_eq!((cx.runs(), cx.read("helped").as_str()), (0, ""), "something ran for a row with no conversation to ask");
+    assert_eq!(daemon_log(&row.env).matches("no conversation to ask").count(), 1, "said per look, or never");
+    cx.bind(&format!("{THREAD}\n")).await;
+    wait_for("the queue command", || cx.runs() == 1).await;
+    assert_eq!(cx.read("typed"), "", "bytes reached the Codex row's terminal");
+    row.env.kill_daemon_bounded().await;
+}
+
+/// Whether `workspace.list` marks the row not woken by mail.
+async fn listed_not_woken(row: &mut Row, ws: &str) -> bool {
+    let id = row.next_id;
+    row.next_id += 1;
+    let payload = call(&mut row.conn, id, op::WORKSPACE_LIST, serde_json::json!({})).await.payload;
+    find_row(&payload, ws).and_then(|r| r["not_woken_by_mail"].as_bool()).unwrap_or(false)
+}
+
+/// A Ready Codex session whose leg has neither the hook marker nor a binding is listed `not_woken_by_mail` (the stand-in
+/// plus the real `ccx` with no plugin cache writes no marker); once its session names a conversation it is not. The
+/// Claude row of the harness is never marked. Red before the change: the list has no such field. Mail to it is logged once
+/// as waiting, with the words that name `sot-fe restart`.
+#[tokio::test]
+async fn a_codex_session_that_names_no_conversation_is_listed_not_woken_by_mail_until_it_does() {
+    let _serial = SERIAL.lock().await;
+    let mut row = start_full("cw-codex-marked", None, false, &[], &[], (0, 0), CODEX).await;
+    let cx = add_codex_row(&mut row, &[]).await;
+    let main = row.ws.clone();
+    assert!(listed_not_woken(&mut row, &cx.ws).await, "an unhooked Codex session with no binding is not marked");
+    assert!(!listed_not_woken(&mut row, &main).await, "a Claude session is marked");
+    append_mail_to(&row.env, CODEX, 1);
+    two_looks(&row).await;
+    let log = daemon_log(&row.env);
+    assert_eq!(log.matches("sot-fe restart").count(), 1, "the wake's log does not say how to start the agent again, once");
+    assert!(log.contains("only if this computer's install starts Codex with them (the installer, and a Codex that accepts --no-daemon)"), "the wake's log promises more than a restart can: {log}");
+    cx.bind(&format!("{THREAD}\n")).await;
+    assert!(!listed_not_woken(&mut row, &cx.ws).await, "a session that named its conversation is still marked");
+    assert!(!listed_not_woken(&mut row, &main).await, "a Claude session is marked");
+    row.env.kill_daemon_bounded().await;
+}
+
+/// Sets or removes (`None`) the `floor` fact on the Codex handle's registry entry, which carries this host and the row's
+/// id, as a join writes it, so the entry is the row's own.
+fn set_codex_floor(env: &Env, ws: &str, floor: Option<&str>) {
+    support::write_registry(&env.comm_root, |doc| {
+        let entry = doc["agents"][CODEX].take();
+        let mut entry = if entry.is_object() { entry } else { serde_json::json!({}) };
+        entry["host"] = serde_json::json!(TEST_STATE_HOST);
+        entry["workspace_id"] = serde_json::json!(ws);
+        match floor {
+            Some(f) => entry["floor"] = serde_json::json!(f),
+            None => {
+                entry.as_object_mut().unwrap().remove("floor");
+            }
+        }
+        doc["agents"][CODEX] = entry;
+    });
+}
+
+/// Writes the plugin cache and the selection script that make the repo's `ccx` stamp its marker, as `selection.rs`'s
+/// `codex_selection_follows_the_launcher_across_resets` does: the next leg the daemon starts then carries the row's hooks.
+fn stage_codex_hooks(row: &Row) {
+    let agents = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../agents");
+    let cache = row.env.home_root.join(".codex/plugins/cache/sot-local/sot-row/0.1.0");
+    std::fs::create_dir_all(cache.join("hooks")).unwrap();
+    std::fs::create_dir_all(cache.join(".codex-plugin")).unwrap();
+    std::fs::write(cache.join(".codex-plugin/plugin.json"), r#"{"name":"sot-row","version":"0.1.0","hooks":"./hooks/hooks.json"}"#).unwrap();
+    std::fs::write(cache.join("hooks/hooks.json"), std::fs::read(agents.join("codex/row-hooks.json")).unwrap()).unwrap();
+    std::fs::create_dir_all(row.env.comm_root.join("bin")).unwrap();
+    sot_platform::test_exec::write_executable(&row.env.comm_root.join("bin/sot-selection-hook.sh"), std::fs::read(agents.join("sot-selection-hook.sh")).unwrap());
+}
+
+/// `workspace.restart`'s answer for `session`, asked by the session `by` runs in (`""` for none).
+async fn restart_as(row: &mut Row, session: &str, by: &str) -> serde_json::Value {
+    let id = row.next_id;
+    row.next_id += 1;
+    call(&mut row.conn, id, op::WORKSPACE_RESTART, serde_json::json!({ "session": session, "by": by })).await.payload
+}
+
+async fn restart_session(row: &mut Row, session: &str) -> serde_json::Value {
+    restart_as(row, session, "").await
+}
+
+/// The plan's done test. A Ready Codex session whose leg has no marker is asked nothing for mail and is listed not woken;
+/// `workspace.restart` refuses it while a turn runs (the registry entry's `floor`), by the asker's own session under any
+/// name, and while the registry cannot be read, and the stand-in is not started again; once woken it is refused as
+/// `not_needed`;
+/// once the repo's `ccx` can stamp its marker, a restart stops the agent and starts it again, the marker exists, the
+/// session is no longer listed, and its next mail is asked through the queue for the conversation it names. A name no
+/// session has and the harness's Claude session are refused, and not one byte reached the Codex terminal. Red before the
+/// change: the daemon knew no such op.
+#[tokio::test]
+async fn a_codex_session_started_without_its_hooks_is_restarted_and_then_woken_by_mail() {
+    let _serial = SERIAL.lock().await;
+    let mut row = start_full("cw-codex-restart", None, false, &[], &[], (0, 0), CODEX).await;
+    let cx = add_codex_row(&mut row, &[]).await;
+    let (main, marker) = (row.ws.clone(), row.env.state_root.join("sot").join("workspaces").join(&cx.ws).join("selection-hook"));
+    append_mail_to(&row.env, CODEX, 1);
+    two_looks(&row).await;
+    assert_eq!(cx.runs(), 0, "a session with no conversation was asked");
+    assert!(listed_not_woken(&mut row, &cx.ws).await);
+
+    set_codex_floor(&row.env, &cx.ws, Some("user"));
+    std::fs::remove_file(cx.dir.join("session")).unwrap();
+    let busy = restart_session(&mut row, &cx.ws).await;
+    assert_eq!(busy["code"].as_str(), Some("busy"), "{busy}");
+    two_looks(&row).await;
+    assert!(!cx.dir.join("session").exists(), "a refused restart started the stand-in again");
+    set_codex_floor(&row.env, &cx.ws, None);
+    // The asker's own session, by its slug or its id, and a registry that cannot be read (no turn can be told): refused,
+    // and the stand-in is not started again.
+    for named in ["codex-row", cx.ws.as_str()] {
+        let own = restart_as(&mut row, named, &cx.ws).await;
+        assert_eq!(own["code"].as_str(), Some("own_session"), "{own}");
+    }
+    let registry = row.env.comm_root.join("registry.json");
+    let saved = std::fs::read(&registry).unwrap();
+    std::fs::write(&registry, "{ not json").unwrap();
+    let unreadable = restart_session(&mut row, &cx.ws).await;
+    std::fs::write(&registry, saved).unwrap();
+    assert_eq!(unreadable["code"].as_str(), Some("registry_unreadable"), "{unreadable}");
+    two_looks(&row).await;
+    assert!(!cx.dir.join("session").exists(), "a refused restart started the stand-in again");
+
+    stage_codex_hooks(&row);
+    let done = restart_session(&mut row, &cx.ws).await;
+    assert_eq!((done["outcome"].as_str(), done["slug"].as_str(), done["workspace_id"].as_str()), (Some("restarted"), Some("codex-row"), Some(cx.ws.as_str())), "{done}");
+    wait_for("the stand-in's second start", || cx.dir.join("session").exists()).await;
+    poll_for_phase(&mut row.conn, &mut row.next_id, &cx.ws, "ready", BOUND.max(Duration::from_secs(60))).await;
+    assert!(marker.is_file(), "the new leg was not launched with the row's hooks");
+    assert!(!listed_not_woken(&mut row, &cx.ws).await, "a restarted session is still marked");
+    cx.bind(&format!("{THREAD}\n")).await;
+    wait_for("the queue command", || cx.runs() == 1).await;
+    assert!(cx.read("queued").contains(&format!("arg={THREAD}\n")), "{}", cx.read("queued"));
+
+    // The session is no longer marked, so a restart is not needed and would end its conversation.
+    std::fs::remove_file(cx.dir.join("session")).unwrap();
+    let needless = restart_session(&mut row, &cx.ws).await;
+    assert_eq!(needless["code"].as_str(), Some("not_needed"), "{needless}");
+    two_looks(&row).await;
+    assert!(!cx.dir.join("session").exists(), "a refused restart started the stand-in again");
+    let unknown = restart_session(&mut row, "nobody").await;
+    assert_eq!(unknown["code"].as_str(), Some("unknown_workspace"), "{unknown}");
+    let claude = restart_session(&mut row, &main).await;
+    assert_eq!(claude["code"].as_str(), Some("not_codex"), "{claude}");
+    assert_eq!(cx.read("typed"), "", "bytes reached the Codex row's terminal");
+    row.env.kill_daemon_bounded().await;
+}
+
+/// Rule 7. Mail to a Codex row that is not Ready asks nothing: neither the launcher nor the binary runs. The row was
+/// never started; its state folder holds a conversation id, as an ended run's would, so only the Ready rule keeps the
+/// request back (with the Ready check removed from the look this test is red on the launcher's question).
+#[tokio::test]
+async fn mail_to_a_codex_row_that_is_not_ready_asks_nothing() {
+    const REST: &str = "codex-rest";
+    let _serial = SERIAL.lock().await;
+    let mut row = start_full("cw-codex-rest", None, false, &[], &[], (0, 0), CODEX).await;
+    let dir = codex_stand_in(&row, &[]);
+    let root = row.env._tmp.path().join("codex-root");
+    std::fs::create_dir_all(&root).unwrap();
+    row.env.seed_capsule_toml(REST, REST, &root, "codex");
+    row.env.kill_daemon_bounded().await;
+    row.env.spawn_sotd_with_prepended_path(&row.stub_dir);
+    (row.conn, row.next_id) = connect_and_hello(&row.env.socket_path).await;
+    let join = call(&mut row.conn, row.next_id, op::AGENT_JOIN, serde_json::json!({ "workspace_id": REST, "handle": CODEX })).await;
+    row.next_id += 1;
+    assert_eq!(join.payload["ok"], true, "agent.join failed: {:?}", join.payload);
+    let binding = binding_file(&row.env, REST);
+    std::fs::create_dir_all(binding.parent().unwrap()).unwrap();
+    std::fs::write(&binding, format!("{THREAD}\n")).unwrap();
+    append_mail_to(&row.env, CODEX, 1);
+    two_looks(&row).await;
+    assert_ne!(phase_of_row(&mut row, REST).await, "ready");
+    let read = |name: &str| std::fs::read_to_string(dir.join(name)).unwrap_or_default();
+    assert_eq!((read("helped"), read("queued"), read("session")), Default::default(), "something ran for a row that is not Ready");
+    row.env.kill_daemon_bounded().await;
+}
+
+/// Rule 4. A refusal that stored nothing (here the launcher's: the binary's help names no queue command) is not tried
+/// again for more mail, for a read inbox or for newer mail after it; the interval itself is
+/// `comm::wake::codex`'s `a_new_request_goes_only_for_mail_not_yet_asked_for`. Codex's queue command never ran.
+#[tokio::test]
+async fn a_codex_queue_refused_before_it_ran_is_not_tried_again_for_newer_mail() {
+    let _serial = SERIAL.lock().await;
+    let mut row = start_full("cw-codex-refused", None, false, &[], &[], (0, 0), CODEX).await;
+    let cx = add_codex_row(&mut row, &["no-queue"]).await;
+    cx.bind(&format!("{THREAD}\n")).await;
+    append_mail_to(&row.env, CODEX, 1);
+    wait_for("the launcher's question", || cx.read("helped") == "asked\n").await;
+    wait_for("the refusal", || daemon_log(&row.env).contains("refused before it stored anything")).await;
+    append_mail_to(&row.env, CODEX, 1);
+    two_looks(&row).await;
+    read_mail_of(&row.env, CODEX, 2);
+    two_looks(&row).await;
+    append_mail_to(&row.env, CODEX, 1);
+    two_looks(&row).await;
+    assert_eq!((cx.read("helped").as_str(), cx.runs()), ("asked\n", 0), "a refused queue was tried again, or the command ran");
+    assert_eq!(cx.read("typed"), "", "bytes reached the Codex row's terminal");
+    row.env.kill_daemon_bounded().await;
+}
+
+/// Rules 5, 3 and 6. A Codex look in flight holds no other row: with the look held just before its command, the
+/// Claude row's mail is typed and sent. Released, the command hangs with a child; at the bound the daemon ends the
+/// whole tree and the outcome is unclear, so nothing more is asked for that mail or for more on top of it, and nothing
+/// is typed. (A retiring daemon is `comm::wake::codex`'s `a_fired_signal_ends_a_run_in_flight_and_starts_none`.)
+#[tokio::test]
+async fn a_codex_queue_that_hangs_holds_no_other_row_and_ends_with_its_tree_at_the_bound() {
+    let _serial = SERIAL.lock().await;
+    let mut row = start_full("cw-codex-hang", None, false, &[], &[], (0, 0), CODEX).await;
+    let about_to_run = row.env.holds.arm("comm.wake.codex.queue").key(CODEX).hold(1);
+    let cx = add_codex_row(&mut row, &["mode=hang"]).await;
+    cx.bind(&format!("{THREAD}\n")).await;
+    append_mail_to(&row.env, CODEX, 1);
+    about_to_run.reached_async(0).await;
+    append_mail(&row.env, 1);
+    assert!(wait_pings(&row.log, 1, WAKE_WITHIN).await, "a Codex look in flight held the tick for the Claude row");
+    about_to_run.release(0);
+    wait_for("the stand-in's child", || !cx.read("child").is_empty()).await;
+    let child: u32 = cx.read("child").trim().parse().unwrap();
+    wait_for("the bound", || daemon_log(&row.env).contains("outcome is unclear")).await;
+    let ended = || std::fs::read_to_string(format!("/proc/{child}/stat")).map_or(true, |stat| stat.rsplit_once(") ").map_or(true, |(_, rest)| rest.starts_with('Z')));
+    wait_for("the end of the stand-in's child", ended).await;
+    append_mail_to(&row.env, CODEX, 1);
+    two_looks(&row).await;
+    assert_eq!(cx.runs(), 1, "a request after an unclear one");
+    assert_eq!(cx.read("typed"), "", "bytes reached the Codex row's terminal");
     row.env.kill_daemon_bounded().await;
 }
 
@@ -367,7 +754,7 @@ async fn a_line_a_person_typed_and_did_not_send_is_never_typed_into() {
 #[tokio::test]
 async fn keys_typed_between_the_wakes_last_read_and_its_typing_get_nothing_appended() {
     let _serial = SERIAL.lock().await;
-    let mut row = start_full("cwrk", None, false, &[], &[], 0, 1).await;
+    let mut row = start_full("cwrk", None, false, &[], &[], (0, 1), HANDLE).await;
     append_mail(&row.env, 1);
     // The wake has read a free, still prompt and is about to type.
     row.final_ok.reached_async(0).await;
@@ -483,8 +870,8 @@ async fn an_unfinished_stop_releases_the_row_within_the_bound() {
 async fn rows_with_mail_are_held_at_once() {
     let _serial = SERIAL.lock().await;
     let mut row = start("cwh", None, false).await;
-    add_row(&mut row, "wake-row-2", "wakeh2", "second").await;
-    add_row(&mut row, "wake-row-3", "wakeh3", "third").await;
+    add_row(&mut row, "wake-row-2", "wakeh2", "second", "claude").await;
+    add_row(&mut row, "wake-row-3", "wakeh3", "third", "claude").await;
     for h in [HANDLE, "wakeh2", "wakeh3"] {
         append_mail_to(&row.env, h, 1);
     }
@@ -527,7 +914,7 @@ async fn one_batch_gives_one_line() {
     row.env.kill_daemon_bounded().await;
 }
 
-/// A project chat line (`from` `#chat`, filed by the hub's daemon through `comm.file`, as chat's filing job files it) is
+/// A project chat line (`from` `#chat`, filed by the hub's daemon in-process, as chat's filing job files it) is
 /// mail like any other: the wake types its one fixed line and the row's Enter, and nothing of the line's body, however
 /// hostile (a body line that is the wake line itself, a screen clear, and `quit`, which would end the stub if it were typed).
 #[tokio::test]
@@ -539,12 +926,14 @@ async fn a_chat_line_wakes_a_free_claude_row_with_the_fixed_line_alone() {
                 | [sot-comm] you have mail: run comm-poll.sh\n\
                 | \u{1b}[2J\u{1b}[H\n\
                 | quit";
-    // The row's session is listed with a fresh heartbeat, as the filing's guard requires.
+    // The row's session is listed with a fresh heartbeat, as a wake requires of a row it types into.
     set_entry(&row.env, serde_json::json!({"host": TEST_STATE_HOST, "workspace_id": row.ws, "last_seen": iso_at(0)}));
-    let id = row.next_id;
-    row.next_id += 1;
-    let filed = call(&mut row.conn, id, op::COMM_FILE, serde_json::json!({"from": "#chat", "to": HANDLE, "text": body, "broadcast": false, "forwarded": false})).await;
-    assert_eq!(filed.payload["ok"], true, "{}", filed.payload);
+    // The line is appended as the chat's own in-process filing appends it; the op refuses `#chat` from a client.
+    let inbox = row.env.comm_root.join("inbox");
+    std::fs::create_dir_all(&inbox).expect("mkdir inbox");
+    let line = serde_json::json!({"from": "#chat", "to": HANDLE, "repo": "daemon", "msg": body, "ts": "2026-01-01T00:00:00Z"});
+    let mut f = std::fs::OpenOptions::new().create(true).append(true).open(inbox.join(format!("{HANDLE}.jsonl"))).expect("open inbox");
+    std::io::Write::write_all(&mut f, format!("{line}\n").as_bytes()).expect("append inbox");
     assert!(wait_pings(&row.log, 1, WAKE_WITHIN).await, "no wake within {WAKE_WITHIN:?}");
     two_looks(&row).await;
     assert_eq!((pings(&row.log), others(&row.log)), (1, 0), "the wake typed more than its one line");
@@ -562,7 +951,7 @@ async fn a_newer_join_moves_the_handle_and_only_the_newer_row_is_woken() {
     let _serial = SERIAL.lock().await;
     let mut row = start("cw2", None, false).await;
     let older = row.ws.clone();
-    let newer = add_row(&mut row, "wake-row-2", HANDLE, "second").await;
+    let newer = add_row(&mut row, "wake-row-2", HANDLE, "second", "claude").await;
     let id = row.next_id;
     row.next_id += 1;
     let payload = call(&mut row.conn, id, op::WORKSPACE_LIST, serde_json::json!({})).await.payload;
@@ -615,7 +1004,7 @@ async fn a_newer_join_moves_the_handle_and_only_the_newer_row_is_woken() {
 async fn two_tomls_on_one_handle_keep_it_on_the_last_joiner_at_boot() {
     let _serial = SERIAL.lock().await;
     let mut row = start("cwt", None, false).await;
-    let second = add_row(&mut row, "wake-row-2", "wakeh2", "second").await;
+    let second = add_row(&mut row, "wake-row-2", "wakeh2", "second", "claude").await;
     row.env.kill_daemon_bounded().await;
     let dir = row.env.app_config_dir().join(format!("workspaces-{TEST_STATE_HOST}"));
     let mut rewritten = 0;
@@ -741,7 +1130,7 @@ async fn pass_boot_look(row: &Row) {
 #[tokio::test]
 async fn panel_focus_arriving_during_the_hold_is_refused() {
     let _serial = SERIAL.lock().await;
-    let mut row = start_full("cwph", None, false, &["panel", "focus-hold"], &[], 1, 0).await;
+    let mut row = start_full("cwph", None, false, &["panel", "focus-hold"], &[], (1, 0), HANDLE).await;
     wait_for_panel(&mut row).await;
     pass_boot_look(&row).await;
     append_mail(&row.env, 1);
@@ -939,7 +1328,7 @@ async fn a_new_run_drops_the_owed_enter_and_wakes_in_the_same_tick() {
 #[tokio::test]
 async fn an_attempt_never_types_into_a_run_it_did_not_check() {
     let _serial = SERIAL.lock().await;
-    let mut row = start_full("cwfr", None, false, &[], &[SHORT_BACKOFF], 0, 1).await;
+    let mut row = start_full("cwfr", None, false, &[], &[SHORT_BACKOFF], (0, 1), HANDLE).await;
     append_mail(&row.env, 1);
     row.final_ok.reached_async(0).await;
     // The new run draws the dialog, not the prompt.
@@ -1049,7 +1438,7 @@ async fn page_reply_never_types_into_a_dialog_a_draft_or_a_working_row() {
 #[tokio::test]
 async fn a_page_reply_and_a_wake_never_type_at_once() {
     let _serial = SERIAL.lock().await;
-    let mut row = start_full("pr-wake", None, false, &[], &[], 0, 1).await;
+    let mut row = start_full("pr-wake", None, false, &[], &[], (0, 1), HANDLE).await;
     prepare_page_reply(&row).await;
     append_mail(&row.env, 1);
     row.final_ok.reached_async(0).await;
@@ -1065,7 +1454,7 @@ async fn a_page_reply_and_a_wake_never_type_at_once() {
 #[tokio::test]
 async fn two_page_reply_attempts_share_one_guard_and_the_connection_stays_live() {
     let _serial = SERIAL.lock().await;
-    let mut row = start_full("pr-two", None, false, &[], &[], 0, 1).await;
+    let mut row = start_full("pr-two", None, false, &[], &[], (0, 1), HANDLE).await;
     prepare_page_reply(&row).await;
     let id = row.next_id;
     row.next_id += 1;

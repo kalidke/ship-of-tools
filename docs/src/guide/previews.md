@@ -14,6 +14,17 @@ Drag with the left mouse button to select text in a rendered markdown, source or
 Ctrl+c (Cmd+c on macOS) to copy it. Ctrl+Shift+c (Cmd+Shift+c on macOS) also copies the selection; `y` copies all
 fenced code blocks in a markdown preview.
 
+On a page of a PDF the same drag selects whole words, in the order the PDF's text runs, and marks them; Ctrl+c
+(Cmd+c on macOS) copies them, the words of a line joined by spaces and the lines by line breaks; a subscript or a
+superscript is joined to its letter with no space, and a section's number and the title beside it are one line. A press on a page
+focuses the preview. The first press on a page reads that page's words, and a drag you made while it read marks them when
+they arrive, even if you let go first. Turning the page, showing another file or session, or the PDF being written again
+clears the selection, and so does a press elsewhere and Escape; zooming and panning keep it. A page with no text says
+`There is no text to select on this page.` once. If the computer that runs your sessions cannot read a page's text, the
+window says so, and if that computer has an older Ship of Tools it says `The computer that runs your sessions has an older
+Ship of Tools that cannot select text in a PDF; update it.` once for the connection. With drawing on (`d`) a drag draws
+instead. The agent does not see a selection on a PDF page yet.
+
 ```@raw html
 <DemoLoop name="pdf" caption="With the preview focused, n and p page through a PDF, then = zooms in to read it." />
 ```
@@ -208,9 +219,11 @@ With the preview focused, `d` draws over an image and `Shift+d` shows a blank ca
 is given the drawing, or text selected in a preview, at its next prompt. See
 [Drawing and selecting for the agent](drawing.md).
 
+When you return to a session, the preview shows its parked file immediately. Once you settle there, the window asks for the visible file again if the preview is idle. If the file changed while you were away, the preview updates.
+
 ## Messages about the preview
 
-What the preview says about something you just did in it, such as an SVG it could not draw or a crop it refused, shows on the status line and also in a box at the foot of the preview pane, in the look of the help peek. The box stays for 5 seconds and fades; a newer message replaces it, a switch to another row or another file drops it, it does not show while you edit, and a help peek (`Ctrl+?`) shown at that moment takes its place. The status line keeps the message after the box is gone. Some messages are in the box alone, and the status line stays as it was: an equation that could not be drawn, and a file that could not be previewed or drawn again after another program changed it or the window reconnected, unless you had asked for the preview meanwhile (selecting the file, turning a page, zooming), when the status line says it too. When a file you are looking at cannot be previewed again, the pane keeps the older content, and its title ends `REFUSED, view not updated` until a preview of it succeeds or another file is shown, long after the box has faded. Some messages are on the status line only: a page or video opened in the browser (and its failures), saving in the editor. The messages about a drawing or a selection are in [Drawing and selecting for the agent](drawing.md#Other-things-the-window-says).
+What the preview says about something you just did in it, such as an SVG it could not draw or a crop it refused, shows on the status line and also in a box at the foot of the preview pane, in the look of the help peek. The box stays for 5 seconds and fades; a newer message replaces it, a switch to another row or another file drops it, it does not show while you edit, and a help peek (`Ctrl+?`) shown at that moment takes its place. The status line keeps the message after the box is gone. Some messages are in the box alone, and the status line stays as it was: an equation that could not be drawn, and a file that could not be previewed or drawn again after another program changed it, the window reconnected, or you returned to its session, unless you had asked for the preview meanwhile (selecting the file, turning a page, zooming), when the status line says it too. When a file you are looking at cannot be previewed again, the pane keeps the older content, and its title ends `REFUSED, view not updated` until a preview of it succeeds or another file is shown, long after the box has faded. Some messages are on the status line only: a page or video opened in the browser (and its failures), saving in the editor. The messages about a drawing or a selection are in [Drawing and selecting for the agent](drawing.md#Other-things-the-window-says).
 
 ## Capturing a preview region for the LLM
 

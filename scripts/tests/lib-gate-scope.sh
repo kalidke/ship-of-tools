@@ -47,6 +47,7 @@ gate_tree_pieces() {
     esac
     case $1 in
         agents/sot-selection-hook.sh) echo "tree selection-hook" ;;
+        comm/adapters/codex/hooks.json) echo "tree codex-hooks" ;;
         agents/codex/bin/ccx) echo "tree ccx" ;;
         julia/repl/*) echo "tree julia-repl" ;;
         scripts/sot-local-daemon.ps1) echo "tree local-daemon" ;;
@@ -74,7 +75,10 @@ gate_tree_tests() {
     echo "stage-bin rust/backend/tests/comm_send.rs comm_send"
     echo "stage-bin rust/backend/tests/comm_file.rs comm_file"
     echo "selection-hook rust/backend/tests/selection.rs selection"
+    echo "codex-hooks rust/backend/tests/comm_cli.rs comm_cli the_installed_codex_stop"
     echo "ccx rust/backend/src/agents/env_tests.rs sotd agents::env::tests::ccx_unsets_the_nesting_markers"
+    echo "ccx rust/backend/src/comm/wake/codex_tests.rs sotd comm::wake::codex::tests::"
+    echo "ccx rust/backend/tests/comm_wake.rs comm_wake codex"
     echo "julia-repl rust/backend/src/sidecars/contract_tests.rs sotd sidecars::repl::"
     echo "julia-repl rust/protocol/src/escapes_tests.rs sot_protocol escapes::tests::"
     echo "local-daemon rust/topology/src/endpoint_tests.rs sot_topology endpoint::tests::"
@@ -107,7 +111,9 @@ gate_scope_owner() {
             if [ -f "$d/rust/$c/Cargo.toml" ]; then echo "rust $c"; else echo "whole $p"; return; fi
             gate_scope_proved_by "$p" ;;
         rust/*) echo "whole $p" ;;
+        comm/adapters/*|comm/legacy-skills.txt|comm/launcher-hashes.txt) echo "shell comm"; echo "julia root" ;;
         comm/*) echo "shell comm" ;;
+        agents/claude/*|agents/codex/*) echo "shell agents"; echo "julia root" ;;
         agents/*) echo "shell agents" ;;
         scripts/tests/test-rc-gate-*|scripts/tests/test-gate-*) echo "whole $p" ;;
         scripts/tests/test-*|scripts/tests/installer-*) echo "shell scripts" ;;

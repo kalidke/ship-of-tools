@@ -11,7 +11,8 @@ use sot_protocol::reply::HandlerOutput;
 use super::*;
 
 /// Where a request op runs. Off the loop is the default: while an inline op runs, the loop reads nothing else,
-/// answers no ping and writes no event, so no op runs inline that can wait on a child, a peer or an unbounded lock.
+/// answers no ping and writes no event, so no op runs inline that can wait on a peer or an unbounded lock, or on a
+/// child past the bounds [`INLINE`]'s doc names (the kernel's 10 s among them).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Place {
     /// In the connection's loop ([`INLINE`]).
@@ -25,7 +26,7 @@ pub(super) enum Place {
 
 /// The ops a control session runs in its loop, each with its reason. An op is here only if it uses the loop's own
 /// state or writer, or must keep its order on the connection, and it waits only on memory, the local disk, a capsule
-/// op (5 s), the registry lock (1 s), a REPL slot settle (5 s), a kernel call made by `preview.set_scale` (10 s) or,
+/// op (5 s), the registry lock (1 s), a REPL slot settle (5 s), a kernel call made by `preview.set_scale` or by `selection.set` for a drawing on a page (10 s) or,
 /// for `workspace.reauth` (sent only by a row's own client), a row's start lock: nothing that outlasts the window's
 /// 90 s silence rule.
 pub(super) const INLINE: &[(&str, &str)] = &[
@@ -61,7 +62,8 @@ pub(super) const INLINE: &[(&str, &str)] = &[
     (op::CHAT_UNWATCH, "a `chat.changed` sent after its reply would be one the window already unwatched"),
     (op::SELECTION_SET, "a later selection replaces an earlier one, so they apply in the order sent; it reads up to 2 MiB of the \
      project file or, for a drawing, decodes one image of at most 40 megapixels on the blocking pool while the loop waits \
-     (about half a second at that bound, measured), one drawing at a time in the daemon; run on the connection's own \
+     (about half a second at that bound, measured), one drawing at a time in the daemon, a drawing on a page first \
+     waiting on the row's kernel to draw the page, within the kernel's 10 s bound; run on the connection's own \
      loop it records its setter before the connection's end, so no job records an entry after `agents::selection::forget`"),
 ];
 
@@ -213,7 +215,7 @@ where
 async fn serve(frame: Frame, shared: &Shared) -> Result<HandlerOutput> {
     let Services {
         session, mathjax, pluto, workspaces, ws_events_tx, clients, topology_store, topo_changed_tx, agent_events_tx,
-        links, fe_command_tx, leases, chat, ..
+        links, fe_command_tx, leases, chat, update, ..
     } = &shared.services;
     let (req_id, payload) = (frame.id, frame.payload);
     // Each arm evaluates to `Result<HandlerOutput>`; `finish_dispatch`
@@ -306,10 +308,10 @@ async fn serve(frame: Frame, shared: &Shared) -> Result<HandlerOutput> {
             crate::clients::handle_fe_presence(req_id).await
         }
         op::FE_SESSIONS => crate::clients::handle_fe_sessions(req_id, payload, clients, Some(shared.serial)).await,
-        op::UPDATE_CHECK => crate::update::handle_update_check(req_id).await,
+        op::UPDATE_CHECK => crate::update::handle_update_check(req_id, update).await,
         op::UPDATE_APPLY => crate::update::handle_update_apply(req_id, fe_command_tx, leases).await,
         op::VERSION_QUERY => {
-            crate::clients::handle_version_query(req_id, clients, topology_store, topo_changed_tx).await
+            crate::clients::handle_version_query(req_id, clients, topology_store, topo_changed_tx, update).await
         }
         op::TOPOLOGY_SET => {
             crate::topology::set::handle_topology_set(
@@ -327,6 +329,7 @@ async fn serve(frame: Frame, shared: &Shared) -> Result<HandlerOutput> {
             crate::rows::ops::destroy::handle_workspace_destroy(req_id, payload, session, workspaces, ws_events_tx)
                 .await
         }
+        op::WORKSPACE_RESTART => crate::rows::ops::restart::handle_workspace_restart(req_id, payload, workspaces, &shared.client_id).await,
         op::PTY_INPUT => {
             // ADR 0042 amendment (2026-09-07): answered.
             // `origin`, when present, is the handler's own
@@ -342,18 +345,21 @@ async fn serve(frame: Frame, shared: &Shared) -> Result<HandlerOutput> {
         // The 1.5 s prompt hold runs off the loop, without a preview-pool permit.
         op::PAGE_REPLY => crate::rows::ops::page_reply::handle_page_reply(req_id, payload, workspaces).await,
         op::MONITOR_HISTORY => handle_monitor_history(req_id, payload, workspaces),
-        // The four requests that reach Slack are jobs: admission, a file's read and the Slack call never hold the connection.
+        // The seven requests that reach Slack are jobs: admission, a file's read and the Slack call never hold the connection.
         op::CHAT_RESOLVE => crate::chat::ops::resolve(req_id, payload, chat, workspaces).await,
         op::CHAT_HISTORY => crate::chat::ops::history(req_id, payload, chat, workspaces).await,
         op::CHAT_POST => crate::chat::ops::post(req_id, payload, chat, workspaces, shared.window).await,
         op::CHAT_POST_FILE => crate::chat::ops::post_file(req_id, payload, chat, workspaces, shared.window).await,
+        op::CHAT_DELETE_POST => crate::chat::ops::delete_post(req_id, payload, chat, workspaces, shared.window).await,
+        op::CHAT_READ => crate::chat::ops::read(req_id, payload, chat, workspaces).await,
         op::CHAT_FILE => crate::chat::ops::file(req_id, payload, chat, workspaces).await,
         op::CHAT_WATCH => crate::chat::ops::watch(req_id, payload, chat, workspaces, &shared.chat_conn).await,
         op::CHAT_UNWATCH => crate::chat::ops::unwatch(req_id, payload, chat, &shared.chat_conn).await,
         // The setup ops: a window's, and jobs (Slack's calls, the files' writes and the reload's wait).
         op::CHAT_CONNECT => crate::chat::setup::connect(req_id, payload, chat, workspaces, shared.window).await,
-        op::CHAT_CHANNELS => crate::chat::setup::channels(req_id, payload, chat, shared.window).await,
+        op::CHAT_CHANNELS => crate::chat::setup::channels(req_id, payload, chat, workspaces, shared.window).await,
         op::CHAT_PAIR => crate::chat::setup::pair(req_id, payload, chat, workspaces, shared.window).await,
+        op::CHAT_ROW_PAIR => crate::chat::setup::row_pair(req_id, payload, chat, workspaces).await,
         // A read of memory, any connection's, a job as the others are.
         op::CHAT_WORKSPACES => crate::chat::setup::workspaces(req_id, payload, chat).await,
         other => {

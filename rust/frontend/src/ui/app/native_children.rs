@@ -110,6 +110,12 @@ impl ApplicationHandler for FixturesDriver {
             Some(state) => run_state_fixtures(state),
             None => Err(anyhow::anyhow!("not runnable here: native App/State startup did not complete")),
         });
+        // The fixture that needs the App's own event handler, after the State's, on the State they left.
+        if self.outcome.as_ref().is_some_and(|r| r.is_ok()) {
+            let result = a_loss_of_focus_ends_a_drag_over_a_pdf_page(&mut self.app, event_loop);
+            println!("state-fixture name=a_loss_of_focus_ends_a_drag_over_a_pdf_page ok={}", result.is_ok());
+            self.outcome = Some(result);
+        }
         event_loop.exit();
     }
 
@@ -118,8 +124,21 @@ impl ApplicationHandler for FixturesDriver {
     }
 }
 
+/// The window's loss of focus ends a drag over a PDF page, through the real event: the pointer then moving over the page
+/// selects no more than it had.
+fn a_loss_of_focus_ends_a_drag_over_a_pdf_page(app: &mut App, event_loop: &ActiveEventLoop) -> Result<()> {
+    let state = app.state.as_mut().ok_or_else(|| anyhow::anyhow!("no State"))?;
+    let (id, canvas) = (state.window.id(), state.a_pdf_drag_is_begun()?);
+    anyhow::ensure!(state.a_pdf_drag_moves_to(canvas, 0.25).as_deref() == Some("alpha"), "the drag selected {:?}", state.pdf_select.text());
+    app.window_event(event_loop, id, WindowEvent::Focused(false));
+    let state = app.state.as_mut().ok_or_else(|| anyhow::anyhow!("no State"))?;
+    let after = state.a_pdf_drag_moves_to(canvas, 0.55);
+    anyhow::ensure!(after.as_deref() == Some("alpha"), "the pointer extended a drag the loss of focus ended: {after:?}");
+    Ok(())
+}
+
 fn run_state_fixtures(state: &mut State) -> Result<()> {
-    let fixtures: [(&str, fn(&mut State) -> Result<()>); 37] = [
+    let fixtures: [(&str, fn(&mut State) -> Result<()>); 58] = [
         // First: the window's start-up picture is still the preview's.
         (
             "primary_u_over_the_start_picture_says_the_preview_shows_no_file",
@@ -159,6 +178,10 @@ fn run_state_fixtures(state: &mut State) -> Result<()> {
             State::a_destroyed_session_moves_the_view_to_a_neighbor,
         ),
         (
+            "a_session_started_from_this_window_is_first_after_its_reply",
+            State::a_session_started_from_this_window_is_first_after_its_reply,
+        ),
+        (
             "a_destroy_in_flight_and_a_dropped_row_are_handled_by_the_window",
             State::a_destroy_in_flight_and_a_dropped_row_are_handled_by_the_window,
         ),
@@ -166,6 +189,8 @@ fn run_state_fixtures(state: &mut State) -> Result<()> {
         ("a_notice_stays_with_its_file", State::a_notice_stays_with_its_file),
         ("a_text_selections_reply_stays_off_the_box", State::a_text_selections_reply_stays_off_the_box),
         ("a_drawing_refusal_is_boxed_and_leaves_the_status_line", State::a_drawing_refusal_is_boxed_and_leaves_the_status_line),
+        ("a_shown_pdf_page_is_the_drawing_base_by_its_page", State::a_shown_pdf_page_is_the_drawing_base_by_its_page),
+        ("a_drag_over_a_pdf_page_selects_marks_and_copies_its_words", State::a_drag_over_a_pdf_page_selects_marks_and_copies_its_words),
         (
             "a_preview_message_is_on_the_status_line_and_boxed_and_a_row_switch_drops_it",
             State::a_preview_message_is_on_the_status_line_and_boxed_and_a_row_switch_drops_it,
@@ -227,6 +252,27 @@ fn run_state_fixtures(state: &mut State) -> Result<()> {
             "a_row_of_wide_tables_arrives_without_shaping_them_in_its_first_frame",
             State::a_row_of_wide_tables_arrives_without_shaping_them_in_its_first_frame,
         ),
+        ("a_page_of_tables_shapes_only_the_rows_in_view", State::a_page_of_tables_shapes_only_the_rows_in_view),
+        (
+            "the_update_mark_is_drawn_for_this_computers_own_daemon",
+            State::the_update_mark_is_drawn_for_this_computers_own_daemon,
+        ),
+        ("a_return_checks_its_parked_file_once", State::a_return_checks_its_parked_file_once),
+        ("a_return_keeps_equal_bytes_and_replaces_changed_bytes", State::a_return_keeps_equal_bytes_and_replaces_changed_bytes),
+        ("a_return_checks_only_the_file_on_screen", State::a_return_checks_only_the_file_on_screen),
+        ("a_return_yields_to_existing_reads", State::a_return_yields_to_existing_reads),
+        ("a_return_checks_only_a_drawn_preview", State::a_return_checks_only_a_drawn_preview),
+        ("a_queued_read_survives_a_failed_dial", State::a_queued_read_survives_a_failed_dial),
+        ("a_return_preserves_image_calibration", State::a_return_preserves_image_calibration),
+        ("a_paged_raster_keeps_its_zoom_on_return", State::a_paged_raster_keeps_its_zoom_on_return),
+        ("restoring_the_active_session_skips_the_check", State::restoring_the_active_session_skips_the_check),
+        ("a_return_waits_for_the_departed_rows_check", State::a_return_waits_for_the_departed_rows_check),
+        ("a_preamble_on_another_host_suppresses_the_return", State::a_preamble_on_another_host_suppresses_the_return),
+        ("a_return_uses_only_the_current_connection", State::a_return_uses_only_the_current_connection),
+        ("a_replaced_folder_keeps_its_installed_page", State::a_replaced_folder_keeps_its_installed_page),
+        ("a_close_dialog_covers_the_returned_preview", State::a_close_dialog_covers_the_returned_preview),
+        ("a_pdf_pages_reply_and_notice_are_its_own", State::a_pdf_pages_reply_and_notice_are_its_own),
+        ("a_departing_pdf_request_says_nothing_in_the_session_entered", State::a_departing_pdf_request_says_nothing_in_the_session_entered),
     ];
     // Every fixture runs and reports; the child fails after the last if any failed.
     let mut failed = Vec::new();

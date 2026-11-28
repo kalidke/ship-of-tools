@@ -87,6 +87,7 @@ context while you read; switching away leaves Julia and terminal processes runni
 | Wide-preview: hide the LLM column, hand its width to the preview | `Alt++` |
 | Restore the layout, one layer per press (un-maximize, then exit wide-preview) | `Esc` (only while maximized or in wide-preview) |
 | Switch to the next / previous session | `Shift+Arrow` |
+| Switch to the first / last session of the shown session's computer, as the strip orders them | `Ctrl+Alt+ArrowLeft` / `Ctrl+Alt+ArrowRight` |
 | Temporary pane actions / promote to Help drawer | `Ctrl+?` / press again |
 | Open Help directly | `F1` |
 
@@ -164,7 +165,11 @@ modes. Details of each built-in mode are on the [Modes](modes.md) page.
   process has run for it yet), `[terminal]` (it ended and will not restart),
   `[unreachable]` (the backend could not query it), or `[queued]` (the backend
   has just started and the row waits its turn: the backend starts its sessions
-  a few seconds apart). The row is colored by the
+  a few seconds apart). A Codex session can also show `[not woken by mail]`: its
+  agent was started without Ship of Tools' Codex hooks (for example, it was
+  already running when its computer moved to this version), so mail sent to it
+  waits for its next turn instead of starting one; see
+  [Messaging](messaging.md). The row is colored by the
   agent's [work state](../concepts/work-state.md) and ends with the reason the
   agent last reported.
 - The bottom border of the window shows the frontend (`fe`) and backend (`be`)

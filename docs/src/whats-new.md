@@ -3,6 +3,64 @@
 0.7.1 was released on 2026-11-18; 0.7.0 came before it. This page lists what 0.7.1 adds to 0.7.0, and one feature
 that 0.7.0 already had, marked so. On a Mac, press Cmd where this page says Ctrl.
 
+## 0.7.4
+
+0.7.4 was released on 2026-11-28. It adds these to 0.7.3:
+
+- On a page of a PDF, dragging the mouse over the text [selects whole words](guide/previews.md) and `Ctrl+c` copies
+  them. The session's agent does not see that selection yet.
+- A page of a PDF [can be drawn on](guide/drawing.md#Drawing-on-a-page-of-a-PDF), as an image can (`d` with the
+  preview focused); the session's agent is given the page with the drawing on it at its next prompt.
+- In the session strip, the row of session names above the window's bottom border, `Ctrl+Alt+ArrowLeft` switches to
+  the first session and `Ctrl+Alt+ArrowRight` to the last, among
+  [the sessions of the same computer](ref/keybindings.md#Default-actions) as the one you are on. These two keys use
+  Ctrl on a Mac too. On a default GNOME desktop on Linux the desktop takes both keys to switch its own workspaces;
+  [the keys page](ref/keybindings.md#Modifiers-and-keyboard-layouts) says how to rebind them.
+- When the session strip is in its [order by recent activity](features.md#Order-of-the-session-strip), one of the
+  three orders `Ctrl+Shift+o` steps through, a session you start goes to the front, and a session you type into moves
+  to the front when you leave it. A session that was already running when its computer was updated counts typing only
+  after it has been ended and started again.
+- While the computer the window runs on has found a newer release, is preparing it or has it ready to apply,
+  [the window shows a mark](guide/updating.md#What-updates-a-machine) on its bottom border, after the version stamp
+  (`fe ... · be ...`). `sotd status`, typed in a terminal, says the same for every computer.
+- The Chat drawer's top line shows the Slack workspace's short name before the channel (`chat · acme:lab-general`).
+  The [list for choosing a project's channel](guide/chat-setup.md#Choose-a-project's-channel) shows every running
+  workspace as a row that Right opens and Left closes, with that workspace's channels under it.
+- A session's agent can [read its project's channel back](guide/chat.md#Reading-the-channel-back), to check that a
+  post went out. When you ask it to, it can
+  [delete a post it made](guide/chat.md#Deleting-a-post-from-the-project's-channel) together with the files posted
+  with it (a file you uploaded, or one shared elsewhere in Slack, stays), and it can
+  [set a project's channel or remove it](guide/chat.md#Pairing-and-unpairing-a-project's-channel).
+- Where posts in a project's channel reach the session's agent as mail,
+  [a post from the Slack account that set the chat up](guide/chat.md#Mail-to-the-session) reaches the agent marked
+  as that person's own words. The agent acts on it as on the same words typed in the session, except for four kinds
+  of request that still need the session's own pane; the linked section lists them.
+- For Codex sessions on Linux and macOS: mail from another session
+  [starts a turn in an idle Codex session](guide/messaging.md#A-message-wakes-the-recipient), with nothing typed into
+  it. A Codex session whose agent was started without what that needs shows `[not woken by mail]` after its name in
+  [Sessions mode](guide/interface.md#The-lines-around-the-tree); every Codex session that was running when its
+  computer moved to 0.7.4 shows it. `sot-fe restart <session>`, typed in a terminal on the computer that runs the
+  session, starts its agent again in a new conversation. Selected text and a drawing
+  [reach a Codex session](guide/drawing.md#What-the-agent-receives) too; how they show there has not yet been checked
+  in a real Codex session.
+
+Where the window and the sessions run on different computers, update both: selecting and drawing on a PDF page, the
+agent's chat commands and the Codex items need 0.7.4 on the computer that runs the sessions.
+
+Fixed:
+
+- A file in the preview did not update when a program replaced it with a new version, and a file that changed while you
+  were on another session still showed its old content when you came back.
+- A session whose preview showed a page with a few large tables was slow to appear each time you switched to it.
+- On a computer whose Julia startup file changes where packages are stored, the previews that use Julia never started,
+  after an install that had reported success.
+
+A computer on 0.7.3 with automatic updates on downloads 0.7.4 by itself and shows a notice in the window; the computer
+changes to 0.7.4 the next time Ship of Tools is started on it. Closing the last window in the plain way ends that
+computer's sessions: to keep them, quit with `Ctrl+q`, answer Yes to the question about keeping the sessions running,
+and start Ship of Tools again; [the updating guide](guide/updating.md#What-updates-a-machine) says what else that
+restart ends. [Running the installer](guide/updating.md#updating) once updates a computer without waiting for that.
+
 ## 0.7.3
 
 0.7.3 was released on 2026-11-21. It adds these to 0.7.2:

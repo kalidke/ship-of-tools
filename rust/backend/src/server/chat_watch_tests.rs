@@ -8,7 +8,7 @@ use crate::chat::{Chat, Status};
 use crate::lifecycle::retire::{Participant, Registry};
 use serde_json::{json, Value};
 use sot_chat::config::{self, CONFIG_FILE};
-use sot_chat::fake_slack::{eventually, FakeSlack, History, Identity, Reply, Upload};
+use sot_chat::fake_slack::{eventually, FakeSlack, History, Identity, Posts, Reply, Upload};
 use sot_chat::service::Status as ServiceStatus;
 use sot_platform::test_hold::Holds;
 use sot_protocol::ops::{ChatChannel, ChatService, ChatTarget, ChatWatchState};
@@ -18,7 +18,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 /// What the fake answers a history call with, besides `OK` and `HOLD`.
-const FAIL: u8 = 3;
+pub(super) const FAIL: u8 = 3;
 /// A bound no test relies on meeting: a wait that finishes is what a test asserts.
 const LONG: Duration = Duration::from_secs(30);
 
@@ -60,6 +60,14 @@ pub(super) struct Levers {
     /// socket's hello names in its `connection_info` (unset: it names none).
     pub(super) bot_app: Arc<Mutex<Option<String>>>,
     pub(super) hello_app: Arc<Mutex<Option<String>>>,
+    /// The name `conversations.info` answers for any channel (unset: the call is unknown, so no channel has a name).
+    pub(super) channel_name: Arc<Mutex<Option<String>>>,
+    /// While set, a file's share answers no `ts` of its own, as Slack's answers have.
+    pub(super) no_share_ts: Arc<std::sync::atomic::AtomicBool>,
+    /// When set, a post's reads and deletes (`conversations.history`, `conversations.replies`, `files.info`,
+    /// `files.delete`, `chat.delete`) are answered by this world of messages and files (`fake_slack::Posts`), in place of the
+    /// empty page and a delete that is always `ok`.
+    pub(super) posts: Arc<Mutex<Option<Arc<Posts>>>>,
 }
 
 /// A fake Slack with a live socket: `auth.test` names the workspace, history answers an empty page, a file's upload is
@@ -80,18 +88,32 @@ pub(super) async fn live() -> (FakeSlack, Levers) {
         hello: Arc::new(tokio::sync::Semaphore::new(1000)),
         bot_app: Arc::new(Mutex::new(None)),
         hello_app: Arc::new(Mutex::new(None)),
+        channel_name: Arc::new(Mutex::new(None)),
+        no_share_ts: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        posts: Arc::new(Mutex::new(None)),
     };
     let (mode, gate, acked, histories, hello, channel) = (lv.mode.clone(), lv.gate.clone(), lv.acked.clone(), lv.histories.clone(), lv.hello.clone(), lv.channel.clone());
     let (replies_fail, replies_failed, names_hang) = (lv.replies_fail.clone(), lv.replies_failed.clone(), lv.names_hang.clone());
-    let (bot_app, hello_app) = (lv.bot_app.clone(), lv.hello_app.clone());
-    let upload = Upload::new();
+    let (bot_app, hello_app, channel_name, no_share_ts) = (lv.bot_app.clone(), lv.hello_app.clone(), lv.channel_name.clone(), lv.no_share_ts.clone());
+    let (upload, upload_no_ts, posts) = (Upload::new(), Upload::new().no_ts(), lv.posts.clone());
     let fake = FakeSlack::start(Identity::Trusted, move |seen, port| {
         let path = seen.path();
         if path.ends_with("/auth.test") {
+            // Under the user token the account is the person's, who has no bot.
+            if seen.authorization.as_deref() == Some(format!("Bearer {}", crate::chat::tests::USER).as_str()) {
+                return Reply::json(&json!({"ok": true, "team_id": "T0AAAA", "user_id": "U0OWNER"}));
+            }
             return Reply::json(&json!({"ok": true, "team_id": "T0AAAA", "user_id": "U0BOT", "bot_id": "B0BOT"}));
         }
-        if let Some(r) = upload.reply(seen, port) {
+        let world = posts.lock().unwrap().clone();
+        if let Some(r) = world.and_then(|w| w.reply(seen)) {
             return r;
+        }
+        if let Some(r) = (if no_share_ts.load(Ordering::SeqCst) { &upload_no_ts } else { &upload }).reply(seen, port) {
+            return r;
+        }
+        if path.ends_with("/chat.delete") {
+            return Reply::json(&json!({"ok": true}));
         }
         if let (true, Some(app)) = (path.ends_with("/bots.info"), bot_app.lock().unwrap().clone()) {
             return Reply::json(&json!({"ok": true, "bot": {"id": "B0BOT", "app_id": app}}));
@@ -105,10 +127,17 @@ pub(super) async fn live() -> (FakeSlack, Levers) {
             return Reply::json(&json!({"ok": true, "url": url}));
         }
         if path.ends_with("/chat.postMessage") {
+            // A post to this channel is refused as lacking the scope, so a test can make the client forget a user token.
+            if seen.json().is_some_and(|b| b["channel"] == "C0REFUSED") {
+                return Reply::json(&json!({"ok": false, "error": "missing_scope"}));
+            }
             return Reply::json(&json!({"ok": true, "ts": "1700000250.000100"}));
         }
         if path.ends_with("/conversations.info") && names_hang.load(Ordering::SeqCst) {
             return Reply::Hang;
+        }
+        if let (true, Some(name)) = (path.ends_with("/conversations.info"), channel_name.lock().unwrap().clone()) {
+            return Reply::json(&json!({"ok": true, "channel": {"name": name, "is_private": false}}));
         }
         if path.ends_with("/conversations.replies") && replies_fail.load(Ordering::SeqCst) {
             replies_failed.fetch_add(1, Ordering::SeqCst);

@@ -10,7 +10,7 @@ use std::time::Duration;
 use serde_json::json;
 use sot_protocol::chat::Ts;
 
-use crate::api::{Api, ApiError, Identity, MAX_PAGE};
+use crate::api::{Api, ApiError, Bounds, HistoryQuery, Identity, MAX_PAGE};
 use crate::fake_slack::{FakeSlack, History, Identity as Trust, Reply};
 use crate::http::Secret;
 use crate::normalize::ts_key;
@@ -425,13 +425,17 @@ async fn a_pass_paces_its_reads() {
         let (fake, api, history) = serve(posts(History::new(), 1..5).cap(1)).await;
         let got = pass(&api, &order(None, &[], None), &ts(U), pace).await;
         assert_eq!((got.outcome, got.reads), (Outcome::Complete, 4));
-        // The first request's arrival is late by its connection's handshake, which the test does not own, so the first gap
-        // is held to a quarter of the pace (a skipped pace there is one round trip, far below it) and every later gap to
-        // three quarters.
+        // The pace is between sends, and the fake records arrivals. An arrival is late by what the test does not own (the
+        // first by its connection's handshake, any by the runner's scheduling), and a late arrival shortens the gap to the
+        // next one: a hosted macOS run saw 46 ms between the third and fourth arrivals at a pace of 400 ms. So each
+        // arrival is held to its distance from the first, which a late arrival can only lengthen: read `i` is sent at
+        // least `i` paces after the first, and the first may arrive up to three quarters of a pace late. A skipped pace
+        // anywhere leaves a later read a whole pace short of that, less one round trip.
         let asked = history.asked();
-        for (i, gap) in asked.windows(2).map(|w| w[1] - w[0]).enumerate() {
-            let least = if i == 0 { pace / 4 } else { pace * 3 / 4 };
-            assert!(gap >= least, "gap {i} between reads was {gap:?}, pace {pace:?}");
+        let since: Vec<Duration> = asked.iter().map(|at| *at - asked[0]).collect();
+        for (i, at) in since.iter().enumerate().skip(1) {
+            let least = pace * i as u32 - pace * 3 / 4;
+            assert!(*at >= least, "read {i} arrived {at:?} after the first, pace {pace:?}, arrivals {since:?}");
         }
         fake.shutdown().await;
     })
@@ -552,6 +556,24 @@ async fn thread_reads_are_paced_and_counted_by_the_guard() {
         let got = walk(&api, &order(Some(&at(5)), &[], None), &ts(U), NO_PACE, 2).await;
         assert_eq!((got.outcome.clone(), got.reads, mail_ts(&got)), (Outcome::TooLong, 2, vec![at(900)]), "the thread read is one of the guard's");
         assert_eq!(replies_reads(&fake).len(), 3, "two threads, then the first of the second pass, and no more");
+        fake.shutdown().await;
+    })
+    .await;
+}
+
+/// The fake `History` answers a channel read from `oldest=0.000000` as Slack was measured to (`ok: false`,
+/// `invalid_ts_oldest`), a thread read from the same bound as ok, and a channel read from `1.000000` as ok.
+#[tokio::test]
+async fn the_fake_history_refuses_a_zero_oldest_on_a_channel_and_not_on_a_thread() {
+    bounded(async {
+        let (fake, api, _) = serve(History::new().parent(&at(100), &at(200)).reply(&at(100), &at(200))).await;
+        let query = |thread: Option<&str>, after: &str| {
+            HistoryQuery::new(CHANNEL, thread, Bounds::new(Some(after), Some(&at(300)), None).unwrap(), 10).unwrap()
+        };
+        let refused = api.history(&query(None, "0.000000"), None).await;
+        assert_eq!(refused.err(), Some(ApiError::Slack("invalid_ts_oldest".into())));
+        assert!(api.history(&query(Some(&at(100)), "0.000000"), None).await.is_ok(), "replies accepts a zero oldest");
+        assert!(api.history(&query(None, "1.000000"), None).await.is_ok(), "history accepts 1.000000");
         fake.shutdown().await;
     })
     .await;

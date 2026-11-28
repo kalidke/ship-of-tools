@@ -15,6 +15,8 @@ pub enum Scope {
     Restore,
     Scroll,
     Text,
+    /// Selected text can be copied: the focused text preview, or a PDF page with words selected.
+    CopyText,
     Picker,
     Nav,
     /// Every pane whose input is not a program's: not the agent pane or the Terminal drawer, and not while a picker,
@@ -95,6 +97,8 @@ actions! {
     FocusPaneDown, "focus.pane_down", ["Primary+ArrowDown"], "Focus below", "Move keyboard focus to the drawer or pane below.", "Window", Global;
     WorkspaceCycleNext, "workspace.cycle_next", ["Shift+ArrowRight"], "Next session", "Switch to the next workspace.", "Window", Workspace;
     WorkspaceCyclePrev, "workspace.cycle_prev", ["Shift+ArrowLeft"], "Previous session", "Switch to the previous workspace.", "Window", Workspace;
+    WorkspaceFirst, "workspace.first", ["Ctrl+Alt+ArrowLeft"], "First session", "Switch to the first session of the shown session's computer in the session strip, in the order the strip shows.", "Window", Workspace;
+    WorkspaceLast, "workspace.last", ["Ctrl+Alt+ArrowRight"], "Last session", "Switch to the last session of the shown session's computer in the session strip, in the order the strip shows.", "Window", Workspace;
     MaximizePane, "pane.maximize", ["Alt+="], "Maximize pane", "Fill the window with the focused pane.", "Window", Global;
     RestoreLayout, "pane.restore", ["Escape"], "Restore layout", "Undo maximization, then wide preview, one layer at a time.", "Window", Restore;
     ToggleWidePreview, "layout.wide_preview", ["Alt++"], "Wide preview", "Hide or show the agent column to give the preview more room.", "Window", Global;
@@ -155,9 +159,9 @@ actions! {
     PreviewInkUndo, "preview.ink_undo", ["u", "Primary+z"], "Undo stroke", "While drawing is on over the shown image or the canvas is shown: remove the last stroke; right after a clear, bring the cleared strokes back.", "Image", Drawing;
     PreviewInkClear, "preview.ink_clear", ["Delete"], "Clear drawing", "While drawing is on over the shown image or the canvas is shown: clear the drawing.", "Image", Drawing;
     ReturnNav, "view.return_nav", ["Escape"], "Return to navigation", "Move focus back to the navigation tree.", "View", Reading;
-    CaptureRegion, "preview.capture", ["c", "Primary+c"], "Send visible region", "Crop the visible image region and attach it to the agent input.", "Image", Image;
     CopyCode, "preview.copy_code", ["y"], "Copy code blocks", "Copy the displayed markdown code blocks to the clipboard.", "Text", Text;
-    PreviewCopySelection, "preview.copy_selection", ["Primary+c", "Primary+Shift+c"], "Copy selection", "Copy selected preview text to the clipboard.", "Text", Text;
+    PreviewCopySelection, "preview.copy_selection", ["Primary+c", "Primary+Shift+c"], "Copy selection", "Copy selected preview text, or the words selected on a PDF page, to the clipboard.", "Text", CopyText;
+    CaptureRegion, "preview.capture", ["c", "Primary+c"], "Send visible region", "Crop the visible image region and attach it to the agent input.", "Image", Image;
     EditFile, "preview.edit", ["e"], "Edit", "Edit the displayed file or its concept annotation.", "Text", PreviewFile;
     ScrollPageUp, "view.page_up", ["PageUp"], "Scroll up", "Scroll back through this pane.", "Scroll", PageScroll;
     ScrollPageDown, "view.page_down", ["PageDown"], "Scroll down", "Scroll forward through this pane.", "Scroll", PageScroll;

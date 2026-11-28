@@ -18,8 +18,26 @@ through the channel types below.
 - A drawing sent only to a daemon that reads one: each connection keeps its own hello's `HelloRes::takes_drawing`
   (`SessionState`), and a `selection.set` that carries a drawing, on a connection whose hello did not say it, is answered
   `SelectionReply::Unsupported` and never written (an older daemon would read it as a clear); a clear and a text selection
-  still go. Tests: `a_drawing_is_written_only_on_a_connection_whose_hello_took_one`,
+  still go. A drawing on a page (`InkBase::Figure` with a `page`) goes only on a connection whose hello also said
+  `HelloRes::draws_pages`, and is answered the same way on any other (a daemon that reads drawings and draws no pages
+  would read the page's file as the figure, refuse it and withdraw the row's selection); a picture's drawing still goes
+  to that daemon. Nothing is written for a drawing answered here, so the daemon holds what it held: fe-ui clears what
+  the row held, once. Tests: `a_drawing_is_written_only_on_a_connection_whose_hello_took_one`,
+  `a_page_drawing_is_written_only_on_a_connection_whose_hello_draws_pages`,
   `the_accepted_hello_sets_whether_the_connection_takes_a_drawing_and_posts_plain_text`.
+- A page's words asked of a daemon that serves them: each connection keeps its own hello's `HelloRes::serves_page_words`
+  (`SessionState`), and `OutgoingReq::PageWords { node_id, workspace_id, page }` (a `preview.get` for the page with `words`
+  true, wire's guarantee 17), on a connection whose hello did not say it, is answered `PageWordsReply::Unsupported` and never
+  written (an older daemon would answer with the page's picture). The reply is one `IncomingEvt::PageWords { node_id,
+  workspace_id, page, reply }` naming the file, row and page asked, `Words` (the blob read by wire's one decoder, when the reply and its
+  blob's descriptor both say `PAGE_WORDS_MIME`, for the page asked), `Unsupported`, `Refused { code, error }` (the daemon's error with its code, or an
+  answer that is another mime, another page, a document the decoder refuses or a reply that does not parse) or `Ended`. It is
+  not replayable: a request waiting, or written and unanswered, when its connection ends yields one `Ended` and is never
+  written on a later connection; the window asks again for the page it shows then. The request carries the asker's `serial`
+  and the event returns it, so the window's owner of the page's selection (`ui/events.rs` hands it the event) takes a reply
+  only for the request it sent. Tests: `a_words_request_is_written_only_on_a_connection_whose_hello_said_the_daemon_serves_them`,
+  `the_accepted_hello_sets_whether_the_connection_serves_page_words`, `a_words_reply_becomes_one_typed_event`,
+  `a_words_request_ends_once_when_its_connection_ends_and_is_never_replayed` (which also pins the row the frame names).
 - A post sent only to a daemon whose door posts plain text: each connection keeps its own hello's
   `HelloRes::posts_plain_text` (`SessionState`), and a `chat.post`, on a connection whose hello did not say it, is answered
   `ChatEvt::PostNotSent` and never written (that daemon sends the text as given, so `<!channel>` would ping). Tests:
@@ -69,16 +87,31 @@ through the channel types below.
   every waiting one that is not replayable when a connection ends (`run_protocol`) and when the next is about to send its
   hello (`run_session`), with the one outcome its kind already gives a connection that ended (`PendingGuard`: `page.reply`
   is `unknown`, an eval its error frame), so a request is never written on a later connection and never reports twice.
-  Marked: `page.reply`, `repl.eval`, `repl.run_file`, `chat.post` (`unknown`), `selection.set` (`Ended`), `chat.watch` and `chat.history` (no event: the chat owner watches again on every `Connected`, and a replayed read could be taken as the new watch's snapshot; the drawer's own page or thread read (B5) is dropped the same way and must ask again on `Connected`), `chat.file` (no event: its owner asks again on `Connected`). Limit: the other writes (`ConceptWrite`, `FileWrite`,
+  Marked: `page.reply`, `repl.eval`, `repl.run_file`, `chat.post` (`unknown`), `selection.set` (`Ended`), a words request (`Ended`), `chat.watch` and `chat.history` (no event: the chat owner watches again on every `Connected`, and a replayed read could be taken as the new watch's snapshot; the drawer's own page or thread read (B5) is dropped the same way and must ask again on `Connected`), `chat.file` (no event: its owner asks again on `Connected`). Limit: the other writes (`ConceptWrite`, `FileWrite`,
   `FileDelete`, `DirCreate`, `FileUpload`, `WorkspaceCreate`, `WorkspaceDestroy`, `ToggleHidden`, `AgentSend`,
   `ReplInterrupt`) stay replayable, because a connection's end gives their callers no outcome yet; a request sent during
   the few milliseconds of the next connection's hello and preamble is that connection's. Tests in transport/outbox_tests.rs:
   `a_reply_queued_between_connections_is_not_written_on_the_next`, `a_reply_cut_during_its_write_and_one_behind_it_are_not_written_again`,
   `an_accepted_reply_with_no_answer_is_unknown_once_and_not_written_again` (the real reconnect loop against a fixture
   daemon that counts the requests it receives) and `a_retirement_ends_the_unreplayable_and_keeps_the_rest_in_order`.
+- The window's parked-file return check uses the ordinary `preview.get` wire request. Its queue entry expires with
+  its connection. The transport publishes its preamble and its ready state through the same watch whose read guard
+  the window holds at enqueue. The transport sets it down before retiring the outbox.
+  `the_preamble_and_retirement_bound_a_return_to_one_connection` covers the handshake, loss and queued page turn.
 - A daemon `bus.lost` evt is decoded into the typed `IncomingEvt::BusLost { bus, skipped }` (a missing count reads as
   0), never the generic `Event`; the window's one arm logs it and gives a lost `chat.changed` to the chat owner, which watches again; no other pane recovers from loss yet. Tests
   `reply_tests::bus_lost_evt_decodes_into_its_typed_event`.
+- The state of a daemon's update (wire guarantee 16) reaches the window as one typed event, `IncomingEvt::Update
+  { state }`, tagged with its dial host like every event: once right after that connection's `Connected` when the
+  hello's reply carried a state (`accept_hello`), and once for each `update.state` evt (`handle_response_frame`),
+  never the generic `Event`. It is its own event and no field of `Connected`. A daemon that predates the state sends
+  neither, so the window is told nothing for it; a hello whose `update` is no state still connects and gives no
+  event (the wire's lenient read); an evt whose payload is no state is a warning and no event; a phase this window
+  does not know is the event with `UpdatePhase::Other`. An older window reads past the hello's field and takes the
+  evt on the generic path, which logs it at debug (`an_unknown_evt_op_reaches_the_generic_event_path`). fe-net keeps
+  no copy of the state: `ui/events.rs` routes the event to fe-ui's `UpdateMark`, which keeps the local daemon's.
+  Tests `transport::tests::a_hello_with_an_update_state_emits_it_after_connected_and_an_old_daemons_emits_none`,
+  `reply_tests::an_update_state_evt_decodes_into_its_typed_event`.
 - The project chat is typed edges on the host's one control connection, so a remote host's chat costs no login and no
   channel (M7; `a_remote_host_costs_one_login_for_control_pages_and_rows` sends a resolve, a watch and a post, and the
   others share their path): `OutgoingReq::{ChatResolve, ChatWatch, ChatUnwatch, ChatHistory, ChatPost, ChatPostFile, ChatFile, ChatConnect, ChatWorkspaces, ChatChannels, ChatPair}`

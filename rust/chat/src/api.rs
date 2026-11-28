@@ -25,6 +25,10 @@ use crate::normalize::{clean, normalize, ts_key, valid_id, Context, Normalized, 
 use crate::service::{End, BOT_TOKEN_REFUSED};
 use crate::watch::MAX_CHANNELS;
 
+#[path = "delete.rs"]
+pub mod delete;
+use delete::DELETE_POST_DEADLINE;
+
 /// A read (`auth.test`, history, replies, `users.info`, `conversations.info`): Slack answers in well under a second, so
 /// fifteen seconds covers a slow link and still frees a drawer waiting on a stalled page.
 pub const READ_DEADLINE: Duration = Duration::from_secs(15);
@@ -172,6 +176,25 @@ pub struct Channel {
     pub member: bool,
 }
 
+/// A channel as a session gives it: by its Slack id, or by its name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Given<'a> {
+    Id(&'a str),
+    Name(&'a str),
+}
+
+/// A channel's id is a Slack id that begins `C` (a channel) or `G` (a private one); anything else is a name, since Slack's
+/// names are lowercase and so never read as an id.
+pub fn given(s: &str) -> Given<'_> {
+    if crate::config::is_slack_id(s) && s.starts_with(['C', 'G']) { Given::Id(s) } else { Given::Name(s) }
+}
+
+/// The listed channels whose name is `name`, one leading `#` dropped, ASCII case ignored, in the list's order.
+pub fn named<'a>(list: &'a [Channel], name: &str) -> Vec<&'a Channel> {
+    let name = name.strip_prefix('#').unwrap_or(name);
+    list.iter().filter(|c| c.name.eq_ignore_ascii_case(name)).collect()
+}
+
 /// The channels the bot can see, at most `MAX_LISTED`; `more` when Slack had a page left at the bound.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChannelList {
@@ -189,6 +212,22 @@ pub enum JoinOutcome {
     /// No usable acknowledgement (a rate limit included): the bot may or may not be in. Never resent; the caller reads
     /// the channel.
     Unknown,
+}
+
+/// How a delete of one message ended. Slack was asked to delete it at most once, whatever the outcome.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DeleteOutcome {
+    /// Slack acknowledged it. Files the message shared are not touched.
+    Deleted,
+    /// Slack has no such message (`message_not_found`): an earlier delete, or none ever made.
+    Gone,
+    /// Definitely not deleted: Slack's rejection (its code; `cant_delete_message` when Slack would not let the app delete it),
+    /// or the request never left (`busy`, `invalid`, `destination`).
+    Refused(String),
+    /// Slack was rate limited; nothing was deleted and nothing is resent. `assumed`: the wait is a guess.
+    Limited { retry_after: Duration, assumed: bool },
+    /// No usable acknowledgement: the message may or may not be deleted. Never resent. The code says why (`Ack::Unknown`'s).
+    Unknown(String),
 }
 
 /// The upper bound of a query. One variant at most, so `before` and `until` cannot both be asked for.
@@ -386,7 +425,8 @@ pub struct Page {
 pub struct ScanQuery(HistoryQuery);
 
 impl ScanQuery {
-    /// `bounds` must hold `after` below `before` (an `until`, a missing bound or an empty window is `BadRequest`);
+    /// `bounds` must hold `after`, above zero, below `before` (an `until`, a missing bound, a zero `after` or an empty
+    /// window is `BadRequest`);
     /// `limit` is 1 to `MAX_SCAN`. Nothing is sent for a query that is refused here.
     pub fn new(
         channel: &str,
@@ -397,7 +437,8 @@ impl ScanQuery {
         let (Some(after), Some(Upper::Before(before))) = (&bounds.after, &bounds.upper) else {
             return Err(ApiError::BadRequest);
         };
-        if ts_key(after) >= ts_key(before) || !(1..=MAX_SCAN).contains(&limit) {
+        // Slack's history answers `invalid_ts_oldest` to a zero `oldest`, so none is sent.
+        if ts_key(after) == (0, 0) || ts_key(after) >= ts_key(before) || !(1..=MAX_SCAN).contains(&limit) {
             return Err(ApiError::BadRequest);
         }
         // `HistoryQuery::new` bounds the limit at the display page; a scan's own bound is checked above.
@@ -459,8 +500,9 @@ pub enum PostOutcome {
         retry_after: Duration,
         assumed: bool,
     },
-    /// No usable acknowledgement: the post may or may not exist. Never resent; the caller reads history.
-    Unknown,
+    /// No usable acknowledgement: the post may or may not exist. Never resent; the caller reads history. The code says
+    /// why (`Ack::Unknown`'s).
+    Unknown(String),
 }
 
 /// One of the `MAX_TRANSFERS` transfer permits, from `Api::transfer`: held by whoever reads a file for a post, so no
@@ -497,8 +539,9 @@ pub enum FileOutcome {
         retry_after: Duration,
         assumed: bool,
     },
-    /// The share was sent and not acknowledged: the file may or may not be in the channel. Never resent.
-    Unknown,
+    /// The share was sent and not acknowledged: the file may or may not be in the channel. Never resent. The code says
+    /// why (`Ack::Unknown`'s, or `no_file_id`).
+    Unknown(String),
 }
 
 /// Which rendition of a file a fetch reads.
@@ -545,6 +588,8 @@ struct Deadlines {
     transfer: Duration,
     /// How long a member list serves posts (`MEMBERS_FRESH`).
     fresh: Duration,
+    /// A delete of a post, all of it (`DELETE_POST_DEADLINE`).
+    delete: Duration,
 }
 
 #[derive(Default)]
@@ -558,8 +603,10 @@ struct Names {
 pub struct Api {
     http: Http,
     token: Secret,
-    /// The user token a person's post goes out under. Forgotten when Slack refuses it; never replaced by `token`.
-    person: Mutex<Option<Secret>>,
+    /// The user token a person's post goes out under, and beside it the Slack id of the account that holds it, as the
+    /// start's `auth.test` under it named it (`None` until then). Forgotten when Slack refuses the token, the id with it
+    /// under the one lock; never replaced by `token`.
+    person: Mutex<Option<(Secret, Option<String>)>>,
     workspace: String,
     base: String,
     deadlines: Deadlines,
@@ -574,6 +621,8 @@ pub struct Api {
     transfers: Transfers,
     /// The workspace's name as the last `auth.test` gave it (`team`, cleaned), for words only.
     name: Mutex<Option<String>>,
+    /// The workspace's short name as the last `auth.test` gave it: the first label of its address, else `name`.
+    tag: Mutex<Option<String>>,
     /// The service's end: a refusal of the bot's token ends it, and an ended service's client is closed.
     end: Arc<End>,
 }
@@ -672,6 +721,7 @@ impl Api {
                 names: NAMES_DEADLINE,
                 transfer: TRANSFER_DEADLINE,
                 fresh: MEMBERS_FRESH,
+                delete: DELETE_POST_DEADLINE,
             },
             own: Mutex::new(None),
             eligible: Mutex::new(None),
@@ -680,6 +730,7 @@ impl Api {
             closed: AtomicBool::new(false),
             transfers: Transfers::new(),
             name: Mutex::new(None),
+            tag: Mutex::new(None),
             end: End::detached(),
         }
     }
@@ -700,6 +751,12 @@ impl Api {
         self.name.lock().unwrap().clone()
     }
 
+    /// The workspace's short name as the last `auth.test` gave it, for words only: the first label of its Slack address,
+    /// or its name when Slack gave no usable address.
+    pub fn workspace_tag(&self) -> Option<String> {
+        self.tag.lock().unwrap().clone()
+    }
+
     /// This client under its service's end.
     pub(crate) fn with_end(mut self, end: Arc<End>) -> Api {
         self.end = end;
@@ -713,7 +770,7 @@ impl Api {
 
     /// This client with the person's user token (`None`: a person's post is refused unsent).
     pub fn with_person(mut self, token: Option<Secret>) -> Api {
-        self.person = Mutex::new(token);
+        self.person = Mutex::new(token.map(|t| (t, None)));
         self
     }
 
@@ -722,12 +779,18 @@ impl Api {
         self.person.lock().unwrap().is_some()
     }
 
+    /// The Slack id of the account whose user token is held now, as the start's check read it; `None` when no token is
+    /// held or the check did not name one.
+    pub fn person_id(&self) -> Option<String> {
+        self.person.lock().unwrap().as_ref().and_then(|(_, id)| id.clone())
+    }
+
     /// The token a post of `kind` goes out under: the bot's for a row, the person's for a person, and never the bot's in
     /// its place.
     fn poster(&self, kind: PostKind) -> Result<Secret, ApiError> {
         match kind {
             PostKind::Row => Ok(self.token.clone()),
-            PostKind::Person => self.person.lock().unwrap().clone().ok_or(ApiError::NoPersonToken),
+            PostKind::Person => self.person.lock().unwrap().as_ref().map(|(t, _)| t.clone()).ok_or(ApiError::NoPersonToken),
         }
     }
 
@@ -768,6 +831,12 @@ impl Api {
     }
 
     #[cfg(test)]
+    pub(crate) fn with_delete_deadline(mut self, delete: Duration) -> Api {
+        self.deadlines.delete = delete;
+        self
+    }
+
+    #[cfg(test)]
     pub(crate) fn with_transfer_deadline(mut self, transfer: Duration) -> Api {
         self.deadlines.transfer = transfer;
         self
@@ -793,11 +862,19 @@ impl Api {
     /// The person's user token checked once, at the service's start: one `auth.test` under it. A `team_id` other than this
     /// client's workspace, or a code of `TOKEN_REFUSALS`, drops the token (a person's post is then refused unsent,
     /// `NoPersonToken`) and answers why, a fixed code (`user_token_other_workspace`, `user_token_refused`); Slack's own
-    /// state or the transport keeps it, and so does a client that holds none (`None`).
+    /// state or the transport keeps it, and so does a client that holds none (`None`). An answer for this workspace that
+    /// names a valid `user_id` keeps that id beside the token (`person_id`); any other answer keeps none.
     pub(crate) async fn check_person(&self) -> Option<&'static str> {
-        let token = self.person.lock().unwrap().clone()?;
+        let token = self.person.lock().unwrap().as_ref().map(|(t, _)| t.clone())?;
         let dropped = match self.read_as(token, "auth.test", &[], MAX_BODY).await {
             Ok(v) if workspace_of(&v).is_ok_and(|w| w != self.workspace) => "user_token_other_workspace",
+            Ok(v) => {
+                // From an answer that names this workspace only.
+                if let (Some((_, id)), true) = (self.person.lock().unwrap().as_mut(), workspace_of(&v).is_ok()) {
+                    *id = answered_id(&v, "user_id").map(String::from);
+                }
+                return None;
+            }
             Err(ApiError::Slack(code)) if TOKEN_REFUSALS.contains(&code.as_str()) => "user_token_refused",
             _ => return None,
         };
@@ -821,6 +898,7 @@ impl Api {
         let identity = identity_of(&v)?;
         *self.own.lock().unwrap() = Some(identity.clone());
         *self.name.lock().unwrap() = name_of(&v);
+        *self.tag.lock().unwrap() = tag_of(&v);
         Ok(identity)
     }
 
@@ -1039,7 +1117,7 @@ impl Api {
     #[allow(clippy::too_many_arguments)]
     pub async fn post_file_linked(
         &self,
-        _transfer: Transfer,
+        transfer: Transfer,
         channel: &str,
         thread: Option<&str>,
         kind: PostKind,
@@ -1110,17 +1188,31 @@ impl Api {
             if let Some(comment) = comment {
                 body["initial_comment"] = comment.into();
             }
-            if let Some(parent) = thread {
+            if let Some(parent) = &thread {
                 body["thread_ts"] = parent.as_str().into();
             }
             let share = Request::post(share_url, self.deadlines.post, JSON, body.to_string().into_bytes()).bearer(token);
-            let outcome = share_outcome(self.http.send(share).await, channel);
+            let outcome = share_outcome(self.http.send(share).await, channel, thread.as_ref());
             if let FileOutcome::Refused(code) = &outcome {
                 self.refused(kind, code);
             }
             outcome
         }
         .await;
+        // A share Slack acknowledged with no time of its own: the transfer is over, so its permit is freed, and one
+        // `files.info` read of the file may name the share's time (guarantee 32). A read that fails or names none leaves
+        // `ts: None`; it never turns a posted share into anything else.
+        let outcome = match outcome {
+            FileOutcome::Posted { file, ts: None } => {
+                drop(transfer);
+                let ts = match self.read("files.info", &[("file", file.clone())], MAX_BODY).await {
+                    Ok(v) => v.get("file").filter(|f| answered_id(f, "id") == Some(file.as_str())).and_then(|f| share_time(f, channel, thread.as_ref())),
+                    Err(_) => None,
+                };
+                FileOutcome::Posted { file, ts }
+            }
+            other => other,
+        };
         Ok((outcome, told))
     }
 
@@ -1289,22 +1381,42 @@ impl Api {
         if !valid_id(channel) || !is_channel_id(channel) {
             return Err(ApiError::BadRequest);
         }
-        let request = Request::post(
-            self.url("conversations.join", &[])?,
-            self.deadlines.post,
-            JSON,
-            json!({"channel": channel}).to_string().into_bytes(),
-        )
-        .bearer(self.token.clone());
-        Ok(match acknowledgement(self.http.send(request).await) {
+        Ok(match self.mutate("conversations.join", &json!({"channel": channel})).await? {
             Ack::Done(_) => JoinOutcome::Joined,
             Ack::Refused(code) if code == "already_in_channel" => JoinOutcome::Joined,
-            Ack::Refused(code) => {
-                self.refused(PostKind::Row, &code);
-                JoinOutcome::Refused(code)
-            }
-            Ack::Limited { .. } | Ack::Unknown => JoinOutcome::Unknown,
+            Ack::Refused(code) => JoinOutcome::Refused(code),
+            Ack::Limited { .. } | Ack::Unknown(_) => JoinOutcome::Unknown,
         })
+    }
+
+    /// Delete the message `ts` of `channel` once, under the bot's token. Slack lets the app delete only its own messages
+    /// (`cant_delete_message` otherwise): this client makes no check of its own. A closed client sends nothing (`mutate`).
+    /// No path resends. Input the delete cannot carry is `Err` unsent.
+    pub async fn delete_message(&self, channel: &str, ts: &str) -> Result<DeleteOutcome, ApiError> {
+        let ts = Ts::parse(ts).map_err(|_| ApiError::BadBound)?;
+        if !valid_id(channel) {
+            return Err(ApiError::BadRequest);
+        }
+        Ok(match self.mutate("chat.delete", &json!({"channel": channel, "ts": ts.as_str()})).await? {
+            Ack::Done(_) => DeleteOutcome::Deleted,
+            Ack::Refused(code) if code == "message_not_found" => DeleteOutcome::Gone,
+            Ack::Refused(code) => DeleteOutcome::Refused(code),
+            Ack::Limited { retry_after, assumed } => DeleteOutcome::Limited { retry_after, assumed },
+            Ack::Unknown(why) => DeleteOutcome::Unknown(why),
+        })
+    }
+
+    /// One mutation under the bot's token, once: its acknowledgement, with a refusal that names the token read as `read`'s.
+    async fn mutate(&self, method: &str, body: &Value) -> Result<Ack, ApiError> {
+        if self.is_closed() {
+            return Err(ApiError::Closed);
+        }
+        let request = Request::post(self.url(method, &[])?, self.deadlines.post, JSON, body.to_string().into_bytes()).bearer(self.token.clone());
+        let ack = acknowledgement(self.http.send(request).await);
+        if let Ack::Refused(code) = &ack {
+            self.refused(PostKind::Row, code);
+        }
+        Ok(ack)
     }
 
     /// A member's display name: `display_name`, then `real_name`, then `name`, from the cache or `users.info`. Any
@@ -1569,6 +1681,17 @@ fn name_of(v: &Value) -> Option<String> {
     name_at(v, "team")
 }
 
+/// An `auth.test` answer's workspace short name: the first label of the `url`'s host when that host is under
+/// `slack.com`, else `team` (read by [`name_at`]).
+pub(crate) fn tag_of(v: &Value) -> Option<String> {
+    let label = || {
+        let host = v.get("url")?.as_str()?.strip_prefix("https://")?.split(['/', ':']).next()?;
+        let label = host.strip_suffix(".slack.com")?.split('.').next()?;
+        (!label.is_empty() && label.len() <= MAX_NAME && label.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')).then(|| label.to_string())
+    };
+    label().or_else(|| name_of(v))
+}
+
 /// A name Slack gave under `key`, its control characters dropped and trimmed; absent, not a string, empty, or past
 /// `MAX_NAME` is none (words only: the window then shows an id, or words without the name).
 fn name_at(v: &Value, key: &str) -> Option<String> {
@@ -1715,7 +1838,10 @@ fn error_code(v: &Value) -> Option<&str> {
 }
 
 /// A mutation's answer. It is `Refused` or `Limited` only when Slack said so (a 429 or other non-5xx failure, or
-/// `ok: false` with a known, non-transient code); `Unknown` in every other case that is not an acknowledgement.
+/// `ok: false` with a known, non-transient code); `Unknown` in every other case that is not an acknowledgement, with a
+/// fixed code for why: the HTTP core's (`timeout`, `protocol`, `connect`, `tls`, `redirect`, `too_large`), `http_<status>`
+/// for a 5xx, `not_json`, `no_ok`, Slack's transient code itself, or `unknown_error` for a code not in Slack's form.
+/// Never Slack's text.
 enum Ack {
     /// `ok: true`, with the body.
     Done(Value),
@@ -1724,7 +1850,7 @@ enum Ack {
         retry_after: Duration,
         assumed: bool,
     },
-    Unknown,
+    Unknown(String),
 }
 
 fn acknowledgement(result: Result<Response, HttpError>) -> Ack {
@@ -1735,7 +1861,7 @@ fn acknowledgement(result: Result<Response, HttpError>) -> Ack {
             return Ack::Refused(e.code().into())
         }
         // Anything after a connection may have reached Slack: a timeout, a dropped answer, a redirect.
-        Err(_) => return Ack::Unknown,
+        Err(e) => return Ack::Unknown(e.code().into()),
     };
     let limited = || {
         let (retry_after, assumed) = retry_after(&response);
@@ -1747,21 +1873,23 @@ fn acknowledgement(result: Result<Response, HttpError>) -> Ack {
     match response.status() {
         429 => return limited(),
         200..=299 => {}
-        500..=599 => return Ack::Unknown,
+        other @ 500..=599 => return Ack::Unknown(format!("http_{other}")),
         other => return Ack::Refused(format!("http_{other}")),
     }
     let Ok(v) = serde_json::from_slice::<Value>(response.body()) else {
-        return Ack::Unknown;
+        return Ack::Unknown("not_json".into());
     };
     match v.get("ok").and_then(Value::as_bool) {
         Some(true) => Ack::Done(v),
         Some(false) => match error_code(&v) {
             Some("ratelimited") => limited(),
-            Some("internal_error" | "fatal_error" | "request_timeout" | "service_unavailable")
-            | None => Ack::Unknown,
+            Some(code @ ("internal_error" | "fatal_error" | "request_timeout" | "service_unavailable")) => {
+                Ack::Unknown(code.into())
+            }
+            None => Ack::Unknown("unknown_error".into()),
             Some(code) => Ack::Refused(code.into()),
         },
-        None => Ack::Unknown,
+        None => Ack::Unknown("no_ok".into()),
     }
 }
 
@@ -1772,30 +1900,44 @@ fn post_outcome(result: Result<Response, HttpError>) -> PostOutcome {
             .get("ts")
             .and_then(Value::as_str)
             .and_then(|t| Ts::parse(t).ok())
-            .map_or(PostOutcome::Unknown, PostOutcome::Posted),
+            .map_or(PostOutcome::Unknown("no_ts".into()), PostOutcome::Posted),
         Ack::Refused(code) => PostOutcome::Refused(code),
         Ack::Limited { retry_after, assumed } => PostOutcome::Limited { retry_after, assumed },
-        Ack::Unknown => PostOutcome::Unknown,
+        Ack::Unknown(why) => PostOutcome::Unknown(why),
     }
+}
+
+/// The time of a file's share in `channel`, public or private, from a file object (a share's answer's or `files.info`'s). At
+/// the top level the channel's first entry; in a thread `thread`, the first entry that is not the thread's own message (a
+/// parent's time is never the post's, and a delete of it would remove the parent) and names no other thread.
+fn share_time(file: &Value, channel: &str, thread: Option<&Ts>) -> Option<Ts> {
+    let shares = file.get("shares")?;
+    let entries = ["public", "private"].iter().find_map(|kind| shares.get(*kind)?.get(channel)?.as_array());
+    let mut times = entries?.iter().filter_map(|e| {
+        let ts = Ts::parse(e.get("ts")?.as_str()?).ok()?;
+        let is_threads = |t: &Ts| match e.get("thread_ts").and_then(Value::as_str) {
+            Some(other) => other == t.as_str() && ts_key(&ts) != ts_key(t),
+            None => ts_key(&ts) != ts_key(t),
+        };
+        thread.is_none_or(is_threads).then_some(ts)
+    });
+    times.next()
 }
 
 /// A share's answer: the acknowledgement, read for `files[0].id` (an `ok` with none is `Unknown`) and the share's `ts`
 /// in `channel`, public or private, which Slack's answer can lack.
-fn share_outcome(result: Result<Response, HttpError>, channel: &str) -> FileOutcome {
+fn share_outcome(result: Result<Response, HttpError>, channel: &str, thread: Option<&Ts>) -> FileOutcome {
     match acknowledgement(result) {
         Ack::Done(v) => {
             let shared = v.pointer("/files/0");
             let Some(file) = shared.and_then(|f| answered_id(f, "id")) else {
-                return FileOutcome::Unknown;
+                return FileOutcome::Unknown("no_file_id".into());
             };
-            let ts = ["public", "private"]
-                .iter()
-                .find_map(|kind| shared?.get("shares")?.get(*kind)?.get(channel)?.get(0)?.get("ts")?.as_str())
-                .and_then(|t| Ts::parse(t).ok());
+            let ts = shared.and_then(|f| share_time(f, channel, thread));
             FileOutcome::Posted { file: file.into(), ts }
         }
         Ack::Refused(code) => FileOutcome::Refused(code),
         Ack::Limited { retry_after, assumed } => FileOutcome::Limited { retry_after, assumed },
-        Ack::Unknown => FileOutcome::Unknown,
+        Ack::Unknown(why) => FileOutcome::Unknown(why),
     }
 }

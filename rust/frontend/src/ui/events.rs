@@ -187,10 +187,12 @@ impl State {
                     tracing::warn!(%bus, skipped, "daemon bus lost events on this connection");
                     self.on_chat_bus_lost(&event_host, &bus);
                 }
+                crate::net::transport::IncomingEvt::Update { state } => self.update_mark.told(&event_host, state),
                 crate::net::transport::IncomingEvt::Chat(evt) => self.on_chat(&event_host, evt),
                 crate::net::transport::IncomingEvt::Selection { req, reply } => {
                     self.on_selection_reply(&event_host, &req, reply)
                 }
+                crate::net::transport::IncomingEvt::PageWords { serial, reply, .. } => self.on_page_words(event_host, serial, reply),
                 crate::net::transport::IncomingEvt::ReplFrameStreamed {
                     eval_id,
                     workspace_id,
@@ -288,7 +290,8 @@ impl State {
                 crate::net::transport::IncomingEvt::ImageCropFailed { node_id, message } => {
                     self.on_image_crop_failed(event_host, node_id, message)
                 }
-                crate::net::transport::IncomingEvt::ScaleSetFailed { node_id, message } => {
+                crate::net::transport::IncomingEvt::ScaleSetFailed { workspace_id, node_id, message } => {
+                    self.preview_requests.unconfirmed_scales.insert((event_host, workspace_id, node_id.clone()));
                     self.on_scale_set_failed(node_id, message)
                 }
                 crate::net::transport::IncomingEvt::PreviewGetFailed {
@@ -355,6 +358,7 @@ impl State {
                 self.note_connection(&event_host, Ok(()));
                 self.on_chat_connection(&event_host, true, *posts_as_person);
                 self.selection_share.on_connection(&event_host, true);
+                self.pdf_select.connected(&event_host);
             }
             crate::net::transport::IncomingEvt::Disconnected { reason, .. } => {
                 self.note_connection(&event_host, Err(reason));

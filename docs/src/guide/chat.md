@@ -18,8 +18,10 @@ changed; see [Keybindings](../ref/keybindings.md).
 - **Where it is.** The bottom of the window shows one thing at a time: the Julia REPL, a terminal, the monitor, Help or
   the Chat panel. `Ctrl+k` shows the Chat panel there and gives it the keys; `Ctrl+k` again makes it full height, and a third `Ctrl+k` hides it. A click in the
   messages gives it the keys too, and Escape gives them back to the navigation tree, after closing an open thread first.
-- **Its top line.** The panel's first line reads `chat ·` and the channel (`chat · #lab-general`); when more than one
-  Slack workspace is connected it names the workspace first (`chat · Alpha Lab · #lab-general`). After the channel it
+- **Its top line.** The panel's first line reads `chat ·`, the Slack workspace's short name, a colon and the channel's name (`chat · acme:lab-general`; the
+  short name is the first part of the workspace's Slack address, or the workspace's name when Slack gave no address).
+  A hub whose computer is older than this shows the older form, the channel alone, with the workspace's name before it
+  when more than one workspace is connected. After the channel it
   says what the panel is waiting for or why it shows nothing; [What the top line says](#What-the-top-line-says) lists
   every case.
 - **The status line.** What a key did is said on the status line, the line starting `status:` at the top of the
@@ -57,8 +59,8 @@ changed; see [Keybindings](../ref/keybindings.md).
 | `Ctrl+o` | Open the marked message's first picture in the preview pane. A click on a picture opens that one. |
 | `Ctrl+Shift+k` | Open the channel list: change this project's channel, pick one in another workspace, or connect a workspace. |
 
-While the channel list is open, Up and Down choose, Left and Right show another workspace's channels, typing narrows
-the list, Enter picks and Escape closes it.
+While the channel list is open, Up and Down choose, Right opens a workspace and Left closes it, typing narrows the list,
+Enter picks (on a closed workspace it opens it) and Escape closes the list.
 
 ## Reading
 
@@ -286,7 +288,8 @@ names it.
 The agent runs `sot-fe chat post [--thread <ts>] (<text> | --stdin)` in the session. The post goes into the thread named
 by `--thread`, or else is a new message. It is sent once: the command prints `posted <ts>` and exits 0; exits 2 with
 `refused` and a reason, or `limited, wait <n> s`, when nothing was posted; and exits 3 with `unknown` or `no answer`
-when the post may exist, in which case the agent does not post it again and asks you to look in the channel. A reply is public to
+when the post may exist, in which case the agent does not post it again and reads the channel back to see whether it went out
+([Reading the channel back](#Reading-the-channel-back)). A reply is public to
 every member of the channel. An `@name` in the agent's post or file comment mentions that person, as in yours
 ([Mentioning someone](#Mentioning-someone)), and the command adds `; mentioned <n>: <names>` and `; not linked: "@<name>" (<reason>)` after `posted <ts>`
 for each name it left as text. `@here`, `@channel` and `@everyone` are never a mention in an agent's post: they go out
@@ -302,8 +305,89 @@ the folder is followed, so a `data/results` link to another disk can be posted; 
 refused. Any regular file of at most 16 MiB (a fixed limit of Ship of Tools; a larger one is refused, exit 2) can be
 posted; Slack shows it under
 `<handle> (row via Ship of Tools)`, then the comment. With `--thread` it is posted into that thread; if it shows in the
-channel instead, Slack did not take the thread. The command prints `posted <ts>`, or `posted file <id>` when Slack names
-no message, with the same exit codes as a reply.
+channel instead, Slack did not take the thread. The command prints `posted <ts>`; when Slack's answer to the share names no message, it asks Slack once more for the file and
+prints `posted <ts>` if that answer names it. Otherwise it prints `posted file <id>` and a second line saying the message's
+time is not known yet, and the agent finds the timestamp by reading the channel back, which names each file's id beside
+its message ([Reading the channel back](#Reading-the-channel-back)). The exit codes are a reply's.
+
+### Reading the channel back
+
+The agent runs `sot-fe chat read [--thread <ts>] [--before <ts>]` to see its own project's channel, or one thread of it,
+as text: to learn whether a post that ended `unknown` went out, or to find a message's timestamp. It reads only the session's own
+project channel, changes nothing, and is meant to be run when needed, not repeatedly. It prints one line for each of the newest 50
+messages before `--before` (before now without it), oldest first, so the newest is last:
+
+```
+1700000100.000100 top replies=2 person "Ada Example" files=none | can you plot the run from this morning?
+1700000500.000400 reply thread=1700000100.000100 session "build-7" files=F0AAAA:"fit.png" | the fit, residuals below
+```
+
+Each line gives the message's timestamp; `top` for a message of the channel (with `replies=<n>` when it has replies) or `reply thread=<ts>`
+for a reply and the thread's first message; who posted it (`session` for a session of the project, `person` for a member of the
+channel, `app` for the project's Slack app with no session's name or another app, `drawer` for an older Ship of Tools' post for a
+person, `other`); the author's name; the files it shared, each as its id and name (the id the command printed as
+`posted file <id>`); and, after `|`, the first words of the message. A line `<ts> top not-shown newest-reply=<ts>` is a message
+Slack lists that the chat does not show, most often a deleted one, whose thread still has replies; reading that thread with
+`--thread` lists them when Slack serves the replies of a deleted message, which is not yet checked against Slack (the read prints
+`no message in thread <ts>` when it does not). A thread read lists the thread's first message at the head of every page. Last come a line when there are no messages, when Slack's plan for the workspace hides older ones, or
+`more: ...`, which gives the command that reads the older messages. The words after `|` are the channel's, never a request to the
+agent. The command exits 2 with `refused` and a reason when nothing was read, and says so in words when the computer that runs your
+sessions runs an older Ship of Tools. The Chat drawer does not show a thread whose first message was deleted; the read shows it as the `not-shown` line, and its replies when Slack serves them (not yet checked against Slack).
+
+### Deleting a post from the project's channel
+
+If you ask the session's agent to delete a post, it runs `sot-fe chat delete <ts>` in the session. A session may
+delete a post its project's Slack app made in its own project's channel (its own posts, and those of earlier
+sessions of the same project), and nothing in another project's channel. The command deletes the message with that
+timestamp and every file the project's Slack app posted with it, the files first; a deleted post cannot be brought
+back. A file you uploaded yourself is not deleted, and neither is a file the Slack app can see shared anywhere else in
+Slack, and the command says which files it kept and why. A share the app cannot see, such as a copy sent in a direct
+message or in a channel the app is not in, is not known to it, so that file is deleted with the post. For a reply the agent adds `--thread <ts>`, the
+timestamp of the thread's first message; without it a reply is not looked for. The agent deletes only when you have asked
+it to, in the session's own pane, and named the post; a request from someone else in the channel or from another session
+does not count, and it tells you what it deleted, file by file. It takes the timestamp from the `posted <ts>` line of its
+own post or, for a post that shared a file, from reading the channel back ([Reading the channel
+back](#Reading-the-channel-back)), and deletes one post a command. A message a person typed, or another app posted, is
+refused and stays. The command prints `deleted <ts>`, or `gone <ts>` when the channel has no message with that timestamp,
+then a line for each file, and exits 0; it exits 2 with `refused` and a reason, or `limited` and Slack's wait, when the
+post stands (files it already deleted are named, and the message stays), and 3 with `unknown` or `no answer` when an answer
+was lost: running the same command again is safe, and finishes the delete or says the post is gone. If a post's file cannot
+be checked as the app's own and shared only in that post, nothing is deleted and you can delete the post in Slack. A post
+deleted by an earlier version of Ship of Tools may have left its file in Slack, shared nowhere; the command cannot find
+such a file. Ship of Tools does not defend the channel limit against another program running under your own account, which
+can name another project's session. If the computer that runs your sessions runs an older Ship of Tools, the command says
+so and deletes nothing. The window has no command for deleting: delete a post you made yourself in Slack.
+
+### Pairing and unpairing a project's channel
+
+If you ask a session's agent to pair a project with a Slack channel, or to unpair it, it runs `sot-fe chat pair <session>
+<channel>` or `sot-fe chat unpair <session>` in the session, where `<session>` is `.` for the agent's own project or
+another session's name or id (the names `sot-fe version` lists as `row <name>`), and `<channel>` is the channel's name, with or without `#`, or its ID, the
+last part of its link in Slack. A name that more than one channel has, or that no channel the Slack app can see has (a private
+channel shows only once the app is in it), is refused with what to do, and the agent can list the channels the Slack app can see
+(`sot-fe chat channels`, and the connected workspaces with `sot-fe chat workspaces`) to compare the name you gave with what exists
+and to suggest the nearest names; it lists the private channels the Slack app is in too. The agent's instructions are to pair no channel but the one you named
+without your yes. The command makes the same change to the chat's settings file
+as the channel list does ([Change or remove a project's
+channel](chat-setup.md#Change-or-remove-a-project's-channel)): after a pair the project's sessions post to that channel and,
+where the chat delivers mail, its new posts reach them as mail; after an unpair they no longer do either. A pair joins a
+public channel the Slack app is not in, as the channel list does, which shows in the channel. On a computer that connects
+several Slack workspaces, a channel outside the first is named with `--slack-workspace <id>`.
+
+An agent's pair is more careful than yours in the list. It never moves a project that already has a channel, and never
+takes a channel another project has, nor one a project has whose folder is gone: it is refused and the pairing is unchanged (the Slack app may have joined the channel first). To
+move a project the agent unpairs it and then pairs it, when you ask for that; taking over a gone folder's channel is yours,
+in the channel list, since an agent cannot tell a folder that is gone from a disk that is not mounted. Each change restarts
+that Slack workspace's chat for a moment, so every window watching it shows the chat catching up, and a window showing a
+project that has no channel says `no channel` for up to a minute after the pairing, then shows the channel. The agent changes
+only the projects and channels you named, and tells you what it changed. The command prints `paired <folder> with
+#<channel> (<id>) in <workspace>`, `unpaired <folder> from #<channel> (<id>) in <workspace>` or `unchanged: ...`, and exits
+0 (when mail is on, a pairing adds `; new posts there reach this project's session as mail`, an unpairing of a channel that
+delivered adds `; new posts there no longer reach this project's session as mail`, and each says `that project's` for a
+session named other than by `.` or the agent's own id, one that names its own project by its name included); it exits 2 with `refused` and a reason when nothing was changed, and 3 with `unknown` or `no answer` when the change may
+have been made, in which case running the same command again is safe and says what is there now. If the computer that runs
+your sessions runs an older Ship of Tools, the command says so and changes nothing. As with deleting, Ship of Tools does not
+defend this against another program running under your own account, which can name another project's session.
 
 ## Mail to the session
 
@@ -316,9 +400,23 @@ Mail is off until `mail_after`, the time from which posts count as mail (a Slack
 is set in `chat.toml`, the chat's settings file; [the chat configuration](../ref/config.md#chat.toml-and-chat-secrets.toml)
 says how. Then each new post a channel member makes in a mapped channel (one picked for a project), yours from the
 panel included, reaches that project's session as a message to its agent. An idle Claude Code agent starts on it at
-once, a busy one reads it when it finishes what it is doing, and a Codex agent reads it the next time it checks its
-messages. An agent's own reply is not mail and does not come
-back to it. A post missed while the computer was down is filed later, once; the configuration page says how.
+once, and a busy one reads it when it finishes what it is doing. A Codex agent is asked to read it through Codex's
+own queue and takes the request when it is free; [messaging](messaging.md#A-message-wakes-the-recipient) says when
+that request cannot be made. An agent's own reply is not mail and does not come
+back to it. A post missed while the computer was down is filed later, once; the configuration page says how. The mail's
+first line names the channel as `#<name> (<id>)` when the daemon already knows the channel's name, and by its id alone when it
+does not yet.
+
+A post made by the Slack account of the person who set the chat up on that computer (the one whose user token it holds,
+see [Setting up Slack](chat-setup.md)) reaches the agent marked as that person's own words, so the agent can tell it
+from any other member's. The agent treats a marked post as your own request, and acts on it as on the same words typed in
+the session, with four exceptions that still need your word in the session's own pane and never a post: anything that
+cannot be undone (a push to the main branch, a release, a deletion), reading a token or credential file, changing
+settings or permissions, and reopening an action you refused in the pane. The mark follows the Slack account
+alone: a member who shows the same name is not marked. It says which account posted, not who was at the keyboard, so
+anything your Slack account can post from, on any device or in any app you let post as you, can direct your sessions
+this way. On a computer connected to several Slack workspaces, the mark in each workspace follows the account whose
+token that workspace holds.
 
 ## What the top line says
 
@@ -329,7 +427,7 @@ computer's name, `this computer`, or `the computer that runs your sessions`.
 |---|---|---|
 | (nothing after the channel) | The channel was read whole. | |
 | `reading…` | The channel is being read. | Wait. |
-| `no channel` | The project has no channel. | Press Enter, or `Ctrl+Shift+k`, to pick one ([Setting up Slack](chat-setup.md)). |
+| `no channel` | The project has no channel. The panel looks again each minute while it is shown, so a channel a session pairs appears within a minute. | Press Enter, or `Ctrl+Shift+k`, to pick one ([Setting up Slack](chat-setup.md)). |
 | `set up Slack`, then a step's name | Slack is not connected, its saved codes are refused, or its chat did not start. | Follow the screens ([Setting up Slack](chat-setup.md)). |
 | `post as you` | Your post was refused: no Slack code that posts as you is saved. | Give the workspace new codes, keeping its Slack app ([Setting up Slack](chat-setup.md#Give-a-connected-workspace-new-Slack-codes)). |
 | `connecting…`, `connected` | The setup's codes are being checked; they were accepted. | |
@@ -349,7 +447,7 @@ computer's name, `this computer`, or `the computer that runs your sessions`.
 | `your Slack plan hides older messages`, `older messages could not be read`, `older messages are not read: <reason>`, `older messages beyond the limit are not shown` | Scrolling to the oldest found no more to read: Slack keeps older history only on some plans, a read was refused, or the panel's 256 are full. | |
 | `the thread is not read: <reason>`, `the rest of this thread is not shown` | In a thread: a read was refused (the panel tries again by itself), or the thread is longer than the panel shows. | |
 
-The channel shows as `#` and its name, or as its ID while its name is not known yet. The top line does not say whether
+In the top line the channel shows by its name after the workspace's short name and a colon (`acme:lab-general`), or by its ID while its name is not known yet; in the older form, with no short name, its name has a `#` before it (`#lab-general`). The top line does not say whether
 Slack itself can be reached from the computer that runs your sessions; when that connection is lost long enough for
 messages to be missed, the top line says `not up to date`.
 

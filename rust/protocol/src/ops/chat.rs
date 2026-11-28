@@ -1,7 +1,7 @@
 // the project chat's operations and events (B2d): what the window and the daemon say about one watched channel
 
 use super::*;
-use crate::chat::{an_id, at_most, is_id, within, ChatRecord, Ts, MAX_ID, MAX_MENTIONS, MAX_MIME, MAX_NAME, MAX_TEXT};
+use crate::chat::{an_id, at_most, is_id, within, ChatRecord, Ts, MAX_FILES, MAX_ID, MAX_MENTIONS, MAX_MIME, MAX_NAME, MAX_TEXT};
 
 /// The most messages a history page asks for or holds.
 pub const MAX_PAGE: u16 = 20;
@@ -24,8 +24,15 @@ pub const MAX_TOKEN: usize = 512;
 pub const MAX_CHAT_FILE: usize = 16 * 1024 * 1024;
 /// The largest thumbnail a `chat.file` reply carries for the `thumb` variant, in bytes.
 pub const MAX_THUMB: usize = 256 * 1024;
+/// The most messages one `chat.read` asks Slack for, and so the most lines of a channel's read (a thread's adds its first
+/// message above them).
+pub const MAX_CHAT_READ: u16 = 50;
+/// The most bytes of one line of a `chat.read` reply.
+pub const MAX_READ_LINE: usize = 4096;
 /// A `chat.post_file` node id (`files:<rel>`): the project-relative name of the file to post.
 pub const MAX_NODE_ID: usize = 4096;
+/// The most channels a `several_channels` refusal names.
+pub const MAX_SEVERAL: usize = 4;
 const MAX_ROW: usize = 256;
 
 /// A channel id: 1 to 64 ASCII letters, digits, `_` and `-`.
@@ -118,6 +125,18 @@ pub enum ChatCode {
     /// nothing was saved. A window sends the person back to the app-level token's step, the other two kept, and shows the
     /// text there and on its status line.
     MixedApps,
+    /// A `chat.delete_post` of a post whose message is not the hub's Slack app's, as the daemon read it, or that Slack
+    /// refused with `cant_delete_message`: the app does not delete it (the words claim no more).
+    NotOwnMessage,
+    /// A session's `chat.row_pair` of a project that already has a channel: nothing was changed, and the refusal's body is
+    /// the folder's pairing (`ChatPairing`), so the session can say what it has and that it must unpair it first.
+    AlreadyPaired,
+    /// A session's `chat.row_pair` named a channel by a name that more than one channel has: nothing was joined or changed,
+    /// and the refusal's body names them (`ChatSeveralChannels`).
+    SeveralChannels,
+    /// A `chat.delete_post` found a file of the post that it could not check as the Slack app's own and shared in that post
+    /// alone, so it deleted nothing.
+    UnclearFile,
     Failed,
     #[serde(other)]
     Other,
@@ -151,6 +170,10 @@ impl ChatCode {
             ChatCode::NotAnImage => "that file is not a picture the chat can show",
             ChatCode::OtherApp => "these Slack codes may belong to a different Slack app than the one this Slack workspace is connected with now; nothing was changed",
             ChatCode::MixedApps => "the \"App-Level Token\" belongs to a different Slack app than the \"Bot User OAuth Token\", so nothing was changed; all three codes must come from one Slack app",
+            ChatCode::NotOwnMessage => "that message is not one this project's Slack app posted, or Slack would not let the app delete it (a person's or another app's message stays)",
+            ChatCode::AlreadyPaired => "the project already has a channel; unpair it first",
+            ChatCode::SeveralChannels => "several channels have that name; name one by its ID",
+            ChatCode::UnclearFile => "a file of that post could not be checked as this project's Slack app's own and shared only in that post, so nothing was deleted (a person can delete the post in Slack)",
             ChatCode::Failed | ChatCode::Other => "the chat request failed",
         }
     }
@@ -174,7 +197,7 @@ pub struct ChatResolveReq {
 /// Reply to `chat.resolve`. `delivers`: mail may be delivered for the row (a `mail_after` is set). `name`: the channel's
 /// name as the daemon's cache holds it (a resolve makes no Slack call); absent, empty, too long or
 /// not a string, a reader shows the id. `workspace_name`: the mapping's Slack workspace's name, sent only while the hub
-/// serves more than one workspace, and read as `name` is.
+/// serves more than one workspace, and read as `name` is. `workspace_tag`: the workspace's short name (the first label of its Slack address, else its name), sent whenever known and read as `name` is; an older daemon sends none and its window shows the older title.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum ChatResolveRes {
@@ -187,6 +210,8 @@ pub enum ChatResolveRes {
         name: Option<String>,
         #[serde(default, deserialize_with = "channel_name", skip_serializing_if = "Option::is_none")]
         workspace_name: Option<String>,
+        #[serde(default, deserialize_with = "channel_name", skip_serializing_if = "Option::is_none")]
+        workspace_tag: Option<String>,
     },
     Unmapped,
     /// The hub's chat is off for a reason a `chat.connect` fixes. `workspace`: the row's mapping's workspace, when it has
@@ -323,10 +348,14 @@ fn unread_list<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Vec<Chat
 }
 
 /// `chat.channels`: the channels the picker offers, of `workspace` (absent: `chat.toml`'s own, as an older window asks).
+/// A session's request carries `by`, who asks (checked as a `chat.row_pair`'s is); with no `workspace` it means the
+/// asking project's own workspace, else `chat.toml`'s, and its reply says which and marks each taken channel.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ChatChannelsReq {
     #[serde(default, deserialize_with = "workspace_id", skip_serializing_if = "Option::is_none")]
     pub workspace: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<ChatAsker>,
 }
 
 /// An optional workspace a request names: when present, an id within `MAX_ID`; absent or null is none.
@@ -386,7 +415,8 @@ fn workspace_list<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<ChatWork
     Ok(all.into_iter().filter_map(|v| serde_json::from_value(v).ok()).take(MAX_WORKSPACES).collect())
 }
 
-/// One listed channel: its id, its name as the daemon cleaned it, whether it is private, whether the app is in it.
+/// One listed channel: its id, its name as the daemon cleaned it, whether it is private, whether the app is in it, and,
+/// in a session's list only, whether a project of this computer is paired with it (`taken`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ChatChannelInfo {
     pub id: ChatChannel,
@@ -394,15 +424,20 @@ pub struct ChatChannelInfo {
     pub name: String,
     pub private: bool,
     pub member: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub taken: bool,
 }
 
-/// Reply to `chat.channels`, at most `MAX_LISTED` entries; `more`: the list was cut there.
+/// Reply to `chat.channels`, at most `MAX_LISTED` entries; `more`: the list was cut there. A session's reply also names
+/// the `workspace` the list is of.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ChatChannelsRes {
     #[serde(deserialize_with = "at_most::<_, _, MAX_LISTED>")]
     pub channels: Vec<ChatChannelInfo>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub more: bool,
+    #[serde(default, deserialize_with = "workspace_id", skip_serializing_if = "Option::is_none")]
+    pub workspace: Option<String>,
 }
 
 /// `chat.pair`: map the row's folder to `channel` of `workspace` (absent: `chat.toml`'s own, as an older window asks), or,
@@ -713,6 +748,220 @@ pub enum ChatPostFileRes {
     /// Also what a reader takes an outcome added later for: the share may exist, so it is never resent.
     #[serde(other)]
     Unknown,
+}
+
+/// `chat.delete_post`: the message `ts` of the row's own channel (a reply with the `thread` it is in),
+/// deleted under the Slack app's own token with the files the app posted with it, each step once and none resent. A row's request only (a window's is `bad_request`): `name` is the row's bound handle, checked as a row's post's is.
+/// There is no kind and no channel but the target's, which the daemon rechecks against the row's mapping, and no file: the
+/// daemon finds the post's files itself. `thread` is the time of the thread's first message, which a reply is read in;
+/// absent, the message is looked for at the top of the channel.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChatDeleteReq {
+    pub target: ChatTarget,
+    #[serde(deserialize_with = "within::<_, MAX_NAME>")]
+    pub name: String,
+    pub ts: Ts,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thread: Option<Ts>,
+}
+
+/// Why a file of a deleted post was kept; a reason added later reads as `other`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ChatKeptWhy {
+    /// A person's or another app's file.
+    NotTheApps,
+    /// Also shared somewhere else in Slack.
+    SharedElsewhere,
+    #[serde(other)]
+    Other,
+}
+
+/// A file of the post that was kept, and why.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChatKeptFile {
+    #[serde(deserialize_with = "an_id")]
+    pub file: String,
+    pub why: ChatKeptWhy,
+}
+
+/// What a delete of a post left of its files: the files deleted now, whichever ask deleted them, and the files kept with
+/// why; a file the delete had not reached when it stopped is in neither. At most `MAX_FILES` of each.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChatPostFiles {
+    #[serde(default, deserialize_with = "file_ids")]
+    pub deleted: Vec<String>,
+    #[serde(default, deserialize_with = "at_most::<_, ChatKeptFile, MAX_FILES>")]
+    pub kept: Vec<ChatKeptFile>,
+}
+
+impl ChatPostFiles {
+    pub fn is_empty(&self) -> bool {
+        self.deleted.is_empty() && self.kept.is_empty()
+    }
+}
+
+fn file_ids<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    #[derive(Deserialize)]
+    struct Id(#[serde(deserialize_with = "an_id")] String);
+    Ok(at_most::<_, Id, MAX_FILES>(d)?.into_iter().map(|id| id.0).collect())
+}
+
+/// Reply to `chat.delete_post`, by `outcome`. `deleted`: the message is gone. `gone`:
+/// Slack lists no such message (also what a second ask after a delete reads; a reply asked for with no `thread` is not
+/// looked for, so it reads `gone` too). `refused`: the message stands and nothing is in doubt (`not_own_message`: it is
+/// not the app's, or Slack would not let the app delete it; `unclear_file`: a file of the post could not be checked, so
+/// nothing was deleted). `limited`: Slack asked for a wait of `retry_after_secs` (`assumed` when it is a guess), and
+/// nothing more was sent. `unknown`: an answer was lost, so the post may be partly deleted: ask again, which finishes it
+/// or says it is gone. Every outcome but `unknown` carries `files`, what the post's files are now.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "outcome", rename_all = "snake_case")]
+pub enum ChatDeleteRes {
+    Deleted {
+        #[serde(default, skip_serializing_if = "ChatPostFiles::is_empty")]
+        files: ChatPostFiles,
+    },
+    Gone {
+        #[serde(default, skip_serializing_if = "ChatPostFiles::is_empty")]
+        files: ChatPostFiles,
+    },
+    Refused {
+        code: ChatCode,
+        #[serde(default, skip_serializing_if = "ChatPostFiles::is_empty")]
+        files: ChatPostFiles,
+    },
+    Limited {
+        #[serde(deserialize_with = "retry_wait")]
+        retry_after_secs: u64,
+        assumed: bool,
+        #[serde(default, skip_serializing_if = "ChatPostFiles::is_empty")]
+        files: ChatPostFiles,
+    },
+    /// Also what a reader takes an outcome added later for.
+    #[serde(other)]
+    Unknown,
+}
+
+/// `chat.read`: a session's read of its own project's channel, or of one thread of it, as the daemon's words. `name` is the
+/// row's bound handle, checked as a delete's is (attribution among one account's programs, not authentication). `thread`
+/// reads that thread; `before` reads the messages Slack lists strictly before it (absent: before now). The channel is the
+/// target's, which the daemon rechecks against the row's mapping.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChatReadReq {
+    pub target: ChatTarget,
+    #[serde(deserialize_with = "some_within::<_, MAX_NAME>")]
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thread: Option<Ts>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<Ts>,
+}
+
+/// Reply to `chat.read`: one line a message, oldest first, built by the daemon so every word of channel text is escaped
+/// once. `more` is the oldest message the read held, when older ones exist (the next read's `before`); `limited`: Slack's
+/// plan hides older messages.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChatReadRes {
+    #[serde(deserialize_with = "read_lines")]
+    pub lines: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub more: Option<Ts>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub limited: bool,
+}
+
+/// At most `MAX_CHAT_READ` lines and the thread's first message, each at most `MAX_READ_LINE` bytes.
+fn read_lines<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    #[derive(Deserialize)]
+    struct Line(#[serde(deserialize_with = "within::<_, MAX_READ_LINE>")] String);
+    let lines = at_most::<_, Line, { MAX_CHAT_READ as usize + 1 }>(d)?;
+    Ok(lines.into_iter().map(|Line(l)| l).collect())
+}
+
+/// The session a `chat.row_pair` comes from: the row it runs in and the handle bound to that row, checked as a row post's
+/// name is (attribution among one account's programs, not authentication).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChatAsker {
+    #[serde(deserialize_with = "within::<_, MAX_ROW>")]
+    pub row: String,
+    #[serde(deserialize_with = "some_within::<_, MAX_NAME>")]
+    pub name: String,
+}
+
+/// `chat.row_pair`: pair the folder of `row` (an id or a slug) with `channel`, an id or a name, in `workspace` (absent:
+/// `chat.toml`'s), or, with `channel` null, unpair it. `channel` is a required key: a request that lost it is refused,
+/// never read as an unpairing, since an older daemon that drops a field it does not know would read it so.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChatRowPairReq {
+    pub by: ChatAsker,
+    #[serde(deserialize_with = "within::<_, MAX_ROW>")]
+    pub row: String,
+    #[serde(default, deserialize_with = "workspace_id", skip_serializing_if = "Option::is_none")]
+    pub workspace: Option<String>,
+    #[serde(deserialize_with = "channel_given")]
+    pub channel: Option<String>,
+}
+
+/// A string of 1 to `N` bytes.
+fn some_within<'de, D: serde::Deserializer<'de>, const N: usize>(d: D) -> Result<String, D::Error> {
+    let s = within::<_, N>(d)?;
+    if s.is_empty() {
+        return Err(serde::de::Error::custom("empty"));
+    }
+    Ok(s)
+}
+
+/// A channel as a session gives it: null is none, else 1 to `MAX_NAME` bytes with no control character.
+fn channel_given<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
+    match Option::<String>::deserialize(d)? {
+        Some(s) if s.is_empty() || s.len() > MAX_NAME || s.chars().any(char::is_control) => Err(serde::de::Error::custom("not a channel")),
+        given => Ok(given),
+    }
+}
+
+/// How a `chat.row_pair` ended: `paired` and `unpaired` changed the file, `unchanged` left it as it was. A reader takes an
+/// outcome added later for `other`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ChatPairOutcome {
+    Paired,
+    Unpaired,
+    Unchanged,
+    #[serde(other)]
+    Other,
+}
+
+/// A folder's pairing: its workspace and that workspace's short name, the channel and its name as the daemon's cache holds
+/// them (each read as a resolve's is: one that is no name is none), and whether new posts there are mail.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChatPairing {
+    #[serde(deserialize_with = "within::<_, MAX_ID>")]
+    pub workspace: String,
+    #[serde(default, deserialize_with = "channel_name", skip_serializing_if = "Option::is_none")]
+    pub workspace_tag: Option<String>,
+    pub channel: ChatChannel,
+    #[serde(default, deserialize_with = "channel_name", skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub delivers: bool,
+}
+
+/// The body of a `several_channels` refusal: the ids of the channels that have the name given, at most `MAX_SEVERAL`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChatSeveralChannels {
+    #[serde(deserialize_with = "at_most::<_, _, MAX_SEVERAL>")]
+    pub channels: Vec<ChatChannel>,
+}
+
+/// Reply to `chat.row_pair`: the folder (the hub's canonical spelling, for the asking session alone), and its pairing now
+/// (`paired`, `unchanged`) or the one removed (`unpaired`); none for an `unchanged` unpairing of a folder with no channel.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChatRowPairRes {
+    pub outcome: ChatPairOutcome,
+    #[serde(deserialize_with = "within::<_, MAX_NODE_ID>")]
+    pub folder: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pairing: Option<ChatPairing>,
 }
 
 /// Which bytes of a channel's picture `chat.file` reads.

@@ -1,4 +1,4 @@
-//! The chat's request ops: `chat.resolve`, `chat.history`, `chat.post`, `chat.post_file` and `chat.file`, each a job (never the
+//! The chat's request ops: `chat.resolve`, `chat.history`, `chat.post`, `chat.post_file`, `chat.delete_post`, `chat.read` and `chat.file`, each a job (never the
 //! loop), and `chat.watch` and `chat.unwatch`, which run in the loop. Every action that reaches Slack passes `Chat::admit` first, on the blocking pool, since admission
 //! canonicalizes the row's folder on the shared home; the Slack call then runs on the job's own task, and each of its
 //! bounds is the API's own deadline. A post is made once here and never again: no path of this file retries, and an
@@ -7,20 +7,25 @@
 use std::io::Read;
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Instant;
 
 use anyhow::Result;
 use serde::Deserialize;
-use sot_chat::api::{refuses_the_token, ApiError, Bounds, Continuation, FileFetch, FileOutcome, FileVariant, HistoryQuery, PostKind, PostOutcome};
+use sot_chat::api::delete::{Kept, PostDelete, PostEnd, Refusal};
+use sot_chat::api::{refuses_the_token, ApiError, Bounds, Continuation, FileFetch, FileOutcome, FileVariant, HistoryQuery, PostKind, PostOutcome, ScanPage, ScanQuery};
 use sot_chat::config::{self, Resolution};
 use sot_chat::http::HttpError;
+use sot_chat::mail::read_lines;
 use sot_protocol::ops::{
-    op, ChatChannel, ChatCode, ChatFileReq, ChatFileRes, ChatFileVariant, ChatHistoryReq, ChatHistoryRes, ChatPostFileReq, ChatPostFileRes, ChatPostKind,
-    ChatPostReq, ChatPostRes, ChatResolveReq, ChatResolveRes, ChatTarget, ChatUnwatchReq, ChatUnwatchRes, ChatUpper,
-    ChatWatchReq, ChatWatchRes, MAX_CHAT_FILE,
+    op, ChatChannel, ChatCode, ChatDeleteReq, ChatDeleteRes, ChatKeptFile, ChatKeptWhy, ChatPostFiles, ChatFileReq, ChatFileRes, ChatFileVariant, ChatHistoryReq, ChatHistoryRes, ChatPostFileReq, ChatPostFileRes, ChatPostKind,
+    ChatPostReq, ChatPostRes, ChatReadReq, ChatReadRes, ChatResolveReq, ChatResolveRes, ChatTarget, ChatUnwatchReq, ChatUnwatchRes, ChatUpper,
+    ChatWatchReq, ChatWatchRes, MAX_CHAT_FILE, MAX_CHAT_READ,
 };
+use sot_protocol::chat::Ts;
 use sot_protocol::reply::HandlerOutput;
 use sot_protocol::{BlobDescriptor, Frame};
 
+use super::setup::now;
 use super::watch::Conn;
 use super::Chat;
 use crate::rows::handle::bound_handle;
@@ -140,7 +145,8 @@ pub(crate) async fn resolve(req_id: u64, payload: serde_json::Value, chat: &Arc<
                 // The cache alone: a resolve makes no Slack call, and a name not yet found leaves the id.
                 let name = chat.service_of(&workspace).and_then(|s| s.api().ok()).and_then(|api| api.cached_name(channel.as_str()));
                 let workspace_name = chat.name_to_show(&workspace);
-                reply(req_id, NAME, &ChatResolveRes::Mapped { workspace, channel, delivers, name, workspace_name })
+                let workspace_tag = chat.tag_of(&workspace);
+                reply(req_id, NAME, &ChatResolveRes::Mapped { workspace, channel, delivers, name, workspace_name, workspace_tag })
             }
             Err(_) => reply(req_id, NAME, &ChatResolveRes::Invalid),
         },
@@ -188,11 +194,34 @@ pub(crate) async fn history(req_id: u64, payload: serde_json::Value, chat: &Arc<
 fn may_post(kind: ChatPostKind, name: &str, row: &str, rows: &Workspaces, window: bool) -> bool {
     match kind {
         ChatPostKind::Person => window,
-        ChatPostKind::Row => {
-            let all = rows.list();
-            rows.resolve(Some(row)).is_some_and(|ws| bound_handle(&ws, &all) == name)
-        }
+        ChatPostKind::Row => is_bound(name, row, rows),
     }
+}
+
+/// Whether `name` is the handle bound to `row` (an id or a slug), compared exactly: the check a row's post and a session's
+/// pairing make of who asks. A row with no handle is bound to the empty name, so a caller that must refuse one does so first.
+pub(super) fn is_bound(name: &str, row: &str, rows: &Workspaces) -> bool {
+    let all = rows.list();
+    rows.resolve(Some(row)).is_some_and(|ws| bound_handle(&ws, &all) == name)
+}
+
+/// The one `warn` line for a post or a file post that ended unknown: which request, which Slack step, why (the fixed code
+/// of `Ack::Unknown`) and how long the call waited. Never the text, a comment, a file's name or bytes, a URL or a token.
+fn log_unknown(req_id: u64, op: &str, step: &str, why: &str, started: Instant, req: &PostLog) {
+    tracing::warn!(
+        id = req_id, op, step, why, waited_ms = started.elapsed().as_millis() as u64, row = req.target.row.as_str(),
+        channel = req.target.channel.as_str(), thread = req.thread.map_or("", |t| t.as_str()), kind = ?req.kind,
+        handle = if req.kind == ChatPostKind::Row { req.name } else { "" },
+        "project chat: a post may exist; Slack's answer did not say"
+    );
+}
+
+/// What a post's log line reads of its request.
+struct PostLog<'a> {
+    target: &'a ChatTarget,
+    thread: Option<&'a Ts>,
+    kind: ChatPostKind,
+    name: &'a str,
 }
 
 fn post_kind(kind: ChatPostKind) -> PostKind {
@@ -222,6 +251,7 @@ pub(crate) async fn post(req_id: u64, payload: serde_json::Value, chat: &Arc<Cha
     };
     let refused_post = |code| reply(req_id, NAME, &ChatPostRes::Refused { code });
     // The one call: nothing below sends again, whatever it answers.
+    let started = Instant::now();
     let outcome = api.post_linked(req.target.channel.as_str(), req.thread.as_ref().map(|t| t.as_str()), post_kind(req.kind), &req.name, &req.text).await;
     match outcome {
         Err(e) => refused_post(code_of(&e)),
@@ -230,7 +260,11 @@ pub(crate) async fn post(req_id: u64, payload: serde_json::Value, chat: &Arc<Cha
         Ok((PostOutcome::Limited { retry_after, assumed }, _)) => {
             reply(req_id, NAME, &ChatPostRes::Limited { retry_after_secs: retry_after.as_secs(), assumed })
         }
-        Ok((PostOutcome::Unknown, _)) => reply(req_id, NAME, &ChatPostRes::Unknown),
+        Ok((PostOutcome::Unknown(why), _)) => {
+            let seen = PostLog { target: &req.target, thread: req.thread.as_ref(), kind: req.kind, name: &req.name };
+            log_unknown(req_id, NAME, "chat.postMessage", &why, started, &seen);
+            reply(req_id, NAME, &ChatPostRes::Unknown)
+        }
     }
 }
 
@@ -277,6 +311,7 @@ pub(crate) async fn post_file(req_id: u64, payload: serde_json::Value, chat: &Ar
     let refused_post = |code| reply(req_id, NAME, &ChatPostFileRes::Refused { code });
     let (channel, thread) = (req.target.channel.as_str(), req.thread.as_ref().map(|t| t.as_str()));
     // The one call: nothing below sends again, whatever it answers.
+    let started = Instant::now();
     let outcome = api.post_file_linked(transfer, channel, thread, post_kind(req.kind), &req.name, &file_name, bytes, req.comment.as_deref()).await;
     match outcome {
         Err(e) => refused_post(code_of(&e)),
@@ -287,8 +322,168 @@ pub(crate) async fn post_file(req_id: u64, payload: serde_json::Value, chat: &Ar
         Ok((FileOutcome::Limited { retry_after, assumed }, _)) => {
             reply(req_id, NAME, &ChatPostFileRes::Limited { retry_after_secs: retry_after.as_secs(), assumed })
         }
-        Ok((FileOutcome::Unknown, _)) => reply(req_id, NAME, &ChatPostFileRes::Unknown),
+        Ok((FileOutcome::Unknown(why), _)) => {
+            let seen = PostLog { target: &req.target, thread: req.thread.as_ref(), kind: req.kind, name: &req.name };
+            log_unknown(req_id, NAME, "files.completeUploadExternal", &why, started, &seen);
+            reply(req_id, NAME, &ChatPostFileRes::Unknown)
+        }
     }
+}
+
+/// What a delete of a post ended as, for the reply and the log: the reply, the Slack code (or fixed one) that says why for
+/// a stop that has one, and the log's `outcome` word.
+fn post_end(end: PostEnd, files: ChatPostFiles) -> (ChatDeleteRes, String) {
+    let refused = |code, why: &str| (ChatDeleteRes::Refused { code, files: files.clone() }, why.to_string());
+    match end {
+        PostEnd::Deleted => (ChatDeleteRes::Deleted { files }, String::new()),
+        PostEnd::Gone => (ChatDeleteRes::Gone { files }, String::new()),
+        PostEnd::Limited { retry_after, assumed } => (ChatDeleteRes::Limited { retry_after_secs: retry_after.as_secs(), assumed, files }, String::new()),
+        PostEnd::Unknown(why) => (ChatDeleteRes::Unknown, why),
+        PostEnd::Refused(Refusal::NotOwnMessage) => refused(ChatCode::NotOwnMessage, ""),
+        PostEnd::Refused(Refusal::UnclearFile) => refused(ChatCode::UnclearFile, ""),
+        PostEnd::Refused(Refusal::Incomplete) => refused(ChatCode::Failed, "read_incomplete"),
+        PostEnd::Refused(Refusal::Deadline) => refused(ChatCode::Busy, "deadline"),
+        PostEnd::Refused(Refusal::Recheck(code)) => refused(code, ""),
+        PostEnd::Refused(Refusal::Call(e)) => {
+            let why = match &e {
+                ApiError::Slack(code) => code.as_str(),
+                other => other.code(),
+            };
+            refused(read_code(&e), why)
+        }
+        PostEnd::Refused(Refusal::Slack(code)) => refused(post_refusal_code(PostKind::Row, &code), &code),
+    }
+}
+
+/// The log's word for an outcome: the outcome's name, and the code of a refusal.
+fn outcome_word(res: &ChatDeleteRes) -> String {
+    let name = |v: &serde_json::Value| v.as_str().unwrap_or("").to_string();
+    match res {
+        ChatDeleteRes::Deleted { .. } => "deleted".into(),
+        ChatDeleteRes::Gone { .. } => "gone".into(),
+        ChatDeleteRes::Limited { .. } => "limited".into(),
+        ChatDeleteRes::Unknown => "unknown".into(),
+        ChatDeleteRes::Refused { code, .. } => format!("refused {}", name(&serde_json::to_value(code).unwrap_or_default())),
+    }
+}
+
+fn kept_files(kept: Vec<(String, Kept)>) -> Vec<ChatKeptFile> {
+    kept.into_iter()
+        .map(|(file, why)| ChatKeptFile { file, why: match why { Kept::NotTheApps => ChatKeptWhy::NotTheApps, Kept::SharedElsewhere => ChatKeptWhy::SharedElsewhere } })
+        .collect()
+}
+
+/// `chat.delete_post`: one message of the row's own channel (a reply with its `thread`) deleted with the files the app posted
+/// with it, by `Api::delete_post` (chat's contract, guarantee 36: the read first, only the app's own message, every file
+/// judged before any is deleted, files then message, each step once). Admitted, and the asker checked, as a delete's is,
+/// before any Slack call; then the one admission is asked again before every later call. One log line each, refused before
+/// Slack included, with who asked, where the delete ended and which files it deleted and kept, never a message's text, a
+/// file's name, a URL or a token.
+pub(crate) async fn delete_post(req_id: u64, payload: serde_json::Value, chat: &Arc<Chat>, rows: &Workspaces, window: bool) -> Result<HandlerOutput> {
+    const NAME: &str = op::CHAT_DELETE_POST;
+    let req = match decode::<ChatDeleteReq>(payload) {
+        Ok(r) => r,
+        Err(c) => {
+            tracing::info!(outcome = ?c, "project chat: a session's delete was not a request");
+            return Ok(refuse(req_id, NAME, c));
+        }
+    };
+    let thread = req.thread.as_ref().map_or("", |t| t.as_str());
+    let refused = |code: ChatCode| -> Result<HandlerOutput> {
+        tracing::info!(channel = req.target.channel.as_str(), ts = req.ts.as_str(), thread, handle = req.name.as_str(), row = req.target.row.as_str(), outcome = ?code, why = "", "project chat: a session's delete");
+        Ok(refuse(req_id, NAME, code))
+    };
+    let service = match admitted(chat, rows, req.target.clone()).await {
+        Ok(s) => s,
+        Err(c) => return refused(c),
+    };
+    if window || !may_post(ChatPostKind::Row, &req.name, &req.target.row, rows, window) {
+        return refused(ChatCode::BadRequest);
+    }
+    let api = match service.api() {
+        Ok(a) => a,
+        Err(_) => return refused(ChatCode::Unavailable),
+    };
+    // The whole admission again before each Slack call after the first: the row, its mapping and the asker's handle.
+    let recheck = || {
+        let (chat, rows, target, name) = (chat.clone(), rows.clone(), req.target.clone(), req.name.clone());
+        async move {
+            let row = target.row.clone();
+            admitted(&chat, &rows, target).await?;
+            if is_bound(&name, &row, &rows) { Ok(()) } else { Err(ChatCode::BadRequest) }
+        }
+    };
+    let PostDelete { end, files, step, file } = api.delete_post(req.target.channel.as_str(), req.thread.as_ref().map(Ts::as_str), req.ts.as_str(), recheck).await;
+    let files = ChatPostFiles { deleted: files.deleted, kept: kept_files(files.kept) };
+    let (deleted, kept) = (files.deleted.join(","), files.kept.iter().map(|k| format!("{}:{}", k.file, serde_json::to_value(k.why).ok().and_then(|v| v.as_str().map(String::from)).unwrap_or_default())).collect::<Vec<_>>().join(","));
+    let (res, why) = post_end(end, files);
+    tracing::info!(
+        channel = req.target.channel.as_str(), ts = req.ts.as_str(), thread, handle = req.name.as_str(), row = req.target.row.as_str(),
+        outcome = outcome_word(&res), step, file = file.as_str(), why = why.as_str(), deleted, kept, "project chat: a session's delete"
+    );
+    reply(req_id, NAME, &res)
+}
+
+/// The lower bound of a session's read: Slack's history refuses a zero `oldest` written with six fraction digits
+/// (`invalid_ts_oldest`, measured), and a read asks for the newest messages whatever it is, so this is the first second.
+const READ_AFTER: &str = "1.000000";
+
+/// `chat.read`: a session's read of its own channel, or of one thread of it, as the daemon's words (`read_lines`). After
+/// admission, as a delete's, and before any Slack call: the name must be the row's bound handle (`bad_request`). One
+/// `Api::scan` of the newest `MAX_CHAT_READ` messages before the request's `before` (the clock's now when absent), one
+/// name fill, no cursor and no write. A thread Slack does not find reads as no message; any other refusal is logged once
+/// with why (`log_read_refused`).
+pub(crate) async fn read(req_id: u64, payload: serde_json::Value, chat: &Arc<Chat>, rows: &Workspaces) -> Result<HandlerOutput> {
+    const NAME: &str = op::CHAT_READ;
+    let req = match decode::<ChatReadReq>(payload) {
+        Ok(r) => r,
+        Err(c) => return Ok(refuse(req_id, NAME, c)),
+    };
+    let service = match admitted(chat, rows, req.target.clone()).await {
+        Ok(s) => s,
+        Err(c) => return Ok(refuse(req_id, NAME, c)),
+    };
+    if !is_bound(&req.name, &req.target.row, rows) {
+        return Ok(refuse(req_id, NAME, ChatCode::BadRequest));
+    }
+    let api = match service.api() {
+        Ok(a) => a,
+        Err(_) => return Ok(refuse(req_id, NAME, ChatCode::Unavailable)),
+    };
+    let before = req.before.clone().unwrap_or_else(now);
+    let thread = req.thread.as_ref().map(|t| t.as_str());
+    let query = Bounds::new(Some(READ_AFTER), Some(before.as_str()), None).and_then(|b| ScanQuery::new(req.target.channel.as_str(), thread, b, MAX_CHAT_READ));
+    let refused = |e: &ApiError, code: ChatCode| {
+        log_read_refused(req_id, NAME, e, &req);
+        Ok(refuse(req_id, NAME, code))
+    };
+    let query = match query {
+        Ok(q) => q,
+        Err(e) => return refused(&e, code_of(&e)),
+    };
+    let mut page = match api.scan(&query).await {
+        Ok(p) => p,
+        Err(ApiError::Slack(code)) if code == "thread_not_found" && thread.is_some() => ScanPage::default(),
+        Err(e) => return refused(&e, read_code(&e)),
+    };
+    api.fill_names(&mut page.records).await;
+    let more = if page.has_more { page.oldest.clone() } else { None };
+    reply(req_id, NAME, &ChatReadRes { lines: read_lines(&page, thread.is_some()), more, limited: page.limited })
+}
+
+/// The one `warn` line for a read Slack or the client refused after admission: which request, which row, channel and
+/// thread (empty for a channel read) and why, a fixed code: Slack's own code for a refusal by Slack (the client holds it
+/// to `[a-z0-9_.]{1,64}`), else the error's. Never a message's text, a name, a URL or a token.
+fn log_read_refused(req_id: u64, op: &str, e: &ApiError, req: &ChatReadReq) {
+    let why = match e {
+        ApiError::Slack(code) => code.as_str(),
+        other => other.code(),
+    };
+    tracing::warn!(
+        id = req_id, op, why, row = req.target.row.as_str(), channel = req.target.channel.as_str(),
+        thread = req.thread.as_ref().map_or("", |t| t.as_str()),
+        "project chat: a session's read was refused"
+    );
 }
 
 /// The file `node_id` names beneath the row's root, read whole once, so the bytes shared are the bytes read: its base

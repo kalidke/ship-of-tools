@@ -58,7 +58,7 @@ Guarantees, each with the mechanism it rests on:
   guards, which read every crate), and the non-Rust files the tests read (`docs-keybindings`, `docs-config`,
   `docs-install` for the docs pages the window's, the chat's and the daemon's pins quote; `comm-lib` and `stage-bin`
   for the comm library and the folders `comm/tests/stage-bin.sh` lays out, which the protocol's and the daemon's comm
-  tests run; `selection-hook`, `ccx`, `julia-repl`, `local-daemon`, and `logo` for `logo-wordmark-dark.png`). Such a path,
+  tests run; `selection-hook`, `codex-hooks` for the installed Stop mail fixture, `ccx`, `julia-repl`, `local-daemon`, and `logo` for `logo-wordmark-dark.png`). Such a path,
   markdown aside, selected only its own shell or Julia piece before. A row with filters runs each listed test that
   contains a filter, one job per test by exact name, less the ignored tests and the ones only a `gate-*` shard runs
   (`shards.py gated`, the cut the whole run makes), so a scoped run never runs more than the whole run does. Every run,
@@ -68,7 +68,9 @@ Guarantees, each with the mechanism it rests on:
   target a `gate-*` shard runs whole is skipped, with a `tree-skipped` line in the summary. A test whose crate is
   selected anyway runs once. Measured on one computer, run one test after another: the rows of one `tree` piece take 0 to 12 s
   (`comm_file` 12, `comm_send` 9, `shell_dial` 7, `selection` 6, `comm_cli` 6, the scans 2, the rest under 2) except
-  `julia-repl`, whose 80 `sidecars::repl::` tests take 196 s. A reader that only a Windows run executes (the layout
+  `julia-repl`, whose 80 `sidecars::repl::` tests take 196 s, and `ccx`, whose rows since the Codex wake include the
+  queue runner's unit tests and the five Codex tests of `comm_wake`, each of which starts a daemon (not timed alone).
+  A reader that only a Windows run executes (the layout
   script's test in the updater) is covered by the hosted Windows run alone. `tests/test-rc-gate-scope.sh` searches the
   Rust sources for four forms of reader (a walk of the workspace; an `include_str!` or `include_bytes!` that resolves
   outside its own crate; a file that names `CARGO_MANIFEST_DIR` or `repo_file` and holds `../` or `.parent()`; a `"../`
@@ -328,9 +330,13 @@ Guarantees, each with the mechanism it rests on. Install:
   Below it the run ends ONE STEP LEFT naming the fix; a PATH julia below it ends the run before a Julia step. Julia
   steps run with `TMPDIR` inside the run's scratch folder, which the run removes. The comm step runs with
   `--compiled-modules=no`, so a ShipTools cache compiled through `repo\current` cannot fail an elevated run on a
-  Windows 11 computer (`the_comm_step_reads_no_precompile_cache`).
+  Windows 11 computer (`the_comm_step_reads_no_precompile_cache`). Install and update Julia steps for the daemon
+  environments run with `--startup-file=no`, as the kernel does. A repair keeps the manifests and instantiates missing
+  packages in that store. The final check uses the daemon's Julia in the installer's environment to read each manifest
+  and locate every package's source entry file. It uses Julia Base alone, including on a cold start, and allows
+  120 s per project. It does not load, download or precompile packages.
 - What it left is checked. The verdict reads the disk and the processes: the binaries' versions, the record,
-  `repo/current`, no pointer armed again, the comm stamp, the Julia manifests of a daemon role, the state folder,
+  `repo/current`, no pointer armed again, the comm stamp, the Julia package sources of a daemon role, the state folder,
   Claude Code through agents' executable resolver with the installer's PATH and home, and the daemon's answer;
   missing Claude Code gives ONE STEP LEFT to install it on this computer;
   a step only a person takes (a window on the old version, a daemon a window holds) is ONE STEP LEFT.
@@ -372,6 +378,115 @@ Update (`rust/updater`, `rust/backend/src/update*`, `rust/frontend/src/selfupdat
   install, or an install on a host the topology names with neither key. `sotd update stage` is the operator's and may
   arm at or below. A stage verifies the sums and digests and prepares the checkout at the tag's commit, clean, under
   the stage lock, before it arms.
+- The state of a daemon's update has one owner, `Status` (`rust/backend/src/update/status.rs`), made once at the
+  daemon's start (`boot_status`) and told in the wire's one type (`UpdateState`, wire guarantee 16). It keeps two
+  facts. The chase is what this process's updater is doing about the newest release: memory only, written by
+  `update.rs`'s own steps and nothing else (`run_check_once` after the check: nothing found, found, off, blocked, a
+  check that could not run, and the check's instant; `stage_prepare_arm_inner` at its refusals, before the stage, and at
+  its end, `chase_at_end`), and rebuilt by the next check after a restart. The armed fact is the disk's: the pending
+  pointer, read through `cli::judge`, the one judgment `sotd update pointer` answers with, so the state says ready
+  exactly where the verb answers ok for a pointer that is there (the one difference: a pointer that cannot be read
+  where there is no install record is ok to the verb and nothing armed to the state), and a pointer the verb refuses
+  or cannot read is not applied with the verb's words (an unreadable one with no version). The state told is a pure
+  function of the two (`status::told`): a pointer that fits is ready, whatever the checks say (an operator's stage
+  onto a dev install reads ready), unless this process chases another release (found, staging, or not made ready),
+  which then comes first with the pointer's version beside it; a release whose own pointer fits is ready in every
+  phase of its chase, so the daily check of an armed release, which stages and arms it again, changes nothing a reader
+  is told; else a pointer the apply would refuse is not applied, unless a release is chased; else the chase's own
+  phase. Up to date is said only by a check that found nothing above the install: an arm leaves a chase that claims
+  no result (`Chase::Armed`), so a release this daemon armed whose pointer another process then drops or applies reads
+  found, with that reason, until the next check, never up to date. What applies a ready update is said in words that
+  read right in a row about another computer and on a computer with no window (`status::applies`: that computer's
+  `sotd.service`, a start of Ship of Tools on that computer, or, in `auto` mode, that daemon's daily check with no
+  client attached). A dev build and update mode off say off from the start and run no check; a daemon whose host the
+  topology gives neither key says off when its pipeline is turned away, not a release it will never stage. A failed
+  stage is the block `update.check` reports as `update blocked: <cause>`, for its own release only, until the chase is
+  written again (the next attempt's start, or a later check's result).
+  **The disk's readings are bounded for every caller.** The owner reads the disk again (`reconcile`) at five points:
+  the daemon's start, begun by `boot_status` in a task of its own; a pipeline's end; the start of each daily check;
+  each `version.query`, so its answer says what the disk holds, and so do the two commands that print it: `sotd
+  status` in its last column, `UPDATE` (topology's contract, guarantee 10), and `sot-fe version` on its `update` line
+  (the agents' contract); and a window's hello, which begins a reading in a task of its own and waits for nothing
+  (the server's contract, guarantee 16), so an update another program armed reaches a window that connects. Every
+  read of a reading (the install record and `hosts.toml`, read through std, as well as the pointer and the prepare's
+  record, read through tokio) runs on the blocking pool, one reading at a time. A caller waits
+  for a reading begun after its call for at most `RECONCILE_BOUND`, 1 s, which is shorter than the shortest wait of a
+  caller of `version.query` (3 s: `sotd status`, the installer's restart step, `sotd topology status`; 5 s: the comm
+  book); past it the caller goes on with the fact last read, `reconcile` answers false and logs one warning, and the
+  reading goes on alone and writes its fact when it ends. `version.query` then answers at once with the state marked
+  `unread`, which its words say (`; as last read, the disk did not answer in time`), so a slow or hung disk reads as an
+  old state and never as a daemon that does not answer. A reading its caller stopped waiting for stays the one in
+  flight: no second reading is begun beside it, so a read that hangs holds at most two threads of the blocking pool
+  (the reading's own, and for a hang in the pointer's or the prepare record's read the thread tokio runs that read on
+  beneath it) and nothing else, and callers at once are each answered within the one bound. A call that left behind a
+  reading in flight is still owed a reading of its own time: each call marks one owed before it waits (`owed`), the
+  reading that begins after it takes the mark, and a reading that ends with the mark set reads once more, so memory
+  never keeps, past the end of the readings, a fact older than the last call (before this an arm whose reading left
+  behind a slow one stayed unread, and memory said the armed update was gone, until something asked again). A write
+  that changes nothing a reader is told wakes no reader.
+  **A hello and an event read memory alone.** A connection asks the owner once (`Status::reader`) and is given the
+  state the owner holds, for the hello's reply, with a `Reader` whose `changed` waits for the next change of what a
+  reader is told and answers the latest, for the `update.state` event. The state and the reader are taken in one
+  step, so the hello's state followed by the events is the owner's sequence with no change lost and none told twice,
+  and several changes while nobody waited are one answer. Neither reads the disk or waits on a reading, and neither
+  says anything of the disk: the `unread` mark is `version.query`'s alone, of the reading that answer waited for, and
+  a reading's end is told only when it changes the state.
+  Limits: ready is the verb's ok, not the apply: the apply scripts check more after the verb (the stage's manifest,
+  binaries and digests, the checkout and its commit, a pointer for the tag already installed, the staging lock) and
+  drop a pointer that fails, after which the next check prepares it again; those checks are the scripts' own, in
+  shell and PowerShell, and the owner does not repeat them. Nothing watches the folder, so a pointer written, dropped
+  or applied by another process (the installer, an operator's `sotd update stage`, another host's daemon on a shared
+  home) reaches the state at the next of the five points, at most a day late when nothing asks and no window
+  connects. The state is told by `version.query`, by a control connection's hello and by the `update.state` event;
+  a window draws its own computer's daemon's as the mark after its version stamp (fe-ui's contract, `UpdateMark`).
+  While a second attempt stages, `update.check` says
+  ok and the state says preparing. `auto` mode's words are said of every armed update while the mode is on. A check
+  that finds a release while a pipeline `update.check` started is running writes found over preparing until that
+  pipeline ends (nothing in the product sends `update.check`). A daemon with no install record beside its binary
+  reads the updates folder its updater resolves, which for a source build on a computer with the product installed is
+  the product's. A reading that never ends holds its blocking threads until the process ends, and each `version.query`
+  meanwhile logs the warning. Each reading resolves the updates folder and reads the install record again, so an
+  install that warns there (an ignored `SOT_UPDATE_ROOT`, a record whose prefix is not the binary's) warns at each.
+  Tests `rust/backend/src/update/status_tests.rs`: `the_state_is_what_the_chase_and_the_armed_pointer_say`,
+  `the_ready_words_read_right_in_a_row_about_another_computer`, `a_state_written_again_unchanged_wakes_no_reader`,
+  `a_reading_asked_for_behind_one_that_hangs_is_begun_when_it_ends`; the reader through a served connection,
+  `rust/backend/src/server/conn_update_tests.rs` (the server's guarantee 16 names them); `update/cli_tests.rs`: `ready_is_exactly_what_the_pointer_verb_answers_ok_for`,
+  `a_release_armed_here_is_found_again_when_its_pointer_goes`; `update_tests.rs`:
+  `each_step_of_the_pipeline_is_the_state_a_reader_sees`, `the_chase_a_run_leaves_claims_no_more_than_the_run_did`,
+  `a_runs_end_and_a_checks_start_read_the_disk_again`, `the_daemons_own_install_decides_what_its_state_reads` (the
+  owner a daemon starts with, in a copy of the test binary under a prefix: its first reading, the unit's words, and
+  the host with neither key), `a_check_that_is_off_or_blocked_says_why_in_the_state`,
+  `a_successful_stage_clears_the_recorded_block_before_prepare`,
+  `a_recorded_stage_block_overlays_status_for_its_own_tag_only`; `clients_tests.rs`:
+  `a_version_answer_carries_the_update_state_as_the_disk_has_it`,
+  `a_version_answer_never_waits_on_a_disk_that_hangs` (a FIFO stands for the install record).
+- Where the window is a computer's only updater (`rust/frontend/src/selfupdate.rs`: no daemon of that computer owns
+  updates), the window's own startup check tells the states that have a mark, in the same type, so the window's mark
+  reads there as it does on a computer with a daemon. One slot in the window's memory (`STATE`), one writer (`tell`),
+  one reader (`selfupdate::state`, which fe-ui's `UpdateMark` shows only where no daemon of this
+  computer has spoken). A step with a mark is a `Step`, and `Step::state` is the one mapping: an install record that
+  cannot be read is blocked; a release being staged and prepared is preparing; a release armed, now or by an earlier
+  start, is ready; a stage, a prepare or an arm that failed, and an arm that refused, are not applied with the cause,
+  and when another release's pointer is on disk (a newer one kept over this one) its version rides in `armed`, so the
+  mark says that one is ready (wire guarantee 16). A step with no mark tells nothing and leaves the slot empty: a
+  guard that turns the check away by choice or by build, nothing above the install, a check that could not run; each
+  would be the first and only thing its run tells, and the slot's one reader draws the same from an empty slot. Where
+  the daemon on this computer owns updates the guard writes nothing either: that state is the daemon's to tell.
+  Limits: the check runs once, at the window's start, so the slot keeps its last step for the window's life (a
+  release published later is found by the next start, and a ready update stays ready until that start); nothing reads
+  the disk again, so a pointer another program arms or drops while the window runs is not seen, and when a second
+  window's start applies the update the first window still says ready; a refused arm stays not applied, yellow,
+  until the window closes, also where nothing is wrong (the install moved to that version meanwhile, is pinned or is
+  a dev build), where a daemon's next check would correct it; ready is not judged against the install: the check
+  says ready for a pointer of the found release, and rides any other pointer's version in `armed`, without the
+  judgment `sotd update pointer` answers with, which lives in the daemon's program (`rust/backend/src/update/cli.rs`)
+  and has no second owner here, so a pointer armed over an install an installer run has since moved reads ready, the
+  next start drops it, that start's check arms again, and the start after applies (from reading, not run); the slot
+  is per process, so two windows on one computer each tell their own check's step (the one that waits at the stage
+  lock says preparing); which step is told at which point of `run` rests on reading, since `run` asks a release
+  source and no test runs it. On such a computer `sot --update-status` says how far the
+  update has got, and the cause of a step that failed is in the window's log. Tests `selfupdate_tests.rs`:
+  `each_step_of_the_windows_own_update_is_a_state`, `the_windows_state_is_what_its_last_step_told`.
 
 Apply (`sot-apply.sh`, `sot-apply.ps1`):
 - It verifies the whole stage before it mutates, restores on a failure after mutation and exits 0 (fail-open); a

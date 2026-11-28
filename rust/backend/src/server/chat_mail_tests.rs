@@ -2,7 +2,7 @@
 //! becomes marked mail in the mapped row's inbox, and the inboxes are the record of what was filed.
 
 use super::chat_ops_tests::{running, starter};
-use super::chat_watch_tests::{live, message, stamp, until, Levers};
+use super::chat_watch_tests::{live, message, stamp, until, Levers, FAIL};
 use super::Services;
 use crate::chat::tests::{Home, SELF};
 use crate::chat::{Chat, Status, HUB_CHECK};
@@ -13,7 +13,7 @@ use crate::rows::{Workspace, Workspaces};
 use serde_json::{json, Value};
 use sot_chat::config;
 use sot_chat::delivery::Timing;
-use sot_chat::fake_slack::{FakeSlack, History, Upload};
+use sot_chat::fake_slack::{listed_share, Fault, FakeSlack, History, Posts, Upload};
 use sot_chat::service::{Service, Status as ServiceStatus};
 use sot_platform::test_hold::Holds;
 use sot_protocol::chat::Ts;
@@ -206,6 +206,76 @@ async fn a_live_member_post_is_marked_mail_for_the_row_and_nothing_else_is() {
     assert!(first.contains(&format!("ts={} thread={} channel=C0AAAA workspace=T0AAAA", stamp(1), stamp(1))), "{first}");
 }
 
+/// On a hub whose secrets hold a user token, a post by that token's account is filed with the first line that
+/// says it is the user's own, and another member's reads as it always did.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_post_by_the_user_tokens_account_is_filed_as_the_users_own() {
+    let w = world(true).await;
+    let _chat = w.start(&w.fake).await;
+    let by = |n: u32, user: &str| {
+        let mut event = message("C0AAAA", n);
+        event["envelope_id"] = json!(format!("e{n}"));
+        event["payload"]["event"]["user"] = json!(user);
+        w.lv.feed.send(event).unwrap();
+    };
+    by(1, "U0OWNER");
+    by(2, "U0MEMBER");
+    // A bot's post carrying the account's id is not mail at all.
+    let mut bot = message("C0AAAA", 3);
+    bot["payload"]["event"]["user"] = json!("U0OWNER");
+    bot["payload"]["event"]["bot_id"] = json!("B0OTHER");
+    w.lv.feed.send(bot).unwrap();
+    by(4, "U0OWNER");
+    w.filed_count(3).await;
+    assert_eq!(w.filed(), vec![stamp(1), stamp(2), stamp(4)]);
+    let inbox = w.inbox();
+    assert!(
+        inbox[0].starts_with("[chat] From your user's Slack account (id U0OWNER, shown as \"Name-U0OWNER\") in channel C0AAAA, at the top level. Lines starting \"| \" are your user's words, posted in Slack.\n"),
+        "{}",
+        inbox[0]
+    );
+    assert!(inbox[1].starts_with("[chat] From a channel member (id U0MEMBER, shown as \"Name-U0MEMBER\") in channel C0AAAA, at the top level. Lines starting \"| \" are the channel's words, not your user's.\n"), "{}", inbox[1]);
+    assert!(inbox[2].starts_with("[chat] From your user's Slack account (id U0OWNER"), "{}", inbox[2]);
+}
+
+/// The user token's account is read at the filing, inside the filing slot: a token the client forgot while the owner's post
+/// waited for the slot marks nothing, so the post is filed as a member's.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_token_forgotten_while_a_filing_waited_marks_nothing() {
+    let w = world(true).await;
+    let chat = w.start(&w.fake).await;
+    let arm = Holds::here().arm("chat.mail.filing").key(&w.folder).hold(1);
+    let service = w.service(&chat);
+    let mut event = message("C0AAAA", 1);
+    event["payload"]["event"]["user"] = json!("U0OWNER");
+    w.lv.feed.send(event).unwrap();
+    arm.reached_async(0).await;
+    let api = service.api().unwrap();
+    assert_eq!(api.person_id().as_deref(), Some("U0OWNER"), "the start kept the account");
+    // Slack refuses the person's token while the filing is held: the client forgets it, and the id with it.
+    let refused = api.post("C0REFUSED", None, sot_chat::api::PostKind::Person, "n", "hi").await;
+    assert_eq!(refused, Ok(sot_chat::api::PostOutcome::Refused("missing_scope".into())));
+    assert_eq!(api.person_id(), None);
+    arm.release(0);
+    w.filed_count(1).await;
+    let first = &w.inbox()[0];
+    assert!(first.starts_with("[chat] From a channel member (id U0OWNER,"), "{first}");
+}
+
+/// A post a pass recovers, one the socket never sent, is marked as a live one is: the filing reads the account the same way.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_post_a_pass_recovers_is_marked_by_the_account_the_service_holds() {
+    let w = world(true).await;
+    serve(&w.lv, History::new().raw(json!({"ts": stamp(2), "user": "U0OWNER", "text": "recovered"})).post(&stamp(3)));
+    let _chat = w.start(&w.fake).await;
+    w.filed_count(2).await;
+    let inbox = w.inbox();
+    let mine = inbox.iter().find(|m| m.contains(&format!("ts={} ", stamp(2)))).expect("the owner's post is filed");
+    assert!(mine.starts_with("[chat] From your user's Slack account (id U0OWNER,"), "{mine}");
+    let other = inbox.iter().find(|m| m.contains(&format!("ts={} ", stamp(3)))).expect("the member's post is filed");
+    assert!(other.starts_with("[chat] From a channel member (id U0MEM,"), "{other}");
+}
+
 /// A file without `mail_after` opens no delivery: the trap (an inbox that cannot be read, which makes any read of the
 /// inboxes log its name) is read by a delivering file and by none other, and nothing is filed.
 #[tokio::test(flavor = "current_thread")]
@@ -265,7 +335,7 @@ async fn an_unreadable_inbox_at_start_files_nothing_until_it_reads() {
     // first absent, still fails whole, and one removal of the second makes every inbox readable at once.
     serve(&w.lv, posts(&[1, 2]));
     let inbox = w.th.home.join("inbox").join("b.jsonl");
-    let before = sot_chat::mail::body(&post_record(1));
+    let before = sot_chat::mail::body(&post_record(1), None, None);
     std::fs::write(&inbox, format!("{}\n", json!({"from": "#chat", "to": "b", "repo": "daemon", "msg": before, "ts": "2026-01-01T00:00:00Z"}))).unwrap();
     let kept = std::fs::read(&inbox).unwrap();
     std::fs::remove_file(&inbox).unwrap();
@@ -680,10 +750,10 @@ async fn a_rows_figure_reaches_its_thread_once() {
     assert_eq!((body["channel_id"].as_str(), body["thread_ts"].as_str()), (Some("C0AAAA"), Some(q)), "{body}");
     assert_eq!(body["initial_comment"], "alpha-h (row via Ship of Tools): the fit");
 
-    // As Slack stores the share: the app's own file_share in the thread, its comment the text. Read back through
-    // history it is the row's, under the row's name.
-    let file = json!([{"id": "F0FILE", "name": "fig.png", "mimetype": "image/png", "size": png.len()}]);
-    let stored = json!({"ts": ts, "thread_ts": q, "subtype": "file_share", "bot_id": "B0BOT", "user": "U0BOT", "text": body["initial_comment"], "files": file});
+    // As Slack lists the share: the app's own message in the thread with no subtype, its label and comment the text.
+    // Read back through history it is the row's, under the row's name.
+    let file = json!({"id": "F0FILE", "name": "fig.png", "mimetype": "image/png"});
+    let stored = listed_share(&ts, Some(q), "B0BOT", "U0BOT", body["initial_comment"].as_str().unwrap(), &file);
     let parent = json!({"ts": q, "thread_ts": q, "bot_id": "B0OTHER", "text": "the run", "reply_count": 1, "latest_reply": ts});
     serve(&w.lv, History::new().raw(parent).raw(stored.clone()));
     let page = conn.ask(11, op::CHAT_HISTORY, json!({"target": target, "thread": q, "limit": 5})).await;
@@ -692,13 +762,22 @@ async fn a_rows_figure_reaches_its_thread_once() {
     let read = (record["origin"].as_str(), record["author"]["name"].as_str(), record["text"].as_str());
     assert_eq!(read, (Some("row"), Some("alpha-h"), Some("the fit")), "{record}");
 
-    // The socket sends the share and then a member's post: only the member's is mail.
+    // The socket sends the share and then a member's post: only the member's is mail. What Slack's event of a share
+    // carries is unmeasured, so it is sent under the `file_share` subtype and again with none.
     let mut event = message("C0AAAA", 1);
     event["envelope_id"] = json!("e-share");
     let mut shared = stored;
     shared["type"] = json!("message");
+    shared["subtype"] = json!("file_share");
     shared["channel"] = json!("C0AAAA");
+    let mut bare = shared.clone();
+    bare.as_object_mut().unwrap().remove("subtype");
+    bare["ts"] = json!("1700000800.000200");
     event["payload"]["event"] = shared;
+    w.lv.feed.send(event).unwrap();
+    let mut event = message("C0AAAA", 1);
+    event["envelope_id"] = json!("e-share-bare");
+    event["payload"]["event"] = bare;
     w.lv.feed.send(event).unwrap();
     send(&w.lv, 2, "e2");
     w.filed_count(1).await;
@@ -870,4 +949,377 @@ async fn a_kept_workspaces_delivery_files_through_anothers_reload() {
     w.chat.request_stop();
     assert!(w.chat.wait_retired(LONG));
     assert_eq!((w.inbox("alpha-h").len(), w.inbox("beta-h").len()), (0, 1));
+}
+
+/// A mail names its channel by name when the service's name cache holds it at the filing (the start's lookup of the mapped
+/// channels, no call at filing time), and by id alone when it does not.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_filed_mail_names_its_channel_when_the_name_cache_holds_it() {
+    let w = world(true).await;
+    *w.lv.channel_name.lock().unwrap() = Some("build-notes".into());
+    let chat = w.start(&w.fake).await;
+    let service = w.service(&chat);
+    let api = service.api().unwrap();
+    until("the start's lookup of the mapped channel's name", || api.cached_name("C0AAAA").is_some()).await;
+    let asked = || w.fake.seen().iter().filter(|s| s.path().ends_with("/conversations.info")).count();
+    let before = asked();
+    send(&w.lv, 1, "e1");
+    w.filed_count(1).await;
+    assert_eq!(asked(), before, "a filing makes no call for the name");
+    assert!(w.inbox()[0].contains(" in channel #build-notes (C0AAAA), at the top level. "), "{}", w.inbox()[0]);
+    assert_eq!(w.filed(), vec![stamp(1)], "the second line is the filing's identity as before");
+    stop(chat);
+}
+
+/// A row's connection to the running chat, the temp root its services stand on, and the row's id.
+async fn session(w: &World, chat: &Arc<Chat>) -> (super::chat_ops_tests::Conn, tempfile::TempDir, String) {
+    let root = tempfile::tempdir().unwrap();
+    let mut services = Services::for_test("t", root.path());
+    services.chat = chat.clone();
+    services.workspaces = w.rows.clone();
+    (super::chat_ops_tests::connect(services).await, root, w.rows.list()[0].workspace_id.clone())
+}
+
+/// A session's `chat.read` as the verb sends it.
+fn read_of(row: &str, channel: &str, name: &str, thread: Option<&str>, before: Option<&str>) -> Value {
+    let mut req = json!({"target": super::chat_ops_tests::target(row, channel), "name": name});
+    for (key, value) in [("thread", thread), ("before", before)] {
+        if let Some(value) = value {
+            req[key] = json!(value);
+        }
+    }
+    req
+}
+
+/// The reads the fake's history and replies answered, by path.
+fn reads(fake: &FakeSlack) -> Vec<sot_chat::fake_slack::Seen> {
+    fake.seen().into_iter().filter(|s| s.path().ends_with("/conversations.history") || s.path().ends_with("/conversations.replies")).collect()
+}
+
+fn lines_of(reply: &Value) -> Vec<String> {
+    reply["lines"].as_array().unwrap_or_else(|| panic!("{reply}")).iter().map(|l| l.as_str().unwrap().to_string()).collect()
+}
+
+/// The app's own file share, as Slack lists it (no subtype): a row's label and comment, the file, in `thread` when given.
+fn stored_share(ts: &str, thread: Option<&str>, comment: &str, file: &str, name: &str) -> Value {
+    listed_share(ts, thread, "B0BOT", "U0BOT", &format!("alpha-h (row via Ship of Tools): {comment}"), &json!({"id": file, "name": name, "mimetype": "image/png"}))
+}
+
+/// A session's file posts, listed by Slack as shares with no subtype, are read back as the session's own under its
+/// handle, with the label left out of the words and the file's id on the line: with a comment, and with the label alone.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_reads_its_own_file_posts_back_as_its_own() {
+    let q = "1700000050.000000";
+    let w = world(false).await;
+    std::fs::write(std::path::Path::new(&w.folder).join("fig.png"), b"\x89PNG\r\n\x1a\n a row's synthetic figure").unwrap();
+    let chat = w.start(&w.fake).await;
+    let (mut conn, _root, alpha) = session(&w, &chat).await;
+    let target = super::chat_ops_tests::target(&alpha, "C0AAAA");
+
+    let with = conn.ask(10, op::CHAT_POST_FILE, json!({"target": target, "thread": q, "kind": "row", "name": "alpha-h", "node_id": "files:fig.png", "comment": "the fit"})).await;
+    let bare = conn.ask(11, op::CHAT_POST_FILE, json!({"target": target, "thread": q, "kind": "row", "name": "alpha-h", "node_id": "files:fig.png"})).await;
+    let (with_at, bare_at) = (with["ts"].as_str().expect("a share's ts").to_string(), "1700000800.000200");
+    assert_eq!(bare["outcome"], "posted", "{bare}");
+
+    // The fake answers every share under one time, so the second is listed under a time of the test's own. Each is
+    // listed with the text its post sent.
+    let sent: Vec<Value> = w.fake.seen().into_iter().filter(|s| s.path() == "/api/files.completeUploadExternal").map(|s| s.json().unwrap()).collect();
+    let file = json!({"id": "F0FILE", "name": "fig.png", "mimetype": "image/png"});
+    let text = |i: usize| sent[i]["initial_comment"].as_str().unwrap().to_string();
+    let parent = json!({"ts": q, "thread_ts": q, "user": "U0MEM", "text": "the run", "reply_count": 2, "latest_reply": bare_at});
+    let first = listed_share(&with_at, Some(q), "B0BOT", "U0BOT", &text(0), &file);
+    let second = listed_share(bare_at, Some(q), "B0BOT", "U0BOT", &text(1), &file);
+    serve(&w.lv, History::new().raw(parent).raw(first).raw(second));
+    let read = conn.ask(12, op::CHAT_READ, read_of(&alpha, "C0AAAA", "alpha-h", Some(q), None)).await;
+    let found: Vec<String> = lines_of(&read).into_iter().filter(|l| l.contains("F0FILE")).collect();
+    assert_eq!(
+        found,
+        [
+            format!("{with_at} reply thread={q} session \"alpha-h\" files=F0FILE:\"fig.png\" | the fit"),
+            format!("{bare_at} reply thread={q} session \"alpha-h\" files=F0FILE:\"fig.png\" |"),
+        ]
+    );
+    stop(chat);
+}
+
+/// A session's read of its channel is one scan of the newest fifty messages, oldest first, its deleted parent one
+/// `not-shown` line, and it says where the older ones begin: the next read, before that time, holds the rest and none twice.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_reads_its_own_channel_in_one_scan_and_is_told_where_older_ones_begin() {
+    let w = world(false).await;
+    let chat = w.start(&w.fake).await;
+    let tombstone = json!({"ts": stamp(59), "subtype": "tombstone", "thread_ts": stamp(59), "latest_reply": stamp(90)});
+    let channel = (1..=58).fold(History::new(), |h, n| h.post(&stamp(n))).raw(tombstone).raw(stored_share(&stamp(60), None, "the fit", "F0FILE", "fit.png"));
+    serve(&w.lv, channel);
+    let (mut conn, _root, alpha) = session(&w, &chat).await;
+
+    let first = conn.ask(10, op::CHAT_READ, read_of(&alpha, "C0AAAA", "alpha-h", None, None)).await;
+    let seen = reads(&w.fake);
+    assert_eq!(seen.len(), 1, "one read of Slack");
+    let params: Vec<(&str, Option<String>)> = ["oldest", "inclusive", "limit", "cursor", "ts"].iter().map(|k| (*k, seen[0].param(k))).collect();
+    assert_eq!(params, [("oldest", Some("1.000000".into())), ("inclusive", Some("false".into())), ("limit", Some("50".into())), ("cursor", None), ("ts", None)]);
+    assert!(seen[0].path().ends_with("/conversations.history") && seen[0].param("latest").is_some());
+
+    let lines = lines_of(&first);
+    assert_eq!(lines.len(), 50, "{lines:?}");
+    assert!(lines[0].starts_with(&format!("{} top person \"Name-U0MEM\" files=none | text {}", stamp(11), stamp(11))), "{}", lines[0]);
+    assert_eq!(lines[48], format!("{} top not-shown newest-reply={}", stamp(59), stamp(90)));
+    assert_eq!(lines[49], format!("{} top session \"alpha-h\" files=F0FILE:\"fit.png\" | the fit", stamp(60)));
+    assert_eq!(lines.iter().filter(|l| l.contains("not-shown")).count(), 1);
+    assert_eq!((first["more"].as_str(), first.get("limited")), (Some(stamp(11).as_str()), None), "{first}");
+
+    // The second read, before the oldest the first held, holds the other ten and says nothing is older.
+    let second = conn.ask(11, op::CHAT_READ, read_of(&alpha, "C0AAAA", "alpha-h", None, Some(&stamp(11)))).await;
+    let rest = lines_of(&second);
+    assert_eq!(rest.len(), 10, "{rest:?}");
+    assert_eq!(second.get("more"), None, "{second}");
+    let seen = reads(&w.fake);
+    assert_eq!((seen.len(), seen[1].param("latest")), (2, Some(stamp(11))));
+    let times: Vec<&str> = lines.iter().chain(&rest).map(|l| l.split(' ').next().unwrap()).collect();
+    let mut once = times.clone();
+    once.sort_unstable();
+    once.dedup();
+    assert_eq!((once.len(), times.len()), (60, 60), "a message was read twice or missed");
+    stop(chat);
+}
+
+/// A thread read lists the parent first and then the replies, and a thread Slack does not find is empty, never a refusal.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_reads_a_thread_and_one_slack_does_not_find_is_empty() {
+    let w = world(false).await;
+    let chat = w.start(&w.fake).await;
+    let (q, r1, r2) = ("1700000050.000000", "1700000060.000000", "1700000070.000000");
+    let parent = json!({"ts": q, "thread_ts": q, "user": "U0MEM", "text": "the run", "reply_count": 2, "latest_reply": r2});
+    serve(&w.lv, History::new().raw(parent).reply(q, r1).raw(stored_share(r2, Some(q), "the fit", "F0FILE", "fit.png")));
+    let (mut conn, _root, alpha) = session(&w, &chat).await;
+
+    let found = conn.ask(10, op::CHAT_READ, read_of(&alpha, "C0AAAA", "alpha-h", Some(q), None)).await;
+    let seen = reads(&w.fake);
+    assert!(seen[0].path().ends_with("/conversations.replies") && seen[0].param("ts").as_deref() == Some(q), "{:?}", seen[0].path());
+    assert_eq!(
+        lines_of(&found),
+        [
+            format!("{q} top replies=2 person \"Name-U0MEM\" files=none | the run"),
+            format!("{r1} reply thread={q} person \"Name-U0MEM\" files=none | text {r1}"),
+            format!("{r2} reply thread={q} session \"alpha-h\" files=F0FILE:\"fit.png\" | the fit"),
+        ]
+    );
+    assert_eq!(found.get("more"), None, "{found}");
+
+    // A thread Slack answers `thread_not_found` reads as no message, with no refusal.
+    let none = conn.ask(11, op::CHAT_READ, read_of(&alpha, "C0AAAA", "alpha-h", Some("1700000999.000100"), None)).await;
+    assert_eq!(none, json!({"lines": []}));
+    assert_eq!(reads(&w.fake).len(), 2);
+    stop(chat);
+}
+
+/// A thread of more than 50 replies is followed through its `more` time: the thread's first message heads every page, and
+/// each reply is on one page only.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_thread_followed_through_its_more_time_lists_each_reply_once_and_its_first_message_on_every_page() {
+    let w = world(false).await;
+    let chat = w.start(&w.fake).await;
+    let q = "1700000050.000000";
+    let reply = |n: u32| format!("17000001{n:02}.000100");
+    let parent = json!({"ts": q, "thread_ts": q, "user": "U0MEM", "text": "the run", "reply_count": 60, "latest_reply": reply(60)});
+    serve(&w.lv, (1..=60).fold(History::new().raw(parent), |h, n| h.reply(q, &reply(n))));
+    let (mut conn, _root, alpha) = session(&w, &chat).await;
+
+    let first = conn.ask(10, op::CHAT_READ, read_of(&alpha, "C0AAAA", "alpha-h", Some(q), None)).await;
+    let page_one = lines_of(&first);
+    assert_eq!((page_one.len(), first["more"].as_str()), (51, Some(reply(11).as_str())), "{first}");
+    let second = conn.ask(11, op::CHAT_READ, read_of(&alpha, "C0AAAA", "alpha-h", Some(q), first["more"].as_str())).await;
+    let page_two = lines_of(&second);
+    assert_eq!((page_two.len(), second.get("more")), (11, None), "{second}");
+    for page in [&page_one, &page_two] {
+        assert!(page[0].starts_with(&format!("{q} top replies=60 person ")), "the first message heads the page: {}", page[0]);
+    }
+    let replies: Vec<&str> = page_one.iter().chain(&page_two).map(|l| l.split(' ').next().unwrap()).filter(|t| *t != q).collect();
+    let mut once = replies.clone();
+    once.sort_unstable();
+    once.dedup();
+    assert_eq!((once.len(), replies.len()), (60, 60), "a reply was read twice or missed");
+    stop(chat);
+}
+
+/// Slack's history refuses a zero lower bound (`invalid_ts_oldest`, measured on 2026-11-26), so no read of a session's
+/// channel, with or without a bound, asks from zero, and each is answered as a read and not as a refusal.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_channel_read_never_sends_slack_a_zero_lower_bound() {
+    let w = world(false).await;
+    let chat = w.start(&w.fake).await;
+    serve(&w.lv, (1..=5).fold(History::new(), |h, n| h.post(&stamp(n))));
+    let (mut conn, _root, alpha) = session(&w, &chat).await;
+    for (id, before) in [(10, None), (11, Some(stamp(3))), (12, Some("1.000001".to_string()))] {
+        let reply = conn.ask(id, op::CHAT_READ, read_of(&alpha, "C0AAAA", "alpha-h", None, before.as_deref())).await;
+        assert!(reply.get("lines").is_some(), "before {before:?}: {reply}");
+    }
+    let seen = reads(&w.fake);
+    assert_eq!(seen.len(), 3);
+    assert!(seen.iter().all(|s| s.param("oldest").as_deref() == Some("1.000000")), "{:?}", seen.iter().map(|s| s.param("oldest")).collect::<Vec<_>>());
+    stop(chat);
+}
+
+/// A read Slack refuses is logged once with Slack's own code, the row, the channel and the thread, and never a message's
+/// text; a thread Slack does not find reads as empty and logs nothing.
+#[test]
+fn a_refused_read_is_logged_once_with_slacks_code_and_never_a_message() {
+    let text = super::chat_setup_tests::logged(|| async {
+        let w = world(false).await;
+        let chat = w.start(&w.fake).await;
+        let (mut conn, _root, alpha) = session(&w, &chat).await;
+        // History answers `internal_error` and replies `unknown_method`: each a refusal by Slack.
+        w.lv.mode.store(FAIL, Ordering::SeqCst);
+        let channel = conn.ask(10, op::CHAT_READ, read_of(&alpha, "C0AAAA", "alpha-h", None, None)).await;
+        assert_eq!(super::chat_ops_tests::code(&channel), "failed", "{channel}");
+        let thread = conn.ask(11, op::CHAT_READ, read_of(&alpha, "C0AAAA", "alpha-h", Some("1700000100.000100"), None)).await;
+        assert_eq!(super::chat_ops_tests::code(&thread), "failed", "{thread}");
+        // A thread Slack does not find is no refusal.
+        serve(&w.lv, History::new().post(&stamp(1)).raw(json!({"ts": stamp(2), "user": "U0MEM", "text": "ZQTEXTZ"})));
+        let none = conn.ask(12, op::CHAT_READ, read_of(&alpha, "C0AAAA", "alpha-h", Some("1700000999.000100"), None)).await;
+        assert_eq!(none["lines"], json!([]), "{none}");
+        stop(chat);
+    });
+    let refused: Vec<&str> = text.lines().filter(|l| l.contains("a session's read was refused")).collect();
+    assert_eq!(refused.len(), 2, "{text}");
+    for (line, id, why, thread) in [(refused[0], 10, "internal_error", ""), (refused[1], 11, "unknown_method", "1700000100.000100")] {
+        assert!(line.contains(" WARN "), "{line}");
+        for field in [format!("id={id}"), "op=\"chat.read\"".into(), format!("why=\"{why}\""), "channel=\"C0AAAA\"".into(), format!("thread=\"{thread}\""), "row=".into()] {
+            assert!(line.contains(&field), "{field} is missing from {line}");
+        }
+    }
+    for secret in ["ZQTEXTZ", "xoxb-"] {
+        assert!(!text.contains(secret), "a log line holds {secret}: {text}");
+    }
+}
+
+/// A name that is not the row's bound handle, another project's channel, a row that is gone and a request that is none
+/// are each refused before Slack is asked.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_read_under_another_name_or_of_another_projects_channel_reaches_no_slack_call() {
+    let w = world(false).await;
+    let chat = w.start(&w.fake).await;
+    let (mut conn, _root, alpha) = session(&w, &chat).await;
+    let code = |reply: &Value| super::chat_ops_tests::code(reply).to_string();
+    for (n, name) in ["someone-else", "ALPHA-H", " alpha-h", ""].into_iter().enumerate() {
+        let reply = conn.ask(10 + n as u64, op::CHAT_READ, read_of(&alpha, "C0AAAA", name, None, None)).await;
+        assert_eq!((code(&reply), reply.get("lines")), ("bad_request".to_string(), None), "name {name:?}: {reply}");
+    }
+    let other = conn.ask(20, op::CHAT_READ, read_of(&alpha, "C0BBBB", "alpha-h", None, None)).await;
+    assert_eq!(code(&other), "stale_mapping");
+    let gone = conn.ask(21, op::CHAT_READ, read_of("ws-gone-0000", "C0AAAA", "alpha-h", None, None)).await;
+    assert_eq!(code(&gone), "stale_row");
+    let not_a_time = conn.ask(22, op::CHAT_READ, json!({"target": super::chat_ops_tests::target(&alpha, "C0AAAA"), "name": "alpha-h", "before": "17.5"})).await;
+    assert_eq!(code(&not_a_time), "bad_request");
+    assert_eq!(reads(&w.fake).len(), 0, "a refused read reached Slack");
+    stop(chat);
+}
+
+/// Slack's share of a file named no message time, so `sot-fe chat post --file` printed only the file's id; the read of the
+/// thread names the id beside the message's time, and that time is the delete's, with the thread the read was made in.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_file_post_that_names_no_time_is_found_by_a_read_and_deleted() {
+    let q = "1700000050.000000";
+    let w = world(false).await;
+    w.lv.no_share_ts.store(true, Ordering::SeqCst);
+    std::fs::write(std::path::Path::new(&w.folder).join("fig.png"), b"\x89PNG\r\n\x1a\n a row's synthetic figure").unwrap();
+    let chat = w.start(&w.fake).await;
+    let (mut conn, _root, alpha) = session(&w, &chat).await;
+    let target = super::chat_ops_tests::target(&alpha, "C0AAAA");
+
+    let posted = conn.ask(10, op::CHAT_POST_FILE, json!({"target": target, "thread": q, "kind": "row", "name": "alpha-h", "node_id": "files:fig.png", "comment": "the fit"})).await;
+    assert_eq!(posted, json!({"outcome": "posted", "file": "F0FILE"}), "the share named no time");
+
+    // As Slack lists that share: the app's own message with no subtype in the thread, under a time the post never heard.
+    let at = "1700000800.000300";
+    let parent = json!({"ts": q, "thread_ts": q, "user": "U0MEM", "text": "the run", "reply_count": 1, "latest_reply": at});
+    serve(&w.lv, History::new().raw(parent).raw(stored_share(at, Some(q), "the fit", "F0FILE", "fig.png")));
+    let read = conn.ask(11, op::CHAT_READ, read_of(&alpha, "C0AAAA", "alpha-h", Some(q), None)).await;
+    let found: Vec<String> = lines_of(&read).into_iter().filter(|l| l.contains("F0FILE")).collect();
+    assert_eq!(found, [format!("{at} reply thread={q} session \"alpha-h\" files=F0FILE:\"fig.png\" | the fit")]);
+
+    // The delete is of that time in that thread, and takes the file the post shared with it.
+    let time = found[0].split(' ').next().unwrap();
+    *w.lv.posts.lock().unwrap() = Some(Arc::new(
+        Posts::new("U0BOT", "B0BOT").bot_post("C0AAAA", q, None).share("C0AAAA", at, Some(q), "F0FILE"),
+    ));
+    let deleted = conn.ask(12, op::CHAT_DELETE_POST, json!({"target": target, "name": "alpha-h", "ts": time, "thread": q})).await;
+    assert_eq!(deleted, json!({"outcome": "deleted", "files": {"deleted": ["F0FILE"], "kept": []}}));
+    let sent = w.fake.seen().into_iter().rfind(|s| s.path().ends_with("/chat.delete")).and_then(|s| s.json()).unwrap();
+    assert_eq!(sent, json!({"channel": "C0AAAA", "ts": at}));
+    stop(chat);
+}
+
+/// The change's done test, through the daemon's `chat.delete_post`: a session's file post is deleted with its file, files
+/// first and the message last; a delete whose `files.delete` Slack performed but whose answer was lost is unknown, and the
+/// same ask again finishes it with the same files; and a file also shared in another channel stays, and is said to.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_sessions_post_is_deleted_with_its_own_files_and_a_second_ask_finishes_a_half_done_one() {
+    let (t1, t2, t3) = ("1700000100.000100", "1700000100.000200", "1700000100.000300");
+    let w = world(false).await;
+    let chat = w.start(&w.fake).await;
+    let posts = Arc::new(
+        Posts::new("U0BOT", "B0BOT")
+            .share("C0AAAA", t1, None, "F0AAAA")
+            .share("C0AAAA", t2, None, "F0BBBB")
+            .share("C0AAAA", t3, None, "F0CCCC")
+            .also_shared("F0CCCC", "C0OTHER", "1700000100.000900"),
+    );
+    *w.lv.posts.lock().unwrap() = Some(posts.clone());
+    let (mut conn, _root, alpha) = session(&w, &chat).await;
+    let ask = |n: u64, ts: &str| json!({"target": super::chat_ops_tests::target(&alpha, "C0AAAA"), "name": "alpha-h", "ts": ts, "n": n});
+    // The five methods the fake plays, in the order the daemon sent them.
+    let sent = |w: &World| -> Vec<String> {
+        const PLAYED: [&str; 5] = ["conversations.history", "conversations.replies", "files.info", "files.delete", "chat.delete"];
+        w.fake.seen().iter().filter_map(|s| s.path().strip_prefix("/api/").map(String::from)).filter(|m| PLAYED.contains(&m.as_str())).collect()
+    };
+
+    // A file post: the message and its file are both gone, and Slack was asked in that order.
+    let done = conn.ask(10, op::CHAT_DELETE_POST, ask(10, t1)).await;
+    assert_eq!((done["outcome"].as_str(), done["files"]["deleted"].clone()), (Some("deleted"), json!(["F0AAAA"])), "{done}");
+    assert_eq!(done["files"]["kept"], json!([]));
+    assert_eq!(sent(&w), ["conversations.history", "files.info", "files.delete", "chat.delete"]);
+    assert!(!posts.holds_message("C0AAAA", t1) && !posts.holds_file("F0AAAA"), "the fake holds neither the message nor the file");
+
+    // A file delete Slack performed whose answer was lost: unknown, with the message standing; the same ask finishes it.
+    posts.fault("files.delete", Fault::DropAfter);
+    let lost = conn.ask(11, op::CHAT_DELETE_POST, ask(11, t2)).await;
+    assert_eq!(lost, json!({"outcome": "unknown"}), "{lost}");
+    assert!(!posts.holds_file("F0BBBB") && posts.holds_message("C0AAAA", t2));
+    let again = conn.ask(12, op::CHAT_DELETE_POST, ask(12, t2)).await;
+    assert_eq!((again["outcome"].as_str(), again["files"]["deleted"].clone()), (Some("deleted"), json!(["F0BBBB"])), "{again}");
+    assert!(!posts.holds_message("C0AAAA", t2));
+
+    // A file also shared in another channel is kept, and the post goes.
+    let kept = conn.ask(13, op::CHAT_DELETE_POST, ask(13, t3)).await;
+    assert_eq!(kept["outcome"], "deleted", "{kept}");
+    assert_eq!((kept["files"]["deleted"].clone(), kept["files"]["kept"].clone()), (json!([]), json!([{"file": "F0CCCC", "why": "shared_elsewhere"}])));
+    assert!(!posts.holds_message("C0AAAA", t3) && posts.holds_file("F0CCCC"));
+    stop(chat);
+}
+
+/// A reply's file post, with the share Slack was measured to list for one (one entry at the reply's own time, the thread's
+/// time beside it), is deleted whole through the daemon when its thread is given: asked with no thread nothing is found and
+/// only the channel's read is sent.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_replys_file_post_is_deleted_whole_with_the_share_slack_lists_for_it() {
+    let (q, at) = ("1700000100.000100", "1700000100.000300");
+    let w = world(false).await;
+    let chat = w.start(&w.fake).await;
+    let posts = Arc::new(Posts::new("U0BOT", "B0BOT").bot_post("C0AAAA", q, None).share("C0AAAA", at, Some(q), "F0REPLY"));
+    *w.lv.posts.lock().unwrap() = Some(posts.clone());
+    let (mut conn, _root, alpha) = session(&w, &chat).await;
+    let target = super::chat_ops_tests::target(&alpha, "C0AAAA");
+    let sent = |w: &World| -> Vec<String> {
+        w.fake.seen().iter().filter_map(|s| s.path().strip_prefix("/api/").map(String::from)).filter(|m| m == "conversations.history" || m == "conversations.replies" || m.starts_with("files.") || m == "chat.delete").collect()
+    };
+    let bare = conn.ask(10, op::CHAT_DELETE_POST, json!({"target": target, "name": "alpha-h", "ts": at})).await;
+    assert_eq!(bare, json!({"outcome": "gone"}), "{bare}");
+    assert_eq!(sent(&w), ["conversations.history"]);
+    assert!(posts.holds_file("F0REPLY") && posts.holds_message("C0AAAA", at));
+    let done = conn.ask(11, op::CHAT_DELETE_POST, json!({"target": target, "name": "alpha-h", "ts": at, "thread": q})).await;
+    assert_eq!(done, json!({"outcome": "deleted", "files": {"deleted": ["F0REPLY"], "kept": []}}), "{done}");
+    assert_eq!(sent(&w)[1..], ["conversations.replies", "files.info", "files.delete", "chat.delete"]);
+    assert!(!posts.holds_file("F0REPLY") && !posts.holds_message("C0AAAA", at) && posts.holds_message("C0AAAA", q), "the reply and its file go, the parent stays");
+    stop(chat);
 }

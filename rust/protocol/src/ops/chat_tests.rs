@@ -51,12 +51,15 @@ fn the_chat_ops_are_declared_in_the_one_table() {
         "chat.history",
         "chat.post",
         "chat.post_file",
+        "chat.delete_post",
+        "chat.read",
         "chat.file",
         "chat.changed",
         "chat.status",
         "chat.connect",
         "chat.channels",
         "chat.pair",
+        "chat.row_pair",
         "chat.workspaces",
     ] {
         assert!(op::ALL.contains(&name), "{name} is not in op::ALL");
@@ -67,16 +70,20 @@ fn the_chat_ops_are_declared_in_the_one_table() {
 fn every_request_reply_and_event_keeps_its_shape() {
     pinned(ChatResolveReq { row: "ws-a-1".into() }, json!({"row": "ws-a-1"}));
     pinned(
-        ChatResolveRes::Mapped { workspace: "T1".into(), channel: target().channel, delivers: false, name: None, workspace_name: None },
+        ChatResolveRes::Mapped { workspace: "T1".into(), channel: target().channel, delivers: false, name: None, workspace_name: None, workspace_tag: None },
         json!({"state": "mapped", "workspace": "T1", "channel": "C1", "delivers": false}),
     );
     pinned(
-        ChatResolveRes::Mapped { workspace: "T1".into(), channel: target().channel, delivers: false, name: Some("general".into()), workspace_name: None },
+        ChatResolveRes::Mapped { workspace: "T1".into(), channel: target().channel, delivers: false, name: Some("general".into()), workspace_name: None, workspace_tag: None },
         json!({"state": "mapped", "workspace": "T1", "channel": "C1", "delivers": false, "name": "general"}),
     );
     pinned(
-        ChatResolveRes::Mapped { workspace: "T1".into(), channel: target().channel, delivers: false, name: None, workspace_name: Some("Lab".into()) },
+        ChatResolveRes::Mapped { workspace: "T1".into(), channel: target().channel, delivers: false, name: None, workspace_name: Some("Lab".into()), workspace_tag: None },
         json!({"state": "mapped", "workspace": "T1", "channel": "C1", "delivers": false, "workspace_name": "Lab"}),
+    );
+    pinned(
+        ChatResolveRes::Mapped { workspace: "T1".into(), channel: target().channel, delivers: false, name: None, workspace_name: None, workspace_tag: Some("acme".into()) },
+        json!({"state": "mapped", "workspace": "T1", "channel": "C1", "delivers": false, "workspace_tag": "acme"}),
     );
     pinned(ChatResolveRes::Unmapped, json!({"state": "unmapped"}));
     pinned(ChatWatchReq { target: target() }, json!({"target": target_json()}));
@@ -151,8 +158,13 @@ fn every_request_reply_and_event_keeps_its_shape() {
     // A reply of this branch's first form, which no release sent: its `unread` is an unknown field, ignored.
     let first: ChatConnectRes = serde_json::from_value(json!({"workspace": "T1", "unread": [{"id": "G0PRIVATE1"}]})).unwrap();
     assert_eq!(first, ChatConnectRes { workspace: "T1".into(), name: None });
-    pinned(ChatChannelsReq { workspace: None }, json!({}));
-    pinned(ChatChannelsReq { workspace: Some("T1".into()) }, json!({"workspace": "T1"}));
+    pinned(ChatChannelsReq { workspace: None, by: None }, json!({}));
+    pinned(ChatChannelsReq { workspace: Some("T1".into()), by: None }, json!({"workspace": "T1"}));
+    // A session's listing names who asks, as a session's pairing does; no `by` is a window's, written as it always was.
+    pinned(
+        ChatChannelsReq { workspace: None, by: Some(ChatAsker { row: "ws-a-1".into(), name: "alpha-h".into() }) },
+        json!({"by": {"row": "ws-a-1", "name": "alpha-h"}}),
+    );
     pinned(ChatWorkspacesReq {}, json!({}));
     let unread = |id: &str, name: Option<&str>| ChatUnread { id: ChatChannel::try_from(id.to_string()).unwrap(), name: name.map(str::to_string) };
     let info = |id: &str, running| ChatWorkspaceInfo { id: id.into(), name: None, running, app_name: None, app_id: None, unread: None };
@@ -201,12 +213,22 @@ fn every_request_reply_and_event_keeps_its_shape() {
     assert_eq!(read(json!([])), Some(Vec::new()), "an empty list is known, and says the app reads every mapped channel");
     pinned(
         ChatChannelsRes {
-            channels: vec![ChatChannelInfo { id: channel("C1"), name: "general".into(), private: false, member: true }],
+            channels: vec![ChatChannelInfo { id: channel("C1"), name: "general".into(), private: false, member: true, taken: false }],
             more: true,
+            workspace: None,
         },
         json!({"channels": [{"id": "C1", "name": "general", "private": false, "member": true}], "more": true}),
     );
-    pinned(ChatChannelsRes { channels: vec![], more: false }, json!({"channels": []}));
+    pinned(ChatChannelsRes { channels: vec![], more: false, workspace: None }, json!({"channels": []}));
+    // A session's list names its workspace and marks a taken channel; neither is written for a window's.
+    pinned(
+        ChatChannelsRes {
+            channels: vec![ChatChannelInfo { id: channel("C1"), name: "general".into(), private: true, member: false, taken: true }],
+            more: false,
+            workspace: Some("T1".into()),
+        },
+        json!({"channels": [{"id": "C1", "name": "general", "private": true, "member": false, "taken": true}], "workspace": "T1"}),
+    );
     pinned(ChatPairReq { row: "ws-a-1".into(), workspace: None, channel: Some(channel("C1")) }, json!({"row": "ws-a-1", "channel": "C1"}));
     pinned(ChatPairReq { row: "ws-a-1".into(), workspace: None, channel: None }, json!({"row": "ws-a-1", "channel": null}));
     pinned(
@@ -345,8 +367,8 @@ fn the_wrong_app_reason_is_pinned_on_the_wire() {
 /// would be six bytes each), fits one frame; the decoder bounds the entries and the name, not the escaped size.
 #[test]
 fn a_full_channel_list_fits_the_envelope() {
-    let entry = ChatChannelInfo { id: channel(&"C".repeat(64)), name: "\"".repeat(MAX_NAME), private: true, member: true };
-    let full = ChatChannelsRes { channels: vec![entry; MAX_LISTED], more: true };
+    let entry = ChatChannelInfo { id: channel(&"C".repeat(64)), name: "\"".repeat(MAX_NAME), private: true, member: true, taken: true };
+    let full = ChatChannelsRes { channels: vec![entry; MAX_LISTED], more: true, workspace: Some("T".repeat(MAX_ID)) };
     let bytes = serde_json::to_vec(&full).unwrap().len();
     assert!(bytes < crate::codec::MAX_ENVELOPE_BYTES, "{bytes} bytes of a full list");
 }
@@ -572,7 +594,7 @@ fn an_older_reader_decodes_the_named_reply_and_this_one_the_unnamed() {
     let unnamed = json!({"state": "mapped", "workspace": "T1", "channel": "C1", "delivers": true});
     assert_eq!(
         serde_json::from_value::<ChatResolveRes>(unnamed).unwrap(),
-        ChatResolveRes::Mapped { workspace: "T1".into(), channel: target().channel, delivers: true, name: None, workspace_name: None }
+        ChatResolveRes::Mapped { workspace: "T1".into(), channel: target().channel, delivers: true, name: None, workspace_name: None, workspace_tag: None }
     );
 }
 
@@ -640,13 +662,17 @@ fn every_code_has_its_one_text() {
         (ChatCode::NotAnImage, "that file is not a picture the chat can show"),
         (ChatCode::OtherApp, "these Slack codes may belong to a different Slack app than the one this Slack workspace is connected with now; nothing was changed"),
         (ChatCode::MixedApps, "the \"App-Level Token\" belongs to a different Slack app than the \"Bot User OAuth Token\", so nothing was changed; all three codes must come from one Slack app"),
+        (ChatCode::NotOwnMessage, "that message is not one this project's Slack app posted, or Slack would not let the app delete it (a person's or another app's message stays)"),
+        (ChatCode::UnclearFile, "a file of that post could not be checked as this project's Slack app's own and shared only in that post, so nothing was deleted (a person can delete the post in Slack)"),
+        (ChatCode::AlreadyPaired, "the project already has a channel; unpair it first"),
+        (ChatCode::SeveralChannels, "several channels have that name; name one by its ID"),
         (ChatCode::Failed, "the chat request failed"),
         (ChatCode::Other, "the chat request failed"),
     ];
     for (code, words) in table {
         assert_eq!(code.text(), words, "{code:?}");
     }
-    for code in ["bot_token_refused", "app_token_refused", "user_token_refused", "no_user_token", "not_a_member", "other_workspace", "not_in_channel", "channel_taken", "not_saved", "not_a_file", "too_large", "not_an_image", "too_many_workspaces", "no_such_channel", "other_app", "mixed_apps"] {
+    for code in ["bot_token_refused", "app_token_refused", "user_token_refused", "no_user_token", "not_a_member", "other_workspace", "not_in_channel", "channel_taken", "not_saved", "not_a_file", "too_large", "not_an_image", "too_many_workspaces", "no_such_channel", "other_app", "mixed_apps", "not_own_message", "already_paired", "several_channels", "unclear_file"] {
         let r: ChatRefusal = serde_json::from_value(json!({"error": "text", "code": code})).unwrap();
         assert_ne!(r.code, Some(ChatCode::Other), "{code} is a code of this reader");
     }
@@ -878,4 +904,185 @@ fn sot_fe_and_the_wire_print_the_same_report() {
         };
         assert_eq!(format!("{lead}{}", told_words(&mentioned, &unlinked)), line, "{payload}");
     }
+}
+
+/// `chat.delete_post` keeps its shape: a ts, the row's handle, the target and the thread of a reply (left out when none),
+/// no kind, no channel but the target's and no file; each outcome pinned with the files it reports (left out when there are
+/// none, so a reply with none is the older reply's); a list of files past `MAX_FILES`, an id that is no id and a ts that is
+/// no ts do not decode; a reason or an outcome or a code added later reads as `other`, `unknown` and `other`, never as
+/// `deleted`; and an older daemon answers the op as an unknown op, a refusal with no code.
+#[test]
+fn the_delete_post_pair_keeps_its_shape_and_its_bounds() {
+    let req = |thread: Option<&str>| ChatDeleteReq { target: target(), name: "alpha-h".into(), ts: ts("1700000000.000100"), thread: thread.map(ts) };
+    pinned(req(None), json!({"target": target_json(), "name": "alpha-h", "ts": "1700000000.000100"}));
+    pinned(req(Some("1700000000.000050")), json!({"target": target_json(), "name": "alpha-h", "ts": "1700000000.000100", "thread": "1700000000.000050"}));
+    let none = ChatPostFiles::default();
+    let some = ChatPostFiles {
+        deleted: vec!["F0AAAA".into()],
+        kept: vec![ChatKeptFile { file: "F0BBBB".into(), why: ChatKeptWhy::NotTheApps }, ChatKeptFile { file: "F0CCCC".into(), why: ChatKeptWhy::SharedElsewhere }],
+    };
+    let some_json = json!({"deleted": ["F0AAAA"], "kept": [{"file": "F0BBBB", "why": "not_the_apps"}, {"file": "F0CCCC", "why": "shared_elsewhere"}]});
+    pinned(ChatDeleteRes::Deleted { files: none.clone() }, json!({"outcome": "deleted"}));
+    pinned(ChatDeleteRes::Deleted { files: some.clone() }, json!({"outcome": "deleted", "files": some_json}));
+    pinned(ChatDeleteRes::Gone { files: none.clone() }, json!({"outcome": "gone"}));
+    pinned(ChatDeleteRes::Gone { files: some.clone() }, json!({"outcome": "gone", "files": some_json}));
+    pinned(ChatDeleteRes::Refused { code: ChatCode::NotOwnMessage, files: none.clone() }, json!({"outcome": "refused", "code": "not_own_message"}));
+    pinned(ChatDeleteRes::Refused { code: ChatCode::UnclearFile, files: some.clone() }, json!({"outcome": "refused", "code": "unclear_file", "files": some_json}));
+    pinned(ChatDeleteRes::Limited { retry_after_secs: 7, assumed: true, files: none.clone() }, json!({"outcome": "limited", "retry_after_secs": 7, "assumed": true}));
+    pinned(ChatDeleteRes::Limited { retry_after_secs: 7, assumed: false, files: some.clone() }, json!({"outcome": "limited", "retry_after_secs": 7, "assumed": false, "files": some_json}));
+    pinned(ChatDeleteRes::Unknown, json!({"outcome": "unknown"}));
+    // Files with only one list, or an empty `files`, are what they say.
+    let only_kept: ChatDeleteRes = serde_json::from_value(json!({"outcome": "deleted", "files": {"kept": [{"file": "F0BBBB", "why": "not_the_apps"}]}})).unwrap();
+    assert_eq!(only_kept, ChatDeleteRes::Deleted { files: ChatPostFiles { deleted: vec![], kept: vec![ChatKeptFile { file: "F0BBBB".into(), why: ChatKeptWhy::NotTheApps }] } });
+    assert_eq!(serde_json::from_value::<ChatDeleteRes>(json!({"outcome": "gone", "files": {}})).unwrap(), ChatDeleteRes::Gone { files: none.clone() });
+    // A wait is clamped to an hour, as a post's is.
+    let limited: ChatDeleteRes = serde_json::from_value(json!({"outcome": "limited", "retry_after_secs": u64::MAX, "assumed": false})).unwrap();
+    assert_eq!(limited, ChatDeleteRes::Limited { retry_after_secs: MAX_RETRY_SECS, assumed: false, files: none.clone() });
+    // What is added later reads as not known: an outcome, a code, a reason a file was kept.
+    assert_eq!(serde_json::from_value::<ChatDeleteRes>(json!({"outcome": "queued"})).unwrap(), ChatDeleteRes::Unknown);
+    let refused: ChatDeleteRes = serde_json::from_value(json!({"outcome": "refused", "code": "from_the_future"})).unwrap();
+    assert_eq!(refused, ChatDeleteRes::Refused { code: ChatCode::Other, files: none });
+    let later: ChatDeleteRes = serde_json::from_value(json!({"outcome": "deleted", "files": {"kept": [{"file": "F0BBBB", "why": "from_the_future"}]}})).unwrap();
+    assert_eq!(later, ChatDeleteRes::Deleted { files: ChatPostFiles { deleted: vec![], kept: vec![ChatKeptFile { file: "F0BBBB".into(), why: ChatKeptWhy::Other }] } });
+    // The files are bounded: nine of either list, an id that is no id and a reason that is no string do not decode.
+    let ids = |n: usize| (0..n).map(|i| format!("F0N{i:04}")).collect::<Vec<_>>();
+    let kept = |n: usize| ids(n).into_iter().map(|file| json!({"file": file, "why": "not_the_apps"})).collect::<Vec<_>>();
+    for fine in [json!({"deleted": ids(8)}), json!({"kept": kept(8)})] {
+        assert!(serde_json::from_value::<ChatDeleteRes>(json!({"outcome": "deleted", "files": fine})).is_ok());
+    }
+    for bad in [json!({"deleted": ids(9)}), json!({"kept": kept(9)}), json!({"deleted": ["F0 AAAA"]}), json!({"deleted": [7]}), json!({"kept": [{"file": "", "why": "not_the_apps"}]}), json!({"kept": [{"file": "F0AAAA", "why": 7}]})] {
+        assert!(serde_json::from_value::<ChatDeleteRes>(json!({"outcome": "deleted", "files": bad})).is_err(), "{bad}");
+    }
+    // The request is bounded as a post's: a ts or thread that is not Slack's six-digit form, and a name past its bound, do
+    // not decode.
+    for bad in [json!({"ts": "17.5"}), json!({"thread": "17.5"}), json!({"name": "n".repeat(crate::chat::MAX_NAME + 1)}), json!({"ts": 7}), json!({"thread": 7})] {
+        let mut v = json!({"target": target_json(), "name": "alpha-h", "ts": "1700000000.000100"});
+        v.as_object_mut().unwrap().extend(bad.as_object().unwrap().clone());
+        assert!(serde_json::from_value::<ChatDeleteReq>(v).is_err());
+    }
+    let r: ChatRefusal = serde_json::from_value(json!({"error": "unknown op: chat.delete_post"})).unwrap();
+    assert_eq!(r.code, None);
+}
+
+fn asker() -> Value {
+    json!({"row": "ws-a-1", "name": "alpha-h"})
+}
+
+/// `chat.row_pair` keeps its shape and bounds: the asker's row and handle, the row, the optional workspace and a channel
+/// that is a required key (null unpairs, a missing one is refused, so an older daemon's dropped field is never read as
+/// an unpairing); an outcome added later reads `other`, and a reply with no `pairing` reads as none.
+#[test]
+fn a_row_pairing_names_who_asks_and_never_reads_a_lost_channel_as_an_unpairing() {
+    let req = |channel: Option<&str>, workspace: Option<&str>| ChatRowPairReq {
+        by: ChatAsker { row: "ws-a-1".into(), name: "alpha-h".into() },
+        row: "alpha".into(),
+        workspace: workspace.map(Into::into),
+        channel: channel.map(Into::into),
+    };
+    pinned(req(None, None), json!({"by": asker(), "row": "alpha", "channel": null}));
+    pinned(req(Some("#general"), Some("T1")), json!({"by": asker(), "row": "alpha", "workspace": "T1", "channel": "#general"}));
+    // A lost channel, a workspace that is no id, a channel or name out of bounds and a control character are refused.
+    let valid = json!({"by": asker(), "row": "alpha", "channel": null});
+    let without = |key: &str| {
+        let mut v = valid.clone();
+        v.as_object_mut().unwrap().remove(key);
+        v
+    };
+    assert!(serde_json::from_value::<ChatRowPairReq>(without("channel")).is_err(), "a lost channel is no unpairing");
+    for key in ["by", "row"] {
+        assert!(serde_json::from_value::<ChatRowPairReq>(without(key)).is_err(), "{key} is required");
+    }
+    let bad = [
+        json!({"channel": ""}),
+        json!({"channel": "c".repeat(MAX_NAME + 1)}),
+        json!({"channel": "gen\neral"}),
+        json!({"channel": 7}),
+        json!({"workspace": "T 1"}),
+        json!({"row": "r".repeat(MAX_ROW + 1)}),
+        json!({"by": {"row": "ws-a-1", "name": ""}}),
+        json!({"by": {"row": "ws-a-1", "name": "n".repeat(MAX_NAME + 1)}}),
+        json!({"by": {"row": "r".repeat(MAX_ROW + 1), "name": "alpha-h"}}),
+    ];
+    for fields in bad {
+        let mut v = valid.clone();
+        v.as_object_mut().unwrap().extend(fields.as_object().unwrap().clone());
+        assert!(serde_json::from_value::<ChatRowPairReq>(v.clone()).is_err(), "{v}");
+    }
+    let pairing = ChatPairing { workspace: "T1".into(), workspace_tag: Some("lab".into()), channel: channel("C1"), name: Some("general".into()), delivers: true };
+    let pairing_json = json!({"workspace": "T1", "workspace_tag": "lab", "channel": "C1", "name": "general", "delivers": true});
+    pinned(pairing.clone(), pairing_json.clone());
+    pinned(ChatPairing { workspace_tag: None, name: None, delivers: false, ..pairing.clone() }, json!({"workspace": "T1", "channel": "C1"}));
+    pinned(ChatRowPairRes { outcome: ChatPairOutcome::Unpaired, folder: "/p/a".into(), pairing: Some(pairing) }, json!({"outcome": "unpaired", "folder": "/p/a", "pairing": pairing_json}));
+    pinned(ChatRowPairRes { outcome: ChatPairOutcome::Unchanged, folder: "/p/a".into(), pairing: None }, json!({"outcome": "unchanged", "folder": "/p/a"}));
+    pinned(ChatRowPairRes { outcome: ChatPairOutcome::Paired, folder: "/p/a".into(), pairing: None }, json!({"outcome": "paired", "folder": "/p/a"}));
+    let later: ChatRowPairRes = serde_json::from_value(json!({"outcome": "moved", "folder": "/p/a"})).unwrap();
+    assert_eq!((later.outcome, later.pairing), (ChatPairOutcome::Other, None));
+    // A name that is no name is none, as a resolve's is; a folder past its bound refuses the reply.
+    let odd: ChatPairing = serde_json::from_value(json!({"workspace": "T1", "channel": "C1", "name": "", "workspace_tag": 5})).unwrap();
+    assert_eq!((odd.name, odd.workspace_tag), (None, None));
+    assert!(serde_json::from_value::<ChatRowPairRes>(json!({"outcome": "paired", "folder": "f".repeat(MAX_NODE_ID + 1)})).is_err());
+    // An older daemon answers the op as an unknown op, a refusal with no code.
+    let r: ChatRefusal = serde_json::from_value(json!({"error": "unknown op: chat.row_pair"})).unwrap();
+    assert_eq!(r.code, None);
+}
+
+/// The two refusals of a session's pairing keep their texts and bodies: `already_paired` carries the folder's pairing,
+/// `several_channels` the ids that have the name (at most four, a fifth refusing the body); a reader before either reads its
+/// code as `other`, and the body of a code it does not know is still the fields beside the code.
+#[test]
+fn a_row_pairings_refusal_bodies_keep_their_shape_and_an_older_reader_reads_the_codes_as_other() {
+    let held = json!({"workspace": "T1", "workspace_tag": "lab", "channel": "C1", "name": "general", "delivers": true});
+    let mut refusal = held.clone();
+    refusal.as_object_mut().unwrap().extend(json!({"error": ChatCode::AlreadyPaired.text(), "code": "already_paired"}).as_object().unwrap().clone());
+    let read: ChatRefusal = serde_json::from_value(refusal.clone()).unwrap();
+    assert_eq!(read.code, Some(ChatCode::AlreadyPaired));
+    let body: ChatPairing = serde_json::from_value(refusal).unwrap();
+    assert_eq!((body.channel, body.name.as_deref(), body.delivers), (channel("C1"), Some("general"), true));
+    pinned(ChatSeveralChannels { channels: vec![channel("C1"), channel("C2")] }, json!({"channels": ["C1", "C2"]}));
+    let many = json!({"channels": ["C1", "C2", "C3", "C4", "C5"]});
+    assert!(serde_json::from_value::<ChatSeveralChannels>(many).is_err(), "a body past MAX_SEVERAL");
+    let several: ChatRefusal = serde_json::from_value(json!({"error": ChatCode::SeveralChannels.text(), "code": "several_channels", "channels": ["C1"]})).unwrap();
+    assert_eq!(several.code, Some(ChatCode::SeveralChannels));
+    for later in ["from_the_future", "paired_twice"] {
+        let r: ChatRefusal = serde_json::from_value(json!({"error": "text", "code": later})).unwrap();
+        assert_eq!(r.code, Some(ChatCode::Other), "{later}");
+    }
+}
+
+#[test]
+fn the_read_pair_keeps_its_shape_and_its_bounds() {
+    let (t, b) = ("1700000100.000100", "1700000200.000200");
+    pinned(ChatReadReq { target: target(), name: "build-7".into(), thread: None, before: None }, json!({"target": target_json(), "name": "build-7"}));
+    pinned(
+        ChatReadReq { target: target(), name: "build-7".into(), thread: Some(ts(t)), before: Some(ts(b)) },
+        json!({"target": target_json(), "name": "build-7", "thread": t, "before": b}),
+    );
+    pinned(ChatReadRes { lines: vec![], more: None, limited: false }, json!({"lines": []}));
+    pinned(
+        ChatReadRes { lines: vec![format!("{t} top person \"Ada\" files=none |")], more: Some(ts(t)), limited: true },
+        json!({"lines": [format!("{t} top person \"Ada\" files=none |")], "more": t, "limited": true}),
+    );
+
+    let req = |name: String, extra: Value| {
+        let mut v = json!({"target": target_json(), "name": name});
+        v.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        serde_json::from_value::<ChatReadReq>(v).is_ok()
+    };
+    assert!(req("n".repeat(160), json!({})));
+    assert!(!req(String::new(), json!({})), "an empty handle never decodes");
+    assert!(!req("n".repeat(161), json!({})));
+    for bad in ["1700000100.00010", "17.5", ""] {
+        assert!(!req("n".into(), json!({"thread": bad})), "thread {bad:?}");
+        assert!(!req("n".into(), json!({"before": bad})), "before {bad:?}");
+    }
+
+    let res = |n: usize, len: usize| serde_json::from_value::<ChatReadRes>(json!({"lines": vec!["l".repeat(len); n]})).is_ok();
+    assert!(res(MAX_CHAT_READ as usize + 1, MAX_READ_LINE));
+    assert!(!res(MAX_CHAT_READ as usize + 2, 1), "52 lines");
+    assert!(!res(1, MAX_READ_LINE + 1), "a 4097-byte line");
+
+    // The worst reply, every byte a character JSON escapes twice, fits one frame.
+    let full = ChatReadRes { lines: vec!["\"".repeat(MAX_READ_LINE); MAX_CHAT_READ as usize + 1], more: Some(ts(t)), limited: true };
+    let bytes = serde_json::to_vec(&full).unwrap().len();
+    assert!(bytes < crate::codec::MAX_ENVELOPE_BYTES, "{bytes} bytes of a full read");
 }

@@ -34,8 +34,7 @@ added is listed in [What's new in 0.7.1](whats-new.md).
 Each agent session is one row in Sessions mode, on this machine or on any
 connected host. The row colour is the agent's work state, so you can see which
 session needs you without opening each one; the colours are listed in
-[Work-state colours](concepts/work-state.md). Codex sessions have no REPL
-integration yet: only Claude Code sessions run Julia in the shared REPL.
+[Work-state colours](concepts/work-state.md). Codex rows load the Julia REPL skill through the `sot-row` plugin.
 
 ```@raw html
 <DemoLoop name="sessions" caption="Demo session rows changing colour as a script sets their work states: green working, red waiting for your answer, purple waiting on a job, blue done, gray idle. Each row's ready tag means its supervisor has a live agent process running." />
@@ -64,13 +63,42 @@ the source file and the region, with the crop attached.
 
 Text selected with the mouse in a markdown, source or plain text preview is
 given to the session's agent at its next prompt, labeled with the file and its
-line numbers. Claude Code sessions only. See
+line numbers. Text selection is built for Claude Code sessions and for Codex sessions on Unix.
+Delivery in a real Codex session still needs checking. See
 [Selecting text](guide/drawing.md#Selecting-text).
 
 ### Order of the session strip
 
 `Ctrl+Shift+o` cycles the order of the session strip along the bottom edge:
-by state, alphabetical, or by recent activity.
+by state, alphabetical, or by recent activity. A session's recent activity
+is the latest of when it was created, when something was last typed into it
+(by you in any window, or by another session), and when its agent last
+reported: at a turn's start and end, at each state it declares, about once
+a minute while it works, and when a prompt that waits for you (a permission
+prompt, say) appears in it or goes away. So a session you start from this
+window is first, unless other sessions reported or were typed into in the
+same second or later: it is then behind them. A session that someone else
+starts (an agent, another window) while you are on the first one appears
+behind it, since the session you are on keeps its place. Typing in a session
+with no agent moves it up as an agent's work moves an agent session. What a
+program prints does not count, and neither does a message sent to a session
+by itself: it counts when it is typed into the session, as it is for a
+Claude Code session waiting at its prompt. A Codex session at rest is asked
+to read its messages without anything being typed into it; the turn that
+follows reports as any turn does, which should move it, and that has not yet
+been checked in a real Codex session. A message to a session that is busy,
+or one that cannot be woken just then, moves nothing. The session you are looking
+at keeps its place while you type and takes its new place when you leave
+it; a time can be up to ten seconds behind the last key, counted while the
+computer is awake: after it has slept, the first key typed in a session
+within those ten seconds may not count, and the next one after them does.
+Typing times are not kept on disk: they
+are forgotten when the computer restarts and when closing the last window
+ends the sessions, and the order then follows creation and the agents'
+reports until something is typed again. A session that was already running
+when Ship of Tools was updated counts typing only once the session itself
+has ended and started again, as it does at a restart of the computer; a new
+agent started inside a session that kept running is not enough.
 
 ### More on agents
 
@@ -110,11 +138,12 @@ workspace. See [Setting up Slack](guide/chat-setup.md) and
 
 ### A drawing on an image or a blank canvas
 
-With the preview focused (`Ctrl+Right`), `d` turns drawing on over an image:
-the left mouse button draws and the right one erases. The session's agent is
-given the image with the drawing on it at its next prompt. `Shift+d` shows a
-blank canvas to draw on, which the agent is given the same way. Claude Code
-sessions only. See [Drawing and selecting for the agent](guide/drawing.md).
+With the preview focused (`Ctrl+Right`), `d` turns drawing on over an image or
+a page of a PDF: the left mouse button draws and the right one erases. The
+session's agent is given the image or the page with the drawing on it at its
+next prompt. `Shift+d` shows a
+blank canvas to draw on, which the agent is given the same way. Drawings reach
+Claude Code sessions and, on Unix, Codex sessions. See [Drawing and selecting for the agent](guide/drawing.md).
 
 ## Navigation and previews
 
@@ -141,7 +170,8 @@ the cursor moves. Read-only, derived from `JuliaSyntax.jl`. See
 ### PDF, paged
 
 With the preview focused (`Ctrl+Right`), `n` pages a PDF forward and `p` back;
-each page rasterizes on the backend to fit the pane.
+each page rasterizes on the backend to fit the pane. A drag over a page selects its words and `Ctrl+c` copies them
+(see [Previews](guide/previews.md)).
 
 ```@raw html
 <DemoLoop name="pdf" caption="With the preview focused, n and p page through a PDF, then = zooms in to read it." />

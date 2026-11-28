@@ -194,7 +194,7 @@ fn wanted_needs_every_piece() {
 }
 
 fn ink_want(row: &str, node: &str, revision: u64) -> Option<Want> {
-    let base = InkBase::Figure { node_id: node.to_string() };
+    let base = InkBase::Figure { node_id: node.to_string(), page: None };
     Some(Want { host: host(), workspace_id: row.to_string(), share: Share::Ink { base, revision } })
 }
 
@@ -220,7 +220,7 @@ fn the_window_shares_its_drawing_and_withdraws_it() {
     // 1: a drawing sends with its strokes and no selection; the same revision sends nothing.
     let first = req(go_ink(&mut s, ink_want("r1", "files:a.png", 1), 2));
     assert!(first.selection.is_none() && first.drawing.as_ref().unwrap().strokes.len() == 2);
-    assert_eq!(first.drawing.as_ref().unwrap().base, InkBase::Figure { node_id: "files:a.png".into() });
+    assert_eq!(first.drawing.as_ref().unwrap().base, InkBase::Figure { node_id: "files:a.png".into(), page: None });
     assert!(go_ink(&mut s, ink_want("r1", "files:a.png", 1), 2).is_none(), "one request in flight");
     assert_eq!(s.on_reply(&host(), &first, done()).as_deref(), Some("drawing shared: the agent sees it at its next prompt"));
     assert!(go_ink(&mut s, ink_want("r1", "files:a.png", 1), 2).is_none());
@@ -258,6 +258,18 @@ fn the_window_shares_its_drawing_and_withdraws_it() {
     assert_eq!(line(refused("not_an_image")).as_deref(), Some("drawing not shared: the daemon cannot read this image"));
     assert_eq!(line(refused("no_agent")).as_deref(), Some("drawing not shared: this row's agent takes none"));
     assert_eq!(line(refused("boom")).as_deref(), Some("drawing not shared: boom"));
+    // a page's base travels with its page, and its `not_an_image` (also an older daemon's answer) has its own words
+    let page_line = |r: SelectionReply| {
+        let (mut s, base) = (up(), InkBase::Figure { node_id: "files:doc.pdf".into(), page: Some(3) });
+        let q = req(go_ink(&mut s, Some(Want { host: host(), workspace_id: "r1".into(), share: Share::Ink { base: base.clone(), revision: 1 } }), 1));
+        assert_eq!(q.drawing.as_ref().unwrap().base, base);
+        s.on_reply(&host(), &q, r)
+    };
+    // a current daemon's refusal says nothing of an update; the word for a daemon that draws no pages is fe-net's answer
+    assert_eq!(page_line(refused("not_an_image")).as_deref(), Some("drawing not shared: the daemon could not render this page"));
+    assert_eq!(page_line(SelectionReply::Unsupported).as_deref(), Some("drawing not shared: this daemon cannot draw on a PDF page; update it"));
+    assert_eq!(page_line(refused("too_large")).as_deref(), Some("drawing not shared: the image is over 40 megapixels"));
+    assert_eq!(page_line(done()).as_deref(), Some("drawing shared: the agent sees it at its next prompt"));
     assert_eq!(line(SelectionReply::Unsupported).as_deref(), Some("drawing not shared: this daemon cannot take a drawing; update it"));
     s.on_reply(&host(), &last, refused("no_agent"));
     assert!(go_ink(&mut s, ink_want("r2", "files:b.png", 5), 1).is_none());
@@ -289,6 +301,47 @@ fn the_window_shares_its_drawing_and_withdraws_it() {
     );
 }
 
+/// A drawing fe-net answered for was never sent, so the daemon still holds what the row shared before it (a text
+/// selection replaced in place by a page's drawing on a daemon that draws no pages, or by any drawing on one that reads
+/// none): the row is told to hold nothing, once, and the drawing is not asked again until it changes. After that
+/// clear's reply the daemon holds nothing of this window's for the row, so hiding the drawing or switching session
+/// sends the row no second clear (which would remove what another window shared there since).
+#[test]
+fn a_drawing_answered_here_leaves_nothing_shared() {
+    // The text is shared, the drawing that replaces it is answered here, and the one clear is sent and answered.
+    let refused = || {
+        let mut s = up();
+        let text = req(go(&mut s, want("abc")));
+        s.on_reply(&host(), &text, done());
+        let drawing = req(go_ink(&mut s, ink_want("r1", "files:doc.pdf", 1), 1));
+        assert!(drawing.drawing.is_some() && drawing.workspace_id == "r1", "the drawing replaces the text in place");
+        assert!(s.on_reply(&host(), &drawing, SelectionReply::Unsupported).unwrap().starts_with("drawing not shared: "));
+        let clear = req(go_ink(&mut s, ink_want("r1", "files:doc.pdf", 1), 1));
+        assert_eq!(clear, SelectionSetReq { workspace_id: "r1".into(), selection: None, drawing: None }, "the row is cleared");
+        assert_eq!(s.on_reply(&host(), &clear, done()), None, "a clear is not announced");
+        s
+    };
+    // a switch of session shares the new row's drawing with no clear to the row left
+    let mut s = refused();
+    let next = req(go_ink(&mut s, ink_want("r2", "files:b.png", 1), 1));
+    assert!(next.workspace_id == "r2" && next.drawing.is_some(), "a second clear went to the row left: {next:?}");
+    let mut s = refused();
+    assert!(go_ink(&mut s, ink_want("r1", "files:doc.pdf", 1), 1).is_none(), "the same drawing is not asked again");
+    // hiding the drawing sends no second clear; shown again it is asked again, and with nothing held no clear follows
+    assert!(go_ink(&mut s, None, 0).is_none(), "a second clear went to the row");
+    let again = req(go_ink(&mut s, ink_want("r1", "files:doc.pdf", 1), 1));
+    assert!(again.drawing.is_some());
+    s.on_reply(&host(), &again, SelectionReply::Unsupported);
+    assert!(go_ink(&mut s, ink_want("r1", "files:doc.pdf", 1), 1).is_none(), "a clear for a row that held nothing");
+    assert!(req(go_ink(&mut s, ink_want("r1", "files:doc.pdf", 2), 1)).drawing.is_some(), "a changed drawing is");
+    // a link that goes before the clear is sent owes none: the daemon withdrew everything at the connection's end
+    let q = s.flight.as_ref().unwrap().req.clone();
+    s.on_reply(&host(), &q, SelectionReply::Unsupported);
+    s.on_connection(&host(), false);
+    s.on_connection(&host(), true);
+    assert!(req(go_ink(&mut s, ink_want("r1", "files:doc.pdf", 2), 1)).drawing.is_some(), "after a reconnect the drawing goes, no clear first");
+}
+
 /// R-D17, orderings 3, 11 and 12, on a real owner: the shown base and the committed strokes decide, a drag sends nothing
 /// until it ends, a clear or an undo to no strokes withdraws and never sends an empty drawing, and a drawing beats text.
 #[test]
@@ -296,7 +349,7 @@ fn the_drawing_is_wanted_from_the_owner_and_held_during_a_drag() {
     use crate::ui::preview::image::ink::InkLayer;
     use crate::ui::ScreenRect;
     const R: ScreenRect = ScreenRect { x: 100.0, y: 50.0, w: 400.0, h: 200.0 };
-    let (fig, canvas) = (InkBase::Figure { node_id: "files:a.png".into() }, InkBase::Canvas);
+    let (fig, canvas) = (InkBase::Figure { node_id: "files:a.png".into(), page: None }, InkBase::Canvas);
     let mut ink = InkLayer::default();
     ink.set_on(true);
     ink.set_frame(R, R);
@@ -377,4 +430,166 @@ impl crate::ui::State {
             "a drawing's reply was not on both: `{}` and `{:?}`", self.status.text(), self.preview_notice.text());
         Ok(())
     }
+}
+
+/// One step of a scripted walk over the share.
+enum Step {
+    /// The view wants this (a drawing with this many strokes); the request it hands out, if any, is left in flight.
+    Want(Option<Want>, usize),
+    /// The request in flight is answered: the fake daemon does what its code does for that answer, then the share hears it.
+    Reply(SelectionReply),
+    /// A reply that answers no request in flight.
+    Stale,
+    Down,
+    Up,
+}
+
+/// A request as the table names it: its row, then `clear`, `text:<len>` or `ink:<node>[#<page>]:<strokes>`.
+fn named(req: &SelectionSetReq) -> String {
+    let what = match (&req.selection, &req.drawing) {
+        (Some(t), _) => format!("text:{}", t.len),
+        (_, Some(Drawing { base: InkBase::Figure { node_id, page }, strokes })) => {
+            format!("ink:{node_id}{}:{}", page.map_or_else(String::new, |p| format!("#{p}")), strokes.len())
+        }
+        (_, Some(d)) => format!("ink:canvas:{}", d.strokes.len()),
+        _ => "clear".into(),
+    };
+    format!("{} {what}", req.workspace_id)
+}
+
+/// Runs `steps` over a fresh share with its link up. Returns every request the share handed out, in order, and what the
+/// fake daemon holds at the end, a request per row. The fake does what `agents/selection.rs` does for each answer: a
+/// request answered done is held (a clear holds nothing), a refusal it answers only after withdrawing the row's
+/// selection (the five codes written out below, not read from the product's list) removes the row's, any other refusal
+/// and a request fe-net answered for (`Unsupported`) change nothing, and the link's end removes everything.
+fn walk(steps: Vec<Step>) -> (Vec<String>, Vec<String>) {
+    let (mut s, mut asked, mut daemon) = (up(), Vec::new(), std::collections::BTreeMap::<String, String>::new());
+    for step in steps {
+        match step {
+            Step::Want(want, strokes) => {
+                if let Some(out) = go_ink(&mut s, want, strokes) {
+                    asked.push(named(&req(Some(out))));
+                }
+            }
+            Step::Reply(reply) => {
+                // A walk that answers a request the share never handed out says so in its list and goes on.
+                let Some(q) = s.flight.as_ref().map(|f| f.req.clone()) else {
+                    asked.push("an answer with nothing in flight".into());
+                    continue;
+                };
+                match &reply {
+                    SelectionReply::Done(_) if q.selection.is_some() || q.drawing.is_some() => drop(daemon.insert(q.workspace_id.clone(), named(&q))),
+                    SelectionReply::Done(_) => drop(daemon.remove(&q.workspace_id)),
+                    SelectionReply::Refused { code: Some(c), .. }
+                        if ["not_file_text", "bad_node_id", "no_agent", "not_an_image", "too_large"].contains(&c.as_str()) =>
+                    {
+                        drop(daemon.remove(&q.workspace_id));
+                    }
+                    SelectionReply::Ended => daemon.clear(),
+                    _ => {}
+                }
+                s.on_reply(&host(), &q, reply);
+            }
+            Step::Stale => {
+                let stale = SelectionSetReq { workspace_id: "nowhere".into(), selection: None, drawing: None };
+                assert!(s.on_reply(&host(), &stale, done()).is_none());
+            }
+            Step::Down => {
+                daemon.clear();
+                s.on_connection(&host(), false);
+            }
+            Step::Up => s.on_connection(&host(), true),
+        }
+    }
+    (asked, daemon.into_values().collect())
+}
+
+/// The share's model, walked: `held` is what the daemon holds for the row from this window, by what the daemon did with
+/// each request, and `refused` is the wanted share that was refused, by the daemon or by fe-net, which counts as
+/// nothing wanted while the view wants exactly it. Each row gives every request the share hands out and what the
+/// daemon holds at the end. No walk sends a row a clear for something the daemon does not hold from this window (it
+/// would remove what another window shared there since), and none leaves the daemon holding what the view stopped
+/// wanting or was told is not shared.
+#[test]
+fn every_walk_ends_with_the_daemon_holding_what_the_view_shows_and_no_clear_it_does_not_owe() {
+    use Step::{Down, Reply, Stale, Up};
+    let text = |row: &str, t: &str| Step::Want(want_in("h", row, "files:a.txt", t), 0);
+    // A drawing on page 2 of a PDF, which only a daemon that draws pages takes.
+    let ink = |row: &str, rev: u64| {
+        let base = InkBase::Figure { node_id: "files:doc.pdf".into(), page: Some(2) };
+        Step::Want(Some(Want { host: host(), workspace_id: row.into(), share: Share::Ink { base, revision: rev } }), rev as usize)
+    };
+    let hide = || Step::Want(None, 0);
+    let ok = || Reply(done());
+    let local = || Reply(SelectionReply::Unsupported);
+    let no = |code: &str| Reply(SelectionReply::Refused { code: Some(code.into()), error: "x".into() });
+    let table: Vec<(&str, Vec<Step>, &[&str], &[&str])> = vec![
+        // The drawing is one fe-net answers for itself (a page on a daemon that draws none) in the first seven.
+        ("shared text, a drawing answered locally, then hide",
+            vec![text("r1", "abc"), ok(), ink("r1", 1), local(), ink("r1", 1), ok(), hide()],
+            &["r1 text:3", "r1 ink:files:doc.pdf#2:1", "r1 clear"], &[]),
+        ("the same, then another session and back",
+            vec![text("r1", "abc"), ok(), ink("r1", 1), local(), ink("r1", 1), ok(), text("r2", "q"), ok(), ink("r1", 1), ok(), ink("r1", 1), local(), ink("r1", 1)],
+            &["r1 text:3", "r1 ink:files:doc.pdf#2:1", "r1 clear", "r2 text:1", "r2 clear", "r1 ink:files:doc.pdf#2:1"], &[]),
+        ("nothing held, a drawing answered locally, then text",
+            vec![ink("r1", 1), local(), ink("r1", 1), text("r1", "abc"), ok()],
+            &["r1 ink:files:doc.pdf#2:1", "r1 text:3"], &["r1 text:3"]),
+        ("a drawing answered locally, then another stroke",
+            vec![ink("r1", 1), local(), ink("r1", 1), ink("r1", 2), local(), ink("r1", 2)],
+            &["r1 ink:files:doc.pdf#2:1", "r1 ink:files:doc.pdf#2:2"], &[]),
+        ("a drawing answered locally, the link ends, and a daemon that takes it answers",
+            vec![ink("r1", 1), local(), Down, Up, ink("r1", 1), ok()],
+            &["r1 ink:files:doc.pdf#2:1", "r1 ink:files:doc.pdf#2:1"], &["r1 ink:files:doc.pdf#2:1"]),
+        ("shared text, a drawing answered locally, then another session's text",
+            vec![text("r1", "abc"), ok(), ink("r1", 1), local(), text("r2", "q"), ok(), text("r2", "q"), ok()],
+            &["r1 text:3", "r1 ink:files:doc.pdf#2:1", "r1 clear", "r2 text:1"], &["r2 text:1"]),
+        ("a reply that answers no request in flight changes nothing",
+            vec![text("r1", "abc"), Stale, text("r1", "abcd"), ok(), text("r1", "abcd"), ok()],
+            &["r1 text:3", "r1 text:4"], &["r1 text:4"]),
+        // A text the daemon refused is not held: no clear follows a drawing answered locally over it.
+        ("a refused text, then a drawing answered locally that stays shown",
+            vec![text("r1", "abc"), no("not_file_text"), ink("r1", 1), local(), ink("r1", 1), hide()],
+            &["r1 text:3", "r1 ink:files:doc.pdf#2:1"], &[]),
+        ("a refused text, a drawing answered locally over it, and the text wanted again",
+            vec![text("r1", "abc"), no("not_file_text"), ink("r1", 1), text("r1", "abc"), local(), text("r1", "abc"), ok()],
+            &["r1 text:3", "r1 ink:files:doc.pdf#2:1", "r1 text:3"], &["r1 text:3"]),
+        ("a refused text is not asked again, and a changed one is",
+            vec![text("r1", "abc"), no("not_file_text"), text("r1", "abc"), text("r1", "abcd"), ok()],
+            &["r1 text:3", "r1 text:4"], &["r1 text:4"]),
+        ("a refused text, then a drawing the daemon takes, then hide",
+            vec![text("r1", "abc"), no("no_agent"), ink("r1", 1), ok(), hide(), ok()],
+            &["r1 text:3", "r1 ink:files:doc.pdf#2:1", "r1 clear"], &[]),
+        ("a drawing the daemon refused, then hide",
+            vec![ink("r1", 1), no("not_an_image"), ink("r1", 1), hide()],
+            &["r1 ink:files:doc.pdf#2:1"], &[]),
+        ("shared text, a changed text the daemon refused and withdrew, then nothing selected",
+            vec![text("r1", "abc"), ok(), text("r1", "abcd"), no("not_file_text"), text("r1", "abcd"), hide()],
+            &["r1 text:3", "r1 text:4"], &[]),
+        // A refusal that left the row as it was (the daemon's answer to a request it could not read): the old text is
+        // still held, and is cleared once.
+        ("shared text, a changed text refused with the row left as it was",
+            vec![text("r1", "abc"), ok(), text("r1", "abcd"), no("handler_error"), text("r1", "abcd"), ok(), text("r1", "abcd"), hide()],
+            &["r1 text:3", "r1 text:4", "r1 clear"], &[]),
+        // A refusal does not outlive a change of view, also one made while the owed clear is in flight.
+        ("the same, and the view wants something else and the refused text again before the clear's answer",
+            vec![text("r1", "abc"), ok(), text("r1", "abcd"), no("handler_error"), text("r1", "abcd"), hide(), text("r1", "abcd"), ok(), text("r1", "abcd"), ok()],
+            &["r1 text:3", "r1 text:4", "r1 clear", "r1 text:4"], &["r1 text:4"]),
+        // An answer that does not say what the row holds leaves `held` as it was, so the old share is cleared, never
+        // left: the stand-in keeps the old text at `publish_failed`, and takes the share it answers in an unknown state.
+        ("shared text, a changed text the daemon failed to publish",
+            vec![text("r1", "abc"), ok(), text("r1", "abcd"), no("publish_failed"), text("r1", "abcd"), ok(), hide()],
+            &["r1 text:3", "r1 text:4", "r1 clear"], &[]),
+        ("shared text, a changed text answered done in a state this window does not know",
+            vec![text("r1", "abc"), ok(), text("r1", "abcd"), Reply(SelectionReply::Done(SelectionState::Other)), text("r1", "abcd"), ok(), hide()],
+            &["r1 text:3", "r1 text:4", "r1 clear"], &[]),
+    ];
+    // Every row runs, so one run names every walk that fails.
+    let mut failed = Vec::new();
+    for (name, steps, asked, holds) in table {
+        let got = walk(steps);
+        if got.0 != asked || got.1 != holds {
+            failed.push(format!("{name}: handed out {:?} and the daemon holds {:?}; wanted {asked:?} and {holds:?}", got.0, got.1));
+        }
+    }
+    assert!(failed.is_empty(), "{}", failed.join("\n"));
 }

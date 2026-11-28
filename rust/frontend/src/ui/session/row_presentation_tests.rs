@@ -546,3 +546,222 @@ fn next_row_follows_the_chosen_order() {
     assert_eq!(p.next_row(1, "a", Some("a2")), Some(("a".into(), "a3".into())));
     assert_eq!(p.next_row(-1, "a", Some("a2")), Some(("a".into(), "a1".into())));
 }
+
+fn active(slug: &str, state: &str, at: &str, active_at: &str) -> WorkspaceInfo {
+    let mut r = row(slug, state, at);
+    r.active_at = active_at.into();
+    r
+}
+
+#[test]
+fn recent_order_sorts_by_last_activity_and_an_older_daemons_rows_by_their_status_time() {
+    let mut d = RowDirectory::default();
+    // Host a's daemon says each row's last activity. t1 is a session with no agent: no state, no stamp, and the newest
+    // by its creation. a3's last activity is newer than a2's, and its stamp older.
+    replace(
+        &mut d,
+        "a",
+        vec![
+            active("a1", "working", "2026-09-08T09:01:00Z", "2026-09-08T09:01:00Z"),
+            active("a2", "working", "2026-09-08T09:03:00Z", "2026-09-08T09:03:00Z"),
+            active("a3", "working", "2026-09-08T09:02:00Z", "2026-09-08T09:04:00Z"),
+            active("t1", "", "", "2026-09-08T09:05:00Z"),
+        ],
+    );
+    // Host b's daemon predates the field and sends none: its rows sort by their status time, one without it last. The
+    // state order puts b1, at work, ahead of the newer b3, so only the status time puts b3 first.
+    replace(
+        &mut d,
+        "b",
+        vec![
+            row("b1", "working", "2026-09-08T09:01:00Z"),
+            row("b2", "", ""),
+            row("b3", "idle", "2026-09-08T09:02:00Z"),
+        ],
+    );
+    let state_order = ["a/a2", "a/a3", "a/a1", "a/t1", "b/b1", "b/b3", "b/b2"];
+    let mut p = RowPresentation::default();
+    refresh(&mut p, &d, Instant::now());
+    assert_eq!(slugs(&p), state_order);
+    // A change of order and a re-sort at a badge change both read the times the last listing left.
+    p.set_order(StripOrder::Recent, HashSet::new());
+    assert_eq!(slugs(&p), ["a/t1", "a/a3", "a/a2", "a/a1", "b/b3", "b/b1", "b/b2"]);
+    p.resort("a", None, HashSet::new());
+    assert_eq!(slugs(&p), ["a/t1", "a/a3", "a/a2", "a/a1", "b/b3", "b/b1", "b/b2"]);
+    // A listing in which a1 is the newest: the selection, a3, keeps slot 1 and the others follow their times around it.
+    replace(
+        &mut d,
+        "a",
+        vec![
+            active("a1", "working", "2026-09-08T09:01:00Z", "2026-09-08T09:09:00Z"),
+            active("a2", "working", "2026-09-08T09:03:00Z", "2026-09-08T09:03:00Z"),
+            active("a3", "working", "2026-09-08T09:02:00Z", "2026-09-08T09:04:00Z"),
+            active("t1", "", "", "2026-09-08T09:05:00Z"),
+        ],
+    );
+    refresh_selected(&mut p, &d, "a3");
+    assert_eq!(slugs(&p), ["a/a1", "a/a3", "a/t1", "a/a2", "b/b3", "b/b1", "b/b2"]);
+    // The state order of the same rows still sorts by the work-state stamp.
+    p.set_order(StripOrder::State, HashSet::new());
+    assert_eq!(slugs(&p), state_order);
+}
+
+/// A session the person starts from this window is first in the recent order whichever arrives first, a listing that
+/// already holds it or the create's reply. A listing during the create pins the session the person is still on ahead
+/// of the new one; the reply then sorts once with no pin, before the new session is selected and pinned. With the
+/// reply first nothing is sorted: the new row is in no listing yet, and the pinned selection keeps its slot until then.
+#[test]
+fn a_session_started_from_this_window_is_first_whether_its_listing_or_its_reply_comes_first() {
+    let listed = |with_new: bool| {
+        let mut rows = vec![
+            active("s", "idle", "2026-09-08T09:01:00Z", "2026-09-08T09:01:00Z"),
+            active("a2", "idle", "2026-09-08T09:03:00Z", "2026-09-08T09:03:00Z"),
+            active("a3", "idle", "2026-09-08T09:02:00Z", "2026-09-08T09:02:00Z"),
+        ];
+        if with_new {
+            rows.push(active("n", "", "", "2026-09-08T09:10:00Z"));
+        }
+        rows
+    };
+    let new: WsKey = ("a".into(), "n".into());
+    // The person is on `s`, which holds the first slot although two sessions are newer: the pin.
+    let on_s_in_the_first_slot = || {
+        let mut d = RowDirectory::default();
+        replace(&mut d, "a", vec![active("s", "idle", "2026-09-08T09:01:00Z", "2026-09-08T09:09:00Z")]);
+        let mut p = RowPresentation::default();
+        p.set_order(StripOrder::Recent, HashSet::new());
+        refresh_selected(&mut p, &d, "s");
+        replace(&mut d, "a", listed(false));
+        refresh_selected(&mut p, &d, "s");
+        assert_eq!(slugs(&p), ["a/s", "a/a2", "a/a3"]);
+        (d, p)
+    };
+
+    // The listing first: it shows the new session behind the selection; the reply puts it first, and it stays there.
+    let (mut d, mut p) = on_s_in_the_first_slot();
+    replace(&mut d, "a", listed(true));
+    refresh_selected(&mut p, &d, "s");
+    assert_eq!(slugs(&p), ["a/s", "a/n", "a/a2", "a/a3"], "the listing during the create");
+    p.place_created(&new, HashSet::new());
+    assert_eq!(slugs(&p), ["a/n", "a/a2", "a/a3", "a/s"], "the create's reply");
+    refresh_selected(&mut p, &d, "n");
+    assert_eq!(slugs(&p), ["a/n", "a/a2", "a/a3", "a/s"], "the listing after the switch");
+
+    // The reply first: nothing moves at the reply, and the first listing puts the new session first.
+    let (mut d, mut p) = on_s_in_the_first_slot();
+    p.place_created(&new, HashSet::new());
+    assert_eq!(slugs(&p), ["a/s", "a/a2", "a/a3"], "the reply sorts nothing while no listing holds the new session");
+    replace(&mut d, "a", listed(true));
+    refresh_selected(&mut p, &d, "n");
+    assert_eq!(slugs(&p), ["a/n", "a/a2", "a/a3", "a/s"], "the first listing with the new session");
+}
+
+fn key_of(host: &str, slug: &str) -> Option<WsKey> {
+    Some((host.to_string(), slug.to_string()))
+}
+
+/// Computer a holds three sessions, b one and c two; the strip is a, b, c.
+fn three_computers() -> (RowDirectory, RowPresentation) {
+    let mut d = RowDirectory::default();
+    replace(
+        &mut d,
+        "a",
+        vec![
+            labeled("a1", "c", "blocked", ""),
+            labeled("a2", "a", "idle", ""),
+            labeled("a3", "b", "working", ""),
+        ],
+    );
+    replace(&mut d, "b", vec![labeled("b1", "only", "working", "")]);
+    replace(&mut d, "c", vec![labeled("c1", "x", "idle", ""), labeled("c2", "y", "blocked", "")]);
+    let mut p = RowPresentation::default();
+    p.refresh(&d, &["a".into(), "b".into(), "c".into()], "a", None, HashSet::new(), Instant::now);
+    (d, p)
+}
+
+#[test]
+fn the_end_rows_are_the_first_and_last_of_the_selected_computers_block_in_the_strips_order() {
+    let (_d, mut p) = three_computers();
+    assert_eq!(slugs(&p), ["a/a1", "a/a3", "a/a2", "b/b1", "c/c2", "c/c1"]);
+    // From the middle row: the first and the last of the block, never a row of another computer.
+    assert_eq!(p.end_row(false, "a", Some("a3")), key_of("a", "a1"));
+    assert_eq!(p.end_row(true, "a", Some("a3")), key_of("a", "a2"));
+    // On the first or the last already, the key names nothing.
+    assert_eq!(p.end_row(false, "a", Some("a1")), None);
+    assert_eq!(p.end_row(true, "a", Some("a2")), None);
+    // The other end is still reachable from there.
+    assert_eq!(p.end_row(true, "a", Some("a1")), key_of("a", "a2"));
+    assert_eq!(p.end_row(false, "a", Some("a2")), key_of("a", "a1"));
+    // The block of another computer, and a block of one session: nothing, and no crossing to a neighbor.
+    assert_eq!(p.end_row(false, "c", Some("c1")), key_of("c", "c2"));
+    assert_eq!(p.end_row(true, "c", Some("c2")), key_of("c", "c1"));
+    assert_eq!(p.end_row(false, "b", Some("b1")), None);
+    assert_eq!(p.end_row(true, "b", Some("b1")), None);
+    // The strip's order is read as it is now: a change of order moves the ends.
+    p.set_order(StripOrder::Alphabetical, HashSet::new());
+    assert_eq!(slugs(&p), ["a/a2", "a/a3", "a/a1", "b/b1", "c/c1", "c/c2"]);
+    assert_eq!(p.end_row(false, "a", Some("a3")), key_of("a", "a2"));
+    assert_eq!(p.end_row(true, "a", Some("a3")), key_of("a", "a1"));
+    assert_eq!(p.end_row(false, "a", Some("a1")), key_of("a", "a2"));
+    assert_eq!(p.end_row(true, "a", Some("a1")), None);
+}
+
+#[test]
+fn the_end_rows_name_nothing_without_a_shown_session_or_a_block() {
+    let (_d, p) = three_computers();
+    // No session shown: no slug and no default row for the host.
+    assert_eq!(p.end_row(false, "a", None), None);
+    assert_eq!(p.end_row(true, "a", None), None);
+    // A computer the strip holds no block of.
+    assert_eq!(p.end_row(false, "unknown", Some("a1")), None);
+    assert_eq!(p.end_row(true, "unknown", Some("a1")), None);
+    let empty = RowPresentation::default();
+    assert_eq!(empty.end_row(false, "a", Some("a1")), None);
+    assert_eq!(empty.end_row(true, "a", Some("a1")), None);
+}
+
+#[test]
+fn the_end_rows_read_the_selection_of_a_default_row_by_its_host() {
+    let mut d = RowDirectory::default();
+    let mut base = labeled("base", "base", "idle", "");
+    base.is_default = true;
+    replace(&mut d, "a", vec![base, labeled("a2", "other", "working", "")]);
+    replace(&mut d, "b", vec![labeled("b1", "b", "idle", "")]);
+    let mut p = RowPresentation::default();
+    p.refresh(&d, &["a".into(), "b".into()], "a", None, HashSet::new(), Instant::now);
+    assert_eq!(slugs(&p), ["a/a2", "a/base", "b/b1"]);
+    // The shown session is the host's default row (no slug): its block's first row.
+    assert_eq!(p.end_row(false, "a", None), key_of("a", "a2"));
+    assert_eq!(p.end_row(true, "a", None), None);
+}
+
+#[test]
+fn the_end_rows_are_read_by_the_shown_sessions_computer_from_a_row_the_strip_does_not_hold() {
+    let mut d = RowDirectory::default();
+    // A computer's base row with no agent is an inert anchor: the strip leaves it out, yet it can be the shown session.
+    let mut base = labeled("base", "base", "", "");
+    base.is_default = true;
+    base.agent = "none".into();
+    assert!(base.is_inert_anchor());
+    replace(&mut d, "a", vec![labeled("a1", "x", "working", ""), base, labeled("a2", "y", "idle", "")]);
+    replace(&mut d, "b", vec![labeled("b1", "z", "idle", "")]);
+    let mut p = RowPresentation::default();
+    p.refresh(&d, &["a".into(), "b".into()], "a", None, HashSet::new(), Instant::now);
+    assert_eq!(slugs(&p), ["a/a1", "a/a2", "b/b1"], "the strip does not hold the base row");
+    // From the base row, the first and the last session of its computer, never the other computer's.
+    assert_eq!(p.end_row(false, "a", None), key_of("a", "a1"));
+    assert_eq!(p.end_row(true, "a", None), key_of("a", "a2"));
+    // A session the listing has not shown yet is read by its computer as well.
+    assert_eq!(p.end_row(false, "a", Some("gone")), key_of("a", "a1"));
+    assert_eq!(p.end_row(true, "a", Some("gone")), key_of("a", "a2"));
+    // From a row already first or last, the key still names nothing.
+    assert_eq!(p.end_row(false, "a", Some("a1")), None);
+    assert_eq!(p.end_row(true, "a", Some("a2")), None);
+    // Nothing shown at all (no slug, no default row of the computer): still nothing.
+    let mut e = RowDirectory::default();
+    replace(&mut e, "a", vec![labeled("a1", "x", "working", ""), labeled("a2", "y", "idle", "")]);
+    let mut q = RowPresentation::default();
+    q.refresh(&e, &["a".into()], "a", None, HashSet::new(), Instant::now);
+    assert_eq!(q.end_row(false, "a", None), None);
+    assert_eq!(q.end_row(true, "a", None), None);
+}

@@ -112,7 +112,10 @@ The checkout under the prefix is part of the installed product: a
 only that tag's files are downloaded. The runtime resources and the in-app
 manual resolve from it. For roles that run a backend on this machine (`--local`
 and `--be-only`), the installer instantiates the Julia environments inside the
-checkout (`julia/kernel`, `julia/repl`, `julia/pluto`). `--backend <ssh-alias>`
+checkout (`julia/kernel`, `julia/repl`, `julia/pluto`) with personal startup files disabled, as the kernel starts.
+The final check uses the daemon's Julia to look up each manifest package's source in the installer's environment.
+If you use a custom depot, package server or proxy, set it in the environment of both the installer and the daemon
+service so package installation and lookup use the same settings. `--backend <ssh-alias>`
 is a frontend-only install and uses Julia locally only to install the agent
 skills; install the remote machine as a backend role. Julia runs the
 installer's comm step on every role, which is why it is needed here too; the
@@ -177,13 +180,14 @@ installs the agent integration:
 | Path | What |
 |------|------|
 | `~/.sot-comm/` | the session messaging scripts (`bin/`) and their runtime state |
-| `~/.local/bin/` | `ccb` (Claude Code launcher), `ccx` (Codex launcher), `sot-fe`, `show-result`, `sot-gh-auth` |
+| `~/.local/bin/` | `ccb` (Claude Code launcher), `ccx` (Codex launcher), and the shared commands `sot-fe`, `show-result`, and `sot-gh-auth`. If you have your own file at a shared command name or its Windows shim, the comm install stops before changing anything and tells you which paths to move or rename before you retry. |
 | `~/.claude/skills/` | the four onboarding skills, which you run before any row exists: `sot-install`, `sot-setup`, `sot-statusline-setup`, `sot-gh-auth` (each named account reaches the folder by the daemon's link) |
-| `~/.sot-comm/claude-layer/` | the other Claude Code skills (under `.claude/skills/`): `julia-repl`, `show-result`, `sot-comm`, `sot-session-start`, `sot-status`, `sitrep`, `worktree`, `project-log`, `reauth`, `sot-chat-post`. A session Ship of Tools starts (a row or `ccb`) adds this folder to itself and carries the work-state hooks in its own launch settings; a plain `claude` loads none of it |
+| `~/.sot-comm/claude-layer/` | the other Claude Code skills (under `.claude/skills/`): `julia-repl`, `show-result`, `sot-comm`, `sot-session-start`, `sot-status`, `sitrep`, `worktree`, `project-log`, `reauth`, `sot-chat-post`, `sot-chat-pair`. A session Ship of Tools starts (a row or `ccb`) adds this folder to itself and carries the work-state hooks in its own launch settings; a plain `claude` loads none of it |
 | `~/.claude/settings.json`, `~/.claude-auth/<name>/settings.json` | two hook entries, merged in without removing yours: `Stop` (the end-of-turn mail check) and `PreToolUse` on `Bash` (the subagent mail guard), each calling a script under `~/.sot-comm/bin`. The work-state hooks an earlier release merged in are removed, but only a command that is exactly one that release wrote; every other hook, a compound command of yours included, stays. A link is followed and its target written once; an account folder with no `settings.json` is skipped |
-| `~/.codex/skills/` | the Codex skills `sot-comm`, `sot-session-start` and `sot-chat-post` |
+| `~/.codex/skills/` | the Codex skills `sot-comm`, `sot-session-start`, `sot-chat-post` and `sot-chat-pair` |
 | `~/.codex/AGENTS.md` | the repo's `AGENTS.md`, installed when none is there and replaced only while the installed file holds "Codex sessions in Ship of Tools"; any other file there is left alone and a warning says to merge by hand |
 | `~/.agents/plugins/sot-comm/`, `~/.agents/plugins/marketplace.json` | the Codex work-state hook plugin; written whether or not Codex is installed, and registered with `codex plugin add sot-comm@sot-local` when it is |
+| `$CODEX_HOME/plugins/cache/sot-local/sot-row/<version>/` | On Unix, each `ccx` launch enables the cached `sot-row@sot-local` plugin for that session. Its skills are `julia-repl`, `project-log`, `show-result`, `sitrep`, `sot-status` and `worktree`. Its selection hook runs at each prompt in a Codex session started by Ship of Tools. Its binding hook records the root conversation ID at session start and on each prompt. |
 
 `~/.claude` and `~/.codex` follow `CLAUDE_CONFIG_DIR` and `CODEX_HOME` when
 those are set; `~/.sot-comm` follows `SOT_COMM_HOME`. The other paths do not
@@ -197,8 +201,7 @@ install under a separate user account or in a virtual machine.
 Apart from the four onboarding skills, the Claude skills and the work-state hooks
 exist only in a session Ship of Tools starts: a row, or `ccb`. That session adds `~/.sot-comm/claude-layer` to itself
 (`--add-dir`) and carries the hooks in its own launch settings, so a `claude`
-you start yourself in a terminal loads none of them, and neither your skills
-folder nor your `settings.json` holds a skill or a work-state hook. An install
+you start yourself in a terminal loads none of them, and the four onboarding skills remain in your Claude skills folder. An install
 removes the skills an earlier release put in a Claude skills folder (`~/.claude`,
 `$CLAUDE_CONFIG_DIR`, each `~/.claude-auth/<name>`) only where the folder is
 byte for byte a version this repository shipped, and says so about any other
@@ -207,11 +210,14 @@ touched. The two mail hooks remain in your settings and do nothing in a session
 that has not joined the Ship of Tools session registry; `SOT_COMM_HOOKS=off`
 turns the Claude Code hooks off entirely.
 
-Nothing the installer writes for Claude lands in a folder of yours any more, so
-no skill of yours is overwritten. The Codex skills are still written into
-`~/.codex/skills`: a skill directory there with the same name as one of them is
-overwritten, each shipped file replacing the file of the same name and any other
-file in that directory deleted, with no backup.
+The four Claude onboarding skills in `~/.claude/skills` and the three global
+Codex skills in `~/.codex/skills` use the same update rule. In each shipped
+skill directory the installer replaces matching files and removes every other file, including files you added, without a backup.
+On Unix the installer replaces the entire `$CODEX_HOME/plugins/cache/sot-local/sot-row/` folder without a backup.
+Windows skips this step until a Windows launcher can start Codex rows.
+Each `ccx` launch enables the row skills even if your configuration disables the plugin.
+The row plugin has no marketplace entry, so `codex plugin list` omits it and `codex plugin add` cannot enable it globally.
+A personal configuration that explicitly enables the cached plugin also loads the skills in plain Codex.
 
 The installer itself edits no shell profile. If no Julia 1.12 or newer is
 found and juliaup is not installed, it runs the juliaup installer, which adds
@@ -227,6 +233,7 @@ settings:
 - **Codex**: `codex --dangerously-bypass-approvals-and-sandbox
   --dangerously-bypass-hook-trust`, through the `ccx` launcher, which also
   marks the session's directory as trusted in `~/.codex/config.toml`.
+  For inline rendering, `ccx` passes `--no-alt-screen`.
 
 Claude Code's auto mode is not a bypass. It runs without routine permission
 prompts, but a separate classifier model reviews each action before it runs and
@@ -261,7 +268,7 @@ rm -f ~/.local/bin/sot-launch ~/.local/bin/ccb ~/.local/bin/ccx ~/.local/bin/sot
       ~/.local/bin/show-result ~/.local/bin/sot-gh-auth
 rm -f ~/.local/share/applications/ship-of-tools.desktop \
       ~/.local/share/icons/hicolor/256x256/apps/ship-of-tools.png
-rm -rf ~/.codex/skills/{sot-comm,sot-session-start,sot-chat-post}
+rm -rf ~/.codex/skills/{sot-comm,sot-session-start,sot-chat-post,sot-chat-pair}
 rm -rf ~/.agents/plugins/sot-comm
 ```
 
@@ -282,6 +289,8 @@ Then, by hand:
   file it points to, once;
 - if Codex is installed, remove the `sot-comm@sot-local` plugin (it is listed
   by `codex plugin list`);
+- on Unix, run `codex plugin remove sot-row@sot-local` to delete the cached row plugin, or delete `$CODEX_HOME/plugins/cache/sot-local/sot-row/` by hand. Its skills are `julia-repl`, `project-log`, `show-result`, `sitrep`, `sot-status` and `worktree`;
+- remove the installer’s `$CODEX_HOME/plugins/cache/sot-local/.sot-row.install/` staging directory after all installers have exited;
 - remove the `sot-local` entry from `~/.agents/plugins/marketplace.json`, or
   delete the file if nothing else is listed in it;
 - remove the `[projects."<dir>"]` blocks with `trust_level = "trusted"` that
@@ -506,9 +515,9 @@ Then the core library, kernel, REPL shim, and Pluto sidecar:
 
 ```bash
 julia --project=core            -e 'using Pkg; Pkg.instantiate()'
-julia --project=julia/kernel    -e 'using Pkg; Pkg.instantiate()'
-julia --project=julia/repl      -e 'using Pkg; Pkg.instantiate()'
-julia --project=julia/pluto     -e 'using Pkg; Pkg.instantiate()'
+julia --startup-file=no --project=julia/kernel    -e 'using Pkg; Pkg.instantiate()'
+julia --startup-file=no --project=julia/repl      -e 'using Pkg; Pkg.instantiate()'
+julia --startup-file=no --project=julia/pluto     -e 'using Pkg; Pkg.instantiate()'
 ```
 
 A checkout that was updated keeps the untracked `Manifest.toml` files of its earlier

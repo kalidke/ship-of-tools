@@ -99,7 +99,7 @@ of each.
    the trust restart (rows' `run/trust_restart.rs`) recognizes the row's own trust dialog (`Quick safety check:`) and not
    the added-folder one, so a layer record lost to Claude Code's own save (docs/defects.md: REAUTH-TRUST-LOST) leaves
    that dialog to a person; a concurrent edit of the file by another process (claude's own) is the writer's stated limit; a `CLAUDE_CONFIG_DIR` that is relative or not UTF-8 records nothing.
-7. **A skill and a work-state hook exist only where a leg of the recipe runs, except four onboarding skills.** The
+7. **Plain Claude loads the four onboarding skills. Claude rows and `ccb` add the row layer. Plain Codex with its default settings leaves the row skills to `ccx`.** The
    installer puts every Claude skill but four under `<comm home>/claude-layer/.claude/skills/`. The four, `sot-gh-auth`,
    `sot-install`, `sot-setup` and `sot-statusline-setup` (`CLAUDE_GLOBAL_SKILLS` in `src/sources.jl`, the one list), are
    what a person runs before any row exists, so they install into the global Claude skills folder as before, which every
@@ -130,6 +130,42 @@ of each.
    installed files, and that a shell runs each hook command the leg is given from a comm folder whose name holds a space
    and a quote (`tests/test-hook-commands.sh`, under whatever bash runs it: macOS's 3.2 and Linux's 3.2.57 on the hosted runs;
    `agent-exec` is Unix only, so Git Bash, whose quoting is the same POSIX form, is not run).
+   Codex loads the three messaging skills and the work-state plugin globally. The row plugin
+   `sot-row@sot-local` carries the Claude sources named in `codex/shared-skills.txt` and unfiltered
+   `SessionStart` and `UserPromptSubmit` hooks. The selection command on prompt submit reads the whole prompt and runs the installed selection script through
+   the runtime comm home when a row selection path and the script are present.
+   Both events also run the binding hook. The winning supervisor clears the row's `codex-thread` before every Codex
+   leg. Only the owning leg gets `SOT_CODEX_THREAD_FILE`. The hook checks the process ancestry and atomically replaces
+   the file with the input's UUID `session_id`. A missing or malformed id leaves the previous file intact. If creating,
+   writing or renaming the temporary file fails, the hook cleans up and exits silently with status zero. A TERM before
+   rename does the same. SIGKILL can leave a temporary file. The previous id stays at the binding path until a rename
+   completes. A child hook carrying the parent's session id therefore keeps the root binding. These inputs have been
+   checked with fixtures and the hook schema. A live row still needs the checks in `CODEX-ROOT-THREAD-HOOKS`. Between a
+   conversation switch and the next start or submit hook the file can name the conversation just left, possibly already unloaded. Mail stays
+   in the inbox for the next poll. Messaging's wake reads the file to ask the conversation it names to poll
+   (messaging's contract, Waking; the file's name is `env::CODEX_THREAD_FILE`).
+   A second `SessionStart` command restores the owning row's context after `clear`, `compact` and `resume`. It runs
+   the shared `comm-session-start.sh --again` and returns its successful lines once in `hookSpecificOutput.additionalContext`.
+   These lines name the pinned handle, its handoff when present and any open question. The hook reads the existing
+   registration and leaves the question and inbox cursor in place. Fresh startup uses the launcher's prompt. Fork and
+   subagent starts, nested launches, a foreign capsule, disabled hooks and bootstrap failures receive no recovery text.
+   The source names and output shape come from the installed Codex 0.171.0 schemas. Live delivery awaits the check
+   in `CODEX-ROOT-THREAD-HOOKS`. The binding command runs independently at the same event.
+   The installer publishes the plugin in the versioned Codex cache on Unix, replacing the product's whole folder.
+   Windows skips this publish until it
+   has a Codex row launcher. With no cached plugin, Codex 0.171.0 rendered the prompt with the ccx override,
+   zero row skills and no warning. A retry restores a displaced tree.
+   Only this publish takes a nonblocking lock. A dead holder releases it. A live holder makes a competing install
+   skip this publish with a message and finish its other stages. Any other lock failure reports the path or system
+   error and ends the install as INCOMPLETE in about three seconds in the measured cases, without removing personal files.
+   The installer leaves the row plugin out of the
+   marketplace and the personal configuration. Fresh, resume and continue launches by `ccx` enable it even over
+   a personal false setting. Codex 0.171.0 listed zero, six, then zero row skills before, during and after the
+   override with a default configuration. An explicit personal true setting also enables it in plain Codex. The plugin listing omitted it.
+   Where the installed command supports `--no-daemon`, `ccx` starts the row in its own process even with a shared
+   background server running. Discovery from a plain request in a live row awaits a check after release (`CODEX-ROW-SKILL-DISCOVERY`).
+   Tests: `test/codex_tests.jl` (installation, contention and recovery), `tests/test-ccx-launch.sh` and
+   `tests/test-ccx-resume-default.sh` (launch argv), and `tests/test-skill-templates.sh` (manual's skill list).
 8. **An install removes only exact copies of what an earlier installer placed.** The installer, `ShipTools.update_comm`,
    visits every Claude configuration folder (the install's own, `~/.claude`, each `~/.claude-auth/<name>`). In a skills
    folder it removes a skill directory only when its contents hash to a version of that skill the repo shipped
@@ -146,12 +182,26 @@ of each.
    Limits: a version of a skill shipped from a path the history above does not cover is kept (with a warning); a copy
    made on Windows with CRLF checkout hashes differently and is kept; a settings file that does not parse is left alone and
    named in the install's closing warning, which then says the settings were not brought up to date.
+   Before its first write, the comm install checks every shared PATH command in guarantee 13 and, on Windows, its
+   `.cmd` shim. It reports every occupied path it cannot recognize, leaves the comm install and its version stamp
+   intact, and tells the person to move or rename the entry and retry. It checks each name again before publishing
+   it in case the path changed after the first check. A regular wrapper can match the shipped text
+   or an earlier digest in `comm/launcher-hashes.txt`, with uniform LF or CRLF. Mixed endings, an edited or
+   unrecorded version, a link (including a dangling one), or a folder requires moving the entry. Windows shims
+   must match their exact shipped text. This branch was checked in code and has yet to run on Windows.
+   After a successful replacement, cleanup removes partial stages of a dead local process on Unix and removes a
+   shared command's kept-aside copy only if its name and bytes match. The adapter launchers `ccb` and `ccx` keep
+   their own replacement rules. An incomplete comm install ends the enclosing `sotd install` after the version
+   switch and pruning, before the daemon restart and install record (docs/defects.md: COMM-REFUSAL-ENDS-INSTALL-MIDWAY).
+   Tests in `test/install_tests.jl` cover shared commands for every adapter selection, historical copies and retry,
+   the complete install on a collision, partial stages and personal asides, and each current launcher digest.
+   `test/publish_tests.jl` covers occupied staging and aside names and marker-name matching.
 9. **The shell tools of this folder reach the daemon only through the wire.** The tools are the launchers `ccb` and
    `ccx`, the row CLIs in `spawn/`, `worktree/` and `sot-fe/`, `sot-gh-auth.sh` and the `PATH` wrappers of `claude/bin/`.
    Their route is one of three, and none opens a file the daemon owns, with one named exception: the prompt hook `sot-selection-hook.sh` opens the one file whose path the daemon gives the leg in `SOT_SELECTION_FILE`, which holds exactly the hook's output, and guesses no daemon layout (as the pinned self file is also named to the leg by the daemon). (a) A framed op over an endpoint, through
    comm-lib's `sot_oneshot_request`, which says hello first (the daemon admits nothing before it): `sot-fe`
    (`fe.command.send`, `repl.execute`, `repl.run_file`, `repl.interrupt`, `pty.input`, `pty.screen`,
-   `workspace.reauth`, `chat.resolve`, `chat.post`, `chat.post_file`, `version.query`, `workspace.list`), `comm-spawn.sh` and `comm-despawn.sh` (`workspace.create`,
+   `workspace.reauth`, `workspace.restart`, `chat.resolve`, `chat.post`, `chat.post_file`, `chat.delete_post`, `chat.read`, `chat.row_pair`, `chat.channels`, `chat.workspaces`, `version.query`, `workspace.list`), `comm-spawn.sh` and `comm-despawn.sh` (`workspace.create`,
    `workspace.list`, `workspace.destroy`, `version.query`), `comm-bootstrap.sh` and `comm-probe.sh` (`workspace.list`,
    `workspace.create`, `pty.input`, and for probe shutdown `workspace.destroy`), `sot-nav.sh` (`agent.send`, to the hub's relay endpoint). (b) A `sotd` subcommand:
    `sotd comm VERB` through `sot_comm` (the registry, unread counts, identity, a handoff line), `sotd agent-exec`
@@ -167,7 +217,14 @@ of each.
    `VERSION` file; `ccx` reads and appends to Codex's own `config.toml`, which is Codex's and not the daemon's; the
    tools' hello is checked by the server (messaging's and the server's contracts), not here. `sot-fe version` prints
    the daemon's product version, wire protocol, declared host and supplied uptime, without the retired lane fields;
-   older replies may omit host and uptime. A `link` row explains that it is the computer's daemon's mail link and
+   older replies may omit host and uptime. Under the daemon's row it prints one line, `update`, with the state of
+   that daemon's update in the daemon's own words (`DaemonVersion.update_line`, wire guarantee 16: the wire's one text
+   of a state, sent by the daemon because a shell cannot word one), so it reads as the `UPDATE` cell of `sotd status`
+   does (`0.7.4 ready: applies when ...`, `up to date (checked 3 h ago)`, `off: dev build`) and the state is never
+   worded a second time in shell. Every control byte of the line (C0 and DEL) is a space before it is printed, since
+   the daemon may be another computer's. A daemon built before the field, or a value that is no string, prints no
+   line, and the state's fields alone are never worded here. It is the one command that reads the state on a computer
+   with no `hosts.toml`, where `sotd status` answers nothing. A `link` row explains that it is the computer's daemon's mail link and
    points to its window for sessions; a window (`fe`) with no session declaration keeps the "declares no sessions"
    line, and other roles keep their existing output (`tests/test-sot-fe-version.sh`). **Shipped tools outside this
    folder's ownership still open daemon-owned paths, and this guarantee does not cover them:** the work-state hooks
@@ -182,13 +239,32 @@ of each.
     executable, else `PATH`, else `~/.local/share/sot/bin/sotd`, else `~/.local/bin/sotd`, and execs `sotd agent-exec
     claude` with the caller's flags in order (guarantee 1), or says `ccb: sotd not found` and exits 1. `ccx` has no
     daemon recipe behind it: it builds the Codex argv itself (`codex [resume <id>]
-    --dangerously-bypass-approvals-and-sandbox --dangerously-bypass-hook-trust <prompt>`). It chooses no handle
+    --dangerously-bypass-approvals-and-sandbox --dangerously-bypass-hook-trust --no-alt-screen -c 'plugins.sot-row@sot-local.enabled=true' [--no-daemon] <prompt>`), requesting
+    inline rendering on fresh and resumed launches. Once per launch, `ccx` runs `codex --no-daemon --help` for a
+    fresh conversation or `codex resume --no-daemon --help` for a resolved resume, including a continue. It adds
+    `--no-daemon` only on exit 0. The probe has no terminal input or output and waits for the native parser to exit.
+    Codex 0.171.0's help describes inline mode as preserving terminal
+    scrollback. The stub tests verify only the arguments. The capsule keeps up to 200 rows of scrollback, as it does
+    for Claude. A person's check in a real Codex row is still needed to see whether inline history reaches that buffer,
+    whether the view survives reattachment and resizing, and how the composer and menus appear in the window
+    (docs/defects.md: CODEX-ROW-NO-SCROLLBACK). `ccx` chooses no handle
     (decision 0031): it joins with no name and names, in Codex's first prompt, the handle `comm-context.sh` reads back; a
     join that gives none still starts Codex, with a prompt that names none and one stderr line saying so; it starts a
-    fresh conversation unless `--continue` or `--resume` is given (`--fresh` wins over `--continue`). Limits: `ccx` runs
+    fresh conversation unless `--continue` or `--resume` is given (`--fresh` wins over `--continue`).
+    `ccx --queue <conversation id> <line>` is the launcher's other mode, a request to a conversation instead of a
+    launch: with the binary resolved as for a launch it joins nothing, trusts no folder, writes nothing and starts no
+    session. It asks `codex queue --help`, and when that help names both `--thread` and `--message` it execs `codex
+    queue --thread <id> --message <line>`, whose output and status are then Codex's own. With no binary, or one whose
+    help lacks either option, it exits 69 with one stderr line that starts `ccx: no queue:`, before Codex's queue
+    command has run. Its caller is messaging's wake of a Codex row (`rust/backend/src/comm/wake/codex.rs`), which
+    never runs an installed `ccx` whose text lacks the mode, since an older one would read the flag as nothing and
+    start a session. That test is of the file's text (`--queue)`): a `ccx` of a person's own that wraps the installed
+    one lacks it and is refused, and any file at that name whose text holds it anywhere is run with the three
+    arguments. Limits: `ccx` runs
     Codex with its approvals and its sandbox bypassed, and is bash: it has no Windows form. Test:
-    `tests/test-ccb-agent-exec.sh` (the ladder and the order), `tests/test-ccx-launch.sh`,
-    `tests/test-ccx-resume-default.sh`.
+    `tests/test-ccb-agent-exec.sh` (the ladder and the order), `tests/test-ccx-launch.sh` (one quiet parser
+    probe, including misleading help text, rejection, a signal and a binary that cannot run; the three `ccx --queue`
+    cases), `tests/test-ccx-resume-default.sh` (the resume parser for explicit resume and continue).
 11. **The tools run under macOS's bash 3.2 and Git Bash.** They use no bash 4 feature, as messaging's scripts do
     (`comm/CLAUDE.md`). Limit: the proof is the hosted run of `scripts/tests/under-bash.sh` on macOS and on a built bash
     3.2.57 on Linux (a new suite joins by its name); it runs a suite's own body in the newer shell and puts bash 3.2
@@ -212,8 +288,9 @@ of each.
     lists (`agents`, `agents/sot-fe`, `agents/spawn`, `agents/worktree`) installs flat into the comm folder's `bin/`,
     except that every file `sot-fe` sources by a part line (`src/comm_bin.jl`, whatever their number) is
     embedded in the installed `sot-fe` and is no file of its own; nothing in `claude/` or
-    `codex/` installs there (the launchers and the `PATH` wrappers reach `~/.local/bin` through the installer's own
-    stage, `src/sources.jl`), and the wrapper `claude/bin/sot-fe` never replaces the tool `sot-fe/sot-fe`. Test:
+    `codex/` installs there. The shared install stage puts `show-result`, `sot-fe` and `sot-gh-auth` in `~/.local/bin`
+    for every adapter selection. Each adapter adds its own launcher there. Guarantee 8 governs replacement.
+    The wrapper `claude/bin/sot-fe` never replaces the tool `sot-fe/sot-fe`. Test:
     `test/install_tests.jl` ("the agents tools install flat from the four listed folders", and "comm-lib.sh and sot-fe
     install as one file each..." for the embedded text), over the installer's own file list.
 14. **No tool leaves a file in the temporary folders, by messaging's rule and with its limits.** On success, on failure,
@@ -258,8 +335,8 @@ of each.
   directory, a pipe or device, a missing or unreadable file is `not_file_text`), then `check_selection` and
   `render_selection`. An accepted selection is published by platform's durable publish (a whole file or none) and
   answers `shared` when the marker `<row state folder>/selection-hook` exists (the row's current agent was started with
-  the hook) and `held` when it does not; only `claude` rows (`TAKES_SELECTION`) take a selection; any other
-  kind, a Codex row among them until the Codex wiring is built, answers `no_agent` and loses its file; a clear removes the file and answers `shared` for any row; every refusal
+  the hook) and `held` when it does not; `claude` and `codex` rows (`TAKES_SELECTION`) take text. Any other
+  kind answers `no_agent` and loses its file; a clear removes the file and answers `shared` for any row; every refusal
   (`not_file_text`, `bad_node_id`, `no_agent`) and a failed publish (`publish_failed`) removes it first. A removal that fails
   answers `publish_failed` in place of the refusal's own code, and the old file stays. A request the wire refuses at
   decode (a start not before the end, a `len` outside 1 to 2 MiB, an over-long id) is answered `handler_error` and
@@ -268,17 +345,31 @@ of each.
   `publish_failed` and a clear answers `shared`; no marker exists there either. The relative path in the rendering is
   files' `path_to_node_id` less its prefix, so on Unix a file named `a\b.txt` is shown as `a/b.txt`. A file swapped for a
   named pipe between the type check and the open blocks the connection loop, the stall the server contract states.
-  The marker is written by `rows::spawn::detach::spawn_detached_supervisor` (both callers: the first start and the
+  For a Claude leg the marker is written by `rows::spawn::detach::spawn_detached_supervisor` (both callers: the first start and the
   watchdog's restart) through `selection::write_marker`, after a launch that started a supervisor (on Unix a contended launch
   started nothing and leaves the live supervisor's marker; on Windows the launch always reports a start, and a launch whose
   supervisor then exits 70 on the held fence has written the marker from its own argv over the live leg's, which is wrong
   only when the two argvs differ): it exists exactly when the row's kind is `claude`, the leg's
   environment carries `SOT_SELECTION_FILE` and its argv's `--settings` carries the selection hook on UserPromptSubmit
-  (`layer::carries_selection_hook`); it is removed otherwise. `publish` reads the marker only to choose `shared` or `held` for an accepted selection; a kind that takes none answers `no_agent` whatever the marker says.
+  (`layer::carries_selection_hook`); it is removed otherwise. `selection::leg_hooked` is the one reading of the marker's meaning, that the row's current leg was launched with the row's hooks. `publish` reads it only to choose `shared` or `held` for an accepted selection (a kind that takes none answers `no_agent` whatever the marker says); the second reader is messaging's `wake::codex::not_woken_by_mail`, which marks a Ready Codex row whose leg has neither the marker nor a binding.
   A supervisor started before the release has no marker. The marker describes the last launch: between a leg's exit and
   its restart, or after a downgrade and an upgrade that adopts the older supervisor, it can describe another leg; and a
-  failed write or removal (logged as not brought up to date) leaves the earlier launch's marker. A reset leg in the same supervisor runs with that supervisor's
-  argv and environment, so the marker stays true for it; it survives a daemon restart. The absolute path in the rendering is the operating system's spelling (backslashes on Windows), which the
+  failed write or removal (logged as not brought up to date) leaves the earlier launch's marker. A reset Claude leg in the same supervisor runs with that supervisor's
+  argv and environment, so the marker stays true for it; it survives a daemon restart. The Unix Codex producer removes the marker before running any installed
+  `ccx --capsule` on every leg. If the producer cannot clear the old marker, the row's agent does not start and the
+  watchdog stops restarting the supervisor when its budget runs out. The producer passes the marker path as
+  `--selection-marker`. At native exec, ccx writes it when the row selection path is set, the outgoing argv enables the
+  row plugin and includes `--no-daemon`, the installed script is executable and the sole cached version declares
+  the matching hook file with exactly the selection, binding and context recovery commands at their expected events. If ccx cannot
+  write the marker, Codex still starts and text answers `held`. A failed exec removes a marker ccx wrote. The daemon leaves this write to ccx.
+  **Run UUID.** The producer clears the previous leg's marker. Adoption after a downgrade can retain one.
+  **Hook receipt.** The marker records the launch checks. It cannot confirm a callback or a later settings change.
+  **Status probe.** Until the next leg starts, a selection can read the last leg's marker after that leg exits.
+  **Shared background server.** With `--no-daemon`, Codex runs the session and invokes its prompt hook in the row's
+  own process environment. On older Codex versions without the flag, the session starts and text answers `held`.
+  The daemon still writes accepted text to the row's selection file in this case.
+  Isolation across simultaneous fresh, resumed and ordinary sessions still needs a window check.
+  The absolute path in the rendering is the operating system's spelling (backslashes on Windows), which the
   file's JSON escapes. The published text is the file's text at the read; a file that changes
   later leaves that snapshot until the window clears it. Withdrawal: one process-wide map behind one lock holds per
   row the roster serial of the connection that set the file and the file's path; the serial comes from one counter for
@@ -297,8 +388,8 @@ of each.
   share made before the walk reaches its row stays. Once the walk is done every file names a selection a live
   connection of this process set. A poisoned lock is taken as it is (each change to the map is one insert or remove).
   A drawing (`SelectionSetReq.drawing`) is the same slot: after the window check, the state root and the row, the handler
-  takes the process-wide compose lock (a `tokio::sync::Mutex`) and, under it, reads the agent kind (only `claude`,
-  `TAKES_DRAWING`; any other kind answers `no_agent`), has files' `compose` write the picture on the blocking pool (off the connection's loop),
+  checks `takes_drawing` (Claude on all
+  supported hosts and Codex on Unix; other kinds answer `no_agent`, and their kernel is asked nothing), has files' `page_png` ask the row's kernel for the page when the base names one (a PDF's page; before the lock, so a wait for one row's kernel, at most its 10 s bound, holds no other row's drawing; a page not drawn is `not_an_image`, and so, with the kernel never asked, are page 0 and a node that is no regular file whose path ends in `.pdf`: files' contract), takes the process-wide compose lock (a `tokio::sync::Mutex`) and, under it, has files' `compose` write the picture on the blocking pool (off the connection's loop),
   renders it with `render_drawing` and publishes through the same `apply` under the setter lock. The compose lock spans
   the picture's write and the file's publish, so two drawings from two connections go one at a time and, after each
   drawing's publish, the file names the picture on disk and the digest it holds (the digest is `selection_digest` of
@@ -310,17 +401,28 @@ of each.
   its publish, and between a prompt and the model's read, the picture can hold a newer drawing than the digest the
   agent was given (also when a publish and its removal both fail); the next prompt carries the new digest. A drawing
   waits for the compose lock behind every other connection's composite, for any row, and its connection's loop waits
-  with it; a text selection never waits on it.
+  with it; a text selection never waits on it. A drawing on a page is composed over the page the kernel draws when the
+  share arrives (`selection::tests::a_page_drawing_is_composed_over_the_kernels_page`, Unix, a stand-in kernel: the
+  published file names the file and the page, a page the kernel did not draw withdraws it, and a row that takes no
+  drawing asks no kernel); no test runs it with the real PDF plugin, a real window or a real agent.
   Limits: a removal that fails at a connection's end or in the walk has nobody to answer: it is logged once, the
   entry is dropped, and the next walk removes the file; the startup Cleanup runs no walk, so a row it could not end
   keeps an earlier process's file until a later resume; on Windows a publish or removal that meets an open read can fail, which is
-  `publish_failed` and the old file may remain. Unbuilt: the Codex wiring, whose premises, all untested, are that Codex shows the hook's message, passes its context to the model whole (a selection of 2,000 characters) and, for a drawing, can open the picture the rendering names; the
-  window's clear after an error reply (A7). Tests:
+  `publish_failed` and the old file may remain. A real Codex window still needs to confirm the notice, source lines, full span
+  and that the agent opens the named PNG and sees the marks (docs/defects.md: CODEX-SELECTION-WINDOW). The window's
+  clear after an error reply (A7) remains unbuilt. Tests:
   `selection::tests::the_row_file_holds_the_last_shared_selection_or_nothing`, one
   row per path (a failed removal and a link to a device among them), `the_replies_are_the_wire_frames`
-  (a decode refusal leaves a published file), `the_reply_says_who_will_hear` (`no_agent`, `shared` and `held`), `the_marker_follows_the_leg_that_wrote_it` (the marker: written for a Claude leg with the variable and the hook, removed for a leg that lacks either, none for Codex), `tests/selection.rs::a_window_selection_reaches_the_rows_prompt_hook_and_its_end_withdraws_it` (the whole path, a real daemon and a stub `claude`: the hook prints the selection, then nothing after a clear, then nothing after the window's end), `a_setters_end_or_the_start_up_walk_withdraws_only_stale_selections` (the setter map, a real guard's end, `clear_unowned`), `a_drawing_is_the_rows_selection_until_it_is_withdrawn` (publish, clear, refusals, kinds, replacement and both withdrawals for a drawing), `two_drawings_at_once_leave_the_file_naming_the_picture_it_holds`, `tests/selection.rs::a_window_drawing_reaches_the_rows_prompt_hook_and_its_end_withdraws_it` (the whole path: the hook names a picture that decodes, the window's end empties it),
+  (a decode refusal leaves a published file), `the_reply_says_who_will_hear` (`no_agent`, `shared` and `held`), `the_marker_follows_the_leg_that_wrote_it` (the marker: written for a Claude leg with the variable and the hook, removed for a Claude leg that lacks either, left to ccx for Codex), `tests/selection.rs::a_window_selection_reaches_the_rows_prompt_hook_and_its_end_withdraws_it` (the whole path, a real daemon and a stub `claude`: the hook prints the selection, then nothing after a clear, then nothing after the window's end), `a_setters_end_or_the_start_up_walk_withdraws_only_stale_selections` (the setter map, a real guard's end, `clear_unowned`), `a_drawing_is_the_rows_selection_until_it_is_withdrawn` (publish, clear, refusals, kinds, replacement and both withdrawals for a drawing), `two_drawings_at_once_leave_the_file_naming_the_picture_it_holds`, `tests/selection.rs::a_window_drawing_reaches_the_rows_prompt_hook_and_its_end_withdraws_it` (the whole path: the hook names a picture that decodes, the window's end empties it),
   `rows::run::resume::selection_tests::the_walk_clears_each_registered_rows_unowned_selection` (the walk's call); `server::context::tests::only_a_named_frontends_connection_may_share_a_selection` (real connections of each
   role: only a named `fe` is not `not_a_window`).
+  `tests/selection.rs::codex_selection_follows_the_launcher_across_resets` covers the older and current launchers,
+  contention, text and drawing replacement, a marked PNG at the path printed by the hook, drawing withdrawal,
+  a held drawing on the older launcher and the exhausted restarts after a marker cannot be cleared.
+  In `tests/test-ccx-launch.sh`, the `selection marker at native exec` cases exercise each stamp condition, an
+  unwritable marker and a failed exec. `tests/test-ccx-resume-default.sh` checks the marker for both explicit resume
+  and continue, with and without flag support. In `test/codex_tests.jl`, `installed ccx marks the installer's row
+  plugin at native launch` runs the installed launcher against the published cache.
 - The selection check and its rendering (`rust/backend/src/agents/selection_check.rs`, pure, no I/O, called by the handler).
   `check_selection` accepts exactly the file's own text at the
   window's range: it refuses (`not_file_text`) a start not before the end (the wire's decode refuses it too; the function
@@ -335,17 +437,17 @@ of each.
   from the left with `...`), and a compile-time assertion keeps the context under 9,000. The cut's suffix names the
   range's whole size in Unicode scalar values. A control character, U+2028 or U+2029 in a path is shown as `?`.
   `render_drawing` builds the same two-key object for a drawing: the context names the figure's path (none for the
-  canvas), the picture's path, the drawing's digest as 16 hex digits and asks the agent to read the picture; the message
-  is `Drawing: <path in the project or sketch> (<N> strokes)`; the same caps hold, by a compile-time assertion at two
-  4,096-unit paths. Tests: `a_drawing_renders_as_the_hook_output_within_the_caps`,
+  canvas; for a page, `page <n> of` the file's path), the picture's path, the drawing's digest as 16 hex digits and asks the agent to read the picture; the message
+  is `Drawing: <path in the project or sketch> (<N> strokes)`, with ` page <n>` after the path for a page; the same caps hold, by a compile-time assertion at two
+  4,096-unit paths and a ten-digit page. Tests: `a_drawing_renders_as_the_hook_output_within_the_caps`, `a_page_drawing_names_the_file_and_the_page`,
   `selection_check::tests::only_the_files_own_text_at_the_range_is_shared`,
   `selection_check::tests::a_whole_lines_range_is_the_files_own_lines`,
   `the_rendering_is_the_hook_output_both_agents_accept_within_the_caps`.
 - The layer: `<comm home>/claude-layer/` (written by the installer from `agents/claude/` and `comm/adapters/claude/`,
   read by the recipe) and the table of hooks in `layer.rs`.
-- The non-messaging Claude skills (the four onboarding ones global, the rest the layer's; `julia-repl`, `project-log`, `reauth`, `show-result`, `sitrep`, `sot-chat-post`, `sot-gh-auth`,
-  `sot-install`, `sot-setup`, `sot-status`, `sot-statusline-setup`, `worktree`) and the Claude launcher `ccb` with its
-  `PATH` wrappers (`show-result`, `sot-fe`, `sot-gh-auth`): `claude/`. The Codex launcher `ccx`: `codex/`.
+- The non-messaging Claude skills (the four onboarding ones global, the rest the layer's; `julia-repl`, `project-log`, `reauth`, `show-result`, `sitrep`, `sot-chat-pair`, `sot-chat-post`, `sot-gh-auth`,
+  `sot-install`, `sot-setup`, `sot-status`, `sot-statusline-setup`, `worktree`) and the Claude launcher `ccb` live in
+  `claude/`. The shared install stage takes its three PATH wrappers from `claude/bin/`. The Codex launcher `ccx` lives in `codex/`.
 - The row CLIs `spawn/`, the /worktree scripts `worktree/`, the frontend CLI and nav broadcast `sot-fe/`,
   `sot-gh-auth.sh`, and the suites `tests/`.
 - `sot-fe docs <workspace> <absolute-page>` carries an explicit entry reply scope through `fe.command docs`:
@@ -366,11 +468,12 @@ of each.
   `rust/protocol/src/ops/told_words_cases.tsv`, which the protocol test asserts too); 1 for usage; 2, nothing posted for certain, with
   `refused <code> <words>` or `limited, wait <n> s`; 3, the post may exist, with `unknown: ...` (also a `handler_error`
   reply) or `no answer: ...` (also a hello the daemon refused, which cannot be told apart), each ending "do not send it
-  again; ask the person to look in the channel". A caller tests the exit code, and never posts again on 3. The daemon refuses a row post under any name but the row's bound handle (chat contract, D13).
+  again; to see whether it went out, run sot-fe chat read" and, for a post into a thread, " --thread <ts>" of that thread (the
+  words of `_chat_may_exist`; `sot-fe chat read` says what the read prints). A caller tests the exit code, and never posts again on 3. The daemon refuses a row post under any name but the row's bound handle (chat contract, D13).
   `tests/test-sot-fe-chat.sh` runs it against a stub daemon: outside a row and with no handle refused before an
   endpoint, one resolve then one post with the handle and thread, each outcome's words and code, no answer as one
   request, and `--stdin` text with newlines, quotes and a leading `/` whole. The skills tell an agent to reply with it
-  (messaging's `sot-comm`); a Codex row is not woken for channel mail. A person's plain ask to post in the row's Slack
+  (messaging's `sot-comm`); a Codex row is woken for channel mail as for any mail, through Codex's own queue and never by typing (messaging's contract, Waking). A person's plain ask to post in the row's Slack
   channel finds the verb through `sot-chat-post` (`claude/sot-chat-post/`, and `comm/adapters/codex/skills/sot-chat-post/`
   for a Codex row, the two files byte-identical, pinned by `tests/test-skill-copies.sh`, and every skill's frontmatter linted by `tests/test-skill-templates.sh`; the Codex copy sits in messaging's adapters
   folder but is agents'), whose description carries the asks' words; the installer's directory walk installs it, so no
@@ -384,7 +487,7 @@ of each.
   of that rule (one spelling of both, so Git Bash's `/c/...` meets a `C:\...` root; a link above the folder resolved,
   one inside it never), and refused (exit 2, before an endpoint) when it is outside the folder, the folder itself, or has
   a `..` part; the rest is the node id `files:<rel>`. It sends one `chat.post_file` of kind `row` with that id, the
-  thread and the comment, waits 130 s (past the member list's 10 s, the upload URL's 15 s, the upload's 60 s and the share's 30 s, with a margin; pinned by the same case), and prints `posted <ts>` or `posted file <id>` (Slack named no message) with the
+  thread and the comment, waits 145 s (past the member list's 10 s, the upload URL's 15 s, the upload's 60 s, the share's 30 s and the read of the share's time, 15 s, with a margin; pinned by the same case), and prints `posted <ts>` or, when neither Slack's share answer nor the daemon's one `files.info` read named the message's time, `posted file <id>` (the mention report follows on that line) and a second line, `its message's time is not known yet: run sot-fe chat read[ --thread <ts>], whose line for this post shows files=<id>` (`case_a_file_post_with_no_time_says_how_to_find_it`), with the
   same exit codes. The daemon reads the file itself and refuses anything not a readable regular file of the folder, and
   the chat's configuration files (chat contract, D13). Unmeasured until a person's first use: that `--thread` shares
   into the thread and that the share reads back as the row's (the figures plan's LP2 and LP4). The suite runs on Linux
@@ -392,11 +495,163 @@ of each.
   been made. `tests/test-sot-fe-chat.sh`'s file cases: outside a row, the folder or with no handle refused before an
   endpoint, one resolve then one `chat.post_file` with the node id, thread and comment (or neither), a path spelled
   through a link above the folder, each outcome's words and code, and no answer as one request.
+- `sot-fe chat delete <ts> [--thread <ts>]` (`sot-fe/sot-fe-chat.sh`, `send_chat_delete`) deletes one post of the row's own channel,
+  the message with that Slack `ts` and every file this project's Slack app posted with it, files first (chat guarantee 36),
+  which this project's Slack app posted (this session's own posts, and those of earlier sessions of the project; nothing in
+  another project's channel). A file a person uploaded stays, and so does a file the app can see shared anywhere else in Slack (a share the app cannot
+  see, a direct message or a channel it is not in, is not known to it, so such a file is deleted with the post; check C4 of
+  CHAT-DELETE-UNMEASURED is owed), and a line names each with why. It runs for the row it runs in and under its handle as a post does (none of either refused before an endpoint is
+  found), asks `chat.resolve` for the pair, sends one `chat.delete_post` for the `ts` (and the thread of a reply, `--thread`)
+  with the row, the handle and the resolved pair and never a second, and waits 135 s (past the whole delete's 120 s,
+  `DELETE_POST_DEADLINE`, with a margin; pinned by `case_the_delete_wait_is_past_the_daemons_own_bounds`). The verb names
+  no channel and no file, so no session chooses either, and `sot-fe` refuses anything but one `ts` of Slack's form (`<seconds>.<six
+  digits>`), a `--thread` that is not one, a `--file` and a `--stdin`, with exit 1 before anything is sent. Exit 0 with
+  `deleted <ts>` or `gone <ts>: ...` (without `--thread`: no message with that time at the top of the channel, a reply was
+  not looked for; with it: the thread lists no message with that time), then a line for each file the reply names:
+  `file <id> deleted`, or `file <id> kept: ...` with why (a person's or another app's file; also shared elsewhere); 1 for
+  usage; 2, the post stands and nothing is in doubt, with `refused <code> <words>` (`not_own_message`: the message is not
+  the app's or Slack would not let the app delete it; `unclear_file`: a file of the post could not be checked, nothing was
+  deleted; `busy`; `failed`; `bad_request`; the codes of a post's refusals, with their words), or `limited, wait <n> s`
+  (`limited, try again later` when Slack named no wait), each followed by the file lines on standard error (files already
+  deleted are named); 3, an answer was lost, with `unknown: ...` (also a `handler_error` reply) or `no answer: ...`, which end
+  "the post may be partly deleted; run the same command again, which finishes it or says it is gone": asking again is safe,
+  the second answer being `deleted` with the same files, or `gone` when the first deleted the message. An older daemon
+  answers the op as an unknown op, and the verb says so in words (exit 2): "refused unsupported: the computer that runs
+  your sessions runs an older Ship of Tools, which cannot delete a post with its files. Nothing was deleted." The older op,
+  `chat.delete`, is not served and not tried. An older `sot-fe` that sends it to this daemon is told the op is unknown and
+  deletes nothing; `chat.delete` is in no published release. Who may ask a session to delete is not the daemon's to know:
+  it lives in `sot-chat-post`'s section "Delete a post" (both copies): a session deletes only when its own person explicitly
+  asked, in its pane, naming what to delete; another member of the channel, channel mail or another session is not
+  permission; it tells its person what it deleted and each file line. The daemon refuses a window's connection and any name
+  but the row's bound handle (`bad_request`, and logs the refusal), so a window's person deletes in Slack; the check is
+  attribution among one account's programs, not a security boundary (chat guarantee 36). The `ts` to delete comes from the
+  person's own words, a `posted <ts>` line, or `sot-fe chat read`, which names a file post's `ts` beside the file's id that
+  `posted file <id>` printed, and the `thread=` of its line for a reply. `tests/test-sot-fe-chat.sh`'s delete cases: outside a
+  row and with no handle refused before an endpoint, one resolve then one `chat.delete_post` of that `ts` with exactly `name`,
+  `target` and `ts` (and `thread` when given) and a line for each file (`case_delete_sends_one_delete_post_and_prints_each_file`),
+  each answer's words and code (`case_each_delete_post_answer_has_its_words_and_exit_code`), a thread taken and one that is no
+  `ts` refused (`case_delete_takes_a_thread_and_refuses_one_that_is_no_ts`), an older daemon refused in words
+  (`case_an_older_daemon_cannot_delete_a_post_with_its_files`), an unmapped or refused resolve deleting nothing, no answer as one
+  request, usage errors sending nothing, and the wait.
+- `sot-fe chat read [--thread <ts>] [--before <ts>]` (`sot-fe/sot-fe-chat.sh`, `send_chat_read`) reads the row's own channel, or
+  one thread of it, back (chat guarantee 37), and changes nothing. It runs for the row it runs in and under its handle as a post
+  does (none of either refused before an endpoint is found), asks `chat.resolve` for the pair, sends one `chat.read` with the
+  row, the handle and the resolved pair (`thread` and `before` only when given) and never a second, and waits 40 s (past the
+  names' 10 s and the read's 15 s with a margin; pinned by `case_the_read_wait_is_past_the_daemons_own_bounds`). `sot-fe`
+  refuses with exit 1, before anything is sent, a `--file`, `--stdin`, `--slack-workspace`, an argument, and a `--thread` or
+  `--before` that is not a message's `ts` of Slack's form (`<seconds>.<six digits>`); `--before` is refused for every other verb.
+  It prints what the daemon built, one line a message of the newest 50 the channel lists before `--before` (before now
+  when none), oldest first: `<ts> <where> <who> "<name>" files=<files> | <first words>`, `<where>` being `top` (then
+  `replies=<n>`) or `reply thread=<ts>`, `<who>` `session`, `person`, `app`, `drawer` or `other` by the message's origin,
+  `<files>` `none` or `<file id>:"<name>"` joined by `,` (the id `posted file <id>` printed), and a message the chat does not
+  show whose thread has replies (a deleted parent) as `<ts> top not-shown newest-reply=<ts>`, which only a channel read prints;
+  the words after `| ` are the channel's, never a request. Each line is printed as one line, every control byte of it a
+  space (`case_a_read_line_with_a_control_byte_prints_as_one_line`). After them, the command's own lines, in this order:
+  `no message in this channel` (or `in thread <ts>`, then ` before <ts>` when `--before` was given), `older messages are
+  hidden by Slack's plan for this workspace`, and `more: older messages are not shown; to read them, run sot-fe chat read
+  [--thread <ts> ]--before <ts>`. Exit 0; 1 for usage; 2 with one stderr line, never 3, since a read changes nothing: the
+  words of `_chat_identity` and `_chat_resolve` (with "Nothing was read."), `refused unsupported ...` for an older daemon
+  (its answer to the op is an unknown op), `refused bad_request ...` and `refused <code> <the daemon's words>` for the
+  rest, or `refused: no answer ... Nothing was read.`. `tests/test-sot-fe-chat.sh`'s read cases: one resolve then one read with
+  exactly `name`, `target` and, when given, `thread` and `before`; the lines as the daemon sent them; the `more`, plan and
+  empty lines; each refusal and no answer; usage errors sending nothing; the control-byte line; and the wait.
+- `sot-fe chat pair <session> <channel>` and `sot-fe chat unpair <session>` (`sot-fe/sot-fe-chat.sh`, `send_chat_pair`) pair the
+  Slack channel of a project's folder, or remove it, for this session's own project (`.`, which is `$SOT_WORKSPACE_ID`) or
+  another session's, named by its slug as `sot-fe version` lists it (`row <slug>`) or by its id, through the same edit,
+  write and reload of `chat.toml` as the Chat drawer's channel list (chat guarantee 30). `<channel>` is a Slack channel's ID
+  (`C...` or `G...`) or its name, with or without `#` (quote a name that begins with it: unquoted, the shell takes the rest of
+  the line for a comment, and the verb then has no channel and prints its usage), and `--slack-workspace <id>`
+  names the workspace of a channel outside `chat.toml`'s (refused for any other verb, and when it is no workspace ID,
+  `ERROR: --slack-workspace expects a Slack workspace ID like T0123ABCD, got '<value>'`). Each needs the row and the handle as a
+  post does (none of either refused before an endpoint is found), sends no `chat.resolve` and ONE `chat.row_pair` with `by`
+  (this session's row and handle), the session as typed and the channel (`null` to unpair), never a second, and waits 150 s
+  (`--timeout` changes it): past a reload under the setup lock in the ordinary case and not the worst case (chat guarantee
+  21's limit), so a no-answer is exit 3, and a pairing is idempotent, so the same command again is safe. `sot-fe` refuses
+  `--thread`, `--file` and `--stdin` (`ERROR: --thread, --file and --stdin are only for chat post`) and a wrong count of
+  arguments with exit 1, before anything is sent. Exit 0 with `paired <folder> with <chan> in <at>` (`; new posts there reach
+  this project's session as mail` when the file delivers, `that project's` for a session other than this one, which is `.` or
+  its own id: `case_pairing_this_sessions_own_project_says_this_projects_session`), `unpaired <folder> from <chan> in <at>`
+  (`; new posts there no longer reach this project's session as mail` or `that project's` by the same rule, when the removed
+  pairing delivered, `case_unpairing_a_delivering_channel_says_its_posts_stop_reaching_the_session`; `<chan>` is `#<name>
+  (<id>)` when the daemon's cache or the channel's facts gave the name, else the id; `<at>` is `<tag> (<workspace id>)` when
+  the workspace's short name is known, else `Slack workspace <id>`), `unchanged: <folder> already has <chan> in <at>` or
+  `unchanged: <folder> has no channel`; 2, nothing changed for certain, with `refused <code> <words>` (`stale_row` (also a row
+  whose folder cannot be reached), `unmapped`, `unavailable`, `not_saved`, `bad_request`, `already_paired` (the project has
+  another channel: move it by unpairing, then pairing), `channel_taken` (a channel any other project has, a gone folder's
+  included: a person's pick in the window), `several_channels` (a name more than one channel has: the ids are listed, and the
+  session names one by its ID), `no_such_channel` and `not_in_channel`, each in the verb's own words, which differ
+  by verb where the code means more for one, `<session>` as typed and `this session's project` for `.`; any other code in the
+  daemon's text) or `refused unsupported ...` for an older daemon's unknown-op answer (it lets only a person pair, or pair or
+  unpair, in the Chat drawer's channel list); 3, it may have been made, with `no answer: ...` or `unknown: ...` (a
+  `handler_error` reply, or an outcome added later), which end "running the same command again is safe and says what is there
+  now". For `no_such_channel` and `not_in_channel` the verb reads `chat.workspaces` once (`--timeout`, else 10 s) for the
+  workspace's name, its Slack app's name to invite, and, on a computer that connects several workspaces, the list with
+  their IDs (`; this computer connects these Slack workspaces: <id> (<name>), ...: name another with --slack-workspace <id>`);
+  with no answer the words say "that Slack workspace" and "your Slack app's name". A pair that names a workspace the hub does not
+  connect (`unavailable` with `--slack-workspace`) reads it too, and says that workspace is not connected and lists the ones that are. A
+  refusal whose body says `joined` (the Slack app is in the channel, and a window's pairing or a hand edit landed first) adds
+  that the app is now in the channel and nothing was paired; an `already_paired` with no channel in its body (never seen from
+  the daemon, which names the mapping the file holds) drops the channel from its words. Who may ask a session to pair or unpair is the
+  person's, not the daemon's: it lives in the skill `sot-chat-pair` (`claude/sot-chat-pair/` and, byte-identical,
+  `comm/adapters/codex/skills/sot-chat-pair/`, pinned as `sot-chat-post`'s are): only the projects and channels the person
+  named, a move only when asked (unpair, then pair), each change reported, never in a loop; `sot-chat-post`'s "A row with no
+  channel" says an unmapped project can be paired with it. The daemon checks `by` as a row's post is checked (attribution
+  among one account's programs, not a security boundary) and logs each changed pairing and each refusal with who asked. The
+  150 s default wait has no case that pins it past the daemon's bounds, as the post's and the delete's have (the harness always
+  passes `--timeout`). `tests/test-sot-fe-chat.sh`'s unpair and pair cases:
+  `case_unpair_sends_one_row_pair_with_the_handle_and_prints_what_it_removed`, `case_each_unpair_answer_has_its_words_and_exit_code`,
+  `case_an_older_daemon_is_refused_unsupported`, `case_no_answer_to_a_pairing_is_one_request_and_exit_3`,
+  `case_pair_sends_one_row_pair_with_the_channel_as_given_and_prints_the_pairing`, `case_each_pair_refusal_has_its_words_and_exit_code`,
+  `case_a_channel_not_found_on_a_hub_of_several_lists_the_workspaces_and_the_app` and `case_pair_verbs_refuse_the_post_flags`. Lines the
+  chat verbs share and that name project words: the refusals of `_chat_identity` (the unset `SOT_WORKSPACE_ID`, "comm handle") and the line
+  `_need_endpoint` prints when no daemon is found, which every `sot-fe` verb prints.
+- `sot-fe chat workspaces` and `sot-fe chat channels [<text>]` (`sot-fe/sot-fe-chat.sh`, `send_chat_workspaces` and
+  `send_chat_channels`) are the reads a pairing's words can be compared with (the maintainer asked on 2026-11-25, after a first pairing
+  in use was refused for a channel name the hub's Slack app could not see, that a session can list the available workspaces and channels).
+  They sit beside `chat pair` as its two nouns: `channels` is what `pair` names, `workspaces` is what `--slack-workspace` names. Each needs the row
+  and the handle (refused before an endpoint is found), sends ONE `chat.workspaces`, or ONE `chat.channels` with `by` (this session's row and
+  handle) and the workspace when `--slack-workspace <id>` names one (chat guarantee 30 says which workspace the daemon lists
+  otherwise), and changes nothing in Slack or `chat.toml`, so every failure is exit 2 with `refused <code> <words>` and no verb here has an exit 3
+  (no answer is `refused: no answer ... Nothing was changed.`). `workspaces` prints `<id> default|other running|stopped <name>`, the name last
+  (`(unnamed)` when Slack gave none). `channels` prints `workspace <id> <name>` (the workspace a `chat pair` with none named goes to, `chat.toml`'s default, or the one `--slack-workspace` names, whichever project asks; one more `chat.workspaces` read gives the name, else the id alone),
+  then one line for each channel in the same five fields, `<id> #<name> public|private app-in|app-out free|taken` (`taken`: any mapping of `chat.toml` holds the channel, a gone folder's and another workspace's included, so another project's pairing of it is refused `channel_taken`; the asking project's own is `taken` too, and a pairing of it is answered `unchanged`), then, when the text
+  matches none of them, `no channel name contains "<text>"` (`your Slack app can see no channel here` with no text), and, when Slack's list was cut
+  at its bound, a last line that says a channel not shown can still be paired by its ID. `<text>` keeps the names that contain it, a leading `#`
+  dropped and ASCII capitals ignored as `Api`'s `named` compares a name for a pairing (quote one that begins with `#`); a second argument is exit 1.
+  `--slack-workspace` is the pair and channels verbs' alone. The wait is 90 s (five pages of Slack's list, each within a read's 15 s;
+  `--timeout` changes it) and a workspaces read's 10 s. `bad_request` is what a daemon older than the listing answers any session's
+  `chat.channels` with, and also what a handle that is not the row's gets, so its words say both; `unavailable` says the chat does not run there or is stopped, as the pair verb's does, and with a named workspace the
+  computer does not connect says that, as the pair verb's does. The `no_such_channel` refusal of `chat pair` ends its words with
+  `; to see the channels your Slack app can see, run sot-fe chat channels` (with `--slack-workspace <id>` after it when the pair named one).
+  The skill `sot-chat-pair` (its Codex copy is byte-identical) tells a session to list first when a person names a channel by name or a pairing was
+  refused as `no_such_channel` or `several_channels`, to pair by the ID the listing printed, always with `--slack-workspace <the listed workspace's ID>`, to tell the person the nearest names when theirs is not listed, and never to pair another
+  channel than the one the person named without the person's yes. `tests/test-sot-fe-chat.sh`'s cases:
+  `case_workspaces_is_one_read_and_prints_one_line_each`,
+  `case_channels_sends_one_request_with_the_row_and_handle_and_prints_one_line_each`, `case_channels_text_narrows_by_name_as_a_pairing_compares_names`,
+  `case_channels_says_when_the_list_was_cut_and_when_it_is_empty_or_the_name_is_unknown`, `case_each_channels_refusal_has_its_words_and_exit_code`
+  and `case_the_listing_verbs_are_refused_outside_a_session_and_on_bad_usage_sending_nothing`.
 - `show-result` opens no `.html` or `.htm` page (the maintainer, 2026-10-31: pages went to the browser, not to the
   Queue): for a page under the calling row's project folder (`SOT_WORKSPACE_ROOT`) it prints the line that offers it,
   `Page: <absolute path>` on the session's closing marker, and exits 0; a page elsewhere, which the Queue cannot open,
   is refused with exit 2. It runs no `sot-fe` for a page; a session opens one only when its person asks, with
   `sot-fe docs`. Everything else badges through `sot-fe preview` as before. `tests/test-show-result.sh`.
+- `sot-fe restart <session>` (`sot-fe/sot-fe-row.sh`, `send_workspace_restart`): the words and exit codes of rows' `workspace.restart`,
+  which starts a marked Ready Codex session's agent again under this computer's Ship of Tools, in a new conversation (the
+  daemon's rules are rows'). `<session>` is as typed, a slug as `sot-fe version` lists it after `row`, or an id. The verb
+  refuses `.` and the caller's own `$SOT_WORKSPACE_ID` before an endpoint is found (exit 2, nothing sent), takes exactly
+  one argument (else the usage, exit 1), and sends ONE request, never a second, waiting 60 s (`--timeout`). The request
+  carries `$SOT_WORKSPACE_ID` as `by` when it is set, so the daemon refuses the caller's own row by any name (`own_session`;
+  the id is the caller's claim, as a `pty.input` origin is). A refusal of the daemon prints `refused <code>: <the daemon's
+  words> Nothing was restarted.` and exits 2; an older daemon's unknown-op answer is `refused unsupported: ...` (exit 2).
+  `restarted <slug>: ...` exits 0; its line says the agent was started again and not that mail now wakes it: that needs this
+  computer's install to start Codex with its hooks, so the line tells the person to look at the mark again, to run the
+  installer and check that Codex accepts `--no-daemon` if it is still there, and not to run this again for that. A stop that
+  did not finish (`unknown: ...`), an agent that was stopped and not started (`not started: ...`), a daemon failure after the
+  send began and no answer (`no answer: ...`) exit 3: the agent was or may have been stopped, and a second run starts
+  another new conversation. A session runs it only on its person's word, naming the session, and never for its own (the
+  skills say so); the daemon refuses a session in a turn only while the registry is readable and the leg's hooks reach its
+  own entry (rows' contract, Limits of `workspace.restart`), so the help and the skills say to run it when the session is
+  at rest. `tests/test-sot-fe-restart.sh`, against a stub daemon, is in the Windows agents job of `release-gate.yml`.
 - Still elsewhere, listed so a reader finds them: the shell daemon client `comm/lib/comm-lib-client.sh`
   (`sot_daemon_endpoint`, `sot_relay_endpoint`, `sot_oneshot_request`, `sot_pty_input`); the hooks' scripts, the Codex
   skills and plugin, and the two messaging skills (`sot-comm`, `sot-session-start`) in `comm/work_state/` and
@@ -408,7 +663,8 @@ The rows (`rows/spawn/detach.rs` calls `account_spawn_env` and `capsule_supervis
 `account_env`, `discover_accounts` and `claude_config_dir`), the server's op table (`accounts.list`), `main.rs`
 (`agent-exec`, `trust declare`, `own_sotd_bin` at start), the installer (`resolve_claude` for the Unix checklist;
 `sotd trust declare`; `update_comm`'s adapter
-stage for the layer and its retirements), `ccb` (`sotd agent-exec claude`).
+stage for the layer and its retirements), `ccb` (`sotd agent-exec claude`), messaging's wake of a Codex row
+(`agent_argv` for the launcher it runs with `--queue`, `NESTING_ENV_VARS_TO_SCRUB`, `env::CODEX_THREAD_FILE`).
 
 ## Calls out
 Platform (`resource_dir`, durable and no-replace publication, path simplification), messaging (`sot_comm_home`, the
@@ -427,7 +683,7 @@ junction and copy fallbacks of guarantee 5, forward-slash spellings of the trust
 
 ## Files
 `claude/`: `bin/ccb`, the wrappers `bin/show-result`, `bin/sot-fe`, `bin/sot-gh-auth`, and the skills. `codex/`:
-`bin/ccx`. `spawn/` (the four row-lifecycle CLIs), `worktree/` (the four /worktree scripts), `sot-fe/` (the frontend and
+`bin/ccx`, the row skill list `shared-skills.txt`. `spawn/` (the four row-lifecycle CLIs), `worktree/` (the four /worktree scripts), `sot-fe/` (the frontend and
 REPL CLI and `sot-nav.sh`), `tests/` (their hermetic suites), `sot-gh-auth.sh`. Daemon half:
 `rust/backend/src/agents/` (its `CLAUDE.md` points here). Installer half: `src/adapters.jl` (the adapter stages),
 `src/skills.jl` (the layer's skills and the one-time move), `src/claude_hooks.jl` (the hook retirement), `src/sources.jl`
@@ -449,10 +705,9 @@ One test per guarantee, named for it; `cargo test -p sot-backend agents::` runs 
 | 4 | `env::tests::capsule_supervisor_env_*` (`capsule_supervisor_env_starts_claude_in_its_classic_renderer`), `nesting_env_scrub_list_is_pinned`, `every_row_leg_names_its_selection_file`, `a_verbatim_state_folder_gives_the_plain_forward_slash_form` (Windows only), `ccx_unsets_the_nesting_markers_the_scrub_list_names`, `tests/test-ccx-launch.sh` (`--capsule` keeps the selection file, a bare `ccx` drops it), `tests/capsule_workspaces/session_env.rs` (a real row's session names its own state folder's file), `rows::spawn::detach::start_mode_tests::the_scrub_comes_before_the_rows_pairs_so_the_row_keeps_its_selection_file`, `sotd_bin_value_*`, `the_leg_never_inherits_a_sotd_bin_its_own_start_path_rejected`; `tests/agent_exec.rs` |
 | 5 | `accounts::tests::*`, `account_links::tests::*`; `tests/test-spawn-capsule-workspace.sh` ("no --account: a claude row gets the spawning session's account") |
 | 6 | `folder_trust::tests::*` (`two_preparations_never_share_a_temporary_name`, `the_restart_asks_the_scope_the_record_uses`), `trust_declaration::tests::*`, `env::trust_declaration_controls::*`, `env::trust_scope_controls::*` (`a_recorded_or_already_trusted_preparation_is_one_info_line_naming_the_file`, `a_claude_preparation_marks_its_trust_file_and_no_other_file`), `env::trust_config_controls::*`; the layer: `folder_trust::tests::the_layer_is_recorded_wherever_it_lies_once_a_prefix_is_declared`, `the_layer_is_recorded_beside_what_the_file_already_holds`, `no_declaration_or_a_relative_one_records_no_layer`, `env::trust_scope_controls::a_declared_box_records_the_ready_layer_beside_the_row_and_an_undeclared_one_neither`, `a_layer_that_is_not_ready_is_not_recorded`, `the_layer_is_recorded_under_the_spelling_its_add_dir_carries` (Unix); `tests/trust_declare.rs`, `tests/trust_premises.rs` |
-| 7 | `argv::tests::the_layer_rides_the_recipe_and_a_plain_claude_has_none`, `a_layer_without_the_bootstrap_skill_is_left_out_and_the_prompt_goes_with_it`, `the_layer_reaches_the_capsule_leg_the_reauth_leg_and_agent_exec`, `a_callers_settings_json_is_merged_with_the_recipes_hooks`, `layer::tests::*` (`the_selection_hook_rides_the_recipe`);
-`tests/agent_exec.rs::agent_exec_claude_carries_the_layer_when_installed`; `tests/test-hook-commands.sh` (six commands, the selection hook's among them, and a missing selection script a silent no-op); `tests/test-selection-hook.sh` (the script's rows: unset, empty, missing, a directory, an empty file, the rendering byte for byte, a path with a space, unreadable, a 1 MiB input on stdin; laid flat and executable in the staged bin); `comm/tests/test-session-start-hook.sh` (the hook's output names the handle and the handoff, exits 0 with none, prints and joins nothing with hooks off); `a_recipe_hook_the_caller_already_has_is_not_added_twice`, `a_callers_settings_of_another_shape_is_passed_as_given`; `test/layer_tests.jl`, `test/protect_tests.jl` ("the mail check and the subagent guard stay in the user's settings"). A leg that carries the layer was proved at its argv, not by running Claude Code |
-| 8 | `test/protect_tests.jl` (a person's skill, a symlinked skills folder, every configuration folder, a person's hook), `test/claude_hooks_tests.jl` (the settings retirement) |
-| 9 | `tests/test-tools-wire-only.sh`, `tests/test-spawn-remote-no-local-row.sh`, `tests/test-sot-fe-endpoint-once.sh`, `tests/test-sot-fe-chat.sh` (the chat ops) |
+| 7 | `argv::tests::the_layer_rides_the_recipe_and_a_plain_claude_has_none`, `a_layer_without_the_bootstrap_skill_is_left_out_and_the_prompt_goes_with_it`, `the_layer_reaches_the_capsule_leg_the_reauth_leg_and_agent_exec`, `a_callers_settings_json_is_merged_with_the_recipes_hooks`, `layer::tests::*` (`the_selection_hook_rides_the_recipe`); `tests/agent_exec.rs::agent_exec_claude_carries_the_layer_when_installed`; `tests/test-hook-commands.sh` (all six Claude commands, including the selection command with its script present or missing, and the serialized Codex command draining a long prompt silently with the script or row path missing); `tests/test-selection-hook.sh` (the script's rows: unset, empty, missing, a directory, an empty file, the rendering byte for byte, a path with a space, unreadable, a 1 MiB input on stdin; laid flat and executable in the staged bin, and the serialized Codex command delivering the selection from the runtime comm home); `comm/tests/test-session-start-hook.sh` (the hook's output names the handle and the handoff, exits 0 with none, prints and joins nothing with hooks off); `a_recipe_hook_the_caller_already_has_is_not_added_twice`, `a_callers_settings_of_another_shape_is_passed_as_given`; `test/layer_tests.jl`, `test/protect_tests.jl` ("the mail check and the subagent guard stay in the user's settings"). A leg that carries the layer was proved at its argv, not by running Claude Code |
+| 8 | `test/protect_tests.jl` (a person's skill, a symlinked skills folder, every configuration folder, a person's hook), `test/claude_hooks_tests.jl` (the settings retirement), `test/install_tests.jl` and `test/publish_tests.jl` (shared command preflight, replacement and cleanup) |
+| 9 | `tests/test-tools-wire-only.sh`, `tests/test-spawn-remote-no-local-row.sh`, `tests/test-sot-fe-endpoint-once.sh`, `tests/test-sot-fe-chat.sh` (the chat ops), `tests/test-sot-fe-restart.sh` (`workspace.restart`) |
 | 10 | `tests/test-ccb-agent-exec.sh`, `tests/test-ccx-launch.sh`, `tests/test-ccx-resume-default.sh` |
 | 11 | the hosted run of `scripts/tests/under-bash.sh`; `test/skills_tests.jl` ("a launcher's Windows shim refuses at once and names Git Bash") |
 | 12 | `tests/test-crlf-gh-auth.sh` |

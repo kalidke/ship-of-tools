@@ -60,7 +60,7 @@ over this page. The table above says what each guarantees to the rest.
   Rests on: the OS. Owns no runtime state. Does not: start processes for anyone but the native launcher it hands out.
 - **wire:** `rust/protocol/CLAUDE.md`, the frames and payloads between our programs (the lanes' frames are the capsule's,
   the sidecars' protocols the sidecars'). Rests on: serde, the compiler, platform. Owns nothing at run time.
-- **chat:** `rust/chat/CLAUDE.md`, crate `sot-chat`, on wire, platform and `toml`. `sotd` builds its service on the configured hub alone (`rust/backend/src/chat.rs`), and admits each chat action through one recheck of its row and channel; its seven request ops, `chat.post_file` and `chat.file` among them, are dispatched to it (`rust/backend/src/chat/ops.rs`; the setup's three in `chat/setup.rs`), and the watches and the `chat.changed` and `chat.status` events are served (`rust/backend/src/chat/watch.rs`). Owns:
+- **chat:** `rust/chat/CLAUDE.md`, crate `sot-chat`, on wire, platform and `toml`. `sotd` builds its service on the configured hub alone (`rust/backend/src/chat.rs`), and admits each chat action through one recheck of its row and channel; its nine request ops, `chat.post_file`, `chat.delete_post`, `chat.read` and `chat.file` among them, are dispatched to it (`rust/backend/src/chat/ops.rs`; the setup's five in `chat/setup.rs`), and the watches and the `chat.changed` and `chat.status` events are served (`rust/backend/src/chat/watch.rs`). Owns:
   normalization of Slack's message JSON into the wire's record (representation: wire's), `http`, the one door to the
   network, the Slack calls, the Socket Mode listener, and the configuration and channel mapping read through platform's
   config folder. Does not: hold a credential at rest, resolve a row, lock a workspace or file mail.
@@ -182,14 +182,124 @@ every job green. What it carries is listed below, where this page speaks of the 
 person saw on the third candidate is in it, measured to be older than the candidate and not fixed in it: a session whose
 preview holds a markdown file with large tables arrives late at every switch to it (`docs/defects.md`,
 PREVIEW-TABLES-REBUILT-AT-EVERY-ARRIVAL, Closed). It was installed by plain installs the same day on the hub (the
-daemon restarted, on the maintainer's word, ending two open REPLs) and by its own session on one window computer;
-two more computers' sessions were asked and had not answered, and four computers had no session to ask. `main`
-carries 0.7.4-dev, and past the release it holds that fault's fix, which no person has used: built table sets are
+daemon restarted, on the maintainer's word, ending two open REPLs) and by their own sessions on two window computers,
+the second the next morning on the maintainer's word; one more computer's session was asked and had not answered, and
+four computers had no session to ask. v0.7.4-rc.1 (2026-11-24) is an unpublished draft, cut from `main` on the
+maintainer's word after the whole local gate had passed at the commit before the release's; its release workflow's
+builds, smokes and install smokes passed. It carries everything this page says is on `main` past 0.7.3 up to and
+including a session's pairing, and nothing of the two changes of 2026-11-25 named below. It was installed by archive
+that evening by the maintaining session on the hub (the daemon restarted, every row there after it), and the next
+morning, on the maintainer's ask, by its own session on one window computer; the other window computers stay on
+0.7.3. The maintainer used it on 2026-11-25 at that window, and sessions used it on the hub; where this page says
+below that something was used on the candidate, it is that use, and what the use found wrong is in
+`docs/defects.md` (CHAT-DELETE-CANNOT-REACH-A-FILE-POST, CHAT-POST-UNKNOWN-NOT-READ-BACK,
+CODEX-ROWS-BEFORE-AN-UPDATE-NOT-WOKEN, CHAT-PAIR-STOPPED-BY-CLASSIFIER, PDF-COPY-SPLITS-HEADINGS-AND-SUBSCRIPTS).
+Four of the five are closed on `main` since that day by changes this page names below, none used by a person yet
+(a session's read of its channel, the mark and the restart for a Codex session mail does not wake, and the copy
+of a PDF selection); the other, a session's pairing stopped by its agent's permission mode, is open, since a
+person's permission settings are theirs. The maintainer said that day to make the second candidate, or the
+release, when it was ready; the second candidate was chosen, since the release would carry changes no person
+has used. v0.7.4-rc.2 (2026-11-25) is an unpublished draft, cut from `main` that evening on that word after the
+whole local gate had passed at the commit before the release's; its release workflow's builds, smokes and install
+smokes passed. It carries everything this page says is on `main` past 0.7.3 except what is marked as since
+2026-11-26. It was installed by archive the next morning, on the maintainer's word in a session's pane, by the
+maintaining session on the hub (the daemon restarted, every session there after it) and by its own session on the
+window computer the maintainer uses, and the comm matrix then passed between the two, six lines of six; the other
+window computers stay on 0.7.3. The maintainer used it at that window on 2026-11-26 and a session used it on the
+hub; where this page says below that something was used on the second candidate, it is that use. Two things in
+it were wrong, both seen by the session reading its own channel, and both are closed on `main` since that day by
+changes no person has used: every read of a channel was refused, because Slack's history refuses the zero lower
+bound the read sent, where a read of one thread worked (CHAT-READ-REFUSED-AT-ZERO-OLDEST, Closed; the read now
+asks from a bound Slack was measured to accept, no scan sends a zero one, and a refused read is logged once with
+a fixed code for why), and a session's own file posts read back as an app's, because Slack lists the app's share
+with no subtype where the chat looked for one (CHAT-OWN-SHARE-READS-AS-APP, Closed; an own message that carries a
+file has its origin read from its label whatever its subtype, in a session's read and in the Chat drawer). The
+maintainer asked that day for a third candidate with the fix, installed when it is ready. v0.7.4-rc.3 (2026-11-26)
+is an unpublished draft, cut from `main` that morning on that word after the whole local gate had passed at the
+commit before the release's; its release workflow's builds, smokes and install smokes passed. It is the second
+candidate with those two changes. It was installed by archive within the hour by the maintaining session on the
+hub (the daemon restarted, every session there after it) and, on the maintainer's word, by its own session on the
+window computer he uses, and the comm matrix passed between the two, six lines of six. On the hub a session then
+read its own channel (its messages one line each, then the line saying Slack's plan hides the older ones) and saw
+its two file posts of that morning listed as its own, in the channel and in their thread: both changes seen
+against real Slack. v0.7.4-rc.4 (2026-11-27) is an unpublished draft, cut from `main` that morning on the
+maintainer's answer, in a session's pane, to a question that had stood since the day before, after the whole
+local gate had passed at the commit before the release's (the day before; `main` had not moved since); its
+release workflow's builds, smokes and install smokes passed. It is the third candidate with the two keys and the
+delete of a post's files that this page names below. It was installed by archive within the half hour by the
+maintaining session on the hub (the daemon restarted, every session there after it), where a session's read of
+its own channel then worked. The window computer the maintainer uses was installed by archive that afternoon by
+its own session, once that computer was up (asked at the hub's install and again three hours later, it installed
+within the half hour of the second ask), and the comm matrix then passed between the two, six lines of six; the
+other window computers stay on 0.7.3. The maintainer used it that afternoon and the next day at that window and
+a session used it on the hub; where this page says below that something was used on the fourth candidate, it is
+that use. On the second day the maintainer and that session went through what no one had yet seen on it: a
+file shared where the Slack app cannot see, a post of his in the session's channel and the session's refused
+delete of it, the window's mark on a Codex session that mail does not wake, and the session's delete of a text
+post, of a thread's first message with a reply under it, of a reply asked for without its thread's time and of
+a picture post; each came out as this page says, and the maintainer then asked for the release to be cut.
+v0.7.4 (2026-11-28) is an unpublished draft: the fourth candidate's code under the final stamp (only the version
+stamps and the records differ), cut from `main` that afternoon on that word, after the whole local gate had
+passed at the commit before the release's. Its release workflow's builds, smokes and install smokes passed, one
+macOS install smoke on its second run: in the first, Julia ended with a crash at its exit inside the installer
+of the release before, on the hosted runner, and the installer counted its Julia step as failed
+(`docs/defects.md`, INSTALL-JULIA-EXIT-CRASH-FAILS-AN-INSTALL). It was installed by archive within the half hour
+of the cut, on the maintainer's word in a session's pane, by the maintaining session on the hub (the daemon
+restarted, every session there after it) and by its own session on the window computer he uses, and the comm
+matrix then passed between the two, six lines of six; the other window computers stay on 0.7.3. No updater sees
+it until it is published, which waits for the maintainer's word.
+`main` carries 0.7.5-dev, and past 0.7.3 it holds, as the draft does, the fix for the preview fault named above, which the maintainer used on the candidate
+and reported as passing (a page of twelve large tables, a switch away and back): built table sets are
 kept within a budget so a return to such a session draws them at once, no table is built in the frame that first
 draws an arriving session or uncovers the preview, and a covered preview builds nothing and keeps what it holds;
-what is left of it is open (the first view of such a page, and each zoom step, still shape every table in one
-frame, PREVIEW-TABLES-FIRST-VIEW-SHAPES-ALL; a return renders the session's whole parked document again before its
-first frame, PREVIEW-DOCUMENT-RESHAPED-AT-EVERY-ARRIVAL). Since the same day the repo quotes no person (the
+and, since 2026-11-22, a frame shapes only the table rows in view and the rows beyond it in the frames that follow,
+3 ms of shaping a frame, so the first view of such a page no longer shapes every table in one frame (on synthetic
+pages a first view of 39 to 83 ms where it took 175 to 563 ms);
+what is left of it is open (a pane full of wide rows, a row that alone costs more than a frame's budget, and the
+seconds until every row is shaped, PREVIEW-TABLES-FIRST-VIEW-SHAPES-ALL and PREVIEW-TABLE-PADDING-AMPLIFIES; a
+return renders the session's whole parked document again before its
+first frame, PREVIEW-DOCUMENT-RESHAPED-AT-EVERY-ARRIVAL). Also on `main` past the release, asked by the maintainer on
+2026-11-22 and used by him on the candidate (a new session started first, and typing into a later one moved it up): a new session starts first in the session strip's recent order, and a session
+with no agent is placed by its creation where it sorted last; typing into any session's terminal, by a person or by
+another session, moves it, at most 10 s behind, where what a program prints does not
+(RECENT-ORDER-LEAVES-SESSIONS-WITHOUT-AN-AGENT, Closed; mail moves a session only through what follows it, the
+wake's typed line for an idle Claude session or the turn a Codex session's queue request starts, the second by the
+code and not seen in a live row, so mail to a busy session or with a refused wake moves none,
+MAIL-ALONE-MOVES-NO-SESSION, open); and, on `main` since 2026-11-26 and used by the maintainer on the fourth
+candidate, at a window on Windows, where he reported that they work, two
+keys, `Ctrl+Alt+ArrowLeft` and `Ctrl+Alt+ArrowRight`, switch the window to the first and to the last session of the
+shown session's computer in the session strip, in the order the strip shows (the maintainer asked that day for
+keys to the leftmost and the rightmost session of a computer's group; they never cross to another computer's
+sessions and do nothing on the session that is already there; a default GNOME desktop takes both chords for its
+own workspaces, which the manual's key page says with what to do; STRIP-END-KEYS-NOT-SEEN); and `sotd status` ends each row with the
+state of that computer's update (up to date and when it was checked, a release found, preparing, ready and what
+applies it, not applied or off with the reason), with one line of the same in `sot-fe version`, where the one sign
+had been a notice held 10 s; and the window draws a mark after its version stamp on the bottom border while there
+is something to tell of the update of the computer it runs on (a release found, being prepared, ready with how to
+apply it without ending the sessions, not applied, or updates off for an unreadable install record), from that
+computer's daemon, or from the window's own start-up check on a computer that runs no daemon, where ready is not
+judged against the install (UPDATE-STATE-NOT-SHOWN and UPDATE-MARK-WINDOW-ONLY-COMPUTER, Closed; drawn on Linux
+under a virtual display only, used by no person; on a Mac that runs its own sessions no way is known to follow the
+ready words, MAC-NO-QUIT-KEEPING-SESSIONS, a note from reading code); and the fix for a fault the maintainer reported
+on 2026-11-22, that markdown files in the preview did not update when new versions appeared, in two halves, the first
+both used by the maintainer on the candidate (a previewed file replaced while shown drew its new version, and one
+replaced while its session was off screen was current on his return): the daemon tells a file's burst of changes once, when the burst closes, by whether the file then
+exists, so a file replaced by a removal and a create is fetched again where the window had been told only the removal
+(PREVIEW-REPLACED-FILE-TOLD-REMOVED, Closed; it takes effect when a computer's daemon runs it, the wire unchanged),
+and a return to a session sends one read of the file its preview shows and draws the reply only when it differs, so
+a file changed while its session was off screen is no longer left as it was parked (PARKED-ROW-PREVIEW-STALE, Closed;
+it takes effect when a window runs it; what a return does not check is listed in fe-ui's contract; the daemon's
+reader that such a read reaches now opens only a regular file and reads to its cap, where it had read a whole file
+first, FILES-BYTES-READER-READS-WHOLE, Closed); and,
+since 2026-11-23, the fix for a person's report of 2026-11-22 that a kernel never started after an install whose
+checklist read ok: every Julia the daemon starts and every Julia step of an install or update runs without the
+person's startup file (the Pluto server too), and the checklist looks up each package's source under the kernel's
+flags where it had only looked for a manifest (INSTALL-JULIA-STARTUP-MOVES-PACKAGE-STORE, Closed; its limits are
+INSTALL-JULIA-SOURCE-CHECK-LIMITS and INSTALL-SHELL-DEPOT-DIFFERS-FROM-SERVICE; green on the hosted Windows and macOS
+runs, used by no person); and the Chat drawer's title says the workspace and the channel together, as
+`workspace:channel`, on a hub of one workspace too, the workspace by the short name of its Slack address (asked by the
+maintainer on 2026-11-23; seen by no person in a window). Since
+2026-11-21 the repo quotes no person (the
 maintainer's rule, in the root `CLAUDE.md`): every quotation in a tracked file was rewritten in reported form, and
 the defects check carries a net for the common forms. v0.7.2 was published 2026-11-19. It is 0.7.1 with two faults on a Mac fixed, cut from `main`
 on the maintainer's word with no candidate once the tests had passed: the whole local gate at the commit that was cut,
@@ -293,7 +403,7 @@ under a title that says they are being read again, with typing taken at once and
 hub has confirmed the session's channel (`docs/defects.md`, CHAT-SWITCH-RELOAD-TAKES-A-SECOND, Closed). Of the four things the maintainer asked of 0.7.3,
 two are built and in the candidate: a drawer's own key cycles it open,
 full height and closed, with the status line on a full-height drawer's border, and Up and Down in edit mode move by
-the row on screen under a cursor drawn over the text; drawing on a PDF page and selecting its text are not started
+the row on screen under a cursor drawn over the text; drawing on a PDF page and selecting its text are not in it
 and wait for 0.7.4, on his word (`docs/defects.md`, fe-ui). Also in the candidate: a name after `@` in a chat post is a Slack mention, resolved by the daemon
 among the workspace's members and told back to the poster by name (the maintainer reported that an `@person` mention in Slack did not work; he posted one from the candidate and reported that it works, and that the name's exact spelling has to be remembered: nothing offers names as one is typed, `docs/defects.md`, chat); a skill that tells a session how to
 post to its project's channel; the REPL drawer in Julia's own colors, its long lines wrapped at the pane's width, and the escape sequences in text a
@@ -379,7 +489,9 @@ downloaded at install, and no copy is loaded into the kernel). Also in progress,
 built alongside the chat: the agent sees the person's selection (`requirements.md`, "The agent
 sees what the user selects"); its wire op, the daemon's pure check and the handler, with its replies (`shared`, `held`, `no_agent`, `not_a_window`; the file published or removed per row) and the withdrawal (the file removed at its setting connection's end and by the start-up walk) have landed; the variable naming the row's selection file in each leg's environment is built, and so are the prompt hook that prints it, the marker that says which legs carry the hook and the test of the path from a connection standing in for the window to the hook, the window's network side of the request, and the window's share of a released text selection (in rendered markdown the source lines it was rendered from; sent when it changes,
 cleared when it goes, sent again after a reconnect, each reply on the status line), and the manual says how a selection
-or a drawing reaches the agent; the done test through a window and the Codex wiring are unbuilt. Figures, on the maintainer's word
+or a drawing reaches the agent. Text selection is built for Claude Code and for Codex on Unix. The done test through a
+window is not run for either agent, and delivery in a real
+Codex window still needs checking (CODEX-SELECTION-WINDOW). Drawings reach Claude Code, and since 2026-11-22 Codex on Unix. Figures, on the maintainer's word
 (2026-11-16), are built by the plan `docs/history/chat-figures-plan.md` in place of B4: a row's agent posts a file, the drawer
 shows a message's pictures and opens one in the preview, and a person posts the previewed file, all in memory, nothing
 on disk; all of it has landed: the chat's share of a file (Slack's three upload steps, only the share a mutation), and the share's read-back (an own file share takes its origin and name from its label), wire's two ops, and a row's post of a file of its folder (`sot-fe chat post --file`, through the daemon's `chat.post_file`), which closes the first goal, and a picture's bytes from the channel to the window's network side (the daemon's `chat.file`, its bytes the reply's blob, and fe-net's request for it, bounded by its variant), and the window's pictures owner, which asks for the thumbnails of the pictures the drawer places, one at a time per hub, and holds them decoded within bounds and draws them in tiles, and a person's post of the previewed file (`Primary+u`, under their own user token), and the opening of a picture in the preview (a click on a tile, or `Primary+o` on the marked message; its original decoded only in the window's bounded drawing child, never in the window's own process), which completes the plan. Mail (B3) has landed: the filing that names its expected row
@@ -400,24 +512,152 @@ and filed once, the boundary written after), and the delivery's end before a ste
 flight returned, its pass and read stopped), which completes the daemon's delivery, and the row replies (a row's agent
 answers in its channel, in the mail's thread, through `sot-fe chat post`, one post per call, exit 3 when the post may
 exist; the daemon refuses a person's post from anything but a named window and a row's under any name but its own
-handle), so a channel post becomes mail and the row's answer reaches its thread with no window open; nothing runs it
-until a person maps a delivering channel on the hub, which no hub does yet;
+handle), so a channel post becomes mail and the row's answer reaches its thread with no window open; it is off
+until a hub's `chat.toml` is made delivering, as the manual's configuration page says how (seen once on a live
+hub, 2026-11-24: a person's post filed as mail within a second, an idle Claude session woken by it, and the
+session's answer in the post's thread; a post missed while the hub was down and a Codex session's mail are not
+seen live); and, on `main` since 2026-11-24 and seen on the candidate that evening (a post by the owner in a thread
+was filed with its mark; another member's post beside it is not seen yet), a post by the Slack account whose user token the
+hub's chat holds is filed as mail whose first line says it is the user's own (the maintainer asked that day that
+a session can tell a post by the owner of its sessions from any other member's, with no Slack id or name in a
+session's rules; the session skills say what such a post may direct and the four things that still take the
+person's word in the session's pane; CHAT-OWNER-MARK-NOT-SEEN-LIVE, open), which rests on two rules for all mail
+that landed with it: a client files only under a valid name, so only the daemon's chat files as `#chat`, and a
+poll prints every line of a message after its first behind `> `, so no message's text can pose as the start of
+another (messaging's contract has the rules and their limits); and, the same day, a session
+deletes a message its project's Slack app posted in its own project's channel, with `sot-fe chat delete <ts>`
+(the maintainer asked that day that a session may delete messages in its channel when its owner has explicitly
+asked it to; the daemon admits a delete only for the asking session's own channel, Slack lets the app remove
+only its own posts, and the owner's permission is a rule of the session's skill, which the daemon cannot check;
+the candidates through the third delete the message and leave the files it shared in Slack, shared nowhere; a
+session used it on the candidate at its
+person's ask, 19 of its own posts deleted and 11 already gone, and the next day another, on the maintainer's word,
+deleted its own post that had a reply under it (the reply stayed, as a delete removes one message) and its own
+post that shared a file, and was refused a message he had typed); and, on `main` since 2026-11-26 and used by a
+session on the fourth candidate (on the maintainer's word it deleted its own two file posts, a reply and then its
+thread's first message, and each was gone with its file in two seconds), a session's delete of a post takes the post's own files with it: the daemon reads the
+message itself, checks that it is the app's own, deletes each file the app posted that it sees shared in that one
+message and nowhere else, and deletes the message last, so the same command run again finishes a delete that
+stopped halfway (the maintainer asked that day that a session can delete the files and images it posted, since
+otherwise it cannot delete the whole post or reply; a reply is asked for with its thread's time, a session can
+name no file, a file a person uploaded or one the app sees shared anywhere else stays and is named with why, and
+a share the app cannot see is not known to it, so such a file goes with the post, which the maintainer saw on
+the fourth candidate on 2026-11-28, when a file he had shared into a direct message was gone from it after the
+session's delete, and accepted that day as the stated limit; what Slack does at each step
+was measured against it on 2026-11-26, a private channel's share and a share hidden from the app excepted, and
+both of those have since been seen on the fourth candidate;
+CHAT-DELETE-FILES-STAY, Closed; the checks a candidate owes are in CHAT-DELETE-UNMEASURED, and the files earlier
+deletes left behind stay, CHAT-DELETED-POSTS-LEFT-FILES); and, on 2026-11-24, a
+session pairs a project with a Slack channel and unpairs it, with `sot-fe chat pair <session> <channel>`
+(the channel by its name or its id) and `sot-fe chat unpair <session>`, and the daemon's log says who made each
+pairing, a window or a session by its handle (the maintainer asked that day that a session can pair a project
+folder with a Slack channel itself, and unpair it, without a person at a window; the three landings of a written
+plan: a session may change the folder of any session of its own daemon, but only by pairing a folder that has no
+channel with a channel no mapping holds, or by unpairing, so moving a paired folder and taking a missing
+folder's channel stay a person's in the window; a window showing a project with no channel asks again each
+minute, so a session's pairing shows there within a minute; the window's own pairing runs through the same core
+as a session's and behaves as it did; on the candidate a session, asked by the maintainer, was refused for a name
+the Slack app could not see and then paired its project with a channel he named, and later unpaired it and paired
+it again, after which a post he made in that channel reached the session as mail marked as its user's own and
+woke it; the window's showing of a session's pairing is not seen); and, since 2026-11-25, a session lists the
+Slack workspaces this computer connects and the channels
+the Slack app can see in one of them, with `sot-fe chat workspaces` and `sot-fe chat channels` (the maintainer
+asked that day, after that refused pairing, that a session can compare what a person asked for with what exists;
+a listing writes and joins nothing, marks the channels a mapping holds, and with no workspace named is of the
+default, as a pairing is; a session ran both on the second candidate against real Slack, and no one has compared
+a listing with Slack's own, CHAT-LIST-UNMEASURED, CHAT-LIST-LIMITS); and the Chat drawer's list for choosing a
+project's channel is a tree, every running workspace a row that opens in place with Right and closes with Left,
+its channels beneath it, drawn as the nav pane draws its rows (the maintainer asked that day that choosing a Slack
+workspace and channel look and work like the window's file and session navigation; the three landings of a
+written plan; the paging between workspaces with Left and Right is gone; the maintainer used it on the second
+candidate and reported that the tree works; the particulars not yet looked at one by one are in
+CHAT-PICKER-TREE-NOT-SEEN); and, since 2026-11-25, a session reads its project's
+channel, or one thread of it, back with `sot-fe chat read` (the newest 50 messages as one line each: time, who, files and
+first words, with a deleted parent whose thread has replies listed as one line), the exit-3 words of a post name the read that
+shows whether it went out, a file post whose share answer names no message time asks Slack once more for the file and, when that
+names none either, says on a second line how to find the time with the read, and the daemon's log carries one line for each post or file post that ends unknown, with the Slack
+step and a fixed code for why (a session had seen a post end unknown with nothing to say why or whether it existed, and
+another could not name its file posts to the delete; CHAT-POST-UNKNOWN-NOT-READ-BACK and
+CHAT-DELETE-CANNOT-REACH-A-FILE-POST, Closed; on the second candidate a session's read of a thread worked and its
+read of a channel was refused, as told above, and its two file posts, one with a comment at the top level and one
+with none into that post's thread, each printed their time; the checks still owed are in CHAT-READ-UNMEASURED);
+and, the same day, three chat words a session found
+unclear (a pairing that delivers says new posts reach this project's session when it is the session's own, an unpairing says a
+delivering channel's posts no longer reach it, and a chat mail's first line names the channel as `#<name> (<id>)` when the
+daemon's name cache holds it; the last was seen on the fourth candidate, in the mail of a post the maintainer made
+in a session's channel, and the first two are seen by no person);
 SlackClaw's pause switch (its PR 18) merges on his word when the
 first channel moves. Also in progress: the agent sees what the user draws (`requirements.md`); the wire's drawing has
 landed, and so has the daemon's picture (the figure with the person's ink, inside the project), written through
-platform's write beneath a root (its guarantee 17, on Linux, macOS and Windows); the daemon makes a drawing the row's selection (one at a time, withdrawn as text is, Claude rows only), and the window's drawing has its pure owner (points mapped onto the base,
+platform's write beneath a root (its guarantee 17, on Linux, macOS and Windows); the daemon makes a drawing the row's selection (one at a time, withdrawn as text is; Claude rows, and Codex rows on Unix), and the window's drawing has its pure owner (points mapped onto the base,
 strokes, undo, clear and the right-button erase), its raster, drawn over the figure it belongs to and no other, and its
 mouse, keys and status lines, each row keeps its own drawing across a row switch, and a blank canvas (Shift+D) takes the
 pane over the preview without touching it; the daemon's hello says it takes a drawing, and the window's network side
 sends one only on a connection whose hello did; and the window shares the drawing with the row's agent and withdraws it,
 each reply on the status line, which builds the drawing for Claude rows; a person has used it through a window (on a
-picture, a blank canvas and a markdown file, 2026-11-11, on a release candidate), and Codex rows and PDF pages are
-unbuilt. Also in
+picture, a blank canvas and a markdown file, 2026-11-11, on a release candidate); a Codex row on Unix takes a drawing
+since 2026-11-22, used by no person yet; and a drawing on a PDF page is on `main` since 2026-11-23, used by the
+maintainer on the candidate (a Claude session was told the file and the page and saw his ink where he drew it): the window takes the shown page as the base, the daemon has the row's kernel draw that page and puts the ink
+over it, and the agent is told the file and the page (one drawing per session, so a stroke on another page replaces
+it; `docs/defects.md`, DRAW-ON-PDF-PAGES, open); and, the same day, a person selects text on a PDF page: a drag over
+the shown page marks whole words and the pane's copy chord copies them, from the page's words and their boxes, which
+the kernel's PDF plugin reads with the text tool beside its page tool and the daemon serves only as words (five of
+the seven landings of a written plan; the hosted run fetched Julia's copy of the tools and read a page's words on
+Ubuntu, macOS and Windows; the maintainer selected and copied on the candidate, on Windows, the first copy through a
+real clipboard, and the text came whole with two differences from the page, a heading's number and its title on
+two lines and each subscript apart from its letter; since that day a copy keeps a
+section's number on the line of the title beside it and a subscript or superscript on its letter, which the
+maintainer saw on the fourth candidate, on Windows, copying a numbered heading and the paragraph under it from
+the repo's sample page (the heading came as one line and each subscript on its letter),
+PDF-COPY-SPLITS-HEADINGS-AND-SUBSCRIPTS, Closed, which has the limits). The agent does not see that selection yet: the last two landings, the share and the
+daemon's check of it, are unbuilt (`docs/defects.md`, PDF-TEXT-SELECTION, open). Also in
 progress: the daemon test run toward the maintainer's four minutes, and one shared test tool.
 The gate runs bash 3.2 per changed suite and its longest jobs first (a whole run about 4 minutes at 20 jobs), and
 platform's hold tool (its guarantee 16) works in one process and across processes; the chat watch's, the wake's and the
 rows' activation test seams and the wake's absence waits are on it; the spawn suite's fixed wait is gone (about 225
 seconds to 29). A Claude row stopped at Claude Code's folder-trust dialog under the declared prefix is restarted once
-(REAUTH-TRUST-LOST, which stays open until a real loss is seen recovered). Queued, not started: the
+(REAUTH-TRUST-LOST, which stays open until a real loss is seen recovered). Also in progress, since the maintainer
+asked on 2026-11-21 that every function work with Codex: Codex parity, built item by item by a Codex session in a row
+of its own from written briefs, each item reviewed by a Claude reviewer before it lands. On `main` past 0.7.3, none of
+it used by a person yet: a Codex row starts in Codex's inline renderer, so its conversation reaches the window's
+scrollback (CODEX-ROW-NO-SCROLLBACK, open until a person checks it in a row); a spawned child given no name takes the
+handle of its own agent kind; an install that selects only Codex puts the shared commands (`sot-fe`, `show-result`,
+`sot-gh-auth`) on the path, and no install replaces a file of the person's at one of those names (it stops before it
+writes anything and names the file); the end-of-turn hook measures a Codex turn from that turn's own records, and a
+turn it cannot read is unknown, never large (CODEX-STOP-HOLDS-SHORT-TURNS, Closed); six row skills (`julia-repl`,
+`project-log`, `show-result`, `sitrep`, `sot-status`, `worktree`) reach a Codex session from the sources the Claude
+install uses, through a plugin published only in Codex's own cache on Unix and enabled only by a launch through `ccx`,
+with nothing written into the person's Codex configuration (CODEX-ROW-SKILL-DISCOVERY, open); and a person's text
+selection reaches a Codex session on Unix, `ccx` passing `--no-daemon` where the installed Codex knows the flag so a
+row's session and its hooks run in the row's own process (CODEX-SELECTION-WINDOW, open); a person's drawing reaches a
+Codex session on Unix by the same hook, as text that names the picture file (that a live session opens the file by
+itself is not seen, the same entry); a Codex session is told its handle, its handoff and its open question again after
+a clear, a compaction or a resume; and a Codex session records which conversation it is in, in a file of the row's
+state folder (CODEX-ROOT-THREAD-HOOKS, open), and mail filed to a Ready Codex row asks that conversation to poll
+through Codex's own queue, once for each batch of unread mail, with nothing typed into its terminal (sessions operating
+Codex rows had seen them never woken by mail, CODEX-IDLE-ROW-NOT-WOKEN, Closed; seen once in a live session, on the
+second candidate: mail filed to an idle Codex session began a turn there within seconds, by the queued request and
+with nothing typed into its terminal, and the session answered; the other checks of CODEX-WAKE-QUEUE-LIVE are owed,
+open); and, since 2026-11-25, a Codex
+session that mail does not wake, because its agent was started without the session's Codex hooks and has named
+no conversation, is marked `[not woken by mail]` in the window's Sessions list and listed by `sotd status`, and
+`sot-fe restart <session>` starts such a session's agent again under the current daemon, in a new conversation
+(sessions on a hub had seen every Codex session that was running through the update to the first 0.7.4 candidate
+stay unwoken, with nothing to say so and nothing to start it again, CODEX-ROWS-BEFORE-AN-UPDATE-NOT-WOKEN, Closed;
+the restart is refused during a turn, for the asking session's own and for a session that is not marked, the
+daemon restarts nothing by itself, and a send still says only that it was filed; mail wakes the session afterward
+only where that computer's install starts Codex with the hooks, which the command's words say; a session used
+both on the second candidate: `sotd status` listed the two Codex sessions that had run through the updates, a
+restart of one, asked by another session, started a new conversation, took the session off that list and was
+followed by the wake told above, and a restart of the asker's own session and of an unknown name were refused;
+the maintainer saw the window's mark on the fourth candidate, on a Codex session that had run through the
+updates; no person has used the restart); and, since 2026-11-23, a Codex row's work state belongs to
+the root turn that set it: an interrupted turn releases the row's working state where the row had stayed working, and
+a late event of an older turn no longer clears or completes the newer one, by rules built on what Codex 0.171.0 was
+measured to send to its hooks in a scratch home (CODEX-TURN-OWNERSHIP-LIMITS has the limits; no live row's interrupt
+has been seen). Not built for Codex: a structured question to the person shown red (Codex's hooks cannot carry
+it, CODEX-QUESTION-NOT-SHOWN), a person's reply from a page (CODEX-PAGE-REPLY-NOT-TIED-TO-A-QUESTION), the move of a row
+to another account, a Windows launch, and the three messaging skills and the work-state hooks kept to a row's session
+(CODEX-GLOBAL-SKILLS). Queued, not started: the
 installer-observation pass (`pass/install-observe`), 26.04 runner support, mods (ADR 0051, accepted for 0.7.Z, unbuilt),
 and each subsystem's findings in `docs/defects.md`, handled at its pass.

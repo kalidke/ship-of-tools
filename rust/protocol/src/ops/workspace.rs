@@ -112,6 +112,27 @@ pub struct WorkspaceReauthRes {
     pub account: String,
 }
 
+/// `workspace.restart` request: the session as the caller typed it, its slug or its id.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct WorkspaceRestartReq {
+    pub session: String,
+    /// The id of the row the asker runs in, `""` for none: the daemon refuses to restart that row, whatever name the
+    /// request gave it. The asker's own claim, as a `pty.input` origin is; absent from an older sender.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub by: String,
+}
+
+/// `workspace.restart` answer once its checks passed. `outcome` is `restarted`, `stop_failed` or `not_started`; `detail`
+/// is the failing step's error, empty for `restarted`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkspaceRestartRes {
+    pub outcome: String,
+    pub workspace_id: String,
+    pub slug: String,
+    #[serde(default)]
+    pub detail: String,
+}
+
 /// `workspace.list` has no fields — the daemon always returns its full
 /// in-memory registry. Kept as a struct so future filters (kernel-only,
 /// running-only) can land additively.
@@ -185,6 +206,12 @@ pub struct WorkspaceListEntry {
     /// Empty string when absent.
     #[serde(default)]
     pub agent_status_at: String,
+    /// The row's last activity, `YYYY-MM-DDTHH:MM:SSZ` UTC: the newest of its creation, the time its terminal last took
+    /// typed input and its work-state stamp (rows' contract, Activity), the time the window's recent order sorts by. A
+    /// row always has one, so a daemon that has the field never sends it empty; the empty string is a daemon that
+    /// predates it (`#[serde(default)]`), and the window then sorts that daemon's rows by `agent_status_at`.
+    #[serde(default)]
+    pub active_at: String,
     /// Lifecycle of the workspace's persistent REPL child (mirrors the
     /// `lifecycle` repl.frame evt, for FEs that (re)connect mid-boot): one of
     /// "not_started" (no child yet — the pre-first-eval norm), "starting"
@@ -238,6 +265,11 @@ pub struct WorkspaceListEntry {
     /// appends `·<name>` only when this is non-empty.
     #[serde(default)]
     pub account: String,
+    /// True for a Ready Codex session whose agent was started without Ship of Tools' Codex hooks and has named no
+    /// conversation, so mail to it starts no turn (messaging's contract, Waking). Absent when false, so every other
+    /// entry's wire shape is unchanged and a daemon or window that predates the field reads false.
+    #[serde(default, skip_serializing_if = "crate::chat::is_false")]
+    pub not_woken_by_mail: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -339,3 +371,7 @@ pub struct WorkspaceDestroyRes {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kept: Option<String>,
 }
+
+#[cfg(test)]
+#[path = "workspace_tests.rs"]
+mod tests;

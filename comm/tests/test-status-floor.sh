@@ -285,6 +285,48 @@ check "a plain human answer without a marker floors blue, no nudge" case_plain_u
 check "an effort turn (many tool calls) ending green with no marker gets one soft nudge, then floors" case_effort_user_turn_without_marker_gets_one_soft_nudge
 check "a long quiet turn is an effort by duration" case_long_quiet_user_turn_is_an_effort_by_duration
 check "a short exchange step is never nudged" case_short_exchange_turn_is_never_nudged
+check "a short Codex turn floors without an effort hold" case_codex_effort 3 40
+check "shipped comm and hook filters use jq 1.6 variable names" case_jq16_keywords
+check "a Codex turn at the tool threshold is held once with its true counts" case_codex_effort 8 60 "This turn ran 8 tool calls over 1 min "
+check "a quiet Codex turn at the time threshold is held once with its true counts" case_codex_effort 2 300 "This turn ran 2 tool calls over 5 min "
+check "a Codex turn past both thresholds is held once with its true counts" case_codex_effort 10 375 "This turn ran 10 tool calls over 6 min "
+for condition in missing null malformed; do
+    check "regression: unknown Codex effort ($condition) still honors mail before the final marker" case_unknown_effort "$condition"
+done
+for condition in empty other stale; do
+    check "unknown Codex effort ($condition) still honors mail before the final marker" case_unknown_effort "$condition"
+done
+check "a 2999-record Claude tail without a prompt has unknown effort" case_claude_without_turn_boundary 2999
+check "a Codex Stop cannot use a full tail of Claude records" case_claude_without_turn_boundary 3000 codex
+check "a full Codex tail with a conflicting turn ID establishes no effort" case_codex_tail_without_boundary conflicting-id
+check "a Stop with no turn ID cannot use a full tail of Codex records" case_codex_tail_without_boundary missing-id
+check "Claude holds a long turn on the measured lower bounds in its tail" case_full_tail claude
+check "Codex holds a long turn on the measured lower bounds in its tail" case_full_tail codex
+check "Claude holds a full tail of progress records on elapsed time alone" case_quiet_full_tail claude
+check "Codex holds a full tail of turn events on elapsed time alone" case_quiet_full_tail codex
+check "Claude holds on eight calls with no known duration" case_claude_measurement 8 "" "" "8 tool calls"
+check "Claude holds on the duration even when the call blocks are unreadable" case_claude_measurement 0 "2026-01-01T00:00:00Z" "2026-01-01T00:06:00Z" "at least 0 tool calls over at least 6 min" true
+for unreadable in false true; do
+    prefix=""
+    [ "$unreadable" = false ] || prefix="at least "
+    check "Claude passes a 299.25-second turn (unreadable record: $unreadable)" case_claude_measurement \
+        2 "2026-01-01T00:00:00.875Z" "2026-01-01T00:05:00.125Z" "" "$unreadable"
+    check "Claude holds a 300.25-second turn at five minutes (unreadable record: $unreadable)" case_claude_measurement \
+        2 "2026-01-01T00:00:00.875Z" "2026-01-01T00:05:01.125Z" "${prefix}2 tool calls over ${prefix}5 min" "$unreadable"
+done
+check "Claude holds at exactly five minutes when .500 and .5 spell the same fraction" case_claude_measurement \
+    2 "2026-01-01T00:00:00.500Z" "2026-01-01T00:05:00.5Z" "2 tool calls over 5 min"
+check "Claude reports zero minutes when .500 and .5 spell the same instant" case_claude_measurement \
+    8 "2026-01-01T00:00:00.500Z" "2026-01-01T00:00:00.5Z" "8 tool calls over 0 min"
+check "Claude prints four minutes for an eight-call turn just under five" case_claude_measurement \
+    8 "2026-01-01T00:00:00.000000001Z" "2026-01-01T00:05:00Z" "8 tool calls over 4 min"
+check "Claude counts the observed calls alongside unreadable call records" case_partial_call_count claude-block
+check "an unreadable assistant message preserves Claude's observed calls" case_partial_call_count claude-message
+check "Codex counts the observed calls alongside unreadable response items" case_partial_call_count codex
+check "Claude reports zero elapsed minutes for equal timestamps" case_claude_measurement 8 "2026-01-01T00:00:00Z" "2026-01-01T00:00:00Z" "8 tool calls over 0 min"
+check "a short turn with unknown duration ends without a numeric comparison error" case_claude_measurement 1 "" "" ""
+check "Codex counts eight calls even when the clock runs backwards" case_codex_effort 8 -60 "This turn ran 8 tool calls and ends"
+check "a Codex Stop never stamps a marker from Claude records" case_codex_skips_claude_slice
 check "an effort on a machine wake is not nudged" case_effort_machine_turn_is_not_nudged
 check "the turn auditor reads the row's facts, not its state" case_the_auditor_reads_the_facts_not_the_state
 check "marker variants (bold closing before the colon, a heading) still stamp" case_marker_variants_bold_after_and_heading_still_stamp
@@ -310,5 +352,20 @@ check "a failed declaration write exits non-zero and leaves the row untouched" c
 check "a failed prompt-event write exits non-zero and leaves the row untouched" case_failed_prompt_write_exits_nonzero
 
 echo ""
+. "$(dirname "${BASH_SOURCE[0]}")/status_floor/codex_turn.sh"
+check "Codex Interrupt releases only its root turn and preserves a declared wait" case_codex_interrupt
+check "a late Codex Stop writes nothing and leaves unread mail for its owner" case_codex_late_stop
+check "a late Codex tool return or permission leaves the newer dialog intact" case_codex_late_tool
+check "the two Codex Stops around a mail hold share one owner" case_codex_held_stop
+check "a Codex child's prompt and tool events keep the root owner" case_codex_child_events
+check "incomplete Codex ownership, a lost prompt and older sotd keep main's behavior" case_codex_fallbacks
+check "a Codex Stop still checks mail when ownership cannot be read or locked" case_codex_uncertain_stop_checks_mail
+check "a newer Codex turn works and checks mail after its claim was lost" case_codex_lost_claim_after_unclosed_turn
+check "a root prompt missing an id retires the old Interrupt owner" case_codex_unkeyed_root
+check "Interrupt leaves the shell dialog marker for the next prompt" case_codex_interrupt_keeps_marker
+check "all five Codex hooks fall back quietly when the helper is missing" case_codex_missing_helper
+check "a Codex Interrupt ends inside five seconds while a child holds the lock" case_codex_interrupt_lock_budget
+check "Codex prompt and permission capture NUL input quietly" case_codex_binary_input
+
 echo "$PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

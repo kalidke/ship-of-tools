@@ -235,6 +235,12 @@ async fn build_preview_payload(
         Err(e) => return Ok(Err(("bad_node_id".to_string(), format!("{e:#}")))),
     };
 
+    // A words request is answered with words or refused: never the page's picture, a folder's page, the file's bytes,
+    // and never a scale sidecar's merge, which is for pictures.
+    if req.words {
+        return Ok(if path.is_dir() { Err(no_words()) } else { words_answer(&kernel, &path, req).await });
+    }
+
     // A plugin match, resolved up front so the `is_dir`/plugin/fallback
     // three-way below can stay a plain `if`/`else if`/`else` — `Err` means
     // the kernel is unavailable for a file type with no sane bytes-level
@@ -242,7 +248,7 @@ async fn build_preview_payload(
     let plugin_matched = if path.is_dir() {
         None
     } else {
-        match try_plugin_preview(&kernel, &path, &req.node_id, req.page, req.fit_w, req.fit_h)
+        match try_plugin_preview(&kernel, &path, &req.node_id, req.page, req.fit_w, req.fit_h, false)
             .await
         {
             Ok(matched) => matched,
@@ -273,7 +279,7 @@ async fn build_preview_payload(
         // `try_plugin_preview`). Fall back to the bytes-level reader so
         // files outside any plugin's coverage still get served, with
         // mime inferred from extension. `read_bytes_preview` is a
-        // synchronous `std::fs::read` (up to `PREVIEW_BINARY_CAP` bytes) —
+        // synchronous read (up to `PREVIEW_BINARY_CAP` bytes and one more) —
         // real blocking I/O, so it runs via `spawn_blocking` rather than
         // inline on this async task.
         let path_for_blk = path.clone();
@@ -398,6 +404,7 @@ async fn try_plugin_preview(
     page: Option<u32>,
     fit_w: Option<u32>,
     fit_h: Option<u32>,
+    words: bool,
 ) -> std::result::Result<Option<(String, Vec<u8>, Option<serde_json::Value>)>, (String, String)> {
     // Gate on input size before invoking the plugin. Plugins for structured
     // mimes (e.g. `application/vnd.sot.tokens+json` from JuliaSource)
@@ -437,6 +444,9 @@ async fn try_plugin_preview(
     }
     if let Some(h) = fit_h {
         params.insert("fit_h".into(), h.into());
+    }
+    if words {
+        params.insert("words".into(), true.into());
     }
     let payload = if params.is_empty() {
         json!({ "path": path.to_string_lossy() })
@@ -507,6 +517,8 @@ async fn try_plugin_preview(
     let bytes = match fit_plugin_output(path, node_id, &mime, bytes) {
         Ok(b) => b,
         Err(Unfit::Reader) => return Ok(None),
+        // A words request is for words: a picture past the bound is no words, not a refusal of a picture.
+        Err(Unfit::TooLarge(_)) if words => return Ok(None),
         Err(Unfit::TooLarge(len)) => {
             return Err((
                 "preview_too_large".to_string(),
@@ -522,6 +534,49 @@ async fn try_plugin_preview(
     // opaque here (ADR 0021).
     let extras = v.get("extras").cloned();
     Ok(Some((mime, bytes, extras)))
+}
+
+/// The refusal of a words request: its code, and words that say what a person can do about it.
+fn no_words() -> (String, String) {
+    ("no_words".to_string(), "this page's words cannot be read: the file is no PDF, or this computer's PDF tools cannot read its text".to_string())
+}
+
+/// A page's words from the kernel's plugin (`params.words`), the plugin's document as it answered, or `no_words`. Only the
+/// plugin's words mime is shipped: a note of the plugin's, a picture of a plugin that ignored the parameter, no plugin,
+/// and an output past the cap (which `try_plugin_preview` sends to the bytes-level reader) are each `no_words`, because
+/// that reader would answer with the file's own bytes. A kernel confirmed dead is the error `try_plugin_preview` gives
+/// for a bounded-output type (PDF, HDF5, video). The request is the page and `words`: the plugin reads no fit for words.
+/// When the PDF plugin answered a note, its fixed words are logged, so a missing tool is told from a bad PDF.
+async fn words_answer(
+    kernel: &Kernel,
+    path: &std::path::Path,
+    req: &PreviewGetReq,
+) -> std::result::Result<(String, Vec<u8>, Option<serde_json::Value>), (String, String)> {
+    match try_plugin_preview(kernel, path, &req.node_id, req.page, None, None, true).await? {
+        Some((mime, bytes, extras)) if mime == sot_protocol::ops::PAGE_WORDS_MIME => Ok((mime, bytes, extras)),
+        other => {
+            let note = other.as_ref().and_then(|(mime, bytes, _)| plugin_note(path, mime, bytes));
+            tracing::info!(node_id = %req.node_id, answered = ?other.map(|(m, b, _)| (m, b.len())), note = note.as_deref().unwrap_or(""), "words request not answered with words");
+            Err(no_words())
+        }
+    }
+}
+
+/// Whether the PDF plugin claims `path`, by its own rule (`matches` in the plugin): the path as the kernel is handed it,
+/// lowercased, ends in `.pdf`. A file whose whole name is `.pdf` is one, which `Path::extension` would not call one. The
+/// daemon's one test of it: the drawing's page read (`ink::page_png`) and the log of a plugin's note both ask it.
+pub(crate) fn is_pdf_path(path: &std::path::Path) -> bool {
+    path.to_string_lossy().to_lowercase().ends_with(".pdf")
+}
+
+/// The PDF plugin's note, when `mime` and `bytes` are one: its fixed words, the first line after the heading, at most 200
+/// characters. Another file's text answer is never logged.
+fn plugin_note(path: &std::path::Path, mime: &str, bytes: &[u8]) -> Option<String> {
+    if !is_pdf_path(path) || mime != "text/markdown" {
+        return None;
+    }
+    let text = String::from_utf8_lossy(bytes);
+    text.lines().map(str::trim).find(|l| !l.is_empty() && !l.starts_with('#')).map(|l| l.chars().take(200).collect())
 }
 
 /// The most a bounded-output plugin's picture ships: a 4096 x 4096 picture at four bytes a pixel, a bound chosen for
@@ -577,11 +632,20 @@ fn fit_plugin_output(path: &std::path::Path, node_id: &str, mime: &str, mut byte
     Err(Unfit::Reader)
 }
 
+/// The bytes-level reader's answer for a path that names no regular file.
+const NOT_A_FILE_NOTE: &str =
+    "# no preview\n\nThis is not a regular file (a folder, a pipe, a socket or a device), so it is not opened or read.\n";
+
 /// Bytes-level reader: read the file at `path`, infer mime from extension,
 /// truncate text mimes at PREVIEW_BYTE_CAP, refuse oversized binary mimes
 /// with a text/plain blurb (truncating a PNG/JPEG mid-stream produces an
 /// undecodable file, which is worse than not rendering at all). Used when
 /// no plugin claims the path.
+///
+/// The path is looked up before anything is opened, following links as the read resolver does (`node_id_to_path`):
+/// what is no regular file is answered `NOT_A_FILE_NOTE` unopened, and a binary past its cap is refused by the
+/// lookup's size, unread. A regular file is opened through platform's `open_regular` and read to its cap and one
+/// byte more, never whole.
 fn read_bytes_preview(path: &std::path::Path, node_id: &str) -> std::io::Result<(String, Vec<u8>)> {
     // A video reaching the bytes-level reader means no plugin claimed it —
     // the ShipToolsVideoFile kernel plugin isn't loaded (or the kernel is down).
@@ -593,25 +657,38 @@ fn read_bytes_preview(path: &std::path::Path, node_id: &str) -> std::io::Result<
         return Ok(("text/markdown".to_string(), msg.into_bytes()));
     }
     let mime = mime_for_path(path).to_string();
-    let mut bytes = std::fs::read(path)?;
+    let found = std::fs::metadata(path)?;
+    if !found.is_file() {
+        tracing::warn!(%node_id, "bytes-level reader: not a regular file; not opened");
+        return Ok(("text/markdown".to_string(), NOT_A_FILE_NOTE.into()));
+    }
     let is_text = mime.starts_with("text/");
+    let cap = if is_text { PREVIEW_BYTE_CAP } else { PREVIEW_BINARY_CAP };
+    let most = cap as u64 + 1;
+    let mut bytes = Vec::new();
+    if is_text || found.len() < most {
+        use std::io::Read as _;
+        bytes.try_reserve_exact(found.len().min(most) as usize)?;
+        sot_platform::host::open_regular(path)?.take(most).read_to_end(&mut bytes)?;
+    }
+    // The size told is the lookup's, or what was read of a file that grew past it since.
+    let size = found.len().max(bytes.len() as u64);
     if is_text && bytes.len() > PREVIEW_BYTE_CAP {
-        let orig = bytes.len();
         bytes.truncate(PREVIEW_BYTE_CAP);
         tracing::warn!(
             %node_id,
-            size = orig,
+            size,
             "text preview truncated at PREVIEW_BYTE_CAP"
         );
-    } else if !is_text && bytes.len() > PREVIEW_BINARY_CAP {
-        let mib = bytes.len() as f64 / (1024.0 * 1024.0);
+    } else if !is_text && size > PREVIEW_BINARY_CAP as u64 {
+        let mib = size as f64 / (1024.0 * 1024.0);
         let cap_mib = PREVIEW_BINARY_CAP / (1024 * 1024);
         let msg = format!(
             "# preview too large\n\nfile is {mib:.1} MiB; binary preview cap is {cap_mib} MiB.\n\nbinary mimes can't be safely truncated — a partial PNG/JPEG won't decode.\n",
         );
         tracing::warn!(
             %node_id,
-            size = bytes.len(),
+            size,
             mime = %mime,
             "binary preview refused: exceeds PREVIEW_BINARY_CAP"
         );
@@ -630,4 +707,4 @@ mod preview_downsample_tests;
 
 #[cfg(test)]
 #[path = "ink_tests.rs"]
-mod ink_tests;
+pub(crate) mod ink_tests;

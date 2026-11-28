@@ -639,6 +639,69 @@ fn the_title_names_the_workspace_when_the_hub_does() {
     assert_eq!(d.title(), " chat · #general reading… ");
 }
 
+/// A mapped answer with a `workspace_tag` makes the title `tag:channel`, with no `#`; the id stands for an unnamed channel;
+/// an answer with the name alone (an older daemon) keeps the older form; the tag is cut like the name.
+#[test]
+fn the_title_joins_the_workspace_tag_and_the_channel_with_a_colon() {
+    let t0 = Instant::now();
+    let at = |ms: u64| t0 + Duration::from_millis(ms);
+    let mut d = ChatDrawer::default();
+    d.on_connection(&host(), true, false, t0);
+    d.tick(wanted("R"), t0);
+    d.tick(wanted("R"), at(150));
+    let mut say = |d: &mut ChatDrawer, extra: serde_json::Value, ms: u64| {
+        let mut j = serde_json::json!({ "state": "mapped", "workspace": "T1", "channel": "C1", "delivers": false });
+        j.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        d.on_evt(&host(), answer("R", j), at(ms));
+    };
+    say(&mut d, serde_json::json!({ "name": "general", "workspace_tag": "acme" }), 160);
+    assert_eq!(d.title(), " chat · acme:general reading… ");
+    say(&mut d, serde_json::json!({ "channel": "C2", "workspace_tag": "acme" }), 170);
+    assert_eq!(d.title(), " chat · acme:C2 reading… ", "a channel with no name shows its id");
+    say(&mut d, serde_json::json!({ "name": "general", "workspace_tag": "acme", "workspace_name": "Acme Lab" }), 180);
+    assert_eq!(d.title(), " chat · acme:general reading… ", "the tag wins over the name");
+    say(&mut d, serde_json::json!({ "workspace": "T2", "name": "general", "workspace_name": "Acme Lab" }), 190);
+    assert_eq!(d.title(), " chat · Acme Lab · #general reading… ", "an older daemon's answer");
+    say(&mut d, serde_json::json!({ "name": "general", "workspace_tag": "a".repeat(100) }), 200);
+    assert_eq!(d.title(), format!(" chat · {}…:general reading… ", "a".repeat(23)), "the tag is cut to 24 cells");
+}
+
+/// An answer for the same workspace with no short name leaves the one held; another workspace's answer clears it.
+#[test]
+fn an_answer_with_no_tag_keeps_the_same_workspaces_tag_and_another_workspace_drops_it() {
+    let t0 = Instant::now();
+    let at = |ms: u64| t0 + Duration::from_millis(ms);
+    let mut d = ChatDrawer::default();
+    d.on_connection(&host(), true, false, t0);
+    d.tick(wanted("R"), t0);
+    d.tick(wanted("R"), at(150));
+    let say = |d: &mut ChatDrawer, extra: serde_json::Value, ms: u64| {
+        let mut j = serde_json::json!({ "state": "mapped", "workspace": "T1", "channel": "C1", "delivers": false, "name": "general" });
+        j.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        d.on_evt(&host(), answer("R", j), at(ms));
+    };
+    say(&mut d, serde_json::json!({ "workspace_tag": "acme" }), 160);
+    say(&mut d, serde_json::json!({}), 170);
+    assert_eq!(d.title(), " chat · acme:general reading… ", "the same workspace's untagged answer");
+    say(&mut d, serde_json::json!({ "workspace": "T2" }), 180);
+    assert_eq!(d.title(), " chat · #general reading… ", "no stale tag for another workspace");
+}
+
+/// A row left and come back to shows its short name before its resolve is answered.
+#[test]
+fn a_remembered_row_shows_its_tag_before_its_resolve_answers() {
+    let t0 = Instant::now();
+    let at = |ms: u64| t0 + Duration::from_millis(ms);
+    let mut d = ChatDrawer::default();
+    d.on_connection(&host(), true, false, t0);
+    d.tick(wanted("R"), t0);
+    d.tick(wanted("R"), at(150));
+    d.on_evt(&host(), answer("R", serde_json::json!({ "state": "mapped", "workspace": "T1", "channel": "C2", "delivers": false, "name": "general", "workspace_tag": "acme" })), at(160));
+    d.tick(wanted("S"), at(1000));
+    d.tick(wanted("R"), at(2000));
+    assert_eq!(d.title(), " chat · acme:general reading… ");
+}
+
 /// A workspace's name is free text up to the wire's 160 bytes and stands ahead of the channel: a long one is cut to a
 /// cell budget with a final `…`, and the title drawn at a narrow interior keeps the channel and writes nothing past the
 /// interior, whether the name is long, wide or made of characters that take no cell.
@@ -830,4 +893,58 @@ fn a_sentence_names_the_local_a_named_and_an_unnamed_computer() {
     assert_eq!(computer("local"), "this computer");
     assert_eq!(computer("box-a"), "box-a");
     assert_eq!(computer(""), "the computer that runs your sessions");
+}
+
+/// An `unmapped` answer of the shown row is resolved again `GAP_PACE` (a minute) after it, the answer standing meanwhile, and
+/// the window is woken for that instant; a session's pairing of the project then shows at that answer, with the watch. A row with
+/// a channel, a hub that says `unconfigured` and a hidden chat (no tick) ask nothing more.
+#[test]
+fn an_unmapped_row_is_asked_again_each_minute_and_its_title_holds() {
+    use super::row_channel::{RowChannel, Stand};
+    use super::owner::GAP_PACE;
+    let t0 = Instant::now();
+    let at = |ms: u64| t0 + Duration::from_millis(ms);
+    let pace = GAP_PACE.as_millis() as u64;
+    let asked = |rows: &mut RowChannel, ms: u64| rows.tick(wanted("R"), at(ms)).resolve.is_some();
+    let mut rows = RowChannel::default();
+    rows.on_connection(&host(), true);
+    rows.tick(wanted("R"), t0);
+    assert!(asked(&mut rows, 150));
+    assert_eq!(rows.next_ask(), None, "nothing is owed before the answer");
+    rows.answered(&ChatReply::Done(ChatResolveRes::Unmapped), at(160));
+    assert_eq!((rows.stand(), rows.next_ask()), (Stand::Unmapped, Some(at(160 + pace))), "the next ask is a minute after the answer");
+    assert!(!asked(&mut rows, 160 + pace - 1), "nothing before it");
+    // The ask goes out once, the answer standing while it is out; an answer that is still unmapped is asked again a minute on.
+    assert!(asked(&mut rows, 160 + pace));
+    assert_eq!(rows.stand(), Stand::Unmapped, "the title holds while the ask is out");
+    assert!(!asked(&mut rows, 161 + pace), "asked once");
+    rows.answered(&ChatReply::Done(ChatResolveRes::Unmapped), at(200 + pace));
+    assert_eq!(rows.next_ask(), Some(at(200 + 2 * pace)));
+    // The answer that maps the row ends the asking.
+    assert!(asked(&mut rows, 200 + 2 * pace));
+    rows.answered(&reply("C1", Some("general")), at(210 + 2 * pace));
+    assert_eq!((rows.stand(), rows.next_ask()), (Stand::Mapped, None));
+    assert!(!asked(&mut rows, 100 * pace), "a row with a channel is not asked again");
+    // A hub that says `unconfigured` is not asked on this pace.
+    let mut off = RowChannel::default();
+    off.on_connection(&host(), true);
+    off.tick(wanted("R"), t0);
+    assert!(off.tick(wanted("R"), at(150)).resolve.is_some());
+    off.answered(&ChatReply::Done(ChatResolveRes::Unconfigured { reason: sot_protocol::ops::ChatUnconfigured::NotConnected, workspace: None }), at(160));
+    assert_eq!(off.next_ask(), None);
+    assert!(off.tick(wanted("R"), at(160 + 10 * pace)).resolve.is_none());
+
+    // Through the drawer: the pairing a session made shows within the minute, with its watch, and the title read `no channel`
+    // until then.
+    let mut d = ChatDrawer::default();
+    d.on_connection(&host(), true, false, t0);
+    d.tick(wanted("R"), t0);
+    assert_eq!(resolves(&d.tick(wanted("R"), at(150)).0), 1);
+    d.on_evt(&host(), answer("R", serde_json::json!({ "state": "unmapped" })), at(160));
+    assert_eq!(d.title(), " chat · no channel ");
+    assert!(d.next_ask().is_some_and(|t| t <= at(160 + pace)), "the window is woken for the ask");
+    assert!(d.tick(wanted("R"), at(pace)).0.is_empty(), "a frame before it asks nothing");
+    assert_eq!(resolves(&d.tick(wanted("R"), at(160 + pace)).0), 1);
+    assert_eq!(d.title(), " chat · no channel ", "the title holds while it is out");
+    assert_eq!(watches(&d.on_evt(&host(), mapped("R"), at(170 + pace))), 1, "the pairing's channel is watched");
 }

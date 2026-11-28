@@ -37,9 +37,13 @@ name is in this crate's one op table.
    change that default; `CommFileReq.expected_row` is an additive optional field, left out of the frame when unset, so an
    ordinary filing is the one an older daemon reads (`the_expected_row_is_an_optional_wire_field`). An older daemon would
    drop the field and file as an ordinary request, so a request that names a row is never sent to another daemon: the daemon
-   that receives it is the only one that admits it, and the contract of messaging says so; incompatible scope vocabulary changes follow this same protocol-number rule. The families
-   with none are agent, browse, lane, monitor, pty, repl, update, workspace and the preview payloads (`ir.rs`), and the
-   other page payloads have no previous-shape fixtures.
+   that receives it is the only one that admits it, and the contract of messaging says so; incompatible scope vocabulary changes follow this same protocol-number rule.
+   `WorkspaceListEntry.active_at` (the row's last activity, rows' rule) is an additive string defaulting to empty, and
+   empty is a daemon before the field, which the window reads as the signal to sort by `agent_status_at`; the list entry's
+   previous shape is pinned in `ops/workspace_tests.rs` (`a_list_entry_grows_by_its_last_activity_and_stays_additive`).
+   The families with none are agent, browse, lane, monitor, pty, repl, update's check and apply payloads (the two
+   `update` fields have guarantee 16's), the rest of workspace (`workspace.restart`'s `WorkspaceRestartReq {session, by?}` (`by` the asker's own row id, absent when empty, an older sender's none) and `WorkspaceRestartRes {outcome, workspace_id, slug, detail}`, and `WorkspaceListEntry.not_woken_by_mail`, absent when false, so an older reader reads false; a daemon that predates the op answers its unknown-op error with no `code`; `ops/workspace_tests.rs` pins the field) and the preview payloads (`ir.rs`), and the other page
+   payloads have no previous-shape fixtures.
 4. **A child's output is read by lines, lossily, so no byte ends a reader.** A line is the bytes up to `\n`, less a
    `\r` before it, decoded lossily, through `ChildLines` or `blocking_child_lines` only; `rust/clippy.toml`'s
    child-output group refuses tokio's and std's strict line readers. Each user keeps its own proof (the sidecars'
@@ -116,9 +120,9 @@ name is in this crate's one op table.
     a watched channel) and `chat.status` (`service`, `gap`, and the channels that need a new snapshot), and the setup family a window sends to
     set the chat up (below). `target` is
     `{row, workspace, channel}`: the canonical row and the expected pair, rechecked by the daemon (resolve alone names the row
-    only). A `mapped` resolve reply may carry `name`, the channel's name (public or private, as the channel is mapped; from the daemon's cache, whose names are already cleaned and at most 160 bytes), absent when the daemon does not know it and from a daemon before it (a reader then shows the id); a reader before it ignores the field, and this reader takes a `name` that is empty, over 160 bytes or not a string as no name with the reply still `mapped`, since a cosmetic field is never a reason to refuse the mapping; a `mapped` reply also carries `workspace_name`, the mapping's workspace's name, only while the daemon admits more than one workspace (from its cache of the names Slack gave; read as `name` is, and absent from a daemon before it; a reader before it ignores it; on the struct variant `Mapped` and never on `Unmapped`; the daemon's side is pinned by `rust/backend/src/server/chat_setup_tests.rs`: `a_resolve_names_its_workspace_only_while_the_hub_serves_two`, each row's own workspace's name and none for a workspace admitted without one) (tests `chat_tests.rs`: `every_request_reply_and_event_keeps_its_shape`, `an_older_reader_decodes_the_named_reply_and_this_one_the_unnamed`, `the_setup_family_carries_its_workspace_and_an_older_shape_still_decodes`, `a_name_that_is_too_long_or_not_a_string_reads_as_no_name`). A refusal is the standard error payload whose `code` is a `ChatCode` (`unavailable`, `unmapped`, `stale_row`,
+    only). A `mapped` resolve reply may carry `name`, the channel's name (public or private, as the channel is mapped; from the daemon's cache, whose names are already cleaned and at most 160 bytes), absent when the daemon does not know it and from a daemon before it (a reader then shows the id); a reader before it ignores the field, and this reader takes a `name` that is empty, over 160 bytes or not a string as no name with the reply still `mapped`, since a cosmetic field is never a reason to refuse the mapping; a `mapped` reply also carries `workspace_tag`, the workspace's short name (the first label of an `auth.test` address whose host is directly under `slack.com`, the label letters, digits and hyphen only and within the name's bound; else the workspace's name; sent whenever the daemon has kept one, which it keeps beside the name past its service's end, so also while the service stops or starts; the name is still sent only while the hub serves several, for older windows, read as `name` is, absent from an older daemon, whose window then shows the older title; no protocol number moves, the field being optional and ignored by an older reader), and `workspace_name`, the mapping's workspace's name, only while the daemon admits more than one workspace (from its cache of the names Slack gave; read as `name` is, and absent from a daemon before it; a reader before it ignores it; on the struct variant `Mapped` and never on `Unmapped`; the daemon's side is pinned by `rust/backend/src/server/chat_setup_tests.rs`: `a_resolve_says_the_short_name_always_and_the_name_only_while_the_hub_serves_two`, each row's own workspace's name and none for a workspace admitted without one) (tests `chat_tests.rs`: `every_request_reply_and_event_keeps_its_shape`, `an_older_reader_decodes_the_named_reply_and_this_one_the_unnamed`, `the_setup_family_carries_its_workspace_and_an_older_shape_still_decodes`, `a_name_that_is_too_long_or_not_a_string_reads_as_no_name`). A refusal is the standard error payload whose `code` is a `ChatCode` (`unavailable`, `unmapped`, `stale_row`,
     `stale_mapping`, `bad_request`, `too_many_watches`, `limited`, `busy`, `failed`, and the setup family's `bot_token_refused`, `app_token_refused`, `other_workspace` (an older daemon's, which serves one workspace),
-    `too_many_workspaces`, `no_such_channel`, `not_in_channel`, `channel_taken`, `not_saved`, `other_app`, `mixed_apps`, and the file pair's `not_a_file`, `too_large`, `not_an_image`; a later code reads as `other`; `ChatCode::text` is the one fixed text of a code, the refusal's `error` and what a window shows for it, except `unavailable`, which a window words itself: not the hub, or the hub's service not running), never
+    `too_many_workspaces`, `no_such_channel`, `not_in_channel`, `channel_taken`, `not_saved`, `other_app`, `mixed_apps`, and the file pair's `not_a_file`, `too_large`, `not_an_image`, and the row pair's `already_paired` and `several_channels`; a later code reads as `other`; `ChatCode::text` is the one fixed text of a code, the refusal's `error` and what a window shows for it, except `unavailable`, which a window words itself: not the hub, or the hub's service not running), never
     Slack's or a library's text; a post's reply is `posted`, `refused`, `limited` or `unknown`. Bounds a decoder enforces:
     a channel id is 1 to 64 of letters, digits, `_`, `-`; a row 256 bytes, a workspace 64; a post's text 8 KiB and name 160; a
     cursor 1 KiB; `limit` 1 to 20; a page or a `chat.changed` list at most 21 and a status 32 channels (a list stops at its
@@ -146,7 +150,7 @@ name is in this crate's one op table.
     Slack does not tell their app; its person keeps the app connected now by pasting that app's tokens, which are asked
     about only then, and needs a newer window to replace it (tests
     `a_connect_that_would_replace_the_connected_app_asks_first_and_older_shapes_still_decode`,
-    `every_request_reply_and_event_keeps_its_shape`, `every_code_has_its_one_text`). `chat.channels {workspace?}` answers `{channels: [{id, name, private, member}], more}`, `chat.pair {row,
+    `every_request_reply_and_event_keeps_its_shape`, `every_code_has_its_one_text`). `chat.channels {workspace?, by?}` answers `{channels: [{id, name, private, member, taken?}], more, workspace?}` (`by` is `{row, name}`, a session's asker as `chat.row_pair`'s; `workspace` and `taken` are a session's reply alone, each absent otherwise and when false), `chat.pair {row,
     workspace?, channel?}` answers `{}` (an absent or null `channel` unpairs the row's folder), and `chat.workspaces {}` (a
     read, any connection's) answers `{default, workspaces: [{id, name?, running, app_name?, app_id?, unread?}]}`, the
     last three only while the workspace runs, of the Slack app it is connected to, each absent while not known and from an
@@ -192,7 +196,7 @@ name is in this crate's one op table.
     A request's `kind` is the other direction: an older daemon refuses a kind it does not know, with a `bad_request` code.
     A `limited` wait is clamped to an hour (`MAX_RETRY_SECS`). A `chat.post` reply with no `error` field that does not decode
     as `ChatPostRes` is read as `unknown`, never resent (an `error` reply is a refusal only with a refusal `ChatCode`, or as an older daemon's exact unknown-op answer, which fe-net reads as `Unsupported`; any other `error` reply, with another code or none, such as `handler_error` from a panic after the send began, is `unknown`, never refused and never resent):
-    wire cannot hold that rule (a decode failure is the reader's), so it is fe-net's (`ops::chat::on_chat_post`, test `a_post_answered_by_a_handler_error_is_unknown_never_refused`). `ChatRefusal.code` is absent in an older daemon's unknown-op refusal (`{error}` alone). The twelve names (the setup family's three and the file pair's two included) are in `op_table!`, so `op::ALL` and the
+    wire cannot hold that rule (a decode failure is the reader's), so it is fe-net's (`ops::chat::on_chat_post`, test `a_post_answered_by_a_handler_error_is_unknown_never_refused`). `ChatRefusal.code` is absent in an older daemon's unknown-op refusal (`{error}` alone). Every chat op name (the setup family's, the file pair's, the delete's and the row pair's included) is in `op_table!`, so `op::ALL` and the
     admission fixture (refused `unauthenticated` and closed before hello) cover them. `bus.lost` stays the event bus's loss;
     `chat.status` is the service's and a watch's, not a second one. Mechanism: new ops and payloads only, so `PROTOCOL_VERSION`
     stays 4; an older daemon answers a chat op as any unknown op. Limits: the daemon serves all five requests (`chat/ops.rs`) and both events (`chat/watch.rs`); a `chat.watch` reply says `complete` when the owner already holds the channel's snapshot and `pending` otherwise, never `needed`, and is the refusal `not_in_channel` while the channel's last snapshot was refused because the app is not in it (a channel that owes a snapshot is told by a `chat.status` entry, to which the window answers with `chat.watch`), and a window never resyncs on a reply; a duplicate JSON key in a frame's payload is not refused (the codec reads a
@@ -200,13 +204,16 @@ name is in this crate's one op table.
     complete: a window reads content by `chat.history` and `chat.changed`, so `complete` matters only to a second watch's reply; the watch count `MAX_WATCHED` is also `sot-chat`'s `watch::MAX_CHANNELS`, held equal by a test;
     a cursor is bounded here and bound to its query by `sot-chat`.
     **The file pair** (figures in the chat; the plan is `docs/history/chat-figures-plan.md`): `chat.post_file {target, thread?, kind, name, node_id, comment?}` shares one file of the row's project into the channel and answers `ChatPostFileRes`: `posted {file, ts?}` (`file` an id, `ts` when Slack's answer carried the share's), `refused {code}`, `limited {retry_after_secs, assumed}` (clamped to an hour as a post's), or `unknown`, which is also any outcome added later: the share may exist, so it is never resent. `node_id` is the file's `files:<rel>` id, at most `MAX_NODE_ID` (4096) bytes, composed by the daemon beneath the row's root; a request carries no file bytes. `comment` is at most `MAX_TEXT` (8 KiB), `name` 160 bytes, `kind` and `thread` as a post's. `chat.file {target, file, variant}` asks for one picture shared in the target's channel (`file` an `is_id`; `variant` `thumb` or `original`, a variant of a later reader refused at decode) and answers `ChatFileRes {mime, blob}`: the bytes are the frame's trailing blob, `blob.len` at most `MAX_CHAT_FILE` (16 MiB) and `mime` at most 128 bytes. `MAX_CHAT_FILE` and `MAX_THUMB` (256 KiB, the most a `thumb` reply carries) are defined once, in `ops/chat.rs` (`sot-chat` re-exports `MAX_CHAT_FILE`). Both are new ops with new payloads, so `PROTOCOL_VERSION` stays 4, and neither is a field on `chat.post`, because an older daemon ignores a field it does not know and would post the comment alone; it refuses an unknown op whole, which fe-net reads as `Unsupported`. Limits: the decoder bounds the declared blob length, but the codec has read the blob before the typed decode (guarantee 2), so a reader checks `len` against its own request's variant (`MAX_THUMB` for a thumbnail) before it trusts the bytes, and the decode refusal does not save the read; the daemon serves `chat.post_file` (chat contract, guarantee 21) and a row's `sot-fe chat post --file` sends it; the daemon serves `chat.file` (`rust/backend/src/chat/ops.rs`, its bytes the reply's blob) and fe-net sends it and checks the blob against the variant (`OutgoingReq::ChatFile`); the window's pictures owner sends `chat.file` for thumbnails, and nothing draws or opens one yet; the window sends `chat.post_file` of kind `person` for the file its preview shows (`OutgoingReq::ChatPostFile`, not replayable). `PICTURE_MIMES` (`chat.rs`, beside `ChatFile`, with `ChatFile::is_picture`) is the one list of the four picture types: what `chat.file` reads (`sot-chat`'s check of `files.info` and of the answer's `Content-Type`) and what the window places and decodes (test `a_picture_is_one_of_the_four_types_exactly`). Tests `ops/chat_tests.rs`: `the_file_pair_keeps_its_shape_and_its_bounds`, `a_file_outcome_or_code_added_later_reads_as_the_safe_one`, and the extended `the_chat_ops_are_declared_in_the_one_table`, `every_code_has_its_one_text`.
+    **The delete** (a session removes a post its project's Slack app made, with the files the app posted with it): `chat.delete_post {target, name, ts, thread?}` (`name` the row's bound handle as a row's post's, at most 160 bytes; `ts` and `thread` wire's `Ts`, so a form that is not `<seconds>.<six digits>` does not decode; `thread` the time of the thread's first message, which a reply is read in, defaulted and left out when none; no `kind`, no file and no channel but the target's, which the daemon rechecks against the row's mapping) answers `ChatDeleteRes`: `deleted {files?}` (the message is gone), `gone {files?}` (Slack lists no such message; a reply asked for with no `thread` is not looked for and reads `gone`), `refused {code, files?}` (`not_own_message`, whose words say the message is not the app's or Slack would not let the app delete it; `unclear_file`, a file of the post could not be checked as the app's own and shared in that post alone, so nothing was deleted; the rest as a post's), `limited {retry_after_secs, assumed, files?}` (clamped to an hour as a post's), or `unknown`, which is also any outcome added later: an answer was lost and the post may be partly deleted, so a reader asks again, which finishes it or says it is gone. `files` is `ChatPostFiles {deleted, kept}` (the post's files deleted now, whichever ask deleted them, and `kept` as `{file, why}` with `why` `not_the_apps` or `shared_elsewhere`, one added later reading `other`; at most `MAX_FILES` (8) of each, ids that are `is_id`, refused past either at decode; left out when both are empty, so `{"outcome":"deleted"}` is a deleted post with no files). A file the delete had not reached is in neither list. Every field is added to a type or is new, so `PROTOCOL_VERSION` stays 4. There is no op that deletes a message alone: `chat.delete {target, name, ts}`, which did, was in release candidates only and is no longer declared or served, so a published release has no reader of it. A verb newer than its daemon sends `chat.delete_post`, and an older daemon answers it as an unknown op, a refusal with no code, which `sot-fe chat delete` says in words and deletes nothing (the op kept with a new field would have been answered by those daemons, which ignore the field, with a delete of the message alone, orphaning the file); an older verb sent to this daemon is told `chat.delete` is an unknown op and deletes nothing. Whether the message is the app's is the daemon's read of it (chat guarantee 36). The window sends neither: the daemon refuses a window's connection `bad_request`. Tests `ops/chat_tests.rs`: `the_delete_post_pair_keeps_its_shape_and_its_bounds`, and the extended `the_chat_ops_are_declared_in_the_one_table`, `every_code_has_its_one_text`.
+    **The row pair** (a session pairs the folder of a row with a channel, or unpairs it): `chat.row_pair {by: {row, name}, row, workspace?, channel}` (`by` the asking session's row, at most 256 bytes, and its handle, 1 to 160 bytes, checked by the daemon as a row's post's name is; `row` the folder's row, an id or a slug, at most 256 bytes; `workspace` an id when given; `channel` a required key, `null` to unpair and otherwise a channel's id or name of 1 to 160 bytes with no control character, so a request that lost the key is refused at decode and never read as an unpairing, which an older daemon that drops a field it does not know would otherwise do) answers `ChatRowPairRes {outcome, folder, pairing?}`: `outcome` `paired`, `unpaired`, `unchanged`, or `other` for one added later; `folder` the hub's canonical spelling of the project's folder (at most `MAX_NODE_ID`; for the asking session alone, never for a log); `pairing` the folder's `ChatPairing {workspace, workspace_tag?, channel, name?, delivers}` now (`paired`, `unchanged`) or the one removed (`unpaired`), absent for an `unchanged` unpairing of a folder with no channel and read as none when absent (the names read as a resolve's are, `delivers` omitted when false). A new op with new payloads, so `PROTOCOL_VERSION` stays 4: an older daemon answers `unknown op: chat.row_pair`, a refusal with no code, which `sot-fe chat pair` and `sot-fe chat unpair` say as `refused unsupported ...`; an older `sot-fe` has no such verb; an older window never sends it, and the daemon does not read the connection's role. The daemon serves a non-null `channel` given as a Slack id (`C` or `G` then capitals and digits) or as a name, which it looks up in the workspace's channel list. Two refusals have a body, each a new code (`other` to a reader before it): `already_paired` carries the folder's `ChatPairing` beside `error` and `code` (the project already has a channel; a session unpairs it first; from a hand edit not yet loaded it may carry only the workspace and channel), and `several_channels` the channels with the name, `ChatSeveralChannels {channels}`, at most `MAX_SEVERAL` (4) ids (the decoder refuses a fifth). The other codes are the existing ones. Any refusal of a pairing that comes after the Slack app is in the channel also carries `joined: true`, a field a reader may ignore. Tests `ops/chat_tests.rs`: `a_row_pairing_names_who_asks_and_never_reads_a_lost_channel_as_an_unpairing`, `a_row_pairings_refusal_bodies_keep_their_shape_and_an_older_reader_reads_the_codes_as_other`, and the extended `every_code_has_its_one_text`, `the_chat_ops_are_declared_in_the_one_table`.
+    **The read** (a session reads its channel back): `chat.read`, in the one table. `ChatReadReq {target, name, thread?, before?}` (`name` the row's bound handle, 1 to 160 bytes, so an empty one never decodes; `thread` and `before` wire's `Ts`, defaulted and left out when none) and `ChatReadRes {lines, more?, limited}` (`lines` at most `MAX_CHAT_READ` + 1 (51) entries, one for each message and the thread's first message above them, each at most `MAX_READ_LINE` (4096) bytes, refused past either bound at decode; `more` the oldest message the read held, when older ones exist; `limited` left out when false). `MAX_CHAT_READ` (50) is the messages one read asks Slack for. A new op with new payloads and no new code, so `PROTOCOL_VERSION` stays 4: an older daemon answers it as an unknown op, a refusal with no code, which `sot-fe chat read` says in words, and no window sends or reads it, so an older window is unaffected. An unknown field is ignored, and the worst reply fits the envelope. The daemon admits it as a delete (chat guarantee 37). Test `ops/chat_tests.rs`: `the_read_pair_keeps_its_shape_and_its_bounds`.
     Tests `ops/chat_tests.rs`: `every_code_has_its_one_text`, `the_chat_ops_are_declared_in_the_one_table`, `every_request_reply_and_event_keeps_its_shape`,
     `a_page_carries_records_that_round_trip`, `a_code_added_later_reads_as_other`,
     `an_older_daemons_unknown_op_refusal_reads_as_a_refusal_with_no_code`, `a_phase_or_outcome_added_later_reads_as_the_safe_one`,
     `a_wait_is_clamped_to_an_hour`, `a_state_added_later_reads_as_a_safe_one`, `a_record_with_an_origin_added_later_does_not_spoil_its_page`, `a_legal_page_fits_the_envelope`,
     `a_number_where_a_string_belongs_is_refused`, `a_timestamp_with_the_wrong_digits_is_refused_in_a_request`,
     `both_upper_bounds_cannot_be_asked_for`, `a_limit_is_one_to_twenty`, `a_cursor_a_text_and_a_name_stop_at_their_bounds`,
-    `a_target_names_a_real_channel_and_bounded_ids`, `a_list_of_records_stops_at_a_page_and_an_event_at_its_bounds`.
+    `a_target_names_a_real_channel_and_bounded_ids`, `a_list_of_records_stops_at_a_page_and_an_event_at_its_bounds`, `the_read_pair_keeps_its_shape_and_its_bounds`.
 
 13. **`selection.set` is one op in the table, its request bounded at decode, its digest defined once.** `ops/selection.rs`:
     `SelectionSetReq { workspace_id, selection, drawing }` -> `SelectionSetRes { state }` (`shared`, `held`; a later state reads as
@@ -231,7 +238,15 @@ name is in this crate's one op table.
     `a_hello_reply_says_whether_the_daemon_takes_a_drawing_and_stays_additive`). The daemon's handler (`agents/selection.rs`) serves the op; a duplicate JSON
     key is not refused (the codec reads a `Value`, the last wins). The `drawing` field is defaulted (absent reads as none and
     is not written when none; a request without it decodes as before): a `Drawing { base, strokes }`, `base` `"canvas"` or
-    `{"figure": {"node_id"}}` (4096 bytes), each point `[x, y]` as `u16` fractions of the base's width and height
+    `{"figure": {"node_id"}}` (4096 bytes), with `page`, a 1-based `u32`, beside the node id when the drawing is on a page of
+    a paged node (a PDF); `page` is defaulted and not written when none, so an image's base and its digest are as before the
+    field (the test pins the bytes), and a daemon built before it ignores it, reads the node alone and refuses it as no image, which withdraws the
+    row's selection (the test reads the new JSON with a copy of that daemon's type; test
+    `a_figure_base_may_name_a_page_and_stays_additive`). `takes_drawing` does not say a daemon draws pages, so the hello
+    has a word of its own: `HelloRes.draws_pages`, defaulted and left out when false as `takes_drawing` is, and the window
+    sends a page's base only to a daemon that said it (fe-net's contract; test
+    `a_hello_reply_says_whether_the_daemon_draws_pages_and_stays_additive`, where the last release's whole reply reads as
+    drawing none). Page 0 decodes; the daemon refuses it (files' contract). Each point `[x, y]` as `u16` fractions of the base's width and height
     (`/ 65535`). Decode refuses a request with both a selection and a drawing, no stroke, an empty stroke, or more than
     `MAX_INK_POINTS` (16384) points in all; each stroke has a point, so that one bound also bounds the strokes, and the
     largest drawing is far under the envelope. Two more refusal codes, `not_an_image` and `too_large`, are fixed for the daemon's use. Tests `ops/selection_tests.rs`:
@@ -274,10 +289,120 @@ name is in this crate's one op table.
     `a_megabyte_of_openers_is_read_in_bounded_time` (seven shapes, wall time under 3 s; the quadratic scan it replaced took
     minutes on the first).
 
+16. **The state of a computer's update is one type with one set of words, and a bad one never costs a connection.**
+    `ops/update.rs`: `UpdateState { phase, version, detail, armed, checked_s, unread }`. `phase` is an `UpdatePhase`
+    (`unchecked`, `none`, `found`, `preparing`, `ready`, `not_applied`, `blocked`, `off`, `check_failed`; a phase a later
+    release adds reads as `other`); `version` the release the phase is about, bare, with no leading `v`; `detail` one
+    sentence a person can act on; `armed` the version a start would apply now, sent only when it is another than
+    `version`; `checked_s` the seconds since the last check that ran, counted by the teller at each send; `unread` true
+    when the teller could not read the armed update from disk within its bound for this answer, so the state is what it
+    last read. Every field but `phase` is defaulted and left out when empty, none or false. The strings are free text
+    from files and from a child's output, printed on a terminal that may be another computer's, so each is bounded and
+    cleaned in one place (`bounded`) when written, when read and when worded, never refused: every control character
+    (the ESC of an escape sequence, a newline, a carriage return, the C1 controls) becomes a space, so a reason forges no
+    row of a table and moves no cursor; `version` and `armed` are at most `MAX_UPDATE_VERSION` (64) bytes and `detail`
+    `MAX_UPDATE_DETAIL` (300); and a string past its bound keeps its beginning and its end with ` … ` where it was cut,
+    because a sentence names the command to run at its end and a cause chain names its fault there. The words are in one
+    place: `UpdateState::line` is the line that says a state whole (the `UPDATE` cell of `sotd status`; an `unread` state
+    ends `; as last read, the disk did not answer in time`), and `UpdateState::mark` the standing mark a window draws, or none: a
+    `Mark` of its long words, its short ones for a narrow window and its kind (`MarkKind`: `Coming` for a release found
+    or being prepared, `Ready`, `Warning`), so a window gives each kind one style and decides nothing. Only a release
+    found, preparing, ready or not applied, and a blocked install record, have a mark. Its words: `update <v> found`,
+    `update <v> preparing`, `update <v> ready: quit keeping sessions, then start again`, `update <v> not applied`,
+    `updates off: install record unreadable`; short `<v> found`, `<v> preparing`, `<v> ready`, `<v> not applied`,
+    `updates off`. The words of ready say the way to apply it that keeps the sessions and not that a start applies it:
+    read as only a next start they lead a person to close the last window, and a plain close of the last window ends
+    every session on that computer (lifecycle's contract); they hold where the sessions run elsewhere, since any quit
+    keeps them there, and on Linux and Windows through the quit key's question; on a Mac that runs its own sessions no
+    way to follow them is known (the quit key there is the system's Quit, a plain close; `docs/defects.md`,
+    MAC-NO-QUIT-KEEPING-SESSIONS) (`the_ready_mark_says_to_quit_keeping_sessions_and_never_only_a_next_start`). They name no
+    computer and no command: a window draws the mark of its own computer's update alone, and the command that says why
+    a release was not applied differs by computer (`sotd status` prints nothing of updates where there is no
+    `hosts.toml`; a window-only computer's is `sot --update-status`), so the mark sends a person to none; the manual
+    says where each is read. A release not applied beside one a start applies now (`armed` names another release: a
+    newer release kept over the one this daemon was chasing, or an older one still armed) has the mark of the one
+    that is ready, kind `Ready`, and warns of nothing, because nothing is wrong with what the next start does; `line`
+    still says both. The state rides two carriers, `HelloRes.update` and `DaemonVersion.update`, each defaulted,
+    left out when none, and read leniently (`lenient_update`): a value that is not an update state reads as none and
+    never refuses its carrier, because a hello reply that does not parse is a window that cannot connect.
+    `DaemonVersion.update_line` is the daemon's own `line` of that state, for a reader that cannot call `line` (the shell
+    tools), so no second set of words is written in shell; it is left out when empty, and this type never reads it, so
+    no value of it refuses the answer. `update.state` is the evt that carries the latest state, not a history.
+    Mechanism: three defaulted fields and one new op name in `op_table!`, so `PROTOCOL_VERSION` stays 4. What an older
+    reader does: it reads past the new keys of a hello reply or a version answer (plain serde structs; the last
+    release's frozen shapes parse the grown ones) and reads `update.state` as any evt it does not know (guarantee 10).
+    What a newer reader does with an older daemon: the fields are absent and read as none. Limits: the daemon
+    fills `DaemonVersion.update` and `update_line` in every `version.query` answer (distribution's owner,
+    `scripts/CLAUDE.md` under Update): `sotd status` prints the state through `UpdateState::line`, and `sot-fe version`
+    prints `update_line` as the daemon sent it, with control bytes turned to spaces; the daemon fills a control
+    connection's hello with the state it holds in memory and emits the evt at each change (the server's contract,
+    guarantee 16), and the window's network side gives both to the window as one typed event (fe-net's contract), which
+    the window's owner of the mark reads for its own computer's daemon alone (fe-ui's contract, `UpdateMark`); the
+    words carry no
+    age but the last check's, in whole minutes, hours or days; a cause in `detail` can hold a local path, and it goes
+    only to the person's own window, `sotd status` and `sot-fe version`; a reader in another language that prints
+    `update_line` cleans it itself, since only this crate's readers clean what they read; cleaning removes control
+    characters only, not text that merely looks like another row. Tests `ops/update_tests.rs`:
+    `an_update_state_that_does_not_decode_never_refuses_its_hello`,
+    `a_string_past_its_bound_keeps_both_ends_and_shows_the_cut`, `no_control_character_of_a_state_reaches_a_reader`,
+    `every_phase_has_its_words_and_five_have_a_mark`, `the_update_state_evt_is_declared_in_the_one_table`;
+    `ops/session_tests.rs`: `a_hello_and_a_version_answer_carry_the_update_state_and_stay_additive`.
+17. **A page's words are one document with one decoder, asked for by one defaulted field and offered by one hello flag.**
+    `ops/page_words.rs`: `PageWords { page, cut, lines }`, the document a `preview.get` with `words` true is answered
+    with, under the mime `PAGE_WORDS_MIME` (`application/vnd.sot.page-words+json`): `{"page":P,"cut":false,"lines":
+    [[[x0,y0,x1,y1,"text"],...],...]}`, each `PageWord { left, top, right, bottom, text }` written as the one array of
+    five. A box is four integers 0 to 65535, the fractions of the page as drawn (the convention of a drawing's points,
+    guarantee 13), ordered (`left <= right`, `top <= bottom`); a word's place in the document is its index over all
+    lines in order, and a line is in the reading order the PDF tool guessed. The decoder reads the one object and nothing
+    else: a positional array, a value that is no object, a field named twice (a second `cut` must not read a cut page as whole)
+    and a document with no `page`, `cut` or `lines` are refused (a
+    missing `cut` read as false would show a cut page as whole), and a field it does not know is ignored. It refuses a page
+    0, an empty line (the plugin leaves one out, so lines are at most words), more than `MAX_PAGE_WORDS` (16,384) words in
+    all, a word of more than `MAX_PAGE_WORD_BYTES` (1,024) bytes, an empty word, a word holding a control character,
+    U+2028 or U+2029 (so a reader of `PageWord.text` takes a clean string from the type, not from the plugin's word), an
+    unordered box and a number that is no `u16`. The PDF plugin honors the same two bounds, so a page it ships is never
+    refused whole: it stops before the 16,385th word with `cut` true and leaves out a word of more than 1,024 bytes
+    (sidecars' guarantee 19); each side's test states the two numbers as literals. `cut` is required and carried. The
+    window's network side reads it (fe-net's contract); the daemon forwards it unread, and its read of one for a share is
+    unbuilt. `PageWords::text(first, last)` is the one definition of the text of a range of words, numbered over all
+    lines in order: the words of a line joined by one space, or by nothing where two touch (the gap between their boxes,
+    either way, under a tenth of the smaller of the two words' lengths per character, both taken along the axis the
+    boxes are apart on, across the page, or down it for a line set at 90 or 270 degrees: a subscript or a superscript
+    the PDF tool made a word of its own), and the lines by LF, but for a line that is only a section's number (`2`,
+    `2.1`, `3.`) and the next line when it starts beside that number on its right, within four of the number's heights
+    (counted in the document's fractions of the page, so about three real heights on a portrait page), on its band (the
+    two boxes share half the shorter one's height), which go on as one line with one space between them: the tool gives
+    a heading's number and its title as two lines, a column gap apart. `None` when `first` is after `last` or
+    `last` is no word (`word_count` counts them); the window copies it and a share's digest is of it, so neither writes
+    its own. `PreviewGetReq.words` is defaulted and left out when false, so an ordinary request is the one an older daemon
+    reads; `HelloRes.serves_page_words` is defaulted and left out when false, and says the daemon answers `words` with
+    the words or with an error, never the page's picture. A daemon built before it answers a words request with the
+    picture, so a window sends one only where the hello said it (fe-net's contract). Mechanism: two defaulted fields
+    (`PreviewGetReq.words` and `HelloRes.serves_page_words`) and one new type, no new op, so `PROTOCOL_VERSION` stays 4.
+    Limit: the decoder does not check that the words lie inside the page beyond the `u16` range, or that they are in a
+    reading order; the plugin's test pins the same literal document (`julia/plugins/pdf-file/test/words.jl`). The text's
+    two rules read the boxes alone, so: the half point TeX sets after a subscript is a space, as in the tool's own plain
+    text (`ϕ1 , ϕ2`); the parts of a stacked fraction, one above the other, are a space apart (`x 2`); a heading the tool
+    gives in another order (the tool gave some headings' numbers lines away from their titles on a two-column page), or
+    numbered otherwise than in digits, or whose title starts further than four of its number's heights, or that is set at
+    90 or 270 degrees, stays two lines; and a lone number in a table's cell, or a lone number any line starts within four
+    of its heights beside, goes on with that line (a number at the right end of a column's line can join the next
+    column's), while the other cells stay lines of their own. Tests
+    `ops/page_words_tests.rs`: `the_plugins_document_is_the_wires`, `page_words_are_bounded_at_decode`,
+    `a_words_text_is_clean_at_decode`, `the_document_is_one_object_with_all_three_fields`,
+    `a_range_of_words_is_their_text_by_line_and_space`,
+    `a_word_that_touches_the_one_before_it_is_joined_to_it_with_no_space`,
+    `a_line_of_words_stacked_down_the_page_keeps_its_spaces`, `the_touch_bound_is_per_character`,
+    `the_touch_bound_is_the_smaller_of_the_two_words`,
+    `a_rotated_words_length_per_character_is_measured_along_the_line`, `a_headings_number_and_its_title_are_one_line`,
+    `a_lone_number_goes_on_only_with_a_line_within_four_heights`, `a_heading_join_is_one_space_whatever_the_boxes_say`,
+    `a_words_request_is_the_ordinary_one_with_one_more_field`; `ops/session_tests.rs`:
+    `a_hello_says_it_serves_page_words_and_stays_additive`.
+
 ## Owns
 The frame, `Kind` and `PROTOCOL_VERSION` (`lib.rs`); the codec (`codec.rs`); child lines (`child_lines.rs`); the op
 names, declared once in `op_table!` (`ops/mod.rs`), which also gives `op::ALL`, so a declared op joins the server's first-frame test with no list to keep; and every op's payload type (`ops/`, its page lists the families; the link family's constants `LINK`, `CHUNK`,
-`WINDOW` and `MAX_CHANNELS` are in `ops/link.rs`); the chat record (`chat.rs`, with `TextSegment`, the Slack app manifest and its address) and the chat family (`ops/chat.rs`); the selection op, its payloads (the drawing too), `selection_digest` and `whole_lines` (`ops/selection.rs`); the drawing's raster (`ink.rs`); the tree and preview payloads and the binary
+`WINDOW` and `MAX_CHANNELS` are in `ops/link.rs`); the chat record (`chat.rs`, with `TextSegment`, the Slack app manifest and its address) and the chat family (`ops/chat.rs`); the selection op, its payloads (the drawing too), `selection_digest` and `whole_lines` (`ops/selection.rs`); a PDF page's words and their one decoder (`ops/page_words.rs`); the update's state and its words (`ops/update.rs`: `UpdateState`, `UpdatePhase`); the drawing's raster (`ink.rs`); the tree and preview payloads and the binary
 preview cap `PREVIEW_BINARY_CAP` (`ir.rs`); the version string and `is_release_build` (`version.rs`, `build.rs`); the
 annotation, physical-scale, page-URL, video-suffix, page-reply, terminal-escape and chat text grammars; the daemon's frame writes and byte pipe (`reply.rs`:
 `HandlerOutput`, `write_frame_to`, `write_frame_within`, `reject`; `pipe.rs`: `pipe_bidirectional`), which services take from
@@ -306,7 +431,7 @@ Same on all three; the blocking codec is the one the ssh bridge and shell wrappe
 |---|---|---|
 | 1 | envelope cap | `codec_tests.rs`: `an_envelope_at_the_cap_is_written_and_read_by_both_pairs`, `oversize_envelope_is_typed_and_writes_nothing`, `an_envelope_with_no_newline_is_refused_at_the_cap` |
 | 2 | blob exact | `codec_tests.rs`: `file_chunk_blob_is_consumed_no_desync`, `a_blob_of_another_length_than_the_payload_declares_is_refused_before_any_byte_is_written`, `a_declared_blob_length_reserves_at_most_a_small_bound`, `a_truncated_frame_error_carries_no_frame_bytes` |
-| 3 | defaulted growth, protocol integer | `ops/session_tests.rs`: `legacy_hello_req_defaults_to_preversioning`, `legacy_hello_res_defaults_to_preversioning`, `this_process_declares_the_protocol_the_version_and_the_os_account`; `lib_client_wire_tests.rs`: `the_shell_hello_is_this_protocols_hello`; `ops/lease_wire_tests.rs`: `fe_lease_res_defaults`; `ops/pages_tests.rs`: `docs_open_grows_by_a_defaulted_scope_and_old_payloads_grant_none`; the integer's refusal at hello is `rust/backend/src/server/hello_protocol_gate_tests.rs` and `rust/backend/tests/admission.rs` (server's) |
+| 3 | defaulted growth, protocol integer | `ops/session_tests.rs`: `legacy_hello_req_defaults_to_preversioning`, `legacy_hello_res_defaults_to_preversioning`, `this_process_declares_the_protocol_the_version_and_the_os_account`; `lib_client_wire_tests.rs`: `the_shell_hello_is_this_protocols_hello`; `ops/lease_wire_tests.rs`: `fe_lease_res_defaults`; `ops/pages_tests.rs`: `docs_open_grows_by_a_defaulted_scope_and_old_payloads_grant_none`; `ops/workspace_tests.rs`: `a_list_entry_grows_by_its_last_activity_and_stays_additive`; the integer's refusal at hello is `rust/backend/src/server/hello_protocol_gate_tests.rs` and `rust/backend/tests/admission.rs` (server's) |
 | 4 | lossy lines | `child_lines_tests.rs`: `every_byte_a_child_writes_reads_as_a_line` |
 | 5 | release predicate | `version_app_version_tests.rs`: `the_bare_version_and_the_release_predicate_never_disagree`, `clean_on_tag_is_the_bare_version_only_from_ci` |
 | 6 | grammars | `annotation_tests.rs`, `physical_scale_tests.rs`, `page_url_tests.rs`, `video_path_tests.rs`, `page_reply_tests.rs::hostile_text_is_refused_and_plain_text_is_marked`, `chat_tests.rs::slack_text_decodes_entities_once_delimited_and_escape_inverts_it` |
@@ -318,6 +443,8 @@ Same on all three; the blocking codec is the one the ssh bridge and shell wrappe
 | 13 | the selection op | `ops/selection_tests.rs` (the list under guarantee 13) |
 | 14 | the drawing's raster | `ink_tests.rs` (the three tests under guarantee 14) |
 | 15 | terminal escapes | `escapes_tests.rs` (the five tests under guarantee 15) |
+| 16 | the update's state | `ops/update_tests.rs` (the five tests under guarantee 16); `ops/session_tests.rs`: `a_hello_and_a_version_answer_carry_the_update_state_and_stay_additive` |
+| 17 | a page's words | `ops/page_words_tests.rs` (the fourteen tests under guarantee 17); `ops/session_tests.rs`: `a_hello_says_it_serves_page_words_and_stays_additive` |
 
 ## Files
 - `Cargo.toml`: the crate manifest (feature `test-support`, dev only); depends on platform alone of ours
@@ -330,7 +457,7 @@ Same on all three; the blocking codec is the one the ssh bridge and shell wrappe
 - `src/ink.rs`: the drawing's one raster (guarantee 14): `raster_dims`, `ink_radius`, `paint_segment`, `segments`, `mask`.
 - `src/ir.rs`: the wire's tree and preview payload types
 - `src/lib.rs`: `Frame`, `Kind`, `PROTOCOL_VERSION` and the crate's re-exports
-- `src/ops/`: the op names and payload types, one file per family; `ops/chat.rs` is the chat family (guarantee 12), `ops/selection.rs` the selection op (guarantee 13)
+- `src/ops/`: the op names and payload types, one file per family; `ops/chat.rs` is the chat family (guarantee 12), `ops/selection.rs` the selection op (guarantee 13), `ops/update.rs` the update ops and the update's state (guarantee 16), `ops/page_words.rs` a PDF page's words (guarantee 17)
 - `src/pipe.rs`: `pipe_bidirectional`, the raw byte pipe after a connect frame (the daemon's `proxy.connect` and `lane.connect`)
 - `src/reply.rs`: `HandlerOutput`, the bounded frame write and the error frame for a refused connect
 - `src/physical_scale.rs`: PhysicalScale, ScaleAxis and parse_physical_scale, shared by preview reads, writes and display.

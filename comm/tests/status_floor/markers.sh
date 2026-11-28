@@ -411,6 +411,184 @@ case_plain_user_turn_without_marker_floors_blue_unnudged() {
 }
 
 # ---- effort vs exchange (2026-09-10): a long green turn is asked once ----
+# The stager follows comm/bin-folders.txt, including extensionless commands.
+# Inspect jq and its two shell wrappers. Join continued option lines first.
+jq16_names() {
+    perl -0777 -ne '
+        BEGIN { $kw = qr/(?:and|as|break|catch|def|elif|else|end|foreach|if|import|include|label|module|or|reduce|then|try)\b/ }
+        sub reject { print "$ARGV: reserved jq 1.6 variable $_[0]\n"; $bad = 1 }
+        if ($ARGV =~ /\.jq$/) { reject($1) if /\$($kw)/; next }
+        s/^[ \t]*\#[^\n]*//mg;
+        s/\\\r?\n/ /g;
+        while (/(?:^|[\s\$(|;&])(?:jq|sot_jq|jqget)[ \t]+((?:[^\x27"\n]++|"[^"\n]*"|\x27[^\x27]*\x27)*)/g) {
+            my $args = $1;
+            reject($1) if $args =~ /--(?:arg|argjson|slurpfile|rawfile|argfile)\s+["\x27]?($kw)/;
+            reject($1) if $args =~ /\\\$($kw)/;
+            while ($args =~ /\x27([^\x27]*)\x27|"([^"\n]*)"/g) {
+                my $literal = $1;
+                reject($1) if defined $literal && $literal =~ /\$($kw)/;
+            }
+        }
+        END { exit($bad ? 1 : 0) }
+    ' "$@"
+}
+case_jq16_keywords() {
+    local probe="$WORK/keyword-probe" out rc=0
+    cat > "$probe" <<'JQ_PROBE'
+sot_jq -n --arg v 'data' \
+    '1 as $end | $v'
+jqget '$then'
+jq -n --argjson if 0 '.'
+JQ_PROBE
+    out="$(jq16_names "$probe")" || rc=$?
+    [ "$rc" -eq 1 ] && [ "$out" = "$probe: reserved jq 1.6 variable end
+$probe: reserved jq 1.6 variable then
+$probe: reserved jq 1.6 variable if" ] || { echo "    scanner probe failed: $out"; return 1; }
+    jq16_names "$SCRIPTS_DIR"/*
+}
+# Synthetic Codex rollout. The older turn, outputs, and command-completion events
+# must not inflate the number of calls made by the model in the current turn.
+codex_rollout() {  # TOOLS SECONDS
+    jq -nc --argjson calls "$1" --argjson secs "$2" '
+        def record($s; $type; $p): {timestamp: ((1760000000+$s)|todate|sub("Z$";".125Z")), type:$type, payload:$p};
+        def start($s; $id): record($s; "event_msg"; {type:"task_started",turn_id:$id,started_at:(1760000000+$s)});
+        start(-3600; "older"), record(-1; "response_item"; {type:"function_call", call_id:"old"}),
+        start(0; "current"), record(0; "turn_context"; {turn_id:"current"}),
+        (range($calls) as $i | (if $i%2==0 then "function_call" else "custom_tool_call" end) as $kind
+         | record(1; "response_item"; {type:$kind,call_id:($i|tostring)}),
+           record(1; "event_msg"; {type:"item_completed",turn_id:"current",item:{type:"CommandExecution"}}),
+           record(1; "response_item"; {type:($kind+"_output"),call_id:($i|tostring)})),
+        record($secs; "response_item"; {type:"message",role:"assistant",phase:"final_answer",content:[]})' > "$WORK/codex.jsonl"
+}
+codex_stop() {  # TRANSCRIPT FINAL-TEXT [ACTIVE]
+    printf '%s' "$1" | jq -Rsc --arg text "$2" --argjson active "${3:-false}" '{
+        transcript_path:(if .=="" then null else . end), session_id:"session", turn_id:"current",
+        last_assistant_message:$text, stop_hook_active:$active, hook_event_name:"Stop"}' | bash "$HOOKS_DIR/comm-status-idle.sh"
+}
+case_codex_effort() {  # TOOLS SECONDS [EXPECTED REASON PREFIX]
+    local out tr="$WORK/codex.jsonl"
+    seed idle; W "$GENUINE"; codex_rollout "$1" "$2" || return 1
+    out="$(codex_stop "$tr" "Finished.")" || return 1
+    if [ -n "${3:-}" ]; then
+        printf '%s' "$out" | jq -e --arg prefix "$3" '.decision=="block" and (.reason|startswith($prefix))' >/dev/null &&
+            expect working/user/-/-/- held || { echo "    wrong effort block: $out"; return 1; }
+        out="$(codex_stop "$tr" "Finished." true)" || return 1
+    fi
+    [ -z "$out" ] && expect done/-/-/-/d end || { echo "    unexpected hold: $out"; return 1; }
+}
+case_unknown_effort() {  # TRANSCRIPT CONDITION
+    local tr="$WORK/unknown.jsonl" out
+    seed idle; W "$GENUINE"; _mail_reset
+    case "$1" in
+        missing) rm -f "$tr" ;;
+        null) tr="" ;;
+        empty) : > "$tr" ;;
+        malformed) printf '{\n' > "$tr" ;;
+        other) printf '{"type":"unrecognized"}\n' > "$tr" ;;
+        stale) codex_rollout 10 600 && sed 's/"current"/"older"/g' "$WORK/codex.jsonl" > "$tr" || return 1 ;;
+    esac
+    out="$(codex_stop "$tr" "Finished.")" || return 1
+    [ -z "$out" ] && expect done/-/-/-/d end || { echo "    unknown effort held: $out"; return 1; }
+    seed idle; W "$GENUINE"; _mail_line "$NAME"
+    out="$(codex_stop "$tr" "SITREP: Complete")" || return 1
+    printf '%s' "$out" | jq -e '.decision=="block" and (.reason|contains("comm-poll"))' >/dev/null &&
+        expect working/user/-/-/- mail-first || return 1
+    printf '1' > "$SOT_COMM_HOME/read/$NAME.cursor"
+    out="$(codex_stop "$tr" "SITREP: Complete" true)" || return 1
+    [ -z "$out" ] && expect done/-/-/-/d marked && [ "$(summ)" = Complete ]
+}
+case_codex_tail_without_boundary() {  # conflicting-id or missing-id
+    local tr="$WORK/codex.jsonl" out
+    seed idle; W "$GENUINE"; codex_rollout 1000 361 || return 1
+    if [ "$1" = conflicting-id ]; then
+        printf '%s\n' '{"type":"event_msg","payload":{"type":"item_completed","turn_id":"older"}}' >> "$tr"
+        out="$(codex_stop "$tr" "Finished.")" || return 1
+    else
+        out="$(jq -nc --arg p "$tr" '{transcript_path:$p,last_assistant_message:"Finished."}' | bash "$HOOKS_DIR/comm-status-idle.sh")" || return 1
+    fi
+    [ -z "$out" ] && expect done/-/-/-/d end || { echo "    unexpected hold: $out"; return 1; }
+}
+case_claude_without_turn_boundary() {  # RECORDS [codex]
+    local tr="$WORK/claude-tail.jsonl" out
+    seed idle; W "$GENUINE"
+    jq -nc --argjson n "$1" 'range($n) | {type:"assistant",timestamp:((1760000000+.)|todate),
+        message:{content:[{type:"tool_use"}]}}' > "$tr" || return 1
+    if [ "${2:-}" = codex ]; then out="$(codex_stop "$tr" "Finished.")" || return 1
+    else out="$(jq -nc --arg p "$tr" '{transcript_path:$p}' | bash "$HOOKS_DIR/comm-status-idle.sh")" || return 1; fi
+    [ -z "$out" ] && expect done/-/-/-/d end || { echo "    missing prompt produced a hold: $out"; return 1; }
+}
+case_partial_call_count() {  # codex, claude-block, or claude-message
+    local tr="$WORK/partial.jsonl" out
+    seed idle; W "$GENUINE"
+    if [ "$1" = codex ]; then
+        codex_rollout 9 61 || return 1
+        jq -c 'if .payload.type=="message" then .payload.type=42 else . end' "$WORK/codex.jsonl" > "$tr" || return 1
+        out="$(codex_stop "$tr" "Finished.")" || return 1
+    else
+        jq -nc --arg shape "$1" '{type:"user",timestamp:"2026-01-01T00:00:00Z",message:{content:"go"}},
+            (([range(9)|{type:"tool_use"}]) as $calls
+             | (if $shape=="claude-block" then {content:($calls+[42])} else {content:$calls}, 42 end)
+             | {type:"assistant",timestamp:"2026-01-01T00:01:01Z",message:.})' > "$tr" || return 1
+        out="$(jq -nc --arg p "$tr" '{transcript_path:$p}' | bash "$HOOKS_DIR/comm-status-idle.sh")" || return 1
+    fi
+    effort_message "$out" "at least 9 tool calls over at least 1 min"
+}
+case_claude_measurement() {  # NUMBER-OF-CALLS START-TIMESTAMP END-TIMESTAMP EXPECTED-MEASURE [UNREADABLE]
+    local tr="$WORK/claude-measured.jsonl" out
+    seed idle; W "$GENUINE"
+    jq -nc --argjson n "$1" --arg t0 "$2" --arg t1 "$3" --argjson unreadable "${5:-false}" '
+        {type:"user", timestamp:$t0, message:{content:"go"}},
+        (range($n) | {type:"assistant", timestamp:$t1, message:{content:[{type:"tool_use"}]}}),
+        (select($unreadable) | {type:"assistant", timestamp:$t1, message:{content:null}})' > "$tr" || return 1
+    out="$(printf '%s' "$tr" | jq -Rsc '{transcript_path:.}' | bash "$HOOKS_DIR/comm-status-idle.sh" 2>&1)" || return 1
+    if [ -z "$4" ]; then
+        [ -z "$out" ] && expect done/-/-/-/d end || { echo "    unexpected output: $out"; return 1; }
+    else
+        effort_message "$out" "$4"
+    fi
+}
+effort_message() {
+    [ -n "$1" ] && printf '%s' "$1" | jq -e --arg m "$2" '
+        .decision=="block" and (.reason|startswith("This turn ran " + $m + " and ends with no closing marker."))' >/dev/null &&
+        expect working/user/-/-/- held || { echo "    expected '$2', got '$1'"; return 1; }
+}
+case_full_tail() {  # AGENT
+    local tr="$WORK/long.jsonl" out
+    seed idle; W "$GENUINE"
+    if [ "$1" = codex ]; then
+        codex_rollout 1000 361 || return 1
+        printf '%s\n' '{"type":"response_item","payload":{"type":"reasoning"}}' >> "$WORK/codex.jsonl"
+        out="$(codex_stop "$WORK/codex.jsonl" "Finished.")"
+        effort_message "$out" "at least 999 tool calls over at least 6 min"
+    else
+        jq -nc '{type:"user",message:{content:"go"}},
+            (range(3002) as $i | {type:"assistant", timestamp:(if $i==3000 then "2026-01-01T00:06:00.125Z"
+                 elif $i==3001 then null else "2026-01-01T00:00:00.125Z" end), message:{content:[{type:"tool_use"}]}})' > "$tr" || return 1
+        out="$(printf '%s' "$tr" | jq -Rsc '{transcript_path:.}' | bash "$HOOKS_DIR/comm-status-idle.sh")"
+        effort_message "$out" "at least 3000 tool calls over at least 6 min"
+    fi
+}
+case_quiet_full_tail() {
+    local tr="$WORK/quiet-tail.jsonl" out
+    seed idle; W "$GENUINE"
+    jq -nc --arg agent "$1" '
+        (if $agent=="codex" then {type:"event_msg",payload:{type:"task_started",turn_id:"current"}}
+         else {type:"user",message:{content:"go"}} end),
+        (range(3000) as $i
+         | (if $agent=="codex" then {type:"event_msg",payload:{type:"item_completed",turn_id:"current",item:{type:"Reasoning"}}}
+            else {type:"progress"} end)
+         + {timestamp:(if $i==2999 then "2026-01-01T00:05:00.625Z" else "2026-01-01T00:00:00.625Z" end)})' > "$tr" || return 1
+    if [ "$1" = codex ]; then out="$(codex_stop "$tr" "Finished.")"
+    else out="$(printf '%s' "$tr" | jq -Rsc '{transcript_path:.}' | bash "$HOOKS_DIR/comm-status-idle.sh")"; fi
+    effort_message "$out" "at least 0 tool calls over at least 5 min"
+}
+case_codex_skips_claude_slice() {
+    local tr="$WORK/wrong-shape.jsonl" out
+    seed idle; W "$GENUINE"
+    printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"text","text":"SITREP-WAITING: prior job"}]}}' > "$tr"
+    out="$(codex_stop "$tr" "Finished.")"
+    [ -z "$out" ] && expect done/-/-/-/d end
+}
 case_effort_user_turn_without_marker_gets_one_soft_nudge() {
     seed idle; W "$GENUINE"
     local out; out="$(ITX 10 60 'Fixed it; all green.')"

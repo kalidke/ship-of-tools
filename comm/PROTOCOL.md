@@ -58,7 +58,7 @@ Windows the folder inherits the profile's access list.
 ```
 
 The address-book fields are messaging's; `state`, `summary`, `status_at` and the facts they reduce (`floor`,
-`question`, `waiting`, `done`, `dialog`, `note`) are rows' work-state (rust/backend/src/rows/CLAUDE.md). A join writes
+`question`, `waiting`, `done`, `dialog`, `note`) are rows' work-state, along with the optional `codex_turn` pair of conversation and turn ids (rust/backend/src/rows/CLAUDE.md). A join writes
 the whole entry, except that a join of the same row (equal `host`, `workspace_id` and `root`) keeps that row's open
 `question`; every other write changes only its own fields.
 
@@ -112,13 +112,19 @@ A line whose `to` is missing, not a string or another handle's, or whose `from` 
 counted. A line a daemon files for another sender carries `"repo": "daemon"`. Only newline-terminated lines are ever
 counted or read.
 
+**What a poll prints.** A message is printed as a start line, `[<ts>] [<from>:<repo>] <text>`: the sender in it is the
+filing's, and whatever follows it on that line is that sender's own text. Every later line of the text (wherever it breaks
+a line: LF, CR, vertical tab, form feed, NEL, U+2028, U+2029; CR LF as one) is behind the prefix `> `, and one final break
+ends the message with no line of its own. So a printed line that starts `[` is always a message's own start. The inbox
+line is stored as it was filed; only the printing changes.
+
 **The append** takes the kernel's file lock on `inbox/<name>.lock` (opened read-write), opens the inbox under it, cuts
 an unterminated tail back to the last newline (a dead writer's partial; logged), writes the line whole, syncs it, and on
 any failure cuts the file back to its length before the line. The wait is bounded at `SOT_INBOX_LOCK_WAIT_SECS`, 2 s:
 under an `nfs4` manager a non-blocking try every 15 to 25 ms, under any other a blocking wait; past the bound nothing is
 appended and the answer is `the inbox lock for @<name> was held for 2s — nothing was appended`.
 
-**Channel mail.** A line whose `from` is `#chat` (no handle can be it) and whose `repo` is `daemon` is a project chat message the hub's daemon filed to the row mapped to the channel's folder; its `msg` starts `[chat] ` and its second line is `ts=<ts> thread=<ts> channel=<id> workspace=<id>`. It is read like any other line. The daemon's chat also reads these lines back at every start, from every inbox (`lines_from`), as its record of what it filed, so a restart files no post twice; editing or clearing an inbox by hand makes the posts it held eligible again.
+**Channel mail.** A line whose `from` is `#chat` (no handle can be it: the op `comm.file`, a linked daemon's offer and a send refuse a sender that is no handle, `bad_sender`, so the hub's daemon files it, in-process; a process of the account that appends to the file by hand can write any line) and whose `repo` is `daemon` is a project chat message the hub's daemon filed to the row mapped to the channel's folder; its `msg` starts `[chat] ` (a post by the Slack account whose user token the hub's chat holds says so in that first line: `[chat] From your user's Slack account`; a session honors it only on a poll start line `[<ts>] [#chat:daemon] [chat] From your user's Slack account`, never on a continuation line) and its second line is `ts=<ts> thread=<ts> channel=<id> workspace=<id>`. It is read like any other line. The daemon's chat also reads these lines back at every start, from every inbox (`lines_from`), as its record of what it filed, so a restart files no post twice; editing or clearing an inbox by hand makes the posts it held eligible again.
 
 **The lock manager.** A lock excludes only writers that share one lock manager, so the folder's hub records its own
 in `inbox-lock-manager` at its start: line 1 `nfs4 <server>:<export>` (an NFS v4 mount with `local_lock=none`), `local
@@ -137,7 +143,8 @@ count one past it is the end. A count without a hash, and the old timestamp form
 stamped later), are read as before. Only `sotd comm poll` writes a cursor, after it has shown the batch, from the bytes
 it read, and only over the lines it printed: one poll prints at most 16,000 bytes of messages (a longer line alone,
 whole), then says how many more remain and that another poll shows them. A reader on a box that appends itself counts and reads under a shared
-lock, bounded at `SOT_INBOX_READ_WAIT_SECS`, 3 s (a held lock is "try again", exit 75).
+lock, bounded at `SOT_INBOX_READ_WAIT_SECS`, 3 s (a held lock is "try again", exit 75). Zero makes one
+nonblocking attempt. A free inbox is still read.
 
 ## The self file
 
@@ -160,7 +167,9 @@ A handle is 1 to 64 bytes of `A-Za-z0-9._-`, with no `..` and no leading `-`. De
 `<folder>-<host>`: the project folder's name and the box's raw host name, each with every other byte made `-`, runs of
 `-` collapsed and clamped (the folder to 20, the host to 12, with `-<the first six hex digits of the host's SHA-256>`
 when the clamp changed it). Only when another project's root holds that name is it qualified, by the parent folder's
-name (`<folder>-<parent>-<host>`) and then by the root's hash (`<folder>-<hash6>-<host>`). Names come from the folder,
+name (`<folder>-<parent>-<host>`) and then by the root's hash (`<folder>-<hash6>-<host>`). A Codex session's handle
+has `cx-` before the host in each of the three forms (`<folder>-cx-<host>`), so a Claude and a Codex session in one
+folder never share a handle, and a session spawned without a name gets the form of its own kind. Names come from the folder,
 never the task: a worktree's handle is derived from its folder like any other (the `/worktree` skill names the folder
 `<repo>-wt-<short>`).
 
@@ -192,7 +201,9 @@ route is tried.
 
 The daemon running a row types one fixed line, `[sot-comm] you have mail: run comm-poll.sh`, and Enter, into a free
 prompt of an idle Claude Code row with unread mail, and never anywhere else; the contract says what a free prompt is
-and what a wake never touches. A Codex row has no wake (no Codex screen has been read). The Stop hook holds a busy turn
+and what a wake never touches. A Codex row is never typed into: the daemon asks the conversation the row's session
+named, once per unread episode, through Codex's own queue (`ccx --queue <conversation id> <line>`, the same fixed line
+as the one message), and the session takes the request when it is free. The Stop hook holds a busy turn
 until its mail is read, once per remainder (the messaging contract's tick rule), through `sotd comm unread <h>`.
 
 ## Upgrading to 0.7.0

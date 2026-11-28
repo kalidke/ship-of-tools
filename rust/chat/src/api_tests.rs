@@ -9,34 +9,34 @@ use serde_json::{json, Value};
 use sot_protocol::chat::Origin;
 
 use crate::api::{
-    identify_at, Api, ApiError, Bounds, Channel, Continuation, FileFetch, FileOutcome, FileVariant, HistoryQuery,
+    identify_at, tag_of, Api, ApiError, Bounds, Channel, Continuation, FileFetch, FileOutcome, FileVariant, HistoryQuery,
     Identified, JoinOutcome, PostKind, PostOutcome, ScanQuery, ASSUMED_RETRY, MAX_CHAT_FILE, MAX_CURSOR, MAX_LISTED,
     MAX_NAMES, MAX_RETRY, MAX_SCAN, MAX_THUMB,
 };
-use crate::fake_slack::{eventually, FakeSlack, Files, Identity, Reply, Seen, Upload};
-use crate::http::{HttpError, Secret};
+use crate::fake_slack::{eventually, listed_share, Fault, FakeSlack, Files, Identity, Posts, Reply, Seen, Upload};
+use crate::http::{HttpError, Request, Secret};
 use crate::normalize::MAX_TEXT;
 
-const TOKEN: &str = "sentinel-bot-token-not-a-credential";
+pub(crate) const TOKEN: &str = "sentinel-bot-token-not-a-credential";
 /// The person's user token, a different bearer from the bot's so a test can tell which one a request carried.
 const PERSON: &str = "sentinel-person-token-not-a-credential";
 const WS: &str = "T0TEAM";
-const OWN_USER: &str = "U0BOT";
-const OWN_BOT: &str = "B0BOT";
+pub(crate) const OWN_USER: &str = "U0BOT";
+pub(crate) const OWN_BOT: &str = "B0BOT";
 /// Retry headers a limited answer carries, the wait they mean, and whether it was assumed.
 type Case<'a> = (&'a [(&'a str, &'a str)], Duration, bool);
 
 const T0: &str = "1700000000.000000";
 
 /// Every test body runs under one bound: a hung fixture fails here instead of waiting.
-async fn bounded<T>(body: impl Future<Output = T>) -> T {
+pub(crate) async fn bounded<T>(body: impl Future<Output = T>) -> T {
     tokio::time::timeout(Duration::from_secs(90), body)
         .await
         .expect("the test exceeded its bound")
 }
 
 /// An `Api` holding the bot's token and the person's.
-fn new_api(fake: &FakeSlack) -> Api {
+pub(crate) fn new_api(fake: &FakeSlack) -> Api {
     new_api_with(fake, Some(PERSON))
 }
 
@@ -48,14 +48,14 @@ fn new_api_with(fake: &FakeSlack, person: Option<&str>) -> Api {
 }
 
 /// An `Api` that has read the bot identity.
-async fn ready(fake: &FakeSlack) -> Api {
+pub(crate) async fn ready(fake: &FakeSlack) -> Api {
     let api = new_api(fake);
     api.auth_test().await.expect("auth.test");
     api
 }
 
 /// `auth.test`, answered for every script.
-fn auth(seen: &Seen) -> Option<Reply> {
+pub(crate) fn auth(seen: &Seen) -> Option<Reply> {
     (seen.path() == "/api/auth.test").then(|| {
         Reply::json(&json!({"ok": true, "team_id": WS, "user_id": OWN_USER, "bot_id": OWN_BOT}))
     })
@@ -72,7 +72,7 @@ fn status(code: u16, headers: &[(&str, &str)], body: &Value) -> Reply {
     }
 }
 
-fn calls(fake: &FakeSlack, method: &str) -> usize {
+pub(crate) fn calls(fake: &FakeSlack, method: &str) -> usize {
     let path = format!("/api/{method}");
     fake.seen().iter().filter(|s| s.path() == path).count()
 }
@@ -480,7 +480,7 @@ async fn lost_post_answer_is_unknown_and_never_resent() {
             .post("C0CHAN", None, PostKind::Person, "Ada Test", "hello")
             .await
             .unwrap();
-        assert_eq!(outcome, PostOutcome::Unknown);
+        assert_eq!(outcome, PostOutcome::Unknown("protocol".into()));
         tokio::time::sleep(Duration::from_millis(500)).await;
         assert_eq!(posts(&fake), 1, "submitted once, never resent");
 
@@ -547,8 +547,18 @@ async fn a_post_carries_its_author_and_every_unconfirmed_answer_is_unknown() {
 
         assert_eq!(post("C0REJ").await, Ok(PostOutcome::Refused("channel_not_found".into())));
         assert_eq!(post("C0FOUR").await, Ok(PostOutcome::Refused("http_403".into())));
-        for unconfirmed in ["C0INT", "C0ODD", "C0NOTS", "C0BADTS", "C0NOOK", "C0TEXT", "C0FIVE", "C0DROP"] {
-            assert_eq!(post(unconfirmed).await, Ok(PostOutcome::Unknown), "{unconfirmed}");
+        // Each unconfirmed answer carries the fixed code of why, never Slack's text.
+        for (unconfirmed, why) in [
+            ("C0INT", "internal_error"),
+            ("C0ODD", "unknown_error"),
+            ("C0NOTS", "no_ts"),
+            ("C0BADTS", "no_ts"),
+            ("C0NOOK", "no_ok"),
+            ("C0TEXT", "not_json"),
+            ("C0FIVE", "http_503"),
+            ("C0DROP", "protocol"),
+        ] {
+            assert_eq!(post(unconfirmed).await, Ok(PostOutcome::Unknown(why.into())), "{unconfirmed}");
         }
         for limited in ["C0RATE", "C0RATE2"] {
             assert!(
@@ -783,7 +793,7 @@ async fn every_operation_ends_at_its_deadline() {
         assert_eq!(
             api.post("C0CHAN", None, PostKind::Person, "Ada", "hi")
                 .await,
-            Ok(PostOutcome::Unknown)
+            Ok(PostOutcome::Unknown("timeout".into()))
         );
         let mut records = vec![member_record("U0HANG")];
         api.fill_names(&mut records).await;
@@ -1893,6 +1903,11 @@ async fn a_scan_rechecks_its_bounds_and_refuses_a_limit_over_999() {
         for r in refused {
             assert_eq!(r, Err(ApiError::BadRequest));
         }
+        // A zero lower bound, whatever its spelling, is refused unsent: Slack's history answers it `invalid_ts_oldest`.
+        for zero in ["0.000000", "000.000000"] {
+            let q = ScanQuery::new("C0EDGE", None, bounds(Some(zero), Some(SCAN_BEFORE), None), 10);
+            assert_eq!(q, Err(ApiError::BadRequest), "{zero}");
+        }
         let junk = ScanQuery::new("C0EDGE", Some("17000"), both(), 10);
         assert_eq!(junk, Err(ApiError::BadBound));
         assert!(ScanQuery::new("C0EDGE", None, both(), MAX_SCAN).is_ok());
@@ -2286,6 +2301,102 @@ async fn a_file_is_uploaded_unauthorized_and_shared_once_with_its_label() {
     .await;
 }
 
+/// What a scripted Slack answers about one file's share: the share's own answer (`shares` of the share step, `None` for
+/// none) and `files.info` (`shares` of the read, or how the read fails).
+#[derive(Clone)]
+struct Play {
+    share: Option<Value>,
+    info: Info,
+}
+
+#[derive(Clone)]
+enum Info {
+    Shares(Value),
+    /// An answer about another file, whose share names a time.
+    OtherFile(Value),
+    Refused,
+    Limited,
+    Hang,
+}
+
+/// A file post whose share answers as `play` says, into `thread`: the outcome, and how many `files.info` reads were made.
+async fn shared_as(play: Play, thread: Option<&str>) -> (FileOutcome, usize) {
+    let (_, outcome, reads) = shared_with(play, thread, false).await;
+    (outcome, reads)
+}
+
+async fn shared_with(play: Play, thread: Option<&str>, probe_permits: bool) -> (bool, FileOutcome, usize) {
+    let upload = Upload::new().no_ts();
+    let fake = FakeSlack::start(Identity::Trusted, move |seen, port| {
+        if seen.path() == SHARE {
+            if let Some(shares) = &play.share {
+                return Reply::json(&json!({"ok": true, "files": [{"id": "F0FILE", "shares": shares}]}));
+            }
+        }
+        if seen.path() == "/api/files.info" {
+            return match &play.info {
+                Info::Shares(shares) => Reply::json(&json!({"ok": true, "file": {"id": "F0FILE", "shares": shares}})),
+                Info::OtherFile(shares) => Reply::json(&json!({"ok": true, "file": {"id": "F0OTHER", "shares": shares}})),
+                Info::Refused => Reply::json(&json!({"ok": false, "error": "file_not_found"})),
+                Info::Limited => status(429, &[], &json!({})),
+                Info::Hang => Reply::Hang,
+            };
+        }
+        upload.reply(seen, port).unwrap_or(Reply::Drop)
+    })
+    .await;
+    let api = new_api(&fake).with_deadlines(Duration::from_secs(2), Duration::from_secs(10), Duration::from_secs(10));
+    let post = async { api.post_file(api.transfer().unwrap(), "C0CHAN", thread, PostKind::Row, "build-7", "fit.png", PNG.to_vec(), None).await };
+    // While the read is held the post owns no transfer permit: both permits are free to take.
+    let probe = async {
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let (first, second) = (api.transfer(), api.transfer());
+        !probe_permits || (first.is_ok() && second.is_ok())
+    };
+    let (outcome, free) = tokio::join!(post, probe);
+    let reads = calls(&fake, "files.info");
+    fake.shutdown().await;
+    (free, outcome.unwrap(), reads)
+}
+
+/// A share Slack acknowledged with no time asks `files.info` once, and its answer names the time; a thread's own time, or
+/// a share naming another thread, is never the post's time, from the share's answer and from `files.info` alike.
+#[tokio::test]
+async fn a_share_with_no_time_asks_files_info_once_and_never_takes_a_threads_own_time() {
+    bounded(async {
+        let at = |ts: &str| json!({"public": {"C0CHAN": [{"ts": ts}]}});
+        let named = "1700000900.000300";
+        let none = Play { share: None, info: Info::Shares(json!({})) };
+        let posted = |time: Option<&str>| FileOutcome::Posted { file: "F0FILE".into(), ts: time.map(ts) };
+
+        // `files.info` names the share's time: that is the post's time, from one read.
+        assert_eq!(shared_as(Play { info: Info::Shares(at(named)), ..none.clone() }, None).await, (posted(Some(named)), 1));
+        // An answer about another file is no answer about this one, whatever time it names.
+        assert_eq!(shared_as(Play { info: Info::OtherFile(at(named)), ..none.clone() }, None).await, (posted(None), 1));
+        // It names none, or fails, or is limited: the share is still posted, with no time, after one read.
+        assert_eq!(shared_as(none.clone(), None).await, (posted(None), 1));
+        for info in [Info::Refused, Info::Limited] {
+            assert_eq!(shared_as(Play { info, ..none.clone() }, None).await, (posted(None), 1));
+        }
+        // A share whose own answer names the time asks nothing more.
+        assert_eq!(shared_as(Play { share: Some(at(named)), info: Info::Refused }, None).await, (posted(Some(named)), 0));
+        // In a thread: an entry with the parent's own time, or naming another thread, is no time, from either answer.
+        let parent = "1700000800.000100";
+        let entry = |ts: &str, thread: &str| json!({"public": {"C0CHAN": [{"ts": ts, "thread_ts": thread}]}});
+        for shares in [at(parent), entry(parent, parent), entry(named, "1700000700.000100")] {
+            assert_eq!(shared_as(Play { share: Some(shares.clone()), info: Info::Refused }, Some(parent)).await, (posted(None), 1), "{shares}");
+            assert_eq!(shared_as(Play { share: None, info: Info::Shares(shares.clone()) }, Some(parent)).await, (posted(None), 1), "{shares}");
+        }
+        // A reply of the thread is its time.
+        assert_eq!(shared_as(Play { share: Some(entry(named, parent)), info: Info::Refused }, Some(parent)).await, (posted(Some(named)), 0));
+        assert_eq!(shared_as(Play { share: None, info: Info::Shares(entry(named, parent)) }, Some(parent)).await, (posted(Some(named)), 1));
+        // The read holds no transfer permit: while it hangs both permits are free, and the post ends at its deadline.
+        let (free, outcome, reads) = shared_with(Play { info: Info::Hang, ..none }, None, true).await;
+        assert_eq!((free, outcome, reads), (true, posted(None), 1));
+    })
+    .await;
+}
+
 /// Each step's failure by the file's name: `drop1` and `hang1` at step 1, `drop2` and `hang2` at the upload, and at
 /// the share `drop3`, `hang3`, `five` (a 503) and `noid` (an `ok` without the file).
 #[tokio::test]
@@ -2348,9 +2459,9 @@ async fn only_the_share_can_be_unknown() {
         assert!(fake.seen().iter().any(|s| s.path() == "/upload/hang2"), "hang2 timed out at the upload, not before it");
         assert_eq!(shared(&fake), 0, "no share is sent after a failure before it");
 
-        for at_the_share in ["drop3", "hang3", "five", "noid"] {
+        for (at_the_share, why) in [("drop3", "protocol"), ("hang3", "timeout"), ("five", "http_503"), ("noid", "no_file_id")] {
             let start = Instant::now();
-            assert_eq!(post(at_the_share).await, Ok(FileOutcome::Unknown), "{at_the_share}");
+            assert_eq!(post(at_the_share).await, Ok(FileOutcome::Unknown(why.into())), "{at_the_share}");
             assert!(start.elapsed() < Duration::from_secs(5), "{at_the_share} ended at {:?}", start.elapsed());
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
@@ -2381,8 +2492,9 @@ async fn a_share_with_no_ts_is_posted_with_its_file() {
     .await;
 }
 
-/// A file this client shared, read back through history in the fake as a `file_share` message from the app with the
-/// share's comment as its text, normalizes to the origin and name it was posted as, its text the comment alone.
+/// A file this client shared, read back through history in the fake as Slack lists a share (a message from the app with
+/// no `subtype`, the label and the comment as its text), normalizes to the origin and name it was posted as, its text
+/// the comment alone.
 #[tokio::test]
 async fn a_file_share_read_back_through_history_keeps_its_origin() {
     bounded(async {
@@ -2399,12 +2511,9 @@ async fn a_file_share_read_back_through_history_keeps_its_origin() {
                     let mut store = store.lock().unwrap();
                     let ts = format!("1700000{:03}.000100", store.len() + 1);
                     let (channel, file) = (body["channel_id"].clone(), &body["files"][0]);
-                    // As Slack stores a share: the app's bot id and user, the comment as text, the file.
-                    store.push(json!({
-                        "ts": ts, "subtype": "file_share", "bot_id": OWN_BOT, "user": OWN_USER,
-                        "text": body["initial_comment"], "upload": false,
-                        "files": [{"id": file["id"], "name": file["title"], "mimetype": "image/png", "size": PNG.len()}],
-                    }));
+                    // As Slack lists a share: no subtype, the app's bot id and user, the label and comment as text, the file.
+                    let file = json!({"id": file["id"], "name": file["title"], "mimetype": "image/png"});
+                    store.push(listed_share(&ts, None, OWN_BOT, OWN_USER, body["initial_comment"].as_str().unwrap_or(""), &file));
                     let shares = json!({channel.as_str().unwrap(): [{"ts": ts}]});
                     Reply::json(&json!({"ok": true, "files": [{"id": file["id"], "shares": {"public": shares}}]}))
                 }
@@ -2549,7 +2658,7 @@ async fn a_file_post_shows_no_token_or_private_url_in_any_error() {
             "Refused(\"malformed\")",
             "Refused(\"destination\")",
             "Refused(\"http_403\")",
-            "Unknown",
+            "Unknown(\"unknown_error\")",
             "Refused(\"http_400\")",
             "BadRequest bad_request",
         ];
@@ -3273,7 +3382,367 @@ async fn the_workspaces_name_comes_from_auth_test_and_a_bad_one_is_none() {
             assert_eq!(api.workspace_name().as_deref(), name, "{mode}");
             let id = identify_at(&fake.http(), Secret::new(TOKEN), base).await.unwrap();
             assert_eq!(id.name.as_deref(), name, "identify, {mode}");
+            assert_eq!(api.workspace_tag().as_deref(), name, "no address: the name stands in, {mode}");
         }
+        fake.shutdown().await;
+    })
+    .await;
+}
+
+/// The workspace's short name is the first label of its Slack address; an address that is not under `slack.com`, not
+/// https or with an odd label gives the name's place to the name.
+#[test]
+fn the_workspace_tag_is_the_first_label_of_its_slack_address() {
+    for (url, team, tag) in [
+        ("https://acme.slack.com/", Some("Acme Lab"), Some("acme")),
+        ("https://acme-two.slack.com", None, Some("acme-two")),
+        ("https://acme.enterprise.slack.com/x", None, Some("acme")),
+        ("http://acme.slack.com/", Some("Acme Lab"), Some("Acme Lab")),
+        ("https://acme.example.com/", Some("Acme Lab"), Some("Acme Lab")),
+        ("https://a%20b.slack.com/", None, None),
+        ("https://.slack.com/", None, None),
+    ] {
+        let mut v = serde_json::json!({ "url": url });
+        if let Some(t) = team {
+            v["team"] = t.into();
+        }
+        assert_eq!(tag_of(&v).as_deref(), tag, "{url}");
+    }
+    assert_eq!(tag_of(&serde_json::json!({ "team": "Acme Lab" })).as_deref(), Some("Acme Lab"), "no address");
+}
+
+/// The Slack id of the user token's account is kept only when the start's `auth.test` under that token
+/// answers this workspace with a valid `user_id`, and it goes with the token: a token of another workspace, one Slack
+/// refuses and one a refused post made the client forget keep no id; an answer that names none, or none for this
+/// workspace, keeps the token and no id; no token at all has none.
+#[tokio::test]
+async fn the_user_tokens_account_is_kept_with_the_token_and_only_then() {
+    bounded(async {
+        let fake = FakeSlack::start(Identity::Trusted, |seen, _| {
+            let mode = seen.path().split('/').nth(2).unwrap_or_default().to_string();
+            if seen.path().ends_with("/chat.postMessage") {
+                return Reply::json(&json!({"ok": false, "error": "token_revoked"}));
+            }
+            let id = |team: &str, user: &str| Reply::json(&json!({"ok": true, "team_id": team, "user_id": user}));
+            match mode.as_str() {
+                "ok" => id(WS, "U0ADA"),
+                "nouser" => Reply::json(&json!({"ok": true, "team_id": WS})),
+                "baduser" => id(WS, "not an id"),
+                "noteam" => Reply::json(&json!({"ok": true, "user_id": "U0ADA"})),
+                "other" => id("T0OTHER", "U0ADA"),
+                "refused" => Reply::json(&json!({"ok": false, "error": "invalid_auth"})),
+                _ => status(500, &[], &json!({})),
+            }
+        })
+        .await;
+        let api_in = |mode: &str, person: Option<&str>| {
+            Api::new(fake.http(), Secret::new(TOKEN), WS).unwrap().with_person(person.map(Secret::new)).with_base(fake.url("slack.com", &format!("/api/{mode}/")))
+        };
+        for (mode, dropped, held, id) in [
+            ("ok", None, true, Some("U0ADA")),
+            ("nouser", None, true, None),
+            ("baduser", None, true, None),
+            ("noteam", None, true, None),
+            ("down", None, true, None),
+            ("other", Some("user_token_other_workspace"), false, None),
+            ("refused", Some("user_token_refused"), false, None),
+        ] {
+            let api = api_in(mode, Some(PERSON));
+            assert_eq!(api.person_id(), None, "{mode}: nothing is kept before the check");
+            assert_eq!(api.check_person().await, dropped, "{mode}");
+            assert_eq!((api.holds_person_token(), api.person_id().as_deref()), (held, id), "{mode}");
+        }
+        // No token: the check asks nothing and there is no id.
+        let bare = api_in("ok", None);
+        assert_eq!(bare.check_person().await, None);
+        assert_eq!(bare.person_id(), None);
+        // The token a refused post made the client forget takes its id with it; a row's refused post leaves both.
+        let api = api_in("ok", Some(PERSON));
+        api.check_person().await;
+        assert_eq!(api.post("C0CHAN", None, PostKind::Person, "tester", "hi").await, Ok(PostOutcome::Refused("token_revoked".into())));
+        assert_eq!((api.holds_person_token(), api.person_id()), (false, None));
+        fake.shutdown().await;
+    })
+    .await;
+}
+
+use crate::api::DeleteOutcome;
+
+/// A delete goes out once under the bot's token, never the person's, whatever Slack answers, and each answer is the
+/// outcome it says: a message the app did not post is Slack's refusal and stays, one already gone is its own outcome.
+#[tokio::test]
+async fn a_delete_is_made_once_under_the_bots_token_and_each_answer_has_its_outcome() {
+    bounded(async {
+        let fake = FakeSlack::start(Identity::Trusted, |seen, _| {
+            if let Some(r) = auth(seen) {
+                return r;
+            }
+            match seen.json().unwrap_or_default()["channel"].as_str().unwrap_or("") {
+                "C0OK" => Reply::json(&json!({"ok": true, "channel": "C0OK", "ts": "1700000700.000100"})),
+                "C0GONE" => Reply::json(&json!({"ok": false, "error": "message_not_found"})),
+                "C0NOT" => Reply::json(&json!({"ok": false, "error": "cant_delete_message"})),
+                "C0FOUR" => status(403, &[], &json!({})),
+                "C0RATE" => status(429, &[], &json!({})),
+                "C0RATE7" => status(429, &[("Retry-After", "7")], &json!({})),
+                "C0INT" => Reply::json(&json!({"ok": false, "error": "internal_error"})),
+                "C0FIVE" => status(503, &[], &json!({})),
+                "C0NOOK" => Reply::json(&json!({"ts": "1700000700.000100"})),
+                _ => Reply::Drop,
+            }
+        })
+        .await;
+        let api = ready(&fake).await;
+        let delete = |c: &'static str| api.delete_message(c, "1700000700.000100");
+
+        assert_eq!(delete("C0OK").await, Ok(DeleteOutcome::Deleted));
+        let sent = fake.seen().into_iter().find(|s| s.path() == "/api/chat.delete").unwrap();
+        assert_eq!(sent.method, "POST");
+        assert_eq!(sent.authorization.as_deref(), Some(&*format!("Bearer {TOKEN}")), "the bot's token, never the person's");
+        assert_eq!(sent.json().unwrap(), json!({"channel": "C0OK", "ts": "1700000700.000100"}));
+
+        assert_eq!(delete("C0GONE").await, Ok(DeleteOutcome::Gone));
+        assert_eq!(delete("C0NOT").await, Ok(DeleteOutcome::Refused("cant_delete_message".into())));
+        assert_eq!(delete("C0FOUR").await, Ok(DeleteOutcome::Refused("http_403".into())));
+        // A limit carries Slack's wait when its answer has one, and a guess flagged as one when it has none.
+        assert_eq!(delete("C0RATE").await, Ok(DeleteOutcome::Limited { retry_after: ASSUMED_RETRY, assumed: true }));
+        assert_eq!(delete("C0RATE7").await, Ok(DeleteOutcome::Limited { retry_after: Duration::from_secs(7), assumed: false }));
+        for (unconfirmed, why) in [("C0INT", "internal_error"), ("C0FIVE", "http_503"), ("C0NOOK", "no_ok"), ("C0DROP", "protocol")] {
+            assert_eq!(delete(unconfirmed).await, Ok(DeleteOutcome::Unknown(why.into())), "{unconfirmed}");
+        }
+        // Ten deletes, ten requests: none repeated, and the person's token carried none of them.
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert_eq!(calls(&fake, "chat.delete"), 10);
+        assert!(fake.seen().iter().all(|s| s.authorization.as_deref() != Some(&*format!("Bearer {PERSON}"))));
+
+        // Input a delete cannot carry is refused before sending.
+        let before = fake.seen().len();
+        for (channel, ts) in [("C0OK", "1700000700.00010"), ("C0OK", "17.5"), ("C0OK", ""), ("bad id", "1700000700.000100")] {
+            assert!(api.delete_message(channel, ts).await.is_err(), "{channel} {ts}");
+        }
+        assert_eq!(fake.seen().len(), before);
+
+        // A client whose service has begun to stop sends nothing more (chat guarantee 22), whatever the delete's input.
+        api.close();
+        assert_eq!(delete("C0OK").await, Err(ApiError::Closed));
+        assert_eq!(fake.seen().len(), before);
+        fake.shutdown().await;
+    })
+    .await;
+}
+
+/// A delete Slack refuses for the bot token ends the service as every bot-token call does (guarantee 22): the refusal is
+/// the delete's answer, and nothing more is sent after it.
+#[tokio::test]
+async fn a_delete_the_bot_token_refuses_ends_the_service() {
+    bounded(async {
+        let fake = FakeSlack::start(Identity::Trusted, |seen, _| {
+            auth(seen).unwrap_or_else(|| Reply::json(&json!({"ok": false, "error": "invalid_auth"})))
+        })
+        .await;
+        let api = ready(&fake).await;
+        assert_eq!(api.delete_message("C0OK", "1700000700.000100").await, Ok(DeleteOutcome::Refused("invalid_auth".into())));
+        let sent = fake.seen().len();
+        assert_eq!(api.delete_message("C0OK", "1700000700.000100").await, Err(ApiError::Closed));
+        assert_eq!(fake.seen().len(), sent, "nothing is sent once the service has ended");
+        fake.shutdown().await;
+    })
+    .await;
+}
+
+/// A given channel is an id when it is a Slack id beginning `C` or `G`, else a name; a name matches the listed channels whose
+/// name is it with one leading `#` dropped, ASCII case ignored, and no other (no prefix, no second `#`, no other letters).
+#[test]
+fn a_channel_is_given_by_its_id_or_its_name_without_case_or_one_hash() {
+    use crate::api::{given, named, Channel, Given};
+    for id in ["C0123ABCD", "G0PRIVATE1", "C0PUB", "C"] {
+        assert_eq!(given(id), Given::Id(id), "{id}");
+    }
+    // Lowercase, a user or workspace id, a hash, a space, an empty string and an over-long id are names.
+    for name in ["c0123abcd", "general", "#general", "U0AAAA", "T0AAAA", "C0 PUB", "", &format!("C{}", "A".repeat(32))] {
+        assert_eq!(given(name), Given::Name(name), "{name}");
+    }
+    let channel = |id: &str, name: &str| Channel { id: id.into(), name: name.into(), private: false, member: true };
+    let list = vec![channel("C1", "general"), channel("C2", "Random"), channel("C3", "gen"), channel("C4", "#odd"), channel("C5", "general")];
+    let ids = |name: &str| named(&list, name).iter().map(|c| c.id.clone()).collect::<Vec<_>>();
+    assert_eq!(ids("general"), ["C1", "C5"], "every channel with the name, in the list's order");
+    assert_eq!(ids("#general"), ["C1", "C5"], "one leading hash is dropped");
+    assert_eq!(ids("RANDOM"), ["C2"], "ASCII case is ignored");
+    assert_eq!(ids("gen"), ["C3"], "no prefix match");
+    assert_eq!(ids("##odd"), ["C4"], "only one hash is dropped, so a name that begins with one is the listed one");
+    assert_eq!(ids("#odd"), Vec::<String>::new());
+    assert_eq!(ids(""), Vec::<String>::new());
+}
+
+/// A fake over `posts`, answering `auth.test` too.
+pub(crate) async fn posts_fake(posts: &Arc<Posts>) -> FakeSlack {
+    let posts = posts.clone();
+    FakeSlack::start(Identity::Trusted, move |seen, _| auth(seen).or_else(|| posts.reply(seen)).unwrap_or(Reply::Drop)).await
+}
+
+/// One call to the fake, as a reply's status and JSON body; a call the fake never answers is `None`.
+pub(crate) async fn slack(fake: &FakeSlack, method: &str, query: &str, body: Option<Value>) -> Option<(u16, Value)> {
+    let url = fake.url("slack.com", &format!("/api/{method}?{query}"));
+    let deadline = Duration::from_secs(5);
+    let request = match body {
+        Some(body) => Request::post(url, deadline, "application/json", body.to_string().into_bytes()),
+        None => Request::get(url, deadline),
+    };
+    let response = fake.http().send(request.bearer(Secret::new(TOKEN))).await.ok()?;
+    Some((response.status(), serde_json::from_slice(response.body()).unwrap_or_default()))
+}
+
+pub(crate) async fn info(fake: &FakeSlack, file: &str) -> Value {
+    slack(fake, "files.info", &format!("file={file}"), None).await.expect("an answer").1
+}
+
+async fn files_delete(fake: &FakeSlack, file: &str) -> Value {
+    slack(fake, "files.delete", "", Some(json!({"file": file}))).await.expect("an answer").1
+}
+
+async fn chat_delete(fake: &FakeSlack, channel: &str, ts: &str) -> Value {
+    slack(fake, "chat.delete", "", Some(json!({"channel": channel, "ts": ts}))).await.expect("an answer").1
+}
+
+/// The messages `conversations.history` lists for `channel` (both bounds one second either side of `ts`).
+async fn held_in(fake: &FakeSlack, channel: &str, ts: &str) -> Vec<Value> {
+    let (oldest, latest) = (ts.replace("1700000100", "1700000099"), ts.replace("1700000100", "1700000101"));
+    let query = format!("channel={channel}&oldest={oldest}&latest={latest}&limit=100&inclusive=false");
+    let answer = slack(fake, "conversations.history", &query, None).await.expect("an answer").1;
+    answer["messages"].as_array().cloned().unwrap_or_default()
+}
+
+pub(crate) fn code(answer: &Value) -> &str {
+    answer["error"].as_str().unwrap_or("ok")
+}
+
+/// `Posts` plays what Slack was measured to do on 2026-11-26, each fact of it: a share's message and its `files.info`, a
+/// message deleted alone (the file survives unshared), a file deleted alone (a tombstone entry in the message), either
+/// order finishing, and the repeat answers. A test that rests on the fake rests on these.
+#[tokio::test]
+async fn the_fake_plays_a_shares_deletes_as_slack_was_measured() {
+    bounded(async {
+        const TS: &str = "1700000100.000100";
+        let posts = Arc::new(
+            Posts::new(OWN_USER, OWN_BOT)
+                .share("C0CHAN", TS, None, "F0AAAA")
+                .share("C0CHAN", "1700000100.000200", None, "F0BBBB")
+                .share("G0PRIV", "1700000100.000300", Some("1700000100.000250"), "F0CCCC")
+                .bot_post("G0PRIV", "1700000100.000250", None)
+                .member_post("C0CHAN", "1700000100.000400", None, Some("F0DDDD")),
+        );
+        let fake = posts_fake(&posts).await;
+
+        // A share's message: no subtype, the bot's, `upload`, one `files` entry; its file as `files.info` lists it.
+        let held_before = held_in(&fake, "C0CHAN", TS).await;
+        let message = held_before.iter().find(|m| m["ts"] == TS).expect("the share is listed");
+        assert_eq!(message.get("subtype"), None);
+        assert_eq!((message["bot_id"].as_str(), message["user"].as_str(), message["upload"].as_bool()), (Some(OWN_BOT), Some(OWN_USER), Some(true)));
+        assert_eq!(message["files"].as_array().unwrap().len(), 1);
+        let file = &info(&fake, "F0AAAA").await["file"];
+        assert_eq!((file["user"].as_str(), file["channels"].clone(), file["groups"].clone(), file["ims"].clone()), (Some(OWN_USER), json!(["C0CHAN"]), json!([]), json!([])));
+        assert_eq!(file["shares"].as_object().unwrap().keys().collect::<Vec<_>>(), ["public"]);
+        assert_eq!(file["shares"]["public"]["C0CHAN"][0]["ts"], TS);
+        assert_eq!(file["shares"]["public"]["C0CHAN"][0].get("thread_ts"), None);
+        // The entry's keys as Slack was measured to list them: more than the rule reads.
+        let keys = |entry: &Value| entry.as_object().unwrap().keys().cloned().collect::<std::collections::BTreeSet<_>>();
+        let measured = ["channel_name", "is_silent_share", "reply_count", "reply_users", "reply_users_count", "share_user_id", "source", "team_id", "ts"];
+        assert_eq!(keys(&file["shares"]["public"]["C0CHAN"][0]), measured.iter().map(|k| k.to_string()).collect());
+        assert_eq!((file["is_public"].as_bool(), file["is_external"].as_bool()), (Some(true), Some(false)));
+
+        // The message deleted alone is gone from the list, and the file survives, shared nowhere.
+        assert_eq!(code(&chat_delete(&fake, "C0CHAN", TS).await), "ok");
+        assert!(!held_in(&fake, "C0CHAN", TS).await.iter().any(|m| m["ts"] == TS), "no tombstone is left");
+        let survivor = info(&fake, "F0AAAA").await;
+        assert_eq!((code(&survivor), survivor["file"]["shares"].clone(), survivor["file"]["channels"].clone()), ("ok", json!({}), json!([])));
+        assert_eq!(survivor["file"]["user"], OWN_USER);
+        // A file delete then finishes it, and the file reads as deleted.
+        assert_eq!(code(&files_delete(&fake, "F0AAAA").await), "ok");
+        assert_eq!(code(&info(&fake, "F0AAAA").await), "file_deleted");
+
+        // The file deleted alone leaves the message listed, its text unchanged and its entry a tombstone.
+        assert_eq!(code(&files_delete(&fake, "F0BBBB").await), "ok");
+        let kept = held_in(&fake, "C0CHAN", TS).await;
+        let message = kept.iter().find(|m| m["ts"] == "1700000100.000200").expect("the message stays");
+        assert_eq!((message.get("subtype"), message["text"].as_str()), (None, Some("text 1700000100.000200")));
+        assert_eq!(message["files"], json!([{"id": "F0BBBB", "mode": "tombstone"}]));
+        assert_eq!(code(&info(&fake, "F0BBBB").await), "file_deleted");
+        assert_eq!(code(&chat_delete(&fake, "C0CHAN", "1700000100.000200").await), "ok");
+        assert!(held_in(&fake, "C0CHAN", TS).await.iter().all(|m| m["ts"] != "1700000100.000200"));
+
+        // The repeats.
+        assert_eq!(code(&files_delete(&fake, "F0AAAA").await), "file_deleted");
+        assert_eq!(code(&files_delete(&fake, "F0NOPE").await), "file_not_found");
+        assert_eq!(code(&info(&fake, "F0NOPE").await), "file_not_found");
+        assert_eq!(code(&chat_delete(&fake, "C0CHAN", TS).await), "message_not_found");
+        assert_eq!(code(&chat_delete(&fake, "C0CHAN", TS).await), "message_not_found");
+
+        // A private channel's share is under `shares.private` and `groups`; a share made in a thread names the thread, and
+        // its message is listed in the thread, not in the channel.
+        let file = &info(&fake, "F0CCCC").await["file"];
+        assert_eq!((file["channels"].clone(), file["groups"].clone()), (json!([]), json!(["G0PRIV"])));
+        assert_eq!((file["shares"]["private"]["G0PRIV"][0]["ts"].as_str(), file["shares"]["private"]["G0PRIV"][0]["thread_ts"].as_str()), (Some("1700000100.000300"), Some("1700000100.000250")));
+        assert_eq!(file["is_public"], false);
+        let thread_keys = keys(&file["shares"]["private"]["G0PRIV"][0]);
+        assert_eq!(thread_keys, measured.iter().chain(&["latest_reply", "thread_ts"]).map(|k| k.to_string()).collect(), "a thread share's entry also has latest_reply and thread_ts");
+        assert_eq!(file["shares"]["private"]["G0PRIV"][0]["latest_reply"], "1700000100.000300");
+        let replies = slack(&fake, "conversations.replies", "channel=G0PRIV&ts=1700000100.000250&oldest=1700000100.000299&latest=1700000100.000301&limit=100&inclusive=false", None).await.unwrap().1;
+        let ts_of = |v: &Value| v["messages"].as_array().unwrap().iter().map(|m| m["ts"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+        assert_eq!(ts_of(&replies), ["1700000100.000250", "1700000100.000300"]);
+        assert!(!held_in(&fake, "G0PRIV", "1700000100.000300").await.iter().any(|m| m["ts"] == "1700000100.000300"));
+
+        // What Slack refuses by its documented codes: a person's file and a person's message.
+        assert_eq!(code(&files_delete(&fake, "F0DDDD").await), "cant_delete_file");
+        assert_eq!(code(&chat_delete(&fake, "C0CHAN", "1700000100.000400").await), "cant_delete_message");
+        assert!(posts.holds_file("F0DDDD") && posts.holds_message("C0CHAN", "1700000100.000400"));
+        fake.shutdown().await;
+    })
+    .await;
+}
+
+/// A fault is once, per method, and `DropAfter` is Slack acting while its answer is lost; a hook runs before the call it
+/// names; a share also made elsewhere is listed there.
+#[tokio::test]
+async fn the_fake_posts_fail_once_and_a_dropped_answer_may_follow_a_change() {
+    bounded(async {
+        const TS: &str = "1700000100.000100";
+        let posts = Arc::new(
+            Posts::new(OWN_USER, OWN_BOT)
+                .share("C0CHAN", TS, None, "F0AAAA")
+                .also_shared("F0AAAA", "C0OTHER", "1700000100.000900")
+                .in_im("F0AAAA", "D0DIRECT"),
+        );
+        let fake = posts_fake(&posts).await;
+        let file = &info(&fake, "F0AAAA").await["file"];
+        assert_eq!((file["channels"].clone(), file["ims"].clone()), (json!(["C0CHAN", "C0OTHER"]), json!(["D0DIRECT"])));
+
+        posts.fault("files.delete", Fault::Drop);
+        posts.fault("files.delete", Fault::DropAfter);
+        assert!(slack(&fake, "files.delete", "", Some(json!({"file": "F0AAAA"}))).await.is_none());
+        assert!(posts.holds_file("F0AAAA"), "a drop before Slack acts changes nothing");
+        assert!(slack(&fake, "files.delete", "", Some(json!({"file": "F0AAAA"}))).await.is_none());
+        assert!(!posts.holds_file("F0AAAA"), "a drop after Slack acts leaves the change");
+        assert_eq!(code(&files_delete(&fake, "F0AAAA").await), "file_deleted", "each fault fires once");
+
+        posts.fault("files.info", Fault::Garbled);
+        let garbled = fake.http().send(Request::get(fake.url("slack.com", "/api/files.info?file=F0AAAA"), Duration::from_secs(5)).bearer(Secret::new(TOKEN))).await.unwrap();
+        assert_eq!((garbled.status(), serde_json::from_slice::<Value>(garbled.body()).is_err()), (200, true), "a 200 that is no JSON");
+        posts.fault("chat.delete", Fault::Limit(Some(7)));
+        posts.fault("chat.delete", Fault::Error("ratelimited"));
+        let limited = fake.http().send(Request::post(fake.url("slack.com", "/api/chat.delete"), Duration::from_secs(5), "application/json", json!({"channel": "C0CHAN", "ts": TS}).to_string().into_bytes()).bearer(Secret::new(TOKEN))).await.unwrap();
+        assert_eq!((limited.status(), limited.header("retry-after")), (429, Some("7")));
+        assert_eq!(code(&chat_delete(&fake, "C0CHAN", TS).await), "ratelimited");
+        assert!(posts.holds_message("C0CHAN", TS));
+        assert_eq!(code(&chat_delete(&fake, "C0CHAN", TS).await), "ok");
+
+        // A hook runs before the call it names, and every other method is not the fake's to answer.
+        let hooked = Arc::new(AtomicUsize::new(0));
+        let seen = hooked.clone();
+        posts.before("files.info", move || {
+            seen.fetch_add(1, Ordering::SeqCst);
+        });
+        info(&fake, "F0AAAA").await;
+        assert_eq!(hooked.load(Ordering::SeqCst), 1);
+        assert_eq!(code(&slack(&fake, "users.list", "", None).await.unwrap_or((0, json!({"error": "dropped"}))).1), "dropped");
         fake.shutdown().await;
     })
     .await;

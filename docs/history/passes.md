@@ -3155,3 +3155,609 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
     what neither had: rewording a shipped skill changes its hash, and the list of shipped skill versions had to
     be regenerated (it also lacked one earlier version of another skill). One quotation remains, in a workflow
     file's comment, which changes only on the maintainer's word.
+
+- Codex parity, 2026-11-21, on the maintainer's ask that day that every function work with Codex. A read-only Codex
+  audit listed what a Codex row lacks against a Claude row (31 candidate landings). From mid-afternoon one Codex
+  session in a row of its own built the items, each from a written brief with a done test; it committed on its own
+  branch and never pushed; the maintaining session read each commit, swept and gated it, had a Claude reviewer probe
+  it, and landed it. Seven landings in about seven hours, six of them built by that session. Its building was the
+  small part of every one (5 to 20 minutes a round); review rounds and the maintaining session's turns were the rest.
+  - The inline renderer: `ccx` passes `--no-alt-screen`, so a Codex row's conversation reaches the terminal's
+    scrollback. Two rounds, 22 minutes, the build 5. Open until a person checks it in a row: CODEX-ROW-NO-SCROLLBACK.
+  - The spawned handle by kind: `sotd comm derive` takes the child's agent kind, and `comm-spawn.sh` passes it only
+    for a Codex child. Built, before the Codex row existed, by a Codex run with write access that the maintaining
+    session started inside itself, committing and running the tests for it (corrected on 2026-11-23 from that run's
+    own job record, after the lab's review of the record found it; this entry had said a Claude builder). That is
+    not one of the uses of Codex the maintainer has named, and it was not done again: Codex builds in a row of its
+    own and reads, without writing, inside another session. One review with no blocker and three smaller items, a
+    second commit; its minutes were not kept.
+  - The shared commands: an install that selects only Codex puts `sot-fe`, `show-result` and `sot-gh-auth` on the
+    path. One review, no blocker (about 147 collision probes held; the list of earlier shipped versions matched the
+    whole history), five smaller items; the follow-up, 8 minutes, checks every shared path before the comm install
+    writes anything, so a file of the person's at one of those names leaves the install untouched and named. Filed
+    open: COMM-REFUSAL-ENDS-INSTALL-MIDWAY.
+  - The end-of-turn hook's counts for a Codex turn (CODEX-STOP-HOLDS-SHORT-TURNS, seen by the Codex session itself:
+    two short turns held with a fallback count of 9,999 tools and 166 minutes). Three rounds, about 2 hours 30
+    minutes, the builds 28 of them. Round one found the new filter bound a variable name that jq 1.6 reserves, so on
+    a computer with jq 1.6 it never counted, while the gate's computers have a newer jq; and a Claude turn longer
+    than the 3,000 lines the hook reads was no longer held. Round two compared the old and new hooks on about 36,000
+    real Claude turn ends (no verdict or message differed) and found two rules with no failing test. Round three
+    found none. A fourth small landing, one round: a turn's duration is floored one way whether or not every record
+    is readable (no real verdict changed; 76 real messages print one minute less, each equal to the true floor).
+    Filed open: JQ-16-FLOOR-CHECKED-BY-NAMES-ONLY, CODEX-STOP-LOSES-EARLIER-MARKER.
+  - The row skills. The first attempt installed six skills into the Codex skills folder and was refused in review
+    with five blockers; the deciding one was that Codex reads that folder in every session on the computer, where
+    the row skills' texts are false. The maintaining session had taken the item ahead of the audit's earlier items
+    that scope Codex's material to a row. The Codex session then measured, with the real binary in temporary homes
+    and no model call, that a plugin can carry skills and that one launch can enable a plugin no other launch gets;
+    the rebuild is a second plugin enabled only by `ccx`. A second measurement, asked for before review, showed that
+    a cached plugin with no entry in the person's configuration is already not loaded, which deleted the code that
+    wrote that configuration. Four review rounds on the rebuild: a killed install left lock files that made every
+    later launch wait 30 seconds; a review note showed the plugin loads from Codex's cache alone, which deleted the
+    marketplace entry, the second tree and one lock; the Windows lock path, never run, was deleted with the
+    decision that no row plugin is published on Windows until a Codex leg starts there. About 4 hours from the
+    first brief to `main`, the builds about 70 minutes. Open: CODEX-ROW-SKILL-DISCOVERY, CODEX-GLOBAL-SKILLS,
+    CODEX-INSTALL-REENABLES-HOOKS.
+  - Text selection for a Codex session on Unix. A plan came first, with no code: its first version was about 133
+    product lines (a run id, a receipt file, a status probe); sent back for the smallest form of the marker a
+    Claude leg already has, it came to about 42, with the dropped guards recorded as limits. Two review rounds; the
+    first found that `ccx` did not keep a row's session off Codex's shared background server, where the prompt
+    hook would not run in the row's own process, so `ccx` now passes `--no-daemon` where the installed Codex lists
+    the flag and the marker requires it. About 3 hours 15 minutes from the plan's brief to `main`, half of it
+    waiting behind the row skills. Open: CODEX-SELECTION-WINDOW.
+  - What the day showed. Review, not building, set the pace: the builder answered each round in minutes. A
+    reviewer who measured on real records (the hook) or with the real binary (the plugin) found what reading did
+    not, and twice a measurement asked for before review deleted code. Two faults were the maintaining session's:
+    an item taken out of the audit's order, which cost a refused landing, and a brief that asked for a smaller
+    diff as a bare number, which the builder met by deleting comments of `main` that record measured facts (caught
+    on reading the commit, restored before review).
+- A test harness fault, 2026-11-21 (STUB-STEP-RUNS-SUITE-CLEANUP): one local gate run failed in the `sot-fe` chat
+  suite and passed on a rerun. A diagnosis, about 95 minutes, reproduced it on the server by holding a just-forked
+  step for a second: six suites forked their stand-in daemon's steps with the suite's EXIT trap set, and a stop
+  that reached a step before bash had reset the traps it copied ran the suite's cleanup in the step, removing the
+  suite's work folder. The fix is two lines in each of the six suites and two source scans; the same harness had
+  silenced the suite's own stderr for the rest of a run, which is why the failed run showed so little. One builder,
+  about 11 minutes; the maintaining session's reading as the review; one gate run.
+- Landings of 2026-11-22, to early afternoon. Times are by the clock, from a brief's writing to `main`.
+  - A page of large tables shapes only the rows in view (PREVIEW-TABLES-FIRST-VIEW-SHAPES-ALL, which stays open on
+    what is left; PREVIEW-WIDE-TABLE-ROW-WRAPS closed). About 4 hours 50 minutes, three review rounds, five builder
+    commits landed as one. The builder's first commit alone would have landed a scroll regression and was held
+    until the rows beyond the view were shaped in later frames. Round 1 found the fill took twice the stated time
+    at two rows a frame. Round 2 found that the builder's answer, a budget of 130 words a frame, does not bound a
+    frame: padding and CJK text are shaped but not counted, and fill frames were 20 to 44 ms on ordinary padded
+    tables. Round 3 passed a budget of 3 ms of shaping a frame, which the reviewer had recommended in round 1 as
+    a should-fix; taking it then would have saved a round. Each round's blocker was found on pages the reviewer
+    built, not on the builder's.
+  - A new session starts first in the recent order (the first half of
+    RECENT-ORDER-LEAVES-SESSIONS-WITHOUT-AN-AGENT, asked by the maintainer that morning). A plan first, then one
+    builder: about 2 hours 40 minutes from the build brief to `main`, two review rounds. Round 1 found that the
+    default row's creation was rewritten at every daemon start, so it would have sorted first after each restart.
+  - Codex parity, four landings built by the Codex row from briefs and read by the maintaining session: two
+    leftovers of the day before, the conversation a Codex session is in (the first half of waking it by mail, 26
+    minutes from brief to `main`), its handle told again after a clear (about 16 minutes), and a person's drawing
+    (about 13 minutes, two product lines). The Codex row's weekly allowance went from all of it to a fifth in that
+    morning's work, plans and measurements included; it declined to build the daemon's half of the wake, which a
+    Claude builder built.
+  - Two test faults found by hosted runs, each a state the test did not own: the chat's pace test read gaps
+    between arrivals where the product paces sends (CHAT-PACE-TEST-READS-ARRIVAL-GAPS), and the reaper's check read
+    a stand-in's command line before its exec was over and then waited without bound
+    (REAPER-CHECK-READ-BEFORE-EXEC; a diagnosis of about 45 minutes reproduced it in 44 of 300 runs on a second
+    computer, and its diff was applied as written).
+  - The maintaining session's faults: a chained rebuild that went on to push and delete after a conflict stopped
+    its first step (nothing lost; a rebuild is now its own command, read before any push), and two gate runs lost
+    to the gate's own suite, whose list of tests that read outside their crate the wake's new tests were not on.
+- Landings of 2026-11-22, afternoon and evening. Times are by the clock, from a brief's writing to `main`. One gate
+  ran at a time, so a landing's clock time includes its wait behind the others.
+  - The state of a computer's update, in two groups built from one plan by one builder (UPDATE-STATE-NOT-SHOWN,
+    UPDATE-MARK-WINDOW-ONLY-COMPUTER). The first group, `sotd status` and `sot-fe version` (four commits): about 4
+    hours, two review rounds; round 1 had four blockers, all fixed in one pass. The second, the window's mark (three
+    commits): about 4 hours, two review rounds. Round 2's one blocker was in the manual, which told a person to quit
+    by a key that names nothing on a Mac; reading it out gave the note MAC-NO-QUIT-KEEPING-SESSIONS. One gate run was
+    lost to a count: this landing and the session-order one each raised the window's list of native fixtures from 38
+    to 39, and the two merged without a conflict into a list of 40 that said 39.
+  - Mail wakes an idle Codex row through Codex's own queue (CODEX-IDLE-ROW-NOT-WOKEN closed, CODEX-WAKE-QUEUE-LIVE
+    open). Three plans in the morning; the binding by the Codex row (recorded above); the daemon's half by a Claude
+    builder, two commits, about 4 hours 15 minutes, two review rounds. Round 2's one blocker was a clause of the
+    contract, so the landing took no third round. The review's mutants left one alive (the same entry).
+  - Typing moves a session in the recent order (the second half of RECENT-ORDER-LEAVES-SESSIONS-WITHOUT-AN-AGENT;
+    MAIL-ALONE-MOVES-NO-SESSION opened). About 7 hours by the clock, most of it waiting: two review rounds, the
+    second with a blocker of words only, and three rebuilds on a `main` that had moved. Its gate failed once on a
+    test of another subsystem, the capsule's idle status probe, where one probe took 57.9 ms against 50 at a load
+    of 35 on the gate's computer and the run passed at a load of 3.6; a fresh reviewer decided between the commit
+    and the load by measurement, and the test now judges by count (a tests-only landing of its own, the Linux
+    sighting beside WIN-IDLE-STATUS-50MS).
+  - An inbox lock asked to wait zero seconds is tried once. Two product lines, found by a fixture the Codex row
+    built to prove the end-of-turn mail check for a Codex row with the shipped hook commands: with a wait of zero
+    the lock's helper never ran, so a free inbox read as busy. Read by the maintaining session as its review; about
+    15 minutes from the Codex row's commit to `main`.
+  - A person's report that files in the preview did not update when new versions appeared, fixed in two halves.
+    The diagnosis (about 30 minutes, from the daemon's journal) found the watcher telling only the first change of
+    a burst, which for a replaced file is its removal. The daemon's half (PREVIEW-REPLACED-FILE-TOLD-REMOVED): about
+    2 hours 15 minutes from the report to `main`, built by the Codex row from two briefs, three read-only reviews.
+    The second review found that the first form awaited each lookup in series and read no events meanwhile, 49 s of
+    held intake for 256 paths; the landed form never holds intake. The window's half (PARKED-ROW-PREVIEW-STALE) was
+    split from it at the third review and took the rest of the evening: its first form grew over four briefs into a
+    redesign of the preview's recovery, and each review found about ten new sequences. It was set aside for a small
+    form, one read at a return that yields to every other read (95 product lines, built in about 20 minutes), and
+    nine cases where the read is simply not sent (about 20 minutes more); gate passed about 5 hours 50 minutes after
+    the report. Its last review named two regressions, both the daemon's own reader reached by one more read
+    (FILES-BYTES-READER-READS-WHOLE, on `main` before it), and five failed rules that each cost one read too many;
+    the maintaining session read them against `main` and landed without another round.
+  - Not landed: a Codex row's work state owned by its conversation and turn. Five commits and three review rounds,
+    each round finding about ten sequences where a Codex row did worse than on `main`. Every rule rested on what
+    Codex puts in its hook inputs, which nobody had seen in a run, so the work stopped for a measurement: 164 hook
+    inputs over four runs of the installed Codex in a scratch home. It showed that a turn held at its stop keeps
+    its turn id and that an interrupted turn sends no stop. A small form built on those facts is the next brief.
+  - What the day showed: a review's findings sorted into regressions against `main`, failures of a stated rule and
+    limits, with only the first two fixed and in their smallest form, ended two lanes that more rounds were not
+    ending; and a rule about another program's behavior is measured before it is built on.
+- Landings of the night of 2026-11-22 and the morning of 2026-11-23. Four commits reached `main` together at 10:48
+  on the maintainer's word, after a night in which the gate's computer could not run a gate.
+  - The window's half of the stale-preview fix (recorded above) and the records of the day before, each gated by
+    midnight; they waited for the push with the two below.
+  - The installer's Julia steps run as the kernel runs (INSTALL-JULIA-STARTUP-MOVES-PACKAGE-STORE, a person's report
+    in the project's chat at 23:10). Confirmed in the code within 15 minutes. Built by the Codex row from three
+    briefs: the first commit 13 minutes after its brief, then 10 and 5 minutes for two rounds of fixes. One read-only
+    review named four regressions and seven failed rules; the maintaining session took four (Pluto still started with
+    the startup file, the comm refresh's Julia too, a 30 s bound, a verdict that could lose the package's name) and
+    stated the rest as limits. The whole gate then found what the review had only predicted: a check that loaded Pkg
+    took 14 to 16 s from a cold start and ran past its bound under load; the landed check reads the manifest with
+    Julia's Base alone, 0.2 to 0.4 s cold.
+  - A Codex row's work state belongs to the root turn that set it (CODEX-TURN-OWNERSHIP-LIMITS). The small form the
+    measurement of the evening allowed: the first commit 14 minutes after its brief; one review, six regressions
+    and one failed rule, each narrow; a second commit 16 minutes after its brief that answered all six, the main one
+    by refusing an event only when its turn is provably older (the measured turn ids are time-ordered); no further
+    round. The gate's sleep scan refused the new test's lock holder, a tests-only fix.
+  - The gate's computer. After the shared home moved at 22:30, that computer's NFS client asked the home server to
+    test a state id about 4,000 times a second (18.3 million calls in one 76-minute gate) and work that opened files
+    on the home waited: a build of three small crates took 151 s for 9 s of processor time, and the processors sat 96
+    to 97% idle through a gate that took 77 minutes where it takes 14 and failed at two real-Julia tests' bounds and
+    one build check's. Two such gates were run before the cause was measured (the client's per-operation counters,
+    read before and after a run); the first reading, load, was wrong, and one claim made on the way, that a Julia
+    was being installed mid-run, was a test fixture's text. A second computer could not host the gate
+    (GATE-NEEDS-A-DISK-TMP). The lab's administrator cleared the client's state on the server at 07:21 and the same
+    commit's whole gate passed in 219 s. From the first slow gate's start to the passing one: 5 hours, none of it a
+    fault of the commits.
+  - The Chat drawer's title says `workspace:channel` (asked by the maintainer at 10:40). One builder, 57 product
+    lines in about 5 minutes of work; one review, no regression and one failed rule (the short name was lost when the
+    workspace's service restarted); a fix of 30 product lines, which took 96 minutes by the clock because the builder
+    sat about 70 minutes with no entry in its transcript before it went on, and the maintaining session waited
+    without looking.
+  - Set aside: a plan for PTY-INPUT-MARK, raised by the lab's coordinating session and not asked for by the
+    maintainer, on which a planner, a reviewer and a decision page were spent overnight before he parked it for
+    0.7.5 or later. An item another session raises is now put to him in one line before any agent is spent on it.
+- Landings of the afternoon of 2026-11-23. Ten commits reached `main` together at 15:17 on the maintainer's word:
+  the Chat title and the morning's records (recorded above), and the three below. Each was gated on the gate's
+  computer in about 4 minutes a run.
+  - The bytes-level reader opens only a regular file and reads to its cap (FILES-BYTES-READER-READS-WHOLE, a fix
+    decided when the entry was written). One builder, 29 product lines, the commit 8 minutes after it was asked;
+    read by the maintaining session, no review agent; one gate.
+  - The PDF plugin answers a page's words and their boxes: the first of seven landings toward selecting text on a
+    PDF page (the maintainer's ask of 2026-11-19), from a written plan that measured the text tool first (10 to 70
+    ms a page on Linux). 63 product lines in the plugin alone; read by the maintaining session; one gate. The hosted
+    run after the merge is the first run of the text tool from Julia's copy on macOS and Windows.
+  - A drawing on a PDF page reaches the session's agent (DRAW-ON-PDF-PAGES; his asks of 2026-11-11 and
+    2026-11-19). One builder from a brief and its own plan; six commits, 13:36 to 15:04.
+    - The first commit, 123 product lines over the wire, the window, the files service and the agents' share, was
+      read at once by two reviewers, one of each kind. Both said to fix first. Between them: stale text left
+      shared when a daemon will not take a drawing, a kernel asked to read a file that is no PDF before the
+      refusal, a fallback that could read the file as the picture, three missing tests, an update message that
+      was true only of an older daemon, and records.
+    - Round 1 (71 product lines, 39 minutes after the first commit) gave the hello a word for drawing on pages and
+      made a drawing never sent clear what the session shared before it. Its gate failed once, on the scoped
+      gate's list of test files that read outside their crate: a new fixture compiles the logo in. One line.
+    - Rounds 2 and 3 (26 and 42 product lines, 22 and 14 minutes) each answered a second reading that had found
+      one more sequence in which the window's record of what it shares went wrong: a second clear, then a refused
+      text remembered as if the daemon still held it. Round 3 was asked for the model in place of a patch, and
+      got it: what the daemon holds for the session from this window, and the share that was refused, compared
+      once, with a table test of fourteen sequences.
+    - A fourth reading confirmed the model and found more sequences, in rarer states (two windows on one session;
+      a publish that fails). The maintaining session then decided the round, where it had passed three lists on:
+      three changes of 15 product lines (a refusal ends with the view's change; an answer that does not say what
+      the session holds leaves the record as it was, so a hide sends one clear and never none; the table's
+      stand-in daemon made faithful), and the class that is older than this work recorded with its fix as a
+      landing of its own (CLEAR-REMOVES-ANOTHER-WINDOWS-SHARE: the daemon's clear removes a share whoever set
+      it). It read that round itself; no fifth reading was asked.
+    - What it cost and showed: 88 minutes from the first commit to the last, of which the first commit's building
+      was the small part; five gates. Each reading of the share's state after the first was aimed at the last fix
+      and found the next sequence beside it; the reading that ended it was the one asked to check every reply
+      against the daemon's own code, and the round that ended it was decided by a sort, not by a list. No person
+      has drawn on a page, and nothing ran with the real plugin through a window.
+- Selecting text on a PDF page, landings 2 to 5 of its plan: nine commits, 13:49 to 16:28 on 2026-11-23, in a push
+    of their own after the ten above, built by one builder of the cheaper kind from the written plan and one brief
+    a step. A person can drag over a page, see the words marked and copy them; the agent does not see the
+    selection until the plan's last two landings.
+    - Landings 2 and 3 (the daemon forwards a words request and answers words or a refusal, never the picture or
+      the file; the window's network side asks only a daemon that says it serves them): 141 and 99 product lines.
+      Two reviews, no regression; nine fixes in 55 lines (the plugin keeps to the decoder's bounds; the decoder
+      refuses control characters, a positional document and a missing field; each exit by its code). A second
+      reading found four more (a repeated field accepted, a test's stand-in kernel registered for the whole
+      process, a logged reason with no test), fixed in 16 lines after the branch was restacked on the drawing.
+    - Landing 4 (the window's pure owner of a page's words): 78 and 29 product lines, read by the maintaining
+      session; a third reading of the whole found three small faults in it (a tie at a tiny aspect, a line read
+      right to left with no band, a test with a subscriber of its own), fixed in 15 lines.
+    - Landing 5 (the press, the drag, the marks, copy): about 173 product lines, past its stop line of 160. Both
+      reviews found that the copy chord never copied on a PDF: the page is in the image context, where the chord
+      is the region capture, and the builder's test had called the copy function itself. With it: a drag released
+      before the words arrived was lost, a reply was matched by its page alone, presses reached the page through
+      boxes drawn over it, and the notice for a page with no words claimed a scan. Round 1, eleven items, 118
+      product lines added and 62 removed; a second reading found two regressions in it (a PDF's refusal shown on
+      the next file, since the request's number had replaced the check of the page shown, and a changed order of
+      the key catalog) and five smaller faults; round 2, about 55 lines. A third reading, asked only for
+      regressions and unfixed items, found none. Recorded and not built:
+      PREVIEW-PRESS-REACHES-UNDER-THE-REPLY-DIALOG, PDF-WORDS-REQUEST-WITHOUT-REPLY-WAITS and
+      FILES-SIZE-GATE-PDF-BY-EXTENSION.
+    - What it showed: the hosted run after the first landing read a page's words from Julia's copy of the tools on
+      Ubuntu, macOS and Windows, which the plan had left unmeasured; a test that calls the function a key should
+      reach proves nothing about the key; and a reading asked for regressions alone ended a lane that readings
+      asked for everything had each kept open. Nothing ran in a real window or through a real clipboard.
+- Channel mail marks the user's own post, 2026-11-24: two commits, asked at 11:10 and built by 14:04, by one builder
+    of the cheaper kind from a brief. The maintainer asked that a session can tell a post by the owner of its
+    sessions from another member's, with no Slack id or name in a session's rules; the hub already asked Slack
+    whose user token it holds at each start and kept nothing of the answer.
+    - The mark alone was built in 13 minutes (about 49 product lines) and its first reading stopped it: the mark
+      is words in an inbox, a poll printed a message's later lines raw, and the filing op took any sender, so any
+      session could make a poll print the marked form. Before the mark no text in an inbox carried the person's
+      authority, so none of that had mattered. The answer is a commit of its own, before the mark: a client files
+      only under a valid name, and a poll prints every later line of a message behind a fixed prefix (50 product
+      lines in the end).
+    - Round 2 (33 minutes) answered a second reading: a handle the op had accepted was refused by the new check,
+      the second way a send reaches an inbox skipped it, the skills and the manual disagreed on what a marked post
+      may direct, and a new test would have reached the real comm folder had its check been removed. The round
+      also added a rule nobody had asked for in that form (a text beginning with a bracket starts on a line of
+      its own), which the third reading showed could be passed by an invisible character and moved ordinary
+      tagged mail off its sender's line.
+    - Round 3 (27 minutes) deleted that rule and the substitution beside it, and stated the one that holds: the
+      sender in a start line is true, and whatever follows it on that line is that sender's text. The
+      maintaining session wrote the skills' sentences itself after two rounds had left them reading two ways, and
+      read the round; no fourth reading was asked. The mark's commit is about 47 product lines added.
+    - What it cost and showed: 2 hours 54 minutes from the ask to the last commit, three readings of about 15
+      minutes each, three gates and one more for a red in a suite the change does not touch
+      (HEARTBEAT-CTX-WAIT-CLEANUP-UNDER-LOAD). The first build was a twelfth of the time. A mark that carries a
+      person's authority is a change to everything that can print text where the mark is read, and the brief had
+      not asked who else can write there; and a fix round's own additions were where the next reading found its
+      faults, twice. Nothing ran on a live hub: no marked mail has been filed.
+- A session deletes a message its project's Slack app posted, 2026-11-24: one commit, asked at 13:12 and built by
+    14:38, by one builder of the cheaper kind from a brief, beside the landing above and then restacked on it.
+    - The first build took 16 minutes and came to 166 product lines without comments, past its stop line of 130:
+      the message's delete and, with it, the files the message shared. It was split in two for its reading.
+    - The first reading stopped the files half on two faults: Slack's file delete removes a file everywhere it is
+      shared, so a figure forwarded to another channel would have gone there too, and a message the daemon could
+      not read back was reported deleted with no word of its files. The maintaining session dropped that half
+      from the landing, where a repair would have added calls and premises nothing here can prove
+      (CHAT-DELETE-FILES-STAY). The same reading asked that a delete be refused once its service has begun to
+      stop, and that the records say the check of who asks is attribution, not a boundary.
+    - A second reading, of the one commit that remained, found no way for a delete to reach a channel other than
+      the asking session's own and three faults of words: five records said as a fact what Slack does with a
+      deleted message's file, which nobody has measured, four places said in four ways which posts may be
+      deleted, and one new line had no test. A third round answered them in 147 changed lines, nearly all words;
+      the maintaining session read it and asked no third reading. 161 product lines without comments in the end.
+    - What it cost and showed: 86 minutes from the ask to the last commit, two readings, one gate. A half that
+      cannot be undone and rests on an unmeasured call was cheaper to leave out than to repair; and every claim
+      about Slack in it is from Slack's documentation, so its checks on a live hub are owed before a release
+      (CHAT-DELETE-UNMEASURED).
+- A session unpairs a project's Slack channel, 2026-11-24: two commits, the first landing of a written plan of
+    three by which a session pairs a project folder with a Slack channel (asked at 11:31, planned by 12:05, built
+    from 14:25 to 15:39 by one builder of the cheaper kind, on top of the two landings above).
+    - The plan closed the question of who may pair what before any code: any session may change the folder of any
+      session of its own daemon, the asker named and logged, and only in the two ways that cannot quietly undo
+      another project's setup, pairing a folder that has no channel with a channel no mapping holds, and
+      unpairing; moving a paired folder and taking a missing folder's channel stay refused for a session.
+    - The first build was one commit of 208 product lines without comments where the plan had said about 110 (the
+      daemon's part 104 where it had said 40). It was split for its reading: the window's pairing moved into one
+      core with a log line that says who paired (56 lines), and the wire op, the handler, the verb and the skill
+      (105 after the split and the round).
+    - One reading found no regression and nothing a window or the hub's files can observe changed by the first
+      commit, and five small faults: log lines printed a client's text as given (the delete's log line on main
+      too), three rules had no test that failed without them, three of the verb's refusals described a pairing,
+      and a count in the wire's contract was stale. One round answered them; the maintaining session read it and
+      asked no second reading. A simplification the reading offered (the edit handing back the mapping it
+      dropped, which deletes a second parse under the setup lock) was not taken: it added lines.
+    - What it cost and showed: 74 minutes from the brief to the last commit, one reading, two gates; the plan's
+      estimate of the daemon's lines was off by more than two, which a plan that names its functions did not
+      prevent. Nothing ran on a live hub. Beside it, a hosted job failed once in its own setup and passed at its
+      second run (HOSTED-RENDERER-CHECK-SILENT-ONCE).
+- A session pairs a project with a Slack channel, by its id or its name, and a window shows it within a minute,
+    2026-11-24: three commits, the second and third landings of the same plan, built from 15:50 to 17:12 by the
+    same builder.
+    - Pairing came as one build of 159 product lines, past its line of 150, and the builder split it itself:
+      pairing by the channel's id, with the dry run of the edit before any join in Slack, and pairing by its
+      name. Its tests were written with the code and shown red by breaking each line afterwards.
+    - One reading found no regression and no way for a session to make a pairing the plan refuses, and six
+      faults: a pairing that had been written could be answered as failed, because the reply came from a second
+      read; a refusal could print that a folder was already paired with nothing; two rules had no test that
+      failed without them; a name typed in capitals was read as an id; and a workspace id that is not connected
+      was worded as the chat not running. One round answered them, and made the reply from what the edit wrote,
+      which deleted the second read. Because that round changed code the window's own pairing shares, a second
+      reading was asked for regressions alone. It found none, and one sentence the round had added that named
+      the wrong channel (a refusal after a join said the app was now in the project's own channel); the
+      maintaining session corrected that line and its test row in a commit of its own.
+    - The window's part is one product line, with a test written first and seen red: a project with no channel
+      is asked for again each minute, since no watch tells a window that a session paired it.
+    - What it cost and showed: 82 minutes from the brief to the last commit of the round. The id commit ended at
+      178 product lines added, the largest of the day, most of it words and refusals. Nothing ran on a live hub
+      or against Slack: a session's pairing is checked on the first candidate that carries it.
+- The first 0.7.4 candidate, and what its first day of use found, 2026-11-24 and 25: v0.7.4-rc.1 was cut from
+    `main` on the maintainer's word once the whole local gate had passed at the commit before the release's, its
+    release workflow's builds, smokes and install smokes passed, and it was installed by archive on the hub that
+    evening and, the next morning, by its own session on one window computer.
+    - The comm matrix ran after the hub's install, not before the cut as the release procedure asks of a
+      candidate with a messaging change: six of six between the hub on the candidate and a window computer on
+      0.7.3.
+    - Seen working in use: a post by the owner's Slack account filed with its mark, and a multi-line mail printed
+      behind the continuation prefix; a session's deletes of its own posts (19 deleted, 11 already gone) and a
+      session's pairing of a project with a channel, after a first try refused for a name the Slack app could
+      not see; and, by the maintainer at the window computer, a page of large tables arriving at once on a
+      return, a previewed file replaced while shown and while its session was off screen, a new session first in
+      the strip and a session typed into moving up, a drawing on a PDF page that reached the session with its
+      file and page, and text on a PDF page copied through a real clipboard.
+    - Found by that use, each an item for the next candidate: a post that shares a file cannot be deleted
+      (CHAT-DELETE-CANNOT-REACH-A-FILE-POST); a post that ended unknown had not posted, and a session cannot
+      read back whether it did (CHAT-POST-UNKNOWN-NOT-READ-BACK); a Codex session started before the update is
+      not woken by mail and nothing restarts its agent (CODEX-ROWS-BEFORE-AN-UPDATE-NOT-WOKEN); a session's
+      pairing command was stopped by its agent's own permission classifier until the person approved it
+      (CHAT-PAIR-STOPPED-BY-CLASSIFIER); and a PDF copy splits a heading and spaces out subscripts
+      (PDF-COPY-SPLITS-HEADINGS-AND-SUBSCRIPTS). Two asks came of it the same morning, the two landings below.
+- A session lists the Slack workspaces and channels it could pair a project with, 2026-11-25: one commit, asked
+    by the maintainer at 10:03 after the refused pairing above, built by 10:25 by one builder of the cheaper
+    kind, three readings, gated at 11:08.
+    - The first reading found no regression and two faults that mattered. The brief had said a listing with no
+      workspace named is of the asking project's own workspace, where a pairing with none named goes to the
+      default, so a session that listed and then paired by name could pair a channel of the same name in another
+      workspace and be told it had succeeded; and the mark for a channel a mapping holds was not the rule a
+      pairing refuses by. One round made both one rule each, in one place.
+    - The second reading found a test that passed on the old code, and that a settings file that cannot be read
+      failed a listing only after Slack's whole list had been read. The third found nothing to fix.
+    - What it cost and showed: 65 minutes from the ask to the gate, 119 product lines and then 32 in two rounds.
+      The fault that mattered most was the brief's own. Nothing ran against Slack (CHAT-LIST-UNMEASURED); what
+      the readings left is CHAT-LIST-LIMITS.
+- The Chat drawer's channel list as a tree of workspaces, 2026-11-25: three commits, the three landings of a
+    written plan, asked by the maintainer at 09:47 (that choosing a Slack workspace and channel look and work
+    like the window's file and session navigation), planned by 10:16, built by one builder of the cheaper kind,
+    the last gated at 12:22.
+    - The plan found the nav pane's own tree type and row formatter usable as they were, kept the list in the
+      Chat drawer (the nav pane has no place for the words above the list, and a full-height drawer covers it),
+      and left the wire unchanged. Its three questions were taken as it recommended, the maintainer told of
+      each: a tree that opens in place, in the drawer, the filter over the open workspaces.
+    - The first landing (the rows drawn as the nav's, 97 product lines) took three readings: a branch with no
+      test, then the cursor kept on the Connect row where no person had put it, then one operator with no test.
+      The second (each workspace's list kept, a pair's words read against its own workspace, 55 lines) took
+      two.
+    - The third (workspaces as rows that open) came to 179 product lines added and 139 removed where the plan
+      had said about 120. The builder stopped and offered a split; the maintaining session kept it whole,
+      because the first half would have landed a list without the words the paged list had for an empty list,
+      no match, a cut list and a missing channel. A reviewer who had read none of the earlier rounds found one
+      regression and one fault, both on a computer running an older release, whose one list is kept under no
+      workspace, and a test that had silently stopped reaching a second workspace. One round answered them.
+    - What it cost and showed: 2 hours 35 minutes from the ask to the last gate, seven readings over three
+      landings. The reader new to the change found what the reader of five rounds had not. Nothing of it has
+      been seen in a window (CHAT-PICKER-TREE-NOT-SEEN).
+- Why a post ended unknown, in the daemon's log, 2026-11-25: the first of three landings of a written plan (a session
+    reads its channel back, a file post can be found and deleted, and an unknown post says why).
+    - Every `Unknown` of a post, a file share and a delete now carries a fixed code for why (the HTTP core's code,
+      `http_<status>`, `not_json`, `no_ok`, Slack's transient code, `unknown_error`, `no_ts`, `no_file_id`), never
+      Slack's text, and the daemon logs one `warn` line for each post or file post that ended unknown, with the step
+      and the code; the delete's line gains the code. The wire is unchanged.
+    - 69 product lines added and 27 changed or removed, 61 test lines. A file share's echoed error text, which a test already fed it, now reads
+      `unknown_error` and is shown by that test to reach no caller.
+- Three chat words, 2026-11-25: the second landing of the plan for a session's read of its channel, found unclear by a
+    session operating the pairing verbs.
+    - A pairing of the session's own project says `this project's session`, an unpairing of a channel that delivered says its
+      posts no longer reach the session as mail, and a chat mail's first line names its channel by name when the daemon's
+      name cache holds it, with no call at filing time. The wire is unchanged.
+    - The mail's worst case in the poll test now carries a name at its bound.
+- A session's read of its channel, the lines and payloads, 2026-11-25: the third landing of the same plan, pure
+    preparation that nothing calls yet.
+    - `mail::read_lines` builds one line a message of a scan page, oldest first, with every field of channel text
+      passing the mail body's one escape and the words made one run of single spaces, and lists a message Slack lists
+      with replies and the chat does not show (a deleted parent) as one `not-shown` line; wire gains `ChatReadReq` and
+      `ChatReadRes` with their bounds, and no op.
+    - The tests were mutated once: without the whitespace collapse two fail, and with a file id cut at 64 instead of
+      32 the worst line passes 4096 bytes and its test fails.
+- A session's read of its channel, the op and the verb, 2026-11-25: the fourth landing of the same plan.
+    - The daemon's `chat.read` admits a read as a delete is admitted (the row's current mapping, the row's bound handle) and
+      makes one scan of the channel or thread; `sot-fe chat read` sends it after one resolve and prints the daemon's lines
+      as one line each, then where older messages begin. The exit-3 words of a post now name the read, the skills and the
+      manual say how to read the channel back and that a file post is found by its id, and two defects close.
+    - The fake Slack's live fixture gained a lever for a share that names no time, and a delete's answer.
+- A file post's time, 2026-11-25: the fifth landing of the same plan. A share Slack acknowledged with no message time
+    now frees its transfer permit and makes one `files.info` read of the file; a time in a thread that is the thread's own
+    or names another thread is never taken, from either answer. The verb prints a second line that says how to find the
+    time with the read when neither names it, and waits 145 s. Whether a bot token's `files.info` lists the share, and how
+    soon, are unmeasured (CHAT-READ-UNMEASURED).
+- How those five landings went, 2026-11-25: planned from 15:13 to 15:30 and again by 15:36, when two facts from a
+    session's test of the Slack commands that afternoon were added (a file post that printed its time, and the three
+    words); built by one builder of the cheaper kind by 16:39; two readings; gated at 17:42.
+    - The plan was revised in place while the builder was already reading it, so the builder first built three of
+      the five from the earlier text and was sent back for the other two. A plan that changes after its builder
+      starts is sent to the builder at once, or not changed.
+    - The first reading found no regression and one fault that mattered: a member's name or a file's name holding a
+      bar put the line's one separating bar inside its quotes, so words a member chose could read as the message's
+      text. It also found the records saying a thread's read lists nothing twice, where its first message heads
+      every page. One round answered both; the second reading found each of the five commits true of its own code.
+    - What it cost and showed: 2 hours 29 minutes from the plan's start to the gate, 66 minutes of it building and
+      45 reading. Nothing ran against Slack (CHAT-READ-UNMEASURED).
+- A PDF selection's text keeps a heading on one line and a subscript on its letter, 2026-11-25: one commit, from the
+    maintainer's copy on the first 0.7.4 candidate that morning. Diagnosed with its diff from 15:13 to 15:36, two
+    readings, gated at 16:14.
+    - The diagnosis found that the window joins the PDF tool's lines and words and groups nothing itself: the tool
+      gives a heading's number and its title as two lines, and a subscript as a word of its own. A rule on the
+      boxes alone joined 39 pairs of lines across the columns of a generated two-column page, so only a lone number
+      is joined to the line beside it.
+    - The first reading found a regression: the rule for touching words measured across the page only, so a line
+      set sideways lost every space, where the candidate had copied it right. It also found a lone number joined to
+      a line far to its right. One round measured along the direction the words are apart in and bounded the join
+      at four of the number's heights; the second reading found no regression on any page it tried.
+    - What it cost and showed: 61 minutes from the diagnosis's start to the gate, 62 product lines. The reader's
+      own pages (a sideways axis label, a two-column page) found what the sample page could not. No person has
+      copied with it.
+- Two pairing tests fill the name cache they read, 2026-11-25: one commit, tests only. A hosted run of the commit
+    above, which changed no chat code, failed one test of the daemon's chat setup once: a refusal named a channel
+    by its id alone. Diagnosed from 17:17 to 17:43, gated at 17:47.
+    - A pairing restarts the workspace's service with an empty cache of names, and the start's lookup fills it on a
+      task of its own that nothing orders before the next request; two tests assumed it had finished. With the
+      lookup held back each failed 20 runs of 20, and none of 20 once the test fills the cache itself. The product
+      matches its contract (the cached name, the id until then).
+- A Codex session mail does not wake is marked, and one command starts its agent again, 2026-11-25: four commits,
+    the four landings of a written plan, from what sessions saw on the hub after it moved to the first 0.7.4
+    candidate (CODEX-ROWS-BEFORE-AN-UPDATE-NOT-WOKEN). Planned from 15:13 to 15:37, built by one builder of the
+    cheaper kind by 16:31, three readings, gated at 18:31, the last reading at 18:49.
+    - The plan found no safe way to wake such a session without a person: typing into Codex can land on a paste
+      that reads as empty, a conversation the session never named would be a guess, and a restart by the daemon
+      would end the person's conversation unasked. So the session is marked in the window's Sessions list and in
+      `sotd status`, and `sot-fe restart <session>` starts its agent again in a new conversation. Its three
+      questions were taken as it recommended, the maintainer told of each: a send says nothing new, a restart
+      starts a new conversation, the daemon restarts nothing by itself.
+    - The first reading found no regression and that the change promised more than it does: the words said a
+      restart makes mail wake the session, which holds only where the computer's install starts Codex with its
+      hooks; any Ready Codex session could be restarted, marked or not; a registry that could not be read was taken
+      as no turn running; and a session could restart itself by its name. One round refused each (a session not
+      marked, a registry not readable, the asker's own session by any name) and rewrote the words.
+    - The second reading found one sentence of the records false (that the daemon keeps no time of an agent's
+      start; it keeps it and does not compare it with the clock). The third read the joins with the five chat
+      landings, which had reached `main` meanwhile, and found nothing lost.
+    - What it cost and showed: 3 hours 36 minutes from the plan's start to the last reading, 46 minutes of it
+      building and 77 reading, 261 product lines in the first build. The faults were in what the change claimed and
+      whom it could end, not in what its tests ran. Proved against a stand-in Codex only: no live session has been
+      restarted or then woken (CODEX-WAKE-QUEUE-LIVE).
+- More seen of the first 0.7.4 candidate that afternoon, 2026-11-25, on the maintainer's ask to a session paired
+    with a throwaway channel: a text post and a reply in its thread, a file post whose answer named its time, the
+    first unpairing by a session and a pairing again, a post by the maintainer reaching that session as mail marked
+    as its user's own and waking it, and three deletes on his word (the session's own post with a reply under it,
+    its own file post, and a message he had typed, refused). The session's notes on three words became a landing
+    above. A second Codex session that had run through the update was not woken, as the first; no Codex session
+    started after the update exists on that hub, so the wake itself is still unseen. The system's voice typing
+    key, tried at a window on Windows, found no text box (WINDOW-TAKES-NO-OS-TEXT-INPUT).
+- The second 0.7.4 candidate, 2026-11-25 and 26: cut at 19:01 on the maintainer's word of that afternoon, after
+    the whole local gate at the commit before the release's; the release workflow's jobs were green at 19:22. No
+    install was made that evening, since a hub install restarts its daemon and takes the maintainer's word. He gave
+    it the next morning at 09:13: the hub was installed by archive from 09:14 to 09:15, with 36 sessions before and
+    after, the window computer he uses by its own session at 09:19, and the comm matrix passed between the two at
+    09:21, six lines of six.
+    - What a session then did on the hub in the quarter hour after, as a user: listed the workspaces and the channels;
+      read its own channel, which was refused every time, and one thread of it, which worked; restarted its own
+      Codex builder session with `sot-fe restart` and mailed it, and the mail began a turn there, its answer
+      filed nine seconds after the mail, the first wake of a live Codex session (CODEX-WAKE-QUEUE-LIVE); posted two
+      small files, which printed their times, and read them back listed as an app's. The maintainer reported at
+      09:23 that the Chat drawer's tree works, and asked for the rest to be tried, a third candidate with the fix,
+      and a list of the tests only he can do.
+    - The lesson of the two faults is one: each rested on a premise about Slack that the contract already
+      named as unmeasured or that no one had thought to name, and the fake Slack answered as the code hoped. A
+      second session that holds a harness against live Slack measured each in a few minutes, by reads only, once
+      it was asked: the first candidate that carries a new Slack call should have its calls measured before the
+      cut, not found by the first use after it.
+- A session's read of its channel reaches Slack, and a refused read says why, 2026-11-26: two commits
+    (CHAT-READ-REFUSED-AT-ZERO-OLDEST). Seen at 09:17; the cause measured by 09:23 (Slack's history refuses a zero
+    lower bound written with its fraction digits and accepts it written any other way, and its replies accept
+    it); built by one builder of the cheaper kind from 09:25 to 09:34; read from 09:35 to 10:11; the reading's
+    findings folded in by 10:16; gated with the change below from 10:17 to 10:21 and on `main` at 10:22.
+    - The reading found no regression and nothing to change in the code: it went through every path that could
+      send the refused bound and found one left, a history request with a lower bound a client supplies, which no
+      client of ours sends. Its two blockers were in the records. One note said a hub's zero floor stops every
+      pass, where only a channel whose own floor comes out zero is stopped. The other was the session's fault:
+      its brief had told the builder to shorten the list of live checks the read still owes. One test was added
+      to pin the fake's refusal, which nothing had pinned.
+    - 65 minutes from the fault to `main`: 6 finding the cause, 9 building, 36 reading, 4 folding, 4 in the gate,
+      the rest between steps.
+- A session's own file post reads back as the session's, 2026-11-26: one commit (CHAT-OWN-SHARE-READS-AS-APP).
+    Seen at 09:27; the cause measured by 09:35 (Slack lists a share the app makes with no subtype, where the chat
+    read the session's label only under one); built by a second builder of the cheaper kind from 09:37 to 09:45,
+    on top of the change above; read from 09:46 to 10:01; folded in by 10:04; gated and landed with it.
+    - The reading found no regression, and that the change can make nothing mail and stop nothing being mail. Its
+      one blocker: two of the three conditions of the new rule had no test, and each could be deleted with every
+      suite green. Two assertions were added, each shown red with its condition removed. Its limits went into the
+      entry: the live event's shape is unmeasured as history's was, and a window that held older pages before its
+      daemon was replaced shows those file posts as before.
+    - 55 minutes from the fault to `main`: 8 finding the cause, 8 building, 15 reading, 3 folding, the rest
+      waiting for the change beneath it and in the gate.
+- The third 0.7.4 candidate, 2026-11-26: the whole local gate passed at 10:31 and the cut followed at 10:32, on
+    the maintainer's word of 09:23; the release workflow's jobs were green at 10:56; the hub was installed by
+    archive from 10:56 to 10:58, with 35 sessions before and after, and at 10:58 a session's read of its own
+    channel and of its two file posts showed both changes against real Slack. The window computer's session was
+    not reachable after the hub's restart; the maintainer opened one there, it installed at 11:22, and the comm
+    matrix passed at 11:23. From the first fault seen on the second candidate to the third running on both
+    computers: 2 hours 5 minutes, 24 of them the release workflow and 24 waiting for a session to ask.
+- Two keys go to the first and the last session of a computer's group, 2026-11-26: one commit
+    (STRIP-END-KEYS-NOT-SEEN). Asked by the maintainer at 11:02; built by one builder of the cheaper kind from
+    11:05 to 11:12; read from 11:13 to 11:30; folded in by 11:33; gated from 11:34 to 11:38 and on `main` at 11:39.
+    - The builder met a standing test that refuses every default chord of Ctrl with Alt, written because AltGr
+      arrives as both on Windows, and narrowed it to name these two arrow chords as its exceptions. The reading
+      found the code correct and the narrowing safe (the windowing library drops both modifiers while AltGr is
+      held, read in its source, not tried), and found what no one had asked: a default GNOME desktop binds both
+      chords to its own workspaces, so there the keys never reach the window. The entry and the manual's key
+      page now say so. One behavior changed in the fold: from a computer's base session the keys reach that
+      computer's ends, where the first build did nothing.
+    - 37 minutes from the ask to `main`: 7 building, 17 reading, 3 folding, 4 in the gate. The keys then waited
+      for a candidate behind a larger change asked the same morning, which was the session's choice and wrong:
+      a change a person asked for and can use at once should not wait in a candidate for one that is still being
+      built.
+- A session's delete of a post takes the post's own files with it, 2026-11-26: five commits, the five landings
+    of a written plan (CHAT-DELETE-FILES-STAY). Asked by the maintainer at 09:54; what Slack does was asked of a
+    session that holds a harness against it at 09:56 and came back at 10:57; planned from 11:00 to 11:21; built by
+    one builder of the cheaper kind from 11:20 to 12:10, with a second set of measurements folded in by 12:22;
+    read from 12:24 to 12:55; the reading's findings built from 12:56 to 13:07 and read again by 13:20.
+    - The measurements decided the design: a deleted message leaves its file alive and shared nowhere, where
+      nothing can find it again, and a deleted file leaves its message standing with a placeholder, so the files
+      go first and the message last and a second ask finishes what a first left. The plan added that the daemon
+      reads the message itself and checks it is the app's own before any file goes, since the files are deleted
+      before Slack would refuse a person's message; that a reply is asked for with its thread's time; and a new
+      op name, so that an older daemon asked by a newer command deletes nothing where it would have deleted the
+      message alone.
+    - The first reading stopped the delete at every call under every fault and found that a second ask always
+      finished it and no order of failures orphaned a file. Its blockers: the manual and the skill said a file
+      shared anywhere else stays, where a share the app cannot see is not known to it; nothing tested that a
+      failed read of a file's facts stops the delete; two record sentences still said files are never deleted.
+      It also found a file Slack lists twice for one message left behind and a share of an unknown kind deleted;
+      both rules were rewritten. The second reading found the three code changes right.
+    - What it cost and showed: 3 hours 26 minutes from the ask to the second reading, 61 of them waiting for the
+      first measurement, 21 planning, 62 building and folding, 11 on the findings, 31 and 12 reading. About 1,050 product lines in the
+      first build, a third of them the fake Slack. The maintainer asked at 12:29 why it had taken so long. The
+      session's answer was that the size was its own doing: it asked a planner to settle every case of the
+      entry and staffed the five landings it got back, without first offering him the small change (delete the
+      message, then the app's own files it carried) beside the large one; and it waited an hour for the
+      measurement where the plan could have begun with each unmeasured case refusing.
+- The fourth 0.7.4 candidate, 2026-11-27: the session asked on 2026-11-26 at 12:29 whether to cut it; the whole
+    local gate passed at `main`'s head at 13:36 that day, on its second run. The maintainer answered in the
+    session's pane the next morning at about 09:25, the cut followed at 09:26, the release workflow's jobs were
+    green at 09:52, and the hub was installed by archive from 09:53 to 09:54, with 35 sessions before and after.
+    The window computer's session was asked at 09:54, while that computer was not up, and again at 13:05 after
+    the maintainer said at 12:49 that it was; its window ran the candidate at 13:30 and the comm matrix passed at
+    13:32. Four hours 6 minutes from the cut to both computers: 26 the release workflow, 2 the hub, and the rest
+    waiting for the window computer and then for its session. At about 13:41 the maintainer reported that the two
+    keys work and asked for the session's two test posts to be deleted; both were gone with their files by 13:42,
+    the first run of the delete of files against real Slack. A few minutes later he copied a numbered heading
+    and its paragraph from a PDF page at that window: the heading came as one line and each subscript on its
+    letter, the change of 2026-11-25 seen by a person. The next day at 12:13 he asked whether the release was
+    ready: the whole local gate passed at `main`'s head from 12:13 to 12:20, building cold, and the session
+    listed what no one had seen on the candidate. He took the unsafe one first: the session posted a test file at
+    12:19, he shared it into a direct message, the session's delete at 12:21 took the file, and he reported it
+    gone from the direct message; he chose to keep the delete of files with that limit stated, as the manual and
+    the skill state it. He then saw the window's mark on the Codex session that mail does not wake, and at 13:06
+    posted in the session's channel: the mail reached the session the same second, named the channel and said
+    the post was its user's own, and the delete he asked for in the session's pane at 13:08 was refused. At about
+    13:12 he asked for the session's own delete checks and, if they passed, the cut of the release: four posts
+    made and seven deletes asked from 13:12 to 13:13 (a reply without its thread's time, the same with it, a
+    thread's first message twice, the reply left under it, a picture post twice), every answer as written.
+    - The first run of the whole gate, at 13:00 on 2026-11-26, was red in two jobs the change could not touch:
+      a Julia test that ran out its time and an install smoke. The gate host's disk was full, and the gate's own
+      build cache held most of it, grown over weeks of gates with incremental builds on. The cache was deleted,
+      the gate scripts now build with incremental compilation off, and free space on that host is read before a
+      whole gate. A gate red in jobs its change cannot reach gets its host's disk looked at first.
+    - Twenty-one hours from the question to the answer. At 07:04 on the day of the cut another session relayed
+      that the maintainer had said yes in a chat channel; the session did not cut on it, by the rule that a
+      relayed word does not cut a tag, and prepared everything short of the tag (the release clone at `main`'s
+      head, the dry run) so that the cut took one command when the answer came in its pane.
+- The 0.7.4 release's cut, 2026-11-28: the records of that day's checks were committed at 13:14 and the whole
+    local gate passed on that commit from 13:15 to 13:21, building cold; it became `main`'s head and the cut
+    followed at 13:23, ten minutes after the maintainer's word. The release workflow ended at 13:46 with one job
+    red and no draft: the macOS install smoke that installs the release before and then updates it had failed
+    inside that older installer, where Julia crashed as it exited (INSTALL-JULIA-EXIT-CRASH-FAILS-AN-INSTALL).
+    The one job was run again at 13:47 and passed; the draft stood at 13:53, thirty minutes after the cut. The
+    maintainer had asked at 13:27 for the hub and the window computer he uses to be moved to it: the hub was
+    installed by archive from 13:54 to 13:55, with 33 sessions before and after, the window computer's session
+    was asked at 13:53 and reported its install at 13:58, and the comm matrix passed at 13:58, six lines of
+    six. Thirty-five minutes from the cut to both computers: 23 the release workflow's first run, 6 its second,
+    2 the hub, and the window computer's install beside the hub's. The draft is not published.
+    - The first watch of the workflow reported success for a red run, because its command ended in a pipe
+      whose last step passed. A run's result is read from the run itself, never from the exit status of a
+      command that watched it.

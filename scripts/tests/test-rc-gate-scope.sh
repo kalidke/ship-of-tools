@@ -46,6 +46,12 @@ table=(
     "rust/platform/src/lib.rs|rust platform;tree rust;gate scope-suite"
     "comm/lib/x.sh|shell comm;tree comm-lib;tree stage-bin"
     "comm/CLAUDE.md|shell comm"
+    "agents/claude/bin/sot-fe|shell agents;julia root"
+    "agents/claude/sot-install/SKILL.md|shell agents;julia root"
+    "agents/codex/bin/ccx|shell agents;julia root;tree ccx"
+    "comm/adapters/codex/skills/sot-comm/SKILL.md|shell comm;julia root"
+    "comm/legacy-skills.txt|shell comm;julia root"
+    "comm/launcher-hashes.txt|shell comm;julia root"
     "agents/spawn|shell agents;tree stage-bin"
     "scripts/install.sh|shell scripts"
     "scripts/CLAUDE.md|shell scripts"
@@ -270,6 +276,7 @@ tree_cases=(
     "comm/mail/x|tree stage-bin;"
     "comm/bin-folders.txt|tree stage-bin;"
     "comm/tests/stage-bin.sh|tree stage-bin;"
+    "comm/adapters/codex/hooks.json|tree codex-hooks;"
     "comm/tests/test-x.sh|"
     "agents/sot-fe/x|tree stage-bin;"
     "agents/spawn/x|tree stage-bin;"
@@ -330,6 +337,8 @@ rust/frontend/build.rs the window's icon at build time, and the workspace build 
 rust/frontend/src/ui/render/surface.rs compiles the logo files in, which the workspace build covers in every scope; the decoding test is surface_tests.rs, listed
 rust/frontend/src/ui/init/mod.rs compiles logo.png in at build time, as above; no test decodes it
 rust/frontend/src/ui/result_tests.rs decodes logo.png, but the module is built only with the feature test-window-progress, which the gate never sets
+rust/frontend/src/ui/preview_return_tests.rs uses logo.png for a parked picture in the same native fixtures, built only with test-window-progress
+rust/frontend/src/ui/preview/replies_notice_tests.rs compiles logo.png in as a page's picture for one fixture, which only the native fixtures run, and those are built only with test-window-progress
 rust/frontend/src/net/transport/golden_tests.rs reads its own crate's testdata
 rust/frontend/src/ui/preview/markdown/tests.rs reads its own crate's testdata
 rust/backend/tests/ancestors.rs its tests are Windows-only; the gate runs on Linux, and the hosted Windows run covers it
@@ -488,10 +497,12 @@ check "the first run on a target, with no times file, writes this run's jobs" '(
     merge_times
     grep -qP "^bin:bin_fail\t[2-9]$" "$RCG_TIMES")'
 
-# a split binary's per-test jobs key on the target and the test, each its own
+# a split binary's per-test jobs key on the target and the test, each its own. comm_wake is also a target of the
+# tree-reading list, and a target has one row: this stand-in takes the place of that list's own and lists its tests too
 fixture o7
 x=$work/tools/comm_wake-0123456789abcdef
-printf '#!/bin/sh\ncase "$*" in *--ignored*) ;; *--list*) echo "a_test: test"; echo "b_test: test" ;; esac\nexit 0\n' > "$x"; chmod +x "$x"
+printf '#!/bin/sh\ncase "$*" in *--ignored*) ;; *--list*) echo "a_test: test"; echo "b_test: test"; cat "%s" ;; esac\nexit 0\n' "$work/tools/bin-comm_wake.list" > "$x"; chmod +x "$x"
+grep -v $'^comm_wake\t' "$work/L-o7/tests.tsv" > "$work/L-o7/tests.tsv.one"; mv "$work/L-o7/tests.tsv.one" "$work/L-o7/tests.tsv"
 printf 'comm_wake\t%s\t%s\n' "$x" "$work/o7/rust/platform" >> "$work/L-o7/tests.tsv"
 CAP=1 pipeline o7 -
 check "keys: a split binary's jobs are keyed by target and test, distinct, with no hash" '[ "$(cut -f1 "$work"/L-o7/times/* | grep -c "^one:comm_wake:[ab]_test$")" -eq 2 ] && [ -z "$(cut -f1 "$work"/L-o7/times/* | sort | uniq -d)" ] && ! cut -f1 "$work"/L-o7/times/* | grep -q "^one:.*[0-9a-f]\{16\}"'

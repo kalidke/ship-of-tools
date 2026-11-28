@@ -191,6 +191,17 @@ pub mod op {
     /// survive, so the replacement leg is the same row, same comm
     /// identity, different login.
     pub const WORKSPACE_REAUTH: &str = "workspace.reauth";
+    /// Stop a session's Codex agent and start it again with the row's own recipe, in a new conversation, for a Ready
+    /// Codex session that mail does not wake (rows' contract, Supervisor). The new leg carries the row's hooks only where
+    /// this computer's install lets Codex start with them, so `restarted` does not say mail wakes it. Request is
+    /// `WorkspaceRestartReq {session, by?}` (`session` a slug or an id; `by` the asker's own row id, which is refused
+    /// whatever name `session` gave it); a refusal before any effect is the ordinary `{error, code}` payload
+    /// (`unknown_workspace`, `own_session`, `not_codex`, `not_ready`, `not_needed`, `busy`, `registry_unreadable`,
+    /// `in_progress`, `closing`, and `bad_request`, `no_state_root`, `launcher_unresolved`, `capsule_unlocated`); every
+    /// other answer is `WorkspaceRestartRes`, its `outcome` `restarted`, `stop_failed` (nothing was started, the agent
+    /// may still be the one it was) or `not_started` (the agent ended and was not started again). A daemon that
+    /// predates the op answers its unknown-op error, with no `code`.
+    pub const WORKSPACE_RESTART: &str = "workspace.restart";
     /// Accounts brief (v0.6.0): enumerate every account this daemon's
     /// own home discovers RIGHT NOW — nothing declared, nothing cached.
     /// Empty request payload; response is `AccountsListRes`.
@@ -381,6 +392,9 @@ pub mod op {
     /// flip and brings up the new version. `will_restart` is true only under
     /// a service manager; otherwise the user's next launch completes it.
     pub const UPDATE_APPLY: &str = "update.apply";
+    /// Server to client push: the state of this daemon's update changed. Payload [`crate::ops::UpdateState`], the
+    /// latest state and not a history. A reader that does not know the op ignores it like any unknown evt.
+    pub const UPDATE_STATE: &str = "update.state";
     /// TCP proxy handshake (ADR 0035). Sent behind a `handoff` hello on a
     /// DEDICATED daemon-socket connection (never on the multiplexed control
     /// connection): `ProxyConnectReq { port, token? }`. The daemon validates
@@ -507,6 +521,12 @@ pub mod op {
     pub const CHAT_POST: &str = "chat.post";
     /// One file shared, never resent: [`crate::ops::ChatPostFileReq`], reply [`crate::ops::ChatPostFileRes`].
     pub const CHAT_POST_FILE: &str = "chat.post_file";
+    /// One message of the row's own channel deleted with the files the app posted with it, each step once and none
+    /// resent: [`crate::ops::ChatDeleteReq`] (with the `thread` of a reply), reply [`crate::ops::ChatDeleteRes`].
+    pub const CHAT_DELETE_POST: &str = "chat.delete_post";
+    /// A session reads its own channel or one thread of it, one Slack read, changing nothing: [`crate::ops::ChatReadReq`],
+    /// reply [`crate::ops::ChatReadRes`].
+    pub const CHAT_READ: &str = "chat.read";
     /// The bytes of one picture of the channel, as the reply's blob: [`crate::ops::ChatFileReq`], reply
     /// [`crate::ops::ChatFileRes`].
     pub const CHAT_FILE: &str = "chat.file";
@@ -520,6 +540,9 @@ pub mod op {
     pub const CHAT_CHANNELS: &str = "chat.channels";
     /// Map a row's folder to a channel, or unmap it: [`crate::ops::ChatPairReq`], reply [`crate::ops::ChatPairRes`].
     pub const CHAT_PAIR: &str = "chat.pair";
+    /// A session pairs the folder of a row with a channel, or unpairs it: [`crate::ops::ChatRowPairReq`], reply
+    /// [`crate::ops::ChatRowPairRes`].
+    pub const CHAT_ROW_PAIR: &str = "chat.row_pair";
     /// The Slack workspaces the hub is connected to: [`crate::ops::ChatWorkspacesReq`], reply
     /// [`crate::ops::ChatWorkspacesRes`].
     pub const CHAT_WORKSPACES: &str = "chat.workspaces";
@@ -591,6 +614,9 @@ pub use chat::*;
 
 mod selection;
 pub use selection::*;
+
+mod page_words;
+pub use page_words::*;
 
 mod update;
 pub use update::*;

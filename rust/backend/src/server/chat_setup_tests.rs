@@ -336,6 +336,415 @@ async fn a_hub_deposed_since_its_boot_writes_nothing() {
     assert_eq!((w.file(), w.starts()), (before, 1));
 }
 
+/// A session's `chat.row_pair` as the verb sends it: the asker's row and bound handle, the row as typed, the channel as given.
+fn row_pair(by_row: &str, handle: &str, row: &str, channel: Option<&str>) -> Value {
+    json!({"by": {"row": by_row, "name": handle}, "row": row, "channel": channel})
+}
+
+impl Conn {
+    async fn row_pair(&mut self, payload: Value) -> Value {
+        self.ask(20, op::CHAT_ROW_PAIR, payload).await
+    }
+}
+
+/// A hub on `text` whose rows 0 and 1 are bound to handles `alpha-h` and `beta-h`, a window having paired row 0 with `C0PUB`.
+async fn paired_world(text: String) -> World {
+    let w = world(Some(text), &[public("C0PUB", true)]).await;
+    w.rows.set_agent_handle(&w.ids[0], "alpha-h").unwrap();
+    w.rows.set_agent_handle(&w.ids[1], "beta-h").unwrap();
+    assert_eq!(connect_window(w.services.clone()).await.pair(&w.ids[0], Some("C0PUB")).await, json!({}));
+    w
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_unpairs_another_projects_folder_by_slug_and_again_changes_nothing() {
+    let w = paired_world(fresh()).await;
+    assert_eq!((w.mappings(), w.starts()), (vec![w.mapped(0, "C0PUB")], 2));
+    // The removed pairing is named from the running service's name cache, which the pairing's restart emptied and the
+    // start's lookup fills on a task of its own that nothing orders before this test's next request; the test fills it.
+    let api = w.services.chat.admit(&w.rows, &w.target(0, "C0PUB")).expect("the service runs").api().unwrap();
+    assert!(api.channel_names(&["C0PUB".to_string()]).await.is_empty(), "the channel's name was looked up");
+    let mut cli = connect(w.services.clone()).await;
+    let folder = w.folders[0].to_string_lossy().into_owned();
+    let done = cli.row_pair(row_pair(&w.ids[1], "beta-h", "alpha", None)).await;
+    // The removed pairing, its channel's name read from the running cache before the reload stopped it.
+    assert_eq!(done, json!({"outcome": "unpaired", "folder": folder, "pairing": {"workspace": "T0AAAA", "channel": "C0PUB", "name": "general"}}), "{done}");
+    assert_eq!((w.mappings(), w.file().contains("C0PUB"), w.starts(), w.services.chat.status()), (vec![], false, 3, Status::Running));
+    assert_eq!(cli.ask(21, op::CHAT_RESOLVE, json!({"row": w.ids[0]})).await["state"], "unmapped");
+    // Again, by id: nothing to remove, nothing written or reloaded.
+    let before = w.file();
+    let again = cli.row_pair(row_pair(&w.ids[1], "beta-h", &w.ids[0], None)).await;
+    assert_eq!(again, json!({"outcome": "unchanged", "folder": folder}), "{again}");
+    assert_eq!((w.file(), w.starts()), (before, 3), "an unpairing that changes nothing writes and reloads nothing");
+    // A stopped chat too: an unpairing needs no running service (it calls no Slack, which a stopped one would refuse).
+    w.services.chat.stop_for_test();
+    assert_eq!(cli.row_pair(row_pair(&w.ids[1], "beta-h", "beta", None)).await["outcome"], "unchanged");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_unpairing_is_refused_for_a_handle_not_its_rows_an_unknown_row_or_the_anchor() {
+    let w = paired_world(fresh()).await;
+    let (before, mut cli) = (w.file(), connect(w.services.clone()).await);
+    let (alpha, beta) = (w.ids[0].as_str(), w.ids[1].as_str());
+    // Who asks: another's handle, none, other spellings, a row that is gone, and a request that lost its channel key. Each is
+    // `bad_request` before the target is looked at, an unknown target included.
+    let refused = [
+        row_pair(beta, "alpha-h", "alpha", None),
+        // Who asks comes before the target: a wrong handle answers for itself though no such row exists.
+        row_pair(beta, "alpha-h", "nobody", None),
+        row_pair(beta, "", "alpha", None),
+        row_pair(beta, "BETA-H", "alpha", None),
+        row_pair("ws-gone-0000", "beta-h", "alpha", None),
+        // Lost its channel key: refused at decode, never read as an unpairing.
+        json!({"by": {"row": beta, "name": "beta-h"}, "row": "alpha"}),
+    ];
+    for (n, payload) in refused.into_iter().enumerate() {
+        assert_eq!(code(&cli.row_pair(payload).await), "bad_request", "refused request {n}");
+    }
+    assert_eq!(code(&cli.row_pair(row_pair(beta, "beta-h", "nobody", None)).await), "stale_row");
+    assert_eq!(code(&cli.row_pair(row_pair(beta, "beta-h", "nobody", Some("C0PUB"))).await), "stale_row", "a pairing's target is looked up too");
+    assert_eq!((w.file(), w.starts()), (before.clone(), 2), "a refused unpairing writes and reloads nothing");
+    // The default row is the inert anchor: it has no folder to unpair.
+    w.rows.set_default(beta);
+    assert_eq!(code(&cli.row_pair(row_pair(alpha, "alpha-h", beta, None)).await), "unmapped");
+    // A hub deposed since its boot, and a daemon that never was the hub.
+    w.home.list("elsewhere");
+    assert_eq!(code(&cli.row_pair(row_pair(beta, "beta-h", "alpha", None)).await), "unavailable");
+    let other = world_on(Home::new(Some("elsewhere")), &[], None, None).await;
+    other.rows.set_agent_handle(&other.ids[1], "beta-h").unwrap();
+    let mut cli = connect(other.services.clone()).await;
+    assert_eq!(code(&cli.row_pair(row_pair(&other.ids[1], "beta-h", "alpha", None)).await), "unavailable");
+    assert_eq!((w.file(), w.starts()), (before, 2));
+}
+
+/// No chat configuration is held when the daemon was not the hub at its boot (though it is named the hub since) or when the
+/// hub has no `chat.toml`: an unpairing is `unavailable` before anything is read or written, so a daemon that never
+/// loaded the shared file does not rewrite it, and a hub with no chat says so.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_daemon_with_no_chat_configuration_refuses_an_unpairing_before_reading_or_writing() {
+    let home = Home::new(Some("elsewhere"));
+    home.configured();
+    let w = world_on(home, &[], None, None).await;
+    w.rows.set_agent_handle(&w.ids[1], "beta-h").unwrap();
+    let (before, mut cli) = (w.file(), connect(w.services.clone()).await);
+    w.home.list(SELF);
+    assert_eq!(code(&cli.row_pair(row_pair(&w.ids[1], "beta-h", "alpha", None)).await), "unavailable");
+    assert_eq!(w.file(), before, "a daemon that never loaded the file rewrote it");
+    let bare = world(None, &[]).await;
+    bare.rows.set_agent_handle(&bare.ids[1], "beta-h").unwrap();
+    let mut cli = connect(bare.services.clone()).await;
+    assert_eq!(code(&cli.row_pair(row_pair(&bare.ids[1], "beta-h", "alpha", None)).await), "unavailable");
+    assert!(!bare.home.config().join(CONFIG_FILE).exists(), "an unpairing made a chat.toml");
+}
+
+/// A folder mapped in a second workspace, unpaired by a session: the reply waits for that workspace's restart (its stop is
+/// held here), not the default workspace's, which does not restart.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_unpair_waits_for_the_restart_of_the_workspace_it_removed_the_mapping_from() {
+    let t = two().await;
+    let mut win = connect_window(t.services.clone()).await;
+    assert_eq!(win.ask(2, op::CHAT_CONNECT, t.connect_req(A)).await["workspace"], A);
+    assert_eq!(win.ask(3, op::CHAT_CONNECT, t.connect_req(B)).await["workspace"], B);
+    assert_eq!(win.ask(4, op::CHAT_PAIR, json!({"row": t.ids[1], "workspace": B, "channel": "C0BBBB01"})).await, json!({}));
+    t.rows.set_agent_handle(&t.ids[0], "alpha-h").unwrap();
+    let arm = Holds::here().arm("chat.unit.off").key(Arc::as_ptr(t.services.chat.hub()) as usize).hold(1);
+    let (mut cli, by) = (connect(t.services.clone()).await, t.ids[0].clone());
+    let asked = tokio::spawn(async move { cli.row_pair(row_pair(&by, "alpha-h", "beta", None)).await });
+    arm.reached_async(0).await;
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert!(!asked.is_finished(), "the reply came before the workspace's restart ended");
+    arm.release(0);
+    let done = asked.await.unwrap();
+    assert_eq!((done["outcome"].as_str(), done["pairing"]["workspace"].as_str()), (Some("unpaired"), Some(B)), "{done}");
+    let listed = win.ask(5, op::CHAT_WORKSPACES, json!({})).await;
+    assert!(listed["workspaces"].as_array().unwrap().iter().all(|w| w["running"] == true), "{listed}");
+}
+
+/// `row_pair` naming the workspace, as `--slack-workspace` does.
+fn row_pair_in(workspace: &str, by_row: &str, handle: &str, row: &str, channel: &str) -> Value {
+    let mut v = row_pair(by_row, handle, row, Some(channel));
+    v["workspace"] = json!(workspace);
+    v
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_pairs_another_project_by_id_and_never_moves_or_takes_a_channel() {
+    // C0ONE and C0GONE are channels the app is not in: a join would show in the count, so each refusal is proved to come
+    // before any join.
+    let w = world(Some(fresh()), &[("C0PUB", "general", false, false), ("C0ONE", "lab-one", false, false), ("C0GONE", "gone-one", false, false)]).await;
+    w.rows.set_agent_handle(&w.ids[1], "beta-h").unwrap();
+    let (mut cli, folder) = (connect(w.services.clone()).await, w.folders[0].to_string_lossy().into_owned());
+    // By id: one join, the mapping, one start, and the name the channel's facts gave.
+    let done = cli.row_pair(row_pair(&w.ids[1], "beta-h", "alpha", Some("C0PUB"))).await;
+    assert_eq!(done, json!({"outcome": "paired", "folder": folder, "pairing": {"workspace": "T0AAAA", "channel": "C0PUB", "name": "general"}}), "{done}");
+    assert_eq!((w.mappings(), w.calls("/conversations.join"), w.starts()), (vec![w.mapped(0, "C0PUB")], 1, 2));
+    assert!(w.file().contains("C0PUB"), "the channel is listed");
+    // The same again: unchanged, with no join and no start, and the file as it was.
+    let before = w.file();
+    let again = cli.row_pair(row_pair(&w.ids[1], "beta-h", "alpha", Some("C0PUB"))).await;
+    assert_eq!((again["outcome"].as_str(), again["pairing"]["channel"].as_str()), (Some("unchanged"), Some("C0PUB")), "{again}");
+    assert_eq!((w.file(), w.calls("/conversations.join"), w.starts()), (before.clone(), 1, 2));
+    // The project that has a channel is not moved to another; the refusal says what it has.
+    for channel in ["C0ONE"] {
+        let moved = cli.row_pair(row_pair(&w.ids[1], "beta-h", "alpha", Some(channel))).await;
+        assert_eq!((code(&moved), moved["workspace"].as_str(), moved["channel"].as_str()), ("already_paired", Some("T0AAAA"), Some("C0PUB")), "{moved}");
+    }
+    // A channel another project has is not taken, though the app is in it.
+    assert_eq!(code(&cli.row_pair(row_pair(&w.ids[0], "alpha-h", "beta", Some("C0PUB"))).await), "bad_request", "alpha has no handle bound");
+    w.rows.set_agent_handle(&w.ids[0], "alpha-h").unwrap();
+    assert_eq!(code(&cli.row_pair(row_pair(&w.ids[0], "alpha-h", "beta", Some("C0PUB"))).await), "channel_taken");
+    // A channel a folder that is gone holds is not taken either, only a person's pick in the window takes it over.
+    let gone = "workspace = \"T0AAAA\"\nchannels = [\"C0PUB\", \"C0GONE\"]\n[[mapping]]\nfolder = '/gone/folder'\nchannel = \"C0GONE\"\n[[mapping]]\nfolder = '".to_string() + &folder + "'\nchannel = \"C0PUB\"\n";
+    w.home.write(CONFIG_FILE, &gone);
+    assert_eq!(code(&cli.row_pair(row_pair(&w.ids[0], "alpha-h", "beta", Some("C0GONE"))).await), "channel_taken");
+    assert_eq!((w.file(), w.calls("/conversations.join"), w.starts()), (gone, 1, 2), "a refused pairing joined, wrote or reloaded");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_pairs_by_an_id_only_a_channel_the_app_can_be_in_and_a_refusal_joins_nothing() {
+    let w = world(Some(fresh()), &[("G0PRIV", "secret", true, false)]).await;
+    w.rows.set_agent_handle(&w.ids[1], "beta-h").unwrap();
+    let (before, mut cli) = (w.file(), connect(w.services.clone()).await);
+    let mut ask = |channel: &'static str| row_pair(&w.ids[1], "beta-h", "alpha", Some(channel));
+    // A private channel the app is not in is not joined; an id no channel has is none.
+    assert_eq!(code(&cli.row_pair(ask("G0PRIV")).await), "not_in_channel");
+    assert_eq!(code(&cli.row_pair(ask("C0NOPE")).await), "no_such_channel");
+    assert_eq!((w.file(), w.calls("/conversations.join"), w.starts()), (before, 0, 1), "a refused pairing joined, wrote or reloaded");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_pairs_another_project_by_name_and_never_moves_or_takes_a_channel() {
+    // C0ONE and C0GONE are channels the app is not in: a join would show in the count, so each refusal is proved to come
+    // before any join.
+    let w = world(Some(fresh()), &[("C0PUB", "general", false, false), ("C0ONE", "lab-one", false, false), ("C0GONE", "gone-one", false, false)]).await;
+    w.rows.set_agent_handle(&w.ids[1], "beta-h").unwrap();
+    let (mut cli, folder) = (connect(w.services.clone()).await, w.folders[0].to_string_lossy().into_owned());
+    // By name, with capitals and a hash: one join, the mapping, one start, and the name the list gave.
+    let done = cli.row_pair(row_pair(&w.ids[1], "beta-h", "alpha", Some("#GENERAL"))).await;
+    assert_eq!(done, json!({"outcome": "paired", "folder": folder, "pairing": {"workspace": "T0AAAA", "channel": "C0PUB", "name": "general"}}), "{done}");
+    assert_eq!((w.mappings(), w.calls("/conversations.join"), w.starts()), (vec![w.mapped(0, "C0PUB")], 1, 2));
+    assert!(w.file().contains("C0PUB"), "the channel is listed");
+    // The same again: unchanged, with no join and no start, and the file as it was.
+    let before = w.file();
+    let again = cli.row_pair(row_pair(&w.ids[1], "beta-h", "alpha", Some("general"))).await;
+    assert_eq!((again["outcome"].as_str(), again["pairing"]["channel"].as_str(), again["pairing"]["name"].as_str()), (Some("unchanged"), Some("C0PUB"), Some("general")), "{again}");
+    assert_eq!((w.file(), w.calls("/conversations.join"), w.starts()), (before.clone(), 1, 2));
+    // The refusal names the channel from the running service's name cache, which the pairing's restart emptied and the
+    // start's lookup fills on a task of its own that nothing orders before this test's next request; the test fills it.
+    let api = w.services.chat.admit(&w.rows, &w.target(0, "C0PUB")).expect("the service runs").api().unwrap();
+    assert!(api.channel_names(&["C0PUB".to_string()]).await.is_empty(), "the channel's name was looked up");
+    // The project that has a channel is not moved to another, by name or by id; the refusal says what it has.
+    for channel in ["lab-one", "C0ONE"] {
+        let moved = cli.row_pair(row_pair(&w.ids[1], "beta-h", "alpha", Some(channel))).await;
+        assert_eq!((code(&moved), moved["workspace"].as_str(), moved["channel"].as_str(), moved["name"].as_str()), ("already_paired", Some("T0AAAA"), Some("C0PUB"), Some("general")), "{moved}");
+    }
+    // A channel another project has is not taken, though the app is in it.
+    assert_eq!(code(&cli.row_pair(row_pair(&w.ids[0], "alpha-h", "beta", Some("#general"))).await), "bad_request", "alpha has no handle bound");
+    w.rows.set_agent_handle(&w.ids[0], "alpha-h").unwrap();
+    assert_eq!(code(&cli.row_pair(row_pair(&w.ids[0], "alpha-h", "beta", Some("#general"))).await), "channel_taken");
+    // A channel a folder that is gone holds is not taken either, only a person's pick in the window takes it over.
+    let gone = "workspace = \"T0AAAA\"\nchannels = [\"C0PUB\", \"C0GONE\"]\n[[mapping]]\nfolder = '/gone/folder'\nchannel = \"C0GONE\"\n[[mapping]]\nfolder = '".to_string() + &folder + "'\nchannel = \"C0PUB\"\n";
+    w.home.write(CONFIG_FILE, &gone);
+    assert_eq!(code(&cli.row_pair(row_pair(&w.ids[0], "alpha-h", "beta", Some("C0GONE"))).await), "channel_taken");
+    assert_eq!((w.file(), w.calls("/conversations.join"), w.starts()), (gone, 1, 2), "a refused pairing joined, wrote or reloaded");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_names_a_channel_that_is_missing_twice_or_private_and_nothing_is_joined() {
+    let channels = [
+        ("C0ONE", "dup", false, false),
+        ("C0TWO", "Dup", false, false),
+        ("G0PRIV", "secret", true, false),
+        ("C0F1", "five", false, false),
+        ("C0F2", "five", false, false),
+        ("C0F3", "five", false, false),
+        ("C0F4", "five", false, false),
+        ("C0F5", "five", false, false),
+    ];
+    let w = world(Some(fresh()), &channels).await;
+    w.rows.set_agent_handle(&w.ids[1], "beta-h").unwrap();
+    let (before, mut cli) = (w.file(), connect(w.services.clone()).await);
+    let mut ask = |channel: &'static str| row_pair(&w.ids[1], "beta-h", "alpha", Some(channel));
+    // Two channels with the name, in any case: refused, naming their ids; at most four of five.
+    let two = cli.row_pair(ask("#dup")).await;
+    assert_eq!((code(&two), two["channels"].clone()), ("several_channels", json!(["C0ONE", "C0TWO"])), "{two}");
+    assert_eq!(cli.row_pair(ask("five")).await["channels"], json!(["C0F1", "C0F2", "C0F3", "C0F4"]));
+    // No channel of the name, a private one the app is not in (Slack does not list it): by name, none; by id, not in it.
+    for name in ["nothing", "secret", "#"] {
+        assert_eq!(code(&cli.row_pair(ask(name)).await), "no_such_channel", "{name}");
+    }
+    assert_eq!(code(&cli.row_pair(ask("G0PRIV")).await), "not_in_channel");
+    assert_eq!(code(&cli.row_pair(ask("C0NOPE")).await), "no_such_channel");
+    assert_eq!((w.file(), w.calls("/conversations.join"), w.starts()), (before, 0, 1), "a refused pairing joined, wrote or reloaded");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_pairs_in_the_workspace_it_names_and_waits_for_that_workspaces_restart() {
+    let t = two().await;
+    let mut win = connect_window(t.services.clone()).await;
+    assert_eq!(win.ask(2, op::CHAT_CONNECT, t.connect_req(A)).await["workspace"], A);
+    assert_eq!(win.ask(3, op::CHAT_CONNECT, t.connect_req(B)).await["workspace"], B);
+    t.rows.set_agent_handle(&t.ids[0], "alpha-h").unwrap();
+    let arm = Holds::here().arm("chat.unit.off").key(Arc::as_ptr(t.services.chat.hub()) as usize).hold(1);
+    let (mut cli, by) = (connect(t.services.clone()).await, t.ids[0].clone());
+    // Beta's folder, by the id of a channel of workspace B, which the request names.
+    let asked = tokio::spawn(async move { cli.row_pair(row_pair_in(B, &by, "alpha-h", "beta", "C0BBBB01")).await });
+    // A reload stops B's service to start it with the new mapping: the reply is for after that restart, not A's.
+    arm.reached_async(0).await;
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert!(!asked.is_finished(), "the reply came before the workspace's restart ended");
+    arm.release(0);
+    let paired = asked.await.unwrap();
+    assert_eq!((paired["outcome"].as_str(), paired["pairing"]["workspace"].as_str(), paired["pairing"]["channel"].as_str()), (Some("paired"), Some(B), Some("C0BBBB01")), "{paired}");
+    let file: toml::Table = std::fs::read_to_string(t.home.config().join(CONFIG_FILE)).unwrap().parse().unwrap();
+    assert_eq!((file["mapping"][0]["workspace"].as_str(), file["mapping"][0]["channel"].as_str()), (Some(B), Some("C0BBBB01")));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_pairing_in_a_delivering_file_floors_at_the_clock_and_says_mail_follows() {
+    let w = world(Some(format!("{}mail_after = \"1.000000\"\n", fresh())), &[public("C0PUB", true)]).await;
+    w.rows.set_agent_handle(&w.ids[1], "beta-h").unwrap();
+    let mut cli = connect(w.services.clone()).await;
+    let before = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+    let done = cli.row_pair(row_pair(&w.ids[1], "beta-h", "alpha", Some("C0PUB"))).await;
+    let after = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+    assert_eq!((done["outcome"].as_str(), done["pairing"]["delivers"].as_bool()), (Some("paired"), Some(true)), "{done}");
+    let t: toml::Table = w.file().parse().unwrap();
+    let secs: u64 = t["mapping"][0]["mail_after"].as_str().unwrap().split_once('.').unwrap().0.parse().unwrap();
+    assert!((before..=after).contains(&secs), "the floor is the clock's, not the file's");
+}
+
+/// The reply to a pairing is what the edit wrote: the row removed after the write, with the reload held, is still answered paired.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pairing_that_was_written_is_answered_paired_whatever_became_of_its_row() {
+    let w = world(Some(fresh()), &[public("C0PUB", true)]).await;
+    w.rows.set_agent_handle(&w.ids[1], "beta-h").unwrap();
+    let arm = Holds::here().arm("chat.unit.off").key(Arc::as_ptr(w.services.chat.hub()) as usize).hold(1);
+    let (mut cli, by) = (connect(w.services.clone()).await, w.ids[1].clone());
+    let asked = tokio::spawn(async move { cli.row_pair(row_pair(&by, "beta-h", "alpha", Some("C0PUB"))).await });
+    arm.reached_async(0).await;
+    assert!(w.rows.remove_by_id(&w.ids[0]).is_some());
+    arm.release(0);
+    let done = asked.await.unwrap();
+    assert_eq!((done["outcome"].as_str(), done["pairing"]["channel"].as_str(), done["pairing"]["name"].as_str()), (Some("paired"), Some("C0PUB"), Some("general")), "{done}");
+    assert_eq!(w.mappings(), [w.mapped(0, "C0PUB")], "the pairing was written");
+}
+
+/// A mapping written by hand and not yet loaded refuses a pairing of its folder, and the refusal names that mapping.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_already_paired_refusal_names_the_mapping_the_file_holds_though_it_is_not_loaded() {
+    let w = world(Some(fresh()), &[public("C0PUB", true), ("C0ONE", "lab-one", false, true)]).await;
+    w.rows.set_agent_handle(&w.ids[1], "beta-h").unwrap();
+    let hand = format!("workspace = \"T0AAAA\"\nchannels = [\"C0ONE\"]\n[[mapping]]\nfolder = '{}'\nchannel = \"C0ONE\"\n", w.folders[0].to_string_lossy());
+    w.home.write(CONFIG_FILE, &hand);
+    let mut cli = connect(w.services.clone()).await;
+    let refused = cli.row_pair(row_pair(&w.ids[1], "beta-h", "alpha", Some("C0PUB"))).await;
+    assert_eq!((code(&refused), refused["workspace"].as_str(), refused["channel"].as_str()), ("already_paired", Some("T0AAAA"), Some("C0ONE")), "{refused}");
+    assert_eq!((w.file(), w.calls("/conversations.join")), (hand, 0));
+}
+
+/// What lands between the join and the lock is judged by the session's rules under the lock: a window's pairing of the
+/// folder, and a hand-written mapping of the channel by a folder that is gone, each refuse the session's pairing, which says the
+/// app is in the channel, and the file stays as they left it.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_edit_under_the_lock_keeps_the_sessions_rules_against_what_lands_after_the_join() {
+    let w = world(Some(fresh()), &[("C0PUB", "general", false, false), ("C0ONE", "lab-one", false, true)]).await;
+    w.rows.set_agent_handle(&w.ids[1], "beta-h").unwrap();
+    let key = Arc::as_ptr(&w.services.chat) as usize;
+    let mut window = connect_window(w.services.clone()).await;
+    let session = |row: &'static str, channel: &'static str| {
+        let (services, by) = (w.services.clone(), w.ids[1].clone());
+        tokio::spawn(async move { connect(services).await.row_pair(row_pair(&by, "beta-h", row, Some(channel))).await })
+    };
+    // A window's pairing of the folder lands in the gap.
+    let arm = Holds::here().arm("chat.pair.joined").key(key).hold(1);
+    let asked = session("alpha", "C0PUB");
+    arm.reached_async(0).await;
+    assert_eq!(window.pair(&w.ids[0], Some("C0ONE")).await, json!({}));
+    arm.release(0);
+    let refused = asked.await.unwrap();
+    assert_eq!((code(&refused), refused["channel"].as_str(), refused["joined"].as_bool()), ("already_paired", Some("C0ONE"), Some(true)), "{refused}");
+    assert_eq!((w.mappings(), w.calls("/conversations.join")), (vec![w.mapped(0, "C0ONE")], 1));
+    // A hand edit gives the channel to a folder that is gone.
+    drop(arm);
+    let arm = Holds::here().arm("chat.pair.joined").key(key).hold(1);
+    let asked = session("beta", "C0PUB");
+    arm.reached_async(0).await;
+    let hand = format!("workspace = \"T0AAAA\"\nchannels = [\"C0ONE\", \"C0PUB\"]\n[[mapping]]\nfolder = '{}'\nchannel = \"C0ONE\"\n[[mapping]]\nfolder = '/gone/folder'\nchannel = \"C0PUB\"\n", w.folders[0].to_string_lossy());
+    w.home.write(CONFIG_FILE, &hand);
+    arm.release(0);
+    let refused = asked.await.unwrap();
+    assert_eq!((code(&refused), refused["joined"].as_bool(), w.file()), ("channel_taken", Some(true), hand));
+}
+
+/// An unchanged pairing joins nothing, though the app has left the channel since: the answer comes from the file.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_unchanged_pairing_joins_nothing_though_the_app_has_left_the_channel() {
+    let w = world(Some(fresh()), &[("C0PUB", "general", false, false)]).await;
+    w.rows.set_agent_handle(&w.ids[1], "beta-h").unwrap();
+    let mut cli = connect(w.services.clone()).await;
+    assert_eq!(cli.row_pair(row_pair(&w.ids[1], "beta-h", "alpha", Some("C0PUB"))).await["outcome"], "paired");
+    w.slack.channels.lock().unwrap().iter_mut().for_each(|c| c.3 = false);
+    let again = cli.row_pair(row_pair(&w.ids[1], "beta-h", "alpha", Some("C0PUB"))).await;
+    assert_eq!((again["outcome"].as_str(), again["pairing"]["channel"].as_str()), (Some("unchanged"), Some("C0PUB")), "{again}");
+    assert_eq!((w.calls("/conversations.join"), w.starts()), (1, 2), "an unchanged pairing joined or reloaded");
+}
+
+#[test]
+fn a_pairing_is_logged_with_who_made_it() {
+    let ids = Arc::new(Mutex::new(Vec::new()));
+    let (kept, folder) = (ids.clone(), Arc::new(Mutex::new(String::new())));
+    let folder_kept = folder.clone();
+    let text = logged(|| async move {
+        let w = paired_world(fresh()).await;
+        let mut cli = connect(w.services.clone()).await;
+        *kept.lock().unwrap() = w.ids.to_vec();
+        *folder_kept.lock().unwrap() = w.folders[0].to_string_lossy().into_owned();
+        assert_eq!(cli.row_pair(row_pair(&w.ids[1], "beta-h", "alpha", None)).await["outcome"], "unpaired");
+        // An unpairing that changes nothing logs no change; each refusal logs its code.
+        assert_eq!(cli.row_pair(row_pair(&w.ids[1], "beta-h", "alpha", None)).await["outcome"], "unchanged");
+        assert_eq!(code(&cli.row_pair(row_pair(&w.ids[1], "alpha-h", "alpha", None)).await), "bad_request");
+        assert_eq!(code(&cli.row_pair(row_pair(&w.ids[1], "beta-h", "nobody", None)).await), "stale_row");
+        // A handle holding a line break and spaces is one quoted field of one line.
+        assert_eq!(code(&cli.row_pair(row_pair(&w.ids[1], "x\nWARN forged by=window outcome=\"paired\" ", "alpha", None)).await), "bad_request");
+    });
+    let (ids, folder) = (ids.lock().unwrap().clone(), folder.lock().unwrap().clone());
+    let on = |what: &str| text.lines().filter(|l| l.contains(what)).collect::<Vec<_>>();
+    let changed = on("a pairing changed");
+    assert_eq!(changed.len(), 2, "one line for each changed pairing, the window's included:\n{text}");
+    let window = format!(r#"by="window" row="{}" workspace="T0AAAA" channel="C0PUB" outcome="paired""#, ids[0]);
+    let session = format!(r#"by="session beta-h (row {})" row="{}" workspace="T0AAAA" channel="C0PUB" outcome="unpaired""#, ids[1], ids[0]);
+    assert!(changed[0].contains(&window), "{}", changed[0]);
+    assert!(changed[1].contains(&session), "{}", changed[1]);
+    let refused = on("a session's pairing was refused");
+    assert_eq!(refused.len(), 3, "{text}");
+    assert!(refused[2].contains(r#"by="session x\nWARN forged by=window outcome=\"paired\"  (row"#), "{}", refused[2]);
+    assert!(text.lines().all(|l| !l.starts_with("WARN forged")), "a client's text began a line:\n{text}");
+    let spelled = format!(r#"by="session beta-h (row {})" row="nobody""#, ids[1]);
+    let (liar, asked) = (format!(r#"by="session alpha-h (row {})" row="alpha""#, ids[1]), "code=BadRequest");
+    assert!(refused[0].contains(asked) && refused[0].contains(&liar), "{}", refused[0]);
+    assert!(refused[1].contains("code=StaleRow") && refused[1].contains(&spelled), "{}", refused[1]);
+    assert!(!text.contains(&folder) && !text.contains("general"), "a line names the folder's path or the channel's name");
+}
+
+/// A handle with a line break and spaces in it, refused before Slack, is one quoted field of one line: it neither ends the
+/// line nor forges another.
+#[test]
+fn a_log_line_never_carries_a_clients_text_as_structure() {
+    let text = logged(|| async {
+        let w = world(Some(fresh()), &[public("C0PUB", true)]).await;
+        assert_eq!(connect_window(w.services.clone()).await.pair(&w.ids[0], Some("C0PUB")).await, json!({}));
+        let mut cli = connect(w.services.clone()).await;
+        let hostile = "x\nWARN forged by=window outcome=\"paired\" ";
+        let refused = cli.ask(20, op::CHAT_DELETE_POST, json!({"target": w.target(0, "C0PUB"), "name": hostile, "ts": "1700000000.000100"})).await;
+        assert_eq!(code(&refused), "bad_request");
+    });
+    let ours: Vec<&str> = text.lines().filter(|l| l.contains("a session's delete")).collect();
+    assert_eq!(ours.len(), 1, "{text}");
+    assert!(ours[0].contains(r#"handle="x\nWARN forged by=window"#), "{}", ours[0]);
+    assert!(text.lines().all(|l| !l.starts_with("WARN forged")), "a client's text began a line:\n{text}");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn the_channel_list_needs_a_running_service_and_a_window() {
     // A hub with no chat file: nothing runs, so a window's request is `unavailable`.
@@ -361,6 +770,134 @@ async fn the_channel_list_needs_a_running_service_and_a_window() {
         ]}),
         "a private channel the app is not in is not listed"
     );
+}
+
+/// A session's `chat.channels`: who asks, and the workspace when it names one.
+fn listing(by_row: &str, handle: &str, workspace: Option<&str>) -> Value {
+    let mut v = json!({"by": {"row": by_row, "name": handle}});
+    if let Some(w) = workspace {
+        v["workspace"] = json!(w);
+    }
+    v
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_lists_the_channels_with_the_taken_one_marked_and_nothing_is_changed() {
+    let channels = [("C0PUB", "general", false, true), ("C0FREE", "random", false, false), ("G0IN", "inside", true, true), ("G0PRIV", "secret", true, false)];
+    let w = world(Some(fresh()), &channels).await;
+    w.rows.set_agent_handle(&w.ids[0], "alpha-h").unwrap();
+    w.rows.set_agent_handle(&w.ids[1], "beta-h").unwrap();
+    assert_eq!(connect_window(w.services.clone()).await.pair(&w.ids[0], Some("C0PUB")).await, json!({}));
+    let (before, starts, mut cli) = (w.file(), w.starts(), connect(w.services.clone()).await);
+    // Beta, whose project has no channel, lists the default workspace; alpha's channel is marked as taken. The private channel
+    // the app is not in is not listed, as the window's list leaves it out.
+    let listed = cli.ask(30, op::CHAT_CHANNELS, listing(&w.ids[1], "beta-h", None)).await;
+    assert_eq!(
+        listed,
+        json!({"workspace": "T0AAAA", "channels": [
+            {"id": "C0PUB", "name": "general", "private": false, "member": true, "taken": true},
+            {"id": "C0FREE", "name": "random", "private": false, "member": false},
+            {"id": "G0IN", "name": "inside", "private": true, "member": true},
+        ]}),
+    );
+    // Alpha, which has the channel, lists the same; the workspace may be named, and is then the one asked.
+    assert_eq!(cli.ask(31, op::CHAT_CHANNELS, listing(&w.ids[0], "alpha-h", None)).await, listed);
+    assert_eq!(cli.ask(32, op::CHAT_CHANNELS, listing(&w.ids[0], "alpha-h", Some("T0AAAA"))).await, listed);
+    assert_eq!((w.file(), w.starts(), w.calls("/conversations.join")), (before, starts, 0), "a listing writes, reloads and joins nothing");
+    // A window's request is answered as it was: no workspace, no mark.
+    let window = connect_window(w.services.clone()).await.ask(33, op::CHAT_CHANNELS, json!({})).await;
+    assert_eq!(window["channels"][0], json!({"id": "C0PUB", "name": "general", "private": false, "member": true}), "{window}");
+    assert!(window.get("workspace").is_none(), "{window}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_listing_is_refused_for_a_handle_not_its_rows_a_stopped_chat_or_a_workspace_not_connected() {
+    let w = world(Some(fresh()), &[public("C0PUB", true)]).await;
+    w.rows.set_agent_handle(&w.ids[1], "beta-h").unwrap();
+    let mut cli = connect(w.services.clone()).await;
+    let beta = w.ids[1].as_str();
+    // Who asks: another's handle, none, a row that is gone, and a `by` that does not decode: each `bad_request`.
+    for payload in [listing(beta, "alpha-h", None), listing(beta, "", None), listing("ws-gone-0000", "beta-h", None), json!({"by": {"row": beta}})] {
+        assert_eq!(code(&cli.ask(30, op::CHAT_CHANNELS, payload.clone()).await), "bad_request", "{payload}");
+    }
+    assert_eq!(code(&cli.ask(31, op::CHAT_CHANNELS, listing(beta, "beta-h", Some("T0ZZZZ"))).await), "unavailable", "a workspace this computer does not connect");
+    assert_eq!(w.calls("/conversations.list") + w.calls("/conversations.info"), 0, "a refused listing reached no call");
+    // A daemon that never was the hub; a chat that is stopped.
+    let other = world_on(Home::new(Some("elsewhere")), &[], None, None).await;
+    other.rows.set_agent_handle(&other.ids[1], "beta-h").unwrap();
+    let mut away = connect(other.services.clone()).await;
+    assert_eq!(code(&away.ask(32, op::CHAT_CHANNELS, listing(&other.ids[1], "beta-h", None)).await), "unavailable");
+    w.services.chat.stop_for_test();
+    assert_eq!(code(&cli.ask(33, op::CHAT_CHANNELS, listing(beta, "beta-h", None)).await), "unavailable");
+}
+
+/// A `chat.toml` a session's listing cannot read as TOML is `failed` before any page of Slack's list is read.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_listing_is_failed_before_slack_when_chat_toml_is_no_toml() {
+    let w = world(Some(fresh()), &[public("C0PUB", true)]).await;
+    w.rows.set_agent_handle(&w.ids[1], "beta-h").unwrap();
+    let mut cli = connect(w.services.clone()).await;
+    assert_eq!(cli.ask(30, op::CHAT_CHANNELS, listing(&w.ids[1], "beta-h", None)).await["channels"][0]["taken"], Value::Null, "a readable file lists");
+    let before = w.calls("/conversations.list");
+    w.home.write(CONFIG_FILE, "workspace = \n# a hand edit in progress\n");
+    assert_eq!(code(&cli.ask(31, op::CHAT_CHANNELS, listing(&w.ids[1], "beta-h", None)).await), "failed");
+    assert_eq!(w.calls("/conversations.list"), before, "a page of Slack's list was read for a listing that fails");
+    // A window's list reads no file.
+    assert_eq!(connect_window(w.services.clone()).await.ask(32, op::CHAT_CHANNELS, json!({})).await["channels"][0]["name"], "general");
+}
+
+/// With no workspace named a listing is of the workspace a pairing with none named goes to, `chat.toml`'s, whichever workspace
+/// the asking project is paired in; naming one lists that one.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_session_listing_with_no_workspace_is_of_the_default_even_when_its_project_is_paired_elsewhere() {
+    let t = two().await;
+    let mut win = connect_window(t.services.clone()).await;
+    assert_eq!(win.ask(2, op::CHAT_CONNECT, t.connect_req(A)).await["workspace"], A);
+    assert_eq!(win.ask(3, op::CHAT_CONNECT, t.connect_req(B)).await["workspace"], B);
+    assert_eq!(win.ask(4, op::CHAT_PAIR, json!({"row": t.ids[1], "workspace": B, "channel": "C0BBBB01"})).await, json!({}));
+    t.rows.set_agent_handle(&t.ids[1], "beta-h").unwrap();
+    let mut cli = connect(t.services.clone()).await;
+    let names = |v: &Value| v["channels"].as_array().unwrap().iter().map(|c| (c["name"].as_str().unwrap().to_string(), c["taken"] == true)).collect::<Vec<_>>();
+    // Beta's project is paired in B, and lists A's channels, none taken, under A's id.
+    let own = cli.ask(30, op::CHAT_CHANNELS, listing(&t.ids[1], "beta-h", None)).await;
+    assert_eq!((own["workspace"].as_str(), names(&own)), (Some(A), vec![("alpha-one".to_string(), false), ("alpha-two".to_string(), false)]), "{own}");
+    // Naming B lists B, its own channel taken.
+    let named = cli.ask(31, op::CHAT_CHANNELS, listing(&t.ids[1], "beta-h", Some(B))).await;
+    assert_eq!((named["workspace"].as_str(), names(&named)), (Some(B), vec![("beta-one".to_string(), true)]), "{named}");
+}
+
+/// `taken` is the pairing's rule: a channel held by a mapping whose folder is gone, and a channel id held in another
+/// workspace, are listed taken and refused `channel_taken` by a session's pairing.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_listing_marks_a_channel_taken_as_a_pairing_refuses_it_gone_folders_and_other_workspaces_included() {
+    let t = two().await;
+    let mut win = connect_window(t.services.clone()).await;
+    assert_eq!(win.ask(2, op::CHAT_CONNECT, t.connect_req(A)).await["workspace"], A);
+    assert_eq!(win.ask(3, op::CHAT_CONNECT, t.connect_req(B)).await["workspace"], B);
+    t.teams.channels(A, &[("C0BBBB01", "shared", false, true)]);
+    t.rows.set_agent_handle(&t.ids[0], "alpha-h").unwrap();
+    t.rows.set_agent_handle(&t.ids[1], "beta-h").unwrap();
+    let mut cli = connect(t.services.clone()).await;
+    let taken = |v: &Value| v["channels"].as_array().unwrap().iter().map(|c| (c["id"].as_str().unwrap().to_string(), c["taken"] == true)).collect::<Vec<_>>();
+    let want = |a: bool, b: bool, c: bool| vec![("C0AAAA01".to_string(), a), ("C0AAAA02".to_string(), b), ("C0BBBB01".to_string(), c)];
+    // Beta holds B's channel, whose id A lists too: alpha, unpaired, sees it taken in A, and its pairing is refused.
+    assert_eq!(win.ask(4, op::CHAT_PAIR, json!({"row": t.ids[1], "workspace": B, "channel": "C0BBBB01"})).await, json!({}));
+    let listed = cli.ask(30, op::CHAT_CHANNELS, listing(&t.ids[0], "alpha-h", Some(A))).await;
+    assert_eq!(taken(&listed), want(false, false, true), "{listed}");
+    let refused = cli.row_pair(row_pair_in(A, &t.ids[0], "alpha-h", "alpha", "C0BBBB01")).await;
+    assert_eq!(code(&refused), "channel_taken", "{refused}");
+    // Alpha holds an A channel and its folder is then gone: beta, unpaired again, sees it taken, and its pairing is refused.
+    assert_eq!(win.ask(5, op::CHAT_PAIR, json!({"row": t.ids[1], "channel": null})).await, json!({}));
+    assert_eq!(win.ask(6, op::CHAT_PAIR, json!({"row": t.ids[0], "workspace": A, "channel": "C0AAAA01"})).await, json!({}));
+    std::fs::remove_dir(&t.folders[0]).unwrap();
+    // A window's pairing and its unpairing reload the chat, which then ignores the mapping of the folder that is gone: the
+    // file still holds it, and the listing reads the file, not the load.
+    assert_eq!(win.ask(7, op::CHAT_PAIR, json!({"row": t.ids[1], "workspace": A, "channel": "C0AAAA02"})).await, json!({}));
+    assert_eq!(win.ask(8, op::CHAT_PAIR, json!({"row": t.ids[1], "channel": null})).await, json!({}));
+    let listed = cli.ask(31, op::CHAT_CHANNELS, listing(&t.ids[1], "beta-h", Some(A))).await;
+    assert_eq!(taken(&listed), want(true, false, false), "{listed}");
+    let refused = cli.row_pair(row_pair_in(A, &t.ids[1], "beta-h", "beta", "C0AAAA01")).await;
+    assert_eq!(code(&refused), "channel_taken", "{refused}");
 }
 
 // ---- the connect ----
@@ -425,7 +962,7 @@ impl std::io::Write for Sink {
 /// Runs `test` on a runtime of its own whose every thread, its blocking pool included, logs into one capture with this
 /// thread's, and answers what was logged: a line from any part of a job is seen, not only a task's (`test_log`'s
 /// capture is one thread's).
-fn logged<F: std::future::Future<Output = ()>>(test: impl FnOnce() -> F) -> String {
+pub(super) fn logged<F: std::future::Future<Output = ()>>(test: impl FnOnce() -> F) -> String {
     let out = Arc::new(Mutex::new(Vec::new()));
     let sink = out.clone();
     let subscriber = tracing_subscriber::fmt()
@@ -1287,11 +1824,26 @@ fn a_channel_of_another_workspace_is_no_such_channel() {
     });
 }
 
-/// C12, L11 rule 3: a mapped answer names its workspace only while more than one is admitted, so a hub with one keeps
-/// the title as it was; the name is the last one Slack gave, each row's its own workspace's, and a workspace admitted
-/// with no name leaves the named one named and carries none itself.
+/// A resolve answered after the workspace's service has stopped still carries the short name it had.
 #[test]
-fn a_resolve_names_its_workspace_only_while_the_hub_serves_two() {
+fn a_resolve_after_the_service_stopped_still_says_the_short_name() {
+    logged(|| async {
+        let w = two().await;
+        let mut conn = connect_window(w.services.clone()).await;
+        conn.ask(2, op::CHAT_CONNECT, w.connect_req(A)).await;
+        assert_eq!(conn.ask(3, op::CHAT_PAIR, json!({"row": w.ids[0], "channel": "C0AAAA01"})).await, json!({}));
+        w.services.chat.stop_for_test();
+        until("the service stops", || w.services.chat.status() == Status::Stopped).await;
+        let after = conn.ask(4, op::CHAT_RESOLVE, json!({"row": w.ids[0]})).await;
+        assert_eq!((after["state"].as_str(), after["workspace_tag"].as_str()), (Some("mapped"), Some("Alpha Lab")), "{after}");
+    });
+}
+
+/// C12, L11 rule 3: a mapped answer carries the workspace's short name always and its name only while more than one is
+/// admitted; each is the last one Slack gave, each row's its own workspace's, and a workspace admitted with no name
+/// leaves the named one named and carries none itself.
+#[test]
+fn a_resolve_says_the_short_name_always_and_the_name_only_while_the_hub_serves_two() {
     logged(|| async {
         let w = two().await;
         let mut conn = connect_window(w.services.clone()).await;
@@ -1299,6 +1851,8 @@ fn a_resolve_names_its_workspace_only_while_the_hub_serves_two() {
         assert_eq!(conn.ask(3, op::CHAT_PAIR, json!({"row": w.ids[0], "channel": "C0AAAA01"})).await, json!({}));
         let one = conn.ask(4, op::CHAT_RESOLVE, json!({"row": w.ids[0]})).await;
         assert_eq!((one["state"].as_str(), one.get("workspace_name")), (Some("mapped"), None), "{one}");
+        // The short name is sent on a hub of one too (this fixture's answer has no address, so the name stands in).
+        assert_eq!(one["workspace_tag"].as_str(), Some("Alpha Lab"), "{one}");
         conn.ask(5, op::CHAT_CONNECT, w.connect_req(B)).await;
         let two = conn.ask(6, op::CHAT_RESOLVE, json!({"row": w.ids[0]})).await;
         assert_eq!((two["state"].as_str(), two["workspace_name"].as_str()), (Some("mapped"), Some("Alpha Lab")), "{two}");
@@ -1306,6 +1860,7 @@ fn a_resolve_names_its_workspace_only_while_the_hub_serves_two() {
         assert_eq!(conn.ask(7, op::CHAT_PAIR, w.target(1, B, "C0BBBB01")).await, json!({}));
         let beta = conn.ask(8, op::CHAT_RESOLVE, json!({"row": w.ids[1]})).await;
         assert_eq!(beta["workspace_name"].as_str(), Some("Beta Lab"), "{beta}");
+        assert_eq!((two["workspace_tag"].as_str(), beta["workspace_tag"].as_str()), (Some("Alpha Lab"), Some("Beta Lab")), "{two} {beta}");
         assert_eq!(w.services.chat.name_to_show("T0ZZZZ"), None);
     });
 

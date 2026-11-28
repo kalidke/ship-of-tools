@@ -104,6 +104,47 @@ Supervisor:
   handle or red by its question, the main box closes the leg, and a dialog the restart leaves is still stamped red);
   `capsule_workspaces::work_state` runs a reauth's restart and a watchdog's, each with a stub that loses
   the record, and the `Started` arms themselves are covered only by those two cases.
+- `workspace.restart` (`ops/restart.rs`) stops a Ready Codex session's agent and starts it again, in a new conversation,
+  so the new leg can carry the row's hooks. It is the remedy for the mark (`not_woken_by_mail`) and for nothing else. The stop
+  and the spawn are the trust restart's, moved into one owner (`run/respawn.rs`, `Respawn`, implemented once by
+  `LiveRespawn`; the trust restart's `TrustEffects` keep only the scope and the recent start). It resolves the session as
+  typed (a slug or an id, never the default row) and refuses, each before any effect and in this order:
+  `unknown_workspace`; `own_session` (the request's `by` is a claim of the asker's own row id, as a `pty.input` origin is,
+  and the row it names, resolved like the session, is refused whatever name the session was given; a client
+  that leaves `by` out is not refused, so this is a convention, not a check of who asks; the CLI, `sot-fe restart` of agents'
+  contract, sends `$SOT_WORKSPACE_ID`); `not_codex`
+  (any other kind, `none` included); `not_ready` (a shown phase other than `ready`: a row that was never started, ended,
+  queued or unreachable is opened from the window, which starts it); `not_needed` (messaging's `not_woken_by_mail` does not
+  hold for the row's folder, so a restart is not needed and would end its conversation); `busy` (this
+  host's registry entry bound to the row carries the `floor` fact, read by `work_state::turn_runs` beside `shown_of`
+  through the one entry lookup, so a Codex approval during a turn refuses too); `registry_unreadable` (the registry is read
+  fresh through `try_read_comm_agents`, and one that is missing, unreadable or malformed leaves no way to tell a turn, so the
+  restart fails closed); `in_progress` (the row's guard, tried, never waited on); `closing` (the run gate). The row's recipe
+  and `sot-capsule`'s path are then resolved (a failure is `launcher_unresolved` or `capsule_unlocated`, still before any
+  effect), the guard and a start permit are held across both effects, the supervisor is stopped, and a new one is spawned
+  with the row's recipe in `StartMode::Resume`: a stop records no end, so the new leg starts the agent at once, in a new
+  conversation that reads the handoff and polls its mail. The answer is `restarted`, `stop_failed` (no spawn; the agent may
+  still be the one it was) or `not_started` (the agent ended and was not started again; opening the session starts it),
+  each with the failing step's error as `detail`. The op reads no screen and types nothing. It logs at info, and the
+  failures at warn, with the slug and the asking connection's client id.
+  Limits. `restarted` says the agent was started again, not that mail now wakes it: the new leg is hooked only where this
+  computer's install lets its launcher stamp the marker (the plugin cache with one version, the selection script, a Codex
+  that accepts `--no-daemon`), so on a computer where it cannot the session is marked again, and each run ends another
+  conversation; the CLI's success line says so. The busy check rests on the `floor` fact reaching the row's own registry entry, which
+  the global work-state hooks write; for an agent started before the update that is unmeasured (a leg that ran without
+  `--no-daemon` may keep its session in Codex's shared background server, where its hooks may run in another environment and
+  write another handle's entry or none, and then `busy` never refuses), and a leg of 0.7.3 whose turn an Escape ended keeps
+  the fact until another turn ends, so an idle session reads `busy` until then. A turn that begins between the check and the
+  stop, a window of one registry read and one socket round trip, is ended with the program; text typed in the session's
+  input and not sent is lost. A hooked leg still starting is marked and so admitted (the list's limit above). A 0.7.3
+  supervisor's stop is read from its contract (row protocol 1 in both), no test runs one; no live row has been restarted.
+  Tests: `ops/restart_tests.rs`'s `a_restart_checks_everything_before_it_stops_and_stops_before_it_spawns` (a recording
+  `Respawn`: each refusal makes no call, a stop that fails spawns nothing, a success is stop then spawn with the recipe's
+  argv) and `a_restart_leaves_a_woken_session_the_askers_own_and_one_with_an_unreadable_registry_alone`,
+  `work_state/tests.rs`'s `a_floor_fact_on_the_rows_own_entry_is_a_running_turn`, and `tests/comm_wake.rs`'s
+  `a_codex_session_started_without_its_hooks_is_restarted_and_then_woken_by_mail` (the stand-in `codex` and the real `ccx`:
+  refused as its own, with an unreadable registry and while a turn runs, restarted once the plugin cache is staged, the
+  marker and the queue after it, then refused as not needed).
 - A supervisor this daemon did not launch (found alive at boot) is watched all the same, and its exit is restarted
   within the same budget with no selection. At a watch's end the observer waits for the supervisor's process to end
   (`Watch::end`, at most 5 s), so a decision is not taken while the exiting supervisor still answers or holds its fence;
@@ -307,19 +348,69 @@ its name:
   every red card (`join::tests::a_join_of_the_same_row_keeps_its_open_question_and_nothing_else`, `join::tests::
   a_join_over_another_computers_entry_keeps_nothing`, `start::tests::a_session_start_names_the_question_its_row_kept`,
   and the status-floor case `case_a_restarted_legs_session_keeps_its_rows_question`).
-- One writer path. Every write of a work-state fact is `work_state::apply_event` (through `write_event`), one read-decide-write under the registry lock
+- One writer path. Every work-state stamp runs through `write_hook_event` and applies its facts with `work_state::apply_event`, one read-decide-write under the registry lock
   on a fresh read (messaging's `edit_entry`). A session reaches it through `sotd work-state`, which `comm-status.sh`
   runs; the daemon calls it in its own process.
+- In a Codex row a root prompt writes `codex_turn` as the JSON pair `[session_id, turn_id]` with its floor.
+  A root prompt missing either id clears the owner in that same write. A child prompt carrying `agent_id` keeps it.
+  Each root permission, tool return, tick and Stop checks its pair against the complete stored pair under the
+  lock for its write. It refuses the write only when both turn ids are canonical UUIDv7s and the event's millisecond
+  precedes the owner's. The existing stop-mark write checks before mail, within its usual lock budget.
+  A matching final Stop clears the owner. A Stop held for mail keeps it. A matching root Interrupt clears the
+  owner, floor, dialog and stop mark together and preserves declarations. Its lock budget is at most three seconds.
+  The next prompt removes the shell dialog marker. Other Interrupts have no effect. Child events, an absent or
+  incomplete owner, an inconclusive Stop-mark check or an older binary follow the ordinary rules.
+- The hooks use the event ids alone. A conversation switch keeps the preceding floor up to the first prompt, and
+  a join can restore it from the existing pre-join mark. The mail tick and feedback file retain their session keys.
+  A compaction with no prompt takes no ownership. A real row interrupt and a late event remain to be observed
+  (docs/defects.md: CODEX-TURN-OWNERSHIP-LIMITS).
+  The Stop mark checks ownership once, so a new prompt between that mark and the mail tick lets the earlier Stop
+  write the tick and raise a hold.
+  If neither Stop nor Interrupt closed the owner and the next prompt write is lost, the newer turn runs unowned
+  and the recorded owner's own late events still go through until another root prompt.
+  All 24 distinct turn ids measured on Codex 0.171.0 were UUIDv7s in time order, and other forms pass the age check.
+  The Codex prompt and permission hooks each copy their input once before parsing, as the heartbeat and Stop hooks do.
 - Who may set it. The row's own session: its hooks' events (`prompt` with its origin, `stop`, `join`, a Codex `dialog`,
   `resumed`, the heartbeat's `tick`) and its declarations (`comm-status.sh working|idle|blocked|waiting|done ["text"]`,
   and the Stop hook's closing markers on its behalf). A second agent inside the session stamps nothing
   (`sot_require_agent`), and a process outside the row resolves no handle of the row's. The daemon sets two facts only:
   the dialog it reads on a Claude row's screen, and a person's read (`workspace.activate` with `read: true`, which the
   window sends after ten seconds on the row), which clears `done` without restamping the row's time.
+- The Stop hook checks directed mail first. On an unmarked human turn, eight calls or five minutes qualify for
+  an effort reminder. For Codex the hook matches the payload's `turn_id` to the rollout's `task_started`, counts
+  tool-call response items once, and measures elapsed time from the turn's start to its last recorded activity.
+  For Claude, the hook keeps the timestamp fractions and rounds the elapsed interval down to whole seconds.
+  In a review of real Claude turns, every hold decision stayed the same and a small share of reminders printed
+  one minute less. Either measurement can trigger a reminder on its own. When a call record is unreadable,
+  the hook counts the calls it can identify and labels both available measurements as lower bounds. It omits
+  an unknown duration.
+  Limits: the hook reads the last 3,000 transcript lines. Without a turn start it uses a tail only when full,
+  with a record kind from the expected agent, and, for Codex, when every visible turn ID agrees with the Stop.
+  It reports the visible calls and the interval between the first and last usable timestamps as lower bounds.
+  A full Codex rollout therefore supplies neither measure to a Stop without a usable string `turn_id`, which
+  follows the Claude path.
+  The Codex Stop fields come from the installed schema and the rollout shapes from session files. No live Stop
+  payload has been captured to confirm that Stop runs at turn end. A delayed read after the next prompt's settings
+  arrive but before its turn-start record can count the idle gap toward the previous turn. Codex can declare
+  a closing marker in `last_assistant_message`. The turn auditor reads Claude assistant records and returns
+  unavailable for a Codex rollout, so a final question mark on an otherwise
+  unmarked turn can trigger the legacy reminder once. The hooks target jq 1.6. Gate hosts use newer jq versions,
+  so `comm/tests/test-status-floor.sh` checks variable names against 1.6 keywords in source. That scan leaves
+  other syntax, built-in functions and their behavior, and indirectly supplied programs unchecked
+  (docs/defects.md: JQ-16-FLOOR-CHECKED-BY-NAMES-ONLY).
+- `workspace.list` marks a Ready Codex capsule row `not_woken_by_mail` when messaging's
+  `wake::codex::not_woken_by_mail` holds for its state folder (no `selection-hook` marker, so its agent was launched
+  without the row's hooks, and a binding that names no conversation). The field is absent from every other entry, so an
+  older reader reads false and an older daemon marks nothing. The two file reads (a `stat` of the marker, and for an unmarked row
+  one bounded read of the binding) run on a blocking thread of their own, as the registry's read does. The window shows the
+  mark in Sessions mode. Limit: a leg launched with the hooks is marked until its launcher stamps the marker (messaging's
+  contract, Waking, says how long, and that the daemon keeps the leg's start time and does not compare it with the clock). Tests: `tests/comm_wake.rs`,
+  `a_codex_session_that_names_no_conversation_is_listed_not_woken_by_mail_until_it_does`, and `ops/list_not_woken_tests.rs`'s
+  `only_a_ready_codex_session_with_neither_marker_nor_binding_is_marked` (the Ready and Codex conditions).
 - Two reader paths. `workspace.list` carries each row's `agent_state`, `agent_summary` and `agent_status_at`, read fresh
   from the registry through the row's bound handle and only from an entry of this host (`work_state::shown_of`); the
   work-state poll compares the same answer every 1.5 s and publishes `workspace.changed` (action `agent_state`) when what
-  any row shows changed (`work_state::poll`).
+  any row shows changed (`work_state::poll`), or a row's input time did (Activity, below).
   `work_state::states` supplies pages with this host's registry sessions, sorted by handle, including sessions
   outside any row. It exposes `handle`, `host`, `repo`, `row`, `state`, `summary`, `question`, `options`, `recommend`,
   `page`, `waiting`, `status_at` and `last_seen`; absent strings are empty. `page` is the page the latest stamp line
@@ -362,12 +453,77 @@ its name:
   per run, so a row that sat on a dialog and never read red names the reason in the daemon's log. A Codex row's dialog is its own `PermissionRequest` hook's, cleared by the call's return, the
   turn's end or the next prompt.
 - Limits: a dialog that closes between the tick's read and its write reads red for one more tick; a turn that ends with
-  no Stop (Esc, a bare No, a reauth, an API error) leaves the row `working` until its next turn.
+  no Stop (Esc, a bare No, a reauth, an API error) leaves the row `working` until its next turn, but for a Codex turn
+  whose matching Interrupt arrives.
+
+Activity. A row's last activity is the newest of three facts: its creation (`created`, kept in its toml, so it survives
+restarts; the default row's too, whose re-seed at each daemon start carries it over,
+`store::tests::boot_keeps_the_default_rows_creation`; a create over the same slug takes the new row's); the time its
+terminal last took typed input; and its work-state stamp, the `status_at` that `shown_of` reads, so only through the
+row's bound handle and from an entry of this host. The stamp is when the row's work state was last stamped, by its
+session or by the daemon, which is more often than its state changes: every prompt, stop and declaration restamps it,
+a busy turn's heartbeat at most once a minute, and a dialog that waits on a person as it shows and as it goes (the
+`dialog` and `resumed` events: a Codex row's hook, and the daemon's own dialog tick on a Claude row, so a row at rest
+whose background agent raises a permission prompt takes the time the prompt was seen). The stamp counts only when it
+reads as one (`epoch_of`, messaging's parser of the
+registry's `YYYY-MM-DDTHH:MM:SSZ`: it checks the length, the final `Z` and the six numbers, not the separators or a
+number's range). Rows owns the rule and states it once, in `Workspace::active_at`. `workspace.list` computes it at
+each listing and carries it as `active_at`, in the stamp's form and never empty, and the window's recent order sorts
+by it (fe-ui's contract). A new session has the newest time at its first listing, so it sorts first, with two limits:
+a session stamped or typed into in the new session's creation second, or after it and before that listing, is as
+recent or more and sorts ahead of it (the window gives a tie to the row that had a place before); and, for a session
+someone else starts (another window, an agent), the session selected in a window keeps its slot there, so when it
+holds the first slot as the listing with the new session arrives, the new session is behind it. A session the window
+itself starts is not held behind its selection: a listing can show it there while the create still runs (the row is
+inserted before its supervisor has started, and the poll's event makes the window list), and the window sorts once
+with no pin at its create reply, before it selects the new session (fe-ui's `place_created`). Each session ahead by
+either limit moves the new one a place back: behind two stamped in or after its creation second it is third. A
+session with no agent, which never has a stamp, is placed by its creation until something types into it, and typing into any session gives it the newest time
+(the maintainer asked on 2026-11-22 that the recent order place a session with no agent as fairly as one with an
+agent, and a new session first). `agent_status_at` keeps its meaning, the time the work state was last stamped: the
+wilt and the window's state order read it, never the new time.
+- The input time is the capsule's measurement (its guarantee 10): the second its run's loop last took input with bytes
+  from any driver, a person's window, `pty.input` (so `sot-fe type` and a new child's first line), the wake's typed
+  line or a page reply, recorded at most once in 10 s, so it can be 10 s behind the last input, counted in the
+  computer's awake time (the capsule's limit on a sleep). What a program prints,
+  an attach, a resize, a screen read, the terminal's own reply to a program's query and a client's empty write that
+  takes the pen are not input. Mail filed to a session is not input either: the wake's line is, so mail moves an idle
+  Claude row. A Ready Codex row is asked through Codex's own queue (messaging's wake), nothing is typed into its
+  terminal, and its input time does not move; by the code the turn that follows stamps its work state at its start,
+  as any turn's does, which moves it, and that has not been seen in a live row (docs/defects.md:
+  CODEX-WAKE-QUEUE-LIVE). Mail moves no row where nothing follows it: a busy row, a Codex row that is not Ready or
+  has named no conversation, and a row whose wake is refused (a dialog on its screen, a person's draft in its box)
+  (docs/defects.md: MAIL-ALONE-MOVES-NO-SESSION).
+- One writer: the row's observer takes the time from each report of its watch, the first reply and every `row.phase`
+  (`observer::note_input_of`, `Workspace::note_input`), into the row's memory, which holds what its supervisor last
+  reported: one watch's reports arrive in order, and a report with no input time (a replacement supervisor that has
+  taken none yet, one older than the field) changes nothing. Nothing is written to disk for it. A restarted
+  daemon learns it again from each watch's first reply, since the capsule outlives the daemon; a list before the
+  observer has dialed shows creation and stamp only.
+- The work-state poll compares every row's input time each tick, from memory, beside what each row shows
+  (`work_state::poll::changed`), and publishes the same `workspace.changed` (action `agent_state`) when either changed:
+  at most one event every 1.5 s from all causes, and from typing at most one a row every 10 s. The input times are
+  compared on a tick whose registry cannot be read too, so a computer with no registry still tells its windows.
+- Limits: a row whose supervisor was started by an install older than the capsule's field reports no input time and is
+  placed by its creation and stamp until its supervisor next starts (a reset of its agent keeps the supervisor, so
+  it does not count); a reboot, and the last window's `Close` (lifecycle's guarantee 3), end the capsules, so every
+  input time is lost and the rows fall back to creation and stamp; two rows typed into within 10 s of each other can
+  show in either order, until one is typed into again a pace later; a second recorded while the wall clock was wrong
+  stands, and if it was ahead holds that row first, until the row's next recorded input, 10 s or more after it, or
+  until real time passes it (the pace is monotonic, so typing goes on counting); after the computer sleeps, the first
+  input typed within what was left of the pace when it slept is not recorded, so the row keeps the time from before
+  the sleep until the next input after that; a row toml with no `created` key, which only a hand-written one lacks, takes the load's time at
+  every daemon start, so that row reads as new after each; a creation before the epoch counts as the epoch.
+- Tests: `rows::ops::list::agent_str_host_filter_tests::the_list_says_each_rows_last_activity`,
+  `rows::store::tests::boot_keeps_the_default_rows_creation`,
+  `rows::run::observer::observer_tests::a_row_holds_the_input_time_its_supervisor_last_reported`,
+  `rows::work_state::poll::tests::a_rows_input_time_alone_publishes_a_change_even_with_no_registry`, and through a real
+  daemon and capsule on Linux `capsule_workspaces::pty::typed_input_moves_a_terminal_rows_last_activity_in_the_list`.
 
 Owns: the registry (`Workspaces`) and the row (`Workspace`) with its phase cell, guards, run gate and the default row's
 rule; on disk `<config>/workspaces-<host>/<slug>.toml`, `<state>/workspaces/<id>/` with its tombstones, and
 `workspaces/.registries-of`; the ops `workspace.create`, `workspace.destroy`, `workspace.list`, `workspace.activate`,
-`workspace.reauth`, `agent.join`, `pty.open`, `pty.input`, `pty.screen`, `page.reply` and `lane.connect` (which pipes the row's one socket, `row-<h>`, after resuming an absent one), and the `workspace.changed`
+`workspace.reauth`, `workspace.restart`, `agent.join`, `pty.open`, `pty.input`, `pty.screen`, `page.reply` and `lane.connect` (which pipes the row's one socket, `row-<h>`, after resuming an absent one), and the `workspace.changed`
 event; the supervisor's launch (state root, detached spawn per OS, durable parent, the Linux row scope), its start,
 watchdog, observer, end and boot resume (`spawn/`, `run/`); the daemon's headless attach adapter (`run/headless.rs`,
 using the capsule client under its guarantees 6 and 7), which the wake and page replies use too; the liveness stamp's choice of
@@ -383,7 +539,7 @@ volume checks `qualified_state_root` also calls on the resolved state root); the
 `forget`, `resume_all`, `close_gate_and_settle`, `claim_create`, `list`); the server (`row_or_reply`, `resolve`,
 `capsule_guard`, `seed_default_row`, the bus setters, and page-channel `work_state::states` and `handle::row_of_handle`);
 files and sidecars (a row's lazy handles); the chat's recipient (`chat/mail.rs`: `Workspaces::list`, `bound_handle`, `agent()`, `project_root` and the row id, to choose the folder's one Claude row else its one Codex row; not yet called by the running daemon); messaging's wake
-(the declared handle, the headless client, `state_dir_for`, the probe); every session's hooks and declarations
+(the declared handle, the headless client, `state_dir_for`, the probe, and for a Codex row `agent()` and `project_root`, with no client); every session's hooks and declarations
 (`comm-status.sh`, which runs `sotd work-state`). The interfaces kept: every op's payload, `comm-status.sh`'s verbs and
 exit codes, and the registry entry's fields. Gone: `SOT_COMM_ROW_HANDLE`, the daemon's own entry into `comm-status.sh`,
 which a newer script refuses (exit 2): the daemon writes in its own process, and an older daemon running beside newer
@@ -392,8 +548,9 @@ scripts during an install logs one refused dialog stamp a row until it restarts.
 Calls out: capsule (`sot-capsule supervise`, the supervisor client, the attach client); agents (argv, environment,
 folder trust: `under_declared_prefix`, `claude_prepared_within`, `effective_claude_trust_file`); sidecars (`Kernel`,
 `Repl`); files (`FilesMode`, `ConceptStore`, `Watcher`); messaging (`edit_entry`,
-`read_comm_agents`, `remove_comm_agents_for_workspace`, `stamp_last_seen`, `last_joiner`, the wake's `dialog_of`,
-`startup_of`, `type_if_free`);
+`read_comm_agents`, `remove_comm_agents_for_workspace`, `stamp_last_seen`, `last_joiner`, the stamp's parser and
+formatter `epoch_of` and `iso8601_utc_from_secs`, the wake's `dialog_of`,
+`startup_of`, `type_if_free`, the list's `wake::codex::not_woken_by_mail`);
 platform (dirs, the declared host, durable writes, locks); containment (`Signal`); pages (the `PageRow`, `PageOption`
 and `RowRef` data shapes its server-built closures return).
 
@@ -419,13 +576,11 @@ Tests: one unit test per guarantee, `cargo test -p sot-backend rows::` (each nam
 of the integration suite `capsule_workspaces` on real daemons and capsules; `comm/tests/test-status-floor.sh` for the
 hooks' events reaching the reduction.
 
-Open (docs/defects.md: PTY-INPUT-MARK): distinguish `pty.input` from a non-window connection with a visible mark. Until then, approval
-"typed in that session's pane" without `[sot-page]` is a convention, not proof of physical keyboard input.
+Open (docs/defects.md: PTY-INPUT-MARK): a prompt carries no record of how its bytes reached the row. `pty.input`
+types any bytes, unmarked, for any process of this OS account, and can type a line that begins `[sot-page] `, so
+neither a prompt without a mark nor one with the page mark tells the person's keys from a program's.
 
-Unbuilt: ROW-RESTART (docs/defects.md item ROW-RESTART, a feature): one restart action for a row in phase `terminal` or `ended_no_respawn`
-(`workspace.restart`, `sot-fe restart <ws> [--resume <id>]`, Shift+R in Sessions), keeping the row's id and handle,
-with a fresh leg and a resume by id on request. No guarantee here needs it: an attach resets an ended row, and a reauth
-restarts a live one in place.
+Unbuilt: the rest of ROW-RESTART (docs/defects.md item ROW-RESTART, a feature): a restart action for a row in phase `terminal` or `ended_no_respawn`, for a Claude row, a resume by id (`--resume <id>`) and Shift+R in Sessions. `workspace.restart` is built for a Ready Codex session only (above). No guarantee here needs the rest: an attach resets an ended row, and a reauth restarts a live one in place.
 
 The project chat reads the registry for the current entry of a canonical row id (`chat::current_row`: `Workspaces::resolve`, then the id compared exactly, since `resolve` also takes a slug) once per admitted action and holds no rows lock past the read; a row removed or replaced under a new id is then refused by the chat as `stale_row`. Rows owns the registry and the inert-anchor fact (`is_inert_default_anchor`); the chat's `admit` and `resolve` run on the blocking pool, so a slow folder lookup never holds a worker of the runtime.
 

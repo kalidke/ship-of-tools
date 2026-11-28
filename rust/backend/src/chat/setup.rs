@@ -1,20 +1,22 @@
-//! The window's setup ops: `chat.connect`, which checks three tokens with Slack, saves them as their workspace's secrets
+//! The setup ops: `chat.connect`, which checks three tokens with Slack, saves them as their workspace's secrets
 //! (adding a workspace, or giving one new tokens) and reloads the chat from its files with no daemon restart;
 //! `chat.channels`, the picker's list of one workspace; `chat.pair`, which maps a row's folder to a channel of one
-//! workspace or unmaps it, rewrites `chat.toml` and reloads; and `chat.workspaces`, the connected workspaces. The first
+//! workspace or unmaps it, rewrites `chat.toml` and reloads; `chat.row_pair`, a session's own pairing of a folder, which
+//! makes the same edit, write and reload through the same core; and `chat.workspaces`, the connected workspaces. The first
 //! three are jobs taken from a window's connection only (a row's agent has no use for them, and no token goes on a
-//! command line); `chat.workspaces` is a read any connection may make. The edit of a file and the reload that follows
-//! it hold the setup lock together, so two windows' pairings and a connect never lose one another's change. A token is a
-//! `Secret` from its decode on: no log line, reply or error here carries a byte of one, and no request payload is
-//! logged.
+//! command line), except that `chat.channels` also answers a session that names itself by `by`, so it can compare a name
+//! it was given with the channels that exist; `chat.row_pair` is any connection's, attributed by its `by`;
+//! `chat.workspaces` is a read any connection may make. The edit of a file and the reload that follows it hold the setup lock together, so two pairings and a connect
+//! never lose one another's change. A token is a `Secret` from its decode on: no log line, reply or error here carries a
+//! byte of one, and no request payload is logged.
 
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 
 use anyhow::Result;
-use sot_chat::api::{Api, ApiError, BotApp, Channel, Identified, JoinOutcome, TOKEN_REFUSALS};
-use sot_chat::config::{self, ConfigError, PairError, Secrets, Writers};
+use sot_chat::api::{self as chat_api, named, Api, ApiError, BotApp, Channel, Given, Identified, JoinOutcome, TOKEN_REFUSALS};
+use sot_chat::config::{self, Config, ConfigError, PairError, Pairer, Resolution, Secrets, Writers};
 use sot_chat::http::{Http, Secret};
 use sot_chat::service::{Service, APP_TOKEN_REFUSED, BOT_TOKEN_REFUSED, WRONG_APP};
 use sot_chat::socket::SocketError;
@@ -22,12 +24,13 @@ use sot_platform::host::env::Env;
 use sot_protocol::chat::Ts;
 use sot_protocol::ops::{
     op, ChatChannel, ChatChannelInfo, ChatChannelsReq, ChatChannelsRes, ChatCode, ChatConnectReq, ChatConnectRes, ChatOtherApp,
-    ChatPairReq, ChatPairRes, ChatUnconfigured, ChatUnread, ChatWorkspacesReq, ChatWorkspacesRes, MAX_WATCHED, MAX_WORKSPACES,
+    ChatPairOutcome, ChatPairReq, ChatPairRes, ChatPairing, ChatRowPairReq, ChatRowPairRes, ChatSeveralChannels, ChatUnconfigured, ChatUnread,
+    ChatWorkspacesReq, ChatWorkspacesRes, MAX_SEVERAL, MAX_WATCHED, MAX_WORKSPACES,
 };
 use sot_protocol::reply::HandlerOutput;
 
-use super::ops::{code_of, decode, refuse, refuse_with, reply};
-use super::{canon_of, is_hub, Chat, Status};
+use super::ops::{code_of, decode, is_bound, refuse, refuse_with, reply};
+use super::{canon_of, current_row, is_hub, Chat, Status};
 use crate::rows::Workspaces;
 
 type Checked<T, E> = Pin<Box<dyn Future<Output = Result<T, E>> + Send>>;
@@ -328,22 +331,32 @@ fn save_tokens(env: &Env, workspace: &str, bot: &Secret, user: &Secret, app: &Se
     Ok(())
 }
 
-/// `chat.channels`: the channels the app of the request's workspace (absent: `chat.toml`'s) can see, with whether it is in
-/// each; the daemon's own list, whole or an error. A workspace whose listener does not run is `unavailable`.
-pub(crate) async fn channels(req_id: u64, payload: serde_json::Value, chat: &Arc<Chat>, window: bool) -> Result<HandlerOutput> {
+/// `chat.channels`: the channels the app of the request's workspace (absent: `chat.toml`'s, whoever asks, as a pairing's is) can
+/// see, with whether it is in each; the daemon's own list, whole or an error. A workspace whose listener does not run is
+/// `unavailable`. A window asks with no `by`. A session asks with its `by`, checked as `chat.row_pair`'s is (`bad_request`, a
+/// handle not its row's); its reply names the workspace and marks each channel some mapping of `chat.toml` as it stands now
+/// holds, `taken` ([`config::held_channels`]). Any other connection with no `by` is `bad_request`. A listing calls only Slack's
+/// list and writes and joins nothing.
+pub(crate) async fn channels(req_id: u64, payload: serde_json::Value, chat: &Arc<Chat>, rows: &Workspaces, window: bool) -> Result<HandlerOutput> {
     const NAME: &str = op::CHAT_CHANNELS;
     let listed = async {
-        if !window {
+        let req = decode::<ChatChannelsReq>(payload)?;
+        if !window && req.by.is_none() {
             return Err(ChatCode::BadRequest);
         }
-        let req = decode::<ChatChannelsReq>(payload)?;
+        if req.by.as_ref().is_some_and(|by| !is_bound(&by.name, &by.row, rows)) {
+            return Err(ChatCode::BadRequest);
+        }
         // The request's workspace, else `chat.toml`'s (C4), fixed whatever runs.
         let workspace = req.workspace.or_else(|| chat.default_workspace()).ok_or(ChatCode::Unavailable)?;
         let api = chat.service_of(&workspace).ok_or(ChatCode::Unavailable)?.api().map_err(|_| ChatCode::Unavailable)?;
+        // The file as it stands now, read as a pairing reads it (its `edit`), before Slack is asked: a listing that will be refused
+        // reads no page of Slack's list.
+        let held = if req.by.is_some() { held_in_file(chat).await? } else { Vec::new() };
         let list = api.channels().await.map_err(|e| code_of(&e))?;
         // An entry whose id the wire refuses is left out, as the call leaves out one with no id.
-        let channels = list.channels.into_iter().filter_map(info).collect();
-        Ok(ChatChannelsRes { channels, more: list.more })
+        let channels = list.channels.into_iter().filter_map(|c| info(c, &held)).collect();
+        Ok(ChatChannelsRes { channels, more: list.more, workspace: req.by.map(|_| workspace) })
     };
     match listed.await {
         Ok(res) => reply(req_id, NAME, &res),
@@ -351,8 +364,23 @@ pub(crate) async fn channels(req_id: u64, payload: serde_json::Value, chat: &Arc
     }
 }
 
-fn info(c: Channel) -> Option<ChatChannelInfo> {
-    Some(ChatChannelInfo { id: ChatChannel::try_from(c.id).ok()?, name: c.name, private: c.private, member: c.member })
+/// [`config::held_channels`] of `chat.toml` as it stands now; a file that cannot be read or is no TOML is `failed`, logged by its kind.
+async fn held_in_file(chat: &Arc<Chat>) -> Result<Vec<String>, ChatCode> {
+    let env = chat.env.clone();
+    let read = tokio::task::spawn_blocking(move || {
+        let dir = config::config_dir(&env).ok_or_else(|| "no config folder".to_string())?;
+        let text = config::read_file(&dir.join(config::CONFIG_FILE)).map_err(|e| format!("{:?}", e.kind()))?;
+        config::held_channels(&text).map_err(|e| format!("{e:?}"))
+    });
+    read.await.unwrap_or(Err("the read's task ended".into())).map_err(|why| {
+        tracing::warn!(%why, "project chat: a session's listing could not read chat.toml");
+        ChatCode::Failed
+    })
+}
+
+fn info(c: Channel, held: &[String]) -> Option<ChatChannelInfo> {
+    let taken = held.contains(&c.id);
+    Some(ChatChannelInfo { id: ChatChannel::try_from(c.id).ok()?, name: c.name, private: c.private, member: c.member, taken })
 }
 
 /// `chat.pair`: the row's folder paired with `channel` of the request's workspace (absent: `chat.toml`'s), or unpaired when
@@ -377,26 +405,195 @@ async fn paired(payload: serde_json::Value, chat: &Arc<Chat>, rows: &Workspaces,
     // The request's workspace, else `chat.toml`'s (C4), fixed whatever runs.
     let workspace = req.workspace.clone().or_else(|| chat.default_workspace()).ok_or(ChatCode::Unavailable)?;
     // Admission canonicalizes the row's folder on the shared home, which can block.
-    let (held, row, ws) = (chat.clone(), rows.clone(), workspace.clone());
-    let (service, fact) = tokio::task::spawn_blocking(move || held.admit_row(&row, &req.row, &ws)).await.unwrap_or(Err(ChatCode::Failed))?;
+    let (held, row, ws, id) = (chat.clone(), rows.clone(), workspace.clone(), req.row.clone());
+    let (service, fact) = tokio::task::spawn_blocking(move || held.admit_row(&row, &id, &ws)).await.unwrap_or(Err(ChatCode::Failed))?;
     if let Some(channel) = &req.channel {
         in_channel(&service, channel.as_str()).await?;
     }
-    let setup = chat.setup().await;
-    let (env, folder, channel) = (chat.env.clone(), fact.canonical.to_string_lossy().into_owned(), req.channel);
-    let target = channel.as_ref().map(|c| (workspace.clone(), c.as_str().to_string()));
-    let changed = tokio::task::spawn_blocking(move || save(&env, &folder, target.as_ref().map(|(w, c)| (w.as_str(), c.as_str())))).await.unwrap_or(Err(ChatCode::Failed))?;
-    if changed {
-        chat.reload_for(&setup, rows, &workspace).await;
-    }
+    let target = req.channel.as_ref().map(|c| (workspace.clone(), c.as_str().to_string()));
+    edit_and_reload(chat, rows, &req.row, fact.canonical.to_string_lossy().into_owned(), target, Some(&workspace), &Asker { who: "window", by: Pairer::Window }).await.map_err(|r| r.code)?;
     Ok(())
+}
+
+/// What a pairing's edit found: whether the file changed, and the folder's pairing the file held before it, its channel's
+/// name read from the workspace's running cache before the reload that stops it.
+struct Edited {
+    changed: bool,
+    before: Option<ChatPairing>,
+    /// The file the edit wrote delivers mail, so a new mapping in it does.
+    delivering: bool,
+}
+
+/// Who asks a pairing: the name its log line gives (`window`, or `session <handle> (row <id>)`) and what it may undo.
+struct Asker<'a> {
+    who: &'a str,
+    by: Pairer,
+}
+
+/// The one pairing core, window's and session's alike: under the setup lock, the edit and write of `chat.toml` ([`save`])
+/// and, only when the file changed, one info line naming who asked and the reload.
+/// `wait_on` is the workspace the reply waits for; none means the workspace the folder's old mapping named. The caller's
+/// checks and Slack calls come before the lock, so a slow one never holds up another's setup.
+async fn edit_and_reload(
+    chat: &Arc<Chat>,
+    rows: &Workspaces,
+    row: &str,
+    folder: String,
+    target: Option<(String, String)>,
+    wait_on: Option<&str>,
+    asker: &Asker<'_>,
+) -> Result<Edited, Refused> {
+    let setup = chat.setup().await;
+    let (env, to, by) = (chat.env.clone(), target.clone(), asker.by);
+    let saved = tokio::task::spawn_blocking(move || save(&env, &folder, to.as_ref().map(|(w, c)| (w.as_str(), c.as_str())), by)).await;
+    let (changed, saved) = saved.unwrap_or(Err(ChatCode::Failed.into()))?;
+    let (before, delivering) = (pairing_of(chat, &saved.before), saved.delivering);
+    if changed {
+        let (workspace, channel) = match (&target, &before) {
+            (Some((w, c)), _) => (w.as_str(), c.as_str()),
+            (None, Some(b)) => (b.workspace.as_str(), b.channel.as_str()),
+            (None, None) => ("", ""),
+        };
+        let outcome = if target.is_some() { "paired" } else { "unpaired" };
+        // Every field is a quoted, escaped string: text a client chose (a row as typed) never ends or forges a line.
+        tracing::info!(by = asker.who, row, workspace, channel, outcome, "project chat: a pairing changed");
+        let on = wait_on.map(str::to_string).or_else(|| before.as_ref().map(|b| b.workspace.clone())).or_else(|| chat.default_workspace());
+        chat.reload_for(&setup, rows, on.as_deref().unwrap_or_default()).await;
+    }
+    Ok(Edited { changed, before, delivering })
+}
+
+/// The pairing a resolution holds as the wire tells it, as `chat.resolve` does: the workspace's short name, the channel's name
+/// from its running service's cache, and whether mail is delivered.
+fn pairing_of(chat: &Arc<Chat>, resolution: &Resolution) -> Option<ChatPairing> {
+    let Resolution::Mapped { workspace, channel, .. } = resolution else { return None };
+    let name = chat.service_of(workspace).and_then(|s| s.api().ok()).and_then(|api| api.cached_name(channel));
+    let delivers = resolution.delivers() && chat.status_of(workspace) == Status::Running;
+    Some(ChatPairing { workspace: workspace.clone(), workspace_tag: chat.tag_of(workspace), channel: ChatChannel::try_from(channel.clone()).ok()?, name, delivers })
+}
+
+/// A refusal: its code, and the body a reader of that code needs (`already_paired`'s pairing, `several_channels`' ids).
+struct Refused {
+    code: ChatCode,
+    body: Option<serde_json::Value>,
+}
+
+impl From<ChatCode> for Refused {
+    fn from(code: ChatCode) -> Refused {
+        Refused { code, body: None }
+    }
+}
+
+/// `chat.row_pair`: a session pairs the folder of any row of this daemon (named by id or slug) with a channel (given by its
+/// id or its name, in the request's workspace, absent `chat.toml`'s), or, with no channel, unpairs it, through the same core
+/// as the window's pairing. In order, each refusal before anything is read past it: `by` (its handle bound to its row, as a
+/// row's post's is; attribution among one account's programs, not a security boundary), `bad_request`; the target row
+/// (`stale_row`); a daemon that is not the hub, or holds no `chat.toml` (`unavailable`); the inert anchor (`unmapped`). An
+/// unpairing needs no running service, since it calls no Slack; a pairing needs its workspace's (`unavailable`): a name is
+/// looked up once in the workspace's channel list (`no_such_channel`, `several_channels`), a dry run of the edit refuses before
+/// any join (`already_paired`, `channel_taken`) or answers `unchanged`, and only then is the channel joined, if need be, and the
+/// edit made. Every changed pairing is logged by the core, and every refusal here in one line with who asked and its code, never a
+/// path or a channel name.
+pub(crate) async fn row_pair(req_id: u64, payload: serde_json::Value, chat: &Arc<Chat>, rows: &Workspaces) -> Result<HandlerOutput> {
+    const NAME: &str = op::CHAT_ROW_PAIR;
+    let req = match decode::<ChatRowPairReq>(payload) {
+        Ok(r) => r,
+        Err(code) => {
+            tracing::info!(?code, "project chat: a session's pairing was not a request");
+            return Ok(refuse(req_id, NAME, code));
+        }
+    };
+    let who = format!("session {} (row {})", req.by.name, req.by.row);
+    match row_paired(&req, &Asker { who: &who, by: Pairer::Session }, chat, rows).await {
+        Ok(res) => reply(req_id, NAME, &res),
+        Err(Refused { code, mut body }) => {
+            tracing::info!(by = who.as_str(), row = req.row.as_str(), workspace = ?req.workspace, ?code, "project chat: a session's pairing was refused");
+            // The pairing the text holds, as the wire tells it, with the workspace's short name and the channel's cached name.
+            let held = body.as_ref().filter(|_| code == ChatCode::AlreadyPaired).and_then(|b| Some(Resolution::Mapped { workspace: b["workspace"].as_str()?.into(), channel: b["channel"].as_str()?.into(), mail_after: None }));
+            if let (Some(p), Some(b)) = (held.and_then(|h| pairing_of(chat, &h)).and_then(|p| serde_json::to_value(p).ok()), body.as_mut().and_then(|b| b.as_object_mut())) {
+                b.extend(p.as_object().cloned().unwrap_or_default());
+            }
+            match body {
+                Some(body) => refuse_with(req_id, NAME, code, &body),
+                None => Ok(refuse(req_id, NAME, code)),
+            }
+        }
+    }
+}
+
+async fn row_paired(req: &ChatRowPairReq, asker: &Asker<'_>, chat: &Arc<Chat>, rows: &Workspaces) -> Result<ChatRowPairRes, Refused> {
+    // The wire refuses an empty handle, which a row with none would otherwise bind.
+    if !is_bound(&req.by.name, &req.by.row, rows) {
+        return Err(ChatCode::BadRequest.into());
+    }
+    // A slug names a row, but only its id is the registry's current entry (`current_row`).
+    let id = rows.resolve(Some(&req.row)).ok_or(ChatCode::StaleRow)?.workspace_id.clone();
+    // No chat configuration is held: not the hub at its boot, or no `chat.toml` (a connect makes one). Nothing is read or written.
+    if matches!(chat.config().as_ref(), None | Some(Err(ConfigError::Missing))) {
+        return Err(ChatCode::Unavailable.into());
+    }
+    let (held, at) = (rows.clone(), id.clone());
+    let fact = tokio::task::spawn_blocking(move || current_row(&held, &at)).await.unwrap_or(None).ok_or(ChatCode::StaleRow)?;
+    if fact.inert {
+        return Err(ChatCode::Unmapped.into());
+    }
+    let folder = fact.canonical.to_string_lossy().into_owned();
+    let Some(channel) = req.channel.as_deref() else {
+        let edited = edit_and_reload(chat, rows, &id, folder.clone(), None, None, asker).await?;
+        let outcome = if edited.changed { ChatPairOutcome::Unpaired } else { ChatPairOutcome::Unchanged };
+        return Ok(ChatRowPairRes { outcome, folder, pairing: edited.before.filter(|_| edited.changed) });
+    };
+    let workspace = req.workspace.clone().or_else(|| chat.default_workspace()).ok_or(ChatCode::Unavailable)?;
+    let service = chat.service_of(&workspace).ok_or(ChatCode::Unavailable)?;
+    // The channel's id, and its name when the lookup gave it: a name is looked up once, in this workspace's list.
+    let (channel, name) = match chat_api::given(channel) {
+        Given::Id(c) => (c.to_string(), None),
+        Given::Name(n) => {
+            let list = service.api().map_err(|_| ChatCode::Unavailable)?.channels().await.map_err(|e| code_of(&e))?;
+            match named(&list.channels, n).as_slice() {
+                [] => return Err(ChatCode::NoSuchChannel.into()),
+                [one] => (one.id.clone(), Some(one.name.clone())),
+                many => {
+                    let channels = many.iter().filter_map(|c| ChatChannel::try_from(c.id.clone()).ok()).take(MAX_SEVERAL).collect();
+                    return Err(Refused { code: ChatCode::SeveralChannels, body: serde_json::to_value(ChatSeveralChannels { channels }).ok() });
+                }
+            }
+        }
+    };
+    // A dry run of the edit before any join, so a pairing that is refused or changes nothing joins nothing.
+    let (env, at, target) = (chat.env.clone(), folder.clone(), (workspace.clone(), channel.clone()));
+    let dry = tokio::task::spawn_blocking(move || edit(&env, &at, Some((&target.0, &target.1)), Pairer::Session)).await;
+    let dry = dry.unwrap_or(Err(ChatCode::Failed.into()))?;
+    if dry.edited.is_none() {
+        let pairing = pairing_of(chat, &dry.before).map(|p| ChatPairing { name: name.or(p.name), ..p });
+        return Ok(ChatRowPairRes { outcome: ChatPairOutcome::Unchanged, folder, pairing });
+    }
+    let name = name.unwrap_or(in_channel(&service, &channel).await?);
+    // Between the join and the lock a window's pairing or a hand edit may land: the edit under the lock is the session's own.
+    sot_platform::hold_point_async!("chat.pair.joined", Arc::as_ptr(chat) as usize);
+    let target = Some((workspace.clone(), channel.clone()));
+    let edited = edit_and_reload(chat, rows, &id, folder.clone(), target, Some(&workspace), asker).await.map_err(joined)?;
+    // The reply is what the edit wrote, not a second read: the pairing was written, whatever became of the row since.
+    let delivers = edited.delivering && chat.status_of(&workspace) == Status::Running;
+    let channel = ChatChannel::try_from(channel).map_err(|_| ChatCode::BadRequest)?;
+    let pairing = ChatPairing { workspace_tag: chat.tag_of(&workspace), workspace, channel, name: Some(name), delivers };
+    let outcome = if edited.changed { ChatPairOutcome::Paired } else { ChatPairOutcome::Unchanged };
+    Ok(ChatRowPairRes { outcome, folder, pairing: Some(pairing) })
+}
+
+/// A refusal after the app is in the channel (it joined, or already was): its body says so, since the pairing is unchanged
+/// but the app's membership may not be.
+fn joined(r: Refused) -> Refused {
+    let mut body = r.body.unwrap_or_else(|| serde_json::json!({}));
+    body["joined"] = true.into();
+    Refused { code: r.code, body: Some(body) }
 }
 
 /// That the app is in the channel, from one read of its facts: a member passes, a private channel it is not in is
 /// `not_in_channel` unjoined, and a public one is joined once. A join Slack refused is `not_in_channel` (its code is
 /// logged: `missing_scope` is an app made before the manifest carried `channels:join`); a join with no usable
-/// acknowledgement is settled by reading the channel again, never sent twice.
-async fn in_channel(service: &Arc<Service>, channel: &str) -> Result<(), ChatCode> {
+/// acknowledgement is settled by reading the channel again, never sent twice. The channel's name, as its facts give it.
+async fn in_channel(service: &Arc<Service>, channel: &str) -> Result<String, ChatCode> {
     let api = service.api().map_err(|_| ChatCode::Unavailable)?;
     // Slack's `channel_not_found` to this workspace's app: the channel is another workspace's, or none (PS9).
     let facts = api.channel(channel).await.map_err(|e| match &e {
@@ -404,7 +601,7 @@ async fn in_channel(service: &Arc<Service>, channel: &str) -> Result<(), ChatCod
         _ => code_of(&e),
     })?;
     if facts.member {
-        return Ok(());
+        return Ok(facts.name);
     }
     if facts.private {
         return Err(ChatCode::NotInChannel);
@@ -417,37 +614,55 @@ async fn in_channel(service: &Arc<Service>, channel: &str) -> Result<(), ChatCod
         }
         JoinOutcome::Unknown => api.channel(channel).await.map_err(|e| code_of(&e))?.member,
     };
-    if joined { Ok(()) } else { Err(ChatCode::NotInChannel) }
+    if joined { Ok(facts.name) } else { Err(ChatCode::NotInChannel) }
 }
 
-/// The edit and its write, run with the setup lock held. The hub fact is asked again first, so a hub deposed since its
-/// boot writes nothing in the minute before it steps down. The file is read as the reload reads it (`config::read_file`,
-/// not the boot's injected reader, which is the boot's alone), so the text edited is the text the reload will load, a hand
-/// edit made since the start included. A text the load refuses is `not_saved` and never rewritten; a pairing that
-/// changes nothing writes nothing (`false`), and a new mapping in a delivering file takes the clock's now for its floor.
-fn save(env: &Env, folder: &str, target: Option<(&str, &str)>) -> Result<bool, ChatCode> {
-    if !is_hub(env) {
-        return Err(ChatCode::Unavailable);
+/// The edit and its write, run with the setup lock held: whether the file changed, and what the edit found.
+fn save(env: &Env, folder: &str, target: Option<(&str, &str)>, by: Pairer) -> Result<(bool, Edit), Refused> {
+    let edit = edit(env, folder, target, by)?;
+    if let Some(text) = &edit.edited {
+        config::write_config(&edit.dir, text, Writers::platform()).map_err(|e| not_saved(&e.kind()))?;
     }
-    let not_saved = |why: &dyn std::fmt::Debug| {
-        tracing::warn!(?why, "project chat: a pairing was not saved");
-        ChatCode::NotSaved
-    };
+    Ok((edit.edited.is_some(), edit))
+}
+
+fn not_saved(why: &dyn std::fmt::Debug) -> ChatCode {
+    tracing::warn!(?why, "project chat: a pairing was not saved");
+    ChatCode::NotSaved
+}
+
+/// What [`edit`] made: the configuration folder, the text of `chat.toml` after the edit (none when it changes nothing), the
+/// folder's mapping in the text before it, and whether the file delivers mail.
+struct Edit {
+    dir: std::path::PathBuf,
+    edited: Option<String>,
+    before: Resolution,
+    delivering: bool,
+}
+
+/// The edit, with no write. The hub fact is asked again first, so a hub deposed since its boot writes nothing in the minute
+/// before it steps down. The file is read as the reload reads it (`config::read_file`, not the boot's injected reader,
+/// which is the boot's alone), so the text edited is the text the reload will load, a hand edit made since the start
+/// included. A text the load refuses is `not_saved` and never rewritten; a pairing that changes nothing is `None`, and a
+/// new mapping in a delivering file takes the clock's now for its floor.
+fn edit(env: &Env, folder: &str, target: Option<(&str, &str)>, by: Pairer) -> Result<Edit, Refused> {
+    if !is_hub(env) {
+        return Err(ChatCode::Unavailable.into());
+    }
     let dir = config::config_dir(env).ok_or_else(|| not_saved(&"no config folder"))?;
     let text = config::read_file(&dir.join(config::CONFIG_FILE)).map_err(|e| not_saved(&e.kind()))?;
-    match config::pair(&text, folder, target, Some(now()), &canon_of) {
-        Ok(None) => Ok(false),
-        Ok(Some(edited)) => {
-            config::write_config(&dir, &edited, Writers::platform()).map_err(|e| not_saved(&e.kind()))?;
-            Ok(true)
-        }
-        Err(PairError::ChannelTaken) => Err(ChatCode::ChannelTaken),
-        Err(PairError::Config(e)) => Err(not_saved(&e)),
+    let loaded = Config::parse(&text, &canon_of);
+    let (before, delivering) = (config::resolve(&loaded, folder), loaded.as_ref().is_ok_and(|c| c.mail_after().is_some()));
+    match config::pair(&text, folder, target, Some(now()), &canon_of, by) {
+        Ok(edited) => Ok(Edit { dir, edited, before, delivering }),
+        Err(PairError::ChannelTaken) => Err(ChatCode::ChannelTaken.into()),
+        Err(PairError::FolderPaired(workspace, channel)) => Err(Refused { code: ChatCode::AlreadyPaired, body: Some(serde_json::json!({"workspace": workspace, "channel": channel})) }),
+        Err(PairError::Config(e)) => Err(not_saved(&e).into()),
     }
 }
 
 /// The clock's reading now, as a message timestamp.
-fn now() -> Ts {
+pub(super) fn now() -> Ts {
     let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
     Ts::parse(&format!("{}.{:06}", t.as_secs(), t.subsec_micros())).expect("seconds and six digits are a timestamp")
 }

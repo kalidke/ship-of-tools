@@ -732,7 +732,7 @@ impl ChatDrawer {
         outs
     }
 
-    /// Opens the picker for `row` and asks for the channels: for an unmapped row, or a mapped one (which begins with `No
+    /// Opens the picker for `row` and asks for the channels: for an unmapped row, or a mapped one (whose list also offers `No
     /// channel for this project`). Any other stand says its words instead. The channel's view is set aside, and its thread
     /// closed (a thread's Left key would otherwise give back the channel's view under the picker).
     pub(in crate::ui) fn open_picker(&mut self, row: Option<&ResultRowIdentity>) -> Result<Vec<Out>, String> {
@@ -759,15 +759,17 @@ impl ChatDrawer {
         Ok(vec![(row.host.clone(), OutgoingReq::ChatWorkspaces)])
     }
 
-    /// Left (`next` false) or Right in the picker: the previous or next workspace's channels, asked once it shows. Refused
-    /// while a pair is in flight, whose answer the shown workspace's words must still fit.
-    pub(in crate::ui) fn picker_move(&mut self, next: bool) -> Result<Vec<Out>, &'static str> {
-        if self.pair_sent.is_some() {
-            return Err("setting this project's channel…");
-        }
-        let Some(p) = self.picker_mut() else { return Ok(Vec::new()) };
+    /// Right in the picker: the workspace under the cursor opens, and its channels are asked when it has no list yet or its
+    /// list failed.
+    pub(in crate::ui) fn picker_open(&mut self) -> Vec<Out> {
+        let Some(p) = self.picker_mut() else { return Vec::new() };
         let host = p.row.host.clone();
-        Ok(p.move_by(next).map(|w| vec![(host, OutgoingReq::ChatChannels { workspace: Some(w) })]).unwrap_or_default())
+        p.open().map(|workspace| vec![(host, OutgoingReq::ChatChannels { workspace })]).unwrap_or_default()
+    }
+
+    /// Left in the picker: the open workspace under the cursor closes, or the cursor goes to its workspace.
+    pub(in crate::ui) fn picker_close(&mut self) {
+        self.picker_mut().into_iter().for_each(Picker::close);
     }
 
     /// The picker ends, and the channel's view returns.
@@ -802,8 +804,11 @@ impl ChatDrawer {
     }
 
     pub(in crate::ui) fn picker_enter(&mut self) -> Vec<Out> {
-        if self.pair_sent.is_some() {
-            return Vec::new();
+        // Enter on a closed workspace opens it as Right does (asking its list when it needs one), a pair in flight or not; on
+        // every other row it picks, one pair at a time, and a workspace row picks nothing.
+        let asks = self.picker_open();
+        if !asks.is_empty() || self.pair_sent.is_some() {
+            return asks;
         }
         let pick = self.picker_mut().and_then(Picker::enter);
         self.picked(pick)
@@ -846,7 +851,7 @@ impl ChatDrawer {
             Some(ChatReply::Refused(ChatCode::NoSuchChannel)) if ours => self.picker().map(Picker::no_such_channel),
             Some(reply) => {
                 let app = match self.picker().filter(|_| ours) {
-                    Some(p) => p.invite_app(),
+                    Some(p) => p.pair_app(),
                     None => self.app_name(host, self.owner.target().filter(|t| t.row == row).map(|t| t.workspace.as_str())),
                 };
                 pair_words(reply, private, &app, host)
@@ -982,10 +987,17 @@ impl ChatDrawer {
             (Stand::Mapped, Some(Fill::Gap(code))) => format!("not up to date: {}", code.map_or("no messages read yet", ChatCode::text)),
             (stand, _) => stand.words(host),
         };
-        let workspace = self.rows.workspace_label().map(|w| format!("{w} · ")).unwrap_or_default();
+        let workspace = self.rows.workspace_label();
         // The channel is the one the foot and a typed key use (`draft_target`): the watched one, or while a row that has come back
         // is not resolved the one it was drawn with, so a person never types where no word names the channel.
-        let channel = self.rows.row().and_then(|r| self.draft_target(r)).map(|t| format!("{workspace}{} ", self.rows.label(t.channel.as_str()))).unwrap_or_default();
+        let channel = self.rows.row().and_then(|r| self.draft_target(r)).map(|t| {
+            let label = self.rows.label(t.channel.as_str());
+            match &workspace {
+                Some((w, true)) => format!("{w}:{} ", label.trim_start_matches('#')),
+                Some((w, false)) => format!("{w} · {label} "),
+                None => format!("{label} "),
+            }
+        }).unwrap_or_default();
         // Each phrase is its own: the thread's, then the link's and the watch's.
         let phrases: Vec<String> = self.thread.iter().map(Thread::words).chain([words]).filter(|w| !w.is_empty()).collect();
         let thread = if self.thread.is_some() { "· thread " } else { "" };
@@ -1251,7 +1263,7 @@ impl ChatDrawer {
     /// What the compose rows are made of, while a channel is known to write to: the shown row's draft and where it goes
     /// (`reply in thread of h:mm AM`, the parent's time with its date before it for another day, `project::when`, then
     /// ` in <channel>` when the draft's channel is not the one the title names (`draft_target`), or
-    /// `to <channel>`, spelled as the title spells it), else where the next draft would go: the open thread, or the
+    /// `to <channel>`, the channel the title names, with no workspace before it), else where the next draft would go: the open thread, or the
     /// channel the title names. The foot is silent only when the destination is what the title shows: no thread in the draft,
     /// none open, and the draft's channel the one the title names.
     pub(in crate::ui) fn compose_text(&self, focused: bool) -> Option<ComposeText> {

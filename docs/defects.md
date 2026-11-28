@@ -232,6 +232,22 @@ owned by `docs/CLAUDE.md`.
 - **RETIRE-TESTS-ASSUME-THREAD-RUNS** [note] `lifecycle/retire_tests.rs`'s 400 ms bound and its `RETIRE_WAIT` bound (through
   `terminal_retiring`) assume the retirement's step thread is scheduled within them; `retire` returns at its deadline whether or not that thread has run, so a loaded
   host can break them (the same assumption the chat stop test made, CHAT-STOP-STATUS-UNDER-LOAD). Not seen red.
+- **MAC-NO-QUIT-KEEPING-SESSIONS** [note] On a Mac the quit action is bound to `Cmd+q` (Primary is Command there;
+  `keybindings_tests.rs` pins the label), and macOS's default Quit menu item has the same key, so the menu is expected
+  to take it first: the window never turns that menu off and defines no key-equivalent override. The native Quit is a
+  plain close (`App::exiting` calls `native_close`), so the question that keeps the daemon and sessions running is
+  expected never to show on a Mac with the default keys, and a Mac that runs its own sessions has no known way to quit
+  and keep them; the update mark's ready words cannot be followed there. Found by a review reading the code and the
+  windowing library; not tried on a Mac. One press of `Cmd+q` in the navigation pane on a Mac decides it.
+- **WINDOW-KILLED-WITH-DAEMON-ENDS-ROWS** [note] A window on the daemon's own computer holds a lease, recorded in
+  `held.json`. When that window and the daemon are killed together (a logout, a stop of the user's service manager, a
+  reboot with the window open), the record stays, and the next start reads it (`lifecycle/lease.rs`, `startup_plan`):
+  a record of another boot plans Cleanup, and holders recorded in the same boot plan a wait of the handover bound that
+  ends in a shutdown when no window answers. Either ends every row through rows' end API (`lifecycle/startup.rs`),
+  which removes the rows, not only their processes, and nothing tells the person before or after. That is the lease's
+  rule applied to a window that never chose to close. From reading the code before a planned stop of a hub on
+  2026-11-22, where no window ran on that computer and the start resumed every row; not seen. Decide at lifecycle's
+  pass whether a start that finds a record its window never closed keeps the rows.
 - **CLAIM-EXIT-OWNER** [note] `Signal::claim_exit` belongs to lifecycle's terminal, not containment.
 - **LEASE-REJECT-NO-DEADLINE** [note] The lease's malformed-line refusals use the undeadlined `reject` in a loop that
   continues (`lifecycle/lease.rs`), so a lease peer that never reads can fill its buffer; wire's `reject`
@@ -244,6 +260,7 @@ owned by `docs/CLAUDE.md`.
 
 ## server
 
+- **EVENT-TO-A-CLOSED-PEER-IS-AN-ERROR-END** [note] Met as a race in a test, 2026-11-22, never seen in use: an event written to a peer that has just closed fails its write, and the connection's handler then ends with an error where a peer's close alone ends it cleanly (`rust/backend/src/server/conn.rs`, `select_once`; in the product one warning line from `server/listen.rs`). It is true of every event. It was met when the end of a disk reading was always told as an `update.state` event: a window's hello begins a reading, the reading's end wrote an event to a client the test had just dropped, and `server::context::tests::only_a_named_frontends_connection_may_share_a_selection`, which requires a clean end, failed about one looped run in twelve. A reading's end is now told only when it changes the state, which happens only in a fixture that waits for the event, so no test meets it; the product still can, whenever a reading changes the state while a client closes. Not fixed.
 - **ADMISSION-OP-SCAN** [note] `rust/backend/tests/admission.rs` `op_names` lists the ops by scanning `ops/mod.rs`'s
   source, against the rule that no test proves code by scanning its text; read the op table through code (an exported
   list of op names).
@@ -280,6 +297,33 @@ owned by `docs/CLAUDE.md`.
 
 ## rows
 
+- **CODEX-TURN-OWNERSHIP-LIMITS** [note] A Codex row takes work-state ownership at a root prompt with complete
+  conversation and turn ids. No state hook reads the binding file or writes on rebind. A switched conversation
+  inherits the previous floor until its first prompt, and a join can restore the earlier floor from the ordinary
+  pre-join mark. The join and mark verbs, mail tick and feedback file keep their existing keys and behavior. A
+  compaction that sends no prompt owns nothing. Scratch-home trials on Codex 0.171.0 recorded the Interrupt
+  and Stop sequences and child ids. A real row's interrupt and an older event arriving during its next turn
+  remain to be observed.
+  A new prompt between the Stop's single ownership check and its mail tick lets the earlier Stop write the tick and raise a hold.
+  An owner left by a turn with neither Stop nor Interrupt survives a lost prompt write, so the newer turn runs unowned
+  and the stale owner's own late events still pass until another root prompt.
+  The 24 distinct turn ids measured on Codex 0.171.0 were UUIDv7s in time order, and other forms pass the age check.
+  The Codex prompt and permission hooks each copy their input once before parsing, as the heartbeat and Stop hooks already do.
+
+- **MAIL-ALONE-MOVES-NO-SESSION** [person] The maintainer asked on 2026-11-22 that a session another session writes
+  into is moved in the session strip's recent order. That is served where something is typed into the session: a
+  line typed through the agent control surface, a new child's first line, and the wake's line when mail reaches an
+  idle Claude session (rows' contract, Activity). A Ready Codex session is asked through Codex's own queue and
+  nothing is typed into its terminal, so the typed-input rule does not move it; by the code the turn that follows
+  moves it, since a Codex session's hooks stamp its work state at a turn's start, and that is not seen in a live
+  session (CODEX-WAKE-QUEUE-LIVE). It is not served for mail by itself where nothing follows the mail: mail filed to
+  a busy session (its own heartbeat restamps it within a minute, the mail does not), to a Codex session that is not
+  Ready or has named no conversation, or to a session whose wake is refused (a dialog on its screen, a person's
+  draft in its box) leaves that session where it was. Not built: whether a filed message should count as activity
+  in the session it is filed to waits on the maintainer's word; counting it would give a row's last activity a
+  second writer, messaging, on whichever computer files the line.
+- **JQ-16-FLOOR-CHECKED-BY-NAMES-ONLY** [note] Review probes found jq programs that newer versions accept and 1.6 refuses. The gate uses newer jq and checks variable names in source. Hooks suppress jq errors, so a rejected effort filter reports unknown on a 1.6 host while the gate passes. This has not been seen in use. Run the hook suites under a pinned jq 1.6 as the gate does for Bash 3.2.
+- **CODEX-STOP-LOSES-EARLIER-MARKER** [note] From reading `comm-status-idle.sh`: a Codex Stop reads the closing marker in its final-message payload. If unread mail holds that reply and the continuation omits the marker, the hook cannot recover it from the earlier Codex reply because the transcript slice for markers runs only on the Claude path. This has not been observed in a live row.
 - **BOOT-STARTS-EVERY-ROW-AT-ONCE** [session] After a computer's boot the daemon started all of its 29 rows at once
   (2026-11-17, three boots of one hub, 33 to 37 supervisor launches within 4 to 7 s each time). On a computer with 32
   threads the load average was reported near 340 for about five minutes (reported, not measured); `workspace.list` replies took up to 49 s; 85 of the
@@ -358,8 +402,19 @@ owned by `docs/CLAUDE.md`.
 - **ROW-RESTART** [feature] One restart action for a row in phase `terminal` or `ended_no_respawn`: daemon op
   `workspace.restart` owned by rows, `sot-fe restart <ws> [--resume <id>]`, Shift+r in Sessions; same workspace id and
   handle, a fresh leg, resume by id on request. Recorded as unbuilt in the rows contract.
-- **PTY-INPUT-MARK** [note] Distinguish `pty.input` from a non-window connection with a visible mark. Until then, approval
-  "typed in that session's pane" without `[sot-page]` is a convention, not proof of physical keyboard input.
+  `workspace.restart` is built for a Ready Codex session (its agent stopped and started again with the row's recipe,
+  in a new conversation; refused during a turn, for the asker's own session and for a session that is not marked); the
+  rest stays unbuilt: a row in `terminal` or `ended_no_respawn`,
+  Claude rows, `--resume <id>` and Shift+r.
+- **PTY-INPUT-MARK** [note] A row's prompt carries no record of how its bytes arrived. `pty.input`, and so
+  `sot-fe type`, types any bytes into any row for any process of this OS account, unmarked, Enter and editing keys
+  included, and `ccx --queue` passes any line to a Codex row's conversation, so a prompt with no mark is not evidence
+  that the person typed it; and a prompt that begins `[sot-page] ` is not evidence of a page's reply, since `pty.input`
+  can type that text too and any process of the account can reach the page-reply door itself. Reported by the lab's
+  coordinating session on 2026-11-22, from another tool's review; not seen misused. A plan exists (into an agent row,
+  the product's doors type only their own marked lines, and a program's keys are only Escape and Ctrl-C); the
+  maintainer set it aside on 2026-11-23 until 0.7.5 or later. Within one OS account nothing will tell the person's
+  keys from a program that speaks the row socket's protocol or drives the window.
 - **TEST-REAPER-LIMITS** [note] The test reaper (`rust/backend/tests/support/reaper.rs`, closing TEST-CAPSULE-OUTLIVES-TEST)
   is Linux only: a killed test leaves any macOS capsule (`Env`'s `Drop` never swept one there) and a Windows capsule that
   broke away from the test's job. It runs inside the test's control group, so a kill of the whole group takes it too;
@@ -368,8 +423,11 @@ owned by `docs/CLAUDE.md`.
   scripts, not observed). It does not end a daemon a suite starts outside `Env` and never tells it (the daemons of
   `live_socket`, `ping_reaper`, `hub_link`, `topology_set`, `active_frontend` and `window_lease`'s lock tests, each the
   test's own child), a birth in flight past the sweep's 2 s, or a process a row's agent started outside its process
-  group. A forked child of a test that has not yet exec'd holds the pipe's writer and delays the cue. The fix would be a
-  second ender in each place, or one ender run by every test (`Drop` closing the pipe and waiting for the reaper).
+  group. A forked child of a test that has not yet exec'd holds the pipe's writer and delays the cue. A daemon is told
+  at its launch and known by its command line, which reads empty until its exec is over
+  (REAPER-CHECK-READ-BEFORE-EXEC), so a test killed within that time of a launch leaves that daemon running. The fix
+  would be a second ender in each place, or one ender run by every test (`Drop` closing the pipe and waiting for the
+  reaper).
 
 ## capsule
 
@@ -394,7 +452,9 @@ owned by `docs/CLAUDE.md`.
   against its 50 ms bound (the others about 1.2 ms); not seen in the next run on the same code. The shape to look for is
   a wait of one 50 ms tick: a probe that finds no free pipe instance waits in `WaitNamedPipeW` until the server makes
   the next one, or a server path tied to `LOOP_TICK`. Read the row server's Windows accept (is the next instance created
-  before the accepted one is served?) and measure 100 probes on a Windows box.
+  before the accepted one is served?) and measure 100 probes on a Windows box. Since 2026-11-22 the test allows two
+  late probes of twenty (IDLE-STATUS-PROBE-UNDER-LOAD, Closed, a Linux cause), which this sighting would pass; whether
+  the Windows path has a wait of its own is still not read.
 - **CAPSULE-SWEEP-TEST-UNDER-LOAD** [note] `headless::a_sweep_of_watcher_reads_writes_nothing_and_stays_bounded`
   (`rust/capsule/tests/fe_client/main.rs`) read outcome "ending" where "ended" was expected, after 75 s, at a local gate
   with peak load 51.72; it passed at peak loads 20.55 and 11.64. Nothing in those commits touches the capsule. Likely a
@@ -414,6 +474,11 @@ owned by `docs/CLAUDE.md`.
 
 ## messaging
 
+- **EDITOR-MODE-TYPED-AS-COMMANDS** [note] The free-prompt test (`comm/wake/screen.rs`) does not read Claude Code's
+  editor mode. In its vim editor mode left in NORMAL mode, the wake's line and a page reply are read as commands: the
+  typed-line gate withholds Enter, but the box can keep an altered remnant, without its mark, that the person's next
+  Enter sends. From reading the code on 2026-11-23, in a review of the plan for PTY-INPUT-MARK; not seen, and what the
+  screen shows in that mode is not measured. Fix when measured: the free test refuses a box in that mode.
 - **SESSION-START-FAILS-ON-A-HELD-REGISTRY-LOCK** [session] Session starts (`comm-session-start.sh`) failed with
   `registry lock ... is held by ... (21s old ...): it is running` and `identity=FAIL`, in 25 of 29 rows, some twice
   before a later try joined (2026-11-17, in the minutes after a boot, while every row started at once:
@@ -524,9 +589,92 @@ owned by `docs/CLAUDE.md`.
   since it took about 78 product lines of heuristics (a lock wrapper, an environment judged process-derived by
   comparing values, helper threads exempted by name) and still let a helper thread's read pass; a loaded run, such as
   the hosted ones, catches such a test.
+- **HEARTBEAT-CTX-WAIT-CLEANUP-UNDER-LOAD** [note] A red in one local gate run, 2026-11-24, with no use behind it:
+  `comm/tests/test-heartbeat-ctx-wait.py` stopped in `cleanup_case` with its fixture's cleanup not confirmed, on a
+  shared computer at a load of about 13 while the gate ran 20 jobs; the same commit passed the next run, and the
+  commit changed nothing the suite runs. `cleanup_case` waits a fixed time (`CLEANUP`) for the fixture's processes to
+  end. Not reproduced on purpose, so the cause is a deduction: the deadline is shorter than a loaded computer needs.
+  When it is seen again: find which case it was (the failing case prints nothing) and whether its child was still
+  running at the deadline.
 
 ## agents
 
+- **CHAT-PAIR-STOPPED-BY-CLASSIFIER** [session] Seen on 2026-11-25, at a session's first pairing in use: its person asked a
+  Claude session to pair its project with a channel, and Claude Code's automatic permission mode refused the session's
+  `sot-fe chat pair` as a destructive or unwanted action until the person approved it in that session. So a verb the skill
+  `sot-chat-pair` tells a session to run is stopped before the product runs, where the session runs in that mode. What an
+  install or the skill may do about it is undecided: a person's permission settings are theirs, and the committed settings of
+  this repo cover only its own commands.
+- **CLEAR-REMOVES-ANOTHER-WINDOWS-SHARE** [note] From reading code, 2026-11-23; never seen. The daemon's clear
+  (`agents/selection.rs`, `apply` under `publish`) removes the row's selection whoever set it, and a window's share
+  (`rust/frontend/src/ui/preview/share.rs`) sends a clear by its own record of what the row holds from it. That record
+  goes stale when another window has since shared on the same session, and the first window then removes the other
+  window's share: when it deselects or hides its drawing, as before; and, since drawings on PDF pages, when its
+  drawing is answered for by its own network side (a daemon that takes none, an older one) and stays shown, where no
+  clear was sent before. Fix, decided and not built: a clear leaves a row whose selection another live connection
+  set, which only a daemon of that version does. The opposite miss, in the same record: an answer the window cannot
+  read (an unreadable reply, a done state it does not know) leaves the record as it was, so a share the daemon in
+  fact took, on a row the window held nothing for, is not cleared when it is hidden.
+- **CODEX-QUESTION-NOT-SHOWN** [note] A Codex session's question to its person is not shown as a Claude session's is
+  (the row red, the question on the person's waiting page). Measured on Codex 0.171.0 on 2026-11-22, with no product
+  change: its hooks cannot carry that state. A question that holds the turn is a request of Codex's app server,
+  answered inside the same turn; the hook before it tells only an attempt, the hook after it comes with the answer,
+  and the pending request is in no record a hook reads. A question the turn does not wait for has a tool-return hook
+  with its text, but the turn runs on, and skipping the question fires no hook, so a row stamped at delivery could
+  stay red for a question nobody owes an answer. Two ways, neither built: watch the app server's request and its
+  resolution, as its own integration; or show the delivered question as a notice that is not the blocked state.
+- **CODEX-PAGE-REPLY-NOT-TIED-TO-A-QUESTION** [note] A person's reply from a page does not reach a Codex row. A page's
+  grant is for an entry and a row, or all rows, not for a question, and the reply carries a handle, a text and an
+  optional request id; nothing ties it to the question it answers or to the person's click. Sent through Codex's
+  queue, a reply that waits could start a turn after its question is gone. A Claude row's typed reply has the same
+  gap in a milder form: a reply typed after the question is gone still lands as input. From reading the code on
+  2026-11-22; tying a grant to a question is a change across pages and rows, not built.
+- **CODEX-ROOT-THREAD-HOOKS** [note] The row binding uses the root `session_id` from Codex hook inputs.
+  After release, check the live events and the bound id on a fresh start, resume, new conversation, clear,
+  compaction, fork and child agent. Record which switches emit a start hook, whether the first prompt corrects
+  the id after each switch and whether a child hook retains the parent's id. After clear, compaction and resume,
+  verify that the session names its handle and handoff once, the open question stays stamped, and no second join occurs.
+
+- **CODEX-WAKE-QUEUE-LIVE** [note] Messaging's wake of a Codex row (a request through Codex's own queue, to the
+  conversation the binding names) is proved against a stand-in `codex`, and was seen once in a live session, on the
+  second 0.7.4 candidate on 2026-11-26: a Codex session restarted that minute with `sot-fe restart` sat idle, another
+  session filed mail to it, the daemon's log said two seconds later that it asked the conversation to poll, and
+  within a few seconds more the session's screen showed the queued request as a new turn, its poll and the mail;
+  its answer was filed nine seconds after the mail, and nothing was typed into its terminal. The window was open,
+  the composer was empty and no turn was running, so what follows is still owed. After
+  release, in a real Codex row with a separate sender: a directed mail reaches the exact conversation with the window
+  closed; a draft in the composer survives with its text and cursor; a running turn finishes before the request is
+  taken; no second request goes while one is pending or while that mail is unread. Also unmeasured: a request while an
+  approval question is open, and one to a conversation that is then resumed by its id. Codex's own refusals of a
+  queue request have not been seen, so the wake reads every one as unclear and asks no more for that mail. Also to
+  see live: the extra turn a request costs a row that was at work when its mail came, and, after the first wake, what
+  processes the daemon has under it (whether Codex's queue command leaves anything running). The installed-hook
+  fixture covers a busy turn that receives mail, polls after a Stop hold and then finishes, including recovery after
+  a writer releases the inbox lock. In that fixture a zero read wait reported a free local inbox busy while the
+  lock helper was starting. The reader now tries the lock directly at zero. Confirm the sequence with a live Codex session.
+  One thing no test pins, from the wake's review: a changed wake that reads the row's binding again at every look
+  turns no test red.
+  After a `sot-fe restart` of a Codex session marked not woken by mail: the mark goes, the new conversation's first turn
+  polls the waiting mail, and the next mail is asked through the queue.
+
+- **CODEX-SELECTION-WINDOW** [note] A Linux stub verifies the selection hook, marked PNG and withdrawal across Codex launches.
+  To close, select plain text and rendered Markdown in fresh and resumed Codex rows in a real window. At the next
+  prompt verify the notice, file, inclusive source lines and the full 2,000 UTF-16 units. Switch rows, then clear
+  the selection and check subsequent prompts in each row and an ordinary session for delivery to the intended row only.
+  Draw a distinctive mark over a figure and a different mark on the blank canvas. At the next prompt for each,
+  check that Codex opens the named PNG and describes the mark. Replace the drawing with text, clear it, and check
+  that the old picture is absent from the next prompt.
+  After release, start a row with `--no-daemon` while a shared server is running. Check that the row resumes an
+  earlier conversation, that `/resume` lists the project's conversations, and that the session otherwise behaves as before.
+
+- **CODEX-ROW-SKILL-DISCOVERY** [note] The prompt renderer and launcher argv cover fresh processes. After release,
+  compare the skill inventory of a resumed row running with `--no-daemon` with that of a plain Codex session.
+  In the live row, ask in ordinary words to create a project log and check that Codex selects the
+  plugin skill and reads its bundled resources.
+
+- **CODEX-ROW-NO-SCROLLBACK** [note] `ccx` passes `--no-alt-screen` on fresh and resumed Codex launches, as verified
+  with a stub. Keep open until a person uses a Codex row with this change and checks its scrollback, the view after
+  reattachment and resizing, and the composer and menus.
 - **SPAWN-REMOTE-FOLDER** [session] No verb starts a row on another computer from the hub for a folder only the far
   computer has: `comm-spawn.sh` checks the folder locally (`[ -d ]`). Running the spawn on the far box over ssh works around it.
 - **PLACED-COPY-SKILL-RERUN** [note] Every edit of a placed-copy skill (sitrep, show-result) makes the gate's
@@ -551,8 +699,11 @@ owned by `docs/CLAUDE.md`.
 - **WIN-SKILL-HASH-CRLF** [note] The Windows skill-folder hash: a CRLF checkout's copies differ from the list and are kept.
 - **MEMORY-FLAG-UNGUARANTEED** [note] The auto-memory flag (`memory.rs`, `--settings` key `autoMemoryDirectory`) has no
   guarantee of its own in the agents page; it is owned policy of the recipe, proved by `memory::tests::*`.
-- **CODEX-GLOBAL-SKILLS** [note] Codex's skills and plugin still install into the global `$CODEX_HOME` and `~/.agents`,
-  outside any row; the same question as guarantee 7, for Codex. A pass decides it with the Codex plugin mechanism.
+- **CODEX-GLOBAL-SKILLS** [note] The six shared row skills now live in a cache-only plugin enabled by `ccx`.
+  The three messaging skills and the work-state plugin remain global. Their scope is still open.
+- **CODEX-INSTALL-REENABLES-HOOKS** [note] An installer review in November 2026 found that
+  `codex plugin add sot-comm@sot-local` re-enables a work-state plugin disabled in personal settings.
+  The same temporary-home probe reproduced this on the release before the row skills plugin.
 - **TRUST-WRITE-DROPS-SAVE** [note] The reverse of REAUTH-TRUST-LOST, by reading: `ensure_folder_trusted`
   (`agents/folder_trust.rs`) reads the account's `.claude.json`, inserts the entry and renames its copy over the file
   outside Claude Code's lock, so a Claude Code save that lands between that read and that rename is dropped (a counter, a
@@ -575,14 +726,29 @@ owned by `docs/CLAUDE.md`.
   name that resolves inside the root is replaced by the note, while `file.write` refuses every link at its name; the
   string rule (`target_to_path`) accepts `.` segments and, on Windows, `:`, which the write refuses. Decided: one rule for
   both, at the concept pass.
+- **FILES-SIZE-GATE-PDF-BY-EXTENSION** [note] The preview's size gate tells a PDF by `Path::extension` (`is_bounded_output_plugin`,
+  `files/preview/mod.rs`), which is none for a file named exactly `.pdf`, so such a file past 2 MiB is answered without
+  the kernel (its picture and its words both), where the PDF plugin claims it by the end of its path. A found-by-reading
+  note from the review of a PDF page's words (2026-11-23); no such file was seen. `is_pdf_path` is the daemon's one rule
+  for a PDF and the one to use when this is fixed; a file named `.pdf` under the cap with a kernel that cannot be asked
+  is answered `no_words` for a words request, not `kernel_unavailable`, for the same reason.
 - **FILES-BYTES-READER-PDF-AS-TEXT** [note] The bytes-level reader answers a `.pdf` with the file's own bytes as
   `text/plain; charset=utf-8` (`mime_for_path` has no arm for it), which the window only summarizes as "binary file".
   After PDF-ZOOM-PAGE-PAST-TEXT-CAP no path seen in use sends a PDF there, but a kernel reply that is unmatched or
   malformed, or a live kernel's wire error, or a bounded plugin's non-picture, non-text output past 2 MiB, still does (a
   bounded picture past 64 MiB is refused with `preview_too_large`, not sent there). A bounded-output type should answer a note there, as video does.
+- **WATCHER-DIRECTORY-ARRIVAL-GAPS** [note] Found in review. A child created before the manager installs its directory's nonrecursive watch may send no change. Walking the directory registers its subdirectories without replaying existing files. A directory arriving solely by rename may receive no registration hint. Both gaps predate burst coalescing.
 
 ## sidecars
 
+- **PDF-PAGE-FIT-AXIS-FROM-FIRST-PAGE** [note] The PDF plugin (`julia/plugins/pdf-file`, `_preview_page`) chooses
+  which axis a fit bounds from the page size `pdfinfo` reports, which is the first page's, not the page asked for. A
+  page of another shape is then drawn past the fit on its other axis, in the preview at the pane's size and in a
+  drawing's picture at 2000 px. Measured with the plugin's own flags on generated two-page files behind a portrait
+  first page: a second page of 792 x 300 pt came out 5280 x 2000 px, and one of 7200 x 200 pt came out 72000 x 2000 px
+  in 3.7 s with 574 MB resident in the tool, which the daemon then refuses as over 40 megapixels. The cost is the
+  kernel's child's; the daemon's own bounds hold. Fix: choose the axis from the size of the page asked for
+  (`pdfinfo -f N -l N`). Found by the review of the landing that built drawing on a PDF page; not seen in use.
 - **TEST-CHILD-OUTLIVES-TEST** [session] Julia children that `sotd` unit tests start (a kernel's `start.jl` and two REPL
   shims in a project named with spaces) outlived their tests by five hours, two of them at full CPU, reparented and
   still in the row's cgroup, after a run that started each unit test in its own process with a scratch home
@@ -668,6 +834,20 @@ owned by `docs/CLAUDE.md`.
 - **REPL-FIGURE-SILENT** [note] The reply of `repl.execute` says nothing when a figure is not written; only the daemon log
   does (`rust/backend/src/sidecars/repl/execute.rs` `spill_exec_figures`), and the julia-repl skill tells the agent it gets
   the paths.
+- **REPL-STACK-TEST-FAILS-ON-JULIA-PRE** [note] The hosted `Julia packages pre` job, the leg on Julia's pre-release that
+  warns and never gates a cut, has failed on every commit of `main` read on 2026-11-22 (at least since 2026-11-21), in
+  one test of `julia/repl/test/runtests.jl`: the test that the stack an agent's code prints has the shim's frames and
+  signatures it had before color finds none of the expected signatures in the printed stack (its `findfirst` answers
+  nothing, and the next line then fails on it). The release leg passes. Not read: which pre-release it is, and whether
+  that Julia prints a stack's frames in another form or the shim's frames are gone from it. To do before that Julia is
+  released: run the test on it, and either follow the new form in the test or fix the shim.
+- **REPL-CHILD-TEST-WATCHDOG-COLD-CACHES** [note] The REPL suite's child test (`julia/repl/test/shim_child.jl`) ends
+  its child after 180 s. In one whole local gate on 2026-11-23 its first test took 3 min 21 s, the watchdog ended the
+  child, and the test's next write failed with a broken pipe; alone on the same computer the suite passed, and so did
+  the next whole gates. What the test did not own, as read and not measured: the compile caches of a Julia version
+  first used in that run (the computer's release channel had moved to 1.13.0 the day before; the child starts with a
+  fresh folder first on its depot path) under a load of about 22. If it is seen again with warm caches, bound the
+  watchdog from the child's first answer, not from its start.
 - **KERNEL-THIRD-SPAWN-WINDOWS** [session] On a Windows window computer under 0.7.1-rc.1, three `julia.exe` kernels ran
   under `sotd` with no REPL rows, spawned hours apart and then twice within five seconds, the third right after a
   `markdown.tokenize` for the workspace `<default>`: a kernel kept past its row, or a second spawn for one request. Seen by
@@ -713,6 +893,47 @@ owned by `docs/CLAUDE.md`.
 
 ## fe-ui
 
+- **STRIP-END-KEYS-NOT-SEEN** [note] `workspace.first` and `workspace.last` (`Ctrl+Alt+ArrowLeft` and `Ctrl+Alt+ArrowRight`,
+  built 2026-11-26 at the maintainer's ask: switch to the first and to the last session of the shown session's computer
+  block) are proved by unit tests. The maintainer reported on 2026-11-27 that the keys work, on the fourth 0.7.4
+  candidate, whose one window then ran on Windows, so that desktop left both chords to the window; what he tried beyond
+  that is not recorded, and no other desktop has been seen. Known from the desktop's shipped defaults and not tried: GNOME
+  binds both chords to switching its own workspaces (its window-manager keybindings schema), so on a default Ubuntu desktop
+  the desktop is expected to take them and they never reach the window; the manual's keybindings page says how to rebind or
+  free them. Other desktops were not checked, nor macOS (VoiceOver takes Control+Option+arrow while it is on) and Windows
+  (graphics drivers' hotkeys can rotate the screen on these chords) in use. The windowing library drops Ctrl and Alt from the
+  modifiers it reports while AltGr is held (read in its source, not tried on Windows), so AltGr with an arrow is a plain
+  arrow and, on a layout that has AltGr, the keys need left Ctrl and left Alt. Limits: no test drives the key handler
+  (`navigation_chords`), for these keys or for the cycle keys, so a swapped key, a lost person flag or a removed
+  repeat or edit gate passes the suite; no fixture drives the switch itself through a `State`; holding the chord sends each
+  repeat to the focused pane as a plain arrow, so a session just switched to receives arrows as with Shift+Arrow (from
+  reading the code); an end row that cannot be attached is refused at every press, as a cycle key's neighbor is.
+- **WINDOW-TAKES-NO-OS-TEXT-INPUT** [person] The maintainer, 2026-11-25, at a window on Windows running the first 0.7.4
+  candidate, pressed the system's voice typing key with a session in focus, and Windows answered that no text box was
+  selected. The window never tells the operating system that it takes text (no input-method events are enabled or handled
+  under `rust/frontend/src`), so the system's dictation cannot type into a session, and by the same cause a system input
+  method (composed text, the emoji picker) probably cannot either, which no one has tried. Not built and not planned: it
+  waits on the maintainer's word.
+- **CHAT-PICKER-TREE-NOT-SEEN** [note] The Chat drawer's channel list as a tree of workspaces (built 2026-11-25 at the
+  maintainer's ask, fe-ui's contract, the channel picker) is proved by unit tests, and the maintainer used it at a window on
+  the second 0.7.4 candidate on 2026-11-26 and reported that the tree works. He reported nothing of the particulars below,
+  which stay to look at: the plain rows are dim on the drawer's ground, 4.5 to 1 by arithmetic;
+  the words above the list name the workspace the cursor is in, so they change length as the cursor crosses workspaces and
+  the list can move by a row; a held list is not read again while the list stays open; the sentence for a list cut at its
+  bound is the last row under its workspace, after up to 1,000 channels; a pasted channel id with the cursor on `No channel
+  for this project` or on the Connect row goes to a workspace nothing on screen names; every row is built and formatted
+  again at each key. From the readings, not faults: the contract cites none of the tests for the keys that do nothing and for
+  an older computer's list asked again, and three simplifications were left (`pick_of` repeats `workspace_of`, the open set
+  could fold into the lists, a loop exists only to undo `set_flat`'s collapse).
+- **SHARE-CLEAR-FAILURE-NOT-TOLD** [note] From reading code, 2026-11-23; never seen. A withdrawal the daemon fails is
+  not told and not tried again: `SelectionShare::on_reply` (`rust/frontend/src/ui/preview/share.rs`) gives a clear's
+  reply no status line whatever it says, and by then the share holds that nothing is wanted and nothing is held, so
+  no later frame sends the clear again. The daemon answers a clear `publish_failed` when it cannot remove the row's
+  selection file, and keeps the file and its setter, so the text or drawing withdrawn on screen can still reach the
+  agent's later prompts until that window's connection ends or another share replaces it. The clear that follows a
+  drawing the window's network side answered for itself is such a clear and shares this. Fix: a refused clear says
+  so on the status line and is sent again at the next change of what is wanted.
+- **STAMP-BE-HALF-KEEPS-THE-HOST-LEFT** [note] From reading code while planning the update's mark, 2026-11-22; never seen: the version stamp's `be` half is set only by the selected computer's own `Connected` (`chrome/replies.rs`, `set_status_line_fields`), and a switch to a row of a computer that is already connected only relabels (`host_view.rs`, `ActiveLink::relabel`), so after such a switch `be` still reads the version of the daemon of the computer left, and the skew color with it, until that computer reconnects. The update's mark does not share the fault: it is always this computer's own daemon's.
 - **SELECTION-BAND-HIDES-ITS-TEXT** [note] Measured by a review, 2026-11-19, not seen in use by a person: the
   selection band the preview and the agent pane share (`Solid::SelectionBg`, (252, 240, 130) at alpha 140 of 255 over
   the surface) is nearly as light as the text over it, so selected text is hard to read: the preview's selected text
@@ -755,13 +976,35 @@ owned by `docs/CLAUDE.md`.
   the selection's page and text on the existing share. The maintainer asked whether it is listed (2026-11-10), and
   asked for it for 0.7.3 (2026-11-19, to select text in a PDF in the preview pane), which is the go-ahead. Read from the
   system's poppler 22.02 on Linux that day: `pdftotext -bbox-layout` gives word boxes, no character boxes, in a
-  reading order it guesses and gets wrong on some two-column pages; whether Julia's copy of poppler, which a Windows
-  computer uses, holds `pdftotext` is unmeasured.
+  reading order it guesses and gets wrong on some two-column pages. Built so far (2026-11-23): the PDF plugin answers
+  a page's words and their boxes when a request asks for them (sidecars' guarantee 19 has the form, the bound and the
+  tests); and the daemon's `preview.get` takes `words`, forwards it to that plugin and answers the document or an
+  error, `no_words`, or `kernel_unavailable` for a PDF, HDF5 or video file whose kernel cannot be asked, never the
+  page's picture or the file (files' contract, preview), with wire's one decoder of the document (wire's guarantee 17)
+  and the hello's `serves_page_words`. The window's network side asks only a daemon whose hello says it serves them
+  and answers each request as one typed event (fe-net's contract); the window's owner of a page's words and its
+  selection (fe-ui's contract) is built, so a person can drag over a PDF page, see the words marked and copy them with
+  the copy chord (a native fixture runs the drag, the chord's resolution and the copy through the real window, and a
+  frame's marks as the pass hands them to the renderer; the maintainer used it on 2026-11-25 on a window on Windows, and
+  what the copy held is PDF-COPY-SPLITS-HEADINGS-AND-SUBSCRIPTS; he also asked the session what he had selected, which it
+  could not say). The agent does not see the selection
+  until the plan's last landing. Measured that day on Linux: poppler 22.02, 26.01 and Julia's copy (25.10) give the
+  same word boxes, 10 to 70 ms a page, and Julia's copy holds `pdftotext` beside `pdftoppm` and runs; on macOS and
+  Windows the copy's wrappers declare the program and nothing has run it there. Not built: the selection's page and
+  words on the share.
 - **DRAW-ON-PDF-PAGES** [feature] The person's drawing, shared with the agent, on a PDF page as on a picture. The
   maintainer, 2026-11-11, after using the drawing on a picture, a blank canvas and a markdown file, wanted it on PDFs
   as well, but not if it delays 0.7.1 significantly. He asked for it for 0.7.3 (2026-11-19, to draw on a PDF in the
-  preview pane), which is the go-ahead. A PDF page is not a drawing base today: the window would
-  take a shown page as one, keyed by its page, and the daemon would draw the ink over the page it renders.
+  preview pane), which is the go-ahead. Built 2026-11-23, with one drawing per session as for pictures: the window
+  takes a shown page as a base, keyed by its file and page, and the daemon has the row's kernel draw that page and
+  puts the ink over it (fe-ui's, files' and agents' contracts). The maintainer drew on a page on 2026-11-25, through a
+  window on Windows whose hub runs on Linux, and the Claude session was told the file and the page and saw his ink over
+  that page where he had drawn it; a Codex session, and a kernel on macOS or Windows, are unmeasured. Open for what is not built: a
+  drawing kept for each page of a file (a stroke on another page replaces the session's drawing). A limit, from
+  reading: a PDF rebuilt in place while one of its pages holds a drawing is shown again with the ink over the new
+  page at the same place, and nothing is shared again, so the agent holds the picture of the old page until the next
+  stroke, undo or erase (the same holds for an image file replaced in place); hiding the drawing when a page's bytes
+  change is not built.
 - **SELECT-MARKDOWN-PINS** [note] Rules of the rendered markdown selection that no test pins, found by its review by
   mutants that pass the whole suite: that the lines between a selection's two ends count (a drag from the blank line
   above a paragraph to the one below shares the paragraph), the preview pane's `maps_source` true in
@@ -872,13 +1115,9 @@ owned by `docs/CLAUDE.md`.
 - **FIGURE-CACHE-KEYED-BY-LINK** [note] The markdown figure cache (`preview/image/figure_store.rs`) is keyed by the
   figure's link text alone, and a figure reply carries no host or row, so two markdown files, in two rows or two
   folders of one row, that name the same relative image share one picture. Known by reading only.
-- **PARKED-ROW-PREVIEW-STALE** [note] A file rewritten while its row is not shown keeps its old picture when the
-  person comes back, until the cursor moves off it and back: the daemon reports a file's change only for the row on
-  screen (`server/events.rs`). Not seen in use; three forms of a fix (refetch on every return, the daemon keeping the
-  changed paths of rows it filtered out, or the window sending the shown bytes' version) wait on whether it is seen.
 - **SVG-DRAW** [feature] Drawing over an SVG file would need the daemon to render the SVG in a bounded child (as the
   window's drawing child does) before it composes the picture for the agent; not built, so the drawing key over an
-  picture the window shows (an SVG, a PDF page, a video poster) says it cannot be drawn on yet (`SVG-DRAW-SILENT`).
+  picture the window shows (an SVG, a video poster) says it cannot be drawn on yet (`SVG-DRAW-SILENT`).
   Over an SVG's text (before its picture is drawn, or after a refusal) `d` says nothing, since the `Image` scope needs
   a shown picture; a narrower route of about 10 lines exists (a `Context` flag and a scope for `PreviewDraw` alone),
   left because the state is transient or the refusal's own status line already says why. Drawing on a PDF page is
@@ -914,12 +1153,69 @@ owned by `docs/CLAUDE.md`.
   file at 1 px against 5.9 ms at the pane's width, and 0.23 ms for the resize after it, so it costs a person nothing
   they would see. Fix not decided: keep the last non-empty width while the pane is covered.
 - **AGENT-PANE-CURSOR-AHEAD-OF-TEXT** [person] Seen in use by a person on a Linux window, 2026-11-19 (the maintainer reported that after a switch to a session, typing moved the cursor faster to the right than the text, a gap that grew, and that backspacing it all away and typing again worked; the sessions were also open in a window on another computer). Not reproduced. The window draws the pane's text and the row's terminal cursor from one grid at one cell width (`paint_terminal`, `render/cells.rs`), and a test of that path found every glyph on its cell and the cursor after the text at three scales, after a switch's checkpoint, restore and resize. Two windows on one row can disagree on the terminal's size until this window's first key takes the pen (capsule `attach.rs`; the contract does not say that a redial takes the pen), but by test that moves rows and clips the right edge, not a gap that grows a cell per key. Open guesses, in order: Claude Code's own cursor running ahead when typing begins over the dim suggested prompt an idle row shows (then it is not the window's to fix); the size disagreement; fonts on that computer. What would tell them apart: whether the cursor is whole cells past the text on the same row, less than that, or on another row.
-- **PREVIEW-TABLES-FIRST-VIEW-SHAPES-ALL** [person] Left by the landing that closed PREVIEW-TABLES-REBUILT-AT-EVERY-ARRIVAL, from the same report: a first view of a table-heavy page still shapes every table, rows out of view included, in one frame on the UI thread, and every pane waits for it. Shaping costs 0.8 to 1.6 ms per 1,000 bytes of rendered table text in a release build on the second host for the pages measured (up to 4.5 ms for dense shapes), by how many words a byte holds: 217 ms for the 62 KB report of seven wide tables (140,198 bytes of table text), 135 ms for a synthetic page of 142,458 bytes, 175 to 182 ms for the native fixture's page (10 tables of repeated words, 227,640 bytes), 278 to 284 ms for a page of 230,684 bytes of ordinary words (several measurements; a reply's frame has been measured from 135 to 303 ms). Four paths pay it, each in one frame: the reply's own frame for a page that arrives as a reply (a row's first visit, a `preview` command, a file that changed while the row was away; text and tables together); the frame after the arrival for a page restored from parked bytes with no kept set (text first, tables a frame later); the frame after an uncover when the page or the text scale changed under the cover, or with no kept set after a picture or the editor (the uncover frame draws no tables); and the frame of a text-scale step, which shapes every table again (231 ms for the report, 175 to 182 ms for the fixture's page; the step back costs the same again unless the earlier size's set is kept). The reply's frame is not deferred, since a document that changes every few hundred ms would blank its tables for a frame at each change. Two fixes are named, neither built: shape only the tables in view (each natural width from the monospace advance, about 40 lines), and the cheap shaping mode (24 ms measured against 216, no font fallback, so box-drawing characters and cell text the monospace face lacks need a check on Windows and macOS first). Its test: a window fixture whose first frame after a reply holding such a page takes a bounded time with the tables in view drawn.
-- **PREVIEW-TABLE-PADDING-AMPLIFIES** [note] From a probe, never seen in use: `build_table_block` pads every row to the widest cell, so the text a table renders to is not bounded by the markdown file's size, and `PREVIEW_TEXT_CAP` bounds only the file. A 28 KB file with one 3,000-character cell and 2,000 short rows renders 6 MB of table text (217 times the file), which shaped is about 3 GB (a byte of padding holds 520 resident bytes) and seconds of shaping on the UI thread. The kept sets are bounded (a set over `PARKED_TABLE_BYTES` is not kept), the shown set is not, and it was not before the kept sets. Fix not decided: a cap on a table's rendered size, past which the table is shown as its source text.
+- **PREVIEW-TABLES-FIRST-VIEW-SHAPES-ALL** [person] Left by the landing that closed PREVIEW-TABLES-REBUILT-AT-EVERY-ARRIVAL, from the same report. Since 2026-11-22 a frame shapes only the table rows the preview shows (`TableBufferEntry::rows_in` and `show`), on each of the four paths that once shaped every table of the page in one frame (a reply's own frame, the frame after a return to a row with no set kept, the frame after an uncover when the page or the text scale changed under the cover, a text-scale step), and the frames after shape the rest of the shown set, nearest the view first, rows for 3 ms a frame and at least one (`MarkdownMedia::shape_beyond`, `BACKGROUND_SHAPING`), until it is whole; once it is whole a wheel step, a page step and a jump to the end cost what they cost before any of this, about 3 ms. What is left: a first view is one frame on the UI thread that shapes a pane of rows, and every pane waits for it; so does a page step or a jump onto rows not shaped yet in the time before the set is whole, and a text-scale step, which makes a new set. A first view costs the shaping of the rows in view, which no count of their text gives: 24 to 83 ms on the pages below, 166 ms for rows of 300 words, 550 ms for rows padded to a 3,000-character cell and 722 ms for rows of 2,000 one-letter words. And the set is whole only after a time that grows with the shaping time of the page's tables, so with its rows times what a row costs: a fill frame shapes for 3 ms and a part of one row more, and was 3 to 4.5 ms longer than the same page's frame with nothing to shape (medians); the next frame comes 8.3 ms after its end (the pacer's cap is a gap after a frame, not a period), so the frames to whole are at most the rows left and about the shaping time left over 3.5 ms, and the UI thread is about half busy until then. A row that alone takes longer than 3 ms is a frame of its own, and the frames to whole are then the rows left. Measured on release builds on the second host in a window of 1536 by 960 logical pixels (the preview's text 462 by 864 px), the frames paced by the window's own pacer: the native fixture's page (ten tables of repeated words, 227,640 bytes of table text, 150 rows) 39 to 61 ms for the 30 to 33 rows of a first view over the runs, where all 150 rows took 175 to 210 ms, then whole in 44 to 48 frames and 0.71 to 0.78 s, and a page step or a jump in that time 44 to 49 ms; a page of ordinary words (seven tables of ten columns and 44 rows, about 230,000 bytes, 329 rows) 67 to 83 ms for the 38 to 42 rows of a first view, where all 329 rows took 527 to 600 ms, then whole in 135 to 136 frames and 2.1 to 2.2 s, and a page step or a jump in that time 67 to 83 ms; the largest files of three kinds inside the 512 KiB text cap, whole in 647 frames and 12.2 s (ordinary words, 500 KB, 1,351 rows), 589 frames and 10.3 s (three short cells a row, 374 KB, 3,309 rows) and 887 frames and 15.4 s (two short cells a row, 506 KB, 6,606 rows); three tables whose rows cost far more than their words say, whole in 364 frames and 6.6 s (1,000 rows of six short numbers and a note, every twentieth note a sentence of 50 words, a 63 KB file; a fill frame 9.9 ms against 5.7 with nothing to shape), 87 frames and 1.5 s (300 rows of eight cells of twelve CJK characters; 8.8 against 5.5) and 710 frames and 13.1 s (one cell of 300 characters over 2,000 short rows, every row padded to it; 10.0 against 5.9). A person's wheel step eased over 150 ms during the fill drew 19 to 20 frames in 350 ms on the table of notes, the padded one and the two pages, at most one of them over 16.7 ms. The UI thread was 0.47 to 0.55 busy over each fill on these eight pages, 0.59 to 0.60 where a row takes about the budget and 0.75 to 0.78 where each row takes 14 to 18 ms. A file rewritten while it is shown starts the fill again at each change, so its frames go on while it changes: twelve changes a second apart took 0.55 of the UI thread on the fixture's page and 0.59 on the page of words, where main took 0.21 and 0.60 (measured in a review the same day), with a longest frame of 68 and 116 ms against main's 211 and 636 ms; every 300 ms, 0.61 and 0.66 against main's 0.68 and 0.99 (a later review the same day measured the fixture's page lower, 0.44 to 0.45 a second apart with a longest frame of 46 to 52 ms and 0.53 to 0.55 every 300 ms; the first figures match a 320,040-byte page of the same kind). The page fixture needs rows still left after about seven fill frames, so a computer about seven times faster than the one it was written on would fail it in a release build (a note from review, not seen). The fix named, not built: the cheap shaping mode (24 ms measured against 216, no font fallback, so box-drawing characters and cell text the monospace face lacks need a check on Windows and macOS first). Its test: `a_page_of_tables_shapes_only_the_rows_in_view` with a time bound on the first view of a pane of wide rows.
+- **PREVIEW-TABLE-PADDING-AMPLIFIES** [note] From a probe, never seen in use: `build_table_block` pads every row to the widest cell, so the text a table renders to is not bounded by the markdown file's size, and `PREVIEW_TEXT_CAP` bounds only the file. A 28 KB file with one 3,000-character cell and 2,000 short rows renders 6 MB of table text (217 times the file), which shaped is about 3 GB (a byte of padding holds 520 resident bytes). Shaped whole in one frame, as before PREVIEW-TABLES-FIRST-VIEW-SHAPES-ALL's landings, a page of that shape (37 KB, 6.07 MB of table text) took 30.7 s on the UI thread (measured in a review, 2026-11-22). Now its first view shapes the 42 rows in view in one frame of 550 ms, and the frames after shape one row each, about 14 ms a row, so a fill frame is 25 ms at the median and 43 ms at the longest, with the UI thread 0.75 busy until the set is whole after 1,962 frames and 67 s; the fill shapes every row, so the shown set still reaches the size above. The kept sets are bounded (a set over `PARKED_TABLE_BYTES` is not kept), the shown set is not, and it was not before the kept sets. Fix not decided: a cap on a table's rendered size, past which the table is shown as its source text.
 - **PREVIEW-DOCUMENT-RESHAPED-AT-EVERY-ARRIVAL** [note] Measured on release builds on the second host, never seen in use at this size: every return to a row renders its parked document again inside `switch_to_workspace` (`restore_workspace_ui`, `render_preview_source`), before the first frame, so every pane waits. For a document of the text cap's size, two measurements agreeing: about 250 to 330 ms for 500 KB of markdown prose, about 700 ms for 455 KB of plain text, about 980 ms for one 500 KB code fence; and for a PNG's decode and upload, 194 to 204 ms for 6000 x 4000. The parked row keeps the bytes, not the shaped document. Fix not decided: keep the shaped document with the parked row within a budget, as the tables' sets are now.
+
+- **PREVIEW-PRESS-REACHES-UNDER-THE-REPLY-DIALOG** [note] From reading code, never seen in use: the reply dialog is drawn
+  over the middle of the window, and a left press where it overlaps the preview reaches the preview under it. The mouse
+  handler (`input/mouse.rs`, `mouse_input`) intercepts a quit question and a stayed notice but names no interception for the
+  reply dialog, and the frame hands the preview's pointer owners only the help peek's or notice's box (`set_cover`), not
+  the dialog's rectangle. A PDF page's selection (`PdfSelect::press`), a text preview's selection (`ShapedPreview::hit`)
+  and the drawing (`InkLayer::left_press`) each begin on that press; none checks the dialog, so it is one entry for the
+  dialog, older than the PDF selection. Fix not decided: the handler takes a left press while the dialog is shown, as it
+  takes the quit question's.
+- **PDF-WORDS-REQUEST-WITHOUT-REPLY-WAITS** [note] From reading code, never seen in use: a request for a PDF page's words
+  whose reply never comes while its connection stays alive leaves the page waiting (`Words::Asked`): the transport's watchdog
+  counts silence across the connection, so other traffic keeps it alive, and a press on that page asks nothing again until
+  the page is shown again (a page turn, another file or session, a read of the file) or the connection ends. A request
+  queued while its computer is down waits the same way until a hello. `rust/frontend/src/ui/CLAUDE.md` states it as a limit.
+  Fix not decided: a bound on the wait in `PdfSelect`, which would end it as `Ended` and ask at the next press.
+- **HOSTED-RENDERER-CHECK-SILENT-ONCE** [note] A red in one hosted run, 2026-11-24, with no use behind it: on the
+  Ubuntu job that runs the window's fixtures under a virtual display, the step that installs the software renderer
+  ended with its check (`xvfb-run -a vulkaninfo --summary` piped to a search for the device lines, in
+  `.github/workflows/rust.yml`) printing nothing, so the step failed before any test ran. A run that morning had
+  installed the same package versions and printed the device; a second run of the job passed. Cause not found. When
+  it is seen again: have the step print the checker's own output and exit code before the search.
 
 ## distribution
 
+- **GATE-NEEDS-A-DISK-TMP** [session] The local gate (`scripts/tests/rc-gate.sh`) gives its jobs `TMPDIR=/tmp`, and the
+  product refuses to keep a row's records on a memory-backed file system. On a computer whose `/tmp` is memory-backed
+  the install smoke stops at its state folder and nearly every test that starts a row fails (seen by the maintaining
+  session on 2026-11-23, when the gate's usual computer was unusable for a night and a second one was tried). So the
+  gate runs only on a computer with a disk `/tmp`. Fix when forced: the gate takes its temporary root from a variable.
+- **INSTALL-JULIA-SOURCE-CHECK-LIMITS** [note] The installer's Julia skips personal startup files. If a download requires
+  package server or proxy settings that exist only in that file, instantiation fails and the installer reports it. Set those
+  values and any custom depot in the environment of both the installer and the daemon service.
+  The Rust installer checks every manifest entry. An unreachable entry with missing source can fail a working
+  kernel. A missing pinned tree can pass when Julia finds a bundled standard library with the same name and UUID.
+  The PowerShell first-launch and post-update layout still skips all three instantiations when the kernel manifest
+  exists. Only the Rust installer checks package sources. Its preparation steps use the Julia on PATH (possibly a
+  selected channel), and its check uses the Julia the daemon resolves. If they select different manifests, retrying
+  may keep filling the wrong one. Only a repair preserves untracked manifests. Other install runs drop them and
+  resolve again, which also fills the store.
+
+- **INSTALL-JULIA-EXIT-CRASH-FAILS-AN-INSTALL** [note] Seen once, in a hosted run on 2026-11-28 (the release workflow of
+  0.7.4, the macOS install smoke that installs the release before and then updates it): during the 0.7.3 installer's
+  instantiation of the kernel's environment, Julia 1.12.7 on macOS (arm64) ended with a segmentation fault as it exited, in
+  its bundled libcurl (`curl_multi_cleanup`, called from an exit hook), after the packages had been installed and
+  precompiled. The installer reads the step's exit status, so it ended `FAIL: julia: instantiating julia/kernel failed; run
+  it again`, with nothing wrong in the install it had made. The job passed when run again, the run of the day before had
+  used the same Julia with no crash, and the three other macOS install smokes of the same run passed, two of them through
+  the same installer. So a person's install on a Mac can fail this way, and the installer's words say what to do. Not
+  tried: whether the installer could tell a crash at exit from a failed instantiation (the step could be run once more
+  by the installer itself, or judged by the manifest and the package sources it left, as the final check already reads
+  them).
+
+- **INSTALL-SHELL-DEPOT-DIFFERS-FROM-SERVICE** [note] Measured in an isolated Linux user service on 2026-11-22.
+  An installer inherits `JULIA_DEPOT_PATH` exported in its shell. The managed daemon's launch command received an
+  override exported by its shell startup file, but an export made only in the installer's shell was absent. The source
+  check therefore proves what the installer's environment can see. The proposed fix is to compare any explicit installer
+  override with the managed service's effective setting and name the setting to change if they differ.
+
+- **UPDATES-FOLDER-KEEPS-EVERY-STAGE** [note] From reading code while planning the update's mark, and seen in one computer's folder by a session reading it, 2026-11-22; not seen to cause a fault: only an apply removes old staged release folders (`scripts/sot-apply.sh`, its last loop, and only this target's), so a computer that is moved by installer runs and never by an apply keeps every stage it ever made. The one folder looked at held 15 stage folders, the oldest of v0.2.2, 415 MB in all. No fix is decided.
+- **COMM-REFUSAL-ENDS-INSTALL-MIDWAY** [note] A review probe on 2026-11-21 found that a personal file at a shared command path, or any file the comm install cannot update, ends `sotd install` after the installed version has switched and the old one has been pruned, before the daemon restarts and the install record is written. The installer reports the failure and a second run completes after the cause is removed. This has not been seen in use. Have the installer ask whether the comm install can complete before switching versions.
 - **WIN-COMM-HOOK-HOME-SPACE** [note] From reading code, never seen in use: the two hooks the comm installer writes into
   a person's own Claude settings (`comm-status-idle.sh` on Stop, `comm-subagent-guard.sh` on PreToolUse) run the command
   `$HOME/.sot-comm/bin/<script>` (`_hook_command`, `src/claude_hooks.jl`), with `$HOME` unquoted, so a shell that runs
@@ -1118,6 +1414,141 @@ owned by `docs/CLAUDE.md`.
 
 ## chat
 
+- **CHAT-LIST-LIMITS** [note] From the three readings of a session's listing, none seen in use: a `chat.toml` that is valid TOML
+  but that the load refuses is marked from its raw text, while every pairing then answers `not_saved`; a channel held only by
+  a mapping whose folder is gone is told as held by a project; a listing does not tell a session its own project's channel
+  from another project's (both are `taken`); no test pins the line logged for a file that cannot be read; and where two
+  connected workspaces list one channel id, a pairing the contracts call `unchanged` or `channel_taken` can be answered
+  `already_paired` (refused either way). A change of the default workspace by hand between a listing and its pairing is
+  closed only by the skill's rule to pass the listed workspace's id.
+- **CHAT-LIST-UNMEASURED** [note] A session's listing of the Slack workspaces and channels it could pair a project with (`sot-fe chat
+  workspaces` and `sot-fe chat channels`, the daemon's `chat.channels` with `by`, chat guarantee 30), asked by the maintainer on 2026-11-25
+  after a first pairing in use was refused for a channel name the hub's Slack app could not see, is proved against the fake Slack, and
+  a session ran both on a live hub on the second 0.7.4 candidate on 2026-11-26: the workspaces listing named five connected
+  workspaces with the default marked, and the channels listing of the default one printed nine channels with their kind, whether
+  the app is in each and whether a mapping holds it, the asking project's own private channel among them as `taken`, and no
+  private channel the app is not in. No one has compared a listing with Slack's own list, which is the check still owed: a listing
+  shows the public channels, the private ones the app is in, and no private one it is not in, and marks the channel a project is
+  paired with `taken`; a workspace of over 1,000 channels is cut and says so.
+- **CHAT-READ-UNMEASURED** [note] A session's read of its channel (`sot-fe chat read`, `chat.read`, chat guarantee 37) is proved
+  against the fake Slack only. The checks are made on the first release candidate that carries it, on a live hub and in a throwaway
+  channel, before a release is published (nothing in the build or the release gate enforces it). In order: (1) a post, then the
+  read: the post's line, with its time and `session "<handle>"`; (2) four file posts, at the top level and into a thread, each with a comment and without one: for each, whether it printed
+  `posted <ts>` from the share's own answer, from the daemon's one `files.info` read, or neither (this settles which of the
+  two decided the posts seen on 2026-11-25, which printed a time with a comment and none without), and that no printed time is a
+  thread parent's; then `read --thread` of the thread ones: each line names the id `posted file <id>` printed, as `session`
+  (`app` if Slack's share carries no mark of the app's own); and `sot-fe chat delete` of one's time (check C1 of CHAT-DELETE-UNMEASURED: the post and its file go); (3) delete a thread's parent that has replies, then read the channel: one `not-shown` line, and whether `read --thread` of
+  it lists the replies or nothing (the probe CHAT-DELETED-PARENT-THREAD-UNSERVED owed), after which the person deletes those
+  replies in Slack; (4) a channel of more than 50 messages: `more` and `--before` read on with none twice and none missing; (5)
+  after an exit 3 of a post, the daemon's log names the step and the code. Also unmeasured: when Slack puts a share into the
+  channel's history, and which failures real posts meet. Seen so far, on the second 0.7.4 candidate on 2026-11-26, by a
+  session against real Slack: a thread read printed a reply's line (time, `reply thread=<parent>`, `session`, the handle,
+  `files=none`, first words); every channel read was refused (CHAT-READ-REFUSED-AT-ZERO-OLDEST, Closed); two file posts, one
+  at the top level with a comment and one into its thread with none, each printed `posted <ts>` (which of the share's own
+  answer and the one `files.info` read decided is not known); and the thread read listed both by file id, as `app` where they
+  should read as `session` (CHAT-OWN-SHARE-READS-AS-APP, Closed; the read of them after that fix is not seen). Owed,
+  besides the five checks above: a channel read and a thread read on a candidate that carries the fix (the read now asks
+  from `1.000000`), and a refused read's log line seen on a live hub. Close this item when the five checks have been seen.
+- **CHAT-DRAWER-HIDES-DELETED-PARENT-THREADS** [note] From reading the code, not seen in a window: the Chat drawer shows no thread
+  whose first message was deleted and has replies, because Slack lists such a parent as a tombstone, which the chat normalizes as
+  `Unsupported` and never as a record, and the drawer's history pages keep only records. A session's read lists such a parent as a
+  `not-shown` line and reads its thread. Not built for the drawer.
+- **CHAT-LIST-READS-ARE-UNBOUNDED** [note] From reading the code, not seen in use: each session's listing reads up to five pages of
+  Slack's channel list (`Api::channels`), a rate-limit answer to any read pauses every read of that workspace until it passes (the
+  windows' history reads and the delivery's passes too), and nothing bounds how often a session lists. The skill tells a session to list
+  once before a pairing; no limit is built. A session's read of its channel is one scan each and is bounded only by its skill, the
+  same way (CHAT-READ-UNMEASURED).
+- **CHAT-LIST-SHOWS-PRIVATE-CHANNELS-TO-SESSIONS** [note] A session's `chat.channels` lists the private channels the Slack app is in,
+  by name, to any session of its computer, as the window's channel list shows them to a person. A session is told
+  by its skill not to repeat them to anyone but the person, and the daemon cannot check that; the handle check is attribution among
+  one account's programs, not a security boundary (chat guarantee 30). No limit is built.
+- **CHAT-SESSION-PAIRING-CHURN** [note] From reading the code of a session's pairing, not seen in use: each changed pairing, a
+  window's or a session's (`chat.row_pair`, `rust/backend/src/chat/setup.rs`), restarts its Slack workspace, so every window
+  watching a channel of it resyncs and each of its delivering channels owes a pass, and nothing bounds how often a session
+  may ask. An agent that pairs and unpairs in a loop churns the workspace. The session skill `sot-chat-pair` tells an agent not to; no
+  limit is built.
+- **CHAT-WINDOW-UNPAIR-WAITS-ON-ITS-REQUEST** [note] From reading the code of a session's pairing, not seen in use: a window's `chat.pair`
+  waits for the reload of the workspace its request names (`chat.toml`'s when it names none), not for the workspace whose
+  plan changed, so a window's unpairing of a folder mapped in another workspace replies before that workspace's restart ends.
+  A session's `chat.row_pair` waits on the workspace the removed mapping named. Left as it is: the window's own behavior
+  does not change.
+- **CHAT-DELETE-UNMEASURED** [note] A session's delete of a post its project's Slack app made, with the files the app posted
+  with it (`sot-fe chat delete <ts> [--thread <ts>]`, `chat.delete_post`, `Api::delete_post`, chat guarantee 36), asked by the
+  maintainer on 2026-11-24 for the message and on 2026-11-26 for its files too, is proved against the fake Slack only: the
+  fake plays what Slack was measured to do on 2026-11-26 (a throwaway channel, the hub app's bot token, four shares made the way
+  the daemon makes them), and that measurement covered a top-level share's message and its `files.info`, a thread share's entry (the reply's own `ts` with
+  `thread_ts` and `latest_reply`), an image, JSON bodies for `files.delete` and `chat.delete`, the read's one-second window, a message deleted
+  alone (the file survives, shared nowhere), a file deleted alone (the message stays with a tombstone entry) and the repeat
+  answers. The checks are made on the first release candidate that carries the command, on a live hub and in a throwaway
+  channel, before a release is published (nothing in the build or the release gate enforces it). In order: C1, a top-level file
+  post of one text file and one PNG (the measured files were small snippets, and a 1x1 PNG, listed alike): `deleted <ts>` and `file <id> deleted`; Slack shows
+  neither, and the file's `files.info` is `file_deleted`. C2, a reply file post: with no `--thread` it is `gone` (a reply was
+  not looked for) and nothing is deleted, then with it it is deleted whole (that a reply's share is listed in `files.info` at the
+  reply's own time was measured on 2026-11-26, so this checks the whole delete of it). C3, a file post in a private channel the app is in (its `shares.private` and `groups`).
+  C4, the one whose failure is unsafe: a person shares a session's posted file into a second channel the app is in, and into a
+  direct message the app is not in, and the session then deletes its post; the file must be kept (`shared_elsewhere`) and stay
+  in the second channel, and whether `files.info` under the bot token lists the direct message's share is recorded: if it does
+  not, that file was deleted from that conversation too, which no design can see (the options: accept it and say so in the skill
+  and the manual, or do not ship the file delete). C5, a message a person typed in Slack, and a post a person made with a file
+  from the Chat drawer under their own user token: `refused not_own_message`, and the daemon's log names
+  `step=conversations.history` with no `files.info` and no `chat.delete` sent; this rests on a person's post carrying no `bot_id`
+  of the app (CHAT-PERSON-POST-NOT-ANSWERED), and no longer on Slack's own refusal of the bot token. C6, a text post with no
+  file: `deleted <ts>` and no file line. C7, a thread parent with replies, deleted, then deleted again: the second answer is
+  `gone` (the placeholder Slack keeps for such a parent is read as gone by its `subtype`, whose shape is unmeasured; if it
+  differs, the second delete is refused `not_own_message` or `unclear_file`, safely); the replies stay, as a delete removes one
+  message. Also unmeasured: a private channel's `files.info` shape (C3: any other shape than the assumed one is `unclear_file`, so
+  nothing is deleted), `files.delete`'s rate limits, several files in one message, and what Slack answers
+  `files.delete` for a file the bot does not own (never sent). The words of `not_own_message` claim no more than that the
+  message is not the app's, or Slack would not let the app delete it; a workspace whose administrators restrict who may delete
+  gives Slack's code. Seen so far, by a session on a live hub on 2026-11-24, in its own channel and not a throwaway one, with
+  the older delete of a message alone: of a custom-`username` own post, 19 of the app's own text posts in threads deleted; 11
+  posts a person had already deleted in Slack answered `gone`. Seen on 2026-11-25, by another session on the same hub in a
+  throwaway channel, on its person's word naming each message, with the older delete: a message the maintainer had typed in Slack
+  was refused; the session's own post with a reply under it was deleted and the reply stayed; the session's own post that shared a
+  file was deleted, and its file stayed in Slack shared nowhere (CHAT-DELETED-POSTS-LEFT-FILES). Seen on 2026-11-27 on the
+  fourth 0.7.4 candidate, the first with the delete of files, by a session on a live hub in its own channel and not a
+  throwaway one, on the maintainer's word naming its two test posts: a reply that shared one small text file, asked for with
+  `--thread`, answered `deleted <ts>` and `file <id> deleted` in two seconds, and the read of the thread no longer listed it;
+  the thread's first message, a file post with a comment, then answered the same, and the read said the thread holds no
+  message; each asked once more answered `gone`. That is the second half of C2 and, for a text file, the command's side of
+  C1: the file's `files.info` was not read after it, no image was posted, and the reply was not first asked for without
+  `--thread`. Those two deletes were also C3's case: the session's channel is a private one the app is in, as a listing of
+  the workspace's channels showed the next day, so a private channel's share was read in the shape the delete assumes (the
+  file's `files.info` was not read by hand). Seen on 2026-11-28 on the same candidate, the direct-message half of C4, by the
+  maintainer and that session: the session posted one small text file in its channel on the maintainer's word, he shared the
+  file into a direct message the app is not in and asked the session to delete its post, and the command answered
+  `deleted <ts>` and `file <id> deleted` in three seconds, with no file kept as shared elsewhere; he then reported the file
+  gone from the direct message too. So the app is not told of a share into a conversation it is not in, and such a file goes
+  with the post, as the manual and the session skill already said from reading; the maintainer decided that day to accept
+  that limit as stated and to keep the delete of files. Seen the same day by that session in its channel, on the
+  maintainer's word for the checks: C5's first half (a message the maintainer had typed in Slack, which he asked the session
+  to try to delete, answered `refused not_own_message` in one second and stayed); the first half of C2 (a reply that shared a
+  file, asked for without `--thread`, answered `gone` with the words that a reply was not looked for, and the thread's read
+  still listed it with its file; asked for with `--thread` it answered `deleted <ts>` and `file <id> deleted`); C6 and C7 (a
+  text post with one reply left under it answered `deleted <ts>` with no file line, asked again it answered `gone`, the reply
+  stayed, and the channel's read showed one `not-shown` line for the thread until the reply was deleted too); and C1's
+  image (a post of one PNG of 20 KB answered `deleted <ts>` and `file <id> deleted`, and `gone` when asked again). Not seen:
+  C4's other half (a file also shared into a second channel the app is in is kept), C5's second half (a post a person made
+  with a file from the Chat drawer) and its line in the daemon's log, a file's `files.info` read by hand after a delete, and
+  several files in one message. Limits of the delete as built,
+  from its review: (a) finishing a half-done delete rests on Slack still answering `file_deleted` for a file it deleted (measured
+  the same day only); an answer of `file_not_found` there makes the post `unclear_file`, with the message left standing, and
+  counting the `{id, mode: "tombstone"}` entry the daemon's own read already shows as deleted, with no call, would remove that
+  dependence; (b) a person's or another app's file inside the app's own message is kept and the message is deleted, so that
+  file is left shared nowhere (the product makes no such message today); (c) a reply asked for by its time alone, with no
+  `--thread`, is not looked for and answers `gone` with exit 0, where the older command deleted a reply by its time, so an
+  older habit can report a standing reply as already gone (the words and the skill say to add `--thread`). Close this item
+  when C1 to C7 have been seen.
+- **CHAT-DELETED-POSTS-LEFT-FILES** [session] Earlier deletes of a session's posts, made with the command that deleted the message
+  alone (on a live hub on 2026-11-25 and 2026-11-26), left the files those posts shared in Slack, alive and shared nowhere: a
+  message deleted alone leaves its file unshared and nothing then names it, as the 2026-11-26 measurement showed. The new delete
+  cannot find them: no message names them, and `files.info` of one shows no channel and no share, so it cannot be told which
+  project's post it was. Nothing in the product records them. Slack's `files.list` filtered by the bot's user might list them, but
+  that is unmeasured (only a per-channel list was seen, and it no longer finds such a file), and the app is one person's app across
+  all their projects, so a sweep would cross projects and exceed one session's authority. Left as they are for now (the maintainer has been told and may decide otherwise); the other option
+  is a one-off removal, from a session's untracked dev folder, of the ids that session still has in its own transcript, each read
+  by `files.info` first as the app's and shared nowhere. Posts still standing, such as a session's earlier picture and page posts,
+  are not affected: the new command deletes them with their files.
 - **CHAT-MENTION-NO-AUTOCOMPLETE** [feature] Seen in use by a person on the 0.7.3 candidate, 2026-11-20 (the maintainer reported of a mention in a chat post that it works and is good enough for now, but that the user has to remember the exact spelling and name used, with no autocomplete): the Chat drawer's draft offers no names while a person types after `@`, so a mention needs the member's name as Slack has it, and a misspelled one goes out as plain text and is told back as unlinked only after the post. Wanted: the workspace's members offered as the name is typed, from the names the daemon already resolves a post against. Unbuilt, and not in 0.7.3 on his word that the mention is good enough for now; it needs his go-ahead.
 - **CHAT-MAY-EXIST-NAMES-NO-MENTIONS** [note] A post whose answer was lost (`chat.post` or `chat.post_file` answered `unknown`, "may exist") tells the poster no `mentioned` or `unlinked` names, though the daemon knows what it sent: the reply is wire's unit variant `Unknown` (`#[serde(other)]`, which carries no field). From the mentions landing's review, reading code; never seen. A person is sent to the channel, where the drawer shows the posted message with its mentions by name. The fix named: a new reply variant (for example `unknown_told`) carrying the optional, lenient `mentioned` and `unlinked`, which older readers already take as `unknown` through `#[serde(other)]` (an older `sot-fe` exits 3 on it); the daemon sends it for an `Unknown` outcome with names to tell, and fe-net's reply mapping, the owner's `PostReply` and `PostShown`, the status words and `sot-fe`'s case print the may-exist words and then the report, for a text and a file post: measured at about 35 product lines with its pairing test, over the 30 its landing allowed, so it is its own change.
 - **CHAT-MEMBER-WALK-NEVER-COMPLETES** [note] A post's member list walk (`Api::roster`, `rust/chat/src/api.rs`) runs inside the post's 10 s names deadline and is dropped with it, so in a workspace whose ten `users.list` pages take more than 10 s no walk ever completes: every post that names someone waits 10 s, goes out with its names as text (`the member list could not be read` on the status line and in `sot-fe chat post`'s output), and spends up to ten tier-2 reads, a rate limit among which pauses every read of the workspace. From the review of the mentions landing, reading code; never seen. The fix decided: the walk runs to its end as its own task and fills the cache while the post waits for it at most the names deadline; it needs `Api` held in an `Arc` by the task and a rule that the task ends with its workspace's service, so it is its own change.
@@ -1284,9 +1715,31 @@ owned by `docs/CLAUDE.md`.
   `bots.info` under a new app's bot token names that app. Check them at a person's first use of either screen; close this
   item when a person keeps the connected app through one.
 - **CHAT-STATUS-READS-STOPPING-AFTER-AN-END** [note] From a review, not seen in use: after a service ends on its own, `Chat::status()` reads `Stopping` until the stop it began returns, so two readers depend on timing: the owner waits a bounded time for `Off(Failed(code))` before it tells its watchers (CHAT-WATCHERS-TOLD-BEFORE-THE-CHAT-IS-OFF), and a watch refused by `Hub::ensure_owner` can make a window resolve the row while the chat still reads `Stopping`. Letting the status read `Failed(code)` from `service_ended` on, whatever the stop still does, would close both and delete the owner's wait.
+- **CHAT-MAIL-AFTER-ZERO-REFUSED** [note] From reading the code after CHAT-READ-REFUSED-AT-ZERO-OLDEST, not seen in use: a
+  delivering channel's floor is the later of its mapping's own `mail_after` and the hub's (a delivering file refuses a mapping
+  with none of its own), so only a channel whose floor comes out `0.000000` has delivery's passes scan history from that bound,
+  which `ScanQuery::new` now refuses unsent (and Slack refused before as `invalid_ts_oldest`): such a channel gets no pass,
+  before and after that change. A hub value of zero changes nothing while the mappings carry real times. A live post is still
+  filed. Not changed: the configuration accepts the value; a floor of `1.000000` or later reads.
+- **CHAT-READ-LOG-WHY-DIFFERS-FROM-REFUSAL** [note] From a review, not seen in use: the refused read's log line
+  (`log_read_refused`, `rust/backend/src/chat/ops.rs`) maps an error to its `why` a second time, and less precisely than the
+  crate's own refusal words (`refusal` in `rust/chat/src/api.rs`): an HTTP status refusal is logged as `status` where the
+  crate says `http_<code>` (a 500 reads `http_500`), and a network failure as `http` where the crate says `timeout`,
+  `connect` or `tls`. The line still tells a refusal by Slack, a rate limit and a network failure apart. The fix: one public
+  `ApiError::why()` in `sot-chat`, used by both, and the match in `ops.rs` deleted.
+- **CHAT-OWNER-MARK-NOT-SEEN-LIVE** [note] Built on 2026-11-24 at the maintainer's ask that a session can tell a channel post
+  by the owner of its sessions from any other member's: channel mail whose author's Slack id is the id the start's
+  `auth.test` named under the held user token reads `[chat] From your user's Slack account ...` (`rust/chat/CLAUDE.md`,
+  guarantees 12 and 24). Not seen live: no hub has filed marked mail, so that Slack's `auth.test` under a real user token
+  names the account's `user_id` and that the same id is a post's `user` is measured only against the fake. Check at a
+  person's first post from Slack on a delivering hub; close this item when the mail reads marked there and a member's
+  post beside it does not. The limits are the contract's, guarantee 24. Seen on 2026-11-24 on a hub running the first
+  candidate that carries it: a post in a thread by the account whose user token the hub holds was filed with the marked
+  first line. Not seen yet: another member's post on that candidate, filed without the mark.
 
 ## records
 
+- **MANUAL-WINDOWS-WHO-STAGES** [note] From reading code while planning the update's mark, 2026-11-22; not checked on a Windows computer: the manual's updating page (`docs/src/guide/updating.md`) says that on Windows the frontend stages the update and `launch-sot.ps1` applies it, while the window's own check (`rust/frontend/src/selfupdate.rs`, `guard`) leaves updates to the backend wherever the install records a daemon. Which of the two is true of a Windows install today decides the sentence, and whose mark such a computer's window shows (its daemon's, or its own check's).
 - **FOUR-NUMBERS-TWICE-NAMES** [note] `scripts/four-numbers.jl` should list the twice pairs a pass adds, by name, at each
   landing, as it lists removed tests (23 of one pass's 25 added twice names were door wrappers and generic names).
 - **FOUR-NUMBERS-REMOVED-TESTS** [note] `scripts/four-numbers.jl` lists the tests a pass removed, by name, and the report
@@ -1324,6 +1777,42 @@ owned by `docs/CLAUDE.md`.
 
 ## Closed
 
+- **CHAT-DELETE-FILES-STAY** (chat) [note] Closed on 2026-11-26 by the landing that fixes it. The command that deleted a session's post deleted the message and no file, and Slack left the file alive and shared nowhere with nothing to name it (measured that day), so a session could not delete the whole of a post that shared a file; the maintainer asked that day that sessions can. `sot-fe chat delete` now sends `chat.delete_post`, and the daemon reads the message once, judges every file it names by one `files.info`, deletes the app's own files that are shared in that post alone and nowhere else, and only then the message, each step once, with a fresh admission before each call and one deadline (chat guarantee 36; `delete_tests.rs`, `chat_ops_tests.rs`, `chat_mail_tests::a_sessions_post_is_deleted_with_its_own_files_and_a_second_ask_finishes_a_half_done_one`). Its five points are answered: a file shared elsewhere is kept and said so (the limit that remains is a share Slack does not list to the app); the message is read first, a reply in its thread, and a message the read does not return is never deleted; a file `files.info` cannot match to the post stops the delete before any mutation; a remap between the calls stops it as `stale_mapping` or `stale_row`; and a delete whose answer was lost is finished by the same ask. Proved against the fake Slack only; the checks on a live hub are CHAT-DELETE-UNMEASURED's C1 to C7.
+- **CHAT-OWN-SHARE-READS-AS-APP** (chat) [session] Closed on 2026-11-26 by the landing that fixes it. Seen by a session operating the product on the second 0.7.4 candidate on that day, against real Slack: it posted two files to its own project's channel with `sot-fe chat post --file`, one with a comment at the top level and one with none into that post's thread, and `sot-fe chat read --thread` then listed both as `app "bot"` with the session's label (`<handle> (row via Ship of Tools)`) at the start of the words, where a session's own post is listed as `session` under its handle with the label left out. The cause, measured the same day by reads of both posts: Slack lists a share made under the bot token with no `subtype` (`type` is `message`), with `bot_id`, `user`, `app_id`, `upload: true`, one `files` entry and no `username` or `metadata`, and the chat read the label only for a `file_share`. An own message that carries a file now has its origin read from its label whatever its `subtype` (chat guarantee 2; `normalize_tests::an_own_share_as_slack_lists_it_with_no_subtype_reads_as_the_rows`, `chat_mail_tests::a_session_reads_its_own_file_posts_back_as_its_own`; the fake Slack lists shares as measured, `fake_slack::listed_share`). On that candidate the Chat drawer shows a session's file post as the app's (the name `bot`, the label in the text) and the daemon's reads, `chat.history` and `chat.read`, give the same origin; the drawer by the code only, seen by no person. A share is still never mail: only a member's or the drawer's post is. Proved against the fake Slack and the live shape read on 2026-11-26; unmeasured: the `subtype` of the Socket Mode event of a share (the fake's events carry `file_share`, and the tests send one with and one without), and a share under a person's user token (it reads as theirs, as before). Limits, from review and reading the code, none seen: whether the live event of a share carries `files` is unmeasured as well as its subtype, and an own event with neither reads as the app's, which the watch model keeps in a watched channel's top level until the next snapshot (thread replies do not go through it); if Slack gave a person's user-token post the app's `bot_id` (CHAT-PERSON-POST-NOT-ANSWERED's premise), a person's file share whose comment starts with a session's label would read as that session, never mail either way; a window that held older pages before its daemon was replaced shows those older file posts as the app's, and the newer ones as the session's, until it drops those pages. No person has used the fix.
+- **CHAT-PAIR-TESTS-RACE-THE-NAME-LOOKUP** (chat) [note] closed by the landing that fixes it, 2026-11-25, a red in one hosted run with no use behind it: on the Ubuntu shard that runs the daemon's chat setup tests, on a commit that changed no chat code, `chat_setup_tests::a_session_pairs_another_project_by_name_and_never_moves_or_takes_a_channel` read an `already_paired` refusal that named the project's channel by its id alone. A session's refusal and its unpairing's reply name the channel from the running service's name cache (`setup::pairing_of`); a pairing restarts the workspace's service with an empty cache, and the start's lookup of the mapped channels' names (`Chat::own`) fills it on a detached task that nothing orders before the next request. That test, and `a_session_unpairs_another_projects_folder_by_slug_and_again_changes_nothing`, which reads the same cache after a restart and took a channel list for what fills it, assumed the lookup had ended: with a pause placed before the lookup each failed 20 of 20 runs, and with no pause the second failed 5 of 30 runs of its module on two CPUs. Each test now fills the cache itself, through the running service's `Api::channel_names`, before the request that reads it. The product is unchanged: the chat's contract gives the cached name, absent until the start's lookup ends, and the `sot-fe chat pair` verb then names the channel by its id.
+
+- **PDF-COPY-SPLITS-HEADINGS-AND-SUBSCRIPTS** (wire) [person] Closed on 2026-11-25 by the landing that fixes it. The maintainer, that day, on a window running the first 0.7.4 candidate on Windows, selected a section heading and the sentence under it on a PDF page and copied them, the first copy of a PDF selection through a real clipboard: the text came whole, but the heading's number and its title, one line on the page, were two lines, and each subscript was a word of its own with a space before it. The copy's text (`PageWords::text`, wire's guarantee 17) joined every two words of a line by a space and every two lines by a line break, while the PDF text tool makes a word of its own of a subscript or a superscript, and gives a heading's number and its title as two lines when the space between them is as wide as a gap between columns. Two words of a line now touch, with no space between them, when the gap between their boxes is under a tenth of the smaller of the two words' lengths per character, both taken along the axis the boxes are apart on (across the page, or down it for a line set at 90 or 270 degrees, whose words are stacked); and a line that is only a section's number in digits goes on, after one space, with the next line when that line starts beside it on its right, within four of the number's heights, on its band (the heights are counted in the document's fractions of the page, so about three real heights on a portrait page). No other pair of lines is joined, because the boxes alone cannot tell a heading from two columns, and the tool gives some two-column pages a line of each column in turn; the bound of four heights keeps a lone number at a column's left from joining another column's line (a heading's title is under two of these heights from its number, the measured pages' other-column lines over fifteen), while a lone number at the right end of a column's line, a right-aligned cell or an equation number without brackets, can sit within four heights of the next column and join it. What stays different from the page: the half point TeX sets after a subscript is a space (`ϕ1 , ϕ2`, `H2 O`, as in the tool's own plain text); a superscript a tenth of a character or more after its letter has a space before it; a subscript or a superscript the tool gives as a line of its own stays one, in the tool's order (a footnote's mark before the words it follows, on a generated two-column page), except that a lone number of it joins a line that starts within four heights beside it (a lettered one never joins); a heading whose number the tool gives far from its title (on a generated two-column page it gave three of four headings' numbers lines away), or whose number is not in digits, or whose title starts further than four heights from its number, or that is set at 90 or 270 degrees, stays two lines; a lone number in a table's cell goes on with the cell beside it while the other cells stay lines of their own; the parts of a stacked fraction are one above the other and copy with a space (`x 2` for x over 2, where the tool's plain text has `x2`); two display equations side by side stay two lines; and the marks drawn over a selection are still one band for each line of the tool, so a heading's number and its title have two. Checked by running the rules over the plugin's documents of the preview sample's three pages and of two generated two-column pages, and by tests on boxes of two columns and of a rotated line's subscripts as the tool wrote them, and on invented boxes of a sideways line; no person has used this change.
+
+- **CHAT-DELETE-CANNOT-REACH-A-FILE-POST** (chat) [session] Closed on 2026-11-25 by the landing that fixes it. Seen by a session on 2026-11-24, on the first candidate that carries the delete: `sot-fe chat post --file` prints the file's id and no message time, and `sot-fe chat delete` takes a message's time, so a post that shared a file could not be named to the delete, and the session's 91 posts of pictures and pages stayed. A session now reads its channel or a thread back with `sot-fe chat read`, which names each message's time beside its files' ids, so a file post is found by the id `posted file <id>` printed and deleted by its time (`chat_mail_tests::a_file_post_that_names_no_time_is_found_by_a_read_and_deleted`). A file post prints its time when Slack's share answer, or one `files.info` read after it, names it (CHAT-READ-UNMEASURED), and otherwise a second line that sends the session to the read. Proved against the fake Slack only (CHAT-READ-UNMEASURED); what Slack does with the file is CHAT-DELETE-FILES-STAY.
+
+- **CHAT-POST-UNKNOWN-NOT-READ-BACK** (chat) [session] Closed on 2026-11-25 by the landing that fixes it. Seen by a session on 2026-11-25: a post into a thread ended `unknown` (exit 3) after five seconds, and nothing said why or whether it existed. The daemon now logs one line for each post or file post that ends unknown, with the Slack step and a fixed code for why (`chat_ops_tests::a_post_that_may_exist_is_logged_once_with_why_and_never_its_text`), and the exit-3 words name `sot-fe chat read`, which shows whether the post went out (`chat_mail_tests::a_session_reads_a_thread_and_one_slack_does_not_find_is_empty`). Proved against the fake Slack only (CHAT-READ-UNMEASURED).
+
+- **CODEX-ROWS-BEFORE-AN-UPDATE-NOT-WOKEN** (messaging) [session] Closed on 2026-11-25 by the landing that fixes it. A session saw on 2026-11-25, the morning after a hub moved to the first candidate with the Codex wake, that mail filed to a Codex row that had sat idle since before the update started no turn: its agent was started before the update, so it never named its conversation and the wake asked nothing, and only a log line said so. A Ready Codex session whose agent was started without the Codex hooks and names no conversation is now marked `[not woken by mail]` in Sessions mode, from `workspace.list`'s `not_woken_by_mail`, and listed by `sotd status` with the command that starts its agent again. `sot-fe restart <session>` (rows' `workspace.restart`) stops that session's agent and starts it again in a new conversation; it is refused for a session not so marked, for the asker's own session and during a turn. A restart starts the agent again and does not make mail wake it: the new leg has the hooks only if this computer's install starts Codex with them (the plugin cache with one version, the selection script, a Codex that accepts `--no-daemon`), and where it does not, the session is marked again, each run ends another conversation, and the help, the skills, the manual and the command's own line say to run the installer instead. Limits, from review probes and from reading the code, none seen by a person: a hooked leg still starting is marked, and `sotd status` lists it, until its launcher stamps its marker (the row reads Ready 2 s into the leg's life; the daemon keeps when each agent started, as the run's UUIDv7 in the row's phase cell, but does not compare it with the clock, and no age bound is built), and a restart is then admitted; it ends the leg before Codex has started, so no conversation is lost, at the cost of one more start, and the success line's look at the mark again can read the mark in the same window; the busy check rests on the work-state hook writing the session's own registry entry, which is unmeasured for an agent started before the update (such a leg ran without `--no-daemon` and may keep its session in Codex's shared background server), so a running turn there may not refuse a restart, and a 0.7.3 leg whose turn an Escape ended keeps its turn fact until another turn ends, so an idle session reads as in a turn until then; the help says to run the restart when the session is at rest. Not done: a sender is told nothing beyond `filed` (decision 0031), and the daemon restarts nothing by itself; no restart of a live row has been run (CODEX-WAKE-QUEUE-LIVE).
+
+- **CHAT-UNMAPPED-ROW-MISSES-A-PAIRING** (fe-ui) [note] Closed on 2026-11-24 by the landing that fixes it. Reading the code showed that a window showing a project with no channel has no watch, so nothing told it when a session paired that project, and its Chat drawer title stayed `no channel` until the person switched sessions or reopened the drawer. An `unmapped` answer of the shown row is now asked again each `GAP_PACE`, the title standing meanwhile (`row_channel_tests::an_unmapped_row_is_asked_again_each_minute_and_its_title_holds`).
+
+- **FILES-BYTES-READER-READS-WHOLE** (files) [note] Closed on 2026-11-23 by the landing that fixes it. Found by a review reading the code; not seen in use. The bytes-level reader (`read_bytes_preview`, `files/preview/mod.rs`) read the whole file into memory before it cut text at 2 MiB or refused a binary past its cap, and it opened whatever the path named, so a very large file was held whole in the daemon's memory at each read, and a FIFO at the path was opened and read: the read waited for a writer and took bytes meant for another reader. Every `preview.get` that no plugin answers goes there: a selection, the re-fetch after a told change, and the window's check at a return to a session. The reader now looks the path up first, following links as the read resolver does, and answers a short note, unopened, for a folder, a FIFO, a socket or a device; it refuses a binary past its cap by the lookup's size, unopened, in the words it had; and it reads a regular file to its cap and one byte more, never whole. Answers for regular files within the caps are unchanged. What remains is in the preview folder's contract: a FIFO planted between the lookup and the open is opened without a wait and refused, a binary that grows past its cap after the lookup is read to the cap and one byte, and on Windows a reserved device name or a named pipe's name is not promised refused. Not run: any test on macOS or Windows (the Windows test code was only type-checked from Linux), the backend's integration tests, a live daemon and a window. No person has used this change.
+
+- **PARKED-ROW-PREVIEW-STALE** (fe-ui) [note] Closed on 2026-11-22. Reading the code showed that returning to a parked row could leave an edited file stale. On 2026-11-22 a person saw a related miss on the shown file. The daemon's journal showed returns to the session without a new read of that file. The window now shows the parked file immediately and checks it once the return settles and the preview is idle. Equal MIME and bytes keep the render unless the reply supplies a calibration. Changed content takes the ordinary install path. A passing visit, a busy preview, a view without a file node, a folder page, a canvas, the editor or an undrawn pane skips the check. The active session, a PDF page, a picture with a scale, a pending or failed scale save and a pane covered by a dialog also skip it. A failed save waits for an ordinary read of that file. A reconnect preamble suppresses checks across hosts. A queued ordinary read survives a disconnect, and an outstanding check keeps its slot after leaving the row. A return check never replays. Uncovering does not trigger a read, and a skipped file can stay stale until a later eligible return or cursor move. A lost preview event still has no recovery. Each eligible return transfers a large picture again. Cost over a real link is unmeasured. No person has used this change.
+
+- **PREVIEW-REPLACED-FILE-TOLD-REMOVED** (files) [person] Seen in use on 2026-11-22 on v0.7.3. A person reported that edited Markdown stayed old. The daemon's journal showed the shown file replaced by git while its session was on screen, a listing of its folder and no read of the file after it; that the window was told a lone removal was reproduced separately. Each path's first dequeued event schedules a close 200 ms later. Directory hints go to the watch manager on dequeue, even during an earlier lookup. The lookup samples presence when it runs. A missing path or a child whose parent became a regular file is reported removed. An existing replacement is reported created if the burst included an unlink or a create. Later bursts publish in order. Each watcher holds up to 64 closed bursts, including the active lookup. A close at capacity performs no lookup for the arriving burst; it and the displaced oldest burst, whose lookup may already be running and is then discarded, each report a possible change that the window can fetch. Queueing and lookup share 200 ms from scheduled close. At end of input all remaining bursts are told with at most 200 ms of lookup waiting after EOF is observed. OS delivery, processing queued events and scheduling add latency. The window's part, a check of the shown file on a return to its session, is PARKED-ROW-PREVIEW-STALE's. Not built: a window told that it lost preview events does nothing for the preview (BUS-LOST-NO-RECOVERY). No person has used the fix.
+- **INSTALL-JULIA-STARTUP-MOVES-PACKAGE-STORE** (distribution) [person] Closed by the landing that fixes it.
+  A person reported on 2026-11-22 that on Linux, with 0.7.3 and previously 0.7.1, the installer reported the
+  environments ready and the kernel failed to find package source. A Julia startup file redirected installation to
+  another store. The kernel skipped that file and the checklist accepted the manifest alone. Install and repair now
+  skip Julia startup files, and the final check looks up every manifest package's entry file for all three environments.
+  A scratch repair with existing manifests filled the kernel-visible store on the next ordinary installer run.
+
+- **IDLE-STATUS-PROBE-UNDER-LOAD** (capsule) [session] closed by the landing that fixes it, 2026-11-22, seen in one local gate run by the session that lands changes: `supervisor::lifecycle::a_status_probe_against_an_idle_supervisor_is_not_poll_bound` failed with one of its 20 probes at 57.9 ms against 50 and several at 10 to 19 ms, on a test server whose load was 35, on a change that touches the supervisor's loop; it passed on the same change at a load of 3.6. A review measured the change and its parent in turn on a second computer, pinned to 16 CPUs beside niced busy loops: no difference between them (a status exchange on a held connection 150.0 and 149.4 microseconds at the median), and both fail the rule under eight busy loops a CPU, the parent in 4 of 17 runs. What the test did not own: the row acceptor looks every 10 ms and the test idles 150 ms, a multiple of it, before each probe, so a dial lands on the acceptor's wake edge and any delay costs it one look, and a probe needs six or more thread wake-ups, all twenty of which had to pass. The test now allows two late probes of twenty; a status bound by the 100 ms poll passes that with a chance of about 2 in 10,000, so it still proves the wake. By that rule the review's runs were red in 0 of 170 at one to four busy loops a CPU and 2 of 34 at eight. No product code changes. Not done: the acceptor's 10 ms look itself, which costs a dial up to 10 ms (no entry asks for it).
+- **UPDATE-MARK-WINDOW-ONLY-COMPUTER** (fe-ui) [feature] closed by the landing that builds it, 2026-11-22, the last part of the go-ahead UPDATE-STATE-NOT-SHOWN records: the update's mark was the word of the daemon on the window's own computer, so a window on a computer that runs no daemon of its own drew none. That window's own startup check (`rust/frontend/src/selfupdate.rs`) now tells each of its steps that has a mark as a state of the wire's one type, and the mark shows it where no daemon of this computer has spoken (distribution's contract, under Update; fe-ui's contract, `UpdateMark`). Limits that remain: the check runs once, at the window's start, so the mark is that run's last step for the window's life and nothing reads the disk again (a refused update stays yellow until the window closes, and an update a second window's start applied stays green in the first); ready there is not judged against the install as a daemon's is, since that judgment lives in the daemon's program, so a prepared update an installer run has outdated still reads ready and costs one extra start (from reading, not run); which step is told at which point of the check rests on reading, since no test runs the check against a release source. Not used by a person yet.
+- **UPDATE-STATE-NOT-SHOWN** (distribution) [feature] closed by the landing that builds the window's mark, 2026-11-22. The maintainer asked that day whether a person can tell that a newer release was found and is being prepared in the background, and gave the go-ahead, for 0.7.4, for a standing mark in the window near the version and the same in `sotd status`; until then the only sign was one status-line notice held 10 s. Built in five landings: the state's one type and words (wire guarantee 16); the daemon's owner of it, agreeing with the pending pointer on disk (distribution's contract, under Update); the `UPDATE` column of `sotd status` and the `update` line of `sot-fe version`; the hello's field and the `update.state` evt (the server's guarantee 16, fe-net's contract); and the mark on the window's bottom border after the version stamp, this computer's own daemon's word (`update 0.7.4 found`, `preparing`, `ready: quit keeping sessions, then start again`, `not applied`, `updates off: install record unreadable`, shorter where the border is narrow; fe-ui's contract, `UpdateMark`), so it serves the window of every computer that runs a daemon, a hub's included. Left by that landing and built by the next: the mark on a computer that runs no daemon of its own (UPDATE-MARK-WINDOW-ONLY-COMPUTER). The 10 s notice stays through 0.7. Not used by a person yet.
+- **REAPER-CHECK-READ-BEFORE-EXEC** (rows) [note] closed by the landing that fixes it, 2026-11-22, a red in a hosted run with no use behind it: the Linux `rest-0` shard of the Rust tests on main hit its 5-minute step bound with `support_checks::the_reaper_ends_only_a_process_that_names_this_envs_project_root` running, on a commit that changed no Rust. `Command::spawn` returns once the child's exec has released its parent, before the kernel has set up the child's arguments, so until the exec is over `/proc/<pid>/cmdline` reads as the parent's own or empty. The test spawned its stand-in daemons and at once had `end_daemon_of` read their command lines; on such a read the matching stand-in named no `--project-root`, so it was left alone with `Ok`, and the test's unbounded wait on it, a shell that loops for good, never returned. Reproduced in 44 of 300 runs on a 64-thread Linux computer, each hung run leaving the matching stand-in running, never signaled. Each stand-in, and the folder test's holder, now writes a line once its exec is over and the test reads it before any command line is read, and the wait on the matching stand-in is bounded (`support::BOUND`), so a reaper that leaves it alive fails with its answers; 2,000 of 2,000 runs pass after. The reaper's own read of a daemon told at its launch keeps the window (TEST-REAPER-LIMITS).
+- **CODEX-IDLE-ROW-NOT-WOKEN** (messaging) [session] closed by the landing that fixes it, 2026-11-22. Sessions operating Codex rows saw it on 2026-11-21 and 2026-11-22: mail to an idle Codex row was filed and no wake followed, so the row read it only at its next turn. The wake skipped the kind before it read anything (`wake/mod.rs`, `run`), because a Codex row is never typed into. A Ready Codex row with unread directed mail is now asked once per unread episode through Codex's own queue, for the conversation its session named (`wake/codex.rs`; `ccx --queue`), with nothing typed into its terminal. Pinned by `comm_wake`'s five `codex` tests against a stand-in `codex` and by `comm::wake::codex`'s unit tests; what a live row still has to show is CODEX-WAKE-QUEUE-LIVE.
+- **CHAT-PACE-TEST-READS-ARRIVAL-GAPS** (chat) [note] closed by the landing that fixes it, 2026-11-22. A hosted macOS run of the Rust tests failed once in `traverse_tests::a_pass_paces_its_reads`, on a commit that changed nothing in the chat: 46 ms between the third and fourth reads at a pace of 400 ms. The pace is between sends (`traverse.rs`, `Run::read`), and the test held each gap between arrivals at the fake to three quarters of the pace; an arrival late by the runner's scheduling shortens the gap to the next one, which the test does not own. The test now holds each arrival to its distance from the first (read `i` at least `i` paces less three quarters of one), which a late arrival can only lengthen, and prints every arrival when it fails. With the pace's wait removed from the product the test is red. Not shown: that the run's third arrival was late (the log has that one gap only); if the test fails again, its message has every arrival.
+- **PREVIEW-WIDE-TABLE-ROW-WRAPS** (fe-ui) [note] closed by the landing that fixes it, 2026-11-22, found by its test, never seen in use: a markdown table's buffer is 10,000 px wide and wrapped a row wider than that into two or more drawn rows, while the walk reserves the table's place from its line count, so the rows past the first ran over the text below the place and the scroll clamp measured the wrapped width (9,998 px for a row of about 2,000 characters). The monospace advance on the second host makes that a row of about 1,200 characters at the default size and about 600 on a display of twice the pixels; the native fixture's rows of 985 characters reach it at a text scale of 1.25. A table's buffer now wraps no line (`Wrap::None`, set in `table_entry`). Pinned by `a_table_row_is_one_drawn_row_however_wide`.
+- **RECENT-ORDER-LEAVES-SESSIONS-WITHOUT-AN-AGENT** (rows) [person] closed by the landing that fixes it, 2026-11-22, seen in use by a person (the maintainer reported that in the session strip's recent order a session with no agent never moved and sorted last, and that a new session started last). The order sorted by the work-state stamp alone, which a row whose session never joins does not have. Rows now says each row's last activity in the listing (`Workspace::active_at`, `workspace.list`'s `active_at`): the newest of its creation, the time its terminal last took typed input, and its work-state stamp; the window's recent order sorts by it. The input time is the capsule's (`row.status`'s `input_at`, recorded at most once in 10 s and kept in memory), taken into the row by its observer and told to the windows by the work-state poll. So a new session sorts first (behind any session stamped or typed into in its creation second or later; and a session someone else starts, another window or an agent, behind the session selected in the window when that one holds the first slot as the new session is listed, which it keeps: a session the window itself starts is sorted once with no pin at its create reply, so the selection does not hold it back), a session with no agent is placed by its creation, and typing into any session, by a person or by another session, moves it, at most 10 s of the computer's awake time behind (the pace's clock does not count sleep, so the first input within the pace after a wake can go unrecorded, and the next one after it is recorded). The default row keeps its creation across daemon starts, so one with an agent does not read as new after each. What a program prints does not count, and neither does mail filed to a session that nothing types into (MAIL-ALONE-MOVES-NO-SESSION, open). A row left running across the update that brings this is placed by its creation and stamp until its supervisor next starts, and a reboot or the last window's `Close` loses the input times; a second recorded while the wall clock was ahead holds its row first until that row's next recorded input or until real time passes it (rows' contract, Activity). No person has used it yet.
+- **CODEX-STOP-HOLDS-SHORT-TURNS** (rows) [session] closed by the landing that fixes it, 2026-11-21. A session operating a Codex row saw the Stop hook hold two turns shorter than five minutes and report 9,999 tool calls over 166 minutes for each. The hook now measures the matching turn from its rollout with a jq 1.6-compatible filter. Either eight observed calls or five measured minutes qualifies. Unreadable call records and a full tail without a start yield labeled lower bounds. A full tail with only the other agent's record kinds or a conflicting Codex turn ID supplies no such bound. Pinned by the short-turn, threshold, partial-measurement, full-tail and jq keyword cases in `comm/tests/test-status-floor.sh`.
+- **STUB-STEP-RUNS-SUITE-CLEANUP** (agents) [session] closed by the landing that fixes it, 2026-11-21, seen in one local gate run by the session that lands changes: the `sot-fe` chat suite passed its first two cases, then lost its whole work folder and failed every later case on a missing staged script; the same suite under bash 3.2 passed in that run, and a rerun passed. Six suites fork their stand-in daemon's steps (`nc`, then a watcher) under `set -m` while the suite's EXIT trap is set. A stop that reaches a just-forked step before bash resets the traps it copied runs that trap in the step, and the trap's cleanup removes the suite's work folder; measured on one computer, about half of subshells signaled at once ran the parent's EXIT trap, and none did when signaled 1 ms later. Now each of the six suites clears its EXIT trap on the `set -m` line and sets it again on the `set +m` line, and `comm/tests/test-rm-guard.sh` scans every suite that sets an EXIT trap for the pair (`trap_across_m`; red on the six before, with a synthetic offender and a clean case). The same harness closed its descriptor with `exec 3>&- 2>/dev/null`, which sends the suite's own stderr to /dev/null for the rest of the run (an `exec` of redirections alone is permanent), so the failed run showed no message from its later commands; the 12 such lines in the six suites are now `{ exec 3>&-; } 2>/dev/null`, and the scan's second rule (`exec_silences_suite`) refuses the form. Limit: the timing is reproduced only with a preloaded stall of the fork on one computer and is not a tracked test; `comm/tests/test-endpoint-gate.sh` is exempt from the scan because it stops its stubs only after they have shown they run their own code.
 - **PREVIEW-TABLES-REBUILT-AT-EVERY-ARRIVAL** (fe-ui) [person] closed by the landing that fixes it, 2026-11-21, seen in use by a person on the 0.7.3 candidate: of one session among many, the window was slow to show it on every switch, and fast once another file had been put in that session's preview. A session had put a 62 KB markdown report of seven wide tables in the row's preview. The window kept one set of markdown table buffers and cleared it whenever markdown was not on screen, so every arrival at a session whose preview held large tables shaped every table of the file on the UI thread, in the one frame that draws every pane (216 to 223 ms for that report, a first frame of 263 to 265 ms against 1.1 to 1.6 ms for the frames after it), even while a full-height drawer covered the preview. Now sets are kept: a set the frame no longer shows is parked, newest first, within 200,000 bytes of rendered table text (the text the tables render to, box-drawing characters and padding included, not the markdown file's bytes). One file of the report's size (140,198 bytes of table text) stays warm beside the shown set, or any others totaling at most 59,802 bytes, and three such sessions stepped in turn are all cold; a document with more table text than the budget is never kept. A set is taken back only for the same table texts at the same font size and line height. A byte of rendered table text held 76 to 520 resident bytes in the measurements (the worst is padding), so the kept sets hold up to about 104 MB beside the shown set, which nothing bounds (PREVIEW-TABLE-PADDING-AMPLIFIES). A frame that shows no markdown drops the shown set (kept when within the budget); a covered preview (a full-height drawer, a maximized pane) builds nothing and keeps the set it holds and the tables' horizontal scroll, whatever its size. The first frame of an arriving row, and the first frame that shows tables again after a frame that showed none or covered them, shapes nothing when no set is kept: it draws every pane with the tables' places empty (the walk reserves each table's height from its line count, so nothing moves) and asks for the next frame, which shapes them. The font size is part of the key, so the tables now follow a text-scale step; before this landing the key ignored the metrics, so after a zoom the held buffers kept their old size and a step cost 2 to 5 ms, and now a step is one whole build (costs in PREVIEW-TABLES-FIRST-VIEW-SHAPES-ALL). Measured on release builds on the second host: on the report, the table stage of a return took 5 to 12 microseconds and its first frame 3.6 to 4.1 ms (the document's own text work, which the next frame does not pay), where the parent's first frame took 222.5 ms; on a synthetic page of seven tables (103,530 characters of table text) in the native fixture, a return 1.3 ms, an arrival or an uncover with none kept under 1.1 ms with no table drawn and the next frame 143 to 154 ms with all seven, and an uncover with the set kept 1.4 ms; on a synthetic page over the budget (227,640 bytes of table text), uncovering a full-height drawer 1.3 ms with all ten tables drawn, scrolled as they were. Left: shaping every table of a page that has no kept set is still one frame, and what a person sees depends on how the page came. What a person sees then, by path (a page restored with no kept set, a reply, an uncover after a change under the cover, a text-scale step), and the costs, are in PREVIEW-TABLES-FIRST-VIEW-SHAPES-ALL. Pinned by `a_set_left_is_taken_back_for_the_same_sources_and_metrics_only`, `the_sets_kept_stay_within_the_budget_oldest_first`, `a_set_is_charged_its_rendered_bytes_whatever_it_holds`, `the_real_budget_keeps_a_set_at_it_and_drops_one_past_it` and the native fixture `a_row_of_wide_tables_arrives_without_shaping_them_in_its_first_frame`.
 
 - **CHAT-SWITCH-RELOAD-TAKES-A-SECOND** (fe-ui) [person] closed by the landing that fixes it, 2026-11-21, seen in use by a person on the 0.7.3 candidate (the maintainer reported that the Slack pane took a second longer to reload when switching session). Not a regression. For an arrival no other window holds, the window's first `chat.watch` is answered `pending` while the hub reads the channel's page from Slack (read from the daemon's code; the hub's log does not show that read, only the window's own `chat.history` reads, 238 to 306 ms in eight of ten (437 ms once on the first day, 1,507 ms once on the second, the first read after the hub's chat restarted), and, on the day he saw it, that the first of them started about 1.4 s after the switch). The window asked again at 250 ms and then only at 1 s, so when Slack took longer than about 250 ms the second ask lost the race and the window waited 750 ms more for a snapshot the hub had held since about 0.3 s after the first watch (inferred from the window's own read: the hub's snapshot read is never logged): the channel's messages were current about 1.7 s after the switch (1.4 s to the window's own read, 0.3 s for it). On the earlier day, with reads of 238 to 250 ms, two of four arrivals fit a read at the second ask (or a channel another window held) and two the third, as the timings read; the drawer was empty meanwhile except for the last two channels shown. Two landings. The first replaces the two paces by one that grows: an ask after a quarter of the recovery's age at the last one, at least 100 ms and at most 5 s, and no ask while the last one's reply is awaited (`ChatOwner`, `Watch::pace`), so a snapshot the hub holds N after the first watch is read within the largest of 100 ms, a quarter of N and one round trip of the link, to the 20 s the window gives it (a prediction of about 1.05 s from the switch instead of 1.7 s for a 300 ms read, not yet measured in use); it costs at most 12 asks in the first 2 s and 23 in all, the last at about 22 s (fewer on a slow link), where it was 3 in the first second and 7, and the instant the title first says `not up to date`, 26 s when the first admitting answer came before the old 6 s ask, is now 25 to 30 s by how the replies come. This one draws the row's last messages at the first frame: `RowChannel` remembers each recent row's last mapped answer (host and row id, at most `PARKED` rows), and until the row's resolve is answered the drawer draws the owner's parked records of that channel under `reading…`, sending nothing for it (the owner has no watch for it, and a post, a file's post and a picture's open are refused meanwhile, while typing is not held: a key begins the draft in the channel drawn); the owner parks eight channels, each its newest 100 records (at most 25 MiB, from chat's 32 KiB record bound), where it parked two of up to 256. Pinned by `a_row_switched_back_to_draws_its_last_records_on_the_first_frame`, `an_answer_that_is_not_the_remembered_channel_removes_the_drawn_records`, `the_remembered_answers_are_bounded_and_keyed_by_host_and_row`, `a_row_drawn_before_its_resolve_is_answered_sends_nothing_for_its_channel`, `a_post_key_for_a_row_the_frame_has_not_followed_posts_nothing`, `typing_at_the_first_frame_begins_the_draft_in_the_channel_drawn`, `the_title_names_the_channel_a_draft_is_typed_into_before_the_answer`, `a_draft_typed_at_the_first_frame_posts_to_the_rows_target_once_the_same_channel_answers`, `a_key_for_another_row_never_begins_a_draft_in_the_drawn_channel` and `the_parked_store_holds_eight_channels_of_their_newest_hundred`. Unproven and left: no person has used either landing, and the first frame is unmeasured on the hub; the hub drops a channel's model when nobody watches it, so each return still costs one Slack read; the window reads the same page a second time after the hub's snapshot (`chat.history` repeats the hub's read); messages edited, deleted or written while the row was away show as last seen until the snapshot is read again, and a row paired again while away shows its old channel for the debounce and one resolve round trip; a reader who had paged back loses the older pages on return, and a parked channel trimmed to 100 loses the records the Slack plan has hidden since they were held (it moves with time), which the next page then says (`your Slack plan hides older messages`); the window has no deadline for the unconfirmed state (it ends at the answer or a link change); a seeded channel name outlives a rename in Slack under a hub that never names the channel; a row the listing closed inside its first frame is still named by the title, the foot and a typed key until the next frame (`Wanted.unconfirmed` is a second copy of the remembered answer); after an answer for another channel the foot names a kept draft's old channel by its id; the daemon tells a connection nothing when a pending snapshot completes, which is why the window asks on a clock.
@@ -1495,3 +1984,5 @@ An item closes by moving here as one line: id, subsystem, the fixing commit or l
 - **LANE-BRIDGE-RELAY-HALF-CLOSE** (capsule) closed by 0f7cdf875: the throttled relay half-closes each destination as its copy returns.
 - **INSTALL-WIN-UNBOUNDED-STEPS** (distribution) closed by 7cd579500, merged at 3678eaf20: the Windows process listing and end-state version asks are bounded at 60 s, and a listing with no answer is never "none runs".
 - **SOTD-UNIT-RESTART-LOOP** (topology) closed by the landing that fixes it, 2026-11-13, seen by reading the code and a test, not in use: a `sotd.service` start refused by a daemon that answers on the socket or holds the daemon lock was restarted without limit (`Restart=on-failure`, `StartLimitIntervalSec=0`), every 2 s or every 152 s, and each 152 s try ran the relay refresh (reset-failed, a daemon-reload of the user manager, a restart of every relay socket) before it took the lock. Now the refresh starts only once the lock is held, and such a refusal exits `EXIT_SEAT_HELD` (69), which the unit lists in `RestartPreventExitStatus=`, so it rests until the next launch starts it.
+
+- **CHAT-READ-REFUSED-AT-ZERO-OLDEST** (chat) [session] Closed on 2026-11-26 by the landing that fixes it. Seen by a session operating the product on the second 0.7.4 candidate, on 2026-11-26, on a hub connected to real Slack: every read of its paired channel with `sot-fe chat read` ended `refused failed`, exit 2, with no bound and with `--before` a known time and a time years before the workspace, while a read of one thread worked. The read asked Slack's `conversations.history` from `oldest=0.000000`, which Slack answers `ok: false`, `invalid_ts_oldest` (measured the same day, reads only: `0`, `1.000000` and no `oldest` are accepted, and `conversations.replies` accepts `0.000000`); the fake Slack accepted it, so no test failed. The read now asks from `1.000000`, `ScanQuery::new` refuses a zero lower bound unsent, and `fake_slack::History` answers a history read from `0.000000` as Slack does (the fake's `Teams` script and the backend tests' default page answer any `oldest`; `chat_mail_tests::a_channel_read_never_sends_slack_a_zero_lower_bound`, `api_tests::a_scan_rechecks_its_bounds_and_refuses_a_limit_over_999`, `traverse_tests::the_fake_history_refuses_a_zero_oldest_on_a_channel_and_not_on_a_thread`). The daemon's log said nothing of why the read failed; it now logs one line for a refused read, with Slack's code (`chat_mail_tests::a_refused_read_is_logged_once_with_slacks_code_and_never_a_message`). Not seen after the fix on real Slack (CHAT-READ-UNMEASURED).
