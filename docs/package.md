@@ -526,8 +526,11 @@ message and nowhere else, and deletes the message last, so the same command run 
 stopped halfway (the maintainer asked that day that a session can delete the files and images it posted, since
 otherwise it cannot delete the whole post or reply; a reply is asked for with its thread's time, a session can
 name no file, a file a person uploaded or one the app sees shared anywhere else stays and is named with why, and
-a share the app cannot see is not known to it, so such a file goes with the post; what Slack does at each step
-was measured against it that day, a private channel's share and a share hidden from the app excepted;
+a share the app cannot see is not known to it, so such a file goes with the post, which the maintainer saw on
+the fourth candidate on 2026-11-28, when a file he had shared into a direct message was gone from it after the
+session's delete, and accepted that day as the stated limit; what Slack does at each step
+was measured against it on 2026-11-26, a private channel's share and a share hidden from the app excepted, and
+both of those have since been seen on the fourth candidate;
 CHAT-DELETE-FILES-STAY, Closed; the checks a candidate owes are in CHAT-DELETE-UNMEASURED, and the files earlier
 deletes left behind stay, CHAT-DELETED-POSTS-LEFT-FILES); and, on 2026-11-24, a
 session pairs a project with a Slack channel and unpairs it, with `sot-fe chat pair <session> <channel>`

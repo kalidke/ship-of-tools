@@ -1500,7 +1500,16 @@ owned by `docs/CLAUDE.md`.
   the thread's first message, a file post with a comment, then answered the same, and the read said the thread holds no
   message; each asked once more answered `gone`. That is the second half of C2 and, for a text file, the command's side of
   C1: the file's `files.info` was not read after it, no image was posted, and the reply was not first asked for without
-  `--thread`. C3 to C7 are not seen. Limits of the delete as built,
+  `--thread`. Those two deletes were also C3's case: the session's channel is a private one the app is in, as a listing of
+  the workspace's channels showed the next day, so a private channel's share was read in the shape the delete assumes (the
+  file's `files.info` was not read by hand). Seen on 2026-11-28 on the same candidate, the direct-message half of C4, by the
+  maintainer and that session: the session posted one small text file in its channel on the maintainer's word, he shared the
+  file into a direct message the app is not in and asked the session to delete its post, and the command answered
+  `deleted <ts>` and `file <id> deleted` in three seconds, with no file kept as shared elsewhere; he then reported the file
+  gone from the direct message too. So the app is not told of a share into a conversation it is not in, and such a file goes
+  with the post, as the manual and the session skill already said from reading; the maintainer decided that day to accept
+  that limit as stated and to keep the delete of files. Not seen: C4's other half (a file also shared into a second channel
+  the app is in is kept), C5 with this command, C6, C7 and C1's image. Limits of the delete as built,
   from its review: (a) finishing a half-done delete rests on Slack still answering `file_deleted` for a file it deleted (measured
   the same day only); an answer of `file_not_found` there makes the post `unclear_file`, with the message left standing, and
   counting the `{id, mode: "tombstone"}` entry the daemon's own read already shows as deleted, with no call, would remove that

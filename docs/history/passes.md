@@ -3727,7 +3727,12 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
     keys work and asked for the session's two test posts to be deleted; both were gone with their files by 13:42,
     the first run of the delete of files against real Slack. A few minutes later he copied a numbered heading
     and its paragraph from a PDF page at that window: the heading came as one line and each subscript on its
-    letter, the change of 2026-11-25 seen by a person.
+    letter, the change of 2026-11-25 seen by a person. The next day at 12:13 he asked whether the release was
+    ready: the whole local gate passed at `main`'s head from 12:13 to 12:20, building cold, and the session
+    listed what no one had seen on the candidate. He took the unsafe one first: the session posted a test file at
+    12:19, he shared it into a direct message, the session's delete at 12:21 took the file, and he reported it
+    gone from the direct message; he chose to keep the delete of files with that limit stated, as the manual and
+    the skill state it.
     - The first run of the whole gate, at 13:00 on 2026-11-26, was red in two jobs the change could not touch:
       a Julia test that ran out its time and an install smoke. The gate host's disk was full, and the gate's own
       build cache held most of it, grown over weeks of gates with incremental builds on. The cache was deleted,
