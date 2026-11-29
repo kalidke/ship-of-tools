@@ -1381,7 +1381,9 @@ owned by `docs/CLAUDE.md`.
 - **CI-UBUNTU-2604** [note] GitHub moved `ubuntu-latest` to 26.04. The publish guard's bash 3.2.57 build failed there
   (`shell_version_string` implicitly declared is an error under the newer compiler); `scripts/tests/bash32.sh` now
   gives the programs the build compiles for its own use the older C dialect too, and a fresh build was measured to
-  pass on 26.04 and on 24.04 (2026-11-28). The sotd shard fails host-dependent
+  pass on 26.04 and on 24.04 (2026-11-28). Four unit-file tests (`rust/backend/tests/unit_pin.rs`) failed on a
+  computer on 26.04 because systemd 259 heads a unit's section in its dump with a Unicode arrow where systemd 255
+  prints `->`; the tests now read both, and pass on 26.04 and on 24.04. The sotd shard fails host-dependent
   tests (rows create rollback, the registry lock, sidecar folder removal, trust-config restore, site verbs). Linux jobs
   are pinned to `ubuntu-24.04`. Make each pass on 26.04 (one diagnosis per failing test: the state it does not own),
   then move the pin on purpose.

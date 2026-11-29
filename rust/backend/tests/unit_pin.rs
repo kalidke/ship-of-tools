@@ -101,7 +101,8 @@ fn loaded(t: &TempDir, unit: &str) -> (Vec<String>, Vec<String>) {
             .args(["--test", "--user", "--no-pager", "--log-target=console", &format!("--unit={unit}")]),
         BOUND,
     );
-    let dump = ran.stdout.clone();
+    // systemd 255 heads a unit's section `-> Unit <unit>:`; systemd 259 puts a Unicode arrow in place of `->`.
+    let dump = ran.stdout.replace('\u{2192}', "->");
     let head = format!("-> Unit {unit}:");
     let section: Vec<&str> = dump.lines().skip_while(|l| l.trim() != head).skip(1).take_while(|l| !l.trim_start().starts_with("-> Unit ")).collect();
     assert!(!section.is_empty(), "systemd dumped no section for {unit}:\n{ran}");
