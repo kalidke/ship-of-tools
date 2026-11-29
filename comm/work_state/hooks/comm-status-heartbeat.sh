@@ -204,8 +204,10 @@ _hb_context_text() (
         sot_bounded "$_ctx_secs" "$_ctx_exec"
     ) >"$_ctx_out" 2>"$_ctx_err"
     _ctx_rc=$?
-    _ctx_bytes="$(wc -c <"$_ctx_err")"
-    head -c "$_ctx_bytes" "$_ctx_err" >&2
+    # BSD wc pads its count with spaces and BSD head refuses a count of 0 with a line of its own on stderr: the count
+    # is read as a number, and head runs only when the command wrote something.
+    _ctx_bytes=$(( $(wc -c <"$_ctx_err") ))
+    [ "$_ctx_bytes" -gt 0 ] && head -c "$_ctx_bytes" "$_ctx_err" >&2
     case "$_ctx_rc" in
         124|125|127|137|129|130|143)
             echo "sot-comm: heartbeat context unavailable (command bound status $_ctx_rc); heartbeat skipped" >&2 ;;
