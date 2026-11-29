@@ -1386,7 +1386,12 @@ owned by `docs/CLAUDE.md`.
   prints `->`; the tests now read both, and pass on 26.04 and on 24.04. The sotd shard fails host-dependent
   tests (rows create rollback, the registry lock, sidecar folder removal, trust-config restore, site verbs). Linux jobs
   are pinned to `ubuntu-24.04`. Make each pass on 26.04 (one diagnosis per failing test: the state it does not own),
-  then move the pin on purpose.
+  then move the pin on purpose. Settled 2026-11-28 on a computer on 26.04, where `/tmp` is tmpfs: a plain `cargo test`
+  of the backend and the gate's install smoke failed there because the tests and the smoke put each session state root
+  under the temp folder, which the daemon refuses on tmpfs; the tests that need one now place it with
+  `sot_platform::test_scratch::durable_temp_dir()` (the temp folder, or `/var/tmp` where that is tmpfs or ramfs), the
+  smoke does the same for its scratch home, and the daemon's refusal is unchanged. Still open: a hosted run of the sotd
+  shard on 26.04, which says which of the tests named above that cause explains, and the pin.
 - **RUST-YML-PUSH-FILTER** [note] `rust.yml`'s push filter omits `core/**` and `julia/**`, which its Rust tests exercise; a
   271-line catalog proves a 24-line runner (a source-spelling test).
 - **SECRET-SCAN-AFTER-PUSH** [note] The secret scan (`.github/workflows/gitleaks.yml`) runs only after a push and reads every

@@ -88,7 +88,7 @@ fn bad_home(dir: &Path) -> Env {
 
 #[test]
 fn a_qualified_root_needs_no_unit_or_scratch_folder() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir_in(sot_platform::test_scratch::durable_temp_dir()).unwrap();
     let env = Env::empty().with("HOME", dir.path().join("home"));
     let scratch = dir.path().join("never-create");
     let units = dir.path().join("units");
@@ -112,7 +112,7 @@ fn a_qualified_root_needs_no_unit_or_scratch_folder() {
 #[test]
 fn a_candidate_is_created_private_and_its_dropin_is_durable_and_repeatable() {
     use std::os::unix::fs::PermissionsExt;
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir_in(sot_platform::test_scratch::durable_temp_dir()).unwrap();
     let env = bad_home(dir.path()).with("XDG_STATE_HOME", "");
     let scratch = dir.path().join("scratch");
     std::fs::create_dir(&scratch).unwrap();

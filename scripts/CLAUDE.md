@@ -132,7 +132,7 @@ Guarantees, each with the mechanism it rests on:
   The `install-smoke` job runs `install-smoke.sh fresh-local` (a fresh install, then a repair run, each judged by its
   verdict line, so a `ONE STEP LEFT` fails it) on a pack the job makes from the gate's own build of the checkout: the
   three binaries, the unit and `sot-apply`, under the built `sotd`'s version. The smoke installs into a scratch home in a
-  folder of the job's own (its `TMPDIR`), removed when the job ends. Its git fetch of the pack's commit is rewritten to
+  folder of the job's own (its `TMPDIR`, or `/var/tmp` where that is tmpfs or ramfs, which the daemon refuses a state root on), removed when the job ends. Its git fetch of the pack's commit is rewritten to
   the gate's checkout, which may be detached at a fetched commit. The job gets the Julia the gate found and the Julia
   depot the gate was started with (`JULIA_DEPOT_PATH`, passed on, never derived), so the installer's Julia environments
   come from that depot; the installer may still reach the network for a package the depot lacks. A whole run does the

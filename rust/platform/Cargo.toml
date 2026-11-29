@@ -7,7 +7,7 @@ license.workspace = true
 
 [features]
 # The birth observer and the test helpers every crate's tests share (`test_wait`, `test_isolated`, `test_exec`,
-# `test_log`, `test_scan`, `test_copy` and, on Unix, `test_foreign`), for tests of crates above this one. The unit tests
+# `test_log`, `test_scan`, `test_copy`, `test_scratch` and, on Unix, `test_foreign`), for tests of crates above this one. The unit tests
 # here get them through the self-referential dev-dependency below.
 test-support = ["dep:tracing-subscriber", "dep:tempfile"]
 # Test-only phase barriers (the native launcher's child branch, the supervisor's fence claim). Never in an installed

@@ -60,7 +60,7 @@ impl Env {
     fn spawn_with(tag: &str, vars: &[(&str, &std::path::Path)]) -> Self {
         let tmp = tempfile::Builder::new()
             .prefix("sot-activefe-")
-            .tempdir()
+            .tempdir_in(sot_platform::test_scratch::durable_temp_dir())
             .expect("tempdir");
         let project_root = tmp.path().join("project");
         std::fs::create_dir_all(&project_root).expect("mkdir project_root");

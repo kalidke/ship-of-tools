@@ -52,16 +52,17 @@ fn comm_home_rule(env: &Env) -> Option<PathBuf> {
     env.get_nonempty("USERPROFILE").map(|u| PathBuf::from(u).join(".sot-comm"))
 }
 
-/// Under test, the one resolver refuses a comm folder that is not beneath the temporary folder: it names the path and the
+/// Under test, the one resolver refuses a comm folder that is not beneath the temporary folder (or the durable one a test
+/// puts a state root in, which is `/var/tmp` where the temporary folder is tmpfs): it names the path and the
 /// test on stderr and aborts the process, so no caller (a blocking task's join, a `let _`) can swallow it and a test
 /// that forgot to isolate its comm home never touches a live folder.
 #[cfg(test)]
 fn assert_scratch(home: &std::path::Path) {
     let abs = |p: &std::path::Path| std::path::absolute(p).unwrap_or_else(|_| p.to_path_buf());
-    let tmp = std::env::temp_dir();
     let beneath = |t: &std::path::Path| abs(home).starts_with(abs(t));
     let real = |p: &std::path::Path| std::fs::canonicalize(p).ok();
-    if !(beneath(&tmp) || real(&tmp).is_some_and(|t| beneath(&t))) {
+    let scratch = [std::env::temp_dir(), sot_platform::test_scratch::durable_temp_dir()];
+    if !scratch.iter().any(|tmp| beneath(tmp) || real(tmp).is_some_and(|t| beneath(&t))) {
         use std::io::Write;
         let _ = writeln!(
             std::io::stderr(),

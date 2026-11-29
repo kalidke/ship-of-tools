@@ -364,7 +364,7 @@ mod rollback_tests {
     /// binary) leaves the prior registration and its toml as they were, byte for byte.
     #[tokio::test]
     async fn failed_same_slug_create_restores_the_prior_row_and_toml() {
-        let env_dir = tempfile::Builder::new().prefix("sot-createrb-").tempdir().unwrap();
+        let env_dir = tempfile::Builder::new().prefix("sot-createrb-").tempdir_in(sot_platform::test_scratch::durable_temp_dir()).unwrap();
         let _env = crate::paths::EnvPinned::new(env_dir.path());
         let old_root = env_dir.path().join("old");
         let new_root = env_dir.path().join("new");
@@ -393,7 +393,7 @@ mod rollback_tests {
     /// A create that added the row removes it and its toml when the spawn fails.
     #[tokio::test]
     async fn failed_new_create_leaves_nothing() {
-        let env_dir = tempfile::Builder::new().prefix("sot-createrb-").tempdir().unwrap();
+        let env_dir = tempfile::Builder::new().prefix("sot-createrb-").tempdir_in(sot_platform::test_scratch::durable_temp_dir()).unwrap();
         let _env = crate::paths::EnvPinned::new(env_dir.path());
         let root = env_dir.path().join("root");
         std::fs::create_dir_all(&root).unwrap();
@@ -447,7 +447,7 @@ mod rollback_tests {
     /// restores nothing, in the registry or on disk.
     #[tokio::test]
     async fn a_destroy_during_a_failing_create_stays_destroyed() {
-        let env_dir = tempfile::Builder::new().prefix("sot-createrb-").tempdir().unwrap();
+        let env_dir = tempfile::Builder::new().prefix("sot-createrb-").tempdir_in(sot_platform::test_scratch::durable_temp_dir()).unwrap();
         let _env = crate::paths::EnvPinned::new(env_dir.path());
         let reg = Workspaces::new();
         let (prior, _before, toml) = seed_prior(&reg, env_dir.path());
@@ -468,7 +468,7 @@ mod rollback_tests {
     /// prior row and toml, never another create's metadata.
     #[tokio::test]
     async fn two_same_slug_creates_leave_the_prior_row_when_both_fail() {
-        let env_dir = tempfile::Builder::new().prefix("sot-createrb-").tempdir().unwrap();
+        let env_dir = tempfile::Builder::new().prefix("sot-createrb-").tempdir_in(sot_platform::test_scratch::durable_temp_dir()).unwrap();
         let _env = crate::paths::EnvPinned::new(env_dir.path());
         let reg = Workspaces::new();
         let (prior, before, toml) = seed_prior(&reg, env_dir.path());
@@ -492,7 +492,7 @@ mod rollback_tests {
     #[tokio::test]
     async fn an_unreadable_toml_refuses_the_create_before_the_insert() {
         use std::os::unix::fs::PermissionsExt;
-        let env_dir = tempfile::Builder::new().prefix("sot-createrb-").tempdir().unwrap();
+        let env_dir = tempfile::Builder::new().prefix("sot-createrb-").tempdir_in(sot_platform::test_scratch::durable_temp_dir()).unwrap();
         let _env = crate::paths::EnvPinned::new(env_dir.path());
         let reg = Workspaces::new();
         let (_prior, _before, toml) = seed_prior(&reg, env_dir.path());
