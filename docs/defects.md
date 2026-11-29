@@ -1383,15 +1383,24 @@ owned by `docs/CLAUDE.md`.
   gives the programs the build compiles for its own use the older C dialect too, and a fresh build was measured to
   pass on 26.04 and on 24.04 (2026-11-28). Four unit-file tests (`rust/backend/tests/unit_pin.rs`) failed on a
   computer on 26.04 because systemd 259 heads a unit's section in its dump with a Unicode arrow where systemd 255
-  prints `->`; the tests now read both, and pass on 26.04 and on 24.04. The sotd shard fails host-dependent
-  tests (rows create rollback, the registry lock, sidecar folder removal, trust-config restore, site verbs). Linux jobs
-  are pinned to `ubuntu-24.04`. Make each pass on 26.04 (one diagnosis per failing test: the state it does not own),
-  then move the pin on purpose. Settled 2026-11-28 on a computer on 26.04, where `/tmp` is tmpfs: a plain `cargo test`
-  of the backend and the gate's install smoke failed there because the tests and the smoke put each session state root
-  under the temp folder, which the daemon refuses on tmpfs; the tests that need one now place it with
+  prints `->`; the tests now read both, and pass on 26.04 and on 24.04. On a computer on 26.04, where `/tmp` is tmpfs,
+  a plain `cargo test` of the backend and the gate's install smoke failed (2026-11-28) because the tests and the smoke
+  put each session state root under the temp folder, which the daemon refuses on tmpfs; the rows create rollback tests
+  the hosted sotd shard had failed are among them. The tests that need a state root now place it with
   `sot_platform::test_scratch::durable_temp_dir()` (the temp folder, or `/var/tmp` where that is tmpfs or ramfs), the
-  smoke does the same for its scratch home, and the daemon's refusal is unchanged. Still open: a hosted run of the sotd
-  shard on 26.04, which says which of the tests named above that cause explains, and the pin.
+  smoke does the same for its scratch home, the daemon's refusal is unchanged, and the whole local gate passes on a
+  computer on 26.04 and on one on 24.04. The hosted sotd shard had also failed tests of the registry lock, sidecar
+  folder removal, trust-config restore and site verbs, none of which fails on that computer now. Linux jobs are pinned
+  to `ubuntu-24.04`. Still open: a hosted run on 26.04, and then the pin, moved on purpose.
+- **TEST-SCRATCH-ON-DISK-LIMITS** [note] What the tests' durable scratch (`sot_platform::test_scratch`) leaves, from a
+  review's reading of it (2026-11-28). The gate's install smoke on a computer whose `/tmp` is tmpfs puts its tree under
+  `/var/tmp`, outside the folder the gate's job removes, so a gate killed during the smoke leaves it there (the smoke's
+  own exit trap removes it on any end but a kill). `rust/frontend/src/ui/app/native_pane_daemon_tests.rs` and
+  `scripts/tests/installer-publish-guard.py` still put a state root under the temp folder (the first runs on hosted
+  Windows and macOS only; the second's assertions accept the extra step an install then reports). Only a sentence in
+  platform's contract stops the next test from doing the same, where the tests' environment pin could refuse it. A
+  computer whose `/var/tmp` is itself tmpfs is not handled. tmpfs and ramfs are recognized in three places (the
+  daemon's state-root check, the helper, the smoke's shell line) where platform's volume recognition could hold one.
 - **RUST-YML-PUSH-FILTER** [note] `rust.yml`'s push filter omits `core/**` and `julia/**`, which its Rust tests exercise; a
   271-line catalog proves a 24-line runner (a source-spelling test).
 - **SECRET-SCAN-AFTER-PUSH** [note] The secret scan (`.github/workflows/gitleaks.yml`) runs only after a push and reads every

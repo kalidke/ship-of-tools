@@ -7,8 +7,7 @@
 use std::path::{Path, PathBuf};
 
 /// `std::env::temp_dir()`, unless that is tmpfs or ramfs (Linux; no other OS mounts its temp folder in memory), then
-/// `/var/tmp`: the temp folder FHS keeps on disk across a reboot. A caller's `TMPDIR` on a disk is honored. Where a
-/// test is run by a gate that checks its `TMPDIR` is empty afterward, the check still holds for what a test puts there.
+/// `/var/tmp`: the temp folder FHS keeps on disk across a reboot. A caller's `TMPDIR` on a disk is honored.
 pub fn durable_temp_dir() -> PathBuf {
     durable_base(std::env::temp_dir())
 }
@@ -47,6 +46,6 @@ fn is_volatile(_dir: &Path) -> bool {
     false
 }
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "linux"))]
 #[path = "test_scratch_tests.rs"]
 mod tests;
