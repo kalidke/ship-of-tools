@@ -1378,8 +1378,10 @@ owned by `docs/CLAUDE.md`.
   step of the build+test job now has its own bound and the job ceiling is their sum. Open: headroom that names the
   runner (a ceiling that excludes the build, or a slow-runner note in the verdict), not a raised bound; the release
   gate's native pane timing bound is the same class.
-- **CI-UBUNTU-2604** [note] GitHub moved `ubuntu-latest` to 26.04. There the publish guard's bash 3.2.57 build fails
-  (`shell_version_string` implicitly declared is an error under the newer compiler) and the sotd shard fails host-dependent
+- **CI-UBUNTU-2604** [note] GitHub moved `ubuntu-latest` to 26.04. The publish guard's bash 3.2.57 build failed there
+  (`shell_version_string` implicitly declared is an error under the newer compiler); `scripts/tests/bash32.sh` now
+  gives the programs the build compiles for its own use the older C dialect too, and a fresh build was measured to
+  pass on 26.04 and on 24.04 (2026-11-28). The sotd shard fails host-dependent
   tests (rows create rollback, the registry lock, sidecar folder removal, trust-config restore, site verbs). Linux jobs
   are pinned to `ubuntu-24.04`. Make each pass on 26.04 (one diagnosis per failing test: the state it does not own),
   then move the pin on purpose.
