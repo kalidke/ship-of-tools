@@ -464,6 +464,19 @@ owned by `docs/CLAUDE.md`.
   `capsule_not_ready`, phase `unreachable`, at its 60 s bound. The same commit passed it in 16 s at peak load 15.7. Nothing in
   that commit touches the capsule. Likely the same kind of wall-clock bound as CAPSULE-SWEEP-TEST-UNDER-LOAD, unproven: a green
   rerun does not exclude a recovery that can stick, and a gate on a shared host hits this when another user's load peaks.
+- **CAPSULE-CREATE-TEST-TIMED-OUT-HOSTED** [session] `ended_row::a_row_that_is_ended_then_selected_stays_live_through_two_observer_rounds`
+  (`rust/backend/tests/capsule_workspaces/ended_row.rs`) failed once in a hosted run on Ubuntu 24.04 (2026-11-29): its
+  first `workspace.create` had no reply at the 30 s bound of the test support's `call`. The commit under test changed a
+  shell hook and a record and no Rust. Measured from the logs of that run and of the green run two hours before it,
+  on the same runner image: the binary's sixteen tests took 214 s where they had taken 115 s; the tests of its first
+  two minutes each ran several times longer than in the green run (the first to end took 32 s where it had taken 6 s)
+  and those after them at the same pace, and the next test binary of the shard took 41 s in both. Ruled out as the
+  cause alone: the build cache, which that run did not find, since the eleven other Linux shards of the run built
+  without it too and ran within four seconds of their times in the green run. Not found: what held the daemon's
+  session creation on that runner for those two minutes. The run's log holds nothing of the daemon's own log, so it
+  could not say; a test that printed the end of its daemon's log when a call times out would let the next
+  occurrence be read. The job passed when run again on the same commit, in 115 s, which does not exclude a
+  creation that can stick.
 - **MACOS-AGENT-WATCH** [note] macOS has no parent-death signal, so an agent that ignores SIGHUP can outlive a SIGKILLed
   supervisor. Fix: a kqueue watcher. The ordinary case is proved on macOS; the SIGHUP-ignoring case on Linux and Windows
   only.
