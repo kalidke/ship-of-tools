@@ -204,8 +204,8 @@ _hb_context_text() (
         sot_bounded "$_ctx_secs" "$_ctx_exec"
     ) >"$_ctx_out" 2>"$_ctx_err"
     _ctx_rc=$?
-    # BSD wc pads its count with spaces and BSD head refuses a count of 0 with a line of its own on stderr: the count
-    # is read as a number, and head runs only when the command wrote something.
+    # BSD head refuses a count of 0 with a line of its own on stderr, so head runs only when the command wrote
+    # something. The count is read as a number because BSD wc pads it with spaces.
     _ctx_bytes=$(( $(wc -c <"$_ctx_err") ))
     [ "$_ctx_bytes" -gt 0 ] && head -c "$_ctx_bytes" "$_ctx_err" >&2
     case "$_ctx_rc" in
