@@ -665,5 +665,5 @@ has been seen). Not built for Codex: a structured question to the person shown r
 it, CODEX-QUESTION-NOT-SHOWN), a person's reply from a page (CODEX-PAGE-REPLY-NOT-TIED-TO-A-QUESTION), the move of a row
 to another account, a Windows launch, and the three messaging skills and the work-state hooks kept to a row's session
 (CODEX-GLOBAL-SKILLS). Queued, not started: the
-installer-observation pass (`pass/install-observe`), 26.04 runner support, mods (ADR 0051, accepted for 0.7.Z, unbuilt),
+installer-observation pass (`pass/install-observe`), mods (ADR 0051, accepted for 0.7.Z, unbuilt),
 and each subsystem's findings in `docs/defects.md`, handled at its pass.
