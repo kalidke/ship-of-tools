@@ -100,7 +100,7 @@ Install Ship of Tools: fetch https://raw.githubusercontent.com/kalidke/ship-of-t
   <h2>Read next</h2>
   <ul>
     <li><a href="./features">What it does</a> — every feature, most with a short recording.</li>
-    <li><a href="./whats-new">What's new in 0.7.1</a> — what 0.7.1 adds to 0.7.0.</li>
+    <li><a href="./whats-new">What's new</a> — what each release adds to the one before it, newest first.</li>
     <li><a href="./start/quickstart">Quickstart</a> — install, launch, start an agent session.</li>
     <li><a href="./start/tour">Your first session</a> — the panes, the agent, drawers and modes, one at a time.</li>
     <li><a href="./guide/architecture">Architecture</a> — the frontend, the daemon, the Julia kernel and the agent sessions.</li>

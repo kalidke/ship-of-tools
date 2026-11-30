@@ -52,7 +52,7 @@ makedocs(;
         "Home" => "index.md",
         "Get started" => [
             "What it does" => "features.md",
-            "What's new in 0.7.1" => "whats-new.md",
+            "What's new" => "whats-new.md",
             "Quickstart" => "start/quickstart.md",
             "Your first session" => "start/tour.md",
             "What keeps running" => "start/running.md",

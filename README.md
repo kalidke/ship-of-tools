@@ -80,7 +80,7 @@ Compared with Claude Code next to a REPL in tmux, or with VS Code, its Julia ext
 **Extend**
 - Add a preview for a new file type in Julia, with no Rust changes. The built-in text, source, PDF and video previews use the same interface.
 
-See the [feature gallery](https://kalidke.github.io/ship-of-tools/stable/features) for a short recording of each one. Lists marked 0.7.1 are new in that release; see [What's new in 0.7.1](https://kalidke.github.io/ship-of-tools/stable/whats-new).
+See the [feature gallery](https://kalidke.github.io/ship-of-tools/stable/features) for a short recording of each one. Lists marked 0.7.1 are new in that release; [What's new](https://kalidke.github.io/ship-of-tools/stable/whats-new) lists what each release has added since, newest first.
 
 <p align="center"><img src="docs/src/assets/readme/sessions-crop.png" alt="Session rows in Sessions mode, coloured by work state" width="70%"></p>
 <p align="center"><sub>Demo session rows tinted by work state: green working, red waiting for your answer, purple waiting on a job, blue done, gray idle.</sub></p>

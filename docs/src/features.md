@@ -8,8 +8,8 @@ aside: false
 
 The main features, with a short recording where one exists. Planned work is on
 the [roadmap](design/roadmap.md). Keys are given for Linux and Windows; the
-macOS equivalents are in [Keybindings](ref/keybindings.md). What 0.7.1
-added is listed in [What's new in 0.7.1](whats-new.md).
+macOS equivalents are in [Keybindings](ref/keybindings.md). What each release
+added is listed in [What's new](whats-new.md), newest first.
 
 ```@raw html
 <ul class="sot-index">
