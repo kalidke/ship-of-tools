@@ -1,7 +1,7 @@
-# What's new in 0.7.1
+# What's new
 
-0.7.1 was released on 2026-11-18; 0.7.0 came before it. This page lists what 0.7.1 adds to 0.7.0, and one feature
-that 0.7.0 already had, marked so. On a Mac, press Cmd where this page says Ctrl.
+This page lists what each release since 0.7.0 adds to the one before it, newest first. On a Mac, press Cmd where this
+page says Ctrl.
 
 ## 0.7.4
 
@@ -102,7 +102,12 @@ A computer gets 0.7.3 by [running the installer](guide/updating.md#updating) onc
 
 A Mac on macOS 27 gets both by [running the installer](guide/updating.md#updating) once.
 
-## Slack
+## 0.7.1
+
+0.7.1 was released on 2026-11-18. It adds these to 0.7.0; one feature that 0.7.0 already had is listed too, marked
+so.
+
+### Slack
 
 - A project's Slack channel in a [Chat drawer](guide/chat.md#What-the-panel-shows) (`Ctrl+k`): messages, threads,
   posts.
@@ -116,19 +121,19 @@ A Mac on macOS 27 gets both by [running the installer](guide/updating.md#updatin
 - A session's agent, when asked, can
   [post text and files to its project's channel](guide/chat.md#The-agent-in-the-channel).
 
-## Drawing
+### Drawing
 
 - An image in the preview [can be drawn on](guide/drawing.md#Drawing-on-an-image) (`d`); a Claude Code session's agent
   is given the image with the drawing on it at the next prompt.
 - A [blank canvas](guide/drawing.md#The-canvas) to draw on (`Shift+d`), given to the agent the same way.
 
-## Session ordering
+### Session ordering
 
 - Already in 0.7.0: the session strip, the row of session names above the window's bottom border, has three
   [orders](ref/keybindings.md#Default-actions), by state, alphabetical and by recent activity; `Ctrl+Shift+o` moves
   to the next.
 
-## Other
+### Other
 
 - [Smoother scrolling](ref/config.md#display) in the preview, the agent pane and the Terminal and REPL drawers; the
   Chat drawer scrolls the same way.
@@ -138,7 +143,7 @@ A Mac on macOS 27 gets both by [running the installer](guide/updating.md#updatin
 - PDF pages and a video's poster frame preview on a computer with no poppler or ffmpeg installed:
   [Julia's copy is downloaded once](guide/previews.md#Built-in-file-types), at the first such preview.
 
-## Fixed
+### Fixed
 
 Faults fixed since 0.7.0:
 
@@ -151,7 +156,7 @@ Faults fixed since 0.7.0:
   [start a few seconds apart](guide/interface.md#The-lines-around-the-tree).
 - A zoomed PDF page could show the words "binary file" in place of the page.
 
-## Updating
+### Updating
 
 - Each computer on 0.7.0 [downloads 0.7.1 by itself](guide/updating.md#What-updates-a-machine), and the window shows
   a notice.
