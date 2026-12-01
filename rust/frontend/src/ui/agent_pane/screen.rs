@@ -177,7 +177,7 @@ pub(in crate::ui) struct PaintedClient {
     run: String,
 }
 
-/// Fit the held line to its actual painted width, keeping the count and the most recent text.
+/// Fit the held line to its actual painted width, keeping the count and the newest marks.
 pub(in crate::ui) fn pane_overlay_row(line: &str, width: usize) -> String {
     use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
     let Some((label, text)) = line.strip_prefix("held, not sent (").and_then(|s| s.split_once("): ")) else {
@@ -196,15 +196,11 @@ pub(in crate::ui) fn pane_overlay_row(line: &str, width: usize) -> String {
     format!("{prefix}{}", &text[start..])
 }
 
-/// The held keys as marks, never as text: one `•` for each held character, `⏎` for an Enter. A password typed
-/// while the screen is not live must not be drawn, so no held byte reaches the screen.
+/// The held inputs as marks, never as text: one `•` for each held input (a key, an escape sequence or a whole paste),
+/// `⏎` for one that holds a carriage return (an Enter, or a paste with a line break). A password typed while the
+/// screen is not live must not be drawn, so no held byte, and no length of one, reaches the screen.
 fn held_text(entries: &[Vec<u8>]) -> String {
-    let mut out = String::new();
-    for entry in entries {
-        let text = entry.strip_prefix(b"\x1b[200~").and_then(|s| s.strip_suffix(b"\x1b[201~")).unwrap_or(entry);
-        out.extend(String::from_utf8_lossy(text).chars().map(|ch| if ch == '\r' { '⏎' } else { '•' }));
-    }
-    out
+    entries.iter().map(|entry| if entry.contains(&b'\r') { '⏎' } else { '•' }).collect()
 }
 
 impl<C: PaneClient> AgentPane<C> {

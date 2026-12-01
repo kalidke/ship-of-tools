@@ -1596,7 +1596,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   The coordinator logs a prepared attach before warm resume and before sampling the installed client's start clock;
   the request clock keeps its earlier origin. Direct-reply admission already guarantees an empty active slot.
 - Typed keys and pastes for a selected row are held locally until its installed Capsule client is checkpointed,
-  attached, alive and its screen has been presented. Held input has a visible count and safe text tail, followed by
+  attached, alive and its screen has been presented. Held input has a visible count and one mark for each held input (the newest that fit), followed by
   the Enter/Esc hint. Once input is held, further typing stays behind it; only a fresh, plain Enter after a presented
   live screen and the one-second `HELD_SEND_DWELL` sends exactly the held bytes, as one input. Enter before the screen
   is live is held as CR; an early or repeated live Enter sends and adds nothing. Esc drops the held inputs and reports
@@ -1604,10 +1604,11 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   Held keys belong to the host/attachment `WsKey`, survive switches, warm eviction and kept-row invalidation, and are
   removed by host-local row pruning. The total held bytes per row are bounded by capsule's `HELD_INPUT_CAP`; an input
   over that bound is refused whole and counted once, as is input with no selected target. The overlay says the count and then draws
-  one `•` for each held character, `⏎` for an Enter, and nothing of the held bytes (a password typed while the screen is
-  not live is never drawn; a paste is one mark per character, its bracketed-paste markers not counted), pinned by
-  `owner_tests::held_keys_draw_marks_never_the_typed_text`; a person cannot read back what Enter will send, only how much
-  of it there is, and Esc drops it.
+  one `•` for each held input (a key, an escape sequence or a whole paste) and `⏎` for one that holds a carriage return
+  (an Enter, or a paste with a line break), and nothing of the held bytes, so a password typed while the screen is not
+  live is never drawn, and neither is its length, a paste's length or which keys were arrows; pinned by
+  `owner_tests::held_keys_draw_marks_never_the_typed_text`. A person cannot read back what Enter will send, only how many
+  inputs are held and whether an Enter is among them, and Esc drops them.
   `live_since` starts only after present and is cleared on a nonlive observation, switch, installation or changed
   screen run. Every live key, paste and mouse sequence names the checkpoint's `screen_run` through
   `send_input_in_run`. Before sending held keys, a different worker `run()` keeps them and clears the dwell, reporting
