@@ -3765,3 +3765,15 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
     - The first watch of the workflow reported success for a red run, because its command ended in a pipe
       whose last step passed. A run's result is read from the run itself, never from the exit status of a
       command that watched it.
+- The 0.7.5 release's cut, 2026-12-01, a fixes release with no candidate: the maintainer answered at about 09:56
+    that it be prepared as a final. The record of what `main` held was committed at 09:58 and the whole local
+    gate passed on that commit by 10:05; the release gate's hosted run and the release workflow without a tag,
+    started at 09:59 on the last commit that changes product code, were both green when read at 11:26, and the
+    question to cut was put then, with a decision page. The answer came at about 13:46; the cut was committed at
+    13:47 and pushed at 13:48. The release workflow ended at 14:04, every job green, 17 minutes after the cut.
+    The Linux archive took three minutes to download. The hub's install by archive ran from 14:09 to 14:10, 23
+    minutes after the cut; the manual's section for the release was written during the workflow's run.
+    - The installer's first run on the hub changed nothing and ended with a refusal, because a session there
+      had an open REPL and a daemon of another version is restarted over one only when the run says so
+      (`--restart-daemon`). The answer had named that end, so the second run carried the flag. A cut's recipe
+      names the flag wherever the word to install has named the REPLs' end.

@@ -254,9 +254,17 @@ approved, was on `main`; the `stable` branch, which the site's `/stable/` manual
 that commit's tree by a merge, since it had held the 0.7.3 manual as a commit of its own. The two computers
 installed by archive stay pinned at the release until a plain install; the other window computers, on 0.7.3,
 find it by their own update check.
-Past 0.7.4 `main` holds what this paragraph names, none of it used by a person at a window, and since the
-maintainer's answer of 2026-12-01 it is being prepared as 0.7.5, a fixes release to be cut as a final with no
-candidate, as 0.7.2 was; nothing is tagged yet. The maintainer reported on 2026-11-30 that the window's log could
+v0.7.5 (2026-12-01) is an unpublished draft: a fixes release, cut from `main` that afternoon as a final with no
+candidate, as 0.7.2 was, on the maintainer's answer in a session's pane. Before the cut the whole local gate had
+passed at the commit that was cut, and on the last commit that changes product code the hosted Rust tests, the
+release gate's hosted run and the release workflow's builds and install smokes without a tag had passed, every
+job green. Its release workflow's builds, smokes and install smokes passed. It was installed by archive within
+the half hour of the cut, on that answer, by the maintaining session on the hub (the daemon restarted, ending one
+open REPL, and every session was there after it but one that a session's own request closed in that minute). No
+window computer runs it yet: the session of the one the maintainer uses could not be asked, since that computer
+was not reachable, so no person has used a window with it, and the comm matrix is owed. No updater sees it until
+it is published, which waits for the maintainer's word. It is 0.7.4 with what this paragraph names, none of it
+used by a person at a window. The maintainer reported on 2026-11-30 that the window's log could
 hold a password typed in a session: through 0.7.4 the window wrote, at its default log level, a line naming each key
 pressed, so a window's log held everything typed in that start. Since that day a key that types text is the subject
 of no log line at any level and shows as `<typed>` in the last-key cell, the line for the other keys is written only
@@ -276,7 +284,7 @@ that correction on 2026-11-30. The hosted Linux tests run on Ubuntu 26.04, with 
 (CI-UBUNTU-2604, Closed), and the hosted checks job's bound holds a run with no build cache
 (HOSTED-CHECKS-BOUND-MET-ONLY-WITH-A-CACHE, Closed; why the Julia workflow's caches pile up past the repository's
 limit is not found, CI-JULIA-CACHES-FILL-THE-LIMIT, open).
-`main` carries 0.7.5-dev, and past 0.7.3 it holds, as the release does, the fix for the preview fault named above, which the maintainer used on the candidate
+`main` carries 0.7.6-dev, and past 0.7.3 it holds, as the release does, the fix for the preview fault named above, which the maintainer used on the candidate
 and reported as passing (a page of twelve large tables, a switch away and back): built table sets are
 kept within a budget so a return to such a session draws them at once, no table is built in the frame that first
 draws an arriving session or uncovers the preview, and a covered preview builds nothing and keeps what it holds;
