@@ -1603,8 +1603,11 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   their count; Backspace removes the last key or whole paste. Keys are interpreted logically and without modifiers.
   Held keys belong to the host/attachment `WsKey`, survive switches, warm eviction and kept-row invalidation, and are
   removed by host-local row pruning. The total held bytes per row are bounded by capsule's `HELD_INPUT_CAP`; an input
-  over that bound is refused whole and counted once, as is input with no selected target. The overlay makes every
-  control, separator and bidi control safe for a cell and strips bracketed-paste markers from its displayed text.
+  over that bound is refused whole and counted once, as is input with no selected target. The overlay says the count and then draws
+  one `•` for each held character, `⏎` for an Enter, and nothing of the held bytes (a password typed while the screen is
+  not live is never drawn; a paste is one mark per character, its bracketed-paste markers not counted), pinned by
+  `owner_tests::held_keys_draw_marks_never_the_typed_text`; a person cannot read back what Enter will send, only how much
+  of it there is, and Esc drops it.
   `live_since` starts only after present and is cleared on a nonlive observation, switch, installation or changed
   screen run. Every live key, paste and mouse sequence names the checkpoint's `screen_run` through
   `send_input_in_run`. Before sending held keys, a different worker `run()` keeps them and clears the dwell, reporting

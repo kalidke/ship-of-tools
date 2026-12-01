@@ -196,22 +196,13 @@ pub(in crate::ui) fn pane_overlay_row(line: &str, width: usize) -> String {
     format!("{prefix}{}", &text[start..])
 }
 
-/// Terminal bytes are shown as text, never interpreted by the chrome or its shaper.
+/// The held keys as marks, never as text: one `•` for each held character, `⏎` for an Enter. A password typed
+/// while the screen is not live must not be drawn, so no held byte reaches the screen.
 fn held_text(entries: &[Vec<u8>]) -> String {
     let mut out = String::new();
     for entry in entries {
         let text = entry.strip_prefix(b"\x1b[200~").and_then(|s| s.strip_suffix(b"\x1b[201~")).unwrap_or(entry);
-        for ch in String::from_utf8_lossy(text).chars() {
-            match ch {
-                '\r' => out.push('⏎'),
-                '\0'..='\u{1f}' => { out.push('^'); out.push(char::from_u32(ch as u32 + 64).expect("ASCII control")); }
-                '\u{7f}' => out.push_str("^?"),
-                '\u{2028}' | '\u{2029}' | '\u{61c}' | '\u{200e}' | '\u{200f}' |
-                '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' => out.push(' '),
-                c if c.is_control() => out.push(' '),
-                c => out.push(c),
-            }
-        }
+        out.extend(String::from_utf8_lossy(text).chars().map(|ch| if ch == '\r' { '⏎' } else { '•' }));
     }
     out
 }

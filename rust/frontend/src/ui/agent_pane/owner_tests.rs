@@ -174,7 +174,7 @@ fn a_failed_open_send_does_not_commit_the_target() {
     assert_eq!(pixels(&mut p), (PaneScreen::Hold, "old".into()));
     p.send_input(b"held");
     assert!(old.borrow().inputs.is_empty());
-    assert!(p.view(None).1.iter().any(|s| s.contains("held, not sent (1 keys): held")));
+    assert!(p.view(None).1.iter().any(|s| s.contains("held, not sent (1 keys): ••••")));
     let switch = p.begin_switch(key("b", "row"), Some(after(t, 2)), 2);
     assert!(p.finish_open(switch.open.unwrap(), true).is_some());
     assert_eq!(p.target(), Some(key("b", "row")));
@@ -195,7 +195,7 @@ fn pane_input_reaches_only_the_selected_client_or_is_counted() {
     p.send_input(b"before checkpoint");
     assert!(a.borrow().inputs.is_empty());
     assert!(b.borrow().inputs.is_empty(), "input before a checkpoint stays local");
-    assert!(p.view(None).1.iter().any(|s| s.contains("pendingbefore checkpoint")));
+    assert!(p.view(None).1.iter().any(|s| s.ends_with(&"•".repeat(24))));
     step(&mut p, &b, Step { status: Some("attached"), ..Default::default() }, t);
     assert!(p.view(None).1.iter().any(|s| s == "2 keystrokes discarded, not sent"), "the switch and the attach left the notice");
     assert!(b.borrow().inputs.is_empty());
@@ -215,7 +215,7 @@ fn a_held_screen_is_never_an_input_destination() {
     p.send_input(b"selected");
     assert!(a.borrow().inputs.is_empty());
     assert!(b.borrow().inputs.is_empty());
-    assert!(p.view(None).1.iter().any(|s| s.contains("unresolvedselected")));
+    assert!(p.view(None).1.iter().any(|s| s.ends_with(&"•".repeat(18))));
 }
 
 #[test]
@@ -230,7 +230,7 @@ fn keys_typed_while_a_row_connects_are_held_and_sent_only_on_an_armed_enter() {
     p.send_input(b"installed");
     held_key(&mut p, NamedKey::Enter, false, t);
     assert!(wire.borrow().inputs.is_empty());
-    assert!(p.view(None).1.iter().any(|s| s == "held, not sent (4 keys): pending⏎installed⏎"));
+    assert!(p.view(None).1.iter().any(|s| s == "held, not sent (4 keys): •••••••⏎•••••••••⏎"));
     step(&mut p, &wire, Step { checkpoint: true, status: Some("attached"), ..Default::default() }, t);
     // A draw that never reaches present cannot make Enter send, even after the dwell.
     drop(candidate(&mut p, (80, 24)));
@@ -260,11 +260,11 @@ fn held_keys_stay_with_their_row_across_a_switch() {
     p.send_input(b"for a");
     let b = ready(&mut p, "h", "b", b"b", t);
     p.send_input(b"for b");
-    assert!(p.view(None).1.iter().any(|s| s.ends_with("for b")));
+    assert!(p.view(None).1.iter().any(|s| s.ends_with(": •••••")));
     select(&mut p, "h", "a", t, 2);
     let (plan, _) = prepare(&mut p, key("h", "a"));
     start(&mut p, plan, |_, _, _| panic!("warm a"), || t);
-    assert!(p.view(None).1.iter().any(|s| s.ends_with("for a")));
+    assert!(p.view(None).1.iter().any(|s| s.ends_with(": •••••")));
     assert!(a.borrow().inputs.is_empty() && b.borrow().inputs.is_empty());
     present(&mut p, t);
     held_key(&mut p, NamedKey::Enter, false, after(t, 1000));
@@ -273,7 +273,7 @@ fn held_keys_stay_with_their_row_across_a_switch() {
     select(&mut p, "h", "b", t, 2);
     let (plan, _) = prepare(&mut p, key("h", "b"));
     start(&mut p, plan, |_, _, _| panic!("warm b"), || t);
-    assert!(p.view(None).1.iter().any(|s| s.ends_with("for b")));
+    assert!(p.view(None).1.iter().any(|s| s.ends_with(": •••••")));
     held_key(&mut p, NamedKey::Enter, false, after(t, 2000));
     assert!(b.borrow().inputs.is_empty(), "a warm screen must be presented again before sending");
 }
@@ -288,7 +288,7 @@ fn held_keys_are_not_sent_into_a_run_the_screen_did_not_show() {
     wire.borrow_mut().run = "replacement".into();
     assert!(held_key(&mut p, NamedKey::Enter, false, after(t, 1000)).contains("restarted"));
     assert!(wire.borrow().inputs.is_empty());
-    assert!(p.view(None).1.iter().any(|s| s.ends_with("held")));
+    assert!(p.view(None).1.iter().any(|s| s.ends_with("••••")));
     // Applying the replacement checkpoint is insufficient without presentation and a new dwell.
     step(&mut p, &wire, Step { checkpoint: true, screen_run: Some("replacement"), ..Default::default() }, after(t, 1100));
     held_key(&mut p, NamedKey::Enter, false, after(t, 2000));
@@ -336,7 +336,7 @@ fn esc_drops_and_backspace_removes_the_last_held_key() {
     p.send_input(b"\x1b[200~last paste\x1b[201~");
     assert!(p.held_key(&Key::Named(NamedKey::Escape), false, false, t).is_none(), "a chord follows the ordinary path");
     held_key(&mut p, NamedKey::Backspace, false, t);
-    assert!(p.view(None).1.iter().any(|s| s == "held, not sent (1 keys): first"));
+    assert!(p.view(None).1.iter().any(|s| s == "held, not sent (1 keys): •••••"));
     present(&mut p, t);
     assert!(held_key(&mut p, NamedKey::Escape, false, t).contains("1 held"));
     assert!(wire.borrow().inputs.is_empty());
@@ -386,22 +386,30 @@ fn a_wheel_while_connecting_holds_nothing() {
 }
 
 #[test]
-fn held_keys_show_safe_text_and_the_tail_that_fits() {
+fn held_keys_draw_marks_never_the_typed_text() {
     let t = Instant::now();
     let mut p = Pane::new(None);
     select(&mut p, "h", "row", t, 2);
+    p.send_input(b"abc");
+    p.send_input(b"XY");
+    p.send_input(b"0 9");
+    p.send_input(b"!@#");
     p.send_input(b"\x03");
-    p.send_input(b"\x1b");
     p.send_input(b"\r");
-    p.send_input("\x1b[200~paste\n\t\u{85}\u{2028}\u{2029}\u{202e}\u{2066}尾\x1b[201~".as_bytes());
+    p.send_input("é尾".as_bytes());
+    p.send_input("\x1b[200~pw\n\t\u{2028}\x1b[201~".as_bytes());
     let overlay = p.view(None).1;
     let held = overlay.iter().find(|s| s.starts_with("held, not sent")).unwrap();
-    assert!(held.contains("^C^[⏎paste^J^I"));
-    assert!(!held.contains("[200~") && !held.contains("[201~"));
-    assert!(!held.contains(|c: char| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}' | '\u{202e}' | '\u{2066}')));
-    let prefix = "held, not sent (4 keys): ";
-    assert_eq!(pane_overlay_row(held, prefix.len() + 2), format!("{prefix}尾"));
-    assert_eq!(pane_overlay_row(held, prefix.len() + 1), prefix);
+    let marks = "••••••••••••⏎•••••••";
+    assert_eq!(held, &format!("held, not sent (8 keys): {marks}"));
+    let shown = held.split_once("): ").unwrap().1;
+    for ch in "abcXY09 !@#é尾pw^[]".chars() {
+        assert!(!shown.contains(ch), "{ch:?} is drawn in {shown:?}");
+    }
+    assert!(overlay.iter().all(|l| !l.contains(|c: char| c.is_control() || c == '\u{2028}')));
+    let prefix = "held, not sent (8 keys): ";
+    assert_eq!(pane_overlay_row(held, prefix.len() + 2), format!("{prefix}••"));
+    assert_eq!(pane_overlay_row(held, prefix.len() + 6), format!("{prefix}••••••"));
 }
 
 #[test]
@@ -452,7 +460,7 @@ fn pruning_drops_only_the_removed_hosts_held_rows() {
     p.send_input(b"kept");
     p.prune_warm(&"a".into(), &HashSet::new());
     p.prune_warm(&"b".into(), &HashSet::from(["same".into()]));
-    assert!(p.view(None).1.iter().any(|s| s.ends_with("kept")));
+    assert!(p.view(None).1.iter().any(|s| s.ends_with(": ••••")));
     select(&mut p, "a", "same", t, 2);
     assert!(!p.view(None).1.iter().any(|s| s.starts_with("held, not sent")));
 }
@@ -1012,7 +1020,7 @@ fn kept_row_invalidation_preserves_the_existing_scope() {
     start(&mut p, plan, |_, _, _| panic!("kept outcome preserves warm storage"), || t);
     assert_eq!(a.borrow().viewed.last(), Some(&true));
     select(&mut p, "h", "c", t, 2);
-    assert!(p.view(None).1.iter().any(|s| s.contains("held, not sent (1 keys): held")), "kept-row invalidation keeps held keys");
+    assert!(p.view(None).1.iter().any(|s| s.contains("held, not sent (1 keys): ••••")), "kept-row invalidation keeps held keys");
     // Native kept-default controls separately prove State retains its ledger, view and snapshots.
 }
 
