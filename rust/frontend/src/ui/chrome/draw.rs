@@ -222,7 +222,7 @@ impl State {
         (status, nav_prompt_line, owed, owed_line, nav_line)
     }
 
-    fn chrome_labels(&mut self) -> (chrono::NaiveDateTime, Option<String>, Option<String>, String, bool, Option<sot_protocol::Mark>) {
+    fn chrome_labels(&mut self) -> (chrono::NaiveDateTime, Option<String>, Option<KeyCell>, String, bool, Option<sot_protocol::Mark>) {
         // Local wall-clock of the machine running the frontend, sampled once
         // per frame and turned into the top-right chrome clock text at the
         // paint site below (`clock_label`, which also prefixes the date

@@ -2,11 +2,11 @@
 
 use crate::ui::*;
 use std::ops::ControlFlow::{self, Break, Continue};
-use crate::ui::input::keypress::KeyPress;
+use crate::ui::input::keypress::{KeyCell, KeyPress};
 use crate::ui::preview::editor::keys::{editor_key, enter_editor};
 use crate::ui::preview::image::keys::png_key;
 
-pub(in crate::ui) fn preview_key(state: &mut State, key: KeyPress<'_>, label: String) -> ControlFlow<()> {
+pub(in crate::ui) fn preview_key(state: &mut State, key: KeyPress<'_>, label: KeyCell) -> ControlFlow<()> {
     editor_key(state, key)?;
     page_turn_key(state, key, label.clone())?;
     // Esc → tree; PgUp/PgDn / Ctrl+u / Ctrl+d /
@@ -24,7 +24,7 @@ pub(in crate::ui) fn preview_key(state: &mut State, key: KeyPress<'_>, label: St
     Continue(())
 }
 
-fn page_turn_key(state: &mut State, key: KeyPress<'_>, label: String) -> ControlFlow<()> {
+fn page_turn_key(state: &mut State, key: KeyPress<'_>, label: KeyCell) -> ControlFlow<()> {
     if super::requests::continue_page_key(state, key.action) {
         state.last_key = Some(label);
         state.window.request_redraw();

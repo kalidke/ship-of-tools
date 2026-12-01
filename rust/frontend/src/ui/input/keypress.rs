@@ -109,19 +109,44 @@ fn key_types_text(logical: &Key, ctrl: bool, alt: bool, super_: bool) -> bool {
     }
 }
 
-/// The cell's label and the logged form of a key (`key_texts`).
-pub(in crate::ui) type KeyTexts = (String, Option<String>);
+/// What the last-key cell shows. Its text is private to this module and only `key_texts` makes one from a pressed key
+/// (the one place that decides a typed key says `<typed>`); the one other constructor is `binding`, which takes a keymap
+/// and an action and says the keymap's words for that action's chord, where the window shows a binding and no key was
+/// pressed. Tests make one with `for_test`, which exists only under `cfg(test)`.
+#[derive(Clone, Debug, PartialEq)]
+pub(in crate::ui) struct KeyCell(String);
+
+impl KeyCell {
+    /// The keymap's own words for an action's chord, never a pressed key's.
+    pub(in crate::ui) fn binding(bindings: &KeyBindings, action: Action) -> Self { Self(bindings.first_label(action)) }
+    #[cfg(test)]
+    pub(in crate::ui) fn for_test(label: &str) -> Self { Self(label.to_string()) }
+    pub(in crate::ui) fn text(&self) -> &str { &self.0 }
+}
+
+/// What a log line may say of a key: its logged form and its label, made only by `key_texts`, and only for a key that
+/// does not type text.
+pub(in crate::ui) struct KeyLog { key: String, label: String }
+
+impl KeyLog {
+    pub(in crate::ui) fn key(&self) -> &str { &self.key }
+    pub(in crate::ui) fn label(&self) -> &str { &self.label }
+}
+
+/// The cell's text and the log's words for a key (`key_texts`).
+pub(in crate::ui) type KeyTexts = (KeyCell, Option<KeyLog>);
 
 /// A key as the last-key cell and the log say it: its label, and its logged form, which is `None` for a key that types
 /// text. The one place that decides: a typed key's cell says `<typed>` and it writes no log line at all, so a password
 /// typed in any session leaves no character, no modifier and no repeat flag in the log; a key said as itself (Ctrl+k,
 /// Enter, Escape, the arrows) keeps its line. Every log line that carries a key goes through here
-/// (`typed_keys_are_never_logged_or_shown`, `no_log_line_names_a_key_but_through_key_texts`).
+/// (`typed_keys_are_never_logged_or_shown`, `no_log_line_names_a_key_but_through_key_texts`); the types hold the cell and the two lines that take a `KeyLog`: only this function makes either from a key.
 pub(in crate::ui) fn key_texts(logical: &Key, ctrl: bool, alt: bool, super_: bool) -> KeyTexts {
     if key_types_text(logical, ctrl, alt, super_) {
-        ("<typed>".into(), None)
+        (KeyCell("<typed>".into()), None)
     } else {
-        (key_label(logical), Some(format!("{logical:?}")))
+        let label = key_label(logical);
+        (KeyCell(label.clone()), Some(KeyLog { key: format!("{logical:?}"), label }))
     }
 }
 
@@ -158,8 +183,8 @@ fn route_key_layers(state: &mut State, event_loop: &ActiveEventLoop, key: KeyPre
 
     if let Some(logged) = logged {
         tracing::debug!(
-            key = %logged,
-            label = %label,
+            key = %logged.key(),
+            label = %logged.label(),
             repeat = event.repeat,
             ctrl,
             shift,

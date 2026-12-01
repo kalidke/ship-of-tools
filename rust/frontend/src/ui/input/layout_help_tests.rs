@@ -38,13 +38,13 @@ impl Harness {
     }
     fn close(&mut self) { let e = self.layout.close_help(); e.apply(self, None); }
     fn toggle(&mut self, tenant: DrawerContent) {
-        let e = self.layout.toggle_drawer(tenant, self.focus.focus()); e.apply(self, Some("bound".into()));
+        let e = self.layout.toggle_drawer(tenant, self.focus.focus()); e.apply(self, Some(KeyCell::for_test("bound")));
     }
     fn cycle(&mut self, tenant: DrawerContent) {
         self.cycle_on(tenant, &LayoutPreset::default_laptop());
     }
     fn cycle_on(&mut self, tenant: DrawerContent, base: &LayoutPreset) {
-        let e = self.layout.cycle_drawer(tenant, self.focus.focus(), base); e.apply(self, Some("bound".into()));
+        let e = self.layout.cycle_drawer(tenant, self.focus.focus(), base); e.apply(self, Some(KeyCell::for_test("bound")));
     }
     fn action(&mut self, action: Action) -> bool { self.gated(action, LayoutGates::default()) }
     fn gated(&mut self, action: Action, gates: LayoutGates) -> bool {
@@ -52,7 +52,7 @@ impl Harness {
         context.restore = self.layout.restore_available(self.focus.focus(), gates);
         context.modal = gates.editing || gates.prompt || gates.picker;
         let e = self.layout.layout_action(Some(action), &context, self.focus.focus(), gates);
-        if let Some(e) = e { e.apply(self, Some("layout".into())); true } else { false }
+        if let Some(e) = e { e.apply(self, Some(KeyCell::for_test("layout"))); true } else { false }
     }
     fn key(&mut self, logical_key: Key, action: Option<Action>, repeat: bool, ctrl: bool, super_: bool) -> ControlFlow<()> {
         let now = self.now;
@@ -75,7 +75,7 @@ impl LayoutPort for Harness {
         self.focus.set_focus(focus);
     }
     fn layout_monitor_sync(&mut self) { self.events.push("monitor".into()); }
-    fn layout_label(&mut self, label: String) { self.events.push(format!("label:{label}")); }
+    fn layout_label(&mut self, label: KeyCell) { self.events.push(format!("label:{}", label.text())); }
     fn layout_redraw(&mut self) { tracing::debug!("recorder redraw"); self.events.push("redraw".into()); }
 }
 impl HelpBrowserPort for Harness {

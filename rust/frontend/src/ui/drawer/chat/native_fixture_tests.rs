@@ -249,7 +249,7 @@ impl State {
         let context = self.help_context();
         let action = self.bindings.resolve(&key, Some(&key), mods, context.consumes_text(), |a| context.allows(a));
         anyhow::ensure!(action == expect, "{key:?} resolved to {action:?}, not {expect:?}");
-        if super::connect::connect_action(self, action, &key, false, (ctrl, alt, false), "witness") {
+        if super::connect::connect_action(self, action, &key, false, (ctrl, alt, false), &crate::ui::input::keypress::KeyCell::for_test("witness")) {
         } else if matches!(action, Some(Action::ScrollLineUp | Action::ScrollLineDown)) {
             anyhow::ensure!(line_scroll_target(self.focus_prompts.focus(), self.layout_help.drawer()) == LineScroll::Chat, "Alt+Up is not the chat's");
             let (now, length) = self.scroll_ask();

@@ -35,12 +35,17 @@ At debug the remaining lines' times show how long a password took between Enter 
 each key's frame (`text_layer.prepare`) and the presence line (`→ fe.presence`, at most every 5 s) time every key. Pinned by
 `keypress::tests::typed_keys_are_never_logged_or_shown` (the rule, one expected value per row, red when a typed key keeps its
 line), `layout_help_tests::typed_keys_in_the_help_search_write_no_help_line` (the Help drawer's typed path) and
-`no_log_line_names_a_key_but_through_key_texts`, a tripwire: it fails on a `tracing::` macro that names `logical_key`,
-`event.text`, `text_with_all_modifiers` or `Key::Character` with no `key_texts(` call in it, in the line the macro starts on
-or in the two lines before that, and it does not catch a renamed variable, a Debug of a whole event, a `format!` first, a print
-macro, or a line written once per typed key that names no key. The calls in `route_key_layers` and `global_keys::help_key`
-(its modifiers) and the making of the label in `prepare_keyboard_input` (the last-key cell's one source) are read, not run (no
-winit event), and no test pins that label.
+`no_log_line_names_a_key_but_through_key_texts`, a tripwire for a log line that names a raw key: it fails on a `tracing::` macro
+that names `logical_key`, `event.text`, `text_with_all_modifiers` or `Key::Character` with no `key_texts(` call in it, in the line
+the macro starts on or in the two lines before that, and it does not catch a renamed variable, a Debug of a whole event, a
+`format!` first, a print macro, or a line written once per typed key that names no key. The compiler holds the rest: what the
+last-key cell shows is a `keypress::KeyCell` and what the `key pressed` and Help drawer lines say of a key is a `keypress::KeyLog`,
+each with a field private to `keypress.rs`, so only `key_texts` makes either from a key; the one other constructor,
+`KeyCell::binding`, takes a keymap and an action and says the keymap's words for that action's chord, for the navigation chord's
+label where no key was pressed, and a test makes a cell with `KeyCell::for_test`, which exists only under `cfg(test)`; no `From`,
+public field or constructor takes a `String`, a `&str` or a `Key`, so outside tests a cell comes from a pressed key or a keymap
+alone. Every handler that carries the label takes the
+`KeyCell`. Read, not run (no winit event): the modifiers `prepare_keyboard_input` and the Help drawer's key line hand to `key_texts`.
 
 
 The drawer's tenant decides who its input reaches. `help::Pane::of_drawer` is the one exhaustive map from `DrawerContent`

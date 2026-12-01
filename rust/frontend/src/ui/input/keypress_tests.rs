@@ -185,10 +185,10 @@ fn typed_keys_are_never_logged_or_shown() {
     for (key, ctrl, alt, super_, typed) in rows {
         let (label, logged) = key_texts(&key, ctrl, alt, super_);
         if typed {
-            assert_eq!((label.as_str(), logged), ("<typed>", None), "{key:?} {ctrl} {alt} {super_}");
+            assert_eq!((label.text(), logged.is_some()), ("<typed>", false), "{key:?} {ctrl} {alt} {super_}");
         } else {
-            assert_eq!(label, key_label(&key), "{key:?} {ctrl} {alt} {super_}");
-            assert_eq!(logged, Some(format!("{key:?}")), "{key:?} {ctrl} {alt} {super_}");
+            assert_eq!(label.text(), key_label(&key), "{key:?} {ctrl} {alt} {super_}");
+            assert_eq!(logged.map(|l| l.key), Some(format!("{key:?}")), "{key:?} {ctrl} {alt} {super_}");
         }
     }
 }

@@ -146,6 +146,6 @@ struct MonitorFixtureLayout<'a>(&'a mut FocusPrompts);
 impl layout_help::LayoutPort for MonitorFixtureLayout<'_> {
     fn layout_focus(&mut self, focus: PaneFocus) { self.0.set_focus(focus); }
     fn layout_monitor_sync(&mut self) {}
-    fn layout_label(&mut self, _: String) {}
+    fn layout_label(&mut self, _: crate::ui::input::keypress::KeyCell) {}
     fn layout_redraw(&mut self) {}
 }

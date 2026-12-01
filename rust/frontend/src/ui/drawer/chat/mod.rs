@@ -6,7 +6,7 @@ use std::time::Instant;
 use crate::net::dial::HostKey;
 use crate::net::transport::ChatEvt;
 use super::super::*;
-use crate::ui::input::keypress::KeyPress;
+use crate::ui::input::keypress::{KeyCell, KeyPress};
 use crate::ui::persist::chat_name::save_chat_name;
 use crate::ui::persist::settings::Settings;
 use sot_platform::host::env::Env;
@@ -291,7 +291,7 @@ pub(in crate::ui) fn prompt_step<'a>(action: Option<Action>, key: &'a Key, repea
 pub(in crate::ui) fn prompt_key(
     state: &mut State,
     key: &KeyPress<'_>,
-    label: &str,
+    label: &KeyCell,
     act: impl FnOnce(&mut State, PromptStep<'_>) -> Option<&'static str>,
 ) -> bool {
     let KeyPress { event, action, ctrl, alt, super_, .. } = *key;
@@ -303,8 +303,8 @@ pub(in crate::ui) fn prompt_key(
     true
 }
 
-fn prompt_done(state: &mut State, label: &str) {
-    state.last_key = Some(label.to_string());
+fn prompt_done(state: &mut State, label: &KeyCell) {
+    state.last_key = Some(label.clone());
     state.window.request_redraw();
 }
 
@@ -321,7 +321,7 @@ pub(in crate::ui) fn apply_name(chat: &mut ChatDrawer, settings: &mut Settings, 
 }
 
 /// A key while the foot asks for the posting name (`prompt_step`): Enter saves it, Escape cancels, paste and typing edit it.
-pub(in crate::ui) fn name_key(state: &mut State, key: &KeyPress<'_>, label: &str) -> bool {
+pub(in crate::ui) fn name_key(state: &mut State, key: &KeyPress<'_>, label: &KeyCell) -> bool {
     if state.chat.asking().is_none() {
         return false;
     }
@@ -365,7 +365,7 @@ pub(in crate::ui) fn picker_arrow(action: Option<Action>, repeat: bool) -> Optio
 /// A key while the channel picker is open: ArrowUp and ArrowDown choose, ArrowRight opens a Slack workspace and
 /// ArrowLeft closes it, Enter picks, Escape closes, paste is a channel link and typing narrows the list (`prompt_key`);
 /// every other key reaches the drawer as before.
-pub(in crate::ui) fn picker_key(state: &mut State, key: &KeyPress<'_>, label: &str) -> bool {
+pub(in crate::ui) fn picker_key(state: &mut State, key: &KeyPress<'_>, label: &KeyCell) -> bool {
     if !state.chat.picking() {
         return false;
     }
@@ -435,7 +435,7 @@ pub(in crate::ui) fn chat_chord(action: Option<Action>, repeat: bool) -> Option<
 }
 
 /// A key or paste in the Chat tenant (`DrawerInput::Chat`) edits the draft, and `chat.send` posts it; whether it was taken.
-pub(in crate::ui) fn chat_key(state: &mut State, key: KeyPress<'_>, label: String) -> bool {
+pub(in crate::ui) fn chat_key(state: &mut State, key: KeyPress<'_>, label: KeyCell) -> bool {
     let KeyPress { event, action, ctrl, alt, super_, .. } = key;
     match chat_chord(action, event.repeat) {
         Some(ChatChord::Send) => state.send_chat_draft(),

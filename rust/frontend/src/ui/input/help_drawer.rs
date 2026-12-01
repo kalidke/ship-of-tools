@@ -65,7 +65,7 @@ impl State {
 impl layout_help::LayoutPort for State {
     fn layout_focus(&mut self, focus: PaneFocus) { self.set_focus(focus); }
     fn layout_monitor_sync(&mut self) { self.sync_monitor_subscription(); }
-    fn layout_label(&mut self, label: String) { self.last_key = Some(label); }
+    fn layout_label(&mut self, label: KeyCell) { self.last_key = Some(label); }
     fn layout_redraw(&mut self) { self.window.request_redraw(); }
 }
 impl layout_help::HelpBrowserPort for State {

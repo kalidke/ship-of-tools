@@ -174,7 +174,7 @@ impl ChromeView<'_> {
         body_lines.push(RtLine::from(""));
         body_lines.push(RtLine::from(vec![
             Span::styled("key: ", Style::default().fg(Color::DarkGray)),
-            Span::raw(last_key.clone().unwrap_or_else(|| "(none)".to_string())),
+            Span::raw(last_key.as_ref().map_or("(none)".to_string(), |k| k.text().to_string())),
         ]));
         (tree_rows_body_start, tree_rows_body_end)
     }

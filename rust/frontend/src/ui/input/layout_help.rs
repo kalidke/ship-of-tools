@@ -370,7 +370,7 @@ impl LayoutHelp {
             return effect;
         }
         if let Some(logged) = crate::ui::input::keypress::key_texts(logical_key, ctrl, alt, super_).1 {
-            tracing::debug!(target: "sot::ui::input::global_keys", { event.logical_key = %logged, ?action }, "help drawer key");
+            tracing::debug!(target: "sot::ui::input::global_keys", { event.logical_key = %logged.key(), ?action }, "help drawer key");
         }
         match logical_key {
             _ if action == Some(Action::HelpClose) => effect.layout = Some(self.close_help()),
