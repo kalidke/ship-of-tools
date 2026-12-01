@@ -3,6 +3,28 @@
 This page lists what each release since 0.7.0 adds to the one before it, newest first. On a Mac, press Cmd where this
 page says Ctrl.
 
+## 0.7.5
+
+0.7.5 was released on 2026-12-01. It is 0.7.4 with these changed:
+
+- Through 0.7.4 the window's log held every key you typed in the window, passwords included. The window now writes
+  nothing to its log for a key that types text, and the `key:` line
+  [under the navigation tree](guide/interface.md#The-lines-around-the-tree) shows `<typed>` for such a key.
+  [The troubleshooting page](guide/troubleshooting.md#Where-the-window's-log-is) says what the log still holds of
+  the keyboard.
+- While the window was connecting to a session, the agent pane showed the keys it was holding as you typed them. It
+  now shows one mark for each.
+- The instructions installed for a session's agent tell it to write a result or a report into the project's log, and
+  to name a page for you to open only with a question it asks you.
+
+After updating, remove the logs that 0.7.4 or an earlier release wrote, on each computer where you ran a window: they
+keep what they hold, and no update removes them.
+[The troubleshooting page](guide/troubleshooting.md#Where-the-window's-log-is) lists the files for each system.
+
+The first two changes are the window's, so update every computer where a window runs. A computer on 0.7.4 with
+automatic updates on downloads 0.7.5 by itself and changes to it the next time Ship of Tools is started there;
+[running the installer](guide/updating.md#updating) once updates it without waiting.
+
 ## 0.7.4
 
 0.7.4 was released on 2026-11-28. It adds these to 0.7.3:
