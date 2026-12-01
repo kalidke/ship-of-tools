@@ -194,7 +194,8 @@ fn typed_keys_are_never_logged_or_shown() {
 }
 
 /// A tripwire, not a proof: a `tracing::` macro in the window's crate that names `logical_key`, `event.text`,
-/// `text_with_all_modifiers` or `Key::Character` must have a `key_texts(` call in it or in the three lines before it.
+/// `text_with_all_modifiers` or `Key::Character` must have a `key_texts(` call in it, in the line the macro starts on or in
+/// the two lines before that.
 #[test]
 fn no_log_line_names_a_key_but_through_key_texts() {
     let mut folders = vec![std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src")];
@@ -227,4 +228,15 @@ fn no_log_line_names_a_key_but_through_key_texts() {
         }
     }
     assert!(scanned > 20, "the scan found only {scanned} log macros");
+}
+
+/// A lock key pressed alone is dropped like a modifier: no route, so no line and no change to the last-key cell; under the
+/// quit prompt it is ignored, so no prompt line either.
+#[test]
+fn a_lock_key_leaves_no_line_and_no_cell() {
+    for named in [NamedKey::CapsLock, NamedKey::NumLock, NamedKey::ScrollLock, NamedKey::FnLock, NamedKey::SymbolLock] {
+        assert_eq!(route(None, Key::Named(named), modifiers(), false, false, true, false), (None, 0, vec![]), "{named:?}");
+        let (step, calls, _) = route(Some(false), Key::Named(named), modifiers(), false, false, true, false);
+        assert_eq!((step, calls), (Some(QuitPromptStep::Ignore), 0), "{named:?}");
+    }
 }

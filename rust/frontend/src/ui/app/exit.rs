@@ -18,14 +18,16 @@ pub(in crate::ui) fn quit_prompt_step(keep: bool, key: &Key, repeat: bool, quit_
         QuitPromptStep::Ignore
     } else {
         match key {
-            Key::Named(NamedKey::Control | NamedKey::Shift | NamedKey::Alt | NamedKey::Super | NamedKey::Meta
-                | NamedKey::AltGraph) => QuitPromptStep::Ignore,
+            k if crate::ui::input::keypress::is_modifier_or_lock(k) => QuitPromptStep::Ignore,
             Key::Named(NamedKey::Tab) => QuitPromptStep::Stay { keep: !keep },
             Key::Named(NamedKey::Enter) => QuitPromptStep::Leave(if keep { LeaveIntent::Keep } else { LeaveIntent::Close }),
             _ => QuitPromptStep::Cancel,
         }
     };
-    tracing::info!(?step, "quit prompt: key");
+    // Only the steps that keep or close the window are logged: the step every other key takes would time a typed key.
+    if matches!(step, QuitPromptStep::Stay { .. } | QuitPromptStep::Leave(_)) {
+        tracing::info!(?step, "quit prompt: key");
+    }
     step
 }
 

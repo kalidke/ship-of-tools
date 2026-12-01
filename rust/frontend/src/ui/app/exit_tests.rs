@@ -41,6 +41,7 @@ fn quit_transitions_log_only_finite_fields() {
     assert!(!prompt.ask_quit(true));
     let _ = quit_prompt_click(None, None);
     let _ = quit_prompt_step(false, &Key::Character("typed-fixture-text".into()), false, false);
+    let _ = quit_prompt_step(false, &Key::Named(NamedKey::Enter), false, false);
     let leases = crate::lease::Leases::new(true, vec![]);
     let mut leaving = None;
     let mut should_exit = false;
@@ -59,6 +60,8 @@ fn quit_transitions_log_only_finite_fields() {
         assert!(line.contains(&format!(" {target}: ")), "wrong target for {message}: {line}");
     }
     assert!(!text.contains("typed-fixture-text"));
+    // The step every other key takes is not logged: it would time a typed key.
+    assert!(!text.contains("key step=Cancel"), "{text}");
 }
 
 #[tokio::test]

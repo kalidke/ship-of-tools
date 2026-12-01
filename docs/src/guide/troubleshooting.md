@@ -40,11 +40,16 @@ system:
   write `~/.xsession-errors`. For a window that fails to start, run
   `sot-launch` in a terminal instead.
 
-What the log holds of the keyboard: keys such as Enter, Escape, Tab, Backspace
-and the arrows, and a key pressed with Ctrl held (Command on a Mac), each with
-its time. A key you type leaves no line, and neither does a binding pressed
-with Alt or the Windows/Super key, on Linux and Windows. Names you give, such as
-a session's label or a new file's name, are written to the log when used.
+What the log holds of the keyboard: at the default level, no line for any key.
+A window started with debug logging writes a line, with its time, for keys such
+as Enter, Escape, Tab, Backspace and the arrows, and for a key pressed with
+Ctrl held (Command on a Mac); never for a key you type. A binding pressed with
+Alt (Option on a Mac), or with the Windows/Super key on Linux and Windows, leaves
+no line either, and neither do Shift and the lock keys (Caps Lock, Num Lock). At
+debug, those times show how long you took between Enter presses, so roughly how
+long a password was. Ctrl+Space is logged as Space and types a space in a session
+pane, the Terminal drawer and the Help search. Names you give, such as a session's
+label or a new file's name, are written to the log when used.
 
 A log written by 0.7.4 or an earlier release holds every key you typed in that
 start, passwords included, so after updating remove those files:
@@ -56,10 +61,17 @@ start, passwords included, so after updating remove those files:
   `~/.xsession-errors.old`. Where it keeps a program's output in the system
   journal, a window started from an icon wrote those lines there. The journal
   is on disk, a logout does not clear it, and you cannot delete its files; an
-  administrator can remove them sooner (a vacuum of the computer's journal),
-  and otherwise they stay until the journal drops them by its own limits. We
-  read the journal's place and permissions on one Ubuntu computer and did not
-  observe a window started from an icon on Linux writing there.
+  administrator can remove them sooner, by a rotation and then a vacuum of the
+  computer's journal (a vacuum removes only archived files), and otherwise they
+  stay until the journal drops them by its own limits. We read the journal's
+  place and permissions on one Ubuntu computer and did not observe a window
+  started from an icon on Linux writing there.
+- **A terminal**: a window started from a terminal printed its lines there, so
+  the terminal's scrollback, a terminal multiplexer's history, and a file the
+  output was redirected to hold them too.
+
+Where the lines cannot be removed, such as a journal, change any password you
+typed into a window of 0.7.4 or earlier.
 
 ## The connection dropped
 

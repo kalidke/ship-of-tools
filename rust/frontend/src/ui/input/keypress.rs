@@ -41,6 +41,14 @@ pub(in crate::ui) fn keyboard_input(state: &mut State, event_loop: &ActiveEventL
         });
 }
 
+/// A modifier or a lock key pressed alone: no binding, no line in the log and no change to the last-key cell. The quit
+/// prompt ignores the same keys.
+pub(in crate::ui) fn is_modifier_or_lock(key: &Key) -> bool {
+    matches!(key, Key::Named(NamedKey::Control | NamedKey::Shift | NamedKey::Alt | NamedKey::Super | NamedKey::Meta
+        | NamedKey::AltGraph | NamedKey::CapsLock | NamedKey::NumLock | NamedKey::ScrollLock | NamedKey::FnLock
+        | NamedKey::SymbolLock))
+}
+
 /// The raw-event boundary used by KeyboardInput and headless routing tests. The quit prompt takes a key first; then
 /// the reply bar, if one is in view, takes it before any binding or pane (`bar` says whether it did).
 pub(in crate::ui) fn input_continuation<S, P>(
@@ -53,8 +61,7 @@ pub(in crate::ui) fn input_continuation<S, P>(
         next(state, InputRoute::Prompt(quit_prompt_step(keep, logical, repeat, quit_again)));
         return;
     }
-    if matches!(logical, Key::Named(NamedKey::Control | NamedKey::Shift |
-        NamedKey::Alt | NamedKey::Super | NamedKey::Meta | NamedKey::AltGraph)) { return; }
+    if is_modifier_or_lock(logical) { return; }
     let (action, prepared) = resolve(state);
     if bar(state) { return; }
     next(state, InputRoute::Next(action, prepared));
@@ -146,7 +153,7 @@ fn route_key_layers(state: &mut State, event_loop: &ActiveEventLoop, key: KeyPre
     help_key(state, key, context.clone())?;
 
     if let Some(logged) = key_texts(&event.logical_key, ctrl, alt, super_).1 {
-        tracing::info!(
+        tracing::debug!(
             logical_key = %logged,
             label = %label,
             repeat = event.repeat,

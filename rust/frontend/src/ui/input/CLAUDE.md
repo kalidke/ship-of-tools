@@ -14,18 +14,25 @@ keeps its own narrower rule (docs/defects.md: REPL-CTRL-CHORD-TYPES). Pinned by 
 
 A key that types text writes no log line, at any level (no character, no modifier, no repeat flag), and the last-key cell
 says `<typed>` for it. `keypress::key_texts` is the one place that decides: it returns the cell's label and the logged form,
-`None` for a typed key, and the `key pressed` line and the Help drawer's key line write only on `Some`. A key types text by
-`chord_types_text`, for every key but a named one other than Space. A key said as itself keeps its line, with its modifiers
-and time: Enter, Escape, Tab, Backspace, the arrows, Caps Lock, and a character pressed with Ctrl and no Alt, or with Command on
-a Mac. Limits: that last case is logged and drawn as itself whatever the pane then does with it, and two panes type such a key
-(the REPL's draft, REPL-CTRL-CHORD-TYPES, and the session panes' encoder for Ctrl with a digit, a symbol or a non-ASCII letter);
-Alt and Super chords are `<typed>` on Linux and Windows, so a binding on them leaves no line. Pinned by
+`None` for a typed key, and the `key pressed` line (written at debug, so a default log holds no line for any key) and the Help
+drawer's key line (debug) write only on `Some`. A key types text by `chord_types_text`, for every key but a named one other
+than Space. A key said as itself keeps its debug line, with its modifiers and time: Enter, Escape, Tab, Backspace, the arrows,
+and a character pressed with Ctrl and no Alt, or with Command on a Mac. A modifier or a lock key pressed alone (Shift,
+Ctrl, Alt, Super, Caps Lock, Num Lock and the like) has no line and does not change the cell: `keypress::is_modifier_or_lock`
+is the one check, shared by `input_continuation` and the quit prompt (`a_lock_key_leaves_no_line_and_no_cell`). The quit
+prompt (`app/exit.rs`) logs only the steps that keep or close the window, never the step every other key takes. Limits: a
+Ctrl character is logged and drawn as itself whatever the pane then does with it, and panes type such a key (the REPL's
+draft, REPL-CTRL-CHORD-TYPES; the session panes' encoder for Ctrl with a digit, a symbol or a non-ASCII letter; Ctrl+Space,
+logged as Space, which types a space in the session panes, the Terminal drawer and the Help search); an Alt chord (Option
+on a Mac) is `<typed>`, and so is a Super chord on Linux and Windows, so a binding on them leaves no line; at debug the
+remaining lines' times show how long a password took between Enter presses and where a Backspace fell in it. Pinned by
 `keypress::tests::typed_keys_are_never_logged_or_shown` (the rule, one expected value per row, red when a typed key keeps its
 line) and `no_log_line_names_a_key_but_through_key_texts`, a tripwire: it fails on a `tracing::` macro that names `logical_key`,
-`event.text`, `text_with_all_modifiers` or `Key::Character` with no `key_texts(` call in it or the three lines before, and it
-does not catch a renamed variable, a Debug of a whole event, a `format!` first or a print macro. The calls in
-`route_key_layers` and `help_key` and `prepare_keyboard_input`'s making of the label (the last-key cell's one source) are read,
-not run (no winit event), and no test pins that label.
+`event.text`, `text_with_all_modifiers` or `Key::Character` with no `key_texts(` call in it, in the line the macro starts on
+or in the two lines before that, and it does not catch a renamed variable, a Debug of a whole event, a `format!` first, a print
+macro, or a line written once per typed key that names no key. The calls in `route_key_layers` and `help_key` and
+`prepare_keyboard_input`'s making of the label (the last-key cell's one source) are read, not run (no winit event), and no
+test pins that label.
 
 
 The drawer's tenant decides who its input reaches. `help::Pane::of_drawer` is the one exhaustive map from `DrawerContent`
