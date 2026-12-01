@@ -337,16 +337,6 @@ pub(crate) fn shown_of(ws: &Workspace, rows: &[Arc<Workspace>], agents: Option<&
     Shown { state: field("state"), summary: field("summary"), status_at: field("status_at") }
 }
 
-/// The page a session offered on its latest stamp line, and its summary without any `Page:` clause: only a question's
-/// own `Page:` (a `SITREP-QUESTION:` or `blocked` stamp's) is a page the Queue opens; a clause on any other line (a done
-/// or waiting line's summary) is dropped from the summary and offers nothing, so no path shows as if it opened
-/// (the maintainer, 2026-12-01: the Queue is for decisions). Served only under the row's project folder (pages' open).
-pub(crate) fn offered_page(entry: &Value) -> (String, String) {
-    let field = |k: &str| entry.get(k).and_then(Value::as_str).unwrap_or("");
-    let (summary, _) = question::split_page(field("summary"));
-    (summary.trim().to_string(), question::parts(field("question")).page)
-}
-
 /// The page view of this daemon's registry sessions, including sessions outside any row, then each session a connected
 /// window's computer declared that the registry does not hold, sorted by handle. The server supplies a fresh registry
 /// read on a blocking thread, as it does for the window's read.
@@ -361,13 +351,15 @@ pub(crate) fn states(
     for (handle, entry) in agents.iter().filter(|(_, entry)| host_matches(entry, host)) {
         let field = |k: &str| entry.get(k).and_then(Value::as_str).unwrap_or("").to_string();
         let parts = question::parts(&field("question"));
-        let (summary, page) = offered_page(entry);
+        // Only a question's own `Page:` is a page the Queue opens; a clause on any other line (a done or waiting
+        // summary) is dropped from the summary and offers nothing (the maintainer, 2026-12-01: the Queue is for decisions).
+        let summary = question::split_page(&field("summary")).0.trim().to_string();
         let row = rows.iter().find(|ws| bound_handle(ws, rows) == *handle)
             .map(|ws| ws.workspace_id.clone()).unwrap_or_default();
         out.push(crate::pages::site::verbs::PageRow {
             handle: handle.clone(), host: field("host"), repo: field("repo"), row,
             state: field("state"), summary, question: parts.question,
-            options: parts.options, recommend: parts.recommend, page,
+            options: parts.options, recommend: parts.recommend, page: parts.page,
             waiting: field("waiting"), status_at: field("status_at"), last_seen: field("last_seen"),
         });
     }

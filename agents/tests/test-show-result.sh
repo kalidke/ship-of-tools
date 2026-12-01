@@ -61,7 +61,7 @@ case_an_image_badges_through_preview() {
 }
 # A page under the row's folder opens nothing: show-result names the question line's `Page:` for a decision page, by its
 # absolute path, and the project log for a report, and exits 0 (the maintainer, 2026-12-01: the Queue is for decisions).
-case_a_page_in_the_row_is_offered_and_opens_nothing() {
+case_a_page_in_the_row_is_placed_and_opens_nothing() {
     : > "$ROW/dev/output/decision.html"
     for path in dev/output/decision.html "$ROW/dev/output/decision.html"; do
         run "$path"
@@ -82,7 +82,7 @@ case_a_page_outside_the_row_is_refused() {
 }
 
 check "an image badges through preview, unchanged" case_an_image_badges_through_preview
-check "a page under the row's folder is placed (decision page or project log) and opens nothing" case_a_page_in_the_row_is_offered_and_opens_nothing
+check "a page under the row's folder is placed (decision page or project log) and opens nothing" case_a_page_in_the_row_is_placed_and_opens_nothing
 check "a page outside the row's folder is refused and opens nothing" case_a_page_outside_the_row_is_refused
 
 echo

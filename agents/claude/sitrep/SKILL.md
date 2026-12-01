@@ -111,8 +111,9 @@ answer into the pane. A question carries a decision page (`Page:`, the absolute 
 only when the question and a sentence or two of background are everything the user needs to decide. An
 `Irreversible:` question always carries one, and the Stop hook asks for it before stamping. `Page:` belongs to the
 question marker alone: the Queue is for decisions (the maintainer, 2026-12-01), and a `Page:` on a `SITREP:` or
-`SITREP-WAITING:` line offers nothing. A result or a report you made goes into the repo's project log, and your closing
-words say so; it is not opened in a browser tab either. Keep the prose
+`SITREP-WAITING:` line offers nothing. A result or a report you made goes into the repo's project log as an experiment page or a journal entry, and your
+closing words say so (with no `project-log/` in the repo, make none unasked: name the page's path and say your person can
+ask to see it); it is not opened in a browser tab unless your person asks. Keep the prose
 below the line in plain words. The Stop hook nudges an incomplete question once,
 without stamping it; a stop-hook continuation is allowed to stamp its marker.
 

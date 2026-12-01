@@ -65,7 +65,7 @@ esac
 
 # A page is never opened here (the maintainer, 2026-12-01: the Queue is for decisions). A decision page goes on the
 # question's line as `Page: <absolute path>`, and the Queue serves only a page under this row's own project folder
-# (pages' open verb), so a page elsewhere is refused here. A result or a report goes in the repo's project log. A person
+# (pages' open verb), so a page elsewhere is refused here. A result or a report goes in the repo's project log, or its path is named when there is none. A person
 # who asks to see a page now gets it from `sot-fe docs <workspace> <absolute path>`, which this wrapper never runs.
 case "$(printf '%s' "$REL" | tr '[:upper:]' '[:lower:]')" in
   *.html|*.htm)
@@ -82,14 +82,15 @@ case "$(printf '%s' "$REL" | tr '[:upper:]' '[:lower:]')" in
         "$ROOT"/*)
           echo "show-result: opened nothing. The Queue is for decisions."
           echo "  A decision page: end your SITREP-QUESTION line (or blocked stamp) with  Page: $PAGE"
-          echo "  A result or a report: write it into the project-log/ of this repo and say so in your closing words."
+          echo "  A result or a report: write it into the repo's project-log/ (add-experiment or add-journal) and say so in your"
+          echo "  closing words. With no project-log/, make none unasked: name the page's path and say your person can ask to see it."
           echo "  Only if your person asked to see it now: sot-fe docs $WS $PAGE"
           exit 0 ;;
       esac
     fi
     echo "show-result: not offered: the Queue opens only a page under this row's project folder (${ROOT:-unknown})." >&2
     echo "  A decision page: write it there, then end your question's line with  Page: <its absolute path>" >&2
-    echo "  A result or a report: write it into the project-log/ of this repo." >&2
+    echo "  A result or a report: write it into the repo's project-log/ (add-experiment or add-journal); with none, make none unasked." >&2
     exit 2 ;;
 esac
 

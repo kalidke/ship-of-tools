@@ -98,7 +98,8 @@ pub(crate) fn row_of_handle(
         .ok_or_else(|| format!("{handle} binds no row on daemon {host}"))?;
     Ok(crate::pages::site::verbs::RowRef {
         workspace_id: row.workspace_id.clone(), project_root: row.project_root.clone(),
-        page: crate::rows::work_state::offered_page(entry).1,
+        page: crate::rows::work_state::question::parts(
+            entry.get("question").and_then(serde_json::Value::as_str).unwrap_or("")).page,
     })
 }
 

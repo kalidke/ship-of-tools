@@ -79,7 +79,8 @@ naming why), and the Stop hook asks for the page once before it stamps the line 
 Only a question's `Page:` reaches the page channel (the maintainer, 2026-12-01: the Queue is for decisions). A `Page:`
 on any other line (a `SITREP:` or `SITREP-WAITING:` marker, or a `waiting`, `done`, `idle` or `working` stamp's text)
 offers nothing, and pages' `summary` is that line without the clause. A result or a report goes into the repo's project
-log, never to the Queue and never into a browser tab.
+log (or, with none, its path is named in the closing words), never to the Queue and never into a browser tab unless the
+person asks.
 
 The page channel reads the question, answer keys and texts, recommendation and page separately. Without options a
 queue can show a reply box; without a page it has no context button. `Page:` takes one non-space path, with a trailing
@@ -208,8 +209,8 @@ misses:
 
 - a real turn-ending question without `blocked` set,
 - a user-facing artifact (plot/PDF/screenshot) never surfaced via
-  `show-result` (an `.html` page, a decision page or a project-log page, and your own
-  handoff never count; a markdown
+  `show-result` (an `.html` page, which a decision page or a project-log page is, and your
+  own handoff never count; a markdown
   file counts only when the closing text names it),
 - a background job armed without `waiting` set.
 
