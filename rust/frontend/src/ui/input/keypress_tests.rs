@@ -180,7 +180,7 @@ fn typed_keys_are_never_logged_or_shown() {
         (ch("x"), false, false, true, !mac), (Key::Named(NamedKey::Space), true, false, false, false),
         (Key::Named(NamedKey::Enter), false, false, false, false), (Key::Named(NamedKey::Escape), true, true, true, false),
         (Key::Named(NamedKey::ArrowLeft), false, false, false, false), (Key::Named(NamedKey::F5), false, true, false, false),
-        (Key::Named(NamedKey::Backspace), false, false, false, false),
+        (Key::Named(NamedKey::Backspace), false, false, false, false), (Key::Named(NamedKey::Compose), false, false, false, true),
     ];
     for (key, ctrl, alt, super_, typed) in rows {
         let (label, logged) = key_texts(&key, ctrl, alt, super_);
@@ -230,11 +230,12 @@ fn no_log_line_names_a_key_but_through_key_texts() {
     assert!(scanned > 20, "the scan found only {scanned} log macros");
 }
 
-/// A lock key pressed alone is dropped like a modifier: no route, so no line and no change to the last-key cell; under the
+/// A lock or mode key pressed alone is dropped like a modifier: no route, so no line and no change to the last-key cell; under the
 /// quit prompt it is ignored, so no prompt line either.
 #[test]
 fn a_lock_key_leaves_no_line_and_no_cell() {
-    for named in [NamedKey::CapsLock, NamedKey::NumLock, NamedKey::ScrollLock, NamedKey::FnLock, NamedKey::SymbolLock] {
+    for named in [NamedKey::CapsLock, NamedKey::NumLock, NamedKey::ScrollLock, NamedKey::FnLock, NamedKey::SymbolLock,
+        NamedKey::ModeChange, NamedKey::Fn, NamedKey::Hyper] {
         assert_eq!(route(None, Key::Named(named), modifiers(), false, false, true, false), (None, 0, vec![]), "{named:?}");
         let (step, calls, _) = route(Some(false), Key::Named(named), modifiers(), false, false, true, false);
         assert_eq!((step, calls), (Some(QuitPromptStep::Ignore), 0), "{named:?}");

@@ -444,6 +444,24 @@ fn help_diagnostics_keep_targets_fields_and_order() {
     assert!(text[at("recorder status")..].contains("recorder redraw")); assert!(!text.contains("key pressed"));
 }
 
+/// The Help search's typed path: four typed keys with no modifier write no help line, a key said as itself writes one.
+#[test]
+fn typed_keys_in_the_help_search_write_no_help_line() {
+    let capture = sot_platform::test_log::capture();
+    let mut h = Harness::new(DrawerContent::Closed, PaneFocus::NavTree, false); h.open();
+    let now = h.now;
+    for k in [Key::Character("p".into()), Key::Character("W".into()), Key::Character("9".into()), Key::Named(NamedKey::Space),
+        Key::Named(NamedKey::Backspace)] {
+        let e = h.layout.help_key(HelpKey { logical_key: &k, action: None, repeat: false, modifiers: PLAIN },
+            h.context.clone(), h.focus.focus(), &h.bindings, || now);
+        finish_help_key(e, &mut h);
+    }
+    let text = capture.text();
+    let lines: Vec<&str> = text.lines().filter(|l| l.contains("help drawer key")).collect();
+    assert_eq!(lines.len(), 1, "{text}");
+    assert!(lines[0].contains("Backspace"), "{text}");
+}
+
 /// The chat is shown in Chat and in Help opened from Chat, and nowhere else: not once the REPL opens over that Help, not
 /// in Help opened from the REPL.
 #[test]

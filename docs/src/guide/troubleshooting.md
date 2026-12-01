@@ -40,32 +40,40 @@ system:
   write `~/.xsession-errors`. For a window that fails to start, run
   `sot-launch` in a terminal instead.
 
-What the log holds of the keyboard: at the default level, no line for any key.
-A window started with debug logging writes a line, with its time, for keys such
-as Enter, Escape, Tab, Backspace and the arrows, and for a key pressed with
-Ctrl held (Command on a Mac); never for a key you type. A binding pressed with
-Alt (Option on a Mac), or with the Windows/Super key on Linux and Windows, leaves
-no line either, and neither do Shift and the lock keys (Caps Lock, Num Lock). At
-debug, those times show how long you took between Enter presses, so roughly how
-long a password was. Ctrl+Space is logged as Space and types a space in a session
-pane, the Terminal drawer and the Help search. Names you give, such as a session's
-label or a new file's name, are written to the log when used.
+What the log holds of the keyboard: at the default level the window writes no
+line that names a key. Started with debug logging (`RUST_LOG=debug` in the
+environment that starts the window), it writes a line, with its time, for keys
+such as Enter, Escape, Tab, Backspace and the arrows, with or without Alt or the
+Windows/Super key, and for a character pressed with Ctrl held, or with Command on
+a Mac; never for a key you type. A character pressed with Alt (Option on a Mac),
+or with the Windows/Super key on Linux and Windows, leaves no line. Shift, Ctrl,
+Alt, Super and the lock keys pressed alone leave none either. At debug, those
+times show how long you took between Enter presses, so roughly how long a password
+was, and each key's redraw is timed too. Ctrl+Space is logged as Space, and Ctrl
+with a digit or a symbol is logged as that character; both type in a session pane.
+A key the window takes as one of its own commands runs that command, and a command
+may write its own line at the default level: on the navigation pane, a letter that
+switches its mode, or runs the selected file, does. Names you give, such as a
+session's label or a new file's name, are written to the log when used.
 
 A log written by 0.7.4 or an earlier release holds every key you typed in that
-start, passwords included, so after updating remove those files:
+start, passwords included. After updating, on each computer where you ran a
+window, remove those files:
 
-- **macOS**: `frontend.log` and `frontend.prev.log`.
+- **macOS**: `frontend.log` and `frontend.prev.log` (0.7.2 and later write them).
 - **Windows**: `frontend.stdout.log`, `frontend.stderr.log` and the `.prev`
-  files in `%LOCALAPPDATA%\sot\logs`.
-- **Linux**: where your desktop writes `~/.xsession-errors`, delete it and
-  `~/.xsession-errors.old`. Where it keeps a program's output in the system
-  journal, a window started from an icon wrote those lines there. The journal
-  is on disk, a logout does not clear it, and you cannot delete its files; an
-  administrator can remove them sooner, by a rotation and then a vacuum of the
-  computer's journal (a vacuum removes only archived files), and otherwise they
-  stay until the journal drops them by its own limits. We read the journal's
-  place and permissions on one Ubuntu computer and did not observe a window
-  started from an icon on Linux writing there.
+  files in `%LOCALAPPDATA%\sot\logs`. We did not check whether Windows lets you
+  delete the running window's log; quitting the window first always works.
+- **Linux**: where your desktop writes `~/.xsession-errors`, empty it
+  (`: > ~/.xsession-errors`; deleting an open file keeps its lines on disk until
+  you log out) and delete `~/.xsession-errors.old`. On a desktop that keeps a
+  program's output in the system journal, a window started from an icon would
+  have written its lines there; we did not observe that. The journal is on disk,
+  a logout does not clear it, and you cannot delete its files; an administrator
+  can remove them sooner, by a rotation and then a vacuum of the computer's
+  journal (a vacuum removes only archived files), and otherwise they stay until
+  the journal drops them by its own limits. We read the journal's place and
+  permissions on one Ubuntu computer.
 - **A terminal**: a window started from a terminal printed its lines there, so
   the terminal's scrollback, a terminal multiplexer's history, and a file the
   output was redirected to hold them too.
