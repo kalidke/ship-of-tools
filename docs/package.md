@@ -254,6 +254,28 @@ approved, was on `main`; the `stable` branch, which the site's `/stable/` manual
 that commit's tree by a merge, since it had held the 0.7.3 manual as a commit of its own. The two computers
 installed by archive stay pinned at the release until a plain install; the other window computers, on 0.7.3,
 find it by their own update check.
+Past 0.7.4 `main` holds what this paragraph names, none of it used by a person at a window, and since the
+maintainer's answer of 2026-12-01 it is being prepared as 0.7.5, a fixes release to be cut as a final with no
+candidate, as 0.7.2 was; nothing is tagged yet. The maintainer reported on 2026-11-30 that the window's log could
+hold a password typed in a session: through 0.7.4 the window wrote, at its default log level, a line naming each key
+pressed, so a window's log held everything typed in that start. Since that day a key that types text is the subject
+of no log line at any level and shows as `<typed>` in the last-key cell, the line for the other keys is written only
+at debug, a modifier or lock key and the quit prompt leave none, and only one function can make what the cell shows
+or a log line says of a key, which the compiler holds (`docs/defects.md`, WINDOW-LOG-HELD-TYPED-KEYS, Closed, with
+the limits; input's contract has the rule); and the agent pane's notice of keys held while a session attaches draws
+one mark for each held input where it drew the typed text (AGENT-PANE-DREW-HELD-KEYS, Closed). A log written by
+0.7.4 or an earlier release keeps what it holds until its files are removed: no update removes them, and the
+manual's troubleshooting page says where they are on each system. Since 2026-12-01, on the maintainer's rule of
+that day that the Queue is for decisions and the project log for results and reports, the daemon offers a page to
+the Queue only as a question's decision page, where by a rule of 2026-10-31 it had offered any page named on a
+session's closing line, and the session skills send a result or a report to the repo's project log; a session loads
+its skills from its computer's install, so the new words reach sessions with the release. On a Mac the heartbeat
+hook no longer writes a stray line when its context command printed nothing (HEARTBEAT-STRAY-HEAD-LINE-ON-A-MAC,
+Closed). The manual's page of what each release adds names no release in its title, and the `stable` manual took
+that correction on 2026-11-30. The hosted Linux tests run on Ubuntu 26.04, with the test changes that needed
+(CI-UBUNTU-2604, Closed), and the hosted checks job's bound holds a run with no build cache
+(HOSTED-CHECKS-BOUND-MET-ONLY-WITH-A-CACHE, Closed; why the Julia workflow's caches pile up past the repository's
+limit is not found, CI-JULIA-CACHES-FILL-THE-LIMIT, open).
 `main` carries 0.7.5-dev, and past 0.7.3 it holds, as the release does, the fix for the preview fault named above, which the maintainer used on the candidate
 and reported as passing (a page of twelve large tables, a switch away and back): built table sets are
 kept within a budget so a return to such a session draws them at once, no table is built in the frame that first
