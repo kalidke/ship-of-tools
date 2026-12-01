@@ -76,10 +76,10 @@ acknowledgment of it before its answer buttons work, and the click types the ans
 person needs to decide. An `Irreversible:` question always carries one: `blocked` refuses one without a page (rc 2,
 naming why), and the Stop hook asks for the page once before it stamps the line as written.
 
-A page offered on any stamp line reaches the page channel: the question's `Page:` when the row asks one, else the
-`Page:` on its latest summary line (a `SITREP:` or `SITREP-WAITING:` marker, or a `comm-status.sh` stamp's text), so a
-report you made is offered with `SITREP: <headline> Page: <absolute path>` and the Queue opens it from its card;
-pages' `summary` is that line without the clause. Offer pages this way, never by opening a browser tab.
+Only a question's `Page:` reaches the page channel (the maintainer, 2026-12-01: the Queue is for decisions). A `Page:`
+on any other line (a `SITREP:` or `SITREP-WAITING:` marker, or a `waiting`, `done`, `idle` or `working` stamp's text)
+offers nothing, and pages' `summary` is that line without the clause. A result or a report goes into the repo's project
+log, never to the Queue and never into a browser tab.
 
 The page channel reads the question, answer keys and texts, recommendation and page separately. Without options a
 queue can show a reply box; without a page it has no context button. `Page:` takes one non-space path, with a trailing
@@ -208,8 +208,8 @@ misses:
 
 - a real turn-ending question without `blocked` set,
 - a user-facing artifact (plot/PDF/screenshot) never surfaced via
-  `show-result` (an `.html` page, which reaches its person through the
-  closing marker's `Page:`, and your own handoff never count; a markdown
+  `show-result` (an `.html` page, a decision page or a project-log page, and your own
+  handoff never count; a markdown
   file counts only when the closing text names it),
 - a background job armed without `waiting` set.
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-show-result.sh — hermetic suite for which `sot-fe` verb `show-result` asks for. An image or any non-page badges
 # through `preview`; an .html page opens nothing: under the calling row's project folder (SOT_WORKSPACE_ROOT) it says how
-# to offer the page to the person's Queue (`Page: <absolute path>` on the closing marker line), and elsewhere it refuses.
+# to place it (a decision page on the question's `Page:`, a report in the project log), and elsewhere it refuses.
 # A stand-in sot-fe in a temporary HOME records its arguments; nothing reaches a daemon or the live comm home.
 #
 # Usage: agents/tests/test-show-result.sh
@@ -59,15 +59,17 @@ expect() {
 case_an_image_badges_through_preview() {
     run fig.png && expect "preview row-slug fig.png"
 }
-# A page under the row's folder opens nothing: show-result names the line that offers it to the Queue, by its absolute
-# path, and exits 0 (the maintainer, 2026-10-31: pages went to the browser, not to the Queue).
+# A page under the row's folder opens nothing: show-result names the question line's `Page:` for a decision page, by its
+# absolute path, and the project log for a report, and exits 0 (the maintainer, 2026-12-01: the Queue is for decisions).
 case_a_page_in_the_row_is_offered_and_opens_nothing() {
     : > "$ROW/dev/output/decision.html"
     for path in dev/output/decision.html "$ROW/dev/output/decision.html"; do
         run "$path"
         [ "$RC" -eq 0 ] || { echo "  exit $RC: $(cat "$OUT")"; return 1; }
         [ ! -e "$ARGS" ] || { echo "  sot-fe was run: '$(got)'"; return 1; }
-        grep -qF "Page: $ROW/dev/output/decision.html" "$OUT" || { echo "  no offer line: $(cat "$OUT")"; return 1; }
+        grep -qF "Page: $ROW/dev/output/decision.html" "$OUT" || { echo "  no decision-page line: $(cat "$OUT")"; return 1; }
+        grep -qF "project-log/" "$OUT" || { echo "  no project-log line: $(cat "$OUT")"; return 1; }
+        ! grep -qE "SITREP(-WAITING)?:" "$OUT" || { echo "  offers a page on another marker: $(cat "$OUT")"; return 1; }
     done
 }
 # A page outside the row's folder cannot be served from the Queue: refused, exit 2, nothing run.
@@ -80,7 +82,7 @@ case_a_page_outside_the_row_is_refused() {
 }
 
 check "an image badges through preview, unchanged" case_an_image_badges_through_preview
-check "a page under the row's folder is offered to the Queue and opens nothing" case_a_page_in_the_row_is_offered_and_opens_nothing
+check "a page under the row's folder is placed (decision page or project log) and opens nothing" case_a_page_in_the_row_is_offered_and_opens_nothing
 check "a page outside the row's folder is refused and opens nothing" case_a_page_outside_the_row_is_refused
 
 echo

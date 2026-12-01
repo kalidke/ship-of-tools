@@ -14,6 +14,10 @@ new page into navigation. The conventions the pages themselves follow are
 written out in full on `project-log/reference/how-we-work.html` once `init`
 has run — read that page before writing content into a scaffolded page.
 
+A result or a report a session produces (a report page, a built site, a result page) belongs in this record, and the
+session says so in its closing words; it is not offered to the Queue, which is for decisions (the maintainer,
+2026-12-01), and not published outside the repo.
+
 ## Setup (every verb starts here)
 
 Use the directory of the SKILL.md you loaded. Claude supplies the skill's base

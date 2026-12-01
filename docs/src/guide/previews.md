@@ -127,7 +127,7 @@ const answer = await response.json();
 `states` answers `{ok: true, rows: [...]}`, sorted by handle, including sessions outside rows. Each entry has
 `handle`, `host`, `repo`, `row`, `state`, `summary`, `question`, `options` (objects with `key` and `text`), `recommend`,
 `page`, `waiting`, `status_at` and `last_seen`. An absent string is empty, and `row` is empty for a session outside any
-row. A question's `Options:`, `Recommend` and `Page:` parts are separated into those fields. Only this daemon's host
+row. A question's `Options:`, `Recommend` and `Page:` parts are separated into those fields; `page` is only a question's decision page, and a `Page:` on any other line offers nothing. Only this daemon's host
 entries are listed. An unreadable or damaged registry answers 500 `handler_error`; an empty `rows` array means a
 successful read found no sessions of this daemon.
 

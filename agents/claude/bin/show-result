@@ -7,8 +7,8 @@
 #
 # Usage:
 #   show-result <path>                        # BADGE it (default; non-intrusive — PREFERRED)
-#   show-result <page.html>                   # a page under the row's folder: says how to OFFER it to the
-#                                             # person's Queue (Page: on the closing marker line); opens nothing
+#   show-result <page.html>                   # a page under the row's folder: says where it goes (a decision page
+#                                             # on the question's Page:, a report in the project log); opens nothing
 #   show-result <path> --caption "<text>"     # images: a caption band UNDER the figure
 #                                             # (reserved space, never covers the plot);
 #                                             # sticky per (workspace, file) — re-badging
@@ -63,11 +63,10 @@ case "$(printf '%s' "$REL" | tr '[:upper:]' '[:lower:]')" in
     fi ;;
 esac
 
-# A page is offered, never opened (the maintainer, 2026-10-31: pages were still posting directly to the browser, and
-# not to the Queue): the session ends its reply's closing marker line with `Page: <absolute path>`, the daemon
-# keeps that page on the row's latest stamp, and the person's Queue opens it from its card. The Queue serves only a page
-# under this row's own project folder (pages' open verb), so a page elsewhere is refused here. A person who asks to see
-# a page now gets it from `sot-fe docs <workspace> <absolute path>`, which this wrapper never runs.
+# A page is never opened here (the maintainer, 2026-12-01: the Queue is for decisions). A decision page goes on the
+# question's line as `Page: <absolute path>`, and the Queue serves only a page under this row's own project folder
+# (pages' open verb), so a page elsewhere is refused here. A result or a report goes in the repo's project log. A person
+# who asks to see a page now gets it from `sot-fe docs <workspace> <absolute path>`, which this wrapper never runs.
 case "$(printf '%s' "$REL" | tr '[:upper:]' '[:lower:]')" in
   *.html|*.htm)
     case "$REL" in
@@ -81,14 +80,16 @@ case "$(printf '%s' "$REL" | tr '[:upper:]' '[:lower:]')" in
     if [ -n "$ROOT" ]; then
       case "$PAGE" in
         "$ROOT"/*)
-          echo "show-result: offered, not opened. End your reply's closing marker line with  Page: $PAGE"
-          echo "  (SITREP-QUESTION when you ask, SITREP-WAITING while you wait, SITREP when you close): your person's Queue"
-          echo "  shows it as a card and opens it there. Only if they asked to see it now: sot-fe docs $WS $PAGE"
+          echo "show-result: opened nothing. The Queue is for decisions."
+          echo "  A decision page: end your SITREP-QUESTION line (or blocked stamp) with  Page: $PAGE"
+          echo "  A result or a report: write it into the project-log/ of this repo and say so in your closing words."
+          echo "  Only if your person asked to see it now: sot-fe docs $WS $PAGE"
           exit 0 ;;
       esac
     fi
     echo "show-result: not offered: the Queue opens only a page under this row's project folder (${ROOT:-unknown})." >&2
-    echo "  Write the page there, then end your closing marker line with  Page: <its absolute path>" >&2
+    echo "  A decision page: write it there, then end your question's line with  Page: <its absolute path>" >&2
+    echo "  A result or a report: write it into the project-log/ of this repo." >&2
     exit 2 ;;
 esac
 

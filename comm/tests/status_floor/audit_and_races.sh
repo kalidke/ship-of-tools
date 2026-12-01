@@ -91,7 +91,7 @@ case_marker_artifact_audit_clean_when_shown() {
     [ -z "$out" ] || { echo "    unexpected block: '$out'"; return 1; }
     expect done/-/-/-/d state
 }
-# A page the marker names after Page: goes to its person through the Queue, and the session's handoff is its own
+# A decision page the question names after Page: goes to its person through the Queue, and the session's handoff is its own
 # recovery file: the stub judge would block either, so the audit must not reach it.
 case_marker_artifact_audit_skips_a_page_and_the_handoff() {
     seed idle; W "$GENUINE"

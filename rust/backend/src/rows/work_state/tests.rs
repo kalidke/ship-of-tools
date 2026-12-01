@@ -285,14 +285,15 @@ fn a_session_another_computer_declared_reaches_states_with_no_row() {
     assert_eq!(by("busy").question, "", "only a blocked session asks");
 }
 
-/// A page offered on a stamp that is not a question (a `SITREP:` line's note, a wait) reaches the page channel as a
-/// question's does, with the clause left out of the summary; a question's own page wins over its summary's (the
-/// maintainer, 2026-10-31: pages went to the browser, not to the Queue).
+/// Only a question's `Page:` reaches the page channel: a clause on a done or waiting stamp's summary is left out of the
+/// summary and offers nothing, in the states and in the open verb's lookup (the maintainer, 2026-12-01: the Queue is for
+/// decisions).
 #[test]
-fn a_page_on_a_done_or_waiting_stamp_reaches_states_and_the_lookup() {
+fn a_page_on_a_done_or_waiting_stamp_offers_nothing_and_a_questions_still_does() {
     let done = row("done", "landed", "");
     let waiting = row("wait", "gating", "");
-    let rows = [done.clone(), waiting.clone()];
+    let asked_row = row("ask", "asked", "");
+    let rows = [done.clone(), waiting.clone(), asked_row.clone()];
     let agents = json!({
         "landed": {"host": "host-a", "state": "done", "summary": "The fix landed. Page: /p/report.html."},
         "gating": {"host": "host-a", "state": "waiting", "summary": "gate running Page: /p/gate.html"},
@@ -302,14 +303,16 @@ fn a_page_on_a_done_or_waiting_stamp_reaches_states_and_the_lookup() {
     });
     let view = states(&rows, agents.as_object().unwrap(), "host-a", &[]);
     let by = |h: &str| view.iter().find(|r| r.handle == h).expect("its row");
-    assert_eq!((by("landed").page.as_str(), by("landed").summary.as_str()), ("/p/report.html", "The fix landed."));
-    assert_eq!((by("gating").page.as_str(), by("gating").summary.as_str()), ("/p/gate.html", "gate running"));
+    assert_eq!((by("landed").page.as_str(), by("landed").summary.as_str()), ("", "The fix landed."));
+    assert_eq!((by("gating").page.as_str(), by("gating").summary.as_str()), ("", "gate running"));
     assert_eq!((by("plain").page.as_str(), by("plain").summary.as_str()), ("", "nothing offered"));
     assert_eq!(by("asked").page, "/p/q.html");
-    for (handle, page) in [("landed", "/p/report.html"), ("gating", "/p/gate.html")] {
+    for handle in ["landed", "gating"] {
         let found = crate::rows::handle::row_of_handle(&rows, handle, Some(&agents), "host-a").unwrap();
-        assert_eq!(found.page, page, "{handle}: the open verb serves the offered page");
+        assert_eq!(found.page, "", "{handle}: the open verb serves no page");
     }
+    let found = crate::rows::handle::row_of_handle(&rows, "asked", Some(&agents), "host-a").unwrap();
+    assert_eq!(found.page, "/p/q.html");
 }
 
 /// A person's read clears the row's own entry through its bound handle, keeps its summary and time, and never touches

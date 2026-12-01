@@ -337,15 +337,14 @@ pub(crate) fn shown_of(ws: &Workspace, rows: &[Arc<Workspace>], agents: Option<&
     Shown { state: field("state"), summary: field("summary"), status_at: field("status_at") }
 }
 
-/// The page a session offered on its latest stamp line, and that line without it: its question's `Page:` when it asks
-/// one, else its summary's (the line a `SITREP:`, `SITREP-WAITING:` or `comm-status.sh` stamp left: the waiting text or
-/// the note), so a page offered on a done or waiting row reaches the page channel as a question's does (the maintainer,
-/// 2026-10-31: pages went to the browser, not to the Queue). Served only under the row's project folder (pages' open).
+/// The page a session offered on its latest stamp line, and its summary without any `Page:` clause: only a question's
+/// own `Page:` (a `SITREP-QUESTION:` or `blocked` stamp's) is a page the Queue opens; a clause on any other line (a done
+/// or waiting line's summary) is dropped from the summary and offers nothing, so no path shows as if it opened
+/// (the maintainer, 2026-12-01: the Queue is for decisions). Served only under the row's project folder (pages' open).
 pub(crate) fn offered_page(entry: &Value) -> (String, String) {
     let field = |k: &str| entry.get(k).and_then(Value::as_str).unwrap_or("");
-    let (summary, page) = question::split_page(field("summary"));
-    let asked = question::parts(field("question")).page;
-    (summary.trim().to_string(), if asked.is_empty() { page } else { asked })
+    let (summary, _) = question::split_page(field("summary"));
+    (summary.trim().to_string(), question::parts(field("question")).page)
 }
 
 /// The page view of this daemon's registry sessions, including sessions outside any row, then each session a connected

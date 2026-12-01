@@ -100,7 +100,7 @@ cannot disagree. No separate status call is needed at turn end.
 
 | Marker | State | The line, then the block |
 |---|---|---|
-| `SITREP: <headline>` (with `Page: <absolute path>` at its end to offer a page) | done (blue) | one-line headline, then the chain above |
+| `SITREP: <headline>` | done (blue) | one-line headline, then the chain above |
 | `SITREP-QUESTION: <question> Irreversible: <what happens>. Options: (a) ...; (b) .... Recommend (a). Page: <absolute path>` | blocked (red) | the whole convention on one line, then the context to answer it cold: what was being done, what follows from each option, the default if unanswered, what is irreversible |
 | `SITREP-WAITING: <what for>` (only when nothing needs the user; if any item does, use the full question marker above with the jobs listed below it) | waiting (purple) | one sentence, then EVERY armed monitor, background job, subagent and peer request: what it is, what completion looks like, expected duration, the fallback if it never lands, and what happens when it does |
 
@@ -109,9 +109,10 @@ line. Use `Irreversible:` for a merge, a tag, a General registration or anything
 what it does; the card asks the user to acknowledge it before its answer buttons work, and the user's click types the
 answer into the pane. A question carries a decision page (`Page:`, the absolute path to an HTML page explaining the options) by default: skip it
 only when the question and a sentence or two of background are everything the user needs to decide. An
-`Irreversible:` question always carries one, and the Stop hook asks for it before stamping. `Page:` is the
-marker's permitted path, on any of the three markers: a page you made for the user to read (a report, a decision page)
-is offered this way, never opened in a browser tab, and the user's Queue opens it from the row's card. Keep the prose
+`Irreversible:` question always carries one, and the Stop hook asks for it before stamping. `Page:` belongs to the
+question marker alone: the Queue is for decisions (the maintainer, 2026-12-01), and a `Page:` on a `SITREP:` or
+`SITREP-WAITING:` line offers nothing. A result or a report you made goes into the repo's project log, and your closing
+words say so; it is not opened in a browser tab either. Keep the prose
 below the line in plain words. The Stop hook nudges an incomplete question once,
 without stamping it; a stop-hook continuation is allowed to stamp its marker.
 
