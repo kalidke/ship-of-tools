@@ -344,7 +344,7 @@ impl LayoutHelp {
     pub(in crate::ui) fn help_key(&mut self, key: HelpKey<'_>, context: help::Context, focus: PaneFocus,
         bindings: &KeyBindings, now: impl FnOnce() -> Instant) -> HelpKeyEffect {
         let HelpKey { logical_key, action, repeat, modifiers } = key;
-        let Modifiers { ctrl, super_, .. } = modifiers;
+        let Modifiers { ctrl, alt, super_, .. } = modifiers;
         let mut effect = HelpKeyEffect::default();
         if !repeat && action == Some(Action::ToggleHelpDrawer) {
             effect.layout = Some(if self.drawer == DrawerContent::Help { self.close_help() } else { self.open_help(context, focus) });
@@ -369,7 +369,9 @@ impl LayoutHelp {
             || action.is_some_and(|a| matches!(a.spec().scope, Scope::Global | Scope::Workspace | Scope::Restore | Scope::Quit)) {
             return effect;
         }
-        tracing::debug!(target: "sot::ui::input::global_keys", { event.logical_key = ?logical_key, ?action }, "help drawer key");
+        if let Some(logged) = crate::ui::input::keypress::key_texts(logical_key, ctrl, alt, super_).1 {
+            tracing::debug!(target: "sot::ui::input::global_keys", { event.logical_key = %logged, ?action }, "help drawer key");
+        }
         match logical_key {
             _ if action == Some(Action::HelpClose) => effect.layout = Some(self.close_help()),
             _ if action == Some(Action::HelpUp) => self.move_help_selection(-1, bindings),

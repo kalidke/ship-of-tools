@@ -40,6 +40,27 @@ system:
   write `~/.xsession-errors`. For a window that fails to start, run
   `sot-launch` in a terminal instead.
 
+What the log holds of the keyboard: keys such as Enter, Escape, Tab, Backspace
+and the arrows, and a key pressed with Ctrl held (Command on a Mac), each with
+its time. A key you type leaves no line, and neither does a binding pressed
+with Alt or the Windows/Super key, on Linux and Windows. Names you give, such as
+a session's label or a new file's name, are written to the log when used.
+
+A log written by 0.7.4 or an earlier release holds every key you typed in that
+start, passwords included, so after updating remove those files:
+
+- **macOS**: `frontend.log` and `frontend.prev.log`.
+- **Windows**: `frontend.stdout.log`, `frontend.stderr.log` and the `.prev`
+  files in `%LOCALAPPDATA%\sot\logs`.
+- **Linux**: where your desktop writes `~/.xsession-errors`, delete it and
+  `~/.xsession-errors.old`. Where it keeps a program's output in the system
+  journal, a window started from an icon wrote those lines there. The journal
+  is on disk, a logout does not clear it, and you cannot delete its files; an
+  administrator can remove them sooner (a vacuum of the computer's journal),
+  and otherwise they stay until the journal drops them by its own limits. We
+  read the journal's place and permissions on one Ubuntu computer and did not
+  observe a window started from an icon on Linux writing there.
+
 ## The connection dropped
 
 Press **`F5`** to reconnect. The daemon replays what you missed or sends a

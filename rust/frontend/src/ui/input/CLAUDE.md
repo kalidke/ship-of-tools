@@ -12,6 +12,22 @@ Whether a chord that resolved to no action types its character is `chord_types_t
 rule: AltGr (Ctrl with Alt) types, a Ctrl chord and a macOS Command chord do not. The editor and the chat draft call it; the REPL's draft
 keeps its own narrower rule (docs/defects.md: REPL-CTRL-CHORD-TYPES). Pinned by `typing_tests`.
 
+A key that types text writes no log line, at any level (no character, no modifier, no repeat flag), and the last-key cell
+says `<typed>` for it. `keypress::key_texts` is the one place that decides: it returns the cell's label and the logged form,
+`None` for a typed key, and the `key pressed` line and the Help drawer's key line write only on `Some`. A key types text by
+`chord_types_text`, for every key but a named one other than Space. A key said as itself keeps its line, with its modifiers
+and time: Enter, Escape, Tab, Backspace, the arrows, Caps Lock, and a character pressed with Ctrl and no Alt, or with Command on
+a Mac. Limits: that last case is logged and drawn as itself whatever the pane then does with it, and two panes type such a key
+(the REPL's draft, REPL-CTRL-CHORD-TYPES, and the session panes' encoder for Ctrl with a digit, a symbol or a non-ASCII letter);
+Alt and Super chords are `<typed>` on Linux and Windows, so a binding on them leaves no line. Pinned by
+`keypress::tests::typed_keys_are_never_logged_or_shown` (the rule, one expected value per row, red when a typed key keeps its
+line) and `no_log_line_names_a_key_but_through_key_texts`, a tripwire: it fails on a `tracing::` macro that names `logical_key`,
+`event.text`, `text_with_all_modifiers` or `Key::Character` with no `key_texts(` call in it or the three lines before, and it
+does not catch a renamed variable, a Debug of a whole event, a `format!` first or a print macro. The calls in
+`route_key_layers` and `help_key` and `prepare_keyboard_input`'s making of the label (the last-key cell's one source) are read,
+not run (no winit event), and no test pins that label.
+
+
 The drawer's tenant decides who its input reaches. `help::Pane::of_drawer` is the one exhaustive map from `DrawerContent`
 to the pane the help context and the dispatch scopes see, and `help::DrawerInput::of` is the one exhaustive decision
 (`Repl`, `Terminal`, `Chat`, `Inert`) that `drawer_pane_key`, the wheel and the line-scroll chords (`line_scroll_target`) match;

@@ -78,11 +78,11 @@ fn prepare_keyboard_input(state: &mut State, modifiers: ModifiersState, event: &
     // mode switch, etc.) silently clears it. Same pattern
     // as the now-retired exit-confirm.
     let was_destroy_pending = state.selected.take_destroy_arm();
-    let label = key_texts(&event.logical_key, state.keys_take_secrets()).0;
     let ctrl = modifiers.control_key();
     let alt = modifiers.alt_key();
     let shift = modifiers.shift_key();
     let super_ = modifiers.super_key();
+    let label = key_texts(&event.logical_key, ctrl, alt, super_).0;
     let base_key = event.key_without_modifiers();
     let context = state.help_context();
     let action = state.bindings.resolve(&event.logical_key, Some(&base_key),
@@ -90,13 +90,27 @@ fn prepare_keyboard_input(state: &mut State, modifiers: ModifiersState, event: &
     (action, (label, context, was_destroy_pending))
 }
 
-/// A key as the last-key cell and the log say it: its label and its logged form. While the keys go to a screen that takes
-/// secrets (`State::keys_take_secrets`), a typed character is neither: both say `<typed>`, so a token typed by hand reaches
-/// no log line and no drawn cell; a named key (Enter, Escape, the arrows) is said as always.
-pub(in crate::ui) fn key_texts(logical: &Key, secret: bool) -> (String, String) {
+/// Whether a key types text: every key but a named one other than Space, and a character only in a chord that types
+/// (`chord_types_text`, the window's one rule). Ctrl+k and Cmd+c (macOS) are chords, not text; a letter, a shifted letter,
+/// a digit, Space, a character typed with AltGr or Option, a dead key and an unidentified key are text.
+fn key_types_text(logical: &Key, ctrl: bool, alt: bool, super_: bool) -> bool {
     match logical {
-        Key::Character(_) if secret => ("<typed>".into(), "<typed>".into()),
-        _ => (key_label(logical), format!("{logical:?}")),
+        Key::Named(NamedKey::Space) => chord_types_text(ctrl, alt, super_),
+        Key::Named(_) => false,
+        _ => chord_types_text(ctrl, alt, super_),
+    }
+}
+
+/// A key as the last-key cell and the log say it: its label, and its logged form, which is `None` for a key that types
+/// text. The one place that decides: a typed key's cell says `<typed>` and it writes no log line at all, so a password
+/// typed in any session leaves no character, no modifier and no repeat flag in the log; a key said as itself (Ctrl+k,
+/// Enter, Escape, the arrows) keeps its line. Every log line that carries a key goes through here
+/// (`typed_keys_are_never_logged_or_shown`, `no_log_line_names_a_key_but_through_key_texts`).
+pub(in crate::ui) fn key_texts(logical: &Key, ctrl: bool, alt: bool, super_: bool) -> (String, Option<String>) {
+    if key_types_text(logical, ctrl, alt, super_) {
+        ("<typed>".into(), None)
+    } else {
+        (key_label(logical), Some(format!("{logical:?}")))
     }
 }
 
@@ -131,17 +145,18 @@ fn route_key_layers(state: &mut State, event_loop: &ActiveEventLoop, key: KeyPre
     let KeyPress { event, ctrl, alt, shift, super_, .. } = key;
     help_key(state, key, context.clone())?;
 
-    let logged = key_texts(&event.logical_key, state.keys_take_secrets()).1;
-    tracing::info!(
-        logical_key = %logged,
-        label = %label,
-        repeat = event.repeat,
-        ctrl,
-        shift,
-        alt,
-        super_,
-        "key pressed"
-    );
+    if let Some(logged) = key_texts(&event.logical_key, ctrl, alt, super_).1 {
+        tracing::info!(
+            logical_key = %logged,
+            label = %label,
+            repeat = event.repeat,
+            ctrl,
+            shift,
+            alt,
+            super_,
+            "key pressed"
+        );
+    }
     window_chords(state, key, label.clone())?;
     quit_chord(state, event_loop, key, context)?;
     navigation_chords(state, key, label.clone())?;
