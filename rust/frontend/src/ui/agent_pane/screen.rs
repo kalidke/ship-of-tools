@@ -198,7 +198,8 @@ pub(in crate::ui) fn pane_overlay_row(line: &str, width: usize) -> String {
 
 /// The held inputs as marks, never as text: one `•` for each held input (a key, an escape sequence or a whole paste),
 /// `⏎` for one that holds a carriage return (an Enter, or a paste with a line break). A password typed while the
-/// screen is not live must not be drawn, so no held byte, and no length of one, reaches the screen.
+/// screen is not live must not be drawn, so no held byte, and no input's length, reaches the screen; the count says
+/// how many inputs are held.
 fn held_text(entries: &[Vec<u8>]) -> String {
     entries.iter().map(|entry| if entry.contains(&b'\r') { '⏎' } else { '•' }).collect()
 }

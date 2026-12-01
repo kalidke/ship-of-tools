@@ -1606,7 +1606,8 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   over that bound is refused whole and counted once, as is input with no selected target. The overlay says the count and then draws
   one `•` for each held input (a key, an escape sequence or a whole paste) and `⏎` for one that holds a carriage return
   (an Enter, or a paste with a line break), and nothing of the held bytes, so a password typed while the screen is not
-  live is never drawn, and neither is its length, a paste's length or which keys were arrows; pinned by
+  live is never drawn, and neither is a paste's length or which keys were arrows (the count still says how many keys
+  were typed); pinned by
   `owner_tests::held_keys_draw_marks_never_the_typed_text`. A person cannot read back what Enter will send, only how many
   inputs are held and whether an Enter is among them, and Esc drops them.
   `live_since` starts only after present and is cleared on a nonlive observation, switch, installation or changed
