@@ -33,7 +33,7 @@ Three plain lines sit around the navigation tree: `status:` above it shows the
 connection, the active workspace and a revision count; `annotation:` below it
 says whether the entry under the cursor has a [concept
 annotation](../guide/concept-layer.md); `key:` at the bottom is the last key
-the window received.
+the window received (`<typed>` for a key you type).
 
 On first launch the window opens in Files mode and the agent pane is empty:
 nothing runs there until you create a session.

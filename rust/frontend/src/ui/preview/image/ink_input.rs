@@ -1,7 +1,7 @@
 //! The window's drawing wired to the pointer, the keys and the frame: what the person's hand does reaches `InkLayer`
 //! only through here, and every question of whether the base is shown goes to `InkLayer::shown_base`.
 
-use crate::ui::input::keypress::KeyPress;
+use crate::ui::input::keypress::{KeyCell, KeyPress};
 use crate::ui::preview::notice::PreviewNotice;
 use crate::ui::preview::replies::route_preview_message;
 use crate::ui::*;
@@ -111,7 +111,7 @@ fn picture_name(node: &str) -> &'static str {
     else { "this picture" }
 }
 
-pub(in crate::ui) fn ink_key(state: &mut State, key: KeyPress<'_>, label: String) -> ControlFlow<()> {
+pub(in crate::ui) fn ink_key(state: &mut State, key: KeyPress<'_>, label: KeyCell) -> ControlFlow<()> {
     if key.event.repeat {
         return Continue(());
     }

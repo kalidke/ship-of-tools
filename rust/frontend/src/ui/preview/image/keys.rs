@@ -2,9 +2,9 @@
 
 use crate::ui::*;
 use std::ops::ControlFlow::{self, Break, Continue};
-use crate::ui::input::keypress::KeyPress;
+use crate::ui::input::keypress::{KeyCell, KeyPress};
 
-pub(in crate::ui) fn png_key(state: &mut State, key: KeyPress<'_>, label: String) -> ControlFlow<()> {
+pub(in crate::ui) fn png_key(state: &mut State, key: KeyPress<'_>, label: KeyCell) -> ControlFlow<()> {
     let KeyPress { event, action, .. } = key;
     // PNG-pane zoom/pan routed through `KeyBindings`
     // so `.sot/keybindings.toml` can rebind each

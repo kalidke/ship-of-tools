@@ -30,6 +30,7 @@ use crate::ui::preview::editor::buffer::EditBuffer;
 use crate::net::dial::HostKey;
 use crate::ui::input::keybindings::{Action, KeyBindings, Modifiers};
 use crate::ui::input::help;
+use crate::ui::input::keypress::KeyCell;
 use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
 use crate::ui::preview::markdown::{
     FigureMetricsMap, MarkdownPreview, MathMetricsMap,
@@ -254,7 +255,7 @@ struct State {
     /// Label of the most recent key press (for chrome feedback). `None` until
     /// the user hits a key; modes-mode + tree navigation hang off the same
     /// keyboard input plumbing once they land.
-    last_key: Option<String>,
+    last_key: Option<KeyCell>,
     /// The pointer's last position and the wheel's sub-row residue.
     pointer: crate::ui::input::pointer::Pointer,
     /// Resolved keybindings (defaults overlaid with the user's

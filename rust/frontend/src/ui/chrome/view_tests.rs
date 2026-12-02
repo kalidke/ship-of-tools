@@ -148,6 +148,7 @@ fn paint_chrome_nav(
     let status = status.to_string();
     let prompt = nav.alone.is_none().then(|| ("delete AA05\rBB05? [y/N]".to_string(), String::new()));
     let none: Option<String> = None;
+    let no_key: Option<KeyCell> = None;
     let concept = "c AA06\nBB06".to_string();
     let preview_name = Some(format!("dir/AA07\nBB07{}.jl", "\nzz".repeat(60)));
     let pinned = Some("files:dir".to_string());
@@ -176,7 +177,7 @@ fn paint_chrome_nav(
         tree_empty: tree.is_empty(),
         contrast_dim: false,
         concept_status: &concept,
-        last_key: &none,
+        last_key: &no_key,
         nav_spill_active: nav.spill,
         preview_name: &preview_name,
         pinned_preview_node_id: &pinned,

@@ -315,7 +315,7 @@ async fn a_killed_test_job_leaves_no_row() {
     support::require_cgroup_v2_root();
     let dir = tempfile::Builder::new()
         .prefix("sotcj-")
-        .tempdir_in("/tmp")
+        .tempdir_in(sot_platform::test_scratch::durable_temp_dir())
         .expect("a scratch folder");
     let unit = format!("sot-test-cj-{}", uuid::Uuid::now_v7().simple());
     let (cmd, entry) = sot_platform::test_isolated::test_command(NAME);

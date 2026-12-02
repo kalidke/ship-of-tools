@@ -3,9 +3,9 @@
 
 use crate::ui::*;
 use std::ops::ControlFlow::{self, Break, Continue};
-use crate::ui::input::{help, keypress::KeyPress};
+use crate::ui::input::{help, keypress::{KeyCell, KeyPress}};
 
-pub(in crate::ui) fn drawer_pane_key(state: &mut State, key: KeyPress<'_>, label: String) -> ControlFlow<()> {
+pub(in crate::ui) fn drawer_pane_key(state: &mut State, key: KeyPress<'_>, label: KeyCell) -> ControlFlow<()> {
     let KeyPress { event, action, .. } = key;
     // One decision for the whole drawer (`DrawerInput::of`): the Chat tenant takes its reading keys, `ReturnNav`, and
     // typing and paste into its draft; Monitor and Help take nothing but `ReturnNav` (they resolve none), so no key of
@@ -95,7 +95,7 @@ pub(in crate::ui) fn drawer_pane_key(state: &mut State, key: KeyPress<'_>, label
     Continue(())
 }
 
-fn terminal_key(state: &mut State, key: KeyPress<'_>, label: String) -> ControlFlow<()> {
+fn terminal_key(state: &mut State, key: KeyPress<'_>, label: KeyCell) -> ControlFlow<()> {
     let KeyPress { event, action, ctrl, shift, super_, .. } = key;
     // G4: when the drawer is showing the local terminal,
     // every keystroke is forwarded to its PTY and the

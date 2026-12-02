@@ -96,8 +96,8 @@ row_state="$( ( . "$(dirname "${BASH_SOURCE[0]}")/comm-lib.sh" >/dev/null 2>&1 |
 # SKILL.md) — the artifact match below is restricted to tool calls that
 # WRITE or RUN, so an .md read alone never trips it (2026-09-14).
 ARTIFACT_RE='\.(png|svg|jpe?g|gif|pdf|mp4|html|md)\b'
-# The paths that can be an unsurfaced result. An .html page reaches its person through the closing marker's Page:
-# (show-result opens no tab for one), and a session's handoff is its own recovery file: neither is a result to badge.
+# The paths that can be an unsurfaced result. An .html page is a result a person reads elsewhere (a decision page, a
+# project-log page; show-result opens no tab for one), and a session's handoff is its own recovery file: neither is a result to badge.
 RESULT_RE='[^][:space:]"`()<>|'"'"'[]*\.(png|svg|jpe?g|gif|pdf|mp4|md)'
 SHOWN_RE='show-result|sot-fe preview|sot-nav'
 candidates=()
@@ -187,7 +187,7 @@ Q
   result; CLAUDE.md/README/skill files edited as part of the work are not.
   Intermediate/temp/test files do not count; when clearly a new result, DO
   intervene. Only a path under "Candidate results" below can be a finding: an
-  .html page goes to the person through the closing marker's Page:, and a
+  .html page is read elsewhere (a decision page, a project-log page), and a
   session's handoff is its own recovery file. A markdown file the session
   keeps for its own work (a queue, a brief written for an agent, notes) is not
   a result. Finding message: tell the session to badge <path> into the nav pane

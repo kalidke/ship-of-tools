@@ -630,11 +630,12 @@ of each.
   `case_channels_sends_one_request_with_the_row_and_handle_and_prints_one_line_each`, `case_channels_text_narrows_by_name_as_a_pairing_compares_names`,
   `case_channels_says_when_the_list_was_cut_and_when_it_is_empty_or_the_name_is_unknown`, `case_each_channels_refusal_has_its_words_and_exit_code`
   and `case_the_listing_verbs_are_refused_outside_a_session_and_on_bad_usage_sending_nothing`.
-- `show-result` opens no `.html` or `.htm` page (the maintainer, 2026-10-31: pages went to the browser, not to the
-  Queue): for a page under the calling row's project folder (`SOT_WORKSPACE_ROOT`) it prints the line that offers it,
-  `Page: <absolute path>` on the session's closing marker, and exits 0; a page elsewhere, which the Queue cannot open,
-  is refused with exit 2. It runs no `sot-fe` for a page; a session opens one only when its person asks, with
-  `sot-fe docs`. Everything else badges through `sot-fe preview` as before. `tests/test-show-result.sh`.
+- `show-result` opens no `.html` or `.htm` page (the maintainer, 2026-12-01: the Queue is for decisions, and a result
+  or a report goes into the repo's project log): for a page under the calling row's project folder
+  (`SOT_WORKSPACE_ROOT`) it prints the two cases, a decision page on the question's line as `Page: <absolute path>` and
+  a result or report in the project log as an experiment page or a journal entry (with none, its path named), and exits 0; a page elsewhere, which the Queue cannot open, is refused with
+  exit 2. It runs no `sot-fe` for a page; a session opens one only when its person asks, with `sot-fe docs`.
+  Everything else badges through `sot-fe preview` as before. `tests/test-show-result.sh`.
 - `sot-fe restart <session>` (`sot-fe/sot-fe-row.sh`, `send_workspace_restart`): the words and exit codes of rows' `workspace.restart`,
   which starts a marked Ready Codex session's agent again under this computer's Ship of Tools, in a new conversation (the
   daemon's rules are rows'). `<session>` is as typed, a slug as `sot-fe version` lists it after `row`, or an id. The verb

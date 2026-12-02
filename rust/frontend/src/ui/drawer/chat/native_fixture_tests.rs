@@ -249,7 +249,7 @@ impl State {
         let context = self.help_context();
         let action = self.bindings.resolve(&key, Some(&key), mods, context.consumes_text(), |a| context.allows(a));
         anyhow::ensure!(action == expect, "{key:?} resolved to {action:?}, not {expect:?}");
-        if super::connect::connect_action(self, action, &key, false, (ctrl, alt, false), "witness") {
+        if super::connect::connect_action(self, action, &key, false, (ctrl, alt, false), &crate::ui::input::keypress::KeyCell::for_test("witness")) {
         } else if matches!(action, Some(Action::ScrollLineUp | Action::ScrollLineDown)) {
             anyhow::ensure!(line_scroll_target(self.focus_prompts.focus(), self.layout_help.drawer()) == LineScroll::Chat, "Alt+Up is not the chat's");
             let (now, length) = self.scroll_ask();
@@ -788,7 +788,6 @@ impl State {
             "the hint does not carry the hello's word"
         );
         // A draft begun in the mapped channel; then the hub's chat goes unconfigured, seen at the link's return.
-        anyhow::ensure!(!self.keys_take_secrets(), "a mapped channel's keys are taken as secret");
         self.witness_key(Key::Character("a".into()), (false, false), None)?;
         anyhow::ensure!(self.chat.draft().map(|d| d.0) == Some("a"), "the draft was not begun");
         daemon.unconfigured = true;
@@ -813,10 +812,6 @@ impl State {
         self.chat.dismiss_picker();
         self.witness_pump(events, sent, &mut daemon)?;
         anyhow::ensure!(self.chat.in_setup(), "Escape over the list did not give the step back");
-        // While the step has the keys, a typed character is neither logged nor shown as the last key.
-        anyhow::ensure!(self.keys_take_secrets(), "the Connect step's keys are not taken as secret");
-        let typed = crate::ui::input::keypress::key_texts(&Key::Character("q".into()), self.keys_take_secrets());
-        anyhow::ensure!(typed == ("<typed>".to_string(), "<typed>".to_string()), "a typed key is said as {typed:?}");
         // Ctrl+V three times through the window's clipboard: each is a token, the draft is untouched, one connect goes.
         for token in [format!("{}{}", "xoxb-", "Q".repeat(40)), format!("{}{}", "xoxp-", "Q".repeat(40)), format!("{}{}", "xapp-", "Q".repeat(40))] {
             write_clipboard_text(token).map_err(|e| anyhow::anyhow!("clipboard: {e}"))?;

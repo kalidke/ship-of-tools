@@ -413,10 +413,10 @@ its name:
   any row shows changed (`work_state::poll`), or a row's input time did (Activity, below).
   `work_state::states` supplies pages with this host's registry sessions, sorted by handle, including sessions
   outside any row. It exposes `handle`, `host`, `repo`, `row`, `state`, `summary`, `question`, `options`, `recommend`,
-  `page`, `waiting`, `status_at` and `last_seen`; absent strings are empty. `page` is the page the latest stamp line
-  offered (`work_state::offered_page`): the question's `Page:` when it names one, else the summary's (a `SITREP:` or
-  `SITREP-WAITING:` line, a wait, a note), and `summary` is that line without the clause (the maintainer, 2026-10-31:
-  a page offered on a done or waiting row reaches the Queue as a question's does). `row_of_handle` serves the same page.
+  `page`, `waiting`, `status_at` and `last_seen`; absent strings are empty. `page` is the page the row's question offered (`question::parts`): its `Page:` and no other. A
+  `Page:` clause on a done or waiting line's summary (a `SITREP:` or `SITREP-WAITING:` line, a wait, a note) offers
+  nothing and is left out of `summary`, so no path shows as if it opened (the maintainer, 2026-12-01: the Queue is for
+  decisions; a result or a report goes into the repo's project log, or its path is named when there is none). `row_of_handle` serves the same page.
   Foreign and unknown-host entries are omitted. `row` is this daemon's row bound by `bound_handle`, else empty, never a registry-supplied row id alone.
   `handle::row_of_handle` applies the same binding and host rule for page actions; a known foreign entry refuses
   naming its daemon. The server reads the registry fresh on a blocking thread for each call. Pages' states reader

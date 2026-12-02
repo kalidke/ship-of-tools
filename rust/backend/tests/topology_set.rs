@@ -62,7 +62,7 @@ impl Env {
     fn start(tag: &str, self_host: &str, hosts_toml_text: &str, hub: Option<&Path>) -> Self {
         let tmp = match hub {
             Some(_) => tempfile::Builder::new().prefix("sot-toposet-").tempdir_in("/dev/shm").expect("tmpfs tempdir"),
-            None => tempfile::Builder::new().prefix("sot-toposet-").tempdir().expect("tempdir"),
+            None => tempfile::Builder::new().prefix("sot-toposet-").tempdir_in(sot_platform::test_scratch::durable_temp_dir()).expect("tempdir"),
         };
         let project_root = tmp.path().join("project");
         std::fs::create_dir_all(&project_root).expect("mkdir project_root");

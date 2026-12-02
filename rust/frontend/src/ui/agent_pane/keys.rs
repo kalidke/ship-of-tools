@@ -2,9 +2,9 @@
 
 use super::*;
 use std::ops::ControlFlow::{self, Break, Continue};
-use crate::ui::input::keypress::KeyPress;
+use crate::ui::input::keypress::{KeyCell, KeyPress};
 
-pub(in crate::ui) fn agent_pane_key(state: &mut State, key: KeyPress<'_>, label: String) -> ControlFlow<()> {
+pub(in crate::ui) fn agent_pane_key(state: &mut State, key: KeyPress<'_>, label: KeyCell) -> ControlFlow<()> {
     let KeyPress { event, action, ctrl, alt, shift, super_ } = key;
     if let Some(status) = state.agent_pane.held_key(&event.logical_key, event.repeat,
         !(ctrl || alt || shift || super_), Instant::now()) {
@@ -60,7 +60,7 @@ pub(in crate::ui) fn agent_pane_key(state: &mut State, key: KeyPress<'_>, label:
     Continue(())
 }
 
-fn agent_pane_page_key(state: &mut State, key: KeyPress<'_>, label: String) -> ControlFlow<()> {
+fn agent_pane_page_key(state: &mut State, key: KeyPress<'_>, label: KeyCell) -> ControlFlow<()> {
     let KeyPress { action, .. } = key;
     // Ordinary page actions scroll the client's local ring. Alternate-screen applications
     // receive the original key; shifted page keys already fall through action resolution.

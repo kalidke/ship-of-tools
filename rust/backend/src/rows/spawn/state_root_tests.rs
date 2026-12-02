@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn a_given_local_state_root_is_created_private_and_qualified() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir_in(sot_platform::test_scratch::durable_temp_dir()).unwrap();
     let root = dir.path().join("state/sot");
     let resolved = qualify_state_root(&root, None).expect("a durable scratch filesystem qualifies");
     assert_eq!(resolved, root.canonicalize().unwrap());

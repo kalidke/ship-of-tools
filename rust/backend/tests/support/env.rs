@@ -101,11 +101,12 @@ impl Env {
         // it directly — a real supervisor/voyage socket's own name is a
         // FIXED-LENGTH hash of the state dir path (`state_dir_hash`),
         // never that path itself nested under a socket directory — so
-        // `std::env::temp_dir()` (which honours `$TMPDIR`) is fine here
-        // on every platform.
+        // the temp dir (which honours `$TMPDIR`) is fine here on every
+        // platform. It holds the state root, so it must be on a disk:
+        // `durable_temp_dir` is the temp dir unless that is tmpfs.
         let tmp = tempfile::Builder::new()
             .prefix("sotcw-")
-            .tempdir_in(std::env::temp_dir())
+            .tempdir_in(sot_platform::test_scratch::durable_temp_dir())
             .expect("tempdir");
         // `runtime_tmp` (`SOT_RUNTIME_DIR`) is different: every real
         // supervisor/voyage socket AND this test's own wire socket

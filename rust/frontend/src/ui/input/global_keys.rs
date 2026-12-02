@@ -2,7 +2,7 @@
 
 use super::*;
 use std::ops::ControlFlow::{self, Break, Continue};
-use crate::ui::input::keypress::KeyPress;
+use crate::ui::input::keypress::{KeyCell, KeyPress};
 
 #[derive(Default, Debug, PartialEq, Eq)]
 pub(in crate::ui) struct LayoutEffect {
@@ -14,11 +14,11 @@ pub(in crate::ui) struct LayoutEffect {
 pub(in crate::ui) trait LayoutPort {
     fn layout_focus(&mut self, focus: PaneFocus);
     fn layout_monitor_sync(&mut self);
-    fn layout_label(&mut self, label: String);
+    fn layout_label(&mut self, label: KeyCell);
     fn layout_redraw(&mut self);
 }
 impl LayoutEffect {
-    pub(in crate::ui) fn apply(self, port: &mut impl LayoutPort, label: Option<String>) {
+    pub(in crate::ui) fn apply(self, port: &mut impl LayoutPort, label: Option<KeyCell>) {
         if let Some(focus) = self.focus { port.layout_focus(focus); }
         if self.monitor_sync { port.layout_monitor_sync(); }
         if let Some(label) = label { port.layout_label(label); }
@@ -129,7 +129,7 @@ pub(in crate::ui) fn quit_hint(chord: &str) -> String {
     format!("{chord} does not close the window from this pane; press it in the file or preview pane")
 }
 
-pub(in crate::ui) fn window_chords(state: &mut State, key: KeyPress<'_>, label: String) -> ControlFlow<()> {
+pub(in crate::ui) fn window_chords(state: &mut State, key: KeyPress<'_>, label: KeyCell) -> ControlFlow<()> {
     let KeyPress { event, action, .. } = key;
     // F5: manual reconnect trigger — collapses the
     // transport's current reconnect wait and retries
@@ -219,7 +219,7 @@ pub(in crate::ui) fn window_chords(state: &mut State, key: KeyPress<'_>, label: 
     Continue(())
 }
 
-pub(in crate::ui) fn navigation_chords(state: &mut State, key: KeyPress<'_>, label: String) -> ControlFlow<()> {
+pub(in crate::ui) fn navigation_chords(state: &mut State, key: KeyPress<'_>, label: KeyCell) -> ControlFlow<()> {
     let KeyPress { event, action, .. } = key;
     // Ctrl+Arrow: spatial pane focus move (4-way grid). The
     // arrow-only case stays per-pane (tree nav / no-op),
@@ -249,8 +249,8 @@ pub(in crate::ui) fn navigation_chords(state: &mut State, key: KeyPress<'_>, lab
             // Cmd+Arrow on macOS) instead of a hard-coded
             // "Ctrl+" prefix, which used to print "Ctrl+Left"
             // even once the chord was remapped.
-            state.last_key = Some(state.bindings.first_label(
-                action.expect("dir implies a resolved focus action"),
+            state.last_key = Some(KeyCell::binding(
+                &state.bindings, action.expect("dir implies a resolved focus action"),
             ));
             state.window.request_redraw();
             return Break(());
@@ -297,7 +297,7 @@ pub(in crate::ui) fn navigation_chords(state: &mut State, key: KeyPress<'_>, lab
     Continue(())
 }
 
-pub(in crate::ui) fn layout_chords(state: &mut State, key: KeyPress<'_>, label: String) -> ControlFlow<()> {
+pub(in crate::ui) fn layout_chords(state: &mut State, key: KeyPress<'_>, label: KeyCell) -> ControlFlow<()> {
     let KeyPress { action, .. } = key;
     let context = state.help_context();
     let gates = state.layout_gates();
@@ -320,7 +320,7 @@ pub(in crate::ui) fn layout_chords(state: &mut State, key: KeyPress<'_>, label: 
     Continue(())
 }
 
-pub(in crate::ui) fn drawer_chords(state: &mut State, key: KeyPress<'_>, label: String) -> ControlFlow<()> {
+pub(in crate::ui) fn drawer_chords(state: &mut State, key: KeyPress<'_>, label: KeyCell) -> ControlFlow<()> {
     let KeyPress { action, .. } = key;
     // A drawer's own key cycles it: closed, open, full height (`LayoutHelp::cycle_drawer`), closed.
     // Ctrl+J: the REPL drawer. VS Code's panel-toggle convention; reads

@@ -4,7 +4,10 @@
 # a DIR that already holds a built bash is reused. The build runs in a folder of its own and is moved to DIR whole, so a
 # second run racing this one never sees half a build. Needs curl, tar, make, a C compiler, one of bison, yacc or byacc
 # (the tarball's parse.y is newer than its y.tab.c, so make runs yacc) and no sudo; a DIR that already holds a built
-# bash needs none of them. Hosted Linux jobs cache the executable by version and runner image; a cache miss tries
+# bash needs none of them. The programs make builds and runs during the build (bashversion and mkbuiltins among them)
+# take their own flags, CFLAGS_FOR_BUILD, so the older C dialect is given to them too: under gcc 15's default dialect
+# bashversion fails on an implicit function declaration and mkbuiltins on an empty parameter list. Hosted Linux jobs
+# cache the executable by version and runner image; a cache miss tries
 # GNU, then a fallback mirror, verifying the pinned checksum before extraction. rc-gate.sh also calls it.
 # Exit 2 when a need is missing or the build fails.
 set -u
@@ -31,7 +34,7 @@ if [ ! -x "$dir/bash" ]; then
         cd bash-3.2.57 &&
         ./configure --without-bash-malloc --disable-nls \
             CFLAGS='-O1 -std=gnu89 -Wno-implicit-function-declaration -Wno-implicit-int' > configure.log 2>&1 &&
-        make > make.log 2>&1
+        make CFLAGS_FOR_BUILD='-g -std=gnu89 -Wno-implicit-function-declaration -Wno-implicit-int' > make.log 2>&1
     } > "$work/build.log" 2>&1 || { echo "bash32.sh: the bash 3.2.57 build failed:" >&2; tail -n 40 "$work/build.log" "$work"/bash-3.2.57/configure.log "$work"/bash-3.2.57/make.log >&2 2> /dev/null; exit 2; }
     # a racing build that finished first leaves DIR in place; either result is a built bash
     mv "$work/bash-3.2.57" "$dir" 2> /dev/null || [ -x "$dir/bash" ] || exit 2

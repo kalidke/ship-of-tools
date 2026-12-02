@@ -63,7 +63,7 @@ pub(super) struct ChromeView<'a> {
     pub(super) tree_empty: bool,
     pub(super) contrast_dim: bool,
     pub(super) concept_status: &'a String,
-    pub(super) last_key: &'a Option<String>,
+    pub(super) last_key: &'a Option<KeyCell>,
     pub(super) nav_spill_active: bool,
     pub(super) preview_name: &'a Option<String>,
     pub(super) pinned_preview_node_id: &'a Option<String>,

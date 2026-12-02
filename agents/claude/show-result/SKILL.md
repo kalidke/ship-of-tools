@@ -1,6 +1,6 @@
 ---
 name: show-result
-description: Surface a result you just produced (plot, image, screenshot, PDF, HTML report, built doc, output file, published page) — badge it into the FE nav/preview pane, offer an HTML page to the person's Queue, or open a URL in the OS browser. Never merely name a path or URL in text.
+description: Surface a result you just produced (plot, image, screenshot, PDF, HTML report, built doc, output file, published page) — badge it into the FE nav/preview pane, write an HTML report into the project log, or open a URL in the OS browser. Never merely name a path or URL in text.
 ---
 
 # show-result — put what you made in front of the user
@@ -16,15 +16,18 @@ otherwise *name a path* or *paste a URL*), and on "open it in the browser",
 | You produced | Command | Lands in |
 |---|---|---|
 | Image, figure, PDF, markdown, source file | `show-result <path>` | FE nav + preview pane (badge) |
-| A built site, ANY page inside it, or a self-contained `.html` | `Page: <abs-path>` at the end of your closing marker line | the person's Queue (a card) |
+| An HTML report or result page | write it into the repo's `project-log/` as an experiment page or a journal entry (the `project-log` skill), and say so in your closing words | the project log, where the person reads it |
 | An http(s) URL — page, PR, CI run, dashboard | `sot-fe open-url <url>` | FE machine's OS browser |
 
-An HTML page is offered, never opened in a new tab (the maintainer, 2026-10-31, found pages still posting
-directly to the browser and not to the queue). End your reply's closing marker line with `Page: <absolute path>`:
-`SITREP-QUESTION:` when you ask, `SITREP-WAITING:` while you wait, `SITREP:` when you close. The daemon keeps the page on
-your row's latest stamp and the Queue opens it from its card. The page must lie under your row's project folder (keep
-pages in `dev/output/pages/`). `show-result <page.html>` opens nothing: it prints that line with the absolute path, or
-refuses a page outside the folder. Only when the person asks to see a page now, open it with
+The Queue is for decisions (the maintainer, 2026-12-01). A result or a report is never offered to it, and is not
+published outside the repo unless your person asks. A report goes into the project log with the skill's own verbs
+(`add-experiment`, `add-journal`). If the repo has no `project-log/`, do not make one unasked: name the page's path in
+your closing words and say your person can ask to see it now or ask for a project log to be started. A built site (a
+package's built docs) is not a report: it stays where its build wrote it and is opened with `sot-fe docs` when your
+person asks. The only page the Queue opens is a question's decision page: end the `SITREP-QUESTION:` line (or the
+`blocked` stamp) with `Page: <absolute path>`, a page under your row's project folder (keep them in
+`dev/output/pages/`). A `Page:` on any other line offers nothing. `show-result <page.html>` opens nothing: it prints
+both cases, or refuses a page outside the project folder. Only when the person asks to see a page now, open it with
 `sot-fe docs <ws> <abs-path>`.
 
 `open-url` puts the address on a command line any account on the box can read: never pass it an address with a

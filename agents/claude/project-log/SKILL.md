@@ -14,6 +14,12 @@ new page into navigation. The conventions the pages themselves follow are
 written out in full on `project-log/reference/how-we-work.html` once `init`
 has run — read that page before writing content into a scaffolded page.
 
+A result or a report a session produces belongs in this record, as an experiment page (`add-experiment`) or a journal
+entry (`add-journal`), with its figures in `project-log/figures/`, and the session says so in its closing words. It is
+not offered to the Queue, which is for decisions (the maintainer, 2026-12-01), and is not published outside the repo
+unless the person asks. A built site is not a report and does not go here. In a repo with no `project-log/`, a session
+does not run `init` unasked.
+
 ## Setup (every verb starts here)
 
 Use the directory of the SKILL.md you loaded. Claude supplies the skill's base

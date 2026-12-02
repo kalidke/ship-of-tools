@@ -177,7 +177,7 @@ pub(in crate::ui) struct PaintedClient {
     run: String,
 }
 
-/// Fit the held line to its actual painted width, keeping the count and the most recent text.
+/// Fit the held line to its actual painted width, keeping the count and the newest marks.
 pub(in crate::ui) fn pane_overlay_row(line: &str, width: usize) -> String {
     use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
     let Some((label, text)) = line.strip_prefix("held, not sent (").and_then(|s| s.split_once("): ")) else {
@@ -196,24 +196,12 @@ pub(in crate::ui) fn pane_overlay_row(line: &str, width: usize) -> String {
     format!("{prefix}{}", &text[start..])
 }
 
-/// Terminal bytes are shown as text, never interpreted by the chrome or its shaper.
+/// The held inputs as marks, never as text: one `•` for each held input (a key, an escape sequence or a whole paste),
+/// `⏎` for one that holds a carriage return (an Enter, or a paste with a line break). A password typed while the
+/// screen is not live must not be drawn, so no held byte, and no input's length, reaches the screen; the count says
+/// how many inputs are held.
 fn held_text(entries: &[Vec<u8>]) -> String {
-    let mut out = String::new();
-    for entry in entries {
-        let text = entry.strip_prefix(b"\x1b[200~").and_then(|s| s.strip_suffix(b"\x1b[201~")).unwrap_or(entry);
-        for ch in String::from_utf8_lossy(text).chars() {
-            match ch {
-                '\r' => out.push('⏎'),
-                '\0'..='\u{1f}' => { out.push('^'); out.push(char::from_u32(ch as u32 + 64).expect("ASCII control")); }
-                '\u{7f}' => out.push_str("^?"),
-                '\u{2028}' | '\u{2029}' | '\u{61c}' | '\u{200e}' | '\u{200f}' |
-                '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' => out.push(' '),
-                c if c.is_control() => out.push(' '),
-                c => out.push(c),
-            }
-        }
-    }
-    out
+    entries.iter().map(|entry| if entry.contains(&b'\r') { '⏎' } else { '•' }).collect()
 }
 
 impl<C: PaneClient> AgentPane<C> {

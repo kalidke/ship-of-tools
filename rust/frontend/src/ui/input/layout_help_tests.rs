@@ -38,13 +38,13 @@ impl Harness {
     }
     fn close(&mut self) { let e = self.layout.close_help(); e.apply(self, None); }
     fn toggle(&mut self, tenant: DrawerContent) {
-        let e = self.layout.toggle_drawer(tenant, self.focus.focus()); e.apply(self, Some("bound".into()));
+        let e = self.layout.toggle_drawer(tenant, self.focus.focus()); e.apply(self, Some(KeyCell::for_test("bound")));
     }
     fn cycle(&mut self, tenant: DrawerContent) {
         self.cycle_on(tenant, &LayoutPreset::default_laptop());
     }
     fn cycle_on(&mut self, tenant: DrawerContent, base: &LayoutPreset) {
-        let e = self.layout.cycle_drawer(tenant, self.focus.focus(), base); e.apply(self, Some("bound".into()));
+        let e = self.layout.cycle_drawer(tenant, self.focus.focus(), base); e.apply(self, Some(KeyCell::for_test("bound")));
     }
     fn action(&mut self, action: Action) -> bool { self.gated(action, LayoutGates::default()) }
     fn gated(&mut self, action: Action, gates: LayoutGates) -> bool {
@@ -52,7 +52,7 @@ impl Harness {
         context.restore = self.layout.restore_available(self.focus.focus(), gates);
         context.modal = gates.editing || gates.prompt || gates.picker;
         let e = self.layout.layout_action(Some(action), &context, self.focus.focus(), gates);
-        if let Some(e) = e { e.apply(self, Some("layout".into())); true } else { false }
+        if let Some(e) = e { e.apply(self, Some(KeyCell::for_test("layout"))); true } else { false }
     }
     fn key(&mut self, logical_key: Key, action: Option<Action>, repeat: bool, ctrl: bool, super_: bool) -> ControlFlow<()> {
         let now = self.now;
@@ -75,7 +75,7 @@ impl LayoutPort for Harness {
         self.focus.set_focus(focus);
     }
     fn layout_monitor_sync(&mut self) { self.events.push("monitor".into()); }
-    fn layout_label(&mut self, label: String) { self.events.push(format!("label:{label}")); }
+    fn layout_label(&mut self, label: KeyCell) { self.events.push(format!("label:{}", label.text())); }
     fn layout_redraw(&mut self) { tracing::debug!("recorder redraw"); self.events.push("redraw".into()); }
 }
 impl HelpBrowserPort for Harness {
@@ -442,6 +442,24 @@ fn help_diagnostics_keep_targets_fields_and_order() {
     for (a, b) in [("context help requested", "recorder clock"), ("help drawer key", "recorder html"),
         ("recorder html", "help cheat sheet:"), ("help cheat sheet:", "recorder status")] { assert!(at(a) < at(b)); }
     assert!(text[at("recorder status")..].contains("recorder redraw")); assert!(!text.contains("key pressed"));
+}
+
+/// The Help search's typed path: four typed keys with no modifier write no help line, a key said as itself writes one.
+#[test]
+fn typed_keys_in_the_help_search_write_no_help_line() {
+    let capture = sot_platform::test_log::capture();
+    let mut h = Harness::new(DrawerContent::Closed, PaneFocus::NavTree, false); h.open();
+    let now = h.now;
+    for k in [Key::Character("p".into()), Key::Character("W".into()), Key::Character("9".into()), Key::Named(NamedKey::Space),
+        Key::Named(NamedKey::Backspace)] {
+        let e = h.layout.help_key(HelpKey { logical_key: &k, action: None, repeat: false, modifiers: PLAIN },
+            h.context.clone(), h.focus.focus(), &h.bindings, || now);
+        finish_help_key(e, &mut h);
+    }
+    let text = capture.text();
+    let lines: Vec<&str> = text.lines().filter(|l| l.contains("help drawer key")).collect();
+    assert_eq!(lines.len(), 1, "{text}");
+    assert!(lines[0].contains("Backspace"), "{text}");
 }
 
 /// The chat is shown in Chat and in Help opened from Chat, and nowhere else: not once the REPL opens over that Help, not

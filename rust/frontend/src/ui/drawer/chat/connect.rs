@@ -18,7 +18,7 @@ use sot_protocol::ops::{ChatCode, ChatConnectRes, ChatOtherApp, ChatToken, ChatU
 
 use crate::net::dial::HostKey;
 use crate::net::transport::{ChatReply, OutgoingReq};
-use crate::ui::input::keypress::KeyPress;
+use crate::ui::input::keypress::{KeyCell, KeyPress};
 use crate::ui::*;
 use sot_platform::host::env::Env;
 
@@ -683,7 +683,7 @@ pub(super) fn login_in(env: &Env) -> String {
 }
 
 /// A key in the Chat tenant while the Connect step shows (`connect_action`).
-pub(in crate::ui) fn connect_key(state: &mut State, key: &KeyPress<'_>, label: &str) -> bool {
+pub(in crate::ui) fn connect_key(state: &mut State, key: &KeyPress<'_>, label: &KeyCell) -> bool {
     let KeyPress { event, action, ctrl, alt, super_, .. } = *key;
     connect_action(state, action, &event.logical_key, event.repeat, (ctrl, alt, super_), label)
 }
@@ -691,7 +691,7 @@ pub(in crate::ui) fn connect_key(state: &mut State, key: &KeyPress<'_>, label: &
 /// The Connect step takes every key in the drawer: PageUp and PageDown scroll its screen, Left, Right, the copy chord and
 /// `chat.setup` (which opens another workspace's channel list where the step offers it) are its own, and Enter, Escape and paste are read by the drawer's prompt machine (`prompt_step`), so a paste is a token and goes
 /// nowhere else; any other key is taken and does nothing. Whether the step took it (it shows).
-pub(in crate::ui) fn connect_action(state: &mut State, action: Option<Action>, key: &Key, repeat: bool, mods: (bool, bool, bool), label: &str) -> bool {
+pub(in crate::ui) fn connect_action(state: &mut State, action: Option<Action>, key: &Key, repeat: bool, mods: (bool, bool, bool), label: &KeyCell) -> bool {
     if !state.chat.in_setup() {
         return false;
     }
@@ -727,10 +727,10 @@ pub(in crate::ui) fn connect_action(state: &mut State, action: Option<Action>, k
         }
         if asks.close {
             let effect = state.layout_help.toggle_drawer(DrawerContent::Chat, state.focus_prompts.focus());
-            effect.apply(state, Some(label.to_string()));
+            effect.apply(state, Some(label.clone()));
         }
     }
-    state.last_key = Some(label.to_string());
+    state.last_key = Some(label.clone());
     state.window.request_redraw();
     true
 }

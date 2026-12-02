@@ -33,12 +33,21 @@ pub(in crate::ui) fn keyboard_input(state: &mut State, event_loop: &ActiveEventL
         |state| state.reply_bar_key(bar_key_kind(&event.logical_key, event.repeat, modifiers), std::time::Instant::now()),
         |state, route| match route {
             InputRoute::Prompt(step) => confirm_quit_key(state, event_loop, step),
-            InputRoute::Next(action, (label, context, was_destroy_pending)) => {
+            InputRoute::Next(action, (texts, context, was_destroy_pending)) => {
                 let key = KeyPress { event: &event, action, ctrl: modifiers.control_key(), alt: modifiers.alt_key(),
                     shift: modifiers.shift_key(), super_: modifiers.super_key() };
-                let _ = route_key(state, event_loop, key, label, context, was_destroy_pending);
+                let _ = route_key(state, event_loop, key, texts, context, was_destroy_pending);
             }
         });
+}
+
+/// A modifier, lock or mode key pressed alone (Control, Shift, Alt, Super, Meta, AltGraph, Fn, Hyper, ModeChange, Caps Lock,
+/// Num Lock, Scroll Lock, Fn Lock, Symbol Lock): no binding, no line in the log and no change to the last-key cell. The quit
+/// prompt ignores the same keys.
+pub(in crate::ui) fn is_modifier_or_lock(key: &Key) -> bool {
+    matches!(key, Key::Named(NamedKey::Control | NamedKey::Shift | NamedKey::Alt | NamedKey::Super | NamedKey::Meta
+        | NamedKey::AltGraph | NamedKey::CapsLock | NamedKey::NumLock | NamedKey::ScrollLock | NamedKey::FnLock
+        | NamedKey::SymbolLock | NamedKey::ModeChange | NamedKey::Fn | NamedKey::Hyper))
 }
 
 /// The raw-event boundary used by KeyboardInput and headless routing tests. The quit prompt takes a key first; then
@@ -53,8 +62,7 @@ pub(in crate::ui) fn input_continuation<S, P>(
         next(state, InputRoute::Prompt(quit_prompt_step(keep, logical, repeat, quit_again)));
         return;
     }
-    if matches!(logical, Key::Named(NamedKey::Control | NamedKey::Shift |
-        NamedKey::Alt | NamedKey::Super | NamedKey::Meta | NamedKey::AltGraph)) { return; }
+    if is_modifier_or_lock(logical) { return; }
     let (action, prepared) = resolve(state);
     if bar(state) { return; }
     next(state, InputRoute::Next(action, prepared));
@@ -62,7 +70,7 @@ pub(in crate::ui) fn input_continuation<S, P>(
 
 pub(in crate::ui) enum InputRoute<P> { Prompt(QuitPromptStep), Next(Option<Action>, P) }
 
-fn prepare_keyboard_input(state: &mut State, modifiers: ModifiersState, event: &KeyEvent) -> (Option<Action>, (String, help::Context, Option<WsKey>)) {
+fn prepare_keyboard_input(state: &mut State, modifiers: ModifiersState, event: &KeyEvent) -> (Option<Action>, (KeyTexts, help::Context, Option<WsKey>)) {
     // Escape can restore layout before reaching the preview's pane handler.
     if state.focus_prompts.focus() == PaneFocus::Preview && event.logical_key == Key::Named(NamedKey::Escape) {
         state.shaped.clear_selection();
@@ -78,34 +86,76 @@ fn prepare_keyboard_input(state: &mut State, modifiers: ModifiersState, event: &
     // mode switch, etc.) silently clears it. Same pattern
     // as the now-retired exit-confirm.
     let was_destroy_pending = state.selected.take_destroy_arm();
-    let label = key_texts(&event.logical_key, state.keys_take_secrets()).0;
     let ctrl = modifiers.control_key();
     let alt = modifiers.alt_key();
     let shift = modifiers.shift_key();
     let super_ = modifiers.super_key();
+    let texts = key_texts(&event.logical_key, ctrl, alt, super_);
     let base_key = event.key_without_modifiers();
     let context = state.help_context();
     let action = state.bindings.resolve(&event.logical_key, Some(&base_key),
         Modifiers { ctrl, alt, shift, super_ }, context.consumes_text(), |a| context.allows(a));
-    (action, (label, context, was_destroy_pending))
+    (action, (texts, context, was_destroy_pending))
 }
 
-/// A key as the last-key cell and the log say it: its label and its logged form. While the keys go to a screen that takes
-/// secrets (`State::keys_take_secrets`), a typed character is neither: both say `<typed>`, so a token typed by hand reaches
-/// no log line and no drawn cell; a named key (Enter, Escape, the arrows) is said as always.
-pub(in crate::ui) fn key_texts(logical: &Key, secret: bool) -> (String, String) {
+/// Whether a key types text: every key but a named one other than Space, and a character only in a chord that types
+/// (`chord_types_text`, the window's one rule). Ctrl+k and Cmd+c (macOS) are chords, not text; a letter, a shifted letter,
+/// a digit, Space, the Compose key (it marks a composed character, as a dead key does), a character typed with AltGr or Option, a dead key and an unidentified key are text.
+fn key_types_text(logical: &Key, ctrl: bool, alt: bool, super_: bool) -> bool {
     match logical {
-        Key::Character(_) if secret => ("<typed>".into(), "<typed>".into()),
-        _ => (key_label(logical), format!("{logical:?}")),
+        Key::Named(NamedKey::Space | NamedKey::Compose) => chord_types_text(ctrl, alt, super_),
+        Key::Named(_) => false,
+        _ => chord_types_text(ctrl, alt, super_),
+    }
+}
+
+/// What the last-key cell shows. Its text is private to this module and only `key_texts` makes one from a pressed key
+/// (the one place that decides a typed key says `<typed>`); the one other constructor is `binding`, which takes a keymap
+/// and an action and says the keymap's words for that action's chord, where the window shows a binding and no key was
+/// pressed. Tests make one with `for_test`, which exists only under `cfg(test)`.
+#[derive(Clone, Debug, PartialEq)]
+pub(in crate::ui) struct KeyCell(String);
+
+impl KeyCell {
+    /// The keymap's own words for an action's chord, never a pressed key's.
+    pub(in crate::ui) fn binding(bindings: &KeyBindings, action: Action) -> Self { Self(bindings.first_label(action)) }
+    #[cfg(test)]
+    pub(in crate::ui) fn for_test(label: &str) -> Self { Self(label.to_string()) }
+    pub(in crate::ui) fn text(&self) -> &str { &self.0 }
+}
+
+/// What a log line may say of a key: its logged form and its label, made only by `key_texts`, and only for a key that
+/// does not type text.
+pub(in crate::ui) struct KeyLog { key: String, label: String }
+
+impl KeyLog {
+    pub(in crate::ui) fn key(&self) -> &str { &self.key }
+    pub(in crate::ui) fn label(&self) -> &str { &self.label }
+}
+
+/// The cell's text and the log's words for a key (`key_texts`).
+pub(in crate::ui) type KeyTexts = (KeyCell, Option<KeyLog>);
+
+/// A key as the last-key cell and the log say it: its label, and its logged form, which is `None` for a key that types
+/// text. The one place that decides: a typed key's cell says `<typed>` and it writes no log line at all, so a password
+/// typed in any session leaves no character, no modifier and no repeat flag in the log; a key said as itself (Ctrl+k,
+/// Enter, Escape, the arrows) keeps its line. Every log line that carries a key goes through here
+/// (`typed_keys_are_never_logged_or_shown`, `no_log_line_names_a_key_but_through_key_texts`); the types hold the cell and the two lines that take a `KeyLog`: only this function makes either from a key.
+pub(in crate::ui) fn key_texts(logical: &Key, ctrl: bool, alt: bool, super_: bool) -> KeyTexts {
+    if key_types_text(logical, ctrl, alt, super_) {
+        (KeyCell("<typed>".into()), None)
+    } else {
+        let label = key_label(logical);
+        (KeyCell(label.clone()), Some(KeyLog { key: format!("{logical:?}"), label }))
     }
 }
 
 /// Routes one keypress through the layers in their fixed order; `Break` ends the keypress, `Continue` hands it on.
-fn route_key(state: &mut State, event_loop: &ActiveEventLoop, key: KeyPress<'_>, label: String, context: help::Context, was_destroy_pending: Option<WsKey>) -> ControlFlow<()> {
+fn route_key(state: &mut State, event_loop: &ActiveEventLoop, key: KeyPress<'_>, texts: KeyTexts, context: help::Context, was_destroy_pending: Option<WsKey>) -> ControlFlow<()> {
     let dismissed = state.focus_prompts.dismiss_stay_key(context.consumes_text());
     let covered = state.reply_bar.covered();
     covered_key_continuation(state, covered, dismissed, |state| state.window.request_redraw(), |state| {
-        route_key_layers(state, event_loop, key, label, context, was_destroy_pending)
+        route_key_layers(state, event_loop, key, texts, context, was_destroy_pending)
     })
 }
 
@@ -126,22 +176,23 @@ pub(in crate::ui) fn stayed_key_continuation<S>(state: &mut S, dismissed: Option
     next(state)
 }
 
-fn route_key_layers(state: &mut State, event_loop: &ActiveEventLoop, key: KeyPress<'_>, label: String,
+fn route_key_layers(state: &mut State, event_loop: &ActiveEventLoop, key: KeyPress<'_>, (label, logged): KeyTexts,
     context: help::Context, was_destroy_pending: Option<WsKey>) -> ControlFlow<()> {
     let KeyPress { event, ctrl, alt, shift, super_, .. } = key;
     help_key(state, key, context.clone())?;
 
-    let logged = key_texts(&event.logical_key, state.keys_take_secrets()).1;
-    tracing::info!(
-        logical_key = %logged,
-        label = %label,
-        repeat = event.repeat,
-        ctrl,
-        shift,
-        alt,
-        super_,
-        "key pressed"
-    );
+    if let Some(logged) = logged {
+        tracing::debug!(
+            key = %logged.key(),
+            label = %logged.label(),
+            repeat = event.repeat,
+            ctrl,
+            shift,
+            alt,
+            super_,
+            "key pressed"
+        );
+    }
     window_chords(state, key, label.clone())?;
     quit_chord(state, event_loop, key, context)?;
     navigation_chords(state, key, label.clone())?;

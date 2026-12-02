@@ -56,7 +56,11 @@ for v in $(compgen -v SOT_); do
 done
 unset XDG_CONFIG_HOME XDG_STATE_HOME XDG_DATA_HOME JULIA_LOAD_PATH JULIA_PROJECT
 
-SMOKE="$(mktemp -d "${TMPDIR:-/tmp}/sot-smoke.XXXXXX")"
+# The scratch home holds the daemon's state root, which the daemon refuses on tmpfs or ramfs (ADR 0043 decision 23), and
+# Ubuntu 26.04 mounts /tmp so: a TMPDIR on either gives way to /var/tmp. Where stat cannot say (macOS), it stays.
+SMOKE_BASE="${TMPDIR:-/tmp}"
+case "$(stat -f -c %T "$SMOKE_BASE" 2> /dev/null)" in tmpfs | ramfs) SMOKE_BASE=/var/tmp ;; esac
+SMOKE="$(mktemp -d "$SMOKE_BASE/sot-smoke.XXXXXX")"
 SMOKE="$(cd "$SMOKE" && pwd)"
 export HOME="${SOT_SMOKE_HOME:-$SMOKE/home}"
 mkdir -p "$HOME"

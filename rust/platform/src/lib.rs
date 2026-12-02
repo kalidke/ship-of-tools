@@ -24,6 +24,8 @@ pub mod test_log;
 #[cfg(feature = "test-support")]
 pub mod test_scan;
 #[cfg(feature = "test-support")]
+pub mod test_scratch;
+#[cfg(feature = "test-support")]
 pub mod test_wait;
 
 /// The ways a platform primitive fails: the OS said no (`Io`, its code kept so a caller can recognize storage

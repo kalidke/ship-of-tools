@@ -11,22 +11,19 @@ pub(in crate::ui) enum QuitPromptStep {
 }
 
 /// The prompt consumes logical keys without consulting configurable actions, except that the quit chord itself
-/// (`quit_again`, resolved by the caller from the bindings) and a modifier pressed alone change nothing: a second
+/// (`quit_again`, resolved by the caller from the bindings) and a modifier, lock or mode key pressed alone (`is_modifier_or_lock`) change nothing: a second
 /// Ctrl+Q, which is a Ctrl press and then a Q, leaves the question open instead of cancelling and reopening it.
 pub(in crate::ui) fn quit_prompt_step(keep: bool, key: &Key, repeat: bool, quit_again: bool) -> QuitPromptStep {
-    let step = if repeat || quit_again {
+    if repeat || quit_again {
         QuitPromptStep::Ignore
     } else {
         match key {
-            Key::Named(NamedKey::Control | NamedKey::Shift | NamedKey::Alt | NamedKey::Super | NamedKey::Meta
-                | NamedKey::AltGraph) => QuitPromptStep::Ignore,
+            k if crate::ui::input::keypress::is_modifier_or_lock(k) => QuitPromptStep::Ignore,
             Key::Named(NamedKey::Tab) => QuitPromptStep::Stay { keep: !keep },
             Key::Named(NamedKey::Enter) => QuitPromptStep::Leave(if keep { LeaveIntent::Keep } else { LeaveIntent::Close }),
             _ => QuitPromptStep::Cancel,
         }
-    };
-    tracing::info!(?step, "quit prompt: key");
-    step
+    }
 }
 
 /// The quit question, and how its keys answer it (`quit_prompt_step`).

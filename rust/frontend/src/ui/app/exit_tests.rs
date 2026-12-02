@@ -41,6 +41,7 @@ fn quit_transitions_log_only_finite_fields() {
     assert!(!prompt.ask_quit(true));
     let _ = quit_prompt_click(None, None);
     let _ = quit_prompt_step(false, &Key::Character("typed-fixture-text".into()), false, false);
+    for key in [Key::Named(NamedKey::Enter), Key::Named(NamedKey::Tab)] { let _ = quit_prompt_step(false, &key, false, false); }
     let leases = crate::lease::Leases::new(true, vec![]);
     let mut leaving = None;
     let mut should_exit = false;
@@ -50,7 +51,6 @@ fn quit_transitions_log_only_finite_fields() {
     for (message, target) in [
         ("quit prompt: open", "sot::ui::app::exit"),
         ("quit prompt: refused, another prompt is open", "sot::ui::app::exit"),
-        ("quit prompt: key", "sot::ui::app::exit"),
         ("quit prompt: press", "sot::ui::app::dialog"),
         ("window: leaving", "sot::ui::app::exit"),
     ] {
@@ -59,6 +59,8 @@ fn quit_transitions_log_only_finite_fields() {
         assert!(line.contains(&format!(" {target}: ")), "wrong target for {message}: {line}");
     }
     assert!(!text.contains("typed-fixture-text"));
+    // No key pressed under the prompt writes a line: the step a typed key takes would time it.
+    assert!(!text.contains("quit prompt: key"), "{text}");
 }
 
 #[tokio::test]

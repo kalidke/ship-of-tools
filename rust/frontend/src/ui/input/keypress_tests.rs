@@ -161,3 +161,83 @@ fn nothing_reaches_a_pane_under_a_covered_bar() {
     let flow = covered_key_continuation(&mut (), false, None, |_| (), |_| { panes += 1; Continue(()) });
     assert_eq!((flow, panes), (Continue(()), 1), "no covered bar: the key goes on");
 }
+
+/// The one rule of what a key log line and the last-key cell may say: a key that types text says `<typed>` in the cell and
+/// has no log line (`None`); a chord that does not type, and a named key other than Space, are said as they are.
+#[test]
+fn typed_keys_are_never_logged_or_shown() {
+    use winit::keyboard::{Key, NamedKey, NativeKey};
+    let mac = cfg!(target_os = "macos");
+    let ch = |c: &str| Key::Character(c.into());
+    // (key, ctrl, alt, super_, typed). Shift changes nothing in the rule, so it has no column. A Super chord types
+    // everywhere but on a Mac, where it is the Command chord.
+    let rows: Vec<(Key, bool, bool, bool, bool)> = vec![
+        (ch("x"), false, false, false, true), (ch("X"), false, false, false, true), (ch("7"), false, false, false, true),
+        (ch(";"), false, false, false, true), (Key::Named(NamedKey::Space), false, false, false, true),
+        (Key::Dead(Some('`')), false, false, false, true), (Key::Dead(None), false, false, false, true),
+        (Key::Unidentified(NativeKey::Unidentified), false, false, false, true),
+        (ch("x"), true, false, false, false), (ch("x"), true, true, false, true), (ch("x"), false, true, false, true),
+        (ch("x"), false, false, true, !mac), (Key::Named(NamedKey::Space), true, false, false, false),
+        (Key::Named(NamedKey::Enter), false, false, false, false), (Key::Named(NamedKey::Escape), true, true, true, false),
+        (Key::Named(NamedKey::ArrowLeft), false, false, false, false), (Key::Named(NamedKey::F5), false, true, false, false),
+        (Key::Named(NamedKey::Backspace), false, false, false, false), (Key::Named(NamedKey::Compose), false, false, false, true),
+    ];
+    for (key, ctrl, alt, super_, typed) in rows {
+        let (label, logged) = key_texts(&key, ctrl, alt, super_);
+        if typed {
+            assert_eq!((label.text(), logged.is_some()), ("<typed>", false), "{key:?} {ctrl} {alt} {super_}");
+        } else {
+            assert_eq!(label.text(), key_label(&key), "{key:?} {ctrl} {alt} {super_}");
+            assert_eq!(logged.map(|l| l.key), Some(format!("{key:?}")), "{key:?} {ctrl} {alt} {super_}");
+        }
+    }
+}
+
+/// A tripwire, not a proof: a `tracing::` macro in the window's crate that names `logical_key`, `event.text`,
+/// `text_with_all_modifiers` or `Key::Character` must have a `key_texts(` call in it, in the line the macro starts on or in
+/// the two lines before that.
+#[test]
+fn no_log_line_names_a_key_but_through_key_texts() {
+    let mut folders = vec![std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src")];
+    let mut scanned = 0;
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(&folder).unwrap() {
+            let path = entry.unwrap().path();
+            let name = path.file_name().unwrap().to_string_lossy().to_string();
+            if path.is_dir() {
+                folders.push(path);
+            } else if name.ends_with(".rs") && !name.ends_with("tests.rs") {
+                let code: String = std::fs::read_to_string(&path).unwrap().lines()
+                    .filter(|l| !l.trim_start().starts_with("//")).collect::<Vec<_>>().join("\n");
+                let mut rest = code.as_str();
+                while let Some(at) = rest.find("tracing::") {
+                    rest = &rest[at + 9..];
+                    let before: String = code[..code.len() - rest.len()].lines().rev().take(3).collect::<Vec<_>>().join("\n");
+                    let Some(open) = rest.find('(') else { break };
+                    if !rest[..open].ends_with('!') { continue; }
+                    let (mut depth, mut end) = (0usize, rest.len());
+                    for (i, c) in rest[open..].char_indices() {
+                        match c { '(' => depth += 1, ')' => { depth -= 1; if depth == 0 { end = open + i; break; } } _ => {} }
+                    }
+                    let call = format!("{before}\n{}", &rest[open..end]);
+                    scanned += 1;
+                    let names_key = ["logical_key", "event.text", "text_with_all_modifiers", "Key::Character"].iter().any(|k| call.contains(k));
+                    assert!(!names_key || call.contains("key_texts("), "{} logs a key but not through key_texts: {call}", path.display());
+                }
+            }
+        }
+    }
+    assert!(scanned > 20, "the scan found only {scanned} log macros");
+}
+
+/// A lock or mode key pressed alone is dropped like a modifier: no route, so no line and no change to the last-key cell; under the
+/// quit prompt it is ignored, so no prompt line either.
+#[test]
+fn a_lock_key_leaves_no_line_and_no_cell() {
+    for named in [NamedKey::CapsLock, NamedKey::NumLock, NamedKey::ScrollLock, NamedKey::FnLock, NamedKey::SymbolLock,
+        NamedKey::ModeChange, NamedKey::Fn, NamedKey::Hyper] {
+        assert_eq!(route(None, Key::Named(named), modifiers(), false, false, true, false), (None, 0, vec![]), "{named:?}");
+        let (step, calls, _) = route(Some(false), Key::Named(named), modifiers(), false, false, true, false);
+        assert_eq!((step, calls), (Some(QuitPromptStep::Ignore), 0), "{named:?}");
+    }
+}

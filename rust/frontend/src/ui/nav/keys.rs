@@ -2,11 +2,11 @@
 
 use super::*;
 use std::ops::ControlFlow::{self, Break, Continue};
-use crate::ui::input::keypress::KeyPress;
+use crate::ui::input::keypress::{KeyCell, KeyPress};
 use crate::ui::session::keys::{picker_key, session_destroy_key, session_enter_key};
 use crate::ui::nav::files::keys::{nav_file_key, nav_prompt_key};
 
-pub(in crate::ui) fn nav_tree_key(state: &mut State, key: KeyPress<'_>, label: String, was_destroy_pending: Option<WsKey>) -> ControlFlow<()> {
+pub(in crate::ui) fn nav_tree_key(state: &mut State, key: KeyPress<'_>, label: KeyCell, was_destroy_pending: Option<WsKey>) -> ControlFlow<()> {
     let KeyPress { event, action, .. } = key;
     picker_key(state, key)?;
     nav_prompt_key(state, key)?;

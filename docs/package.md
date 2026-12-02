@@ -173,8 +173,10 @@ earlier text of the sections above and the integration-test assignment by pass.
 
 ## State
 
-v0.7.3 is published (2026-11-21), and a plain install moves a computer to it; `docs/UPDATE-AGENT.md` is the one update
-procedure an agent follows, from any 0.6 or 0.7 install. It is the third 0.7.3 candidate's code under the final
+v0.7.4 is published (2026-11-28), and a plain install moves a computer to it; `docs/UPDATE-AGENT.md` is the one update
+procedure an agent follows, from any 0.6 or 0.7 install. Its cut, its installs and what it carries are told below,
+where this page speaks of the 0.7.4 candidates and of what `main` holds past 0.7.3. v0.7.3 was published
+2026-11-21. It is the third 0.7.3 candidate's code under the final
 stamp (only the version stamps differ), cut from `main` on the maintainer's word the morning he had used that
 candidate, after the whole local gate had passed at the commit that was cut, and published on his word once the
 release workflow's builds, smokes and install smokes and the release gate's hosted run on that commit had passed,
@@ -238,7 +240,7 @@ file shared where the Slack app cannot see, a post of his in the session's chann
 delete of it, the window's mark on a Codex session that mail does not wake, and the session's delete of a text
 post, of a thread's first message with a reply under it, of a reply asked for without its thread's time and of
 a picture post; each came out as this page says, and the maintainer then asked for the release to be cut.
-v0.7.4 (2026-11-28) is an unpublished draft: the fourth candidate's code under the final stamp (only the version
+v0.7.4 (2026-11-28) is the fourth candidate's code under the final stamp (only the version
 stamps and the records differ), cut from `main` that afternoon on that word, after the whole local gate had
 passed at the commit before the release's. Its release workflow's builds, smokes and install smokes passed, one
 macOS install smoke on its second run: in the first, Julia ended with a crash at its exit inside the installer
@@ -246,9 +248,43 @@ of the release before, on the hosted runner, and the installer counted its Julia
 (`docs/defects.md`, INSTALL-JULIA-EXIT-CRASH-FAILS-AN-INSTALL). It was installed by archive within the half hour
 of the cut, on the maintainer's word in a session's pane, by the maintaining session on the hub (the daemon
 restarted, every session there after it) and by its own session on the window computer he uses, and the comm
-matrix then passed between the two, six lines of six; the other window computers stay on 0.7.3. No updater sees
-it until it is published, which waits for the maintainer's word.
-`main` carries 0.7.5-dev, and past 0.7.3 it holds, as the draft does, the fix for the preview fault named above, which the maintainer used on the candidate
+matrix then passed between the two, six lines of six. It was published an hour after those installs, on the
+maintainer's word in a session's pane, once the manual's page of what the release adds, which he had read and
+approved, was on `main`; the `stable` branch, which the site's `/stable/` manual is built from, was brought to
+that commit's tree by a merge, since it had held the 0.7.3 manual as a commit of its own. The two computers
+installed by archive stay pinned at the release until a plain install; the other window computers, on 0.7.3,
+find it by their own update check.
+v0.7.5 (2026-12-01) is an unpublished draft: a fixes release, cut from `main` that afternoon as a final with no
+candidate, as 0.7.2 was, on the maintainer's answer in a session's pane. Before the cut the whole local gate had
+passed at the commit that was cut, and on the last commit that changes product code the hosted Rust tests, the
+release gate's hosted run and the release workflow's builds and install smokes without a tag had passed, every
+job green. Its release workflow's builds, smokes and install smokes passed. It was installed by archive within
+the half hour of the cut, on that answer, by the maintaining session on the hub (the daemon restarted, ending one
+open REPL, and every session was there after it but one that a session's own request closed in that minute). No
+window computer runs it yet: the session of the one the maintainer uses could not be asked, since that computer
+was not reachable, so no person has used a window with it, and the comm matrix is owed. No updater sees it until
+it is published, which waits for the maintainer's word. It is 0.7.4 with what this paragraph names, none of it
+used by a person at a window. The maintainer reported on 2026-11-30 that the window's log could
+hold a password typed in a session: through 0.7.4 the window wrote, at its default log level, a line naming each key
+pressed, so a window's log held everything typed in that start. Since that day a key that types text is the subject
+of no log line at any level and shows as `<typed>` in the last-key cell, the line for the other keys is written only
+at debug, a modifier or lock key and the quit prompt leave none, and only one function can make what the cell shows
+or a log line says of a key, which the compiler holds (`docs/defects.md`, WINDOW-LOG-HELD-TYPED-KEYS, Closed, with
+the limits; input's contract has the rule); and the agent pane's notice of keys held while a session attaches draws
+one mark for each held input where it drew the typed text (AGENT-PANE-DREW-HELD-KEYS, Closed). A log written by
+0.7.4 or an earlier release keeps what it holds until its files are removed: no update removes them, and the
+manual's troubleshooting page says where they are on each system. Since 2026-12-01, on the maintainer's rule of
+that day that the Queue is for decisions and the project log for results and reports, the daemon offers a page to
+the Queue only as a question's decision page, where by a rule of 2026-10-31 it had offered any page named on a
+session's closing line, and the session skills send a result or a report to the repo's project log; a session loads
+its skills from its computer's install, so the new words reach sessions with the release. On a Mac the heartbeat
+hook no longer writes a stray line when its context command printed nothing (HEARTBEAT-STRAY-HEAD-LINE-ON-A-MAC,
+Closed). The manual's page of what each release adds names no release in its title, and the `stable` manual took
+that correction on 2026-11-30. The hosted Linux tests run on Ubuntu 26.04, with the test changes that needed
+(CI-UBUNTU-2604, Closed), and the hosted checks job's bound holds a run with no build cache
+(HOSTED-CHECKS-BOUND-MET-ONLY-WITH-A-CACHE, Closed; why the Julia workflow's caches pile up past the repository's
+limit is not found, CI-JULIA-CACHES-FILL-THE-LIMIT, open).
+`main` carries 0.7.6-dev, and past 0.7.3 it holds, as the release does, the fix for the preview fault named above, which the maintainer used on the candidate
 and reported as passing (a page of twelve large tables, a switch away and back): built table sets are
 kept within a budget so a return to such a session draws them at once, no table is built in the frame that first
 draws an arriving session or uncovers the preview, and a covered preview builds nothing and keeps what it holds;
@@ -659,5 +695,5 @@ has been seen). Not built for Codex: a structured question to the person shown r
 it, CODEX-QUESTION-NOT-SHOWN), a person's reply from a page (CODEX-PAGE-REPLY-NOT-TIED-TO-A-QUESTION), the move of a row
 to another account, a Windows launch, and the three messaging skills and the work-state hooks kept to a row's session
 (CODEX-GLOBAL-SKILLS). Queued, not started: the
-installer-observation pass (`pass/install-observe`), 26.04 runner support, mods (ADR 0051, accepted for 0.7.Z, unbuilt),
+installer-observation pass (`pass/install-observe`), mods (ADR 0051, accepted for 0.7.Z, unbuilt),
 and each subsystem's findings in `docs/defects.md`, handled at its pass.

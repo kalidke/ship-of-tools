@@ -33,7 +33,7 @@ struct Env {
 impl Env {
     /// `stub_path`: a directory with a stub `ssh`, put first on the daemon's `PATH`.
     fn start(tag: &str, self_host: &str, stub_path: Option<&Path>) -> Self {
-        let tmp = tempfile::Builder::new().prefix("sot-hublink-").tempdir().expect("tempdir");
+        let tmp = tempfile::Builder::new().prefix("sot-hublink-").tempdir_in(sot_platform::test_scratch::durable_temp_dir()).expect("tempdir");
         let project_root = tmp.path().join("project");
         let state_root = tmp.path().join("state");
         let config_root = tmp.path().join("config");

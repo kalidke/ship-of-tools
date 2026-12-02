@@ -234,7 +234,8 @@ job_installer_publish() {
 # job_install_smoke: the release run's Linux install smoke (install-smoke.sh, fresh-local: a fresh install and a repair run,
 # each judged by its verdict line) on a pack made here from the gate's own build of this checkout: the three binaries the
 # main flow built, the unit, and the checkout's sot-apply, under the version the built sotd says. The smoke's installs go
-# to a scratch home under the job's own folder (TMPDIR), which goes with the job; the git fetch of the pack's commit comes
+# to a scratch home under the job's own folder (TMPDIR), which goes with the job (where that folder is tmpfs the smoke
+# moves its scratch to /var/tmp and removes it at its own exit); the git fetch of the pack's commit comes
 # from this checkout through git's own url rewrite. The Julia depot is the one the gate was started with, as the Julia
 # jobs get it: the smoke's home is not the gate's, so without it the installer's environments would resolve cold. The
 # result is the smoke's own status.

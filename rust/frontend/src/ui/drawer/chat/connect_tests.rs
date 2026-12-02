@@ -1245,21 +1245,6 @@ fn a_clipped_screen_says_there_is_more_and_every_scroll_moves_it() {
     assert!(!d.body().unwrap().lines(400, 60).contains(&super::picker::MORE.to_string()));
 }
 
-/// While the Connect step has the keys a typed character is neither logged nor shown as the last key; elsewhere, and for
-/// named keys, the key is said as always.
-#[test]
-fn a_typed_character_is_neither_logged_nor_shown_while_the_keys_take_secrets() {
-    use crate::ui::input::keypress::key_texts;
-    use winit::keyboard::{Key, NamedKey};
-    let typed = Key::Character("x".into());
-    assert_eq!(key_texts(&typed, true), ("<typed>".into(), "<typed>".into()));
-    let (label, logged) = key_texts(&typed, false);
-    assert_eq!(label, "x");
-    assert!(logged.contains('x'));
-    let enter = Key::Named(NamedKey::Enter);
-    assert_eq!(key_texts(&enter, true), key_texts(&enter, false));
-}
-
 /// The project's own words never reach a screen: every text a person reads in the Chat drawer (each code's text, each `Stand`'s
 /// words at a named, the local and an unnamed computer, every Connect screen and refusal, the picker's list and failures, a
 /// refused pair, each post outcome and the foot's hints) holds none of these words. A word Slack names (its field names, its
