@@ -409,6 +409,15 @@ owned by `docs/CLAUDE.md`.
   `rows/run/trust_restart_tests.rs`. Open, not closed: those tests use a stub, never Claude Code, so they do not show the
   recovery against the real lost update, the wait against a live neighbor start, or macOS (its dialog is uncaptured; a
   wrong reading fails closed); it closes when a person has seen a lost record recovered in use.
+- **REAUTH-STOPS-AT-ANOTHER-ACCOUNT-DIALOG** [session] After about sixteen sessions were moved to another account with
+  `sot-fe reauth` on 2026-12-01 (0.7.5, Claude Code 2.1.334), one stopped at a dialog of Claude Code that says the session
+  belongs to another account and offers three choices, the mark on the one that exits; the others came up at their main
+  box. Seen by a session reading that row's screen. Nothing in the launch recipe, the reauth or the dialog tick knows this
+  dialog, so the row waits for a person, and an Enter typed into it (an answer from a page, the wake's line) would take
+  the exit. The cause of the difference is not known. What is known of the one row: it was started that day by another
+  session, its folder is a git worktree outside its project's main clone, and it ran the reauth inside its own turn, as
+  the others did. Next: read the screen of the next worktree session that is moved; a fix (the dialog tick answering it,
+  or the resume avoiding it) waits on what triggers it.
 - **WRAPPED-DRAFT-READS-DIALOG** [note] A person's draft that wraps (or holds a newline) puts the cursor's row out of the
   box's one line, so `input_refused` returns "not in an input box" and `page_reply::refusal_name` names it `dialog`; the
   person is told a dialog is open when it is their unsent text. Rule if seen: a box identified by its two rules with text
@@ -873,6 +882,16 @@ owned by `docs/CLAUDE.md`.
 - **REPL-FIGURE-SILENT** [note] The reply of `repl.execute` says nothing when a figure is not written; only the daemon log
   does (`rust/backend/src/sidecars/repl/execute.rs` `spill_exec_figures`), and the julia-repl skill tells the agent it gets
   the paths.
+- **REPL-EXPORTS-SERVE-INTO-MAIN** [session] The row REPL's module exports `serve`, its own protocol loop
+  (`julia/repl/src/ShipToolsRepl.jl`), and the daemon starts every row's REPL with `using ShipToolsRepl`, so the name is in
+  every row's `Main`. A package that exports a `serve` of its own then makes the bare name ambiguous there, and Julia
+  refuses it as a name two modules export. A session reported on 2026-12-02 that people working in rows met this on 0.7.5
+  with a package whose own verb is `serve`. Nothing calls the loop by its bare name (the daemon's start calls
+  `ShipToolsRepl.run_shim` and the tests qualify it), so the export serves no one; `browserview`, `BrowserView` and
+  `wglshow` are the names meant for a person's code. Until it is fixed, `using <Package>: serve` typed in the row's REPL
+  gives the bare name to the package (checked with two stand-in modules on Julia 1.13), and a qualified call always
+  works. Fix: take `serve` out of the export line, with a test of what the REPL's start puts in `Main`; it reaches a
+  computer's rows with a release.
 - **REPL-STACK-TEST-FAILS-ON-JULIA-PRE** [note] The hosted `Julia packages pre` job, the leg on Julia's pre-release that
   warns and never gates a cut, has failed on every commit of `main` read on 2026-11-22 (at least since 2026-11-21), in
   one test of `julia/repl/test/runtests.jl`: the test that the stack an agent's code prints has the shim's frames and
