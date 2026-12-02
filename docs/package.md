@@ -267,10 +267,12 @@ release adds was on `main`, and the `stable` branch was brought to that commit's
 computer ran it at the publish: the one the maintainer uses was not reachable that afternoon, and the session of
 another, asked on his word to install the draft, had its install waiting on his answer in its own pane. So the
 release was published on its tests, as 0.7.2 was: no person had used a window with it, and the comm matrix, which
-needs a second computer on the release, had not been run. The hub, installed by archive, stays pinned at the
-release until a plain install, and so does a window computer pinned at 0.7.4 by its archive install; the other
-window computers find the release by their own update check. It is 0.7.4 with what this paragraph names, none of
-it used by a person at a window. The maintainer reported on 2026-11-30 that the window's log could
+needs a second computer on the release, had not been run. Within the hour after the publish the session of a
+window computer that its archive install had pinned at 0.7.4 moved it to the release by a plain install, on the
+maintainer's word in its own pane, which removed the pin, and the comm matrix then passed between it and the hub,
+six lines of six. The hub, installed by archive, stays pinned at the release until a plain install; the other
+window computers find the release by their own update check. It is 0.7.4 with what this paragraph names; no
+person's report of a window with it is recorded yet. The maintainer reported on 2026-11-30 that the window's log could
 hold a password typed in a session: through 0.7.4 the window wrote, at its default log level, a line naming each key
 pressed, so a window's log held everything typed in that start. Since that day a key that types text is the subject
 of no log line at any level and shows as `<typed>` in the last-key cell, the line for the other keys is written only

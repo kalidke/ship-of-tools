@@ -198,6 +198,26 @@ owned by `docs/CLAUDE.md`.
 - **CLIENT-SELF-ENROLL** [feature] A laptop adding itself to the hub's `hosts.toml` during install has a trust
   question (a client writing the hub's host list). Today the docs say the hub-side command and the install fails loudly
   with it.
+- **TOPOLOGY-APPLY-LISTS-ENABLED-TUNNELS** [session] On a hub whose three reverse tunnels were enabled and running,
+  the dry run of `sotd topology apply` said it would enable all three (seen by a session enrolling a computer on
+  2026-12-01, and again by the maintaining session). `enabled_hosts` (`rust/backend/src/topology/relay_units.rs`)
+  reads `systemctl --user list-unit-files` for the family's pattern, and systemd 249 lists there only the tunnel
+  template, as `indirect`, never an enabled instance, so the tunnel family always reads as none enabled; the
+  per-host relay sockets are not instances of a template and read right. An apply would enable the same units
+  again, which changes nothing, so the harm is a dry run that names changes it would not make and a second run
+  that is not empty.
+- **TUNNEL-BINDS-UNDER-THE-HUB-UID** [note] The reverse tunnel's command names the far socket
+  `/run/user/<uid>/sot-relay.sock` with the uid of the hub's account, evaluated on the hub, while the far computer's
+  programs look under their own runtime folder (`relay_endpoint`, `rust/topology/src/lib.rs`). The two agree only
+  where the account has the same uid on both computers, as on computers that share a home; a far account with
+  another uid gets no usable tunnel. From reading the unit, 2026-12-01; not run.
+- **DAEMON-ONLY-COMPUTER-WITH-OWN-HOME-GETS-NO-MAIL** [note] The hub delivers mail to a computer that does not
+  share its comm folder only over a link that computer's daemon holds, and `link_target`
+  (`rust/backend/src/comm/mail/hub_link.rs`) gives a link only to a computer whose relay endpoint is `ssh:`, which is
+  one declared `frontend`. A computer declared `daemon` alone, with a home of its own, has no link, so mail to its
+  rows has no route; declaring it `frontend` as well, with no window on it, gives it the link (a session enrolled
+  one so on 2026-12-01 and saw the link attached; mail across it was not yet tried). Neither the enrolling page
+  nor the install runbook says so. From reading, 2026-12-01.
 
 ## containment
 

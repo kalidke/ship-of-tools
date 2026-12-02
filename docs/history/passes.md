@@ -3784,6 +3784,10 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       at 19:37; the release was published in that minute, with the workflow's generated notes. The `stable`
       branch took that commit's tree by a merge commit pushed at 19:38. Its docs run waited seven minutes
       behind `main`'s, ran 90 seconds and ended at 19:47, and the site's stable page of what each release adds
-      showed the release's section when read at 19:49, once the site had deployed. A release's manual section is written at the cut and
-      kept off `main` until the word to publish, and a draft's installs and the matrix are asked for in the
-      question to cut, so that nothing but the word stands between a green draft and its publish.
+      showed the release's section when read at 19:49, once the site had deployed. A release's manual section
+      is written at the cut and kept off `main` until the word to publish, and a draft's installs and the
+      matrix are asked for in the question to cut, so that nothing but the word stands between a green draft
+      and its publish.
+    - After the publish: a window computer's session reported at 19:49 that its install was pinned at 0.7.4,
+      ran a plain install on the maintainer's word in its pane and reported the installer's pass and the pin
+      gone at 20:33; the comm matrix between it and the hub ran at 20:35, six lines of six, in under 20 seconds.
