@@ -3777,3 +3777,13 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       had an open REPL and a daemon of another version is restarted over one only when the run says so
       (`--restart-daemon`). The answer had named that end, so the second run carried the flag. A cut's recipe
       names the flag wherever the word to install has named the REPLs' end.
+    - The publish, the same day: the maintainer asked that evening why the release was not published, was
+      told that only the session's own order of steps held it (a window computer's install and the comm matrix
+      first), and said to publish. The manual's section for the release, held on a side branch since the cut so
+      that its date would be true, was pushed at 19:29, passed the scoped local gate at 19:36 and was on `main`
+      at 19:37; the release was published in that minute, with the workflow's generated notes. The `stable`
+      branch took that commit's tree by a merge commit pushed at 19:38. Its docs run waited seven minutes
+      behind `main`'s, ran 90 seconds and ended at 19:47, and the site's stable page of what each release adds
+      showed the release's section when read at 19:49, once the site had deployed. A release's manual section is written at the cut and
+      kept off `main` until the word to publish, and a draft's installs and the matrix are asked for in the
+      question to cut, so that nothing but the word stands between a green draft and its publish.

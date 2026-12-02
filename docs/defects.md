@@ -885,6 +885,18 @@ owned by `docs/CLAUDE.md`.
 - **QUARTO-START-BOUND-STARVED** [note] `quarto_never_holds_a_freed_group_number` (`pages/ops_quarto_shutdown_tests.rs`)
   failed 4 of 30 runs at its five-second start bound ("the stub render never started") under extreme CPU starvation in a
   review's 50-run loops, 2026-11-07; the bound was unchanged by the fix to the test's sleeper.
+- **FAR-WINDOW-PAGE-EQUATIONS-HANG** [person] A page shown in the browser of a window on another computer than
+  the daemon's did not finish: its equations, typeset by a script that takes its fonts from the page's own folder,
+  stayed untypeset. The maintainer saw it on 2026-12-01 at a window on 0.7.4, and had reported the same page
+  hanging at another window on 0.7.4 on 2026-11-28; the session that builds the page says its equations last
+  typeset at such a window on 2026-11-11, and that the page has taken those fonts from its folder since before
+  then. The cause is not found, and which of the page's requests stall is not known. 0.7.5 does not differ from
+  0.7.4 in pages, topology, wire or server, and the daemon's log showed that window's loads arriving as piped
+  browser connections with no warning. By reading, both halves of the pipe end on either direction's close
+  (`pipe_one_over` in the window's `pages.rs`, `handle_proxy_connect` in `pages/proxy.rs`), so two suspects stay
+  unproven: a later request on a kept connection the site server closed after `IDLE_BOUND` (30 s,
+  `pages/http.rs`), and the link's cap on channels. It needs a reproduction with a stand-in for the far window
+  (`tests/page_channel.rs` drives the proxy pipe), not more reading.
 
 ## fe-net
 
