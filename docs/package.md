@@ -291,10 +291,14 @@ Closed). The manual's page of what each release adds names no release in its tit
 that correction on 2026-11-30. The hosted Linux tests run on Ubuntu 26.04, with the test changes that needed
 (CI-UBUNTU-2604, Closed), and the hosted checks job's bound holds a run with no build cache
 (HOSTED-CHECKS-BOUND-MET-ONLY-WITH-A-CACHE, Closed; why the Julia workflow's caches pile up past the repository's
-limit is not found, CI-JULIA-CACHES-FILL-THE-LIMIT, open). Past 0.7.5, `main` holds one fix, used by no person: a
+limit is not found, CI-JULIA-CACHES-FILL-THE-LIMIT, open). Past 0.7.5, `main` holds two fixes, used by no person: a
 session's Julia REPL no longer gets the REPL program's own `serve` in its `Main`, where through 0.7.5 it made a bare
 `serve` ambiguous for a package that exports one, as people working in sessions met on 2026-12-02
-(REPL-EXPORTS-SERVE-INTO-MAIN, Closed).
+(REPL-EXPORTS-SERVE-INTO-MAIN, Closed). The second: no hook infers a red card from a question mark, and the rule a
+session reads says a card is for a decision that parks the work, with the start line for a kept question saying it is
+already stamped; sessions load their skills and hooks from their computer's install, so the new words reach them with
+a release (QUESTION-IN-CONVERSATION-MADE-A-CARD, Closed; a typed side question still withdraws a standing card,
+TYPED-SIDE-QUESTION-WITHDRAWS-A-STANDING-CARD, open).
 `main` carries 0.7.6-dev, and past 0.7.3 it holds, as the release does, the fix for the preview fault named above, which the maintainer used on the candidate
 and reported as passing (a page of twelve large tables, a switch away and back): built table sets are
 kept within a budget so a return to such a session draws them at once, no table is built in the frame that first

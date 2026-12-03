@@ -78,14 +78,15 @@ fn page_refusal(event: &Event, nudged: bool) -> Option<String> {
         with Page: <its absolute path> on the line -- stamp discarded"))
 }
 
-/// Why this wait is refused, as the line to print, or `None`: a wait whose line addresses the session's person is a
-/// question for that person, stamped blocked so the Queue shows it, unless the line names what else it waits on.
+/// Why this wait is refused, as the line to print, or `None`: a wait whose line addresses the session's person is not a
+/// wait on a job or a session; the words say what a wait names and that a decision that parks work is raised by ending the turn with a
+/// question line, never to stamp blocked from the wait.
 fn wait_refusal(event: &Event, nudged: bool) -> Option<String> {
     let Event::Declare(Declaration::Waiting, Some(text)) = event else { return None };
     let word = (!nudged).then(|| super::question::addresses_person(text)).flatten()?;
-    Some(format!("comm-status.sh: waiting refused: the line addresses its person (\"{word}\"), and waiting on the person \
-        is blocked, not waiting. Stamp blocked with the question (Options: and Recommend), or name the session or job \
-        you wait on -- stamp discarded"))
+    Some(format!("comm-status.sh: waiting refused: the line addresses its person (\"{word}\"). A wait names the job or the \
+        session you wait on; a decision that parks work is raised by ending the turn with a question line that has Options: and Recommend \
+        -- stamp discarded"))
 }
 
 /// Runs the command; the process's exit code.

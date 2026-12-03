@@ -5,13 +5,32 @@ you're testing the state machinery itself, or a `waiting` row isn't clearing
 the way you expect. The contract is rows' (`rust/backend/src/rows/CLAUDE.md`,
 work-state); this page is how a session meets it.
 
-## Precedence: the user first
+## What makes a card, and the user first
 
-When a turn both needs the user (a go-ahead, a pasted file, a decision) and has
-jobs running, the row is `blocked` and the closing marker is `SITREP-QUESTION:`
-with the full question convention below on its marker line and the running jobs listed below it. `waiting` is only
-for a turn where nothing needs the user; a purple row that is really waiting on
-the owner is a question they never see (decided 2026-09-19).
+This page, the line the daemon prints at every session start and the root
+`AGENTS.md` hold the rule's full text; every other place says it in a sentence
+and points here.
+
+`blocked` (red, a card in your person's Queue) is for a decision that parks the
+work. The kinds: a merge, a tag, a release, money, public text, a choice only your person's preference settles. The
+test for parking: if you could go on with what was asked by taking the choice
+you would recommend and saying so, it is not a card; say what you chose, or ask
+in the reply. Raise a card by ending the turn with a closing block that opens with the question line (`SITREP-QUESTION:` with
+the full question convention below on its marker line, the context to answer
+it cold and the running jobs below it), whenever the decision arises, never with a
+plain `SITREP:` (a done, which makes no card). A question that clarifies what
+your person meant, or offers a next step that is none of those kinds, is the reply: no marker, no stamp. A
+card: two designs are built and your person must pick which one lands. A reply:
+which of two files they meant, or whether to go on to the next item. A prompt
+your person types clears your open question, answered or not; each time such a
+prompt did not answer it, end that turn with the same question line again.
+
+A card also comes from a `blocked` stamp you run yourself, and from a question
+dialog Claude Code opens, which stamps the same fact for any question it
+carries: ask a clarification in the reply, not through the dialog. No hook
+infers a card from a question mark. `waiting` is for a job or a peer you await
+when no decision is owed; a purple row that is really waiting on the owner is a
+question they never see (decided 2026-09-19).
 
 ## The facts, and the reduction that colours them (ADR 0044 amendment, 2026-09-19)
 
@@ -27,8 +46,10 @@ A row is a small SET OF FACTS, not one state you set directly:
 | `note` | the declaration's own line | `working`/`idle`/`done` with a summary | `working`/`idle`/`done` with `""`; `blocked` or `waiting` with text |
 
 A row's question survives its next session: the leg's bootstrap prompt answers nothing, the same row's join keeps the
-question, and the session start prints it on an `OPEN QUESTION` line. Stamp working, idle or done only once it is
-answered or moot.
+question, and the session start prints it on an `OPEN QUESTION` line, saying it is already stamped and not to be
+stamped again at that start. A prompt your person types clears the question, answered or not, and a Stop with no
+marker leaves it cleared (the rule above says what to do then). Stamp working, idle or done only once it is answered or
+moot.
 
 Every write (event or declaration) re-reduces `state` and `summary` from
 whatever facts remain, in ONE place, rows' `sotd work-state` (`work_state::reduce`),
@@ -181,9 +202,11 @@ session that had already stamped itself; the sessions that never stamp ended
 every turn green and were never reminded. So a **human** turn that was an
 effort — at least 8 tool calls, or 5 minutes of wall time since the prompt,
 measured from the transcript — and ends green with no marker gets one SOFT
-nudge: close with `SITREP:` if the turn closed an effort, end normally if it
-was a step in a live back-and-forth (no formal block during an exchange).
-Short turns never trip it, whatever they did.
+nudge: close with `SITREP:` if the turn closed an effort, close with the
+question line if it reached a decision that parks the work (never with
+`SITREP:`, a done), end normally if it was a step in a live back-and-forth (no closing
+report during an exchange; a decision of the kinds above still ends the turn with
+the question line). Short turns never trip it, whatever they did.
 
 **No language nudge on a turn that has its block.** A plain-language lint that sent a
 block carrying identifiers back to be rewritten lasted one afternoon: a Stop
@@ -207,7 +230,10 @@ cheap deterministic filters first, then **one** conservative `claude -p`
 Haiku judgment only when a filter trips. It checks the ending turn for three
 misses:
 
-- a real turn-ending question without `blocked` set,
+- a decision that parks the work with no card (checked only on a turn a person
+  did not start, or one over the effort line, which the effort nudge ends
+  first; a short turn a person started in the pane is never checked for it, so
+  what such a turn asks reaches no reminder: the session's own rule is the net),
 - a user-facing artifact (plot/PDF/screenshot) never surfaced via
   `show-result` (an `.html` page, which a decision page or a project-log page is, and your
   own handoff never count; a markdown
@@ -219,7 +245,9 @@ still gate on it — act on real findings, end the turn normally on false
 ones. The same finding won't re-fire within 30 minutes.
 
 Kill switch: `SOT_TURN_AUDITOR=0` (env) or `touch ~/.sot-comm/auditor.off`
-(falls back to the legacy `?`-grep nudge).
+(falls back to the legacy `?`-grep reminder, which a person's short turn never gets and which says only what makes a
+card). `SOT_AUDITOR_CHECKS` selects checks and passes through the Stop hook on an unmarked turn; a closing-marker turn
+runs the artifact check alone, over a caller's selection.
 
 ## Known limits
 

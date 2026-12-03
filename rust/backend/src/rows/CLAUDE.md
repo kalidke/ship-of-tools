@@ -335,9 +335,9 @@ its name:
   the person needs (the maintainer, 2026-10-27: the measure is the decision's context, not the question's length), a
   judgment the sessions are taught and no check makes. A `waiting` declaration whose line addresses the session's
   person is refused the same way (`question::addresses_person`: "you" or "your" and their forms as whole words, or
-  "the user", "its person", "the maintainer"): waiting on the person is a question, red in the Queue, not purple (the
+  "the user", "its person", "the maintainer"): waiting on the person is no wait, and a decision is a card, not purple (the
   maintainer, 2026-11-01: a wait on the person is red, not purple, after rows stamped waits such as "your go" for hours
-  with no card); the fix is a blocked question, or a wait that names the session or job it is on. A name is not read.
+  with no card); the fix is a wait that names the session or job it is on, or, for a decision that parks work, ending the turn with a closing block that opens with the question line (the refusal's words say so, and never to stamp blocked). A name is not read.
   `--page-nudged`, which the Stop hook passes only once it has nudged the session for either, lets it through, so no
   closing line goes unstamped (`work_state::cli::tests::{a_blocked_stamp_that_owes_a_page_is_refused_until_nudged,
   a_wait_that_addresses_the_person_is_refused_until_nudged}`, `question::tests::
@@ -347,7 +347,21 @@ its name:
   red until the person answers or the session stamps working, idle or done. Seen 2026-11-05, when a host restart cleared
   every red card (`join::tests::a_join_of_the_same_row_keeps_its_open_question_and_nothing_else`, `join::tests::
   a_join_over_another_computers_entry_keeps_nothing`, `start::tests::a_session_start_names_the_question_its_row_kept`,
-  and the status-floor case `case_a_restarted_legs_session_keeps_its_rows_question`).
+  and the status-floor case `case_a_restarted_legs_session_keeps_its_rows_question`). The start line says it is already
+  stamped and red in the Queue, not to be stamped again, and that the person's answer arrives as a prompt, which
+  clears it (a person's prompt drops `question` and `done`, answered or not: `work_state::tests::
+  a_prompt_sets_the_floor_and_a_persons_answers`).
+- What makes a card (2026-12-03). A card is for a decision that parks the work (the kinds and the test for parking are
+  the start line's, `start::tests::the_work_state_rule_says_what_makes_a_card_and_what_a_typed_prompt_does`, and the
+  work-state reference's and `AGENTS.md`'s, compared by the status-floor case `case_the_kinds_sentence_is_the_same_in_
+  the_three_full_statements`). A card comes from the question line that opens a closing block, from a `blocked` stamp the session runs
+  itself, or from Claude Code's question dialog, which stamps the same fact for any question it carries; no hook infers
+  one from prose. A question that clarifies what the person meant, or offers a next step that is none of those kinds, is the reply. The Stop hook's
+  side (no `?` reminder or auditor question check on a short person-started turn, no words anywhere that say to stamp
+  blocked from prose, a refused wait that says what a wait names) is in `comm/work_state/hooks/CLAUDE.md`, with its
+  tests. Limits: a session that writes the question line or the stamp for a question that was only conversation still
+  makes a card; a typed side question clears a standing card, and the session is told to end that turn with the same
+  question line again, which nothing checks (`docs/defects.md`, TYPED-SIDE-QUESTION-WITHDRAWS-A-STANDING-CARD).
 - One writer path. Every work-state stamp runs through `write_hook_event` and applies its facts with `work_state::apply_event`, one read-decide-write under the registry lock
   on a fresh read (messaging's `edit_entry`). A session reaches it through `sotd work-state`, which `comm-status.sh`
   runs; the daemon calls it in its own process.
@@ -394,7 +408,7 @@ its name:
   arrive but before its turn-start record can count the idle gap toward the previous turn. Codex can declare
   a closing marker in `last_assistant_message`. The turn auditor reads Claude assistant records and returns
   unavailable for a Codex rollout, so a final question mark on an otherwise
-  unmarked turn can trigger the legacy reminder once. The hooks target jq 1.6. Gate hosts use newer jq versions,
+  unmarked turn that a person did not start can trigger the legacy reminder once, which says only what makes a card. The hooks target jq 1.6. Gate hosts use newer jq versions,
   so `comm/tests/test-status-floor.sh` checks variable names against 1.6 keywords in source. That scan leaves
   other syntax, built-in functions and their behavior, and indirectly supplied programs unchecked
   (docs/defects.md: JQ-16-FLOOR-CHECKED-BY-NAMES-ONLY).

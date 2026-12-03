@@ -19,7 +19,7 @@ the helm in the logo.
   <thead><tr><th>Colour</th><th>State</th><th>Meaning</th><th>What to do</th></tr></thead>
   <tbody>
     <tr><td><span class="sot-state working"></span>green</td><td><strong>working</strong></td><td>a turn is running</td><td>nothing; let it work</td></tr>
-    <tr><td><span class="sot-state question"></span>red</td><td><strong>blocked</strong></td><td>waiting for your answer: the agent stopped with a question for you</td><td>answer it; typing into the session clears the red</td></tr>
+    <tr><td><span class="sot-state question"></span>red</td><td><strong>blocked</strong></td><td>waiting for your answer: a <em>card</em> in your Queue, a decision that parks the agent's work (a merge, a tag, a release, money, public text, a choice only your preference settles)</td><td>answer it; typing into the session clears the red</td></tr>
     <tr><td><span class="sot-state waiting"></span>purple</td><td><strong>waiting</strong></td><td>the agent handed off to a peer or a long job and is waiting on the result</td><td>nothing yet; it resumes on its own</td></tr>
     <tr><td><span class="sot-state done"></span>blue</td><td><strong>done</strong></td><td>a turn you started has finished and you have not looked at it</td><td>read the result</td></tr>
     <tr><td><span class="sot-state idle"></span>gray</td><td><strong>idle</strong></td><td>nothing running, nothing pending</td><td>nothing</td></tr>
@@ -53,7 +53,11 @@ you is **red**, even while its turn runs; an open question with no turn running
 is **red**; otherwise a running turn is **green**; otherwise a wait is
 **purple**; otherwise an unread result is **blue**; otherwise **gray**. So red
 always wins, and typing into a session (which starts a turn you own) clears both
-red and blue. A Codex session's permission request raises the dialog. For a
+red and blue, whether or not what you typed answered the question. The agent is told, each time, to end that turn with the
+same question line again when what you typed did not answer it, and nothing checks that it does. No hook makes a card from a
+question in a reply: a card comes from a question the agent raises by ending its turn with options and a recommendation, on a line that
+opens `SITREP-QUESTION:`, or stamps itself, for a decision that parks its work. An agent that does either for a question
+that was only part of the conversation makes one anyway; if a card shows that should not, tell the agent. A Codex session's permission request raises the dialog. For a
 Claude Code session, which sends no event when a dialog shows, the backend reads
 the session's screen every five seconds, on every system, whether a turn runs or
 not: a background agent's permission prompt after the session's turn has ended

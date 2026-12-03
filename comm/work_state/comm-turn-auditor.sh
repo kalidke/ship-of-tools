@@ -6,7 +6,9 @@
 # Called by the Stop hook (comm-status-idle.sh) for JOINED comm agents only.
 #
 #   Tier 1 (deterministic, free): scan the transcript tail for CANDIDATE misses:
-#     question    the turn ends on a '?' (should the row be blocked-red?)
+#     question    the turn ends on a '?' (a decision parked with no card? A
+#                 question that only clarifies is no card: 2026-12-03. The caller
+#                 leaves this check out of a short turn a person started.)
 #     artifact    an image/doc artifact was produced but never surfaced to the
 #                 FE (no show-result / sot-fe preview call) — the user's most
 #                 repeated feedback to sessions
@@ -36,7 +38,9 @@
 # `blind-badge`, since both are about a result being SHOWN -- and the tier 2
 # prompt lists only the enabled checks' descriptions. Unset (default) runs
 # every check, exactly as before (2026-09-14, the marker-turn artifact audit
-# in comm-status-idle.sh calls this scoped).
+# in comm-status-idle.sh calls this scoped). SOT_AUDITOR_SKIP=<comma list> takes
+# kinds out of that selection (2026-12-03); the judge is sent the enabled kinds
+# only, and a finding of any other kind it returns is dropped.
 #
 # Source of truth: comm/work_state/comm-turn-auditor.sh in Ship of Tools,
 # deployed to ~/.sot-comm/bin by ShipTools.update_comm(). Edit it there.
@@ -52,9 +56,13 @@ umask 077
 STATE_DIR="$COMM_HOME/state"; mkdir -p "$STATE_DIR" 2>/dev/null || true
 MODEL="${SOT_AUDITOR_MODEL:-claude-haiku-4-5-20251001}"
 CHECKS="${SOT_AUDITOR_CHECKS:-}"
+SKIP="${SOT_AUDITOR_SKIP:-}"
 # $1: a candidate kind. Empty CHECKS (default) enables every kind, as before.
-# A set CHECKS is a comma list; "artifact" also enables "blind-badge".
+# A set CHECKS is a comma list; "artifact" also enables "blind-badge". SKIP, also
+# a comma list, takes kinds out of whatever CHECKS selected (the Stop hook skips
+# `question` on a short turn a person started, 2026-12-03).
 checks_enabled() {
+    case ",$SKIP," in *",$1,"*) return 1 ;; esac
     [ -z "$CHECKS" ] && return 0
     case ",$CHECKS," in *",$1,"*) return 0 ;; esac
     [ "$1" = blind-badge ] && case ",$CHECKS," in *",artifact,"*) return 0 ;; esac
@@ -169,12 +177,15 @@ printf '%s %s\n' "$sig" "$(date +%s)" > "$sigfile" 2>/dev/null || true
 describe_check() {
     case "$1" in
     question) cat <<'Q'
-- question: the final text asks the USER a real, turn-ending question they must
-  answer (not rhetorical, not already answered, not "let me know if...") AND the
-  work-state below is not already blocked. Finding message: tell the session to
-  (a) run comm-status.sh blocked "<the question RESTATED as one clear standalone
-  sentence>" and (b) end its continuation by restating that question plainly to
-  the user — the user must see, at a glance, exactly what is being asked.
+- question: the final text parks work on a DECISION only the USER can make (a
+  merge, a tag, a release, money, public text, a choice only their preference
+  settles) AND the work-state below is not already blocked. A question that
+  clarifies what the user meant, or offers a next step that is none of those kinds, a
+  next step the session could take or leave without them, a rhetorical one, one already answered and "let me know
+  if..." are NOT findings.
+  Finding message: tell the session to end the turn with a closing block that opens with the
+  SITREP-QUESTION line (the decision, Options: with at least two letter
+  choices, and Recommend), the context to answer it cold below that line.
 Q
         ;;
     artifact) cat <<'A'
@@ -225,9 +236,12 @@ BB
         ;;
     esac
 }
-check_descriptions=""
+check_descriptions=""; enabled_kinds=""
 for k in question artifact background stale-waiting blind-badge; do
-    checks_enabled "$k" && check_descriptions="$check_descriptions$(describe_check "$k")"$'\n'
+    if checks_enabled "$k"; then
+        check_descriptions="$check_descriptions$(describe_check "$k")"$'\n'
+        enabled_kinds="${enabled_kinds:+$enabled_kinds|}$k"
+    fi
 done
 
 result_lines=""
@@ -236,7 +250,7 @@ prompt="$(cat <<EOF
 You audit the END of a coding-assistant session turn for housekeeping misses.
 Be CONSERVATIVE: report a finding ONLY when clearly confident; when unsure, drop
 it — a false alarm is much worse than a miss. Output ONLY JSON, no fences:
-{"findings":[{"kind":"question|artifact|background","message":"<one short imperative sentence>"}]}
+{"findings":[{"kind":"$enabled_kinds","message":"<one short imperative sentence>"}]}
 Empty findings array when clean.
 
 Checks (only these; candidates pre-flagged by cheap filters — judge each):
@@ -266,7 +280,9 @@ resp="$(printf '%s' "$prompt" \
 
 # Strip optional markdown fences, parse findings; any parse failure → fail open.
 json="$(printf '%s' "$resp" | sed -e 's/^```json//' -e 's/^```//' -e 's/```$//' | tr -d '\r')"
-findings="$(printf '%s' "$json" | jq -r '.findings[]? | "[" + .kind + "] " + .message' 2>/dev/null)" || exit 3
+# Only a kind whose check was enabled is forwarded: a judge that returns another (a question finding on a turn whose
+# question check is off) is dropped, and so is one whose kind or message is not a string, with its siblings kept.
+findings="$(printf '%s' "$json" | jq -r --arg kinds "$enabled_kinds" '.findings[]? | select(type == "object" and (.kind | type) == "string" and (.message | type) == "string") | select(.kind as $k | ($kinds | split("|") | index($k)) != null) | "[" + .kind + "] " + .message' 2>/dev/null)" || exit 3
 
 [ -z "$findings" ] && exit 0
 printf '%s' "$findings" | tr '\n' ' ; '

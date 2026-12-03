@@ -195,8 +195,9 @@ end
 # fires when a request is queued, not when its dialog shows, and the measured
 # design that would key it per agent is not built, so neither it nor
 # PostToolUseFailure is wired, and an install strips both. A question asked in
-# plain text has no automatic signal — an agent self-reports
-# `comm-status.sh blocked "<q>"` for those. The fifth, `comm-subagent-guard.sh`,
+# plain text has no automatic signal, and no hook infers a card from one: a card
+# comes from the question line that opens a closing block or a `comm-status.sh blocked "<q>"` the
+# agent runs itself, for a decision that parks the work. The fifth, `comm-subagent-guard.sh`,
 # is no work-state source: it denies a subagent's Bash call that names a sot-comm
 # script (a subagent uses no mail; the hook input's `agent_id` is the only signal).
 const _COMM_STATE_HOOKS = [

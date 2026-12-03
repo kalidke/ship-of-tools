@@ -18,7 +18,7 @@ do not retry or join.
 ~/.sot-comm/bin/comm-poll.sh                           # read your unread mail (a busy inbox exits 75: run it again)
 ~/.sot-comm/bin/comm-list.sh                           # this computer's registry only; a send still reaches other computers
 ~/.sot-comm/bin/comm-status.sh waiting "watching X"    # purple until you report
-~/.sot-comm/bin/comm-status.sh blocked "<question> Options: (a) ...; (b) .... Recommend (a)."  # red
+~/.sot-comm/bin/comm-status.sh blocked "<question> Options: (a) ...; (b) .... Recommend (a)."  # red: only a decision that parks the work (see Work-State)
 ~/.sot-comm/bin/sot-fe notify "message"                # toast on the window in use
 ~/.sot-comm/bin/sot-fe preview <workspace> <path>      # badge/show result in FE
 ```
@@ -102,6 +102,11 @@ see:
 ```
 
 Clear waiting when the job lands. A stale purple row lies to the user.
+
+`blocked` (red, a card in your person's Queue) is for a decision that parks the work, raised by ending the turn with a closing block that
+opens with the question line; a question that clarifies what your person meant, or offers a next step that is none of
+those kinds, is the reply: no marker, no stamp. The full rule is in the instructions file a Codex session loads
+(`AGENTS.md`).
 
 A blocked question carries its answers and recommendation on the same line, in the status summary and, when using
 a closing marker, after `SITREP-QUESTION:`:

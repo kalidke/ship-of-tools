@@ -292,13 +292,20 @@ case_a_blocked_stamp_owing_a_page_is_refused() {
         || { echo "    the paged question was not kept: '$(row_all)'"; return 1; }
 }
 # A closing wait whose line addresses the person (rows' question::addresses_person) is not stamped at a turn's first
-# stop: the hook nudges once, to stamp blocked with a question or name what is waited on; its continuation stamps it.
+# stop: the hook nudges once, saying a wait names a job or a session and a decision that parks work is raised by ending the turn with a
+# question line (never to stamp blocked); its continuation stamps it.
 case_a_wait_on_the_person_is_nudged_then_stamped() {
     seed idle; W "$GENUINE"
     local before out; before="$(row_all)"
     out="$(IT "SITREP-WAITING: rc.8 is ready, your go to cut it")"
     [ -n "$out" ] && printf '%s' "$out" | jq -e '.decision=="block" and (.reason | contains("waits on your person") and contains("SITREP-QUESTION:"))' >/dev/null \
         || { echo "    no wait nudge: '$out'"; return 1; }
+    # the nudge says what a wait names and what a decision that parks work is raised with, never to stamp blocked
+    printf '%s' "$out" | jq -e '.reason | contains("names the job or the session") and (test("[Ss]tamp blocked|status[.]sh blocked") | not)' >/dev/null \
+        || { echo "    the wait nudge says to stamp blocked, or not what a wait names: '$out'"; return 1; }
+    # it relays the refusal's phrase, and says how to close again in each of the three cases, each with a marker
+    printf '%s' "$out" | jq -e '.reason | contains("(\"your\")") and contains("a SITREP-WAITING line that names it") and contains("a plain SITREP: line") and contains("A continuation with no marker stamps this line as written")' >/dev/null \
+        || { echo "    the wait nudge does not name the phrase or the three ways to close: '$out'"; return 1; }
     [ "$(row_all)" = "$before" ] || { echo "    the nudged wait changed the row"; return 1; }
     out="$(IT "SITREP-WAITING: rc.8 is ready, your go to cut it" true)"
     [ -z "$out" ] || { echo "    the continuation blocked: '$out'"; return 1; }
@@ -311,6 +318,8 @@ case_an_explicit_wait_on_the_person_is_refused() {
     err="$("$ST" waiting "your answer on the merge" 2>&1 >/dev/null)" || rc=$?
     [ "$rc" = 2 ] || { echo "    rc $rc (want 2): '$err'"; return 1; }
     case "$err" in *"waiting refused:"*"Options:"*) ;; *) echo "    stderr: '$err'"; return 1 ;; esac
+    case "$err" in *"names the job or the session"*) ;; *) echo "    the refusal does not say what a wait names: '$err'"; return 1 ;; esac
+    case "$err" in *[Ss]"tamp blocked"*|*"status.sh blocked"*) echo "    the refusal says to stamp blocked: '$err'"; return 1 ;; esac
     case "$err" in *"needs its text"*) echo "    the refusal was named as missing text: '$err'"; return 1 ;; esac
     [ "$(row_all)" = "$before" ] || { echo "    the refused stamp changed the row"; return 1; }
     "$ST" waiting "the local gate on the branch head" >/dev/null || { echo "    a wait on a job failed"; return 1; }

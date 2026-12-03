@@ -45,6 +45,11 @@ there is nothing to arm, own or re-arm. Mail is read with `comm-poll.sh`.
 Work-state (the nav row colour) is yours to stamp: `comm-status.sh waiting
 "<what>"` (purple) the moment you launch a background job or hand work to a
 peer — sticky until you stamp `working`/`idle`/`done` when it lands. A
-background job never makes you idle; `blocked` (red) only when the user must
-act. If any item needs the user while jobs also run, the turn ends `blocked`
-with the question first; `waiting` only when nothing needs the user.
+background job never makes you idle. `blocked` (red, a card in your person's
+Queue) is for a decision that parks the work, raised by ending the turn with a
+closing block that opens with the `SITREP-QUESTION:` line (the sot-comm skill has
+its form); a question that clarifies what your person meant, or offers a next
+step that is none of those kinds, is the reply: no marker, no stamp. The full
+rule, with the test for parking, the two examples and what a typed prompt does,
+is in the instructions file a Codex session loads (`AGENTS.md`). `waiting` is for a job or a peer you await
+when no decision is owed.

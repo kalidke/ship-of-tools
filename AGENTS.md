@@ -49,8 +49,18 @@ handle most of it automatically (turn start = working, turn end = done or
 idle, permission prompt = blocked). You MUST self-report the two cases hooks
 can't see:
 
-- You end a turn with a **plain-text question for the user**:
-  `comm-status.sh blocked "<the question>"` — red until they answer.
+- You end a turn on a **decision that parks the work**: a card in your
+  person's Queue, red until they answer. The kinds: a merge, a tag, a release, money, public text, a choice only your person's preference settles. The test for parking: if you could go on with what was asked by taking the
+  choice you would recommend and saying so, it is not a card; say what you
+  chose, or ask in the reply. Raise a card by ending the turn with a closing block that opens with the `SITREP-QUESTION:` line
+  (`SITREP-QUESTION: <question> Irreversible: <what happens>. Options: (a) ...; (b) .... Recommend (a). Page: <absolute path>`,
+  the context to answer it cold below it), whenever the decision arises, never
+  with a plain `SITREP:`. A question that clarifies what your person meant, or
+  offers a next step that is none of those kinds, is the reply: no marker, no stamp. A card: two designs are
+  built and your person must pick which one lands. A reply: which of two files
+  they meant, or whether to go on to the next item. A prompt your person types
+  clears your open question, answered or not; each time such a prompt did not
+  answer it, end that turn with the same question line again.
 - You end a turn with a **long job / background process still running**:
   `comm-status.sh waiting "<what you're watching>"` — purple, not idle.
 - When a wait ENDS, explicitly clear it: `comm-status.sh working "<now doing>"`
