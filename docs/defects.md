@@ -460,6 +460,13 @@ owned by `docs/CLAUDE.md`.
 
 ## capsule
 
+- **ROW-SOCKET-FOLDER-NOT-MADE** [session] Seen on 2026-12-03 by a session running the manual's media script: a daemon
+  started with `--socket` on a path of its own, under a runtime folder that held no `sot` folder, started no session.
+  Each session's supervisor ended with `could not bind the row socket: io: No such file or directory`, the daemon
+  logged that the lane did not settle, and the window showed the session as ended. A session's socket is bound in the
+  runtime folder's `sot` folder, and in that run nothing made the folder; the media script now makes it before it
+  starts its daemon. An installed daemon on its default socket was not seen to fail this way. Not fixed, cause not
+  read further.
 - **PARKED-CLIENT-CUT-COUNT** [note] `fe_attach`'s parked-client test asserts "a parked client was cut" from the
   statuses its worker saw since the worker started, but the supervisor's first dial in its start tick can be Unproven
   (guarantee 4's limit), so on a runner with four CPUs the assertion fails about 5 runs in 100, at the base of the fix
@@ -953,6 +960,17 @@ owned by `docs/CLAUDE.md`.
 
 ## fe-ui
 
+- **CHAT-TITLE-COVERED-WHILE-THE-PANEL-HAS-THE-KEYS** [session] Seen on 2026-12-03 by a session taking the manual's
+  pictures of the Chat panel, in a 0.7.5 window under a virtual display: while the panel has the keys, its top border
+  reads `Chat ·` and the focus hint's keys (`help::border`, painted over the border by `ChromeView::paint_focus_hint`)
+  and the panel's own title is not drawn, so through the whole Slack setup, where the panel has the keys, no screen
+  shows `set up Slack · step 1 of 3: make your Slack app` or the other steps' titles, and no step screen's text names
+  its step. With the keys in another pane the same border read the title, seen in the same take. The manual's two Chat
+  pages told the panel's states apart by that top line; since that day both say when the title shows, and the setup
+  page names each setup screen by the words it begins with and shows the first screen and the three steps in
+  pictures. By the code the same holds for every title the panel has (a channel's name,
+  `reading…`, `not up to date`, a refusal's words), which that take did not look at. Not fixed: whether the title is
+  drawn beside the hint, or each setup screen names its step in its text, is the maintainer's to choose.
 - **STRIP-END-KEYS-NOT-SEEN** [note] `workspace.first` and `workspace.last` (`Ctrl+Alt+ArrowLeft` and `Ctrl+Alt+ArrowRight`,
   built 2026-11-26 at the maintainer's ask: switch to the first and to the last session of the shown session's computer
   block) are proved by unit tests. The maintainer reported on 2026-11-27 that the keys work, on the fourth 0.7.4

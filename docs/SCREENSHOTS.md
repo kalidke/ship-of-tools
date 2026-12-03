@@ -37,7 +37,9 @@ software Vulkan (lavapipe) into a private Xvfb, `ffmpeg` x11grab records, and a
 small ctypes XTest driver presses the keys. It needs `Xvfb`, `ffmpeg` with
 libx264 and libvpx, `python3`, `jq`, ImageMagick `convert`, and the lavapipe
 ICD (`mesa-vulkan-drivers`). Shoot every published file on one build: check
-`sot --version` before and after a pass.
+`sot --version` before and after a pass. The box must let an ordinary user
+make a user namespace and mount inside it: one that restricts unprivileged
+user namespaces refuses the script at its first step.
 
 - **Isolation.** Every process runs under `env -i` with a throwaway HOME, in a
   user, UTS and mount namespace whose hostname is `demo`, whose `/home` holds
@@ -47,6 +49,16 @@ ICD (`mesa-vulkan-drivers`). Shoot every published file on one build: check
   its five bash session rows, the frontend, Xvfb and ffmpeg are reaped by the
   EXIT trap, which also checks that no demo handle reached the real comm
   registry. `SOT_MEDIA_KEEP=1` keeps the scratch directory for debugging.
+  The demo's `xdg-open` does nothing, so a key that opens a page in a browser
+  (Enter on the Chat panel's first setup screen) opens none.
+- **The Chat panel's setup.** The `chat-setup-*` stills show the panel with
+  no Slack workspace connected, which is how the scratch daemon starts: the
+  first screen and steps 1 to 3, reached by the screens' own keys. The code
+  pasted in `chat-setup-step2` is a stand-in the script makes (`CHAT_CODE`),
+  held as the X clipboard by a small ctypes selection owner; the panel sends
+  nothing until it holds all three codes, and the stills paste one. The
+  screens after the codes are sent (connected, the channel list, a channel)
+  need a Slack workspace to answer and have no still.
 - **Takes.** Stills, loops and features are single live takes with no cuts;
   warm-up (kernel spawn, MathJax, PDF raster, HDF5 load, the first
   `scripts/route.jl` compile) happens before recording.
@@ -55,7 +67,7 @@ ICD (`mesa-vulkan-drivers`). Shoot every published file on one build: check
   them out where the story allows (the preview stills, the drawer loops, the
   agent takes); `nav-files`, `concept-stale`, `repl-figure`,
   `state-colors`, `sessions` (its `status:` row), `navigate-g`,
-  `modules`, `pin` and `layout-labelled`
+  `modules`, `pin`, `layout-labelled` and `chat-setup-panel`
   still show some of them.
 - **No version label.** The window's bottom border carries a label naming
   the frontend and backend versions. No published file shows it: every crop
@@ -160,6 +172,7 @@ beyond the cards.
 | repl-g / crop / copy | 840x536 / 840x640 / 700x486 over 1020 wide | 1054 wide | 0.75 | 20.3 px |
 | pdf | the preview's page area, plus its title row | 1256x998 | 0.75 | 20.3 px |
 | help | 500x300 | same | 0.75 | 20.3 px |
+| chat-setup-panel, -first, -step1, -step2, -step3 | the window's left column above its bottom border, 952x972 | 952x972 | 0.75 | 20.3 px |
 | zoom | 664x476 | same | 0.75 | 20.3 px |
 | preview-math | 664x1030 | 664x1030 | 0.75 | 20.3 px |
 | preview-hdf5 | 664x590 | 664x590 | 0.75 | 20.3 px |
@@ -178,6 +191,24 @@ Check every new still and several frames of each loop for private content
 before committing, for example
 `ffmpeg -i hero.mp4 -vf fps=1,scale=480:-1,tile=4x4 -frames:v 1 tile.png`.
 
+
+## Drawings of Slack's pages
+
+The four files under `docs/src/assets/chat-setup/` (`slack-make-app.svg`,
+`slack-two-codes.svg`, `slack-last-code.svg`, `slack-invite.svg`) are
+drawings, not screenshots, and the manual's Slack setup page says so beside
+each. They are plain SVG files kept by hand (no script here makes them), in
+the colors of `docs/src/assets/architecture.svg`. Each frame's strip says
+it is a drawing. A frame shows the menu entries and buttons the page names,
+a few of Slack's headings for orientation, written from memory of Slack's
+pages and checked against no sign-in, and gray bars for the rest; what the
+reader clicks is blue (an outline or a fill), and a numbered yellow circle
+is the item of the page's list above the drawing that it belongs to, so a
+change to a list's numbering changes its drawing too. The names in them are
+made up (the demo's `Ship of Tools (demo)`, a channel `lab-private`), and a
+Slack code is drawn as its prefix and dots. Slack's own pages need a sign-in
+and show a real workspace, so no script here takes them; when Slack renames
+something the page names, change the page and the drawing together.
 
 ## Conventions
 

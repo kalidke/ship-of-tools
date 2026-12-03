@@ -294,7 +294,12 @@ that correction on 2026-11-30. The hosted Linux tests run on Ubuntu 26.04, with 
 limit is not found, CI-JULIA-CACHES-FILL-THE-LIMIT, open). Past 0.7.5, `main` holds one fix, used by no person: a
 session's Julia REPL no longer gets the REPL program's own `serve` in its `Main`, where through 0.7.5 it made a bare
 `serve` ambiguous for a package that exports one, as people working in sessions met on 2026-12-02
-(REPL-EXPORTS-SERVE-INTO-MAIN, Closed).
+(REPL-EXPORTS-SERVE-INTO-MAIN, Closed). Also on `main` since 2026-12-03, after the maintainer reported that day that
+setting up Slack is confusing and asked for a manual section that shows it in pictures: the manual's Slack setup page
+shows the Chat panel's first screen and its three steps in pictures taken from a window with the demo project, and
+Slack's own pages as drawings, since those need a sign-in and show a real workspace; the screens after the codes are
+sent stay in words. Taking the pictures showed that the panel's top line, by which the manual tells its screens
+apart, is not drawn while the panel has the keys (CHAT-TITLE-COVERED-WHILE-THE-PANEL-HAS-THE-KEYS, open).
 `main` carries 0.7.6-dev, and past 0.7.3 it holds, as the release does, the fix for the preview fault named above, which the maintainer used on the candidate
 and reported as passing (a page of twelve large tables, a switch away and back): built table sets are
 kept within a budget so a return to such a session draws them at once, no table is built in the frame that first

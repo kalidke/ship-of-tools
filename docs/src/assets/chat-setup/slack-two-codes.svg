@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 404" role="img" aria-label="A drawing of step 2 on Slack's website: OAuth &amp; Permissions in the menu on the left, then Copy beside the User OAuth Token and beside the Bot User OAuth Token" font-family="Inter, -apple-system, 'Segoe UI', sans-serif">
+  <title>A drawing of step 2 on Slack's website: OAuth &amp; Permissions in the menu on the left, then Copy beside the User OAuth Token and beside the Bot User OAuth Token</title>
+  <rect x="0" y="0" width="960" height="404" rx="14" fill="#0f1116"/>
+  <rect x="22" y="22" width="916" height="360" rx="10" fill="#171a21" stroke="#3b4252"/>
+  <path d="M22,52 H938" stroke="#3b4252"/>
+  <circle cx="38" cy="37" r="4" fill="#4a5162"/>
+  <circle cx="52" cy="37" r="4" fill="#4a5162"/>
+  <circle cx="66" cy="37" r="4" fill="#4a5162"/>
+  <text x="84" y="42" font-size="12.5" fill="#939dad">Drawing of Slack's website · api.slack.com/apps</text>
+  <path d="M236,52 V382" stroke="#3b4252"/>
+  <text x="36" y="76" font-size="14" fill="#e6e8ee" font-weight="600">Ship of Tools (demo)</text>
+  <text x="36" y="104" font-size="11.5" fill="#939dad" font-weight="600">SETTINGS</text>
+  <text x="36" y="132" font-size="14" fill="#aab2c0">Basic Information</text>
+  <rect x="36" y="152" width="120" height="10" rx="5" fill="#262b36"/>
+  <rect x="36" y="176" width="90" height="10" rx="5" fill="#262b36"/>
+  <text x="36" y="214" font-size="11.5" fill="#939dad" font-weight="600">FEATURES</text>
+  <rect x="36" y="232" width="110" height="10" rx="5" fill="#262b36"/>
+  <rect x="28" y="247" width="202" height="28" rx="6" fill="none" stroke="#6d8cf0" stroke-width="2"/>
+  <circle cx="244" cy="261" r="13" fill="#f2c14e"/>
+  <text x="244" y="266.5" font-size="15" fill="#0f1116" font-weight="700" text-anchor="middle">1</text>
+  <text x="36" y="266" font-size="14" fill="#e6e8ee" font-weight="600">OAuth &amp; Permissions</text>
+  <rect x="36" y="286" width="130" height="10" rx="5" fill="#262b36"/>
+  <rect x="36" y="310" width="100" height="10" rx="5" fill="#262b36"/>
+  <text x="270" y="88" font-size="19" fill="#e6e8ee" font-weight="700">OAuth &amp; Permissions</text>
+  <text x="270" y="122" font-size="15.5" fill="#e6e8ee" font-weight="600">OAuth Tokens</text>
+  <text x="270" y="156" font-size="14" fill="#aab2c0">User OAuth Token</text>
+  <rect x="270" y="166" width="400" height="34" rx="5" fill="#0f1116" stroke="#3b4252"/>
+  <text x="280" y="188.0" font-size="14" fill="#aab2c0" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace">xoxp-••••••••••••••••••••••••••</text>
+  <rect x="682" y="166" width="76" height="34" rx="6" fill="#6d8cf0"/>
+  <text x="720.0" y="188.0" font-size="14.5" fill="#0f1116" font-weight="700" text-anchor="middle">Copy</text>
+  <circle cx="780" cy="183" r="13" fill="#f2c14e"/>
+  <text x="780" y="188.5" font-size="15" fill="#0f1116" font-weight="700" text-anchor="middle">2</text>
+  <text x="270" y="230" font-size="14" fill="#aab2c0">Bot User OAuth Token</text>
+  <rect x="270" y="240" width="400" height="34" rx="5" fill="#0f1116" stroke="#3b4252"/>
+  <text x="280" y="262.0" font-size="14" fill="#aab2c0" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace">xoxb-••••••••••••••••••••••••••</text>
+  <rect x="682" y="240" width="76" height="34" rx="6" fill="#6d8cf0"/>
+  <text x="720.0" y="262.0" font-size="14.5" fill="#0f1116" font-weight="700" text-anchor="middle">Copy</text>
+  <circle cx="780" cy="257" r="13" fill="#f2c14e"/>
+  <text x="780" y="262.5" font-size="15" fill="#0f1116" font-weight="700" text-anchor="middle">2</text>
+  <text x="270" y="318" font-size="14" fill="#aab2c0">User Token Scopes</text>
+  <rect x="270" y="330" width="176" height="34" rx="6" fill="none" stroke="#939dad"/>
+  <text x="358.0" y="352.0" font-size="14.5" fill="#e6e8ee" text-anchor="middle">Add an OAuth Scope</text>
+  <text x="462" y="352" font-size="13" fill="#939dad">only if the page shows no User OAuth Token</text>
+</svg>

@@ -16,10 +16,18 @@ screens write `Cmd`. A letter in a key is always lowercase: `Ctrl+k` is Ctrl and
   navigation tree, the window's left column, has modes: press `s` there for Sessions mode, which lists your sessions,
   and `f` for Files mode, which lists the project's files. Select the project's session in Sessions mode, or move
   between sessions with `Shift+ArrowLeft` and `Shift+ArrowRight`.
-- **The Chat panel.** The bottom of the window shows one thing at a time: the Julia REPL, a terminal, the monitor, Help
-  or the Chat panel. `Ctrl+k` shows the Chat panel there and gives it the keys; `Ctrl+k` again makes it full height, and a third `Ctrl+k` hides it. Its top line
-  reads `chat ·` and what it shows. What a key did is said on the status line, the line starting `status:` at the top
-  of the navigation tree.
+- **The Chat panel.** The bottom of the window's left side, under the navigation tree and the preview, shows one thing
+  at a time: the Julia REPL, a terminal, the monitor, Help or the Chat panel. `Ctrl+k` shows the Chat panel there and
+  gives it the keys, so what you type goes to it; `Ctrl+k` again makes it full height, and a third `Ctrl+k` hides it.
+  What a key did is said on the status line, the line starting `status:` at the top of the navigation tree. A panel
+  at full height covers the tree, and the status line then shows at the right of the panel's top line; its
+  `connected` is the window's link to the computer that runs the session, not Slack.
+- **The panel's top line.** While the panel has the keys, as it does all through the setup, its top line reads
+  `Chat ·` and keys that work there (`Ctrl+?` opens Help). So no setup screen names its step on that line, and this
+  page names each screen by the words it begins with. The panel's title (`chat ·` and what the panel shows, such as a
+  channel's name or what it is waiting for) shows on that line only while the keys are in another part of the
+  window: with the panel at its first height, `Ctrl+ArrowUp` moves the keys to the part above without closing the
+  panel, and `Ctrl+ArrowDown` brings them back.
 - **The computer that runs your sessions.** On each of your computers, Ship of Tools' service (`sotd`, a background
   program apart from the window) runs the sessions there. The chat runs on one of them, which this
   page calls the computer that runs your sessions: with one computer, it is that one; with several, it is the one your
@@ -42,37 +50,30 @@ screens write `Cmd`. A letter in a key is always lowercase: `Ctrl+k` is Ctrl and
 
 ## Connect your first Slack workspace
 
-Select a project's session and press `Ctrl+k`. While no Slack workspace is connected, the panel shows the first screen,
+Select a project's session and press `Ctrl+k`, then `Ctrl+k` again to make the panel full height, as it is in the
+pictures below. While no Slack workspace is connected, the panel shows the first screen,
 then step 1, step 2 and step 3, which you follow on Slack's website, then the connected screen. Two other screens come
 only when something needs fixing, each in its own section below: the first screen as it shows after Slack refused the
 saved codes ([When Slack stops accepting the codes](#When-Slack-stops-accepting-the-codes)), and the post-as-you screen,
 which asks for new codes after a post of yours was refused ([The post-as-you screen](#The-post-as-you-screen)). Each
-screen lists its keys at its foot. A screen taller than the panel says `PageDown for more`; PageUp, PageDown and the
-mouse wheel scroll it.
+screen lists its keys at its foot, and [The keys on each screen](#The-keys-on-each-screen) has them all in one table:
+Left and Right move between the steps. A screen taller than the panel says `PageDown for more`; PageUp, PageDown and
+the mouse wheel scroll it.
 
 The panel holds the codes you paste until it has all three, then sends them. Closing the panel before that (Escape,
 pressing `Ctrl+k` until it hides, or selecting another session) drops every code pasted so far, and you start again at the first screen. Once
 the three are sent, closing the panel does not stop the check.
 
-### The keys on each screen
+The first screen and the three steps each have a picture below; the screens after them are told in words. The
+pictures of the Chat panel are taken from a window with a demo project, so the Slack app in them is named
+`Ship of Tools (demo)` where yours carries your own name. The pictures of Slack's website are drawings, not
+screenshots: each shows where the things this page names are, and leaves out the rest of the page and any pages in
+between. Slack's own pages carry more than is drawn, and their look and some of their words may differ. In a drawing,
+what you click is blue, and a number in a yellow circle is the item of the list above the drawing that it belongs to.
 
-On each of these screens Escape closes the panel (in the channel list it closes only the list), and `Ctrl+v` pastes a
-Slack code until the codes are sent.
-
-| Screen (its top line) | Enter | Right | Left |
-|---|---|---|---|
-| The first screen (`chat · set up Slack`) | Opens Slack's page that makes your Slack app in your browser, and shows step 1. | Shows step 2, opening nothing: for a Slack app you already made. | Nothing. |
-| The first screen when Slack refused the saved codes (`chat · set up Slack`), and the post-as-you screen (`chat · post as you`) | Opens your Slack app's page, or your list of Slack apps, and shows step 2. | Nothing. | Opens Slack's page that makes a new Slack app, and shows step 1. |
-| Step 1 (`step 1 of 3: make your Slack app`) | Shows step 2. | Shows step 2. | Shows the first screen. |
-| Step 2 (`step 2 of 3: the first two Slack codes`) | Nothing, unless the status line said to wait: then it sends the codes (see below). | Shows step 3. | Shows step 1. |
-| Step 3 (`step 3 of 3: the last Slack code`) | The same as on step 2. | Nothing. | Shows step 2. |
-| `connecting…` | Nothing. | Nothing. | Nothing. |
-| The different Slack app's screen (`chat · a different Slack app`), when it says the codes belong to a different Slack app | Keeps the Slack app the workspace is connected to now: opens that app's page in your browser and shows step 2, with the codes you pasted dropped. | Connects the codes you pasted anyway, in place of the Slack app connected now (the screen names this key `→ (Right)`). | Nothing. |
-| The same screen, when it says Ship of Tools could not tell whose codes these are | Asks Slack again, with the same three codes; nothing is changed unless Slack then says they belong to the app connected now. | Connects the codes you pasted anyway (the screen names this key `→ (Right)`). | Nothing. |
-| The connected screen (`chat · connected`) | Opens the channel list. | Nothing. | Nothing. |
-
-The three codes are sent by themselves when the last one is pasted. Only if an earlier check is still running does the
-status line say `Slack is still checking the codes sent before`; then wait, and press Enter to send them.
+```@raw html
+<DemoShot name="chat-setup-panel" caption="Where the Chat panel is: at the bottom of the window's left side, under the navigation tree and the preview. Here it is at its first height, after one Ctrl+k, with the first screen. The pictures below show the panel at full height, after a second Ctrl+k, where each screen fits without scrolling." />
+```
 
 ### The first screen
 
@@ -82,6 +83,10 @@ your Slack app, and the panel shows step 1. If the browser cannot be opened, the
 made your Slack app in this workspace, press Right instead. (After Slack refused the saved codes, the first screen says
 so and its keys differ: see [When Slack stops accepting the codes](#When-Slack-stops-accepting-the-codes).)
 
+```@raw html
+<DemoShot name="chat-setup-first" caption="The first screen. Its keys are on its last lines: Enter starts, Right goes straight to step 2 for a Slack app you already made." />
+```
+
 ### Step 1: make your Slack app
 
 Slack's page has your Slack app filled in, named `Ship of Tools (<your login>)`. Your login is the name you sign in to
@@ -90,10 +95,18 @@ the window's computer with, even when your sessions run on another, so a person 
 it. You can change it on Slack's page. Slack takes at most 35 characters for the name, so a long login is cut short,
 and with no login the name is `Ship of Tools`.
 
+```@raw html
+<DemoShot name="chat-setup-step1" caption="Step 1 in the panel, after Enter on the first screen." />
+```
+
 1. If Slack asks which workspace the app is for, pick the one you are connecting.
 2. Click **Next**, then **Create**.
 3. Click **Install to Workspace**, then **Allow**.
 4. Press Enter in the panel: it shows step 2.
+
+![A drawing of step 1 on Slack's website, in four frames: pick the workspace and click Next; click Create; click Install to Workspace; click Allow](../assets/chat-setup/slack-make-app.svg)
+
+*Drawing of Slack's pages for the list above.*
 
 Your Slack app can list your workspace's channels, read and post in the ones it is in, and, with the User OAuth Token,
 post your messages as you. It cannot read direct messages or channels it is not in.
@@ -108,12 +121,24 @@ the workspace you are connecting, paste it, then **Next** and **Create**, and go
 
 ### Step 2: the first two Slack codes
 
-Slack now shows the User OAuth Token (`xoxp-`) and the Bot User OAuth Token (`xoxb-`). If they are not on screen, at
-[api.slack.com/apps](https://api.slack.com/apps) click your Slack app, then **OAuth & Permissions** in the menu on the
-left. Click **Copy** beside one, click in the panel and press `Ctrl+v`; then do the same with the other, in either
-order. The panel shows each code as its first five characters and its length (`pasted: xoxb-…, 57 characters`), and
+Slack now shows the User OAuth Token (`xoxp-`) and the Bot User OAuth Token (`xoxb-`).
+
+1. If they are not on screen, at [api.slack.com/apps](https://api.slack.com/apps) click your Slack app, then
+   **OAuth & Permissions** in the menu on the left.
+2. Click **Copy** beside one of the two, click in the panel and press `Ctrl+v`; then do the same with the other. The
+   order does not matter.
+
+![A drawing of step 2 on Slack's website: OAuth & Permissions in the menu on the left, and a Copy button beside the User OAuth Token and beside the Bot User OAuth Token](../assets/chat-setup/slack-two-codes.svg)
+
+*Drawing of Slack's page for the list above. The dots stand for the rest of each code.*
+
+The panel shows each code as its first five characters and its length (`pasted: xoxb-…, 57 characters`), and
 shows step 3 once both are pasted. A paste that is not a Slack code is dropped, and the status line says
 `that is not a Slack code` and how each of the three starts.
+
+```@raw html
+<DemoShot name="chat-setup-step2" caption="Step 2 in the panel with one of the two codes pasted. The code in this picture is a stand-in, not a Slack code." />
+```
 
 If the page shows no User OAuth Token, your Slack app was made before Ship of Tools posted as you. On that page, under
 **User Token Scopes**, click **Add an OAuth Scope** and choose `chat:write` (post as you), then again for `files:write`
@@ -124,16 +149,25 @@ If the page shows no User OAuth Token, your Slack app was made before Ship of To
 Copy the App-Level Token from the same Slack app as the two codes of step 2: all three come from one app.
 
 1. In Slack's menu on the left, click **Basic Information**.
-2. Under **App-Level Tokens**, click **Generate Token and Scopes**.
+2. Scroll down to **App-Level Tokens** and click **Generate Token and Scopes**.
 3. Type a name, such as `messages`.
 4. Click **Add Scope** (a button on this page, not step 2's Add an OAuth Scope) and choose `connections:write`.
 5. Click **Generate**, then **Copy**.
 6. Click in the panel and press `Ctrl+v`.
 
+![A drawing of step 3 on Slack's website, in three frames: Basic Information in the menu and, further down the page, Generate Token and Scopes under App-Level Tokens; the dialog with the token's name, Add Scope, connections:write and Generate; the token with its Copy button](../assets/chat-setup/slack-last-code.svg)
+
+*Drawing of Slack's page and its dialog for the list above.*
+
+```@raw html
+<DemoShot name="chat-setup-step3" caption="Step 3 in the panel, shown once both codes of step 2 are pasted." />
+```
+
 ### The connected screen
 
 With the three codes pasted, the panel sends them to the computer that runs your sessions, which checks them with
-Slack; the top line reads `connecting…`. When Slack accepts them, the connected screen names the workspace. That
+Slack; meanwhile the panel says `Slack is checking the three codes.` When Slack accepts them, the connected screen
+begins `Ship of Tools is connected to` and names the workspace. That
 computer keeps the three codes in its settings folder (`~/.config/sot` on Linux and macOS, `%LOCALAPPDATA%\sot\config`
 on Windows), readable only by your login there, and the panel forgets them.
 
@@ -146,12 +180,36 @@ Then it offers to choose this project's channel: press Enter. It stops checking 
 could not tell; a project whose panel then shows nothing needs your Slack app invited to its channel, as
 [A private channel](#A-private-channel) shows (a public one is joined by picking it in the channel list).
 
+### The keys on each screen
+
+Each screen lists its own keys at its foot; this table has them all in one place. On each of these screens Escape
+closes the panel (in the channel list it closes only the list), and `Ctrl+v` pastes a Slack code until the codes are
+sent.
+
+| Screen (the words it begins with) | Enter | Right | Left |
+|---|---|---|---|
+| The first screen (`This panel shows a Slack channel beside this project`) | Opens Slack's page that makes your Slack app in your browser, and shows step 1. | Shows step 2, opening nothing: for a Slack app you already made. | Nothing. |
+| The first screen when Slack refused the saved codes (`Slack no longer accepts the Slack codes Ship of Tools holds`, or `The chat stopped:`), and the post-as-you screen (it names the Slack app to keep, or begins `Press Enter: your list of Slack apps opens`) | Opens your Slack app's page, or your list of Slack apps, and shows step 2. | Nothing. | Opens Slack's page that makes a new Slack app, and shows step 1. |
+| Step 1 (`Slack's website now shows a page that makes your Slack app`) | Shows step 2. | Shows step 2. | Shows the first screen. |
+| Step 2 (`Slack now shows two long codes like passwords`) | Nothing, unless the status line said to wait: then it sends the codes (see below). | Shows step 3. | Shows step 1. |
+| Step 3 (`One more code, the "App-Level Token"`) | The same as on step 2. | Nothing. | Shows step 2. |
+| The checking screen (`Slack is checking the three codes.`) | Nothing. | Nothing. | Nothing. |
+| The different Slack app's screen, when it says the codes belong to a different Slack app (`These Slack codes belong to a different Slack app`) | Keeps the Slack app the workspace is connected to now: opens that app's page in your browser and shows step 2, with the codes you pasted dropped. | Connects the codes you pasted anyway, in place of the Slack app connected now (the screen names this key `→ (Right)`). | Nothing. |
+| The same screen, when it says Ship of Tools could not tell whose codes these are (`Ship of Tools could not tell whether these Slack codes belong to`) | Asks Slack again, with the same three codes; nothing is changed unless Slack then says they belong to the app connected now. | Connects the codes you pasted anyway (the screen names this key `→ (Right)`). | Nothing. |
+| The connected screen (`Ship of Tools is connected to`, or first the channels your Slack app is not in) | Opens the channel list. | Nothing. | Nothing. |
+
+After Slack refused a code, step 2 or step 3 begins `Slack did not accept the code you pasted`, and after any other
+failure the first screen begins `Not connected:`.
+
+The three codes are sent by themselves when the last one is pasted. Only if an earlier check is still running does the
+status line say `Slack is still checking the codes sent before`; then wait, and press Enter to send them.
+
 ## Choose a project's channel
 
 Each project has one channel, and each channel serves one project. The channel list opens when you press Enter on the
 connected screen, and by itself when you open the Chat panel on a project with no channel; after you close it with
-Escape, it waits for Enter until you select another session. Its top line reads
-`chat · choose this project's channel`. Below it, every running workspace is a row, with its channels beneath it when it is
+Escape, it waits for Enter until you select another session. Its title is
+`chat · choose this project's channel`. In it, every running workspace is a row, with its channels beneath it when it is
 open; the workspace the project's channel is in is open when the list appears.
 
 - Type to narrow the list (case does not matter, and a `#` is ignored); it narrows the channels of the open workspaces.
@@ -171,9 +229,14 @@ Slack lists a private channel only to a Slack app that is a member of it, so a p
 list until someone in it invites your Slack app. To get it into the list:
 
 1. In Slack, open the private channel. You must be a member of it; otherwise ask a member to do this.
-2. In its message box, type `/invite @` and your Slack app's name, such as `/invite @Ship of Tools (lab-user)`, and
-   send it. Slack offers matching names as you type; pick your app's.
-3. In the Chat panel, press Escape to close the list, then `Ctrl+Shift+k` to open it again.
+2. In its message box, type `/invite @` and your Slack app's name, such as `/invite @Ship of Tools (lab-user)`.
+3. Slack offers matching names as you type: pick your app's.
+4. Send the message.
+5. In the Chat panel, press Escape to close the list, then `Ctrl+Shift+k` to open it again.
+
+![A drawing of Slack's message box in a private channel: /invite @ and the Slack app's name typed, the app picked from the names Slack offers, and the send button](../assets/chat-setup/slack-invite.svg)
+
+*Drawing of Slack's message box for items 2 to 4 of the list above.*
 
 The channel is then in the list, marked `private; your Slack app is in it`. The list says the same above its entries.
 
@@ -213,7 +276,7 @@ workspace's Slack ID), from the settings folder to make room.
 4. On the connected screen, Enter opens the new workspace's channels for the project you started from. Pick one to
    move that project there, or press Escape to leave its channel as it is.
 
-The panel's top line names the workspace's short name, a colon and the channel (`chat · acme:lab-general`).
+The panel's title names the workspace's short name, a colon and the channel (`chat · acme:lab-general`).
 
 ### Pick a channel in another workspace
 
@@ -259,19 +322,20 @@ connected to now, and copy its codes as steps 2 and 3 describe.
 ### If you paste the codes of a new app
 
 When the codes you paste belong to a different Slack app than the one the workspace is connected to now, or Slack does
-not say which app they belong to, nothing is changed yet: the panel asks first. Its top line reads
-`chat · a different Slack app`, and it names the app connected now as Slack calls it. It has two forms.
+not say which app they belong to, nothing is changed yet: the panel asks first, on a screen that names the app
+connected now as Slack calls it (its title is `chat · a different Slack app`). It has two forms.
 
-**The codes belong to a different app.** The screen says so, and that a new app is in no channel yet, so each project's
-channel would show nothing until someone invites the new app to it in Slack.
+**The codes belong to a different app.** The screen begins `These Slack codes belong to a different Slack app`, and
+says that a new app is in no channel yet, so each project's channel would show nothing until someone invites the new
+app to it in Slack.
 
 - **Enter keeps everything as it is.** Your browser opens the page of the app connected now, the panel shows step 2,
   and the codes you pasted are dropped: paste that app's three codes (steps 2 and 3).
 - **Right (`→`) connects the codes you pasted anyway**, in place of the app connected now. The connected screen follows
   (below).
 
-**Ship of Tools could not tell whose codes these are.** Slack did not say which app the codes belong to, or which app
-the workspace is connected to.
+**Ship of Tools could not tell whose codes these are.** The screen begins `Ship of Tools could not tell whether these
+Slack codes belong to`: Slack did not say which app the codes belong to, or which app the workspace is connected to.
 
 - **Enter asks Slack again**, with the same three codes: which app they belong to, and which app the workspace is
   connected to if that is not known yet. If Slack then says they belong to the app connected now, they are saved; if it
@@ -319,7 +383,7 @@ there gives up the one the project had. To recover:
   tries the channel again each minute, so it shows within two minutes of the invite.
 - For a public channel, picking the same channel again in the list (`Ctrl+Shift+k`) also works: the app joins it.
 
-Until then, the project's top line says `your Slack app cannot read this channel`, and the panel says what to type.
+Until then, the project's panel says what to type, and its title says `your Slack app cannot read this channel`.
 
 ## When Slack stops accepting the codes
 
@@ -428,8 +492,9 @@ The full rules for both files are in [the configuration reference](../ref/config
 
 ## If the panel shows no channel
 
-The panel's top line says what is wrong; [The project chat](chat.md#What-the-top-line-says) lists every case. The ones
-met while setting up:
+The panel's title says what is wrong; it shows on the panel's top line while the keys are in another part of the
+window ([Before you start](#Before-you-start) says how to move them). [The project chat](chat.md#What-the-top-line-says)
+lists every case. The ones met while setting up:
 
 - `no channel`: the project has no channel yet. Press Enter in the panel to pick one. If you wrote `chat.toml` by hand,
   its `folder` is not exactly the project's folder.

@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 424" role="img" aria-label="A drawing of step 3 on Slack's website: Basic Information in the menu on the left, Generate Token and Scopes under App-Level Tokens, the token's name, the scope connections:write, Generate, then Copy" font-family="Inter, -apple-system, 'Segoe UI', sans-serif">
+  <title>A drawing of step 3 on Slack's website: Basic Information in the menu on the left, Generate Token and Scopes under App-Level Tokens, the token's name, the scope connections:write, Generate, then Copy</title>
+  <rect x="0" y="0" width="960" height="424" rx="14" fill="#0f1116"/>
+  <rect x="22" y="22" width="372" height="380" rx="10" fill="#171a21" stroke="#3b4252"/>
+  <path d="M22,52 H394" stroke="#3b4252"/>
+  <circle cx="38" cy="37" r="4" fill="#4a5162"/>
+  <circle cx="52" cy="37" r="4" fill="#4a5162"/>
+  <circle cx="66" cy="37" r="4" fill="#4a5162"/>
+  <text x="84" y="42" font-size="12.5" fill="#939dad">Drawing of Slack's website · api.slack.com/apps</text>
+  <path d="M200,52 V402" stroke="#3b4252"/>
+  <text x="36" y="76" font-size="14" fill="#e6e8ee" font-weight="600">Ship of Tools (demo)</text>
+  <text x="36" y="104" font-size="11.5" fill="#939dad" font-weight="600">SETTINGS</text>
+  <rect x="28" y="113" width="166" height="28" rx="6" fill="none" stroke="#6d8cf0" stroke-width="2"/>
+  <circle cx="208" cy="127" r="13" fill="#f2c14e"/>
+  <text x="208" y="132.5" font-size="15" fill="#0f1116" font-weight="700" text-anchor="middle">1</text>
+  <text x="36" y="132" font-size="14" fill="#e6e8ee" font-weight="600">Basic Information</text>
+  <rect x="36" y="152" width="100" height="10" rx="5" fill="#262b36"/>
+  <rect x="36" y="176" width="80" height="10" rx="5" fill="#262b36"/>
+  <text x="36" y="214" font-size="11.5" fill="#939dad" font-weight="600">FEATURES</text>
+  <rect x="36" y="232" width="96" height="10" rx="5" fill="#262b36"/>
+  <text x="36" y="266" font-size="14" fill="#aab2c0">OAuth &amp; Permissions</text>
+  <rect x="36" y="286" width="110" height="10" rx="5" fill="#262b36"/>
+  <rect x="226" y="78" width="150" height="10" rx="5" fill="#262b36"/>
+  <rect x="226" y="96" width="120" height="10" rx="5" fill="#262b36"/>
+  <rect x="226" y="114" width="140" height="10" rx="5" fill="#262b36"/>
+  <path d="M230,142 v22 m-6,-7 l6,7 l6,-7" fill="none" stroke="#939dad" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="246" y="159" font-size="13" fill="#939dad">scroll down</text>
+  <text x="226" y="202" font-size="15.5" fill="#e6e8ee" font-weight="600">App-Level Tokens</text>
+  <rect x="226" y="216" width="130" height="10" rx="5" fill="#262b36"/>
+  <rect x="220" y="240" width="168" height="52" rx="6" fill="#6d8cf0"/>
+  <text x="304" y="262" font-size="14.5" fill="#0f1116" font-weight="700" text-anchor="middle">Generate Token</text>
+  <text x="304" y="281" font-size="14.5" fill="#0f1116" font-weight="700" text-anchor="middle">and Scopes</text>
+  <circle cx="326" cy="310" r="13" fill="#f2c14e"/>
+  <text x="326" y="315.5" font-size="15" fill="#0f1116" font-weight="700" text-anchor="middle">2</text>
+  <path d="M407,203.0 l10,9 l-10,9" fill="none" stroke="#939dad" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="420" y="22" width="262" height="380" rx="10" fill="#171a21" stroke="#3b4252"/>
+  <path d="M420,52 H682" stroke="#3b4252"/>
+  <circle cx="436" cy="37" r="4" fill="#4a5162"/>
+  <circle cx="450" cy="37" r="4" fill="#4a5162"/>
+  <circle cx="464" cy="37" r="4" fill="#4a5162"/>
+  <text x="482" y="42" font-size="12.5" fill="#939dad">Drawing of Slack's dialog</text>
+  <text x="438" y="82" font-size="14.5" fill="#e6e8ee" font-weight="600">Generate an app-level token</text>
+  <text x="438" y="112" font-size="13.5" fill="#aab2c0">Token Name</text>
+  <rect x="438" y="122" width="176" height="34" rx="5" fill="#0f1116" stroke="#3b4252"/>
+  <text x="448" y="144.0" font-size="14" fill="#aab2c0">messages</text>
+  <circle cx="638" cy="139" r="13" fill="#f2c14e"/>
+  <text x="638" y="144.5" font-size="15" fill="#0f1116" font-weight="700" text-anchor="middle">3</text>
+  <rect x="438" y="178" width="112" height="34" rx="6" fill="#6d8cf0"/>
+  <text x="494.0" y="200.0" font-size="14.5" fill="#0f1116" font-weight="700" text-anchor="middle">Add Scope</text>
+  <circle cx="574" cy="195" r="13" fill="#f2c14e"/>
+  <text x="574" y="200.5" font-size="15" fill="#0f1116" font-weight="700" text-anchor="middle">4</text>
+  <rect x="438" y="222" width="226" height="64" rx="6" fill="#0f1116" stroke="#3b4252"/>
+  <rect x="442" y="226" width="218" height="28" rx="4" fill="none" stroke="#6d8cf0" stroke-width="2"/>
+  <text x="452" y="245" font-size="14" fill="#e6e8ee" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace">connections:write</text>
+  <rect x="452" y="265" width="150" height="10" rx="5" fill="#262b36"/>
+  <rect x="564" y="348" width="100" height="34" rx="6" fill="#6d8cf0"/>
+  <text x="614.0" y="370.0" font-size="14.5" fill="#0f1116" font-weight="700" text-anchor="middle">Generate</text>
+  <circle cx="542" cy="365" r="13" fill="#f2c14e"/>
+  <text x="542" y="370.5" font-size="15" fill="#0f1116" font-weight="700" text-anchor="middle">5</text>
+  <path d="M695,203.0 l10,9 l-10,9" fill="none" stroke="#939dad" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="708" y="22" width="230" height="380" rx="10" fill="#171a21" stroke="#3b4252"/>
+  <path d="M708,52 H938" stroke="#3b4252"/>
+  <circle cx="724" cy="37" r="4" fill="#4a5162"/>
+  <circle cx="738" cy="37" r="4" fill="#4a5162"/>
+  <circle cx="752" cy="37" r="4" fill="#4a5162"/>
+  <text x="770" y="42" font-size="12.5" fill="#939dad">Drawing of Slack's dialog</text>
+  <text x="726" y="82" font-size="14.5" fill="#e6e8ee" font-weight="600">messages</text>
+  <text x="726" y="112" font-size="13.5" fill="#aab2c0">Token</text>
+  <rect x="726" y="122" width="194" height="34" rx="5" fill="#0f1116" stroke="#3b4252"/>
+  <text x="736" y="144.0" font-size="14" fill="#aab2c0" font-family="ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace">xapp-••••••••••••••</text>
+  <rect x="726" y="170" width="76" height="34" rx="6" fill="#6d8cf0"/>
+  <text x="764.0" y="192.0" font-size="14.5" fill="#0f1116" font-weight="700" text-anchor="middle">Copy</text>
+  <circle cx="826" cy="187" r="13" fill="#f2c14e"/>
+  <text x="826" y="192.5" font-size="15" fill="#0f1116" font-weight="700" text-anchor="middle">5</text>
+  <rect x="844" y="348" width="76" height="34" rx="6" fill="none" stroke="#939dad"/>
+  <text x="882.0" y="370.0" font-size="14.5" fill="#e6e8ee" text-anchor="middle">Done</text>
+</svg>

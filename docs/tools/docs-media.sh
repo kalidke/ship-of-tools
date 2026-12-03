@@ -73,6 +73,11 @@ CLEARED="key ctrl+l;sleep 0.5;key Escape;sleep 0.5;key s;sleep 1;key f;sleep 1"
 # The first run in a fresh REPL compiles; the shot keeps the second, the
 # sub-second timing a user sees from then on (and the loops show).
 RUN_TWICE="type include(\"scripts/route.jl\");key Return;sleep 45;$CLEARED;key ctrl+Down;sleep 1;type include(\"scripts/route.jl\");key Return;sleep 6"
+# The Chat panel at full height: Ctrl+k shows it, Ctrl+k again makes it full height.
+CHAT_FULL="key ctrl+k;sleep 2;key ctrl+k;sleep 2"
+# A stand-in for a Slack code, made here so no file holds anything shaped like one: the panel shows a pasted code as
+# its first five characters and its length, and sends nothing until it holds all three.
+CHAT_CODE="xoxb-$(printf '%052d' 0)"
 STILLS=(
   "nav-files|--start-mode files|10|$SRC;sleep 3"
   "preview-math|--start-mode files|10|$DATA;sleep 6"
@@ -81,6 +86,14 @@ STILLS=(
   "repl-figure|--start-mode files|10|$SCRIPT;sleep 2;key ctrl+j;sleep 8;$RUN_TWICE"
   # Last: a declared blocked or done outlives the idle reset each still does.
   "state-colors|--start-mode files|10|rows_state analysis:working figures:waiting gpu-train:blocked survey:done;sleep 3;$SESSIONS_PANE"
+  # The Chat panel's setup screens, with no Slack workspace connected (the scratch daemon has none): the first
+  # screen, then steps 1 to 3 by the screens' own keys. Enter on the first screen opens a browser; the stage's
+  # xdg-open does nothing.
+  "chat-setup-panel|--start-mode files|10|key ctrl+k;sleep 3"
+  "chat-setup-first|--start-mode files|10|$CHAT_FULL"
+  "chat-setup-step1|--start-mode files|10|$CHAT_FULL;key Return;sleep 2"
+  "chat-setup-step2|--start-mode files|10|$CHAT_FULL;key Return;sleep 2;key Return;sleep 2;clip $CHAT_CODE;key ctrl+v;sleep 2"
+  "chat-setup-step3|--start-mode files|10|$CHAT_FULL;key Return;sleep 2;key Return;sleep 2;key Right;sleep 2"
 )
 # Every still is a tight crop (WxH+X+Y of the window, region_vf) of the
 # region it is about, and none shows the fe/be version label on the
@@ -92,9 +105,13 @@ STILLS=(
 # maximized Sessions pane's rows (readme/make-crops.sh crops both further).
 BODY_H=998
 NAVPREV_CROP="1260x$BODY_H+16+16"
+# The window's left column, where the Chat panel is: from its top border to its last row, above the bottom border.
+CHAT_CROP="952x972+18+15"
 declare -A STILL_CROP=([preview-math]="664x1030+612+16" [preview-hdf5]="664x590+612+16"
     [nav-files]="$NAVPREV_CROP" [repl-figure]="$NAVPREV_CROP"
-    [concept-stale]="1240x436+16+16" [state-colors]="808x336+16+16")
+    [concept-stale]="1240x436+16+16" [state-colors]="808x336+16+16"
+    [chat-setup-panel]="$CHAT_CROP" [chat-setup-first]="$CHAT_CROP" [chat-setup-step1]="$CHAT_CROP"
+    [chat-setup-step2]="$CHAT_CROP" [chat-setup-step3]="$CHAT_CROP")
 
 # ---- loop matrix ---------------------------------------------------------------
 # hero, navigate, repl, crop and copy come from `agent` (a real Claude Code
