@@ -267,7 +267,10 @@ R1. **At most one `julia` child per row handle is live at a time, started by the
     replacement: what is dead or still retiring is retired and joined before the replacement opens, on every route to a
     spawn, and a death respawn uses the project the last restart chose. The child runs in the row's project with its own
     temporary folder and, on Linux, its own display when one started (guarantees 14, 15); the shim project and the julia
-    binary are resolved on every spawn attempt, so a repaired install is used by the next one. Its lifecycle is
+    binary are resolved on every spawn attempt, so a repaired install is used by the next one. The child's `Main` gets
+    from the shim only the names a person's code calls, `browserview`, `BrowserView` and `wglshow`: the shim exports
+    nothing else, so no name of its own makes a loaded package's export ambiguous (`julia/repl/test/runtests.jl`,
+    `the shim puts only a person's verbs in Main`). Its lifecycle is
     `not_started`, `starting`, `ready`, `dead`, announced as a `lifecycle` frame, written under a spawn generation so a
     retired child's late death never overwrites its replacement's state. The supervisor watches the child's exit, its
     stdout and its escalation while a submission's bytes are still being written, so a child that reads nothing and

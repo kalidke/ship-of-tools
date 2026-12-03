@@ -41,6 +41,18 @@ Base.flush(::CountingIO) = nothing
 
 @testset "ShipToolsRepl streaming" begin
 
+    @testset "the shim puts only a person's verbs in Main" begin
+        # The daemon starts a row's child with `using ShipToolsRepl`, so every export is a name in the row's Main.
+        @test sort(filter(!=(:ShipToolsRepl), names(ShipToolsRepl))) == [:BrowserView, :browserview, :wglshow]
+        # A package with a `serve` of its own keeps the bare name beside the shim.
+        other = Module(:OtherPackage)
+        Core.eval(other, :(export serve; serve(x) = (:other, x)))
+        main = Module(:RowMain)
+        Core.eval(main, :(using ShipToolsRepl))
+        Core.eval(main, :(const OtherPackage = $other; using .OtherPackage))
+        @test Core.eval(main, :(serve(1))) == (:other, 1)
+    end
+
     @testset "utf8_prefix splits on char boundary" begin
         # "é" is 0xC3 0xA9. A buffer ending mid-char must hold the partial byte
         # back so we never emit invalid UTF-8 (json_write would serialize it

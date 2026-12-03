@@ -27,7 +27,10 @@ using Base64
 using Pkg
 using Random
 
-export serve, browserview, BrowserView, wglshow
+# Every exported name lands in each row's `Main`, since the daemon starts the child with `using ShipToolsRepl`. Export
+# only what a person's code calls: a generic name of the shim's own (`serve` was one) makes the bare name ambiguous for
+# any package that exports the same one.
+export browserview, BrowserView, wglshow
 
 const PROTOCOL_VERSION = 1
 
