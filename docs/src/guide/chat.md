@@ -18,8 +18,10 @@ changed; see [Keybindings](../ref/keybindings.md).
 - **Where it is.** The bottom of the window shows one thing at a time: the Julia REPL, a terminal, the monitor, Help or
   the Chat panel. `Ctrl+k` shows the Chat panel there and gives it the keys; `Ctrl+k` again makes it full height, and a third `Ctrl+k` hides it. A click in the
   messages gives it the keys too, and Escape gives them back to the navigation tree, after closing an open thread first.
-- **Its top line.** The panel's first line reads `chat ·`, the Slack workspace's short name, a colon and the channel's name (`chat · acme:lab-general`; the
+- **Its top line.** While the keys are in another part of the window (Escape gives them back to the navigation tree),
+  the panel's first line reads `chat ·`, the Slack workspace's short name, a colon and the channel's name (`chat · acme:lab-general`; the
   short name is the first part of the workspace's Slack address, or the workspace's name when Slack gave no address).
+  While the panel has the keys, that line reads `Chat ·` and keys that work there instead.
   A hub whose computer is older than this shows the older form, the channel alone, with the workspace's name before it
   when more than one workspace is connected. After the channel it
   says what the panel is waiting for or why it shows nothing; [What the top line says](#What-the-top-line-says) lists

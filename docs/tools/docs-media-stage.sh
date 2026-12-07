@@ -20,6 +20,8 @@ prepare() {
     [ -f "$icd" ] || die "lavapipe ICD not found ($icd) — install mesa-vulkan-drivers"
     mkdir -p "$OUT" "$WORK"/{lib,shim,config/sot,state,runtime,cache,realhome} "$HOSTHOME/.sot-comm/bin"
     chmod 700 "$WORK/runtime"
+    # A session's socket is bound in the runtime folder's sot/, which only a daemon on its default socket makes.
+    mkdir -m 700 "$WORK/runtime/sot"
 
     # winit's X11 backend dlopens libxkbcommon-x11 + libxcb-xkb, which this
     # distro may lack; the Julia artifact store carries both. libxkbcommon-x11
@@ -35,6 +37,8 @@ prepare() {
     # No systemd user manager for the demo: a capsule supervisor takes the
     # contained spawn path, never a scope on the invoking user's manager.
     printf '#!/bin/sh\nexit 1\n' >"$WORK/shim/systemd-run"; chmod +x "$WORK/shim/systemd-run"
+    # No browser for the demo: a key that opens a page (the Chat panel's setup) opens nothing and reports no failure.
+    printf '#!/bin/sh\nexit 0\n' >"$WORK/shim/xdg-open"; chmod +x "$WORK/shim/xdg-open"
 
     # The demo home: the project, one plain directory per extra session row,
     # the comm scripts where an install puts them, and a prompt that names
@@ -104,6 +108,7 @@ os.chdir(os.environ.get("HOSTWRAP_CWD", "/"))
 os.execvp(argv[0], argv)
 PY
     write_xdrive
+    write_xclip
     # /etc/passwd and /etc/group for the namespace: the invoking uid/gid
     # renamed demo, home /home/demo (hostwrap binds them over /etc).
     local me grp; me="$(id -un)"; grp="$(id -gn)"
@@ -128,7 +133,7 @@ PY
 
     DEMO_ENV=(python3 "$WORK/hostwrap.py" "$HOSTHOME"
         env -i
-        PATH="$WORK/shim:$DHOME/.sot-comm/bin:$(dirname "$(command -v julia)"):/usr/local/bin:/usr/bin:/bin"
+        PATH="$WORK/shim:$DHOME/.sot-comm/bin:$BIN:$(dirname "$(command -v julia)"):/usr/local/bin:/usr/bin:/bin"
         HOME="$DHOME" SHELL=/bin/bash HOSTNAME=demo USER=demo LOGNAME=demo LANG=C.UTF-8 TERM=xterm-256color
         JULIA_DEPOT_PATH="$JULIA_DEPOT_PATH"
         XDG_CONFIG_HOME="$WORK/config" XDG_STATE_HOME="$WORK/state"
@@ -228,11 +233,68 @@ for line in sys.stdin.read().replace(";", "\n").splitlines():
 PY
 }
 keys() { printf '%s\n' "$*" | DISPLAY="$DISPLAY_NUM" python3 "$WORK/xdrive.py"; }
-steps() {      # steps "a;b;..." — xdrive lines, plus "rows_state <spec>" run here
+
+# The clipboard owner: holds one text as the X CLIPBOARD selection until another client takes the selection, so a
+# paste in the window finds it (Xlib through ctypes, as the key driver; no xclip needed).
+write_xclip() {
+    cat >"$WORK/xclip.py" <<'PY'
+import ctypes as C, sys
+x = C.CDLL("libX11.so.6")
+UL = C.c_ulong
+x.XOpenDisplay.restype = C.c_void_p; x.XOpenDisplay.argtypes = [C.c_char_p]
+x.XDefaultRootWindow.restype = UL; x.XDefaultRootWindow.argtypes = [C.c_void_p]
+x.XCreateSimpleWindow.restype = UL
+x.XCreateSimpleWindow.argtypes = [C.c_void_p, UL, C.c_int, C.c_int, C.c_uint, C.c_uint, C.c_uint, UL, UL]
+x.XInternAtom.restype = UL; x.XInternAtom.argtypes = [C.c_void_p, C.c_char_p, C.c_int]
+x.XSetSelectionOwner.argtypes = [C.c_void_p, UL, UL, UL]
+x.XChangeProperty.argtypes = [C.c_void_p, UL, UL, UL, C.c_int, C.c_int, C.c_void_p, C.c_int]
+x.XSendEvent.argtypes = [C.c_void_p, UL, C.c_int, C.c_long, C.c_void_p]
+x.XNextEvent.argtypes = [C.c_void_p, C.c_void_p]
+x.XFlush.argtypes = [C.c_void_p]
+class Request(C.Structure):
+    _fields_ = [("type", C.c_int), ("serial", UL), ("send_event", C.c_int), ("display", C.c_void_p), ("owner", UL),
+                ("requestor", UL), ("selection", UL), ("target", UL), ("property", UL), ("time", UL)]
+class Notify(C.Structure):
+    _fields_ = [("type", C.c_int), ("serial", UL), ("send_event", C.c_int), ("display", C.c_void_p),
+                ("requestor", UL), ("selection", UL), ("target", UL), ("property", UL), ("time", UL)]
+class Event(C.Union):
+    _fields_ = [("type", C.c_int), ("request", Request), ("pad", C.c_long * 24)]
+data = sys.argv[1].encode()
+d = x.XOpenDisplay(None)
+if not d: sys.exit("xclip: cannot open display")
+w = x.XCreateSimpleWindow(d, x.XDefaultRootWindow(d), 0, 0, 1, 1, 0, 0, 0)
+atom = lambda name: x.XInternAtom(d, name, 0)
+CLIPBOARD, TARGETS, UTF8, TEXT, STRING, ATOM = atom(b"CLIPBOARD"), atom(b"TARGETS"), atom(b"UTF8_STRING"), atom(b"TEXT"), 31, 4
+x.XSetSelectionOwner(d, CLIPBOARD, w, 0); x.XFlush(d)
+print("ready", flush=True)
+e = Event()
+while True:
+    x.XNextEvent(d, C.byref(e))
+    if e.type == 29: break                          # SelectionClear: another client took the selection
+    if e.type != 30: continue                       # SelectionRequest
+    r = e.request
+    prop = r.property or r.target
+    if r.target == TARGETS:
+        kinds = (UL * 2)(UTF8, STRING)
+        x.XChangeProperty(d, r.requestor, prop, ATOM, 32, 0, kinds, 2)
+    elif r.target in (UTF8, STRING, TEXT):
+        x.XChangeProperty(d, r.requestor, prop, r.target, 8, 0, data, len(data))
+    else:
+        prop = 0
+    n = Notify(31, 0, 1, d, r.requestor, r.selection, r.target, prop, r.time)
+    x.XSendEvent(d, r.requestor, 0, 0, C.byref(n)); x.XFlush(d)
+PY
+}
+clip() {       # clip <text> — the text a paste in the window then finds
+    spawn "$WORK/xclip.log" env DISPLAY="$DISPLAY_NUM" python3 "$WORK/xclip.py" "$1"
+    sleep 0.5
+}
+steps() {      # steps "a;b;..." — xdrive lines, plus "rows_state <spec>" and "clip <text>" run here
     local line batch=""
     while IFS= read -r line; do
         case "$line" in
             rows_state\ *) [ -n "$batch" ] && keys "$batch"; batch=""; rows_state ${line#rows_state } ;;
+            clip\ *) [ -n "$batch" ] && keys "$batch"; batch=""; clip "${line#clip }" ;;
             *) batch+="$line"$'\n' ;;
         esac
     done <<<"${1//;/$'\n'}"

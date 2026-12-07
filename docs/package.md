@@ -298,7 +298,14 @@ session's Julia REPL no longer gets the REPL program's own `serve` in its `Main`
 session reads says a card is for a decision that parks the work, with the start line for a kept question saying it is
 already stamped; sessions load their skills and hooks from their computer's install, so the new words reach them with
 a release (QUESTION-IN-CONVERSATION-MADE-A-CARD, Closed; a typed side question still withdraws a standing card,
-TYPED-SIDE-QUESTION-WITHDRAWS-A-STANDING-CARD, open).
+TYPED-SIDE-QUESTION-WITHDRAWS-A-STANDING-CARD, open). Also on `main` since 2026-12-07, after the maintainer reported on
+2026-12-03 that setting up Slack is confusing and asked for a manual section that shows it in pictures, and asked on
+2026-12-07 for real pictures of Slack's pages: the manual's Slack setup page shows the Chat panel's first screen and
+its three steps in pictures taken from a window with the demo project, and Slack's own pages in the maintainer's
+screenshots of one setup, with the workspace, the login, every code and the app's identifiers covered (a private
+channel's invite stays a drawing); the screens after the codes are sent stay in words. Taking the pictures showed
+that the panel's top line, by which the manual tells its screens apart, is not drawn while the panel has the keys
+(CHAT-TITLE-COVERED-WHILE-THE-PANEL-HAS-THE-KEYS, open).
 `main` carries 0.7.6-dev, and past 0.7.3 it holds, as the release does, the fix for the preview fault named above, which the maintainer used on the candidate
 and reported as passing (a page of twelve large tables, a switch away and back): built table sets are
 kept within a budget so a return to such a session draws them at once, no table is built in the frame that first
