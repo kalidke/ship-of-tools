@@ -1,7 +1,9 @@
 # The project chat
 
 The Chat panel, at the bottom of the Ship of Tools window, shows a project's Slack channel and posts to it. To connect
-Slack or to give a project its channel, see [Setting up Slack](chat-setup.md).
+Slack or to give a project its channel, see [Setting up Slack](chat-setup.md), which also says what the chat is for and
+why you make your own Slack app. For now the chat serves only sessions on the hub, the one computer it runs on (your
+only computer, or the one your `hosts.toml` names on its `hub =` line); a session on any other computer has no chat yet.
 
 Keys are written as on Linux and Windows. On a Mac, press Cmd where this page says Ctrl and Option where it says Alt
 (`Ctrl+Shift+k` is Cmd+Shift+k); the window's own key lists show the Mac's symbols, such as `⇧⌘k` (⇧ is Shift, ⌘ is

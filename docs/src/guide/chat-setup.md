@@ -1,7 +1,28 @@
 # Setting up Slack for Ship of Tools
 
-Ship of Tools can show a Slack channel beside each project, in the Chat panel, and post to it. This page takes you
-through the setup once, with the window open beside it: connect a Slack workspace, pick a project's channel, connect a
+**What it is for.** Each project can have a Slack channel of its own, shown beside the project's session in the
+window's Chat panel. You read and post in the channel from the window, the project's agent can post its results there,
+and everyone in the channel can follow the work in Slack. New posts in the channel can also reach the project's
+session as mail, which starts the session when it is idle; that is off until you turn it on in the chat's settings
+file ([the configuration reference](../ref/config.md#chat.toml-and-chat-secrets.toml)).
+
+**How it works.** Ship of Tools' service on the hub (below) talks to Slack itself, through a Slack app you make in your
+workspace; no server of Ship of Tools sits in between. The app's three Slack codes are kept on the hub, readable only by
+your login there. What you write goes out under your own Slack account; what an agent posts goes out through your app,
+labeled with the session's name.
+
+**Why you set it up yourself.** Slack lets a program read and post in a workspace only through a Slack app installed
+there, and Ship of Tools has no app of its own to install. So each person makes their own, once in each workspace: the
+Chat panel opens Slack's page with the app already described and takes you through the rest. Make your own even when a
+colleague already has one in the same workspace: Slack hands each new message to only one of an app's connections, so
+two people sharing one app each miss messages.
+
+**For now, only sessions on the hub.** The chat runs on one computer, the hub: with one computer, that one; with
+several, the one your `hosts.toml` names on its `hub =` line. A project whose session runs on any other computer has no
+chat yet, and its panel says `the chat does not run on <computer>`. To use a project's channel, run its session on the
+hub.
+
+This page takes you through the setup once, with the window open beside it: connect a Slack workspace, pick a project's channel, connect a
 second workspace, and get a private channel into the list. The panel does all of it and writes the settings files for
 you; [Setting it up by hand](#Setting-it-up-by-hand), at the end, writes the same files yourself instead. How to use the
 panel afterward is in [The project chat](chat.md).
@@ -28,20 +49,15 @@ screens write `Cmd`. A letter in a key is always lowercase: `Ctrl+k` is Ctrl and
   channel's name or what it is waiting for) shows on that line only while the keys are in another part of the
   window: with the panel at its first height, `Ctrl+ArrowUp` moves the keys to the part above without closing the
   panel, and `Ctrl+ArrowDown` brings them back.
-- **The computer that runs your sessions.** On each of your computers, Ship of Tools' service (`sotd`, a background
-  program apart from the window) runs the sessions there. The chat runs on one of them, which this
-  page calls the computer that runs your sessions: with one computer, it is that one; with several, it is the one your
-  `hosts.toml` (the file that lists your computers, in `~/.config/sot` on Linux and macOS and `%LOCALAPPDATA%\sot\config`
-  on Windows) names in its line `hub = "<computer>"`. A project whose session runs on another computer has no chat: its
-  panel says `the chat does not run on <computer>`. The panel's messages name a computer by its name, `this computer`
-  for the one the window runs on, or `the computer that runs your sessions`.
+- **The computer that runs your sessions.** The panel's messages and the rest of this page call the hub that. On each
+  of your computers, Ship of Tools' service (`sotd`, a background program apart from the window) runs the sessions
+  there, and the hub's also runs the chat. `hosts.toml`, the file that lists your computers, is in `~/.config/sot` on
+  Linux and macOS and `%LOCALAPPDATA%\sot\config` on Windows. The panel's messages name a computer by its name,
+  `this computer` for the one the window runs on, or `the computer that runs your sessions`.
 - **Slack.** You need Slack's website open and signed in, in your web browser (the Slack desktop app is not enough),
   and permission to add apps to your workspace, or an administrator who approves them.
-- **Your Slack app.** In each workspace you make a Slack app for yourself. Your Slack app reads the project's channel
-  and posts your agents' messages; what you write in the panel goes out under your own Slack account. In Slack the app
-  is a member of its own, named like the app, which a channel invites as it would a person. Each person makes their
-  own, even when a colleague already has one there: by Slack's rule each new message goes to only one of an app's
-  connections, so two people sharing one app each miss messages.
+- **Your Slack app.** It reads the project's channel and posts your agents' messages. In Slack the app is a member of
+  its own, named like the app, which a channel invites as it would a person.
 - **Slack codes.** Three Slack codes (Slack calls them tokens) let Ship of Tools use your Slack app and your account:
   the **User OAuth Token**, which starts with `xoxp-` and posts your messages as you; the **Bot User OAuth Token**,
   which starts with `xoxb-` and lets your Slack app read and post; and the **App-Level Token**, which starts with

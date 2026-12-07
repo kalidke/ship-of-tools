@@ -303,7 +303,9 @@ TYPED-SIDE-QUESTION-WITHDRAWS-A-STANDING-CARD, open). Also on `main` since 2026-
 2026-12-07 for real pictures of Slack's pages: the manual's Slack setup page shows the Chat panel's first screen and
 its three steps in pictures taken from a window with the demo project, and Slack's own pages in the maintainer's
 screenshots of one setup, with the workspace, the login, every code and the app's identifiers covered (a private
-channel's invite stays a drawing); the screens after the codes are sent stay in words. Taking the pictures showed
+channel's invite stays a drawing); the screens after the codes are sent stay in words. On the maintainer's ask of
+2026-12-07 the page opens with what the chat is for, how it works, why each person makes their own Slack app, and
+that for now it serves only sessions on the hub, which the chat page also says. Taking the pictures showed
 that the panel's top line, by which the manual tells its screens apart, is not drawn while the panel has the keys
 (CHAT-TITLE-COVERED-WHILE-THE-PANEL-HAS-THE-KEYS, open).
 `main` carries 0.7.6-dev, and past 0.7.3 it holds, as the release does, the fix for the preview fault named above, which the maintainer used on the candidate
