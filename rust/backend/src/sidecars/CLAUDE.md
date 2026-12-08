@@ -115,21 +115,34 @@ of each.
     production handles are built (`server/mod.rs`, `Workspace::repl`), Pluto in `ensure_supervisor`. After the fire no
     supervisor respawns and the monitor's backoff ends; the kernel's and Pluto's blocked stdin writes do not outlive it.
     Dropping a handle during a start ends the child. Limits: MathJax's blocked write and the monitor's initial script
-    write are not polled for the `Signal` (`mathjax.rs:284`, `monitor.rs:670`; docs/defects.md: DEADLINES-IN-CALLER and MONITOR-SCRIPT-DELIVERY); the Pluto handle reads the
+    write are not polled for the `Signal` (`mathjax.rs:284`, `monitor.rs:731`; docs/defects.md: DEADLINES-IN-CALLER and MONITOR-SCRIPT-DELIVERY); the Pluto handle reads the
     process `Signal` in `ensure_supervisor`, so a test of its shutdown fires the process-wide one and runs in its own
     process (`isolated`).
 13. **A sampler that gives no sample is ended and replaced, once it is running.** One sampler per monitored host: a
     local one on Linux only (`without_local_sampler`) and one ssh per declared remote host, built from `SSH_OPTS`, so it
     turns ssh sharing off as the bridges do (`sampler_command`). A sampler that gives no sample for `SAMPLER_SILENT`
     (20 s), silent or printing only lines that do not parse, is ended, shown stale, and started again after
-    `RESPAWN_BACKOFF` (5 s); the reason it logs carries the last line it wrote to stderr, and a repeated reason is
+    `RESPAWN_BACKOFF` (5 s); the reason it logs carries the last line it wrote to stderr, read for up to `LAST_WORDS`
+    (250 ms) after its stdout ends, and a repeated reason is
     logged once (`should_log`). A process name reaches the daemon as `/proc` gives it: the awk joins a stat line a `\n`
-    in the name split, and the daemon makes control characters spaces before parsing. Only the hub runs the declared
+    in the name split, and the daemon makes control characters spaces before parsing. A sampler reads every GPU from
+    one `nvidia-smi` it starts for its life (`-l`, one line per GPU each interval), after one query that lists the
+    GPUs' indices (a driver's error text lists none, and the samples carry no GPU), never one a sample: a new one each
+    sample starts and stops the GPU where nothing holds it open. The stream paces the loop, which takes the newest
+    whole sample when it falls behind, and the CPU, memory and process readings follow each sample. A stream that
+    gives no line for 10 s, ends, or writes a line whose index is not the counted GPU's (one added or lost) ends the
+    sampler with its reason on stderr, and the sampler's end ends the stream's `nvidia-smi`; the sampler is then
+    replaced as above and counts again. A host with no GPU sleeps the interval. Only the hub runs the declared
     `[monitor]` roster, read once at start (`load_hosts`, `sampling_roster`). `monitor.history` answers the retained
-    samples by tier (`query`). Limits: the script's delivery to the child (`monitor.rs:670`) has no deadline and is not
+    samples by tier (`query`). Limits: the script's delivery to the child (`monitor.rs:731`) has no deadline and is not
     polled for the `Signal`, and the silence clock starts after it, so a stalled ssh start that fills the stdin pipe is
     never replaced (docs/defects.md: MONITOR-SCRIPT-DELIVERY); ending a sampler ends the local ssh process, not proof that the remote sampler ended; the
-    roster is read once, so a change needs a restart; macOS and Windows daemons sample nothing of their own. The sampler
+    roster is read once, so a change needs a restart; macOS and Windows daemons sample nothing of their own; while a
+    sampler runs its `nvidia-smi` holds every GPU open, as persistence mode does, so a GPU reset or a driver unload
+    on that host is expected to find the GPU in use (from how the driver's clients behave; not tried); a stream that
+    fails at every start (a count that works and a stream that does not) is replaced every few seconds and the host's
+    other readings show only between; the first sample waits for two starts of the GPU where nothing holds it open;
+    each account's daemon on a hub runs its own samplers, so a host two accounts monitor is sampled twice. The sampler
     script avoids here-documents because bash before 5.3 leaks the pipe behind one (`monitor.rs:36`); no test proves it
     (the source scan that did is deleted).
 14. **Each Julia child, and each command the updater runs, has a folder of its own, which its owner asks to be
@@ -459,7 +472,7 @@ One per guarantee. Paths are under `rust/backend/src/sidecars/` unless they star
 | 10 | output is bytes | `kernel_stream_tests.rs`: `a_kernel_reply_holding_an_invalid_byte_keeps_its_generation`, `a_kernel_stderr_line_holding_an_invalid_byte_keeps_its_generation`; `kernel_tests.rs`: `a_kernel_line_that_does_not_parse_is_logged_without_its_bytes`; `pluto_port_parse_tests.rs`: `a_pluto_line_holding_an_invalid_byte_keeps_the_server`; `mathjax_tests.rs`: `a_mathjax_line_that_does_not_parse_is_logged_without_its_bytes`; the REPL's: `repl/ops_interrupt_tests.rs` `a_repl_line_holding_an_invalid_byte_keeps_the_child` |
 | 11 | the stderr tail | `child/stderr_tail_tests.rs`: `a_child_s_last_lines_are_logged_at_warn`, `a_starting_child_is_named_with_its_age_and_last_lines`; `kernel_stream_tests.rs`: `a_kernel_that_fails_its_start_logs_its_stderr_at_warn`; `mathjax_tests.rs`: `a_mathjax_child_that_fails_its_start_logs_its_stderr_at_warn`; `pluto_port_parse_tests.rs`: `a_pluto_that_fails_its_boot_logs_its_stderr_at_warn`; `contract_tests.rs`: `a_repl_child_that_fails_its_start_logs_its_stderr_at_warn` |
 | 12 | the `Signal` ends every child | `kernel_tests.rs`: `shutdown_kills_the_kernel_child_and_never_respawns`, `blocked_kernel_write_does_not_outlive_shutdown`, `status_channel_reports_closed_once_every_kernel_handle_drops`; `pluto_port_parse_tests.rs`: `shutdown_kills_the_pluto_child_during_the_ready_wait`, `pluto_grandchild_dies_with_shutdown`, `dropping_the_handle_during_a_start_ends_the_child`; `contract_tests.rs`: `mathjax_uses_private_signal`, `repl_uses_private_signal`, `mathjax_helper_tree_listens_nowhere`; `monitor_tests.rs`: `monitor_backoff_returns_on_shutdown` |
-| 13 | the sampler | `monitor_tests.rs`: `a_silent_sampler_is_restarted`, `a_sampler_that_prints_nothing_is_restarted`, `a_sampler_whose_lines_do_not_parse_is_restarted`, `a_remote_sampler_turns_ssh_sharing_off`, `a_process_name_with_any_bytes_keeps_its_host_sampled`, `a_process_name_with_a_newline_is_read_whole`, `only_the_hub_executes_the_monitor_roster`, `only_a_linux_daemon_samples_itself`, `a_box_with_no_hub_declaration_samples_itself`, `a_repeated_failure_reason_is_logged_once`, `query_picks_minute_tier_for_wide_window` |
+| 13 | the sampler | `monitor_tests.rs`: `the_sampler_reads_every_gpu_from_one_nvidia_smi`, `a_gpu_stream_that_ends_or_loses_a_gpu_ends_the_sampler`, `a_driver_error_counts_no_gpu`, `a_sampler_that_ends_is_logged_with_its_last_words`, `a_silent_sampler_is_restarted`, `a_sampler_that_prints_nothing_is_restarted`, `a_sampler_whose_lines_do_not_parse_is_restarted`, `a_remote_sampler_turns_ssh_sharing_off`, `a_process_name_with_any_bytes_keeps_its_host_sampled`, `a_process_name_with_a_newline_is_read_whole`, `only_the_hub_executes_the_monitor_roster`, `only_a_linux_daemon_samples_itself`, `a_box_with_no_hub_declaration_samples_itself`, `a_repeated_failure_reason_is_logged_once`, `query_picks_minute_tier_for_wide_window` |
 | 14 | the child's folder | `child/tmp_tests.rs`: `retire_removes_the_folder_after_the_reap`, `the_held_folder_comes_with_the_first_child_folder_and_goes_with_the_last`; `kernel_tests.rs`: `a_generation_removes_its_temporary_folder_after_the_reap`; `pluto_port_parse_tests.rs`: `a_killed_child_leaves_no_temp_files`; `tests/child_folders.rs` (the daemon's start and end) |
 | 15 | the display | `child/tmp_tests.rs`: `every_end_of_a_user_code_child_ends_the_processes_that_hold_its_display`; `child/display/tests.rs`: `a_display_opens_only_to_its_cookie_and_ends_with_its_owner`, `a_fired_signal_ends_a_display`, `a_display_whose_server_exits_is_seen_to_end`, `a_display_ends_every_process_that_holds_its_cookie`, `a_missing_display_names_its_reason_to_the_child`; `child/display/holders_tests.rs`: `a_holder_started_after_the_first_listing_still_ends`, `a_live_process_that_holds_no_cookie_is_not_signalled`; `pluto_port_parse_tests.rs`: `pluto_has_its_own_display_which_ends_with_it`, `a_pluto_whose_display_ends_ends_with_it`, `a_pluto_whose_display_ends_before_ready_is_not_served`; the REPL's: `repl/project_tests.rs` `a_repl_child_has_its_own_display_which_ends_with_it`, `a_repl_whose_display_ends_ends_with_it` |
 | 16 | a secret before a page | `julia/pluto/test/runtests.jl`: the session secret, the cluster cookie, the stranger's call and `start.jl end to end` testsets; the REPL's `wglshow`: `julia/repl/test/runtests.jl` `wglshow serves its page only on the Bonito line it was built against`; Rust side `repl/project_tests.rs` `repl_page_secret_never_reaches_command_line` |

@@ -44,7 +44,39 @@ ramgb=$(awk '/^MemTotal:/{printf "%.0f", $2/1024/1024; exit}' /proc/meminfo)
 hz=$(getconf CLK_TCK 2>/dev/null || echo 100)
 proc_prev=""
 prev_pts=0
+# The GPUs come from one nvidia-smi that runs for the sampler's life (`-l`), writing one line per GPU each interval.
+# A new nvidia-smi for each sample starts the GPU and stops it again, on a host where nothing else holds it open
+# (persistence mode off): measured at 1.3 s of kernel time a sample on one card. One query first lists the GPUs'
+# indices, taking only lines that are an index, so a driver's error text lists none; with no GPU the loop sleeps
+# instead. The stream is read through a descriptor of this shell's own, so its last lines are read after it ends; its
+# first line is its pid, which `exec` keeps for nvidia-smi, so this shell's end ends it even when it hangs.
+gpu_idx=($(nvidia-smi --query-gpu=index --format=csv,noheader 2>/dev/null | grep '^[0-9][0-9]*$'))
+gpu_n=${#gpu_idx[@]}
+if [ "$gpu_n" -gt 0 ]; then
+  exec {gpu_fd}< <(echo "$BASHPID"; exec nvidia-smi \
+    --query-gpu=index,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw \
+    --format=csv,noheader,nounits -l "$interval" 2>/dev/null)
+  read -r -t 10 -u "$gpu_fd" gpu_pid && trap 'kill "$gpu_pid" 2>/dev/null' EXIT
+fi
+# The stream's next sample into `block`: one line for each GPU, each starting with that GPU's index, a line waited
+# for at most $1 seconds. It fails, leaving `block` as it was, on a late line, the stream's end, or a line of another
+# GPU (one added or lost since the count), and the sampler then ends, so its replacement counts again.
+gpu_block() {
+  local k line b=""
+  for ((k = 0; k < gpu_n; k++)); do
+    IFS= read -r -t "$1" -u "$gpu_fd" line || return 1
+    [ "${line%%,*}" = "${gpu_idx[k]}" ] || return 1
+    b="$b$line"$'\n'
+  done
+  block=$b
+}
 while :; do
+  # The stream's next sample paces the loop, and a loop that fell behind takes the newest whole one; the readings
+  # below follow it, so one sample's numbers are of one moment.
+  if [ "$gpu_n" -gt 0 ]; then
+    gpu_block 10 || { echo "nvidia-smi gave no sample of its GPUs for 10 s, or it ended" >&2; exit 1; }
+    while read -t 0 -u "$gpu_fd" && gpu_block 1; do :; done
+  fi
   read -r _ u ni sy id io ir so st _ < /proc/stat
   idle=$((id + io))
   total=$((u + ni + sy + id + io + ir + so + st))
@@ -63,8 +95,9 @@ while :; do
   # numf() renders "null" for those instead of coercing them to 0, so a
   # not-reported field reads as absent rather than lying about the value;
   # memory stays null unless BOTH used and total are real numbers.
-  gpus=$(nvidia-smi --query-gpu=index,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw \
-           --format=csv,noheader,nounits 2>/dev/null \
+  gpus="[]"
+  if [ "$gpu_n" -gt 0 ]; then
+    gpus=$(printf '%s' "$block" \
          | awk -F', *' 'BEGIN{ORS="";print "["}
               function isna(x) { gsub(/^[ \t]+|[ \t]+$/, "", x); return (x=="" || x=="N/A" || x=="[N/A]" || x=="Not Supported") }
               function numf(x, fmt) { return isna(x) ? "null" : sprintf(fmt, x+0) }
@@ -72,7 +105,7 @@ while :; do
                 m = (isna($3) || isna($4) || ($4+0)<=0) ? "null" : sprintf("%.1f", ($3+0)/($4+0)*100);
                 printf "{\"i\":%d,\"u\":%s,\"m\":%s,\"t\":%s,\"p\":%s}",($1+0),numf($2,"%.0f"),m,numf($5,"%.0f"),numf($6,"%.1f") }
               END{print "]"}')
-  [ -z "$gpus" ] && gpus="[]"
+  fi
   # Top-3 processes by INSTANTANEOUS cpu: delta utime+stime per pid across
   # ticks (what `top` does), NOT ps's lifetime pcpu — a long-lived now-idle
   # process must not outrank what is hot now. First tick has no delta -> [].
@@ -129,7 +162,7 @@ while :; do
   printf '{"ts":%s,"cpu":%s,"ram":%s,"cc":%s,"rt":%s,"gpus":%s,"top":%s}\n' "$(date +%s.%N)" "$cpu" "$ram" "${cores:-0}" "${ramgb:-0}" "$gpus" "$top"
   n=$((n + 1))
   { [ "$count" -ne 0 ] && [ "$n" -ge "$count" ]; } && break
-  sleep "$interval"
+  [ "$gpu_n" -gt 0 ] || sleep "$interval"
 done
 "##;
 
@@ -144,6 +177,9 @@ const RESPAWN_BACKOFF: Duration = Duration::from_secs(5);
 /// A sampler that gives no sample for this long (twenty base intervals, which also covers a remote sampler's ssh
 /// connect) is ended and started again: `nvidia-smi` or ssh can hang, and one out of descriptors prints only bad lines.
 const SAMPLER_SILENT: Duration = Duration::from_secs(20);
+/// How long a sampler's stderr is read for its last words after its stdout ended: the script says on stderr why it
+/// ends and then exits, and the two pipes can reach `supervise` in either order.
+const LAST_WORDS: Duration = Duration::from_millis(250);
 
 /// A monitored host: display name plus how to run the sampler on it.
 #[derive(Debug, Clone)]
@@ -526,6 +562,28 @@ async fn next_or_pending<R: AsyncRead + Unpin>(
     }
 }
 
+/// Keeps a stderr line that is not blank, at most 200 characters of it: what the sampler last said, kept only until
+/// it dies, one bounded string, never a growing log.
+fn keep_said(said: &mut Option<String>, line: &str) {
+    let line = line.trim();
+    if !line.is_empty() {
+        *said = Some(line.chars().take(200).collect());
+    }
+}
+
+/// Reads a sampler's stderr to its end, within `LAST_WORDS`, keeping its last line, once its stdout has ended.
+async fn last_words<R: AsyncRead + Unpin>(
+    stderr: &mut Option<sot_protocol::child_lines::ChildLines<R>>,
+    said: &mut Option<String>,
+) {
+    let _ = tokio::time::timeout(LAST_WORDS, async {
+        while let Ok(Some(line)) = next_or_pending(stderr).await {
+            keep_said(said, &line);
+        }
+    })
+    .await;
+}
+
 /// Per-host supervisor: spawn the sampler, stream its lines into the ring +
 /// broadcast, and on death emit a stale tick and respawn after a backoff.
 async fn supervise(
@@ -587,16 +645,19 @@ async fn supervise(
                                         Err(_) => {}
                                     }
                                 }
-                                Ok(None) => break stderr_line.take().unwrap_or_else(|| "its stdout closed".into()),
-                                Err(e) => break stderr_line.take().unwrap_or_else(|| format!("its stdout: {e}")),
+                                Ok(None) => {
+                                    last_words(&mut stderr, &mut stderr_line).await;
+                                    break stderr_line.take().unwrap_or_else(|| "its stdout closed".into());
+                                }
+                                Err(e) => {
+                                    last_words(&mut stderr, &mut stderr_line).await;
+                                    break stderr_line.take().unwrap_or_else(|| format!("its stdout: {e}"));
+                                }
                             }
                         }
                         line = next_or_pending(&mut stderr) => {
                             if let Ok(Some(line)) = line {
-                                let line = line.trim();
-                                if !line.is_empty() {
-                                    stderr_line = Some(line.chars().take(200).collect());
-                                }
+                                keep_said(&mut stderr_line, &line);
                             }
                         }
                         // No sample past the bound: the dropped tree is killed, and the stale tick and respawn follow,

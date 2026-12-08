@@ -298,7 +298,11 @@ session's Julia REPL no longer gets the REPL program's own `serve` in its `Main`
 session reads says a card is for a decision that parks the work, with the start line for a kept question saying it is
 already stamped; sessions load their skills and hooks from their computer's install, so the new words reach them with
 a release (QUESTION-IN-CONVERSATION-MADE-A-CARD, Closed; a typed side question still withdraws a standing card,
-TYPED-SIDE-QUESTION-WITHDRAWS-A-STANDING-CARD, open). Also on `main` since 2026-12-07, after the maintainer reported on
+TYPED-SIDE-QUESTION-WITHDRAWS-A-STANDING-CARD, open). Also on `main` since 2026-12-07, on the maintainer's word that
+day after a session measured the cost for him: the monitor's sampler reads a computer's GPUs from one `nvidia-smi` it
+keeps running, where it had started one for each sample, which on a computer whose GPU nothing else holds open started
+and stopped the GPU each time (MONITOR-POLL-STARTS-THE-GPU, Closed); it takes effect when a hub's daemon runs it, and
+no person has used it yet. Also on `main` since 2026-12-07, after the maintainer reported on
 2026-12-03 that setting up Slack is confusing and asked for a manual section that shows it in pictures, and asked on
 2026-12-07 for real pictures of Slack's pages: the manual's Slack setup page shows the Chat panel's first screen and
 its three steps in pictures taken from a window with the demo project, and Slack's own pages in the maintainer's
