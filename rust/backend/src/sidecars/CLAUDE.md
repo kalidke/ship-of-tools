@@ -398,8 +398,10 @@ and tests), `sotd repl-host`: one process per live REPL child that owns the chil
 serves one lane to the daemon, one host per REPL folder (a second exits 70). Its child comes from the same recipe as
 the daemon's own (that page's guarantee 1). On the lane (newline JSON in the REPL's envelope, its endpoint named from
 the REPL folder) `host.end` ends it and `host.interrupt` interrupts the child; every line that is not the host's goes
-to the child as it is. At its end it retires the child and writes `<REPL folder>/ended` (`{at_ms, cause, status,
-stderr_tail}`). Nothing in the daemon starts a host yet: every REPL above is still the daemon's own child.
+to the child as it is. It reads its child always: while no daemon reads them, the child's lines wait in one queue of
+at most 8 MiB, which never drops a run's `done` or `res`; `host.attach` is answered with a hello that names the
+requests the child has not answered and the lines dropped, and after `host.go` the connection gets every queued line in
+order. At its end it retires the child and writes `<REPL folder>/ended` (`{at_ms, cause, status, stderr_tail}`). Nothing in the daemon starts a host yet: every REPL above is still the daemon's own child.
 
 ## Owns
 - Per row a `Kernel` and a `Repl` handle (the row builds them lazily, `Workspace::kernel`, `Workspace::repl`); the

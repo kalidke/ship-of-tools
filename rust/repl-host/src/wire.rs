@@ -30,7 +30,7 @@ pub fn line(kind: &str, op: &str, payload: Value) -> String {
 /// The host's hello: `pid` and `created` the identity the challenge proves; the rest, absent in an older hello, what a
 /// daemon adopts: the host's code, whether it outlives a daemon, its project, its child's `repl.ready` payload, the next
 /// request id, the requests whose replies it has not written, and the lines it dropped while no daemon read them.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Hello {
     #[serde(default)] pub host: u64,
     pub pid: u32,

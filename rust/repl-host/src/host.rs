@@ -13,8 +13,10 @@ use sot_containment::{Contained, Signal};
 use sot_protocol::child_lines::ChildLines;
 use sot_sidecar_child::child::ChildTmp;
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
-use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
+use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
+use tokio::sync::Notify;
 
+use crate::relay::Relay;
 use crate::{recipe, wire};
 
 /// The exit of a host whose folder's fence another host holds.
@@ -106,6 +108,25 @@ fn note(code: i32, what: std::fmt::Arguments) -> i32 {
     code
 }
 
+/// The relay, and the wake of a connection's writer when a line joins it.
+#[derive(Default)]
+struct Shared {
+    relay: Mutex<Relay>,
+    more: Notify,
+}
+
+impl Shared {
+    fn relay(&self) -> std::sync::MutexGuard<'_, Relay> {
+        self.relay.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Adds to the relay, and wakes the writer.
+    fn queue(&self, add: impl FnOnce(&mut Relay)) {
+        add(&mut self.relay());
+        self.more.notify_one();
+    }
+}
+
 /// TERM or INT on Unix, Ctrl+C on Windows; never, when the signal cannot be watched.
 async fn stop() {
     #[cfg(unix)]
@@ -180,20 +201,27 @@ async fn lane(
     stop: impl Future<Output = ()>,
 ) -> (&'static str, String) {
     let (control, mut asked) = unbounded_channel::<String>();
-    let to_child = to_child(child.stdin.take());
+    let shared = Arc::new(Shared::default());
+    let to_child = to_child(child.stdin.take(), Arc::clone(&shared));
     let (err, out, tail_in) = (child.stderr.take(), child.stdout.take(), Arc::clone(tail));
+    let (err_relay, out_relay) = (Arc::clone(&shared), Arc::clone(&shared));
+    // The child is read whether or not a daemon is attached; the relay's bound holds what no daemon has yet.
     let stderr = tokio::spawn(async move {
         let mut lines = ChildLines::new(err?);
         while let Ok(Some(line)) = lines.next_line().await {
+            err_relay.queue(|relay| relay.stderr(&line));
             keep(&tail_in, line);
         }
         Some(())
     });
     tokio::spawn(async move {
         let mut lines = ChildLines::new(out?);
-        while let Ok(Some(_)) = lines.next_line().await {}
+        while let Ok(Some(line)) = lines.next_line().await {
+            out_relay.queue(|relay| relay.from_child(line));
+        }
         Some(())
     });
+    let base = base_hello(launch);
     let mut connection: Option<tokio::task::JoinHandle<()>> = None;
     tokio::pin!(stop);
     let cause = loop {
@@ -207,8 +235,9 @@ async fn lane(
             },
             stream = accept(&listener) => match stream {
                 // One connection at a time: a new one closes the old.
-                Ok(stream) => if let Some(old) = connection.replace(tokio::spawn(read_lane(stream, control.clone(), to_child.clone()))) {
-                    old.abort();
+                Ok(stream) => {
+                    let lane = serve_lane(stream, Arc::clone(&shared), base.clone(), control.clone(), to_child.clone());
+                    connection.replace(tokio::spawn(lane)).inspect(tokio::task::JoinHandle::abort);
                 },
                 Err(_) => tokio::time::sleep(sot_platform::transport::accept_policy::ACCEPT_SLEEP).await,
             },
@@ -222,12 +251,25 @@ async fn lane(
     (cause, status)
 }
 
-/// The child's stdin, written in order by a task of its own, so reading the lane never waits behind the child.
-fn to_child(stdin: Option<tokio::process::ChildStdin>) -> UnboundedSender<String> {
+/// The hello's fields that are the host's own: the lane, the process the challenge proves, the code, the launch.
+fn base_hello(launch: &Launch) -> wire::Hello {
+    let me = sot_platform::identity::challenge::self_identity();
+    if let Err(e) = &me {
+        note(0, format_args!("no identity of its own, so no attach is proven: {e}"));
+    }
+    let (pid, created) = me.map_or((std::process::id(), 0), |me| (me.pid, me.created));
+    let (version, survives, project) = (env!("CARGO_PKG_VERSION").into(), launch.survives, launch.project.clone());
+    wire::Hello { host: wire::HOST, pid, created, version, survives, project, ..wire::Hello::default() }
+}
+
+/// The child's stdin, written in order by a task of its own, so reading the lane never waits behind the child; each
+/// line is told to the relay before it is written.
+fn to_child(stdin: Option<tokio::process::ChildStdin>, shared: Arc<Shared>) -> UnboundedSender<String> {
     let (tx, mut rx) = unbounded_channel::<String>();
     if let Some(mut stdin) = stdin {
         tokio::spawn(async move {
             while let Some(line) = rx.recv().await {
+                shared.relay().to_child(&line);
                 if stdin.write_all(format!("{line}\n").as_bytes()).await.is_err() {
                     break;
                 }
@@ -237,23 +279,69 @@ fn to_child(stdin: Option<tokio::process::ChildStdin>) -> UnboundedSender<String
     tx
 }
 
-/// One connection's lines: `host.end` and `host.interrupt` go to the host, another `host.` line is ignored, and every
-/// other line goes to the child as it is.
-async fn read_lane(stream: impl AsyncRead + AsyncWrite + Send, host: UnboundedSender<String>, child: UnboundedSender<String>) {
+/// One connection, until it ends or a write to it fails: its lines read as [`read_lane`] says, and written as
+/// [`write_lane`] says.
+async fn serve_lane(
+    stream: impl AsyncRead + AsyncWrite + Send,
+    shared: Arc<Shared>,
+    base: wire::Hello,
+    host: UnboundedSender<String>,
+    child: UnboundedSender<String>,
+) {
+    let (read, write) = tokio::io::split(stream);
+    let (writer, asked) = unbounded_channel::<String>();
+    tokio::select! {
+        () = read_lane(read, host, child, writer) => {},
+        _ = write_lane(write, asked, &shared, base) => {},
+    }
+}
+
+/// A connection's lines: `host.end` and `host.interrupt` go to the host, `host.attach` and `host.go` to the writer,
+/// another `host.` line is ignored, and every other line goes to the child as it is.
+async fn read_lane(read: impl AsyncRead + Unpin, host: UnboundedSender<String>, child: UnboundedSender<String>, writer: UnboundedSender<String>) {
     #[derive(Deserialize)]
     struct Head {
         #[serde(default)]
         op: String,
     }
-    let mut lines = ChildLines::new(tokio::io::split(stream).0);
+    let mut lines = ChildLines::new(read);
     while let Ok(Some(line)) = lines.next_line().await {
         let op = serde_json::from_str::<Head>(&line).map(|head| head.op).unwrap_or_default();
         let _ = match op.as_str() {
             wire::END | wire::INTERRUPT => host.send(op),
+            wire::ATTACH | wire::GO => writer.send(op),
             op if op.starts_with("host.") => Ok(()),
             _ => child.send(line),
         };
     }
+}
+
+/// A connection's writes: the hello for each `host.attach` (the challenge's one reply), and from `host.go` on every
+/// queued line, oldest first, each leaving the queue once it is written.
+async fn write_lane(
+    mut write: impl AsyncWrite + Unpin,
+    mut asked: UnboundedReceiver<String>,
+    shared: &Shared,
+    base: wire::Hello,
+) -> std::io::Result<()> {
+    while let Some(op) = asked.recv().await {
+        if op == wire::ATTACH {
+            let hello = serde_json::to_value(shared.relay().hello(base.clone()))?;
+            write.write_all(format!("{}\n", wire::line("res", wire::HELLO, hello)).as_bytes()).await?;
+            continue;
+        }
+        loop {
+            let next = shared.relay().next();
+            let Some((seq, line)) = next else {
+                shared.more.notified().await;
+                continue;
+            };
+            write.write_all(line.as_bytes()).await?;
+            write.write_all(b"\n").await?;
+            shared.relay().written(seq);
+        }
+    }
+    Ok(())
 }
 
 #[cfg(unix)]

@@ -195,3 +195,122 @@ fn the_arguments_name_every_flag_once() {
         assert!(Launch::parse(&words(&args)).is_err(), "{case} is refused");
     }
 }
+
+/// A daemon's attach: the platform's challenge with the host's exchange, its hello, then `host.go`. The client blocks,
+/// so it runs on a blocking thread, and a read past the bound is cancelled.
+struct Attached {
+    client: Arc<sot_platform::transport::socket_unix::SocketClient>,
+    hello: wire::Hello,
+    buf: Vec<u8>,
+}
+
+async fn attach(dir: &Path) -> Attached {
+    use sot_capsule::endpoint::Endpoint as _;
+    drop(connect(dir).await);
+    let path = wire::endpoint(dir).expect("the endpoint's name");
+    let client = Arc::new(sot_platform::transport::connect_own::connect_own(&path).expect("a connection"));
+    let challenged = Arc::clone(&client);
+    let challenge = tokio::task::spawn_blocking(move || {
+        let mut exchange = wire::HostExchange::default();
+        let outcome = sot_capsule::endpoint::SocketEndpoint.challenge(&*challenged, &mut exchange, std::time::Instant::now() + BOUND);
+        let proven = matches!(outcome, sot_platform::identity::challenge::ChallengeOutcome::Proven(_));
+        (proven, exchange.hello().cloned())
+    });
+    let (proven, hello) = challenge.await.expect("the challenge's thread");
+    assert!(proven, "the host is proven by the platform's challenge: {hello:?}");
+    let go = format!("{}\n", wire::line("req", wire::GO, serde_json::json!({})));
+    client.write_all(go.as_bytes()).expect("host.go");
+    Attached { client, hello: hello.expect("the hello"), buf: Vec::new() }
+}
+
+impl Attached {
+    /// The next line the host writes.
+    async fn line(&mut self) -> String {
+        let (client, mut buf) = (Arc::clone(&self.client), std::mem::take(&mut self.buf));
+        let read = tokio::task::spawn_blocking(move || {
+            let mut chunk = vec![0u8; 1 << 16];
+            while !buf.contains(&b'\n') {
+                let n = client.read(&mut chunk).expect("a read");
+                assert!(n > 0, "the host closed the lane");
+                buf.extend_from_slice(&chunk[..n]);
+            }
+            buf
+        });
+        let Ok(read) = tokio::time::timeout(BOUND, read).await else {
+            self.client.cancel();
+            panic!("no line from the host within the bound");
+        };
+        let mut buf = read.expect("the reader's thread");
+        let end = buf.iter().position(|&b| b == b'\n').expect("a line");
+        self.buf = buf.split_off(end + 1);
+        String::from_utf8(buf[..end].to_vec()).expect("text")
+    }
+}
+
+/// With no daemon attached the host reads its child to the end and keeps at most `QUEUE_BOUND` of droppable lines, and
+/// an attach after it gets the run's `done` frame and its `res` though 10 MiB followed them, and a count of the drops.
+#[tokio::test]
+async fn a_host_keeps_reading_its_child_with_no_daemon_and_keeps_every_runs_end() {
+    let root = tempfile::tempdir().expect("a temporary folder");
+    let finished = root.path().join("finished");
+    let frame = |kind: &str, text: &str| format!(r#"{{"v":1,"id":0,"kind":"evt","op":"repl.frame","payload":{{"eval_id":3,"frame":{{"kind":"{kind}","text":"{text}"}}}}}}"#);
+    let body = [
+        "x=$(head -c 1048576 /dev/zero | tr '\\0' x); y=$(head -c 9437184 /dev/zero | tr '\\0' y)".to_string(),
+        format!("for i in 1 2 3 4 5 6 7 8 9 10; do printf '%s\\n' '{}'; done", frame("stdout", "'\"$x\"'")),
+        format!("printf '%s\\n' '{}'", frame("stdout", "'\"$y\"'")),
+        format!("printf '%s\\n' '{}'", frame("done", "")),
+        r#"printf '%s\n' '{"v":1,"id":5,"kind":"res","op":"repl.eval","payload":{}}'"#.to_string(),
+        format!("for i in 1 2 3 4 5 6 7 8 9 10; do printf '%s\\n' '{}'; done", frame("stdout", "'\"$x\"'")),
+        format!("touch '{}'; exec sleep 300", finished.display()),
+    ];
+    let launch = launch(root.path(), &body.join("\n"));
+    let dir = launch.dir.clone();
+    let host = tokio::spawn(serve(launch, signal(), std::future::pending()));
+    let deadline = tokio::time::Instant::now() + BOUND;
+    while !finished.exists() {
+        assert!(tokio::time::Instant::now() < deadline, "the child was not read to its end with no daemon attached");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let mut lane = attach(&dir).await;
+    assert!(lane.hello.dropped > 0, "the drops are counted: {}", lane.hello.dropped);
+    let mut seen = Vec::new();
+    while !seen.iter().any(|line: &String| line.contains(r#""kind":"res""#)) {
+        let line = lane.line().await;
+        assert!(line.len() <= crate::relay::QUEUE_BOUND, "a line over the bound is dropped whole");
+        seen.push(line);
+    }
+    assert!(seen.iter().any(|line| line.contains(r#""kind":"done""#)), "the run's done frame came before its res");
+    send(&mut connect(&dir).await, wire::END).await;
+    tokio::time::timeout(BOUND, host).await.expect("the host ends when asked").expect("the host's task");
+}
+
+/// An attach's hello passes the platform's challenge and names the child's `repl.ready`, the next request id and, in
+/// the order they were written, the requests whose `res` no daemon has had; nothing follows it before `host.go`.
+#[tokio::test]
+async fn a_host_names_the_requests_its_child_has_not_answered() {
+    let root = tempfile::tempdir().expect("a temporary folder");
+    let ready = r#"{"v":1,"id":0,"kind":"evt","op":"repl.ready","payload":{"julia":"1.13"}}"#;
+    let answer = r#"{"v":1,"id":6,"kind":"res","op":"repl.status","payload":{}}"#;
+    let body = format!("printf '%s\\n' '{ready}'; read a; read b; printf '%s\\n' '{answer}'; read c; exec sleep 300");
+    let launch = launch(root.path(), &body);
+    let (dir, project) = (launch.dir.clone(), launch.project.clone());
+    let host = tokio::spawn(serve(launch, signal(), std::future::pending()));
+    let mut lane = attach(&dir).await;
+    assert_eq!((lane.hello.host, lane.hello.version.as_str()), (wire::HOST, env!("CARGO_PKG_VERSION")));
+    assert_eq!((lane.hello.project.as_path(), lane.hello.survives), (project.as_path(), false));
+    let requests = [
+        r#"{"v":1,"id":5,"kind":"req","op":"repl.eval","payload":{"eval_id":3,"code":"sleep(9)"}}"#,
+        r#"{"v":1,"id":6,"kind":"req","op":"repl.status","payload":{}}"#,
+        r#"{"v":1,"id":7,"kind":"req","op":"repl.eval","payload":{"eval_id":4,"code":"2"}}"#,
+    ];
+    lane.client.write_all(format!("{}\n", requests.join("\n")).as_bytes()).expect("three requests");
+    while !lane.line().await.contains(r#""id":6,"kind":"res""#) {}
+    let hello = attach(&dir).await.hello;
+    assert_eq!(hello.ready, Some(serde_json::json!({ "julia": "1.13" })));
+    assert_eq!(hello.next_id, 8);
+    let in_flight: Vec<(u64, &str, Option<u64>)> =
+        hello.in_flight.iter().map(|request| (request.id, request.op.as_str(), request.eval_id)).collect();
+    assert_eq!(in_flight, [(5, "repl.eval", Some(3)), (7, "repl.eval", Some(4))]);
+    send(&mut connect(&dir).await, wire::END).await;
+    tokio::time::timeout(BOUND, host).await.expect("the host ends when asked").expect("the host's task");
+}

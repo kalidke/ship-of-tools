@@ -39,8 +39,8 @@ names nothing of the daemon's: no row, no op, no server. Only `sotd` (the backen
    (`Contained::interrupt`), another `host.` line is ignored, and every other line goes to the child's stdin as it is,
    in order, through a writer task of its own, so reading the lane never waits behind a child that does not read.
    Limits: any process of the account can connect and take the lane; the writer's queue is unbounded (the daemon keeps
-   at most 16 requests unanswered); a line the child has not read when it ends is lost; the host sends nothing on the
-   lane yet; an accept that fails is retried after `ACCEPT_SLEEP`.
+   at most 16 requests unanswered); a line the child has not read when it ends is lost; an accept that fails is retried
+   after `ACCEPT_SLEEP`.
 5. **One host per REPL folder, and what its child starts ends with it.** `sotd repl-host --dir <REPL folder> --workspace
    <id> --julia <julia> --shim <shim project> --project <user project> --survives <0|1> [--previous-end <text>]`
    (`host::run`) refuses arguments that do not name each flag once, with its value (exit 2), then takes the folder's
@@ -63,7 +63,17 @@ names nothing of the daemon's: no row, no op, no server. Only `sotd` (the backen
    what an attach adopts: the child's `repl.ready` payload, `next_id` (one past every request id given to the child)
    and `in_flight` (the requests given to the child whose `res` no daemon has had, in the order given, with their
    `eval_id`). Limits: a line dropped while it was being written counts as dropped though the daemon had it; a `res`
-   written into the lane is out of flight though its daemon may end before reading it; no host uses the relay yet.
+   written into the lane is out of flight though its daemon may end before reading it.
+7. **An attach is told what to adopt, then gets every queued line in order, and the child never waits on a daemon.**
+   The host reads both of its child's streams whether or not a daemon is attached, into the relay. On a connection,
+   `host.attach` is answered with one `host.hello` line and nothing follows it until that connection's `host.go`. The
+   hello names the serving process's `pid` and `created` (platform's `self_identity`, so platform's challenge proves
+   it), `host` (1), `version` (this crate's, which is `sotd`'s), `survives` and `project` from the launch, and the
+   relay's `ready`, `next_id`, `in_flight` and `dropped` (guarantee 6). From `host.go` on, every queued line is written
+   to that connection, oldest first, and leaves the queue once written. Limits: a hello over `MAX_HELLO` (a very large
+   `repl.ready` payload) is refused by the daemon's exchange; after `host.go` a second `host.attach` on the same
+   connection is not answered; a host that cannot read its own identity names `created` 0, and no attach to it is
+   proven.
 
 The wire also names the lane's endpoint for a REPL folder (`wire::endpoint`): `<runtime_dir>/repl-<hash>.sock` on Unix
 and `\\.\pipe\sot-repl-<hash>` on Windows, the hash platform's `state_dir_hash` of the folder, which canonicalizes it, so
@@ -74,13 +84,15 @@ both sides name one endpoint for one folder.
 `sot_containment::guard::{require_one_thread, install}` (Linux); `sot_capsule::supervisor::fence::lock_supervisor`;
 `sot_protocol::child_lines::ChildLines`; `sot_platform::host::{write_durable, paths::secure_socket_dir}`,
 `sot_platform::transport::{listen_own::{bind_tokio, admit}, accept_policy::ACCEPT_SLEEP}`; `sot_platform::identity::exchange::{IdentityExchange, ExchangeDecode}`,
-`sot_platform::host::state_dir::{runtime_dir, state_dir_hash}`, `sot_platform::host::winhandle::harden_own_stdio`
+`sot_platform::host::state_dir::{runtime_dir, state_dir_hash}`, `sot_platform::identity::challenge::self_identity`,
+`sot_platform::host::winhandle::harden_own_stdio`
 (Windows); serde, serde_json and tokio (its `process::Command` and its signals).
 
 ## Calls out
 `recipe::{load_path, command}` (sidecars' REPL supervisor, `rust/backend/src/sidecars/repl/supervisor.rs`);
 `host::run` (`sotd repl-host`, `rust/backend/src/main.rs`); `wire::{HostExchange, Hello, InFlight, endpoint, line}`
-and the op names, `host::{serve, Launch, Ended, EXIT_CONTENDED}` and `relay::{Relay, QUEUE_BOUND}` (no caller yet).
+and the op names, and `host::{serve, Launch, Ended, EXIT_CONTENDED}` (no caller yet); `relay::{Relay, QUEUE_BOUND}`
+(the host).
 
 ## Does not
 Resolve which julia runs (`sot-sidecar-child`), decide when a REPL ends, or know a row.
@@ -94,3 +106,4 @@ Resolve which julia runs (`sot-sidecar-child`), decide when a REPL ends, or know
 | 4 | the lane | `src/host_tests.rs`: `a_host_end_on_the_lane_ends_the_host_and_its_child`, `a_host_interrupt_reaches_the_child` (a stand-in that traps SIGINT), `a_lane_line_reaches_the_child_as_it_is`, `a_new_connection_closes_the_old`; the account check is platform's (`the_tokio_listener_admits_only_its_own_account`) |
 | 5 | one host per folder; what the child starts ends with it | `src/host_tests.rs::the_arguments_name_every_flag_once`; `rust/backend/tests/repl_host.rs` (the real `sotd`, Unix): `a_second_host_for_a_live_repl_folder_exits_70_and_an_end_frees_the_folder`, `a_repl_hosts_end_ends_what_its_child_detached` (Linux: a process detached into a session of its own, holding no display cookie, so only the guard reaches it) |
 | 6 | the relay's queue | `src/relay_tests.rs::the_queue_drops_the_oldest_droppable_lines_and_keeps_every_runs_end` |
+| 7 | the attach; the child never waits | `src/host_tests.rs`: `a_host_names_the_requests_its_child_has_not_answered` (the platform's challenge and the hello's fields), `a_host_keeps_reading_its_child_with_no_daemon_and_keeps_every_runs_end` (20 MiB of frames and a 9 MiB line with no daemon; the `done` and the `res` after `host.go`) |
