@@ -111,7 +111,9 @@ points of the daemon-lifetime harness (`test_gates.rs`, feature `daemon-lifetime
 `sot_protocol::ops::lease` (the window and the launcher share them: `launcher_bounds_match_ops`); the window's lease
 half (`rust/frontend/src/lease.rs`, `lease_exit.rs`) and `scripts/sot-lease.ps1`. Test seams: `SOT_TEST_SHUTDOWN_BOUND_MS`
 and `SOT_TEST_HANDOVER_BOUND_MS` (read once per process, unset in every deployment); `SOT_TEST_MAIN_OUTCOME`,
-`SOT_TEST_GATES` and their kin are read only by a build with `daemon-lifetime-faults` (an installed binary reads none).
+`SOT_TEST_SPAWN_TREE` (a shell command the daemon starts at its start through its own signal and holds while it serves,
+so the guard's drain cases end a tree the daemon itself started, never a REPL's), `SOT_TEST_GATES` and their kin are
+read only by a build with `daemon-lifetime-faults` (an installed binary reads none).
 
 ## Calls in
 `sot_containment` (`process()`, `Signal::fire`, `claim_exit`, `reset_child_signal`, the guard's `require_one_thread`,

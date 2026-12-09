@@ -112,10 +112,9 @@ fn describe(status: Option<std::process::ExitStatus>) -> String {
     }
 }
 
-/// An update asked for by `update.apply` against an armed pointer exits 75: the ephemeral tree of a REPL ends with the daemon
-/// and the capsule stays.
+/// An update asked for by `update.apply` against an armed pointer exits 75: the ephemeral tree the daemon started ends with
+/// the daemon and the capsule stays.
 #[tokio::test]
-#[ignore = "needs a Julia 1.12 (SOT_JULIA_BIN, else julia); run by the harness job with --include-ignored"]
 async fn update_apply_exits_75_ends_the_trees_and_leaves_the_capsule() {
     let _serial = SERIAL.lock().await;
     let mut fx = Fixture::new("update_apply_open_restart_75");
@@ -128,7 +127,6 @@ async fn update_apply_exits_75_ends_the_trees_and_leaves_the_capsule() {
     let supervisor = fx
         .watch(pid, Some(created), "the capsule's supervisor")
         .expect("an identity for the reported supervisor");
-    spinning.task.abort();
     let tag = arm(&case.path().join("updates")).await;
     let (mut conn, id) = connect_and_hello(&spinning.run.env.socket_path).await;
     let applied = call(&mut conn, id, op::UPDATE_APPLY, serde_json::json!({})).await;
@@ -155,7 +153,7 @@ async fn update_apply_exits_75_ends_the_trees_and_leaves_the_capsule() {
     assert_eq!(
         fx.saved("tree_ended"),
         Some("true"),
-        "the REPL's tree outlived the update restart"
+        "the daemon's tree outlived the update restart"
     );
     assert_eq!(
         fx.saved("capsule_alive"),
@@ -459,9 +457,8 @@ async fn the_prepare_command_ends_with_the_daemon() {
 
 /// The automatic update, end to end on real programs: the check finds the release in the folder, the stage extracts the
 /// archive with `tar`, the prepare adds the tag's worktree with `git`, the arm writes the pointer, and with no window
-/// attached the daemon exits 75. The REPL's tree ends and the capsule stays.
+/// attached the daemon exits 75. The daemon's tree ends and the capsule stays.
 #[tokio::test]
-#[ignore = "needs a Julia 1.12 (SOT_JULIA_BIN, else julia); run by the harness job with --include-ignored"]
 async fn the_automatic_update_exits_75_when_no_window_is_attached() {
     let _serial = SERIAL.lock().await;
     let mut fx = Fixture::new("update_auto_open_restart_75");
@@ -469,16 +466,9 @@ async fn the_automatic_update_exits_75_when_no_window_is_attached() {
     let release = update_fixture::build(&case.path().join("release-fixture"));
     let mut v = vars(case.path(), "auto", true);
     v.push(("SOT_UPDATE_FETCHER".to_string(), release.fetcher.clone()));
-    // The cell starts the tree and returns: no request is open on the daemon when the automatic decision comes.
-    let mut spinning = start_spinning_at(
-        "updauto",
-        &mut fx,
-        false,
-        &refs(&v),
-        Some(&release.daemon),
-        false,
-    )
-    .await;
+    // The daemon starts the tree itself: no request is open on the daemon when the automatic decision comes.
+    let mut spinning =
+        start_spinning_at("updauto", &mut fx, false, &refs(&v), Some(&release.daemon)).await;
     let (pid, created) = supervisor_in(&spinning.run.env, &spinning.state_dir)
         .await
         .expect("the capsule's supervisor answers");
@@ -506,7 +496,7 @@ async fn the_automatic_update_exits_75_when_no_window_is_attached() {
     assert_eq!(
         fx.saved("tree_ended"),
         Some("true"),
-        "the REPL's tree outlived the update restart"
+        "the daemon's tree outlived the update restart"
     );
     assert_eq!(
         fx.saved("capsule_alive"),

@@ -432,6 +432,8 @@ fn main() -> Result<()> {
             if let Err(e) = rows::spawn::durable::connect_parent() {
                 tracing::warn!(error = %e, "durable parent: no answer; capsule rows cannot start until the daemon is restarted");
             }
+            #[cfg(all(unix, feature = "daemon-lifetime-faults"))]
+            let _tree = spawn_tree_for_test();
             #[cfg(feature = "daemon-lifetime-faults")]
             return tokio::select! { served = server::run(opts) => served, injected = injected_outcome() => injected };
             #[cfg(not(feature = "daemon-lifetime-faults"))]
@@ -493,6 +495,21 @@ async fn injected_outcome() -> Result<()> {
             _ => tokio::time::sleep(std::time::Duration::from_millis(50)).await,
         }
     }
+}
+
+/// Under the daemon-lifetime fault feature the daemon starts `/bin/sh -c` with the text of `SOT_TEST_SPAWN_TREE`, read
+/// once at its start, through its own signal as it starts every child, and holds it while it serves. The guard's drain
+/// cases give it a tree that ignores TERM and HUP and leaves the daemon's session, so they read what the daemon's end
+/// does to a tree the daemon itself started. A start that fails is logged, and the case finds no tree.
+#[cfg(all(unix, feature = "daemon-lifetime-faults"))]
+fn spawn_tree_for_test() -> Option<sot_containment::Contained> {
+    let script = std::env::var_os("SOT_TEST_SPAWN_TREE")?;
+    let mut sh = tokio::process::Command::new("/bin/sh");
+    sh.arg("-c").arg(script).stdin(std::process::Stdio::null());
+    sot_containment::process()
+        .spawn(&mut sh)
+        .inspect_err(|error| tracing::error!(%error, "SOT_TEST_SPAWN_TREE: the tree did not start"))
+        .ok()
 }
 
 #[derive(Debug, Clone)]

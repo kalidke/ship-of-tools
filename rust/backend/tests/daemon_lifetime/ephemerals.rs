@@ -1,10 +1,11 @@
-//! Ephemerals started through the daemon's real routes, and their end: a ready row whose REPL has started a tree detached
-//! (spinning or returned), the drain that outlasts a forking child and the guard that ends only its own subtree. Every
-//! process these cases end is one this test spawned (the launched guard); the tree's processes are watched.
+//! Ephemerals the daemon itself starts, and their end: a daemon with a ready row and a tree it started at its start
+//! (`SOT_TEST_SPAWN_TREE`, the fault feature's hook) that ignores TERM and HUP and has left the daemon's session, the
+//! drain that outlasts a forking child and the guard that ends only its own subtree. Every process these cases end is
+//! one this test spawned (the launched guard); the tree's processes are watched.
 
 use crate::fixture_owner::Fixture;
 use crate::guard::Run;
-use crate::routes::{all_ended, julia_bin, ready_row, spin_in_repl, supervisor_in, watch_tree};
+use crate::routes::{all_ended, ready_row, supervisor_in, watch_tree};
 use crate::support::{connect_and_hello, Env};
 use crate::tree::{session_members, Tree};
 use crate::SERIAL;
@@ -12,12 +13,11 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::{Duration, Instant};
 
-/// A daemon with a ready row whose REPL has started a tree detached and spins; the tree's identities are held.
+/// A daemon with a ready row and the tree it started; the tree's identities are held.
 pub struct Spinning {
     pub run: Run,
     pub state_dir: PathBuf,
     pub ids: Vec<usize>,
-    pub task: tokio::task::JoinHandle<()>,
 }
 
 pub async fn start_spinning(tag: &str, fx: &mut Fixture, forking: bool) -> Spinning {
@@ -31,55 +31,41 @@ pub async fn start_spinning_with(
     forking: bool,
     extra: &[(&str, &str)],
 ) -> Spinning {
-    start_spinning_at(tag, fx, forking, extra, None, true).await
+    start_spinning_at(tag, fx, forking, extra, None).await
 }
 
-/// [`start_spinning_with`] for the daemon binary at `program` (a copy in an install-shaped folder) when it is given. With
-/// `spin` false the REPL's cell starts the tree and returns, so the REPL is idle and no request stays open on the daemon.
+/// [`start_spinning_with`] for the daemon binary at `program` (a copy in an install-shaped folder) when it is given. The
+/// daemon starts the tree itself, through its own signal, under a shell that ignores TERM and HUP and with `setsid`, as
+/// a child the daemon started would detach; no request is open on the daemon.
 pub async fn start_spinning_at(
     tag: &str,
     fx: &mut Fixture,
     forking: bool,
     extra: &[(&str, &str)],
     program: Option<&Path>,
-    spin: bool,
 ) -> Spinning {
-    let julia = julia_bin();
-    let mut vars = vec![("SOT_JULIA_BIN", julia.as_str())];
+    let env = Env::new(tag);
+    let tree = Tree::new(env._tmp.path(), "daemon-tree");
+    let hook = format!("trap '' TERM HUP; setsid {}", tree.shell_command(forking));
+    let mut vars = vec![("SOT_TEST_SPAWN_TREE", hook.as_str())];
     vars.extend_from_slice(extra);
     let run = match program {
-        Some(program) => Run::boot_at(Env::new(tag), program, &vars).await,
-        None => Run::start(tag, &vars, false).await,
+        Some(program) => Run::boot_at(env, program, &vars).await,
+        None => Run::boot(env, &vars, false, false).await,
     };
     run.assert_guarded();
     let (mut conn, mut next_id) = connect_and_hello(&run.env.socket_path).await;
-    let (workspace_id, state_dir) = ready_row(&run.env, &mut conn, &mut next_id, "repl").await;
+    let (_, state_dir) = ready_row(&run.env, &mut conn, &mut next_id, "tree").await;
     drop(conn);
-    let tree = Tree::new(run.env._tmp.path(), "repl-tree");
-    let cell = if spin {
-        tree.julia_cell(forking)
-    } else {
-        tree.julia_cell_returning(forking)
-    };
-    let mut task = spin_in_repl(&run.env.socket_path, &workspace_id, cell).await;
-    let ids = watch_tree(fx, &tree, forking, "the REPL's").await;
-    if !spin {
-        // The cell returns once it has started the tree: the request ends and its connection with it.
-        tokio::time::timeout(Duration::from_secs(60), &mut task)
-            .await
-            .expect("the cell did not return")
-            .expect("the cell's task");
-    }
+    let ids = watch_tree(fx, &tree, forking, "the daemon's").await;
     Spinning {
         run,
         state_dir,
         ids,
-        task,
     }
 }
 
 #[tokio::test]
-#[ignore = "needs a Julia 1.12 (SOT_JULIA_BIN, else julia); run by the harness job with --include-ignored"]
 async fn the_drain_outlasts_a_forking_child() {
     let _serial = SERIAL.lock().await;
     let mut fx = Fixture::new("drain_outlasts_a_forking_child");
@@ -89,7 +75,6 @@ async fn the_drain_outlasts_a_forking_child() {
     let _daemon = fx
         .watch(spinning.run.daemon, None, "the daemon")
         .expect("an identity for the daemon");
-    spinning.task.abort();
     spinning.run.daemon_does("raise:9");
     fx.save(
         "leader_gone",
@@ -117,7 +102,6 @@ async fn the_drain_outlasts_a_forking_child() {
 }
 
 #[tokio::test]
-#[ignore = "needs a Julia 1.12 (SOT_JULIA_BIN, else julia); run by the harness job with --include-ignored"]
 async fn the_guard_ends_only_its_own_subtree() {
     let _serial = SERIAL.lock().await;
     let mut fx = Fixture::new("guard_ends_only_its_own_subtree");
@@ -144,7 +128,6 @@ async fn the_guard_ends_only_its_own_subtree() {
     let daemon = fx
         .watch(a.run.daemon, None, "daemon A")
         .expect("an identity for daemon A");
-    a.task.abort();
     a.run.daemon_does("raise:9");
     assert!(
         fx.identity(daemon).exited(Duration::from_secs(10)),
