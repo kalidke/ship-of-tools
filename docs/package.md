@@ -209,9 +209,11 @@ it. The update's question, the installer's refusal and the launch notice name on
 REPL that outlives the restart is not named, and Pluto alone is named as Pluto), and a move back to an older release,
 by a rollback or by an older installer followed by the daemon's restart, ends the REPLs first, so no session gets a
 second Julia. A start after such a restart reaches every live REPL before it answers a window, so the REPL reads live
-at once; a run begun before the restart reopens in its window, shows what it printed while the daemon was away (its
-last 64 KiB of text), goes on with what it prints from the reconnect, and can be interrupted; and a REPL of another
-version than the daemon's, or one that ended while no daemon ran, says so at the next run (REPL-SURVIVES-DAEMON).
+at once; a run begun before the restart reopens in its window, or opens, marked carried, in a window started again on
+the same computer, shows what it printed while the daemon was away (its last 64 KiB of text), goes on with what it
+prints from the reconnect, and can be interrupted; and a REPL of another version than the daemon's, or one that ended
+while no daemon ran, says so at the next run, one that a reboot or a logout ended as ended with the computer or its
+session (REPL-SURVIVES-DAEMON).
 v0.7.5 was published 2026-12-01. Its cut, its publish and what it carries are told below,
 where this page speaks of v0.7.5. v0.7.4 was published 2026-11-28; its cut, its installs and what it carries are
 told below, where this page speaks of the 0.7.4 candidates and of what `main` holds past 0.7.3. v0.7.3 was published

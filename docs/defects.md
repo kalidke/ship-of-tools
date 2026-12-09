@@ -889,13 +889,18 @@ owned by `docs/CLAUDE.md`.
   launcher's replace, a crash, a stop of the daemon's unit where the user manager gives the durable parent a scope): its
   host is born by the durable parent and the daemon's end detaches it. The update's question, the installer's refusal
   and the launch notice name only the REPLs a restart ends, and a rollback or an older installer's restart ends the
-  REPLs before an older release can start a second Julia. A run begun before a restart reopens in its window with
-  what it printed while the daemon was away (its last 64 KiB of text) and can be interrupted. Built for the REPL on
-  Windows on 2026-12-09, where the daemon's job and every job above it allow breakaway; elsewhere the hello says the
-  REPL does not survive and the update names it. Known on Windows from tests on hosted runners: the host outlives its
-  daemon's job with its variables, interrupts its Julia, says it does not survive in a job that forbids breakaway, and
-  `sotd repl-host end-all` ends it; a hosted runner cannot show a survival the hello reports. Not yet: the kernel; a
+  REPLs before an older release can start a second Julia. A run begun before a restart reopens in its window, or
+  opens in a window started again on the same computer, with what it printed while the daemon was away (its last
+  64 KiB of text) and can be interrupted; after a reboot or a logout the next eval says the REPL ended when the
+  computer or its session ended. Built for the REPL on Windows on 2026-12-09, where the daemon's job and every job
+  above it allow breakaway; elsewhere the hello says the REPL does not survive and the update names it. Known on
+  Windows from tests on hosted runners: the host outlives its daemon's job with its variables, interrupts its Julia,
+  says it does not survive in a job that forbids breakaway, and `sotd repl-host end-all` ends it; a row's removal ends
+  its Julia before its folder goes; a hosted runner cannot show a survival the hello reports. Not yet: the kernel; a
   run that ended while no daemon ran shows neither its text nor its end in the window; seen by no person.
+- **REPL-HOST-EXIT-NOT-AWAITED** [note] A REPL host frees its fence after it has ended and reaped its Julia, and the
+  daemon's end of the REPL waits for that fence, not for the host process's own exit a moment later; on Windows a
+  row's removal whose folder rename falls in that moment leaves the folder to the next start's sweep (`sidecars`).
 - **REPL-PAGES-LOST-AT-RESTART** [note] A page a REPL run served (a `wglshow` figure) is not reachable after a daemon
   restart until it is shown again: the grants are the daemon's memory (`pages`).
 - **REPL-EXTENSION-FROM-NEWER-INSTALL** [note] A REPL that outlived an update and loads WGLMakie first after it loads
