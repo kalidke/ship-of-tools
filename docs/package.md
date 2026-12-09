@@ -201,9 +201,10 @@ On `main` since 2026-12-09, used by no person, after the maintainer asked on 202
 outlive a daemon restart: a session's REPL keeps its process and variables across a daemon restart on Linux and macOS
 (an update's restart, a launcher's replace, a crash, and a stop of the daemon's unit where the user manager gives the
 durable parent a scope of its own); a Close and a session's removal still end it, and on Windows it still ends with the
-daemon. Until the next REPL landing the update's question and the launch notice still say a REPL restarts, a move back
-to an older release is not guarded, and a run begun before a restart is not shown (REPL-SURVIVES-DAEMON); no release is
-cut before that landing.
+daemon. The update's question, the installer's refusal and the launch notice name only the REPLs a restart ends (a
+REPL that outlives the restart is not named, and Pluto alone is named as Pluto), and a move back to an older release,
+by a rollback or by an older installer followed by the daemon's restart, ends the REPLs first, so no session gets a
+second Julia; a run begun before a restart is not shown yet (REPL-SURVIVES-DAEMON).
 v0.7.5 was published 2026-12-01. Its cut, its publish and what it carries are told below,
 where this page speaks of v0.7.5. v0.7.4 was published 2026-11-28; its cut, its installs and what it carries are
 told below, where this page speaks of the 0.7.4 candidates and of what `main` holds past 0.7.3. v0.7.3 was published
