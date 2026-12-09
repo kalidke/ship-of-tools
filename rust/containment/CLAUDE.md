@@ -81,7 +81,7 @@ of each.
    `Link::start` (the window's link login); every call outside `Signal::spawn`, `spawn_std` and `output` carries an
    `#[allow(clippy::disallowed_methods, reason = "...")]` that says why it stands, and rust.yml's "Disallowed methods"
    step fails any other. The starts outside `Signal` that stand today: the durable parent (`rows/spawn/durable/proxy.rs`),
-   the Windows capsule supervisors (`rows/spawn/detach.rs`), the installer's steps (`install/cmd.rs`), the capsule's
+   the Windows capsule supervisors and REPL hosts (`rows/spawn/detach.rs`), the installer's steps (`install/cmd.rs`), the capsule's
    ConPTY (`rust/capsule/src/capsule/producer/conpty/mod.rs`), the window's link login (`rust/topology/src/
    link/window.rs`), the window's updater and browser opener (`rust/frontend/src/selfupdate.rs`, `browser_open.rs`) and
    its drawer shell (`ui/drawer/terminal/pty.rs`), the window's SVG drawing child (`ui/preview/image/svg_run.rs`: starts

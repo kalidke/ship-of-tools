@@ -15,8 +15,9 @@ processes that serve them, and the window holds one connection to each daemon it
   computer's rows end when it closes.
 - Julia children of the daemon: a kernel per row (Julia-aware previews and project scans; it never runs user code and
   never loads the user's environment), a REPL per row (runs user code in the row's environment; its Julia is the child
-  of the REPL's own host, `sotd repl-host`, which on Linux and macOS the durable parent starts, so the REPL outlives the
-  daemon as a row does, and which on Windows ends with the daemon), one Pluto server.
+  of the REPL's own host, `sotd repl-host`, which on Linux and macOS the durable parent starts and on Windows the daemon
+  creates outside its own job, with a console of its own and no window, so the REPL outlives the daemon as a row does),
+  one Pluto server.
 - Other computers: `hosts.toml` declares them and names the hub; the window reaches a far daemon over ssh into
   `sotd stdio-bridge`. Sessions message each other through the comm folder `~/.sot-comm`.
 
@@ -147,7 +148,8 @@ the roster's `ClientGuard`.
 Same on all three except: containment (Linux: guard subreaper; macOS: only controlled ends end children, the birth
 lock; Windows: jobs and console groups); server (Unix: peer uid at accept; Windows: the pipe's owner-only descriptor
 and inbound buffer); capsule (pty on Unix, ConPTY on Windows); sidecars (Linux only: the per-child X display, the REPL
-host's guard and the local monitor sampler; a REPL outlives its daemon on Linux and macOS and ends with it on Windows);
+host's guard and the local monitor sampler; a REPL outlives its daemon on all three, on Windows only where every job
+above the daemon allows its host to break away);
 distribution (sh and systemd on Linux, sh on macOS, PowerShell 5.1 and a launch supervisor on
 Windows).
 
@@ -200,8 +202,10 @@ page names past 0.7.5 below.
 On `main` since 2026-12-09, used by no person, after the maintainer asked on 2026-12-08 that a session's Julia REPL
 outlive a daemon restart: a session's REPL keeps its process and variables across a daemon restart on Linux and macOS
 (an update's restart, a launcher's replace, a crash, and a stop of the daemon's unit where the user manager gives the
-durable parent a scope of its own); a Close and a session's removal still end it, and on Windows it still ends with the
-daemon. The update's question, the installer's refusal and the launch notice name only the REPLs a restart ends (a
+durable parent a scope of its own) and on Windows (an update's restart, a launcher's replace and a crash, where every
+job above the daemon allows the REPL's host to break away from it; elsewhere the host tells the daemon at its start
+that it will not outlive it, and the update and the launcher's notice name that REPL); a Close and a session's removal still end
+it. The update's question, the installer's refusal and the launch notice name only the REPLs a restart ends (a
 REPL that outlives the restart is not named, and Pluto alone is named as Pluto), and a move back to an older release,
 by a rollback or by an older installer followed by the daemon's restart, ends the REPLs first, so no session gets a
 second Julia. A start after such a restart reaches every live REPL before it answers a window, so the REPL reads live
