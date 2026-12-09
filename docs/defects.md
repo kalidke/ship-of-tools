@@ -280,6 +280,8 @@ owned by `docs/CLAUDE.md`.
 
 ## server
 
+- **DAEMON-LISTENER-OWN-COPY** [note] The daemon's server keeps an owner check of its own (`rust/backend/src/server/listen.rs`
+  `same_account` and its peer read) beside platform's `transport::listen_own`; moving it is the server's pass.
 - **EVENT-TO-A-CLOSED-PEER-IS-AN-ERROR-END** [note] Met as a race in a test, 2026-11-22, never seen in use: an event written to a peer that has just closed fails its write, and the connection's handler then ends with an error where a peer's close alone ends it cleanly (`rust/backend/src/server/conn.rs`, `select_once`; in the product one warning line from `server/listen.rs`). It is true of every event. It was met when the end of a disk reading was always told as an `update.state` event: a window's hello begins a reading, the reading's end wrote an event to a client the test had just dropped, and `server::context::tests::only_a_named_frontends_connection_may_share_a_selection`, which requires a clean end, failed about one looped run in twelve. A reading's end is now told only when it changes the state, which happens only in a fixture that waits for the event, so no test meets it; the product still can, whenever a reading changes the state while a client closes. Not fixed.
 - **ADMISSION-OP-SCAN** [note] `rust/backend/tests/admission.rs` `op_names` lists the ops by scanning `ops/mod.rs`'s
   source, against the rule that no test proves code by scanning its text; read the op table through code (an exported
