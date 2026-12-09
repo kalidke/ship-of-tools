@@ -311,6 +311,72 @@ async fn a_window_reconnected_after_an_update_restart_reopens_and_interrupts_its
     assert_eq!(fx.saved("repl_ended"), Some("true"), "the window's close left the REPL running");
 }
 
+/// A window started again after an update restart, another instance of the same declared host, is named a run its
+/// earlier instance began (sidecars' REPL host section): its hello names the run by the daemon's number, with the run's
+/// row, and its interrupt reaches the run, whose `done` it is written; once the earlier instance's hello has named the
+/// run by its own number, a third instance's hello does not name it.
+#[tokio::test]
+#[ignore = "needs a Julia 1.12 (SOT_JULIA_BIN, else julia); run by the harness job with --include-ignored"]
+async fn a_window_started_again_after_an_update_restart_is_named_the_run_and_interrupts_it() {
+    let _serial = SERIAL.lock().await;
+    let mut fx = Fixture::new("update_names_the_run_to_a_new_window");
+    let case = tempfile::tempdir().unwrap();
+    let julia = julia_bin();
+    let mut v = vars(case.path(), "notify", true);
+    v.push(("SOT_JULIA_BIN".to_string(), julia.clone()));
+    let mut run = Run::start("updnew", &refs(&v), false).await;
+    let (mut conn, mut next_id) = connect_and_hello(&run.env.socket_path).await;
+    let (row, _) = ready_row(&run.env, &mut conn, &mut next_id, "updnew").await;
+    drop(conn);
+    let pid_text = value_of(&run, &row, "getpid()").await;
+    let p: i32 = pid_text.parse().unwrap_or_else(|_| panic!("the REPL's pid: {pid_text}"));
+    let repl = fx.watch(p, None, "the REPL's Julia").expect("an identity for the REPL's Julia");
+    let (mut win, _) = window(&run.env.socket_path, "window-u10").await;
+    let code = "println(\"looping\"); flush(stdout); try; while true; sleep(0.05); end; catch e; global caught = string(typeof(e)); end";
+    let eval = (op::REPL_EVAL, serde_json::json!({ "workspace_id": row, "code": code, "eval_id": 7 }));
+    let (_, looping) = request_and_frame(&mut win, 2, eval, (7, "stdout"), Duration::from_secs(120)).await;
+    fx.save("looping", looping);
+    drop(win);
+    arm(&case.path().join("updates")).await;
+    let (mut conn, id) = connect_and_hello(&run.env.socket_path).await;
+    fx.save("applied", &call(&mut conn, id, op::UPDATE_APPLY, serde_json::json!({})).await.payload);
+    drop(conn);
+    let status = run.status_within(Duration::from_secs(60)).await;
+    fx.save("status", describe(status));
+    if status.is_some() {
+        run.successor(&[("SOT_JULIA_BIN", julia.as_str())]).await;
+        let (mut again, hello) = window(&run.env.socket_path, "window-u10-again").await;
+        let number = hello["repl_running"][0].as_u64().unwrap_or_default();
+        fx.save("named", format!("{:?}", (hello["repl_running"].as_array().map(Vec::len), number >= 1 << 40)));
+        let record = &hello["repl_text"][0];
+        fx.save("record", format!("{:?}", (record["eval_id"] == number, record["workspace_id"] == row.as_str())));
+        let (_, earlier) = window(&run.env.socket_path, "window-u10").await;
+        fx.save("earlier", &earlier["repl_running"]);
+        let (_, third) = window(&run.env.socket_path, "window-u10-third").await;
+        fx.save("third", &third["repl_running"]);
+        let interrupt = (op::REPL_INTERRUPT, serde_json::json!({ "workspace_id": row, "eval_ids": [number] }));
+        let (interrupted, done) = request_and_frame(&mut again, 2, interrupt, (number, "done"), Duration::from_secs(60)).await;
+        fx.save("interrupted", &interrupted["interrupted"]);
+        fx.save("done", done);
+        fx.save("after", value_of(&run, &row, "caught").await);
+    }
+    let said = run.said();
+    run.end_capsules().await;
+    fx.save("repl_ended", fx.identity(repl).exited(Duration::from_secs(10)));
+    let cleanup = fx.cleanup();
+    assert!(cleanup.complete(), "{cleanup:?}");
+    assert_eq!(fx.saved("looping"), Some("true"), "the window's run never began");
+    assert_eq!(fx.saved("status"), Some("exit 75"), "{said}");
+    assert_eq!(fx.saved("named"), Some("(Some(1), true)"), "the new window's hello did not name the run by the daemon's number");
+    assert_eq!(fx.saved("record"), Some("(true, true)"), "the new window was not given the run's row");
+    assert_eq!(fx.saved("earlier"), Some("[7]"), "the earlier window's hello did not name its run");
+    assert_eq!(fx.saved("third"), Some("null"), "a third window was named the run after its own window's hello");
+    assert_eq!(fx.saved("interrupted"), Some("true"), "the new window's interrupt did not reach the run");
+    assert_eq!(fx.saved("done"), Some("true"), "the new window was not written the run's done");
+    assert_eq!(fx.saved("after"), Some("\"InterruptException\""), "{said}");
+    assert_eq!(fx.saved("repl_ended"), Some("true"), "the window's close left the REPL running");
+}
+
 /// A window that reconnects after an update restart is given what its run printed while no daemon ran (sidecars' REPL
 /// host section): the run prints `gap-mark` once the daemon has exited and before its successor starts, and the
 /// window's hello names the run and carries that text under the window's number, and none of what the run printed
@@ -371,7 +437,7 @@ async fn a_reconnected_window_is_given_what_its_run_printed_while_the_daemon_was
     assert_eq!(fx.saved("printed_in_the_gap"), Some("true"), "the run did not print while no daemon ran");
     assert_eq!(fx.saved("running"), Some("[9]"), "the window's hello did not name its run");
     let text: serde_json::Value = serde_json::from_str(fx.saved("text").unwrap_or("null")).expect("the text as JSON");
-    assert_eq!(text, serde_json::json!([{ "eval_id": 9, "text": "gap-mark\n" }]), "{said_by}");
+    assert_eq!(text, serde_json::json!([{ "eval_id": 9, "text": "gap-mark\n", "workspace_id": row }]), "{said_by}");
     assert_eq!(fx.saved("repl_ended"), Some("true"), "the window's close left the REPL running");
 }
 

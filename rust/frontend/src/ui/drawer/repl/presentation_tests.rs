@@ -633,7 +633,7 @@ fn the_windows_link_back_note_is_told_from_program_output() {
     let id = plan.submission.eval_id();
     model.complete_submission(plan.submission, Ok(()));
     finish(&mut model, &key, id);
-    model.reopen_runs(&"host".into(), &key, vec![id], &[]);
+    model.reopen_runs(&"host".into(), &key, vec![id], &[], &[]);
     frame(&mut model, &key, id, ReplFrame::Stderr { text: "from the program".into() });
     let lines = build(&mut owner, &model, &key, 0).0;
     let note = "the connection to the daemon is back, and this eval is still running";

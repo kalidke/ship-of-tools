@@ -305,7 +305,7 @@ async fn a_hello_naming_runs_still_running_reopens_them_and_an_old_daemon_names_
     for (host, reply) in [("named-runs", named), ("old-daemon", hello_ok())] {
         let events = events_until_the_daemon_closes(host, reply, Vec::new()).await;
         let reopened = events.iter().any(|e| e.starts_with("Connected") && e.contains("repl_running: [5]"));
-        let text = events.iter().any(|e| e.starts_with("Connected") && e.contains(r#"repl_text: [ReplText { eval_id: 5, text: "gap" }]"#));
+        let text = events.iter().any(|e| e.starts_with("Connected") && e.contains(r#"repl_text: [ReplText { eval_id: 5, text: "gap", workspace_id: None }]"#));
         let ended: Vec<&str> = events.iter().filter(|e| e.starts_with("ReplEvalDone")).map(String::as_str).collect();
         println!("hello-runs: {host} -> reopened={reopened} text={text} ended={ended:?}");
         seen.push((host, reopened, text, ended.iter().map(|e| e.contains("eval_id: 5,")).collect::<Vec<_>>()));

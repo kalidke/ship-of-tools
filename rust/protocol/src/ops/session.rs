@@ -163,17 +163,19 @@ pub struct HelloRes {
     /// window's own numbers (ADR 0033, the one-numberer amendment), then the runs no window numbered that a REPL's host
     /// carried over a daemon restart, by the daemon's numbers: the REPL's supervisor has written each to the child, or
     /// taken it over from the host, and not yet published its `done`, which then reaches this connection, subscribed
-    /// before this was read. The window reopens each entry its link's end closed. A window's own run that a host carried
-    /// over a restart is named as any of its runs. Never named: a run still queued or whose request never arrived, and
-    /// another window's or a session's run but for the carried runs no window numbered. Left out when empty,
+    /// before this was read, then, to a window, the carried runs another window of its declared host numbered that no
+    /// hello of that window has named since, by the daemon's numbers. The window reopens each entry its link's end
+    /// closed, and opens one for a carried run it holds none for (`repl_text`'s row). A window's own run that a host
+    /// carried over a restart is named as any of its runs. Never named: a run still queued or whose request never
+    /// arrived, and another window's or a session's run but for those carried runs. Left out when empty,
     /// and absent from a daemon that predates it, read as naming none; a window that predates it ignores it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub repl_running: Vec<u64>,
     /// What each run `repl_running` names that a REPL's host carried over a daemon restart has printed since this
-    /// daemon attached it (its stdout and stderr text in order, the last 64 KiB), by the number `repl_running` names it
-    /// by: the window adds it to the run's reopened entry. A window is offered a run's text once, at its first hello
-    /// that names the run, and is given none past 512 KiB of the reply. Left out when empty, and absent from a daemon
-    /// that predates it; a window that predates it ignores it.
+    /// daemon attached it (its stdout and stderr text in order, the last 64 KiB), with its row, by the number
+    /// `repl_running` names it by: the window adds it to the run's reopened entry, or opens one in that row. A window is
+    /// offered a run's record once, at its first hello that names the run, with no text past 512 KiB of the reply's
+    /// texts. Left out when empty, and absent from a daemon that predates it; a window that predates it ignores it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub repl_text: Vec<ReplText>,
     /// True when this daemon reads `selection.set`'s `drawing` (wire guarantee 13). A daemon built before the field
@@ -211,11 +213,16 @@ pub struct HelloRes {
     pub update: Option<UpdateState>,
 }
 
-/// What a run a REPL's host carried over a daemon restart printed since the daemon attached it (`HelloRes::repl_text`).
+/// What a run a REPL's host carried over a daemon restart printed since the daemon attached it, and its row
+/// (`HelloRes::repl_text`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReplText {
     pub eval_id: u64,
     pub text: String,
+    /// The run's row. Left out when none, and absent from a daemon that predates it, whose record a window opens no
+    /// entry for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workspace_id: Option<String>,
 }
 
 /// `fe.command.send` request (ADR 0025) — ask the daemon to drive the

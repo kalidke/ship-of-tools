@@ -135,8 +135,10 @@ of each.
     named by the window's number as any of its runs: the start gives it back to the window's record, made as away when
     the window has not connected yet (`Clients::window_numbers`, installed with `numbers::install_windows` before the
     listener binds; sidecars' REPL host section; test
-    `tests/daemon_lifetime/updates.rs::a_window_reconnected_after_an_update_restart_reopens_and_interrupts_its_run`).
-    With them, read in the same step, comes what each carried run it names printed since the attach
+    `tests/daemon_lifetime/updates.rs::a_window_reconnected_after_an_update_restart_reopens_and_interrupts_its_run`);
+    until a hello of that window names it, every other window of its declared host is named it by the daemon's number
+    (test `a_window_started_again_after_an_update_restart_is_named_the_run_and_interrupts_it`).
+    With them, read in the same step, comes each carried run's row and what it printed since the attach
     (`HelloRes::repl_text`, by the number it names the run by; sidecars' REPL host section has the bounds and the once
     per window; test `tests/daemon_lifetime/updates.rs::a_reconnected_window_is_given_what_its_run_printed_while_the_daemon_was_away`). Limits: the bus is lossy: a `done` that lag drops leaves the run open until the window's next drop;
     a `handoff` connection's reply names none and carries no text; a window's runs are kept to 256 (`REMEMBERED`, `numbers.rs:71`), the

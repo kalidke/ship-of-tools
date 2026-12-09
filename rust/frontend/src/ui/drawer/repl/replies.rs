@@ -5,6 +5,9 @@ use crate::ui::*;
 
 const LINK_BACK: &str = "the connection to the daemon is back, and this eval is still running";
 
+/// The mark of an entry a hello opened for a run carried over a daemon restart that this window holds none for.
+const CARRIED: &str = "carried ▸ a run that began before the daemon restarted";
+
 fn end_entry(entry: &mut ReplEntry, elapsed_ms: u64, frames: Vec<ReplFrame>) {
     entry.frames.extend(frames);
     entry.elapsed_ms = elapsed_ms;
@@ -68,18 +71,23 @@ impl ReplModel {
     }
 
     /// Reopens each closed entry of `host` that `ids` names, with what its run printed while the window was not
-    /// connected, as its hello carried it (`text`), then the link-back line.
+    /// connected, as its hello carried it (`text`), then the link-back line. A run it names that the window holds no
+    /// entry for, whose record places it in a row (`rows`, the row's key), is opened there in flight, marked carried,
+    /// with that text, so its frames, its `done` and a Ctrl+C reach it.
     pub(in crate::ui) fn reopen_runs(
         &mut self,
         host: &HostKey,
         active: &WsKey,
         ids: Vec<u64>,
         text: &[sot_protocol::ops::ReplText],
+        rows: &[(u64, WsKey)],
     ) -> ReplEffects {
         if ids.is_empty() {
             return ReplEffects::default();
         }
         for eval_id in ids {
+            let printed = text.iter().find(|t| t.eval_id == eval_id && !t.text.is_empty());
+            let printed = printed.map(|t| ReplFrame::Stdout { text: t.text.clone() });
             let closed = |e: &ReplEntry| e.eval_id == eval_id && !e.in_flight;
             let row = if &active.0 == host && self.live.log.iter().any(closed) {
                 Some((active.clone(), &mut self.live.log))
@@ -91,11 +99,17 @@ impl ReplModel {
                     })
                     .map(|(key, row)| (key.clone(), &mut row.log))
             };
-            let Some((key, log)) = row else { continue };
+            let Some((key, log)) = row else {
+                if !self.routes.contains_key(&(host.clone(), eval_id)) {
+                    if let Some((_, key)) = rows.iter().find(|(id, _)| *id == eval_id) {
+                        self.open_carried(host, active, key, eval_id, printed);
+                    }
+                }
+                continue;
+            };
             if let Some(entry) = log.iter_mut().find(|e| closed(e)) {
                 entry.in_flight = true;
-                let printed = text.iter().find(|t| t.eval_id == eval_id && !t.text.is_empty());
-                entry.frames.extend(printed.map(|t| ReplFrame::Stdout { text: t.text.clone() }));
+                entry.frames.extend(printed);
                 entry.own_frames.push(entry.frames.len());
                 entry.frames.push(ReplFrame::Stderr {
                     text: LINK_BACK.to_string(),
@@ -107,6 +121,18 @@ impl ReplModel {
             redraw: true,
             ..Default::default()
         }
+    }
+
+    /// Opens the run `eval_id` of `host` in the row `key`, in flight and marked carried, its output `printed`.
+    fn open_carried(&mut self, host: &HostKey, active: &WsKey, key: &WsKey, eval_id: u64, printed: Option<ReplFrame>) {
+        let log = if key == active { &mut self.live.log } else { &mut self.parked.entry(key.clone()).or_default().log };
+        if log.len() >= 256 {
+            log.remove(0);
+        }
+        let frames = printed.into_iter().collect();
+        let origin = Some(CARRIED.to_string());
+        log.push(ReplEntry { eval_id, code: String::new(), frames, elapsed_ms: 0, in_flight: true, pkg_mode: false, origin, own_frames: Vec::new() });
+        self.routes.insert((host.clone(), eval_id), key.clone());
     }
 
     /// Control keys are already translated by State through RowDirectory/reply_ws_key.
@@ -314,7 +340,9 @@ impl State {
 
     pub(crate) fn on_repl_running(&mut self, host: &HostKey, ids: Vec<u64>, text: &[sot_protocol::ops::ReplText]) {
         let active = self.active_ws_key();
-        let effects = self.repl_model.reopen_runs(host, &active, ids, text);
+        let row = |t: &sot_protocol::ops::ReplText| Some((t.eval_id, (host.clone(), self.reply_ws_key(Some(t.workspace_id.as_deref()?)))));
+        let rows: Vec<(u64, WsKey)> = text.iter().filter_map(row).collect();
+        let effects = self.repl_model.reopen_runs(host, &active, ids, text, &rows);
         self.apply_repl_effects(effects);
     }
 

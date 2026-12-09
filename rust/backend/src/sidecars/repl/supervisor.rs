@@ -214,7 +214,7 @@ async fn supervisor_task(
     let mut carried: HashMap<u64, u64> = HashMap::new();
     for run in lane.iter().flat_map(|lane| &lane.hello.in_flight) {
         let Some(eid) = run.eval_id else { continue };
-        let (theirs, announce) = numbers::adopt(eid, run.owner.as_ref());
+        let (theirs, announce) = numbers::adopt(eid, run.owner.as_ref(), workspace_id.as_deref());
         if announce {
             let frame = serde_json::json!({ "kind": "started", "run_id": format!("exec-{eid}"), "origin": "daemon",
                 "display": "a run that began before the daemon restarted" });

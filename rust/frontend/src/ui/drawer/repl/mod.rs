@@ -150,9 +150,16 @@ impl ReplModel {
         )
     }
 
-    pub(in crate::ui) fn migrate_default_key(&mut self, from: &WsKey, to: WsKey) {
+    /// Moves the default row's record from its raw key `from` to `to`; when `to` is the row shown (`active`), the runs
+    /// in flight a hello opened under the raw key (`open_carried`) join the row shown instead.
+    pub(in crate::ui) fn migrate_default_key(&mut self, from: &WsKey, to: WsKey, active: &WsKey) {
         if let Some(row) = self.parked.remove(from) {
-            self.parked.entry(to.clone()).or_insert(row);
+            if to == *active {
+                let shown: Vec<u64> = self.live.log.iter().map(|e| e.eval_id).collect();
+                self.live.log.extend(row.log.into_iter().filter(|e| e.in_flight && !shown.contains(&e.eval_id)));
+            } else {
+                self.parked.entry(to.clone()).or_insert(row);
+            }
         }
         for ((host, _), key) in &mut self.routes {
             if host == &from.0 && key == from {

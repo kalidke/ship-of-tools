@@ -176,13 +176,13 @@ fn a_generations_first_run_number_is_random_within_the_bound() {
 
 /// What a run a REPL's host carried over a restart prints after the attach is kept until its `done`: its stdout and
 /// stderr text, the last `KEPT_TEXT` bytes from a character's start. A window is offered it once, at its first hello
-/// that names the run; a connection of no window never is; one hello's texts stay within `HELLO_TEXT` as JSON, a run
-/// past it given none.
+/// that names the run, with the run's row; a connection of no window never is; one hello's texts stay within
+/// `HELLO_TEXT` as JSON, a run past it given its row with no text.
 #[test]
 fn a_carried_runs_text_is_bounded_and_offered_to_each_window_once() {
     let runs: Vec<u64> = (0..3).map(|_| next()).collect();
     for &run in &runs {
-        assert!(adopt(run, None).1, "a run no window numbered");
+        assert!(adopt(run, None, Some("row-text")).1, "a run no window numbered");
     }
     let print = |run: u64, kind: &str, text: String| keep_text(run, &json!({ "kind": kind, "text": text }));
     print(runs[0], "stdout", "first\n".into());
@@ -193,16 +193,17 @@ fn a_carried_runs_text_is_bounded_and_offered_to_each_window_once() {
     print(runs[2], "stdout", escaped.clone());
     let offered = |window: &CallerNumbers| -> Vec<(u64, String)> {
         let text = hello_running(window, &bus()).1;
-        text.into_iter().filter(|t| runs.contains(&t.eval_id)).map(|t| (t.eval_id, t.text)).collect()
+        let ours = text.into_iter().filter(|t| runs.contains(&t.eval_id));
+        ours.inspect(|t| assert_eq!(t.workspace_id.as_deref(), Some("row-text"), "the run's row")).map(|t| (t.eval_id, t.text)).collect()
     };
     let window = |instance: &str| CallerNumbers::of(("host-text".into(), instance.into()));
     let last = format!("\n{}", "€".repeat(KEPT_TEXT / 3));
     assert_eq!(last.len(), KEPT_TEXT, "the last bytes, from a character's start");
     assert!(offered(&CallerNumbers::default()).is_empty(), "a connection of no window is offered none");
-    let both = [(runs[0], last), (runs[1], escaped)];
-    assert_eq!(offered(&window("a")), both, "the third would pass the hello's bound");
+    let all = [(runs[0], last), (runs[1], escaped), (runs[2], String::new())];
+    assert_eq!(offered(&window("a")), all, "the third would pass the hello's bound");
     assert!(offered(&window("a")).is_empty(), "a window is offered a run's text once");
-    assert_eq!(offered(&window("b")), both, "each window is");
+    assert_eq!(offered(&window("b")), all, "each window is");
     for run in runs {
         CARRIED.end_then(run, || {});
         assert!(!texts().contains_key(&run), "a run's text goes with its done");
