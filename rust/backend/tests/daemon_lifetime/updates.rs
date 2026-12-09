@@ -217,6 +217,100 @@ async fn update_apply_exits_75_keeps_the_repl_and_the_capsule() {
     assert_eq!(fx.saved("repl_ended"), Some("true"), "the window's close left the REPL running");
 }
 
+/// A connection of the window `instance` (its hello names the declared host and the instance, as a window's), and the
+/// runs its hello's reply names (`repl_running`).
+async fn window(socket: &Path, instance: &str) -> (crate::support::Conn, serde_json::Value) {
+    let stream = crate::support::poll_until(|| crate::support::try_connect(socket), crate::support::BOUND, "the socket").await;
+    let mut conn = tokio::io::BufReader::new(stream);
+    let hello = sot_protocol::HelloReq {
+        instance: Some(instance.to_string()),
+        name: Some("fe@host-a".to_string()),
+        ..sot_protocol::HelloReq::this_process(instance, "fe", Some("host-a".to_string())).expect("this process's account")
+    };
+    let reply = call(&mut conn, 1, op::HELLO, serde_json::to_value(&hello).expect("a hello")).await;
+    (conn, reply.payload.get("repl_running").cloned().unwrap_or_default())
+}
+
+/// Sends the request `id` and reads `conn` within `bound` until its reply has come and a `repl.frame` of `kind` for the
+/// run `eval_id`: the reply's payload (`Null` when it never came) and whether the frame came.
+async fn request_and_frame(conn: &mut crate::support::Conn, id: u64, req: (&str, serde_json::Value), run: (u64, &str), bound: Duration) -> (serde_json::Value, bool) {
+    use sot_protocol::{codec, Frame, Kind};
+    codec::write_frame(conn, &Frame::req(id, req.0, req.1), None).await.expect("write_frame");
+    let (mut reply, mut seen) = (serde_json::Value::Null, false);
+    let read = async {
+        while reply.is_null() || !seen {
+            let (frame, _) = codec::read_frame(conn).await.expect("read_frame");
+            if frame.id == id && frame.kind != Kind::Evt {
+                reply = frame.payload;
+            } else if frame.op == op::REPL_FRAME && frame.payload["eval_id"] == run.0 {
+                seen |= frame.payload["frame"]["kind"] == run.1;
+            }
+        }
+    };
+    let _ = tokio::time::timeout(bound, read).await;
+    (reply, seen)
+}
+
+/// A run a window began before an update restart is the window's after it (sidecars' REPL host section): the successor
+/// attaches the REPL at its start, so the row's REPL reads `ready` before any request; the window's next hello names
+/// the run by the window's own number; the window's interrupt reaches the run, and the window is written its `done`
+/// under that number. The REPL keeps its process and its variables.
+#[tokio::test]
+#[ignore = "needs a Julia 1.12 (SOT_JULIA_BIN, else julia); run by the harness job with --include-ignored"]
+async fn a_window_reconnected_after_an_update_restart_reopens_and_interrupts_its_run() {
+    let _serial = SERIAL.lock().await;
+    let mut fx = Fixture::new("update_reopens_a_windows_run");
+    let case = tempfile::tempdir().unwrap();
+    let julia = julia_bin();
+    let mut v = vars(case.path(), "notify", true);
+    v.push(("SOT_JULIA_BIN".to_string(), julia.clone()));
+    let mut run = Run::start("updrun", &refs(&v), false).await;
+    let (mut conn, mut next_id) = connect_and_hello(&run.env.socket_path).await;
+    let (row, _) = ready_row(&run.env, &mut conn, &mut next_id, "updrun").await;
+    drop(conn);
+    let pid_text = value_of(&run, &row, "global x = 41; getpid()").await;
+    let p: i32 = pid_text.parse().unwrap_or_else(|_| panic!("the REPL's pid: {pid_text}"));
+    let repl = fx.watch(p, None, "the REPL's Julia").expect("an identity for the REPL's Julia");
+    let (mut win, _) = window(&run.env.socket_path, "window-u8").await;
+    let code = "println(\"looping\"); flush(stdout); try; while true; sleep(0.05); end; catch e; global caught = string(typeof(e)); end";
+    let eval = (op::REPL_EVAL, serde_json::json!({ "workspace_id": row, "code": code, "eval_id": 7 }));
+    let (_, looping) = request_and_frame(&mut win, 2, eval, (7, "stdout"), Duration::from_secs(120)).await;
+    fx.save("looping", looping);
+    drop(win);
+    arm(&case.path().join("updates")).await;
+    let (mut conn, id) = connect_and_hello(&run.env.socket_path).await;
+    fx.save("applied", &call(&mut conn, id, op::UPDATE_APPLY, serde_json::json!({})).await.payload);
+    drop(conn);
+    let status = run.status_within(Duration::from_secs(60)).await;
+    fx.save("status", describe(status));
+    if status.is_some() {
+        run.successor(&[("SOT_JULIA_BIN", julia.as_str())]).await;
+        let (mut conn, id) = connect_and_hello(&run.env.socket_path).await;
+        fx.save("state", crate::support::repl::repl_state(&mut conn, id, &row).await);
+        drop(conn);
+        let (mut win, running) = window(&run.env.socket_path, "window-u8").await;
+        fx.save("running", &running);
+        let interrupt = (op::REPL_INTERRUPT, serde_json::json!({ "workspace_id": row, "eval_ids": [7] }));
+        let (interrupted, done) = request_and_frame(&mut win, 2, interrupt, (7, "done"), Duration::from_secs(60)).await;
+        fx.save("interrupted", &interrupted["interrupted"]);
+        fx.save("done", done);
+        fx.save("after", value_of(&run, &row, "(x, caught, getpid())").await);
+    }
+    let said = run.said();
+    run.end_capsules().await;
+    fx.save("repl_ended", fx.identity(repl).exited(Duration::from_secs(10)));
+    let cleanup = fx.cleanup();
+    assert!(cleanup.complete(), "{cleanup:?}");
+    assert_eq!(fx.saved("looping"), Some("true"), "the window's run never began");
+    assert_eq!(fx.saved("status"), Some("exit 75"), "{said}");
+    assert_eq!(fx.saved("state"), Some("ready"), "the successor had not attached the REPL at its start");
+    assert_eq!(fx.saved("running"), Some("[7]"), "the window's hello did not name its run");
+    assert_eq!(fx.saved("interrupted"), Some("true"), "the window's interrupt did not reach its run");
+    assert_eq!(fx.saved("done"), Some("true"), "the window was not written its run's done under its own number");
+    assert_eq!(fx.saved("after"), Some(format!("(41, \"InterruptException\", {p})").as_str()), "{said}");
+    assert_eq!(fx.saved("repl_ended"), Some("true"), "the window's close left the REPL running");
+}
+
 /// A close that began first keeps its own exit: the update's decision finds the lease past `Open` and exits nothing.
 #[tokio::test]
 async fn a_close_that_began_first_keeps_its_exit_over_an_update() {

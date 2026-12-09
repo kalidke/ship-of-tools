@@ -16,7 +16,7 @@ fn base() -> Hello {
 fn the_queue_drops_the_oldest_droppable_lines_and_keeps_every_runs_end() {
     const MIB: usize = 1 << 20;
     let mut relay = Relay::default();
-    relay.to_child(r#"{"v":1,"id":7,"kind":"req","op":"repl.eval","payload":{"eval_id":3,"code":"1"}}"#);
+    relay.to_child(r#"{"v":1,"id":7,"kind":"req","op":"repl.eval","payload":{"eval_id":3,"code":"1"},"owner":{"host":"h","instance":"i","own":2}}"#);
     relay.to_child(r#"{"v":1,"id":8,"kind":"req","op":"repl.status","payload":{}}"#);
     relay.from_child(r#"{"v":1,"id":0,"kind":"evt","op":"repl.ready","payload":{"julia":"1.13"}}"#.into());
     relay.from_child(frame("stdout", MIB));
@@ -32,6 +32,8 @@ fn the_queue_drops_the_oldest_droppable_lines_and_keeps_every_runs_end() {
     assert_eq!(hello.ready, Some(serde_json::json!({ "julia": "1.13" })));
     let ids: Vec<(u64, Option<u64>)> = hello.in_flight.iter().map(|request| (request.id, request.eval_id)).collect();
     assert_eq!(ids, [(7, Some(3)), (8, None)]);
+    let owner = Owner { host: "h".into(), instance: "i".into(), own: 2 };
+    assert_eq!((&hello.in_flight[0].owner, &hello.in_flight[1].owner), (&Some(owner), &None), "the window a request named");
     assert_eq!(relay.hello(base()).dropped, 0, "counted once");
     let mut lines = Vec::new();
     while let Some((seq, line)) = relay.next() {

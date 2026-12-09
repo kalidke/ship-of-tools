@@ -41,6 +41,9 @@ name is in this crate's one op table.
    `WorkspaceListEntry.active_at` (the row's last activity, rows' rule) is an additive string defaulting to empty, and
    empty is a daemon before the field, which the window reads as the signal to sort by `agent_status_at`; the list entry's
    previous shape is pinned in `ops/workspace_tests.rs` (`a_list_entry_grows_by_its_last_activity_and_stays_additive`).
+   `HelloRes.repl_running` keeps its shape while it names more: since the REPL hosts it also names, by the daemon's
+   numbers, the runs no window numbered that a host carried over a daemon restart, and a window's own carried run by
+   the window's number; a window before it reopens either as it reopens its own, and no protocol number moves.
    The families with none are agent, browse, lane, monitor, pty, repl, update's check and apply payloads (the two
    `update` fields have guarantee 16's), the rest of workspace (`workspace.restart`'s `WorkspaceRestartReq {session, by?}` (`by` the asker's own row id, absent when empty, an older sender's none) and `WorkspaceRestartRes {outcome, workspace_id, slug, detail}`, and `WorkspaceListEntry.not_woken_by_mail`, absent when false, so an older reader reads false; a daemon that predates the op answers its unknown-op error with no `code`; `ops/workspace_tests.rs` pins the field; `WorkspaceListEntry.repl_survives`, the row's REPL host said it outlives the daemon, absent when false, so an older daemon's entry reads as a REPL a restart ends, which is true of it, pinned beside it) and the preview payloads (`ir.rs`), and the other page
    payloads have no previous-shape fixtures.

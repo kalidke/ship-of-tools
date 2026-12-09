@@ -447,3 +447,100 @@ async fn a_repl_that_died_while_no_daemon_listened_is_told_at_the_next_eval() {
     assert!(told.starts_with(words), "{told}");
     host.fire().expect("the host's end");
 }
+
+/// A run no window numbered, which a host carried over its daemon's end, is the next daemon's: its attach announces it
+/// once (origin `daemon`), every hello names it by the daemon's number until its `done`, and its `done` closes it.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_run_no_window_numbered_is_named_in_every_hello_until_its_done() {
+    use crate::sidecars::repl::numbers::{hello_running, CallerNumbers};
+    const RUN: u64 = 7_000_001;
+    let stub = Stub::new(FRAMES);
+    let folder = tempfile::tempdir().expect("a REPL folder");
+    let (daemon, host) = (host_signal(), host_signal());
+    let birth = in_process(host, host, None);
+    let project = stub.root.path().to_path_buf();
+    let first = Repl::new(broadcast::channel(256).0, Some("ws-host".into()), project.clone(), daemon, Some(folder.path().into()), birth.clone());
+    first.submit("repl.eval", json!({ "eval_id": RUN, "code": "x" }), &Default::default()).await.expect("submitted");
+    within(Duration::from_secs(30), "the child holds the eval", || stub.path("julia.first").exists()).await;
+    daemon.fire().expect("the daemon's end");
+    within(Duration::from_secs(30), "the first daemon lets the host go", || first.state() == ReplLifecycle::Dead).await;
+    let (frame_tx, mut frames) = broadcast::channel(256);
+    let second = Repl::new(frame_tx, Some("ws-host".into()), project, host_signal(), Some(folder.path().into()), birth);
+    second.attach_live().await.expect("the next daemon's start");
+    let announced = loop {
+        let msg = tokio::time::timeout(Duration::from_secs(30), frames.recv()).await.expect("the announce").expect("a frame");
+        if msg.eval_id == RUN {
+            break msg.frame;
+        }
+    };
+    assert_eq!((&announced["kind"], &announced["origin"]), (&json!("started"), &json!("daemon")), "{announced}");
+    assert_eq!(announced["display"], "a run that began before the daemon restarted");
+    for _hello in 0..2 {
+        assert!(hello_running(&CallerNumbers::default(), &frames).contains(&RUN), "a hello names the run");
+    }
+    std::fs::write(stub.path("julia.go"), "").expect("go");
+    let named = || hello_running(&CallerNumbers::default(), &frames).contains(&RUN);
+    within(Duration::from_secs(30), "the run's done ends its naming", || !named()).await;
+    assert_eq!(pids(&stub).len(), 1, "the same child");
+    host.fire().expect("the host's end");
+}
+
+/// A stand-in for a host at `folder`'s endpoint, in this process: it answers one attach with a hello of this process's
+/// identity naming `version` and `dropped`, its child ready, then answers each request with its run's `done` and `res`.
+#[cfg(unix)]
+async fn host_stand_in(folder: &Path, version: &str, dropped: u64) {
+    use sot_repl_host::wire;
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
+    let endpoint = wire::endpoint(folder).expect("the endpoint");
+    sot_platform::host::paths::secure_socket_dir(endpoint.parent().expect("the runtime folder")).expect("the runtime folder");
+    let listener = sot_platform::transport::listen_own::bind_tokio(&endpoint).expect("the lane");
+    let me = sot_platform::identity::challenge::self_identity().expect("this process's identity");
+    let (pid, created, version, ready) = (me.pid, me.created, version.to_owned(), Some(json!({})));
+    let hello = wire::Hello { host: wire::HOST, pid, created, version, ready, next_id: 100, dropped, ..wire::Hello::default() };
+    tokio::spawn(async move {
+        let (stream, _) = listener.accept().await.expect("an attach");
+        let (read, mut write) = stream.into_split();
+        let mut lines = tokio::io::BufReader::new(read).lines();
+        let _attach = lines.next_line().await;
+        let hello = wire::line("evt", wire::HELLO, serde_json::to_value(&hello).expect("a hello"));
+        write.write_all(format!("{hello}\n").as_bytes()).await.expect("the hello");
+        let _go = lines.next_line().await;
+        while let Ok(Some(line)) = lines.next_line().await {
+            let req: Value = serde_json::from_str(&line).expect("a request");
+            let (id, eid) = (&req["id"], &req["payload"]["eval_id"]);
+            let frame = json!({ "kind": "done", "eval_id": eid, "elapsed_ms": 1 });
+            let done = json!({ "v": 1, "id": 0, "kind": "evt", "op": "repl.frame", "payload": { "eval_id": eid, "frame": frame } });
+            let res = json!({ "v": 1, "id": id, "kind": "res", "op": req["op"], "payload": {} });
+            write.write_all(format!("{done}\n{res}\n").as_bytes()).await.expect("an answer");
+        }
+    });
+}
+
+/// A REPL whose host runs another version's code, and dropped lines while no daemon read them, says so once, as a
+/// `stderr` frame of the first run after the attach, before anything of that run's own; the next run is not told.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_repl_older_than_its_daemon_says_so_at_the_next_run() {
+    let stub = Stub::new(ANSWERS);
+    let folder = tempfile::tempdir().expect("a REPL folder");
+    host_stand_in(folder.path(), "0.6.1", 3).await;
+    let repl = stub.repl(folder.path(), &in_process(sot_containment::process(), host_signal(), None));
+    repl.attach_live().await.expect("the attach");
+    let run = |eval_id: u64| {
+        let repl = repl.clone();
+        async move {
+            let (reply, collector) = repl.execute("repl.eval", json!({ "eval_id": eval_id, "code": "x" })).await.expect("a run");
+            tokio::time::timeout(Duration::from_secs(30), reply).await.expect("an answer").expect("a reply").expect("answered");
+            let frames = collector.lock().expect("the frames").frames.clone();
+            let shown = |f: &Value| format!("{} {}", f["kind"].as_str().unwrap_or(""), f["text"].as_str().unwrap_or(""));
+            frames.iter().map(shown).collect::<Vec<_>>()
+        }
+    };
+    let told = "stderr sot: this REPL started under sotd 0.6.1; it keeps that version's REPL code until it restarts \
+                (--fresh); 3 lines of output printed while the daemon was away were not kept.\n";
+    assert_eq!(run(1).await, [told, "done "], "the first run after the attach is told, first");
+    assert_eq!(run(2).await, ["done "], "the next run is not");
+    assert!(pids(&stub).is_empty(), "no host was born");
+    let _ = std::fs::remove_file(sot_repl_host::wire::endpoint(folder.path()).expect("the endpoint"));
+}

@@ -8,7 +8,7 @@ use std::sync::Arc;
 use serde::Deserialize;
 use serde_json::Value;
 
-use crate::wire::{self, Hello, InFlight};
+use crate::wire::{self, Hello, InFlight, Owner};
 
 /// The most bytes of droppable lines the queue holds.
 pub const QUEUE_BOUND: usize = 8 << 20;
@@ -24,6 +24,8 @@ struct Head {
     id: u64,
     #[serde(default)]
     payload: Value,
+    #[serde(default)]
+    owner: Option<Owner>,
 }
 
 fn head(line: &str) -> Head {
@@ -73,7 +75,7 @@ impl Relay {
         if head.kind == "req" {
             self.next_id = self.next_id.max(head.id.saturating_add(1));
             let eval_id = head.payload.get("eval_id").and_then(Value::as_u64);
-            self.in_flight.push(InFlight { id: head.id, op: head.op, eval_id });
+            self.in_flight.push(InFlight { id: head.id, op: head.op, eval_id, owner: head.owner });
         }
     }
 

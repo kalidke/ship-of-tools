@@ -448,7 +448,28 @@ it (`host::away`; an end that was asked for and a start that failed say nothing,
 number is drawn at random in [2^40, 2^53 - 2^32), 2^40 when the system gives no random bytes, so a run a host carried
 over a restart is unlikely to share its number with one this daemon numbers (`numbers::first`; two daemons' numbers
 overlap with a probability of about 2N/2^53 for N runs each; test
-`repl/numbers_tests.rs::a_generations_first_run_number_is_random_within_the_bound`). A program that cannot reach the hosts
+`repl/numbers_tests.rs::a_generations_first_run_number_is_random_within_the_bound`).
+
+A run a host carried over a restart is the attaching daemon's to close. Each request of a run a window numbered names
+the window beside its envelope (`owner`: the window's declared host and instance and its own number for the run,
+`CallerNumbers::owner`; the child never reads it), and the host keeps it in its `in_flight`. At an attach each
+`in_flight` entry with an eval id joins the supervisor's runs in the order the host wrote them, so an interrupt and its
+escalation reach the one the child runs and its `done` closes it (`numbers::adopt`). An entry with an owner goes back to
+that window's numbers (the roster's `Clients::window_numbers`, which makes the window's record, as away, when it has not
+connected since the daemon started): every hello of the window names it by the window's number, its frames reach the
+window under that number, and the window's Ctrl+C reaches it. An entry with none is announced once, a `started` frame of
+origin `daemon` (`a run that began before the daemon restarted`), and every hello names it by the daemon's number until
+its `done` (`numbers::hello_running`). A carried run whose `done` the earlier daemon read is closed at its `res`. The
+first run written after an attach is told, as one `stderr` frame before its request is written, that the host runs
+another version's REPL code (its hello's `version`) and how many of its child's lines the host dropped while no daemon
+read them (`dropped`). Tests: `tests/daemon_lifetime/updates.rs::a_window_reconnected_after_an_update_restart_reopens_and_interrupts_its_run`
+(a real Julia, the harness job); `repl/host_tests.rs`: `a_run_no_window_numbered_is_named_in_every_hello_until_its_done`,
+`a_repl_older_than_its_daemon_says_so_at_the_next_run`; `contract_tests.rs::the_shim_answers_a_request_that_carries_an_owner`.
+Limits: a REPL the start did not attach within its bound gives its runs back when it attaches, so a window whose hello
+came first reopens its run only at its next connection; what a carried run printed while no daemon read it is written
+only to the windows connected at the attach, which at a start's attach is none; a window's record made for a carried
+run is forgotten as any away window's is; the version compared is the crate's, so two builds of one version are not
+told apart; a carried run's own number, numbered again by its window, is the window's no more (`numbers.rs`). A program that cannot reach the hosts
 ends them first: the serving daemon's end does when the program now at its path names no lane of its own (asked before
 the fire, `host::program_reaches_hosts`; ended after the detach, `host::end_all_hosts`, which calls the crate's
 `end_all`; lifecycle's guarantee 6), and the rollback does before it restores an older `sotd` (`sotd repl-host

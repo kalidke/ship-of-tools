@@ -48,13 +48,26 @@ pub struct Hello {
     #[serde(default)] pub dropped: u64,
 }
 
-/// A request the host wrote to its child and whose reply it has not written to a daemon.
+/// A request the host wrote to its child and whose reply it has not written to a daemon, with the window that numbered
+/// its run when the request named one.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct InFlight {
     pub id: u64,
     pub op: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub eval_id: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<Owner>,
+}
+
+/// The window that numbered a run: its hello's declared host and `instance`, and its own number for the run. A daemon's
+/// request names it beside the envelope (`owner`), the child never reads it, and a later daemon gives the run back to
+/// that window.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Owner {
+    pub host: String,
+    pub instance: String,
+    pub own: u64,
 }
 
 /// The lane's endpoint for the canonical REPL folder `folder`: `<runtime_dir>/repl-<hash>.sock` on Unix, the pipe

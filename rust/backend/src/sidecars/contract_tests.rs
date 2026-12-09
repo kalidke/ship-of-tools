@@ -315,6 +315,57 @@ async fn repl_uses_private_signal() {
     root.end().await;
 }
 
+/// A request of a run a window numbered names the window beside its envelope: the host keeps it with the request (its
+/// hello's `in_flight`, read by a second attach while the real shim runs the eval), and the shim, which never reads it,
+/// answers the request.
+#[tokio::test]
+async fn the_shim_answers_a_request_that_carries_an_owner() {
+    if !isolated("sidecars::contract_tests::the_shim_answers_a_request_that_carries_an_owner", Duration::from_secs(150)) {
+        return;
+    }
+    use crate::sidecars::repl::numbers::CallerNumbers;
+    #[cfg(target_os = "linux")]
+    executable("Xvfb");
+    let root = OwnedRoot::private();
+    owned_julia_env(root.path());
+    let host = crate::sidecars::repl::host::tests::host_signal();
+    let (frames, mut seen) = broadcast::channel(64);
+    let (workspace, folder) = (root.path().join("workspace"), root.path().join("repl"));
+    std::fs::create_dir(&workspace).expect("create the workspace");
+    let birth = crate::sidecars::repl::host::tests::in_process(host, host, None);
+    let repl = Repl::new(frames, Some("ws".into()), workspace, root.sig(), Some(folder.clone()), birth);
+    let window = CallerNumbers::of(("host-a".into(), "window-a".into()));
+    let number = window.number(Some(7));
+    let code = "println(\"begun\"); flush(stdout); sleep(3); 40 + 2";
+    repl.submit("repl.eval", serde_json::json!({ "code": code, "eval_id": number }), &window).await.expect("submitted");
+    let begun = async {
+        while let Ok(msg) = seen.recv().await {
+            if msg.eval_id == number && msg.frame["kind"] == "stdout" {
+                return;
+            }
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(120), begun).await.expect("the eval begins");
+    let mut lane = sot_repl_host::client::attach(&folder, Duration::from_secs(10)).await.expect("an attach").expect("the host");
+    let run = lane.hello.in_flight.iter().find(|run| run.eval_id == Some(number)).cloned().expect("the run in flight");
+    let owner = sot_repl_host::wire::Owner { host: "host-a".into(), instance: "window-a".into(), own: 7 };
+    assert_eq!(run.owner, Some(owner), "the host keeps the window the request named");
+    let answered = async {
+        while let Ok(Some(line)) = lane.lines.next_line().await {
+            let line: serde_json::Value = serde_json::from_str(&line).expect("a line");
+            if line["kind"] == "res" && line["id"] == run.id {
+                return line["payload"].clone();
+            }
+        }
+        serde_json::Value::Null
+    };
+    let answer = tokio::time::timeout(Duration::from_secs(60), answered).await.expect("the shim answers");
+    assert!(answer.is_object() && answer.get("error").is_none(), "the shim answered the request: {answer}");
+    host.fire().expect("the host's end");
+    within(Duration::from_secs(60), "the ended host's child is reaped", || host.live() == 0).await;
+    root.end().await;
+}
+
 /// A REPL child that ends leaves its last stderr lines in the log at warn. The stand-in for julia writes an error to
 /// stderr and exits before it serves.
 #[cfg(unix)]

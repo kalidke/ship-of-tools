@@ -130,7 +130,12 @@ of each.
     chat names in `op::ALL`). The chat's admission and construction are `rust/chat/CLAUDE.md` guarantee 21's.
 12. **A control session's hello reply names its window's REPL runs still running.** `HelloRes::repl_running`, read from
     `CallerNumbers::running` after the connection's bus subscriptions, so the `done` of each run it names is written to
-    the connection. Limits: the bus is lossy: a `done` that lag drops leaves the run open until the window's next drop;
+    the connection, then the runs no window numbered that a REPL's host carried over a daemon restart, by the daemon's
+    numbers, until their `done` (`numbers::hello_running`). A window's own run that a host carried over a restart is
+    named by the window's number as any of its runs: the start gives it back to the window's record, made as away when
+    the window has not connected yet (`Clients::window_numbers`, installed with `numbers::install_windows` before the
+    listener binds; sidecars' REPL host section; test
+    `tests/daemon_lifetime/updates.rs::a_window_reconnected_after_an_update_restart_reopens_and_interrupts_its_run`). Limits: the bus is lossy: a `done` that lag drops leaves the run open until the window's next drop;
     a `handoff` connection's reply names none; a window's runs are kept to 256 (`REMEMBERED`, `numbers.rs:71`), the
     oldest ended one forgotten first and then any other, so a run still running can be evicted and its `done` is then
     written under the daemon's number, not the window's; a window that numbers a run with a number it used before

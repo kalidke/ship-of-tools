@@ -69,7 +69,8 @@ tail naming the julia it tried. It
    next attach's `dropped`. A line leaves the queue when it is written to a daemon (`written`). The relay also keeps
    what an attach adopts: the child's `repl.ready` payload, `next_id` (one past every request id given to the child)
    and `in_flight` (the requests given to the child whose `res` no daemon has had, in the order given, with their
-   `eval_id`). Limits: a line dropped while it was being written counts as dropped though the daemon had it; a `res`
+   `eval_id` and the `owner` a request names beside its envelope, the window that numbered its run, which the child
+   never reads). Limits: a line dropped while it was being written counts as dropped though the daemon had it; a `res`
    written into the lane is out of flight though its daemon may end before reading it.
 7. **An attach is told what to adopt, then gets every queued line in order, and the child never waits on a daemon.**
    The host reads both of its child's streams whether or not a daemon is attached, into the relay. On a connection,

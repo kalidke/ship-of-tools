@@ -208,6 +208,24 @@ async fn supervisor_task(
     // The evals in flight in the order they were written to the child: the first is the one it runs (the shim holds
     // one eval at a time), so it is the only eval an interrupt signal can reach.
     let mut in_order: std::collections::VecDeque<u64> = std::collections::VecDeque::new();
+    // The runs an earlier daemon wrote that the host's child has not finished, each this daemon's to close: one a window
+    // numbered goes back to that window's numbers, one no window numbered is announced (`numbers::adopt`); one whose
+    // `done` that daemon read ends at its `res` (`carried`, request id to run).
+    let mut carried: HashMap<u64, u64> = HashMap::new();
+    for run in lane.iter().flat_map(|lane| &lane.hello.in_flight) {
+        let Some(eid) = run.eval_id else { continue };
+        let (theirs, announce) = numbers::adopt(eid, run.owner.as_ref());
+        if announce {
+            let frame = serde_json::json!({ "kind": "started", "run_id": format!("exec-{eid}"), "origin": "daemon",
+                "display": "a run that began before the daemon restarted" });
+            let _ = frame_tx.send(ReplFrameMsg { eval_id: eid, workspace_id: workspace_id.clone(), frame, opener: Default::default() });
+        }
+        streaming.insert(eid, theirs);
+        carried.insert(run.id, eid);
+        in_order.push_back(eid);
+    }
+    // What the first run written after the attach is told of the host (`attach_notice`).
+    let mut notice = lane.as_ref().and_then(|lane| attach_notice(&lane.hello));
     // An unanswered interrupt the child says nothing through.
     let mut escalation: Option<Escalation> = None;
     // The daemon's end: its detach is sent, and the loop reads the host's lines until its marker or this deadline.
@@ -255,7 +273,10 @@ async fn supervisor_task(
                     op: &sub.op,
                     payload: &sub.payload,
                 };
-                let line = match serde_json::to_string(&req) {
+                // A run a window numbered names the window beside the envelope, which the host keeps for a later daemon.
+                let eid = sub.payload.get("eval_id").and_then(Value::as_u64);
+                let owner = sub.owner.as_ref().zip(eid).and_then(|(numbers, eid)| numbers.owner(eid));
+                let line = match serde_json::to_string(&Owned { req, owner }) {
                     Ok(s) => s,
                     Err(e) => {
                         if let Some(reply) = sub.reply {
@@ -267,7 +288,6 @@ async fn supervisor_task(
                         continue;
                     }
                 };
-                let eid = sub.payload.get("eval_id").and_then(Value::as_u64);
                 // `repl.execute` submissions carry a collector: tee this
                 // eval_id's frames into it loss-free (in addition to `pending`,
                 // which captures the terminal res).
@@ -292,6 +312,13 @@ async fn supervisor_task(
                 }
                 if let Some(eid) = eid.filter(|e| streaming.contains_key(e) || collectors.contains_key(e)) {
                     in_order.push_back(eid);
+                    if let Some(text) = notice.take() {
+                        let frame = serde_json::json!({ "kind": "stderr", "text": text });
+                        if let Some(Ok(mut acc)) = collectors.get(&eid).map(|c| c.lock()) {
+                            acc.push(frame.clone());
+                        }
+                        let _ = frame_tx.send(ReplFrameMsg { eval_id: eid, workspace_id: workspace_id.clone(), frame, opener: Default::default() });
+                    }
                 }
                 // The submission is ours from here, so an end closes it out whether or not it was written; the lane's
                 // writer runs beside the loop, and the host reads the lane always, so a child that reads nothing hides
@@ -339,6 +366,13 @@ async fn supervisor_task(
                             &ports,
                         ) {
                             unanswered.remove(&id);
+                            if let Some((eid, theirs)) = carried.remove(&id).and_then(|eid| Some((eid, streaming.remove(&eid)?))) {
+                                let done = serde_json::json!({ "kind": "done", "eval_id": eid, "elapsed_ms": 0 });
+                                let done = ReplFrameMsg { eval_id: eid, workspace_id: workspace_id.clone(), frame: done, opener: Default::default() };
+                                theirs.end_then(eid, || {
+                                    let _ = frame_tx.send(done);
+                                });
+                            }
                         }
                         in_order.retain(|e| streaming.contains_key(e) || collectors.contains_key(e));
                         escalation = escalation.and_then(|e| e.heard(&pending)).filter(|e| e.targets(in_order.front()));
@@ -502,6 +536,27 @@ fn is_detached(line: &str) -> bool {
 fn child_stderr(line: &str) -> Option<String> {
     let env: WireEnvelope = serde_json::from_str(line).ok().filter(|_| line.contains(sot_repl_host::wire::STDERR))?;
     (env.op == sot_repl_host::wire::STDERR).then(|| env.payload.get("line").and_then(Value::as_str).unwrap_or_default().to_owned())
+}
+
+/// A request line and the window that numbered its run, beside the envelope (`sot_repl_host::wire::Owner`).
+#[derive(serde::Serialize)]
+struct Owned<'a> {
+    #[serde(flatten)]
+    req: WireRequest<'a>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    owner: Option<sot_repl_host::wire::Owner>,
+}
+
+/// What the first run after an attach is told of the host `hello`: that it runs another version's REPL code, and how
+/// many of its child's lines it dropped while no daemon read them; `None` when neither.
+fn attach_notice(hello: &sot_repl_host::wire::Hello) -> Option<String> {
+    let older = (hello.version != env!("CARGO_PKG_VERSION")).then(|| {
+        format!("this REPL started under sotd {}; it keeps that version's REPL code until it restarts (--fresh)", hello.version)
+    });
+    let dropped = hello.dropped;
+    let dropped = (dropped > 0).then(|| format!("{dropped} lines of output printed while the daemon was away were not kept"));
+    let said: Vec<String> = older.into_iter().chain(dropped).collect();
+    (!said.is_empty()).then(|| format!("sot: {}.\n", said.join("; ")))
 }
 
 /// Route one stdout line off the REPL child. A `repl.frame` evt is fanned out

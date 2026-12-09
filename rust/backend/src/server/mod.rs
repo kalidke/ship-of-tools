@@ -223,6 +223,9 @@ pub async fn run(opts: Opts) -> Result<()> {
     // across both listeners so the live count spans transports; each
     // connection registers on hello and deregisters on drop.
     let clients = Clients::new();
+    // A run a REPL's host carried over a restart goes back to the window that numbered it (`numbers::adopt`).
+    let windows = clients.clone();
+    crate::sidecars::repl::numbers::install_windows(move |host, instance| windows.window_numbers(host, instance));
 
     // Page verbs receive only the facts and command route they use, after the roster and bus exist.
     let states_rows = workspaces.clone();

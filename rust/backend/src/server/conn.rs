@@ -390,7 +390,7 @@ where
     };
     // The window's REPL runs still running, read now that this connection is subscribed to the frame bus above: the
     // `done` of each run named is published after this, so this connection is written it.
-    let running = shared.repl_numbers.running(&repl_frame_rx);
+    let running = crate::sidecars::repl::numbers::hello_running(&shared.repl_numbers, &repl_frame_rx);
     let hello = hello.into_hello();
     // The state of the daemon's update for the hello's reply and this connection's reader of each change after it,
     // taken in one step (`Status::reader`): the reply followed by the `update.state` evt frames is the owner's own

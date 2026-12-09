@@ -13,6 +13,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use tokio::sync::broadcast;
 
+use sot_repl_host::wire::Owner;
+
 use super::ReplFrameMsg;
 
 /// Where a daemon's first run number falls: at or above 2^40, above any window's own count, and far enough under 2^53,
@@ -66,29 +68,83 @@ enum Stage {
     Ended,
 }
 
-/// One window's own runs, by the daemon's number.
+/// One window's own runs, by the daemon's number, and the window (its hello's declared host and instance), which a
+/// request of a run it numbered names to the REPL's host (`owner`).
 #[derive(Clone, Default)]
-pub(crate) struct CallerNumbers(Arc<Mutex<BTreeMap<u64, Own>>>);
+pub(crate) struct CallerNumbers(Arc<Mutex<BTreeMap<u64, Own>>>, Option<Arc<(String, String)>>);
+
+/// How a window's numbers are found by its declared host and instance, which the daemon installs (`install_windows`).
+type Windows = Box<dyn Fn(&str, &str) -> CallerNumbers + Send + Sync>;
+static WINDOWS: std::sync::OnceLock<Windows> = std::sync::OnceLock::new();
+
+/// The runs no window numbered that a REPL's host carried over a restart, under the daemon's numbers until their
+/// `done`: every hello names them (`hello_running`).
+static CARRIED: std::sync::LazyLock<CallerNumbers> = std::sync::LazyLock::new(CallerNumbers::default);
+
+/// Installs how a window's numbers are found (the client roster's, which makes the record of a window that has not
+/// connected yet); the first install stands.
+pub(crate) fn install_windows(windows: impl Fn(&str, &str) -> CallerNumbers + Send + Sync + 'static) {
+    let _ = WINDOWS.set(Box::new(windows));
+}
+
+/// What a hello names (`HelloRes::repl_running`): the window's own runs still running, by its numbers, then the runs
+/// no window numbered that a host carried over a restart, by the daemon's.
+pub(crate) fn hello_running(window: &CallerNumbers, subscribed: &broadcast::Receiver<ReplFrameMsg>) -> Vec<u64> {
+    let mut named = window.running(subscribed);
+    named.extend(CARRIED.running(subscribed));
+    named
+}
+
+/// The numbers the run `eval_id`, which a REPL's host carried over a restart, goes back to: its window's, under the
+/// window's own number, when its request named one (`owner`) that the daemon can find; else the carried runs', under
+/// the daemon's number, with `true`: no window has an entry for it, so it is to be announced.
+pub(crate) fn adopt(eval_id: u64, owner: Option<&Owner>) -> (CallerNumbers, bool) {
+    let window = owner.and_then(|owner| Some((WINDOWS.get()?(&owner.host, &owner.instance), owner.own)));
+    let (numbers, own, announce) = match window {
+        Some((numbers, own)) => (numbers, own, false),
+        None => (CARRIED.clone(), eval_id, true),
+    };
+    numbers.keep(eval_id, own, Stage::Running);
+    (numbers, announce)
+}
 
 impl CallerNumbers {
+    /// The numbers of the window `window`, its declared host and instance.
+    pub(crate) fn of(window: (String, String)) -> Self {
+        Self(Arc::default(), Some(Arc::new(window)))
+    }
+
     /// Numbers a run this window submits. `own` is the number the window gave it, if it gave one. A window's number
     /// names one run: a run it numbered the same before is forgotten (a window relaunched under the same `instance`
     /// counts from 1 again, `scripts/launch-sot.ps1`), and its later frames reach the window as any other run's.
     pub(crate) fn number(&self, own: Option<u64>) -> u64 {
         let number = next();
         if let Some(own) = own {
-            let mut runs = self.runs();
-            runs.retain(|_, run| run.number != Some(own));
-            runs.insert(number, Own { number: Some(own), named: false, stage: Stage::Numbered });
-            if runs.len() > REMEMBERED {
-                let ended = runs.iter().find(|(_, run)| run.stage == Stage::Ended);
-                let gone = ended.or(runs.iter().next()).map(|(n, _)| *n);
-                if let Some(n) = gone {
-                    runs.remove(&n);
-                }
-            }
+            self.keep(number, own, Stage::Numbered);
         }
         number
+    }
+
+    /// Keeps the run `number` as this window's `own`, at `stage`, forgetting a run it numbered the same before and,
+    /// past `REMEMBERED`, the first ended run or else the oldest.
+    fn keep(&self, number: u64, own: u64, stage: Stage) {
+        let mut runs = self.runs();
+        runs.retain(|_, run| run.number != Some(own));
+        runs.insert(number, Own { number: Some(own), named: false, stage });
+        if runs.len() > REMEMBERED {
+            let ended = runs.iter().find(|(_, run)| run.stage == Stage::Ended);
+            let gone = ended.or(runs.iter().next()).map(|(n, _)| *n);
+            if let Some(n) = gone {
+                runs.remove(&n);
+            }
+        }
+    }
+
+    /// The owner a request of the run `number` names: this window and its own number for the run, when it is one.
+    pub(crate) fn owner(&self, number: u64) -> Option<Owner> {
+        let (host, instance) = self.1.as_deref()?;
+        let own = self.runs().get(&number)?.number?;
+        Some(Owner { host: host.clone(), instance: instance.clone(), own })
     }
 
     /// The daemon refused this window's run `number` (its queue was full, or it could not start a REPL): the reply
