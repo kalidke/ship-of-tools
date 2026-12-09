@@ -423,3 +423,27 @@ async fn a_repl_with_no_state_folder_does_not_start() {
     assert!(refused.to_string().contains("the REPL needs this computer's state folder"), "{refused:#}");
     assert!(pids(&stub).is_empty(), "no child started");
 }
+
+/// A host that ended while no daemon listened (its fence free, its record left) leaves the REPL `dead` at the daemon's
+/// start, the record read once; the next child is told why and how long before the record was found, at its first
+/// eval.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_repl_that_died_while_no_daemon_listened_is_told_at_the_next_eval() {
+    let stub = Stub::new(&format!("printf '%s' \"$SOT_PREVIOUS_END\" > \"$0.previous\"\n{ANSWERS}"));
+    std::fs::write(stub.path("julia.go"), "").expect("go");
+    let folder = tempfile::tempdir().expect("a REPL folder");
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).expect("the clock").as_millis() as u64;
+    let ended = Ended { at_ms: now - 3 * 60_000, cause: "signal".into(), status: "signal 9".into(), stderr_tail: Vec::new() };
+    std::fs::write(folder.path().join("ended"), serde_json::to_vec(&ended).expect("a record")).expect("the record");
+    let host = host_signal();
+    let repl = stub.repl(folder.path(), &in_process(host, host, None));
+    repl.attach_live().await.expect("the start's attach");
+    assert_eq!(repl.state(), ReplLifecycle::Dead, "the REPL reads dead");
+    assert!(!folder.path().join("ended").exists(), "the record is read once");
+    answer(&repl, 1).await.expect("the next eval");
+    let told = std::fs::read_to_string(stub.path("julia.previous")).unwrap_or_default();
+    let words = "the REPL before this one ended while the daemon was away (signal, signal 9), 3 min before this daemon";
+    assert!(told.starts_with(words), "{told}");
+    host.fire().expect("the host's end");
+}

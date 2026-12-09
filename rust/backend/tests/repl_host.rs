@@ -271,8 +271,8 @@ fn end_all_ends_every_live_host() {
     assert_eq!((status.code(), out.lines().filter(|line| line.starts_with("ended")).count()), (Some(0), 0), "{out}{err}");
 }
 
-/// A REPL outlives its daemon's end, and the next daemon on the same state reaches it: the same process, with the value
-/// it kept. A Close then ends it. A shell stand-in for Julia that keeps a value, and no display (`PATH` holds only an
+/// A REPL outlives its daemon's end, and the next daemon on the same state reaches it at its start, before any request
+/// (its row's REPL reads `ready`): the same process, with the value it kept. A Close then ends it. A shell stand-in for Julia that keeps a value, and no display (`PATH` holds only an
 /// empty folder). In a process of its own: an `Env` points this process's `SOT_RUNTIME_DIR` at a folder it removes,
 /// where the cases above name their hosts' endpoints.
 #[tokio::test]
@@ -301,7 +301,8 @@ async fn a_repl_outlives_its_daemon_and_the_next_daemon_reaches_it() {
     assert_eq!(unsafe { libc::kill(pid, 0) }, 0, "the REPL ended with its daemon");
     env.spawn_sotd_with_env(&vars);
     let (mut conn, id) = support::connect_and_hello(&env.socket_path).await;
-    let reached = support::repl::run_keeping(&mut conn, id, &row, "x").await;
+    assert_eq!(support::repl::repl_state(&mut conn, id, &row).await, "ready", "the start attached the live REPL");
+    let reached = support::repl::run_keeping(&mut conn, id + 1, &row, "x").await;
     assert_eq!(reached, ("41".to_owned(), pid), "the next daemon did not reach the same REPL");
     drop(conn);
     support::repl::close(&env.socket_path).await;

@@ -500,6 +500,33 @@ impl Repl {
         Ok(tx)
     }
 
+    /// At the daemon's start (`rows::run::repls`): the live host of this REPL's folder is attached, so the REPL reads as
+    /// its child is before any request; a host that ended while no daemon listened (its fence free, its record there)
+    /// leaves the REPL `dead`, and the next child's first eval says why (`host::away`). With nothing there, nothing.
+    pub async fn attach_live(&self) -> Result<()> {
+        let Some(folder) = self.inner.folder.as_deref() else { return Ok(()) };
+        let mut slot = self.inner.slot.lock().await;
+        if slot.current.is_some() || slot.retiring.is_some() || self.inner.sig.is_fired() {
+            return Ok(());
+        }
+        let Some(lane) = sot_repl_host::client::attach(folder, host::HOST_ATTACH_WAIT).await? else {
+            if sot_repl_host::client::fence_free(folder, std::time::Duration::ZERO).await {
+                if let Some(notice) = host::away(sot_repl_host::client::take_ended(folder)) {
+                    let mut cell = self.inner.lifecycle.lock().unwrap_or_else(|e| e.into_inner());
+                    (cell.state, cell.notice) = (ReplLifecycle::Dead, Some(notice));
+                }
+            }
+            return Ok(());
+        };
+        let (frame_tx, workspace_id, lifecycle) = (self.inner.frame_tx.clone(), self.inner.workspace_id.clone(), self.inner.lifecycle.clone());
+        let sup = supervisor::start_supervisor(Some(lane), folder, frame_tx, workspace_id, lifecycle, self.inner.sig, self.inner.ports.clone());
+        if let Some(project) = sup.project.clone() {
+            slot.project = project;
+        }
+        slot.current = Some(sup);
+        Ok(())
+    }
+
     async fn spawn(&self, project: &Path) -> Result<Supervisor> {
         if self.inner.sig.is_fired() {
             return Err(anyhow!("the daemon is stopping, so no REPL starts"));

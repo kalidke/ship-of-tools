@@ -160,3 +160,16 @@ fn a_window_remembers_a_bounded_number_of_runs_finished_ones_going_first() {
     assert!(a.number(None) > running);
     assert_eq!(a.runs().len(), REMEMBERED, "a run the window did not number is not remembered");
 }
+
+/// A daemon's first run number is drawn at random in `FIRST`, at least 2^40 and 2^32 runs under 2^53, and is `FIRST`'s
+/// start when the system gives no random bytes; every number this daemon gives is within the bound.
+#[test]
+fn a_generations_first_run_number_is_random_within_the_bound() {
+    assert_eq!((first(None), first(Some([0; 8]))), (1 << 40, 1 << 40), "no random bytes, or zeros: the bound's start");
+    assert_eq!(first(Some(5u64.to_le_bytes())), (1 << 40) + 5, "the draw moves the first number");
+    let span: u64 = (1 << 53) - (1 << 32) - (1 << 40);
+    assert_eq!(first(Some((span + 9).to_le_bytes())), (1 << 40) + 9, "a draw past the span wraps into it");
+    assert!(first(Some([0xff; 8])) < (1 << 53) - (1 << 32));
+    let n = next();
+    assert!(FIRST.contains(&n), "{n}");
+}

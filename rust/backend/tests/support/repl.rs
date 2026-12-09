@@ -40,6 +40,14 @@ pub async fn default_row(conn: &mut Conn, id: u64) -> String {
     row["workspace_id"].as_str().expect("a row id").to_owned()
 }
 
+/// The REPL state `workspace.list` (request id `id`) gives the row `workspace_id`.
+pub async fn repl_state(conn: &mut Conn, id: u64, workspace_id: &str) -> String {
+    let listed = call(conn, id, op::WORKSPACE_LIST, json!({})).await.payload;
+    let rows = listed["workspaces"].as_array().cloned().unwrap_or_default();
+    let row = rows.iter().find(|row| row["workspace_id"] == workspace_id).unwrap_or_else(|| panic!("no row {workspace_id}: {listed}"));
+    row["repl_state"].as_str().unwrap_or_default().to_owned()
+}
+
 /// Runs `code` in `workspace_id`'s REPL with request id `id` (`repl.execute`): the stand-in's `x` and its pid.
 pub async fn run_keeping(conn: &mut Conn, id: u64, workspace_id: &str, code: &str) -> (String, i32) {
     let req = json!({ "workspace_id": workspace_id, "input": { "kind": "eval", "code": code } });

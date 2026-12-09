@@ -83,11 +83,23 @@ pub(super) async fn spawn_supervisor(
         ));
     }
     // Why the last child was ended when nobody asked for it, which the shim says at this child's first eval.
-    let notice = lifecycle.lock().unwrap_or_else(|e| e.into_inner()).notice.map(str::to_owned);
+    let notice = lifecycle.lock().unwrap_or_else(|e| e.into_inner()).notice.clone();
     let (dir, workspace, project) = (folder.to_path_buf(), workspace_id.clone().unwrap_or_default(), user_project.to_path_buf());
     let launch = sot_repl_host::host::Launch { dir, workspace, julia: julia_bin.into(), shim: repl_project, project, survives: false, previous_end: notice };
     let lane = host::reach(folder, birth, &launch).await?;
+    Ok(start_supervisor(lane, folder, frame_tx, workspace_id, lifecycle, sig, ports))
+}
 
+/// The supervisor task of `lane`, the host of `folder` reached (`None`: a new host ended before its attach), started.
+pub(super) fn start_supervisor(
+    lane: Option<Lane>,
+    folder: &Path,
+    frame_tx: broadcast::Sender<ReplFrameMsg>,
+    workspace_id: Option<String>,
+    lifecycle: SharedLifecycle,
+    sig: &'static sot_containment::Signal,
+    ports: Option<Arc<dyn crate::sidecars::ports::PortGrants>>,
+) -> Supervisor {
     let (submit_tx, submit_rx) = mpsc::channel::<Submission>(16);
     let (stop_tx, stop_rx) = oneshot::channel::<()>();
 
@@ -113,12 +125,12 @@ pub(super) async fn spawn_supervisor(
     let join = tokio::spawn(supervisor_task(
         lane, folder.to_path_buf(), submit_rx, stop_rx, frame_tx, workspace_id, start, lifecycle, my_gen, sig, ports,
     ));
-    Ok(Supervisor {
+    Supervisor {
         tx: submit_tx,
         stop: Some(stop_tx),
         join,
         project,
-    })
+    }
 }
 
 /// One running REPL supervisor and its owner's three controls: the submission sender, the explicit stop and the
@@ -392,7 +404,7 @@ async fn supervisor_task(
         &workspace_id,
     ) {
         ports.end();
-        lifecycle.lock().unwrap_or_else(|e| e.into_inner()).notice = end.successor_notice();
+        lifecycle.lock().unwrap_or_else(|e| e.into_inner()).notice = end.successor_notice().map(str::to_owned);
     }
     for (_id, reply) in pending.drain() {
         let _ = reply.send(Err(anyhow::Error::new(end)));

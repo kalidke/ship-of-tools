@@ -15,9 +15,21 @@ use tokio::sync::broadcast;
 
 use super::ReplFrameMsg;
 
-/// The next run number. Numbers start at 2^40, above any window's own count, and stay under 2^53, which a JSON or `jq`
-/// reader holds exactly (ADR 0033 item 7).
-static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1 << 40);
+/// Where a daemon's first run number falls: at or above 2^40, above any window's own count, and far enough under 2^53,
+/// which a JSON or `jq` reader holds exactly (ADR 0033 item 7), for 2^32 runs after it.
+const FIRST: std::ops::Range<u64> = (1 << 40)..(1 << 53) - (1 << 32);
+
+/// The next run number, from a first one drawn at random in `FIRST` for each daemon, so a run of one REPL is unlikely
+/// to share its number with a run another REPL's host carried over a restart, which an earlier daemon numbered.
+static NEXT: std::sync::LazyLock<std::sync::atomic::AtomicU64> = std::sync::LazyLock::new(|| {
+    let mut random = [0; 8];
+    std::sync::atomic::AtomicU64::new(first(getrandom::fill(&mut random).ok().map(|()| random)))
+});
+
+/// The first number for `random` bytes, uniform in `FIRST` but for a bias of 2^-11 at most; its start without any.
+fn first(random: Option<[u8; 8]>) -> u64 {
+    random.map_or(FIRST.start, |random| FIRST.start + u64::from_le_bytes(random) % (FIRST.end - FIRST.start))
+}
 
 /// A number no other run of this daemon has.
 pub(crate) fn next() -> u64 {

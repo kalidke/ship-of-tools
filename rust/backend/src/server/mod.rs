@@ -162,7 +162,7 @@ pub async fn run(opts: Opts) -> Result<()> {
     // resume (`startup::begin`). Here because a Cleanup's ends publish on
     // the workspace bus, and before any listener binds, so the record is
     // in the leases before the first grant.
-    let leases = crate::lifecycle::startup::begin(sot_platform::host::state_dir::sot_state_dir(), &workspaces, &ws_events_tx);
+    let (leases, resumes) = crate::lifecycle::startup::begin(sot_platform::host::state_dir::sot_state_dir(), &workspaces, &ws_events_tx);
     tokio::spawn(crate::lifecycle::lease::ticker(leases.clone()));
 
     // Topology write path (plan §B "Editing the master list"): one store
@@ -277,6 +277,12 @@ pub async fn run(opts: Opts) -> Result<()> {
         crate::chat::HUB_CHECK,
         sot_chat::delivery::Timing::PRODUCT,
     );
+
+    // A resumed start reaches its rows' live REPLs before the listener binds, so a window's first hello finds each as
+    // its child is (`rows::run::repls`, bounded).
+    if resumes {
+        crate::rows::run::repls::attach_live_repls(&workspaces).await;
+    }
 
     let label = Arc::new(opts.label);
     let mut tasks: Vec<tokio::task::JoinHandle<Result<()>>> = Vec::new();

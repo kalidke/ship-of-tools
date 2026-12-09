@@ -652,7 +652,7 @@ impl Workspace {
 
 /// The REPL's folder: `repl` in the row's state folder (`None`: this computer has no state folder, so no REPL starts).
 #[cfg_attr(test, allow(dead_code, reason = "a test's REPL folder is a temporary one"))]
-fn repl_folder(workspace_id: &str) -> Option<std::path::PathBuf> {
+pub(crate) fn repl_folder(workspace_id: &str) -> Option<std::path::PathBuf> {
     let root = sot_platform::host::state_dir::sot_state_dir()?;
     Some(crate::rows::spawn::state_root::state_dir_for(&root, workspace_id).join("repl"))
 }

@@ -438,8 +438,17 @@ as `repl_survives` so `sotd update repls` names only the REPLs a restart ends (`
 A lane's end is read from the folder (`client::lane_end`): the host's record (the child's death, its display's end, a
 spawn that failed), none ("the REPL host ended with no record (killed)"), or the fence still held (another connection
 took the lane: the REPL reads `starting`, and its next request takes the lane back). On Unix the host outlives its
-daemon however the daemon ends (its signal detaches it, R3; a kill leaves it), and the next daemon's first request
-attaches it with the REPL's state; a Close or a row's removal ends it (R3). A program that cannot reach the hosts
+daemon however the daemon ends (its signal detaches it, R3; a kill leaves it), and the next daemon attaches it with
+the REPL's state at its start when the start resumes (`Repl::attach_live`, which rows' `attach_live_repls` calls before
+the listener binds), else at its first request; a Close or a row's removal ends it (R3). A host that ended while no
+daemon was attached (its fence free, its record left) is found at that attach or at the next reach: the REPL reads
+`dead`, the record is read and removed, and the next child's first eval says why and how long before this daemon found
+it (`host::away`; an end that was asked for and a start that failed say nothing, their asker was told; test
+`repl/host_tests.rs::a_repl_that_died_while_no_daemon_listened_is_told_at_the_next_eval`). Each daemon's first run
+number is drawn at random in [2^40, 2^53 - 2^32), 2^40 when the system gives no random bytes, so a run a host carried
+over a restart is unlikely to share its number with one this daemon numbers (`numbers::first`; two daemons' numbers
+overlap with a probability of about 2N/2^53 for N runs each; test
+`repl/numbers_tests.rs::a_generations_first_run_number_is_random_within_the_bound`). A program that cannot reach the hosts
 ends them first: the serving daemon's end does when the program now at its path names no lane of its own (asked before
 the fire, `host::program_reaches_hosts`; ended after the detach, `host::end_all_hosts`, which calls the crate's
 `end_all`; lifecycle's guarantee 6), and the rollback does before it restores an older `sotd` (`sotd repl-host

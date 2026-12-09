@@ -564,7 +564,7 @@ mod startup_cleanup_tests {
         lease::write_or_delete(&record, &closing).unwrap();
 
         let (ws_events, _rx) = broadcast::channel(64);
-        let _leases = crate::lifecycle::startup::begin(Some(state_root.clone()), &reg, &ws_events);
+        let (_leases, _) = crate::lifecycle::startup::begin(Some(state_root.clone()), &reg, &ws_events);
         tokio::time::sleep(Duration::from_millis(500)).await;
         assert!(
             reg.resolve(Some(&listed.workspace_id)).is_some_and(|w| Arc::ptr_eq(&w, &listed)),

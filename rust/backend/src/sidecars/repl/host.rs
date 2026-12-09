@@ -34,8 +34,9 @@ pub(super) async fn reach(folder: &Path, birth: &HostBirth, launch: &Launch) -> 
     if let Some(lane) = client::attach(folder, HOST_ATTACH_WAIT).await? {
         return Ok(Some(lane));
     }
-    let _ = std::fs::remove_file(folder.join("ended"));
-    let (start, of) = (Arc::clone(birth), launch.clone());
+    // A record left by a host that ended while no daemon was attached is said at the new child's first eval.
+    let previous_end = away(client::take_ended(folder)).or_else(|| launch.previous_end.clone());
+    let (start, of) = (Arc::clone(birth), Launch { previous_end, ..launch.clone() });
     let born = tokio::task::spawn_blocking(move || start(&of)).await.map_err(|e| anyhow!("the REPL host's birth: {e}"))?;
     let mut born = born.with_context(|| format!("the REPL host for {} did not start", launch.julia.display()))?;
     let deadline = tokio::time::Instant::now() + HOST_START_WAIT;
@@ -63,6 +64,20 @@ pub(super) async fn reach(folder: &Path, birth: &HostBirth, launch: &Launch) -> 
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
+}
+
+/// What the next REPL's first eval says of a host whose record no daemon read (`ended`: it ended while no daemon was
+/// attached): its cause and status, and how long before this daemon read the record; nothing for an end that was asked
+/// for or a start that failed, whose asker was told.
+pub(super) fn away(ended: Option<Ended>) -> Option<String> {
+    let ended = ended.filter(|ended| ended.cause != "asked" && ended.cause != "spawn_failed")?;
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+    let minutes = now.saturating_sub(ended.at_ms) / 60_000;
+    Some(format!(
+        "the REPL before this one ended while the daemon was away ({}, {}), {minutes} min before this daemon found it; \
+         this is a new REPL, and nothing the old one defined or loaded is here",
+        ended.cause, ended.status
+    ))
 }
 
 /// Ends the host serving `folder` (`client::Lane::end`), one no handle of this daemon attached included. With nothing

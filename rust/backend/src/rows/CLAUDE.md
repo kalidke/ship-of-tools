@@ -277,6 +277,10 @@ Ends:
 - The resume walk (`run::resume::resume_all`) first calls `agents::selection::clear_unowned` for every registered row,
   whatever its runtime, which removes a selection file no connection of this process set (agents' contract; test
   `run::resume::selection_tests`).
+- A resumed start attaches each registered row's live REPL before the listener binds (`run::repls::attach_live_repls`,
+  lifecycle's guarantee 4): every row whose `repl` folder exists builds its `Repl` and calls `attach_live` (sidecars'
+  REPL host section), 4 at a time, the start waiting at most `BOOT_ATTACH_BOUND` (3 s) and the rest going on behind
+  it; a row with no folder builds nothing. Test `tests/repl_host.rs::a_repl_outlives_its_daemon_and_the_next_daemon_reaches_it`.
 - The start sweep removes every tombstone, and removes a state folder no registry names only on a whole load of every
   registry, when nothing runs in it, it holds no `row-scopes` record and nothing in it was written for 24 hours; a link
   at or inside the `workspaces` folder is never followed (`state_folder.rs`). Nothing runs in it means the row's fence
