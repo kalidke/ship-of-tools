@@ -105,11 +105,11 @@ const PROTOCOL_WAIT: Duration = Duration::from_secs(2);
 
 /// Asked at the serving daemon's end before its fire, while a child may still start: false when the program now at the
 /// daemon's path is gone, fails `repl-host --protocol` or names another lane than this one's, as a release older than
-/// the REPL hosts does, which could not reach them. True for any other process, on Windows (a host ends with its daemon
-/// there), once the fire has run, and with no answer within `PROTOCOL_WAIT` or no way to ask, which is logged. The
-/// question runs on a thread of its own, so a child creation stalled in the OS, which holds the spawn, costs the bound.
+/// the REPL hosts does, which could not reach them. True for any other process, once the fire has run, and with no
+/// answer within `PROTOCOL_WAIT` or no way to ask, which is logged. The question runs on a thread of its own, so a child
+/// creation stalled in the OS, which holds the spawn, costs the bound.
 pub(crate) fn program_reaches_hosts() -> bool {
-    if cfg!(windows) || !SERVES.load(std::sync::atomic::Ordering::SeqCst) || sot_containment::process().is_fired() {
+    if !SERVES.load(std::sync::atomic::Ordering::SeqCst) || sot_containment::process().is_fired() {
         return true;
     }
     let (sent, answered) = std::sync::mpsc::channel();
@@ -130,17 +130,13 @@ pub(crate) fn program_reaches_hosts() -> bool {
     }
 }
 
-/// Ends every REPL host of this account's runtime folder (`end_all`, within its bound) and logs each, at a daemon end
-/// whose program cannot reach them (Unix).
+/// Ends every REPL host of this account (`end_all`, within its bound) and logs each, at a daemon end whose program
+/// cannot reach them.
 pub(crate) fn end_all_hosts() {
-    #[cfg(unix)]
-    {
-        tracing::warn!("the daemon's program speaks no REPL lane of this daemon's: ending the REPL hosts");
-        let runtime = sot_platform::host::state_dir::runtime_dir().map_err(|e| e.to_string());
-        match runtime.and_then(|dir| sot_repl_host::end_all::end_all(&dir)) {
-            Ok(ended) => ended.iter().for_each(|(lane, outcome)| tracing::info!(lane = %lane.display(), ?outcome, "REPL host ended")),
-            Err(why) => tracing::error!(%why, "the REPL hosts were not ended"),
-        }
+    tracing::warn!("the daemon's program speaks no REPL lane of this daemon's: ending the REPL hosts");
+    match sot_repl_host::end_all::end_all() {
+        Ok(ended) => ended.iter().for_each(|(lane, outcome)| tracing::info!(lane = %lane.display(), ?outcome, "REPL host ended")),
+        Err(why) => tracing::error!(%why, "the REPL hosts were not ended"),
     }
 }
 

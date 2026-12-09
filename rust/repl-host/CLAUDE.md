@@ -76,8 +76,9 @@ tail naming the julia it tried. It
    The host reads both of its child's streams whether or not a daemon is attached, into the relay. On a connection,
    `host.attach` is answered with one `host.hello` line and nothing follows it until that connection's `host.go`. The
    hello names the serving process's `pid` and `created` (platform's `self_identity`, so platform's challenge proves
-   it), `host` (1), `version` (this crate's, which is `sotd`'s), `survives` and `project` from the launch, and the
-   relay's `ready`, `next_id`, `in_flight` and `dropped` (guarantee 6). From `host.go` on, every queued line is written
+   it), `host` (1), `version` (this crate's, which is `sotd`'s), `survives` and `project` from the launch (on Windows
+   `survives` is false for a host in any job, which platform's `winjob::in_no_job` says at its start, since a job above
+   its daemon's that forbids breakaway keeps it), and the relay's `ready`, `next_id`, `in_flight` and `dropped` (guarantee 6). From `host.go` on, every queued line is written
    to that connection, oldest first, and leaves the queue once written, until `host.detach` (the daemon's end): then one
    `host.detached` line follows the lines written before it, the connection closes, and what is still queued waits for
    the next attach. Limits: a line written before the marker that an ending daemon does not read within its wait is
@@ -104,20 +105,20 @@ tail naming the julia it tried. It
    exits 70; the challenge holds one blocking thread for at most `wait`; a host terminated on macOS leaves its child
    running (guarantee 5).
 
-9. **A program says which lane it speaks, and ends every host of its account's runtime folder.** `sotd repl-host
+9. **A program says which lane it speaks, and ends every host of its account.** `sotd repl-host
    --protocol` prints `wire::HOST` and exits 0 (`end_all::protocol`), so a program that is to replace another can be
    asked whether it reaches the hosts the other started: a `sotd` older than the REPL hosts fails the question.
-   `sotd repl-host end-all` (`end_all::run`, Unix) ends each host whose lane (`repl-*.sock`) is in `runtime_dir()`, all
-   at once, within `end_all::WITHIN` (11 s, a second over the waits below): `client::attach_at` within 2 s, then `Lane::end_proven`, which sends
+   `sotd repl-host end-all` (`end_all::run`) ends each host of `end_all::lanes` (on Unix each `repl-*.sock` in
+   `runtime_dir()`; on Windows the pipe of each REPL folder in the state folder, `workspaces/<row>/repl`), all at once, within `end_all::WITHIN` (11 s, a second over the waits below): `client::attach_at` within 2 s, then `Lane::end_proven`, which sends
    `host.end`, reads and drops the host's lines, and waits 4 s for the proven process's death; past it the process,
    re-verified, is terminated and waited 4 s more (never the caller's own process). It prints one line for each lane
    (`ended the REPL host <pid> of <lane>`, `no REPL host answers on <lane>`, or why it did not end) and exits 0 when no
    host that answered is left, 1 otherwise or when the folder cannot be read; a folder that does not exist has no
-   host. `end_all::end_all(runtime)` is the same end for a caller in process, on a thread and runtime of its own.
+   host. `end_all::end_all()` is the same end for a caller in process, on a thread and runtime of its own.
    Limits: a host that does not answer the challenge within 2 s (a host that is ending, or a wedged one) is counted as
-   none and not ended; it ends only the hosts of the runtime folder its process resolves (`SOT_RUNTIME_DIR` or the
-   discovery), so a host bound under another folder is not reached; on Windows it ends nothing and exits 1, since a
-   host there ends with its daemon.
+   none and not ended; it ends only the hosts of the folder its process resolves (on Unix `SOT_RUNTIME_DIR` or the
+   discovery, on Windows `LOCALAPPDATA`), so a host bound under another folder, or on Windows a host whose REPL folder
+   is gone, is not reached.
 
 The wire also names the lane's endpoint for a REPL folder (`wire::endpoint`): `<runtime_dir>/repl-<hash>.sock` on Unix
 and `\\.\pipe\sot-repl-<hash>` on Windows, the hash platform's `state_dir_hash` of the folder, which canonicalizes it, so
@@ -132,12 +133,12 @@ both sides name one endpoint for one folder.
 `sot_protocol::child_lines::ChildLines`; `sot_platform::host::{write_durable, paths::secure_socket_dir}`,
 `sot_platform::transport::{listen_own::{bind_tokio, admit}, accept_policy::ACCEPT_SLEEP}`; `sot_platform::identity::exchange::{IdentityExchange, ExchangeDecode}`,
 `sot_platform::host::state_dir::{runtime_dir, state_dir_hash}`, `sot_platform::identity::challenge::self_identity`,
-`sot_platform::host::winhandle::harden_own_stdio`
+`sot_platform::host::winhandle::harden_own_stdio`, `sot_platform::host::winjob::in_no_job`
 (Windows); serde, serde_json and tokio (its `process::Command` and its signals).
 
 ## Calls out
 `recipe::{load_path, command}` (the host); `host::run` (`sotd repl-host`, `rust/backend/src/main.rs`);
-`end_all::{protocol, run}` (`sotd repl-host --protocol` and `end-all`, `main.rs`); `end_all::end_all` (the daemon's
+`end_all::{protocol, run}` (`sotd repl-host --protocol` and `end-all`, `main.rs`); `end_all::{end_all, lanes}` (the daemon's
 end, `sidecars::repl::host::end_all_hosts`); `host::{Launch, Launch::args, Ended, EXIT_CONTENDED}`,
 `client::{attach, Lane, lane_end, LaneEnd}` and
 `wire::{line, INTERRUPT, STDERR}` (sidecars' REPL, `rust/backend/src/sidecars/repl/`; `Launch::args` rows' birth,
@@ -157,6 +158,6 @@ Resolve which julia runs (`sot-sidecar-child`), decide when a REPL ends, or know
 | 4 | the lane | `src/host_tests.rs`: `a_host_end_on_the_lane_ends_the_host_and_its_child`, `a_host_interrupt_reaches_the_child` (a stand-in that traps SIGINT), `a_lane_line_reaches_the_child_as_it_is`, `a_new_connection_closes_the_old`; the account check is platform's (`the_tokio_listener_admits_only_its_own_account`) |
 | 5 | one host per folder; what the child starts ends with it | `src/host_tests.rs`: `the_arguments_name_every_flag_once`, `a_launchs_arguments_parse_back_as_the_launch`; `rust/backend/tests/repl_host.rs` (the real `sotd`, Unix): `a_second_host_for_a_live_repl_folder_exits_70_and_an_end_frees_the_folder`, `a_repl_hosts_end_ends_what_its_child_detached` (Linux: a process detached into a session of its own, holding no display cookie, so only the guard reaches it), `a_claimed_host_tells_its_parent_the_pid_it_forked` (the durable parent's two descriptors, given by the test) |
 | 6 | the relay's queue | `src/relay_tests.rs::the_queue_drops_the_oldest_droppable_lines_and_keeps_every_runs_end` |
-| 7 | the attach; the child never waits | `src/host_tests.rs`: `a_host_names_the_requests_its_child_has_not_answered` (the platform's challenge and the hello's fields), `a_host_keeps_reading_its_child_with_no_daemon_and_keeps_every_runs_end` (20 MiB of frames and a 9 MiB line with no daemon; the `done` and the `res` after `host.go`), `a_detach_follows_the_lines_written_and_keeps_the_rest_for_the_next_attach`; `src/client_tests.rs::a_childs_last_answers_reach_the_daemon_before_its_lane_closes` (20000 answers, then the child's exit) |
+| 7 | the attach; the child never waits | `src/host_tests.rs`: `a_host_names_the_requests_its_child_has_not_answered` (the platform's challenge and the hello's fields), `a_host_keeps_reading_its_child_with_no_daemon_and_keeps_every_runs_end` (20 MiB of frames and a 9 MiB line with no daemon; the `done` and the `res` after `host.go`), `a_detach_follows_the_lines_written_and_keeps_the_rest_for_the_next_attach`; `src/client_tests.rs::a_childs_last_answers_reach_the_daemon_before_its_lane_closes` (20000 answers, then the child's exit); a Windows host in a job says it does not survive, `rust/backend/tests/repl_host_windows.rs::a_windows_repl_host_left_in_a_job_does_not_say_it_survives` |
 | 8 | the daemon's end | `src/client_tests.rs`: `an_attach_proves_the_host_and_relays_its_childs_lines`, `a_lanes_end_is_read_from_its_folder`; `rust/backend/tests/repl_host.rs::a_stopped_host_is_terminated_after_the_restart_wait` (Linux: the real `sotd`, stopped); a challenge with no answer is no host, the backend's `sidecars/repl/respawn_after_death_tests.rs`: `submit_after_instant_child_death_respawns` (a host that ends as it is dialed) |
-| 9 | the lane a program speaks; every host ended | `rust/backend/tests/repl_host.rs` (the real `sotd`, Unix): `the_protocol_query_prints_the_lane_integer`, `end_all_ends_every_live_host` (two stand-in hosts in a runtime folder of the test's own, each with its child; a second `end-all` ends nothing and exits 0) |
+| 9 | the lane a program speaks; every host ended | `rust/backend/tests/repl_host.rs` (the real `sotd`, Unix): `the_protocol_query_prints_the_lane_integer`, `end_all_ends_every_live_host` (two stand-in hosts in a runtime folder of the test's own, each with its child; a second `end-all` ends nothing and exits 0); `rust/backend/tests/repl_host_windows.rs::end_all_ends_every_live_host` (Windows: two hosts with a real Julia in REPL folders of a state folder of the test's own) |

@@ -697,24 +697,17 @@ pub(crate) fn own_sotd() -> std::io::Result<std::path::PathBuf> {
     }
 }
 
-/// The REPL's host birth on Windows: `sotd repl-host` in the daemon's kill domain, its input and output closed, its
-/// standard error the daemon's log, and its temporary folder a child folder of the daemon's, which goes with the host
-/// or with the daemon's end (the host's own child folders are in it).
+/// The REPL's host birth on Windows: `sotd repl-host` created directly (`spawn::detach::spawn_repl_host`), outside the
+/// daemon's job where the job allows breakaway (`--survives 1`; the host then says it survives only when it is in no job
+/// at all) and else inside it (`--survives 0`), its working folder the REPL's folder and its environment the daemon's.
 #[cfg(windows)]
 #[cfg_attr(test, allow(dead_code, reason = "a test's REPL host runs in the test's process"))]
 fn repl_host_birth(launch: &sot_repl_host::host::Launch) -> std::io::Result<crate::sidecars::repl::host::Born> {
-    let program = own_sotd()?;
-    let mut command = tokio::process::Command::new(program);
-    command.arg("repl-host").args(launch.args()).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null());
-    command.stderr(crate::rows::spawn::detach::supervisor_stderr());
-    let tmp = crate::sidecars::child::ChildTmp::new()?;
-    tmp.apply(&mut command);
-    let mut host = sot_containment::process().spawn(&mut command)?;
+    let args = |survives| sot_repl_host::host::Launch { survives, ..launch.clone() }.args();
+    let mut host = crate::rows::spawn::detach::spawn_repl_host(&own_sotd()?, args, &launch.dir)?;
     let (exited, born) = tokio::sync::oneshot::channel();
     tokio::spawn(async move {
-        let code = host.wait().await.ok().and_then(|status| status.code());
-        let _ = tmp.retire(&mut host).await;
-        let _ = exited.send(code);
+        let _ = exited.send(host.wait().await.ok().and_then(|status| status.code()));
     });
     Ok(crate::sidecars::repl::host::Born::Started(born))
 }

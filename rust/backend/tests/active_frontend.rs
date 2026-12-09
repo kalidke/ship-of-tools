@@ -127,7 +127,7 @@ impl Drop for Env {
     fn drop(&mut self) {
         support::end_daemon(&mut self.daemon);
         // A REPL host outlives its daemon's end by design (sidecars, "The REPL host"): an eval's host ends here, with
-        // its child and display. On Windows the host is in the daemon's kill domain and ended with it.
+        // its child and display. This suite starts no REPL on Windows.
         #[cfg(target_os = "linux")]
         if let Err(error) = support::end_repl_hosts(&self._tmp.path().join("state")) {
             eprintln!("Env::drop: {error}");

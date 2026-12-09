@@ -1,18 +1,13 @@
 //! `sotd repl-host --protocol` and `sotd repl-host end-all` (`CLAUDE.md` beside this folder, guarantee 9): the lane a
-//! program speaks, and the end of every host of this account's runtime folder, for a move to a program that cannot reach
-//! them.
+//! program speaks, and the end of every host of this account, for a move to a program that cannot reach them.
 
-#[cfg(unix)]
-use std::path::Path;
 use std::path::PathBuf;
 use std::time::Duration;
 
 /// How long each host has to answer the attach's challenge.
-#[cfg(unix)]
 const ATTACH_WAIT: Duration = Duration::from_secs(2);
 
 /// How long a host has to end once asked, and again once terminated.
-#[cfg(unix)]
 const END_WAIT: Duration = Duration::from_secs(4);
 
 /// The bound of [`end_all`]: every host's attach and end, run together, with a second to spare.
@@ -28,44 +23,55 @@ pub fn protocol() -> i32 {
     0
 }
 
-/// `sotd repl-host end-all`: ends every host whose lane is in this account's runtime folder, one line for each; exit 0
-/// when none is left that answered, 1 otherwise or when the folder cannot be read.
+/// `sotd repl-host end-all`: ends every host of this account ([`lanes`]), one line for each; exit 0 when none is left
+/// that answered, 1 otherwise or when the lanes cannot be listed.
 pub fn run() -> i32 {
+    let Ok(ended) = end_all().map_err(|why| eprintln!("sotd repl-host end-all: {why}")) else {
+        return 1;
+    };
+    for (lane, outcome) in &ended {
+        match outcome {
+            Ok(Some(pid)) => println!("ended the REPL host {pid} of {}", lane.display()),
+            Ok(None) => println!("no REPL host answers on {}", lane.display()),
+            Err(why) => println!("did not end the REPL host of {}: {why}", lane.display()),
+        }
+    }
+    i32::from(ended.iter().any(|(_, outcome)| outcome.is_err()))
+}
+
+/// The lanes a host of this account may answer on, sorted: on Unix each `repl-*.sock` of the runtime folder; on Windows
+/// the pipe of each row's REPL folder in the state folder (`workspaces/<row>/repl`), since a pipe's name says nothing of
+/// its owner. None when the folder is not there; an error when it cannot be read.
+pub fn lanes() -> Result<Vec<PathBuf>, String> {
     #[cfg(unix)]
     {
-        let outcome = sot_platform::host::state_dir::runtime_dir().map_err(|e| e.to_string()).and_then(|dir| end_all(&dir));
-        let Ok(ended) = outcome.map_err(|why| eprintln!("sotd repl-host end-all: {why}")) else {
-            return 1;
-        };
-        for (lane, outcome) in &ended {
-            match outcome {
-                Ok(Some(pid)) => println!("ended the REPL host {pid} of {}", lane.display()),
-                Ok(None) => println!("no REPL host answers on {}", lane.display()),
-                Err(why) => println!("did not end the REPL host of {}: {why}", lane.display()),
-            }
-        }
-        i32::from(ended.iter().any(|(_, outcome)| outcome.is_err()))
+        let runtime = sot_platform::host::state_dir::runtime_dir().map_err(|e| e.to_string())?;
+        let named = |path: &PathBuf| path.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("repl-") && n.ends_with(".sock"));
+        Ok(listed(&runtime)?.into_iter().filter(named).collect())
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
     {
-        eprintln!("sotd repl-host end-all: a REPL host on Windows ends with its daemon");
-        1
+        let rows = sot_platform::host::state_dir::sot_state_dir().ok_or("no state folder")?.join("workspaces");
+        let folders = listed(&rows)?.into_iter().map(|row| row.join("repl")).filter(|folder| folder.is_dir());
+        folders.map(|folder| crate::wire::endpoint(&folder).map_err(|e| e.to_string())).collect()
     }
 }
 
-/// Ends every host whose lane (`repl-*.sock`) is in `runtime`, all at once, within [`WITHIN`], on a thread and runtime of
-/// its own, so a caller with a stalled runtime or none can call it. An error when the folder cannot be read.
-#[cfg(unix)]
-pub fn end_all(runtime: &Path) -> Result<Vec<Outcome>, String> {
-    let lanes = match std::fs::read_dir(runtime) {
+/// The entries of `folder`, sorted; none when it is not there.
+fn listed(folder: &std::path::Path) -> Result<Vec<PathBuf>, String> {
+    let entries = match std::fs::read_dir(folder) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        read => read.map_err(|e| format!("{}: {e}", runtime.display()))?,
+        read => read.map_err(|e| format!("{}: {e}", folder.display()))?,
     };
-    let mut lanes: Vec<PathBuf> = lanes
-        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
-        .filter(|path| path.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("repl-") && n.ends_with(".sock")))
-        .collect();
-    lanes.sort();
+    let mut entries: Vec<PathBuf> = entries.filter_map(|entry| entry.ok().map(|entry| entry.path())).collect();
+    entries.sort();
+    Ok(entries)
+}
+
+/// Ends every host of [`lanes`], all at once, within [`WITHIN`], on a thread and runtime of its own, so a caller with a
+/// stalled runtime or none can call it. An error when the lanes cannot be listed.
+pub fn end_all() -> Result<Vec<Outcome>, String> {
+    let lanes = lanes()?;
     let (sent, done) = std::sync::mpsc::channel();
     std::thread::Builder::new()
         .name("repl-end-all".into())
@@ -77,7 +83,6 @@ pub fn end_all(runtime: &Path) -> Result<Vec<Outcome>, String> {
     done.recv_timeout(WITHIN).map_err(|_| format!("the hosts' ends took over {WITHIN:?}"))?
 }
 
-#[cfg(unix)]
 async fn end_each(lanes: Vec<PathBuf>) -> Vec<Outcome> {
     let end = |lane: PathBuf| async move {
         match crate::client::attach_at(lane, ATTACH_WAIT).await.map_err(|e| e.to_string())? {

@@ -578,9 +578,11 @@ folder trust: `under_declared_prefix`, `claude_prepared_within`, `effective_clau
 its host's birth, `HostBirth`: `sotd repl-host` from the daemon's own path, its standard error the daemon's log; on
 Unix through the durable parent as a capsule's supervisor is born (`durable::launch`, the REPL folder the claimed state
 folder, the daemon's environment, no scope of its own), so the host outlives the daemon, `--survives 1` where the
-parent's control group is not the daemon's (Linux) and on macOS; on Windows started through the daemon's process
-`Signal`, its input and output closed and its temporary folder a child folder of the daemon's, `ChildTmp`, retired
-when the host exits); files (`FilesMode`, `ConceptStore`, `Watcher`); messaging (`edit_entry`,
+parent's control group is not the daemon's (Linux) and on macOS; on Windows created directly
+(`spawn::detach::spawn_repl_host`) as a supervisor is, breaking away from the daemon's job where the job allows it
+(`--survives 1`, which the host keeps only in no job at all) and else inside it (`--survives 0`), with a process group
+and a console of its own and no window, its input and output closed, its working folder the REPL folder and its
+environment the daemon's); files (`FilesMode`, `ConceptStore`, `Watcher`); messaging (`edit_entry`,
 `read_comm_agents`, `remove_comm_agents_for_workspace`, `stamp_last_seen`, `last_joiner`, the stamp's parser and
 formatter `epoch_of` and `iso8601_utc_from_secs`, the wake's `dialog_of`,
 `startup_of`, `type_if_free`, the list's `wake::codex::not_woken_by_mail`);
@@ -600,8 +602,9 @@ Platforms: Linux runs the durable parent and tries a systemd scope per row (`spa
 destroy ends a child that left the agent's process group. When a transient scope is unavailable, a supervisor can
 start without one and the durable parent can remain in the daemon's cgroup, so those processes can end with the
 daemon's cgroup (capsule guarantee 3). macOS runs the durable parent and no scope; an agent that ignores SIGHUP can
-outlive a killed supervisor (capsule guarantee 2). Windows creates the supervisor directly, trying breakaway from
-the daemon's job; when that job forbids breakaway it retries inside the job, so the supervisor cannot outlive it.
+outlive a killed supervisor (capsule guarantee 2). Windows creates the supervisor and the REPL host directly, trying
+breakaway from the daemon's job; when that job forbids breakaway it retries inside the job, so the process cannot
+outlive it, and a breakaway leaves the process in any job above the daemon's that forbids it.
 A held fence is the supervisor's own exit 70. `sotd work-state` and the dialog tick run on all three. The scripts run under bash 3.2 and
 Git Bash (messaging's rule, comm/CLAUDE.md).
 

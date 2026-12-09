@@ -387,26 +387,45 @@ fn spawn_detached(
         }
         cmd
     };
-    let mut cmd = build();
-    cmd.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP | CREATE_BREAKAWAY_FROM_JOB);
-    #[allow(clippy::disallowed_methods, reason = "a capsule supervisor outlives the daemon by design (ADR 0043, ADR 0046)")]
-    let first = cmd.spawn();
-    let child = match first {
-        Err(e) if e.raw_os_error() == Some(ERROR_ACCESS_DENIED) => {
-            tracing::warn!(
-                state_dir = ?state_dir,
-                "capsule supervisor: this daemon's own job forbids breakaway; the supervisor \
-                 is contained in it and will not outlive it (ADR 0043 decision 32)"
-            );
-            let mut cmd = build();
-            cmd.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP);
-            #[allow(clippy::disallowed_methods, reason = "a capsule supervisor outlives the daemon by design (ADR 0043, ADR 0046)")]
-            let degraded = cmd.spawn();
-            degraded?
-        }
-        other => other?,
-    };
+    let child = spawn_breaking_away(|_| build(), DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP, "capsule supervisor", state_dir)?;
     Ok(Spawn::Started(SupervisorChild::Direct(child)))
+}
+
+/// A process that outlives the daemon where its job allows it: `build(true)` started with `flags` and
+/// `CREATE_BREAKAWAY_FROM_JOB`; when the job forbids breakaway (`ERROR_ACCESS_DENIED`), `build(false)` started with
+/// `flags` alone, inside the job, logged once as `what`'s (ADR 0043 decision 32). Any other error is returned.
+#[cfg(windows)]
+fn spawn_breaking_away(build: impl Fn(bool) -> Command, flags: u32, what: &str, dir: &Path) -> std::io::Result<Child> {
+    #[allow(clippy::disallowed_methods, reason = "a capsule supervisor and a REPL host outlive the daemon by design (ADR 0043, ADR 0046)")]
+    let first = build(true).creation_flags(flags | CREATE_BREAKAWAY_FROM_JOB).spawn();
+    match first {
+        Err(e) if e.raw_os_error() == Some(ERROR_ACCESS_DENIED) => {
+            tracing::warn!(?dir, "{what}: this daemon's own job forbids breakaway; it is contained in it and will not outlive it (ADR 0043 decision 32)");
+            #[allow(clippy::disallowed_methods, reason = "a capsule supervisor and a REPL host outlive the daemon by design (ADR 0043, ADR 0046)")]
+            let degraded = build(false).creation_flags(flags).spawn();
+            degraded
+        }
+        other => other,
+    }
+}
+
+/// `CREATE_NO_WINDOW`: a console of the child's own with no window, which the console programs it starts share.
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+/// A REPL host's birth on Windows (`rows::workspace::repl_host_birth`): `program repl-host` with `args(survives)`, in
+/// the REPL's folder `dir`, its input and output closed and its standard error the daemon's log, broken away from the
+/// daemon's job where the job allows it (`args(true)`, else `args(false)` inside it), with a process group of its own
+/// and a console of its own with no window, which its Julia shares, so the host's Ctrl+Break reaches the Julia
+/// (containment's guarantee 7).
+#[cfg(windows)]
+pub(crate) fn spawn_repl_host(program: &Path, args: impl Fn(bool) -> Vec<std::ffi::OsString>, dir: &Path) -> std::io::Result<Child> {
+    let build = |survives| {
+        let mut cmd = Command::new(program);
+        cmd.arg("repl-host").args(args(survives)).current_dir(dir).stdin(Stdio::null()).stdout(Stdio::null()).stderr(supervisor_stderr());
+        cmd
+    };
+    spawn_breaking_away(build, CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP, "REPL host", dir)
 }
 
 /// Bounds a wedged user bus so a launch never hangs.

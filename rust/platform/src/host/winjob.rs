@@ -13,7 +13,7 @@ use std::process::Child;
 
 use windows_sys::Win32::Foundation::HANDLE;
 use windows_sys::Win32::System::JobObjects::{
-    AssignProcessToJobObject, CreateJobObjectW, JobObjectBasicAccountingInformation, JobObjectExtendedLimitInformation,
+    AssignProcessToJobObject, CreateJobObjectW, IsProcessInJob, JobObjectBasicAccountingInformation, JobObjectExtendedLimitInformation,
     QueryInformationJobObject, SetInformationJobObject, TerminateJobObject,
     JOBOBJECT_BASIC_ACCOUNTING_INFORMATION, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
     JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
@@ -103,6 +103,14 @@ impl AnonymousJob {
         }
         Ok(info.ActiveProcesses)
     }
+}
+
+/// Whether this process is in no job at all, so no job's close can end it; false when the system cannot say.
+pub fn in_no_job() -> bool {
+    let mut in_job = 1;
+    // SAFETY: this process's pseudo handle, a null job (any job) and an out-parameter that lives across the call.
+    let ok = unsafe { IsProcessInJob(windows_sys::Win32::System::Threading::GetCurrentProcess(), std::ptr::null_mut(), &mut in_job) };
+    ok != 0 && in_job == 0
 }
 
 #[cfg(test)]

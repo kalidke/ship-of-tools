@@ -254,8 +254,8 @@ Ship of Tools, uses whatever flags you give it. See
 ## [Uninstall](@id install-uninstall)
 
 There is no uninstall script. To remove an install made with the default
-prefix, stop the service, end the sessions' Julia REPLs (on Linux and macOS
-each runs under a host process that outlives the backend daemon) and delete
+prefix, stop the service, end the sessions' Julia REPLs (each runs under a
+host process that outlives the backend daemon) and delete
 what the installer wrote. On a home several hosts share these steps delete the
 shared install, so they uninstall every host; run the second line on each host
 first:
@@ -275,6 +275,9 @@ rm -f ~/.local/share/applications/ship-of-tools.desktop \
 rm -rf ~/.codex/skills/{sot-comm,sot-session-start,sot-chat-post,sot-chat-pair}
 rm -rf ~/.agents/plugins/sot-comm
 ```
+
+On Windows the REPLs are ended with
+`& "$env:LOCALAPPDATA\sot\bin\sotd.exe" repl-host end-all` in PowerShell, before the install's folders are deleted.
 
 These commands use the default locations. If `CLAUDE_CONFIG_DIR`,
 `CODEX_HOME` or `SOT_COMM_HOME` is set, use those directories instead of

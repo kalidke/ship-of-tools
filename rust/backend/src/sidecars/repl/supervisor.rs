@@ -237,13 +237,9 @@ async fn supervisor_task(
     let end = loop {
         tokio::select! {
             biased;
-            // The daemon is ending: on Unix its host is let go (`host.detach`), with its child, and what the host wrote
-            // before its marker is read and routed as ever; nothing more is written to it. On Windows the host is in
-            // the daemon's kill domain, which the signal ends.
+            // The daemon is ending: its host is let go (`host.detach`), with its child, and what the host wrote before
+            // its marker is read and routed as ever; nothing more is written to it.
             _ = sig.fired(), if detach_by.is_none() => {
-                if cfg!(windows) {
-                    break Some(ReplEnded::Stopped);
-                }
                 let detach = sot_repl_host::wire::line("req", sot_repl_host::wire::DETACH, serde_json::json!({}));
                 if !lane.as_ref().is_some_and(|lane| lane.send(detach)) {
                     break Some(ReplEnded::Detached);

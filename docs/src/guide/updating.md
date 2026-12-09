@@ -57,7 +57,7 @@ Three `FAIL` lines are questions rather than faults:
 
 - `daemon:` names the rows whose live REPL the restart ends and says when the Pluto server is running (restarting the
   daemon ends every notebook open in it, however it was opened); a REPL whose host outlives the daemon, as a session's
-  does on Linux and macOS, is not named, since it keeps running. Or it says why the daemon could not be asked in full, naming the REPL rows it
+  does, is not named, since it keeps running. Or it says why the daemon could not be asked in full, naming the REPL rows it
   could read (a v0.6.5 daemon refuses the question, and a daemon older than the Pluto field cannot say whether its Pluto
   server is running, so the installer judges it from the daemon's own REPL and Pluto child processes instead: with none, the
   update goes on with no flag). Updating restarts the backend, which ends those REPLs' and notebooks' variables (the rows
@@ -146,8 +146,8 @@ self-updates** and updates by `git pull` and a rebuild):
 `SOT_UPDATE_MODE` controls the built-in check: `notify` (the default) stages and applies at the next launch, `off`
 disables it, and `auto` additionally restarts the backend to apply, if no frontend is attached when the daily check arms
 an update (otherwise it applies at the next launch or restart). That restarts the kernels, the Pluto server and every
-REPL whose host does not outlive the daemon (on Windows, every REPL), so their in-memory state is lost, which is why it
-is opt-in; agent sessions survive it between 0.7 releases, and on Linux and macOS so do their REPLs.
+REPL whose host does not outlive the daemon, so their in-memory state is lost, which is why it is opt-in; agent
+sessions survive it between 0.7 releases, and so do their REPLs.
 
 While this computer's daemon has a newer release in hand, the window says so on its bottom border, right after the
 version stamp (`fe ... · be ...`), for as long as it is true:
@@ -174,8 +174,8 @@ while an older one is ready shows as the newer one's gray mark; a start meanwhil
 **Applying a ready update.** The next start of Ship of Tools on that computer applies it: the launcher applies the
 update before the window opens, and restarts that computer's daemon on the new version.
 
-- The daemon's restart ends that computer's Pluto server, and on Windows its REPLs, so what they held in memory is lost.
-  On Linux and macOS a session's REPL keeps running through it, with its variables (see
+- The daemon's restart ends that computer's Pluto server, so what it held in memory is lost.
+  A session's REPL keeps running through it, with its variables (see
   [Sessions](../concepts/sessions.md)). Sessions and their agents keep running through it between 0.7 releases: a session's terminal runs outside the daemon,
   and the restarted daemon finds it again.
 - Getting to that start is where sessions are lost. A plain close of the last window on a computer (the close button,
@@ -256,8 +256,8 @@ A cell that ends `; as last read, the disk did not answer in time` is what that 
 to be read again for this answer. A long reason keeps its beginning and its end, with ` … ` where the middle was left
 out.
 
-Applying a ready update restarts that computer's daemon, which ends its Pluto server and, on Windows, its REPLs; sessions
-keep running between 0.7 releases, and on Linux and macOS so do their REPLs. `sotd status` needs the computer's `hosts.toml`; on a computer without one,
+Applying a ready update restarts that computer's daemon, which ends its Pluto server; sessions keep running between 0.7
+releases, and so do their REPLs. `sotd status` needs the computer's `hosts.toml`; on a computer without one,
 `sot-fe version` prints the same words for the one daemon it asks, on a line that begins `update` (`update  0.7.4
 ready: ...`, `update  off: dev build`). A daemon reads the prepared update from disk again each time it is asked, so
 both commands say what is on disk at that moment. The window's mark is told by its daemon when the state changes and

@@ -119,8 +119,9 @@ where each lives).
     non-inheritable job with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` alone and no breakaway permitted, so every process
     started inside it stays inside and the kernel ends them all when the last handle closes, however the holder died.
     `assign(&Child)` puts a started child in (guarantee 18); sequencing a termination and resuming a suspended start are the caller's (containment's and the
-    capsule's ConPTY agent). Limits: a process started through a broker (WMI, COM activation, a scheduled task, a service)
-    is outside the job.
+    capsule's ConPTY agent). `winjob::in_no_job()` says whether the calling process is in no job at all (false when the
+    system cannot say), so no job's close can end it. Limits: a process started through a broker (WMI, COM activation, a
+    scheduled task, a service) is outside the job.
 
 13. **A local connection is bounded, cancellable and reaches only this account.** `transport::connect_own` connects
     to a socket or pipe by path and then proves, before the caller writes, that this OS account serves it (the
@@ -274,7 +275,7 @@ Everything above; each name is a path under `sot_platform::`: `host::state_dir::
 runtime_sot_dir, host_name, kernel_host_name, state_dir_hash, is_private_dir}`, `host::{publish_noreplace,
 write_durable, write_durable_private, write_beneath, create_dir_beneath, open_regular, read_regular, remove_durable, lock_writer, lock_supervisor, try_lock_daemon, HeldDir,
 remove_ended, preflight_volume,
-storage_exhaustion, dir_identity, PinnedDir, inherit_none, harden_own_stdio}`, `host::fd::*`, `host::winjob::{AnonymousJob, JobError}` (Windows), `host::heap_cap::HeapCap`, `host::bound::{exit_now, close_inherited, exit_on_crash, limit_cpu, end_with_parent, take_stdout}`, `host::process_tree::*`,
+storage_exhaustion, dir_identity, PinnedDir, inherit_none, harden_own_stdio}`, `host::fd::*`, `host::winjob::{AnonymousJob, JobError, in_no_job}` (Windows), `host::heap_cap::HeapCap`, `host::bound::{exit_now, close_inherited, exit_on_crash, limit_cpu, end_with_parent, take_stdout}`, `host::process_tree::*`,
 `host::redial::{Redial, STABLE}`, `host::env::Env`, `identity::challenge::*`, `identity::exchange::{IdentityExchange,
 ExchangeDecode}`, `identity::deadline::run_with_deadline`, `identity::os_account::own_account_id`,
 `identity::peer_owner::serve_own`, `transport::{Client, TransportError, CONNECT_BOUND, transport_error_to_io}`,
@@ -313,7 +314,7 @@ Windows or macOS arm runs on the hosted runner for its OS.
 | 9 | redial | `host/redial_tests.rs`: `a_short_connection_keeps_the_doubling`, `a_connection_that_lasted_stable_starts_over`, `a_reset_starts_over` |
 | 10 | dir pin | `host/pinned_dir_tests.rs`: `a_fifo_fails_at_once_and_never_waits_for_a_writer`, `a_directory_pin_rejects_an_ordinary_file`, `a_borrowed_directory_pin_keeps_its_folder_after_an_ancestor_swap` |
 | 11 | private dir | `host/state_dir_is_private_dir_tests.rs`; `host/paths_secure_private_dir_tests.rs`: `a_missing_parent_is_created_and_the_leaf_is_private`, `ensure_private_dir_makes_an_owner_only_folder_that_is_private` |
-| 12 | job ends at last close (Windows) | `rust/capsule/tests/conpty.rs`: `containment_kills_child_and_grandchild` (`:147`); `rust/capsule/tests/capsule/windows_only.rs`: `the_agent_job_refuses_a_breakaway` (`:488`); containment's `contain_tests.rs` `contain_job_permits_no_breakaway` reads the flags only |
+| 12 | job ends at last close (Windows) | `rust/capsule/tests/conpty.rs`: `containment_kills_child_and_grandchild` (`:147`); `rust/capsule/tests/capsule/windows_only.rs`: `the_agent_job_refuses_a_breakaway` (`:488`); containment's `contain_tests.rs` `contain_job_permits_no_breakaway` reads the flags only; `in_no_job`, `rust/backend/tests/repl_host_windows.rs::a_windows_repl_host_left_in_a_job_does_not_say_it_survives` |
 | 13 | local connection | `transport/accept_policy_tests.rs`; `transport/listen_own_tests.rs`: `listen_own_admits_only_its_own_account`, `the_tokio_listener_admits_only_its_own_account` (Unix; the Windows `bind_tokio` builds its pipe through the options `bind` uses), and through the row server `rust/capsule/tests/row.rs`: `a_peer_of_another_uid_is_dropped_at_accept`, `a_row_socket_path_past_sun_path_is_refused_by_name`, `rust/capsule/tests/row_limits.rs`: `a_bind_replaces_a_socket_file_a_dead_supervisor_left_and_nothing_else`, `rust/capsule/tests/row_pipe.rs`: `every_pipe_instance_is_owner_only` (hosted Windows); `tests/connect_own.rs`: `a_socket_this_account_listens_on_is_reached_wherever_it_is`, `a_socket_another_account_listens_on_is_refused`, `a_full_backlog_ends_the_connect_within_its_bound`, `a_missing_socket_is_not_found` (and the Windows pipe cases); the capsule's `rust/capsule/tests/socket_unix/` and `rust/capsule/tests/pipe_win/` (cancel, concurrent submit, the connector's bounds), `rust/capsule/tests/socket_unix/cloexec.rs` |
 | 14 | secret masking | `secret_tests.rs`: `a_slack_token_is_masked_whole_and_a_bare_prefix_is_not`, `a_logged_secret_is_masked_in_the_file`, `only_a_run_of_exactly_32_lowercase_hex_characters_is_masked`, `one_write_call_masks_the_whole_buffer_and_reports_it_all_written` |
 | 15 | regular open, bounded read | `host/regular_tests.rs`: `a_regular_file_reads_up_to_the_cap_and_no_further`, `a_planted_fifo_or_device_is_refused_without_a_wait`; Windows: `a_name_refused_for_a_moment_is_read_once_it_answers`, `a_name_refused_past_the_window_answers_the_refusal`, `a_denial_that_is_not_a_name_being_replaced_is_answered_without_asking_again`; the two-writers reader (`host/beneath_tests.rs`) reads through `open_regular` |

@@ -223,9 +223,10 @@ runs first. See [Sessions and persistence](../concepts/sessions.md).
 Never start the frontend or the daemon from a shell running under an agent (a
 Claude pane, a capsule row's shell). The agent process sits in a Windows job
 object that forbids breakaway, and a daemon started there can never free the
-supervisors it spawns: its sessions die with it. Launch from the launcher or a
-plain shell. The daemon log says `this daemon's own job forbids breakaway`
-when this has happened.
+supervisors and REPL hosts it spawns: its sessions and their REPLs die with it.
+Launch from the launcher or a plain shell. The daemon log says `this daemon's
+own job forbids breakaway` when this has happened, after `capsule supervisor:`
+or `REPL host:`.
 
 ## Enrolment failures
 

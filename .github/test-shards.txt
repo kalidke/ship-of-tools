@@ -20,6 +20,7 @@ release windows inst
 
 sup        test supervisor
 sup        test repl_host
+sup        test repl_host_windows
 fe         test fe_client --skip unresponsive_supervisor_expires_the_health_window
 lane       test lane_bridge --skip outage::
 lane       test capsule_workspaces destroy:: spawn:: create:: session_env::

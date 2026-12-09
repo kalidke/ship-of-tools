@@ -70,13 +70,13 @@ of each.
 6. **Every controlled end of the serving daemon takes one terminal, `shutdown::exit`.** The first caller claims the exit
    and its code stands (`Signal::claim_exit`; a second waits for the process to end under it); it fires the child
    signal on a thread of its own and waits at most `FIRE_WAIT` (2 s) for the answer, logs a failed or unanswered fire,
-   waits for its REPLs' hosts to be let go (on Unix the fire detaches them, sidecars' R3: `sidecars::repl::wait_detached`)
+   waits for its REPLs' hosts to be let go (the fire detaches them, sidecars' R3: `sidecars::repl::wait_detached`)
    and removes its Julia children's temporary folders, the two together waiting at most `FOLDERS_WAIT` (2 s)
    (`sidecars::child::remove_own` gets what the detach left), then makes the process's one raw exit; when no thread can be started for the fire it exits without it, logging that.
    The daemon that holds the daemon lock asks, before the claim (`exit`, `exit_by_signal`), whether the program now at
    its path speaks its REPL hosts' lane (`sidecars::repl::host::program_reaches_hosts`: `repl-host --protocol` within
    2 s, on a thread of its own, so a creation stalled in the OS costs the 2 s); when that program is gone, fails or names another lane (a release older than the REPL hosts, which an older
-   installer laid before its restart), the terminal ends every REPL host of the runtime folder after the detach
+   installer laid before its restart), the terminal ends every REPL host of the account after the detach
    (`end_all_hosts`, repl-host's guarantee 9, within its 11 s), so a downgrade adds at most 13 s to the end and any other
    end of that daemon one run of the program. Limits: no answer within 2 s, or no way to ask, leaves the hosts running
    and is logged; any other process that takes the terminal asks nothing; an end that does not take the terminal (a

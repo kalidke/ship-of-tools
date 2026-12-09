@@ -98,10 +98,18 @@ pub fn run(args: &[String]) -> i32 {
         note(0, format_args!("could not harden inherited stdio ({e}); continuing"));
     }
     let (claim, args) = claimed(args);
-    let launch = match Launch::parse(args) {
+    #[cfg_attr(not(windows), allow(unused_mut, reason = "only Windows checks the host's jobs"))]
+    let mut launch = match Launch::parse(args) {
         Ok(launch) => launch,
         Err(e) => return note(2, format_args!("{e}")),
     };
+    // A host broken away from its daemon's job may still be in a job above it that allows no breakaway, whose close
+    // ends it: it survives only in no job at all.
+    #[cfg(windows)]
+    if launch.survives && !sot_platform::host::winjob::in_no_job() {
+        launch.survives = false;
+        note(0, format_args!("in a job its daemon's end may close; it says it does not survive"));
+    }
     let _fence = match claim {
         #[cfg(unix)]
         Some(claim) => match adopt(claim, &launch.dir) {
