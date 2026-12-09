@@ -599,6 +599,12 @@ impl Workspace {
             .map(|r| r.state().as_str())
             .unwrap_or(crate::sidecars::repl::lifecycle::ReplLifecycle::NotStarted.as_str())
     }
+
+    /// Whether this workspace's REPL outlives a restart of its daemon (`Repl::survives`); false with no handle.
+    /// Consumed by `workspace.list` (`repl_survives`) and so by `sotd update repls`.
+    pub fn repl_survives(&self) -> bool {
+        self.repl.get().is_some_and(|r| r.survives())
+    }
 }
 
 impl Workspace {

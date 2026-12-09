@@ -45,6 +45,8 @@ pub(super) struct LifecycleCell {
     /// The current generation's start (its age and stderr tail), set at its spawn and read while `state` is
     /// `Starting` (`Repl::still_starting`).
     pub(super) start: Option<crate::sidecars::child::Start>,
+    /// Whether the current generation's host said it outlives the daemon (its hello's `survives`), set at its spawn.
+    pub(super) survives: bool,
 }
 
 pub(super) type SharedLifecycle = Arc<std::sync::Mutex<LifecycleCell>>;

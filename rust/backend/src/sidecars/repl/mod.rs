@@ -306,6 +306,7 @@ impl Repl {
                     state: ReplLifecycle::NotStarted,
                     notice: None,
                     start: None,
+                    survives: false,
                 })),
                 ports: None,
                 folder,
@@ -335,6 +336,12 @@ impl Repl {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .state
+    }
+
+    /// Whether the current child's host said it outlives the daemon (its hello's `survives`); false before a first
+    /// spawn. Consumed by `workspace.list` as `repl_survives`.
+    pub fn survives(&self) -> bool {
+        self.inner.lifecycle.lock().unwrap_or_else(|e| e.into_inner()).survives
     }
 
     /// What a caller still waiting on this REPL is told while its child has not said it is ready: how long it has been

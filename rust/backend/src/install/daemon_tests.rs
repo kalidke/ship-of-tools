@@ -292,6 +292,19 @@ fn a_live_daemon_is_asked_before_it_ends() {
 
 }
 
+/// A refusal says the restart ends the REPLs and notebooks its reason names, which never include a REPL whose host
+/// outlives the daemon, and may end others only when the daemon could not list them all; none says every REPL ends.
+#[test]
+fn a_refusal_says_the_restart_ends_the_repls_it_names() {
+    assert_eq!(restart_ends(true, false), "Restarting the daemon ends the REPLs and notebooks named here (their variables are lost);");
+    assert_eq!(
+        restart_ends(true, true),
+        "Restarting the daemon ends the REPLs and notebooks named here, and may end others the daemon could not list (their variables are lost);"
+    );
+    assert_eq!(restart_ends(false, false), "Restarting the daemon may end live REPLs and Pluto notebooks (their variables are lost);");
+    assert_eq!(restart_ends(false, true), restart_ends(false, false), "with none named, an unsure daemon says the same");
+}
+
 /// Bounded waits: a wait for the daemon keeps its bound by the clock: a daemon whose endpoint accepts and never answers
 /// costs the bound, not the bound plus an ask's own reply bound, no ask starts after the deadline, and the last ask's
 /// reason comes back with its state, so the check that reports it asks nothing more.

@@ -375,6 +375,19 @@ sot_daemon_pid() {  # <socket> [label]
     '
 }
 
+# What replacing the daemon on SOCKET ends, in words, from the lines of SOTD-BIN's `update repls` (bounded by its own
+# list bound): the REPLs a restart ends by their labels, and the Pluto server when it runs; a REPL whose host outlives
+# the daemon is not listed and keeps running. A daemon or program that cannot say leaves "their REPLs may restart".
+sot_replace_cost() {  # <sotd-bin> <socket>
+    local lines labels cost="its rows and their REPLs keep running"
+    lines="$("$1" update repls --endpoint "unix:$2" 2>/dev/null)"
+    case $? in 0|3) ;; *) echo "its rows keep running; their REPLs may restart"; return 0 ;; esac
+    labels="$(printf '%s\n' "$lines" | awk 'sub(/^repl /, "") { out = out (out == "" ? "" : ", ") $0 } END { print out }')"
+    [ -z "$labels" ] || cost="its rows keep running; these REPLs restart: $labels"
+    ! printf '%s\n' "$lines" | grep -qx 'pluto server' || cost="$cost; the Pluto server and its notebooks end"
+    echo "$cost"
+}
+
 # Whether the daemon answering on SOCKET may stay: 0 when it may, 1 once it was asked
 # to end (the ensure's start and wait loop then takes over, whatever came of it). It
 # may stay unless `sotd same-version`, asked of the binary this install runs (an owned
@@ -388,7 +401,7 @@ sot_daemon_pid() {  # <socket> [label]
 # still that pid; a nohup daemon is sent TERM and waited for, at most 10 s. A daemon it
 # cannot name or end stays, with a warning: the window still starts and names the skew.
 sot_daemon_current() {  # <prefix> <sotd-bin> <socket>
-    local run="$2" owned=0 theirs pid now t0 rc
+    local run="$2" owned=0 theirs pid now t0 rc cost
     if sot_service_owned "$1"; then
         owned=1; run="$1/bin/sotd"
         pid="$(systemctl --user show -p MainPID --value sotd.service 2>/dev/null)"
@@ -407,8 +420,9 @@ sot_daemon_current() {  # <prefix> <sotd-bin> <socket>
         printf 'WARNING: could not find the backend on %s to end it; the window will show it out of date\n' "$3" >&2
         return 0 ;;
     esac
-    SOT_ENSURE_NOTICE="the backend ran $theirs and was replaced; its rows keep running and their REPLs restart"
-    printf 'the backend on %s runs %s, not the version of %s: replacing it (its rows keep running; their REPLs restart)\n' "$3" "$theirs" "$run" >&2
+    cost="$(sot_replace_cost "$run" "$3")"
+    SOT_ENSURE_NOTICE="the backend ran $theirs and was replaced; $cost"
+    printf 'the backend on %s runs %s, not the version of %s: replacing it (%s)\n' "$3" "$theirs" "$run" "$cost" >&2
     if [ "$owned" = 1 ]; then
         now="$(systemctl --user show -p MainPID --value sotd.service 2>/dev/null)"
         [ "$now" != "$pid" ] || systemctl --user restart sotd.service >/dev/null 2>&1

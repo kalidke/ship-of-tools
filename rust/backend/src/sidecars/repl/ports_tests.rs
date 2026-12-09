@@ -169,6 +169,7 @@ fn a_new_repl_handle_starts_above_the_last_generation() {
             state: ReplLifecycle::NotStarted,
             notice: None,
             start: None,
+            survives: false,
         }))
     };
     let (old, new) = (cell(), cell());

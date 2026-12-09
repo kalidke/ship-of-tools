@@ -432,7 +432,9 @@ host itself. `host::reach` attaches the folder's live host (the crate's `client:
 host; nothing answering is no host), else has one born, on a blocking thread, and dials it within `HOST_START_WAIT`, a
 birth that finds the folder held (`Contended`, or exit 70) dialing on. The hello's `next_id` numbers the daemon's requests after every one the host gave its child, so no
 caller gets an earlier handle's answer; its `in_flight` counts against R2's 16; its `project` is the slot's; its
-`ready` makes the REPL ready at once. A `host.stderr` line is the child's stderr (the start's words, the log at debug).
+`ready` makes the REPL ready at once; its `survives` is the REPL's (`Repl::survives`), which `workspace.list` reports
+as `repl_survives` so `sotd update repls` names only the REPLs a restart ends (`repl/host_tests.rs`:
+`a_repl_survives_its_daemon_as_its_hosts_hello_says`). A `host.stderr` line is the child's stderr (the start's words, the log at debug).
 A lane's end is read from the folder (`client::lane_end`): the host's record (the child's death, its display's end, a
 spawn that failed), none ("the REPL host ended with no record (killed)"), or the fence still held (another connection
 took the lane: the REPL reads `starting`, and its next request takes the lane back). On Unix the host outlives its

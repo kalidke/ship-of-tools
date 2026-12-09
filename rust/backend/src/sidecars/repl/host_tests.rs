@@ -181,6 +181,24 @@ async fn a_second_handle_on_a_live_repl_folder_attaches_to_its_host() {
     assert_eq!(pids(&stub).len(), 1);
 }
 
+/// A REPL says it outlives its daemon exactly when its host's hello says so (`survives`), which `workspace.list`
+/// reports as `repl_survives` and `sotd update repls` leaves unnamed; before a first spawn it says nothing survives.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_repl_survives_its_daemon_as_its_hosts_hello_says() {
+    let stub = Stub::new(ANSWERS);
+    std::fs::write(stub.path("julia.go"), "").expect("go");
+    for survives in [false, true] {
+        let folder = tempfile::tempdir().expect("a REPL folder");
+        let inner = in_process(sot_containment::process(), host_signal(), None);
+        let birth: HostBirth = Arc::new(move |launch: &Launch| inner(&Launch { survives, ..launch.clone() }));
+        let repl = stub.repl(folder.path(), &birth);
+        assert!(!repl.survives(), "nothing survives before a first spawn");
+        answer(&repl, 1).await.expect("an eval");
+        assert_eq!(repl.survives(), survives, "the host's hello said {survives}");
+    }
+}
+
 /// A request a first handle wrote, answered after a second handle attached, reaches no caller of the second: its
 /// requests are numbered after every one the host gave its child (the hello's `next_id`).
 #[cfg(unix)]

@@ -283,7 +283,10 @@ Guarantees, each with the mechanism it rests on. Install:
   only where this run owns it (Unix: an active `sotd.service` no window holds; Windows: the window's supervisor, by its
   converge), and stopped, whatever its version, only where the run's role has no daemon here (Unix: the retire of an
   active `sotd.service`) or an update applies at the desk (Windows); each only once its live work (`sotd update repls`:
-  REPL rows and the Pluto server; a daemon that cannot say is judged by its own child processes, by parent id, where a
+  the REPL rows a restart ends, never one whose host said it outlives the daemon (`repl_survives`, the test
+  `update_repls_names_only_repls_a_restart_ends` in `update/cli_tests.rs`), and the Pluto server; a refusal says the
+  restart ends the work it names, and may end others only where the daemon could not list them all, `restart_ends` in
+  `install/daemon.rs`, the test `a_refusal_says_the_restart_ends_the_repls_it_names`; a daemon that cannot say is judged by its own child processes, by parent id, where a
   REPL host, `sotd repl-host`, is a REPL and, though it runs the daemon's program, never a daemon, as the tests
   `a_listing_with_a_repl_host_and_no_daemon_reads_as_no_daemon` and `a_repl_host_under_a_daemon_is_a_live_repl` in
   `install/daemon_tests.rs` pin) is answered: yes at a console, or `--restart-daemon`/`-RestartDaemon`; else the run
@@ -512,6 +515,12 @@ Launch (`launch-sot.sh`, the rendered `sot-launch`, `lib/sot-daemon.sh`, `launch
   executes it, locally or hosted), and carries on.
 - It keeps this computer's daemon only when it runs the launch's version, unless a window holds it (`sotd
   same-version` exit 4); one launcher per user; on Windows no window spawns without a lease held across the gap.
+- The Unix launch that replaces a daemon says what the replace ends, from the lines of its own `sotd update repls`
+  (`sot_replace_cost` in `lib/sot-daemon.sh`): `these REPLs restart: <labels>` for the REPLs it lists, `the Pluto
+  server and its notebooks end` when the Pluto server runs, `its rows and their REPLs keep running` when neither, and
+  `their REPLs may restart` when the daemon or the program cannot say. `tests/installer-apply.sh`, the ensure case,
+  checks each against a stand-in `sotd`. The Windows launcher's notice still says the REPLs restart, which is true there: a
+  Windows REPL host ends with its daemon.
 - On Windows a program the launcher starts gets its arguments whole when a user name or a path holds a space (the
   daemon's pipe carries the user name, `\\.\pipe\sot-<USERNAME>-local`, and the launcher's folder, its logs and its
   status file lie under the profile): Windows PowerShell 5.1's `Start-Process` joins an `-ArgumentList` array with

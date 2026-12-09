@@ -317,7 +317,8 @@ The setup is in [Going remote](start/remote.md).
   at once and see the same sessions, work-state colours and REPLs. See
   [A second frontend](guide/second-frontend.md).
 - **Sessions outlive the connection.** Agent sessions run under their own
-  supervisor, and their REPLs under the backend daemon, so a dropped
+  supervisor, and their REPLs under hosts of their own (on Windows, under the
+  backend daemon), so a dropped
   connection stops nothing, and with a remote backend neither does closing the
   laptop lid or the window; the next launch reattaches. Closing the last window
   on the computer that runs the backend ends its sessions; `Ctrl+q` can keep them.

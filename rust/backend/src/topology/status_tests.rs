@@ -80,6 +80,7 @@ fn ws(phase: Option<&str>, account: &str) -> WorkspaceListEntry {
         agent_status_at: String::new(),
         active_at: "2026-01-01T00:00:00Z".to_string(),
         repl_state: String::new(),
+        repl_survives: false,
         runtime: "tmux".to_string(),
         state_dir: None,
         phase: phase.map(str::to_string),

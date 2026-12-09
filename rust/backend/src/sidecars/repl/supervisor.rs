@@ -94,7 +94,11 @@ pub(super) async fn spawn_supervisor(
     // What a caller waiting on this child is told until it says it is ready (`Repl::still_starting`), in place before
     // its generation opens: the child's stderr, as its host relays it.
     let start = Start::kept();
-    lifecycle.lock().unwrap_or_else(|e| e.into_inner()).start = Some(start.clone());
+    {
+        let mut cell = lifecycle.lock().unwrap_or_else(|e| e.into_inner());
+        cell.start = Some(start.clone());
+        cell.survives = lane.as_ref().is_some_and(|lane| lane.hello.survives);
+    }
 
     // Child exists: open a new spawn generation (state -> Starting, announce).
     let ports = PortSink::new(ports.or_else(crate::sidecars::ports::installed), &workspace_id);

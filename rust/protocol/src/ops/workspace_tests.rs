@@ -52,3 +52,15 @@ fn a_list_entry_marks_a_session_mail_does_not_wake_only_when_it_is() {
     let again: WorkspaceListEntry = serde_json::from_value(serde_json::to_value(&entry).unwrap()).unwrap();
     assert!(again.not_woken_by_mail, "true is lost in a round trip");
 }
+
+/// `repl_survives` is absent from an entry whose REPL a restart ends, so a daemon that predates it reads the same, and
+/// a true survives a round trip.
+#[test]
+fn a_list_entry_says_its_repl_survives_only_when_it_does() {
+    let entry: WorkspaceListEntry = serde_json::from_value(previous_entry()).unwrap();
+    assert!(serde_json::to_value(&entry).unwrap().get("repl_survives").is_none(), "false is sent");
+    let mut surviving = previous_entry();
+    surviving["repl_survives"] = serde_json::json!(true);
+    let entry: WorkspaceListEntry = serde_json::from_value(surviving).unwrap();
+    assert_eq!(serde_json::to_value(&entry).unwrap()["repl_survives"], true, "true is lost in a round trip");
+}

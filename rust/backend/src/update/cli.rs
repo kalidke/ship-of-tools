@@ -11,8 +11,9 @@
 //!   The installer (scripts/install.sh) asks the target release's own `sotd` before it changes anything, so its
 //!   never-backwards default is Rust's `compare_versions` and not a second semver in shell.
 //! - `repls --endpoint <unix:PATH|pipe:PATH>`: what a restart of the daemon there would end, from the daemon's own
-//!   `workspace.list`: the rows with a live REPL and whether its Pluto server is running (a restart ends every notebook
-//!   open in it). The installer asks before an update would restart that daemon.
+//!   `workspace.list`: the rows with a live REPL whose host does not outlive the daemon (`repl_survives`) and whether its
+//!   Pluto server is running (a restart ends every notebook open in it). The installer asks before an update would
+//!   restart that daemon, and the Unix launcher words its notice from the lines before it replaces one.
 //!
 //! The pointer verb's exit code is the contract. 0 means the script goes on to its own checks (no pointer, a pointer
 //! that fits, or no install here to compare with); `REFUSED` means drop the pointer, one that cannot be read included, and
@@ -62,8 +63,8 @@ Usage: sotd update direction <version> --prefix <install prefix> [--installed <v
 Usage: sotd update repls --endpoint <unix:PATH|pipe:PATH>
 
   What would a restart of the daemon answering there end? A live REPL (the row's `repl_state` is `ready`: a Julia
-  process holding the row's variables) or the Pluto server, when it is running (every notebook open in it ends with
-  it). Asks the daemon's `workspace.list`; starts nothing and writes nothing. Prints nothing and exits 0 when there is
+  process holding the row's variables) whose host does not outlive the daemon (no `repl_survives`), or the Pluto
+  server, when it is running (every notebook open in it ends with it). Asks the daemon's `workspace.list`; starts nothing and writes nothing. Prints nothing and exits 0 when there is
   none; prints one line each, `repl <row label>` or `pluto server`, and exits 3 when there are some; exits 1, naming
   why on stderr, when the daemon cannot be asked or cannot say whether its Pluto server is running (the `repl` lines
   it could read are printed first).";
@@ -367,7 +368,8 @@ const LIST_BOUND: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// What a restart of the daemon would end, from a `workspace.list` reply: one line each, `repl <label>` for every row whose
 /// REPL is live (its `repl_state` is `ready`, a Julia process holding the row's variables; `starting` holds none yet and
-/// `dead` or `not_started` none any more) and `pluto server` when the Pluto server is running (every notebook open in it
+/// `dead` or `not_started` none any more) and a restart ends (no `repl_survives`: its host shares the daemon's end, or a
+/// daemon older than the field has no host), and `pluto server` when the Pluto server is running (every notebook open in it
 /// ends with it, however it was opened). `unsure` is what the reply could not say: it has no `workspaces` list (an error
 /// payload is one), or no `pluto_server_up` (a daemon older than the field). The lines read before that are kept, and the
 /// caller must not read an unsure reply as "none live".
@@ -385,6 +387,7 @@ fn live_work(reply: &serde_json::Value) -> LiveWork {
     let mut lines: Vec<String> = rows
         .iter()
         .filter(|row| row.get("repl_state").and_then(|v| v.as_str()) == Some("ready"))
+        .filter(|row| row.get("repl_survives").and_then(|v| v.as_bool()) != Some(true))
         .filter_map(|row| text(row, "label").or_else(|| text(row, "slug")))
         .map(|label| format!("repl {label}"))
         .collect();

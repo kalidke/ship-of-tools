@@ -222,6 +222,11 @@ pub struct WorkspaceListEntry {
     /// user-code REPL — the process whose first boot looks dead without it.
     #[serde(default)]
     pub repl_state: String,
+    /// Whether the row's REPL outlives a restart of its daemon: the hello of the REPL's host said it survives (sidecars,
+    /// "The REPL host"). Absent when false, so a daemon that predates the field reads as one whose REPLs a restart ends,
+    /// which is true of it.
+    #[serde(default, skip_serializing_if = "crate::chat::is_false")]
+    pub repl_survives: bool,
     /// ADR 0042 slice L1a: `"tmux"` | `"capsule"` — which runtime hosts
     /// this workspace's agent pane. `#[serde(default)]` so a daemon that
     /// predates the field still deserializes; the empty string never
