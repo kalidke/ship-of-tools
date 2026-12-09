@@ -2,11 +2,12 @@
 //! a drawing) the daemon accepted for that row, or nothing. An accepted selection publishes `<row state folder>/selection.json`; a clear, every refusal and
 //! a failed publish remove it. The check and the rendering are `selection_check.rs`'s. A process-wide map, behind one lock,
 //! keeps per row the connection that set the file; that connection's end (`forget`) and the start-up walk
-//! (`clear_unowned`) remove the files nobody live set.
+//! (`clear_unowned`) remove the files nobody live set, and no share publishes after its connection's end (`Setter`).
 
 use std::io::Read;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 
 use anyhow::{Context, Result};
@@ -80,8 +81,29 @@ fn remove_logged(row: &str, file: &Path) {
     }
 }
 
-/// A connection's end: removes every file that `serial` set, and none another connection set.
-pub(crate) fn forget(serial: u64) {
+/// A connection as the setter of rows' files: its roster serial and whether it is live, which every publish reads under
+/// the setter lock, so a share that finishes after its connection's end changes no file and records nothing.
+#[derive(Clone)]
+pub(crate) struct Setter {
+    serial: u64,
+    live: Arc<AtomicBool>,
+}
+
+impl Setter {
+    pub(crate) fn new(serial: u64) -> Self { Self { serial, live: Arc::new(AtomicBool::new(true)) } }
+
+    /// The connection's end. The flag is cleared before `forget` takes the setter lock, so a publish that read it live
+    /// recorded an entry `forget` removes.
+    pub(crate) fn end(&self) {
+        self.live.store(false, Ordering::Relaxed);
+        forget(self.serial);
+    }
+
+    fn live(&self) -> bool { self.live.load(Ordering::Relaxed) }
+}
+
+/// A connection's end, after its flag: removes every file that `serial` set, and none another connection set.
+fn forget(serial: u64) {
     setters().retain(|row, (setter, file)| {
         if *setter == serial {
             remove_logged(row, file);
@@ -103,15 +125,15 @@ pub(crate) fn clear_unowned(state_root: &Path, row: &str) -> bool {
 }
 
 /// `selection.set`: one reply. `window` is whether the connection is a window's, the server's one definition
-/// (`clients::window_name`); `serial` is its roster serial. An accepted selection answers `shared` when the row's agent was started with the hook and `held` when it was not; a clear answers `shared`.
+/// (`clients::window_name`); `setter` is the connection (`ClientGuard::selection`). An accepted selection answers `shared` when the row's agent was started with the hook and `held` when it was not; a clear answers `shared`.
 pub(crate) async fn handle_selection_set(
-    req_id: u64, payload: serde_json::Value, state_root: Option<&Path>, workspaces: &Workspaces, window: bool, serial: u64,
+    req_id: u64, payload: serde_json::Value, state_root: Option<&Path>, workspaces: &Workspaces, window: bool, setter: &Setter,
 ) -> Result<HandlerOutput> {
     let req: SelectionSetReq = serde_json::from_value(payload).context("selection.set payload")?;
     let result = match (&req.drawing, &req.words) {
-        (Some(drawing), _) => set_drawing(state_root, workspaces, window, serial, &req.workspace_id, drawing).await,
-        (_, Some(words)) => set_words(state_root, workspaces, window, serial, &req.workspace_id, words).await,
-        _ => set_selection(state_root, workspaces, window, serial, &req),
+        (Some(drawing), _) => set_drawing(state_root, workspaces, window, setter, &req.workspace_id, drawing).await,
+        (_, Some(words)) => set_words(state_root, workspaces, window, setter, &req.workspace_id, words).await,
+        _ => set_selection(state_root, workspaces, window, setter, &req),
     };
     let frame = match result {
         Ok(state) => Frame::res(req_id, op::SELECTION_SET, serde_json::to_value(SelectionSetRes { state })?),
@@ -141,24 +163,24 @@ fn row_of(
 /// `selection_code`. The row is resolved and the project file read and rendered before the lock; the lock covers the
 /// file's publish or removal and the map.
 fn set_selection(
-    state_root: Option<&Path>, workspaces: &Workspaces, window: bool, serial: u64, req: &SelectionSetReq,
+    state_root: Option<&Path>, workspaces: &Workspaces, window: bool, setter: &Setter, req: &SelectionSetReq,
 ) -> Result<SelectionState, &'static str> {
     let (ws, folder) = row_of(state_root, workspaces, window, &req.workspace_id)?;
     let checked = req.selection.as_ref().map(|sel| {
         if takes_selection(&ws.agent()) { render(&ws, sel) } else { Err(selection_code::NO_AGENT) }
     });
-    publish(&ws.workspace_id, &folder, serial, checked)
+    publish(&ws.workspace_id, &folder, setter, checked)
 }
 
 /// Applies a PDF page's selected words to its row's file. After the row's checks and its agent's (a kind that takes text
 /// takes them), the row's kernel reads the page's words before the setter lock, so a wait for one row's kernel holds no
 /// other row's selection; the compose lock is not taken.
 async fn set_words(
-    state_root: Option<&Path>, workspaces: &Workspaces, window: bool, serial: u64, workspace: &str, words: &SelectedWords,
+    state_root: Option<&Path>, workspaces: &Workspaces, window: bool, setter: &Setter, workspace: &str, words: &SelectedWords,
 ) -> Result<SelectionState, &'static str> {
     let (ws, folder) = row_of(state_root, workspaces, window, workspace)?;
     let checked = if takes_selection(&ws.agent()) { render_words(&ws, words).await } else { Err(selection_code::NO_AGENT) };
-    publish(&ws.workspace_id, &folder, serial, Some(checked))
+    publish(&ws.workspace_id, &folder, setter, Some(checked))
 }
 
 /// Applies a drawing to its row's file. After the row's checks and its agent's, the composite and the publish run
@@ -166,31 +188,37 @@ async fn set_words(
 /// the connection's loop; the setter lock is taken only inside `publish`, after the await. A base that names a page
 /// has the row's kernel draw it first, before the lock, so a wait for one row's kernel holds no other row's drawing.
 async fn set_drawing(
-    state_root: Option<&Path>, workspaces: &Workspaces, window: bool, serial: u64, workspace: &str, drawing: &Drawing,
+    state_root: Option<&Path>, workspaces: &Workspaces, window: bool, setter: &Setter, workspace: &str, drawing: &Drawing,
 ) -> Result<SelectionState, &'static str> {
     let (ws, folder) = row_of(state_root, workspaces, window, workspace)?;
     let page = if takes_drawing(&ws.agent()) { page_of(&ws, drawing).await } else { Err(selection_code::NO_AGENT) };
     let _one_at_a_time = COMPOSE.lock().await;
     let checked = match page {
+        // a connection that has ended writes no picture over the one another connection's file names
+        Ok(_) if !setter.live() => Err(selection_code::PUBLISH_FAILED),
         Ok(page) => render_picture(&ws, drawing, page).await,
         Err(code) => Err(code),
     };
     sot_platform::hold_point_async!("agents.selection.publish", &ws.workspace_id);
-    publish(&ws.workspace_id, &folder, serial, Some(checked))
+    publish(&ws.workspace_id, &folder, setter, Some(checked))
 }
 
 /// The file after `checked` (`None` for a clear): applied under the setter lock, which then records the setter for a
 /// request that sets something (`checked` is `Some`) and drops it otherwise.
 fn publish(
-    row: &str, folder: &Path, serial: u64, checked: Option<Result<String, &'static str>>,
+    row: &str, folder: &Path, setter: &Setter, checked: Option<Result<String, &'static str>>,
 ) -> Result<SelectionState, &'static str> {
     let sets = checked.is_some();
     let file = folder.join(FILE_NAME);
     let hooked = leg_hooked(folder);
     let mut map = setters();
+    if !setter.live() {
+        // its connection's end withdrew what it set, and nobody reads this answer
+        return Err(selection_code::PUBLISH_FAILED);
+    }
     let result = apply(&file, checked, hooked);
     match (&result, sets) {
-        (Ok(_), true) => map.insert(row.to_string(), (serial, file)),
+        (Ok(_), true) => map.insert(row.to_string(), (setter.serial, file)),
         // a removal that failed leaves the file and its setter's entry, so that setter's end or a later clear retries it
         (Err(_), _) if file.exists() => None,
         _ => map.remove(row),
@@ -244,6 +272,7 @@ fn render(ws: &Workspace, sel: &SelectedText) -> Result<String, &'static str> {
 async fn render_words(ws: &Workspace, sel: &SelectedWords) -> Result<String, &'static str> {
     let files = ws.files_mode().map_err(|_| selection_code::BAD_NODE_ID)?;
     let path = files.node_id_to_path(&sel.node_id).map_err(|_| selection_code::BAD_NODE_ID)?;
+    sot_platform::hold_point_async!("agents.selection.kernel", &ws.workspace_id);
     let page = page_words(ws, &sel.node_id, sel.page).await.map_err(|(code, message)| {
         tracing::debug!(row = %ws.workspace_id, code, %message, "a selection's page words were not read");
         code

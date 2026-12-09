@@ -1,0 +1,176 @@
+//! `selection.set` off the connection's loop (`ORDERED`), through real connections served by the real loop over rows
+//! whose state folder is the test's own: a share that waits on its row's kernel holds no other request of its
+//! connection, one connection's shares apply in the order they arrived, and none publishes after its connection's end.
+
+use super::*;
+use crate::agents::selection::FILE_NAME;
+use crate::rows::spawn::state_root::state_dir_for;
+use crate::server::conn::handle_connection;
+use serde_json::json;
+use sot_platform::test_hold::Holds;
+use sot_protocol::ops::{Drawing, InkBase, SelectionSetReq};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+/// How long a test waits for a reply that must come.
+const BOUND: Duration = Duration::from_secs(10);
+
+type Reader = tokio::io::BufReader<tokio::io::ReadHalf<tokio::io::DuplexStream>>;
+type Writer = tokio::io::WriteHalf<tokio::io::DuplexStream>;
+
+/// A window's connection to `services`, served by the real loop: its halves and the task serving it.
+async fn window(services: &Services) -> (Writer, Reader, tokio::task::JoinHandle<Result<()>>) {
+    let (client, server) = tokio::io::duplex(1 << 16);
+    let (srx, stx) = tokio::io::split(server);
+    let task = tokio::spawn(handle_connection(srx, stx, services.clone(), None));
+    let (crx, mut tx) = tokio::io::split(client);
+    let mut rx = codec::buffered(crx);
+    let hello = json!({
+        "client_id": "sel-window", "protocol": sot_protocol::PROTOCOL_VERSION, "app_version": sot_protocol::app_version(),
+        "host": "test-host", "os_user": "test-user", "role": "fe", "name": "fe@test-host",
+    });
+    send(&mut tx, 1, op::HELLO, hello).await;
+    assert_eq!(reply(&mut rx).await.op, op::HELLO);
+    (tx, rx, task)
+}
+
+async fn send(tx: &mut Writer, id: u64, op: &str, payload: serde_json::Value) {
+    codec::write_frame(tx, &Frame::req(id, op, payload), None).await.unwrap();
+}
+
+/// The next reply on the connection, within `BOUND`; events are passed over.
+async fn reply(rx: &mut Reader) -> Frame {
+    let next = async {
+        loop {
+            let (frame, _) = codec::read_frame(rx).await.unwrap();
+            if frame.kind == Kind::Res {
+                return frame;
+            }
+        }
+    };
+    tokio::time::timeout(BOUND, next).await.expect("a reply within the bound")
+}
+
+/// The row's selection file, its state folder made.
+fn file_of(services: &Services, id: &str) -> PathBuf {
+    let folder = state_dir_for(services.state_root.as_deref().unwrap(), id);
+    std::fs::create_dir_all(&folder).unwrap();
+    folder.join(FILE_NAME)
+}
+
+/// A Claude row in `project` whose stand-in kernel (in `kernel`) reads `alpha beta` on page 2 of `doc.pdf`.
+#[cfg(unix)]
+fn words_row(services: &Services, project: &Path, kernel: &Path, id: &str) -> PathBuf {
+    use base64::Engine as _;
+    let words = br#"{"page":2,"cut":false,"lines":[[[0,0,1000,1000,"alpha"],[2000,0,3000,1000,"beta"]]]}"#;
+    let blob = base64::engine::general_purpose::STANDARD.encode(words);
+    let answer = json!({"matched": true, "mime": sot_protocol::ops::PAGE_WORDS_MIME, "blob_base64": blob});
+    std::fs::write(project.join("doc.pdf"), b"%PDF-1.4").unwrap();
+    services.workspaces.insert(crate::files::preview::ink_tests::row_with_kernel(kernel, project, id, "claude", answer));
+    file_of(services, id)
+}
+
+/// `alpha beta` selected on page 2 of the row's `doc.pdf`.
+#[cfg(unix)]
+fn words(id: &str) -> serde_json::Value {
+    let text = "alpha beta";
+    let digest = sot_protocol::selection_digest(text);
+    let words = sot_protocol::ops::SelectedWords { node_id: "files:doc.pdf".into(), page: 2, first: 0, last: 1, len: text.len() as u32, digest };
+    serde_json::to_value(SelectionSetReq { workspace_id: id.into(), selection: None, drawing: None, words: Some(words) }).unwrap()
+}
+
+/// A share that waits on its row's kernel holds no other request of its connection: a ping sent behind it is answered
+/// while the share's kernel step is held, and the share is answered once it is released.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_ping_is_answered_while_a_shares_kernel_step_is_held() {
+    let (root, project, kernel) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let services = Services::for_test("sel", root.path());
+    let file = words_row(&services, project.path(), kernel.path(), "ws-so-1");
+    let arm = Holds::here().arm("agents.selection.kernel").key("ws-so-1").hold(1);
+    let (mut tx, mut rx, task) = window(&services).await;
+
+    send(&mut tx, 2, op::SELECTION_SET, words("ws-so-1")).await;
+    arm.reached_async(0).await;
+    send(&mut tx, 3, op::PING, json!({})).await;
+    let first = reply(&mut rx).await;
+    assert_eq!((first.id, first.op.as_str()), (3, op::PING), "the ping is answered while the share waits: {first:?}");
+    arm.release(0);
+    let shared = reply(&mut rx).await;
+    assert_eq!((shared.id, shared.payload["state"].as_str()), (2, Some("held")), "{shared:?}");
+    assert!(file.exists(), "the share is published once its kernel step ends");
+
+    drop((tx, rx));
+    tokio::time::timeout(BOUND, task).await.unwrap().unwrap().unwrap();
+}
+
+/// One connection's shares apply in the order they arrived: a clear sent behind a share that waits on its row's kernel
+/// runs after that share, so the row ends cleared, where the clear alone would have finished first.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_later_clear_never_loses_to_an_earlier_share_that_finishes_later() {
+    let (root, project, kernel) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let services = Services::for_test("sel", root.path());
+    let file = words_row(&services, project.path(), kernel.path(), "ws-so-2");
+    let arm = Holds::here().arm("agents.selection.kernel").key("ws-so-2").hold(1);
+    let (mut tx, mut rx, task) = window(&services).await;
+
+    send(&mut tx, 2, op::SELECTION_SET, words("ws-so-2")).await;
+    arm.reached_async(0).await;
+    send(&mut tx, 3, op::SELECTION_SET, json!({"workspace_id": "ws-so-2", "selection": null})).await;
+    // the ping's reply says the loop has read the clear before it
+    send(&mut tx, 4, op::PING, json!({})).await;
+    let mut answered = vec![reply(&mut rx).await.id];
+    while answered.last() != Some(&4) {
+        answered.push(reply(&mut rx).await.id);
+    }
+    arm.release(0);
+    while answered.len() < 3 {
+        answered.push(reply(&mut rx).await.id);
+    }
+    assert!(!file.exists(), "the clear, sent last, is the row's last word (replies in order {answered:?})");
+
+    drop((tx, rx));
+    tokio::time::timeout(BOUND, task).await.unwrap().unwrap().unwrap();
+}
+
+/// A Claude row in `project` that takes a drawing.
+fn canvas_row(services: &Services, project: &Path, id: &str) -> PathBuf {
+    let mut row = crate::rows::Workspace::from_label(id, project.to_path_buf(), false, "claude".into(), String::new(), String::new());
+    row.workspace_id = id.to_string();
+    services.workspaces.insert(row);
+    file_of(services, id)
+}
+
+fn canvas(id: &str) -> serde_json::Value {
+    let drawing = Drawing { base: InkBase::Canvas, strokes: vec![vec![[20_000, 20_000], [40_000, 40_000]]] };
+    serde_json::to_value(SelectionSetReq { workspace_id: id.into(), selection: None, drawing: Some(drawing), words: None }).unwrap()
+}
+
+/// A share that finishes after its connection's end publishes nothing: a drawing held before its publish while its
+/// window's connection ends leaves no file. Another window's drawing, queued behind it on the compose lock, is
+/// answered only after that publish has run, which is how the test knows it ran.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_share_that_finishes_after_its_connections_end_publishes_nothing() {
+    let (root, project) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let services = Services::for_test("sel", root.path());
+    let (gone, kept) = (canvas_row(&services, project.path(), "ws-so-3a"), canvas_row(&services, project.path(), "ws-so-3b"));
+    let arm = Holds::here().arm("agents.selection.publish").key("ws-so-3a").hold(1);
+
+    let (mut tx, rx, task) = window(&services).await;
+    send(&mut tx, 2, op::SELECTION_SET, canvas("ws-so-3a")).await;
+    arm.reached_async(0).await;
+    drop((tx, rx));
+    tokio::time::timeout(BOUND, task).await.expect("the connection ends while its share is held").unwrap().unwrap();
+
+    let (mut tx, mut rx, task) = window(&services).await;
+    send(&mut tx, 2, op::SELECTION_SET, canvas("ws-so-3b")).await;
+    arm.release(0);
+    let other = reply(&mut rx).await;
+    assert_eq!(other.payload["state"], "held", "{other:?}");
+    assert!(kept.exists(), "the live window's drawing is published");
+    assert!(!gone.exists(), "the drawing that finished after its connection's end published nothing");
+
+    drop((tx, rx));
+    tokio::time::timeout(BOUND, task).await.unwrap().unwrap().unwrap();
+}

@@ -284,6 +284,7 @@ pub async fn run(opts: Opts) -> Result<()> {
         let services = Services {
             session, mathjax, pluto, files_mode, preview_changed_tx, label, workspaces, ws_events_tx, agent_events_tx,
             links, fe_command_tx, repl_frame_tx, clients, topology_store, topo_changed_tx, leases, chat, update,
+            state_root: sot_platform::host::state_dir::sot_state_dir(),
         };
         tasks.push(tokio::spawn(run_local(path, services)));
     }

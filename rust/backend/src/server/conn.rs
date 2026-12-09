@@ -351,14 +351,14 @@ where
     // (`dispatch::place`) runs as its own task in `jobs`, a pooled one
     // bounded to `OFFLOOP_CONCURRENCY` concurrent (the semaphore is acquired INSIDE
     // each job, never here, so queuing one never blocks reading the next
-    // frame). `tx` stays this loop's alone — a job has no way to reach the
+    // frame), an ordered one after the one read before it. `tx` stays this loop's alone — a job has no way to reach the
     // socket, so it hands its finished reply to `out_tx` and the loop
     // (`out_rx`, drained in the select below) writes it exactly like an
     // inline reply. Dropping `jobs` (this function returning, any path)
     // detaches whatever is still running (`Jobs`): a job ends on its own
     // bounds, and its reply, with nobody left to write it, is dropped.
     let (out_tx, mut out_rx): (OutTx, _) = mpsc::channel(OFFLOOP_CONCURRENCY);
-    let mut jobs = Jobs(JoinSet::new());
+    let mut jobs = Jobs::default();
     let job_sem = Arc::new(Semaphore::new(OFFLOOP_CONCURRENCY));
 
     // This connection's chat watches: subscribed here, like the buses above, so no event between is lost, and dropped
@@ -384,6 +384,7 @@ where
         client_id: client_guard.as_ref().map(|g| g.client_id().to_string()).unwrap_or_default(),
         hello_host,
         window: crate::clients::window_name(&hello.hello().role, hello.hello().name.as_deref()).is_some(),
+        selection: client_guard.as_ref().map(crate::clients::ClientGuard::selection).expect("registered above"),
         repl_numbers: client_guard.as_ref().map(crate::clients::ClientGuard::numbers).unwrap_or_default(),
         site_owner: client_guard.as_ref().map_or(0, crate::clients::ClientGuard::site_owner),
         chat_conn: chat_watch.conn.clone(),

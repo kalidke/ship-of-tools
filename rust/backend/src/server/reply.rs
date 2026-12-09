@@ -109,24 +109,48 @@ const OFFLOOP_QUEUE_TIMEOUT: std::time::Duration = std::time::Duration::from_sec
 /// connection closes, as an inline op always did: an op once read has its
 /// effect, and only its reply is lost. So the set detaches its jobs when it is
 /// dropped rather than aborting them, and each ends on its own bounds.
-pub(super) struct Jobs(pub(super) JoinSet<()>);
+#[derive(Default)]
+pub(super) struct Jobs {
+    set: JoinSet<()>,
+    /// The end of the last ordered job (`spawn_ordered`), which the next one waits for.
+    last_ordered: Option<tokio::sync::oneshot::Receiver<()>>,
+}
+
+impl Jobs {
+    /// Spawns `fut` as a job without a permit that starts once the previous ordered job has ended, in the order fixed
+    /// here, before the loop reads again; a job ends its turn however it ends (`turn` is dropped with it, in a panic too).
+    pub(super) fn spawn_ordered<F>(&mut self, out_tx: OutTx, req_id: u64, op_name: String, fut: F)
+    where
+        F: std::future::Future<Output = Result<HandlerOutput>> + Send + 'static,
+    {
+        let (turn, next) = tokio::sync::oneshot::channel::<()>();
+        let before = self.last_ordered.replace(next);
+        spawn_job(&mut self.set, None, out_tx, req_id, op_name, async move {
+            let _turn = turn;
+            if let Some(before) = before {
+                let _ = before.await;
+            }
+            fut.await
+        });
+    }
+}
 
 impl Drop for Jobs {
     fn drop(&mut self) {
-        self.0.detach_all();
+        self.set.detach_all();
     }
 }
 
 impl std::ops::Deref for Jobs {
     type Target = JoinSet<()>;
     fn deref(&self) -> &JoinSet<()> {
-        &self.0
+        &self.set
     }
 }
 
 impl std::ops::DerefMut for Jobs {
     fn deref_mut(&mut self) -> &mut JoinSet<()> {
-        &mut self.0
+        &mut self.set
     }
 }
 
