@@ -173,8 +173,17 @@ earlier text of the sections above and the integration-test assignment by pass.
 
 ## State
 
-v0.7.5 is published (2026-12-01), and a plain install moves a computer to it; `docs/UPDATE-AGENT.md` is the one update
-procedure an agent follows, from any 0.6 or 0.7 install. Its cut, its publish and what it carries are told below,
+v0.7.6 is published (2026-12-08), and a plain install moves a computer to it; `docs/UPDATE-AGENT.md` is the one update
+procedure an agent follows, from any 0.6 or 0.7 install. It is a fixes release, cut from `main` that morning as a final
+with no candidate, as 0.7.5 was, on the maintainer's word in a session's pane, after the whole local gate had passed at
+the commit before the release's; its release workflow's builds, smokes and install smokes passed. It was installed by
+archive on the hub before noon (the daemon restarted on the maintainer's word, ending seven open REPLs, and every
+session was there after it), and published within the hour on his word in a session's pane. The hub, installed by
+archive, stays pinned at the release until a plain install. That evening the session of the window computer the
+maintainer uses moved it to the release by a plain install, on his word in its own pane (its daemon restarted, ending
+one open REPL), and the comm matrix then passed between it and the hub, six lines of six. It is 0.7.5 with what this
+page names past 0.7.5 below.
+v0.7.5 was published 2026-12-01. Its cut, its publish and what it carries are told below,
 where this page speaks of v0.7.5. v0.7.4 was published 2026-11-28; its cut, its installs and what it carries are
 told below, where this page speaks of the 0.7.4 candidates and of what `main` holds past 0.7.3. v0.7.3 was published
 2026-11-21. It is the third 0.7.3 candidate's code under the final
@@ -291,18 +300,19 @@ Closed). The manual's page of what each release adds names no release in its tit
 that correction on 2026-11-30. The hosted Linux tests run on Ubuntu 26.04, with the test changes that needed
 (CI-UBUNTU-2604, Closed), and the hosted checks job's bound holds a run with no build cache
 (HOSTED-CHECKS-BOUND-MET-ONLY-WITH-A-CACHE, Closed; why the Julia workflow's caches pile up past the repository's
-limit is not found, CI-JULIA-CACHES-FILL-THE-LIMIT, open). Past 0.7.5, `main` holds two fixes, used by no person: a
+limit is not found, CI-JULIA-CACHES-FILL-THE-LIMIT, open). Past 0.7.5, 0.7.6 carries two fixes, used by no person: a
 session's Julia REPL no longer gets the REPL program's own `serve` in its `Main`, where through 0.7.5 it made a bare
 `serve` ambiguous for a package that exports one, as people working in sessions met on 2026-12-02
 (REPL-EXPORTS-SERVE-INTO-MAIN, Closed). The second: no hook infers a red card from a question mark, and the rule a
 session reads says a card is for a decision that parks the work, with the start line for a kept question saying it is
 already stamped; sessions load their skills and hooks from their computer's install, so the new words reach them with
 a release (QUESTION-IN-CONVERSATION-MADE-A-CARD, Closed; a typed side question still withdraws a standing card,
-TYPED-SIDE-QUESTION-WITHDRAWS-A-STANDING-CARD, open). Also on `main` since 2026-12-07, on the maintainer's word that
+TYPED-SIDE-QUESTION-WITHDRAWS-A-STANDING-CARD, open). Also in 0.7.6, on `main` since 2026-12-07, on the maintainer's word that
 day after a session measured the cost for him: the monitor's sampler reads a computer's GPUs from one `nvidia-smi` it
 keeps running, where it had started one for each sample, which on a computer whose GPU nothing else holds open started
-and stopped the GPU each time (MONITOR-POLL-STARTS-THE-GPU, Closed); it takes effect when a hub's daemon runs it, and
-no person has used it yet. Also on `main` since 2026-12-07, after the maintainer reported on
+and stopped the GPU each time (MONITOR-POLL-STARTS-THE-GPU, Closed); it takes effect when a hub's daemon runs it. The
+hub's has since its install of 0.7.6, and minutes later each of three watched computers held one `nvidia-smi` of it,
+started with the daemon and still running; no person has used the monitor drawer with it yet. Also in 0.7.6, on `main` since 2026-12-07, after the maintainer reported on
 2026-12-03 that setting up Slack is confusing and asked for a manual section that shows it in pictures, and asked on
 2026-12-07 for real pictures of Slack's pages: the manual's Slack setup page shows the Chat panel's first screen and
 its three steps in pictures taken from a window with the demo project, and Slack's own pages in the maintainer's
@@ -312,7 +322,7 @@ channel's invite stays a drawing); the screens after the codes are sent stay in 
 that for now it serves only sessions on the hub, which the chat page also says. Taking the pictures showed
 that the panel's top line, by which the manual tells its screens apart, is not drawn while the panel has the keys
 (CHAT-TITLE-COVERED-WHILE-THE-PANEL-HAS-THE-KEYS, open).
-`main` carries 0.7.6-dev, and past 0.7.3 it holds, as the release does, the fix for the preview fault named above, which the maintainer used on the candidate
+`main` carries 0.7.7-dev, and past 0.7.3 it holds, as the release does, the fix for the preview fault named above, which the maintainer used on the candidate
 and reported as passing (a page of twelve large tables, a switch away and back): built table sets are
 kept within a budget so a return to such a session draws them at once, no table is built in the frame that first
 draws an arriving session or uncovers the preview, and a covered preview builds nothing and keeps what it holds;
