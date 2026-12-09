@@ -321,6 +321,33 @@ fn children_from_a_listing_with_no_answer_rule_nothing_out() {
     }
 }
 
+/// A REPL host runs the daemon's program but is no daemon: a listing whose only `sotd` is a REPL host that outlived its
+/// daemon reads as no daemon.
+#[cfg(unix)]
+#[test]
+fn a_listing_with_a_repl_host_and_no_daemon_reads_as_no_daemon() {
+    let all = procs::parse_ps("20 1 sotd /p/bin/sotd repl-host --dir /s/repl --workspace w\n21 20 julia /j/julia -e ShipToolsRepl.run_shim()\n").unwrap();
+    assert_eq!(procs::daemon_pids(&all, Path::new("/p")), Vec::<u32>::new());
+    assert_eq!(children_in(Ok(all), Path::new("/p")), None);
+}
+
+/// A REPL host under a daemon is one live REPL, whether its child has started and whether a guard stands between
+/// (Linux: the daemon's child is the host's guard, `sotd-guard`, and the serving host is the guard's child).
+#[cfg(unix)]
+#[test]
+fn a_repl_host_under_a_daemon_is_a_live_repl() {
+    let listing = [
+        "10 1 sotd /p/bin/sotd --label sot",
+        "20 10 sotd-guard /p/bin/sotd repl-host --dir /s/a/repl --workspace a",
+        "21 20 sotd /p/bin/sotd repl-host --dir /s/a/repl --workspace a",
+        "22 21 julia /j/julia -e ShipToolsRepl.run_shim()",
+        "30 10 sotd /p/bin/sotd repl-host --dir /s/b/repl --workspace b",
+    ];
+    let all = procs::parse_ps(&format!("{}\n", listing.join("\n"))).unwrap();
+    assert_eq!(procs::daemon_pids(&all, Path::new("/p")), [10]);
+    assert_eq!(children_in(Ok(all), Path::new("/p")), Some(vec!["repl", "repl"]));
+}
+
 /// Where the Unix questions go. `SOT_INSTALL_TTY` wins whatever the terminals are; otherwise `/dev/tty` only when
 /// standard output or error is a terminal (a person's), never behind an agent's piped shell tool, where `/dev/tty` is
 /// the row's terminal.

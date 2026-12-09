@@ -134,9 +134,14 @@ pub(super) fn runs(p: &Proc, prefix: &Path, bin: &str) -> bool {
     p.name == bin && p.exe == prefix.join("bin").join(bin).to_string_lossy()
 }
 
-/// The pids of the install's daemon processes.
+/// The pids of the install's daemon processes. A REPL host runs the same program and is none.
 pub(super) fn daemon_pids(all: &[Proc], prefix: &Path) -> Vec<u32> {
-    all.iter().filter(|p| runs(p, prefix, "sotd")).map(|p| p.pid).collect()
+    all.iter().filter(|p| runs(p, prefix, "sotd") && !repl_host(&p.args)).map(|p| p.pid).collect()
+}
+
+/// Whether a command line is a REPL host's (`sotd repl-host ...`): it has the word `repl-host`.
+pub(super) fn repl_host(args: &str) -> bool {
+    args.split_whitespace().any(|word| word == "repl-host")
 }
 
 /// Whether a window of the install at `prefix` runs.

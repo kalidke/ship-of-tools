@@ -132,10 +132,10 @@ pub(super) fn children_in(listing: Result<Vec<procs::Proc>, String>, prefix: &Pa
     Some(all.iter().filter(|p| daemon.contains(&p.ppid)).filter_map(|p| child_kind(&p.args)).collect())
 }
 
-/// A daemon child's kind from its command line: the REPL sidecar runs ShipToolsRepl's shim, the Pluto server the
-/// daemon's `julia/pluto/start.jl`.
+/// A daemon child's kind from its command line: a REPL is a REPL host, or under a daemon older than the host the
+/// REPL sidecar running ShipToolsRepl's shim; the Pluto server runs the daemon's `julia/pluto/start.jl`.
 pub(super) fn child_kind(args: &str) -> Option<&'static str> {
-    if args.contains("ShipToolsRepl.run_shim") {
+    if procs::repl_host(args) || args.contains("ShipToolsRepl.run_shim") {
         return Some("repl");
     }
     let pluto = args.split_whitespace().any(|w| {

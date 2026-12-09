@@ -283,9 +283,12 @@ Guarantees, each with the mechanism it rests on. Install:
   only where this run owns it (Unix: an active `sotd.service` no window holds; Windows: the window's supervisor, by its
   converge), and stopped, whatever its version, only where the run's role has no daemon here (Unix: the retire of an
   active `sotd.service`) or an update applies at the desk (Windows); each only once its live work (`sotd update repls`:
-  REPL rows and the Pluto server; a daemon that cannot say is judged by its own child processes, by parent id) is
-  answered: yes at a console, or `--restart-daemon`/`-RestartDaemon`; else the run stops changing nothing. The Unix
-  console is the file `SOT_INSTALL_TTY` names when set, else `/dev/tty` only when standard output or error is a terminal
+  REPL rows and the Pluto server; a daemon that cannot say is judged by its own child processes, by parent id, where a
+  REPL host, `sotd repl-host`, is a REPL and, though it runs the daemon's program, never a daemon, as the tests
+  `a_listing_with_a_repl_host_and_no_daemon_reads_as_no_daemon` and `a_repl_host_under_a_daemon_is_a_live_repl` in
+  `install/daemon_tests.rs` pin) is answered: yes at a console, or `--restart-daemon`/`-RestartDaemon`; else the run
+  stops changing nothing. The Unix console is the file `SOT_INSTALL_TTY` names when set, else `/dev/tty` only when
+  standard output or error is a terminal
   (a person at `curl | bash` or in a terminal-only row); an agent's shell tool captures both, where `/dev/tty` is the row's
   terminal, so there is no console and the run stops with its `daemon:` line (the role question refuses): `console` in
   `install/daemon.rs`, pinned with the variable's reading by tests there. `docs/UPDATE-AGENT.md` still sets
