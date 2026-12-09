@@ -34,6 +34,8 @@ pre(t, s, tool, id; kw...) = line(t; hook = "PreToolUse", session_id = s, tool_n
 post(t, s, tool, id, dur; hook = "PostToolUse", kw...) =
     line(t; hook, session_id = s, tool_name = tool, tool_use_id = id, duration_ms = dur, kw...)
 
+hexrgb(h) = Tuple(parse(Int, h[i:i+1]; base = 16) / 255 for i in (2, 4, 6))
+
 # The spans the state holds, relative to T0, `:open` for what has not ended.
 at(t) = t == OPEN ? :open : t - T0
 lane(m, row, k) = m.rows[row].lanes[k]
@@ -270,6 +272,20 @@ bars(tl, kinds...) = sort!([(b.kind == :call ? b.label : b.kind, b.t0 - T0, b.t1
                          line(300; hook = "Stop", session_id = S1)])
         tick!(m, 3 * 60 * MIN)
         @test isempty(timeline(m, "r").bars) && isempty(timeline(m, "r").lanes)
+    end
+
+    @testset "a tool's color is fixed by its name" begin
+        named = collect(keys(AgentsView.TOOL_COLORS))
+        @test length(named) >= 16
+        cols = [hexrgb(AgentsView.tool_color(k)) for k in named]
+        @test length(unique(AgentsView.tool_color.(named))) == length(named)
+        for i in eachindex(cols), j in 1:i-1                   # no two near enough to take for one in a legend
+            @test sqrt(sum((cols[i] .- cols[j]) .^ 2)) > 0.2
+        end
+        other = AgentsView.tool_color("mcp__something__else")
+        @test other == AgentsView.tool_color("another one") && !(other in AgentsView.tool_color.(named))
+        @test AgentsView.tool_color("Task") == AgentsView.tool_color("Agent")
+        @test AgentsView.tool_color("Bash") == AgentsView.tool_color("Bash")   # no state: not by place in a figure
     end
 
     @testset "the preview: CairoMakie loads at the first one, and the PNG is the pane's size" begin

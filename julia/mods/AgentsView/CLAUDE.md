@@ -14,6 +14,9 @@ tests and scripts that feed it by hand.
   `label`, `slug`, `agent_state`) and `Event{:agent}` (one record line each, `row` its workspace id); the tree; and
   `timeline`, the pure model a preview draws. `ext/AgentsViewCairoMakieExt.jl`: the drawing, a CairoMakie extension
   that `preview` loads with `Base.require` at the first preview, then tells its rows `changed`.
+- A tool's color is fixed by its name (`tool_color`, no state): one color for each of the tools Claude Code and Codex
+  commonly call, no two alike, a renamed tool (`Task`, `shell`) on its canonical tool's, and one neutral gray for any
+  other tool, which the legend still names. Its tests run in the scoped gate, the whole gate and the hosted Julia job.
 - The record line keys it reads: `t`, `hook`, `session_id`, `agent_id`, `agent_type`, `tool_name`, `tool_use_id`,
   `duration_ms`, `is_interrupt`, `notification_type`, `prompt` (its first lines), `launched_agent_id`, and an Agent
   call's `description` and `subagent_type`. `prompt`, `description` and `subagent_type` are this reader's names for

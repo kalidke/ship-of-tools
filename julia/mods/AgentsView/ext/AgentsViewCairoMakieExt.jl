@@ -25,8 +25,7 @@ function AgentsView.draw_png(t::Timeline, w::Int, h::Int)
     isempty(bands) || poly!(ax, [rect(b, 0.4) for b in bands]; color = [Makie.to_color(BAND[b.kind]) for b in bands])
     calls = filter(b -> b.kind == :call, t.bars)
     tools = unique(b.label for b in calls)
-    palette = Makie.wong_colors()
-    color(tool) = palette[mod1(findfirst(==(tool), tools), length(palette))]
+    color(tool) = Makie.to_color(AgentsView.tool_color(tool))
     isempty(calls) || poly!(ax, [rect(b, 0.22) for b in calls]; color = [color(b.label) for b in calls])
     for b in calls
         b.open && text!(ax, x(b.t1), b.lane; text = "$(b.label) $(age(b.t1 - b.t0)) ", align = (:right, :bottom),

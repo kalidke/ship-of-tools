@@ -51,7 +51,7 @@ Guarantees, each with the mechanism it rests on:
   `julia/pluto`, `examples/`, `dev/`, and an empty diff. Docs alone (`docs/`, markdown outside the pieces) select no test.
   The workspace build, all three clippy lines and both cross checks run in every scope; only test jobs narrow: a touched
   crate's tests, and its doc tests when it has a library target (a binary-only crate has no doc job and no doc result) but not its dependents' tests, which the hosted run on main still runs; the Julia packages
-  touched, the shell suites of the touched group, and the
+  touched (`JULIA_PKGS` in rc-gate.sh: core, the kernel, the REPL, the two preview plugins and the AgentsView mod), the shell suites of the touched group, and the
   installer-publish jobs when `scripts` or any crate is touched. A path that a Rust test reads from outside its own crate also adds a piece `tree <name>`
   (`gate_tree_pieces`), and the tests of `gate_tree_tests` for that piece run whatever crates were selected: a changed
   Rust source or crate manifest (`tree rust`: the platform's source scans, the capsule's isolation and dependency-graph

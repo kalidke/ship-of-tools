@@ -242,6 +242,25 @@ function tree_children(m::Agents, id::AbstractString)
      for (k, l) in shown_subs(r, m.now)]
 end
 
+# A tool's color is fixed by its name, the same in every figure: one hex color for each of the tools Claude Code and
+# Codex commonly call, no two alike, and one neutral gray for any other tool, which the legend still names. A tool a
+# newer release renamed (`Task` is `Agent`, Codex's `shell` is `Bash`) takes its canonical tool's color.
+const TOOL_COLORS = Dict("Bash" => "#E69F00", "Read" => "#0072B2", "Edit" => "#009E73", "Write" => "#D55E00",
+                         "Grep" => "#CC79A7", "Glob" => "#56B4E9", "Agent" => "#6A3D9A", "WebFetch" => "#8C564B",
+                         "WebSearch" => "#17BECF", "TodoWrite" => "#B2B800", "NotebookEdit" => "#A6761D",
+                         "Skill" => "#E7298A", "AskUserQuestion" => "#66A61E", "apply_patch" => "#1F2A7A",
+                         "update_plan" => "#F0A0A0", "view_image" => "#1B7837")
+const TOOL_ALIAS = Dict("Task" => "Agent", "MultiEdit" => "Edit", "shell" => "Bash", "local_shell" => "Bash",
+                        "exec_command" => "Bash", "web_search" => "WebSearch")
+const OTHER_TOOL_COLOR = "#999999"
+
+"""
+    tool_color(tool) -> String
+
+The hex color a tool's calls are drawn in, by its name alone.
+"""
+tool_color(tool::AbstractString) = get(TOOL_COLORS, get(TOOL_ALIAS, tool, tool), OTHER_TOOL_COLOR)
+
 """
     Bar(lane, t0, t1, kind, label, open)
 
