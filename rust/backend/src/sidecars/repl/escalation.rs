@@ -9,8 +9,6 @@ use serde_json::Value;
 use tokio::sync::oneshot;
 use tokio::time::Instant;
 
-use sot_containment::Contained;
-
 /// How long the child must say nothing, with an interrupt unanswered, before the first signal, and after the last
 /// before the daemon gives the answer itself.
 const QUIET: Duration = Duration::from_secs(1);
@@ -31,7 +29,7 @@ const FORCE_SPAN: Duration = Duration::from_millis(if cfg!(any(target_os = "maco
 
 /// An unanswered `repl.interrupt` the child says nothing through. An eval that never yields holds the shim's one
 /// thread, so the shim cannot read the request (julia/repl `handle_interrupt`): once the child has said nothing for
-/// `QUIET`, it is sent one interrupt signal (`Contained::interrupt`), which Julia raises at the eval's next safepoint
+/// `QUIET`, it is sent one interrupt signal (`host.interrupt`), which Julia raises at the eval's next safepoint
 /// and holds through C code, compiling and garbage collection, as the stock REPL's Ctrl-C does. A forced request
 /// (`force: true`) sends them `BURST_GAP` apart for `FORCE_SPAN`, which Julia forces into code with no safepoint, and
 /// into C code, the compiler and the collector too, where it can crash or hang the REPL. Any line from the child
@@ -105,8 +103,8 @@ impl Escalation {
         self.at
     }
 
-    /// Send the next signal, or answer when they are over.
-    pub(super) fn step(mut self, contained: &Contained) -> Next {
+    /// Send the next signal through `interrupt` (false: its host's lane is closed), or answer when they are over.
+    pub(super) fn step(mut self, interrupt: impl FnOnce() -> bool) -> Next {
         let now = Instant::now();
         if self.over {
             return Next::GiveUp(self.id, anyhow!(unanswered(self.force)));
@@ -117,9 +115,9 @@ impl Escalation {
             self.at = now + QUIET;
             return Next::Again(self);
         }
-        if let Err(e) = contained.interrupt() {
-            tracing::warn!(error = %e, "repl interrupt signal not sent");
-            return Next::GiveUp(self.id, anyhow!(not_sent(&e.to_string())));
+        if !interrupt() {
+            tracing::warn!("repl interrupt signal not sent: its host's lane is closed");
+            return Next::GiveUp(self.id, anyhow!(not_sent("its host's lane is closed")));
         }
         self.signalled(now);
         Next::Again(self)

@@ -564,7 +564,7 @@ folder trust: `under_declared_prefix`, `claude_prepared_within`, `effective_clau
 `Repl`: `Workspace::repl` gives a row's REPL its folder, `repl` in the row's state folder, none with no state root, and
 its host's birth, `HostBirth`: `sotd repl-host` from the daemon's own path, started through the daemon's process
 `Signal`, its input and output closed, its standard error the daemon's log and its temporary folder a child folder of
-the daemon's, `ChildTmp`, retired when the host exits; the REPL does not call the birth yet); files (`FilesMode`, `ConceptStore`, `Watcher`); messaging (`edit_entry`,
+the daemon's, `ChildTmp`, retired when the host exits); files (`FilesMode`, `ConceptStore`, `Watcher`); messaging (`edit_entry`,
 `read_comm_agents`, `remove_comm_agents_for_workspace`, `stamp_last_seen`, `last_joiner`, the stamp's parser and
 formatter `epoch_of` and `iso8601_utc_from_secs`, the wake's `dialog_of`,
 `startup_of`, `type_if_free`, the list's `wake::codex::not_woken_by_mail`);

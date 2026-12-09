@@ -34,6 +34,19 @@ pub struct Start {
 }
 
 impl Start {
+    /// A start whose lines its owner keeps (`Start::keep`): the REPL's daemon, which reads its child's stderr through
+    /// the child's host.
+    pub fn kept() -> Start {
+        Start { since: Instant::now(), lines: Arc::default() }
+    }
+
+    /// Keeps `line`, the newest of the last `TAIL_LINES`.
+    pub fn keep(&self, line: String) {
+        let mut kept = self.lines.lock().unwrap_or_else(|e| e.into_inner());
+        kept.truncate(TAIL_LINES - 1);
+        kept.push_front(line);
+    }
+
     /// The one phrase for a child that has not said it is ready, in an answer and in the log: `<who> is still starting
     /// after <N> s; its last stderr lines: <oldest> / ... / <newest>` (`Start::last_lines`), or `<who> is still
     /// starting after <N> s; it has written nothing to stderr`.

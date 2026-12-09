@@ -46,8 +46,8 @@ pub enum LaneEnd {
 }
 
 /// Dials the host of the canonical REPL folder `dir` and attaches, the challenge answered within `wait`, then `host.go`:
-/// `None` when nothing listens there; an error when what answers is not proven this account's host, or speaks another
-/// lane.
+/// `None` when nothing listens there or nothing answers within `wait` (a host that is ending); an error when what
+/// answers is not this account's host, or speaks another lane.
 pub async fn attach(dir: &Path, wait: Duration) -> std::io::Result<Option<Lane>> {
     let endpoint = wire::endpoint(dir)?;
     let proven = tokio::task::spawn_blocking(move || {
@@ -58,7 +58,8 @@ pub async fn attach(dir: &Path, wait: Duration) -> std::io::Result<Option<Lane>>
         let mut exchange = HostExchange::default();
         match PlatformEndpoint::default().challenge(&client, &mut exchange, std::time::Instant::now() + wait) {
             ChallengeOutcome::Proven(host) => Ok(exchange.hello().cloned().map(|hello| (client, hello, host))),
-            _ => Err(std::io::Error::other("what answers on the REPL's lane is not proven its host")),
+            ChallengeOutcome::Undetermined => Ok(None),
+            ChallengeOutcome::Foreign => Err(std::io::Error::other("what answers on the REPL's lane is not proven its host")),
         }
     });
     let Some((client, hello, host)) = proven.await.map_err(std::io::Error::other)?? else {

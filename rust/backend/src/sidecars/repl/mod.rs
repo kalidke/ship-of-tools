@@ -82,6 +82,10 @@ pub(crate) enum ReplEnded {
     /// Its own display ended under it (Linux), so the supervisor ended the child: a child left on an ended display
     /// could open the display's name once another account binds it.
     DisplayEnded,
+    /// Its host ended with no record: it was killed.
+    Killed,
+    /// Another connection took its host's lane; the REPL lives, and the next request takes the lane back.
+    LaneTaken,
 }
 
 impl ReplEnded {
@@ -93,7 +97,7 @@ impl ReplEnded {
                 "the REPL before this one was ended because its own display (Xvfb) ended; this is a new REPL with a \
                  new display, and nothing the old one defined or loaded is here",
             ),
-            Self::Restarted | Self::Stopped | Self::Died => None,
+            Self::Restarted | Self::Stopped | Self::Died | Self::Killed | Self::LaneTaken => None,
         }
     }
 }
@@ -109,6 +113,11 @@ impl std::fmt::Display for ReplEnded {
             Self::DisplayEnded => {
                 "the REPL's own display (Xvfb) ended, so the REPL was ended with it before this eval ended; your next \
                  eval starts a new REPL with a new display"
+            }
+            Self::Killed => "the REPL host ended with no record (killed) before this eval ended; your next eval starts a new REPL",
+            Self::LaneTaken => {
+                "another connection took the REPL's lane before this eval ended; the REPL still runs, and your next \
+                 request takes the lane back"
             }
         })
     }
@@ -211,7 +220,6 @@ struct ReplInner {
     /// The REPL's folder, its host's fence and record (`None`: this computer has no state folder, so no REPL starts).
     folder: Option<PathBuf>,
     /// How a host for this REPL is started.
-    #[allow(dead_code, reason = "the REPL does not call its birth yet: it still starts its Julia itself")]
     birth: HostBirth,
 }
 
@@ -237,7 +245,8 @@ impl Slot {
         let Some(retiring) = self.retiring.as_mut() else {
             return Ok(());
         };
-        let outcome = retiring.retire(REPL_RESTART_WAIT).await;
+        // The host's end may take its wait twice: once for its own end, once after it is terminated.
+        let outcome = retiring.retire(REPL_RESTART_WAIT * 2 + host::HOST_ATTACH_WAIT).await;
         if retiring.is_done() {
             self.retiring = None;
         }
@@ -462,13 +471,22 @@ impl Repl {
         slot.settle().await?;
         let sup = self.spawn(&slot.project).await?;
         let tx = sup.tx.clone();
+        // A live host runs the project it was started with.
+        if let Some(project) = sup.project.clone() {
+            slot.project = project;
+        }
         slot.current = Some(sup);
         Ok(tx)
     }
 
     async fn spawn(&self, project: &Path) -> Result<Supervisor> {
-        self.inner.folder.as_deref().ok_or_else(|| anyhow!("the REPL needs this computer's state folder"))?;
+        if self.inner.sig.is_fired() {
+            return Err(anyhow!("the daemon is stopping, so no REPL starts"));
+        }
+        let folder = self.inner.folder.as_deref().ok_or_else(|| anyhow!("the REPL needs this computer's state folder"))?;
         spawn_supervisor(
+            folder,
+            &self.inner.birth,
             project,
             self.inner.frame_tx.clone(),
             self.inner.workspace_id.clone(),
@@ -498,6 +516,12 @@ impl Repl {
     pub async fn restart_with_project(&self, user_project: &Path) -> Result<()> {
         let mut slot = self.inner.slot.lock().await;
         slot.settle().await?;
+        // A live host this handle is not attached to (another connection took its lane) is ended too.
+        if let Some(folder) = self.inner.folder.as_deref() {
+            if let Some(lane) = sot_repl_host::client::attach(folder, host::HOST_ATTACH_WAIT).await? {
+                lane.end(folder, REPL_RESTART_WAIT).await?;
+            }
+        }
         slot.project = user_project.to_path_buf();
         let sup = self.spawn(user_project).await?;
         slot.current = Some(sup);

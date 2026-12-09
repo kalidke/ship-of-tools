@@ -8,7 +8,11 @@ use tokio::sync::broadcast;
 use super::*;
 use crate::sidecars::repl::{Repl, ReplFrameMsg};
 #[cfg(unix)]
-use serde_json::json;
+use crate::sidecars::{contract_tests::within, repl::{lifecycle::ReplLifecycle, ReplBusy, ReplEnded}};
+#[cfg(unix)]
+use serde_json::{json, Value};
+#[cfg(unix)]
+use std::{path::Path, sync::atomic::{AtomicUsize, Ordering}};
 
 /// A birth that serves a host on a task of this process until the daemon's `sig` fires (rows' host ends with the
 /// daemon), its child under `host`, never the REPL's Signal. It holds the folder's fence as `sotd repl-host` does, and
@@ -46,9 +50,20 @@ impl Repl {
         project: PathBuf,
         sig: &'static Signal,
     ) -> Repl {
+        Repl::in_process_under(frame_tx, workspace_id, project, sig, host_signal())
+    }
+
+    /// [`Repl::in_process`] with its child under `host`.
+    pub(crate) fn in_process_under(
+        frame_tx: broadcast::Sender<ReplFrameMsg>,
+        workspace_id: Option<String>,
+        project: PathBuf,
+        sig: &'static Signal,
+        host: &'static Signal,
+    ) -> Repl {
         let folder = tempfile::tempdir().expect("a REPL folder");
         let path = folder.path().to_path_buf();
-        Repl::new(frame_tx, workspace_id, project, sig, Some(path), in_process(sig, host_signal(), Some(folder)))
+        Repl::new(frame_tx, workspace_id, project, sig, Some(path), in_process(sig, host, Some(folder)))
     }
 }
 
@@ -75,6 +90,12 @@ impl Stub {
     fn path(&self, name: &str) -> PathBuf {
         self.root.path().join(name)
     }
+
+    /// A REPL on the folder `folder`, started by `birth`.
+    fn repl(&self, folder: &Path, birth: &HostBirth) -> Repl {
+        let (frame_tx, _) = broadcast::channel(256);
+        Repl::new(frame_tx, Some("ws-host".into()), self.root.path().to_path_buf(), sot_containment::process(), Some(folder.into()), birth.clone())
+    }
 }
 
 #[cfg(unix)]
@@ -91,8 +112,193 @@ while IFS= read -r line; do
 done"#;
 
 #[cfg(unix)]
+/// Says it is ready, then reads each request, noting it in `$0.read`, and answers none.
+const SILENT: &str = r#"printf '{"v":1,"id":0,"kind":"evt","op":"repl.ready","payload":{}}\n'
+while IFS= read -r line; do echo x >> "$0.read"; done"#;
+
+#[cfg(unix)]
+/// A birth that counts its calls.
+fn counted(birth: HostBirth, count: &'static AtomicUsize) -> HostBirth {
+    Arc::new(move |launch: &Launch| {
+        count.fetch_add(1, Ordering::SeqCst);
+        birth(launch)
+    })
+}
+
+#[cfg(unix)]
+/// The payload of the eval `eval_id`'s answer.
+async fn answer(repl: &Repl, eval_id: u64) -> Result<Value> {
+    let (reply, _) = repl.execute("repl.eval", json!({ "eval_id": eval_id, "code": "x" })).await?;
+    tokio::time::timeout(Duration::from_secs(30), reply).await.expect("an answer within the bound").expect("a reply")
+}
+
+#[cfg(unix)]
 fn pids(stub: &Stub) -> Vec<i32> {
     std::fs::read_to_string(stub.path("julia.pids")).unwrap_or_default().lines().filter_map(|l| l.parse().ok()).collect()
+}
+
+/// A second handle on a REPL folder whose host lives attaches to that host: its eval runs in the same child, and no
+/// second host is started.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_second_handle_on_a_live_repl_folder_attaches_to_its_host() {
+    let stub = Stub::new(ANSWERS);
+    std::fs::write(stub.path("julia.go"), "").expect("go");
+    static BIRTHS: AtomicUsize = AtomicUsize::new(0);
+    let folder = tempfile::tempdir().expect("a REPL folder");
+    let birth = counted(in_process(sot_containment::process(), host_signal(), None), &BIRTHS);
+    let first = stub.repl(folder.path(), &birth);
+    let pid = answer(&first, 1).await.expect("the first handle's eval")["pid"].clone();
+    let second = stub.repl(folder.path(), &birth);
+    assert_eq!(answer(&second, 2).await.expect("the second handle's eval")["pid"], pid, "the same child");
+    assert_eq!(BIRTHS.load(Ordering::SeqCst), 1, "one host was started");
+    assert_eq!(pids(&stub).len(), 1);
+}
+
+/// A request a first handle wrote, answered after a second handle attached, reaches no caller of the second: its
+/// requests are numbered after every one the host gave its child (the hello's `next_id`).
+#[cfg(unix)]
+#[tokio::test]
+async fn a_reply_to_an_earlier_handles_request_reaches_no_caller() {
+    let stub = Stub::new(ANSWERS);
+    let folder = tempfile::tempdir().expect("a REPL folder");
+    let birth = in_process(sot_containment::process(), host_signal(), None);
+    let first = stub.repl(folder.path(), &birth);
+    let (earlier, _) = first.execute("repl.eval", json!({ "eval_id": 1, "code": "x" })).await.expect("the first eval");
+    within(Duration::from_secs(30), "the child holds the first request", || stub.path("julia.first").exists()).await;
+    let second = stub.repl(folder.path(), &birth);
+    let later = tokio::spawn(async move { answer(&second, 2).await });
+    // The first handle's run ends once the second has taken the lane; only then does the child answer it.
+    let earlier = tokio::time::timeout(Duration::from_secs(30), earlier).await.expect("an answer").expect("a reply");
+    assert!(earlier.is_err_and(|e| e.downcast_ref() == Some(&ReplEnded::LaneTaken)), "the first handle's lane was taken");
+    std::fs::write(stub.path("julia.go"), "").expect("go");
+    let later = later.await.expect("the second eval's task").expect("the second handle's eval");
+    assert_eq!(later["eval_id"], 2, "the second caller gets its own answer: {later}");
+}
+
+/// Requests written and unanswered, the earlier handle's ones the hello names included, are at most 16: behind them
+/// the queue's 16 fill, and the next submission is refused at once.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_full_unanswered_count_refuses_the_next_submission() {
+    let stub = Stub::new(SILENT);
+    let folder = tempfile::tempdir().expect("a REPL folder");
+    let birth = in_process(sot_containment::process(), host_signal(), None);
+    let first = stub.repl(folder.path(), &birth);
+    for eval_id in 1..=16 {
+        first.submit("repl.eval", json!({ "eval_id": eval_id, "code": "x" }), &Default::default()).await.expect("written");
+    }
+    let read = || std::fs::read_to_string(stub.path("julia.read")).unwrap_or_default().lines().count();
+    within(Duration::from_secs(30), "the child read the first 16", || read() == 16).await;
+    let second = stub.repl(folder.path(), &birth);
+    for eval_id in 17..=32 {
+        second.submit("repl.eval", json!({ "eval_id": eval_id, "code": "x" }), &Default::default()).await.expect("queued");
+    }
+    // The second handle's supervisor is attached and has had time to write what it may.
+    within(Duration::from_secs(30), "the second handle is attached", || second.state() == ReplLifecycle::Ready).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(read(), 16, "nothing past the 16 unanswered is written");
+    let refused = second.submit("repl.eval", json!({ "eval_id": 33, "code": "x" }), &Default::default()).await;
+    assert!(refused.is_err_and(|e| e.is::<ReplBusy>()), "the 17th behind 16 unanswered is refused");
+}
+
+/// A restart ends the host and its child before the next host starts: the old child is gone when the restart returns,
+/// and the next child is a new one.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_restart_ends_the_host_before_the_next_starts() {
+    let stub = Stub::new(&format!("prev=$(tail -n 1 \"$0.pids\" 2>/dev/null); [ -n \"$prev\" ] && kill -0 \"$prev\" 2>/dev/null && : > \"$0.overlap\"\n{ANSWERS}"));
+    std::fs::write(stub.path("julia.go"), "").expect("go");
+    let folder = tempfile::tempdir().expect("a REPL folder");
+    let birth = in_process(sot_containment::process(), host_signal(), None);
+    let repl = stub.repl(folder.path(), &birth);
+    answer(&repl, 1).await.expect("the first child");
+    repl.restart_with_project(stub.root.path()).await.expect("the restart");
+    let old = pids(&stub)[0];
+    // SAFETY: signal 0 checks for existence and sends nothing.
+    assert!(unsafe { libc::kill(old, 0) } != 0, "the old child is gone when the restart returns");
+    answer(&repl, 2).await.expect("the next child");
+    assert_eq!(pids(&stub).len(), 2, "a new child");
+    assert!(!stub.path("julia.overlap").exists(), "the next child started while the old one ran");
+}
+
+/// A host that ends with no record (killed) closes its runs with that reason, and the REPL reads dead.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_host_killed_without_a_record_closes_its_runs_with_the_reason() {
+    let stub = Stub::new(SILENT);
+    let folder = tempfile::tempdir().expect("a REPL folder");
+    let kill: &'static tokio::sync::Notify = Box::leak(Box::default());
+    let host = host_signal();
+    // A host that ends at `kill` and leaves no record, as a killed one does.
+    let birth: HostBirth = Arc::new(move |launch: &Launch| {
+        let fence = sot_capsule::supervisor::fence::lock_supervisor(&launch.dir).map_err(std::io::Error::other)?;
+        let (exited, born) = oneshot::channel();
+        let launch = launch.clone();
+        tokio::spawn(async move {
+            let record = launch.dir.join("ended");
+            sot_repl_host::host::serve(launch, host, kill.notified()).await;
+            let _ = std::fs::remove_file(record);
+            drop(fence);
+            let _ = exited.send(None);
+        });
+        Ok(Born::Started(born))
+    });
+    let repl = stub.repl(folder.path(), &birth);
+    let (reply, _) = repl.execute("repl.eval", json!({ "eval_id": 1, "code": "x" })).await.expect("submitted");
+    within(Duration::from_secs(30), "the REPL is ready", || repl.state() == ReplLifecycle::Ready).await;
+    kill.notify_one();
+    let ended = tokio::time::timeout(Duration::from_secs(30), reply).await.expect("an answer").expect("a reply");
+    let ended = ended.expect_err("the run is closed out");
+    assert_eq!(ended.downcast_ref::<ReplEnded>(), Some(&ReplEnded::Killed), "{ended:#}");
+    assert!(ended.to_string().contains("the REPL host ended with no record (killed)"), "{ended}");
+    assert_eq!(repl.state(), ReplLifecycle::Dead);
+}
+
+#[cfg(unix)]
+/// Reads `lane` until it ends.
+async fn lane_end(lane: &mut sot_repl_host::client::Lane) {
+    while let Ok(Some(_)) = lane.lines.next_line().await {}
+}
+
+/// A lane another connection took is not dialed again until the REPL's next request: the REPL reads starting, its run
+/// is closed with the reason, the other connection keeps the lane, and the next request takes it back.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_lane_taken_by_another_connection_is_not_taken_back_until_the_next_request() {
+    let stub = Stub::new(SILENT);
+    let folder = tempfile::tempdir().expect("a REPL folder");
+    let birth = in_process(sot_containment::process(), host_signal(), None);
+    let repl = stub.repl(folder.path(), &birth);
+    let (reply, _) = repl.execute("repl.eval", json!({ "eval_id": 1, "code": "x" })).await.expect("submitted");
+    within(Duration::from_secs(30), "the REPL is ready", || repl.state() == ReplLifecycle::Ready).await;
+    let mut other = sot_repl_host::client::attach(folder.path(), Duration::from_secs(10)).await.expect("an attach").expect("a host");
+    let taken = tokio::time::timeout(Duration::from_secs(30), reply).await.expect("an answer").expect("a reply");
+    let taken = taken.expect_err("the run is closed out");
+    assert_eq!(taken.downcast_ref::<ReplEnded>(), Some(&ReplEnded::LaneTaken), "{taken:#}");
+    assert!(taken.to_string().contains("another connection took the REPL's lane"), "{taken}");
+    assert_eq!(repl.state(), ReplLifecycle::Starting);
+    let kept = tokio::time::timeout(Duration::from_secs(2), lane_end(&mut other)).await;
+    assert!(kept.is_err(), "the other connection keeps the lane");
+    repl.submit("repl.eval", json!({ "eval_id": 2, "code": "x" }), &Default::default()).await.expect("the next request");
+    tokio::time::timeout(Duration::from_secs(30), lane_end(&mut other)).await.expect("the lane is taken back from the other connection");
+}
+
+/// A restart ends the folder's host even when another connection holds its lane, and the next eval runs in a new child.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_restart_ends_a_host_whose_lane_another_connection_took() {
+    let stub = Stub::new(ANSWERS);
+    std::fs::write(stub.path("julia.go"), "").expect("go");
+    let folder = tempfile::tempdir().expect("a REPL folder");
+    let birth = in_process(sot_containment::process(), host_signal(), None);
+    let repl = stub.repl(folder.path(), &birth);
+    let pid = answer(&repl, 1).await.expect("the first child")["pid"].clone();
+    let mut other = sot_repl_host::client::attach(folder.path(), Duration::from_secs(10)).await.expect("an attach").expect("a host");
+    within(Duration::from_secs(30), "the REPL's lane is taken", || repl.state() == ReplLifecycle::Starting).await;
+    repl.restart_with_project(stub.root.path()).await.expect("the restart");
+    tokio::time::timeout(Duration::from_secs(30), lane_end(&mut other)).await.expect("the other connection's host ended");
+    assert_ne!(answer(&repl, 2).await.expect("the next child")["pid"], pid, "a new child");
 }
 
 #[cfg(unix)]

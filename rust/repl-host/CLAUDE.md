@@ -3,7 +3,7 @@
 Crate `sot-repl-host`, part of the sidecars subsystem (`../backend/src/sidecars/CLAUDE.md`, the section "The REPL", is
 the REPL's contract; this page states what this crate guarantees). It holds the REPL child's one spawn recipe, the REPL
 host (`sotd repl-host`, `host::run`: one process that owns one REPL child from its spawn to its reap and serves one lane
-to a daemon; no daemon starts one yet), the relay that holds the child's lines for a daemon, the lane's wire, and the
+to a daemon, which starts one per live REPL), the relay that holds the child's lines for a daemon, the lane's wire, and the
 daemon's end of the lane (`client`). It depends on `sot-sidecar-child` (the load path's separator, the child's folder
 and display), `sot-containment` (the child's kill domain, the Linux guard), `sot-capsule` (a REPL folder's fence, the
 platform's endpoint and challenge), `sot-protocol` (`ChildLines`), `sot-platform` (the identity exchange, the runtime
@@ -15,8 +15,8 @@ names nothing of the daemon's: no row, no op, no server. Only `sotd` (the backen
    arguments, environment and working folder are spelled: `julia --project=<project> --startup-file=no -e <the shim's
    serve loop>`, in the project's folder, with `JULIA_LOAD_PATH` the project first, the shim project second and the
    default path last (the platform's separator), `SOT_WORKSPACE_ROOT` the project, `SOT_PREVIOUS_END` the notice when
-   there is one, and its three streams piped. The daemon's REPL supervisor starts its child from it; the caller names
-   the child's own folder and display (`ChildTmp::apply`) and starts it. Limit: the caller resolves the julia binary and
+   there is one, and its three streams piped. The host starts its child from it; the caller names the child's own
+   folder and display (`ChildTmp::apply`) and starts it. Limit: the caller resolves the julia binary and
    the shim project, and checks the shim exists, before it asks.
 2. **The hello is the one reply of the host exchange.** `wire::HostExchange` is the lane's identity exchange for
    platform's challenge (`IdentityExchange`): its request is one `host.attach` line naming the lane's integer
@@ -82,9 +82,10 @@ tail naming the julia it tried. It
 8. **The daemon's end of the lane attaches only to a proven host, and ends one that does not end when asked.**
    `client::attach(dir, wait)` connects to the folder's endpoint through platform's `connect_own`: nothing there (no
    name, or a socket with no listener, `is_endpoint_absent`) is `None`; then platform's challenge
-   (`PlatformEndpoint`) with `HostExchange` within `wait`, an answer it does not prove or a hello whose `host` is not
-   1 an error; then `host.go`, and a `Lane`: the proven process, the hello, the host's lines, and `Lane::send`, whose
-   writer task writes the daemon's lines in order. `Lane::end(dir, wait)` sends `host.end` and waits for the folder's
+   (`PlatformEndpoint`) with `HostExchange` within `wait`: no answer within it (`Undetermined`: an end of file or the
+   wait passed, as from a host that is ending) is `None` too, and nothing of it is used; a wrong answer (`Foreign`) or
+   a hello whose `host` is not 1 is an error; then `host.go`, and a `Lane`: the proven process, the hello, the host's
+   lines, and `Lane::send`, whose writer task writes the daemon's lines in order. `Lane::end(dir, wait)` sends `host.end` and waits for the folder's
    fence to be free (`fence_free`: each look takes the fence and drops it at once); past `wait` it checks the proven
    process again (`reverify`), terminates it, and waits `wait` more, an error while the fence is still held; it never
    terminates the caller's own process (an in-process test's host). `client::lane_end(dir, wait)` reads why a lane
@@ -110,11 +111,12 @@ both sides name one endpoint for one folder.
 (Windows); serde, serde_json and tokio (its `process::Command` and its signals).
 
 ## Calls out
-`recipe::{load_path, command}` (sidecars' REPL supervisor, `rust/backend/src/sidecars/repl/supervisor.rs`);
-`host::run` (`sotd repl-host`, `rust/backend/src/main.rs`); `host::{Launch, Launch::args}` (rows' REPL host birth,
-`rust/backend/src/rows/workspace.rs`, which nothing calls yet); `wire::{HostExchange, Hello, InFlight, endpoint, line}`
-and the op names, `host::{serve, Ended, EXIT_CONTENDED}` and `client::{attach, Lane, lane_end, LaneEnd, fence_free,
-take_ended}` (no caller yet); `relay::{Relay, QUEUE_BOUND}` (the host).
+`recipe::{load_path, command}` (the host); `host::run` (`sotd repl-host`, `rust/backend/src/main.rs`);
+`host::{Launch, Launch::args, Ended, EXIT_CONTENDED}`, `client::{attach, Lane, lane_end, LaneEnd}` and
+`wire::{line, INTERRUPT, STDERR}` (sidecars' REPL, `rust/backend/src/sidecars/repl/`; `Launch::args` rows' birth,
+`rust/backend/src/rows/workspace.rs`); `host::serve` (the host, and the REPL's tests' in-process birth);
+`wire::{HostExchange, Hello, InFlight, endpoint}` and the other op names, `client::{fence_free, take_ended}` (this
+crate); `relay::{Relay, QUEUE_BOUND}` (the host).
 
 ## Does not
 Resolve which julia runs (`sot-sidecar-child`), decide when a REPL ends, or know a row.
@@ -129,4 +131,4 @@ Resolve which julia runs (`sot-sidecar-child`), decide when a REPL ends, or know
 | 5 | one host per folder; what the child starts ends with it | `src/host_tests.rs`: `the_arguments_name_every_flag_once`, `a_launchs_arguments_parse_back_as_the_launch`; `rust/backend/tests/repl_host.rs` (the real `sotd`, Unix): `a_second_host_for_a_live_repl_folder_exits_70_and_an_end_frees_the_folder`, `a_repl_hosts_end_ends_what_its_child_detached` (Linux: a process detached into a session of its own, holding no display cookie, so only the guard reaches it) |
 | 6 | the relay's queue | `src/relay_tests.rs::the_queue_drops_the_oldest_droppable_lines_and_keeps_every_runs_end` |
 | 7 | the attach; the child never waits | `src/host_tests.rs`: `a_host_names_the_requests_its_child_has_not_answered` (the platform's challenge and the hello's fields), `a_host_keeps_reading_its_child_with_no_daemon_and_keeps_every_runs_end` (20 MiB of frames and a 9 MiB line with no daemon; the `done` and the `res` after `host.go`); `src/client_tests.rs::a_childs_last_answers_reach_the_daemon_before_its_lane_closes` (20000 answers, then the child's exit) |
-| 8 | the daemon's end | `src/client_tests.rs`: `an_attach_proves_the_host_and_relays_its_childs_lines`, `a_lanes_end_is_read_from_its_folder`; `rust/backend/tests/repl_host.rs::a_stopped_host_is_terminated_after_the_restart_wait` (Linux: the real `sotd`, stopped) |
+| 8 | the daemon's end | `src/client_tests.rs`: `an_attach_proves_the_host_and_relays_its_childs_lines`, `a_lanes_end_is_read_from_its_folder`; `rust/backend/tests/repl_host.rs::a_stopped_host_is_terminated_after_the_restart_wait` (Linux: the real `sotd`, stopped); a challenge with no answer is no host, the backend's `sidecars/repl/respawn_after_death_tests.rs`: `submit_after_instant_child_death_respawns` (a host that ends as it is dialed) |
