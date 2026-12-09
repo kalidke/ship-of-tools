@@ -177,11 +177,12 @@ const RESPAWN_BACKOFF: Duration = Duration::from_secs(5);
 /// A sampler that gives no sample for this long (twenty base intervals, which also covers a remote sampler's ssh
 /// connect) is ended and started again: `nvidia-smi` or ssh can hang, and one out of descriptors prints only bad lines.
 const SAMPLER_SILENT: Duration = Duration::from_secs(20);
-/// How long a sampler's stderr is read for its last words after its stdout ended: the script says on stderr why it
-/// ends and then exits, and the two pipes can reach `supervise` in either order. A second holds a loaded computer
-/// (250 ms did not hold two hosted Macs, where the words a stand-in wrote 0.1 s after its stdout ended came later than
-/// that) and is short beside `RESPAWN_BACKOFF`, which follows it; the read ends at once when stderr ends.
-const LAST_WORDS: Duration = Duration::from_secs(1);
+/// How long a sampler's stderr may stay open after its stdout ended. The words are read to the end of stderr, however
+/// long they take, so this is no estimate of their arrival: it guards against a stderr that never ends, a hung sampler
+/// or a descendant that still holds the pipe (ssh not yet torn down, an `nvidia-smi` its script's trap did not reach
+/// because the script was killed). It equals `RESPAWN_BACKOFF`, which is counted from the stdout's end, so a guard that
+/// fires costs no wait beyond the backoff a death costs anyway.
+const STDERR_END_GUARD: Duration = RESPAWN_BACKOFF;
 
 /// A monitored host: display name plus how to run the sampler on it.
 #[derive(Debug, Clone)]
@@ -573,17 +574,31 @@ fn keep_said(said: &mut Option<String>, line: &str) {
     }
 }
 
-/// Reads a sampler's stderr to its end, within `LAST_WORDS`, keeping its last line, once its stdout has ended.
+/// Reads a sampler's stderr to its end, keeping its last line, once its stdout has ended: the script says on stderr why
+/// it ends and then exits, and the two pipes can reach `supervise` in either order. False when `STDERR_END_GUARD`
+/// passed first, which leaves the sampler's tree to be ended by its owner's drop.
 async fn last_words<R: AsyncRead + Unpin>(
     stderr: &mut Option<sot_protocol::child_lines::ChildLines<R>>,
     said: &mut Option<String>,
-) {
-    let _ = tokio::time::timeout(LAST_WORDS, async {
+) -> bool {
+    tokio::time::timeout(STDERR_END_GUARD, async {
         while let Ok(Some(line)) = next_or_pending(stderr).await {
             keep_said(said, &line);
         }
     })
-    .await;
+    .await
+    .is_ok()
+}
+
+/// Why a sampler whose stdout ended is logged as dead: its last stderr line, else the stdout's end, and when stderr
+/// stayed open past the guard, that too.
+fn ended_reason(said: Option<String>, stdout_end: String, stderr_ended: bool) -> String {
+    let base = said.unwrap_or(stdout_end);
+    if stderr_ended {
+        base
+    } else {
+        format!("{base}; its stderr did not end in {}s", STDERR_END_GUARD.as_secs())
+    }
 }
 
 /// Per-host supervisor: spawn the sampler, stream its lines into the ring +
@@ -602,6 +617,9 @@ async fn supervise(
         if sig.is_fired() {
             return;
         }
+        // When the sampler's stdout ended, if it did: the respawn's backoff counts from there, so the read of its
+        // stderr is no wait added to it.
+        let mut ended: Option<tokio::time::Instant> = None;
         let reason = match spawn_source(&host, sig).await {
             Ok(mut contained) => {
                 let mut stdout = contained.stdout.take().map(sot_protocol::child_lines::ChildLines::new);
@@ -648,12 +666,14 @@ async fn supervise(
                                     }
                                 }
                                 Ok(None) => {
-                                    last_words(&mut stderr, &mut stderr_line).await;
-                                    break stderr_line.take().unwrap_or_else(|| "its stdout closed".into());
+                                    ended = Some(tokio::time::Instant::now());
+                                    let whole = last_words(&mut stderr, &mut stderr_line).await;
+                                    break ended_reason(stderr_line.take(), "its stdout closed".into(), whole);
                                 }
                                 Err(e) => {
-                                    last_words(&mut stderr, &mut stderr_line).await;
-                                    break stderr_line.take().unwrap_or_else(|| format!("its stdout: {e}"));
+                                    ended = Some(tokio::time::Instant::now());
+                                    let whole = last_words(&mut stderr, &mut stderr_line).await;
+                                    break ended_reason(stderr_line.take(), format!("its stdout: {e}"), whole);
                                 }
                             }
                         }
@@ -692,7 +712,7 @@ async fn supervise(
             sample: None,
         });
         tokio::select! {
-            _ = tokio::time::sleep(RESPAWN_BACKOFF) => {}
+            _ = tokio::time::sleep_until(ended.unwrap_or_else(tokio::time::Instant::now) + RESPAWN_BACKOFF) => {}
             _ = sig.fired() => return,
         }
     }
