@@ -47,12 +47,17 @@ tail naming the julia it tried. It
    <id> --julia <julia> --shim <shim project> --project <user project> --survives <0|1> [--previous-end <text>]`
    (`host::run`) refuses arguments that do not name each flag once, with its value (exit 2), then takes the folder's
    fence (the capsule's `supervisor::fence::lock_supervisor`, `<dir>/supervisor.lock`): a fence another process holds
-   exits 70 (`EXIT_CONTENDED`) with nothing started. On Linux it then refuses a second thread and installs
+   exits 70 (`EXIT_CONTENDED`) with nothing started. Born with `--claim-fd <n> --takeover-fd <n>` just after its mode
+   (the durable parent's birth, Unix), it adopts the fence it was born holding instead (the capsule's
+   `BirthClaim::adopt`, close-on-exec, so its child does not hold it) and writes its takeover record on the second
+   descriptor (`acknowledge_takeover`: its pid and start identity) before the guard forks, so the pid it tells is the one
+   its parent forked, which stays the guard's, whose exit is the host's; a record its parent cannot read is noted, and
+   the claim stays the host's. On Linux it then refuses a second thread and installs
    containment's guard (its guarantee 8), so the pid its starter holds is the guard's, which forwards signals, and every
    process the child starts, however it detaches, is ended when the host ends. It serves on a current-thread runtime
    until guarantee 3's end, with TERM or INT (Ctrl+C on Windows) as its stop, and exits 0 once `ended` is written; the
-   exit frees the fence. Limits: the birth claim a daemon's start will hand over is not taken yet (L6); on Linux the
-   fence frees when the serving process exits, before the guard has ended what the child detached (at most
+   exit frees the fence. Limits: a claim the host cannot adopt exits 1, and its parent's copy frees the fence when the
+   host has ended; on Linux the fence frees when the serving process exits, before the guard has ended what the child detached (at most
    containment's `DRAIN_BOUND`); on macOS only the child's group ends with the host, and a killed host leaves its
    child running; on Windows the child's job ends with the host; arguments are read as text, so a path that is not
    valid Unicode is mangled.
@@ -72,7 +77,10 @@ tail naming the julia it tried. It
    hello names the serving process's `pid` and `created` (platform's `self_identity`, so platform's challenge proves
    it), `host` (1), `version` (this crate's, which is `sotd`'s), `survives` and `project` from the launch, and the
    relay's `ready`, `next_id`, `in_flight` and `dropped` (guarantee 6). From `host.go` on, every queued line is written
-   to that connection, oldest first, and leaves the queue once written. Limits: a hello over `MAX_HELLO` (a very large
+   to that connection, oldest first, and leaves the queue once written, until `host.detach` (the daemon's end): then one
+   `host.detached` line follows the lines written before it, the connection closes, and what is still queued waits for
+   the next attach. Limits: a line written before the marker that an ending daemon does not read within its wait is
+   lost; a hello over `MAX_HELLO` (a very large
    `repl.ready` payload) is refused by the daemon's exchange; at the host's end (guarantee 3) what the child wrote
    reaches the attached connection before it is closed only within 1 s for both streams to end and 1 s more for the
    queue to be written; after `host.go` a second `host.attach` on the same
@@ -102,6 +110,7 @@ both sides name one endpoint for one folder.
 ## Calls in
 `sot_sidecar_child::{julia::load_path, child::ChildTmp}`; `sot_containment::{Signal, Contained, process}`,
 `sot_containment::guard::{require_one_thread, install}` (Linux); `sot_capsule::supervisor::fence::lock_supervisor`,
+`sot_capsule::supervisor::birth_claim::{BirthClaim, InheritedBirth, Takeover, acknowledge_takeover}` (Unix),
 `sot_capsule::endpoint::{Endpoint, PlatformEndpoint}`; `sot_platform::transport::connect_own`,
 `sot_platform::identity::{challenge::ChallengeOutcome, peer::{PeerIdentity, PeerProcess}}`;
 `sot_protocol::child_lines::ChildLines`; `sot_platform::host::{write_durable, paths::secure_socket_dir}`,
@@ -128,7 +137,7 @@ Resolve which julia runs (`sot-sidecar-child`), decide when a REPL ends, or know
 | 2 | the hello is the one reply | `src/wire_tests.rs`: `the_hello_is_the_one_reply_of_the_host_exchange` |
 | 3 | the host records its child's end | `src/host_tests.rs`: `a_host_records_its_childs_end_and_exits` (a stand-in child that writes 40 stderr lines and exits 3), `a_stop_ends_the_host_and_its_child`, `a_julia_that_cannot_start_is_named_in_the_record` |
 | 4 | the lane | `src/host_tests.rs`: `a_host_end_on_the_lane_ends_the_host_and_its_child`, `a_host_interrupt_reaches_the_child` (a stand-in that traps SIGINT), `a_lane_line_reaches_the_child_as_it_is`, `a_new_connection_closes_the_old`; the account check is platform's (`the_tokio_listener_admits_only_its_own_account`) |
-| 5 | one host per folder; what the child starts ends with it | `src/host_tests.rs`: `the_arguments_name_every_flag_once`, `a_launchs_arguments_parse_back_as_the_launch`; `rust/backend/tests/repl_host.rs` (the real `sotd`, Unix): `a_second_host_for_a_live_repl_folder_exits_70_and_an_end_frees_the_folder`, `a_repl_hosts_end_ends_what_its_child_detached` (Linux: a process detached into a session of its own, holding no display cookie, so only the guard reaches it) |
+| 5 | one host per folder; what the child starts ends with it | `src/host_tests.rs`: `the_arguments_name_every_flag_once`, `a_launchs_arguments_parse_back_as_the_launch`; `rust/backend/tests/repl_host.rs` (the real `sotd`, Unix): `a_second_host_for_a_live_repl_folder_exits_70_and_an_end_frees_the_folder`, `a_repl_hosts_end_ends_what_its_child_detached` (Linux: a process detached into a session of its own, holding no display cookie, so only the guard reaches it), `a_claimed_host_tells_its_parent_the_pid_it_forked` (the durable parent's two descriptors, given by the test) |
 | 6 | the relay's queue | `src/relay_tests.rs::the_queue_drops_the_oldest_droppable_lines_and_keeps_every_runs_end` |
-| 7 | the attach; the child never waits | `src/host_tests.rs`: `a_host_names_the_requests_its_child_has_not_answered` (the platform's challenge and the hello's fields), `a_host_keeps_reading_its_child_with_no_daemon_and_keeps_every_runs_end` (20 MiB of frames and a 9 MiB line with no daemon; the `done` and the `res` after `host.go`); `src/client_tests.rs::a_childs_last_answers_reach_the_daemon_before_its_lane_closes` (20000 answers, then the child's exit) |
+| 7 | the attach; the child never waits | `src/host_tests.rs`: `a_host_names_the_requests_its_child_has_not_answered` (the platform's challenge and the hello's fields), `a_host_keeps_reading_its_child_with_no_daemon_and_keeps_every_runs_end` (20 MiB of frames and a 9 MiB line with no daemon; the `done` and the `res` after `host.go`), `a_detach_follows_the_lines_written_and_keeps_the_rest_for_the_next_attach`; `src/client_tests.rs::a_childs_last_answers_reach_the_daemon_before_its_lane_closes` (20000 answers, then the child's exit) |
 | 8 | the daemon's end | `src/client_tests.rs`: `an_attach_proves_the_host_and_relays_its_childs_lines`, `a_lanes_end_is_read_from_its_folder`; `rust/backend/tests/repl_host.rs::a_stopped_host_is_terminated_after_the_restart_wait` (Linux: the real `sotd`, stopped); a challenge with no answer is no host, the backend's `sidecars/repl/respawn_after_death_tests.rs`: `submit_after_instant_child_death_respawns` (a host that ends as it is dialed) |

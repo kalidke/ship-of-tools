@@ -11,14 +11,18 @@ use sot_platform::identity::exchange::{ExchangeDecode, IdentityExchange};
 /// The lane's integer, which a hello names.
 pub const HOST: u64 = 1;
 /// The daemon's lines: the challenge's request, then, once it has read the hello (until then the host sends nothing
-/// more), the go; one interrupt of the child; the end of the child and the host.
+/// more), the go; one interrupt of the child; the end of the child and the host; and a daemon's detach at its own end,
+/// after which the host writes it nothing but its marker.
 pub const ATTACH: &str = "host.attach";
 pub const GO: &str = "host.go";
 pub const INTERRUPT: &str = "host.interrupt";
 pub const END: &str = "host.end";
-/// The host's lines: its hello ([`Hello`]), and one line of its child's stderr, `{line}`.
+pub const DETACH: &str = "host.detach";
+/// The host's lines: its hello ([`Hello`]), one line of its child's stderr, `{line}`, and the detach's marker, written
+/// after every line before it, so what follows waits for the next attach.
 pub const HELLO: &str = "host.hello";
 pub const STDERR: &str = "host.stderr";
+pub const DETACHED: &str = "host.detached";
 /// The longest hello line a daemon reads.
 pub const MAX_HELLO: usize = 64 * 1024;
 

@@ -338,3 +338,32 @@ async fn a_host_names_the_requests_its_child_has_not_answered() {
     send(&mut connect(&dir).await, wire::END).await;
     tokio::time::timeout(BOUND, host).await.expect("the host ends when asked").expect("the host's task");
 }
+
+/// `host.detach` (the daemon's end): `host.detached` follows the lines written before it, and what the child writes
+/// after it waits for the next attach.
+#[tokio::test]
+async fn a_detach_follows_the_lines_written_and_keeps_the_rest_for_the_next_attach() {
+    let root = tempfile::tempdir().expect("a temporary folder");
+    let go = root.path().join("go");
+    let frame = |text: &str| format!(r#"{{"v":1,"id":0,"kind":"evt","op":"repl.frame","payload":{{"eval_id":3,"frame":{{"kind":"stdout","text":"{text}"}}}}}}"#);
+    let body = format!(
+        "printf '%s\\n' '{}'; while [ ! -e '{}' ]; do sleep 0.02; done; printf '%s\\n' '{}'; exec sleep 300",
+        frame("before"),
+        go.display(),
+        frame("after")
+    );
+    let launch = launch(root.path(), &body);
+    let dir = launch.dir.clone();
+    let host = tokio::spawn(serve(launch, signal(), std::future::pending()));
+    let mut lane = attach(&dir).await;
+    assert!(lane.line().await.contains("before"), "the line the child wrote first");
+    let detach = format!("{}\n", wire::line("req", wire::DETACH, serde_json::json!({})));
+    lane.client.write_all(detach.as_bytes()).expect("host.detach");
+    let marker = lane.line().await;
+    assert!(marker.contains(wire::DETACHED), "the detach is marked: {marker}");
+    std::fs::write(&go, "").expect("the child's go");
+    let after = attach(&dir).await.line().await;
+    assert!(after.contains("after"), "the next attach gets what followed the detach, and only that: {after}");
+    send(&mut connect(&dir).await, wire::END).await;
+    tokio::time::timeout(BOUND, host).await.expect("the host ends when asked").expect("the host's task");
+}

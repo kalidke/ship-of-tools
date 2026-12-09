@@ -89,21 +89,30 @@ pub struct Ended {
     pub stderr_tail: Vec<String>,
 }
 
-/// The process: the prologue, then [`serve`] on one thread. Exits 0 once `ended` is written, 2 for bad arguments,
-/// [`EXIT_CONTENDED`] when another host holds the folder, 1 when the prologue fails.
+/// The process: the prologue (the folder's fence, adopted from a birth claim or taken), then [`serve`] on one thread.
+/// Exits 0 once `ended` is written, 2 for bad arguments, [`EXIT_CONTENDED`] when another host holds the folder, 1 when
+/// the prologue fails.
 pub fn run(args: &[String]) -> i32 {
     #[cfg(windows)]
     if let Err(e) = sot_platform::host::winhandle::harden_own_stdio(true) {
         note(0, format_args!("could not harden inherited stdio ({e}); continuing"));
     }
+    let (claim, args) = claimed(args);
     let launch = match Launch::parse(args) {
         Ok(launch) => launch,
         Err(e) => return note(2, format_args!("{e}")),
     };
-    let _fence = match sot_capsule::supervisor::fence::lock_supervisor(&launch.dir) {
-        Ok(fence) => fence,
-        Err(e @ sot_capsule::Error::State(_)) => return note(EXIT_CONTENDED, format_args!("the folder is held: {e}")),
-        Err(e) => return note(1, format_args!("could not take the folder: {e}")),
+    let _fence = match claim {
+        #[cfg(unix)]
+        Some(claim) => match adopt(claim, &launch.dir) {
+            Ok(claim) => Fence::Claimed(claim),
+            Err(e) => return note(1, format_args!("could not adopt the folder's claim: {e}")),
+        },
+        _ => match sot_capsule::supervisor::fence::lock_supervisor(&launch.dir) {
+            Ok(fence) => Fence::Taken(fence),
+            Err(e @ sot_capsule::Error::State(_)) => return note(EXIT_CONTENDED, format_args!("the folder is held: {e}")),
+            Err(e) => return note(1, format_args!("could not take the folder: {e}")),
+        },
     };
     // Every process the child starts, however it detaches, ends when the host ends.
     #[cfg(target_os = "linux")]
@@ -117,6 +126,47 @@ pub fn run(args: &[String]) -> i32 {
     runtime.block_on(serve(launch, sot_containment::process(), stop()));
     runtime.shutdown_timeout(TAIL_WAIT);
     0
+}
+
+/// The folder's fence, held for the host's life.
+enum Fence {
+    Taken(#[allow(dead_code, reason = "held for its Drop")] sot_capsule::supervisor::fence::SupervisorLock),
+    #[cfg(unix)]
+    Claimed(#[allow(dead_code, reason = "held for its descriptor")] sot_capsule::supervisor::birth_claim::BirthClaim),
+}
+
+/// The birth claim the durable parent puts first on a host's command line (`--claim-fd <n> --takeover-fd <n>`, Unix),
+/// and the arguments after it.
+fn claimed(args: &[String]) -> (Option<Claim>, &[String]) {
+    #[cfg(unix)]
+    if let [claim, claim_fd, takeover, takeover_fd, rest @ ..] = args {
+        if let (("--claim-fd", Ok(claim_fd)), ("--takeover-fd", Ok(takeover_fd))) =
+            ((claim.as_str(), claim_fd.parse()), (takeover.as_str(), takeover_fd.parse()))
+        {
+            return (Some(Claim { claim_fd, takeover_fd }), rest);
+        }
+    }
+    (None, args)
+}
+
+#[cfg(unix)]
+type Claim = sot_capsule::supervisor::birth_claim::InheritedBirth;
+#[cfg(windows)]
+type Claim = std::convert::Infallible;
+
+/// The fence this host was born holding, adopted, and the parent that forked it told so with this process's pid, before
+/// the guard forks: the pid the parent forked and checks, which stays the guard's, and the guard's exit is the host's.
+#[cfg(unix)]
+fn adopt(claim: Claim, dir: &std::path::Path) -> sot_capsule::Result<sot_capsule::supervisor::birth_claim::BirthClaim> {
+    use sot_capsule::supervisor::birth_claim::{acknowledge_takeover, BirthClaim, Takeover};
+    let fence = BirthClaim::adopt(claim.claim_fd, dir)?;
+    let me = sot_platform::identity::challenge::self_identity();
+    let (pid, created) = me.map_or((std::process::id(), 0), |me| (me.pid, me.created));
+    // A parent that is gone has nothing to be told, and one that missed it keeps its copy until this process ends.
+    if let Err(e) = acknowledge_takeover(claim.takeover_fd, Takeover { pid, created }) {
+        note(0, format_args!("takeover not acknowledged to the parent ({e}); the claim is this host's"));
+    }
+    Ok(fence)
 }
 
 fn note(code: i32, what: std::fmt::Arguments) -> i32 {
@@ -322,8 +372,8 @@ async fn serve_lane(
     }
 }
 
-/// A connection's lines: `host.end` and `host.interrupt` go to the host, `host.attach` and `host.go` to the writer,
-/// another `host.` line is ignored, and every other line goes to the child as it is.
+/// A connection's lines: `host.end` and `host.interrupt` go to the host, `host.attach`, `host.go` and `host.detach` to
+/// the writer, another `host.` line is ignored, and every other line goes to the child as it is.
 async fn read_lane(read: impl AsyncRead + Unpin, host: UnboundedSender<String>, child: UnboundedSender<String>, writer: UnboundedSender<String>) {
     #[derive(Deserialize)]
     struct Head {
@@ -335,7 +385,7 @@ async fn read_lane(read: impl AsyncRead + Unpin, host: UnboundedSender<String>, 
         let op = serde_json::from_str::<Head>(&line).map(|head| head.op).unwrap_or_default();
         let _ = match op.as_str() {
             wire::END | wire::INTERRUPT => host.send(op),
-            wire::ATTACH | wire::GO => writer.send(op),
+            wire::ATTACH | wire::GO | wire::DETACH => writer.send(op),
             op if op.starts_with("host.") => Ok(()),
             _ => child.send(line),
         };
@@ -343,7 +393,8 @@ async fn read_lane(read: impl AsyncRead + Unpin, host: UnboundedSender<String>, 
 }
 
 /// A connection's writes: the hello for each `host.attach` (the challenge's one reply), and from `host.go` on every
-/// queued line, oldest first, each leaving the queue once it is written.
+/// queued line, oldest first, each leaving the queue once it is written, until `host.detach`: then the marker, and what
+/// is queued after it waits for the next attach.
 async fn write_lane(
     mut write: impl AsyncWrite + Unpin,
     mut asked: UnboundedReceiver<String>,
@@ -356,10 +407,18 @@ async fn write_lane(
             write.write_all(format!("{}\n", wire::line("res", wire::HELLO, hello)).as_bytes()).await?;
             continue;
         }
+        let mut now = Some(op);
         loop {
+            if now.take().or_else(|| asked.try_recv().ok()).as_deref() == Some(wire::DETACH) {
+                let marker = wire::line("evt", wire::DETACHED, serde_json::json!({}));
+                return write.write_all(format!("{marker}\n").as_bytes()).await;
+            }
             let next = shared.relay().next();
             let Some((seq, line)) = next else {
-                shared.more.notified().await;
+                tokio::select! {
+                    () = shared.more.notified() => {}
+                    asked_now = asked.recv() => now = Some(asked_now.ok_or(std::io::ErrorKind::BrokenPipe)?),
+                }
                 continue;
             };
             write.write_all(line.as_bytes()).await?;

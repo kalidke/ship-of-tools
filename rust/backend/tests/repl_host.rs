@@ -28,12 +28,18 @@ fn folder(root: &Path, body: &str) -> (PathBuf, PathBuf) {
 
 /// `sotd repl-host` for the folder `dir`, started.
 fn host(dir: &Path, julia: &Path) -> Child {
+    host_command(dir, julia, &[]).spawn().expect("sotd repl-host starts")
+}
+
+/// The command of `sotd repl-host` for the folder `dir`, with `first` just after its mode, where the durable parent puts
+/// a birth claim.
+fn host_command(dir: &Path, julia: &Path, first: &[String]) -> std::process::Command {
     let root = dir.parent().expect("the folder's parent");
     let mut cmd = sotd::sotd_command();
-    cmd.arg("repl-host").arg("--dir").arg(dir).args(["--workspace", "repl-host-tests", "--survives", "1"]);
+    cmd.arg("repl-host").args(first).arg("--dir").arg(dir).args(["--workspace", "repl-host-tests", "--survives", "1"]);
     cmd.arg("--julia").arg(julia).arg("--shim").arg(root).arg("--project").arg(root);
     cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
-    cmd.spawn().expect("sotd repl-host starts")
+    cmd
 }
 
 /// A connection to the host serving `dir`, once its lane is bound.
@@ -166,4 +172,45 @@ fn a_stopped_host_is_terminated_after_the_restart_wait() {
     });
     drain(host).wait_within(BOUND);
     assert!(gone_within(child), "the child ended with its host");
+}
+
+/// A host born holding its folder's claim, with the descriptors the durable parent passes (`--claim-fd`,
+/// `--takeover-fd`), adopts it and tells its parent so with the pid the parent forked, which the parent checks before it
+/// lets its own copy go; the host holds the folder until it ends.
+#[test]
+fn a_claimed_host_tells_its_parent_the_pid_it_forked() {
+    use sot_capsule::supervisor::birth_claim::{read_takeover, BirthClaim};
+    use std::os::fd::AsRawFd;
+    use std::os::unix::process::CommandExt;
+    let root = tempfile::tempdir().expect("a temporary folder");
+    let (dir, julia) = folder(root.path(), "exec sleep 300");
+    let claim = BirthClaim::take(&dir).expect("the folder's claim");
+    let (mut parent_end, host_end) = UnixStream::pair().expect("the takeover channel");
+    let (claim_fd, takeover_fd) = (claim.as_raw_fd(), host_end.as_raw_fd());
+    let first = ["--claim-fd".to_string(), claim_fd.to_string(), "--takeover-fd".to_string(), takeover_fd.to_string()];
+    let mut cmd = host_command(&dir, &julia, &first);
+    // SAFETY: only fcntl between the fork and the exec, which is async-signal-safe.
+    unsafe {
+        cmd.pre_exec(move || {
+            for fd in [claim_fd, takeover_fd] {
+                if libc::fcntl(fd, libc::F_SETFD, 0) != 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+            }
+            Ok(())
+        });
+    }
+    let host = cmd.spawn().expect("sotd repl-host starts");
+    let forked = host.id();
+    let _host = Leftover(forked as i32);
+    drop((claim, host_end));
+    parent_end.set_read_timeout(Some(BOUND)).expect("a bounded read");
+    let told = read_takeover(&mut parent_end).expect("a takeover record").expect("the host tells its parent");
+    assert_eq!(told.pid, forked, "the pid its parent forked");
+    let (second, _, err) = drain(host_command(&dir, &julia, &[]).spawn().expect("a second host")).wait_within(BOUND);
+    assert_eq!(second.code(), Some(70), "the claimed host holds its folder: {err}");
+    end(&dir);
+    let (status, _, ended) = drain(host).wait_within(BOUND);
+    assert_eq!(status.code(), Some(0), "the host: {ended}");
+    sot_capsule::supervisor::fence::lock_supervisor(&dir).expect("the folder's fence is free");
 }
