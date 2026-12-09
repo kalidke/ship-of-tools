@@ -889,9 +889,9 @@ owned by `docs/CLAUDE.md`.
   launcher's replace, a crash, a stop of the daemon's unit where the user manager gives the durable parent a scope): its
   host is born by the durable parent and the daemon's end detaches it. The update's question, the installer's refusal
   and the launch notice name only the REPLs a restart ends, and a rollback or an older installer's restart ends the
-  REPLs before an older release can start a second Julia. A run begun before a restart reopens in its window and can
-  be interrupted. Not yet: what such a run printed while the daemon was away, Windows, and the kernel; seen by no
-  person.
+  REPLs before an older release can start a second Julia. A run begun before a restart reopens in its window with
+  what it printed while the daemon was away (its last 64 KiB of text) and can be interrupted. Not yet: Windows and the
+  kernel; a run that ended while no daemon ran shows neither its text nor its end in the window; seen by no person.
 - **REPL-PAGES-LOST-AT-RESTART** [note] A page a REPL run served (a `wglshow` figure) is not reachable after a daemon
   restart until it is shown again: the grants are the daemon's memory (`pages`).
 - **REPL-EXTENSION-FROM-NEWER-INSTALL** [note] A REPL that outlived an update and loads WGLMakie first after it loads
