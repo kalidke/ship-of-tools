@@ -61,6 +61,22 @@ impl Launch {
             None => Ok(Launch { dir: dir.into(), workspace, julia: julia.into(), shim: shim.into(), project: project.into(), survives, previous_end }),
         }
     }
+
+    /// The arguments after `repl-host` that [`Launch::parse`] reads back as this launch.
+    pub fn args(&self) -> Vec<std::ffi::OsString> {
+        let mut args = Vec::new();
+        let mut flag = |name: &str, value: &std::ffi::OsStr| args.extend([format!("--{name}").into(), value.to_owned()]);
+        flag("dir", self.dir.as_os_str());
+        flag("workspace", self.workspace.as_ref());
+        flag("julia", self.julia.as_os_str());
+        flag("shim", self.shim.as_os_str());
+        flag("project", self.project.as_os_str());
+        flag("survives", if self.survives { "1" } else { "0" }.as_ref());
+        if let Some(end) = &self.previous_end {
+            flag("previous-end", end.as_ref());
+        }
+        args
+    }
 }
 
 /// `<dir>/ended`: when, why (`asked`, `signal`, `died`, `display` or `spawn_failed`), the child's exit status as text,
@@ -169,7 +185,7 @@ async fn spawn(launch: &Launch, sig: &'static Signal) -> std::io::Result<(ChildT
     let mut cmd = recipe::command(&launch.julia, &launch.project, &load_path, launch.previous_end.as_deref());
     let tmp = ChildTmp::for_user_code(sig).await?;
     tmp.apply(&mut cmd);
-    let child = sig.spawn(&mut cmd)?;
+    let child = sig.spawn(&mut cmd).map_err(|e| std::io::Error::new(e.kind(), format!("{}: {e}", launch.julia.display())))?;
     let endpoint = wire::endpoint(&launch.dir)?;
     // The runtime folder, made private here when no daemon made it first; of two hosts that race to make it, the one
     // whose make fails checks the other's.
@@ -214,7 +230,7 @@ async fn lane(
         }
         Some(())
     });
-    tokio::spawn(async move {
+    let stdout = tokio::spawn(async move {
         let mut lines = ChildLines::new(out?);
         while let Ok(Some(line)) = lines.next_line().await {
             out_relay.queue(|relay| relay.from_child(line));
@@ -245,9 +261,19 @@ async fn lane(
             _ = child.wait_until_exited() => break "died",
         }
     };
-    connection.inspect(tokio::task::JoinHandle::abort);
     let status = tmp.retire(&mut child).await.map_or_else(|e| format!("not confirmed ended: {e}"), |s| s.to_string());
-    let _ = tokio::time::timeout(TAIL_WAIT, stderr).await;
+    // What the child wrote reaches the attached daemon before its lane closes: both streams read to their end, then
+    // the queue written, each within `TAIL_WAIT`.
+    let _ = tokio::time::timeout(TAIL_WAIT, async { tokio::join!(stdout, stderr) }).await;
+    if let Some(connection) = connection {
+        let written = async {
+            while shared.relay().next().is_some() && !connection.is_finished() {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        };
+        let _ = tokio::time::timeout(TAIL_WAIT, written).await;
+        connection.abort();
+    }
     (cause, status)
 }
 

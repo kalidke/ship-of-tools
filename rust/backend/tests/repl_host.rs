@@ -1,7 +1,7 @@
 #![cfg(unix)]
-//! `sotd repl-host` (`rust/repl-host/CLAUDE.md`, guarantee 5): the real binary, a stand-in for julia, no daemon. One
-//! host per REPL folder; a host asked to end ends its child and frees the folder; on Linux what its child detached
-//! ends with it.
+//! `sotd repl-host` (`rust/repl-host/CLAUDE.md`, guarantees 5 and 8): the real binary, a stand-in for julia, no daemon.
+//! One host per REPL folder; a host asked to end ends its child and frees the folder; on Linux what its child detached
+//! ends with it, and a host that does not end when asked is terminated.
 
 use std::io::Write;
 use std::os::unix::net::UnixStream;
@@ -132,4 +132,38 @@ fn a_repl_hosts_end_ends_what_its_child_detached() {
     let (status, _, err) = drain(host).wait_within(BOUND);
     assert_eq!(status.code(), Some(0), "the host: {err}");
     assert!(gone_within(detached), "what the child detached ended with the host");
+}
+
+/// A host that does not end when asked within the wait, stopped here, is terminated once the attach's proof of it is
+/// checked again, past that wait and not before; its folder is free within a second wait, and its child ended.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_stopped_host_is_terminated_after_the_restart_wait() {
+    let root = tempfile::tempdir().expect("a temporary folder");
+    let pid_file = root.path().join("pid");
+    let (dir, julia) = folder(root.path(), &format!("echo $$ > '{}'; exec sleep 300", pid_file.display()));
+    let host = host(&dir, &julia);
+    let child = pid_in(&pid_file);
+    let _child = Leftover(child);
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("a runtime");
+    runtime.block_on(async {
+        let deadline = Instant::now() + BOUND;
+        let lane = loop {
+            if let Some(lane) = sot_repl_host::client::attach(&dir, BOUND).await.expect("an attach") {
+                break lane;
+            }
+            assert!(Instant::now() < deadline, "the host's lane never answered");
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        };
+        let serving = lane.host.pid() as i32;
+        let _serving = Leftover(serving);
+        // SAFETY: a stop of the host this test started, proven by the attach.
+        assert_eq!(unsafe { libc::kill(serving, libc::SIGSTOP) }, 0, "the host is stopped");
+        let (wait, asked) = (Duration::from_secs(1), Instant::now());
+        lane.end(&dir, wait).await.expect("the host is ended and its folder freed");
+        assert!(asked.elapsed() >= wait, "terminated only after the wait: {:?}", asked.elapsed());
+        assert!(gone_within(serving), "the serving host is gone");
+    });
+    drain(host).wait_within(BOUND);
+    assert!(gone_within(child), "the child ended with its host");
 }

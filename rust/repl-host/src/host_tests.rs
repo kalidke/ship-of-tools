@@ -49,6 +49,30 @@ async fn a_host_records_its_childs_end_and_exits() {
     assert_eq!(written, ended, "the record on disk is the one returned");
 }
 
+/// A launch's arguments parse back as that launch, with and without its optional parts.
+#[test]
+fn a_launchs_arguments_parse_back_as_the_launch() {
+    let (dir, julia, shim, project) = ("/r/repl".into(), "/j/julia".into(), "/s".into(), "/p".into());
+    let mut launch = Launch { dir, workspace: "w".into(), julia, shim, project, survives: true, previous_end: Some("it died".into()) };
+    for _ in 0..2 {
+        let args: Vec<String> = launch.args().into_iter().map(|arg| arg.into_string().expect("text")).collect();
+        let back = Launch::parse(&args).expect("the arguments parse");
+        assert_eq!(format!("{back:?}"), format!("{launch:?}"));
+        (launch.survives, launch.previous_end) = (false, None);
+    }
+}
+
+/// A julia that cannot be started is named in the host's record, so the daemon's answer says which.
+#[tokio::test]
+async fn a_julia_that_cannot_start_is_named_in_the_record() {
+    let root = tempfile::tempdir().expect("a temporary folder");
+    let mut launch = launch(root.path(), "exit 0");
+    launch.julia = root.path().join("no-such-julia");
+    let ended = tokio::time::timeout(BOUND, serve(launch, signal(), std::future::pending())).await.expect("the host ends");
+    assert_eq!(ended.cause, "spawn_failed");
+    assert!(ended.stderr_tail.iter().any(|line| line.contains("no-such-julia")), "{:?}", ended.stderr_tail);
+}
+
 /// Whether `pid` names no process (reaped and gone).
 pub(super) fn gone(pid: i32) -> bool {
     // SAFETY: signal 0 checks for existence and sends nothing.
