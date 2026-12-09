@@ -11,7 +11,7 @@ Per workspace row (built in `rows/workspace.rs`):
 - a `ConceptStore` (concept.rs) over `<root>/.concept`;
 - a `Watcher` (watcher.rs): non-recursive watches, up to a budget;
 - `<root>/.sot-trash/` (io.rs), the fallback trash;
-- `<root>/.sot/captures/` (preview/ink.rs `compose`, preview/crop.rs `crop_to_captures`): those two write only through `FilesMode::write`.
+- `<root>/.sot/captures/` (preview/ink.rs `compose`, preview/crop.rs `crop_to_captures`): those two write only through `FilesMode::write` and its twin `FilesMode::write_then`.
 
 ## Promises
 - Node ids are `files:<rel>` with `/` on every OS; an id holding `..` or an absolute path is refused
@@ -34,7 +34,7 @@ Per workspace row (built in `rows/workspace.rs`):
   `ink_tests::a_captures_folder_that_is_a_link_takes_no_write` and `a_crop_folder_that_is_a_link_takes_no_write`; a
   name the write refuses answers as a node id (`a_name_the_write_refuses_answers_as_a_node_id`).
 - A drawing's picture (`preview/ink.rs` `compose`, on the blocking pool) is the figure scaled to `raster_dims` with the
-  ink over it, or a page of a paged file with the ink over it, or a white canvas with the ink, written whole (`FilesMode::write`) to `.sot/captures/ink-<row id>.png`. A
+  ink over it, or a page of a paged file with the ink over it, or a white canvas with the ink, written whole (`FilesMode::write_then`) beside `.sot/captures/ink-<row id>.png` and renamed over it only once its caller's step before the rename answers `Ok` (agents' selection handler takes the setter lock there and checks its connection is live); an error from that step leaves the row's picture as it was and nothing beside it (platform's guarantee 17, `write_beneath_then`). A
   source over 40 megapixels is `too_large` by the header of the one decoder that then decodes, before it allocates; bytes that do not decode are
   `not_an_image`. A figure is a node `mime_for_path` calls `image/*` (png, jpg, jpeg, gif, webp, bmp; an svg passes the
   name and fails the decode); TIFF is not one, so a `.tif` is `not_an_image`. Test: `ink_tests::the_picture_is_the_base_with_its_ink`. The daemon never reads a page from the file: `page_png` asks the row's kernel for it as `preview.get` does

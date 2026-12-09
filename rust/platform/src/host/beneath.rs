@@ -32,7 +32,13 @@ pub(super) enum Step {
 /// canonical path and `rel` names joined by `/`; the result is `root` joined with `rel`, for replies and not for
 /// IO. A root, name or folder the rule refuses is `InvalidInput`.
 pub fn write_beneath(root: &Path, rel: &str, bytes: &[u8]) -> io::Result<PathBuf> {
-    write_beneath_at(root, rel, bytes, None, |_| Ok(()))
+    write_beneath_then(root, rel, bytes, || Ok(()))
+}
+
+/// [`write_beneath`] with `before_rename` run once the bytes are written and synced under the temporary name, before it
+/// replaces `rel`: its error is the write's, leaves `rel` as it was and removes the temporary file.
+pub fn write_beneath_then(root: &Path, rel: &str, bytes: &[u8], mut before_rename: impl FnMut() -> io::Result<()>) -> io::Result<PathBuf> {
+    write_beneath_at(root, rel, bytes, None, |s| if s == Step::Written { before_rename() } else { Ok(()) })
 }
 
 /// Writes `bytes` at `path` durably (the guarantee of [`super::write_durable`]): the parent folder is opened once, by its

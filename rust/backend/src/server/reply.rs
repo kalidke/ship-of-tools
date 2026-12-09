@@ -119,17 +119,26 @@ pub(super) struct Jobs {
 impl Jobs {
     /// Spawns `fut` as a job without a permit that starts once the previous ordered job has ended, in the order fixed
     /// here, before the loop reads again; a job ends its turn however it ends (`turn` is dropped with it, in a panic too).
+    /// A job that waits `OFFLOOP_QUEUE_TIMEOUT` for its turn is answered with the timeout and never runs, and hands its
+    /// turn on only once the job before it has ended, so no later job overtakes that one.
     pub(super) fn spawn_ordered<F>(&mut self, out_tx: OutTx, req_id: u64, op_name: String, fut: F)
     where
         F: std::future::Future<Output = Result<HandlerOutput>> + Send + 'static,
     {
         let (turn, next) = tokio::sync::oneshot::channel::<()>();
         let before = self.last_ordered.replace(next);
+        let name = op_name.clone();
         spawn_job(&mut self.set, None, out_tx, req_id, op_name, async move {
-            let _turn = turn;
-            if let Some(before) = before {
-                let _ = before.await;
+            if let Some(mut before) = before {
+                if tokio::time::timeout(OFFLOOP_QUEUE_TIMEOUT, &mut before).await.is_err() {
+                    tokio::spawn(async move {
+                        let _ = before.await;
+                        drop(turn);
+                    });
+                    anyhow::bail!("{name} timed out after {OFFLOOP_QUEUE_TIMEOUT:?} waiting for the one sent before it");
+                }
             }
+            let _turn = turn;
             fut.await
         });
     }

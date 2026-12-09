@@ -142,34 +142,38 @@ fn canvas_row(services: &Services, project: &Path, id: &str) -> PathBuf {
     file_of(services, id)
 }
 
-fn canvas(id: &str) -> serde_json::Value {
-    let drawing = Drawing { base: InkBase::Canvas, strokes: vec![vec![[20_000, 20_000], [40_000, 40_000]]] };
+/// A drawing on a canvas, one stroke from `at`.
+fn canvas(id: &str, at: u16) -> serde_json::Value {
+    let drawing = Drawing { base: InkBase::Canvas, strokes: vec![vec![[at, at], [at + 10_000, at + 20_000]]] };
     serde_json::to_value(SelectionSetReq { workspace_id: id.into(), selection: None, drawing: Some(drawing), words: None }).unwrap()
 }
 
-/// A share that finishes after its connection's end publishes nothing: a drawing held before its publish while its
-/// window's connection ends leaves no file. Another window's drawing, queued behind it on the compose lock, is
-/// answered only after that publish has run, which is how the test knows it ran.
+/// A share that finishes after its connection's end publishes nothing: one window's drawing is the row's selection,
+/// and another window's drawing on the row, held after its composite while its connection ends, leaves the row's file
+/// and the picture that file names as the first window's drawing left them, at the hold and once it has run.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_share_that_finishes_after_its_connections_end_publishes_nothing() {
     let (root, project) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let services = Services::for_test("sel", root.path());
-    let (gone, kept) = (canvas_row(&services, project.path(), "ws-so-3a"), canvas_row(&services, project.path(), "ws-so-3b"));
-    let arm = Holds::here().arm("agents.selection.publish").key("ws-so-3a").hold(1);
-
-    let (mut tx, rx, task) = window(&services).await;
-    send(&mut tx, 2, op::SELECTION_SET, canvas("ws-so-3a")).await;
-    arm.reached_async(0).await;
-    drop((tx, rx));
-    tokio::time::timeout(BOUND, task).await.expect("the connection ends while its share is held").unwrap().unwrap();
-
+    let file = canvas_row(&services, project.path(), "ws-so-3");
+    let picture = project.path().join(".sot/captures/ink-ws-so-3.png");
     let (mut tx, mut rx, task) = window(&services).await;
-    send(&mut tx, 2, op::SELECTION_SET, canvas("ws-so-3b")).await;
+    send(&mut tx, 2, op::SELECTION_SET, canvas("ws-so-3", 10_000)).await;
+    assert_eq!(reply(&mut rx).await.payload["state"], "held");
+    let (held, drawn) = (std::fs::read(&file).unwrap(), std::fs::read(&picture).unwrap());
+
+    let arm = Holds::here().arm("agents.selection.publish").key("ws-so-3").hold(1);
+    let ran = Holds::here().arm("agents.selection.drawn").key("ws-so-3").hold(0);
+    let (mut gone_tx, gone_rx, gone_task) = window(&services).await;
+    send(&mut gone_tx, 2, op::SELECTION_SET, canvas("ws-so-3", 30_000)).await;
+    arm.reached_async(0).await;
+    assert!(std::fs::read(&picture).unwrap() == drawn, "the held drawing has not replaced the row's picture");
+    drop((gone_tx, gone_rx));
+    tokio::time::timeout(BOUND, gone_task).await.expect("the connection ends while its share is held").unwrap().unwrap();
     arm.release(0);
-    let other = reply(&mut rx).await;
-    assert_eq!(other.payload["state"], "held", "{other:?}");
-    assert!(kept.exists(), "the live window's drawing is published");
-    assert!(!gone.exists(), "the drawing that finished after its connection's end published nothing");
+    ran.reached_async(0).await;
+    assert!(std::fs::read(&file).unwrap() == held, "the first window's file stays");
+    assert!(std::fs::read(&picture).unwrap() == drawn, "the picture it names stays");
 
     drop((tx, rx));
     tokio::time::timeout(BOUND, task).await.unwrap().unwrap().unwrap();

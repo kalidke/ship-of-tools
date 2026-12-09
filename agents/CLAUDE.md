@@ -385,32 +385,37 @@ of each.
   (a redialed window's old connection cannot erase what its new one sent). `publish` reads the flag under the setter
   lock, so a share still running when its connection ends either recorded its entry before `forget` took the lock,
   which `forget` removes, or finds the flag cleared and changes nothing, answered `publish_failed` to nobody (a
-  refusal there would remove a file a newer connection set); a drawing reads it again under the compose lock before
-  its composite, so a gone connection writes no picture over the one another connection's file names. Tests:
+  refusal there would remove a file a newer connection set); a drawing's picture replaces the row's only under that
+  lock after that read (below), and a share reads the flag before it asks its row's kernel too, so an ended
+  connection's share asks nothing of a kernel that serves one request at a time. Tests:
   `selection::tests::a_share_after_its_connections_end_changes_nothing` (a text share, a clear and a drawing of an
-  ended setter leave another setter's file and picture as they were), and
-  `server::dispatch::selection_order_tests::a_share_that_finishes_after_its_connections_end_publishes_nothing` (a
-  drawing held at its publish while its window's connection ends publishes nothing). Limit: a connection that ends
-  while its drawing's composite runs leaves that picture written, named by no file. `rows::run::resume::resume_all` calls `selection::clear_unowned` for every registered row first,
+  ended setter leave another setter's file and picture as they were),
+  `selection::tests::an_ended_setters_share_asks_its_rows_kernel_nothing` (Unix, a stand-in kernel: a page's words
+  and a drawing on a page), and
+  `server::dispatch::selection_order_tests::a_share_that_finishes_after_its_connections_end_publishes_nothing` (one
+  window's drawing is the row's, and another window's drawing on the row, held after its composite while its
+  connection ends, leaves the file and the picture it names as they were). `rows::run::resume::resume_all` calls `selection::clear_unowned` for every registered row first,
   which removes the row's file only when it exists and the map holds no entry for it (a row with no file costs one
   `stat`), so a file an earlier process left goes and a
   share made before the walk reaches its row stays. Once the walk is done every file names a selection a live
   connection of this process set. A poisoned lock is taken as it is (each change to the map is one insert or remove).
   A drawing (`SelectionSetReq.drawing`) is the same slot: after the window check, the state root and the row, the handler
   checks `takes_drawing` (Claude on all
-  supported hosts and Codex on Unix; other kinds answer `no_agent`, and their kernel is asked nothing), has files' `page_png` ask the row's kernel for the page when the base names one (a PDF's page; before the lock, so a wait for one row's kernel, at most its 10 s bound, holds no other connection's drawing; a page not drawn is `not_an_image`, and so, with the kernel never asked, are page 0 and a node that is no regular file whose path ends in `.pdf`: files' contract), takes the process-wide compose lock (a `tokio::sync::Mutex`) and, under it, has files' `compose` write the picture on the blocking pool (off the connection's loop),
-  renders it with `render_drawing` and publishes through the same `apply` under the setter lock. The compose lock spans
-  the picture's write and the file's publish, so two drawings from two connections go one at a time and, after each
-  drawing's publish, the file names the picture on disk and the digest it holds (the digest is `selection_digest` of
-  the drawing's JSON as the wire serializes it). A refusal after the picture's write (`bad_node_id` on the figure's
-  second resolve, `publish_failed`) removes the file and leaves the picture on disk, named by nothing; a refusal of the
-  composite leaves the old picture the same way; a clear removes the file and never the picture; a setter's end and
-  the walk withdraw a drawing as they withdraw text; a text selection and a drawing replace each other, the newest
-  owning the file. Limits: the picture is one file per row, overwritten, so between a later drawing's picture write and
-  its publish, and between a prompt and the model's read, the picture can hold a newer drawing than the digest the
-  agent was given (also when a publish and its removal both fail); the next prompt carries the new digest. A drawing
-  waits for the compose lock behind every other connection's composite, for any row, and its connection's later
-  shares wait with it, never its loop; a text selection never waits on it. A drawing on a page is composed over the page the kernel draws when the
+  supported hosts and Codex on Unix; other kinds answer `no_agent`, and their kernel is asked nothing), has files' `page_png` ask the row's kernel for the page when the base names one (a PDF's page; before the lock, so a wait for one row's kernel, at most its 10 s bound, holds no other connection's drawing; a page not drawn is `not_an_image`, and so, with the kernel never asked, are page 0 and a node that is no regular file whose path ends in `.pdf`: files' contract), then on the blocking pool (off the connection's loop) resolves the figure again and renders the hook's output with `render_drawing` (the digest is `selection_digest` of
+  the drawing's JSON as the wire serializes it), and has files' `compose` write the picture beside the row's picture
+  under a name of its own (platform's `write_beneath_then`). Only once that write is whole does it take the setter
+  lock and read the live flag: live, the picture is renamed over the row's picture and the file published through the
+  same `apply`, the lock held across both; ended, or a refusal before then, the row's picture is never touched and
+  what was written beside it is removed. So after each publish the file names the picture on disk and the digest it
+  holds, whichever of two connections' drawings is published last. A refusal (`bad_node_id`, `not_an_image`,
+  `too_large`) removes the file and writes no picture; a write of the file that fails after the rename leaves that
+  picture named by no file; a clear removes the file and never the picture; a setter's end and the walk withdraw a
+  drawing as they withdraw text; a text selection and a drawing replace each other, the newest owning the file.
+  Test: `selection::tests::two_drawings_at_once_leave_the_file_naming_the_picture_it_holds` (one drawing held before
+  its rename while another is published, the first then replacing it). Limits: the picture is one file per row,
+  replaced, so between a prompt and the model's read the picture can hold a newer drawing than the digest the agent
+  was given; the next prompt carries the new digest. Composites of different connections run at once, each within
+  files' 40-megapixel bound, and a drawing's later shares on its connection wait for it, never its loop. A drawing on a page is composed over the page the kernel draws when the
   share arrives (`selection::tests::a_page_drawing_is_composed_over_the_kernels_page`, Unix, a stand-in kernel: the
   published file names the file and the page, a page the kernel did not draw withdraws it, and a row that takes no
   drawing asks no kernel); no test runs it with the real PDF plugin, a real window or a real agent.
@@ -418,7 +423,7 @@ of each.
   check, the state root and the row, a kind that takes text (`TAKES_SELECTION`) takes them and any other answers
   `no_agent` with its kernel asked nothing; the node is resolved as a text selection's is (`bad_node_id`), and files'
   `page_words` has the row's kernel read the page's words by the request a window's words request is, before the setter
-  lock and without the compose lock, so a wait for one row's kernel (its 10 s bound) holds no other connection's selection.
+  lock, so a wait for one row's kernel (its 10 s bound) holds no other connection's selection.
   `check_words` and `render_page_text` check and render them, and the rendering is published through the same `apply`:
   replacement, clears, refusals (a page's words that cannot be read are `not_file_text`), the setter's end and the
   walk are a text selection's. The published text is the page's words at the read; a PDF rewritten later leaves that

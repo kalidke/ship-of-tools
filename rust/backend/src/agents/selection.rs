@@ -60,10 +60,6 @@ const TAKES_SELECTION: [&str; 2] = ["claude", "codex"];
 /// Unix rows use the same prompt hook for text and drawings. Only Claude has a drawing-capable leg elsewhere.
 const TAKES_DRAWING: &[&str] = if cfg!(unix) { &TAKES_SELECTION } else { &["claude"] };
 
-/// Held across a drawing's composite and its publish: one drawing at a time in the daemon, so the file names the
-/// picture on disk and the digest it states. A text selection takes only the setter lock.
-static COMPOSE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-
 /// The rows whose file a live connection set: row id to the setting connection's roster serial and the file's path.
 /// Every publish and removal of a selection file holds the lock, and no holder awaits.
 static SETTERS: LazyLock<Mutex<HashMap<String, (u64, PathBuf)>>> = LazyLock::new(Mutex::default);
@@ -173,52 +169,101 @@ fn set_selection(
 }
 
 /// Applies a PDF page's selected words to its row's file. After the row's checks and its agent's (a kind that takes text
-/// takes them), the row's kernel reads the page's words before the setter lock, so a wait for one row's kernel holds no
-/// other row's selection; the compose lock is not taken.
+/// takes them), the row's kernel reads the page's words before the setter lock, unless the share's connection has
+/// ended, so a wait for one row's kernel holds no other connection's selection.
 async fn set_words(
     state_root: Option<&Path>, workspaces: &Workspaces, window: bool, setter: &Setter, workspace: &str, words: &SelectedWords,
 ) -> Result<SelectionState, &'static str> {
     let (ws, folder) = row_of(state_root, workspaces, window, workspace)?;
-    let checked = if takes_selection(&ws.agent()) { render_words(&ws, words).await } else { Err(selection_code::NO_AGENT) };
+    let checked = if takes_selection(&ws.agent()) { render_words(&ws, setter, words).await } else { Err(selection_code::NO_AGENT) };
     publish(&ws.workspace_id, &folder, setter, Some(checked))
 }
 
-/// Applies a drawing to its row's file. After the row's checks and its agent's, the composite and the publish run
-/// under `COMPOSE`, so after each publish the file names the picture on disk and the digest it holds. The composite runs on the blocking pool, off
-/// the connection's loop; the setter lock is taken only inside `publish`, after the await. A base that names a page
-/// has the row's kernel draw it first, before the lock, so a wait for one row's kernel holds no other row's drawing.
+/// Applies a drawing to its row's file. After the row's checks and its agent's, a base that names a page has the row's
+/// kernel draw it, so a wait for one row's kernel holds no other connection's drawing; then, on the blocking pool, off
+/// the connection's loop, the picture is composed and written beside the row's picture, and renamed over it under the
+/// setter lock, after the live check, with the file's publish, so the file names the picture it holds and a share that
+/// is refused or whose connection has ended replaces no picture.
 async fn set_drawing(
     state_root: Option<&Path>, workspaces: &Workspaces, window: bool, setter: &Setter, workspace: &str, drawing: &Drawing,
 ) -> Result<SelectionState, &'static str> {
     let (ws, folder) = row_of(state_root, workspaces, window, workspace)?;
-    let page = if takes_drawing(&ws.agent()) { page_of(&ws, drawing).await } else { Err(selection_code::NO_AGENT) };
-    let _one_at_a_time = COMPOSE.lock().await;
-    let checked = match page {
-        // a connection that has ended writes no picture over the one another connection's file names
-        Ok(_) if !setter.live() => Err(selection_code::PUBLISH_FAILED),
-        Ok(page) => render_picture(&ws, drawing, page).await,
-        Err(code) => Err(code),
+    let page = match takes_drawing(&ws.agent()) {
+        false => Err(selection_code::NO_AGENT),
+        true if !setter.live() => Err(selection_code::PUBLISH_FAILED),
+        true => page_of(&ws, drawing).await,
     };
-    sot_platform::hold_point_async!("agents.selection.publish", &ws.workspace_id);
-    publish(&ws.workspace_id, &folder, setter, Some(checked))
+    let (setter, drawing) = (setter.clone(), drawing.clone());
+    let drawn = tokio::task::spawn_blocking(move || draw(&ws, &folder, &setter, &drawing, page)).await;
+    drawn.unwrap_or(Err(selection_code::PUBLISH_FAILED))
 }
 
-/// The file after `checked` (`None` for a clear): applied under the setter lock, which then records the setter for a
-/// request that sets something (`checked` is `Some`) and drops it otherwise.
+/// `set_drawing` on the blocking pool: the hook's output for `drawing` over `page` (its figure's paths, its page and the
+/// digest of the drawing as the wire serializes it, all before its picture's write), and the picture renamed over the
+/// row's only once the setter lock is held with the setter live, which the file's publish then holds on to.
+fn draw(
+    ws: &Workspace, folder: &Path, setter: &Setter, drawing: &Drawing, page: Result<Option<Vec<u8>>, &'static str>,
+) -> Result<SelectionState, &'static str> {
+    let row = &ws.workspace_id;
+    let mut held = None;
+    let checked = page.and_then(|page| {
+        let files = ws.files_mode().map_err(|_| selection_code::BAD_NODE_ID)?;
+        let figure = match &drawing.base {
+            InkBase::Canvas => None,
+            InkBase::Figure { node_id, page } => {
+                let path = files.node_id_to_path(node_id).map_err(|_| selection_code::BAD_NODE_ID)?;
+                Some((path.to_string_lossy().into_owned(), in_project(&files, &path)?, *page))
+            }
+        };
+        let digest = selection_digest(&serde_json::to_string(drawing).map_err(|_| selection_code::PUBLISH_FAILED)?);
+        let picture = compose(&files, row, drawing, page.as_deref(), || {
+            sot_platform::hold_point!("agents.selection.publish", row);
+            let map = setters();
+            if !setter.live() {
+                return Err(std::io::Error::other("the share's connection has ended"));
+            }
+            held = Some(map);
+            Ok(())
+        });
+        let picture = picture.map_err(|(code, message)| {
+            tracing::debug!(row = %row, code, %message, "a drawing's picture was not written");
+            code
+        })?;
+        let figure = figure.as_ref().map(|(abs, rel, page)| (abs.as_str(), rel.as_str(), *page));
+        Ok(render_drawing(figure, &picture.to_string_lossy(), drawing.strokes.len(), digest))
+    });
+    let result = match held {
+        Some(map) => publish_under(map, row, folder, setter.serial, Some(checked)),
+        None => publish(row, folder, setter, Some(checked)),
+    };
+    sot_platform::hold_point!("agents.selection.drawn", row);
+    result
+}
+
+/// The file after `checked` (`None` for a clear), under the setter lock, for a setter whose connection is live; one
+/// whose connection has ended changes nothing.
 fn publish(
     row: &str, folder: &Path, setter: &Setter, checked: Option<Result<String, &'static str>>,
 ) -> Result<SelectionState, &'static str> {
-    let sets = checked.is_some();
-    let file = folder.join(FILE_NAME);
-    let hooked = leg_hooked(folder);
-    let mut map = setters();
+    let map = setters();
     if !setter.live() {
         // its connection's end withdrew what it set, and nobody reads this answer
         return Err(selection_code::PUBLISH_FAILED);
     }
-    let result = apply(&file, checked, hooked);
+    publish_under(map, row, folder, setter.serial, checked)
+}
+
+/// The file after `checked`, under `map`, the setter lock, held since the setter `serial` was found live; then records
+/// that setter for a request that sets something (`checked` is `Some`) and drops it otherwise.
+fn publish_under(
+    mut map: MutexGuard<'static, HashMap<String, (u64, PathBuf)>>, row: &str, folder: &Path, serial: u64,
+    checked: Option<Result<String, &'static str>>,
+) -> Result<SelectionState, &'static str> {
+    let sets = checked.is_some();
+    let file = folder.join(FILE_NAME);
+    let result = apply(&file, checked, leg_hooked(folder));
     match (&result, sets) {
-        (Ok(_), true) => map.insert(row.to_string(), (setter.serial, file)),
+        (Ok(_), true) => map.insert(row.to_string(), (serial, file)),
         // a removal that failed leaves the file and its setter's entry, so that setter's end or a later clear retries it
         (Err(_), _) if file.exists() => None,
         _ => map.remove(row),
@@ -269,10 +314,14 @@ fn render(ws: &Workspace, sel: &SelectedText) -> Result<String, &'static str> {
 
 /// The hook's output for `sel`, from the page's words as the row's kernel reads them now (files' `page_words`, the request
 /// a window's words request is), the file resolved as `render` resolves it.
-async fn render_words(ws: &Workspace, sel: &SelectedWords) -> Result<String, &'static str> {
+async fn render_words(ws: &Workspace, setter: &Setter, sel: &SelectedWords) -> Result<String, &'static str> {
     let files = ws.files_mode().map_err(|_| selection_code::BAD_NODE_ID)?;
     let path = files.node_id_to_path(&sel.node_id).map_err(|_| selection_code::BAD_NODE_ID)?;
     sot_platform::hold_point_async!("agents.selection.kernel", &ws.workspace_id);
+    if !setter.live() {
+        // nobody reads the answer of a share whose connection has ended, so it asks the row's kernel nothing
+        return Err(selection_code::PUBLISH_FAILED);
+    }
     let page = page_words(ws, &sel.node_id, sel.page).await.map_err(|(code, message)| {
         tracing::debug!(row = %ws.workspace_id, code, %message, "a selection's page words were not read");
         code
@@ -294,37 +343,6 @@ async fn page_of(ws: &Workspace, drawing: &Drawing) -> Result<Option<Vec<u8>>, &
         tracing::debug!(row = %ws.workspace_id, code, %message, "a drawing's page was not drawn");
         code
     })
-}
-
-/// The hook's output for `drawing`: its picture composed on the blocking pool (over `page`, the base's page from
-/// `page_of`), then named with the figure's paths, its page and the digest of the drawing as the wire serializes it.
-async fn render_picture(ws: &Workspace, drawing: &Drawing, page: Option<Vec<u8>>) -> Result<String, &'static str> {
-    let files = ws.files_mode().map_err(|_| selection_code::BAD_NODE_ID)?;
-    let (row, owned) = (ws.workspace_id.clone(), drawing.clone());
-    let composed = {
-        let files = files.clone();
-        tokio::task::spawn_blocking(move || compose(&files, &row, &owned, page.as_deref())).await
-    };
-    let picture = match composed {
-        Ok(Ok(picture)) => picture,
-        Ok(Err((code, message))) => {
-            tracing::debug!(row = %ws.workspace_id, code, %message, "a drawing was not composed");
-            return Err(code);
-        }
-        Err(_) => return Err(selection_code::PUBLISH_FAILED),
-    };
-    let figure = match &drawing.base {
-        InkBase::Canvas => None,
-        InkBase::Figure { node_id, page } => {
-            let path = files.node_id_to_path(node_id).map_err(|_| selection_code::BAD_NODE_ID)?;
-            let id = files.path_to_node_id(&path).ok_or(selection_code::BAD_NODE_ID)?;
-            let relative = id.strip_prefix(ID_PREFIX).ok_or(selection_code::BAD_NODE_ID)?.to_string();
-            Some((path.to_string_lossy().into_owned(), relative, *page))
-        }
-    };
-    let digest = selection_digest(&serde_json::to_string(drawing).map_err(|_| selection_code::PUBLISH_FAILED)?);
-    let figure = figure.as_ref().map(|(abs, rel, page)| (abs.as_str(), rel.as_str(), *page));
-    Ok(render_drawing(figure, &picture.to_string_lossy(), drawing.strokes.len(), digest))
 }
 
 /// The first `PREVIEW_BYTE_CAP` bytes of a regular file (never a pipe or device, whose open may wait), or `None`.

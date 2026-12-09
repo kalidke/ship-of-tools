@@ -581,6 +581,30 @@ async fn a_page_drawing_is_composed_over_the_kernels_page() {
     assert!(!quiet.path().join("asked").exists(), "no kernel request for a row that takes no drawing");
 }
 
+/// A share whose connection has ended asks its row's kernel nothing, for a page's words or for a drawing on a page:
+/// nobody reads its answer.
+#[cfg(unix)]
+#[tokio::test]
+async fn an_ended_setters_share_asks_its_rows_kernel_nothing() {
+    use crate::files::preview::ink_tests::{drawn_page, row_with_kernel};
+    let (state, project, dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    std::fs::write(project.path().join("doc.pdf"), b"%PDF-1.4").unwrap();
+    let workspaces = Workspaces::new();
+    workspaces.insert(row_with_kernel(dir.path(), project.path(), "ws-gk-1", "claude", drawn_page(2)));
+    std::fs::create_dir_all(state_dir_for(state.path(), "ws-gk-1")).unwrap();
+    let gone = Setter::new(9_008_001);
+    gone.end();
+
+    let text = "alpha beta";
+    let words = sot_protocol::ops::SelectedWords {
+        node_id: "files:doc.pdf".into(), page: 2, first: 0, last: 1, len: text.len() as u32, digest: selection_digest(text),
+    };
+    assert_eq!(set_words(Some(state.path()), &workspaces, true, &gone, "ws-gk-1", &words).await, Err(selection_code::PUBLISH_FAILED));
+    let d = drawing(InkBase::Figure { node_id: "files:doc.pdf".into(), page: Some(2) }, 30_000);
+    assert_eq!(set_drawing(Some(state.path()), &workspaces, true, &gone, "ws-gk-1", &d).await, Err(selection_code::PUBLISH_FAILED));
+    assert!(!dir.path().join("asked").exists(), "no kernel request for a share whose connection has ended");
+}
+
 /// A PDF page's selected words are published from the page's words as the row's kernel reads them now, through the
 /// request a window's words request is, and the file names the page, the file and the text. Words the kernel reads
 /// otherwise (another text, another page, a note in place of words) are refused `not_file_text` and withdraw the row's
@@ -653,22 +677,22 @@ async fn two_drawings_at_once_leave_the_file_naming_the_picture_it_holds() {
         tokio::spawn(async move { set_drawing(Some(&root), &workspaces, true, &Setter::new(serial), "ws-dr-2", &d).await })
     };
 
-    // The first drawing is held after its composite, before its publish: the compose lock is still its own, so the
-    // second drawing cannot write the picture the first one is about to name.
+    // The first drawing is held after its picture is written beside the row's, before its rename: the second drawing
+    // is composed, renamed and published meanwhile, and the first replaces it once released.
     let arm = Holds::here().arm("agents.selection.publish").key("ws-dr-2").hold(1);
     let first = draw(9_004_001, a.clone());
     arm.reached_async(0).await;
-    assert!(COMPOSE.try_lock().is_err(), "the compose lock spans the publish");
-    let second = draw(9_004_002, b.clone());
+    assert!(draw(9_004_002, b.clone()).await.unwrap().is_ok());
+    assert_eq!(named_by(&file).1, digest_of(&b), "the second drawing is published while the first is held");
     arm.release(0);
-    assert!(first.await.unwrap().is_ok() && second.await.unwrap().is_ok());
+    assert!(first.await.unwrap().is_ok());
 
-    // The second drawing's picture is the one on disk, and the file names it.
+    // The first drawing's picture is the one on disk, and the file names it.
     let apart = tempfile::tempdir().unwrap();
     let files = crate::files::tree::FilesMode::new(apart.path().to_path_buf()).unwrap();
-    let alone = crate::files::preview::ink::compose(&files, "alone", &b, None).unwrap();
-    assert_eq!(std::fs::read(&picture).unwrap(), std::fs::read(alone).unwrap(), "the picture holds the second drawing");
-    assert_eq!(named_by(&file).1, digest_of(&b), "the file names the picture it holds");
+    let alone = crate::files::preview::ink::compose(&files, "alone", &a, None, || Ok(())).unwrap();
+    assert_eq!(std::fs::read(&picture).unwrap(), std::fs::read(alone).unwrap(), "the picture holds the first drawing");
+    assert_eq!(named_by(&file).1, digest_of(&a), "the file names the picture it holds");
     forget(9_004_001);
     forget(9_004_002);
 }
