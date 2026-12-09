@@ -163,6 +163,7 @@ fn connected() -> IncomingEvt {
         resolved: ResolvedDial::Local,
         backend_version: "test".into(),
         repl_running: Vec::new(),
+        repl_text: Vec::new(),
         posts_as_person: true,
     }
 }

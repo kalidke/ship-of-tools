@@ -169,6 +169,13 @@ pub struct HelloRes {
     /// and absent from a daemon that predates it, read as naming none; a window that predates it ignores it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub repl_running: Vec<u64>,
+    /// What each run `repl_running` names that a REPL's host carried over a daemon restart has printed since this
+    /// daemon attached it (its stdout and stderr text in order, the last 64 KiB), by the number `repl_running` names it
+    /// by: the window adds it to the run's reopened entry. A window is offered a run's text once, at its first hello
+    /// that names the run, and is given none past 512 KiB of the reply. Left out when empty, and absent from a daemon
+    /// that predates it; a window that predates it ignores it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub repl_text: Vec<ReplText>,
     /// True when this daemon reads `selection.set`'s `drawing` (wire guarantee 13). A daemon built before the field
     /// leaves it out, read as false, and answers a drawing as a clear: the window sends no drawing to it. Left out
     /// when false.
@@ -202,6 +209,13 @@ pub struct HelloRes {
     /// never refuses the reply.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "super::update::lenient_update")]
     pub update: Option<UpdateState>,
+}
+
+/// What a run a REPL's host carried over a daemon restart printed since the daemon attached it (`HelloRes::repl_text`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReplText {
+    pub eval_id: u64,
+    pub text: String,
 }
 
 /// `fe.command.send` request (ADR 0025) — ask the daemon to drive the

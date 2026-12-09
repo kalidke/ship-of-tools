@@ -67,11 +67,14 @@ impl ReplModel {
         }
     }
 
+    /// Reopens each closed entry of `host` that `ids` names, with what its run printed while the window was not
+    /// connected, as its hello carried it (`text`), then the link-back line.
     pub(in crate::ui) fn reopen_runs(
         &mut self,
         host: &HostKey,
         active: &WsKey,
         ids: Vec<u64>,
+        text: &[sot_protocol::ops::ReplText],
     ) -> ReplEffects {
         if ids.is_empty() {
             return ReplEffects::default();
@@ -91,6 +94,8 @@ impl ReplModel {
             let Some((key, log)) = row else { continue };
             if let Some(entry) = log.iter_mut().find(|e| closed(e)) {
                 entry.in_flight = true;
+                let printed = text.iter().find(|t| t.eval_id == eval_id && !t.text.is_empty());
+                entry.frames.extend(printed.map(|t| ReplFrame::Stdout { text: t.text.clone() }));
                 entry.own_frames.push(entry.frames.len());
                 entry.frames.push(ReplFrame::Stderr {
                     text: LINK_BACK.to_string(),
@@ -307,9 +312,9 @@ impl State {
             .apply_eval_completion(host, eval_id, &active, elapsed_ms, frames);
     }
 
-    pub(crate) fn on_repl_running(&mut self, host: &HostKey, ids: Vec<u64>) {
+    pub(crate) fn on_repl_running(&mut self, host: &HostKey, ids: Vec<u64>, text: &[sot_protocol::ops::ReplText]) {
         let active = self.active_ws_key();
-        let effects = self.repl_model.reopen_runs(host, &active, ids);
+        let effects = self.repl_model.reopen_runs(host, &active, ids, text);
         self.apply_repl_effects(effects);
     }
 

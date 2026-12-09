@@ -358,7 +358,7 @@ fn a_returning_host_reopens_only_its_named_closed_runs() {
     complete(&mut m, &c, 800);
     switch(&mut m, &c, &a);
     assert!(
-        m.reopen_runs(&"one".into(), &a, vec![id, bid, 800, 999])
+        m.reopen_runs(&"one".into(), &a, vec![id, bid, 800, 999], &[])
             .redraw
     );
     assert_eq!(m.in_flight_ids(), [id]);
@@ -379,6 +379,31 @@ fn a_returning_host_reopens_only_its_named_closed_runs() {
     done(&mut m, "one", bid, &a);
     assert_eq!(m.parked_entries(&b).unwrap()[0].frames.len(), 2);
     assert!(!m.parked_entries(&b).unwrap()[0].in_flight);
+}
+
+/// A reopened entry shows what its run printed while the window was not connected, as its hello carried it, after
+/// what it showed and before the link-back line, as the run's output; an entry the hello carried no text for, and a
+/// text for a run the hello did not reopen, add nothing; the run's later output follows.
+#[test]
+fn a_reopened_run_shows_the_text_its_hello_carried() {
+    use sot_protocol::ops::ReplText;
+    let mut m = ReplModel::default();
+    let a = key("one", "a");
+    let (id, quiet) = (submit(&mut m, &a, "fit()"), submit(&mut m, &a, "quiet()"));
+    output(&mut m, "one", id, &a, "before\n");
+    complete(&mut m, &a, id);
+    complete(&mut m, &a, quiet);
+    let text = |eval_id, text: &str| ReplText { eval_id, text: text.into() };
+    let carried = [text(id, "printed while the daemon was away\n"), text(quiet, ""), text(999, "no entry\n")];
+    m.reopen_runs(&"one".into(), &a, vec![id, quiet], &carried);
+    output(&mut m, "one", id, &a, "after\n");
+    let shown = |e: &ReplEntry| e.frames.iter().map(|f| format!("{f:?}")).collect::<Vec<_>>();
+    let note = r#"Stderr { text: "the connection to the daemon is back, and this eval is still running" }"#;
+    let before = r#"Stdout { text: "before\n" }"#;
+    let away = r#"Stdout { text: "printed while the daemon was away\n" }"#;
+    assert_eq!(shown(&m.entries()[0]), [before, away, note, r#"Stdout { text: "after\n" }"#]);
+    assert_eq!(m.entries()[0].own_frames, [2], "the text is the run's output, the note the window's own");
+    assert_eq!(shown(&m.entries()[1]), [note], "no text, nothing added");
 }
 
 #[test]
@@ -622,7 +647,7 @@ fn interrupt_memory_changes_only_after_successful_send() {
     assert_eq!(m.input(), "");
     assert!(!m.pkg_mode());
     assert_eq!(m.scroll(), 0);
-    m.reopen_runs(&"host".into(), &a, vec![800]);
+    m.reopen_runs(&"host".into(), &a, vec![800], &[]);
     assert_eq!(
         interrupt(&mut m, &a, true),
         (vec![800], true),
@@ -1092,14 +1117,14 @@ fn the_windows_own_frames_stay_marked_as_frames_are_appended() {
     let (a, b) = (key("one", "a"), key("one", "b"));
     let id = submit(&mut m, &a, "a");
     complete(&mut m, &a, id);
-    m.reopen_runs(&"one".into(), &a, vec![id, id]);
+    m.reopen_runs(&"one".into(), &a, vec![id, id], &[]);
     output(&mut m, "one", id, &a, "x");
     let ReplFrame::Stderr { text: note } = m.entries()[0].frames[0].clone() else { panic!("the note is a stderr frame") };
     m.apply_eval_completion("one".into(), id, &a, 2, vec![ReplFrame::Stderr { text: note.clone() }]);
-    m.reopen_runs(&"one".into(), &a, vec![id]);
+    m.reopen_runs(&"one".into(), &a, vec![id], &[]);
     complete(&mut m, &a, id);
     switch(&mut m, &a, &b);
-    m.reopen_runs(&"one".into(), &b, vec![id]);
+    m.reopen_runs(&"one".into(), &b, vec![id], &[]);
     let entry = &m.parked_entries(&a).unwrap()[0];
     assert_eq!(entry.frames.len(), 5);
     assert_eq!(entry.own_frames, [0, 3, 4]);

@@ -49,6 +49,21 @@ mod hello_version_tests {
         assert_eq!(serde_json::to_value(&res).unwrap()["repl_running"], serde_json::json!([1, 3]), "the runs it names");
     }
 
+    /// A hello reply carries what a run a REPL's host carried over a restart printed since the attach (`repl_text`),
+    /// additive both ways: the last release's whole reply reads as carrying none, none is not written, and a reply that
+    /// carries text keeps it.
+    #[test]
+    fn repl_text_is_additive() {
+        let old = r#"{"session_id":"s1","revision":3,"snapshot_pending":false,"host":"h","project_root":"/p","clients_connected":1,"protocol":4,"app_version":"0.7.6","proxy":true,"repl_running":[2],"takes_drawing":true,"draws_pages":true,"posts_plain_text":true,"posts_as_person":true,"serves_page_words":true}"#;
+        let res: HelloRes = serde_json::from_str(old).expect("a reply without the field");
+        assert_eq!(serde_json::to_value(&res).unwrap().get("repl_text"), None, "carrying none, it is not written");
+        let text = serde_json::json!([{ "eval_id": 2, "text": "printed while the daemon was away\n" }]);
+        let mut carries: serde_json::Value = serde_json::from_str(old).unwrap();
+        carries["repl_text"] = text.clone();
+        let res: HelloRes = serde_json::from_value(carries).expect("a reply with the field");
+        assert_eq!(serde_json::to_value(&res).unwrap()["repl_text"], text, "the text it carries");
+    }
+
     /// A hello reply says whether the daemon reads a drawing (`takes_drawing`), additive both ways: an older daemon's
     /// reply reads as false, and false is not written.
     #[test]

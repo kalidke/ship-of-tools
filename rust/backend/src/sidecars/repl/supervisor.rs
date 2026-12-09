@@ -638,6 +638,8 @@ fn route_line(
                 }
             }
         }
+        // A run a host carried over a restart keeps what it prints for the windows that connect later.
+        numbers::keep_text(eval_id, &frame);
         // Tee into a `repl.execute` collector, loss-free, before the frame goes
         // onto the best-effort broadcast bus. The `done` frame ends collection
         // for this eval_id (the res-side cleanup covers the no-`done` path).

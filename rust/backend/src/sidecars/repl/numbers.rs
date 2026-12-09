@@ -6,13 +6,14 @@
 //! the daemon refused is written to its window not at all: the reply already said why, unless a hello had named the run. `Repl::submit` marks each
 //! of a window's runs running once the REPL's queue accepts the run, and the supervisor marks it ended before it
 //! publishes the run's `done` (`accepted`, `end_then`), so each hello reply names the window's runs still running,
-//! those waiting for the queue included (`running`, `HelloRes::repl_running`).
+//! those waiting for the queue included (`named`, `HelloRes::repl_running`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use tokio::sync::broadcast;
 
+use sot_protocol::ops::ReplText;
 use sot_repl_host::wire::Owner;
 
 use super::ReplFrameMsg;
@@ -87,17 +88,80 @@ pub(crate) fn install_windows(windows: impl Fn(&str, &str) -> CallerNumbers + Se
     let _ = WINDOWS.set(Box::new(windows));
 }
 
+/// The most bytes of text a carried run keeps (`keep_text`): its last 64 KiB.
+const KEPT_TEXT: usize = 64 << 10;
+
+/// The most bytes the texts of one hello reply take as JSON, so the reply stays well inside a frame's 1 MiB
+/// (`sot_protocol::codec::MAX_ENVELOPE_BYTES`) whatever the texts escape to: a run past it is given none.
+const HELLO_TEXT: usize = 512 << 10;
+
+/// What a run a REPL's host carried over a restart printed since the attach, kept until its `done`, and the windows
+/// (declared host and instance) a hello has offered it to.
+#[derive(Default)]
+struct Kept {
+    text: String,
+    offered: HashSet<(String, String)>,
+}
+
+/// Each carried run's `Kept`, by the daemon's number.
+static TEXTS: std::sync::LazyLock<Mutex<HashMap<u64, Kept>>> = std::sync::LazyLock::new(Mutex::default);
+
+fn texts() -> MutexGuard<'static, HashMap<u64, Kept>> {
+    TEXTS.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 /// What a hello names (`HelloRes::repl_running`): the window's own runs still running, by its numbers, then the runs
-/// no window numbered that a host carried over a restart, by the daemon's.
-pub(crate) fn hello_running(window: &CallerNumbers, subscribed: &broadcast::Receiver<ReplFrameMsg>) -> Vec<u64> {
-    let mut named = window.running(subscribed);
-    named.extend(CARRIED.running(subscribed));
-    named
+/// no window numbered that a host carried over a restart, by the daemon's; and what each carried run it names printed
+/// since the attach (`HelloRes::repl_text`), offered to a window once, at its first hello that names the run, within
+/// `HELLO_TEXT` (a connection of no window is offered none).
+pub(crate) fn hello_running(window: &CallerNumbers, subscribed: &broadcast::Receiver<ReplFrameMsg>) -> (Vec<u64>, Vec<ReplText>) {
+    let named: Vec<(u64, u64)> = window.named(subscribed).into_iter().chain(CARRIED.named(subscribed)).collect();
+    let (mut given, mut room) = (Vec::new(), HELLO_TEXT);
+    if let Some(who) = window.1.as_deref() {
+        let mut texts = texts();
+        for (number, own) in &named {
+            let Some(kept) = texts.get_mut(number) else { continue };
+            if !kept.offered.insert(who.clone()) || kept.text.is_empty() {
+                continue;
+            }
+            let size = serde_json::to_string(&kept.text).map_or(usize::MAX, |json| json.len());
+            if size <= room {
+                room -= size;
+                given.push(ReplText { eval_id: *own, text: kept.text.clone() });
+            }
+        }
+    }
+    (named.into_iter().map(|(_, own)| own).collect(), given)
+}
+
+/// Keeps the text of `frame`, a `stdout` or `stderr` frame of the run `eval_id`, when a host carried that run over a
+/// restart: its last `KEPT_TEXT` bytes, cut at a character's start.
+pub(crate) fn keep_text(eval_id: u64, frame: &serde_json::Value) {
+    use serde_json::Value;
+    let printed = matches!(frame.get("kind").and_then(Value::as_str), Some("stdout" | "stderr"));
+    let Some(text) = frame.get("text").and_then(Value::as_str).filter(|_| printed) else {
+        return;
+    };
+    if let Some(kept) = texts().get_mut(&eval_id) {
+        kept.text.push_str(last(text, KEPT_TEXT));
+        let cut = kept.text.len() - last(&kept.text, KEPT_TEXT).len();
+        kept.text.drain(..cut);
+    }
+}
+
+/// The last `bytes` bytes of `text` at most, from a character's start.
+fn last(text: &str, bytes: usize) -> &str {
+    let mut start = text.len().saturating_sub(bytes);
+    while !text.is_char_boundary(start) {
+        start += 1;
+    }
+    &text[start..]
 }
 
 /// The numbers the run `eval_id`, which a REPL's host carried over a restart, goes back to: its window's, under the
 /// window's own number, when its request named one (`owner`) that the daemon can find; else the carried runs', under
-/// the daemon's number, with `true`: no window has an entry for it, so it is to be announced.
+/// the daemon's number, with `true`: no window has an entry for it, so it is to be announced. Its text is kept from
+/// here (`keep_text`) until its `done`.
 pub(crate) fn adopt(eval_id: u64, owner: Option<&Owner>) -> (CallerNumbers, bool) {
     let window = owner.and_then(|owner| Some((WINDOWS.get()?(&owner.host, &owner.instance), owner.own)));
     let (numbers, own, announce) = match window {
@@ -105,6 +169,7 @@ pub(crate) fn adopt(eval_id: u64, owner: Option<&Owner>) -> (CallerNumbers, bool
         None => (CARRIED.clone(), eval_id, true),
     };
     numbers.keep(eval_id, own, Stage::Running);
+    texts().entry(eval_id).or_default();
     (numbers, announce)
 }
 
@@ -170,23 +235,31 @@ impl CallerNumbers {
         }
     }
 
-    /// This window's run `number` has ended: it is marked ended, then `publish` puts the run's `done` on the frame bus,
-    /// so a hello read after the `done` was published never names the run.
+    /// This window's run `number` has ended: it is marked ended and its kept text dropped, then `publish` puts the run's
+    /// `done` on the frame bus, so a hello read after the `done` was published never names the run.
     pub(crate) fn end_then(&self, number: u64, publish: impl FnOnce()) {
         self.mark(number, Stage::Ended);
+        texts().remove(&number);
         publish();
     }
 
-    /// The window's own numbers of its runs still running, oldest first: what a hello reply names. A run still
-    /// waiting for the REPL's queue is named too (a window that redials during the REPL's start, up to about 15 s, would
-    /// never be told of a run accepted after its hello); it is marked named, so a refusal reaches the window. `subscribed`
-    /// is the reader's own subscription to the frame bus, taken first, so each run named has its `done` still to come on it.
-    pub(crate) fn running(&self, _subscribed: &broadcast::Receiver<ReplFrameMsg>) -> Vec<u64> {
+    /// The window's own numbers of its runs still running (`named`'s).
+    #[cfg(test)]
+    pub(crate) fn running(&self, subscribed: &broadcast::Receiver<ReplFrameMsg>) -> Vec<u64> {
+        self.named(subscribed).into_iter().map(|(_, own)| own).collect()
+    }
+
+    /// The window's runs still running, oldest first, each as the daemon's number and the window's own: what a hello
+    /// reply names, by the window's. A run still waiting for the REPL's queue is named too (a window that redials during
+    /// the REPL's start, up to about 15 s, would never be told of a run accepted after its hello); it is marked named, so
+    /// a refusal reaches the window. `subscribed` is the reader's own subscription to the frame bus, taken first, so each
+    /// run named has its `done` still to come on it.
+    fn named(&self, _subscribed: &broadcast::Receiver<ReplFrameMsg>) -> Vec<(u64, u64)> {
         let mut runs = self.runs();
         let mut named = Vec::new();
-        for run in runs.values_mut().filter(|run| run.stage != Stage::Ended) {
+        for (number, run) in runs.iter_mut().filter(|(_, run)| run.stage != Stage::Ended) {
             run.named |= run.stage == Stage::Numbered;
-            named.extend(run.number);
+            named.extend(run.number.map(|own| (*number, own)));
         }
         named
     }

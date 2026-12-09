@@ -33,7 +33,7 @@ impl State {
         let send = |host: &HostKey, evt: IncomingEvt| events.send((host.clone(), evt)).map_err(|_| anyhow::anyhow!("the fixture's event channel closed"));
         let hello = |resolved: ResolvedDial| IncomingEvt::Connected {
             session_id: "session".into(), revision: 0, host: None, project_root: None, proxy: false, resolved,
-            backend_version: "test".into(), repl_running: Vec::new(), posts_as_person: true,
+            backend_version: "test".into(), repl_running: Vec::new(), repl_text: Vec::new(), posts_as_person: true,
         };
         let says = |phase, version: &str| IncomingEvt::Update { state: UpdateState { version: version.into(), ..UpdateState::of(phase) } };
         let frame = |state: &mut Self| -> Result<String> {

@@ -183,7 +183,7 @@ where
 {
     // A handoff connection is no window's: it names no REPL run.
     let hello = hello.into_hello();
-    let reply = handle_hello(hello_id, hello, &services.session, &services.files_mode, services.label.as_deref(), &services.clients, Vec::new(), None).await?;
+    let reply = handle_hello(hello_id, hello, &services.session, &services.files_mode, services.label.as_deref(), &services.clients, Default::default(), None).await?;
     if let Some((frame, blob)) = reply.into_iter().next() {
         write_reply(&mut tx, frame, blob).await?;
     }
@@ -389,7 +389,8 @@ where
         chat_conn: chat_watch.conn.clone(),
     };
     // The window's REPL runs still running, read now that this connection is subscribed to the frame bus above: the
-    // `done` of each run named is published after this, so this connection is written it.
+    // `done` of each run named is published after this, so this connection is written it; and what each run a REPL's
+    // host carried over a restart printed before (its frames after are written to this connection).
     let running = crate::sidecars::repl::numbers::hello_running(&shared.repl_numbers, &repl_frame_rx);
     let hello = hello.into_hello();
     // The state of the daemon's update for the hello's reply and this connection's reader of each change after it,

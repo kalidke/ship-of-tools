@@ -462,13 +462,27 @@ origin `daemon` (`a run that began before the daemon restarted`), and every hell
 its `done` (`numbers::hello_running`). A carried run whose `done` the earlier daemon read is closed at its `res`. The
 first run written after an attach is told, as one `stderr` frame before its request is written, that the host runs
 another version's REPL code (its hello's `version`) and how many of its child's lines the host dropped while no daemon
-read them (`dropped`). Tests: `tests/daemon_lifetime/updates.rs::a_window_reconnected_after_an_update_restart_reopens_and_interrupts_its_run`
-(a real Julia, the harness job); `repl/host_tests.rs`: `a_run_no_window_numbered_is_named_in_every_hello_until_its_done`,
-`a_repl_older_than_its_daemon_says_so_at_the_next_run`; `contract_tests.rs::the_shim_answers_a_request_that_carries_an_owner`.
+read them (`dropped`). What a carried run prints from the attach on (the stdout and stderr text of its frames, the
+host's queue of the gap first) is kept, its last 64 KiB from a character's start (`numbers::keep_text`, `KEPT_TEXT`),
+until its `done` drops it (`end_then`); a hello that names the run carries it (`HelloRes::repl_text`, by the number the
+hello names the run by), offered to each window once, at its first hello that names the run, and never to a connection
+of no window, so a window whose link ends again is not given what it already shows; one hello's texts take at most
+512 KiB as JSON (`HELLO_TEXT`, against the frame's 1 MiB), and a run past it is given none. Tests:
+`tests/daemon_lifetime/updates.rs::a_window_reconnected_after_an_update_restart_reopens_and_interrupts_its_run` and
+`a_reconnected_window_is_given_what_its_run_printed_while_the_daemon_was_away` (a real Julia, the harness job);
+`repl/host_tests.rs`: `a_run_no_window_numbered_is_named_in_every_hello_until_its_done`,
+`a_repl_older_than_its_daemon_says_so_at_the_next_run`; `contract_tests.rs::the_shim_answers_a_request_that_carries_an_owner`;
+`repl/numbers_tests.rs::a_carried_runs_text_is_bounded_and_offered_to_each_window_once`.
 Limits: a REPL the start did not attach within its bound gives its runs back when it attaches, so a window whose hello
-came first reopens its run only at its next connection; what a carried run printed while no daemon read it is written
-only to the windows connected at the attach, which at a start's attach is none; a window's record made for a carried
-run is forgotten as any away window's is; the version compared is the crate's, so two builds of one version are not
+came first reopens its run only at its next connection; a carried run's images, values, errors and other frames are not
+kept, nor its text before the last 64 KiB; a frame published between a hello's subscription and its read of the text
+can reach that window twice, and all of the text can reach a window twice that was connected when its REPL was attached
+late and whose link then ends (it was written the frames live and is offered the text at its first hello after); what a
+window misses while its link is down after its first hello is not given again, as for any run; the windows offered a
+run's text are kept with it, one entry each, until its `done`; a run whose `done` the attach reads before any window
+connects (it ended while no daemon ran) is named by no hello, so its text and its end reach no window that was not
+connected; a window's record made for a carried run is forgotten as any away window's is; the version compared is the
+crate's, so two builds of one version are not
 told apart; a carried run's own number, numbered again by its window, is the window's no more (`numbers.rs`). A program that cannot reach the hosts
 ends them first: the serving daemon's end does when the program now at its path names no lane of its own (asked before
 the fire, `host::program_reaches_hosts`; ended after the detach, `host::end_all_hosts`, which calls the crate's

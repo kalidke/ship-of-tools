@@ -292,23 +292,25 @@ async fn events_until_the_daemon_closes(host: &str, hello_reply: serde_json::Val
 }
 
 /// A hello reply that names the window's runs still running on the daemon (`repl_running`, by the window's numbers)
-/// reopens them: the `Connected` event carries them to the drawer, and the connection waits on each as on any run, so
-/// its own end closes them again. A daemon that predates the field names none, and a connection's end then closes
-/// nothing it did not send.
+/// reopens them: the `Connected` event carries them to the drawer, with what a run a REPL's host carried over a restart
+/// printed before (`repl_text`), and the connection waits on each as on any run, so its own end closes them again. A
+/// daemon that predates the fields names none, and a connection's end then closes nothing it did not send.
 #[tokio::test]
 async fn a_hello_naming_runs_still_running_reopens_them_and_an_old_daemon_names_none() {
     let _env = crate::net::state::test_env::set_test_env();
     let mut named = hello_ok();
     named["repl_running"] = serde_json::json!([5]);
+    named["repl_text"] = serde_json::json!([{ "eval_id": 5, "text": "gap" }]);
     let mut seen = Vec::new();
     for (host, reply) in [("named-runs", named), ("old-daemon", hello_ok())] {
         let events = events_until_the_daemon_closes(host, reply, Vec::new()).await;
         let reopened = events.iter().any(|e| e.starts_with("Connected") && e.contains("repl_running: [5]"));
+        let text = events.iter().any(|e| e.starts_with("Connected") && e.contains(r#"repl_text: [ReplText { eval_id: 5, text: "gap" }]"#));
         let ended: Vec<&str> = events.iter().filter(|e| e.starts_with("ReplEvalDone")).map(String::as_str).collect();
-        println!("hello-runs: {host} -> reopened={reopened} ended={ended:?}");
-        seen.push((host, reopened, ended.iter().map(|e| e.contains("eval_id: 5,")).collect::<Vec<_>>()));
+        println!("hello-runs: {host} -> reopened={reopened} text={text} ended={ended:?}");
+        seen.push((host, reopened, text, ended.iter().map(|e| e.contains("eval_id: 5,")).collect::<Vec<_>>()));
     }
-    assert_eq!(seen, [("named-runs", true, vec![true]), ("old-daemon", false, vec![])]);
+    assert_eq!(seen, [("named-runs", true, true, vec![true]), ("old-daemon", false, false, vec![])]);
 }
 
 /// The hello's word on whether the daemon posts a person's chat post under their own token reaches the window in the

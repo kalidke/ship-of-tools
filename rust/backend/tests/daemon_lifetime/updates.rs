@@ -217,8 +217,8 @@ async fn update_apply_exits_75_keeps_the_repl_and_the_capsule() {
     assert_eq!(fx.saved("repl_ended"), Some("true"), "the window's close left the REPL running");
 }
 
-/// A connection of the window `instance` (its hello names the declared host and the instance, as a window's), and the
-/// runs its hello's reply names (`repl_running`).
+/// A connection of the window `instance` (its hello names the declared host and the instance, as a window's), and its
+/// hello's reply.
 async fn window(socket: &Path, instance: &str) -> (crate::support::Conn, serde_json::Value) {
     let stream = crate::support::poll_until(|| crate::support::try_connect(socket), crate::support::BOUND, "the socket").await;
     let mut conn = tokio::io::BufReader::new(stream);
@@ -228,7 +228,7 @@ async fn window(socket: &Path, instance: &str) -> (crate::support::Conn, serde_j
         ..sot_protocol::HelloReq::this_process(instance, "fe", Some("host-a".to_string())).expect("this process's account")
     };
     let reply = call(&mut conn, 1, op::HELLO, serde_json::to_value(&hello).expect("a hello")).await;
-    (conn, reply.payload.get("repl_running").cloned().unwrap_or_default())
+    (conn, reply.payload)
 }
 
 /// Sends the request `id` and reads `conn` within `bound` until its reply has come and a `repl.frame` of `kind` for the
@@ -288,8 +288,8 @@ async fn a_window_reconnected_after_an_update_restart_reopens_and_interrupts_its
         let (mut conn, id) = connect_and_hello(&run.env.socket_path).await;
         fx.save("state", crate::support::repl::repl_state(&mut conn, id, &row).await);
         drop(conn);
-        let (mut win, running) = window(&run.env.socket_path, "window-u8").await;
-        fx.save("running", &running);
+        let (mut win, hello) = window(&run.env.socket_path, "window-u8").await;
+        fx.save("running", &hello["repl_running"]);
         let interrupt = (op::REPL_INTERRUPT, serde_json::json!({ "workspace_id": row, "eval_ids": [7] }));
         let (interrupted, done) = request_and_frame(&mut win, 2, interrupt, (7, "done"), Duration::from_secs(60)).await;
         fx.save("interrupted", &interrupted["interrupted"]);
@@ -308,6 +308,70 @@ async fn a_window_reconnected_after_an_update_restart_reopens_and_interrupts_its
     assert_eq!(fx.saved("interrupted"), Some("true"), "the window's interrupt did not reach its run");
     assert_eq!(fx.saved("done"), Some("true"), "the window was not written its run's done under its own number");
     assert_eq!(fx.saved("after"), Some(format!("(41, \"InterruptException\", {p})").as_str()), "{said}");
+    assert_eq!(fx.saved("repl_ended"), Some("true"), "the window's close left the REPL running");
+}
+
+/// A window that reconnects after an update restart is given what its run printed while no daemon ran (sidecars' REPL
+/// host section): the run prints `gap-mark` once the daemon has exited and before its successor starts, and the
+/// window's hello names the run and carries that text under the window's number, and none of what the run printed
+/// before the restart.
+#[tokio::test]
+#[ignore = "needs a Julia 1.12 (SOT_JULIA_BIN, else julia); run by the harness job with --include-ignored"]
+async fn a_reconnected_window_is_given_what_its_run_printed_while_the_daemon_was_away() {
+    let _serial = SERIAL.lock().await;
+    let mut fx = Fixture::new("update_gives_the_gaps_text");
+    let case = tempfile::tempdir().unwrap();
+    let julia = julia_bin();
+    let mut v = vars(case.path(), "notify", true);
+    v.push(("SOT_JULIA_BIN".to_string(), julia.clone()));
+    let mut run = Run::start("updgap", &refs(&v), false).await;
+    let (mut conn, mut next_id) = connect_and_hello(&run.env.socket_path).await;
+    let (row, _) = ready_row(&run.env, &mut conn, &mut next_id, "updgap").await;
+    drop(conn);
+    let pid_text = value_of(&run, &row, "getpid()").await;
+    let p: i32 = pid_text.parse().unwrap_or_else(|_| panic!("the REPL's pid: {pid_text}"));
+    let repl = fx.watch(p, None, "the REPL's Julia").expect("an identity for the REPL's Julia");
+    let (go, said) = (case.path().join("gap-go"), case.path().join("gap-said"));
+    let (go_jl, said_jl) = (format!("{:?}", go.display().to_string()), format!("{:?}", said.display().to_string()));
+    let code = format!("println(\"before-mark\"); flush(stdout); while !isfile({go_jl}); sleep(0.05); end; println(\"gap-mark\"); flush(stdout); touch({said_jl}); try; while true; sleep(0.05); end; catch; end");
+    let (mut win, _) = window(&run.env.socket_path, "window-u9").await;
+    let eval = (op::REPL_EVAL, serde_json::json!({ "workspace_id": row, "code": code, "eval_id": 9 }));
+    let (_, began) = request_and_frame(&mut win, 2, eval, (9, "stdout"), Duration::from_secs(120)).await;
+    fx.save("began", began);
+    drop(win);
+    arm(&case.path().join("updates")).await;
+    let (mut conn, id) = connect_and_hello(&run.env.socket_path).await;
+    fx.save("applied", &call(&mut conn, id, op::UPDATE_APPLY, serde_json::json!({})).await.payload);
+    drop(conn);
+    let status = run.status_within(Duration::from_secs(60)).await;
+    fx.save("status", describe(status));
+    if status.is_some() {
+        std::fs::write(&go, "").expect("the run's go");
+        let deadline = Instant::now() + Duration::from_secs(60);
+        while !said.exists() && Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        fx.save("printed_in_the_gap", said.exists());
+        run.successor(&[("SOT_JULIA_BIN", julia.as_str())]).await;
+        // The child refuses a second eval at once, after it printed the mark, so the successor has read the mark's
+        // line off the host's lane before it reads this answer, and before the window's hello.
+        fx.save("busy", value_of(&run, &row, "1").await);
+        let (win, hello) = window(&run.env.socket_path, "window-u9").await;
+        fx.save("running", &hello["repl_running"]);
+        fx.save("text", &hello["repl_text"]);
+        drop(win);
+    }
+    let said_by = run.said();
+    run.end_capsules().await;
+    fx.save("repl_ended", fx.identity(repl).exited(Duration::from_secs(10)));
+    let cleanup = fx.cleanup();
+    assert!(cleanup.complete(), "{cleanup:?}");
+    assert_eq!(fx.saved("began"), Some("true"), "the window's run never began");
+    assert_eq!(fx.saved("status"), Some("exit 75"), "{said_by}");
+    assert_eq!(fx.saved("printed_in_the_gap"), Some("true"), "the run did not print while no daemon ran");
+    assert_eq!(fx.saved("running"), Some("[9]"), "the window's hello did not name its run");
+    let text: serde_json::Value = serde_json::from_str(fx.saved("text").unwrap_or("null")).expect("the text as JSON");
+    assert_eq!(text, serde_json::json!([{ "eval_id": 9, "text": "gap-mark\n" }]), "{said_by}");
     assert_eq!(fx.saved("repl_ended"), Some("true"), "the window's close left the REPL running");
 }
 

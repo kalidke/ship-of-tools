@@ -477,10 +477,10 @@ async fn a_run_no_window_numbered_is_named_in_every_hello_until_its_done() {
     assert_eq!((&announced["kind"], &announced["origin"]), (&json!("started"), &json!("daemon")), "{announced}");
     assert_eq!(announced["display"], "a run that began before the daemon restarted");
     for _hello in 0..2 {
-        assert!(hello_running(&CallerNumbers::default(), &frames).contains(&RUN), "a hello names the run");
+        assert!(hello_running(&CallerNumbers::default(), &frames).0.contains(&RUN), "a hello names the run");
     }
     std::fs::write(stub.path("julia.go"), "").expect("go");
-    let named = || hello_running(&CallerNumbers::default(), &frames).contains(&RUN);
+    let named = || hello_running(&CallerNumbers::default(), &frames).0.contains(&RUN);
     within(Duration::from_secs(30), "the run's done ends its naming", || !named()).await;
     assert_eq!(pids(&stub).len(), 1, "the same child");
     host.fire().expect("the host's end");

@@ -105,7 +105,10 @@ On Linux and macOS a session's REPL is not: its Julia runs under a REPL host
 of its own that outlives the daemon, so after a daemon restart (an update, a
 launcher's replace, a stop of the daemon's service) the session's next REPL
 request reaches the same Julia process, with its variables, loaded packages
-and open files. The agents survive a restart too. Removing a session, or
+and open files. An evaluation still running through the restart reopens in
+the REPL drawer when the window connects again, with the text it printed in
+the meantime (its last 64 KiB; pictures are not kept), and can be
+interrupted. The agents survive a restart too. Removing a session, or
 closing the window, which ends this computer's sessions, ends their REPLs. On
 Windows a daemon restart still restarts the REPLs, and their Julia state is
 lost.

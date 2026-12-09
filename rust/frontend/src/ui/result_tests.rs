@@ -2114,7 +2114,7 @@ impl State {
         let send = |host: &HostKey, evt: IncomingEvt| events.send((host.clone(), evt)).map_err(|_| anyhow::anyhow!("the fixture's event channel closed"));
         let hello = || IncomingEvt::Connected {
             session_id: "session".into(), revision: 0, host: None, project_root: None, proxy: false,
-            resolved: crate::net::transport::ResolvedDial::Local, backend_version: "test".into(), repl_running: Vec::new(),
+            resolved: crate::net::transport::ResolvedDial::Local, backend_version: "test".into(), repl_running: Vec::new(), repl_text: Vec::new(),
             posts_as_person: true,
         };
         let listing = |slug: &str| IncomingEvt::Workspaces { workspaces: vec![ws_info(slug, &format!("attach-{slug}"))] };
@@ -2191,7 +2191,7 @@ impl State {
         let send = |host: &HostKey, evt: IncomingEvt| events.send((host.clone(), evt)).map_err(|_| anyhow::anyhow!("the fixture's event channel closed"));
         let hello = || IncomingEvt::Connected {
             session_id: "session".into(), revision: 0, host: None, project_root: None, proxy: false,
-            resolved: crate::net::transport::ResolvedDial::Local, backend_version: "test".into(), repl_running: Vec::new(),
+            resolved: crate::net::transport::ResolvedDial::Local, backend_version: "test".into(), repl_running: Vec::new(), repl_text: Vec::new(),
             posts_as_person: true,
         };
         let listing = |slug: &str| IncomingEvt::Workspaces { workspaces: vec![ws_info(slug, &format!("attach-{slug}"))] };
@@ -2266,7 +2266,7 @@ impl State {
         let node = "files:out/run.h5".to_string();
         let hello = || IncomingEvt::Connected {
             session_id: "session".into(), revision: 0, host: None, project_root: None, proxy: false,
-            resolved: crate::net::transport::ResolvedDial::Local, backend_version: "test".into(), repl_running: Vec::new(),
+            resolved: crate::net::transport::ResolvedDial::Local, backend_version: "test".into(), repl_running: Vec::new(), repl_text: Vec::new(),
             posts_as_person: true,
         };
         let mut default = ws_info("default", "attach-default");

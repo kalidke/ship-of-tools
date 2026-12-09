@@ -285,7 +285,7 @@ impl State {
         events.send((host.clone(), IncomingEvt::Connected {
             session_id: "fixture".into(), revision: 0, host: None, project_root: None, proxy: false,
             resolved: crate::net::transport::ResolvedDial::Local, backend_version: "fixture".into(),
-            repl_running: Vec::new(), posts_as_person: true,
+            repl_running: Vec::new(), repl_text: Vec::new(), posts_as_person: true,
         }))?;
         self.drain_events(); settle(self)?;
         let reconnected = previews_asked(&mut rx);
