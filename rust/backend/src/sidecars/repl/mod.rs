@@ -21,6 +21,7 @@ use serde_json::Value;
 use tokio::sync::{broadcast, mpsc, oneshot, Mutex};
 
 pub(crate) mod execute;
+pub(crate) mod host;
 pub(crate) mod lifecycle;
 pub(crate) mod numbers;
 pub(crate) mod ops;
@@ -43,6 +44,7 @@ mod restart_tests;
 mod tree_argv_tests;
 
 use crate::sidecars::ports::PortGrants;
+use host::HostBirth;
 use lifecycle::ReplLifecycle;
 use lifecycle::{LifecycleCell, SharedLifecycle};
 use supervisor::{spawn_supervisor, Supervisor};
@@ -206,6 +208,11 @@ struct ReplInner {
     lifecycle: SharedLifecycle,
     /// The receiver of this REPL's port announcements, when a test gives one; else the installed one (`ports::installed`).
     ports: Option<Arc<dyn PortGrants>>,
+    /// The REPL's folder, its host's fence and record (`None`: this computer has no state folder, so no REPL starts).
+    folder: Option<PathBuf>,
+    /// How a host for this REPL is started.
+    #[allow(dead_code, reason = "the REPL does not call its birth yet: it still starts its Julia itself")]
+    birth: HostBirth,
 }
 
 /// What the handle owns. `project` is the workspace directory, activated as the DEFAULT env for the persistent REPL
@@ -258,11 +265,14 @@ struct Submission {
 }
 
 impl Repl {
+    /// A REPL whose host serves `folder` and is started by `birth`.
     pub fn new(
         frame_tx: broadcast::Sender<ReplFrameMsg>,
         workspace_id: Option<String>,
         user_project: PathBuf,
         sig: &'static sot_containment::Signal,
+        folder: Option<PathBuf>,
+        birth: HostBirth,
     ) -> Self {
         Self {
             inner: Arc::new(ReplInner {
@@ -281,6 +291,8 @@ impl Repl {
                     start: None,
                 })),
                 ports: None,
+                folder,
+                birth,
             }),
         }
     }
@@ -455,6 +467,7 @@ impl Repl {
     }
 
     async fn spawn(&self, project: &Path) -> Result<Supervisor> {
+        self.inner.folder.as_deref().ok_or_else(|| anyhow!("the REPL needs this computer's state folder"))?;
         spawn_supervisor(
             project,
             self.inner.frame_tx.clone(),

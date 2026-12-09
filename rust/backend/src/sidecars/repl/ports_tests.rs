@@ -77,7 +77,7 @@ fn fixture(refuse: Option<PortRefused>) -> (Fixture, Arc<Recorder>) {
     std::fs::create_dir(&project).expect("create project");
     let (tx, bus) = broadcast::channel(256);
     let recorder = Recorder::new(tx.subscribe(), refuse);
-    let repl = Repl::new(tx, Some("ws-ports".into()), project, owned.sig()).with_ports(recorder.clone());
+    let repl = Repl::in_process(tx, Some("ws-ports".into()), project, owned.sig()).with_ports(recorder.clone());
     (Fixture { owned, repl, bus }, recorder)
 }
 

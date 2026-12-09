@@ -561,7 +561,10 @@ scripts during an install logs one refused dialog stamp a row until it restarts.
 
 Calls out: capsule (`sot-capsule supervise`, the supervisor client, the attach client); agents (argv, environment,
 folder trust: `under_declared_prefix`, `claude_prepared_within`, `effective_claude_trust_file`); sidecars (`Kernel`,
-`Repl`); files (`FilesMode`, `ConceptStore`, `Watcher`); messaging (`edit_entry`,
+`Repl`: `Workspace::repl` gives a row's REPL its folder, `repl` in the row's state folder, none with no state root, and
+its host's birth, `HostBirth`: `sotd repl-host` from the daemon's own path, started through the daemon's process
+`Signal`, its input and output closed, its standard error the daemon's log and its temporary folder a child folder of
+the daemon's, `ChildTmp`, retired when the host exits; the REPL does not call the birth yet); files (`FilesMode`, `ConceptStore`, `Watcher`); messaging (`edit_entry`,
 `read_comm_agents`, `remove_comm_agents_for_workspace`, `stamp_last_seen`, `last_joiner`, the stamp's parser and
 formatter `epoch_of` and `iso8601_utc_from_secs`, the wake's `dialog_of`,
 `startup_of`, `type_if_free`, the list's `wake::codex::not_woken_by_mail`);
@@ -611,7 +614,8 @@ The project chat reads the registry for the current entry of a canonical row id 
 ## Files
 - `mod.rs`: the `Workspace`, `Workspaces` and `Inner` structs, `row_or_reply`, the `WorkspaceChanged` event and the
   session name rule.
-- `workspace.rs`: the row's methods, `Phase`, `Observation`, `SupervisorIdentity`, the phase cell, `now_unix`.
+- `workspace.rs`: the row's methods, `Phase`, `Observation`, `SupervisorIdentity`, the phase cell, `now_unix`, and the
+  REPL's folder and host birth (`repl_folder`, `repl_host_birth`).
 - `registry.rs`: `Workspaces` insert, lookup, removal, observers, buses, the account cell and the per-row guard.
 - `handle.rs`: the declared cell (`Declared`), `bound_handle`, `declared_handle`, the two moves of a handle
   (`set_agent_handle`, `clear_shared_handles`), the page channel's `row_of_handle` and the liveness stamp's choice of handles.

@@ -556,7 +556,12 @@ impl Workspace {
                 // Default the REPL into THIS workspace's directory so user code
                 // runs in the session package's env, not the ShipToolsRepl
                 // shim, whether or not it has a Project.toml yet.
-                Repl::new(frame_tx, Some(self.workspace_id.clone()), self.project_root.clone(), sot_containment::process())
+                let (id, project) = (Some(self.workspace_id.clone()), self.project_root.clone());
+                // A test's REPL host runs in the test's process, its folder a temporary one.
+                #[cfg(test)]
+                return Repl::in_process(frame_tx, id, project, sot_containment::process());
+                #[cfg(not(test))]
+                return Repl::new(frame_tx, id, project, sot_containment::process(), repl_folder(&self.workspace_id), std::sync::Arc::new(repl_host_birth));
             })
             .clone()
     }
@@ -624,6 +629,38 @@ impl Workspace {
             task,
         )
     }
+}
+
+/// The REPL's folder: `repl` in the row's state folder (`None`: this computer has no state folder, so no REPL starts).
+#[cfg_attr(test, allow(dead_code, reason = "a test's REPL folder is a temporary one"))]
+fn repl_folder(workspace_id: &str) -> Option<std::path::PathBuf> {
+    let root = sot_platform::host::state_dir::sot_state_dir()?;
+    Some(crate::rows::spawn::state_root::state_dir_for(&root, workspace_id).join("repl"))
+}
+
+/// The REPL's host birth (`sidecars::repl::host::HostBirth`): `sotd repl-host` in the daemon's kill domain, from the
+/// daemon's own path as it started (`own_sotd_bin`, else `current_exe`), its input and output closed, its standard
+/// error the daemon's log, and its temporary folder a child folder of the daemon's, which goes with the host or with the
+/// daemon's end (the host's own child folders are in it).
+#[cfg_attr(test, allow(dead_code, reason = "a test's REPL host runs in the test's process"))]
+fn repl_host_birth(launch: &sot_repl_host::host::Launch) -> std::io::Result<crate::sidecars::repl::host::Born> {
+    let program = match crate::agents::env::own_sotd_bin() {
+        Some(own) => std::path::PathBuf::from(own),
+        None => std::env::current_exe()?,
+    };
+    let mut command = tokio::process::Command::new(program);
+    command.arg("repl-host").args(launch.args()).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null());
+    command.stderr(crate::rows::spawn::detach::supervisor_stderr());
+    let tmp = crate::sidecars::child::ChildTmp::new()?;
+    tmp.apply(&mut command);
+    let mut host = sot_containment::process().spawn(&mut command)?;
+    let (exited, born) = tokio::sync::oneshot::channel();
+    tokio::spawn(async move {
+        let code = host.wait().await.ok().and_then(|status| status.code());
+        let _ = tmp.retire(&mut host).await;
+        let _ = exited.send(code);
+    });
+    Ok(crate::sidecars::repl::host::Born::Started(born))
 }
 
 pub(crate) fn now_unix() -> i64 {

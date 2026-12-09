@@ -160,7 +160,7 @@ pub fn sot_capsule_exe() -> std::io::Result<PathBuf> {
 /// terminal shows the supervisor's lines there. Called fresh from
 /// INSIDE the launch below (never hoisted out), so the descriptor is
 /// opened right alongside the rest of the command's own stdio wiring.
-fn supervisor_stderr() -> Stdio {
+pub(crate) fn supervisor_stderr() -> Stdio {
     supervisor_stderr_file()
         .map(Stdio::from)
         .unwrap_or_else(|_| Stdio::inherit())

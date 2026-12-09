@@ -111,9 +111,10 @@ both sides name one endpoint for one folder.
 
 ## Calls out
 `recipe::{load_path, command}` (sidecars' REPL supervisor, `rust/backend/src/sidecars/repl/supervisor.rs`);
-`host::run` (`sotd repl-host`, `rust/backend/src/main.rs`); `wire::{HostExchange, Hello, InFlight, endpoint, line}`
-and the op names, `host::{serve, Launch, Launch::args, Ended, EXIT_CONTENDED}` and `client::{attach, Lane, lane_end,
-LaneEnd, fence_free, take_ended}` (no caller yet); `relay::{Relay, QUEUE_BOUND}` (the host).
+`host::run` (`sotd repl-host`, `rust/backend/src/main.rs`); `host::{Launch, Launch::args}` (rows' REPL host birth,
+`rust/backend/src/rows/workspace.rs`, which nothing calls yet); `wire::{HostExchange, Hello, InFlight, endpoint, line}`
+and the op names, `host::{serve, Ended, EXIT_CONTENDED}` and `client::{attach, Lane, lane_end, LaneEnd, fence_free,
+take_ended}` (no caller yet); `relay::{Relay, QUEUE_BOUND}` (the host).
 
 ## Does not
 Resolve which julia runs (`sot-sidecar-child`), decide when a REPL ends, or know a row.

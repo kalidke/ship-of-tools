@@ -261,7 +261,7 @@ async fn repl_uses_private_signal() {
     let (frames, _keep) = broadcast::channel(64);
     let workspace = root.path().join("workspace");
     std::fs::create_dir(&workspace).expect("create the workspace");
-    let repl = Repl::new(frames, Some("ws".into()), workspace, sig);
+    let repl = Repl::in_process(frames, Some("ws".into()), workspace, sig);
 
     let (reply, collector) = repl
         .execute(
@@ -327,7 +327,7 @@ async fn a_repl_child_that_fails_its_start_logs_its_stderr_at_warn() {
     let (frames, _keep) = broadcast::channel(64);
     let workspace = dir.path().join("workspace");
     std::fs::create_dir(&workspace).expect("create the workspace");
-    let repl = Repl::new(frames, Some("ws".into()), workspace, sig);
+    let repl = Repl::in_process(frames, Some("ws".into()), workspace, sig);
     let _ = repl.execute("repl.eval", serde_json::json!({ "code": "1", "eval_id": 1 })).await;
     within(Duration::from_secs(10), "the REPL child's stderr is in the log at warn", || super::warned(&log.text(), "repl-boot-red")).await;
     sig.fire().expect("fire");
