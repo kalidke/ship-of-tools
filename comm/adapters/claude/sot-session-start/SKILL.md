@@ -50,10 +50,9 @@ subagent, `codex exec`, `claude -p`) joins: it uses no mail (on Claude Code a ho
 rule after every outcome. `comm-status.sh waiting "<what>"` (purple) the moment
 you launch a background job, subagent, Codex run or hand work to a peer; it is
 sticky across turns until you stamp `working`/`idle`/`done` when the job lands.
-A background job never makes you idle; `blocked` (red) only when the user must
-act. Precedence when both hold: if ANY item needs the user (a go-ahead, a
-file, a decision), the turn ends `blocked` with this whole marker line, then the context needed to answer cold and
-the running jobs below it:
+A background job never makes you idle. `blocked` (red, a card in your person's Queue) is for a decision that parks
+the work, and you raise a card by ending the turn with a closing block that opens with this whole marker line, then the context needed
+to answer cold and the running jobs below it:
 
 ```text
 SITREP-QUESTION: <question> Irreversible: <what happens>. Options: (a) ...; (b) .... Recommend (a). Page: <absolute path>
@@ -65,7 +64,11 @@ acknowledgment before its answer buttons work, and the click types the answer in
 decision page (`Page:`, made with `/decision-page`) by default: skip it only when the question and a sentence or two
 of background are everything the person needs to decide. An `Irreversible:` question always carries one, and a stamp
 of one without a page is refused. An incomplete question gets one Stop nudge before stamping; a stop-hook
-continuation passes and stamps its marker. `waiting` is only for a turn where nothing needs the user. Mechanics: the sot-comm skill's
-`references/work-state.md`.
+continuation passes and stamps its marker.
+
+What is a decision that parks the work, the test for it, the two examples and what a typed prompt does are in the
+work-state line printed below at every start, and in the sot-comm skill's `references/work-state.md`. A question that
+clarifies what your person meant, or offers a next step that is none of those kinds, is the reply: no marker, no stamp. `waiting` is for a job or
+a peer you await when no decision is owed.
 
 `ccb` launches this skill.

@@ -22,7 +22,8 @@
 #       Two refinements (decided 2026-09-10): (a) a HUMAN turn that was an EFFORT — many tool
 #       calls or a long wall time — and ends green with no marker gets ONE
 #       soft nudge: close with the sitrep block if the turn closed an effort,
-#       end normally if it was a step in a live exchange. Before this, only a
+#       with the question line if it reached a decision that parks work (never
+#       with SITREP:, 2026-12-03), end normally if it was a step in a live exchange. Before this, only a
 #       row the session had already parked was ever nudged, so the sessions
 #       that never stamp were never reminded. Short turns are never nudged.
 #       (b) WITHDRAWN the same day: a plain-language lint that sent a block
@@ -39,16 +40,18 @@
 #       reminder if that finds an unsurfaced result -- the row stays stamped
 #       from the marker, only the missed badge gets a nudge.
 #
-#   (1) NUDGE (reinforce self-report). If a JOINED comm agent ends a turn whose
-#       last reply contains a `?` and it did NOT already self-mark blocked/waiting,
-#       remind it — via a Stop `decision:block` whose reason is fed back to the
-#       model — to run `comm-status.sh blocked "<q>"` IF that `?` was a real
-#       question for the user. It is a REMINDER, never an auto-mark: the MODEL
-#       decides whether the `?` was actually a blocking question (the hook cannot
-#       tell rhetorical from real), so there is no false-positive block — at worst a one-line
-#       "that was rhetorical" continuation. Plain-text questions fire no automatic
-#       signal (only the AskUserQuestion tool does), so without this the row looks
-#       idle while the agent is actually waiting.
+#   (1) NUDGE (2026-12-03). A card in the person's Queue comes only from an explicit
+#       closing `SITREP-QUESTION:` line with its options and a recommendation, or a
+#       `blocked` stamp the session runs itself, for a decision that parks work;
+#       no hook infers one from a `?`. So a turn a person started in the pane
+#       that stayed under the effort line (EFFORT_TOOLS, EFFORT_SECS below) is
+#       never reminded about its `?` or audited for a question (a question that
+#       clarifies what they meant, or offers a next step that is none of those
+#       kinds, is the reply), and in
+#       any other turn, a machine-started one, the reminder or the turn
+#       auditor's finding only says what makes a card, never to stamp blocked.
+#       It is a REMINDER, never an auto-mark: the MODEL decides. A turn the
+#       hook cannot measure reads as under the effort line.
 #
 #   (2) NEW MAIL. A turn does not end while directed sot-comm mail sits unread:
 #       the hook reads this handle's inbox and, when a line newer than that
@@ -485,7 +488,7 @@ if [ -n "$marker_state" ]; then
     # continuation stamps the question as written (COMM_STATUS_PAGE_NUDGED), so
     # no question is left unstamped. A wait whose line addresses the person
     # (rows' question::addresses_person) is refused the same way and nudged
-    # once: waiting on the person is a question, red in the Queue, not purple.
+    # once: a wait names a job or a session, and a decision that parks work is a question line (never a wait).
     if [ -x "$STATUS" ]; then
         stamp_rc=0
         if { [ "$marker_state" = blocked ] || [ "$marker_state" = waiting ]; } && [ -n "$marker_summary" ] \
@@ -502,9 +505,12 @@ if [ -n "$marker_state" ]; then
                     fi
                     stamp_rc=0; COMM_STATUS_PAGE_NUDGED=1 "$STATUS" "$marker_state" "$marker_summary" >/dev/null 2>&1 || stamp_rc=$? ;;
                 2:*"waiting refused:"*)
+                    # The refusal's words are relayed, which name the phrase that addressed the person; the binary's own
+                    # words are the ones that must not say to stamp blocked. Each way out ends in a marker line, since a
+                    # continuation with no marker stamps the refused line as written (the base's behavior).
                     if wait_block="$(jq -nc --arg w "$stamp_err" --arg f "$question_form" '{
                       decision: "block",
-                      reason: ("Your closing SITREP-WAITING line waits on your person: " + $w + " If the person must answer, close again with the question marker line: " + $f + ", and the context to answer it cold below it. If you wait on a session or a job, close again with a SITREP-WAITING line that names it. The line has not been stamped yet; a stop-hook continuation stamps it as written.")
+                      reason: ("Your closing SITREP-WAITING line waits on your person: " + $w + " Close again, with a marker line opening the last block of your reply, in the way that is true. If you wait on a job or a session: a SITREP-WAITING line that names it. If a decision that parks work is owed, raise the card by ending the turn with a closing block that opens with the question line: " + $f + ", and the context to answer it cold below it. If it was only a question that clarifies what the person meant, or offers a next step: a plain SITREP: line, with the question in the prose under it. A continuation with no marker stamps this line as written, as a wait. The line has not been stamped yet.")
                     }' 2>/dev/null)" && [ -n "$wait_block" ]; then
                         emit_block "$wait_block"
                         exit 0
@@ -524,7 +530,8 @@ if [ -n "$marker_state" ]; then
     [ "$(jqget '.stop_hook_active // false')" = "true" ] && { turn_floor; exit 0; }
     AUDITOR="$SELF_DIR/comm-turn-auditor.sh"
     if [ -x "$AUDITOR" ] && [ -n "$tp" ]; then
-        findings="$(SOT_AUDITOR_CHECKS=artifact audit 2>/dev/null)"; arc=$?
+        # As at the base, a marker turn runs the artifact tier alone: it sets SOT_AUDITOR_CHECKS itself, over a caller's.
+        findings="$(SOT_AUDITOR_SKIP= SOT_AUDITOR_CHECKS=artifact audit 2>/dev/null)"; arc=$?
         if [ "$arc" -eq 0 ] && [ -n "$findings" ]; then
             # findings is free text: it reaches jq on stdin, never argv (comm-lib-base.sh, free text and jq; this
             # hook sources no library, so the form is written out here).
@@ -636,30 +643,37 @@ if [ "$origin" = user ] &&
     [ "$lower" != true ] || prefix="at least "
     [ -z "$turn_tools" ] || measure="$prefix$turn_tools tool calls"
     [ -z "$turn_secs" ] || measure="${measure:+$measure over }$prefix$((turn_secs / 60)) min"
-    emit_block "$(jq -nc --arg measure "$measure" '{
+    emit_block "$(jq -nc --arg measure "$measure" --arg f "$question_form" '{
       decision: "block",
-      reason: ("This turn ran " + $measure + " and ends with no closing marker. IF it CLOSED a work effort (a result landed, a fix shipped, a diagnosis was reached, a decision point arrived), close with the sitrep block now, as the last thing in your reply: a line  SITREP: <one-line headline>  then the chain (issue in context, diagnosis, design, result with its scale, interpretation, plan) in plain words -- no hashes, paths, names, backticks or bullets. IF this turn was a step in a live back-and-forth with the user, end normally: no block is owed. This will not fire again this turn.")
+      reason: ("This turn ran " + $measure + " and ends with no closing marker. IF it CLOSED a work effort (a result landed, a fix shipped, a diagnosis was reached), close with the sitrep block now, as the last thing in your reply: a line  SITREP: <one-line headline>  then the chain (issue in context, diagnosis, design, result with its scale, interpretation, plan) in plain words -- no hashes, paths, names, backticks or bullets. IF it reached a decision that parks work (a merge, a tag, a release, money, public text, a choice only your person'\''s preference settles), end the turn with a closing block that opens with the question line instead, never with SITREP: (a SITREP: is a done, and makes no card): " + $f + " -- a merge, a tag or a release always owes the Irreversible: and Page: clauses, and the context to answer it cold goes below the line. IF this turn was a step in a live back-and-forth with the user, end normally: no block is owed. This will not fire again this turn.")
     }')"
     exit 0
 fi
 
 # TIERED TURN AUDITOR (v1, 2026-07-02): deterministic pre-filters + a
 # conservative Haiku judge (comm-turn-auditor.sh) check the turn for misses —
-# real turn-ending question w/o blocked, user-facing artifact never surfaced
+# a decision parked with no card, user-facing artifact never surfaced
 # to the FE (show-result), background task armed w/o waiting. Contract:
 #   rc 0 + output → confirmed findings, nudge with them;
 #   rc 0 + empty  → audited CLEAN (Haiku judged rhetorical-vs-real etc.) —
 #                   skip the legacy grep nudge, plain floor;
 #   rc 3          → auditor off/unavailable → legacy '?' grep nudge below.
+# A turn a person started in the pane never reaches here over the effort line (the
+# effort nudge above ends it), so `origin` user means a short one: its question
+# check and the ? reminder are skipped, since a question that clarifies what was typed or offers a next step that is none
+# of those kinds is the reply (2026-12-03). The auditor's other checks still run on it, and a caller's own
+# SOT_AUDITOR_CHECKS passes through: the turn only sets SOT_AUDITOR_SKIP=question over what the caller selected.
 AUDITOR="$SELF_DIR/comm-turn-auditor.sh"
+audit_skip=""   # SOT_AUDITOR_SKIP is this hook's own: set or cleared on every call, never a caller's
+[ "$origin" != user ] || audit_skip="question"
 if [ -x "$AUDITOR" ] && [ -n "$tp" ]; then
-    findings="$(audit 2>/dev/null)"; arc=$?
+    findings="$(SOT_AUDITOR_SKIP="$audit_skip" audit 2>/dev/null)"; arc=$?
     if [ "$arc" -eq 0 ]; then
         if [ -n "$findings" ]; then
             # findings is free text from an LLM judge: it reaches jq on stdin, never argv (comm-lib-base.sh, free text and jq).
             emit_block "$(printf '%s' "$findings" | jq -Rsc '{
                   decision: "block",
-                  reason: ("Turn-end audit: " + . + " -- IF a finding is real, act on it now AND clearly RESTATE it for the user: blocked -> restate the exact question you are awaiting (one standalone sentence, as BOTH the comm-status summary and the final line of your reply); waiting -> state plainly what is being monitored and what completion looks like (same two places); artifact -> badge it via the show-result skill. IF a finding is wrong (rhetorical question, artifact already shown, job already done), just end the turn normally. This audit will not re-fire for the same situation.")
+                  reason: ("Turn-end audit: " + . + " -- IF a finding is real, act on it now: blocked -> end the turn with a closing block that opens with the SITREP-QUESTION line (the decision that parks work, Options: and Recommend), the context to answer it cold below it; waiting -> state plainly what is being monitored and what completion looks like (comm-status.sh waiting, and the same sentence in your reply); artifact -> badge it via the show-result skill. IF a finding is wrong (rhetorical question, a question that only clarifies or offers a next step that is none of those kinds, artifact already shown, job already done), just end the turn normally. This audit will not re-fire for the same situation.")
                 }')"
             exit 0
         fi
@@ -667,13 +681,13 @@ if [ -x "$AUDITOR" ] && [ -n "$tp" ]; then
     fi
 fi
 
-# LEGACY FALLBACK (auditor disabled/unavailable): grep the last reply for `?`.
+# LEGACY FALLBACK (auditor disabled/unavailable): grep the last reply for `?`. A turn a person started is never reminded.
 # A here-string, not a pipe: grep -q ends at the match, and printf on a full pipe fails under pipefail.
-if grep -q '?' <<<"$last_text"; then
-    # NUDGE — block the stop with a reminder. The model gates: self-report or not.
+if [ "$origin" != user ] && grep -q '?' <<<"$last_text"; then
+    # REMINDER — block the stop once, saying only what makes a card. The model gates.
     emit_block "$(jq -nc '{
       decision: "block",
-      reason: "Reminder: your last reply contains a question mark, and a plain-text question (not the AskUserQuestion tool) fires no automatic frontend signal. IF you are ending this turn AWAITING THE USER on a blocking question, run  ~/.sot-comm/bin/comm-status.sh blocked \"<the question>\"  now so your row shows red on the frontend. IF the question(s) were rhetorical or already answered, just end the turn normally — this nudge will not fire again this turn."
+      reason: "Reminder: your last reply contains a question mark. A question that only clarifies what the person meant, or offers a next step that is none of those kinds, needs nothing. A card in the Queue comes only from a closing block that opens with the line  SITREP-QUESTION: <question> Options: (a) ...; (b) .... Recommend (a).  for a decision that parks work (a merge, a tag, a release, money, public text, a choice only a preference settles). IF this turn ends parked on such a decision, end the turn with a closing block that opens with that line now. Otherwise end the turn normally; this reminder will not fire again this turn."
     }')"
     exit 0
 fi

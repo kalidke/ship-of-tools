@@ -16,9 +16,10 @@
 # set) until the answer, masking the question underneath it in the reduction.
 #
 # Questions asked in PLAIN TEXT (no tool) have no automatic signal — Claude emits
-# no "asked a question" event distinct from idle. For those an agent self-reports
-# with `comm-status.sh blocked "<the question>"` right before asking (the question
-# becomes the row summary).
+# no "asked a question" event distinct from idle — and no hook makes a card from
+# one. A card comes from the question line that opens a closing block or a
+# `comm-status.sh blocked "<the question>"` the agent runs itself, for a decision
+# that parks the work (the question becomes the row summary).
 #
 # The answer arrives as this same tool's PostToolUse, handled by
 # comm-status-heartbeat.sh's own AskUserQuestion branch (which runs before

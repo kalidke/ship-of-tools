@@ -17,4 +17,7 @@ The root `CLAUDE.md` sends every session here, in a row or outside any.
 - Run `/sot-session-start` once when a session starts; its skill, `comm/adapters/claude/sot-session-start/SKILL.md`,
   says how to send, read and wait. The design of record is `docs/history/adr/0049-messaging-on-one-page.md`; the contract,
   with its known limits, is `comm/PROTOCOL.md`.
+- A card in your person's Queue is for a decision that parks the work, raised by ending the turn with a closing block that opens with the `SITREP-QUESTION:` line; a
+  question that clarifies what they meant, or offers a next step that is none of those kinds, is the reply: no marker, no stamp. The full rule is
+  the work-state line printed at every session start.
 - A subagent you launch uses no mail: nothing in its brief tells it to use mail; it reports to you, and you send.

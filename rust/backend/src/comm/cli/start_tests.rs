@@ -16,6 +16,31 @@ fn a_session_start_joins_and_prints_one_bootstrap_line_and_the_rules() {
     assert_eq!(session_start(&t.env, &["x".into()]).code, 2);
 }
 
+/// The rule every session is printed: red is a decision that parks the work, the kinds, the test for parking, the two
+/// examples and what a typed prompt does; and no longer that any item needing the person ends the turn blocked.
+#[test]
+fn the_work_state_rule_says_what_makes_a_card_and_what_a_typed_prompt_does() {
+    let t = TestHome::new();
+    let o = session_start(&t.env, &[]);
+    assert!(!o.stdout.contains("If ANY item needs the user"), "{}", o.stdout);
+    assert!(!o.stdout.contains("Red is a question that needs the user"), "{}", o.stdout);
+    assert!(o.stdout.contains("Red is a decision that parks the work, shown once your turn has ENDED"), "{}", o.stdout);
+    assert!(o.stdout.contains("Blocked (red, a card in your person's Queue) is for a decision that parks the work."), "{}", o.stdout);
+    assert!(o.stdout.contains(KINDS), "{}", o.stdout);
+    assert!(o.stdout.contains("if you could go on with what was asked by taking the choice you would recommend and saying so, it is not a card"), "{}", o.stdout);
+    assert!(o.stdout.contains("Raise a card by ending the turn with a closing block that opens with the full SITREP-QUESTION line below, the context to answer it cold and the jobs below it, whenever the decision arises, never with a plain SITREP:"), "{}", o.stdout);
+    assert!(o.stdout.contains("A card: two designs are built") && o.stdout.contains("A reply: which of two files they meant"), "{}", o.stdout);
+    assert!(o.stdout.contains("offers a next step that is none of those kinds, is the reply: no marker, no stamp"), "{}", o.stdout);
+    assert!(
+        o.stdout.contains("A prompt your person types clears your open question, answered or not; each time such a prompt did not answer it, end that turn with the same question line again."),
+        "{}", o.stdout
+    );
+}
+
+/// The kinds sentence, word for word: the start rule, the work-state reference and the root `AGENTS.md` hold the rule's
+/// full text, and the status-floor suite compares them (`case_the_kinds_sentence_is_the_same_in_the_three_full_statements`).
+const KINDS: &str = "The kinds: a merge, a tag, a release, money, public text, a choice only your person's preference settles.";
+
 /// A full start waits for a live holder of the registry lock past a join's own bound: in a computer's boot holders kept
 /// it 18 to 28 s, and a start that gave up at 10 s left its session with no handle
 /// (SESSION-START-FAILS-ON-A-HELD-REGISTRY-LOCK).
@@ -81,6 +106,15 @@ fn a_session_start_refuses_a_slot_another_project_holds() {
     assert!(o.stderr.contains("REFUSED:"), "{}", o.stderr);
 }
 
+/// What a session is told of a question the row kept: that it is already stamped and red in the Queue, that it stamps
+/// nothing again, and that the answer arrives as a prompt, which clears it.
+fn assert_kept_question_words(line: &str) {
+    assert!(line.contains("at this start it is already stamped and red in your person's Queue, so do not stamp it again"), "{line}");
+    assert!(line.contains("): which one? Your person's answer arrives as a prompt in this pane, which clears it, answered or not"), "{line}");
+    assert!(line.contains("when a prompt did not answer it, end that turn with the same question line again"), "{line}");
+    assert!(line.contains("A stamp of working, idle or done also withdraws it, so stamp one only once it is answered or moot"), "{line}");
+}
+
 /// A row's open question outlives its session, and the new session is told.
 #[test]
 fn a_session_start_names_the_question_its_row_kept() {
@@ -91,7 +125,7 @@ fn a_session_start_names_the_question_its_row_kept() {
     t.put(&h, serde_json::json!({"host": "box1", "workspace_id": "", "root": t.root(), "question": "which one?"}));
     let o = session_start(&t.env, &[]);
     let line = o.stdout.lines().find(|l| l.starts_with("OPEN QUESTION")).unwrap_or_else(|| panic!("{}", o.stdout));
-    assert!(line.contains("): which one? Your person's answer arrives as a prompt in this pane."), "{line}");
+    assert_kept_question_words(&line);
 }
 
 /// After a clear or a compaction the start joins nothing: the row's registry entry, work-state facts included, is as it
@@ -127,7 +161,7 @@ fn a_start_again_names_the_question_its_row_kept() {
     t.put(&h, entry);
     let o = session_start(&t.env, &["--again".into()]);
     let line = o.stdout.lines().find(|l| l.starts_with("OPEN QUESTION")).unwrap_or_else(|| panic!("{}", o.stdout));
-    assert!(line.contains("): which one? Your person's answer arrives as a prompt in this pane."), "{line}");
+    assert_kept_question_words(&line);
 }
 
 /// A comm folder whose lock manager is this box's own lets a reader take the inbox lock, which creates its file: the

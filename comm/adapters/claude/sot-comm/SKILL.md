@@ -62,7 +62,7 @@ turn the user asked for, unread"; a machine-started turn floors to gray
 Self-report the two cases hooks can't see:
 
 ```bash
-comm-status.sh blocked "<question> Options: (a) ...; (b) .... Recommend (a)."  # plain-text question
+comm-status.sh blocked "<question> Options: (a) ...; (b) .... Recommend (a)."  # a decision that parks the work
 comm-status.sh waiting "what you're waiting on"        # turn ended with a background job/subagent still running
 ```
 
@@ -81,8 +81,12 @@ decision page (`Page:`, made with `/decision-page`) by default: skip it only whe
 of background are everything the person needs to decide. An `Irreversible:` question always carries one, and a stamp
 of one without a page is refused. Put the context needed to answer cold below the line, in plain words.
 The Stop hook stamps the row
-from that line, so no status call is needed at turn end. A step in a live
-back-and-forth owes no block — answer and end. Nudges, each once per turn: a
+from that line, so no status call is needed at turn end. A card is for a decision
+that parks the work and is raised by ending the turn with a closing block that opens with that line; a
+question that clarifies what your person meant, or offers a next step that is none
+of those kinds, is the reply, with no marker and no
+stamp. The full rule is `references/work-state.md`, and the line printed at every
+session start. A step in a live back-and-forth owes no closing report — answer and end; a decision of the kinds still ends the turn with the question line. Nudges, each once per turn: a
 human turn ending parked without a marker; a long human turn (many tool calls
 or minutes of wall time) ending green without one — "close with the block if
 this closed an effort, end normally if it was a step". A turn that already

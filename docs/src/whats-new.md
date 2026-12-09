@@ -3,6 +3,27 @@
 This page lists what each release since 0.7.0 adds to the one before it, newest first. On a Mac, press Cmd where this
 page says Ctrl.
 
+## 0.7.6
+
+0.7.6 was released on 2026-12-08. It is 0.7.5 with these changed:
+
+- When a session's agent ends a reply in a conversation you started in its pane with a question to you, it is no
+  longer sent back to mark itself as waiting for you: a short turn you typed into is not checked for a question, and
+  the check left on a longer turn no longer tells the agent to raise a card. A card in your Queue comes only from a
+  decision the agent asks you for ([work state](concepts/work-state.md)).
+- In a session's [REPL](guide/repl.md), a package that exports a function named `serve` can be called by that bare
+  name again: the REPL's own `serve` is no longer put in `Main`.
+- [The monitor drawer](guide/interface.md#The-Monitor-Drawer) reads each watched computer's GPUs from one
+  `nvidia-smi` it keeps running, a reading each second, where it started a new `nvidia-smi` for every reading; on a
+  computer whose GPUs have persistence mode off, each start had woken the GPU. While a computer is watched its GPUs
+  stay open, as persistence mode keeps them, so a GPU reset or a driver unload there can find the GPU in use.
+- [The Slack setup page](guide/chat-setup.md) says what the chat is for and shows the setup in pictures.
+
+The first three are changes of the computer that runs your sessions, the monitor's of the hub, so update those; a
+computer that only runs a window gains nothing from this update. A computer on 0.7.5 with automatic updates on
+downloads 0.7.6 by itself and changes to it the next time Ship of Tools is started there;
+[running the installer](guide/updating.md#updating) once updates it without waiting.
+
 ## 0.7.5
 
 0.7.5 was released on 2026-12-01. It is 0.7.4 with these changed:

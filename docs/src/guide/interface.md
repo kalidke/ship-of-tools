@@ -405,7 +405,12 @@ sampler:
   script fed over stdin — **zero footprint**, no daemon, nothing written to the
   remote's disk.
 - CPU% from `/proc/stat`, RAM% from `/proc/meminfo`, GPU from `nvidia-smi`. All
-  world-readable, so **no sudo and no privileges** are needed.
+  world-readable, so **no sudo and no privileges** are needed. The sampler starts
+  one `nvidia-smi` and keeps it running, writing every GPU once a second, so a GPU
+  that nothing else holds open is not started and stopped again at each sample.
+  While the hub samples a host, that `nvidia-smi` holds the host's GPUs open, as
+  persistence mode does, so a GPU reset or a driver unload there can find the GPU
+  in use.
 
 A daemon that is **not** the hub samples only the host it runs on (on Linux) — it never ssh's
 anywhere, so a wrong or unreachable alias on some other box can't wedge it.

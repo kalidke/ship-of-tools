@@ -18,15 +18,20 @@ A sitrep is not a progress report and not a technical report. Activity
 
 - The user asks ("sitrep", "what did you do", "where are we", "summarize").
 - A work effort closes: a delegated worker returns, an experiment finishes, a
-  benchmark run is scored, a decision point is reached. The closing message of
-  that effort IS the sitrep. Do not report the close in any other shape first.
+  benchmark run is scored. The closing message of that effort IS the sitrep. Do
+  not report the close in any other shape first. A decision that parks the work
+  is raised by ending the turn with a closing block that opens with the question line below, never with a plain `SITREP:`.
 - A direction changes or a previous conclusion is withdrawn. Say so in the
   sitrep, plainly, as part of the chain.
 - NOT for a step in a live back-and-forth (decided 2026-09-10). When the
   user is steering turn by turn — "change this", "what about that", a quick
   answer — reply in the register of the exchange and end; no closing block.
-  The block belongs to an effort's close and to a parked end. The Stop hook
-  asks once after a long turn; if the turn was a step, say nothing and end.
+  A question that clarifies what the user meant, or offers a next step that is none
+  of those kinds, is the reply, not a card; a decision that parks the work is a card,
+  raised by ending the turn with a closing block that opens with the question line
+  (the full rule is the work-state line printed at every session
+  start). The block belongs to an effort's close and to a parked end. The Stop
+  hook asks once after a long turn; if the turn was a step, say nothing and end.
 
 One sitrep per effort. If several efforts closed since the reader last looked,
 write one sitrep that carries the chain across all of them, not one per effort.
@@ -51,7 +56,9 @@ the chain.
    project, in plain words. A negative result is a result; say what it rules
    out. A withdrawn conclusion is named, not buried.
 6. **The plan.** The suggested next action, and what the reader must decide,
-   if anything. If a decision is theirs, say exactly what is being asked.
+   if anything. If a decision that parks the work is theirs, it is a card: the
+   turn ends with a closing block that opens with the question line, and this
+   chain is the context below it.
 
 ## Language rules
 
@@ -102,7 +109,7 @@ cannot disagree. No separate status call is needed at turn end.
 |---|---|---|
 | `SITREP: <headline>` | done (blue) | one-line headline, then the chain above |
 | `SITREP-QUESTION: <question> Irreversible: <what happens>. Options: (a) ...; (b) .... Recommend (a). Page: <absolute path>` | blocked (red) | the whole convention on one line, then the context to answer it cold: what was being done, what follows from each option, the default if unanswered, what is irreversible |
-| `SITREP-WAITING: <what for>` (only when nothing needs the user; if any item does, use the full question marker above with the jobs listed below it) | waiting (purple) | one sentence, then EVERY armed monitor, background job, subagent and peer request: what it is, what completion looks like, expected duration, the fallback if it never lands, and what happens when it does |
+| `SITREP-WAITING: <what for>` (for a job or a peer you await when no decision is owed; with a decision owed too, use the full question marker above with the jobs listed below it) | waiting (purple) | one sentence, then EVERY armed monitor, background job, subagent and peer request: what it is, what completion looks like, expected duration, the fallback if it never lands, and what happens when it does |
 
 `Options:` with at least two `(letter)` choices and `Recommend` with a letter are required on the question marker
 line. Use `Irreversible:` for a merge, a tag, a General registration or anything else that cannot be undone, saying
@@ -181,6 +188,11 @@ The sitrep that closes the day:
 > Plan: this needs a decision on how an unresolved overlap is represented in
 > the model, not another search move. That decision is yours. The six effort
 > pages dated 2026-09-08 in the project log hold the numbers.
+
+That decision parks the work, so in a session this chain follows the question
+line (`SITREP-QUESTION: <the decision> Options: (a) ...; (b) .... Recommend (a).`)
+as the context to answer it cold; a plain `SITREP:` ends an effort whose next
+step is the session's own.
 
 Compare with the message it replaced, which opened "The paired ladder is
 closed and recorded. Negative. The two new repairs fire on 52 of 144 chains,

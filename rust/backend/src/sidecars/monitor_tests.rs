@@ -167,9 +167,10 @@
         let dir = std::env::temp_dir().join(format!("sot-sampler-na-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("temp dir");
         let stub = dir.join("nvidia-smi");
+        // The count query (`--query-gpu=index` alone) gets the four indices, the stream one sample of the four.
         sot_platform::test_exec::write_executable(
             &stub,
-            "#!/bin/sh\ncat <<'EOF'\n0, 11, [N/A], [N/A], 40, 5.0\n1, 22, N/A, N/A, 41, 5.1\n2, 33, Not Supported, Not Supported, 42, 5.2\n3, 44, , , 43, 5.3\nEOF\n",
+            "#!/bin/sh\ncase \"$*\" in *'--query-gpu=index '*) printf '0\\n1\\n2\\n3\\n'; exit 0;; esac\ncat <<'EOF'\n0, 11, [N/A], [N/A], 40, 5.0\n1, 22, N/A, N/A, 41, 5.1\n2, 33, Not Supported, Not Supported, 42, 5.2\n3, 44, , , 43, 5.3\nEOF\n",
         );
 
         let path = format!("{}:{}", dir.display(), std::env::var("PATH").unwrap_or_default());
@@ -208,6 +209,96 @@
             assert!(g.u.is_some(), "utilization on the same row must survive");
             assert!(g.t.is_some(), "temperature on the same row must survive");
         }
+    }
+
+    /// Runs the real `SAMPLER_SH` as `bash -s <count> 1` with `nvidia-smi` on PATH the given `/bin/sh` body, which
+    /// first appends its arguments to `starts`. Returns the exit status, stdout, stderr and the starts.
+    #[cfg(target_os = "linux")]
+    fn run_sampler_with(nvidia_smi: &str, count: &str) -> (std::process::ExitStatus, String, String, Vec<String>) {
+        let dir = tempfile::tempdir().unwrap();
+        let starts = dir.path().join("starts");
+        sot_platform::test_exec::write_executable(
+            &dir.path().join("nvidia-smi"),
+            &format!("#!/bin/sh\necho \"$*\" >> '{}'\n{nvidia_smi}", starts.display()),
+        );
+        let path = format!("{}:{}", dir.path().display(), std::env::var("PATH").unwrap_or_default());
+        let mut child = std::process::Command::new("bash")
+            .args(["-s", count, "1"])
+            .env("PATH", path)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("spawn bash");
+        {
+            use std::io::Write;
+            child.stdin.take().unwrap().write_all(SAMPLER_SH.as_bytes()).expect("feed sampler script");
+        }
+        let (status, stdout, stderr) = sot_platform::test_isolated::drain(child).wait_within(BOUND);
+        let starts = std::fs::read_to_string(&starts).unwrap_or_default().lines().map(String::from).collect();
+        (status, stdout, stderr, starts)
+    }
+
+    /// A stand-in's answer to the count query: the indices of two GPUs.
+    #[cfg(target_os = "linux")]
+    const TWO_GPUS: &str = "case \"$*\" in *'--query-gpu=index '*) printf '0\\n1\\n'; exit 0;; esac\n";
+
+    /// Each sample's GPUs, as (index, utilization) pairs.
+    #[cfg(target_os = "linux")]
+    fn gpus_of(stdout: &str) -> Vec<Vec<(u32, f32)>> {
+        stdout
+            .lines()
+            .map(|line| {
+                let raw: RawSample = serde_json::from_str(line).unwrap_or_else(|e| panic!("{e}: {line}"));
+                raw.gpus.iter().map(|g| (g.i, g.u.expect("utilization"))).collect()
+            })
+            .collect()
+    }
+
+    /// The real `SAMPLER_SH` starts nvidia-smi twice for its life, the count and one stream, however many samples it
+    /// gives, and each sample is the stream's newest: a new nvidia-smi for each sample starts and stops the GPU each
+    /// time where nothing holds it open. The stand-in streams two GPUs five samples at a time, in one write, the
+    /// utilization rising by one a sample, so a sampler that takes the newest reads multiples of five.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_sampler_reads_every_gpu_from_one_nvidia_smi() {
+        let stream = "i=0\nwhile :; do\n  awk -v s=$i 'BEGIN { for (j = 1; j <= 5; j++) printf \"0, %d, 1, 100, 30, 5.0\\n1, %d, 1, 100, 31, 5.0\\n\", s + j, s + j }'\n  i=$((i + 5))\n  case \"$*\" in *' -l '*) sleep 0.4;; *) exit 0;; esac\ndone\n";
+        let (status, stdout, stderr, starts) = run_sampler_with(&format!("{TWO_GPUS}{stream}"), "4");
+        let samples = gpus_of(&stdout);
+        assert_eq!(samples.len(), 4, "four samples: {status}, stderr: {stderr}");
+        let util: Vec<f32> = samples.iter().map(|gpus| {
+            assert_eq!(gpus.iter().map(|g| g.0).collect::<Vec<_>>(), [0, 1], "both GPUs in every sample");
+            gpus[0].1
+        }).collect();
+        assert_eq!(util, [5.0, 10.0, 15.0, 20.0], "each sample the stream's newest");
+        assert_eq!(starts.len(), 2, "the count and one stream, not one a sample: {starts:?}");
+        assert_eq!(starts.iter().filter(|l| l.contains(" -l ")).count(), 1, "one stream: {starts:?}");
+    }
+
+    /// A stream that ends, or that writes another GPU's line where the counted one belongs (a GPU lost), ends the
+    /// sampler after the samples it gave, saying why on stderr, so the daemon starts it again and it counts again.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_gpu_stream_that_ends_or_loses_a_gpu_ends_the_sampler() {
+        let ends = "printf '0, 7, 1, 100, 30, 5.0\\n1, 7, 1, 100, 31, 5.0\\n'\n";
+        let loses = "printf '0, 7, 1, 100, 30, 5.0\\n1, 7, 1, 100, 31, 5.0\\n'\nwhile :; do printf '0, 8, 1, 100, 30, 5.0\\n'; sleep 0.2; done\n";
+        for (case, stream) in [("ends", ends), ("loses a GPU", loses)] {
+            let (status, stdout, stderr, _) = run_sampler_with(&format!("{TWO_GPUS}{stream}"), "0");
+            assert_eq!(gpus_of(&stdout), [[(0, 7.0), (1, 7.0)]], "{case}: the one whole sample, then the end; {stderr}");
+            assert!(!status.success(), "{case}: the sampler ends with a failure: {status}");
+            assert!(stderr.contains("nvidia-smi gave no sample of its GPUs"), "{case}: it says why: {stderr}");
+        }
+    }
+
+    /// A count query that prints a driver's error, as nvidia-smi does on stdout when it cannot reach the driver,
+    /// counts no GPU: the samples carry none, and no stream is started.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_driver_error_counts_no_gpu() {
+        let error = "echo \"NVIDIA-SMI has failed because it couldn't communicate with the NVIDIA driver.\"\nexit 9\n";
+        let (status, stdout, stderr, starts) = run_sampler_with(error, "2");
+        assert_eq!(gpus_of(&stdout), [Vec::<(u32, f32)>::new(), Vec::new()], "two samples, no GPU: {status}, {stderr}");
+        assert_eq!(starts.len(), 1, "the count alone: {starts:?}");
     }
 
     /// Root cause of target B's degraded top-processes list: a pid
@@ -441,6 +532,38 @@
         let logged = a_silent_sampler_is_restarted_after("stub-bad", &script).await;
         let warned = logged.lines().filter(|line| line.contains("bad sampler line")).count();
         assert_eq!(warned, 1, "a bad line is logged once per change, not once a line:\n{logged}");
+    }
+
+    /// A sampler that ends says why on stderr, and the death's log line names it even when its stdout closed first:
+    /// the stand-in closes its stdout, then says why a tenth of a second later, then exits.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_sampler_that_ends_is_logged_with_its_last_words() {
+        let log = sot_platform::test_log::capture();
+        let dir = tempfile::tempdir().unwrap();
+        let stub = dir.path().join("sampler");
+        sot_platform::test_exec::write_executable(&stub, "#!/bin/sh\nexec 1>&-\nsleep 0.1\necho 'sampler-last-words-red' >&2\nexit 1\n");
+        STUB_SAMPLER.lock().unwrap().push(("stub-last-words".to_string(), stub.to_string_lossy().into_owned()));
+        let sig: &'static sot_containment::Signal = Box::leak(Box::new(sot_containment::Signal::new()));
+        let (tick_tx, mut ticks) = broadcast::channel::<HostLatest>(16);
+        let host = MonitorHost { name: "stub-last-words".to_string(), ssh_alias: None, local: true };
+        let rings = Arc::new(Mutex::new(HashMap::from([(host.name.clone(), HostRing::new())])));
+        let task = tokio::spawn(supervise(host, tick_tx, rings, sig));
+        let stale = tokio::time::timeout(Duration::from_secs(5), async {
+            while let Ok(tick) = ticks.recv().await {
+                if tick.stale {
+                    return true;
+                }
+            }
+            false
+        })
+        .await;
+        sig.fire().expect("fire");
+        let _ = tokio::time::timeout(Duration::from_secs(2), task).await;
+        assert_eq!(stale, Ok(true), "the ended sampler's host shows stale");
+        let logged = log.text();
+        let died = logged.lines().find(|line| line.contains(" WARN ") && line.contains("sampler died"));
+        assert!(died.is_some_and(|line| line.contains("sampler-last-words-red")), "the death names its last words:\n{logged}");
     }
 
 #[cfg(test)]

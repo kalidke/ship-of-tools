@@ -24,7 +24,7 @@ ITT() {
 CLAUDE_STUB_DIR="$WORK/claude-stub"; mkdir -p "$CLAUDE_STUB_DIR"
 cat > "$CLAUDE_STUB_DIR/claude" <<'STUB'
 #!/usr/bin/env bash
-cat >/dev/null
+cat > "${SOT_TEST_CLAUDE_PROMPT:-/dev/null}"
 if [ -n "${SOT_TEST_CLAUDE_FINDINGS:-}" ]; then
     printf '%s' "$SOT_TEST_CLAUDE_FINDINGS"
 else
@@ -291,4 +291,139 @@ case_failed_prompt_write_exits_nonzero() {
     rmdir "$REGISTRY.tmp"
     [ "$rc" -ne 0 ] || { echo "    exit was 0"; return 1; }
     expect blocked/-/q/-/- untouched
+}
+
+# ---- a card comes only from an explicit question line (2026-12-03) ----
+# IQ TEXT: like IT, but through the flat bin folder, where the Stop hook finds the turn auditor beside itself.
+IQ() {
+    local tr="$WORK/transcript.jsonl"
+    { jq -nc '{type:"user",message:{content:"go"}}'
+      jq -nc --arg t "$1" '{type:"assistant",message:{content:[{type:"text",text:$t}]}}'; } > "$tr"
+    jq -nc --arg p "$tr" '{transcript_path:$p, stop_hook_active:false}' | bash "$FLAT_BIN_DIR/comm-status-idle.sh"
+}
+# QTURN MODE TEXT: the Stop of a turn ending in TEXT. `audit`: the auditor runs, its stub judge finding a question in
+# any reply; `off`: the auditor is switched off, so the legacy `?` reminder is what is left; `absent`: no auditor
+# beside the hook, the same fallback.
+QUESTION_FINDING='{"findings":[{"kind":"question","message":"the reply asks something"}]}'
+QTURN() {
+    rm -f "${SOT_COMM_HOME:?}/state/auditor-$NAME"
+    case "$1" in
+        audit) PATH="$CLAUDE_STUB_DIR:$PATH" SOT_TEST_CLAUDE_FINDINGS="$QUESTION_FINDING" IQ "$2" ;;
+        off) SOT_TURN_AUDITOR=0 IQ "$2" ;;
+        absent) IT "$2" ;;
+    esac
+}
+# A short turn a person started in the pane, whose reply holds a `?`, ends with no block from the hook and no blocked
+# stamp, whether the auditor judges it, is off or is absent.
+case_a_short_person_turn_with_a_question_mark_gets_no_block_and_no_card() {
+    local out mode
+    for mode in audit off absent; do
+        seed idle; W "$GENUINE"
+        out="$(QTURN "$mode" 'Which port do you want, 8080 or 8081?')"
+        [ -z "$out" ] || { echo "    $mode: a short person turn was blocked: '$out'"; return 1; }
+        expect done/-/-/-/d "$mode-end" || return 1
+    done
+}
+# The auditor's other checks still run on that turn: its artifact audit blocks an unsurfaced result as before.
+case_a_short_person_turn_is_still_audited_for_an_unsurfaced_result() {
+    seed idle; W "$GENUINE"; rm -f "${SOT_COMM_HOME:?}/state/auditor-$NAME"
+    local out
+    out="$(PATH="$CLAUDE_STUB_DIR:$PATH" SOT_TEST_CLAUDE_FINDINGS='{"findings":[{"kind":"artifact","message":"badge /tmp/plot.png"}]}' \
+        ITT "Write:::/tmp/plot.png" 'Here is the plot at /tmp/plot.png, does it look right?')"
+    [ -n "$out" ] && printf '%s' "$out" | jq -e '.decision=="block" and (.reason|test("show-result"))' >/dev/null \
+        || { echo "    no artifact finding on a short person turn: '$out'"; return 1; }
+}
+# A machine-started turn with a `?` is told nothing about stamping blocked from prose: where a reminder or a finding
+# still reaches it, its words name the closing question line. An effort turn gets only the effort nudge.
+case_no_turn_is_told_to_stamp_blocked_from_a_question_mark() {
+    local out mode
+    for mode in audit off absent; do
+        seed idle; W "$RELAY"
+        out="$(QTURN "$mode" 'Shall I merge it?')"
+        [ -n "$out" ] && printf '%s' "$out" | jq -e '.decision=="block" and (.reason|test("SITREP-QUESTION"))' >/dev/null \
+            || { echo "    machine/$mode: no words naming the question line: '$out'"; return 1; }
+        ! printf '%s' "$out" | jq -e '.reason | test("status[.]sh blocked|RESTATE|restate the exact")' >/dev/null 2>&1 \
+            || { echo "    machine/$mode: told to stamp blocked: '$out'"; return 1; }
+        # where the question line goes: the closing block opens with it, the context below; never "the last line"
+        ! printf '%s' "$out" | jq -e '.reason | test("last line")' >/dev/null 2>&1 \
+            || { echo "    machine/$mode: the question line is put last: '$out'"; return 1; }
+        # every mode, the audit finding and both modes of the legacy reminder, says to end the turn with a closing block
+        # that opens with the line
+        printf '%s' "$out" | jq -e '.reason | contains("closing block that opens with")' >/dev/null \
+            || { echo "    machine/$mode: no words saying the closing block opens with the line: '$out'"; return 1; }
+    done
+    seed idle; W "$GENUINE"
+    out="$(ITX 9 10 'Shall I merge it?')"
+    [ -n "$out" ] && ! printf '%s' "$out" | jq -e '.reason | test("status[.]sh blocked|RESTATE|restate the exact")' >/dev/null 2>&1 \
+        || { echo "    effort: no nudge, or told to stamp blocked: '$out'"; return 1; }
+    # an effort that reached a decision that parks work is told to close with the question line, never with SITREP:
+    printf '%s' "$out" | jq -e '.reason | contains("closing block that opens with the question line instead, never with SITREP:") and contains("a choice only your person'"'"'s preference settles") and (contains("a decision point arrived") | not) and contains("Irreversible:") and contains("Page:") and contains("always owes the Irreversible: and Page: clauses")' >/dev/null \
+        || { echo "    the effort nudge does not send a decision to the question line with its clauses: '$out'"; return 1; }
+}
+# A caller's own SOT_AUDITOR_CHECKS passes through the Stop hook: a machine turn with a `?`, under a caller that
+# selected only `artifact`, is not audited for a question. (A guard: the base passes the selection through too.)
+case_a_callers_auditor_selection_passes_through_the_stop_hook() {
+    local out
+    seed idle; W "$RELAY"
+    out="$(SOT_AUDITOR_CHECKS=artifact QTURN audit 'Shall I merge it?')"
+    [ -z "$out" ] || { echo "    the caller's selection was replaced: '$out'"; return 1; }
+    # a person's short turn takes only the question check out of the caller's selection: its artifact check still runs
+    seed idle; W "$GENUINE"; rm -f "${SOT_COMM_HOME:?}/state/auditor-$NAME"
+    out="$(SOT_AUDITOR_CHECKS=question,artifact PATH="$CLAUDE_STUB_DIR:$PATH" SOT_TEST_CLAUDE_FINDINGS='{"findings":[{"kind":"artifact","message":"badge /tmp/plot.png"}]}' \
+        ITT "Write:::/tmp/plot.png" 'The plot is at /tmp/plot.png, which size do you want?')"
+    [ -n "$out" ] && printf '%s' "$out" | jq -e '.decision=="block" and (.reason|test("show-result"))' >/dev/null \
+        || { echo "    the caller's artifact check did not run on a person's short turn: '$out'"; return 1; }
+}
+# The judge is sent no question check when the question check is off, and a question finding it returns anyway is
+# dropped; where the question check is on, the words it is sent never say to stamp blocked.
+case_the_auditor_sends_its_judge_no_stamp_blocked_words_and_forwards_no_question_finding() {
+    local out sent="$WORK/judge-prompt.txt" bad='status[.]sh blocked|RESTATE|restate'
+    seed idle; W "$GENUINE"; rm -f "${SOT_COMM_HOME:?}/state/auditor-$NAME" "$sent"
+    out="$(PATH="$CLAUDE_STUB_DIR:$PATH" SOT_TEST_CLAUDE_PROMPT="$sent" \
+        SOT_TEST_CLAUDE_FINDINGS='{"findings":[{"kind":"question","message":"stamp it"},{"kind":"artifact","message":"badge /tmp/plot.png"}]}' \
+        ITT "Write:::/tmp/plot.png" 'The plot is at /tmp/plot.png, which size do you want?')"
+    [ -s "$sent" ] || { echo "    the judge was never sent a prompt"; return 1; }
+    case "$out" in *"[question]"*) echo "    a question finding was forwarded: '$out'"; return 1 ;; esac
+    case "$out" in *show-result*) ;; *) echo "    the artifact finding was dropped with it: '$out'"; return 1 ;; esac
+    ! grep -qE '^- question:' "$sent" || { echo "    the judge was sent the question check"; return 1; }
+    ! grep -qE '"kind":"[^"]*question' "$sent" || { echo "    the judge's schema lists question"; return 1; }
+    ! grep -qE "$bad" "$sent" || { echo "    the judge was told to stamp blocked: $(grep -E "$bad" "$sent")"; return 1; }
+    seed idle; W "$RELAY"; rm -f "${SOT_COMM_HOME:?}/state/auditor-$NAME" "$sent"
+    out="$(SOT_TEST_CLAUDE_PROMPT="$sent" QTURN audit 'Shall I merge it?')"
+    [ -s "$sent" ] || { echo "    the judge was sent nothing for a machine turn"; return 1; }
+    grep -qE '^- question:' "$sent" && grep -q 'SITREP-QUESTION' "$sent" || { echo "    the question check words are not the closing line's"; return 1; }
+    ! grep -qE "$bad" "$sent" || { echo "    the judge was told to stamp blocked: $(grep -E "$bad" "$sent")"; return 1; }
+    # where the line goes: the closing block opens with it, never "the last line of its reply"
+    grep -q 'closing block that opens with the' "$sent" && ! grep -q 'last line' "$sent" || { echo "    the judge is told the question line goes last"; return 1; }
+}
+# SOT_AUDITOR_SKIP is the hook's own: a caller's value never switches a check off. A marker turn's artifact check and an
+# unmarked turn's both still run under a caller that exports SOT_AUDITOR_SKIP=artifact.
+case_a_callers_skip_cannot_switch_off_the_artifact_check() {
+    local out reply
+    for reply in 'SITREP: made the plot at /tmp/plot.png' 'The plot is at /tmp/plot.png.'; do
+        seed idle; W "$GENUINE"; rm -f "${SOT_COMM_HOME:?}/state/auditor-$NAME"
+        out="$(SOT_AUDITOR_SKIP=artifact PATH="$CLAUDE_STUB_DIR:$PATH" SOT_TEST_CLAUDE_FINDINGS='{"findings":[{"kind":"artifact","message":"badge /tmp/plot.png"}]}' \
+            ITT "Write:::/tmp/plot.png" "$reply")"
+        [ -n "$out" ] && printf '%s' "$out" | jq -e '.decision=="block" and (.reason|test("show-result"))' >/dev/null \
+            || { echo "    a caller's skip switched off the artifact check for '$reply': '$out'"; return 1; }
+    done
+}
+# One finding with a kind that is not a string is dropped; the findings beside it are kept.
+case_a_malformed_finding_does_not_lose_its_siblings() {
+    local out
+    seed idle; W "$GENUINE"; rm -f "${SOT_COMM_HOME:?}/state/auditor-$NAME"
+    out="$(PATH="$CLAUDE_STUB_DIR:$PATH" SOT_TEST_CLAUDE_FINDINGS='{"findings":[{"kind":["artifact"],"message":"x"},"junk",{"kind":"artifact","message":"badge /tmp/plot.png"}]}' \
+        ITT "Write:::/tmp/plot.png" 'The plot is at /tmp/plot.png.')"
+    [ -n "$out" ] && printf '%s' "$out" | jq -e '.decision=="block" and (.reason|test("badge /tmp/plot.png"))' >/dev/null \
+        || { echo "    the valid finding was lost with the malformed ones: '$out'"; return 1; }
+}
+# The rule's full text is in three places (the start line, the work-state reference and the root AGENTS.md); the kinds
+# sentence is the same word for word in each, and in each exactly once.
+case_the_kinds_sentence_is_the_same_in_the_three_full_statements() {
+    local root="$HOOKS_DIR/../../.." f n
+    local kinds="The kinds: a merge, a tag, a release, money, public text, a choice only your person's preference settles."
+    for f in rust/backend/src/comm/cli/start.rs comm/adapters/claude/sot-comm/references/work-state.md AGENTS.md; do
+        n="$(grep -oF "$kinds" "$root/$f" | wc -l | tr -d ' ')"
+        [ "$n" = 1 ] || { echo "    $f holds the kinds sentence $n times"; return 1; }
+    done
 }

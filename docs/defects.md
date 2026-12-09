@@ -198,6 +198,26 @@ owned by `docs/CLAUDE.md`.
 - **CLIENT-SELF-ENROLL** [feature] A laptop adding itself to the hub's `hosts.toml` during install has a trust
   question (a client writing the hub's host list). Today the docs say the hub-side command and the install fails loudly
   with it.
+- **TOPOLOGY-APPLY-LISTS-ENABLED-TUNNELS** [session] On a hub whose three reverse tunnels were enabled and running,
+  the dry run of `sotd topology apply` said it would enable all three (seen by a session enrolling a computer on
+  2026-12-01, and again by the maintaining session). `enabled_hosts` (`rust/backend/src/topology/relay_units.rs`)
+  reads `systemctl --user list-unit-files` for the family's pattern, and systemd 249 lists there only the tunnel
+  template, as `indirect`, never an enabled instance, so the tunnel family always reads as none enabled; the
+  per-host relay sockets are not instances of a template and read right. An apply would enable the same units
+  again, which changes nothing, so the harm is a dry run that names changes it would not make and a second run
+  that is not empty.
+- **TUNNEL-BINDS-UNDER-THE-HUB-UID** [note] The reverse tunnel's command names the far socket
+  `/run/user/<uid>/sot-relay.sock` with the uid of the hub's account, evaluated on the hub, while the far computer's
+  programs look under their own runtime folder (`relay_endpoint`, `rust/topology/src/lib.rs`). The two agree only
+  where the account has the same uid on both computers, as on computers that share a home; a far account with
+  another uid gets no usable tunnel. From reading the unit, 2026-12-01; not run.
+- **DAEMON-ONLY-COMPUTER-WITH-OWN-HOME-GETS-NO-MAIL** [note] The hub delivers mail to a computer that does not
+  share its comm folder only over a link that computer's daemon holds, and `link_target`
+  (`rust/backend/src/comm/mail/hub_link.rs`) gives a link only to a computer whose relay endpoint is `ssh:`, which is
+  one declared `frontend`. A computer declared `daemon` alone, with a home of its own, has no link, so mail to its
+  rows has no route; declaring it `frontend` as well, with no window on it, gives it the link (a session enrolled
+  one so on 2026-12-01 and saw the link attached; mail across it was not yet tried). Neither the enrolling page
+  nor the install runbook says so. From reading, 2026-12-01.
 
 ## containment
 
@@ -389,6 +409,15 @@ owned by `docs/CLAUDE.md`.
   `rows/run/trust_restart_tests.rs`. Open, not closed: those tests use a stub, never Claude Code, so they do not show the
   recovery against the real lost update, the wait against a live neighbor start, or macOS (its dialog is uncaptured; a
   wrong reading fails closed); it closes when a person has seen a lost record recovered in use.
+- **REAUTH-STOPS-AT-ANOTHER-ACCOUNT-DIALOG** [session] After about sixteen sessions were moved to another account with
+  `sot-fe reauth` on 2026-12-01 (0.7.5, Claude Code 2.1.334), one stopped at a dialog of Claude Code that says the session
+  belongs to another account and offers three choices, the mark on the one that exits; the others came up at their main
+  box. Seen by a session reading that row's screen. Nothing in the launch recipe, the reauth or the dialog tick knows this
+  dialog, so the row waits for a person, and an Enter typed into it (an answer from a page, the wake's line) would take
+  the exit. The cause of the difference is not known. What is known of the one row: it was started that day by another
+  session, its folder is a git worktree outside its project's main clone, and it ran the reauth inside its own turn, as
+  the others did. Next: read the screen of the next worktree session that is moved; a fix (the dialog tick answering it,
+  or the resume avoiding it) waits on what triggers it.
 - **WRAPPED-DRAFT-READS-DIALOG** [note] A person's draft that wraps (or holds a newline) puts the cursor's row out of the
   box's one line, so `input_refused` returns "not in an input box" and `page_reply::refusal_name` names it `dialog`; the
   person is told a dialog is open when it is their unsent text. Rule if seen: a box identified by its two rules with text
@@ -428,9 +457,20 @@ owned by `docs/CLAUDE.md`.
   (REAPER-CHECK-READ-BEFORE-EXEC), so a test killed within that time of a launch leaves that daemon running. The fix
   would be a second ender in each place, or one ender run by every test (`Drop` closing the pipe and waiting for the
   reaper).
+- **TYPED-SIDE-QUESTION-WITHDRAWS-A-STANDING-CARD** [session] Seen by a session on 2026-12-03: a prompt a person types clears the row's open question (`Event::Prompt` with `Origin::User`, `rust/backend/src/rows/work_state/mod.rs`), answered or not, so a side question typed into the pane while a card stands takes the card out of the Queue, and the session had to stamp its question again. The session's words say to end that turn with the same question line again, once; nothing checks that it does. Not fixed here: a question that stands through a typed prompt needs its own landing.
+- **STOP-HOOK-READS-A-QUESTION-LINE-IN-A-FENCE** [note] From a review reading `comm-status-idle.sh` on 2026-12-03, older than the card words: the closing-marker scan takes the last line in the whole turn that opens with `SITREP-QUESTION:`, `SITREP:` or `SITREP-WAITING:`, wherever it stands, so a well-formed question line inside a fenced example in a reply, with ordinary prose after the fence, stamps the row blocked. Not seen in use.
+- **QUESTION-DIALOG-REPLACES-A-STANDING-CARD** [note] From a review reading the dialog hooks on 2026-12-03, older than the card words: the row holds one question, so a question dialog Claude Code opens while the session's own card stands replaces that card (`comm-status-blocked.sh` stamps the dialog's text), and the dialog's answer then clears the one question left. The earlier card is lost with no word. Not seen in use.
+- **UNMEASURED-PERSON-TURN-READ-AS-SHORT** [note] From a review reading `comm-status-idle.sh` on 2026-12-03: a turn a person started reads as under the effort line, so it gets no effort nudge and, since the card words, no `?` reminder and no auditor question check, when the hook cannot measure it: no transcript path, a tail shorter than the 3000-line limit with no prompt record, a tail with no Claude records, a Codex rollout whose start is outside a full tail, or a duration it cannot read with under eight tool calls. A full tail with no prompt record is measured as lower bounds, so the effort nudge can still fire on the tool count. It fails toward silence. Not seen in use.
 
 ## capsule
 
+- **ROW-SOCKET-FOLDER-NOT-MADE** [session] Seen on 2026-12-03 by a session running the manual's media script: a daemon
+  started with `--socket` on a path of its own, under a runtime folder that held no `sot` folder, started no session.
+  Each session's supervisor ended with `could not bind the row socket: io: No such file or directory`, the daemon
+  logged that the lane did not settle, and the window showed the session as ended. A session's socket is bound in the
+  runtime folder's `sot` folder, and in that run nothing made the folder; the media script now makes it before it
+  starts its daemon. An installed daemon on its default socket was not seen to fail this way. Not fixed, cause not
+  read further.
 - **PARKED-CLIENT-CUT-COUNT** [note] `fe_attach`'s parked-client test asserts "a parked client was cut" from the
   statuses its worker saw since the worker started, but the supervisor's first dial in its start tick can be Unproven
   (guarantee 4's limit), so on a runner with four CPUs the assertion fails about 5 runs in 100, at the base of the fix
@@ -733,6 +773,7 @@ owned by `docs/CLAUDE.md`.
   Claude Code's own save (REAUTH-TRUST-LOST) leaves the "Adding a new directory:" dialog (`Yes, add it`, footer `Enter to
   confirm · Esc to cancel`) to a person. Rule if seen: `startup_of` also reads that dialog as `TrustDialog` (the restart's
   scope test is still the row's root), with a real capture as its fixture; a messaging change.
+- **CODEX-FRESH-START-NOT-TOLD-ITS-KEPT-QUESTION** [note] From a review reading `agents/codex/bin/ccx` and `agents/sot-codex-session-start-hook.sh` on 2026-12-03, older than the card words: a Codex session started fresh in a row whose registry entry holds an open question is not told it, and its bootstrap prompt is classified as a person's, so the prompt hook clears the kept question before anyone types. `ccx` joins and supplies the handoff line, and only a clear, a compaction and a resume run the recovery hook that prints the `OPEN QUESTION` line; a question the session then stamps takes the row's one question field. The card is lost, not doubled. Not seen in use.
 
 ## files
 
@@ -885,6 +926,18 @@ owned by `docs/CLAUDE.md`.
 - **QUARTO-START-BOUND-STARVED** [note] `quarto_never_holds_a_freed_group_number` (`pages/ops_quarto_shutdown_tests.rs`)
   failed 4 of 30 runs at its five-second start bound ("the stub render never started") under extreme CPU starvation in a
   review's 50-run loops, 2026-11-07; the bound was unchanged by the fix to the test's sleeper.
+- **FAR-WINDOW-PAGE-EQUATIONS-HANG** [person] A page shown in the browser of a window on another computer than
+  the daemon's did not finish: its equations, typeset by a script that takes its fonts from the page's own folder,
+  stayed untypeset. The maintainer saw it on 2026-12-01 at a window on 0.7.4, and had reported the same page
+  hanging at another window on 0.7.4 on 2026-11-28; the session that builds the page says its equations last
+  typeset at such a window on 2026-11-11, and that the page has taken those fonts from its folder since before
+  then. The cause is not found, and which of the page's requests stall is not known. 0.7.5 does not differ from
+  0.7.4 in pages, topology, wire or server, and the daemon's log showed that window's loads arriving as piped
+  browser connections with no warning. By reading, both halves of the pipe end on either direction's close
+  (`pipe_one_over` in the window's `pages.rs`, `handle_proxy_connect` in `pages/proxy.rs`), so two suspects stay
+  unproven: a later request on a kept connection the site server closed after `IDLE_BOUND` (30 s,
+  `pages/http.rs`), and the link's cap on channels. It needs a reproduction with a stand-in for the far window
+  (`tests/page_channel.rs` drives the proxy pipe), not more reading.
 
 ## fe-net
 
@@ -912,6 +965,17 @@ owned by `docs/CLAUDE.md`.
 
 ## fe-ui
 
+- **CHAT-TITLE-COVERED-WHILE-THE-PANEL-HAS-THE-KEYS** [session] Seen on 2026-12-03 by a session taking the manual's
+  pictures of the Chat panel, in a 0.7.5 window under a virtual display: while the panel has the keys, its top border
+  reads `Chat ·` and the focus hint's keys (`help::border`, painted over the border by `ChromeView::paint_focus_hint`)
+  and the panel's own title is not drawn, so through the whole Slack setup, where the panel has the keys, no screen
+  shows `set up Slack · step 1 of 3: make your Slack app` or the other steps' titles, and no step screen's text names
+  its step. With the keys in another pane the same border read the title, seen in the same take. The manual's two Chat
+  pages told the panel's states apart by that top line; since that day both say when the title shows, and the setup
+  page names each setup screen by the words it begins with and shows the first screen and the three steps in
+  pictures. By the code the same holds for every title the panel has (a channel's name,
+  `reading…`, `not up to date`, a refusal's words), which that take did not look at. Not fixed: whether the title is
+  drawn beside the hint, or each setup screen names its step in its text, is the maintainer's to choose.
 - **STRIP-END-KEYS-NOT-SEEN** [note] `workspace.first` and `workspace.last` (`Ctrl+Alt+ArrowLeft` and `Ctrl+Alt+ArrowRight`,
   built 2026-11-26 at the maintainer's ask: switch to the first and to the last session of the shown session's computer
   block) are proved by unit tests. The maintainer reported on 2026-11-27 that the keys work, on the fourth 0.7.4
@@ -1445,6 +1509,12 @@ owned by `docs/CLAUDE.md`.
 
 ## chat
 
+- **SLACK-NEW-APP-PAGE-ERRORS-ON-FIRST-OPEN** [person] Seen on 2026-12-07 by the maintainer, taking the manual's
+  pictures: the address `chat::slack_app_url` makes (here for the name `Ship of Tools (demo)`, opened by a session in
+  his browser) brought up Slack's page that makes an app with errors at the first opening, and the same address opened
+  again a few minutes later showed the app filled in with no error, and the app was made from it. The error's words
+  were not read, so whether Slack refused the description, the address, or a page loaded before the sign-in is not
+  known. The manual's setup page says to open the page again. Not fixed, cause not found.
 - **CHAT-LIST-LIMITS** [note] From the three readings of a session's listing, none seen in use: a `chat.toml` that is valid TOML
   but that the load refuses is marked from its raw text, while every pairing then answers `not_saved`; a channel held only by
   a mapping whose folder is gone is told as held by a project; a listing does not tell a session its own project's channel
@@ -1808,6 +1878,9 @@ owned by `docs/CLAUDE.md`.
 
 ## Closed
 
+- **MONITOR-POLL-STARTS-THE-GPU** (sidecars) [session] Closed on 2026-12-07 by the landing that fixes it. A session administering the lab's computers measured on 2026-12-07, at the maintainer's request, that the monitor's sampler started a new `nvidia-smi` for each sample, about every 2.5 s, and that on a computer whose GPU nothing else held open (persistence mode off, Ubuntu's default) each one started the GPU and stopped it again: 1.33 s of kernel time a call on one card and driver, the driver's thread busy about half of all the time, the GPU at its highest power state at each call, where another card took 0.04 s. The sampler (`SAMPLER_SH`, `monitor.rs`) now starts one `nvidia-smi` for its life, which writes every GPU each interval, after one query that lists the GPUs; the stream paces the loop, which takes the newest whole sample when it falls behind, and a computer with no GPU sleeps the interval as before (`the_sampler_reads_every_gpu_from_one_nvidia_smi`). Limits are in sidecars' contract, guarantee 13.
+- **QUESTION-IN-CONVERSATION-MADE-A-CARD** (rows) [person] Closed on 2026-12-03 by the landing that fixes it. The maintainer reported on 2026-12-03 that a session he was talking with in its pane stamped a question that was part of the conversation as blocked, and stamped it again after each restart, three red cards in his Queue for no decision, and that the turn-end hook twice told another session, in a live exchange in its own pane, to stamp blocked and restate. Causes in this repo: the rule every session loads said a turn with any item needing the person ends blocked; the Stop hook reminded a session whose reply held a `?` to stamp blocked, and the turn auditor's question check told it the like (`comm/work_state/hooks/comm-status-idle.sh`, `comm/work_state/comm-turn-auditor.sh`); and the start line for a kept question said what withdraws it and not that it was already stamped (`open_question_line`, `rust/backend/src/comm/cli/start.rs`). Now no hook infers a card from prose: a short turn a person started in the pane gets neither the `?` reminder nor the auditor's question check, in every other turn the reminder and the finding say only what makes a card, the auditor sends its judge only the enabled checks and drops a finding of any other kind, and a refused `SITREP-WAITING:` line says what a wait names instead of saying to stamp blocked. The rule every session reads has its full text in three places (the start line, the work-state reference and `AGENTS.md`, whose kinds sentence a status-floor case compares) and one sentence and a pointer elsewhere: a card is for a decision that parks the work (a merge, a tag, a release, money, public text, a choice only the person's preference settles, bounded by a test for parking), whenever it arises, raised by ending the turn with a closing block that opens with the question line, never a plain `SITREP:`, with one card and one reply as examples; a question that clarifies or offers a next step that is none of those kinds is the reply; a prompt the person types clears the open question, answered or not, and the session is told, each time, to end that turn with the same question line again; the effort nudge sends a decision to the question line, with the clauses a merge, a tag or a release owes. The start line for a kept question says that at that start it is already stamped and not stamped again, that a stamp of working, idle or done withdraws it, and what a later prompt does. Limits: no hook makes a card from prose, but a session that writes the question line or the stamp for a question that was only conversation still makes one, and Claude Code's question dialog stamps a card for any question it carries; the main cost is that a real decision a session asks only in prose, in a short turn a person started, gets no reminder at all and the row reads as any ended turn (blue); the skip trusts the recorded origin, which a wake of a shape the origin check does not list can leave as a person's; sessions load their skills and hooks from their computer's install, so the new words reach them with a release; a marker turn still runs the artifact check alone over a caller's `SOT_AUDITOR_CHECKS`, as before; a continuation with no marker still stamps a refused `SITREP-WAITING:` line as written, as before; the auditor forwards the free text of a finding of an enabled kind as its judge wrote it; seen fixed by no person.
+- **REPL-EXPORTS-SERVE-INTO-MAIN** (sidecars) [session] Closed on 2026-12-02 by the landing that fixes it. The row REPL's module exported `serve`, its own protocol loop (`julia/repl/src/ShipToolsRepl.jl`), and the daemon starts every row's REPL with `using ShipToolsRepl`, so the name was in every row's `Main`. A package that exports a `serve` of its own then made the bare name ambiguous there, and Julia refused it as a name two modules export. A session reported on 2026-12-02 that people working in rows met this on 0.7.5 with a package whose own verb is `serve`. Nothing called the loop by its bare name (the daemon's start calls `ShipToolsRepl.run_shim` and the tests qualify it). The module now exports only `browserview`, `BrowserView` and `wglshow`, the names a person's code calls, and a test holds both the list and a stand-in package's bare `serve` beside the shim (`julia/repl/test/runtests.jl`, `the shim puts only a person's verbs in Main`; sidecars' R1 has the rule). Limits: the fix reaches a computer's rows with the release that carries it; through 0.7.5, `using <Package>: serve` typed in the row's REPL gives the bare name to the package (checked with two stand-in modules on Julia 1.13) and a qualified call always works; the three names still exported can clash with a package that exports one of them; seen fixed by no person.
 - **HOSTED-CHECKS-BOUND-MET-ONLY-WITH-A-CACHE** (distribution) [session] Closed on 2026-11-30 by the landing that raises the bound. The hosted Rust run's Linux checks job had a bound of ten minutes. With its build cache it took six and a half; on 2026-11-30 GitHub had removed that cache (CI-JULIA-CACHES-FILL-THE-LIMIT), the job's steps all passed in ten minutes, and the bound cut the step that saves the cache, so the run read as cancelled with every test passed, and no later run could have found a cache: each would have been cut the same way. The bound is now sixteen minutes, which holds a run with no cache and the save after it. Not measured: how long the save takes. The run on the commit that was cut (the first of the two landings of 2026-11-30 that keep typed keys out of the window's log and off its screen) had its other 55 jobs green and was not run again.
 - **AGENT-PANE-DREW-HELD-KEYS** (fe-ui) [note] Closed on 2026-11-30 by the landing that fixes it. A review reading the code found it on 2026-11-30, after the landing that stopped the window logging or showing a typed key elsewhere (WINDOW-LOG-HELD-TYPED-KEYS). While a session's screen is not live (after a slow switch, a lost link or a session's restart), the agent pane holds what is typed and drew it as typed in its notice, `held, not sent (N keys): <the typed text>`, and once one key is held every later key is held too, so a password typed then, at a prompt that would not echo it, was drawn on screen. Every release from v0.7.0 (the notice came in with the held keys on 2026-11-02, in v0.7.0-rc.8) through 0.7.4 did so. The notice itself wrote nothing to a file; in those releases a typed key also reached the window's key log (WINDOW-LOG-HELD-TYPED-KEYS), and a pasted one did not. Now the notice says the count and then one `•` for each held input (a key, an escape sequence such as an arrow, or a whole paste) and `⏎` for a held input that holds a carriage return (an Enter, or a paste with a line break), and nothing of the held bytes; the hint line and every rule of holding, arming, sending and dropping are as before. Pinned by `agent_pane::owner_tests::held_keys_draw_marks_never_the_typed_text`. Limit: a person can no longer read back what Enter will send, only how many inputs are held and whether an Enter is among them; Esc drops them.
 - **WINDOW-LOG-HELD-TYPED-KEYS** (fe-ui) [person] Closed on 2026-11-30 by the landing that fixes it. The maintainer reported on 2026-11-30 that the window's key log could expose a password typed in a session that shows no echo. Every release through 0.7.4 wrote one `key pressed` line at info level for each key but a modifier pressed alone, with its character, and drew the same character in the nav pane's last-key cell, so a password typed at a prompt was in the log file wherever the log is kept on disk (Windows, a Mac started from its icon from 0.7.2, and, on a Linux desktop that keeps a program's output in the system journal or in `~/.xsession-errors`, where such output would have gone; no window started from an icon on Linux was observed writing there); only the Chat's Connect step said `<typed>`. Now one rule holds in every pane and session: a key that types text (a letter, a shifted letter, a digit, Space, the Compose key, a character typed with AltGr or Option, a dead key, an unidentified key; a character in a chord that does not type is not one, by `chord_types_text`) is never the subject of a log line at any level and the last-key cell says `<typed>`; a chord that does not type and a named key other than Space and Compose (Ctrl+k, Enter, the arrows) are said as they are, at debug. `keypress::key_texts` is the one place that decides, once per key (the label, and the logged form as `None` for a typed key), the Help drawer's key line goes through it, and `State::keys_take_secrets` is gone, since the rule covers the Connect step. The `key pressed` line is written at debug (`RUST_LOG=debug` in the environment that starts the window), so at the default level the window writes no line that names a key; the quit prompt logs no key; Shift, Ctrl, Alt, Super, Meta, AltGraph, Fn, Hyper, ModeChange and the lock keys pressed alone leave no line and do not change the cell. Pinned by `keypress::tests::typed_keys_are_never_logged_or_shown`, `a_lock_key_leaves_no_line_and_no_cell`, `no_log_line_names_a_key_but_through_key_texts`, `layout_help_tests::typed_keys_in_the_help_search_write_no_help_line` and `exit_tests::quit_transitions_log_only_finite_fields`. Limits: a key the window takes as one of its own commands runs that command, and a command may write its own line at the default level; with the keys on the navigation pane, a letter that switches the pane's mode writes `enter_mode` and, in Files mode, the letter that runs the selected file writes `→ repl.run_file`, so such a letter reaches a default log by name, with its time; a window started with debug logging keeps a line, with its time, for each key said as itself (Enter, Escape, Tab, Backspace, the arrows, with or without Alt or Super), so the times give away roughly how long a password took between Enter presses and where a Backspace fell in it, and at debug each key's frame and the presence line time every key; a character pressed with Ctrl and no Alt (on a Mac as well), or with Command on a Mac, is logged at debug and drawn as itself whatever the pane then does with it, and panes type such a key (the REPL's draft, REPL-CTRL-CHORD-TYPES; the session panes' encoder for Ctrl with a digit or a symbol, or a non-ASCII letter; Ctrl+Space, logged as Space, which types a space in the session panes, the Terminal drawer and the Help search); a character with Alt (Option) or, on Linux and Windows, Super leaves no line, which a binding on it shares; since the landing that made the label a type, only `key_texts` can make what a log line says of a key, and what the last-key cell shows comes only from `key_texts` for a pressed key or from a keymap and an action for a binding (the source scan stays as a tripwire for a new log line that names a raw key, and catches only the four literal names); log files written by an earlier release keep what they hold until they are deleted or replaced (the file of the latest start and the one before it are kept) and nothing deletes them, which also holds for what a terminal kept of a window started from it (scrollback, a multiplexer's history, a redirected file); on a Linux desktop that keeps a program's output in the system journal the journal is on disk, the person cannot delete its files, an administrator can remove them sooner by a rotation and then a vacuum (a vacuum removes only archived files), and otherwise they stay until the journal drops them by its own limits, so a password typed into a window of 0.7.4 or earlier is to be changed where its lines cannot be removed (the journal's place and permissions were read on one Ubuntu computer; no window started from an icon on Linux was observed writing there); whether Windows lets a person delete the running window's log was not checked, and quitting the window first always works.

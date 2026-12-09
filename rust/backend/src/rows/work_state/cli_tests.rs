@@ -64,7 +64,8 @@ fn a_blocked_stamp_that_owes_a_page_is_refused_until_nudged() {
 fn a_wait_that_addresses_the_person_is_refused_until_nudged() {
     let wait = |t: &str| Event::Declare(Declaration::Waiting, Some(t.into()));
     let line = wait_refusal(&wait("rc.8 is ready: your go to cut it"), false).expect("a wait on the person is refused");
-    assert!(line.contains("\"your\"") && line.contains("blocked") && line.contains("Options:"), "{line}");
+    assert!(line.contains("\"your\"") && line.contains("names the job or the session") && line.contains("Options:"), "{line}");
+    assert!(!line.to_lowercase().contains("stamp blocked"), "a refused wait never says to stamp blocked: {line}");
     let (e, _, _, nudged) = parse(&args(&["waiting", "--handle", "h", "--text", "--page-nudged"]), || Ok("your answer".into())).expect("parses");
     assert!(nudged && wait_refusal(&e, nudged).is_none(), "the hook's stamp after its nudge goes through");
     assert!(wait_refusal(&wait("the local gate on the branch head; then merge"), false).is_none());

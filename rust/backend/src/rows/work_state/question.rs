@@ -85,8 +85,8 @@ pub(crate) fn page_owed(text: &str) -> Option<&'static str> {
 
 /// The words by which a wait's line addresses the session's person, or `None`: "you" or "your" and their forms, as whole
 /// words in any case, or the person named as such ("the user", "its person", "the maintainer"). Waiting on the person
-/// is a question for them (the maintainer, 2026-11-01: a wait on the person is red, not purple), which only a blocked stamp
-/// puts in the Queue. A name is not read: none is in the repository.
+/// is no wait (the maintainer, 2026-11-01: a wait on the person is red, not purple); a decision that parks work is a card,
+/// raised by ending the turn with a closing block that opens with the question line. A name is not read: none is in the repository.
 pub(crate) fn addresses_person(text: &str) -> Option<String> {
     let lower = text.to_lowercase();
     let words: Vec<&str> = lower

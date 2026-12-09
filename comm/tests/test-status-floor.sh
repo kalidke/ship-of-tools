@@ -350,6 +350,14 @@ check "a marker turn with its mail read prints nothing and stamps as before" cas
 check "a marker turn's artifact-audit block is byte-identical with its mail read" case_marker_audit_block_with_read_mail_is_byte_identical
 check "a failed declaration write exits non-zero and leaves the row untouched" case_failed_declaration_write_exits_nonzero
 check "a failed prompt-event write exits non-zero and leaves the row untouched" case_failed_prompt_write_exits_nonzero
+check "a short person-started turn with a question mark gets no block and no card" case_a_short_person_turn_with_a_question_mark_gets_no_block_and_no_card
+check "a short person-started turn is still audited for an unsurfaced result" case_a_short_person_turn_is_still_audited_for_an_unsurfaced_result
+check "no machine-started or effort turn is told to stamp blocked from a question mark" case_no_turn_is_told_to_stamp_blocked_from_a_question_mark
+check "a caller's auditor selection passes through the Stop hook" case_a_callers_auditor_selection_passes_through_the_stop_hook
+check "the auditor sends its judge no stamp-blocked words and forwards no question finding" case_the_auditor_sends_its_judge_no_stamp_blocked_words_and_forwards_no_question_finding
+check "a caller's SOT_AUDITOR_SKIP cannot switch off the artifact check" case_a_callers_skip_cannot_switch_off_the_artifact_check
+check "a malformed finding does not lose the findings beside it" case_a_malformed_finding_does_not_lose_its_siblings
+check "the kinds sentence is the same in the three full statements of the rule" case_the_kinds_sentence_is_the_same_in_the_three_full_statements
 
 echo ""
 . "$(dirname "${BASH_SOURCE[0]}")/status_floor/codex_turn.sh"
