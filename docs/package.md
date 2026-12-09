@@ -693,7 +693,7 @@ PDF-COPY-SPLITS-HEADINGS-AND-SUBSCRIPTS, Closed, which has the limits); and, on 
 maintainer asked that day for it to be finished, the session's agent sees that selection: a released selection is
 shared with its file and page, the daemon has the row's kernel read the page's words again and refuses any that
 differ, and a refused share leaves a drawing on the same page shared (the last two landings of the plan;
-PDF-TEXT-SELECTION, Closed, which has the limits; used by no person yet). Since 2026-12-08 the release of a selection
+PDF-TEXT-SELECTION, Closed, which has the limits; used by no person yet). On `main` since 2026-12-09 the release of a selection
 or of a drawing on a PDF page waits on the row's kernel off the window's connection, its shares still applied in the
 order sent and none after the connection's end (SELECTION-RELEASE-HOLDS-THE-CONNECTION, Closed, which has the
 limits). Also in
