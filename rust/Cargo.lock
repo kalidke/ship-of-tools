@@ -4236,6 +4236,7 @@ dependencies = [
  "sot-containment",
  "sot-platform",
  "sot-protocol",
+ "sot-repl-host",
  "sot-sidecar-child",
  "sot-topology",
  "sot-updater",
@@ -4385,6 +4386,14 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "sot-repl-host"
+version = "0.7.7-dev"
+dependencies = [
+ "sot-sidecar-child",
+ "tokio",
 ]
 
 [[package]]

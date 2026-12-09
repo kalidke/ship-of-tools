@@ -4,7 +4,8 @@ The helper processes the daemon relies on and speaks to over their own stdio: pe
 kernel.rs; previews and project scans, never user code) and a Julia REPL (`Repl`, repl/; user code); per daemon one
 Pluto (`Pluto`, pluto.rs) and one MathJax node child (`MathJax`, mathjax.rs); per monitored host a sampler
 (`MonitorHub`, monitor.rs); and what every child carries (the crate `sot-sidecar-child`, `rust/sidecar-child/`: its temporary
-folder, its stderr tail, the julia choice and, on Linux, its own X display). Each child is owned by one daemon task from its spawn to its reap, and callers submit and wait at
+folder, its stderr tail, the julia choice and, on Linux, its own X display); and, for the REPL, the crate
+`sot-repl-host` (`rust/repl-host/`, its page beside it: the REPL child's one recipe). Each child is owned by one daemon task from its spawn to its reap, and callers submit and wait at
 a stated bound; they never spawn, kill or retry. `ops.rs` holds the handlers of `kernel.request`, `math.render`,
 `pluto.open` and `monitor.*`; the server's op table calls them (`server/dispatch.rs`), as it calls the REPL's.
 Two passes wrote and proved this page: pass 8a the kernel, Pluto, MathJax, the monitor, the julia choice, `child/` and
@@ -278,7 +279,8 @@ R1. **At most one `julia` child per row handle is live at a time, started by the
     replaced by the next after its death.** `repl.eval`, `repl.run_file` and `repl.execute` start it
     (`Repl::ensure_supervisor`); `repl.interrupt` never does (`request_if_running`). The `Repl`'s slot serializes
     replacement: what is dead or still retiring is retired and joined before the replacement opens, on every route to a
-    spawn, and a death respawn uses the project the last restart chose. The child runs in the row's project with its own
+    spawn, and a death respawn uses the project the last restart chose. The child is started from one recipe
+    (`sot_repl_host::recipe`, that crate's guarantee 1) and runs in the row's project with its own
     temporary folder and, on Linux, its own display when one started (guarantees 14, 15); the shim project and the julia
     binary are resolved on every spawn attempt, so a repaired install is used by the next one. The child's `Main` gets
     from the shim only the names a person's code calls, `browserview`, `BrowserView` and `wglshow`: the shim exports
@@ -405,7 +407,7 @@ Item 41 (a row's REPL outlives a daemon restart) is not built and not ordered; t
 ## Calls in
 `sot_containment` (`Signal`, `Signal::spawn`, `Contained`, `Contained::wait_until_exited`, `process`), `sot_platform`
 (`HeldDir`, `remove_ended`, `Redial`, `STABLE`, `host_name`, `state_dir_hash`, `resource_dir`, `sot_state_dir`,
-`sot_config_dir`, `SSH_OPTS`), `sot_protocol` (`ChildLines`, the op names and payloads,
+`sot_config_dir`, `SSH_OPTS`), `sot_repl_host` (`recipe::load_path`, `recipe::command`), `sot_protocol` (`ChildLines`, the op names and payloads,
 `page_url::loopback_port_from_url`, `reply::HandlerOutput`), rows (`Workspaces::resolve`, `row_or_reply`,
 `capsule_guard`, for the REPL's ops), files (`canonicalize_within_any_workspace`, for `pluto.open`; `FilesMode::write`, for `repl.execute`'s figures) and the server's
 `Session` (the revision a reply carries). The REPL names no module of pages: its port announcements go through `ports::PortGrants`, which pages implements and the
@@ -438,7 +440,8 @@ missing a render fails with that reason.
 - `child` and `julia` are the crate `sot-sidecar-child` (`rust/sidecar-child/`, its page beside it), re-exported by `mod.rs`: `julia.rs`, which julia
   runs, and `child/`, what each child carries (`tmp.rs`, `stderr_tail.rs`, and `display/` on Linux with its `holders.rs`).
 - `repl/`: the per-row REPL (`mod.rs` the handle and slot, `supervisor.rs` the child's task, `lifecycle.rs`, `escalation.rs`,
-  `execute.rs` and `ops.rs` the handlers, `numbers.rs` a window's runs).
+  `execute.rs` and `ops.rs` the handlers, `numbers.rs` a window's runs). The child's recipe is the crate
+  `sot-repl-host` (`rust/repl-host/src/recipe.rs`).
 - `ports.rs`: the port-announcement capability (`PortEvent`, `PortGrants`, `PortSink`) and its one installed receiver.
 - `contract_tests.rs`: the fixtures the tests share (the X11 probes, `executable`, `isolated` and `within`, re-exported from the
   crate's `test_support`; `pin_env`) and

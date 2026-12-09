@@ -4,6 +4,7 @@ members = [
     "platform",
     "containment",
     "sidecar-child",
+    "repl-host",
     "protocol",
     "chat",
     "topology",

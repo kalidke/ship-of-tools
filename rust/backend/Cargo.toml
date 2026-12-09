@@ -19,6 +19,8 @@ sot-chat = { path = "../chat" }
 sot-containment = { path = "../containment" }
 # A Julia child's folder, display and stderr tail, and the Julia resolver (`sidecars::child`, `sidecars::julia`).
 sot-sidecar-child = { path = "../sidecar-child" }
+# The REPL child's recipe and the REPL host's lane (`sidecars::repl`).
+sot-repl-host = { path = "../repl-host" }
 sot-capsule = { path = "../capsule" }
 # The comm wake reads a cell's dim attribute off the capsule screen (`comm::wake::screen::free_test_lines`).
 vt100-ctt = "0.17"

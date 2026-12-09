@@ -1,12 +1,11 @@
 //! The REPL child's task: spawning it, its wire to the child, routing its lines and closing out its work when it ends.
 
 use std::collections::HashMap;
-use std::process::Stdio;
 
 use anyhow::Context;
 use serde::Deserialize;
 use tokio::io::AsyncWriteExt;
-use tokio::process::{ChildStdin, Command};
+use tokio::process::ChildStdin;
 
 use super::escalation::{Escalation, Next};
 use super::*;
@@ -31,19 +30,7 @@ struct WireEnvelope {
     payload: Value,
 }
 
-/// The one REPL spawn recipe: activates `user_project` for user code (even a
-/// bare workspace with no `Project.toml`) while keeping `ShipToolsRepl`
-/// reachable for the dispatch loop. Initial start, death respawn and
-/// `Repl::restart_with_project` all spawn through it.
-///
-/// We can't pass `--project=<user_project>` *and* expect `using ShipToolsRepl`
-/// to resolve — the REPL shim isn't in the user's manifest. The standard
-/// trick is `JULIA_LOAD_PATH=@:<repl_project>:` — the workspace project (`@` =
-/// `--project`) FIRST so a dependency the workspace shares with the shim (e.g.
-/// JSON3) resolves from the WORKSPACE's version, then the REPL project (where
-/// `ShipToolsRepl` lives) as a fallback for the shim's own deps, then the
-/// default load path (stdlib, etc.) via the trailing separator (`;` on Windows, `:` elsewhere) so `using` of
-/// standard packages still works inside the user code.
+/// Starts the REPL child from the one spawn recipe (`sot_repl_host::recipe`) and its supervisor task.
 pub(super) async fn spawn_supervisor(
     user_project: &Path,
     frame_tx: broadcast::Sender<ReplFrameMsg>,
@@ -60,43 +47,12 @@ pub(super) async fn spawn_supervisor(
             repl_project.display()
         ));
     }
-    let julia_src = "using ShipToolsRepl; ShipToolsRepl.run_shim(stdin, stdout)";
-
-    // JULIA_LOAD_PATH uses ':' on Unix and ';' on Windows. ORDER MATTERS: the
-    // workspace project (`@` = --project) comes FIRST so a dependency the
-    // workspace shares with the shim (e.g. JSON3) resolves from the WORKSPACE's
-    // version, not the shim's (Codex review, 2026-07-20 — proved JSON3 was
-    // resolving from julia/repl under --project=core). The shim comes second so
-    // `using ShipToolsRepl` still resolves. Trailing separator preserves the
-    // default `["@", "@v#.#", "@stdlib"]` entries (stdlib etc.) via the empty
-    // token.
-    let load_path = crate::sidecars::julia::load_path(&[Path::new("@"), &repl_project, Path::new("")])
-        .context("REPL JULIA_LOAD_PATH")?;
-
-    let tmp = crate::sidecars::child::ChildTmp::for_user_code(sig).await.context("repl child temporary folder")?;
-    let mut cmd = Command::new(&julia_bin);
-    tmp.apply(&mut cmd);
+    let load_path = sot_repl_host::recipe::load_path(&repl_project).context("REPL JULIA_LOAD_PATH")?;
     // Why the last child was ended when nobody asked for it, which the shim says at this child's first eval.
-    if let Some(notice) = lifecycle.lock().unwrap_or_else(|e| e.into_inner()).notice {
-        cmd.env("SOT_PREVIOUS_END", notice);
-    }
-    cmd.env("JULIA_LOAD_PATH", &load_path)
-        // The workspace root, for the shim's relative-path fallback and for
-        // user scripts (pty sessions already get it; REPL children didn't).
-        .env("SOT_WORKSPACE_ROOT", user_project)
-        // Child cwd = the activated project, NOT the daemon's cwd (which is
-        // launch-context-dependent — observed `$HOME` after a script
-        // restart). User code's own relative I/O (`include`, `open`) then
-        // resolves where the user expects: the workspace/project root.
-        .current_dir(user_project)
-        .arg(format!("--project={}", user_project.display()))
-        // The shim runs the user's startup file itself, with stdout on stderr (`run_shim`).
-        .arg("--startup-file=no")
-        .arg("-e")
-        .arg(julia_src)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+    let notice = lifecycle.lock().unwrap_or_else(|e| e.into_inner()).notice;
+    let mut cmd = sot_repl_host::recipe::command(Path::new(&julia_bin), user_project, &load_path, notice);
+    let tmp = crate::sidecars::child::ChildTmp::for_user_code(sig).await.context("repl child temporary folder")?;
+    tmp.apply(&mut cmd);
     let mut contained = sig.spawn(&mut cmd).with_context(|| {
         format!(
             "spawn {julia_bin} --project={} (JULIA_LOAD_PATH={})",

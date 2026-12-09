@@ -1,0 +1,11 @@
+[package]
+name = "sot-repl-host"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+# The Julia load path's separator (`julia::load_path`).
+sot-sidecar-child = { path = "../sidecar-child" }
+tokio = { workspace = true }
