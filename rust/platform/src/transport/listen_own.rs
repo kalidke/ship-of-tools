@@ -2,7 +2,8 @@
 //! box so that only its own OS account reaches it. Unix: [`bind`] refuses a path longer than a socket address holds,
 //! replaces a socket file left at the path (never anything else), binds and makes the socket mode 0600, in a folder the
 //! caller keeps private; [`admit`] checks an accepted peer's account before a byte is read. Windows: [`bind`] creates
-//! the pipe with platform's owner-only descriptor on every instance it makes. The accept loop is the caller's.
+//! the pipe with platform's owner-only descriptor on every instance it makes. [`bind_tokio`] is the same listener for a
+//! tokio accept loop. The accept loop is the caller's.
 
 use std::path::{Path, PathBuf};
 
@@ -57,10 +58,18 @@ pub fn bind(path: &Path) -> Result<std::os::unix::net::UnixListener, BindError> 
     Ok(listener)
 }
 
-/// Admit an accepted peer only when the kernel records it as `own_uid`, before a byte of it is read.
+/// [`bind`] for a tokio accept loop: the same socket, nonblocking, registered with the caller's runtime.
 #[cfg(unix)]
-pub fn admit(stream: &std::os::unix::net::UnixStream, own_uid: u32) -> Result<(), Refused> {
-    use std::os::unix::io::AsRawFd;
+pub fn bind_tokio(path: &Path) -> Result<tokio::net::UnixListener, BindError> {
+    let listener = bind(path)?;
+    listener.set_nonblocking(true)?;
+    Ok(tokio::net::UnixListener::from_std(listener)?)
+}
+
+/// Admit an accepted peer, a std or a tokio stream, only when the kernel records it as `own_uid`, before a byte of it is
+/// read.
+#[cfg(unix)]
+pub fn admit(stream: &impl std::os::unix::io::AsRawFd, own_uid: u32) -> Result<(), Refused> {
     match peer_euid(stream.as_raw_fd()) {
         Ok(uid) if uid == own_uid => Ok(()),
         Ok(_) => Err(Refused::OtherAccount),
@@ -83,10 +92,36 @@ pub type PipeListener = interprocess::os::windows::named_pipe::PipeListener<
     interprocess::os::windows::named_pipe::pipe_mode::Bytes,
 >;
 
+/// The pipe listener [`bind_tokio`] makes on Windows.
+#[cfg(windows)]
+pub type TokioPipeListener = interprocess::os::windows::named_pipe::tokio::PipeListener<
+    interprocess::os::windows::named_pipe::pipe_mode::Bytes,
+    interprocess::os::windows::named_pipe::pipe_mode::Bytes,
+>;
+
 /// Create the pipe `path` with the owner-only descriptor on every instance the listener makes.
 #[cfg(windows)]
 pub fn bind(path: &Path) -> Result<PipeListener, BindError> {
-    use interprocess::os::windows::named_pipe::{pipe_mode, PipeListenerOptions};
+    use interprocess::os::windows::named_pipe::pipe_mode::Bytes;
+    #[allow(clippy::disallowed_methods, reason = "listener: an owner-only DACL on every instance")]
+    owner_only(path, |options| options.create_duplex::<Bytes>())
+}
+
+/// [`bind`] for a tokio accept loop, with the same descriptor on every instance.
+#[cfg(windows)]
+pub fn bind_tokio(path: &Path) -> Result<TokioPipeListener, BindError> {
+    use interprocess::os::windows::named_pipe::pipe_mode::Bytes;
+    #[allow(clippy::disallowed_methods, reason = "listener: an owner-only DACL on every instance")]
+    owner_only(path, |options| options.create_tokio_duplex::<Bytes>())
+}
+
+/// The pipe `path`'s options with the owner-only descriptor, handed to `create`.
+#[cfg(windows)]
+fn owner_only<L>(
+    path: &Path,
+    create: impl FnOnce(&interprocess::os::windows::named_pipe::PipeListenerOptions<'_>) -> std::io::Result<L>,
+) -> Result<L, BindError> {
+    use interprocess::os::windows::named_pipe::PipeListenerOptions;
     use interprocess::os::windows::security_descriptor::{AsSecurityDescriptorExt as _, BorrowedSecurityDescriptor};
     let text = path
         .to_str()
@@ -95,12 +130,8 @@ pub fn bind(path: &Path) -> Result<PipeListener, BindError> {
     // SAFETY: `descriptor` was built by `ConvertStringSecurityDescriptorToSecurityDescriptorW` (self-relative, valid,
     // unaliased) and outlives this call; `to_owned_sd` copies it before it is freed.
     let owned = unsafe { BorrowedSecurityDescriptor::from_ptr(descriptor.as_ptr()) }.to_owned_sd()?;
-    #[allow(clippy::disallowed_methods, reason = "listener: an owner-only DACL on every instance")]
-    let listener = PipeListenerOptions::new()
-        .path(text)
-        .security_descriptor(Some(owned))
-        .create_duplex::<pipe_mode::Bytes>()?;
-    Ok(listener)
+    let options = PipeListenerOptions::new().path(text).security_descriptor(Some(owned));
+    Ok(create(&options)?)
 }
 
 #[cfg(all(test, unix))]
