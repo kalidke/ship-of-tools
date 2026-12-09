@@ -747,6 +747,7 @@ to another account, a Windows launch, and the three messaging skills and the wor
 for 0.7.Z): `core/` declares the mod surface (`Mod`, `Event`, `react`, `tree_children`, `changed` and a mod's
 three-argument `preview`), and the first mod, the agents view (`julia/mods/AgentsView`: each row's work-state and
 current tool, its subagents, and a timeline of its last two hours drawn with CairoMakie), is built and tested by
-feeding it record lines in its tests; the mod host that would load it, the daemon's record of agent events and the
-window's Mods mode are unbuilt, so no person can see it in a window yet. Queued, not started: the installer-observation
+feeding it record lines in its tests; the mod host that would load it, the agent record it reads (a file per row that
+`sotd agent-record`, started by each hook event, appends to) and the window's Mods mode are unbuilt, so no person can
+see it in a window yet. Queued, not started: the installer-observation
 pass (`pass/install-observe`), and each subsystem's findings in `docs/defects.md`, handled at its pass.
