@@ -76,6 +76,59 @@ pub(crate) async fn end_host(folder: &Path) -> Result<()> {
     }
 }
 
+/// Set once this process holds the daemon lock (`server::run`): only the serving daemon's end asks whether the program at
+/// its path still reaches the REPL hosts.
+static SERVES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Marks this process the serving daemon, whose end asks [`program_reaches_hosts`].
+pub(crate) fn mark_serving() {
+    SERVES.store(true, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// How long the program at the daemon's path has to say which lane it speaks.
+const PROTOCOL_WAIT: Duration = Duration::from_secs(2);
+
+/// Asked at the serving daemon's end before its fire, while a child may still start: false when the program now at the
+/// daemon's path is gone, fails `repl-host --protocol` or names another lane than this one's, as a release older than
+/// the REPL hosts does, which could not reach them. True for any other process, on Windows (a host ends with its daemon
+/// there), once the fire has run, and with no answer within `PROTOCOL_WAIT` or no way to ask, which is logged. The
+/// question runs on a thread of its own, so a child creation stalled in the OS, which holds the spawn, costs the bound.
+pub(crate) fn program_reaches_hosts() -> bool {
+    if cfg!(windows) || !SERVES.load(std::sync::atomic::Ordering::SeqCst) || sot_containment::process().is_fired() {
+        return true;
+    }
+    let (sent, answered) = std::sync::mpsc::channel();
+    let asking = std::thread::Builder::new().name("sotd-protocol".into()).spawn(move || {
+        let asked = crate::rows::workspace::own_sotd().and_then(|program| {
+            let mut cmd = std::process::Command::new(program);
+            sot_containment::process().output(cmd.args(["repl-host", "--protocol"]), PROTOCOL_WAIT)
+        });
+        let _ = sent.send(asked);
+    });
+    match asking.map(|_| answered.recv_timeout(PROTOCOL_WAIT)) {
+        Ok(Ok(Ok(out))) => out.status.success() && String::from_utf8_lossy(&out.stdout).trim() == sot_repl_host::wire::HOST.to_string(),
+        Ok(Ok(Err(e))) if e.kind() == std::io::ErrorKind::NotFound => false,
+        other => {
+            tracing::warn!(?other, "the daemon's program did not say which REPL lane it speaks; its REPL hosts are left running");
+            true
+        }
+    }
+}
+
+/// Ends every REPL host of this account's runtime folder (`end_all`, within its bound) and logs each, at a daemon end
+/// whose program cannot reach them (Unix).
+pub(crate) fn end_all_hosts() {
+    #[cfg(unix)]
+    {
+        tracing::warn!("the daemon's program speaks no REPL lane of this daemon's: ending the REPL hosts");
+        let runtime = sot_platform::host::state_dir::runtime_dir().map_err(|e| e.to_string());
+        match runtime.and_then(|dir| sot_repl_host::end_all::end_all(&dir)) {
+            Ok(ended) => ended.iter().for_each(|(lane, outcome)| tracing::info!(lane = %lane.display(), ?outcome, "REPL host ended")),
+            Err(why) => tracing::error!(%why, "the REPL hosts were not ended"),
+        }
+    }
+}
+
 #[cfg(test)]
 #[path = "host_tests.rs"]
 pub(crate) mod tests;

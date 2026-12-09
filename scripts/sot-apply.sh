@@ -203,6 +203,16 @@ if [ "${1:-}" = "--rollback" ]; then
         log "install already at last-good $LG_TAG — nothing to roll back"; exit 0
     fi
     log "ROLLING BACK to $LG_TAG (marking $BAD_TAG bad for $TARGET)"
+    # A program that does not name the REPL lane the installed sotd names (a release older than the REPL hosts fails
+    # the question) cannot reach the hosts the release in place started, so a row would get a second Julia: the
+    # installed sotd ends them first. Each call is bounded where `timeout` exists (macOS has none).
+    if [ -f "$PREFIX/bin/sotd.prev" ]; then
+        bound=""; ! command -v timeout >/dev/null 2>&1 || bound="timeout 30"
+        lane="$($bound "$PREFIX/bin/sotd" repl-host --protocol 2>/dev/null)"
+        if [ -n "$lane" ] && [ "$($bound "$PREFIX/bin/sotd.prev" repl-host --protocol 2>/dev/null)" != "$lane" ]; then
+            $bound "$PREFIX/bin/sotd" repl-host end-all >&2 || log "WARNING: not every REPL host was ended; a row may start a second Julia"
+        fi
+    fi
     # A binary that cannot be restored fails the rollback before the links
     # or the record move, so they never name last-good beside a bad binary.
     for b in sot sotd sot-capsule sot-apply; do

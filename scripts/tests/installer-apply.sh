@@ -116,6 +116,29 @@ linux_check "a daemon-reload followed the restore" "2" "$(reloads "$d")"
 check "the checkout flipped back" "$d/prev-co" "$(readlink "$d/prefix/repo/current")"
 
 # ---------------------------------------------------------------------------
+case_start "rollback_ends_the_repls_before_a_program_that_cannot_reach_them"
+# The rollback asks both programs which REPL lane they speak (`sotd repl-host --protocol`): a .prev that fails the
+# question (a release older than the REPL hosts) cannot reach the hosts the bad release started, so the bad release's
+# sotd ends them first (`repl-host end-all`); a .prev that speaks the same lane leaves them running. The stand-ins
+# record what they are asked, under the lane each answers, so the bad release's own program is seen asked.
+standin() {  # <file> <the lane it answers, or empty to fail the question>
+    { echo '#!/bin/sh'
+      echo "echo \"lane-$2 \$0 \$*\" >> '$d/asked'"
+      if [ -n "$2" ]; then echo "[ \"\$*\" = 'repl-host --protocol' ] && echo $2"; else echo "[ \"\$*\" = 'repl-host --protocol' ] && exit 2"; fi
+      echo 'exit 0'
+    } > "$1"
+    chmod 0755 "$1"
+}
+for prev in "" 1; do
+    d="$WORK/ap-repl-$prev"; mk_apply_fixture "$d" 1 1; run_apply "$d"
+    standin "$d/prefix/bin/sotd" 1; standin "$d/prefix/bin/sotd.prev" "$prev"
+    run_apply "$d" --rollback
+    ended="$(grep -cxF "lane-1 $d/prefix/bin/sotd repl-host end-all" "$d/asked" || true)"
+    check "a .prev answering '${prev:-nothing}': the bad release's end-all runs (1) or not (0), and the rollback completes" \
+        "$([ -n "$prev" ] && echo 0 || echo 1) 1" "$ended $(grep -c 'rollback complete' "$d/out" || true)"
+done
+
+# ---------------------------------------------------------------------------
 case_start "failed_apply_keeps_old_record_and_pending"
 d="$WORK/ap7"; mk_apply_fixture "$d" 1 1
 chmod 0555 "$d/home/.local/bin"

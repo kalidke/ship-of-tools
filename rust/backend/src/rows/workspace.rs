@@ -690,8 +690,7 @@ fn repl_host_birth(launch: &sot_repl_host::host::Launch) -> std::io::Result<crat
 }
 
 /// The daemon's own path as it started (`own_sotd_bin`), else the running image's.
-#[cfg_attr(test, allow(dead_code, reason = "a test's REPL host runs in the test's process"))]
-fn own_sotd() -> std::io::Result<std::path::PathBuf> {
+pub(crate) fn own_sotd() -> std::io::Result<std::path::PathBuf> {
     match crate::agents::env::own_sotd_bin() {
         Some(own) => Ok(std::path::PathBuf::from(own)),
         None => std::env::current_exe(),

@@ -254,11 +254,15 @@ Ship of Tools, uses whatever flags you give it. See
 ## [Uninstall](@id install-uninstall)
 
 There is no uninstall script. To remove an install made with the default
-prefix, stop the service and delete what the installer wrote. On a home several
-hosts share these steps delete the shared install, so they uninstall every host:
+prefix, stop the service, end the sessions' Julia REPLs (on Linux and macOS
+each runs under a host process that outlives the backend daemon) and delete
+what the installer wrote. On a home several hosts share these steps delete the
+shared install, so they uninstall every host; run the second line on each host
+first:
 
 ```bash
 systemctl --user stop sotd.service
+~/.local/share/sot/bin/sotd repl-host end-all   # one line for each REPL it ends
 rm -rf ~/.config/systemd/user/sotd.service ~/.config/systemd/user/sotd.service.d \
       ~/.config/systemd/user/default.target.d/sotd.conf ~/.config/systemd/user/default.target.wants/sotd.service
 systemctl --user daemon-reload

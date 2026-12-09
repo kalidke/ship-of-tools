@@ -107,14 +107,21 @@ pub(super) const FOLDERS_WAIT: Duration = Duration::from_secs(2);
 /// and the exit, the backstop's included, does not depend on it. It waits no longer than [`FOLDERS_WAIT`] for the
 /// REPLs' detach and the folders together ([`detach_then_remove`]); the next start removes the folders' rest.
 pub(crate) fn exit(code: i32) -> ! {
-    terminal(sot_containment::process(), code, detach_then_remove, |code| std::process::exit(code))
+    let reached = crate::sidecars::repl::host::program_reaches_hosts();
+    terminal(sot_containment::process(), code, |bound| detach_then_remove(bound, reached), |code| std::process::exit(code))
 }
 
 /// The terminal's last wait, after the fire, within `bound`: the REPLs' hosts let go, each after its marker or
 /// `sidecars::repl::DETACH_WAIT` (`sidecars::repl::wait_detached`), so no line a host wrote before its marker is lost in
-/// the socket, then the children's temporary folders removed in what is left (`sidecars::child::remove_own`).
-fn detach_then_remove(bound: Duration) {
-    crate::sidecars::child::remove_own(crate::sidecars::repl::wait_detached(bound));
+/// the socket; when the program at the daemon's path cannot reach them (`reached` false, asked before the fire), every
+/// host ended (`sidecars::repl::host::end_all_hosts`, its own bound); then the children's temporary folders removed in
+/// what the detach left (`sidecars::child::remove_own`).
+fn detach_then_remove(bound: Duration, reached: bool) {
+    let left = crate::sidecars::repl::wait_detached(bound);
+    if !reached {
+        crate::sidecars::repl::host::end_all_hosts();
+    }
+    crate::sidecars::child::remove_own(left);
 }
 
 /// [`exit`] for a caught INT or TERM: the same terminal (its claim and its fire) and the same removal of the children's
@@ -123,7 +130,8 @@ fn detach_then_remove(bound: Duration) {
 /// the signal). If the raise returns, the exit is 128 + n.
 #[cfg(unix)]
 pub(crate) fn exit_by_signal(signum: i32) -> ! {
-    terminal(sot_containment::process(), 128 + signum, detach_then_remove, |code| {
+    let reached = crate::sidecars::repl::host::program_reaches_hosts();
+    terminal(sot_containment::process(), 128 + signum, |bound| detach_then_remove(bound, reached), |code| {
         // SAFETY: the default action restored for one valid signal, the signal unblocked in this thread, then raised at
         // this thread; no handler runs.
         unsafe {

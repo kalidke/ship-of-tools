@@ -507,6 +507,14 @@ Apply (`sot-apply.sh`, `sot-apply.ps1`):
   and exit code on the one log line that drops the pointer. It still leaves the install and staged files alone.
 - A release runs its own apply at every later update: the installed apply hands off once to the staged release's
   (`SOT_APPLY_REEXECED`; Unix: the archive's executable `sot-apply`, which reads the prefix from where the stage sits).
+- A rollback never leaves a REPL host that the restored `sotd` cannot reach (Unix): before it restores the binaries it
+  asks the installed `sotd` and `sotd.prev` `repl-host --protocol` (each bounded by `timeout 30` where `timeout`
+  exists); when the installed one names a lane and the `.prev` fails or names another (a release older than the REPL
+  hosts), the installed `sotd repl-host end-all` ends every host first, and a failure is logged and the rollback goes
+  on. `tests/installer-apply.sh`, `rollback_ends_the_repls_before_a_program_that_cannot_reach_them` (stand-ins that
+  record what they are asked: a `.prev` that fails the question, and one that names the same lane). Limits: an
+  installed `sotd` that cannot answer (one older than the REPL hosts) ends nothing; Windows (`sot-apply.ps1`) has no
+  guard, since a host there ends with its daemon.
 
 Launch (`launch-sot.sh`, the rendered `sot-launch`, `lib/sot-daemon.sh`, `launch-sot.ps1` and the files it sources):
 - It fails open: every update or freshness step logs and the window still starts. A launcher run from a clone of main

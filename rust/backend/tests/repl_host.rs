@@ -217,6 +217,60 @@ fn a_claimed_host_tells_its_parent_the_pid_it_forked() {
     sot_capsule::supervisor::fence::lock_supervisor(&dir).expect("the folder's fence is free");
 }
 
+/// `sotd repl-host --protocol` prints the lane this program speaks and exits 0, so a program that is to replace it can be
+/// asked whether it reaches the hosts this one started; a program older than the hosts fails the question.
+#[test]
+fn the_protocol_query_prints_the_lane_integer() {
+    let mut cmd = support::sotd_command();
+    cmd.args(["repl-host", "--protocol"]).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    let (status, out, err) = drain(cmd.spawn().expect("sotd repl-host --protocol starts")).wait_within(BOUND);
+    assert_eq!((status.code(), out.trim()), (Some(0), sot_repl_host::wire::HOST.to_string().as_str()), "{err}");
+}
+
+/// `sotd repl-host end-all` ends every host whose lane is in the runtime folder (two here, each with its child), says so
+/// once for each and exits 0; run again, with no host left, it ends nothing and exits 0. The hosts and the command share a
+/// runtime folder of their own, so no other case's host is in it.
+#[test]
+fn end_all_ends_every_live_host() {
+    let (root, runtime) = (tempfile::tempdir().expect("a temporary folder"), tempfile::tempdir().expect("a runtime folder"));
+    // The runtime folder a host takes from SOT_RUNTIME_DIR is owner-only, or the host refuses it.
+    std::fs::set_permissions(runtime.path(), std::os::unix::fs::PermissionsExt::from_mode(0o700)).expect("an owner-only runtime folder");
+    let mut hosts = Vec::new();
+    let mut children = Vec::new();
+    for name in ["a", "b"] {
+        let at = root.path().join(name);
+        std::fs::create_dir(&at).expect("the host's folder");
+        let pid_file = at.join("pid");
+        let (dir, julia) = folder(&at, &format!("echo $$ > '{}'; exec sleep 300", pid_file.display()));
+        let host = host_command(&dir, &julia, &[]).env("SOT_RUNTIME_DIR", runtime.path()).spawn().expect("sotd repl-host starts");
+        let lane = runtime.path().join(format!("repl-{}.sock", sot_platform::host::state_dir::state_dir_hash(&dir)));
+        let deadline = Instant::now() + BOUND;
+        while UnixStream::connect(&lane).is_err() {
+            assert!(Instant::now() < deadline, "the host's lane never answered");
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        children.push((pid_in(&pid_file), Leftover(pid_in(&pid_file))));
+        hosts.push((Leftover(host.id() as i32), host));
+    }
+    let end_all = || {
+        let mut cmd = support::sotd_command();
+        cmd.args(["repl-host", "end-all"]).env("SOT_RUNTIME_DIR", runtime.path());
+        drain(cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().expect("end-all starts")).wait_within(BOUND)
+    };
+    let (status, out, err) = end_all();
+    assert_eq!(status.code(), Some(0), "{out}{err}");
+    assert_eq!(out.lines().filter(|line| line.starts_with("ended the REPL host")).count(), 2, "{out}");
+    for (_leftover, host) in hosts {
+        let (status, _, err) = drain(host).wait_within(BOUND);
+        assert_eq!(status.code(), Some(0), "a host asked to end: {err}");
+    }
+    for (child, _leftover) in children {
+        assert!(gone_within(child), "a child ended with its host");
+    }
+    let (status, out, err) = end_all();
+    assert_eq!((status.code(), out.lines().filter(|line| line.starts_with("ended")).count()), (Some(0), 0), "{out}{err}");
+}
+
 /// A REPL outlives its daemon's end, and the next daemon on the same state reaches it: the same process, with the value
 /// it kept. A Close then ends it. A shell stand-in for Julia that keeps a value, and no display (`PATH` holds only an
 /// empty folder). In a process of its own: an `Env` points this process's `SOT_RUNTIME_DIR` at a folder it removes,

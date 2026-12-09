@@ -439,7 +439,11 @@ A lane's end is read from the folder (`client::lane_end`): the host's record (th
 spawn that failed), none ("the REPL host ended with no record (killed)"), or the fence still held (another connection
 took the lane: the REPL reads `starting`, and its next request takes the lane back). On Unix the host outlives its
 daemon however the daemon ends (its signal detaches it, R3; a kill leaves it), and the next daemon's first request
-attaches it with the REPL's state; a Close or a row's removal ends it (R3). Limits: the host is in the daemon's control
+attaches it with the REPL's state; a Close or a row's removal ends it (R3). A program that cannot reach the hosts
+ends them first: the serving daemon's end does when the program now at its path names no lane of its own (asked before
+the fire, `host::program_reaches_hosts`; ended after the detach, `host::end_all_hosts`, which calls the crate's
+`end_all`; lifecycle's guarantee 6), and the rollback does before it restores an older `sotd` (`sotd repl-host
+--protocol` and `end-all`, the crate's guarantee 9; `scripts/CLAUDE.md`). Limits: the host is in the daemon's control
 group where the durable parent has no scope of its own (no user manager), so a stop of the daemon's unit there would
 end it (the hello's `survives` says which); a host left with no daemon after it runs until a later daemon ends or
 restarts its REPL, or its child ends; the lane is any process of the account's (the crate's limit).
@@ -459,7 +463,7 @@ restarts its REPL, or its child ends; the lane is any process of the account's (
 ## Calls in
 `sot_containment` (`Signal`, `Signal::spawn`, `Contained`, `Contained::wait_until_exited`, `process`), `sot_platform`
 (`HeldDir`, `remove_ended`, `Redial`, `STABLE`, `host_name`, `state_dir_hash`, `resource_dir`, `sot_state_dir`,
-`sot_config_dir`, `SSH_OPTS`), `sot_repl_host` (`client::{attach, Lane, lane_end, LaneEnd}`, `host::{Launch, Ended,
+`sot_config_dir`, `SSH_OPTS`), `sot_repl_host` (`client::{attach, Lane, lane_end, LaneEnd}`, `end_all::end_all`, `host::{Launch, Ended,
 EXIT_CONTENDED}`, `wire::{line, INTERRUPT, STDERR, DETACH, DETACHED}`), `sot_protocol` (`ChildLines`, the op names and payloads,
 `page_url::loopback_port_from_url`, `reply::HandlerOutput`), rows (`Workspaces::resolve`, `row_or_reply`,
 `capsule_guard`, for the REPL's ops; `Workspace::repl` gives a REPL its folder and its `HostBirth`), files (`canonicalize_within_any_workspace`, for `pluto.open`; `FilesMode::write`, for `repl.execute`'s figures) and the server's
@@ -470,7 +474,8 @@ daemon installs (R6).
 `Kernel::request` (files' previews), `Kernel`, `KernelUnavailable`, `Repl` and `ReplFrameMsg` (rows, files, the server),
 the handlers in `ops.rs` and `repl/` (the server's op table), `Pluto::server_up` (rows' `workspace.list`),
 `bound_pluto_port` (pages' proxy), `julia::resolve_bin` (pages' quarto, the updater), `child::remove_own`,
-`repl::wait_detached` and `child::sweep_gone` (lifecycle's terminal, the server's start), `child::last_lines` (pages' quarto), `MonitorHub` and
+`repl::wait_detached`, `repl::host::{program_reaches_hosts, end_all_hosts}` and `child::sweep_gone` (lifecycle's
+terminal, the server's start), `repl::host::mark_serving` (the server, once it holds the daemon lock), `child::last_lines` (pages' quarto), `MonitorHub` and
 `monitor.tick` (rows' registry, the server's tick bus). One edge stays to undo for the package page's cut: the server's `repl_numbers` handed to the REPL's handlers.
 Pages depends on sidecars (`bound_pluto_port`) and implements `PortGrants`; sidecars does not name pages.
 

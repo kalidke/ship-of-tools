@@ -49,7 +49,11 @@ pub enum LaneEnd {
 /// `None` when nothing listens there or nothing answers within `wait` (a host that is ending); an error when what
 /// answers is not this account's host, or speaks another lane.
 pub async fn attach(dir: &Path, wait: Duration) -> std::io::Result<Option<Lane>> {
-    let endpoint = wire::endpoint(dir)?;
+    attach_at(wire::endpoint(dir)?, wait).await
+}
+
+/// [`attach`] to the lane at `endpoint`, whatever folder its host serves.
+pub async fn attach_at(endpoint: std::path::PathBuf, wait: Duration) -> std::io::Result<Option<Lane>> {
     let proven = tokio::task::spawn_blocking(move || {
         let client = match sot_platform::transport::connect_own::connect_own(&endpoint) {
             Err(e) if e.is_endpoint_absent() => return Ok(None),
@@ -117,6 +121,30 @@ impl Lane {
             true => Ok(()),
             false => Err(std::io::Error::other(format!("the REPL host still holds {} after {:?}", dir.display(), wait * 2))),
         }
+    }
+
+    /// Ends the host by its proven process, with no folder: `host.end`, then the process's death within `wait`; past it
+    /// the process, re-verified, is terminated and waited for `wait` more. Its pid once it has ended; an error while it
+    /// lives. The host's lines are read and dropped meanwhile. A host that is this process is never terminated.
+    pub async fn end_proven(self, wait: Duration) -> std::io::Result<u32> {
+        self.send(wire::line("req", wire::END, serde_json::json!({})));
+        let Lane { mut lines, host, .. } = self;
+        tokio::spawn(async move { while let Ok(Some(_)) = lines.next_line().await {} });
+        tokio::task::spawn_blocking(move || {
+            let pid = PeerIdentity::pid(&host);
+            if PeerProcess::wait(&host, wait)? {
+                return Ok(pid);
+            }
+            if pid != std::process::id() && PeerProcess::reverify(&host)? {
+                PeerProcess::terminate(&host)?;
+            }
+            match PeerProcess::wait(&host, wait)? {
+                true => Ok(pid),
+                false => Err(std::io::Error::other(format!("the REPL host {pid} lives {:?} after its end was asked", wait * 2))),
+            }
+        })
+        .await
+        .map_err(std::io::Error::other)?
     }
 }
 

@@ -2,6 +2,7 @@
 //! and the daemon's end of the lane.
 
 pub mod client;
+pub mod end_all;
 pub mod host;
 pub mod recipe;
 pub mod relay;

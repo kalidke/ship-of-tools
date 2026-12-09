@@ -685,3 +685,37 @@ async fn a_window_attached_before_the_check_is_told_each_state_and_a_later_one_r
     assert!(quiet, "a connection that read the state in its hello was told it again");
     assert_eq!(describe(closed), "exit 0", "{said}");
 }
+
+/// A daemon whose program at its path no longer speaks the REPL hosts' lane ends its REPLs at its end, where it otherwise
+/// leaves them running: an older release put in its place (here a script that exits 2, as a program older than the
+/// hosts does to `repl-host --protocol`) could not reach them, and a row would get a second Julia. The daemon runs from a
+/// copy beside its capsule, and its end is its TERM.
+#[tokio::test]
+async fn a_daemon_whose_program_no_longer_speaks_the_lane_ends_its_repls() {
+    let _serial = SERIAL.lock().await;
+    let mut fx = Fixture::new("older_program_ends_the_repls");
+    let env = Env::new("updolder");
+    let bin = env._tmp.path().join("install").join("bin");
+    std::fs::create_dir_all(&bin).expect("the install's bin folder");
+    let daemon = bin.join("sotd");
+    sot_platform::test_exec::write_executable(&daemon, std::fs::read(crate::support::sotd_program()).expect("the built daemon"));
+    let capsule = std::fs::read(crate::support::sot_capsule_exe()).expect("the built capsule");
+    sot_platform::test_exec::write_executable(&bin.join("sot-capsule"), capsule);
+    let julia = crate::support::repl::keeping_julia(env._tmp.path()).to_string_lossy().into_owned();
+    let mut run = Run::boot_at(env, &daemon, &[("SOT_JULIA_BIN", julia.as_str())]).await;
+    let (mut conn, mut next_id) = connect_and_hello(&run.env.socket_path).await;
+    let (row, _) = ready_row(&run.env, &mut conn, &mut next_id, "updolder").await;
+    let (_, pid) = crate::support::repl::run_keeping(&mut conn, next_id, &row, "x = 41").await;
+    let repl = fx.watch(pid, None, "the REPL's stand-in").expect("an identity for the REPL");
+    drop(conn);
+    std::fs::remove_file(&daemon).expect("the daemon's program removed");
+    sot_platform::test_exec::write_executable(&daemon, "#!/bin/sh\nexit 2\n");
+    run.daemon_does("raise:15");
+    fx.save("status", describe(run.status_within(Duration::from_secs(60)).await));
+    fx.save("repl_ended", fx.identity(repl).exited(Duration::from_secs(30)));
+    let said = run.said();
+    run.end_capsules().await;
+    let cleanup = fx.cleanup();
+    assert!(cleanup.complete(), "{cleanup:?}");
+    assert_eq!(fx.saved("repl_ended"), Some("true"), "the REPL outlived a daemon whose program cannot reach it: {said}");
+}

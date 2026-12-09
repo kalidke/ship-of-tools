@@ -62,6 +62,7 @@ pub async fn run(opts: Opts) -> Result<()> {
     // predecessor is still shutting down. With no state root there is no
     // record to fence, the same posture as the resume skip below.
     let _daemon_lock = take_daemon_lock(&opts).await?;
+    crate::sidecars::repl::host::mark_serving();
 
     // Only the daemon that holds the lock refreshes the hub's relay units: a `sotd.service` start that waits out another
     // holder and exits is not restarted into a reload of the user manager.
