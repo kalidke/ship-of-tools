@@ -8,12 +8,15 @@ license.workspace = true
 [dependencies]
 # The Julia load path's separator, and the child's folder and display (`julia::load_path`, `child::ChildTmp`).
 sot-sidecar-child = { path = "../sidecar-child" }
-# The lane's identity exchange (`identity::exchange`) and the endpoint's folder and hash (`host::state_dir`).
+# The lane's identity exchange (`identity::exchange`), the endpoint's folder and hash (`host::state_dir`), its listener
+# (`transport::listen_own`) and the durable write of `ended`.
 sot-platform = { path = "../platform" }
 serde = { workspace = true }
 serde_json = { workspace = true }
-tokio = { workspace = true }
-# The child's kill domain (`Signal::spawn`, `Contained`).
+tokio = { workspace = true, features = ["signal"] }
+# The folder's fence (`supervisor::fence`).
+sot-capsule = { path = "../capsule" }
+# The child's kill domain (`Signal::spawn`, `Contained`) and, on Linux, the host's guard.
 sot-containment = { path = "../containment" }
 # The child's lines (`child_lines::ChildLines`).
 sot-protocol = { path = "../protocol" }

@@ -394,12 +394,12 @@ Item 41 (a row's REPL outlives a daemon restart) is not built and not ordered; t
 
 ### The REPL host
 The REPL host is being built in the crate `sot-repl-host` (`rust/repl-host/`, whose page states its guarantees, limits
-and tests): one process per live REPL child that owns the child from its spawn to its reap and serves one lane to the
-daemon. Its child comes from the same recipe as the daemon's own (that page's guarantee 1). On the lane (newline JSON
-in the REPL's envelope, its endpoint named from the REPL folder) `host.end` ends it and `host.interrupt` interrupts the
-child; every line that is not the host's goes to the child as it is. At its end it retires the child and writes
-`<REPL folder>/ended` (`{at_ms, cause, status, stderr_tail}`). Nothing in the daemon starts a host yet:
-every REPL above is still the daemon's own child.
+and tests), `sotd repl-host`: one process per live REPL child that owns the child from its spawn to its reap and
+serves one lane to the daemon, one host per REPL folder (a second exits 70). Its child comes from the same recipe as
+the daemon's own (that page's guarantee 1). On the lane (newline JSON in the REPL's envelope, its endpoint named from
+the REPL folder) `host.end` ends it and `host.interrupt` interrupts the child; every line that is not the host's goes
+to the child as it is. At its end it retires the child and writes `<REPL folder>/ended` (`{at_ms, cause, status,
+stderr_tail}`). Nothing in the daemon starts a host yet: every REPL above is still the daemon's own child.
 
 ## Owns
 - Per row a `Kernel` and a `Repl` handle (the row builds them lazily, `Workspace::kernel`, `Workspace::repl`); the

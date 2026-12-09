@@ -176,3 +176,22 @@ async fn a_new_connection_closes_the_old() {
     send(&mut new, wire::END).await;
     tokio::time::timeout(BOUND, host).await.expect("the new connection ends the host").expect("the host's task");
 }
+
+/// The arguments name every required flag once, with its value; anything else is refused before the host starts.
+#[test]
+fn the_arguments_name_every_flag_once() {
+    let words = |text: &str| text.split(' ').map(String::from).collect::<Vec<_>>();
+    let base = "--dir /r --workspace w --julia /j --shim /s --project /p --survives 1";
+    let launch = Launch::parse(&words(&format!("{base} --previous-end gone"))).expect("a whole launch");
+    assert_eq!((launch.dir.to_str(), launch.survives, launch.previous_end.as_deref()), (Some("/r"), true, Some("gone")));
+    assert!(!Launch::parse(&words(&base.replace("--survives 1", "--survives 0"))).expect("a launch").survives);
+    for (case, args) in [
+        ("a flag missing", base.replace("--shim /s ", "")),
+        ("a flag twice", format!("{base} --dir /q")),
+        ("an unknown flag", format!("{base} --later x")),
+        ("a flag with no value", format!("{base} --previous-end")),
+        ("a value with no flag", format!("{base} x y")),
+    ] {
+        assert!(Launch::parse(&words(&args)).is_err(), "{case} is refused");
+    }
+}

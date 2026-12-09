@@ -218,6 +218,12 @@ fn main() -> Result<()> {
                 apply_umask();
                 std::process::exit(comm::cli::run(&args[1..]));
             }
+            // The REPL host (`rust/repl-host/`): one process per REPL child, which a daemon will start. Before any
+            // thread, since on Linux its prologue forks its guard. Not a user command, so it is in no usage text.
+            "repl-host" => {
+                apply_umask();
+                std::process::exit(sot_repl_host::host::run(&args[1..]));
+            }
             // The capsule-only birth parent (`rows::spawn::durable`): the daemon starts it over a private channel it
             // holds as standard input. Not a user command, so it is in no usage text.
             #[cfg(unix)]

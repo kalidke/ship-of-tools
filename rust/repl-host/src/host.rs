@@ -1,8 +1,8 @@
-//! The REPL host (`CLAUDE.md` beside this folder): one process per live REPL child, which it owns from spawn to reap
-//! while it serves one lane. It ends after `host.end`, its child's end, its display's end or a stop: it retires the
+//! The REPL host (`CLAUDE.md` beside this folder), `sotd repl-host`: one process per live REPL child, which it owns from
+//! spawn to reap while it serves one lane. It ends after `host.end`, its child's end, its display's end or a stop: it retires the
 //! child and writes `<dir>/ended`.
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::future::Future;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -17,13 +17,17 @@ use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
 
 use crate::{recipe, wire};
 
+/// The exit of a host whose folder's fence another host holds.
+pub const EXIT_CONTENDED: i32 = 70;
 /// The child's last stderr lines `ended` keeps.
 const TAIL: usize = 30;
-/// The wait after the child's end for the rest of its stderr.
+/// The wait after the child's end for the rest of its stderr, and at the exit for blocking work.
 const TAIL_WAIT: Duration = Duration::from_secs(1);
 
 /// What a host runs: its REPL folder, the row it serves, the child's julia, shim project and user project, whether it
-/// outlives a daemon, and why the last child ended when nobody asked.
+/// outlives a daemon, and why the last child ended when nobody asked. On the command line: `--dir <REPL folder>
+/// --workspace <id> --julia <julia> --shim <shim project> --project <user project> --survives <0|1> [--previous-end
+/// <text>]`.
 #[derive(Debug, Clone)]
 pub struct Launch {
     pub dir: PathBuf,
@@ -33,6 +37,28 @@ pub struct Launch {
     pub project: PathBuf,
     pub survives: bool,
     pub previous_end: Option<String>,
+}
+
+impl Launch {
+    /// The arguments after `repl-host`: every flag once, with its value; an unknown flag is an error.
+    pub fn parse(args: &[String]) -> Result<Launch, String> {
+        let mut flags = HashMap::new();
+        for pair in args.chunks(2) {
+            let [flag, value] = pair else { return Err(format!("{} needs a value", pair[0])) };
+            let name = flag.strip_prefix("--").ok_or(format!("unexpected {flag}"))?;
+            if flags.insert(name, value.clone()).is_some() {
+                return Err(format!("{flag} is given twice"));
+            }
+        }
+        let mut need = |name: &str| flags.remove(name).ok_or(format!("--{name} is required"));
+        let (dir, workspace, julia, shim, project) = (need("dir")?, need("workspace")?, need("julia")?, need("shim")?, need("project")?);
+        let survives = need("survives")? == "1";
+        let previous_end = flags.remove("previous-end");
+        match flags.keys().next() {
+            Some(flag) => Err(format!("unknown flag --{flag}")),
+            None => Ok(Launch { dir: dir.into(), workspace, julia: julia.into(), shim: shim.into(), project: project.into(), survives, previous_end }),
+        }
+    }
 }
 
 /// `<dir>/ended`: when, why (`asked`, `signal`, `died`, `display` or `spawn_failed`), the child's exit status as text,
@@ -45,9 +71,55 @@ pub struct Ended {
     pub stderr_tail: Vec<String>,
 }
 
+/// The process: the prologue, then [`serve`] on one thread. Exits 0 once `ended` is written, 2 for bad arguments,
+/// [`EXIT_CONTENDED`] when another host holds the folder, 1 when the prologue fails.
+pub fn run(args: &[String]) -> i32 {
+    #[cfg(windows)]
+    if let Err(e) = sot_platform::host::winhandle::harden_own_stdio(true) {
+        note(0, format_args!("could not harden inherited stdio ({e}); continuing"));
+    }
+    let launch = match Launch::parse(args) {
+        Ok(launch) => launch,
+        Err(e) => return note(2, format_args!("{e}")),
+    };
+    let _fence = match sot_capsule::supervisor::fence::lock_supervisor(&launch.dir) {
+        Ok(fence) => fence,
+        Err(e @ sot_capsule::Error::State(_)) => return note(EXIT_CONTENDED, format_args!("the folder is held: {e}")),
+        Err(e) => return note(1, format_args!("could not take the folder: {e}")),
+    };
+    // Every process the child starts, however it detaches, ends when the host ends.
+    #[cfg(target_os = "linux")]
+    if let Err(e) = sot_containment::guard::require_one_thread().and_then(|()| sot_containment::guard::install()) {
+        return note(1, format_args!("{e}"));
+    }
+    let runtime = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
+        Ok(runtime) => runtime,
+        Err(e) => return note(1, format_args!("no runtime: {e}")),
+    };
+    runtime.block_on(serve(launch, sot_containment::process(), stop()));
+    runtime.shutdown_timeout(TAIL_WAIT);
+    0
+}
+
 fn note(code: i32, what: std::fmt::Arguments) -> i32 {
     eprintln!("sotd repl-host: {what}");
     code
+}
+
+/// TERM or INT on Unix, Ctrl+C on Windows; never, when the signal cannot be watched.
+async fn stop() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{signal, SignalKind};
+        let (Ok(mut term), Ok(mut int)) = (signal(SignalKind::terminate()), signal(SignalKind::interrupt())) else {
+            return std::future::pending().await;
+        };
+        tokio::select! { _ = term.recv() => {}, _ = int.recv() => {} }
+    }
+    #[cfg(windows)]
+    if tokio::signal::ctrl_c().await.is_err() {
+        std::future::pending::<()>().await;
+    }
 }
 
 /// The host after its prologue: starts the child under `sig` and binds the lane, serves it until `stop`, `host.end`,

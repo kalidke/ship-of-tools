@@ -5,8 +5,9 @@ real terminal, keeps its latest screen in a file and serves the row socket, and 
 over that socket. No append-only record of the terminal is kept (decision D2).
 The crate (`sot-capsule`) depends on `sot-platform` (`../platform/CLAUDE.md`: locks, durable publication, the peer
 challenge's OS steps, the local clients) and `sot-protocol` (wire: the frames), and on nothing else of ours; only
-rows (`rust/backend/src/rows/`), topology's lane client (`rust/topology/src/lane_client.rs`) and the window's agent pane
-(`rust/frontend/src/ui/agent_pane/`) name it, and the graph guard (`tests/dependents.rs`) holds the crate-level half of
+rows (`rust/backend/src/rows/`), topology's lane client (`rust/topology/src/lane_client.rs`), the window's agent pane
+(`rust/frontend/src/ui/agent_pane/`) and the REPL host (`rust/repl-host/`, which takes a REPL folder's fence,
+`supervisor::fence::lock_supervisor`) name it, and the graph guard (`tests/dependents.rs`) holds the crate-level half of
 that. Messaging reads one fact of it, the supervisor's argv (guarantee 13). It holds no state outside a row's state
 folder (`supervisor.lock`, `screen`, `ended`) and its row socket.
 
@@ -339,8 +340,8 @@ start `rust/` or name the backend; the integration binaries are named by their f
 | 12 | the exit code | `tests/supervisor/spawn.rs`: `an_agent_that_ends_by_itself_ends_the_supervisor_with_76`, `an_agent_that_cannot_be_started_ends_the_supervisor_with_75`; `tests/supervisor/lifecycle.rs::full_lifecycle_status_end_run_and_clean_exit` (0); `tests/supervisor/guards.rs` (70); `tests/supervisor/authority.rs::a_reset_whose_publication_fails_leaves_the_supervisor_terminal_and_starts_no_run` (69); `tests/row_switch.rs::a_row_socket_that_cannot_be_bound_exits_75_before_the_agent_starts`; `tests/row_supervisor.rs`: `a_supervisor_serves_its_row_socket_and_the_agent_hears_a_driver`, `a_dead_row_listener_is_bound_again_once`, `a_row_listener_that_keeps_dying_ends_the_supervisor_with_75`, `a_listener_lost_while_the_supervisor_rests_ends_it_with_75`, `the_row_listeners_watch_waits_on_an_event`; `src/supervisor/authority_tests.rs`: `a_terminal_supervisor_ends_its_running_agent`, `a_lost_row_listener_wakes_a_resting_supervisor`, `a_run_is_not_admitted_once_the_row_listener_is_lost`, `an_end_admitted_after_the_run_is_closed_is_refused_and_one_before_is_reported`; backend `capsule_workspaces::spawn::a_row_socket_that_cannot_be_bound_ends_the_row_terminal_through_the_budget` |
 | 13 | argv and first-run-only | `tests/supervisor/argv.rs::a_retired_flag_is_a_usage_error`; `tests/supervisor/spawn.rs`: `first_run_only_keeps_a_token_on_the_first_leg_and_strips_it_after_a_producer_ran`, `a_reauths_reset_leg_keeps_its_first_run_only_token_and_its_respawn_drops_it`; backend `rows/spawn/detach_start_mode_tests.rs` (`only_a_resume_by_id_is_first_run_only`, `mode_flag_matches_the_sot_capsule_cli`) and `comm/identity/layers_tests.rs::a_capsule_naming_a_voyage_folder_is_not_the_rows` |
 
-Also held by tests that belong to no one guarantee: `tests/dependents.rs` (the crate graph: only backend, frontend and
-topology depend on the capsule, and it depends on no crate of ours but platform and wire; the crate is `sot-capsule` in
+Also held by tests that belong to no one guarantee: `tests/dependents.rs` (the crate graph: only backend, frontend,
+topology and the REPL host depend on the capsule, and it depends on no crate of ours but platform and wire; the crate is `sot-capsule` in
 `rust/capsule/`); `tests/capsule/` for a run's own mechanism (`output_end.rs`: a producer's output end before its exit
 is explained, recorded or fatal; `unix_only.rs`: spawn failure, signal death, resize, a slave reopen; `no_record.rs`: a
 run writes no record besides its two files) and `src/capsule/{join,output}_tests.rs`, `producer/` tests (the DA1

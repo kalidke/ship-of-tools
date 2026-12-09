@@ -1,5 +1,5 @@
-//! A guard on the dependency graph, read through cargo: no crate but the backend, the window and topology depends on the
-//! capsule, and the capsule depends on no crate of ours but platform and wire. Which modules inside `sotd` and `sot` name
+//! A guard on the dependency graph, read through cargo: no crate but the backend, the window, topology and the REPL host
+//! depends on the capsule, and the capsule depends on no crate of ours but platform and wire. Which modules inside `sotd` and `sot` name
 //! the capsule is convention until rows and the window's agent pane are crates of their own; no source scan holds it.
 
 use std::path::Path;
@@ -30,7 +30,7 @@ fn the_capsule_is_sot_capsule_in_rust_capsule() {
 }
 
 #[test]
-fn only_the_backend_the_window_and_topology_depend_on_the_capsule() {
+fn only_the_backend_the_window_topology_and_the_repl_host_depend_on_the_capsule() {
     let packages = workspace_packages();
     let capsule = packages
         .iter()
@@ -44,7 +44,7 @@ fn only_the_backend_the_window_and_topology_depend_on_the_capsule() {
         .map(|p| p["name"].as_str().unwrap())
         .collect();
     dependents.sort();
-    assert_eq!(dependents, ["sot-backend", "sot-frontend", "sot-topology"], "who depends on the capsule");
+    assert_eq!(dependents, ["sot-backend", "sot-frontend", "sot-repl-host", "sot-topology"], "who depends on the capsule");
     let mut dependencies: Vec<&str> = capsule["dependencies"]
         .as_array()
         .unwrap()

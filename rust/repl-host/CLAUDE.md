@@ -2,12 +2,12 @@
 
 Crate `sot-repl-host`, part of the sidecars subsystem (`../backend/src/sidecars/CLAUDE.md`, the section "The REPL", is
 the REPL's contract; this page states what this crate guarantees). It holds the REPL child's one spawn recipe, the REPL
-host (`host::serve`: what owns one REPL child from its spawn to its reap and serves one lane to a daemon; no process
-runs it yet), and the lane's wire. It depends on `sot-sidecar-child` (the load path's separator, the child's
-folder and display), `sot-containment` (the child's kill domain), `sot-protocol` (`ChildLines`), `sot-platform` (the
-identity exchange, the runtime folder and the folder hash, the durable write, the owner-checked listener) and on
-nothing else of ours, and it names
-nothing of the daemon's: no row, no op, no server. Only `sotd` (the backend) depends on it.
+host (`sotd repl-host`, `host::run`: one process that owns one REPL child from its spawn to its reap and serves one lane
+to a daemon; no daemon starts one yet), and the lane's wire. It depends on `sot-sidecar-child` (the load path's
+separator, the child's folder and display), `sot-containment` (the child's kill domain, the Linux guard),
+`sot-capsule` (a REPL folder's fence), `sot-protocol` (`ChildLines`), `sot-platform` (the identity exchange, the
+runtime folder and the folder hash, the durable write, the owner-checked listener) and on nothing else of ours, and it
+names nothing of the daemon's: no row, no op, no server. Only `sotd` (the backend) depends on it.
 
 ## Guarantees
 1. **The REPL child has one recipe.** `recipe::load_path` and `recipe::command` are the only place the child's program,
@@ -41,21 +41,36 @@ nothing of the daemon's: no row, no op, no server. Only `sotd` (the backend) dep
    Limits: any process of the account can connect and take the lane; the writer's queue is unbounded (the daemon keeps
    at most 16 requests unanswered); a line the child has not read when it ends is lost; the host sends nothing on the
    lane yet; an accept that fails is retried after `ACCEPT_SLEEP`.
+5. **One host per REPL folder, and what its child starts ends with it.** `sotd repl-host --dir <REPL folder> --workspace
+   <id> --julia <julia> --shim <shim project> --project <user project> --survives <0|1> [--previous-end <text>]`
+   (`host::run`) refuses arguments that do not name each flag once, with its value (exit 2), then takes the folder's
+   fence (the capsule's `supervisor::fence::lock_supervisor`, `<dir>/supervisor.lock`): a fence another process holds
+   exits 70 (`EXIT_CONTENDED`) with nothing started. On Linux it then refuses a second thread and installs
+   containment's guard (its guarantee 8), so the pid its starter holds is the guard's, which forwards signals, and every
+   process the child starts, however it detaches, is ended when the host ends. It serves on a current-thread runtime
+   until guarantee 3's end, with TERM or INT (Ctrl+C on Windows) as its stop, and exits 0 once `ended` is written; the
+   exit frees the fence. Limits: the birth claim a daemon's start will hand over is not taken yet (L6); on Linux the
+   fence frees when the serving process exits, before the guard has ended what the child detached (at most
+   containment's `DRAIN_BOUND`); on macOS only the child's group ends with the host, and a killed host leaves its
+   child running; on Windows the child's job ends with the host; arguments are read as text, so a path that is not
+   valid Unicode is mangled.
 
 The wire also names the lane's endpoint for a REPL folder (`wire::endpoint`): `<runtime_dir>/repl-<hash>.sock` on Unix
 and `\\.\pipe\sot-repl-<hash>` on Windows, the hash platform's `state_dir_hash` of the folder, which canonicalizes it, so
 both sides name one endpoint for one folder.
 
 ## Calls in
-`sot_sidecar_child::{julia::load_path, child::ChildTmp}`; `sot_containment::{Signal, Contained}`;
+`sot_sidecar_child::{julia::load_path, child::ChildTmp}`; `sot_containment::{Signal, Contained, process}`,
+`sot_containment::guard::{require_one_thread, install}` (Linux); `sot_capsule::supervisor::fence::lock_supervisor`;
 `sot_protocol::child_lines::ChildLines`; `sot_platform::host::{write_durable, paths::secure_socket_dir}`,
 `sot_platform::transport::{listen_own::{bind_tokio, admit}, accept_policy::ACCEPT_SLEEP}`; `sot_platform::identity::exchange::{IdentityExchange, ExchangeDecode}`,
-`sot_platform::host::state_dir::{runtime_dir, state_dir_hash}`; serde, serde_json and tokio's `process::Command`.
+`sot_platform::host::state_dir::{runtime_dir, state_dir_hash}`, `sot_platform::host::winhandle::harden_own_stdio`
+(Windows); serde, serde_json and tokio (its `process::Command` and its signals).
 
 ## Calls out
 `recipe::{load_path, command}` (sidecars' REPL supervisor, `rust/backend/src/sidecars/repl/supervisor.rs`);
-`wire::{HostExchange, Hello, InFlight, endpoint, line}` and the op names, and `host::{serve, Launch, Ended}` (no caller
-yet).
+`host::run` (`sotd repl-host`, `rust/backend/src/main.rs`); `wire::{HostExchange, Hello, InFlight, endpoint, line}`
+and the op names, and `host::{serve, Launch, Ended, EXIT_CONTENDED}` (no caller yet).
 
 ## Does not
 Resolve which julia runs (`sot-sidecar-child`), decide when a REPL ends, or know a row.
@@ -67,3 +82,4 @@ Resolve which julia runs (`sot-sidecar-child`), decide when a REPL ends, or know
 | 2 | the hello is the one reply | `src/wire_tests.rs`: `the_hello_is_the_one_reply_of_the_host_exchange` |
 | 3 | the host records its child's end | `src/host_tests.rs`: `a_host_records_its_childs_end_and_exits` (a stand-in child that writes 40 stderr lines and exits 3), `a_stop_ends_the_host_and_its_child` |
 | 4 | the lane | `src/host_tests.rs`: `a_host_end_on_the_lane_ends_the_host_and_its_child`, `a_host_interrupt_reaches_the_child` (a stand-in that traps SIGINT), `a_lane_line_reaches_the_child_as_it_is`, `a_new_connection_closes_the_old`; the account check is platform's (`the_tokio_listener_admits_only_its_own_account`) |
+| 5 | one host per folder; what the child starts ends with it | `src/host_tests.rs::the_arguments_name_every_flag_once`; `rust/backend/tests/repl_host.rs` (the real `sotd`, Unix): `a_second_host_for_a_live_repl_folder_exits_70_and_an_end_frees_the_folder`, `a_repl_hosts_end_ends_what_its_child_detached` (Linux: a process detached into a session of its own, holding no display cookie, so only the guard reaches it) |
