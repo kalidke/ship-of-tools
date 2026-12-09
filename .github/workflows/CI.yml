@@ -207,13 +207,14 @@ jobs:
   # The agents view's suite draws with CairoMakie. Pkg.test builds every package under its own flags (bounds checks
   # on), a build the depot's ordinary one does not serve, and with no cache that build of CairoMakie and its
   # dependencies alone outlasts the packages job's bound (on 2026-12-09 it was still building Makie when a 5-minute step
-  # bound ended it). So it runs in a job of its own, with its own cache, on the floor version only.
+  # bound ended it). So it runs in a job of its own, with its own cache, on the floor version only. Bounds: the suite's
+  # step took 10.4 minutes with no cache (2026-12-09, the job 11), so the step has 20 and the job 23.
   agents-view:
     name: AgentsView
     # stable holds the released manual: its pushes run the docs job alone.
     if: ${{ github.ref != 'refs/heads/stable' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 23
     permissions:
       actions: write # julia-actions/cache proactive cleanup
       contents: read
@@ -224,7 +225,7 @@ jobs:
           version: '1.12'
       - uses: julia-actions/cache@v3
       - name: Test AgentsView
-        timeout-minutes: 25
+        timeout-minutes: 20
         run: julia --project=julia/mods/AgentsView -e 'using Pkg; Pkg.instantiate(); Pkg.test(coverage=true)'
       - uses: julia-actions/julia-processcoverage@v1
         with:
