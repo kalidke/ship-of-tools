@@ -7,7 +7,7 @@ A small set of abstract types defines what is pluggable; methods on them are
 the contract. A package extends the system simply by being `using`-ed — the
 dispatch tables grow, with no registration step and no manifest.
 
-The surface is three abstract types — [`FileType`](@ref),
+The file and concept surface is three abstract types — [`FileType`](@ref),
 [`ConceptEntity`](@ref) and [`AnnotationKind`](@ref) — plus two serialization
 structs, [`TreeNode`](@ref) and [`PreviewPayload`](@ref), that carry opaque
 payloads across the Rust↔Julia boundary.
@@ -18,9 +18,11 @@ end-to-end today** — the seven standard file types ship as ordinary
 (e.g. the HDF5 example) travel the identical path. The other two types are
 declared design seams: no concrete subtype of `ConceptEntity` or
 `AnnotationKind` exists yet. The current navigation modes are built into the
-frontend/backend. Future mods are specified by
+frontend/backend. The mod declarations of
 [ADR 0051](https://github.com/kalidke/ship-of-tools/blob/main/docs/history/adr/0051-mods.md#the-mod)
-and are not built.
+are here — [`Mod`](@ref), [`Event`](@ref), [`react`](@ref),
+[`tree_children`](@ref), [`changed`](@ref) and the 3-arg [`preview`](@ref)
+for a mod — and the mod host that loads mods and calls them is not built.
 
 See the *Extending* section of the manual — *The Dispatch ABI* and the
 *Writing a FileType Plugin* / HDF5 worked-example pages — for the full
@@ -38,6 +40,7 @@ export FileType, ConceptEntity, AnnotationKind
 export TreeNode, PreviewPayload
 export preview, parse_entities, ast_hash, applicable_annotations, matches
 export file_types, file_type_for
+export Mod, Event, tree_children, changed
 
 """
     FileType
@@ -80,9 +83,12 @@ abstract type AnnotationKind end
 """
     preview(::Type{<:FileType}, path) -> PreviewPayload
     preview(::Type{<:FileType}, path, params::AbstractDict) -> PreviewPayload
+    preview(m::Mod, id, params::AbstractDict) -> PreviewPayload
 
 Render a file at `path` to a typed preview payload. Plugins extend this
-method on their own `<:FileType` subtype.
+method on their own `<:FileType` subtype. A [`Mod`](@ref) answers the
+3-arg form for one of its own nodes `id`, its `params` carrying the pane's
+`fit_w` and `fit_h`; core gives a mod no fallback.
 
 The 3-arg form carries request parameters (e.g. `"page"` for paginated
 content — ADR 0021). Callers (the kernel) always invoke the 3-arg form;
@@ -195,6 +201,56 @@ struct PreviewPayload
 end
 
 PreviewPayload(mime, data) = PreviewPayload(mime, data, Dict{String,Any}())
+
+"""
+    Mod
+
+Abstract supertype of a mod: a package that reacts to events with [`react`](@ref) and draws its own nodes with
+[`tree_children`](@ref) and the three-argument [`preview`](@ref) (ADR 0051). The mod host makes one instance of each
+concrete direct subtype with `M()`. The host is not built: core holds the declarations only.
+"""
+abstract type Mod end
+
+"""
+    Event{K}(row, t, data, dropped = 0)
+
+One event of kind `K`, a `Symbol` (`:rows`, `:agent`, `:tick`, ...). `row` is the workspace id it concerns, or
+`nothing`; `t` is the source's own time, in milliseconds since the Unix epoch by the source's clock; `data` is the
+source's JSON as a `Dict`; `dropped` is how many events of the receiving mod's queue gave way since the last it
+received.
+"""
+struct Event{K}
+    row::Union{String,Nothing}
+    t::Int64
+    data::Dict{String,Any}
+    dropped::Int
+    function Event{K}(row, t, data, dropped = 0) where {K}
+        K isa Symbol || throw(ArgumentError("an event's kind is a Symbol, not $(repr(K))"))
+        new{K}(row, t, data, dropped)
+    end
+end
+
+"""
+    react(m::Mod, e::Event{K})
+
+A mod's hook for events of kind `K`. Core defines no method, so a mod hears exactly the kinds it has a method for:
+subscription is dispatch. Not exported.
+"""
+function react end
+
+"""
+    tree_children(m::Mod, id) -> Vector{TreeNode}
+
+The mod's nodes under `id`; `""` is its root. A mod with no method has none.
+"""
+tree_children(::Mod, ::AbstractString) = TreeNode[]
+
+"""
+    changed(m::Mod, ids...)
+
+Tells every window showing the mod's nodes `ids` to fetch them again. Declared here; its method is the mod host's.
+"""
+function changed end
 
 # The longest a plugin's tools may run for one request, in seconds, all of them together. The kernel serves one request
 # at a time and the daemon gives up on a kernel answer at 10 s (`KERNEL_REQUEST_TIMEOUT`), so a request's tools end with

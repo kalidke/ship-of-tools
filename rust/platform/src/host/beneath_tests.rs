@@ -274,6 +274,25 @@ fn missing_folders_are_created_and_the_path_is_returned() {
     }
 }
 
+/// The step before the rename runs once the new bytes are written, while the old file is still at the name; its error
+/// leaves the old file and no temporary name, and its `Ok` lets the rename go on.
+#[test]
+fn a_refusal_before_the_rename_leaves_the_file_and_no_temporary_name() {
+    let (_g, root, _outside) = setup();
+    write_beneath(&root, "f.txt", b"old").unwrap();
+    let mut seen = Vec::new();
+    let refused = write_beneath_then(&root, "f.txt", b"new", || {
+        seen = std::fs::read(root.join("f.txt"))?;
+        Err(io::Error::other("refused"))
+    });
+    assert_eq!(refused.unwrap_err().to_string(), "refused");
+    assert_eq!(seen, b"old", "it runs before the rename");
+    assert_eq!(entries(&root), ["f.txt"], "no temporary name is left");
+    assert_eq!(std::fs::read(root.join("f.txt")).unwrap(), b"old");
+    write_beneath_then(&root, "f.txt", b"new", || Ok(())).unwrap();
+    assert_eq!(std::fs::read(root.join("f.txt")).unwrap(), b"new");
+}
+
 // On Windows the temporary file cannot be replaced while it is held: its own test is below.
 #[cfg(unix)]
 #[test]

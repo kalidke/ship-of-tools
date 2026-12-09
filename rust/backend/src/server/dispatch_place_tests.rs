@@ -2,11 +2,14 @@ use super::*;
 
 #[test]
 fn the_lists_are_disjoint_and_reasoned() {
-    for (name, reason) in INLINE.iter().chain(POOLED) {
+    for (name, reason) in INLINE.iter().chain(POOLED).chain(ORDERED) {
         assert!(!reason.is_empty(), "{name} has no reason");
     }
     for (name, _) in INLINE {
-        assert!(POOLED.iter().all(|(o, _)| o != name), "{name} is in both lists");
+        assert!(POOLED.iter().chain(ORDERED).all(|(o, _)| o != name), "{name} is in two lists");
+    }
+    for (name, _) in ORDERED {
+        assert!(POOLED.iter().all(|(o, _)| o != name), "{name} is in two lists");
     }
     assert_eq!(place(op::PING), Place::Inline);
     assert_eq!(place(op::WORKSPACE_LIST), Place::Inline);
@@ -22,6 +25,7 @@ fn the_lists_are_disjoint_and_reasoned() {
     for name in [op::CHAT_WATCH, op::CHAT_UNWATCH] {
         assert_eq!(place(name), Place::Inline, "{name}");
     }
-    // Selections apply in the order sent: a later one replaces an earlier one.
-    assert_eq!(place(op::SELECTION_SET), Place::Inline, "selection.set");
+    // Selections apply in the order sent, a later one replacing an earlier one, and off the loop: a share can wait on its
+    // row's kernel.
+    assert_eq!(place(op::SELECTION_SET), Place::Ordered, "selection.set");
 }

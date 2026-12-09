@@ -718,9 +718,10 @@ PDF-COPY-SPLITS-HEADINGS-AND-SUBSCRIPTS, Closed, which has the limits); and, on 
 maintainer asked that day for it to be finished, the session's agent sees that selection: a released selection is
 shared with its file and page, the daemon has the row's kernel read the page's words again and refuses any that
 differ, and a refused share leaves a drawing on the same page shared (the last two landings of the plan;
-PDF-TEXT-SELECTION, Closed, which has the limits; used by no person yet). The release of a selection or of a drawing
-on a PDF page holds the window's connection to its daemon while the row's kernel reads the page, up to 10 s behind a
-busy or starting kernel (SELECTION-RELEASE-HOLDS-THE-CONNECTION, open). Also in
+PDF-TEXT-SELECTION, Closed, which has the limits; used by no person yet). On `main` since 2026-12-09 the release of a selection
+or of a drawing on a PDF page waits on the row's kernel off the window's connection, its shares still applied in the
+order sent and none after the connection's end (SELECTION-RELEASE-HOLDS-THE-CONNECTION, Closed, which has the
+limits). Also in
 progress: the daemon test run toward the maintainer's four minutes, and one shared test tool.
 The gate runs bash 3.2 per changed suite and its longest jobs first (a whole run about 4 minutes at 20 jobs), and
 platform's hold tool (its guarantee 16) works in one process and across processes; the chat watch's, the wake's and the
@@ -768,6 +769,11 @@ measured to send to its hooks in a scratch home (CODEX-TURN-OWNERSHIP-LIMITS has
 has been seen). Not built for Codex: a structured question to the person shown red (Codex's hooks cannot carry
 it, CODEX-QUESTION-NOT-SHOWN), a person's reply from a page (CODEX-PAGE-REPLY-NOT-TIED-TO-A-QUESTION), the move of a row
 to another account, a Windows launch, and the three messaging skills and the work-state hooks kept to a row's session
-(CODEX-GLOBAL-SKILLS). Queued, not started: the
-installer-observation pass (`pass/install-observe`), mods (ADR 0051, accepted for 0.7.Z, unbuilt),
-and each subsystem's findings in `docs/defects.md`, handled at its pass.
+(CODEX-GLOBAL-SKILLS). Also in progress, since the maintainer asked on 2026-12-08 for the mods of ADR 0051 (accepted
+for 0.7.Z): `core/` declares the mod surface (`Mod`, `Event`, `react`, `tree_children`, `changed` and a mod's
+three-argument `preview`), and the first mod, the agents view (`julia/mods/AgentsView`: each row's work-state and
+current tool, its subagents, and a timeline of its last two hours drawn with CairoMakie), is built and tested by
+feeding it record lines in its tests; the mod host that would load it, the agent record it reads (a file per row that
+`sotd agent-record`, started by each hook event, appends to) and the window's Mods mode are unbuilt, so no person can
+see it in a window yet. Queued, not started: the installer-observation
+pass (`pass/install-observe`), and each subsystem's findings in `docs/defects.md`, handled at its pass.

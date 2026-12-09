@@ -258,6 +258,7 @@ impl Clients {
             client_id: info.client_id,
             numbers,
             sites,
+            selection: crate::agents::selection::Setter::new(serial),
         }
     }
 
@@ -433,9 +434,16 @@ pub struct ClientGuard {
     numbers: crate::sidecars::repl::numbers::CallerNumbers,
     /// The owner of the pages this connection opens (`site_owner`).
     sites: u64,
+    /// This connection as the setter of rows' selections, ended by this guard's drop.
+    selection: crate::agents::selection::Setter,
 }
 
 impl ClientGuard {
+    /// What this connection's every `selection.set` publishes as; nothing publishes as it after the guard's drop.
+    pub(crate) fn selection(&self) -> crate::agents::selection::Setter {
+        self.selection.clone()
+    }
+
     /// This connection's per-connection serial, its key in the roster.
     pub fn serial(&self) -> u64 {
         self.serial
@@ -494,7 +502,7 @@ impl Drop for ClientGuard {
         if let Some(owner) = ended {
             crate::pages::site::remove_root(owner);
         }
-        crate::agents::selection::forget(self.serial);
+        self.selection.end();
         tracing::info!(
             client_id = %self.client_id,
             connections = count,

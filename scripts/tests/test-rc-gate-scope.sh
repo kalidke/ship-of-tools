@@ -76,6 +76,8 @@ table=(
     "julia/repl/test/runtests.jl|julia julia/repl;tree julia-repl"
     "julia/plugins/pdf-file/src/p.jl|julia julia/plugins/pdf-file"
     "julia/plugins/video-file/Project.toml|julia julia/plugins/video-file"
+    "julia/mods/AgentsView/src/AgentsView.jl|julia julia/mods/AgentsView"
+    "julia/mods/AgentsView/ext/AgentsViewCairoMakieExt.jl|julia julia/mods/AgentsView"
     "julia/plugins/markdown/src/m.jl|julia root"
     "src/ShipTools.jl|julia root"
     "Project.toml|julia root"

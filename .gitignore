@@ -33,6 +33,7 @@
 /julia/pluto/Manifest*.toml
 /examples/plugins/*/Manifest*.toml
 /julia/plugins/*/Manifest*.toml
+/julia/mods/*/Manifest*.toml
 /docs/fixtures/DemoProject/Manifest*.toml
 /dev/wglmakie-proof/Manifest*.toml
 

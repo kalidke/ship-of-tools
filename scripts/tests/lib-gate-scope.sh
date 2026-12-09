@@ -126,6 +126,7 @@ gate_scope_owner() {
         julia/repl/*) echo "julia julia/repl" ;;
         julia/plugins/pdf-file/*) echo "julia julia/plugins/pdf-file" ;;
         julia/plugins/video-file/*) echo "julia julia/plugins/video-file" ;;
+        julia/mods/AgentsView/*) echo "julia julia/mods/AgentsView" ;;
         julia/plugins/*/*|src/*|test/*|Project.toml|Manifest.toml) echo "julia root" ;;
         *) echo "whole $p" ;;
     esac

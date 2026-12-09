@@ -164,7 +164,13 @@ impl FilesMode {
     /// (platform's `write_beneath`). A name the rule refuses is the refusal of a node id. Returns the file's path
     /// for replies, never for IO.
     pub fn write(&self, node_id: &str, bytes: &[u8]) -> Result<PathBuf> {
-        self.beneath(node_id, "write", "written", |rel| sot_platform::host::write_beneath(&self.root, rel, bytes))
+        self.write_then(node_id, bytes, || Ok(()))
+    }
+
+    /// [`Self::write`] with `before_rename` run once the bytes are written beside the node, before they replace it
+    /// (platform's `write_beneath_then`): its error leaves the node as it was and nothing beside it.
+    pub fn write_then(&self, node_id: &str, bytes: &[u8], before_rename: impl FnMut() -> std::io::Result<()>) -> Result<PathBuf> {
+        self.beneath(node_id, "write", "written", |rel| sot_platform::host::write_beneath_then(&self.root, rel, bytes, before_rename))
     }
 
     /// Creates the folder at the node `node_id` beneath the root, following no link (platform's

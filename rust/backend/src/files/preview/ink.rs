@@ -1,6 +1,7 @@
 //! The picture the agent reads for a drawing: the base (a figure or a kernel-drawn page scaled to the wire's raster,
-//! or a white canvas) with the ink over it, written whole to `<root>/.sot/captures/ink-<row id>.png` through `FilesMode::write`, which
-//! follows no link.
+//! or a white canvas) with the ink over it, written whole to `<root>/.sot/captures/ink-<row id>.png` through
+//! `FilesMode::write_then`, which follows no link and lets the caller decide, before the rename, whether it replaces the
+//! row's picture.
 
 use std::path::PathBuf;
 
@@ -42,10 +43,14 @@ pub(crate) async fn page_png(ws: &Workspace, node_id: &str, page: u32) -> Result
     }
 }
 
-/// Writes the picture of `drawing` for the row `row_id` and returns its path. `page` is the base's page as `page_png`
+/// Writes the picture of `drawing` for the row `row_id` beside the row's picture and returns its path once
+/// `before_rename` has answered `Ok` and it has replaced the row's picture; an error from `before_rename` leaves the
+/// row's picture as it was and nothing beside it (`FilesMode::write_then`). `page` is the base's page as `page_png`
 /// answered it, for a base that names one; such a base with no page bytes is `not_an_image`, whatever its node. CPU-
 /// and IO-bound: call it on the blocking pool.
-pub(crate) fn compose(files: &FilesMode, row_id: &str, drawing: &Drawing, page: Option<&[u8]>) -> Result<PathBuf, Refusal> {
+pub(crate) fn compose(
+    files: &FilesMode, row_id: &str, drawing: &Drawing, page: Option<&[u8]>, before_rename: impl FnMut() -> std::io::Result<()>,
+) -> Result<PathBuf, Refusal> {
     let base = match (&drawing.base, page) {
         (InkBase::Canvas, _) => image::RgbaImage::from_pixel(CANVAS_DIMS.0, CANVAS_DIMS.1, image::Rgba([255; 4])),
         (InkBase::Figure { page: Some(_), .. }, Some(png)) => {
@@ -67,7 +72,7 @@ pub(crate) fn compose(files: &FilesMode, row_id: &str, drawing: &Drawing, page: 
         .write_image(out.as_raw(), rw, rh, image::ExtendedColorType::Rgba8)
         .map_err(|e| (PUBLISH_FAILED, format!("encode the picture: {e}")))?;
     files
-        .write(&format!("files:.sot/captures/ink-{row_id}.png"), &png)
+        .write_then(&format!("files:.sot/captures/ink-{row_id}.png"), &png, before_rename)
         .map_err(|e| (PUBLISH_FAILED, format!("{e:#}")))
 }
 

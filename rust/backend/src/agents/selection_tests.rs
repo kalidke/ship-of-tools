@@ -34,7 +34,7 @@ fn the_row_file_holds_the_last_shared_selection_or_nothing() {
     std::fs::create_dir_all(&folder).unwrap();
     let file = folder.join(FILE_NAME);
     let held = || std::fs::read_to_string(&file).ok();
-    let set = |workspace: &str, s: Option<SelectedText>| set_selection(Some(state.path()), &workspaces, true, 9_001_001, &req(workspace, s));
+    let set = |workspace: &str, s: Option<SelectedText>| set_selection(Some(state.path()), &workspaces, true, &Setter::new(9_001_001), &req(workspace, s));
     // the rendering of lines `first` to `last` of `name`: the absolute path and the project-relative path differ
     let expect = |name: &str, text: &str, first: usize, last: usize| {
         let absolute = root.join(name).to_string_lossy().into_owned();
@@ -182,7 +182,7 @@ async fn the_replies_are_the_wire_frames() {
         let payload = serde_json::to_value(req(workspace, s)).unwrap();
         let workspaces = workspaces.clone();
         let root = root.map(Path::to_path_buf);
-        async move { handle_selection_set(7, payload, root.as_deref(), &workspaces, true, 9_001_002).await.unwrap() }
+        async move { handle_selection_set(7, payload, root.as_deref(), &workspaces, true, &Setter::new(9_001_002)).await.unwrap() }
     };
     let good = || Some(sel("files:a.txt", (0, 0), (0, 5), "alpha"));
     let only = |out: HandlerOutput| {
@@ -203,7 +203,7 @@ async fn the_replies_are_the_wire_frames() {
     let mut bad = serde_json::to_value(req("ws-rep-1", good())).unwrap();
     bad["selection"]["len"] = 0.into();
     assert_eq!(only(ask(root, "ws-rep-1", good()).await), serde_json::json!({"state": "held"}), "the file was published");
-    assert!(handle_selection_set(7, bad, root, &workspaces, true, 9_001_002).await.is_err());
+    assert!(handle_selection_set(7, bad, root, &workspaces, true, &Setter::new(9_001_002)).await.is_err());
     assert!(state_dir_for(state.path(), "ws-rep-1").join(FILE_NAME).exists(), "a decode refusal changes nothing");
 }
 
@@ -220,7 +220,7 @@ fn the_reply_says_who_will_hear() {
     };
     std::fs::write(project.path().join("a.txt"), "alpha\n").unwrap();
     let good = || Some(sel("files:a.txt", (0, 0), (0, 5), "alpha"));
-    let ask = |window: bool, id: &str, s: Option<SelectedText>| set_selection(Some(state.path()), &workspaces, window, 9_001_003, &req(id, s));
+    let ask = |window: bool, id: &str, s: Option<SelectedText>| set_selection(Some(state.path()), &workspaces, window, &Setter::new(9_001_003), &req(id, s));
     let file = |id: &str| state_dir_for(state.path(), id).join(FILE_NAME);
 
     // 1. a connection that is not a window's is refused before any row work, and a file a window set stays
@@ -231,7 +231,7 @@ fn the_reply_says_who_will_hear() {
         assert!(file("ws-claude").exists(), "row 1: {name} changes nothing");
     }
     assert_eq!(ask(false, "ws-nope", good()), Err(selection_code::NOT_A_WINDOW), "row 1: checked before the row");
-    assert_eq!(set_selection(None, &workspaces, false, 9_001_003, &req("ws-claude", good())), Err(selection_code::NOT_A_WINDOW), "row 1: checked before the state root");
+    assert_eq!(set_selection(None, &workspaces, false, &Setter::new(9_001_003), &req("ws-claude", good())), Err(selection_code::NOT_A_WINDOW), "row 1: checked before the state root");
 
     // 2. a kind that takes none is refused and loses its file; a clear answers shared for any row
     insert("ws-claude-k", "claude");
@@ -287,7 +287,7 @@ fn the_marker_follows_the_leg_that_wrote_it() {
     };
     let answer = |id: &str| {
         let s = Some(sel("files:a.txt", (0, 0), (0, 5), "alpha"));
-        set_selection(Some(state.path()), &workspaces, true, 9_001_004, &req(id, s))
+        set_selection(Some(state.path()), &workspaces, true, &Setter::new(9_001_004), &req(id, s))
     };
     let var = vec![("SOT_SELECTION_FILE".to_string(), "/state/selection.json".to_string())];
     let hooked = vec![
@@ -348,7 +348,7 @@ fn a_setters_end_or_the_start_up_walk_withdraws_only_stale_selections() {
     let good = || Some(sel("files:a.txt", (0, 0), (0, 5), "alpha"));
     let file = |id: &str| state_dir_for(state.path(), id).join(FILE_NAME);
     let ask = |window: bool, serial: u64, id: &str, s: Option<SelectedText>| {
-        set_selection(Some(state.path()), &workspaces, window, serial, &req(id, s))
+        set_selection(Some(state.path()), &workspaces, window, &Setter::new(serial), &req(id, s))
     };
     let (a, b) = (9_002_001, 9_002_002);
 
@@ -466,7 +466,7 @@ async fn a_drawing_is_the_rows_selection_until_it_is_withdrawn() {
     for &kind in refused {
         let (state, project, workspaces, folder) = drawing_row(kind, "ws-dr-k");
         std::fs::write(folder.join(FILE_NAME), "old").unwrap();
-        let got = set_drawing(Some(state.path()), &workspaces, true, 9_003_005, "ws-dr-k", &d).await;
+        let got = set_drawing(Some(state.path()), &workspaces, true, &Setter::new(9_003_005), "ws-dr-k", &d).await;
         assert_eq!(got, Err(selection_code::NO_AGENT), "row 5: {kind:?}");
         assert!(!folder.join(FILE_NAME).exists(), "row 5: {kind:?} refusal removes the file");
         assert!(!project.path().join(".sot").exists(), "row 5: {kind:?} composes nothing");
@@ -480,7 +480,7 @@ async fn check_drawing_lifetime(kind: &str) {
     let draw = |serial: u64, id: &str, d: Drawing| {
         let (workspaces, root) = (workspaces.clone(), state.path().to_path_buf());
         let id = id.to_string();
-        async move { set_drawing(Some(&root), &workspaces, true, serial, &id, &d).await }
+        async move { set_drawing(Some(&root), &workspaces, true, &Setter::new(serial), &id, &d).await }
     };
     let picture = project.path().join(".sot/captures/ink-ws-dr-1.png");
 
@@ -499,7 +499,7 @@ async fn check_drawing_lifetime(kind: &str) {
     assert_eq!(named_by(&file).1, digest_of(&canvas), "row 1: a canvas replaces it");
 
     // 2. a clear removes the file and never the picture
-    assert_eq!(set_selection(Some(state.path()), &workspaces, true, 9_003_001, &req("ws-dr-1", None)), Ok(SelectionState::Shared));
+    assert_eq!(set_selection(Some(state.path()), &workspaces, true, &Setter::new(9_003_001), &req("ws-dr-1", None)), Ok(SelectionState::Shared));
     assert!(!file.exists() && picture.exists(), "row 2: the file goes, the picture stays");
 
     // 3. a refusal and a failed composite leave no file
@@ -516,7 +516,7 @@ async fn check_drawing_lifetime(kind: &str) {
     assert!(draw(9_003_001, "ws-dr-1", d.clone()).await.is_ok());
     assert_eq!(draw(9_003_001, "ws-nope", d.clone()).await, Err(selection_code::UNKNOWN_WORKSPACE), "row 3: no such row");
     assert_eq!(
-        set_drawing(Some(state.path()), &workspaces, false, 9_003_001, "ws-dr-1", &d).await,
+        set_drawing(Some(state.path()), &workspaces, false, &Setter::new(9_003_001), "ws-dr-1", &d).await,
         Err(selection_code::NOT_A_WINDOW),
         "row 3: not a window"
     );
@@ -525,7 +525,7 @@ async fn check_drawing_lifetime(kind: &str) {
     // 4. a text selection and a drawing replace each other, and a setter's end withdraws either
     std::fs::write(project.path().join("a.txt"), "alpha\n").unwrap();
     let text = || Some(sel("files:a.txt", (0, 0), (0, 5), "alpha"));
-    assert!(set_selection(Some(state.path()), &workspaces, true, 9_003_002, &req("ws-dr-1", text())).is_ok());
+    assert!(set_selection(Some(state.path()), &workspaces, true, &Setter::new(9_003_002), &req("ws-dr-1", text())).is_ok());
     assert!(std::fs::read_to_string(&file).unwrap().contains("alpha"), "row 4: the text replaced the drawing");
     assert!(draw(9_003_003, "ws-dr-1", d.clone()).await.is_ok());
     assert_eq!(named_by(&file).1, digest_of(&d), "row 4: the drawing replaced the text");
@@ -557,7 +557,7 @@ async fn a_page_drawing_is_composed_over_the_kernels_page() {
     let page = |page: u32| drawing(InkBase::Figure { node_id: "files:doc.pdf".into(), page: Some(page) }, 30_000);
 
     let d = page(2);
-    assert_eq!(set_drawing(Some(state.path()), &workspaces, true, 9_005_001, "ws-pg-1", &d).await, Ok(SelectionState::Held));
+    assert_eq!(set_drawing(Some(state.path()), &workspaces, true, &Setter::new(9_005_001), "ws-pg-1", &d).await, Ok(SelectionState::Held));
     let doc: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
     assert_eq!(doc["systemMessage"], "Drawing: doc.pdf page 2 (1 stroke)");
     let context = doc["hookSpecificOutput"]["additionalContext"].as_str().unwrap();
@@ -570,15 +570,39 @@ async fn a_page_drawing_is_composed_over_the_kernels_page() {
     assert_eq!(picture.get_pixel(13, 18).0, sot_protocol::ink::INK_RGB);
 
     // the kernel says it drew page 2, so a drawing on page 7 is refused and the file goes
-    assert_eq!(set_drawing(Some(state.path()), &workspaces, true, 9_005_001, "ws-pg-1", &page(7)).await, Err(selection_code::NOT_AN_IMAGE));
+    assert_eq!(set_drawing(Some(state.path()), &workspaces, true, &Setter::new(9_005_001), "ws-pg-1", &page(7)).await, Err(selection_code::NOT_AN_IMAGE));
     assert!(!file.exists(), "the refusal removes the file");
     forget(9_005_001);
 
     // an agent that takes no drawing is refused before its kernel is asked anything
     let quiet = tempfile::tempdir().unwrap();
     workspaces.insert(row_with_kernel(quiet.path(), project.path(), "ws-pg-2", "none", drawn_page(2)));
-    assert_eq!(set_drawing(Some(state.path()), &workspaces, true, 9_005_002, "ws-pg-2", &page(2)).await, Err(selection_code::NO_AGENT));
+    assert_eq!(set_drawing(Some(state.path()), &workspaces, true, &Setter::new(9_005_002), "ws-pg-2", &page(2)).await, Err(selection_code::NO_AGENT));
     assert!(!quiet.path().join("asked").exists(), "no kernel request for a row that takes no drawing");
+}
+
+/// A share whose connection has ended asks its row's kernel nothing, for a page's words or for a drawing on a page:
+/// nobody reads its answer.
+#[cfg(unix)]
+#[tokio::test]
+async fn an_ended_setters_share_asks_its_rows_kernel_nothing() {
+    use crate::files::preview::ink_tests::{drawn_page, row_with_kernel};
+    let (state, project, dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    std::fs::write(project.path().join("doc.pdf"), b"%PDF-1.4").unwrap();
+    let workspaces = Workspaces::new();
+    workspaces.insert(row_with_kernel(dir.path(), project.path(), "ws-gk-1", "claude", drawn_page(2)));
+    std::fs::create_dir_all(state_dir_for(state.path(), "ws-gk-1")).unwrap();
+    let gone = Setter::new(9_008_001);
+    gone.end();
+
+    let text = "alpha beta";
+    let words = sot_protocol::ops::SelectedWords {
+        node_id: "files:doc.pdf".into(), page: 2, first: 0, last: 1, len: text.len() as u32, digest: selection_digest(text),
+    };
+    assert_eq!(set_words(Some(state.path()), &workspaces, true, &gone, "ws-gk-1", &words).await, Err(selection_code::PUBLISH_FAILED));
+    let d = drawing(InkBase::Figure { node_id: "files:doc.pdf".into(), page: Some(2) }, 30_000);
+    assert_eq!(set_drawing(Some(state.path()), &workspaces, true, &gone, "ws-gk-1", &d).await, Err(selection_code::PUBLISH_FAILED));
+    assert!(!dir.path().join("asked").exists(), "no kernel request for a share whose connection has ended");
 }
 
 /// A PDF page's selected words are published from the page's words as the row's kernel reads them now, through the
@@ -599,9 +623,9 @@ async fn a_words_selection_is_published_from_the_rows_kernel_or_refused() {
     let dirs = [(); 3].map(|()| tempfile::tempdir().unwrap());
     std::fs::write(project.path().join("doc.pdf"), b"%PDF-1.4").unwrap();
     let workspaces = Workspaces::new();
-    workspaces.insert(row_with_kernel(dirs[0].path(), project.path(), "ws-wd-1", "claude", words.clone()));
-    workspaces.insert(row_with_kernel(dirs[1].path(), project.path(), "ws-wd-2", "codex", answer("text/markdown", b"# a note")));
-    workspaces.insert(row_with_kernel(dirs[2].path(), project.path(), "ws-wd-3", "none", words));
+    workspaces.insert(row_with_kernel(dirs[0].path(), project.path(), "ws-pw-1", "claude", words.clone()));
+    workspaces.insert(row_with_kernel(dirs[1].path(), project.path(), "ws-pw-2", "codex", answer("text/markdown", b"# a note")));
+    workspaces.insert(row_with_kernel(dirs[2].path(), project.path(), "ws-pw-3", "none", words));
     let file = |id: &str| {
         let folder = state_dir_for(state.path(), id);
         std::fs::create_dir_all(&folder).unwrap();
@@ -611,8 +635,8 @@ async fn a_words_selection_is_published_from_the_rows_kernel_or_refused() {
         node_id: "files:doc.pdf".into(), page, first: 0, last: 1, len: text.len() as u32, digest: selection_digest(text),
     };
 
-    let shared = file("ws-wd-1");
-    assert_eq!(set_words(Some(state.path()), &workspaces, true, 9_006_001, "ws-wd-1", &sel(2, "alpha beta")).await, Ok(SelectionState::Held));
+    let shared = file("ws-pw-1");
+    assert_eq!(set_words(Some(state.path()), &workspaces, true, &Setter::new(9_006_001), "ws-pw-1", &sel(2, "alpha beta")).await, Ok(SelectionState::Held));
     let doc: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&shared).unwrap()).unwrap();
     assert_eq!(doc["systemMessage"], "Selection: doc.pdf page 2");
     let context = doc["hookSpecificOutput"]["additionalContext"].as_str().unwrap();
@@ -622,21 +646,21 @@ async fn a_words_selection_is_published_from_the_rows_kernel_or_refused() {
     assert_eq!(asked["payload"]["params"], serde_json::json!({"page": 2, "words": true}), "the window's own request");
 
     for (name, bad) in [("another text", sel(2, "alpha beat")), ("another page", sel(3, "alpha beta"))] {
-        assert!(set_words(Some(state.path()), &workspaces, true, 9_006_001, "ws-wd-1", &sel(2, "alpha beta")).await.is_ok());
-        let got = set_words(Some(state.path()), &workspaces, true, 9_006_001, "ws-wd-1", &bad).await;
+        assert!(set_words(Some(state.path()), &workspaces, true, &Setter::new(9_006_001), "ws-pw-1", &sel(2, "alpha beta")).await.is_ok());
+        let got = set_words(Some(state.path()), &workspaces, true, &Setter::new(9_006_001), "ws-pw-1", &bad).await;
         assert_eq!(got, Err(selection_code::NOT_FILE_TEXT), "{name}");
         assert!(!shared.exists(), "{name}: the refusal removes the file");
     }
-    assert!(set_words(Some(state.path()), &workspaces, true, 9_006_001, "ws-wd-1", &sel(2, "alpha beta")).await.is_ok());
+    assert!(set_words(Some(state.path()), &workspaces, true, &Setter::new(9_006_001), "ws-pw-1", &sel(2, "alpha beta")).await.is_ok());
     forget(9_006_001);
     assert!(!shared.exists(), "the setter's end withdraws it");
 
-    let noted = file("ws-wd-2");
+    let noted = file("ws-pw-2");
     std::fs::write(&noted, "old").unwrap();
-    let got = set_words(Some(state.path()), &workspaces, true, 9_006_002, "ws-wd-2", &sel(2, "alpha beta")).await;
+    let got = set_words(Some(state.path()), &workspaces, true, &Setter::new(9_006_002), "ws-pw-2", &sel(2, "alpha beta")).await;
     assert_eq!(got, Err(selection_code::NOT_FILE_TEXT), "a note in place of words");
     assert!(!noted.exists(), "the refusal removes the file");
-    let got = set_words(Some(state.path()), &workspaces, true, 9_006_003, "ws-wd-3", &sel(2, "alpha beta")).await;
+    let got = set_words(Some(state.path()), &workspaces, true, &Setter::new(9_006_003), "ws-pw-3", &sel(2, "alpha beta")).await;
     assert_eq!(got, Err(selection_code::NO_AGENT));
     assert!(!dirs[2].path().join("asked").exists(), "no kernel request for a row that takes no text");
 }
@@ -650,25 +674,50 @@ async fn two_drawings_at_once_leave_the_file_naming_the_picture_it_holds() {
     let (a, b) = (drawing(InkBase::Canvas, 8_000), drawing(InkBase::Canvas, 50_000));
     let draw = |serial: u64, d: Drawing| {
         let (workspaces, root) = (workspaces.clone(), state.path().to_path_buf());
-        tokio::spawn(async move { set_drawing(Some(&root), &workspaces, true, serial, "ws-dr-2", &d).await })
+        tokio::spawn(async move { set_drawing(Some(&root), &workspaces, true, &Setter::new(serial), "ws-dr-2", &d).await })
     };
 
-    // The first drawing is held after its composite, before its publish: the compose lock is still its own, so the
-    // second drawing cannot write the picture the first one is about to name.
+    // The first drawing is held after its picture is written beside the row's, before its rename: the second drawing
+    // is composed, renamed and published meanwhile, and the first replaces it once released.
     let arm = Holds::here().arm("agents.selection.publish").key("ws-dr-2").hold(1);
     let first = draw(9_004_001, a.clone());
     arm.reached_async(0).await;
-    assert!(COMPOSE.try_lock().is_err(), "the compose lock spans the publish");
-    let second = draw(9_004_002, b.clone());
+    assert!(draw(9_004_002, b.clone()).await.unwrap().is_ok());
+    assert_eq!(named_by(&file).1, digest_of(&b), "the second drawing is published while the first is held");
     arm.release(0);
-    assert!(first.await.unwrap().is_ok() && second.await.unwrap().is_ok());
+    assert!(first.await.unwrap().is_ok());
 
-    // The second drawing's picture is the one on disk, and the file names it.
+    // The first drawing's picture is the one on disk, and the file names it.
     let apart = tempfile::tempdir().unwrap();
     let files = crate::files::tree::FilesMode::new(apart.path().to_path_buf()).unwrap();
-    let alone = crate::files::preview::ink::compose(&files, "alone", &b, None).unwrap();
-    assert_eq!(std::fs::read(&picture).unwrap(), std::fs::read(alone).unwrap(), "the picture holds the second drawing");
-    assert_eq!(named_by(&file).1, digest_of(&b), "the file names the picture it holds");
+    let alone = crate::files::preview::ink::compose(&files, "alone", &a, None, || Ok(())).unwrap();
+    assert_eq!(std::fs::read(&picture).unwrap(), std::fs::read(alone).unwrap(), "the picture holds the first drawing");
+    assert_eq!(named_by(&file).1, digest_of(&a), "the file names the picture it holds");
     forget(9_004_001);
     forget(9_004_002);
+}
+
+/// A share whose connection has ended changes nothing: a text selection, a clear and a drawing alike leave the file
+/// another connection set, and the drawing writes no picture over the one that file names.
+#[tokio::test]
+async fn a_share_after_its_connections_end_changes_nothing() {
+    let (state, project, workspaces, folder) = drawing_row("claude", "ws-dr-3");
+    let (file, picture) = (folder.join(FILE_NAME), project.path().join(".sot/captures/ink-ws-dr-3.png"));
+    std::fs::write(project.path().join("a.txt"), "alpha\n").unwrap();
+    let live = Setter::new(9_007_001);
+    let d = drawing(InkBase::Canvas, 30_000);
+    assert!(set_drawing(Some(state.path()), &workspaces, true, &live, "ws-dr-3", &d).await.is_ok());
+    let (held, drawn) = (std::fs::read(&file).unwrap(), std::fs::read(&picture).unwrap());
+
+    let gone = Setter::new(9_007_002);
+    gone.end();
+    let text = req("ws-dr-3", Some(sel("files:a.txt", (0, 0), (0, 5), "alpha")));
+    assert_eq!(set_selection(Some(state.path()), &workspaces, true, &gone, &text), Err(selection_code::PUBLISH_FAILED));
+    assert_eq!(set_selection(Some(state.path()), &workspaces, true, &gone, &req("ws-dr-3", None)), Err(selection_code::PUBLISH_FAILED));
+    let other = drawing(InkBase::Canvas, 50_000);
+    assert_eq!(set_drawing(Some(state.path()), &workspaces, true, &gone, "ws-dr-3", &other).await, Err(selection_code::PUBLISH_FAILED));
+    assert!(std::fs::read(&file).unwrap() == held, "the live connection's file stays");
+    assert!(std::fs::read(&picture).unwrap() == drawn, "the picture it names stays");
+    live.end();
+    assert!(!file.exists(), "the live connection's own end withdraws it");
 }

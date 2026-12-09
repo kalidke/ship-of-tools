@@ -24,3 +24,38 @@ async fn a_pooled_job_that_waits_ten_seconds_for_a_permit_is_answered_and_never_
     while jobs.join_next().await.is_some() {}
     assert!(!ran.load(std::sync::atomic::Ordering::SeqCst), "the handler ran without a permit");
 }
+
+/// An ordered job that waits `OFFLOOP_QUEUE_TIMEOUT` for the one read before it is answered with the timeout and never
+/// runs, and the next ordered job still starts only once that earlier one has ended. Virtual time: the first job runs
+/// until the test lets it end.
+#[tokio::test(start_paused = true)]
+async fn an_ordered_job_that_waits_ten_seconds_is_answered_and_never_runs_and_the_order_holds() {
+    let (out_tx, mut out_rx) = mpsc::channel(4);
+    let mut jobs = Jobs::default();
+    let ran = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let job = |n: u64, wait: Option<tokio::sync::oneshot::Receiver<()>>| {
+        let ran = ran.clone();
+        async move {
+            if let Some(wait) = wait {
+                let _ = wait.await;
+            }
+            ran.lock().unwrap().push(n);
+            Ok(Vec::new())
+        }
+    };
+    let (end_first, first_ends) = tokio::sync::oneshot::channel();
+    jobs.spawn_ordered(out_tx.clone(), 1, "probe.op".to_string(), job(1, Some(first_ends)));
+    jobs.spawn_ordered(out_tx.clone(), 2, "probe.op".to_string(), job(2, None));
+    let started = tokio::time::Instant::now();
+    let reply = tokio::time::timeout(OFFLOOP_QUEUE_TIMEOUT * 6, out_rx.recv()).await.expect("answered within the bound").unwrap();
+    assert_eq!(reply.0.id, 2);
+    assert!(reply.0.payload["error"].as_str().is_some_and(|e| e.contains("probe.op timed out after")), "{}", reply.0.payload);
+    assert!(started.elapsed() >= OFFLOOP_QUEUE_TIMEOUT, "answered before the bound: {:?}", started.elapsed());
+
+    jobs.spawn_ordered(out_tx, 3, "probe.op".to_string(), job(3, None));
+    tokio::time::advance(std::time::Duration::from_secs(1)).await;
+    assert!(ran.lock().unwrap().is_empty(), "the third ran before the first ended");
+    end_first.send(()).unwrap();
+    while jobs.join_next().await.is_some() {}
+    assert_eq!(*ran.lock().unwrap(), [1, 3], "the second never ran, and the third ran after the first");
+}

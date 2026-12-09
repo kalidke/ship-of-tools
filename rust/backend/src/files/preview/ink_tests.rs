@@ -32,14 +32,14 @@ fn the_picture_is_the_base_with_its_ink() {
 
     // A figure over the raster cap is scaled to `raster_dims`; its far pixels stay, the stroke's are ink.
     let node_id = figure_png(dir.path(), "fit.png", 4000, 2000);
-    let out = compose(&files, "r1", &stroke(InkBase::Figure { node_id, page: None }), None).unwrap();
+    let out = compose(&files, "r1", &stroke(InkBase::Figure { node_id, page: None }), None, || Ok(())).unwrap();
     assert_eq!(out, files.node_id_to_path("files:.sot/captures/ink-r1.png").unwrap());
     assert_eq!(image::image_dimensions(&out).unwrap(), (2000, 1000));
     assert_eq!(pixel(&out, 0.5, 0.5), INK_RGB);
     assert_eq!(pixel(&out, 0.1, 0.1), FIGURE);
 
     // A canvas is white at the canvas size, with the same ink.
-    let out = compose(&files, "r2", &stroke(InkBase::Canvas), None).unwrap();
+    let out = compose(&files, "r2", &stroke(InkBase::Canvas), None, || Ok(())).unwrap();
     assert_eq!(image::image_dimensions(&out).unwrap(), CANVAS_DIMS);
     assert_eq!(pixel(&out, 0.5, 0.5), INK_RGB);
     assert_eq!(pixel(&out, 0.1, 0.1), [255; 3]);
@@ -52,31 +52,31 @@ fn the_picture_is_the_base_with_its_ink() {
         .unwrap();
     std::fs::write(dir.path().join("huge.png"), &png[..png.len() / 2]).unwrap();
     let huge = InkBase::Figure { node_id: "files:huge.png".into(), page: None };
-    assert_eq!(compose(&files, "r1", &stroke(huge), None).unwrap_err().0, TOO_LARGE);
+    assert_eq!(compose(&files, "r1", &stroke(huge), None, || Ok(())).unwrap_err().0, TOO_LARGE);
 
     // Bytes that are no image, and a file that is not one by its name.
     std::fs::write(dir.path().join("junk.png"), b"not a png").unwrap();
     std::fs::write(dir.path().join("note.txt"), b"text").unwrap();
     for name in ["files:junk.png", "files:note.txt"] {
         let base = InkBase::Figure { node_id: name.into(), page: None };
-        assert_eq!(compose(&files, "r1", &stroke(base), None).unwrap_err().0, NOT_AN_IMAGE, "{name}");
+        assert_eq!(compose(&files, "r1", &stroke(base), None, || Ok(())).unwrap_err().0, NOT_AN_IMAGE, "{name}");
     }
 
     // Only a file whose name says image is read as one, however its bytes decode.
     image::RgbImage::from_pixel(8, 8, image::Rgb(FIGURE)).save_with_format(dir.path().join("fig.txt"), image::ImageFormat::Png).unwrap();
     let named = InkBase::Figure { node_id: "files:fig.txt".into(), page: None };
-    assert_eq!(compose(&files, "r1", &stroke(named), None).unwrap_err().0, NOT_AN_IMAGE);
+    assert_eq!(compose(&files, "r1", &stroke(named), None, || Ok(())).unwrap_err().0, NOT_AN_IMAGE);
 
     // The ink's edge is coverage-blended over the figure: some pixels are neither figure nor ink.
     let node_id = figure_png(dir.path(), "edge.png", 400, 200);
-    let out = compose(&files, "r4", &stroke(InkBase::Figure { node_id, page: None }), None).unwrap();
+    let out = compose(&files, "r4", &stroke(InkBase::Figure { node_id, page: None }), None, || Ok(())).unwrap();
     let blended = image::open(&out).unwrap().to_rgb8().pixels().filter(|p| p.0 != FIGURE && p.0 != INK_RGB).count();
     assert!(blended > 0, "an antialiased edge has blended pixels");
 
     // A folder at the picture's name is refused, and what is there stays.
     let picture = files.node_id_to_path("files:.sot/captures/ink-r3.png").unwrap();
     std::fs::create_dir_all(&picture).unwrap();
-    assert_eq!(compose(&files, "r3", &stroke(InkBase::Canvas), None).unwrap_err().0, PUBLISH_FAILED);
+    assert_eq!(compose(&files, "r3", &stroke(InkBase::Canvas), None, || Ok(())).unwrap_err().0, PUBLISH_FAILED);
     assert!(picture.is_dir());
 }
 
@@ -98,16 +98,16 @@ fn a_pages_picture_is_the_page_with_its_ink() {
     let files = FilesMode::new(dir.path().to_path_buf()).unwrap();
     std::fs::write(dir.path().join("doc.pdf"), b"%PDF-1.4").unwrap();
     let base = || InkBase::Figure { node_id: "files:doc.pdf".into(), page: Some(2) };
-    let out = compose(&files, "p1", &stroke(base()), Some(page_bytes(3000, 4000).as_slice())).unwrap();
+    let out = compose(&files, "p1", &stroke(base()), Some(page_bytes(3000, 4000).as_slice()), || Ok(())).unwrap();
     assert_eq!(image::image_dimensions(&out).unwrap(), (1500, 2000));
     assert_eq!(pixel(&out, 0.5, 0.5), INK_RGB);
     assert_eq!(pixel(&out, 0.1, 0.1), PAGE);
-    assert_eq!(compose(&files, "p2", &stroke(base()), None).unwrap_err().0, NOT_AN_IMAGE);
-    assert_eq!(compose(&files, "p2", &stroke(base()), Some(b"not a png".as_slice())).unwrap_err().0, NOT_AN_IMAGE);
+    assert_eq!(compose(&files, "p2", &stroke(base()), None, || Ok(())).unwrap_err().0, NOT_AN_IMAGE);
+    assert_eq!(compose(&files, "p2", &stroke(base()), Some(b"not a png".as_slice()), || Ok(())).unwrap_err().0, NOT_AN_IMAGE);
     // by a rule, not by the node's name: an image file named as a page's base is never read as the picture
     figure_png(dir.path(), "a.png", 40, 20);
     let named = InkBase::Figure { node_id: "files:a.png".into(), page: Some(2) };
-    assert_eq!(compose(&files, "p2", &stroke(named), None).unwrap_err().0, NOT_AN_IMAGE);
+    assert_eq!(compose(&files, "p2", &stroke(named), None, || Ok(())).unwrap_err().0, NOT_AN_IMAGE);
     assert!(!dir.path().join(".sot/captures/ink-p2.png").exists(), "a refused page writes no picture");
 }
 
@@ -225,7 +225,7 @@ fn a_captures_folder_that_is_a_link_takes_no_write() {
     for link_at in LINKS {
         let (root, target) = root_with_link(link_at, outside.path());
         let files = FilesMode::new(root.path().to_path_buf()).unwrap();
-        let refused = compose(&files, "r1", &stroke(InkBase::Canvas), None).unwrap_err();
+        let refused = compose(&files, "r1", &stroke(InkBase::Canvas), None, || Ok(())).unwrap_err();
         assert_eq!(refused.0, PUBLISH_FAILED, "{link_at}");
         assert_eq!(std::fs::read_dir(&target).unwrap().count(), 0, "{link_at}: wrote through the link");
     }
@@ -297,7 +297,7 @@ fn a_fifo_named_like_an_image_answers_at_once() {
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let base = InkBase::Figure { node_id: "files:pipe.png".into(), page: None };
-        let composed = compose(&files, "r1", &stroke(base), None).unwrap_err().0;
+        let composed = compose(&files, "r1", &stroke(base), None, || Ok(())).unwrap_err().0;
         let cropped = crop_to_captures(&files, &fifo, "pipe", (0, 0, 1, 1)).unwrap_err().0;
         tx.send((composed, cropped)).ok();
     });

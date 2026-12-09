@@ -6,7 +6,7 @@ use crate::rows::ops::pty::handle_pty_open;
 use crate::rows::reauth::answer_workspace_reauth;
 use crate::sidecars::ops::{handle_monitor_history, handle_monitor_subscribe, handle_monitor_unsubscribe};
 use super::context::Services;
-use super::reply::{canonicalize_workspace_id, finish_dispatch, spawn_job, write_reply, OutTx};
+use super::reply::{canonicalize_workspace_id, finish_dispatch, spawn_job, write_reply, Jobs, OutTx};
 use sot_protocol::reply::HandlerOutput;
 use super::*;
 
@@ -20,13 +20,15 @@ pub(super) enum Place {
     /// A job holding one of the connection's `OFFLOOP_CONCURRENCY` permits, its reply written by the loop
     /// ([`POOLED`]).
     Pooled,
-    /// A job without a permit, its reply written by the loop: every op that [`INLINE`] and [`POOLED`] do not name.
+    /// A job without a permit that starts once the connection's previous ordered job has ended ([`ORDERED`]).
+    Ordered,
+    /// A job without a permit, its reply written by the loop: every op the three lists do not name.
     Job,
 }
 
 /// The ops a control session runs in its loop, each with its reason. An op is here only if it uses the loop's own
 /// state or writer, or must keep its order on the connection, and it waits only on memory, the local disk, a capsule
-/// op (5 s), the registry lock (1 s), a REPL slot settle (5 s), a kernel call made by `preview.set_scale` or by `selection.set` for a drawing on a page or a PDF page's selected words (10 s) or,
+/// op (5 s), the registry lock (1 s), a REPL slot settle (5 s), a kernel call made by `preview.set_scale` (10 s) or,
 /// for `workspace.reauth` (sent only by a row's own client), a row's start lock: nothing that outlasts the window's
 /// 90 s silence rule.
 pub(super) const INLINE: &[(&str, &str)] = &[
@@ -60,12 +62,13 @@ pub(super) const INLINE: &[(&str, &str)] = &[
     (op::CHAT_WATCH, "its reply is written before the loop reads another chat event, so no `chat.changed` for the channel precedes it; \
      it waits only on admission and memory, the snapshot being the owner's"),
     (op::CHAT_UNWATCH, "a `chat.changed` sent after its reply would be one the window already unwatched"),
-    (op::SELECTION_SET, "a later selection replaces an earlier one, so they apply in the order sent; it reads up to 2 MiB of the \
-     project file or, for a drawing, decodes one image of at most 40 megapixels on the blocking pool while the loop waits \
-     (about half a second at that bound, measured), one drawing at a time in the daemon, a drawing on a page first \
-     waiting on the row's kernel to draw the page and a PDF page's selected words always waiting on it to read the \
-     page's text (10 to 70 ms measured, up to the kernel's 10 s bound behind a busy or starting kernel); run on the connection's own \
-     loop it records its setter before the connection's end, so no job records an entry after `agents::selection::forget`"),
+];
+
+/// The ops a control session runs off its loop one at a time, each with its reason: each starts once the one read before
+/// it on the connection has ended (`Jobs::spawn_ordered`), so they take effect in the order sent and the loop waits on none.
+pub(super) const ORDERED: &[(&str, &str)] = &[
+    (op::SELECTION_SET, "a later selection replaces an earlier one, so they apply in the order sent; a page's drawing or \
+     selected words wait on the row's kernel, up to its 10 s bound behind a busy or starting kernel"),
 ];
 
 const COSTLY: &str = "costly work, a kernel call or an image decode: one connection's burst must not starve the runtime";
@@ -77,12 +80,14 @@ pub(super) const POOLED: &[(&str, &str)] = &[
     (op::KERNEL_REQUEST, COSTLY),
 ];
 
-/// Where `op` runs: [`INLINE`], [`POOLED`], or else a job without a permit.
+/// Where `op` runs: [`INLINE`], [`POOLED`], [`ORDERED`], or else a job without a permit.
 pub(super) fn place(op: &str) -> Place {
     if INLINE.iter().any(|(o, _)| *o == op) {
         Place::Inline
     } else if POOLED.iter().any(|(o, _)| *o == op) {
         Place::Pooled
+    } else if ORDERED.iter().any(|(o, _)| *o == op) {
+        Place::Ordered
     } else {
         Place::Job
     }
@@ -101,6 +106,8 @@ pub(super) struct Shared {
     /// Whether this connection is a window's, by its hello (`clients::window_name`); only a window's `selection.set`
     /// shares.
     pub(super) window: bool,
+    /// This connection as the setter of rows' selections (`ClientGuard::selection`), which its end ends.
+    pub(super) selection: crate::agents::selection::Setter,
     /// The REPL runs this connection's window numbered itself, written to it under the window's numbers
     /// (`CallerNumbers`, kept by the roster across the window's connections).
     pub(super) repl_numbers: crate::sidecars::repl::numbers::CallerNumbers,
@@ -115,7 +122,7 @@ pub(super) struct Shared {
 pub(super) async fn dispatch<W>(
     tx: &mut W, frame: Frame, shared: &Shared, deadline_armed: &mut bool,
     read_deadline: &mut tokio::time::Instant, active_workspace: &mut Option<String>, monitor_subscribed: &mut bool,
-    jobs: &mut JoinSet<()>, job_sem: &Arc<Semaphore>, out_tx: &OutTx,
+    jobs: &mut Jobs, job_sem: &Arc<Semaphore>, out_tx: &OutTx,
 ) -> Result<()>
 where
     W: AsyncWrite + Unpin,
@@ -188,6 +195,11 @@ where
         op::FILE_DOWNLOAD => return crate::files::transfer::stream_file_download(tx, req_id, frame.payload).await,
         _ => match place(&frame.op) {
             Place::Inline => serve(frame, shared).await,
+            Place::Ordered => {
+                let shared = shared.clone();
+                jobs.spawn_ordered(out_tx.clone(), req_id, op_name, async move { serve(frame, &shared).await });
+                return Ok(());
+            }
             off_loop => {
                 let mut frame = frame;
                 let permit = (off_loop == Place::Pooled).then(|| job_sem.clone());
@@ -216,7 +228,7 @@ where
 async fn serve(frame: Frame, shared: &Shared) -> Result<HandlerOutput> {
     let Services {
         session, mathjax, pluto, workspaces, ws_events_tx, clients, topology_store, topo_changed_tx, agent_events_tx,
-        links, fe_command_tx, leases, chat, update, ..
+        links, fe_command_tx, leases, chat, update, state_root, ..
     } = &shared.services;
     let (req_id, payload) = (frame.id, frame.payload);
     // Each arm evaluates to `Result<HandlerOutput>`; `finish_dispatch`
@@ -281,7 +293,7 @@ async fn serve(frame: Frame, shared: &Shared) -> Result<HandlerOutput> {
         op::REPL_EXECUTE => {
             crate::sidecars::repl::execute::handle_repl_execute(req_id, payload, session, workspaces).await
         }
-        op::SELECTION_SET => crate::agents::selection::handle_selection_set(req_id, payload, sot_platform::host::state_dir::sot_state_dir().as_deref(), workspaces, shared.window, shared.serial).await,
+        op::SELECTION_SET => crate::agents::selection::handle_selection_set(req_id, payload, state_root.as_deref(), workspaces, shared.window, &shared.selection).await,
         op::DIRECTORY_LIST => crate::files::tree_ops::handle_directory_list(req_id, payload, session).await,
         op::WORKSPACE_CREATE => {
             crate::rows::ops::create::handle_workspace_create(req_id, payload, session, workspaces, ws_events_tx).await
@@ -390,3 +402,7 @@ mod chat_mail_tests;
 #[cfg(test)]
 #[path = "chat_setup_tests.rs"]
 mod chat_setup_tests;
+
+#[cfg(test)]
+#[path = "selection_order_tests.rs"]
+mod selection_order_tests;

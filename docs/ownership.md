@@ -222,6 +222,8 @@ to route it. A shell, PowerShell or Julia twin of a Rust rule is owned by the ru
 | plugin ABI (`FileType`, `matches`, `preview`, `file_type_for`) | ABI | sidecars | `core/src/ConceptExplorerCore.jl` `FileType`, `file_type_for` |
 | core's Julia `TreeNode` (never constructed outside core's tests; not the wire's `TreeNode`) | ABI | sidecars | `core/src/ConceptExplorerCore.jl` `TreeNode` |
 | core's Julia `PreviewPayload` (`mime`, `data`, `extras`: what a plugin's `preview` returns; the kernel sends it as `blob_base64`) | ABI | sidecars | `core/src/ConceptExplorerCore.jl` `PreviewPayload`; `julia/kernel/src/preview.jl` |
+| the mod surface of ADR 0051 (`Mod`, `Event{K}`, `react`, `tree_children`, `changed`, a mod's three-argument `preview`; no host calls it yet) | ABI | sidecars | `core/src/ConceptExplorerCore.jl` `Mod`, `Event`, `react`, `tree_children`, `changed` |
+| the agents view, the first mod (its state from `Event{:rows}` and `Event{:agent}`, its tree, its timeline and a tool's color; its CairoMakie drawing an extension) | process | sidecars | `julia/mods/AgentsView/src/AgentsView.jl` `Agents`, `react`, `tree_children`, `timeline`, `tool_color`; `julia/mods/AgentsView/ext/AgentsViewCairoMakieExt.jl` |
 | `video.open`, `docs.open`, `quarto.open` | op | pages | `rust/backend/src/pages/ops.rs` `handle_video_open`, `handle_docs_open`, `handle_quarto_open` |
 | Quarto render-failure text: bounded ERROR/tail selection and full-stderr transport guidance | rule | pages | `rust/backend/src/pages/ops.rs` `quarto_render_error`; `rust/backend/src/pages/ops_error_tests.rs` |
 | `proxy.connect` and the loopback allowlist | op, state | pages | `rust/backend/src/pages/proxy.rs` `handle_proxy_connect`, `allowed_proxy_ports` |
