@@ -118,9 +118,10 @@ tail naming the julia it tried. It
    Limits: a host that does not answer the challenge within 2 s (a host that is ending, or a wedged one) is counted as
    none and not ended; it ends only the hosts of the folder its process resolves (on Unix `SOT_RUNTIME_DIR` or the
    discovery, on Windows `LOCALAPPDATA`), so a host bound under another folder, or on Windows a host whose REPL folder
-   is gone, is not reached; within that folder it reaches every host of the account, not only those of one daemon's
+   is gone, is not reached; on Unix it reaches every host of the account in that folder, not only those of one daemon's
    state root, so a second daemon of the account run by hand (another state root, the same runtime folder) ends the
-   installed daemon's hosts when its own end ends them (sidecars' `host::end_all_hosts`).
+   installed daemon's hosts when its own end ends them (sidecars' `host::end_all_hosts`); on Windows it reaches the
+   hosts of its own state folder's rows only.
 
 The wire also names the lane's endpoint for a REPL folder (`wire::endpoint`): `<runtime_dir>/repl-<hash>.sock` on Unix
 and `\\.\pipe\sot-repl-<hash>` on Windows, the hash platform's `state_dir_hash` of the folder, which canonicalizes it, so
