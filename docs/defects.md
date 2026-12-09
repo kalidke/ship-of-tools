@@ -314,6 +314,14 @@ owned by `docs/CLAUDE.md`.
   `drop(listener)`).
 - **INLINE-DISK-OPS** [note] `INLINE` still holds ops that wait on a local disk (`file.write`, `file.delete`, `dir.create`,
   `concept.write`): on a network filesystem they hold the loop, and with it the ping (guarantee 10's limit).
+- **SELECTION-RELEASE-HOLDS-THE-CONNECTION** [note] From a review reading code on 2026-12-08, not seen in use:
+  `selection.set` runs in `INLINE`, and for a drawing on a PDF page or a PDF page's selected words it waits for the
+  row's kernel to draw or read the page, so the window's whole connection, the keys it sends to a session included,
+  waits with it, up to the kernel's 10 s bound behind a busy or starting kernel (after a daemon restart a kernel
+  starts in about 4 s). Moving it to an ordinary job would let one row's shares apply out of order and let a job
+  publish after its connection closed. The fix proposed: a queue of jobs per connection whose order is fixed when a
+  request arrives, each publish checking under the setter lock a flag the connection's end clears before it forgets
+  the connection's shares, with a test in which a ping is answered while the check waits.
 
 ## rows
 
