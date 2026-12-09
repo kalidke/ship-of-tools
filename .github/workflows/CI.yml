@@ -32,6 +32,12 @@ concurrency:
   # Cancel intermediate builds: only if it is a pull request build.
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ startsWith(github.ref, 'refs/pull/') }}
+env:
+  # Julia builds each package image for one CPU target, by default the model of the runner that builds it (native).
+  # A hosted Linux or Windows runner's model changes from run to run, and Julia rejects an image that uses a feature
+  # the runner lacks, so a restored depot cache was built again in full (2026-12-09: 266 packages in the 1.12 test
+  # job, 286 in the docs job). An image built for generic loads on every runner.
+  JULIA_CPU_TARGET: generic
 jobs:
   test:
     name: Julia ${{ matrix.version }} - ${{ matrix.os }} - ${{ matrix.arch }}

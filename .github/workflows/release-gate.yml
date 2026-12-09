@@ -333,6 +333,10 @@ jobs:
     name: daemon lifetime harness (Linux)
     runs-on: ubuntu-26.04
     timeout-minutes: 75
+    # Julia's package images for the generic CPU, as in CI.yml: an image built for one runner's CPU model is rejected
+    # on a runner without one of its features, and the restored depot cache is built again.
+    env:
+      JULIA_CPU_TARGET: generic
     defaults:
       run:
         working-directory: rust
@@ -405,6 +409,9 @@ jobs:
     name: REPL signal tests (Linux, Julia 1.12)
     runs-on: ubuntu-26.04
     timeout-minutes: 20
+    # Package images for the generic CPU, as in CI.yml and the daemon lifetime harness above.
+    env:
+      JULIA_CPU_TARGET: generic
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3
