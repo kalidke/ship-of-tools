@@ -8,6 +8,12 @@ use std::time::Duration;
 use crate::sidecars::contract_tests::{depot_path, executable, isolated, within};
 use crate::sidecars::repl::{ExecAccum, EXEC_TEXT_CAP};
 
+/// Whether the daemon's children are reaped and the REPL hosts its end stops (a test row's, `in_process`) have ended.
+fn ended() -> bool {
+    let daemon = sot_containment::process();
+    daemon.live() == 0 && crate::sidecars::repl::host::tests::hosts_ended(daemon)
+}
+
 fn scratch_dir() -> PathBuf {
     let d = std::env::temp_dir().join(format!("sot-repl-execute-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
@@ -185,7 +191,7 @@ async fn res_without_done_closes_started_run() {
     assert_eq!(r.reply, refusal(&id, "error", "nope"));
     assert_closed_once(&r);
     sot_containment::process().fire().expect("fire");
-    within(Duration::from_secs(60), "owned children reaped", || sot_containment::process().live() == 0).await;
+    within(Duration::from_secs(60), "owned children reaped and the REPL host ended", ended).await;
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -231,7 +237,7 @@ async fn a_run_behind_a_repl_still_starting_says_so() {
     assert!(warned, "the start is not in the log at warn:\n{}", log.text());
     assert_eq!(r.frames.iter().map(|f| f["kind"].clone()).collect::<Vec<_>>(), ["started", "done"]);
     sot_containment::process().fire().expect("fire");
-    within(Duration::from_secs(30), "owned children reaped", || sot_containment::process().live() == 0).await;
+    within(Duration::from_secs(30), "owned children reaped and the REPL host ended", ended).await;
     let _ = std::fs::remove_dir_all(&dir);
 }
 

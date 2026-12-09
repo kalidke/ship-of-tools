@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use sot_containment::Signal;
 use crate::sidecars::mathjax::MathJax;
+use crate::sidecars::repl::host::tests::{end_hosts, hosts_ended};
 use crate::sidecars::repl::{lifecycle::ReplLifecycle, Repl};
 use tokio::sync::broadcast;
 
@@ -143,12 +144,14 @@ fn private_signal() -> &'static Signal {
     Box::leak(Box::new(Signal::new()))
 }
 
-/// A fixture's owned root, a temporary folder, with the Signal that holds the children the fixture starts. `end` is the
-/// fixture's one end: it ends every child, waits until each is reaped, then removes the root. A test that fails before
-/// its end drops this instead: the drop fires the Signal, which requests the end of every child it holds, then removes
-/// the root. A drop cannot await the reaps (the failure unwinds the runtime that runs them), so a removal that meets a
-/// killed child's last write is tried again, within `END`; a fire that fails may leave a child running, so then the
-/// root stays and its path is printed. The root is removed once: `end` takes it, and a drop after `end` finds none.
+/// A fixture's owned root, a temporary folder, with the Signal that holds the children the fixture starts and stops the
+/// REPL hosts it starts in this process (`repl::host::tests::in_process`, whose children are under Signals of their
+/// own). `end` is the fixture's one end: it ends every child and host, waits until each child is reaped and each host
+/// has returned, then removes the root. A test that fails before its end drops this instead: the drop fires the Signal
+/// and the Signal of each host's child, which requests the end of every child they hold, then removes the root. A drop
+/// cannot await the reaps (the failure unwinds the runtime that runs them), so a removal that meets a killed child's
+/// last write is tried again, within `END`; a fire that fails may leave a child running, so then the root stays and its
+/// path is printed. The root is removed once: `end` takes it, and a drop after `end` finds none.
 pub(crate) struct OwnedRoot {
     dir: Option<tempfile::TempDir>,
     sig: &'static Signal,
@@ -172,10 +175,12 @@ impl OwnedRoot {
         self.sig
     }
 
-    /// Ends every child the Signal holds, waits within `END` until each is reaped, then removes the root.
+    /// Ends every child the Signal holds and every host it stops, waits within `END` until each child is reaped and each
+    /// host has returned, then removes the root.
     pub(crate) async fn end(mut self) {
         self.sig.fire().expect("fire");
-        within(END, "owned children reaped", || self.sig.live() == 0).await;
+        let ended = || self.sig.live() == 0 && hosts_ended(self.sig);
+        within(END, "owned children reaped and the REPL hosts they stop ended", ended).await;
         // Removed while the folder is still held: a removal that fails panics into a drop that retries it.
         std::fs::remove_dir_all(self.path()).expect("remove the owned fixture root");
         self.dir.take().map(tempfile::TempDir::keep);
@@ -192,6 +197,7 @@ impl Drop for OwnedRoot {
             eprintln!("fixture root {} kept: its children are not confirmed ended: {e}", root.display());
             return;
         }
+        end_hosts(self.sig);
         let deadline = Instant::now() + END;
         loop {
             match std::fs::remove_dir_all(&root) {

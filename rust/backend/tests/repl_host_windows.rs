@@ -2,9 +2,10 @@
 //! On Windows a row's REPL host is born outside its daemon's job where that job allows breakaway (rows' Windows birth;
 //! sidecars, "The REPL host"): it outlives its daemon's end with the REPL's variables, and its Ctrl+Break reaches its
 //! Julia with no daemon left; a host still in a job above its daemon's, which allows no breakaway, says it does not
-//! survive; and `sotd repl-host end-all` ends the host of every row's REPL folder. Real daemons and a real Julia; with no
-//! Julia found a test says so and passes. Each daemon runs in a kill-on-close job that allows breakaway, nested in one
-//! that does not, which the test holds, so its host ends with the test however the test ends.
+//! survive; a row's removal ends its REPL's host and Julia before its folder goes; and `sotd repl-host end-all` ends the
+//! host of every row's REPL folder. Real daemons and a real Julia; with no Julia found a test says so and passes. Each
+//! daemon runs in a kill-on-close job that allows breakaway, nested in one that does not, which the test holds, so its
+//! host ends with the test however the test ends.
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -197,6 +198,66 @@ async fn a_windows_repl_host_left_in_a_job_does_not_say_it_survives() {
     kept.crash();
     let lane = kept.attach().await;
     kept.end(lane).await;
+}
+
+/// A process held by a handle, so its pid names it until the handle closes.
+struct Held(windows_sys::Win32::Foundation::HANDLE);
+
+impl Held {
+    fn open(pid: u32) -> Held {
+        use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE};
+        // SAFETY: opens a handle this value owns and closes in its drop.
+        let handle = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, 0, pid) };
+        assert!(!handle.is_null(), "open the process {pid}: {}", std::io::Error::last_os_error());
+        Held(handle)
+    }
+
+    /// Whether the process has exited, read without waiting.
+    fn exited(&self) -> bool {
+        sot_platform::identity::challenge_win::wait_handle(self.0, Duration::ZERO).expect("the process's state")
+    }
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        // SAFETY: the handle `open` opened, closed once.
+        unsafe { windows_sys::Win32::Foundation::CloseHandle(self.0) };
+    }
+}
+
+/// A row's removal while its REPL runs ends the REPL's host and its Julia before it retires the row's state folder
+/// (rows' removal, sidecars' R3): at the removal's reply the Julia has exited and the row's folder, the REPL's folder
+/// inside it, has been moved from its place, which Windows refuses while a live process holds a folder in it (the
+/// host's working folder is the REPL's).
+#[tokio::test]
+async fn a_rows_removal_ends_its_repl_before_its_folder_goes() {
+    let Some(julia) = julia() else { return };
+    let env = support::Env::new("winremove");
+    env.spawn_sotd_with_env(&[("SOT_JULIA_BIN", julia.as_str())]);
+    let (outer, daemon_job) = (job(false), job(true));
+    {
+        let daemon = env.daemon();
+        let daemon = daemon.as_ref().expect("the daemon");
+        outer.assign(daemon).expect("the daemon in the outer job");
+        daemon_job.assign(daemon).expect("the daemon in a job of its own inside it");
+    }
+    let (mut conn, mut id) = support::connect_and_hello(&env.socket_path).await;
+    let root = env.workspace_project_root.to_string_lossy().into_owned();
+    let create = json!({ "label": "winremove", "project_root": root, "runtime": "capsule", "agent": "none" });
+    let created = call(&mut conn, id, op::WORKSPACE_CREATE, create).await;
+    let row = created["workspace_id"].as_str().unwrap_or_else(|| panic!("a row: {created}")).to_owned();
+    id += 1;
+    support::poll_for_phase(&mut conn, &mut id, &row, "ready", LONG).await;
+    let req = json!({ "workspace_id": row, "input": { "kind": "eval", "code": "getpid()" }, "timeout_ms": 150_000 });
+    let ran = call(&mut conn, id, op::REPL_EXECUTE, req).await;
+    let pid = ran["values"][0]["text"].as_str().and_then(|text| text.parse().ok()).unwrap_or_else(|| panic!("the pid: {ran}"));
+    let repl = Held::open(pid);
+    let folder = env.state_root.join("sot").join("workspaces").join(&row);
+    assert!(folder.join("repl").is_dir(), "the REPL's folder is not in its row's: {}", folder.display());
+    let removed = call(&mut conn, id + 1, op::WORKSPACE_DESTROY, json!({ "workspace_id": row })).await;
+    assert!(removed.get("error").is_none(), "the removal: {removed}");
+    assert!(repl.exited(), "the REPL's Julia outlived its row's removal");
+    assert!(!folder.exists(), "the removed row's folder stayed in place: a process held it ({})", folder.display());
 }
 
 /// A host this test started, ended when the test fails, so a failure leaves nothing running.

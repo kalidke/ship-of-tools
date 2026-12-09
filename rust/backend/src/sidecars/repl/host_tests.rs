@@ -16,7 +16,8 @@ use std::{path::Path, sync::atomic::{AtomicUsize, Ordering}};
 
 /// A birth that serves a host on a task of this process until `stop` fires (a test's end of its host; the product's
 /// host outlives the daemon), its child under `host`, never the REPL's Signal. It holds the folder's fence as
-/// `sotd repl-host` does, and frees it once the host has ended; `keep` is held as long as the birth is.
+/// `sotd repl-host` does, and frees it once the host has ended; `keep` is held as long as the birth is. Each host it
+/// starts is listed with `stop` until it has ended (`hosts_ended`, `end_hosts`).
 pub(crate) fn in_process(stop: &'static Signal, host: &'static Signal, keep: Option<tempfile::TempDir>) -> HostBirth {
     Arc::new(move |launch: &Launch| {
         let _held = &keep;
@@ -27,13 +28,47 @@ pub(crate) fn in_process(stop: &'static Signal, host: &'static Signal, keep: Opt
         };
         let (exited, born) = oneshot::channel();
         let launch = launch.clone();
+        let ended = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        listed().push(Listed { stop, child: host, ended: Arc::clone(&ended) });
         tokio::spawn(async move {
             sot_repl_host::host::serve(launch, host, stop.fired()).await;
             drop(fence);
+            ended.store(true, std::sync::atomic::Ordering::SeqCst);
             let _ = exited.send(Some(0));
         });
         Ok(Born::Started(born))
     })
+}
+
+/// A host `in_process` started: the Signal that stops it, its child's Signal, and whether it has returned.
+struct Listed {
+    stop: &'static Signal,
+    child: &'static Signal,
+    ended: Arc<std::sync::atomic::AtomicBool>,
+}
+
+/// The hosts `in_process` started in this process.
+static LISTED: std::sync::Mutex<Vec<Listed>> = std::sync::Mutex::new(Vec::new());
+
+fn listed() -> std::sync::MutexGuard<'static, Vec<Listed>> {
+    LISTED.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Whether every host `stop` stops has returned and its child's Signal holds no child: a fixture that fired `stop`
+/// waits for this before it removes a folder the child may hold (on Windows a live process's folder cannot be removed).
+pub(crate) fn hosts_ended(stop: &'static Signal) -> bool {
+    let stopped_by = |h: &&Listed| std::ptr::eq(h.stop, stop);
+    listed().iter().filter(stopped_by).all(|h| h.ended.load(std::sync::atomic::Ordering::SeqCst) && h.child.live() == 0)
+}
+
+/// Fires the child's Signal of every host `stop` stops, for an end that cannot await the hosts (a fixture's drop,
+/// while the failure unwinds the runtime that runs them): their children end all the same.
+pub(crate) fn end_hosts(stop: &'static Signal) {
+    for host in listed().iter().filter(|h| std::ptr::eq(h.stop, stop)) {
+        if let Err(e) = host.child.fire() {
+            eprintln!("a test's REPL host's child is not confirmed ended: {e}");
+        }
+    }
 }
 
 /// A Signal of its own, for a host's child.
