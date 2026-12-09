@@ -384,7 +384,7 @@ sot_replace_cost() {  # <sotd-bin> <socket>
     case $? in 0|3) ;; *) echo "its rows keep running; their REPLs may restart"; return 0 ;; esac
     labels="$(printf '%s\n' "$lines" | awk 'sub(/^repl /, "") { out = out (out == "" ? "" : ", ") $0 } END { print out }')"
     [ -z "$labels" ] || cost="its rows keep running; these REPLs restart: $labels"
-    ! printf '%s\n' "$lines" | grep -qx 'pluto server' || cost="$cost; the Pluto server and its notebooks end"
+    [ "$(printf '%s\n' "$lines" | grep -cx 'pluto server')" = 0 ] || cost="$cost; the Pluto server and its notebooks end"
     echo "$cost"
 }
 
