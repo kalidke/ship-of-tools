@@ -87,7 +87,9 @@ over this page. The table above says what each guarantees to the rest.
 - **sidecars:** `rust/backend/src/sidecars/CLAUDE.md`. The REPL announces its browser ports through a capability pages
   owns, so sidecars names nothing in pages. Rests on: containment, platform, the julia resolver. Does not: serve pages.
   Its child primitives (a child's folder, its display, its stderr tail) and the Julia resolver are the crate
-  `sot-sidecar-child` (`rust/sidecar-child/`), which calls nothing of the daemon's.
+  `sot-sidecar-child` (`rust/sidecar-child/`), which calls nothing of the daemon's. The crate `sot-repl-host`
+  (`rust/repl-host/`) holds the REPL child's recipe and the REPL host (`sotd repl-host`), its relay and its lane; no
+  daemon starts a host yet.
 - **pages:** `rust/backend/src/pages/CLAUDE.md`. Rests on: topology, sidecars (Pluto's grant), containment. Owns: the
   grant tables (memory only). Does not: render documents itself.
 - **fe-net, fe-ui:** `rust/frontend/src/net/CLAUDE.md` and `rust/frontend/src/ui/CLAUDE.md`. fe-net rests on wire, topology, platform, lifecycle's window lease; owns
@@ -103,9 +105,10 @@ over this page. The table above says what each guarantees to the rest.
 
 Today (crates): platform <- {containment, protocol, capsule, updater}; protocol <- capsule (the row socket's frames,
 since 6c-1a1); protocol <- chat; platform <- chat; chat <- backend; {protocol, capsule} <- topology;
-{platform, protocol, containment} <- sidecar-child <- backend; the backend depends on protocol, topology, updater,
-containment, capsule, chat, sidecar-child and platform, the frontend on all of those but containment, chat and
-sidecar-child. Wire
+{platform, protocol, containment} <- sidecar-child <- backend; {sidecar-child, capsule, containment, platform,
+protocol} <- repl-host <- backend; the backend depends on protocol, topology, updater, containment, capsule, chat,
+sidecar-child, repl-host and platform, the frontend on all of those but containment, chat, sidecar-child and
+repl-host. Wire
 (protocol) depends on platform alone; topology on wire, platform and capsule (the capsule's `Endpoint`); containment
 on platform alone. Inside `sot-backend`
 (one binary, no library target) the modules form one cycle: {agents chat clients comm files lifecycle pages rows server
@@ -120,8 +123,9 @@ Target (one crate per subsystem, acyclic; a call the contract does not name does
 - capsule -> platform (and its own store, leg, supervisor, lanes, attach client inside, or the D2 replacement)
 - topology -> wire, platform, containment, capsule (the lane client's endpoint)
 - sidecar-child -> wire, platform, containment
+- repl-host -> wire, platform, containment, capsule, sidecar-child
 - files, agents -> wire, platform, containment
-- sidecars -> wire, platform, containment, sidecar-child
+- sidecars -> wire, platform, containment, sidecar-child, repl-host
 - pages -> wire, topology, containment, sidecars (Pluto's grant read through a narrow trait)
 - messaging -> wire, topology, platform, containment
 - rows -> capsule, agents, sidecars, files, messaging (handle binding), containment, platform

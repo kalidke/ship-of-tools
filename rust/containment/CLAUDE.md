@@ -67,11 +67,11 @@ of each.
    group; a child that shares the daemon's console (one that asks for no console of its own) is reached through it, so
    the event can also reach processes outside the group that share that console. Windows isolation of the event has no
    test.
-8. **On Linux the guard kills the daemon's children until it has none, within `DRAIN_BOUND`.** Every serving daemon is
-   the child of a guard (`guard::install`) that is a subreaper, forked before any thread exists
-   (`guard::require_one_thread` refuses a second thread), mirrors the daemon's end, and then kills its own children
-   (every orphan of the subtree comes to it) until it has none. The drain is bounded, not the death: a `SIGKILL` the guard
-   cannot deliver (a descendant of other credentials) is ignored, a process in uninterruptible sleep outlasts the bound,
+8. **On Linux the guard kills the daemon's children until it has none, within `DRAIN_BOUND`.** Every serving daemon, and
+   every REPL host (`sotd repl-host`), is the child of a guard (`guard::install`) that is a subreaper, forked before
+   any thread exists (`guard::require_one_thread` refuses a second thread), mirrors the daemon's end, and then kills
+   its own children (every orphan of the subtree comes to it) until it has none. The drain is bounded, not the death: a
+   `SIGKILL` the guard cannot deliver (a descendant of other credentials) is ignored, a process in uninterruptible sleep outlasts the bound,
    and at the bound the guard logs each child that remains ("did not end within ...; it has SIGKILL pending") and exits.
    Also outside it: a process a broker started, the guard itself killed, and a capsule (its durable parent is born before
    the guard). On macOS only controlled ends end children (the daemon's terminal fires first); Windows has the job.
@@ -105,7 +105,8 @@ on macOS), windows-sys (jobs, console events, toolhelp for resuming a suspended 
 
 ## Calls out
 `sot_containment::{Signal, process, Contained, ContainedStd, reset_child_signal}` and
-`sot_containment::guard::{require_one_thread, install, guard_pid, DRAIN_BOUND}` (Linux). `Signal::claim_exit` serves
+`sot_containment::guard::{require_one_thread, install, guard_pid, DRAIN_BOUND}` (Linux; `install` in the serving
+daemon's prologue and in `sotd repl-host`'s). `Signal::claim_exit` serves
 lifecycle's terminal (one exit takes the claim) and has no other reader; it is lifecycle's state kept on the signal (the
 terminal's tests use private signals, so a lifecycle-owned claim would need them redone), listed in the result of pass
 5b-1 for the lifecycle follow-up. Behind the `test-support` feature the crate also exposes the fault hooks and observers
