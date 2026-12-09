@@ -422,8 +422,11 @@ caller gets an earlier handle's answer; its `in_flight` counts against R2's 16; 
 A lane's end is read from the folder (`client::lane_end`): the host's record (the child's death, its display's end, a
 spawn that failed), none ("the REPL host ended with no record (killed)"), or the fence still held (another connection
 took the lane: the REPL reads `starting`, and its next request takes the lane back). The daemon's signal ends the
-REPL through the host's end. Limits: the host is a daemon descendant, so the REPL ends with the daemon as before; the
-lane is any process of the account's (the crate's limit).
+REPL through the host's end. Limits: the host is a daemon descendant, so the REPL ends with the daemon as before, but
+for a SIGKILL of the daemon's guard, which no drain follows (containment's guarantee 8): the host and its child then
+live on, where a child of the daemon ended at its input's end (`tests/child_folders.rs`
+`a_killed_guards_repl_host_ends_at_its_envs_end`, whose `Env` ends them); the lane is any process of the account's
+(the crate's limit).
 
 ## Owns
 - Per row a `Kernel` and a `Repl` handle (the row builds them lazily, `Workspace::kernel`, `Workspace::repl`); the

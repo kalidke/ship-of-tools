@@ -1,7 +1,7 @@
 #![cfg(target_os = "linux")]
-//! The shared support's own answers: the capsule listing includes what is the test's own and excludes the rest, a read
-//! that fails is never read as absence, a kill never signals a process whose identity changed after its pidfd opened,
-//! and the command it gives a daemon names the Julia binary the runner found.
+//! The shared support's own answers: the capsule and REPL host listings include what is the test's own and exclude the
+//! rest, a read that fails is never read as absence, a kill never signals a process whose identity changed after its
+//! pidfd opened, and the command it gives a daemon names the Julia binary the runner found.
 
 #[allow(dead_code, reason = "the shared fixture serves more suites than this one uses")]
 mod support;
@@ -84,6 +84,23 @@ fn the_capsule_listing_includes_its_own_and_excludes_the_rest() {
         (16, argv(&["/elsewhere/sot-capsule", "supervise", "/tmp/sotcw-abc/state/x"])),
     ]);
     assert_eq!(select(&fs), Ok(vec![(false, 11), (true, 10)]));
+}
+
+/// The REPL host listing includes a host over the root, by any program path, wherever its `--dir` stands, and excludes
+/// another subcommand, another root, a root that only shares a prefix, and a process with no command line.
+#[test]
+fn the_repl_host_listing_includes_its_own_and_excludes_the_rest() {
+    let dir = "/tmp/sotcw-abc/state/sot/workspaces/ws-a/repl";
+    let fs = FakeProc::of(vec![
+        (20, argv(&["/scratch/target/debug/sotd", "repl-host", "--dir", dir, "--survives", "0"])),
+        (21, argv(&["sotd", "repl-host", "--claim-fd", "3", "--dir", dir])),
+        (22, argv(&["/scratch/target/debug/sotd", "--project-root", dir])),
+        (23, argv(&["sotd", "repl-host", "--dir", "/tmp/sotcw-other/state/sot/workspaces/ws-a/repl"])),
+        (24, argv(&["sotd", "repl-host", "--dir", "/tmp/sotcw-abc/state-two/sot/workspaces/ws-a/repl"])),
+        (25, Ok(Vec::new())),
+        (26, argv(&["sotd", "repl-host", "--workspace", dir])),
+    ]);
+    assert_eq!(support::select_repl_hosts(&fs, std::path::Path::new(ROOT)), Ok(vec![20, 21]));
 }
 
 /// A process that ended between the listing and the read is absent; any other failed read, or a failed listing, is an

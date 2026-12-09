@@ -9,9 +9,10 @@
 //! however it went) is the cue. The reaper then does what `Drop` does: it stops each unit, ends each daemon whose
 //! command line still names the `Env`'s project root after `--project-root` (every daemon an `Env` starts does; TERM,
 //! which its guard forwards, then KILL past `STOP_BOUND`; the identity is read after the pidfd is opened), sweeps the
-//! capsules over the state root ([`sweep_capsules`]) and removes the folders. After an ordinary end it finds all of that
-//! done. While any process still names a folder (one it could not end, or one it never was told) it keeps the folders,
-//! and names what is left in `sot-test-reaper.txt` in the `Env`'s first folder.
+//! capsules over the state root ([`sweep_capsules`]), ends the REPL hosts over it ([`end_repl_hosts`]) and removes the
+//! folders. After an ordinary end it finds all of that done. While any process still names a folder (one it could not
+//! end, or one it never was told) it keeps the folders, and names what is left in `sot-test-reaper.txt` in the `Env`'s
+//! first folder.
 //!
 //! Limits: Linux only (a macOS capsule, and a Windows capsule outside the test's job, outlive a killed test). A kill of
 //! the test's whole control group (a test container's end, a stop of the unit or scope the test runs
@@ -181,7 +182,7 @@ pub(crate) fn end_daemon_of(pid: u32, project: &Path) -> Result<(), String> {
     Err(format!("daemon {pid} still lives {BOUND:?} after SIGKILL"))
 }
 
-/// What `Drop` does, in its order: the units, the daemons, the capsules. Returns what it could not end.
+/// What `Drop` does, in its order: the units, the daemons, the capsules, the REPL hosts. Returns what it could not end.
 fn reap(told: &Told) -> Vec<String> {
     let mut left = Vec::new();
     for unit in &told.units {
@@ -202,12 +203,15 @@ fn reap(told: &Told) -> Vec<String> {
         if let Err(error) = sweep_capsules(root) {
             left.push(error);
         }
+        if let Err(error) = end_repl_hosts(root) {
+            left.push(error);
+        }
     }
     left
 }
 
 /// The processes, other than this one, whose command line names any of `folders`.
-fn naming(folders: &[PathBuf]) -> Vec<u32> {
+pub(crate) fn naming(folders: &[PathBuf]) -> Vec<u32> {
     let own = std::process::id();
     let Ok(listing) = std::fs::read_dir("/proc") else { return Vec::new() };
     let mut found: Vec<u32> = listing

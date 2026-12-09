@@ -4,7 +4,8 @@
 //! daemon holds by a lock while it has child folders, and with a display a REPL child's holds the display's cookie and
 //! log. A stop (TERM to the guard) and a close remove it at the daemon's terminal. A SIGKILL of the guard runs no code
 //! in the daemon and leaves it, and the next daemon's start in the same temporary folder removes it, while a running
-//! daemon's stays, whether or not the two daemons share a pid namespace.
+//! daemon's stays, whether or not the two daemons share a pid namespace. Nor does a SIGKILL of the guard reach the REPL
+//! host (`sotd repl-host`) its daemon started, which the `Env`'s end then ends.
 
 #[allow(dead_code, reason = "the shared fixture serves more suites than this one uses")]
 mod support;
@@ -128,6 +129,22 @@ async fn a_killed_guards_folders_go_at_the_next_start_and_a_running_daemons_stay
     next.kill_daemon_bounded().await;
     running.kill_daemon_bounded().await;
     assert_eq!(present(tmp.path(), &kept), Vec::<String>::new(), "and go at its stop");
+}
+
+/// A SIGKILL of the guard does not reach the REPL host its daemon started (containment's guarantee 8 names the limit),
+/// so the host and its child outlive the daemon; the `Env`'s end ends them, and no process names its folder after.
+#[tokio::test]
+async fn a_killed_guards_repl_host_ends_at_its_envs_end() {
+    let tmp = tempfile::tempdir().expect("the daemons' temporary folder");
+    let env = Env::new("childhost");
+    daemon_with_a_child(&env, tmp.path(), false).await;
+    kill_the_guard(&env).await;
+    let folder = env.daemon_project_root.parent().expect("the env's folder").to_path_buf();
+    let hosts = support::select_repl_hosts(&support::RealProcFs, &env.state_root).expect("the REPL host listing");
+    assert!(!hosts.is_empty(), "premise: the REPL host outlives its daemon whose guard was killed");
+    drop(env);
+    let left = support::naming(&[folder]);
+    assert_eq!(left, Vec::<u32>::new(), "no process names the env's folder after its end (the hosts were {hosts:?})");
 }
 
 /// Whether this account can make a pid namespace here (`unshare` with a user namespace of its own); says why not.

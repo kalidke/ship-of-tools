@@ -452,6 +452,91 @@ fn kill_own(pids: &[u32], state_root: &Path) {
     kill_verified(&RealProcFs, pids, &sot_capsule_exe(), state_root).unwrap_or_else(|error| panic!("{error}"));
 }
 
+/// How long a REPL host has to end after its TERM (its stop: it kills its child, writes `ended` and exits, and its guard
+/// then ends what the child left) before it is sent KILL.
+#[cfg(target_os = "linux")]
+const HOST_STOP_BOUND: Duration = Duration::from_secs(10);
+
+/// Whether `cmdline` is a REPL host over `state_root`: `<program> repl-host ...` with `--dir` naming a folder under
+/// `state_root`. A host's guard has its host's command line (it forks and never execs), so both are hosts here.
+#[cfg(target_os = "linux")]
+fn is_repl_host(cmdline: &[u8], state_root: &Path) -> bool {
+    use std::os::unix::ffi::OsStrExt;
+    let argv: Vec<&std::ffi::OsStr> = cmdline.split(|b| *b == 0).map(std::ffi::OsStr::from_bytes).collect();
+    argv.get(1).is_some_and(|sub| *sub == "repl-host")
+        && argv.windows(2).any(|w| w[0] == "--dir" && Path::new(w[1]).starts_with(state_root))
+}
+
+/// The pids of every REPL host over `state_root` (guards and the hosts they serve), whatever program path started it.
+/// `Err`, with the account, whenever a read failed for any reason but the process being gone, as for the capsules.
+#[cfg(target_os = "linux")]
+pub fn select_repl_hosts(fs: &dyn ProcFs, state_root: &Path) -> Result<Vec<u32>, String> {
+    let mut found = Vec::new();
+    for pid in fs.pids().map_err(|error| format!("list /proc for the REPL host list: {error}"))? {
+        match fs.cmdline(pid) {
+            Ok(cmdline) if is_repl_host(&cmdline, state_root) => found.push(pid),
+            Ok(_) => {}
+            Err(error) if is_gone_error(&error) => {}
+            Err(error) => return Err(format!("read /proc/{pid}/cmdline for the REPL host list: {error}")),
+        }
+    }
+    found.sort_unstable();
+    Ok(found)
+}
+
+/// Ends every REPL host over `state_root`: TERM, then KILL to any left past `HOST_STOP_BOUND`, each through a pidfd
+/// opened before its command line is read again, so a pid the kernel has given another process is never signaled. A
+/// row's host is in its daemon's kill domain, which a SIGKILL of the daemon's guard does not reach (containment's
+/// guarantee 8), so such a host outlives its daemon. `Err` names what is left, or why the listing failed. Never panics:
+/// `Env`'s `Drop` and the reaper call it.
+#[cfg(target_os = "linux")]
+pub fn end_repl_hosts(state_root: &Path) -> Result<(), String> {
+    use sot_platform::identity::challenge_unix::{pidfd_open, poll_pidfd_readable};
+    use std::os::fd::AsRawFd;
+    let mut held = Vec::new();
+    for pid in select_repl_hosts(&RealProcFs, state_root)? {
+        let fd = match pidfd_open(pid) {
+            Ok(fd) => fd,
+            Err(error) if error.raw_os_error() == Some(libc::ESRCH) => continue,
+            Err(error) => return Err(format!("pidfd_open({pid}): {error}")),
+        };
+        match RealProcFs.cmdline(pid) {
+            Ok(cmdline) if is_repl_host(&cmdline, state_root) => held.push((pid, fd)),
+            Ok(_) => {}
+            Err(error) if is_gone_error(&error) => {}
+            Err(error) => return Err(format!("read /proc/{pid}/cmdline after opening its pidfd: {error}")),
+        }
+    }
+    for (signal, bound) in [(libc::SIGTERM, HOST_STOP_BOUND), (libc::SIGKILL, BOUND)] {
+        let deadline = Instant::now() + bound;
+        let mut left = Vec::new();
+        for (pid, fd) in held {
+            // SAFETY: pidfd_send_signal takes a pidfd, a signal number, a null siginfo and flags 0.
+            let rc = unsafe { libc::syscall(libc::SYS_pidfd_send_signal, fd.as_raw_fd(), signal, std::ptr::null::<libc::c_void>(), 0) };
+            if rc < 0 {
+                let error = std::io::Error::last_os_error();
+                if error.raw_os_error() != Some(libc::ESRCH) {
+                    return Err(format!("pidfd_send_signal({pid}, {signal}): {error}"));
+                }
+            }
+            left.push((pid, fd));
+        }
+        held = Vec::new();
+        for (pid, fd) in left {
+            match poll_pidfd_readable(fd.as_raw_fd(), deadline.saturating_duration_since(Instant::now())) {
+                Ok(true) => {}
+                Ok(false) => held.push((pid, fd)),
+                Err(error) => return Err(format!("wait for REPL host {pid} to end: {error}")),
+            }
+        }
+        if held.is_empty() {
+            return Ok(());
+        }
+    }
+    let pids: Vec<u32> = held.iter().map(|(pid, _)| *pid).collect();
+    Err(format!("leaves REPL hosts {pids:?} over {state_root:?}, {BOUND:?} after SIGKILL"))
+}
+
 /// SIGKILL this env's own supervisor ([`own_supervisor_pids`], through [`kill_verified`]) and wait it gone: simulates
 /// the authority crashing outright (never a graceful `stop`, which would publish its own end-of-authority state
 /// cleanly). A test that kills a supervisor expects one: finding none fails it.

@@ -192,8 +192,8 @@ pub(crate) use self::procs::*;
 #[cfg(target_os = "linux")]
 pub(crate) use self::reaper::Reaper;
 #[cfg(target_os = "linux")]
-#[allow(unused_imports, reason = "only support_checks pins the reaper's rules")]
-pub(crate) use self::reaper::{end_daemon_of, finish, Told};
+#[allow(unused_imports, reason = "only the suites that pin the reaper's rules use them")]
+pub(crate) use self::reaper::{end_daemon_of, finish, naming, Told};
 pub async fn try_connect(socket_path: &Path) -> Option<LocalStream> {
     let name = socket_path
         .to_str()
