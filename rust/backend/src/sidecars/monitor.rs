@@ -178,8 +178,10 @@ const RESPAWN_BACKOFF: Duration = Duration::from_secs(5);
 /// connect) is ended and started again: `nvidia-smi` or ssh can hang, and one out of descriptors prints only bad lines.
 const SAMPLER_SILENT: Duration = Duration::from_secs(20);
 /// How long a sampler's stderr is read for its last words after its stdout ended: the script says on stderr why it
-/// ends and then exits, and the two pipes can reach `supervise` in either order.
-const LAST_WORDS: Duration = Duration::from_millis(250);
+/// ends and then exits, and the two pipes can reach `supervise` in either order. A second holds a loaded computer
+/// (250 ms did not hold two hosted Macs, where the words a stand-in wrote 0.1 s after its stdout ended came later than
+/// that) and is short beside `RESPAWN_BACKOFF`, which follows it; the read ends at once when stderr ends.
+const LAST_WORDS: Duration = Duration::from_secs(1);
 
 /// A monitored host: display name plus how to run the sampler on it.
 #[derive(Debug, Clone)]

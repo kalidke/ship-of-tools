@@ -124,7 +124,7 @@ of each.
     turns ssh sharing off as the bridges do (`sampler_command`). A sampler that gives no sample for `SAMPLER_SILENT`
     (20 s), silent or printing only lines that do not parse, is ended, shown stale, and started again after
     `RESPAWN_BACKOFF` (5 s); the reason it logs carries the last line it wrote to stderr, read for up to `LAST_WORDS`
-    (250 ms) after its stdout ends, and a repeated reason is
+    (1 s, which a loaded computer needs) after its stdout ends, and a repeated reason is
     logged once (`should_log`). A process name reaches the daemon as `/proc` gives it: the awk joins a stat line a `\n`
     in the name split, and the daemon makes control characters spaces before parsing. A sampler reads every GPU from
     one `nvidia-smi` it starts for its life (`-l`, one line per GPU each interval), after one query that lists the
