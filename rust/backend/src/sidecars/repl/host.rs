@@ -67,14 +67,16 @@ pub(super) async fn reach(folder: &Path, birth: &HostBirth, launch: &Launch) -> 
 }
 
 /// What the next REPL's first eval says of a host whose record no daemon read (`ended`: it ended while no daemon was
-/// attached): its cause and status, and how long before this daemon read the record; nothing for an end that was asked
-/// for or a start that failed, whose asker was told.
+/// attached): when, by its cause (a signal ends a host when the computer or its login session ends, after the daemon's
+/// own stop let it go), its cause and status, and how long before this daemon read the record; nothing for an end that
+/// was asked for or a start that failed, whose asker was told.
 pub(super) fn away(ended: Option<Ended>) -> Option<String> {
     let ended = ended.filter(|ended| ended.cause != "asked" && ended.cause != "spawn_failed")?;
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
     let minutes = now.saturating_sub(ended.at_ms) / 60_000;
+    let when = if ended.cause == "signal" { "when the computer or its session ended" } else { "while the daemon was away" };
     Some(format!(
-        "the REPL before this one ended while the daemon was away ({}, {}), {minutes} min before this daemon found it; \
+        "the REPL before this one ended {when} ({}, {}), {minutes} min before this daemon found it; \
          this is a new REPL, and nothing the old one defined or loaded is here",
         ended.cause, ended.status
     ))

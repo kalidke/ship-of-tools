@@ -473,7 +473,7 @@ async fn a_repl_that_died_while_no_daemon_listened_is_told_at_the_next_eval() {
     std::fs::write(stub.path("julia.go"), "").expect("go");
     let folder = tempfile::tempdir().expect("a REPL folder");
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).expect("the clock").as_millis() as u64;
-    let ended = Ended { at_ms: now - 3 * 60_000, cause: "signal".into(), status: "signal 9".into(), stderr_tail: Vec::new() };
+    let ended = Ended { at_ms: now - 3 * 60_000, cause: "died".into(), status: "signal 9".into(), stderr_tail: Vec::new() };
     std::fs::write(folder.path().join("ended"), serde_json::to_vec(&ended).expect("a record")).expect("the record");
     let host = host_signal();
     let repl = stub.repl(folder.path(), &in_process(host, host, None));
@@ -482,9 +482,36 @@ async fn a_repl_that_died_while_no_daemon_listened_is_told_at_the_next_eval() {
     assert!(!folder.path().join("ended").exists(), "the record is read once");
     answer(&repl, 1).await.expect("the next eval");
     let told = std::fs::read_to_string(stub.path("julia.previous")).unwrap_or_default();
-    let words = "the REPL before this one ended while the daemon was away (signal, signal 9), 3 min before this daemon";
+    let words = "the REPL before this one ended while the daemon was away (died, signal 9), 3 min before this daemon";
     assert!(told.starts_with(words), "{told}");
     host.fire().expect("the host's end");
+}
+
+/// A host ended by a signal while no daemon listened (a reboot or a logout stops it after its daemon's end detached it)
+/// is told at the next eval as ended with the computer or its session, not while the daemon was away.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_repl_ended_by_a_signal_while_no_daemon_listened_is_told_it_ended_with_the_computer() {
+    let stub = Stub::new(&format!("printf '%s' \"$SOT_PREVIOUS_END\" > \"$0.previous\"\n{ANSWERS}"));
+    std::fs::write(stub.path("julia.go"), "").expect("go");
+    let folder = tempfile::tempdir().expect("a REPL folder");
+    let (daemon, stop) = (host_signal(), host_signal());
+    let project = stub.root.path().to_path_buf();
+    let repl = |daemon, birth| Repl::new(broadcast::channel(256).0, Some("ws-host".into()), project.clone(), daemon, Some(folder.path().into()), birth);
+    let first = repl(daemon, in_process(stop, host_signal(), None));
+    answer(&first, 1).await.expect("the first child's eval");
+    daemon.fire().expect("the daemon's end");
+    within(Duration::from_secs(30), "the daemon lets the host go", || first.state() == ReplLifecycle::Dead).await;
+    stop.fire().expect("the signal that ends the host");
+    within(Duration::from_secs(30), "the host ends by the signal", || hosts_ended(stop)).await;
+    let next = host_signal();
+    let second = repl(host_signal(), in_process(next, host_signal(), None));
+    second.attach_live().await.expect("the next daemon's start");
+    answer(&second, 2).await.expect("the next eval");
+    let told = std::fs::read_to_string(stub.path("julia.previous")).unwrap_or_default();
+    let words = "the REPL before this one ended when the computer or its session ended (signal, ";
+    next.fire().expect("the next host's end");
+    assert!(told.starts_with(words), "{told}");
 }
 
 /// A run no window numbered, which a host carried over its daemon's end, is the next daemon's: its attach announces it

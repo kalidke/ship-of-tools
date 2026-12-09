@@ -441,8 +441,12 @@ the REPL's state at its start when the start resumes (`Repl::attach_live`, which
 the listener binds), else at its first request; a Close or a row's removal ends it (R3). A host that ended while no
 daemon was attached (its fence free, its record left) is found at that attach or at the next reach: the REPL reads
 `dead`, the record is read and removed, and the next child's first eval says why and how long before this daemon found
-it (`host::away`; an end that was asked for and a start that failed say nothing, their asker was told; test
-`repl/host_tests.rs::a_repl_that_died_while_no_daemon_listened_is_told_at_the_next_eval`). Each daemon's first run
+it, and when by its cause: a host ended by a signal is said to have ended when the computer or its session ended (a
+reboot or a logout stops it once its daemon's stop has let it go), any other while the daemon was away (`host::away`; an end that was
+asked for and a start that failed say nothing, their asker was told; tests `repl/host_tests.rs`:
+`a_repl_that_died_while_no_daemon_listened_is_told_at_the_next_eval`,
+`a_repl_ended_by_a_signal_while_no_daemon_listened_is_told_it_ended_with_the_computer`; limit: a signal sent by
+anything else, a person's `kill` or a stop of the durable parent's scope, is told the same way). Each daemon's first run
 number is drawn at random in [2^40, 2^53 - 2^32), 2^40 when the system gives no random bytes, so a run a host carried
 over a restart is unlikely to share its number with one this daemon numbers (`numbers::first`; two daemons' numbers
 overlap with a probability of about 2N/2^53 for N runs each; test
