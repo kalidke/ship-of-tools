@@ -16,11 +16,14 @@ use std::{path::Path, sync::atomic::{AtomicUsize, Ordering}};
 
 /// A birth that serves a host on a task of this process until `stop` fires (a test's end of its host; the product's
 /// host outlives the daemon), its child under `host`, never the REPL's Signal. It holds the folder's fence as
-/// `sotd repl-host` does, and frees it once the host has ended; `keep` is held as long as the birth is. Each host it
-/// starts is listed with `stop` until it has ended (`hosts_ended`, `end_hosts`).
+/// `sotd repl-host` does, and frees it once the host has ended; `keep` is held as long as the birth is and each host it
+/// started has not ended, so a folder `keep` removes goes only once no host holds a file in it (Windows refuses that
+/// removal, and the folder would stay). Each host it starts is listed with `stop` until it has ended (`hosts_ended`,
+/// `end_hosts`).
 pub(crate) fn in_process(stop: &'static Signal, host: &'static Signal, keep: Option<tempfile::TempDir>) -> HostBirth {
+    let keep = Arc::new(keep);
     Arc::new(move |launch: &Launch| {
-        let _held = &keep;
+        let keep = Arc::clone(&keep);
         let fence = match sot_capsule::supervisor::fence::lock_supervisor(&launch.dir) {
             Ok(fence) => fence,
             Err(sot_capsule::Error::State(_)) => return Ok(Born::Contended),
@@ -33,6 +36,7 @@ pub(crate) fn in_process(stop: &'static Signal, host: &'static Signal, keep: Opt
         tokio::spawn(async move {
             sot_repl_host::host::serve(launch, host, stop.fired()).await;
             drop(fence);
+            drop(keep);
             ended.store(true, std::sync::atomic::Ordering::SeqCst);
             let _ = exited.send(Some(0));
         });
