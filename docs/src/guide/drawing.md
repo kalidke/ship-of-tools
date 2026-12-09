@@ -119,18 +119,27 @@ or with one of Unicode's line separators.
 
 ### On a page of a PDF
 
-With drawing off (`d`), drag over the words of the page the preview shows and release: the words are marked, and the
-status line says `selection shared: the agent sees it at its next prompt`. The agent is given the words as they are
-copied (see [Previews](previews.md)), with the PDF's path and the page number. Nothing is sent while you drag.
+1. With drawing off (`d`), drag over the words of the page the preview shows and release: the words are marked, and
+   the status line says `selection shared: the agent sees it at its next prompt`. Nothing is sent while you drag.
+2. Press `Ctrl+ArrowRight` to give the agent pane the keys, then type your prompt and send it. Do not click in the agent
+   pane: a click anywhere in the window clears the selection and stops sharing it.
+
+The agent is given the words as they are copied (see [Previews](previews.md)), with the PDF's path and the page
+number: every word from the first you selected to the last, in the order the page's text runs. That can include words
+the marks do not show: lines of a zoomed page outside the part in view, text placed off the page or drawn invisibly,
+and, on a page of two columns, the rest of a column between the ends of your drag. Look at the marks, and select less
+when a selection crosses columns.
 
 The computer that runs the session reads the page's words again when you release, and shares them only if they are
-the words the preview marked. If the PDF was written again in between, or that computer could not read the page, the
-window says `selection not shared: the page's text changed or could not be read`; select again. If that computer has an
-older Ship of Tools, which can show and copy a page's words but not share them, the window says
+the words the preview marked. If the PDF was written again in between, or that computer could not read the page in
+time, the window says `selection not shared: the page's text changed or could not be read`, and the words stay marked
+but are not shared and not asked for again: select again. If that computer has an older Ship of Tools, which can show
+and copy a page's words but not share them, the window says
 `selection not shared: this daemon cannot share text from a PDF page; update it`.
 
 The words win over a drawing on the same page: while they are selected the agent is given them, and once they are
-cleared (a click, `Escape`, another page) the drawing is shared again. A stroke clears the selected words.
+cleared (a click or `Escape`) the drawing is shared again. When the words are not shared, the drawing stays shared. A
+stroke clears the selected words.
 
 ## What the agent receives
 
@@ -170,7 +179,7 @@ A drawing or a selection is shared while it is on screen in the selected session
 page or canvas, the highlight on the selected text. When it leaves the screen the agent is no longer given it, and the
 window shows no message for that. To be sure of what the agent has, look at the preview before you send a prompt.
 
-- **To stop sharing a selection:** click in the preview, or press `Escape` with the preview holding the keys. That
+- **To stop sharing a selection:** click anywhere in the window, or press `Escape` with the preview holding the keys. That
   `Escape` also does what `Escape` does there otherwise: it restores a maximized pane or the wide preview when one is
   on, and if neither is, gives the keys back to the navigation tree.
 - **To stop sharing a drawing:** clear it with `Delete`, or erase or undo until no ink is left.
@@ -178,7 +187,7 @@ window shows no message for that. To be sure of what the agent has, look at the 
 These remove the highlight of a selection, and so stop sharing it; select again afterwards:
 
 - showing another file, or switching to another session;
-- on a PDF, turning the page;
+- on a PDF, turning the page or showing the canvas;
 - opening the editor (`e`);
 - a change to the file, which refreshes its preview, or to the text size;
 - in a markdown preview, an equation, a figure or a code block's colors appearing, each of which lays the document
@@ -195,7 +204,7 @@ A file written again while its drawing is on screen does not stop the sharing, a
 over the new image or page, and the agent keeps the picture made when the drawing was last shared, of the file as it
 was then, until you change the drawing or hide it and show it again.
 
-A selection under the canvas is kept, and is shared again when the canvas is hidden.
+A text selection under the canvas is kept, and is shared again when the canvas is hidden.
 
 Two more things stop the sharing whatever is on screen. When the window loses its connection to the computer that runs
 the session, nothing is shared until the connection is back, and then the window shares again what it shows. And when

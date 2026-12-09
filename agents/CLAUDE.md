@@ -413,7 +413,11 @@ of each.
   `check_words` and `render_page_text` check and render them, and the rendering is published through the same `apply`:
   replacement, clears, refusals (a page's words that cannot be read are `not_file_text`), the setter's end and the
   walk are a text selection's. The published text is the page's words at the read; a PDF rewritten later leaves that
-  snapshot until the window clears it. Test: `selection::tests::a_words_selection_is_published_from_the_rows_kernel_or_refused`
+  snapshot until the window clears it. A kernel that does not answer within its bound, a missing `pdftotext` and a
+  rewritten file are all `not_file_text`, and the window asks again only for other words, so the person selects again
+  whatever the cause; the line that tells them apart (`render_words`) is at debug. A Codex row on Windows, where Codex
+  has no launch, would have the words published and answered `held`, as text is. The kernel's read holds the window's
+  connection (server's guarantee 10). Test: `selection::tests::a_words_selection_is_published_from_the_rows_kernel_or_refused`
   (Unix, a stand-in kernel: the file names the page, the file and the text, the kernel is asked the page and `words`
   alone, another text, another page and a note in place of words are refused and withdraw the file, the setter's end
   withdraws it, and a row that takes no text asks no kernel); no test runs it with the real PDF plugin, a real window
@@ -456,9 +460,18 @@ of each.
   as wire's one join gives it (`PageWords::text`, which the window's `len` and digest are of), from the document the
   row's kernel read, refusing (`not_file_text`) a document of another page, a range past its words and a `len` or
   digest that differs; the text holds no control character but the LF between lines, which wire's decoder ensures.
-  `render_page_text` builds the same two-key object with a text selection's cut and caps (one `cut`, one
-  `hook_output` for all three renderings): the context names the page and the file's path, and the message is
-  `Selection: <path in the project> page <n>`, by a compile-time assertion at a 4,096-unit path and a ten-digit page.
+  `render_page_text` builds the same two-key object with a text selection's cut and caps (one `cut` for the two
+  texts, one `hook_output` for all three renderings): the context names the page and the file's path, and the message
+  is `Selection: <path in the project> page <n>`, by a compile-time assertion at a 4,096-unit path and a ten-digit page.
+  Neither check cleans the text it renders beyond the paths' `plain`: a text selection's is the file's own (an ESC
+  passes), and a page's is cleaned only as a word is by the plugin and wire's decoder (no control character, U+2028 or
+  U+2029). Limits of a page's words: format characters pass both (bidirectional overrides U+202A to U+202E and U+2066
+  to U+2069, zero-width characters U+200B to U+200F and U+FEFF, tag characters U+E0000 to U+E007F), as they pass a text
+  selection, and a PDF's text is more often someone else's; and the agent is given every word of `first..=last` in
+  the page's reading order, including words the window's marks do not show: lines of a zoomed page outside the view
+  (the bands are clipped to the visible image), a word whose box the plugin clamped to the page's edge (a band of no
+  area is left out), text drawn invisibly inside a band, and on a page of two columns the rest of a column between a
+  drag's ends.
   Tests: `a_drawing_renders_as_the_hook_output_within_the_caps`, `a_page_drawing_names_the_file_and_the_page`,
   `selection_check::tests::only_the_files_own_text_at_the_range_is_shared`,
   `selection_check::tests::a_whole_lines_range_is_the_files_own_lines`,

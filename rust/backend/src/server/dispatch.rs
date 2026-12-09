@@ -26,7 +26,7 @@ pub(super) enum Place {
 
 /// The ops a control session runs in its loop, each with its reason. An op is here only if it uses the loop's own
 /// state or writer, or must keep its order on the connection, and it waits only on memory, the local disk, a capsule
-/// op (5 s), the registry lock (1 s), a REPL slot settle (5 s), a kernel call made by `preview.set_scale` or by `selection.set` for a drawing on a page (10 s) or,
+/// op (5 s), the registry lock (1 s), a REPL slot settle (5 s), a kernel call made by `preview.set_scale` or by `selection.set` for a drawing on a page or a PDF page's selected words (10 s) or,
 /// for `workspace.reauth` (sent only by a row's own client), a row's start lock: nothing that outlasts the window's
 /// 90 s silence rule.
 pub(super) const INLINE: &[(&str, &str)] = &[
@@ -63,7 +63,8 @@ pub(super) const INLINE: &[(&str, &str)] = &[
     (op::SELECTION_SET, "a later selection replaces an earlier one, so they apply in the order sent; it reads up to 2 MiB of the \
      project file or, for a drawing, decodes one image of at most 40 megapixels on the blocking pool while the loop waits \
      (about half a second at that bound, measured), one drawing at a time in the daemon, a drawing on a page first \
-     waiting on the row's kernel to draw the page, within the kernel's 10 s bound; run on the connection's own \
+     waiting on the row's kernel to draw the page and a PDF page's selected words always waiting on it to read the \
+     page's text (10 to 70 ms measured, up to the kernel's 10 s bound behind a busy or starting kernel); run on the connection's own \
      loop it records its setter before the connection's end, so no job records an entry after `agents::selection::forget`"),
 ];
 

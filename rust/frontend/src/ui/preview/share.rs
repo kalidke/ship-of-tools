@@ -84,26 +84,29 @@ pub(in crate::ui) struct SelectionShare {
     /// clear is taken as done whatever its answer (docs/defects.md: SHARE-CLEAR-FAILURE-NOT-TOLD).
     held: Option<Want>,
     flight: Option<Flight>,
-    /// The wanted share that was refused, by the daemon or by fe-net: while the view wants exactly it, the view wants
-    /// nothing the daemon can hold, so it is not asked again. Dropped as soon as the view wants anything else, also
-    /// while a request is in flight, or its link ends.
+    /// The wanted share that was refused, by the daemon or by fe-net: while the view still wants it, it is passed over
+    /// and not asked again. Dropped as soon as the view no longer wants it among its candidates, also while a request is
+    /// in flight, or its link ends.
     refused: Option<Want>,
 }
 
 impl SelectionShare {
-    /// Hands `send` the next request toward `desired`; nothing when the daemon already holds it, a request waits for its
-    /// reply or the host that must be told is down. A row switch is a clear to the row that held the share, then the new
-    /// row's share. A send that fails is as a connection's end: the host reads as down and its share is forgotten. A
-    /// refused share (`refused`) counts as nothing wanted, so what the row still holds after the refusal is cleared
-    /// once, as any share that stops being wanted.
+    /// Hands `send` the next request toward the desired share: the first of `wanted` (the view's candidates, in order of
+    /// precedence) that was not refused. Nothing when the daemon already holds it, a request waits for its reply or the
+    /// host that must be told is down. A row switch is a clear to the row that held the share, then the new row's share.
+    /// A send that fails is as a connection's end: the host reads as down and its share is forgotten. A refused share
+    /// (`refused`) is passed over, so the next candidate is desired, and with none what the row still holds after the
+    /// refusal is cleared once, as any share that stops being wanted.
     pub(in crate::ui) fn reconcile<E>(
-        &mut self, desired: Option<Want>, strokes: &[Vec<[u16; 2]>], send: impl FnOnce(&HostKey, OutgoingReq) -> Result<(), E>,
+        &mut self, wanted: impl IntoIterator<Item = Want>, strokes: &[Vec<[u16; 2]>],
+        send: impl FnOnce(&HostKey, OutgoingReq) -> Result<(), E>,
     ) {
-        self.refused.take_if(|r| desired.as_ref() != Some(&*r));
+        let wanted: Vec<Want> = wanted.into_iter().collect();
+        self.refused.take_if(|r| !wanted.contains(r));
         if self.flight.is_some() {
             return;
         }
-        let desired = desired.filter(|d| self.refused.as_ref() != Some(d));
+        let desired = wanted.into_iter().find(|w| self.refused.as_ref() != Some(w));
         if self.held == desired {
             return;
         }
@@ -244,9 +247,10 @@ fn wanted_words(select: &PdfSelect, current: bool) -> (bool, Option<Want>) {
 }
 
 /// One frame's step of the share: nothing while a stroke, an erase drag or a drag over a PDF page's words is live (`pdf`'s
-/// flag; each drag sends once, at its end), else the request that moves the daemon toward the view. A PDF page's released
-/// words win over the drawing (a press that begins a stroke drops them, so they are newer than every stroke), and a
-/// drawing wins over a text selection (an image or the canvas shows no flowed text).
+/// flag; each drag sends once, at its end), else the request that moves the daemon toward the view. The candidates, in
+/// order: a PDF page's released words win over the drawing (a press that begins a stroke drops them, so they are newer
+/// than every stroke), and a drawing wins over a text selection (an image or the canvas shows no flowed text); a
+/// refused one falls to the next.
 fn step<E>(
     share: &mut SelectionShare, ink: &InkLayer, shown: Option<InkBase>, host: &HostKey, row: Option<String>,
     pdf: (bool, Option<Want>), text: Option<Want>, send: impl FnOnce(&HostKey, OutgoingReq) -> Result<(), E>,
@@ -254,8 +258,8 @@ fn step<E>(
     if ink.busy() || pdf.0 {
         return;
     }
-    let desired = pdf.1.or_else(|| wanted_ink(shown, ink, host, row)).or(text);
-    share.reconcile(desired, ink.strokes(), send);
+    let wanted = pdf.1.into_iter().chain(wanted_ink(shown, ink, host, row)).chain(text);
+    share.reconcile(wanted, ink.strokes(), send);
 }
 
 impl super::super::State {
