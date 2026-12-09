@@ -5,7 +5,7 @@ kernel.rs; previews and project scans, never user code) and a Julia REPL (`Repl`
 Pluto (`Pluto`, pluto.rs) and one MathJax node child (`MathJax`, mathjax.rs); per monitored host a sampler
 (`MonitorHub`, monitor.rs); and what every child carries (the crate `sot-sidecar-child`, `rust/sidecar-child/`: its temporary
 folder, its stderr tail, the julia choice and, on Linux, its own X display); and, for the REPL, the crate
-`sot-repl-host` (`rust/repl-host/`, its page beside it: the REPL child's one recipe). Each child is owned by one daemon task from its spawn to its reap, and callers submit and wait at
+`sot-repl-host` (`rust/repl-host/`, its page beside it: the REPL child's one recipe and the wire of the REPL host's lane). Each child is owned by one daemon task from its spawn to its reap, and callers submit and wait at
 a stated bound; they never spawn, kill or retry. `ops.rs` holds the handlers of `kernel.request`, `math.render`,
 `pluto.open` and `monitor.*`; the server's op table calls them (`server/dispatch.rs`), as it calls the REPL's.
 Two passes wrote and proved this page: pass 8a the kernel, Pluto, MathJax, the monitor, the julia choice, `child/` and
@@ -440,8 +440,8 @@ missing a render fails with that reason.
 - `child` and `julia` are the crate `sot-sidecar-child` (`rust/sidecar-child/`, its page beside it), re-exported by `mod.rs`: `julia.rs`, which julia
   runs, and `child/`, what each child carries (`tmp.rs`, `stderr_tail.rs`, and `display/` on Linux with its `holders.rs`).
 - `repl/`: the per-row REPL (`mod.rs` the handle and slot, `supervisor.rs` the child's task, `lifecycle.rs`, `escalation.rs`,
-  `execute.rs` and `ops.rs` the handlers, `numbers.rs` a window's runs). The child's recipe is the crate
-  `sot-repl-host` (`rust/repl-host/src/recipe.rs`).
+  `execute.rs` and `ops.rs` the handlers, `numbers.rs` a window's runs). The child's recipe and the host lane's wire are
+  the crate `sot-repl-host` (`rust/repl-host/src/recipe.rs`, `wire.rs`).
 - `ports.rs`: the port-announcement capability (`PortEvent`, `PortGrants`, `PortSink`) and its one installed receiver.
 - `contract_tests.rs`: the fixtures the tests share (the X11 probes, `executable`, `isolated` and `within`, re-exported from the
   crate's `test_support`; `pin_env`) and
