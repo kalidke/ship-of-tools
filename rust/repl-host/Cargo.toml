@@ -6,10 +6,21 @@ authors.workspace = true
 license.workspace = true
 
 [dependencies]
-# The Julia load path's separator (`julia::load_path`).
+# The Julia load path's separator, and the child's folder and display (`julia::load_path`, `child::ChildTmp`).
 sot-sidecar-child = { path = "../sidecar-child" }
 # The lane's identity exchange (`identity::exchange`) and the endpoint's folder and hash (`host::state_dir`).
 sot-platform = { path = "../platform" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true }
+# The child's kill domain (`Signal::spawn`, `Contained`).
+sot-containment = { path = "../containment" }
+# The child's lines (`child_lines::ChildLines`).
+sot-protocol = { path = "../protocol" }
+
+[dev-dependencies]
+sot-platform = { path = "../platform", features = ["test-support"] }
+tempfile = { workspace = true }
+
+[target.'cfg(unix)'.dev-dependencies]
+libc = { workspace = true }

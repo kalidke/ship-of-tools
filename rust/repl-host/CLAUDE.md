@@ -1,11 +1,12 @@
 # rust/repl-host: the REPL host (part of sidecars)
 
 Crate `sot-repl-host`, part of the sidecars subsystem (`../backend/src/sidecars/CLAUDE.md`, the section "The REPL", is
-the REPL's contract; this page states what this crate guarantees). It holds the REPL child's one spawn recipe and the
-wire of the lane over which a daemon will speak to a REPL host, a process that owns one REPL child; the host itself is
-not built yet. It depends on `sot-sidecar-child` (the load path's separator), `sot-platform` (the identity exchange, the
-runtime folder and the folder hash) and on nothing else of ours, and it names nothing of the daemon's: no row, no op,
-no server. Only `sotd` (the backend) depends on it.
+the REPL's contract; this page states what this crate guarantees). It holds the REPL child's one spawn recipe, the REPL
+host (`host::serve`: what owns one REPL child from its spawn to its reap; no process runs it yet), and the wire of the
+lane over which a daemon will speak to a host. It depends on `sot-sidecar-child` (the load path's separator, the child's
+folder and display), `sot-containment` (the child's kill domain), `sot-protocol` (`ChildLines`), `sot-platform` (the
+identity exchange, the runtime folder and the folder hash, the durable write) and on nothing else of ours, and it names
+nothing of the daemon's: no row, no op, no server. Only `sotd` (the backend) depends on it.
 
 ## Guarantees
 1. **The REPL child has one recipe.** `recipe::load_path` and `recipe::command` are the only place the child's program,
@@ -22,24 +23,34 @@ no server. Only `sotd` (the backend) depends on it.
    `created` and a line over `MAX_HELLO` (64 KiB) are `Foreign`, and a partial line is `Incomplete`. A hello's other
    fields default when absent, so a later field never makes an earlier hello foreign. Limit: the exchange judges the
    line, not the integer: whether the daemon speaks the host's `host` is the caller's question.
+3. **The host records its child's end.** `host::serve` starts the child from the recipe under the caller's `Signal`, with
+   its own folder and, on Linux, display (`ChildTmp::for_user_code`), and runs until its child exits (`died`), its
+   display ends (`display`) or the caller's stop resolves (`signal`); a child that cannot start is `spawn_failed`. It
+   then retires the child (`ChildTmp::retire`: its tree, its display, its folder) and writes `<dir>/ended` through
+   `write_durable`: `{at_ms, cause, status, stderr_tail}`, the status the child's exit status as text and the tail its
+   last 30 stderr lines, read as they come. Limits: a failed `ended` write is logged and the host still ends; the tail
+   waits at most 1 s after the reap for stderr a detached process still holds open; a killed host writes nothing.
 
 The wire also names the lane's endpoint for a REPL folder (`wire::endpoint`): `<runtime_dir>/repl-<hash>.sock` on Unix
 and `\\.\pipe\sot-repl-<hash>` on Windows, the hash platform's `state_dir_hash` of the folder, which canonicalizes it, so
 both sides name one endpoint for one folder.
 
 ## Calls in
-`sot_sidecar_child::julia::load_path`; `sot_platform::identity::exchange::{IdentityExchange, ExchangeDecode}`,
+`sot_sidecar_child::{julia::load_path, child::ChildTmp}`; `sot_containment::{Signal, Contained}`;
+`sot_protocol::child_lines::ChildLines`; `sot_platform::host::write_durable`; `sot_platform::identity::exchange::{IdentityExchange, ExchangeDecode}`,
 `sot_platform::host::state_dir::{runtime_dir, state_dir_hash}`; serde, serde_json and tokio's `process::Command`.
 
 ## Calls out
 `recipe::{load_path, command}` (sidecars' REPL supervisor, `rust/backend/src/sidecars/repl/supervisor.rs`);
-`wire::{HostExchange, Hello, InFlight, endpoint, line}` and the op names (no caller yet).
+`wire::{HostExchange, Hello, InFlight, endpoint, line}` and the op names, and `host::{serve, Launch, Ended}` (no caller
+yet).
 
 ## Does not
-Resolve which julia runs (`sot-sidecar-child`), start a child, decide when a REPL ends, or know a row.
+Resolve which julia runs (`sot-sidecar-child`), decide when a REPL ends, or know a row.
 
 ## Tests
 | # | guarantee | test |
 |---|---|---|
 | 1 | one recipe | `rust/backend/src/sidecars/repl/project_tests.rs`: `repl_child_arguments_and_environment_match_selected_project` (a real Julia: the active project, the working folder, the load path's order, the workspace root and the parsed `--project` on every spawn route) |
 | 2 | the hello is the one reply | `src/wire_tests.rs`: `the_hello_is_the_one_reply_of_the_host_exchange` |
+| 3 | the host records its child's end | `src/host_tests.rs`: `a_host_records_its_childs_end_and_exits` (a stand-in child that writes 40 stderr lines and exits 3), `a_stop_ends_the_host_and_its_child` |

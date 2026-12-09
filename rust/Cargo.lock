@@ -4392,10 +4392,14 @@ dependencies = [
 name = "sot-repl-host"
 version = "0.7.7-dev"
 dependencies = [
+ "libc",
  "serde",
  "serde_json",
+ "sot-containment",
  "sot-platform",
+ "sot-protocol",
  "sot-sidecar-child",
+ "tempfile",
  "tokio",
 ]
 

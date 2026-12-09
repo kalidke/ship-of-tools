@@ -392,6 +392,13 @@ R7. **Output reaches the window as `repl.frame`s, and a collected run's text is 
 
 Item 41 (a row's REPL outlives a daemon restart) is not built and not ordered; the result file says what it would take.
 
+### The REPL host
+The REPL host is being built in the crate `sot-repl-host` (`rust/repl-host/`, whose page states its guarantees, limits
+and tests): one process per live REPL child that owns the child from its spawn to its reap and serves one lane to the
+daemon. Its child comes from the same recipe as the daemon's own (that page's guarantee 1). At its end it retires the
+child and writes `<REPL folder>/ended` (`{at_ms, cause, status, stderr_tail}`). Nothing in the daemon starts a host yet:
+every REPL above is still the daemon's own child.
+
 ## Owns
 - Per row a `Kernel` and a `Repl` handle (the row builds them lazily, `Workspace::kernel`, `Workspace::repl`); the
   child processes and their supervisors' state: kernel generations and backoff, REPL state and number memory, Pluto's
