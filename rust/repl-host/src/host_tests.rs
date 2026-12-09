@@ -1,6 +1,8 @@
 use std::path::Path;
 use std::time::Duration;
 
+use tokio::io::AsyncReadExt;
+
 use super::*;
 
 /// The longest a host here may take to end; its child's display alone may take 10 s to start.
@@ -38,7 +40,7 @@ async fn a_host_records_its_childs_end_and_exits() {
     let ended = tokio::time::timeout(BOUND, serve(launch, signal(), std::future::pending()))
         .await
         .expect("the host ends with its child");
-    assert_eq!(ended.cause, "died");
+    assert_eq!(ended.cause, "died", "{ended:?}");
     assert!(ended.status.contains("exit status: 3"), "the child's status: {}", ended.status);
     assert_eq!(ended.stderr_tail.len(), 30, "the last 30 stderr lines: {:?}", ended.stderr_tail);
     assert_eq!(ended.stderr_tail.first().map(String::as_str), Some("line 11"));
@@ -79,4 +81,98 @@ async fn a_stop_ends_the_host_and_its_child() {
     let ended = tokio::time::timeout(BOUND, host).await.expect("the host ends at its stop").expect("the host's task");
     assert_eq!(ended.cause, "signal");
     assert!(gone(pid), "the child is ended and reaped");
+}
+
+/// A connection to the host serving `dir`, once its endpoint is bound.
+pub(super) async fn connect(dir: &Path) -> tokio::net::UnixStream {
+    let path = wire::endpoint(dir).expect("the endpoint's name");
+    let deadline = tokio::time::Instant::now() + BOUND;
+    loop {
+        if let Ok(stream) = tokio::net::UnixStream::connect(&path).await {
+            return stream;
+        }
+        assert!(tokio::time::Instant::now() < deadline, "the host's endpoint never answered");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+/// Writes `op`'s line, as the daemon does, to `lane`.
+pub(super) async fn send(lane: &mut tokio::net::UnixStream, op: &str) {
+    let line = format!("{}\n", wire::line("req", op, serde_json::json!({})));
+    lane.write_all(line.as_bytes()).await.expect("a line to the host");
+}
+
+/// Waits until `path` holds `text`, a line a stand-in wrote.
+async fn holds(path: &Path, text: &str) {
+    let deadline = tokio::time::Instant::now() + BOUND;
+    while std::fs::read_to_string(path).map(|got| got.trim_end() != text).unwrap_or(true) {
+        assert!(tokio::time::Instant::now() < deadline, "{} never held {text}", path.display());
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+/// `host.end` on the lane ends the host and its child: the cause is `asked`, and the child is ended and reaped.
+#[tokio::test]
+async fn a_host_end_on_the_lane_ends_the_host_and_its_child() {
+    let root = tempfile::tempdir().expect("a temporary folder");
+    let pid_file = root.path().join("pid");
+    let launch = launch(root.path(), &format!("echo $$ > '{}'; exec sleep 300", pid_file.display()));
+    let dir = launch.dir.clone();
+    let host = tokio::spawn(serve(launch, signal(), std::future::pending()));
+    let pid = pid_in(&pid_file).await;
+    send(&mut connect(&dir).await, wire::END).await;
+    let ended = tokio::time::timeout(BOUND, host).await.expect("the host ends when asked").expect("the host's task");
+    assert_eq!(ended.cause, "asked");
+    assert!(gone(pid), "the child is ended and reaped");
+}
+
+/// `host.interrupt` reaches the child: a stand-in that traps SIGINT says so, and keeps running.
+#[tokio::test]
+async fn a_host_interrupt_reaches_the_child() {
+    let root = tempfile::tempdir().expect("a temporary folder");
+    let said = root.path().join("said");
+    let body = format!("trap 'echo interrupted > \"{}\"' INT; while :; do sleep 0.1; done", said.display());
+    let launch = launch(root.path(), &body);
+    let dir = launch.dir.clone();
+    let host = tokio::spawn(serve(launch, signal(), std::future::pending()));
+    let mut lane = connect(&dir).await;
+    send(&mut lane, wire::INTERRUPT).await;
+    holds(&said, "interrupted").await;
+    send(&mut lane, wire::END).await;
+    let ended = tokio::time::timeout(BOUND, host).await.expect("the host ends when asked").expect("the host's task");
+    assert_eq!(ended.cause, "asked", "the interrupt ended nothing");
+}
+
+/// A line that is not the host's reaches the child as it is, and a `host.` line the host does not know does not.
+#[tokio::test]
+async fn a_lane_line_reaches_the_child_as_it_is() {
+    let root = tempfile::tempdir().expect("a temporary folder");
+    let got = root.path().join("got");
+    let launch = launch(root.path(), &format!("read line; printf '%s\\n' \"$line\" > '{}'; exec sleep 300", got.display()));
+    let dir = launch.dir.clone();
+    let host = tokio::spawn(serve(launch, signal(), std::future::pending()));
+    let mut lane = connect(&dir).await;
+    send(&mut lane, "host.later").await;
+    let request = r#"{"v":1,"id":7,"kind":"req","op":"repl.eval","payload":{"code":"x = 41","eval_id":3}}"#;
+    lane.write_all(format!("{request}\n").as_bytes()).await.expect("a request");
+    holds(&got, request).await;
+    send(&mut lane, wire::END).await;
+    tokio::time::timeout(BOUND, host).await.expect("the host ends when asked").expect("the host's task");
+}
+
+/// One connection at a time: a new connection closes the one before it.
+#[tokio::test]
+async fn a_new_connection_closes_the_old() {
+    let root = tempfile::tempdir().expect("a temporary folder");
+    let launch = launch(root.path(), "exec sleep 300");
+    let dir = launch.dir.clone();
+    let host = tokio::spawn(serve(launch, signal(), std::future::pending()));
+    // The host accepts in the order of the connects, so the old one is accepted, then closed by the new.
+    let mut old = connect(&dir).await;
+    let mut new = connect(&dir).await;
+    let mut byte = [0u8; 1];
+    let read = tokio::time::timeout(BOUND, old.read(&mut byte)).await.expect("the old connection is closed");
+    assert_eq!(read.expect("an end, not an error"), 0, "the old connection reads its end");
+    send(&mut new, wire::END).await;
+    tokio::time::timeout(BOUND, host).await.expect("the new connection ends the host").expect("the host's task");
 }
