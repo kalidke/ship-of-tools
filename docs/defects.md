@@ -1249,6 +1249,9 @@ owned by `docs/CLAUDE.md`.
 
 ## distribution
 
+- **RELEASE-STAMPS-NO-MOD** [note] `scripts/release.sh` stamps the product version into the Julia projects its
+  `JULIA_TOMLS` lists, and `julia/mods/*/Project.toml` is not among them (the agents view's has no version). Nothing
+  ships a mod yet; the landing that ships the mod host adds the mods' projects to the list and gives each the version.
 - **CI-JULIA-CACHES-FILL-THE-LIMIT** [session] The repository's Actions caches passed GitHub's 10 GB limit on
   2026-11-30, after five pushes to `main` in a day: 53 caches of the Julia workflow's jobs stood in it, 7.8 GB, each
   named for one run, those of four earlier runs among them, and GitHub removed the Rust workflow's build caches to

@@ -743,6 +743,10 @@ measured to send to its hooks in a scratch home (CODEX-TURN-OWNERSHIP-LIMITS has
 has been seen). Not built for Codex: a structured question to the person shown red (Codex's hooks cannot carry
 it, CODEX-QUESTION-NOT-SHOWN), a person's reply from a page (CODEX-PAGE-REPLY-NOT-TIED-TO-A-QUESTION), the move of a row
 to another account, a Windows launch, and the three messaging skills and the work-state hooks kept to a row's session
-(CODEX-GLOBAL-SKILLS). Queued, not started: the
-installer-observation pass (`pass/install-observe`), mods (ADR 0051, accepted for 0.7.Z, unbuilt),
-and each subsystem's findings in `docs/defects.md`, handled at its pass.
+(CODEX-GLOBAL-SKILLS). Also in progress, since the maintainer asked on 2026-12-08 for the mods of ADR 0051 (accepted
+for 0.7.Z): `core/` declares the mod surface (`Mod`, `Event`, `react`, `tree_children`, `changed` and a mod's
+three-argument `preview`), and the first mod, the agents view (`julia/mods/AgentsView`: each row's work-state and
+current tool, its subagents, and a timeline of its last two hours drawn with CairoMakie), is built and tested by
+feeding it record lines in its tests; the mod host that would load it, the daemon's record of agent events and the
+window's Mods mode are unbuilt, so no person can see it in a window yet. Queued, not started: the installer-observation
+pass (`pass/install-observe`), and each subsystem's findings in `docs/defects.md`, handled at its pass.
