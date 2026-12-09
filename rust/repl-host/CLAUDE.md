@@ -3,7 +3,7 @@
 Crate `sot-repl-host`, part of the sidecars subsystem (`../backend/src/sidecars/CLAUDE.md`, the section "The REPL", is
 the REPL's contract; this page states what this crate guarantees). It holds the REPL child's one spawn recipe, the REPL
 host (`sotd repl-host`, `host::run`: one process that owns one REPL child from its spawn to its reap and serves one lane
-to a daemon; no daemon starts one yet), and the lane's wire. It depends on `sot-sidecar-child` (the load path's
+to a daemon; no daemon starts one yet), the relay that holds the child's lines for a daemon, and the lane's wire. It depends on `sot-sidecar-child` (the load path's
 separator, the child's folder and display), `sot-containment` (the child's kill domain, the Linux guard),
 `sot-capsule` (a REPL folder's fence), `sot-protocol` (`ChildLines`), `sot-platform` (the identity exchange, the
 runtime folder and the folder hash, the durable write, the owner-checked listener) and on nothing else of ours, and it
@@ -54,6 +54,16 @@ names nothing of the daemon's: no row, no op, no server. Only `sotd` (the backen
    containment's `DRAIN_BOUND`); on macOS only the child's group ends with the host, and a killed host leaves its
    child running; on Windows the child's job ends with the host; arguments are read as text, so a path that is not
    valid Unicode is mangled.
+6. **The relay keeps every run's end, and at most `QUEUE_BOUND` of anything else.** `relay::Relay` holds the child's
+   lines for a daemon in one queue, oldest first. A `res` line, `repl.ready` and a `repl.frame` whose frame is `done`
+   are never dropped, whatever their size (they are bounded in number by the requests a daemon keeps unanswered); every
+   other line (the child's other frames, and its stderr as `host.stderr {line}`) may be: past `QUEUE_BOUND` (8 MiB) of
+   droppable lines the oldest go, a droppable line larger than the bound goes whole, and each is counted once, in the
+   next attach's `dropped`. A line leaves the queue when it is written to a daemon (`written`). The relay also keeps
+   what an attach adopts: the child's `repl.ready` payload, `next_id` (one past every request id given to the child)
+   and `in_flight` (the requests given to the child whose `res` no daemon has had, in the order given, with their
+   `eval_id`). Limits: a line dropped while it was being written counts as dropped though the daemon had it; a `res`
+   written into the lane is out of flight though its daemon may end before reading it; no host uses the relay yet.
 
 The wire also names the lane's endpoint for a REPL folder (`wire::endpoint`): `<runtime_dir>/repl-<hash>.sock` on Unix
 and `\\.\pipe\sot-repl-<hash>` on Windows, the hash platform's `state_dir_hash` of the folder, which canonicalizes it, so
@@ -70,7 +80,7 @@ both sides name one endpoint for one folder.
 ## Calls out
 `recipe::{load_path, command}` (sidecars' REPL supervisor, `rust/backend/src/sidecars/repl/supervisor.rs`);
 `host::run` (`sotd repl-host`, `rust/backend/src/main.rs`); `wire::{HostExchange, Hello, InFlight, endpoint, line}`
-and the op names, and `host::{serve, Launch, Ended, EXIT_CONTENDED}` (no caller yet).
+and the op names, `host::{serve, Launch, Ended, EXIT_CONTENDED}` and `relay::{Relay, QUEUE_BOUND}` (no caller yet).
 
 ## Does not
 Resolve which julia runs (`sot-sidecar-child`), decide when a REPL ends, or know a row.
@@ -83,3 +93,4 @@ Resolve which julia runs (`sot-sidecar-child`), decide when a REPL ends, or know
 | 3 | the host records its child's end | `src/host_tests.rs`: `a_host_records_its_childs_end_and_exits` (a stand-in child that writes 40 stderr lines and exits 3), `a_stop_ends_the_host_and_its_child` |
 | 4 | the lane | `src/host_tests.rs`: `a_host_end_on_the_lane_ends_the_host_and_its_child`, `a_host_interrupt_reaches_the_child` (a stand-in that traps SIGINT), `a_lane_line_reaches_the_child_as_it_is`, `a_new_connection_closes_the_old`; the account check is platform's (`the_tokio_listener_admits_only_its_own_account`) |
 | 5 | one host per folder; what the child starts ends with it | `src/host_tests.rs::the_arguments_name_every_flag_once`; `rust/backend/tests/repl_host.rs` (the real `sotd`, Unix): `a_second_host_for_a_live_repl_folder_exits_70_and_an_end_frees_the_folder`, `a_repl_hosts_end_ends_what_its_child_detached` (Linux: a process detached into a session of its own, holding no display cookie, so only the guard reaches it) |
+| 6 | the relay's queue | `src/relay_tests.rs::the_queue_drops_the_oldest_droppable_lines_and_keeps_every_runs_end` |
