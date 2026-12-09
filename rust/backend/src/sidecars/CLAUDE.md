@@ -10,7 +10,8 @@ a stated bound; they never spawn, kill or retry. `ops.rs` holds the handlers of 
 Two passes wrote and proved this page: pass 8a the kernel, Pluto, MathJax, the monitor, the julia choice, `child/` and
 the ops (guarantees 1 to 19); pass 8b the REPL (guarantees R1 to R7, the section "The REPL") and the channel that
 announces a browser page's port to pages. Part of the sidecars' subsystem, beside this
-folder: `julia/kernel`, `julia/plugins`, `julia/pluto`, `julia/repl`, `core/` and `rust/backend/sidecars/mathjax`.
+folder: `julia/kernel`, `julia/plugins`, `julia/pluto`, `julia/repl`, `julia/mods/AgentsView`, `core/` and
+`rust/backend/sidecars/mathjax`.
 
 ## Guarantees
 Each states what the rest may rely on, the mechanism it rests on and the limit it has. The Tests section holds the test

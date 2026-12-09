@@ -1,0 +1,216 @@
+# The agents view's done list (ADR 0051, Build, item 4): synthetic record lines, shaped as Claude Code's hook inputs
+# project into the record, replayed into the view, and the tree and the spans that come out. No host: the tests stand
+# in for it, calling `react` in arrival order and taking `changed` with a method of their own.
+
+using Test
+using JSON3
+using ConceptExplorerCore
+import ConceptExplorerCore: react, tree_children
+using AgentsView
+using AgentsView: Agents, OPEN
+
+const CHANGED = Vector{Vector{String}}()
+ConceptExplorerCore.changed(::Agents, ids::AbstractString...) = (push!(CHANGED, collect(String, ids)); nothing)
+
+const T0 = 1_765_000_000_000                                   # the record's clock, in milliseconds
+const S1 = "5f0c6a52-1111-4000-8000-000000000001"
+const S2 = "9a7b3c10-2222-4000-8000-000000000002"
+const MIN = 60_000
+
+line(t; kw...) = JSON3.write(Dict{String,Any}("v" => 1, "t" => T0 + t, "agent" => "claude",
+                                              (String(k) => v for (k, v) in kw)...))
+function replay!(m, row, lines)
+    for s in lines
+        d = JSON3.read(s, Dict{String,Any})
+        react(m, Event{:agent}(row, d["t"], d))
+    end
+end
+rows!(m, t, rows...) = react(m, Event{:rows}(nothing, T0 + t, Dict{String,Any}("workspaces" =>
+    [Dict{String,Any}("workspace_id" => id, "label" => label, "agent_state" => st) for (id, label, st) in rows])))
+tick!(m, t) = react(m, Event{:tick}(nothing, T0 + t, Dict{String,Any}()))
+labels(m, id = "") = [n.label for n in tree_children(m, id)]
+prompt(t, s, text) = line(t; hook = "UserPromptSubmit", session_id = s, prompt_id = "p$t", prompt = text)
+pre(t, s, tool, id; kw...) = line(t; hook = "PreToolUse", session_id = s, tool_name = tool, tool_use_id = id, kw...)
+post(t, s, tool, id, dur; hook = "PostToolUse", kw...) =
+    line(t; hook, session_id = s, tool_name = tool, tool_use_id = id, duration_ms = dur, kw...)
+
+# The spans the state holds, relative to T0, `:open` for what has not ended.
+at(t) = t == OPEN ? :open : t - T0
+lane(m, row, k) = m.rows[row].lanes[k]
+calls(m, row, k) = sort!([(c.tool, at(c.t0), at(c.t1)) for c in values(lane(m, row, k).calls)]; by = x -> x[2])
+turns(m, row, k) = [(x.by, at(x.t0), at(x.t1)) for x in lane(m, row, k).turns]
+outcome(m, row, k, id) = lane(m, row, k).calls[id].outcome
+
+# Two Agent calls, one in the background and one in the foreground, as 2.1.340 sends them: each start before the
+# Agent result that names it.
+probes() = [prompt(0, S1, "two probes"),
+            pre(1000, S1, "Agent", "u1"; description = "bg probe", subagent_type = "general-purpose"),
+            pre(1100, S1, "Agent", "u2"; description = "fg probe", subagent_type = "Explore"),
+            line(1200; hook = "SubagentStart", session_id = S1, agent_id = "a1", agent_type = "general-purpose"),
+            post(1210, S1, "Agent", "u1", 210; description = "bg probe", subagent_type = "general-purpose",
+                 launched_agent_id = "a1"),
+            line(1300; hook = "SubagentStart", session_id = S1, agent_id = "a2", agent_type = "Explore"),
+            pre(2000, S1, "Bash", "s1"; agent_id = "a1", agent_type = "general-purpose"),
+            post(2500, S1, "Bash", "s1", 500; agent_id = "a1", agent_type = "general-purpose"),
+            pre(2100, S1, "Grep", "s2"; agent_id = "a2", agent_type = "Explore")]
+# A session started from the row's shell, in the same row.
+nested() = [line(205_000; hook = "SessionStart", session_id = S2, source = "startup"),
+            prompt(205_100, S2, "inner"), pre(205_200, S2, "Read", "n1")]
+# Both end; the background one's hand-back reaches the main session as a prompt of the subagent's.
+handbacks() = [line(299_000; hook = "SubagentStop", session_id = S1, agent_id = "a2", agent_type = "Explore"),
+               post(300_000, S1, "Agent", "u2", 298_900; description = "fg probe", subagent_type = "Explore",
+                    launched_agent_id = "a2"),
+               line(310_000; hook = "SubagentStop", session_id = S1, agent_id = "a1", agent_type = "general-purpose"),
+               prompt(311_000, S1, "<agent-message from=\"a1\">\nreport: sub-bg\nsecond line\nthird\nfourth")]
+# A turn opened 10 hours before T0, in the previous UTC day's file, still open.
+const YESTERDAY = -10 * 60 * MIN
+overnight() = [line(YESTERDAY; hook = "SessionStart", session_id = S1, source = "startup"),
+               prompt(YESTERDAY + 1000, S1, "the overnight run"),
+               pre(YESTERDAY + 2000, S1, "Bash", "u1"; summary = "julia run.jl"),
+               line(1000; hook = "PreCompact", session_id = S1, trigger = "auto")]
+
+@testset "agents view: state and tree" begin
+    @testset "two rows, and a turn with tool calls" begin
+        m = Agents()
+        rows!(m, 0, ("rowA", "alpha", "working"), ("rowB", "beta", "idle"))
+        @test CHANGED[end] == [""]
+        replay!(m, "rowA", [line(0; hook = "SessionStart", session_id = S1, source = "startup"),
+                            prompt(1000, S1, "fix the parser\nand its tests"),
+                            pre(2000, S1, "Read", "u1"; summary = "src/parse.jl"),
+                            post(2100, S1, "Read", "u1", 100),
+                            pre(3000, S1, "Bash", "u2"; summary = "make test")])
+        @test CHANGED[end] == ["", "rowA"]
+        tick!(m, 33_000)
+        @test labels(m) == ["alpha · working · Bash 30s", "beta · idle · no record"]
+        replay!(m, "rowA", [post(63_000, S1, "Bash", "u2", 60_000), line(64_000; hook = "Stop", session_id = S1)])
+        @test labels(m)[1] == "alpha · working"                # the turn is closed: no tool, whatever the work-state
+        @test turns(m, "rowA", S1) == [(:person, 1000, 64_000)]
+        @test calls(m, "rowA", S1) == [("Read", 2000, 2100), ("Bash", 3000, 63_000)]
+        @test m.rows["rowA"].prompt == "fix the parser"
+        @test isempty(m.rows["rowB"].lanes)
+    end
+
+    @testset "a PostToolUse that arrives before its PreToolUse" begin
+        m = Agents()
+        rows!(m, 0, ("r", "r", "working"))
+        replay!(m, "r", [prompt(0, S1, "go"), post(5000, S1, "Edit", "u1", 4000), pre(1000, S1, "Edit", "u1")])
+        @test calls(m, "r", S1) == [("Edit", 1000, 5000)]
+        @test outcome(m, "r", S1, "u1") == :ok
+        @test labels(m) == ["r · working · turn 5s"]           # the late PreToolUse opened nothing
+    end
+
+    @testset "an interrupt during a tool, and one with no next prompt" begin
+        m = Agents()
+        rows!(m, 0, ("r", "r", "working"))
+        replay!(m, "r", [prompt(0, S1, "long job"), pre(2000, S1, "Bash", "u1"),
+                         post(8000, S1, "Bash", "u1", 6000; hook = "PostToolUseFailure", is_interrupt = true)])
+        @test outcome(m, "r", S1, "u1") == :interrupted
+        @test turns(m, "r", S1) == [(:person, 0, 8000)]         # closed at its last line, with no Stop
+        replay!(m, "r", [prompt(120_000, S1, "again")])
+        @test turns(m, "r", S1)[2] == (:person, 120_000, :open)
+
+        # Headless, an interrupt sends nothing (premises, 2.1.340): the turn and its call stay open and age.
+        m = Agents()
+        rows!(m, 0, ("r", "r", "idle"))
+        replay!(m, "r", [prompt(0, S1, "long job"), pre(2000, S1, "Bash", "u1")])
+        tick!(m, 602_000)
+        @test labels(m) == ["r · idle · Bash 10m"]
+        @test calls(m, "r", S1) == [("Bash", 2000, :open)]
+        replay!(m, "r", [prompt(700_000, S1, "are you there")])      # the next prompt closes it at its last line
+        @test turns(m, "r", S1)[1] == (:person, 0, 2000)
+        @test outcome(m, "r", S1, "u1") == :closed
+        # So does an idle_prompt notification, and a SessionEnd.
+        replay!(m, "r", [pre(701_000, S1, "Grep", "u2"), line(800_000; hook = "Notification", session_id = S1,
+                                                              notification_type = "idle_prompt", message = "waiting")])
+        @test turns(m, "r", S1)[2] == (:person, 700_000, 701_000)
+        replay!(m, "r", [prompt(900_000, S1, "last"), line(905_000; hook = "SessionEnd", session_id = S1, reason = "other")])
+        @test turns(m, "r", S1)[3] == (:person, 900_000, 900_000)
+        @test at(lane(m, "r", S1).t1) == 905_000
+    end
+
+    @testset "a denied tool call" begin
+        m = Agents()
+        rows!(m, 0, ("r", "r", "working"))
+        replay!(m, "r", [prompt(0, S1, "push it"), pre(1000, S1, "Bash", "u1"),
+                         line(1500; hook = "PermissionDenied", session_id = S1, tool_name = "Bash", tool_use_id = "u1")])
+        @test outcome(m, "r", S1, "u1") == :denied
+        @test calls(m, "r", S1) == [("Bash", 1000, 1500)]
+        @test labels(m) == ["r · working · turn 1s"]           # the call ended; the turn goes on
+    end
+
+    @testset "a background and a foreground subagent, and a nested session" begin
+        m = Agents()
+        rows!(m, 0, ("r", "r", "working"))
+        replay!(m, "r", probes())
+        @test CHANGED[end] == ["", "r", "r/a2"]
+        tick!(m, 200_000)
+        # The background one by the Agent result that carried its id; the foreground one, still running, by the one
+        # open Agent call of its type.
+        @test labels(m, "r") == ["bg probe · running · 3m", "fg probe · running · 3m"]
+        @test [n.id for n in tree_children(m, "r")] == ["r/a1", "r/a2"]
+        @test tree_children(m, "")[1].has_children
+        @test calls(m, "r", "a1") == [("Bash", 2000, 2500)]
+        # The nested session is a lane of its own, and the row shows the session that acted last.
+        replay!(m, "r", nested())
+        @test labels(m) == ["r · working · Read 0s"]
+        @test Set(keys(m.rows["r"].lanes)) == Set([S1, S2, "a1", "a2"])
+        replay!(m, "r", handbacks())
+        tick!(m, 320_000)
+        @test labels(m, "r") == ["bg probe · done · 0m", "fg probe · done · 0m"]
+        @test all(n -> n.payload["dim"], tree_children(m, "r"))
+        @test turns(m, "r", S1)[end] == (:subagent, 311_000, :open)
+        @test lane(m, "r", "a1").handback == "report: sub-bg\nsecond line\nthird"
+        @test (at(lane(m, "r", "a1").t0), at(lane(m, "r", "a1").t1)) == (1200, 310_000)
+        @test m.rows["r"].prompt == "inner"                    # a hand-back is not the person's prompt
+        @test labels(m)[1] == "r · working · turn 9s"          # the hand-back's session acted last
+        tick!(m, 320_000 + 61 * MIN)                            # ended more than an hour ago: out of the tree
+        @test isempty(tree_children(m, "r"))
+    end
+
+    @testset "a background task's notification opens a turn of the system's" begin
+        m = Agents()
+        rows!(m, 0, ("r", "r", "idle"))
+        replay!(m, "r", [prompt(0, S1, "run it in the background"), line(5000; hook = "Stop", session_id = S1),
+                         prompt(34_000, S1, "<task-notification>\n<task-id>b1</task-id>"),
+                         line(36_000; hook = "Stop", session_id = S1)])
+        @test turns(m, "r", S1) == [(:person, 0, 5000), (:system, 34_000, 36_000)]
+        @test m.rows["r"].prompt == "run it in the background"
+    end
+
+    @testset "a row with no record" begin
+        m = Agents()
+        rows!(m, 0, ("r1", "one", "working"), ("r2", "two", ""))
+        @test labels(m) == ["one · working · no record", "two · no record"]
+        @test tree_children(m, "")[2].payload == Dict{String,Any}()
+        @test tree_children(m, "")[1].payload["color"] == "working"
+    end
+
+    @testset "a host restart with a turn opened the day before" begin
+        live = Agents()
+        rows!(live, YESTERDAY, ("r", "r", "working"))
+        replay!(live, "r", overnight())
+        tick!(live, 2000)
+        restarted = Agents()                                    # a fresh host: history from the cursors, then live
+        rows!(restarted, 2000, ("r", "r", "working"))
+        replay!(restarted, "r", overnight())
+        tick!(restarted, 2000)
+        @test labels(restarted) == labels(live) == ["r · working · Bash 10h"]
+        @test turns(restarted, "r", S1) == [(:person, YESTERDAY + 1000, :open)]
+        @test calls(restarted, "r", S1) == [("Bash", YESTERDAY + 2000, :open)]
+    end
+
+    @testset "ages are told changed once a minute, and what ended before the window goes" begin
+        m = Agents()
+        rows!(m, 0, ("r", "r", "idle"))
+        replay!(m, "r", [prompt(0, S1, "x"), pre(100, S1, "Read", "u1"), post(200, S1, "Read", "u1", 100),
+                         line(300; hook = "Stop", session_id = S1)])
+        n = length(CHANGED)
+        tick!(m, MIN)
+        @test CHANGED[end] == ["", "r"] && length(CHANGED) == n + 1
+        tick!(m, MIN + 30_000)
+        @test length(CHANGED) == n + 1
+        tick!(m, 3 * 60 * MIN)
+        @test isempty(lane(m, "r", S1).calls)
+        @test labels(m) == ["r · idle"]                         # its latest session kept: never "no record"
+    end
+end
