@@ -1,5 +1,5 @@
 //! The window's selection share: a reconcile that keeps the daemon's published selection for a row equal to what the
-//! view shows selected, the preview's released text or the drawing over the shown base. It holds privately what the daemon holds for the row from this window, the wanted share that was refused, and the one request in flight, and returns the
+//! view shows selected, the preview's released text, the released words on a PDF page or the drawing over the shown base. It holds privately what the daemon holds for the row from this window, the wanted share that was refused, and the one request in flight, and returns the
 //! request to send; it sends nothing itself. The request is never replayed (fe-net), so a lost connection is answered by
 //! sending the state again after `Connected`.
 
@@ -8,14 +8,16 @@ use std::collections::HashSet;
 use crate::net::dial::HostKey;
 use crate::net::transport::{OutgoingReq, SelectionReply};
 use crate::ui::preview::image::ink::InkLayer;
-use sot_protocol::ops::{selection_code, Drawing, InkBase, SelectedText, SelectionSetReq, SelectionState, TextPos};
+use crate::ui::preview::image::words_select::PdfSelect;
+use sot_protocol::ops::{selection_code, Drawing, InkBase, SelectedText, SelectedWords, SelectionSetReq, SelectionState, TextPos};
 use sot_protocol::ops::{selection_digest, MAX_SELECTION_LEN};
 
-/// What is shared: the selected text of one node, or the drawing on a base, identified by the owner's revision (the
-/// strokes travel only in the request).
+/// What is shared: the selected text of one node, the selected words of a PDF page, or the drawing on a base,
+/// identified by the owner's revision (the strokes travel only in the request).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(in crate::ui) enum Share {
     Text(SelectedText),
+    Words(SelectedWords),
     Ink { base: InkBase, revision: u64 },
 }
 
@@ -34,10 +36,24 @@ impl Want {
         host: HostKey, workspace_id: String, node_id: String, range: ((usize, usize), (usize, usize)), text: &str,
     ) -> Option<Self> {
         let pos = |(line, byte): (usize, usize)| Some(TextPos { line: u32::try_from(line).ok()?, byte: u32::try_from(byte).ok()? });
-        let len = u32::try_from(text.len()).ok().filter(|n| (1..=MAX_SELECTION_LEN).contains(n))?;
-        let selection = SelectedText { node_id, start: pos(range.0)?, end: pos(range.1)?, len, digest: selection_digest(text) };
+        let selection = SelectedText { node_id, start: pos(range.0)?, end: pos(range.1)?, len: wire_len(text)?, digest: selection_digest(text) };
         Some(Self { host, workspace_id, share: Share::Text(selection) })
     }
+
+    /// The released words `first..=last` of page `page` and their text as wire's one join gives it (`PageWords::text`),
+    /// as the daemon is told of them. `None` for text the wire cannot describe, as `new`.
+    pub(in crate::ui) fn words(
+        host: HostKey, workspace_id: String, node_id: String, page: u32, (first, last): (usize, usize), text: &str,
+    ) -> Option<Self> {
+        let (first, last) = (u32::try_from(first).ok()?, u32::try_from(last).ok()?);
+        let words = SelectedWords { node_id, page, first, last, len: wire_len(text)?, digest: selection_digest(text) };
+        Some(Self { host, workspace_id, share: Share::Words(words) })
+    }
+}
+
+/// The length the wire carries for a selection's text: 1 to `MAX_SELECTION_LEN` bytes, else none.
+fn wire_len(text: &str) -> Option<u32> {
+    u32::try_from(text.len()).ok().filter(|n| (1..=MAX_SELECTION_LEN).contains(n))
 }
 
 /// The one request waiting for its reply.
@@ -101,12 +117,13 @@ impl SelectionShare {
         if !self.up.contains(&host) {
             return;
         }
-        let (selection, drawing) = match next.as_ref().map(|w| &w.share) {
-            Some(Share::Text(t)) => (Some(t.clone()), None),
-            Some(Share::Ink { base, .. }) => (None, Some(Drawing { base: base.clone(), strokes: strokes.to_vec() })),
-            None => (None, None),
+        let (selection, drawing, words) = match next.as_ref().map(|w| &w.share) {
+            Some(Share::Text(t)) => (Some(t.clone()), None, None),
+            Some(Share::Words(w)) => (None, None, Some(w.clone())),
+            Some(Share::Ink { base, .. }) => (None, Some(Drawing { base: base.clone(), strokes: strokes.to_vec() }), None),
+            None => (None, None, None),
         };
-        let req = SelectionSetReq { workspace_id, selection, drawing, words: None };
+        let req = SelectionSetReq { workspace_id, selection, drawing, words };
         self.flight = Some(Flight { host: host.clone(), req: req.clone(), want: next });
         if send(&host, OutgoingReq::SelectionSet { req }).is_err() {
             self.on_connection(&host, false);
@@ -145,7 +162,7 @@ impl SelectionShare {
             (_, want) => self.refused = want,
         }
         // A clear is not announced, and a refused one leaves nothing to retry.
-        let share = req.selection.is_some();
+        let share = req.selection.is_some() || req.words.is_some();
         match reply {
             SelectionReply::Ended => {
                 self.up.remove(host);
@@ -153,6 +170,13 @@ impl SelectionShare {
             }
             reply if req.drawing.is_some() => {
                 drawing_line(reply, req.drawing.as_ref().is_some_and(|d| matches!(d.base, InkBase::Figure { page: Some(_), .. })))
+            }
+            // A daemon whose hello did not say it takes a page's words is never sent them (fe-net answers unsupported).
+            SelectionReply::Unsupported if req.words.is_some() => {
+                Some("selection not shared: this daemon cannot share text from a PDF page; update it".into())
+            }
+            SelectionReply::Refused { code: Some(code), .. } if req.words.is_some() && code == selection_code::NOT_FILE_TEXT => {
+                Some("selection not shared: the page's text changed or could not be read".into())
             }
             SelectionReply::Done(SelectionState::Shared) => share.then(|| "selection shared: the agent sees it at its next prompt".into()),
             SelectionReply::Done(SelectionState::Held) => {
@@ -210,17 +234,27 @@ fn wanted_ink(shown: Option<InkBase>, ink: &InkLayer, host: &HostKey, row: Optio
     Some(Want { host: host.clone(), workspace_id: row?, share: Share::Ink { base, revision: ink.revision() } })
 }
 
-/// One frame's step of the share: nothing while a stroke or an erase drag is live (the drag sends once, at its end), else
-/// the request that moves the daemon toward the view. A drawing wins over a text selection (an image or the canvas shows
-/// no flowed text).
+/// The words the view wants shared, with whether a drag over them is live: the owner's released selection, while the page
+/// it holds is the one shown (`current`).
+fn wanted_words(select: &PdfSelect, current: bool) -> (bool, Option<Want>) {
+    let want = select.settled().filter(|_| current).and_then(|((host, row, node_id, page), range, text)| {
+        Want::words(host.clone(), row.clone()?, node_id.clone(), *page, range, &text)
+    });
+    (select.selecting(), want)
+}
+
+/// One frame's step of the share: nothing while a stroke, an erase drag or a drag over a PDF page's words is live (`pdf`'s
+/// flag; each drag sends once, at its end), else the request that moves the daemon toward the view. A PDF page's released
+/// words win over the drawing (a press that begins a stroke drops them, so they are newer than every stroke), and a
+/// drawing wins over a text selection (an image or the canvas shows no flowed text).
 fn step<E>(
-    share: &mut SelectionShare, ink: &InkLayer, shown: Option<InkBase>, host: &HostKey, row: Option<String>, text: Option<Want>,
-    send: impl FnOnce(&HostKey, OutgoingReq) -> Result<(), E>,
+    share: &mut SelectionShare, ink: &InkLayer, shown: Option<InkBase>, host: &HostKey, row: Option<String>,
+    pdf: (bool, Option<Want>), text: Option<Want>, send: impl FnOnce(&HostKey, OutgoingReq) -> Result<(), E>,
 ) {
-    if ink.busy() {
+    if ink.busy() || pdf.0 {
         return;
     }
-    let desired = wanted_ink(shown, ink, host, row).or(text);
+    let desired = pdf.1.or_else(|| wanted_ink(shown, ink, host, row)).or(text);
     share.reconcile(desired, ink.strokes(), send);
 }
 
@@ -235,9 +269,10 @@ impl super::super::State {
     /// Run in the frame's upkeep after `drain_events`: sends the one request that moves the daemon toward the view.
     pub(in crate::ui) fn reconcile_selection_share(&mut self) {
         let (text, shown) = (self.desired_text(), self.shown_ink_base());
+        let pdf = wanted_words(&self.pdf_select, self.words_current());
         let mut share = std::mem::take(&mut self.selection_share);
         let host = self.selected.host().clone();
-        step(&mut share, &self.ink, shown, &host, self.selected.workspace_id().clone(), text, |host, req| {
+        step(&mut share, &self.ink, shown, &host, self.selected.workspace_id().clone(), pdf, text, |host, req| {
             self.send_to(host, req).inspect_err(|e| tracing::warn!(error = %e, %host, "drop selection.set — channel closed"))
         });
         self.selection_share = share;

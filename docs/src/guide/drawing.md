@@ -1,7 +1,7 @@
 # Drawing and selecting for the agent
 
 A session's agent can be given what you mark in the preview pane: a drawing over an image or a page of a PDF, a
-drawing on a blank canvas, or text you select. It goes to the selected session, the one the agent pane shows, with your next prompt, so
+drawing on a blank canvas, or text you select, in a file or on a page of a PDF. It goes to the selected session, the one the agent pane shows, with your next prompt, so
 you can circle a peak in a figure and ask what it is, or select a paragraph and ask for a shorter one. This page calls
 a drawing or a selection *shared* while the agent is given it.
 
@@ -117,6 +117,21 @@ The window says `selection not shared: this view is not the file's text` when th
 it, and when the file, before the end of the selection, breaks a line in an unusual way: with a carriage return alone
 or with one of Unicode's line separators.
 
+### On a page of a PDF
+
+With drawing off (`d`), drag over the words of the page the preview shows and release: the words are marked, and the
+status line says `selection shared: the agent sees it at its next prompt`. The agent is given the words as they are
+copied (see [Previews](previews.md)), with the PDF's path and the page number. Nothing is sent while you drag.
+
+The computer that runs the session reads the page's words again when you release, and shares them only if they are
+the words the preview marked. If the PDF was written again in between, or that computer could not read the page, the
+window says `selection not shared: the page's text changed or could not be read`; select again. If that computer has an
+older Ship of Tools, which can show and copy a page's words but not share them, the window says
+`selection not shared: this daemon cannot share text from a PDF page; update it`.
+
+The words win over a drawing on the same page: while they are selected the agent is given them, and once they are
+cleared (a click, `Escape`, another page) the drawing is shared again. A stroke clears the selected words.
+
 ## What the agent receives
 
 When you release a selection or a stroke, the window tells Ship of Tools' service on the computer that runs the
@@ -128,6 +143,7 @@ checking in a live Codex window.
 | You shared | The label | The agent is given |
 |---|---|---|
 | A selection | `Selection: <file> lines <a>-<b>` | The text of those lines that you selected (in a markdown preview, the lines listed under [Selecting text](#Selecting-text)), which the service reads from the file itself, labeled as your selection with the file and its line numbers. |
+| A selection on a page of a PDF | `Selection: <file> page <p>` | The words you selected, as the service reads them from that page, labeled as your selection with the PDF's path and the page number. |
 | A drawing on an image | `Drawing: <file> (<n> strokes)` | The image's path and the path of a picture of the image with your ink on it, with the request to read the picture to see what you marked. |
 | A drawing on a page of a PDF | `Drawing: <file> page <p> (<n> strokes)` | The PDF's path, the page number and the path of a picture of that page with your ink on it, with the same request. |
 | A drawing on the canvas | `Drawing: sketch (<n> strokes)` | The path of a picture of the canvas, with the request to read it. |
@@ -162,6 +178,7 @@ window shows no message for that. To be sure of what the agent has, look at the 
 These remove the highlight of a selection, and so stop sharing it; select again afterwards:
 
 - showing another file, or switching to another session;
+- on a PDF, turning the page;
 - opening the editor (`e`);
 - a change to the file, which refreshes its preview, or to the text size;
 - in a markdown preview, an equation, a figure or a code block's colors appearing, each of which lays the document
@@ -214,6 +231,8 @@ over a picture that is not an image file is under [What is not built](#What-is-n
 | `Can't draw while the connection notice covers the preview.` | The preview is covered by a notice that this window and Ship of Tools on the session's computer cannot work together, usually because one of them needs updating. The notice says why; nothing can be drawn until it is gone. |
 | `selection not shared: this row's agent takes none`, `drawing not shared: this row's agent takes none` | Use a Claude Code session or, on Unix, a Codex session. |
 | `selection not shared: this host's daemon does not take selections`, `drawing not shared: this daemon cannot take a drawing; update it` | The computer that runs the session has an older Ship of Tools. Update it. |
+| `selection not shared: this daemon cannot share text from a PDF page; update it` | The computer that runs the session has an older Ship of Tools, which shares text from files only. Update it. |
+| `selection not shared: the page's text changed or could not be read` | The PDF was written again after the preview read the page, or the computer that runs the session could not read the page's words. Select again. |
 | `drawing not shared: the image is over 40 megapixels` | The image is too large to draw on. |
 | `drawing not shared: the daemon cannot read this image` | The service could not read the file as a picture. |
 | `drawing not shared: this daemon cannot draw on a PDF page; update it` | The computer that runs the session has an older Ship of Tools, which takes drawings on images and the canvas only, or takes no drawing at all. Update it. |

@@ -63,7 +63,8 @@ the source file and the region, with the crop attached.
 
 Text selected with the mouse in a markdown, source or plain text preview is
 given to the session's agent at its next prompt, labeled with the file and its
-line numbers. Text selection is built for Claude Code sessions and for Codex sessions on Unix.
+line numbers, and words selected on a page of a PDF are given with the file and
+the page. Text selection is built for Claude Code sessions and for Codex sessions on Unix.
 Delivery in a real Codex session still needs checking. See
 [Selecting text](guide/drawing.md#Selecting-text).
 
@@ -170,8 +171,8 @@ the cursor moves. Read-only, derived from `JuliaSyntax.jl`. See
 ### PDF, paged
 
 With the preview focused (`Ctrl+Right`), `n` pages a PDF forward and `p` back;
-each page rasterizes on the backend to fit the pane. A drag over a page selects its words and `Ctrl+c` copies them
-(see [Previews](guide/previews.md)).
+each page rasterizes on the backend to fit the pane. A drag over a page selects its words, which the session's agent
+is given at its next prompt, and `Ctrl+c` copies them (see [Previews](guide/previews.md)).
 
 ```@raw html
 <DemoLoop name="pdf" caption="With the preview focused, n and p page through a PDF, then = zooms in to read it." />

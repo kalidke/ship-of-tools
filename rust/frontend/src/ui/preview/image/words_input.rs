@@ -32,9 +32,15 @@ impl State {
     /// Before a frame: the same, but the page shown is compared with the key held in place, and a key is built only when it
     /// has changed; a page nobody pressed on (no key held) costs nothing.
     pub(in crate::ui) fn words_frame(&mut self) {
-        if !self.pdf_select.keeps(self.selected.host(), self.selected.workspace_id(), self.pdf_shown()) {
+        if !self.words_current() {
             self.words_sync();
         }
+    }
+
+    /// Whether the page the words owner holds is the one shown, or it holds none. The share asks it in the frame's
+    /// upkeep, which runs before the paint's `words_frame` drops a page no longer shown.
+    pub(in crate::ui) fn words_current(&self) -> bool {
+        self.pdf_select.keeps(self.selected.host(), self.selected.workspace_id(), self.pdf_shown())
     }
 
     /// The notice that said `said` is about a page no longer shown.

@@ -187,6 +187,18 @@ impl PdfSelect {
         said
     }
 
+    /// The button is down on the page: a drag is selecting, and the share waits for its release.
+    pub(in crate::ui) fn selecting(&self) -> bool { self.drag.as_ref().is_some_and(|d| d.down) }
+
+    /// The released selection, for the agent's share: the page it is on, its words' range and their text; none while a
+    /// drag is selecting or nothing is selected.
+    pub(in crate::ui) fn settled(&self) -> Option<(&PageKey, (usize, usize), String)> {
+        if self.selecting() {
+            return None;
+        }
+        Some((self.key.as_ref()?, self.range?, self.text()?))
+    }
+
     /// The selected words' text.
     pub(in crate::ui) fn text(&self) -> Option<String> {
         match (&self.words, self.range) {

@@ -2415,9 +2415,9 @@ choice of the shown row is among them (swapping `chat_shown()` for "the drawer i
 suite); `Limited`'s `assumed` flag is not kept; a Slack socket outage shows in the title only when it costs a snapshot (a gap), since the daemon never says that a gap closed.
 
 ## Selection share
-`SelectionShare` (`preview/share.rs`) keeps the daemon's published selection for a row equal to what the view shows selected: the preview's text selection or the row's drawing.
+`SelectionShare` (`preview/share.rs`) keeps the daemon's published selection for a row equal to what the view shows selected: the preview's text selection, the words selected on a PDF page or the row's drawing.
 It privately holds the hosts that are up, two `Want`s (host, row and a `Share`: the text's node, range, `len` and
-`digest`, or the drawing's base and `InkLayer::revision`) and the one `selection.set` in flight. The model is those two
+`digest`, a PDF page's `SelectedWords`, or the drawing's base and `InkLayer::revision`) and the one `selection.set` in flight. The model is those two
 facts, kept apart. `held` is what the daemon holds for the row from this window, decided at each reply by what the daemon did with the request: an accepted request leaves it holding that request, a refusal that withdraws the row's selection (the codes of `WITHDRAWN`, which `agents/selection.rs` answers after the row resolved) leaves it holding nothing, and a request never taken (one fe-net answered for and never wrote, or a refusal that left the row as it was) leaves it holding what it held, as does an answer that does not say what the row holds (`publish_failed` to a share, a done state this window does not know, a reply it cannot read: the request is refused and `held` stays, so what it names is cleared). `refused` is the wanted share that was refused, by the daemon or by fe-net, and so is not asked again until the view wants something else: while the view wants exactly it, the view wants nothing the daemon can hold; it is dropped as soon as the view wants anything else, also while a request is in flight. `reconcile` is then one comparison of `held` with what the view wants less `refused`, with no case for the kind of refusal: what the row still holds after a refusal is cleared once, as any share that stops being wanted, and a row the daemon holds nothing for is sent no clear, which would remove what another window shared there since (`every_walk_ends_with_the_daemon_holding_what_the_view_shows_and_no_clear_it_does_not_owe`, a table of walks that gives every request handed out and what a stand-in daemon holds at the end). Limits: a clear is taken as done whatever its answer (docs/defects.md: SHARE-CLEAR-FAILURE-NOT-TOLD); `held` is this window's record and not the daemon's, whose clear removes the row's selection whoever set it, so a window whose record is stale removes another window's share with a clear it believes it owes, and a share the daemon took under an answer this window could not read, on a row it held nothing for, is not cleared on hide (docs/defects.md: CLEAR-REMOVES-ANOTHER-WINDOWS-SHARE). It sends nothing itself: `reconcile` returns the request and State sends
 it, from the frame's upkeep after `drain_events`, through the send `reconcile` is handed. The desired state is read from the
 view each frame (`State::desired_text`, which gates on `preview_shows`, the predicate the paint and the press use, and
@@ -2454,11 +2454,27 @@ start, end, `len` and the text's digest (`the_want_carries_what_the_daemon_check
 - Limits: a clear made while disconnected relies on the daemon's withdrawal at the connection's end (for a half-open peer
   that waits for its ping deadline); a reply is matched to the request in flight by content, not id, which is sound only
   because fe-net emits every `Ended` of a session before its `Disconnected` and the next `Connected`; the selected text
-  and its digest are rebuilt each frame, and a release with no later event waits for the next frame; only the preview's flowed text and the row's drawing are shared (not the agent pane, chat or concept pane); a re-rendered figure on the same node does not raise the drawing's revision, so it reaches the agent's picture at the next share; a text selection replaced in place by a drawing stays shared on a daemon that takes no drawing (fe-net answers the drawing unsupported and writes nothing); a row with no
+  and its digest are rebuilt each frame, and a release with no later event waits for the next frame; only the preview's flowed text, a PDF page's words and the row's drawing are shared (not the agent pane, chat or concept pane); a re-rendered figure on the same node does not raise the drawing's revision, so it reaches the agent's picture at the next share; a text selection replaced in place by a drawing stays shared on a daemon that takes no drawing (fe-net answers the drawing unsupported and writes nothing); a row with no
   workspace id (the daemon's default row) is never shared; the daemon's own check decides whether the text is the file's;
   the preview pane's call that turns the source-line map on for rendered markdown (`maps_source` true in
   `preview/pane.rs`) is pinned by no test, nor is the arm that leaves a map that does not line up unshared
   (docs/defects.md: SELECT-MARKDOWN-PINS).
+- A PDF page's released selection is shared as its page and words (`Want::words`: the page, the first and last word's
+  index, and the `len` and digest of `PdfSelect`'s text, which is wire's `PageWords::text`, the join the daemon's check
+  reads). `wanted_words` reads it from the owner (`PdfSelect::settled`) while the page it holds is the one shown
+  (`State::words_current`, asked in the upkeep, which runs before the paint drops a page no longer shown), and `step`
+  holds every request while a drag over the page's words is selecting, so a drag sends once, at its release. It is
+  withdrawn as a text selection is: a press that selects nothing, a clear (any left press elsewhere, Escape), a page
+  turn, another file or session and a page no longer shown each send one clear. The words win over a drawing on the
+  same page: every press that begins a stroke clears them, so they are newer than every stroke, and the drawing is
+  shared again once they are gone. A words reply earns the text selection's lines, but `not_file_text` (the page's text
+  changed or could not be read) and fe-net's `Unsupported` (a daemon that did not say `takes_page_words`: update it)
+  have their own. Test: `a_released_pdf_selection_is_shared_and_withdrawn_as_text_is` (a real `PdfSelect` and its
+  words, each withdrawal, the precedence and the lines); the walk's table has words answered here, over a shared text,
+  and replaced by a drawing. Limits: an erase or an undo of the drawing while words stay selected is not shared until
+  they go; every release asks the daemon's kernel to read the page again, and the text sent is the page's words as the
+  window read them, so a file rewritten in between is refused `not_file_text`; the agent is given at most the text cut a
+  text selection gets.
 
 ## A PDF page's words and its selection
 `PageText` (`preview/image/words.rs`) holds wire's `PageWords` of one page and answers four questions, each a pure function
@@ -2507,9 +2523,9 @@ the same `Solid::SelectionBg` batch as the text selections' (`paint_text_selecti
 catalog (its order is the precedence) holds it after `preview.copy_code` and ahead of `preview.capture`: the only pair
 whose order changed against the order before the PDF selection is it and the capture, which shared no context before, and
 the code copy and the capture (text and image contexts), which still share none, so a person's own binding of the code copy
-to the copy chord resolves in a markdown preview as it did; it copies the words' text to the clipboard, says
-`copied PDF text`, and is never shared with the agent (the plan's last landing); with none selected the chords do what they
-did. A page with no words (`There is no text to select on this page.`), a refusal `no_words` (`The text on this page can't
+to the copy chord resolves in a markdown preview as it did; it copies the words' text to the clipboard and says
+`copied PDF text`; with none selected the chords do what they did. A released selection is shared with the session's
+agent (Selection share, above). A page with no words (`There is no text to select on this page.`), a refusal `no_words` (`The text on this page can't
 be read on the computer that runs this session, so it can't be selected.`) and a daemon that does not serve them
 (`The computer that runs your sessions has an older Ship of Tools that cannot select text in a PDF; update it.`, said once for the computer's connection, not once a page) are said
 on the status line and in the preview's box and not asked again for that page; the box's notice goes at a page turn;

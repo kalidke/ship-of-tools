@@ -358,7 +358,7 @@ fn the_drawing_is_wanted_from_the_owner_and_held_during_a_drag() {
     // One frame: the decision and the send, with an immediate reply; what went out.
     let frame = |s: &mut SelectionShare, ink: &InkLayer, shown: Option<&InkBase>, row: Option<&str>, text: Option<Want>| {
         let mut out = None;
-        step(s, ink, shown.cloned(), &host(), row.map(String::from), text, |h, r| {
+        step(s, ink, shown.cloned(), &host(), row.map(String::from), (false, None), text, |h, r| {
             out = Some((h.clone(), r));
             Ok::<(), ()>(())
         });
@@ -414,6 +414,133 @@ fn the_drawing_is_wanted_from_the_owner_and_held_during_a_drag() {
     assert!(q.drawing.is_none() && q.selection.is_none(), "an empty drawing is never sent");
 }
 
+/// The landing's rule for the window, on a real words owner: a released selection on a PDF page is shared once, with its
+/// page, its words and the length and digest of their text as wire's one join gives it; nothing goes while a drag is
+/// selecting; it is withdrawn as a text selection is, by a press that selects nothing, a clear (a press elsewhere,
+/// Escape), a page turn and a page no longer shown; the words win over a drawing on the same page, which goes once
+/// they are gone; and the replies earn the text selection's lines, with a page's own for a changed page and an older
+/// daemon, neither asked again.
+#[test]
+fn a_released_pdf_selection_is_shared_and_withdrawn_as_text_is() {
+    use crate::net::transport::PageWordsReply;
+    use crate::ui::preview::image::{ink::InkLayer, words_select::PdfSelect};
+    use crate::ui::ScreenRect;
+    use sot_protocol::ops::{PageWord, PageWords};
+    const C: ScreenRect = ScreenRect { x: 100.0, y: 50.0, w: 1000.0, h: 2000.0 };
+    let at = |x: f32, y: f32| (C.x + x * C.w, C.y + y * C.h);
+    let word = |l: u16, t: u16, r: u16, b: u16, text: &str| PageWord { left: l, top: t, right: r, bottom: b, text: text.into() };
+    // "alpha beta" on a line near the page's top and "gamma" lower.
+    let page = |n: u32| PageWords {
+        page: n,
+        cut: false,
+        lines: vec![
+            vec![word(6554, 6554, 19661, 13107, "alpha"), word(32768, 6554, 45875, 13107, "beta")],
+            vec![word(6554, 32768, 19661, 39322, "gamma")],
+        ],
+    };
+    let key = |n: u32| Some((host(), Some("r1".to_string()), "files:doc.pdf".to_string(), n));
+    let mut select = PdfSelect::default();
+    select.sync(key(2));
+    select.set_frame(C, C);
+    let serial = select.press(at(0.2, 0.15)).flatten().expect("the first press asks for the words");
+    select.arrived(PageWordsReply::Words(page(2)), serial, &host());
+    select.released();
+    // A drag from `from` to `to`, released or not.
+    let drag = |select: &mut PdfSelect, from: (f32, f32), to: (f32, f32), release: bool| {
+        assert_eq!(select.press(from), Some(None), "the words are held");
+        select.moved(to);
+        if release {
+            select.released();
+        }
+    };
+    let ink = InkLayer::default();
+    let mut s = up();
+    // One frame with an immediate reply: what went out and the line its reply earned.
+    let frame = |s: &mut SelectionShare, select: &PdfSelect, ink: &InkLayer, current: bool, reply: SelectionReply| {
+        let mut out = None;
+        let base = InkBase::Figure { node_id: "files:doc.pdf".into(), page: Some(2) };
+        step(s, ink, Some(base), &host(), Some("r1".into()), wanted_words(select, current), None, |h, r| {
+            out = Some((h.clone(), r));
+            Ok::<(), ()>(())
+        });
+        out.map(|o| req(Some(o))).map(|q| {
+            let line = s.on_reply(&host(), &q, reply);
+            (q, line)
+        })
+    };
+
+    // A drag over "alpha beta" sends nothing while the button is down, then the words once at the release.
+    drag(&mut select, at(0.2, 0.15), at(0.6, 0.15), false);
+    assert!(frame(&mut s, &select, &ink, true, done()).is_none(), "nothing while the drag selects");
+    select.released();
+    let (q, line) = frame(&mut s, &select, &ink, true, done()).expect("the released words go");
+    let w = q.words.as_ref().expect("a words request");
+    assert!(q.selection.is_none() && q.drawing.is_none() && q.workspace_id == "r1");
+    assert_eq!((w.node_id.as_str(), w.page, w.first, w.last), ("files:doc.pdf", 2, 0, 1));
+    assert_eq!((w.len, w.digest), (10, selection_digest("alpha beta")));
+    assert_eq!(line.as_deref(), Some("selection shared: the agent sees it at its next prompt"));
+    assert!(frame(&mut s, &select, &ink, true, done()).is_none(), "the same words send nothing");
+
+    // Over two lines: the text is wire's join, LF between the lines.
+    drag(&mut select, at(0.2, 0.15), at(0.2, 0.55), true);
+    let (q, _) = frame(&mut s, &select, &ink, true, done()).unwrap();
+    let w = q.words.unwrap();
+    assert_eq!((w.first, w.last, w.len, w.digest), (0, 2, 16, selection_digest("alpha beta\ngamma")));
+
+    // Withdrawn as text is: a press and release that select nothing, a clear, a page turn, a page no longer shown.
+    let withdrawn = |s: &mut SelectionShare, select: &PdfSelect, current: bool, why: &str| {
+        let (q, line) = frame(s, select, &InkLayer::default(), current, done()).unwrap_or_else(|| panic!("{why}: a clear"));
+        assert!(q.words.is_none() && q.selection.is_none() && q.drawing.is_none() && line.is_none(), "{why}: one quiet clear");
+    };
+    let reshare = |s: &mut SelectionShare, select: &mut PdfSelect| {
+        drag(select, at(0.2, 0.15), at(0.6, 0.15), true);
+        assert!(frame(s, select, &InkLayer::default(), true, done()).unwrap().0.words.is_some());
+    };
+    assert_eq!(select.press(at(0.2, 0.15)), Some(None));
+    assert!(frame(&mut s, &select, &ink, true, done()).is_none(), "held while the button is down");
+    select.released();
+    withdrawn(&mut s, &select, true, "a press that selects nothing");
+    reshare(&mut s, &mut select);
+    select.clear();
+    withdrawn(&mut s, &select, true, "a clear");
+    reshare(&mut s, &mut select);
+    withdrawn(&mut s, &select, false, "a page no longer shown");
+    assert!(frame(&mut s, &select, &ink, true, done()).unwrap().0.words.is_some(), "shown again, shared again");
+    select.sync(key(3));
+    withdrawn(&mut s, &select, true, "a page turn");
+
+    // The words win over a drawing on their page; the drawing goes once they are gone.
+    select.sync(key(2));
+    select.set_frame(C, C);
+    let serial = select.press(at(0.2, 0.15)).flatten().unwrap();
+    select.arrived(PageWordsReply::Words(page(2)), serial, &host());
+    select.moved(at(0.6, 0.15));
+    select.released();
+    let mut inked = InkLayer::default();
+    let base = InkBase::Figure { node_id: "files:doc.pdf".into(), page: Some(2) };
+    inked.set_on(true);
+    inked.press(Some(&base), at(0.5, 0.5), &C, &C, (1000, 2000));
+    inked.release();
+    assert!(frame(&mut s, &select, &inked, true, done()).unwrap().0.words.is_some(), "the words, not the drawing");
+    select.clear();
+    assert!(frame(&mut s, &select, &inked, true, done()).unwrap().0.drawing.is_some(), "then the drawing");
+
+    // The lines a words reply earns; a refused share is not asked again.
+    let refused = |code: &str| SelectionReply::Refused { code: Some(code.into()), error: "x".into() };
+    let mut s = up();
+    drag(&mut select, at(0.2, 0.15), at(0.6, 0.15), true);
+    let (_, line) = frame(&mut s, &select, &ink, true, refused("not_file_text")).unwrap();
+    assert_eq!(line.as_deref(), Some("selection not shared: the page's text changed or could not be read"));
+    assert!(frame(&mut s, &select, &ink, true, done()).is_none(), "not asked again");
+    drag(&mut select, at(0.2, 0.15), at(0.2, 0.55), true);
+    let (_, line) = frame(&mut s, &select, &ink, true, SelectionReply::Unsupported).unwrap();
+    assert_eq!(line.as_deref(), Some("selection not shared: this daemon cannot share text from a PDF page; update it"));
+    assert!(frame(&mut s, &select, &ink, true, done()).is_none(), "not asked again");
+    drag(&mut select, at(0.2, 0.15), at(0.6, 0.15), true);
+    let (_, line) = frame(&mut s, &select, &ink, true, refused("no_agent")).unwrap();
+    assert_eq!(line.as_deref(), Some("selection not shared: this row's agent takes none"));
+}
+
 impl crate::ui::State {
     /// A drawing's share reply is boxed with the status line; a text selection's stays on the status line alone.
     #[allow(dead_code, reason = "runs only inside a native State, from the premise overlays; no libtest body can construct one")]
@@ -444,14 +571,16 @@ enum Step {
     Up,
 }
 
-/// A request as the table names it: its row, then `clear`, `text:<len>` or `ink:<node>[#<page>]:<strokes>`.
+/// A request as the table names it: its row, then `clear`, `text:<len>`, `words:<page>:<first>-<last>` or
+/// `ink:<node>[#<page>]:<strokes>`.
 fn named(req: &SelectionSetReq) -> String {
-    let what = match (&req.selection, &req.drawing) {
-        (Some(t), _) => format!("text:{}", t.len),
-        (_, Some(Drawing { base: InkBase::Figure { node_id, page }, strokes })) => {
+    let what = match (&req.selection, &req.drawing, &req.words) {
+        (Some(t), _, _) => format!("text:{}", t.len),
+        (_, _, Some(w)) => format!("words:{}:{}-{}", w.page, w.first, w.last),
+        (_, Some(Drawing { base: InkBase::Figure { node_id, page }, strokes }), _) => {
             format!("ink:{node_id}{}:{}", page.map_or_else(String::new, |p| format!("#{p}")), strokes.len())
         }
-        (_, Some(d)) => format!("ink:canvas:{}", d.strokes.len()),
+        (_, Some(d), _) => format!("ink:canvas:{}", d.strokes.len()),
         _ => "clear".into(),
     };
     format!("{} {what}", req.workspace_id)
@@ -478,7 +607,9 @@ fn walk(steps: Vec<Step>) -> (Vec<String>, Vec<String>) {
                     continue;
                 };
                 match &reply {
-                    SelectionReply::Done(_) if q.selection.is_some() || q.drawing.is_some() => drop(daemon.insert(q.workspace_id.clone(), named(&q))),
+                    SelectionReply::Done(_) if q.selection.is_some() || q.drawing.is_some() || q.words.is_some() => {
+                        drop(daemon.insert(q.workspace_id.clone(), named(&q)));
+                    }
                     SelectionReply::Done(_) => drop(daemon.remove(&q.workspace_id)),
                     SelectionReply::Refused { code: Some(c), .. }
                         if ["not_file_text", "bad_node_id", "no_agent", "not_an_image", "too_large"].contains(&c.as_str()) =>
@@ -519,6 +650,8 @@ fn every_walk_ends_with_the_daemon_holding_what_the_view_shows_and_no_clear_it_d
         let base = InkBase::Figure { node_id: "files:doc.pdf".into(), page: Some(2) };
         Step::Want(Some(Want { host: host(), workspace_id: row.into(), share: Share::Ink { base, revision: rev } }), rev as usize)
     };
+    // The words "alpha beta" on page 2 of a PDF, which only a daemon that takes a page's words takes.
+    let words = |row: &str| Step::Want(Want::words(host(), row.into(), "files:doc.pdf".into(), 2, (0, 1), "alpha beta"), 0);
     let hide = || Step::Want(None, 0);
     let ok = || Reply(done());
     let local = || Reply(SelectionReply::Unsupported);
@@ -579,6 +712,17 @@ fn every_walk_ends_with_the_daemon_holding_what_the_view_shows_and_no_clear_it_d
         ("shared text, a changed text the daemon failed to publish",
             vec![text("r1", "abc"), ok(), text("r1", "abcd"), no("publish_failed"), text("r1", "abcd"), ok(), hide()],
             &["r1 text:3", "r1 text:4", "r1 clear"], &[]),
+        // A page's words that fe-net answered for (an older daemon) are not held, so no clear is owed for them, and the
+        // text they replaced is cleared once.
+        ("words answered locally, then nothing selected",
+            vec![words("r1"), local(), words("r1"), hide()],
+            &["r1 words:2:0-1"], &[]),
+        ("shared text, then words answered locally over it",
+            vec![text("r1", "abc"), ok(), words("r1"), local(), words("r1"), ok(), words("r1")],
+            &["r1 text:3", "r1 words:2:0-1", "r1 clear"], &[]),
+        ("shared words, then a drawing on their page once they are gone",
+            vec![words("r1"), ok(), ink("r1", 1), ok()],
+            &["r1 words:2:0-1", "r1 ink:files:doc.pdf#2:1"], &["r1 ink:files:doc.pdf#2:1"]),
         ("shared text, a changed text answered done in a state this window does not know",
             vec![text("r1", "abc"), ok(), text("r1", "abcd"), Reply(SelectionReply::Done(SelectionState::Other)), text("r1", "abcd"), ok(), hide()],
             &["r1 text:3", "r1 text:4", "r1 clear"], &[]),

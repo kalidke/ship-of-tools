@@ -291,6 +291,9 @@ pub(super) struct SessionState {
     /// This connection's hello said the daemon answers a preview request for `words` with a page's words
     /// (`HelloRes::serves_page_words`); false until it is accepted. An older daemon would answer one with the page's picture.
     pub(super) serves_page_words: bool,
+    /// This connection's hello said the daemon reads a page's selected words in `selection.set`
+    /// (`HelloRes::takes_page_words`); false until it is accepted. An older daemon would read them as a clear.
+    pub(super) takes_page_words: bool,
 }
 
 impl Drop for SessionState {

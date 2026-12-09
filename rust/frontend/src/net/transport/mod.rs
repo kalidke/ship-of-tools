@@ -509,6 +509,7 @@ where
         draws_pages: false,
         posts_plain_text: false,
         serves_page_words: false,
+        takes_page_words: false,
     };
     tracing::info!(
         %host,
@@ -597,6 +598,7 @@ where
         draws_pages: false,
         posts_plain_text: false,
         serves_page_words: false,
+        takes_page_words: false,
     };
     steady::steady_loop(
         rx,

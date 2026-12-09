@@ -38,6 +38,13 @@ through the channel types below.
   only for the request it sent. Tests: `a_words_request_is_written_only_on_a_connection_whose_hello_said_the_daemon_serves_them`,
   `the_accepted_hello_sets_whether_the_connection_serves_page_words`, `a_words_reply_becomes_one_typed_event`,
   `a_words_request_ends_once_when_its_connection_ends_and_is_never_replayed` (which also pins the row the frame names).
+- A page's selected words shared only with a daemon that takes them: each connection keeps its own hello's
+  `HelloRes::takes_page_words` (`SessionState`), and a `selection.set` that carries `words` (wire's guarantee 13), on a
+  connection whose hello did not say it, is answered `SelectionReply::Unsupported` and never written, as a drawing is (an
+  older daemon would read it as a clear and answer `shared`); a daemon that serves a page's words need not take them, so
+  the two flags are read apart. Tests: `a_words_selection_is_sent_only_where_the_hello_said` (a daemon that says every
+  other flag and not this one is answered here, and the clear behind the words still goes),
+  `the_accepted_hello_sets_whether_the_connection_takes_page_words`.
 - A post sent only to a daemon whose door posts plain text: each connection keeps its own hello's
   `HelloRes::posts_plain_text` (`SessionState`), and a `chat.post`, on a connection whose hello did not say it, is answered
   `ChatEvt::PostNotSent` and never written (that daemon sends the text as given, so `<!channel>` would ping). Tests:

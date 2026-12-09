@@ -23,7 +23,8 @@ clears the selection, and so does a press elsewhere and Escape; zooming and pann
 `There is no text to select on this page.` once. If the computer that runs your sessions cannot read a page's text, the
 window says so, and if that computer has an older Ship of Tools it says `The computer that runs your sessions has an older
 Ship of Tools that cannot select text in a PDF; update it.` once for the connection. With drawing on (`d`) a drag draws
-instead. The agent does not see a selection on a PDF page yet.
+instead. When you let go, the selected words are shared with the session's agent, with the PDF and the page; see
+[Selecting text](drawing.md#Selecting-text).
 
 ```@raw html
 <DemoLoop name="pdf" caption="With the preview focused, n and p page through a PDF, then = zooms in to read it." />
