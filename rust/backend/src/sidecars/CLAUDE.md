@@ -3,8 +3,8 @@
 The helper processes the daemon relies on and speaks to over their own stdio: per row a Julia kernel (`Kernel`,
 kernel.rs; previews and project scans, never user code) and a Julia REPL (`Repl`, repl/; user code); per daemon one
 Pluto (`Pluto`, pluto.rs) and one MathJax node child (`MathJax`, mathjax.rs); per monitored host a sampler
-(`MonitorHub`, monitor.rs); and what every child carries (child/: its temporary folder, its stderr tail and, on Linux,
-its own X display). Each child is owned by one daemon task from its spawn to its reap, and callers submit and wait at
+(`MonitorHub`, monitor.rs); and what every child carries (the crate `sot-sidecar-child`, `rust/sidecar-child/`: its temporary
+folder, its stderr tail, the julia choice and, on Linux, its own X display). Each child is owned by one daemon task from its spawn to its reap, and callers submit and wait at
 a stated bound; they never spawn, kill or retry. `ops.rs` holds the handlers of `kernel.request`, `math.render`,
 `pluto.open` and `monitor.*`; the server's op table calls them (`server/dispatch.rs`), as it calls the REPL's.
 Two passes wrote and proved this page: pass 8a the kernel, Pluto, MathJax, the monitor, the julia choice, `child/` and
@@ -23,7 +23,7 @@ of each.
    alias override, every PATH candidate refused). The kernel, the REPL, Pluto, quarto (`run_quarto`) and the update
    prepare (`prepare_julia`) all run its answer, the kernel at every generation, Pluto at every start and the REPL at
    every spawn. Limits: a missing explicit absolute path still fails at spawn, not at the choice; a juliaup default
-   whose binary is gone falls through to a usable PATH candidate (`julia.rs:84`), it is not refused outright; an empty
+   whose binary is gone falls through to a usable PATH candidate (`rust/sidecar-child/src/julia.rs:84`), it is not refused outright; an empty
    or relative PATH entry can yield a relative answer, because only the tests' entries are absolute (docs/defects.md: JULIA-RELATIVE-PATH); on Windows
    the selected file is inspected through ordinary filesystem links (`IO_REPARSE_TAG_APPEXECLINK` and inspection errors
    are refused; a folder called `WindowsApps` is not evidence of an alias). MathJax does not use it: it runs
@@ -433,19 +433,21 @@ missing a render fails with that reason.
 
 ## Files
 - `mod.rs`: the modules and `WireRequest`, the request line a kernel or REPL child reads.
-- `julia.rs`: which julia runs. `kernel.rs`: the per-row kernel and its supervisor. `pluto.rs`: the per-daemon Pluto.
+- `kernel.rs`: the per-row kernel and its supervisor. `pluto.rs`: the per-daemon Pluto.
   `mathjax.rs`: the per-daemon MathJax child. `monitor.rs`: the host monitor. `ops.rs`: the handlers.
-- `child/`: what each child carries (`tmp.rs`, `stderr_tail.rs`, and `display/` on Linux with its `holders.rs`).
+- `child` and `julia` are the crate `sot-sidecar-child` (`rust/sidecar-child/`, its page beside it), re-exported by `mod.rs`: `julia.rs`, which julia
+  runs, and `child/`, what each child carries (`tmp.rs`, `stderr_tail.rs`, and `display/` on Linux with its `holders.rs`).
 - `repl/`: the per-row REPL (`mod.rs` the handle and slot, `supervisor.rs` the child's task, `lifecycle.rs`, `escalation.rs`,
   `execute.rs` and `ops.rs` the handlers, `numbers.rs` a window's runs).
 - `ports.rs`: the port-announcement capability (`PortEvent`, `PortGrants`, `PortSink`) and its one installed receiver.
-- `contract_tests.rs`: the fixtures the tests share (the X11 probes, `executable`, `isolated`, `pin_env`, `within`) and
+- `contract_tests.rs`: the fixtures the tests share (the X11 probes, `executable`, `isolated` and `within`, re-exported from the
+  crate's `test_support`; `pin_env`) and
   the native observations of the private `Signal` and of the MathJax helper (it listens nowhere); no source-text
   assertions.
 
 ## Start here
-kernel.rs `run_one_generation` for a kernel's life; julia.rs `resolve_bin` for which julia runs; monitor.rs `supervise`
-for a sampler's life; child/tmp.rs `retire` for how a child ends.
+kernel.rs `run_one_generation` for a kernel's life; `rust/sidecar-child/src/julia.rs` `resolve_bin` for which julia runs; monitor.rs `supervise`
+for a sampler's life; `rust/sidecar-child/src/child/tmp.rs` `retire` for how a child ends.
 
 ## Rules
 - A supervisor uses the `Signal` it was given for spawn and `fired()`; it never selects a different shutdown signal
@@ -460,7 +462,7 @@ One per guarantee. Paths are under `rust/backend/src/sidecars/` unless they star
 
 | # | guarantee | test |
 |---|---|---|
-| 1 | julia choice | `julia_tests.rs`: `sot_julia_bin_wins_outright_when_absolute`, `sot_julia_bin_relative_is_a_hard_error`, `falls_back_to_juliaup_default_channel_when_no_override`, `falls_back_to_path_when_juliaup_absent`, `every_path_candidate_rejected_is_an_error_not_a_bare_name_fallback`, `no_julia_anywhere_is_an_error_not_a_bare_name`, `a_juliaup_default_whose_binary_is_gone_is_a_refusal_not_a_miss`, `an_app_bundle_wins_over_bin_when_both_layouts_exist`; Windows: `path_skips_alternate_alias`, `alternate_alias_override_is_refused` |
+| 1 | julia choice | `rust/sidecar-child/src/julia_tests.rs`: `sot_julia_bin_wins_outright_when_absolute`, `sot_julia_bin_relative_is_a_hard_error`, `falls_back_to_juliaup_default_channel_when_no_override`, `falls_back_to_path_when_juliaup_absent`, `every_path_candidate_rejected_is_an_error_not_a_bare_name_fallback`, `no_julia_anywhere_is_an_error_not_a_bare_name`, `a_juliaup_default_whose_binary_is_gone_is_a_refusal_not_a_miss`, `an_app_bundle_wins_over_bin_when_both_layouts_exist`; Windows: `path_skips_alternate_alias`, `alternate_alias_override_is_refused` |
 | 2 | no user environment, root as data | `kernel_tests.rs`: `the_kernel_load_path_is_the_active_project_and_stdlib_on_this_platform` (all systems, splits by the platform's rule), `the_kernel_spawn_passes_startup_file_no`, `missing_kernel_project_reports_dead_without_spawning`; `kernel_root_tests.rs` (a real julia): `the_kernel_s_load_path_holds_no_user_environment` (all systems), `a_workspace_root_reaches_the_kernel_as_data_not_as_source` (Unix: its root contains a quote) |
 | 3 | a caller's bound | `kernel_deadline_tests.rs`: `a_full_channel_still_answers_within_the_bound`, `a_wedged_kernel_is_named_and_replaced`; `kernel_tests.rs`: `kernel_unavailable_display_is_composable`; `ops_tests.rs`: `a_kernel_that_is_unavailable_answers_its_own_code_for_each_way_it_is`, `a_kernel_request_that_fails_for_another_reason_is_not_called_unavailable` |
 | 4 | replaced on a backoff | `kernel_tests.rs`: `a_kernel_that_answers_and_dies_is_respawned_on_the_doubling_wait`, `a_kernel_whose_precompile_outlasts_stable_without_serving_backs_off`; `kernel_deadline_tests.rs`: `a_kernel_that_never_says_hello_is_replaced`, `a_kernel_answering_slowly_but_steadily_is_kept` |
@@ -470,11 +472,11 @@ One per guarantee. Paths are under `rust/backend/src/sidecars/` unless they star
 | 8 | cancel and stall | `pluto_port_parse_tests.rs`: `blocked_write_death_releases_grant_and_closes_requests`, `flush_blocked_death_releases_grant_and_closes_requests`, `flush_error_releases_grant_and_closes_requests`, `signal_cancels_blocked_pluto_write`, `a_request_pushed_after_the_close_is_answered` |
 | 9 | MathJax's bounds | `mathjax_tests.rs`: `a_render_past_its_bound_is_an_error_and_ends_its_child`, `a_child_never_ready_is_ended_at_its_start_bound`, `a_mathjax_child_that_died_is_replaced_by_the_next_render`; `contract_tests.rs`: `a_slow_start_is_not_counted_against_the_first_render` |
 | 10 | output is bytes | `kernel_stream_tests.rs`: `a_kernel_reply_holding_an_invalid_byte_keeps_its_generation`, `a_kernel_stderr_line_holding_an_invalid_byte_keeps_its_generation`; `kernel_tests.rs`: `a_kernel_line_that_does_not_parse_is_logged_without_its_bytes`; `pluto_port_parse_tests.rs`: `a_pluto_line_holding_an_invalid_byte_keeps_the_server`; `mathjax_tests.rs`: `a_mathjax_line_that_does_not_parse_is_logged_without_its_bytes`; the REPL's: `repl/ops_interrupt_tests.rs` `a_repl_line_holding_an_invalid_byte_keeps_the_child` |
-| 11 | the stderr tail | `child/stderr_tail_tests.rs`: `a_child_s_last_lines_are_logged_at_warn`, `a_starting_child_is_named_with_its_age_and_last_lines`; `kernel_stream_tests.rs`: `a_kernel_that_fails_its_start_logs_its_stderr_at_warn`; `mathjax_tests.rs`: `a_mathjax_child_that_fails_its_start_logs_its_stderr_at_warn`; `pluto_port_parse_tests.rs`: `a_pluto_that_fails_its_boot_logs_its_stderr_at_warn`; `contract_tests.rs`: `a_repl_child_that_fails_its_start_logs_its_stderr_at_warn` |
+| 11 | the stderr tail | `rust/sidecar-child/src/child/stderr_tail_tests.rs`: `a_child_s_last_lines_are_logged_at_warn`, `a_starting_child_is_named_with_its_age_and_last_lines`; `kernel_stream_tests.rs`: `a_kernel_that_fails_its_start_logs_its_stderr_at_warn`; `mathjax_tests.rs`: `a_mathjax_child_that_fails_its_start_logs_its_stderr_at_warn`; `pluto_port_parse_tests.rs`: `a_pluto_that_fails_its_boot_logs_its_stderr_at_warn`; `contract_tests.rs`: `a_repl_child_that_fails_its_start_logs_its_stderr_at_warn` |
 | 12 | the `Signal` ends every child | `kernel_tests.rs`: `shutdown_kills_the_kernel_child_and_never_respawns`, `blocked_kernel_write_does_not_outlive_shutdown`, `status_channel_reports_closed_once_every_kernel_handle_drops`; `pluto_port_parse_tests.rs`: `shutdown_kills_the_pluto_child_during_the_ready_wait`, `pluto_grandchild_dies_with_shutdown`, `dropping_the_handle_during_a_start_ends_the_child`; `contract_tests.rs`: `mathjax_uses_private_signal`, `repl_uses_private_signal`, `mathjax_helper_tree_listens_nowhere`; `monitor_tests.rs`: `monitor_backoff_returns_on_shutdown` |
 | 13 | the sampler | `monitor_tests.rs`: `the_sampler_reads_every_gpu_from_one_nvidia_smi`, `a_gpu_stream_that_ends_or_loses_a_gpu_ends_the_sampler`, `a_driver_error_counts_no_gpu`, `a_sampler_that_ends_is_logged_with_its_last_words`, `a_silent_sampler_is_restarted`, `a_sampler_that_prints_nothing_is_restarted`, `a_sampler_whose_lines_do_not_parse_is_restarted`, `a_remote_sampler_turns_ssh_sharing_off`, `a_process_name_with_any_bytes_keeps_its_host_sampled`, `a_process_name_with_a_newline_is_read_whole`, `only_the_hub_executes_the_monitor_roster`, `only_a_linux_daemon_samples_itself`, `a_box_with_no_hub_declaration_samples_itself`, `a_repeated_failure_reason_is_logged_once`, `query_picks_minute_tier_for_wide_window` |
-| 14 | the child's folder | `child/tmp_tests.rs`: `retire_removes_the_folder_after_the_reap`, `the_held_folder_comes_with_the_first_child_folder_and_goes_with_the_last`; `kernel_tests.rs`: `a_generation_removes_its_temporary_folder_after_the_reap`; `pluto_port_parse_tests.rs`: `a_killed_child_leaves_no_temp_files`; `tests/child_folders.rs` (the daemon's start and end) |
-| 15 | the display | `child/tmp_tests.rs`: `every_end_of_a_user_code_child_ends_the_processes_that_hold_its_display`; `child/display/tests.rs`: `a_display_opens_only_to_its_cookie_and_ends_with_its_owner`, `a_fired_signal_ends_a_display`, `a_display_whose_server_exits_is_seen_to_end`, `a_display_ends_every_process_that_holds_its_cookie`, `a_missing_display_names_its_reason_to_the_child`; `child/display/holders_tests.rs`: `a_holder_started_after_the_first_listing_still_ends`, `a_live_process_that_holds_no_cookie_is_not_signalled`; `pluto_port_parse_tests.rs`: `pluto_has_its_own_display_which_ends_with_it`, `a_pluto_whose_display_ends_ends_with_it`, `a_pluto_whose_display_ends_before_ready_is_not_served`; the REPL's: `repl/project_tests.rs` `a_repl_child_has_its_own_display_which_ends_with_it`, `a_repl_whose_display_ends_ends_with_it` |
+| 14 | the child's folder | `rust/sidecar-child/src/child/tmp_tests.rs`: `retire_removes_the_folder_after_the_reap`, `the_held_folder_comes_with_the_first_child_folder_and_goes_with_the_last`; `kernel_tests.rs`: `a_generation_removes_its_temporary_folder_after_the_reap`; `pluto_port_parse_tests.rs`: `a_killed_child_leaves_no_temp_files`; `tests/child_folders.rs` (the daemon's start and end) |
+| 15 | the display | `rust/sidecar-child/src/child/tmp_tests.rs`: `every_end_of_a_user_code_child_ends_the_processes_that_hold_its_display`; `rust/sidecar-child/src/child/display/tests.rs`: `a_display_opens_only_to_its_cookie_and_ends_with_its_owner`, `a_fired_signal_ends_a_display`, `a_display_whose_server_exits_is_seen_to_end`, `a_display_ends_every_process_that_holds_its_cookie`, `a_missing_display_names_its_reason_to_the_child`; `rust/sidecar-child/src/child/display/holders_tests.rs`: `a_holder_started_after_the_first_listing_still_ends`, `a_live_process_that_holds_no_cookie_is_not_signalled`; `pluto_port_parse_tests.rs`: `pluto_has_its_own_display_which_ends_with_it`, `a_pluto_whose_display_ends_ends_with_it`, `a_pluto_whose_display_ends_before_ready_is_not_served`; the REPL's: `repl/project_tests.rs` `a_repl_child_has_its_own_display_which_ends_with_it`, `a_repl_whose_display_ends_ends_with_it` |
 | 16 | a secret before a page | `julia/pluto/test/runtests.jl`: the session secret, the cluster cookie, the stranger's call and `start.jl end to end` testsets; the REPL's `wglshow`: `julia/repl/test/runtests.jl` `wglshow serves its page only on the Bonito line it was built against`; Rust side `repl/project_tests.rs` `repl_page_secret_never_reaches_command_line` |
 | 17 | confined, flavored, carriable | `ops_tests.rs`: `pluto_open_outside_every_row_is_refused_and_starts_no_server`, `pluto_open_of_a_file_without_pluto_s_first_line_is_refused_and_starts_no_server`; `pluto_open_bound_tests.rs`: `a_path_with_a_control_character_is_refused_and_reaches_no_child`; `julia/pluto/test/runtests.jl`: `a path ending in a space opens that file, not its trimmed name` |
 | 18 | `math.render` | `ops_tests.rs`: `a_failed_math_render_answers_its_code_and_no_blob`; `a_math_render_answers_the_svg_as_a_blob_with_its_ex_height` (the real MathJax child; needs `npm ci`, as `mathjax_uses_private_signal` does) |

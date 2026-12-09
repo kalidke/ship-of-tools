@@ -1,6 +1,6 @@
 //! The Julia an install leaves (scripts/CLAUDE.md, Installers: "The Julia the daemon will run meets the kernel's
 //! floor"). The floor is `[compat] julia` of `julia/kernel/Project.toml`. The daemon's Julia is the one
-//! `sidecars/julia.rs` resolves: `SOT_JULIA_BIN`, else juliaup's default channel read from `juliaup.json` (no Julia
+//! `sot-sidecar-child`'s `julia.rs` resolves: `SOT_JULIA_BIN`, else juliaup's default channel read from `juliaup.json` (no Julia
 //! starts, so no startup file runs; its Version string), else the PATH julia; the comm refresh runs the PATH julia.
 //! Julia's steps run with `TMPDIR` in the run's scratch folder, so a download Pkg leaves when a person stops the run
 //! goes with it.

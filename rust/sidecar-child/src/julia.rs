@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 
 /// A Julia child's load path, using the platform's separator and preserving empty entries and their order.
-pub(super) fn load_path(entries: &[&Path]) -> Result<std::ffi::OsString, std::env::JoinPathsError> {
+pub fn load_path(entries: &[&Path]) -> Result<std::ffi::OsString, std::env::JoinPathsError> {
     std::env::join_paths(entries)
 }
 
@@ -28,7 +28,7 @@ const JULIA_EXE: &str = if cfg!(windows) { "julia.exe" } else { "julia" };
 /// Why no julia was selected. A caller that can live without Julia (a Windows update's prepare) skips only `NotFound`:
 /// a `Refused` julia (named or found, a juliaup default that does not resolve included) fails the kernels and REPLs too.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum JuliaError { NotFound(String), Refused(String) }
+pub enum JuliaError { NotFound(String), Refused(String) }
 
 impl std::fmt::Display for JuliaError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { let (Self::NotFound(why) | Self::Refused(why)) = self; f.write_str(why) }
@@ -52,7 +52,7 @@ impl std::fmt::Display for JuliaError {
 ///    rejected, this is an error: a bare `"julia"` is never offered, since
 ///    the OS would resolve the same rejected file (and Windows resolves a
 ///    bare name to the Store alias).
-pub(crate) fn resolve_bin() -> Result<(String, &'static str), JuliaError> {
+pub fn resolve_bin() -> Result<(String, &'static str), JuliaError> {
     resolve_bin_on(std::env::var_os("PATH").as_deref())
 }
 

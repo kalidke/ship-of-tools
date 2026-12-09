@@ -1,6 +1,6 @@
 use super::ChildTmp;
 use sot_containment::Signal;
-use crate::sidecars::contract_tests::{executable, within};
+use crate::test_support::{executable, within};
 use std::time::Duration;
 use tokio::process::Command;
 
@@ -40,8 +40,8 @@ async fn retire_removes_the_folder_after_the_reap() {
 /// own, so no other test's child folder counts.
 #[test]
 fn the_held_folder_comes_with_the_first_child_folder_and_goes_with_the_last() {
-    if !crate::sidecars::contract_tests::isolated(
-        "sidecars::child::tmp::tests::the_held_folder_comes_with_the_first_child_folder_and_goes_with_the_last",
+    if !crate::test_support::isolated(
+        "child::tmp::tests::the_held_folder_comes_with_the_first_child_folder_and_goes_with_the_last",
         Duration::from_secs(30),
     ) {
         return;
@@ -71,8 +71,8 @@ fn the_held_folder_comes_with_the_first_child_folder_and_goes_with_the_last() {
 #[cfg(target_os = "linux")]
 #[tokio::test]
 async fn every_end_of_a_user_code_child_ends_the_processes_that_hold_its_display() {
-    use crate::sidecars::child::display::Display;
-    use crate::sidecars::contract_tests::holding_display;
+    use crate::child::display::Display;
+    use crate::test_support::holding_display;
     executable("Xvfb");
     let sig: &'static Signal = Box::leak(Box::new(Signal::new()));
     let theirs: &'static Signal = Box::leak(Box::new(Signal::new()));

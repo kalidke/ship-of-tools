@@ -17,7 +17,7 @@ async fn run(sig: &'static Signal, script: &str, what: &str) {
 #[tokio::test]
 async fn a_child_s_last_lines_are_logged_at_warn() {
     let log = sot_platform::test_log::capture();
-    let warned = |needle: &str| crate::sidecars::warned(&log.text(), needle);
+    let warned = |needle: &str| crate::test_support::warned(&log.text(), needle);
     let sig: &'static Signal = Box::leak(Box::new(Signal::new()));
     run(sig, "i=0; while [ $i -lt 40 ]; do echo \"line-$i.\" >&2; i=$((i + 1)); done", "the child ended").await;
     let first_kept = 40 - TAIL_LINES;
@@ -46,7 +46,7 @@ async fn a_starting_child_is_named_with_its_age_and_last_lines() {
     let (start, _child) = starting(script);
     assert_eq!(STARTING_LINES, 5);
     let lines = " s; its last stderr lines: two / three / four / five / six";
-    crate::sidecars::contract_tests::within(std::time::Duration::from_secs(5), lines, || {
+    crate::test_support::within(std::time::Duration::from_secs(5), lines, || {
         start.still_starting("the child").ends_with(lines)
     })
     .await;

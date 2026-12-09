@@ -17,7 +17,7 @@ const END_WAIT: Duration = Duration::from_secs(1);
 const STARTING_LINES: usize = 5;
 const STARTING_LINE_CHARS: usize = 200;
 
-pub(crate) struct StderrTail {
+pub struct StderrTail {
     /// The last `TAIL_LINES` lines, newest first.
     lines: Arc<Mutex<VecDeque<String>>>,
     ended: tokio::sync::watch::Receiver<bool>,
@@ -28,7 +28,7 @@ pub(crate) struct StderrTail {
 /// A child's start as a caller still waiting on it sees it: when the child was started and the lines its stderr tail
 /// keeps, read while the child runs.
 #[derive(Clone)]
-pub(crate) struct Start {
+pub struct Start {
     since: Instant,
     lines: Arc<Mutex<VecDeque<String>>>,
 }
@@ -37,7 +37,7 @@ impl Start {
     /// The one phrase for a child that has not said it is ready, in an answer and in the log: `<who> is still starting
     /// after <N> s; its last stderr lines: <oldest> / ... / <newest>` (`Start::last_lines`), or `<who> is still
     /// starting after <N> s; it has written nothing to stderr`.
-    pub(crate) fn still_starting(&self, who: &str) -> String {
+    pub fn still_starting(&self, who: &str) -> String {
         let secs = self.since.elapsed().as_secs();
         match self.last_lines() {
             said if said.is_empty() => format!("{who} is still starting after {secs} s; it has written nothing to stderr"),
@@ -47,7 +47,7 @@ impl Start {
 
     /// The last `STARTING_LINES` lines its stderr has written that hold text (`last_lines`), or nothing when it has
     /// written none.
-    pub(crate) fn last_lines(&self) -> String {
+    pub fn last_lines(&self) -> String {
         let kept = self.lines.lock().unwrap_or_else(|e| e.into_inner());
         last_lines(kept.iter().rev().map(String::as_str), STARTING_LINES, STARTING_LINE_CHARS)
     }
@@ -55,7 +55,7 @@ impl Start {
 
 /// The last `count` of `lines`, oldest first, that hold text: each trimmed and cut at `chars` characters, joined by
 /// ` / `. A caller names what a child last said in one short line; none held gives the empty string.
-pub(crate) fn last_lines<'a>(lines: impl DoubleEndedIterator<Item = &'a str>, count: usize, chars: usize) -> String {
+pub fn last_lines<'a>(lines: impl DoubleEndedIterator<Item = &'a str>, count: usize, chars: usize) -> String {
     let mut said: Vec<String> = lines
         .map(str::trim)
         .filter(|line| !line.is_empty())
@@ -69,7 +69,7 @@ pub(crate) fn last_lines<'a>(lines: impl DoubleEndedIterator<Item = &'a str>, co
 
 impl StderrTail {
     /// Reads `stderr` until it ends, through the wire's `ChildLines`; `log` writes each line at debug.
-    pub(crate) fn drain(stderr: tokio::process::ChildStderr, log: fn(&str)) -> StderrTail {
+    pub fn drain(stderr: tokio::process::ChildStderr, log: fn(&str)) -> StderrTail {
         let (lines, (end, ended)) = (Arc::new(Mutex::new(VecDeque::new())), tokio::sync::watch::channel(false));
         let kept = Arc::clone(&lines);
         tokio::spawn(async move {
@@ -86,13 +86,13 @@ impl StderrTail {
     }
 
     /// This child's start, for a caller still waiting on it (`Start::still_starting`).
-    pub(crate) fn start(&self) -> Start {
+    pub fn start(&self) -> Start {
         Start { since: self.since, lines: Arc::clone(&self.lines) }
     }
 
     /// Logs `what` at warn with the kept lines, oldest first, once stderr has ended or `END_WAIT` has passed; nothing
     /// when the child wrote no stderr. Its owner calls it after the child is ended.
-    pub(crate) async fn warn(mut self, what: &str) {
+    pub async fn warn(mut self, what: &str) {
         let _ = tokio::time::timeout(END_WAIT, self.ended.wait_for(|ended| *ended)).await;
         let lines: Vec<String> = self.lines.lock().unwrap_or_else(|e| e.into_inner()).iter().rev().cloned().collect();
         if !lines.is_empty() {

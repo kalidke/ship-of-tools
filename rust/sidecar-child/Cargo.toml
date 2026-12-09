@@ -1,0 +1,34 @@
+[package]
+name = "sot-sidecar-child"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[features]
+# The fixtures the tests of this crate and of the backend's sidecars share (`test_support`). Never in an installed
+# build: the backend turns it on in its dev-dependencies only, and this crate's own tests get it through the
+# self-referential dev-dependency below.
+test-support = ["sot-platform/test-support", "sot-containment/test-support"]
+
+[dependencies]
+sot-protocol = { path = "../protocol" }
+sot-platform = { path = "../platform" }
+sot-containment = { path = "../containment" }
+tokio = { workspace = true }
+tracing = { workspace = true }
+serde_json = { workspace = true }
+# A Julia child's own temporary folder (`child::tmp`).
+tempfile = { workspace = true }
+# The display's cookie (`child::display`).
+getrandom = "0.3"
+
+[target.'cfg(unix)'.dependencies]
+libc = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+# `Win32_Storage_FileSystem`: `julia::alias` reads a file's reparse tag to refuse a Windows app-execution alias.
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
+
+[dev-dependencies]
+sot-sidecar-child = { path = ".", features = ["test-support"] }

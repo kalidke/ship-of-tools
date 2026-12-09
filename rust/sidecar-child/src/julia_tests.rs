@@ -1,5 +1,5 @@
 use super::*;
-use crate::paths::{EnvGuard, ENV_TEST_LOCK};
+use crate::test_support::{EnvGuard, ENV_TEST_LOCK};
 
 // --- looks_like_fake_julia (Unix: executable-bit check) ---------------
 

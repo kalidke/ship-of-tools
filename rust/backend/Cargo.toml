@@ -17,6 +17,8 @@ sot-updater = { path = "../updater" }
 sot-platform = { path = "../platform" }
 sot-chat = { path = "../chat" }
 sot-containment = { path = "../containment" }
+# A Julia child's folder, display and stderr tail, and the Julia resolver (`sidecars::child`, `sidecars::julia`).
+sot-sidecar-child = { path = "../sidecar-child" }
 sot-capsule = { path = "../capsule" }
 # The comm wake reads a cell's dim attribute off the capsule screen (`comm::wake::screen::free_test_lines`).
 vt100-ctt = "0.17"
@@ -50,8 +52,8 @@ libc = "0.2"
 # Already in the lock as a transitive dep of `sot-capsule`, so direct use
 # compiles nothing new.
 uuid = { workspace = true }
-# A Julia child's own temporary folder (`sidecars::child`), removed after its reap. The release `sotd` links it:
-# before this it was a dev and `test-support` dependency only, so this line adds it to the release build.
+# The install state's atomic write (`install::state`). A Julia child's own temporary folder (`sidecars::child`) is
+# `sot-sidecar-child`'s.
 tempfile = { workspace = true }
 # A derived handle's hash qualifier (`comm::identity::derive::hash6`): the SHA-256 the 0.6.6 scripts took, so a
 # session keeps its handle. Already in the lock for sot-capsule and the updater.
@@ -85,6 +87,8 @@ sot-platform = { path = "../platform", features = ["test-support"] }
 # if this feature reaches a shipped binary, as it would from this line moved under `[dependencies]`.
 sot-chat = { path = "../chat", features = ["test-support"] }
 sot-containment = { path = "../containment", features = ["test-support"] }
+# The fixtures the sidecars' tests share (`sidecars::contract_tests`, `paths::ENV_TEST_LOCK`), re-exported where they were.
+sot-sidecar-child = { path = "../sidecar-child", features = ["test-support"] }
 # `start_paused` test runtime (pages::site's bind-fallback test collapses the
 # 10x300ms preferred-port retry loop instead of really sleeping through it).
 tokio = { workspace = true, features = ["test-util"] }

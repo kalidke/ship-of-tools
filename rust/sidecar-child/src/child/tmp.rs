@@ -33,7 +33,7 @@ static OWN: Mutex<Option<(HeldDir, usize)>> = Mutex::new(None);
 /// after a spawn, unreachable while every pipe is `Stdio::piped()`), or one that dropped its child's `Contained` first,
 /// which asks the child's tree to end (the updater's dropped call): a folder dropped after a spawn may still hold a
 /// live child's files.
-pub(crate) struct ChildTmp {
+pub struct ChildTmp {
     /// The display of a child that runs user code (Linux; `for_user_code`), whose cookie is a file in `dir`. Ended
     /// after the child and before the folder; dropped, its server's group is ended with it.
     #[cfg(target_os = "linux")]
@@ -44,7 +44,7 @@ pub(crate) struct ChildTmp {
 }
 
 impl ChildTmp {
-    pub(crate) fn new() -> std::io::Result<Self> {
+    pub fn new() -> std::io::Result<Self> {
         let held = InHeld::enter()?;
         let dir = tempfile::Builder::new().prefix("child-").tempdir_in(&held.0)?;
         Ok(Self {
@@ -58,7 +58,7 @@ impl ChildTmp {
     /// As [`new`](Self::new), for a child that runs user code (the REPL, Pluto): on Linux it also starts the child's
     /// own display under `sig` ([`Display`](super::display::Display)). On macOS and Windows GLMakie draws
     /// through the system's own windowing, and nothing is started.
-    pub(crate) async fn for_user_code(sig: &'static Signal) -> std::io::Result<Self> {
+    pub async fn for_user_code(sig: &'static Signal) -> std::io::Result<Self> {
         #[cfg_attr(not(target_os = "linux"), allow(unused_mut))]
         let mut tmp = Self::new()?;
         #[cfg(target_os = "linux")]
@@ -71,7 +71,7 @@ impl ChildTmp {
     }
 
     /// Names the folder as `cmd`'s temporary folder, and the display, if the child has one, as its display.
-    pub(crate) fn apply(&self, cmd: &mut Command) {
+    pub fn apply(&self, cmd: &mut Command) {
         for key in TMP_VARS {
             cmd.env(key, self.dir.path());
         }
@@ -83,7 +83,7 @@ impl ChildTmp {
 
     /// Returns once the child's display has ended under it ([`Display::ended`](super::display::Display::ended));
     /// never for a child with no display. Its owner then ends the child with [`retire`](Self::retire), naming that end.
-    pub(crate) async fn display_ended(&mut self) {
+    pub async fn display_ended(&mut self) {
         #[cfg(target_os = "linux")]
         if let Some(display) = self.display.as_mut() {
             return display.ended().await;
@@ -95,7 +95,7 @@ impl ChildTmp {
     /// walks the folder on a blocking thread that nothing waits for, so a large folder holds neither the caller nor the
     /// restart it serves. A failed kill may leave the child running, so then the folder stays, and its path is logged;
     /// its display ends all the same.
-    pub(crate) async fn retire(self, child: &mut Contained) -> std::io::Result<std::process::ExitStatus> {
+    pub async fn retire(self, child: &mut Contained) -> std::io::Result<std::process::ExitStatus> {
         let killed = child.kill().await;
         #[cfg(target_os = "linux")]
         if let Some(display) = self.display {
@@ -167,7 +167,7 @@ impl Drop for InHeld {
 /// thread of its own, waited for at most `bound`, so a large folder does not hold the exit; a folder not removed by then,
 /// or that a child in its last moment wrote into, is the next start's ([`sweep_gone`]), its lock freed by this process's
 /// end. A process that holds no child folder removes nothing. With no thread to run it on, nothing is removed.
-pub(crate) fn remove_own(bound: Duration) {
+pub fn remove_own(bound: Duration) {
     let (sent, removed) = std::sync::mpsc::channel();
     let started = std::thread::Builder::new()
         .name("sotd-child-folders".into())
@@ -189,7 +189,7 @@ pub(crate) fn remove_own(bound: Duration) {
 /// a blocking thread nothing waits for: the daemon's start (`server::run`), for the ends that run no code in the daemon
 /// (a crash, a SIGKILL of the daemon or of its guard). A running process's folder stays, this one's included, whatever
 /// computer or pid namespace it runs in, and so does a folder named as before held folders (`sot-julia-*`).
-pub(crate) fn sweep_gone() {
+pub fn sweep_gone() {
     drop(tokio::task::spawn_blocking(|| {
         let removed = sot_platform::host::remove_ended(&std::env::temp_dir(), PREFIX);
         if removed > 0 {

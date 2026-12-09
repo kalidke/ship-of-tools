@@ -6,44 +6,8 @@
 // derivations when spawning daemons via `tmux.create_session`, which is
 // why the rules need to be deterministic and documented.
 
-/// Crate-wide serialization lock for every test that mutates process-
-/// global env vars this crate's resolvers read (`XDG_CONFIG_HOME`,
-/// `XDG_STATE_HOME`, `HOME`, `LOCALAPPDATA`, `USERPROFILE`, `SystemDrive`,
-/// `SOT_SELF_HOST`, ...) — `cargo test` runs tests in parallel within one
-/// process by default, and several DIFFERENT modules
-/// (`paths::state_dir_tests`, `rows::store::tests`)
-/// each exercise resolvers that read the SAME vars. One shared lock, not
-/// one per module (Codex review, PR #175: two separate mutexes — this
-/// file's own and `rows/store/`'s — meant a test in one module could
-/// still race a test in the other over the same env vars).
-///
-/// No test takes the system folders out of the process `PATH` or changes `SHELL`, so a bare program name always
-/// resolves; code under test takes both from its caller (`agents::argv::AgentEnv`, `sidecars::julia::resolve_bin_on`).
-/// The one `PATH` writer left, `topology::dial::tests::prepend_to_path`, puts a stub `ssh` first under this lock, and
-/// only the tests that call it run a bare `ssh`. The SSH fixtures' behavior test,
-/// `ssh_fixtures_preserve_parent_path_and_shell` in `tests/lane_bridge/dial.rs`, observes the parent `PATH` and
-/// `SHELL` around every fixture run.
 #[cfg(test)]
-pub(crate) static ENV_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
-/// Restores one variable on drop, to its value at `capture` or unset.
-#[cfg(test)]
-pub(crate) struct EnvGuard(&'static str, Option<std::ffi::OsString>);
-#[cfg(test)]
-impl EnvGuard {
-    pub(crate) fn capture(key: &'static str) -> Self {
-        Self(key, std::env::var_os(key))
-    }
-}
-#[cfg(test)]
-impl Drop for EnvGuard {
-    fn drop(&mut self) {
-        match self.1.take() {
-            Some(v) => std::env::set_var(self.0, v),
-            None => std::env::remove_var(self.0),
-        }
-    }
-}
+pub(crate) use sot_sidecar_child::test_support::{EnvGuard, ENV_TEST_LOCK};
 
 /// Pins the three folders the config and state roots resolve under (the two XDG ones, and the Windows local-app-data
 /// one), and the comm folder, to the test's own folder, under the crate-wide env lock; the guards restore them before the lock drops.

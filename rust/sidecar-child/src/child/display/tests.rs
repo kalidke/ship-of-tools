@@ -1,6 +1,6 @@
 use super::{start_with, Display};
 use sot_containment::Signal;
-use crate::sidecars::contract_tests::{executable, holding_display, within, x11_answer, x11_cookie, x11_server};
+use crate::test_support::{executable, holding_display, within, x11_answer, x11_cookie, x11_server};
 use std::ffi::OsStr;
 use std::path::PathBuf;
 use std::time::Duration;

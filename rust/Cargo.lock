@@ -4236,6 +4236,7 @@ dependencies = [
  "sot-containment",
  "sot-platform",
  "sot-protocol",
+ "sot-sidecar-child",
  "sot-topology",
  "sot-updater",
  "tempfile",
@@ -4383,6 +4384,23 @@ dependencies = [
  "tempfile",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "sot-sidecar-child"
+version = "0.7.7-dev"
+dependencies = [
+ "getrandom 0.3.4",
+ "libc",
+ "serde_json",
+ "sot-containment",
+ "sot-platform",
+ "sot-protocol",
+ "sot-sidecar-child",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
