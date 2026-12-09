@@ -173,3 +173,4 @@ struct TestNoMatches <: FileType end
 end
 
 include("tools.jl")
+include("mods.jl")

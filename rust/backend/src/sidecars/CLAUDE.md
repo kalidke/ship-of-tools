@@ -398,6 +398,12 @@ Item 41 (a row's REPL outlives a daemon restart) is not built and not ordered; t
 - The julia choice (`julia::resolve_bin`), the Julia projects the children run (`julia/kernel`, `julia/repl`,
   `julia/pluto`), the `FileType` plugins the kernel loads (`julia/plugins`), `core/` (the plugin ABI the kernel hosts)
   and the MathJax script (`rust/backend/sidecars/mathjax/render.mjs`, which never moves).
+- In `core/`, the mod declarations of ADR 0051, declarations only, with no I/O and no wire op: `Mod`, `Event{K}`
+  (`row`, `t` in milliseconds, `data`, `dropped`), `react` (no method in core and not exported, so a mod hears exactly
+  the kinds it has a method for), `tree_children` (none by default), the three-argument `preview` for a mod's node (no
+  fallback) and `changed` (no method in core; the host's). Tested by `core/test/mods.jl`. The mod host that loads mods
+  and calls them (`julia/mods/`, its supervisor, its wire) is not built, so nothing calls them yet. `Mode`, `Tool` and
+  `Capture` left core before the 0.7.0 tag.
 - The wire of each child: kernel NDJSON and `KERNEL_PROTOCOL_VERSION`; Pluto's `READY`, `OPEN`, `URL` and `ERR` lines
   (`julia/pluto/start.jl`); MathJax's `{"ready":true}` and `{id, tex, display}` lines (`render.mjs`); the REPL's frames.
   A shape changes together with its other side.
