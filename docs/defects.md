@@ -898,7 +898,9 @@ owned by `docs/CLAUDE.md`.
 - **DISPLAY-HOLDERS-W2-W3** [note] W2: end every process that holds a user-code child's display at that child's every
   end (restart, death, row end), not only at a display's end; W3: a cgroup per child (ADR 0050's containment, which is
   containment's and unbuilt). W2 changes accepted behavior (a detached process the REPL started would no longer outlive
-  it; ADR 0050 residual 7 records orphaned Pluto workers), so both go together.
+  it; ADR 0050 residual 7 records orphaned Pluto workers), so both go together. For the REPL, W2 is met on Linux since
+  2026-12-09: the REPL's host ends with its child, and its guard ends every process the REPL started, however detached,
+  at each end of the REPL (a restart, a stop, its Julia's exit); W2 for Pluto and W3 are unchanged.
 - **MATHJAX-KEEP** [note] D3's MathJax question: keep the node child only if markdown with math is previewed in use. The
   MathJax code is unchanged until the question is answered.
 - **REPL-FIGURE-SILENT** [note] The reply of `repl.execute` says nothing when a figure is not written; only the daemon log

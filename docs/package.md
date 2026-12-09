@@ -14,7 +14,8 @@ processes that serve them, and the window holds one connection to each daemon it
   bounded screen file and serving the row's one socket. Rows outlive the window and the daemon by design; the last window's lease decides whether a
   computer's rows end when it closes.
 - Julia children of the daemon: a kernel per row (Julia-aware previews and project scans; it never runs user code and
-  never loads the user's environment), a REPL per row (runs user code in the row's environment), one Pluto server.
+  never loads the user's environment), a REPL per row (runs user code in the row's environment; its Julia is the child
+  of the REPL's own host, `sotd repl-host`, which the daemon starts and which ends with it), one Pluto server.
 - Other computers: `hosts.toml` declares them and names the hub; the window reaches a far daemon over ssh into
   `sotd stdio-bridge`. Sessions message each other through the comm folder `~/.sot-comm`.
 
