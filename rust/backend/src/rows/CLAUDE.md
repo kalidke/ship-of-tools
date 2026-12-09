@@ -260,10 +260,16 @@ Ends:
 - A row is reported ended only after a confirmed end or the destroy proof: the supervisor fence can be taken (or no
   fence file exists, which proves never started) and nothing answers on the row's socket (`run::end_run`); an already
   resting supervisor is stopped and its scopes ended without the proof, and a stop that fails is logged, not an error.
-  Then its comm entries are pruned, its toml removed durably, the row unregistered and
-  `workspace.changed` sent. `workspace.destroy` renames a non-default row's state folder to `.closed-<id>` and removes
-  it on a thread; a row the end API ends keeps its folder for a later start's sweep; the default row ends its run and
-  stays registered.
+  Then, under the row's guard the end returned, its REPL is ended (`Workspace::end_repl`: the handle's
+  `Repl::end_for_row`, or with none built the host of the row's `repl` folder, which an earlier daemon may have
+  started; sidecars' R3), for a non-default row's `workspace.destroy` and for every row the end API ends, the default
+  row's included, since a Close ends the daemon; a REPL not proven ended keeps the row (`workspace.destroy` answers
+  `capsule_end_not_reached` with the reason, the end API counts it not ended; test
+  `ops/destroy_tests.rs` `a_repl_that_will_not_end_keeps_its_row`). The default row's own run end (`workspace.destroy`
+  of the default row) and a reauth do not end its REPL. Then its comm entries are pruned, its toml removed durably, the
+  row unregistered and `workspace.changed` sent. `workspace.destroy` renames a non-default row's state folder to
+  `.closed-<id>` and removes it on a thread; a row the end API ends keeps its folder for a later start's sweep; the
+  default row ends its run and stays registered.
 - Lifecycle ends rows only through the end API (`end.rs`): `end_every` ends the rows it is given
   concurrently, at most `LANE_CONCURRENCY` at a time, tries a refused end again once a second until the deadline it is
   given, and reports each row ended, not ended, or to forget; `forget` drops the rows a past end could not remove. With
@@ -273,7 +279,10 @@ Ends:
   `run::resume::selection_tests`).
 - The start sweep removes every tombstone, and removes a state folder no registry names only on a whole load of every
   registry, when nothing runs in it, it holds no `row-scopes` record and nothing in it was written for 24 hours; a link
-  at or inside the `workspaces` folder is never followed (`state_folder.rs`).
+  at or inside the `workspaces` folder is never followed (`state_folder.rs`). Nothing runs in it means the row's fence
+  free and its socket silent, and its `repl` folder, a real directory or none, with its fence free too, held by the
+  sweep through the rename on Unix, so a live REPL host keeps its folder (test `state_folder_tests.rs`
+  `the_state_folder_sweep_keeps_a_folder_whose_repl_lives`); a close's removal of the folder takes the same checks.
   It also removes, in every row folder, registered or not, the `.retired-voyages/` a 0.6 retire made once its own time
   is 24 hours old (creating it and each move into it set the time, so the age counts from the last move; the sweep never
   looks inside a registered row's folder otherwise). A registered row's is removed only under the row's guard (a retire

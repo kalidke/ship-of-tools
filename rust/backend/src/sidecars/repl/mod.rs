@@ -313,6 +313,12 @@ impl Repl {
         self
     }
 
+    /// The REPL's folder.
+    #[cfg(test)]
+    pub(crate) fn folder(&self) -> Option<&Path> {
+        self.inner.folder.as_deref()
+    }
+
     /// Current child lifecycle. `NotStarted` until the first eval forces a
     /// spawn; consumed by `workspace.list` to populate `repl_state`.
     pub fn state(&self) -> ReplLifecycle {
@@ -518,14 +524,27 @@ impl Repl {
         slot.settle().await?;
         // A live host this handle is not attached to (another connection took its lane) is ended too.
         if let Some(folder) = self.inner.folder.as_deref() {
-            if let Some(lane) = sot_repl_host::client::attach(folder, host::HOST_ATTACH_WAIT).await? {
-                lane.end(folder, REPL_RESTART_WAIT).await?;
-            }
+            host::end_host(folder).await?;
         }
         slot.project = user_project.to_path_buf();
         let sup = self.spawn(user_project).await?;
         slot.current = Some(sup);
         Ok(())
+    }
+
+    /// Ends this REPL for its row's end (a removal, a Close): the running supervisor retired, then the host of its
+    /// folder ended (`host::end_host`), one this handle never attached included. An error while the REPL is not proven
+    /// ended. A later request starts another.
+    pub async fn end_for_row(&self) -> Result<()> {
+        let mut slot = self.inner.slot.lock().await;
+        if let Some(current) = slot.current.as_mut() {
+            current.owner_gone();
+        }
+        slot.settle().await?;
+        match self.inner.folder.as_deref() {
+            Some(folder) => host::end_host(folder).await,
+            None => Ok(()),
+        }
     }
 }
 

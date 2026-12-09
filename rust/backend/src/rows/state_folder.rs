@@ -62,9 +62,10 @@ fn check_real_dirs(workspaces_dir: &Path, name: &str) -> Result<(), Removal> {
 /// answering the row's socket, `end_run::absence_proof_then`), rename it to its tombstone and return the
 /// tombstone's name. Refused (kept) unless `id` is a row folder name, the `workspaces` folder and the folder are real
 /// directories (a link at either is never followed), the folder holds no `row-scopes` record (the only record of scopes
-/// that may still hold processes), `supervisor.lock` is not a link, and, with an `age_floor`, nothing in the folder was
-/// written within it as of `now`. Every unreadable answer keeps the folder. On Unix the rename happens while the fence is
-/// held; Windows cannot rename a folder with an open file in it, so it follows the release.
+/// that may still hold processes), `supervisor.lock` is not a link, with an `age_floor` nothing in the folder was
+/// written within it as of `now`, and no REPL host holds the fence of its `repl` folder (a real directory, or none).
+/// Every unreadable answer keeps the folder. On Unix the rename happens while both fences are held; Windows cannot
+/// rename a folder with an open file in it, so it follows the release.
 fn retire(workspaces_dir: &Path, id: &str, age_floor: Option<Duration>, now: SystemTime) -> Result<String, Removal> {
     if !is_row_folder_name(id) {
         return Err(Removal::Kept("not a name the registry makes"));
@@ -94,6 +95,16 @@ fn retire(workspaces_dir: &Path, id: &str, age_floor: Option<Duration>, now: Sys
             Err(_) => return Err(Removal::Kept("its age cannot be read")),
         }
     }
+    // A live REPL host holds `repl/supervisor.lock`; the removal holds it too, through the rename on Unix.
+    let repl = folder.join("repl");
+    let repl_fence = match std::fs::symlink_metadata(&repl) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+        Ok(m) if m.file_type().is_dir() => match sot_capsule::supervisor::fence::lock_supervisor(&repl) {
+            Ok(fence) => Some(fence),
+            Err(_) => return Err(Removal::Kept("a REPL host holds repl/supervisor.lock, or it cannot be checked")),
+        },
+        _ => return Err(Removal::Kept("repl is not a real directory, or it cannot be read")),
+    };
     let tombstone = format!("{TOMBSTONE_PREFIX}{id}");
     let to = workspaces_dir.join(&tombstone);
     let renamed_under_fence = absence_proof_then(&folder, row_socket_silent, || {
@@ -109,6 +120,7 @@ fn retire(workspaces_dir: &Path, id: &str, age_floor: Option<Duration>, now: Sys
         Err(NotProven::FenceUnavailable) => return Err(Removal::Kept("supervisor.lock is held or cannot be checked")),
         Err(NotProven::RowSocketUnjudged(_)) => return Err(Removal::Kept("the row socket could not be judged")),
     };
+    drop(repl_fence);
     let renamed = if cfg!(windows) { std::fs::rename(&folder, &to) } else { renamed };
     match renamed {
         Ok(()) => Ok(tombstone),

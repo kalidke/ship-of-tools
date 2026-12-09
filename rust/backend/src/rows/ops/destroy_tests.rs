@@ -672,3 +672,26 @@ async fn ending_the_default_rows_run_keeps_its_state_folder() {
     assert!(default_folder.is_dir(), "the default row keeps its folder");
     let _ = std::fs::remove_dir_all(&scratch);
 }
+
+// A row whose REPL is not proven ended keeps the row, at a Close's end and at a removal: here its host holds the REPL's
+// folder and answers nothing.
+#[tokio::test]
+async fn a_repl_that_will_not_end_keeps_its_row() {
+    let _guard = env_guarded();
+    let (reg, id, folder, scratch) = seed_closable_row();
+    let ws = reg.resolve(Some(&id)).expect("the row");
+    let repl = ws.repl(broadcast::channel(4).0);
+    let repl_folder = repl.folder().expect("the REPL's folder").to_path_buf();
+    let _host = sot_capsule::supervisor::fence::lock_supervisor(&repl_folder).expect("the REPL's fence, held here");
+    let (events, _rx) = broadcast::channel(4);
+    let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(30);
+    let report = crate::rows::end::end_every(vec![ws.clone()], &reg, &events, "window closed", deadline).await;
+    assert_eq!((report.ended.len(), report.not_ended), (0, 1), "{report:?}");
+    assert!(reg.resolve(Some(&id)).is_some(), "the row is kept by the Close's end");
+    let payload = destroy(&reg, &id).await;
+    let error = payload.get("error").and_then(serde_json::Value::as_str).unwrap_or_default();
+    assert!(error.contains("REPL was not proven ended"), "{payload:?}");
+    assert!(reg.resolve(Some(&id)).is_some(), "the row is kept");
+    assert!(folder.is_dir(), "the kept row keeps its folder");
+    let _ = std::fs::remove_dir_all(&scratch);
+}

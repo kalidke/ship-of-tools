@@ -566,6 +566,19 @@ impl Workspace {
             .clone()
     }
 
+    /// Ends this row's REPL for the row's end (`Repl::end_for_row`); with no handle built, the host of its folder, which
+    /// an earlier daemon may have started. An error while the REPL is not proven ended: the caller keeps the row.
+    pub async fn end_repl(&self) -> anyhow::Result<()> {
+        if let Some(repl) = self.repl.get() {
+            return repl.end_for_row().await;
+        }
+        #[cfg(not(test))]
+        if let Some(folder) = repl_folder(&self.workspace_id) {
+            return crate::sidecars::repl::host::end_host(&folder).await;
+        }
+        Ok(())
+    }
+
     /// Whether the Kernel handle has been constructed yet. Reflects
     /// in-memory state only; a kernel that died silently still shows
     /// `true` until the next request notices. Consumed by `workspace.list`

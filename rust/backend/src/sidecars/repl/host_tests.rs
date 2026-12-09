@@ -301,6 +301,28 @@ async fn a_restart_ends_a_host_whose_lane_another_connection_took() {
     assert_ne!(answer(&repl, 2).await.expect("the next child")["pid"], pid, "a new child");
 }
 
+/// A row's end ends its REPL while another handle holds it (a handler waiting on a run): the waiting run is answered
+/// with the row's end, and the child is gone and the folder's fence free when `end_for_row` returns.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_rows_end_ends_its_repl_while_another_handle_holds_it() {
+    let stub = Stub::new(ANSWERS);
+    let folder = tempfile::tempdir().expect("a REPL folder");
+    let birth = in_process(sot_containment::process(), host_signal(), None);
+    let repl = stub.repl(folder.path(), &birth);
+    let (waiting, _) = repl.execute("repl.eval", json!({ "eval_id": 1, "code": "x" })).await.expect("submitted");
+    within(Duration::from_secs(30), "the child holds the request", || stub.path("julia.first").exists()).await;
+    let handler = repl.clone();
+    repl.end_for_row().await.expect("the REPL is ended");
+    let ended = tokio::time::timeout(Duration::from_secs(30), waiting).await.expect("an answer").expect("a reply");
+    let ended = ended.expect_err("the run is closed out");
+    assert_eq!(ended.downcast_ref::<ReplEnded>(), Some(&ReplEnded::Stopped), "{ended:#}");
+    // SAFETY: signal 0 checks for existence and sends nothing.
+    assert!(unsafe { libc::kill(pids(&stub)[0], 0) } != 0, "the child is gone when the end returns");
+    assert!(sot_repl_host::client::fence_free(folder.path(), Duration::ZERO).await, "the folder's fence is free");
+    drop(handler);
+}
+
 #[cfg(unix)]
 /// With no state folder (no REPL folder) no REPL starts, and the caller is told why.
 #[tokio::test]

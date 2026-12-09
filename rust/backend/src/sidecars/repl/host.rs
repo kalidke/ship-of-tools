@@ -62,6 +62,17 @@ pub(super) async fn reach(folder: &Path, birth: &HostBirth, launch: &Launch) -> 
     }
 }
 
+/// Ends the host serving `folder` (`client::Lane::end`), one no handle of this daemon attached included. With nothing
+/// answering, the folder's fence must be free within `REPL_RESTART_WAIT`, since a host being born holds it before it
+/// answers. An error while the host is not proven ended.
+pub(crate) async fn end_host(folder: &Path) -> Result<()> {
+    match client::attach(folder, HOST_ATTACH_WAIT).await? {
+        Some(lane) => Ok(lane.end(folder, super::REPL_RESTART_WAIT).await?),
+        None if client::fence_free(folder, super::REPL_RESTART_WAIT).await => Ok(()),
+        None => Err(anyhow!("the REPL host holds {} and does not answer", folder.display())),
+    }
+}
+
 #[cfg(test)]
 #[path = "host_tests.rs"]
 pub(crate) mod tests;

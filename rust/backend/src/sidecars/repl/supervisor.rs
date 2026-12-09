@@ -117,6 +117,11 @@ impl Supervisor {
     pub(super) fn is_done(&self) -> bool {
         self.join.is_finished()
     }
+
+    /// Lets the task end as its owner's end (`ReplEnded::Stopped`), not a restart: the stop is dropped unsent.
+    pub(super) fn owner_gone(&mut self) {
+        self.stop.take();
+    }
 }
 
 /// Private test leaves in the closeout: a gate the retirement waits on before the checked termination (a join delay),
