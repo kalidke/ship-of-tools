@@ -16,7 +16,7 @@ fn sel(node: &str, start: (u32, u32), end: (u32, u32), shown: &str) -> SelectedT
 }
 
 fn req(workspace: &str, selection: Option<SelectedText>) -> SelectionSetReq {
-    SelectionSetReq { workspace_id: workspace.to_string(), selection, drawing: None }
+    SelectionSetReq { workspace_id: workspace.to_string(), selection, drawing: None, words: None }
 }
 
 #[test]
@@ -579,6 +579,66 @@ async fn a_page_drawing_is_composed_over_the_kernels_page() {
     workspaces.insert(row_with_kernel(quiet.path(), project.path(), "ws-pg-2", "none", drawn_page(2)));
     assert_eq!(set_drawing(Some(state.path()), &workspaces, true, 9_005_002, "ws-pg-2", &page(2)).await, Err(selection_code::NO_AGENT));
     assert!(!quiet.path().join("asked").exists(), "no kernel request for a row that takes no drawing");
+}
+
+/// A PDF page's selected words are published from the page's words as the row's kernel reads them now, through the
+/// request a window's words request is, and the file names the page, the file and the text. Words the kernel reads
+/// otherwise (another text, another page, a note in place of words) are refused `not_file_text` and withdraw the row's
+/// file; a row whose agent takes no text is refused before its kernel is asked anything; the setter's end withdraws it.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_words_selection_is_published_from_the_rows_kernel_or_refused() {
+    use crate::files::preview::ink_tests::row_with_kernel;
+    use base64::Engine as _;
+    use sot_protocol::ops::{SelectedWords, PAGE_WORDS_MIME};
+    let answer = |mime: &str, blob: &[u8]| {
+        serde_json::json!({"matched": true, "mime": mime, "blob_base64": base64::engine::general_purpose::STANDARD.encode(blob)})
+    };
+    let words = answer(PAGE_WORDS_MIME, br#"{"page":2,"cut":false,"lines":[[[0,0,1000,1000,"alpha"],[2000,0,3000,1000,"beta"]]]}"#);
+    let (state, project) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let dirs = [(); 3].map(|()| tempfile::tempdir().unwrap());
+    std::fs::write(project.path().join("doc.pdf"), b"%PDF-1.4").unwrap();
+    let workspaces = Workspaces::new();
+    workspaces.insert(row_with_kernel(dirs[0].path(), project.path(), "ws-wd-1", "claude", words.clone()));
+    workspaces.insert(row_with_kernel(dirs[1].path(), project.path(), "ws-wd-2", "codex", answer("text/markdown", b"# a note")));
+    workspaces.insert(row_with_kernel(dirs[2].path(), project.path(), "ws-wd-3", "none", words));
+    let file = |id: &str| {
+        let folder = state_dir_for(state.path(), id);
+        std::fs::create_dir_all(&folder).unwrap();
+        folder.join(FILE_NAME)
+    };
+    let sel = |page: u32, text: &str| SelectedWords {
+        node_id: "files:doc.pdf".into(), page, first: 0, last: 1, len: text.len() as u32, digest: selection_digest(text),
+    };
+
+    let shared = file("ws-wd-1");
+    assert_eq!(set_words(Some(state.path()), &workspaces, true, 9_006_001, "ws-wd-1", &sel(2, "alpha beta")).await, Ok(SelectionState::Held));
+    let doc: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&shared).unwrap()).unwrap();
+    assert_eq!(doc["systemMessage"], "Selection: doc.pdf page 2");
+    let context = doc["hookSpecificOutput"]["additionalContext"].as_str().unwrap();
+    assert!(context.starts_with("The user selected text on page 2 of ") && context.contains("doc.pdf in the Ship of Tools window:\nalpha beta\n"), "{context}");
+    let asked = std::fs::read_to_string(dirs[0].path().join("asked")).unwrap();
+    let asked: serde_json::Value = serde_json::from_str(asked.lines().next().unwrap()).unwrap();
+    assert_eq!(asked["payload"]["params"], serde_json::json!({"page": 2, "words": true}), "the window's own request");
+
+    for (name, bad) in [("another text", sel(2, "alpha beat")), ("another page", sel(3, "alpha beta"))] {
+        assert!(set_words(Some(state.path()), &workspaces, true, 9_006_001, "ws-wd-1", &sel(2, "alpha beta")).await.is_ok());
+        let got = set_words(Some(state.path()), &workspaces, true, 9_006_001, "ws-wd-1", &bad).await;
+        assert_eq!(got, Err(selection_code::NOT_FILE_TEXT), "{name}");
+        assert!(!shared.exists(), "{name}: the refusal removes the file");
+    }
+    assert!(set_words(Some(state.path()), &workspaces, true, 9_006_001, "ws-wd-1", &sel(2, "alpha beta")).await.is_ok());
+    forget(9_006_001);
+    assert!(!shared.exists(), "the setter's end withdraws it");
+
+    let noted = file("ws-wd-2");
+    std::fs::write(&noted, "old").unwrap();
+    let got = set_words(Some(state.path()), &workspaces, true, 9_006_002, "ws-wd-2", &sel(2, "alpha beta")).await;
+    assert_eq!(got, Err(selection_code::NOT_FILE_TEXT), "a note in place of words");
+    assert!(!noted.exists(), "the refusal removes the file");
+    let got = set_words(Some(state.path()), &workspaces, true, 9_006_003, "ws-wd-3", &sel(2, "alpha beta")).await;
+    assert_eq!(got, Err(selection_code::NO_AGENT));
+    assert!(!dirs[2].path().join("asked").exists(), "no kernel request for a row that takes no text");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

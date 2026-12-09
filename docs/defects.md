@@ -1073,8 +1073,10 @@ owned by `docs/CLAUDE.md`.
   could not say). The agent does not see the selection
   until the plan's last landing. Measured that day on Linux: poppler 22.02, 26.01 and Julia's copy (25.10) give the
   same word boxes, 10 to 70 ms a page, and Julia's copy holds `pdftotext` beside `pdftoppm` and runs; on macOS and
-  Windows the copy's wrappers declare the program and nothing has run it there. Not built: the selection's page and
-  words on the share.
+  Windows the copy's wrappers declare the program and nothing has run it there. Built since (2026-12-08): the share's
+  shape and the daemon's check, `selection.set`'s `words` (wire's guarantee 13), checked against the page's words the
+  row's kernel reads and rendered with the file and the page (agents' contract), and the hello's `takes_page_words`.
+  Not built: the window's share of a released selection.
 - **DRAW-ON-PDF-PAGES** [feature] The person's drawing, shared with the agent, on a PDF page as on a picture. The
   maintainer, 2026-11-11, after using the drawing on a picture, a blank canvas and a markdown file, wanted it on PDFs
   as well, but not if it delays 0.7.1 significantly. He asked for it for 0.7.3 (2026-11-19, to draw on a PDF in the

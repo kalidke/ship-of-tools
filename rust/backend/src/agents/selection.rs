@@ -1,5 +1,5 @@
-//! `selection.set`: the row's selection file holds exactly the rendering of the last selection (text or drawing) the daemon
-//! accepted for that row, or nothing. An accepted selection publishes `<row state folder>/selection.json`; a clear, every refusal and
+//! `selection.set`: the row's selection file holds exactly the rendering of the last selection (text, a PDF page's words or
+//! a drawing) the daemon accepted for that row, or nothing. An accepted selection publishes `<row state folder>/selection.json`; a clear, every refusal and
 //! a failed publish remove it. The check and the rendering are `selection_check.rs`'s. A process-wide map, behind one lock,
 //! keeps per row the connection that set the file; that connection's end (`forget`) and the start-up walk
 //! (`clear_unowned`) remove the files nobody live set.
@@ -10,13 +10,14 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 
 use anyhow::{Context, Result};
-use sot_protocol::ops::{op, selection_code, Drawing, InkBase, SelectedText, SelectionSetReq, SelectionSetRes, SelectionState};
+use sot_protocol::ops::{op, selection_code, Drawing, InkBase, SelectedText, SelectedWords, SelectionSetReq, SelectionSetRes, SelectionState};
 use sot_protocol::reply::HandlerOutput;
 use sot_protocol::{selection_digest, Frame};
 
-use super::selection_check::{check_selection, render_drawing, render_selection};
+use super::selection_check::{check_selection, check_words, render_drawing, render_page_text, render_selection};
 use crate::files::preview::ink::{compose, page_png};
-use crate::files::preview::PREVIEW_BYTE_CAP;
+use crate::files::preview::{page_words, PREVIEW_BYTE_CAP};
+use crate::files::tree::FilesMode;
 use crate::files::ID_PREFIX;
 use crate::rows::spawn::state_root::state_dir_for;
 use crate::rows::{Workspace, Workspaces};
@@ -107,9 +108,10 @@ pub(crate) async fn handle_selection_set(
     req_id: u64, payload: serde_json::Value, state_root: Option<&Path>, workspaces: &Workspaces, window: bool, serial: u64,
 ) -> Result<HandlerOutput> {
     let req: SelectionSetReq = serde_json::from_value(payload).context("selection.set payload")?;
-    let result = match &req.drawing {
-        Some(drawing) => set_drawing(state_root, workspaces, window, serial, &req.workspace_id, drawing).await,
-        None => set_selection(state_root, workspaces, window, serial, &req),
+    let result = match (&req.drawing, &req.words) {
+        (Some(drawing), _) => set_drawing(state_root, workspaces, window, serial, &req.workspace_id, drawing).await,
+        (_, Some(words)) => set_words(state_root, workspaces, window, serial, &req.workspace_id, words).await,
+        _ => set_selection(state_root, workspaces, window, serial, &req),
     };
     let frame = match result {
         Ok(state) => Frame::res(req_id, op::SELECTION_SET, serde_json::to_value(SelectionSetRes { state })?),
@@ -146,6 +148,17 @@ fn set_selection(
         if takes_selection(&ws.agent()) { render(&ws, sel) } else { Err(selection_code::NO_AGENT) }
     });
     publish(&ws.workspace_id, &folder, serial, checked)
+}
+
+/// Applies a PDF page's selected words to its row's file. After the row's checks and its agent's (a kind that takes text
+/// takes them), the row's kernel reads the page's words before the setter lock, so a wait for one row's kernel holds no
+/// other row's selection; the compose lock is not taken.
+async fn set_words(
+    state_root: Option<&Path>, workspaces: &Workspaces, window: bool, serial: u64, workspace: &str, words: &SelectedWords,
+) -> Result<SelectionState, &'static str> {
+    let (ws, folder) = row_of(state_root, workspaces, window, workspace)?;
+    let checked = if takes_selection(&ws.agent()) { render_words(&ws, words).await } else { Err(selection_code::NO_AGENT) };
+    publish(&ws.workspace_id, &folder, serial, Some(checked))
 }
 
 /// Applies a drawing to its row's file. After the row's checks and its agent's, the composite and the publish run
@@ -223,10 +236,26 @@ fn render(ws: &Workspace, sel: &SelectedText) -> Result<String, &'static str> {
     let path = files.node_id_to_path(&sel.node_id).map_err(|_| selection_code::BAD_NODE_ID)?;
     let bytes = read_prefix(&path).ok_or(selection_code::NOT_FILE_TEXT)?;
     let text = check_selection(&bytes, sel).ok_or(selection_code::NOT_FILE_TEXT)?;
-    let absolute = path.to_string_lossy().into_owned();
-    let id = files.path_to_node_id(&path).ok_or(selection_code::BAD_NODE_ID)?;
-    let relative = id.strip_prefix(ID_PREFIX).ok_or(selection_code::BAD_NODE_ID)?;
-    Ok(render_selection(&text, &absolute, relative))
+    Ok(render_selection(&text, &path.to_string_lossy(), &in_project(&files, &path)?))
+}
+
+/// The hook's output for `sel`, from the page's words as the row's kernel reads them now (files' `page_words`, the request
+/// a window's words request is), the file resolved as `render` resolves it.
+async fn render_words(ws: &Workspace, sel: &SelectedWords) -> Result<String, &'static str> {
+    let files = ws.files_mode().map_err(|_| selection_code::BAD_NODE_ID)?;
+    let path = files.node_id_to_path(&sel.node_id).map_err(|_| selection_code::BAD_NODE_ID)?;
+    let page = page_words(ws, &sel.node_id, sel.page).await.map_err(|(code, message)| {
+        tracing::debug!(row = %ws.workspace_id, code, %message, "a selection's page words were not read");
+        code
+    })?;
+    let text = check_words(&page, sel).ok_or(selection_code::NOT_FILE_TEXT)?;
+    Ok(render_page_text(&text, sel.page, &path.to_string_lossy(), &in_project(&files, &path)?))
+}
+
+/// The path of `path` in the project, as the rendering names it: files' node id less its prefix.
+fn in_project(files: &FilesMode, path: &Path) -> Result<String, &'static str> {
+    let id = files.path_to_node_id(path).ok_or(selection_code::BAD_NODE_ID)?;
+    id.strip_prefix(ID_PREFIX).map(str::to_string).ok_or(selection_code::BAD_NODE_ID)
 }
 
 /// The page under `drawing` as the row's kernel draws it, for a base that names one; none for any other base.

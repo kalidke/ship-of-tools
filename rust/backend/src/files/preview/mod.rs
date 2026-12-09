@@ -562,6 +562,21 @@ async fn words_answer(
     }
 }
 
+/// Page `page` of `node_id`'s words, from the request a window's words request is (`preview.get` with `words`, through
+/// `build_preview_payload`), read by wire's one decoder: what agents' check of a share of selected words reads. Its
+/// refusal is a `selection_code`: `bad_node_id` for a node the read resolver refuses, `not_file_text` for every other
+/// answer than a document the decoder reads (`no_words`, a kernel that cannot be asked).
+pub(crate) async fn page_words(ws: &Workspace, node_id: &str, page: u32) -> std::result::Result<sot_protocol::ops::PageWords, ink::Refusal> {
+    use sot_protocol::ops::selection_code::{BAD_NODE_ID, NOT_FILE_TEXT};
+    let req = PreviewGetReq { node_id: node_id.to_string(), workspace_id: None, page: Some(page), fit_w: None, fit_h: None, words: true };
+    match build_preview_payload(ws, &req).await {
+        Ok(Ok((_, bytes, _))) => serde_json::from_slice(&bytes).map_err(|e| (NOT_FILE_TEXT, format!("the page's words: {e}"))),
+        Ok(Err((code, message))) if code == "bad_node_id" => Err((BAD_NODE_ID, message)),
+        Ok(Err((code, message))) => Err((NOT_FILE_TEXT, format!("{code}: {message}"))),
+        Err(e) => Err((NOT_FILE_TEXT, format!("{e:#}"))),
+    }
+}
+
 /// Whether the PDF plugin claims `path`, by its own rule (`matches` in the plugin): the path as the kernel is handed it,
 /// lowercased, ends in `.pdf`. A file whose whole name is `.pdf` is one, which `Path::extension` would not call one. The
 /// daemon's one test of it: the drawing's page read (`ink::page_png`) and the log of a plugin's note both ask it.

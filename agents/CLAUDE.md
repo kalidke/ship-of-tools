@@ -405,6 +405,19 @@ of each.
   share arrives (`selection::tests::a_page_drawing_is_composed_over_the_kernels_page`, Unix, a stand-in kernel: the
   published file names the file and the page, a page the kernel did not draw withdraws it, and a row that takes no
   drawing asks no kernel); no test runs it with the real PDF plugin, a real window or a real agent.
+  A PDF page's selected words (`SelectionSetReq.words`, wire's guarantee 13) are the same slot too: after the window
+  check, the state root and the row, a kind that takes text (`TAKES_SELECTION`) takes them and any other answers
+  `no_agent` with its kernel asked nothing; the node is resolved as a text selection's is (`bad_node_id`), and files'
+  `page_words` has the row's kernel read the page's words by the request a window's words request is, before the setter
+  lock and without the compose lock, so a wait for one row's kernel (its 10 s bound) holds no other row's selection.
+  `check_words` and `render_page_text` check and render them, and the rendering is published through the same `apply`:
+  replacement, clears, refusals (a page's words that cannot be read are `not_file_text`), the setter's end and the
+  walk are a text selection's. The published text is the page's words at the read; a PDF rewritten later leaves that
+  snapshot until the window clears it. Test: `selection::tests::a_words_selection_is_published_from_the_rows_kernel_or_refused`
+  (Unix, a stand-in kernel: the file names the page, the file and the text, the kernel is asked the page and `words`
+  alone, another text, another page and a note in place of words are refused and withdraw the file, the setter's end
+  withdraws it, and a row that takes no text asks no kernel); no test runs it with the real PDF plugin, a real window
+  or a real agent.
   Limits: a removal that fails at a connection's end or in the walk has nobody to answer: it is logged once, the
   entry is dropped, and the next walk removes the file; the startup Cleanup runs no walk, so a row it could not end
   keeps an earlier process's file until a later resume; on Windows a publish or removal that meets an open read can fail, which is
@@ -439,10 +452,18 @@ of each.
   `render_drawing` builds the same two-key object for a drawing: the context names the figure's path (none for the
   canvas; for a page, `page <n> of` the file's path), the picture's path, the drawing's digest as 16 hex digits and asks the agent to read the picture; the message
   is `Drawing: <path in the project or sketch> (<N> strokes)`, with ` page <n>` after the path for a page; the same caps hold, by a compile-time assertion at two
-  4,096-unit paths and a ten-digit page. Tests: `a_drawing_renders_as_the_hook_output_within_the_caps`, `a_page_drawing_names_the_file_and_the_page`,
+  4,096-unit paths and a ten-digit page. `check_words` accepts exactly the page's own words: the text of the range
+  as wire's one join gives it (`PageWords::text`, which the window's `len` and digest are of), from the document the
+  row's kernel read, refusing (`not_file_text`) a document of another page, a range past its words and a `len` or
+  digest that differs; the text holds no control character but the LF between lines, which wire's decoder ensures.
+  `render_page_text` builds the same two-key object with a text selection's cut and caps (one `cut`, one
+  `hook_output` for all three renderings): the context names the page and the file's path, and the message is
+  `Selection: <path in the project> page <n>`, by a compile-time assertion at a 4,096-unit path and a ten-digit page.
+  Tests: `a_drawing_renders_as_the_hook_output_within_the_caps`, `a_page_drawing_names_the_file_and_the_page`,
   `selection_check::tests::only_the_files_own_text_at_the_range_is_shared`,
   `selection_check::tests::a_whole_lines_range_is_the_files_own_lines`,
-  `the_rendering_is_the_hook_output_both_agents_accept_within_the_caps`.
+  `the_rendering_is_the_hook_output_both_agents_accept_within_the_caps`,
+  `a_words_selection_is_the_kernels_own_words_or_refused`, `the_rendering_names_the_page_and_stays_under_the_context_cap`.
 - The layer: `<comm home>/claude-layer/` (written by the installer from `agents/claude/` and `comm/adapters/claude/`,
   read by the recipe) and the table of hooks in `layer.rs`.
 - The non-messaging Claude skills (the four onboarding ones global, the rest the layer's; `julia-repl`, `project-log`, `reauth`, `show-result`, `sitrep`, `sot-chat-pair`, `sot-chat-post`, `sot-gh-auth`,

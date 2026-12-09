@@ -190,6 +190,11 @@ pub struct HelloRes {
     /// Left out when false.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub serves_page_words: bool,
+    /// True when this daemon reads `selection.set`'s `words`, a PDF page's selected words (wire guarantee 13). A daemon
+    /// built before the field reads such a request as a clear and answers `shared`, so a window sends one only when this
+    /// is true. Left out when false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub takes_page_words: bool,
     /// The state of this daemon's update when it is the owner of one (wire guarantee 16), read from memory. Left out
     /// when none; absent from a daemon built before the field. A value that is not an update state reads as none and
     /// never refuses the reply.

@@ -209,6 +209,8 @@ pub async fn handle_hello(
         posts_as_person: true,
         // `preview.get` answers `words` with a page's words, never its picture (the files contract, preview).
         serves_page_words: true,
+        // Its `selection.set` reads a PDF page's selected words (wire guarantee 13, agents' selection handler).
+        takes_page_words: true,
         // The state of this daemon's update, from memory (wire guarantee 16); each change after it is an
         // `update.state` event on this connection.
         update,

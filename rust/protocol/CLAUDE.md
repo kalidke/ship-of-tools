@@ -216,7 +216,7 @@ name is in this crate's one op table.
     `a_target_names_a_real_channel_and_bounded_ids`, `a_list_of_records_stops_at_a_page_and_an_event_at_its_bounds`, `the_read_pair_keeps_its_shape_and_its_bounds`.
 
 13. **`selection.set` is one op in the table, its request bounded at decode, its digest defined once.** `ops/selection.rs`:
-    `SelectionSetReq { workspace_id, selection, drawing }` -> `SelectionSetRes { state }` (`shared`, `held`; a later state reads as
+    `SelectionSetReq { workspace_id, selection, drawing, words }` -> `SelectionSetRes { state }` (`shared`, `held`; a later state reads as
     `other`, not shared), with `selection` a `SelectedText { node_id, start, end, len, digest }` or `null` to clear; the field
     is required, so a request that lost it is refused, never read as a clear. `TextPos { line, byte }` is a position in the shown file's text: a
     line and a UTF-8 byte offset, `end` exclusive. `whole_lines` is the one definition of a whole-line range, the form a
@@ -247,13 +247,24 @@ name is in this crate's one op table.
     sends a page's base only to a daemon that said it (fe-net's contract; test
     `a_hello_reply_says_whether_the_daemon_draws_pages_and_stays_additive`, where the last release's whole reply reads as
     drawing none). Page 0 decodes; the daemon refuses it (files' contract). Each point `[x, y]` as `u16` fractions of the base's width and height
-    (`/ 65535`). Decode refuses a request with both a selection and a drawing, no stroke, an empty stroke, or more than
+    (`/ 65535`). Decode refuses a request that sets more than one of a selection, a drawing and words, a drawing with no
+    stroke, an empty stroke, or more than
     `MAX_INK_POINTS` (16384) points in all; each stroke has a point, so that one bound also bounds the strokes, and the
-    largest drawing is far under the envelope. Two more refusal codes, `not_an_image` and `too_large`, are fixed for the daemon's use. Tests `ops/selection_tests.rs`:
+    largest drawing is far under the envelope. Two more refusal codes, `not_an_image` and `too_large`, are fixed for the daemon's use.
+    The `words` field, defaulted and not written when none as `drawing` is, shares a PDF page's selected words:
+    `SelectedWords { node_id, page, first, last, len, digest }`, the words `first..=last` by their place in the page's
+    document (guarantee 17), `len` and `digest` of their text as `PageWords::text` gives it; the text never travels.
+    Decode refuses a page 0, a `first` after `last`, a `len` outside 1 to 2 MiB (the one bound a text selection's `len`
+    keeps, `bounded_len`) and a `node_id` over 4096 bytes. A daemon built before the field reads such a request as a
+    clear and answers `shared`, so the hello has `HelloRes.takes_page_words`, defaulted and left out when false, and the
+    window sends words only to a daemon that said it (fe-net's contract; test
+    `ops/session_tests.rs::a_hello_says_it_takes_page_words_and_stays_additive`, where the last release's whole reply
+    reads as taking none). Tests `ops/selection_tests.rs`:
     `selection_set_round_trips_and_the_digest_is_fnv1a_64`, `a_missing_selection_is_refused_not_read_as_a_clear`,
     `a_drawing_rides_selection_set_within_its_bounds`, `ids_are_bounded_at_decode`, `a_range_starts_before_it_ends`, `len_is_one_to_two_mib`,
     `whole_lines_names_a_files_lines_as_the_daemon_reads_them`,
-    `a_wrong_type_is_refused_and_an_added_field_is_ignored`, `the_refusal_codes_are_fixed`.
+    `a_wrong_type_is_refused_and_an_added_field_is_ignored`, `the_refusal_codes_are_fixed`, `a_request_shares_one_thing`,
+    `a_words_selection_is_bounded_at_decode_and_stays_additive`.
 
 14. **A drawing has one raster.** `ink.rs`: `raster_dims` keeps the base's aspect with the long side at most 2000
     (`INK_RASTER_MAX`); `ink_radius` is `max(3, long side / 300) / 2` raster pixels; `paint_segment` gives each pixel the
@@ -363,8 +374,8 @@ name is in this crate's one op table.
     unordered box and a number that is no `u16`. The PDF plugin honors the same two bounds, so a page it ships is never
     refused whole: it stops before the 16,385th word with `cut` true and leaves out a word of more than 1,024 bytes
     (sidecars' guarantee 19); each side's test states the two numbers as literals. `cut` is required and carried. The
-    window's network side reads it (fe-net's contract); the daemon forwards it unread, and its read of one for a share is
-    unbuilt. `PageWords::text(first, last)` is the one definition of the text of a range of words, numbered over all
+    window's network side reads it (fe-net's contract); the daemon forwards it unread to a window, and reads it with the
+    same decoder for a share of selected words (guarantee 13, agents' contract). `PageWords::text(first, last)` is the one definition of the text of a range of words, numbered over all
     lines in order: the words of a line joined by one space, or by nothing where two touch (the gap between their boxes,
     either way, under a tenth of the smaller of the two words' lengths per character, both taken along the axis the
     boxes are apart on, across the page, or down it for a line set at 90 or 270 degrees: a subscript or a superscript
@@ -402,7 +413,7 @@ name is in this crate's one op table.
 ## Owns
 The frame, `Kind` and `PROTOCOL_VERSION` (`lib.rs`); the codec (`codec.rs`); child lines (`child_lines.rs`); the op
 names, declared once in `op_table!` (`ops/mod.rs`), which also gives `op::ALL`, so a declared op joins the server's first-frame test with no list to keep; and every op's payload type (`ops/`, its page lists the families; the link family's constants `LINK`, `CHUNK`,
-`WINDOW` and `MAX_CHANNELS` are in `ops/link.rs`); the chat record (`chat.rs`, with `TextSegment`, the Slack app manifest and its address) and the chat family (`ops/chat.rs`); the selection op, its payloads (the drawing too), `selection_digest` and `whole_lines` (`ops/selection.rs`); a PDF page's words and their one decoder (`ops/page_words.rs`); the update's state and its words (`ops/update.rs`: `UpdateState`, `UpdatePhase`); the drawing's raster (`ink.rs`); the tree and preview payloads and the binary
+`WINDOW` and `MAX_CHANNELS` are in `ops/link.rs`); the chat record (`chat.rs`, with `TextSegment`, the Slack app manifest and its address) and the chat family (`ops/chat.rs`); the selection op, its payloads (the drawing and a page's selected words too), `selection_digest` and `whole_lines` (`ops/selection.rs`); a PDF page's words and their one decoder (`ops/page_words.rs`); the update's state and its words (`ops/update.rs`: `UpdateState`, `UpdatePhase`); the drawing's raster (`ink.rs`); the tree and preview payloads and the binary
 preview cap `PREVIEW_BINARY_CAP` (`ir.rs`); the version string and `is_release_build` (`version.rs`, `build.rs`); the
 annotation, physical-scale, page-URL, video-suffix, page-reply, terminal-escape and chat text grammars; the daemon's frame writes and byte pipe (`reply.rs`:
 `HandlerOutput`, `write_frame_to`, `write_frame_within`, `reject`; `pipe.rs`: `pipe_bidirectional`), which services take from
@@ -440,7 +451,7 @@ Same on all three; the blocking codec is the one the ssh bridge and shell wrappe
 | 9 | the link family | `ops/link_tests.rs`: `link_payloads_keep_their_shape`; the window's reading of an old bridge's daemon refusal: topology's `link/tests.rs` `an_old_bridge_and_another_link_number_are_refusals_a_person_reads` |
 | 11 | the chat record | `chat_tests.rs`: `a_timestamp_has_exactly_six_fraction_digits`, `a_bad_timestamp_in_json_is_refused`, `the_record_wire_shape_is_stable`, `a_record_round_trips_and_an_older_shape_without_the_optional_fields_parses`, `a_record_is_bounded_at_decode` |
 | 12 | the chat family | `ops/chat_tests.rs` (the list under guarantee 12); `chat_tests.rs::the_manifest_has_socket_mode_on_rotation_off_and_its_url_decodes_to_it`, `the_manifest_asks_to_post_and_share_files_as_the_installer`, `the_apps_name_carries_the_login_cut_to_slacks_limit` |
-| 13 | the selection op | `ops/selection_tests.rs` (the list under guarantee 13) |
+| 13 | the selection op | `ops/selection_tests.rs` (the list under guarantee 13); `ops/session_tests.rs`: `a_hello_says_it_takes_page_words_and_stays_additive` |
 | 14 | the drawing's raster | `ink_tests.rs` (the three tests under guarantee 14) |
 | 15 | terminal escapes | `escapes_tests.rs` (the five tests under guarantee 15) |
 | 16 | the update's state | `ops/update_tests.rs` (the five tests under guarantee 16); `ops/session_tests.rs`: `a_hello_and_a_version_answer_carry_the_update_state_and_stay_additive` |

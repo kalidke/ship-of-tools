@@ -90,10 +90,49 @@ impl TryFrom<RawSelectedText> for SelectedText {
         if (r.start.line, r.start.byte) >= (r.end.line, r.end.byte) {
             return Err("start is not before end".to_string());
         }
-        if r.len == 0 || r.len > MAX_SELECTION_LEN {
-            return Err(format!("len is not 1 to {MAX_SELECTION_LEN}"));
+        Ok(SelectedText { node_id: r.node_id, start: r.start, end: r.end, len: bounded_len(r.len)?, digest: r.digest })
+    }
+}
+
+/// The bound of a shared text's `len`, a text selection's and a page's words' alike: 1 to `MAX_SELECTION_LEN`.
+fn bounded_len(len: u32) -> Result<u32, String> {
+    (1..=MAX_SELECTION_LEN).contains(&len).then_some(len).ok_or_else(|| format!("len is not 1 to {MAX_SELECTION_LEN}"))
+}
+
+/// What a decoder reads before it checks the bounds a `SelectedWords` keeps.
+#[derive(Deserialize)]
+struct RawSelectedWords {
+    #[serde(deserialize_with = "within::<_, MAX_SELECTION_NODE>")]
+    node_id: String,
+    page: u32,
+    first: u32,
+    last: u32,
+    len: u32,
+    digest: u64,
+}
+
+/// The selected words of one page of a node the daemon's kernel reads in pages (a PDF): the 1-based `page`, the words
+/// `first..=last` by their place in the page's document (`PageWords`), and `len` and `digest` of their text as
+/// `PageWords::text` gives it (`len` 1 to `MAX_SELECTION_LEN`). The text never travels. Decoding refuses a page 0, a
+/// `first` after `last` and a `len` outside its bound.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "RawSelectedWords")]
+pub struct SelectedWords {
+    pub node_id: String,
+    pub page: u32,
+    pub first: u32,
+    pub last: u32,
+    pub len: u32,
+    pub digest: u64,
+}
+
+impl TryFrom<RawSelectedWords> for SelectedWords {
+    type Error = String;
+    fn try_from(r: RawSelectedWords) -> Result<Self, String> {
+        if r.page == 0 || r.first > r.last {
+            return Err("page is 0 or first is after last".to_string());
         }
-        Ok(SelectedText { node_id: r.node_id, start: r.start, end: r.end, len: r.len, digest: r.digest })
+        Ok(SelectedWords { node_id: r.node_id, page: r.page, first: r.first, last: r.last, len: bounded_len(r.len)?, digest: r.digest })
     }
 }
 
@@ -152,10 +191,13 @@ struct RawSelectionSetReq {
     selection: Option<SelectedText>,
     #[serde(default)]
     drawing: Option<Drawing>,
+    #[serde(default)]
+    words: Option<SelectedWords>,
 }
 
-/// `selection.set`: `selection: null` and no `drawing` clears; at most one of the two is set. The `selection` field is
-/// required, so a request that lost it is refused rather than read as a clear; `drawing` defaults to none.
+/// `selection.set`: `selection: null` with no `drawing` and no `words` clears; at most one of the three is set. The
+/// `selection` field is required, so a request that lost it is refused rather than read as a clear; `drawing` and
+/// `words` default to none and are left out when none, so a request without them is the one an older daemon reads.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "RawSelectionSetReq")]
 pub struct SelectionSetReq {
@@ -163,15 +205,17 @@ pub struct SelectionSetReq {
     pub selection: Option<SelectedText>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub drawing: Option<Drawing>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub words: Option<SelectedWords>,
 }
 
 impl TryFrom<RawSelectionSetReq> for SelectionSetReq {
     type Error = String;
     fn try_from(r: RawSelectionSetReq) -> Result<Self, String> {
-        if r.selection.is_some() && r.drawing.is_some() {
-            return Err("both a selection and a drawing".to_string());
+        if [r.selection.is_some(), r.drawing.is_some(), r.words.is_some()].into_iter().filter(|&set| set).count() > 1 {
+            return Err("more than one of a selection, a drawing and words".to_string());
         }
-        Ok(SelectionSetReq { workspace_id: r.workspace_id, selection: r.selection, drawing: r.drawing })
+        Ok(SelectionSetReq { workspace_id: r.workspace_id, selection: r.selection, drawing: r.drawing, words: r.words })
     }
 }
 

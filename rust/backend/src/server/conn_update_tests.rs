@@ -1,6 +1,6 @@
 // The state of the daemon's update through a real served connection: the hello's field and the `update.state` event
 // read memory alone, and only a window's hello begins a reading of the disk. The hello's other words are asserted here
-// too, where a served hello is read: `serves_page_words`.
+// too, where a served hello is read: `serves_page_words` and `takes_page_words`.
 use super::*;
 use crate::update::{Chase, Status};
 use serde_json::json;
@@ -160,4 +160,12 @@ async fn a_served_hello_says_the_daemon_serves_a_pages_words() {
     let status = Status::new(Chase::None, false, || None);
     let conn = serve(&status, "fe", Some("window")).await;
     assert_eq!(conn.hello["serves_page_words"], json!(true), "{}", conn.hello);
+}
+
+/// A served hello says the daemon reads a PDF page's selected words in `selection.set` (`HelloRes::takes_page_words`).
+#[tokio::test]
+async fn a_served_hello_says_the_daemon_takes_a_pages_selected_words() {
+    let status = Status::new(Chase::None, false, || None);
+    let conn = serve(&status, "fe", Some("window")).await;
+    assert_eq!(conn.hello["takes_page_words"], json!(true), "{}", conn.hello);
 }

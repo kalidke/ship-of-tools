@@ -26,8 +26,12 @@ reached. When the PDF plugin answered a note (no `pdftotext`, a tool that failed
 end), its fixed words are logged at info with the node, never the reply's: the window is told `no_words` alone, and the
 log tells a missing tool from a bad PDF (`plugin_note`; a PDF is told by the daemon's one rule for it, `is_pdf_path`, the
 plugin's own: the path, lowercased, ends in `.pdf`, so a file named exactly `.pdf` is one, and the drawing's page read
-asks the same function). The words document is the plugin's and is not decoded here; the
+asks the same function). The words document is the plugin's and is not decoded for a window; the
 window decodes it with wire's reader. The hello says the daemon does this (`serves_page_words`, server's contract).
+`page_words` is the daemon's own read of a page's words, for agents' check of a share of selected words: the request a
+window's words request is, through `build_preview_payload`, decoded by wire's reader; `bad_node_id` for a node the read
+resolver refuses and `not_file_text` for any other answer than a document the reader takes (tested through agents'
+`a_words_selection_is_published_from_the_rows_kernel_or_refused`, which reads the request the stand-in kernel is sent).
 Tests, in `preview_gate_tests`: `a_words_request_reaches_the_plugin_with_the_parameter_and_a_page_request_without_it` (a
 stand-in kernel records the request it is sent),
 `a_words_request_is_answered_with_words_or_refused_never_with_a_picture_or_the_file` (eight plugin answers),

@@ -115,7 +115,7 @@ fn a_lost_connection_is_answered_after_it_returns() {
     let r = req(go(&mut s, want("abc")));
 
     // 10: a reply that does not answer the request in flight is dropped.
-    let stale = SelectionSetReq { workspace_id: "r1".into(), selection: None, drawing: None };
+    let stale = SelectionSetReq { workspace_id: "r1".into(), selection: None, drawing: None, words: None };
     assert!(s.on_reply(&host(), &stale, done()).is_none());
 
     // The ended reply shows nothing; the host reads as down until `Connected`, then the state is sent again.
@@ -317,7 +317,7 @@ fn a_drawing_answered_here_leaves_nothing_shared() {
         assert!(drawing.drawing.is_some() && drawing.workspace_id == "r1", "the drawing replaces the text in place");
         assert!(s.on_reply(&host(), &drawing, SelectionReply::Unsupported).unwrap().starts_with("drawing not shared: "));
         let clear = req(go_ink(&mut s, ink_want("r1", "files:doc.pdf", 1), 1));
-        assert_eq!(clear, SelectionSetReq { workspace_id: "r1".into(), selection: None, drawing: None }, "the row is cleared");
+        assert_eq!(clear, SelectionSetReq { workspace_id: "r1".into(), selection: None, drawing: None, words: None }, "the row is cleared");
         assert_eq!(s.on_reply(&host(), &clear, done()), None, "a clear is not announced");
         s
     };
@@ -491,7 +491,7 @@ fn walk(steps: Vec<Step>) -> (Vec<String>, Vec<String>) {
                 s.on_reply(&host(), &q, reply);
             }
             Step::Stale => {
-                let stale = SelectionSetReq { workspace_id: "nowhere".into(), selection: None, drawing: None };
+                let stale = SelectionSetReq { workspace_id: "nowhere".into(), selection: None, drawing: None, words: None };
                 assert!(s.on_reply(&host(), &stale, done()).is_none());
             }
             Step::Down => {

@@ -28,10 +28,11 @@ fn selection_set_round_trips_and_the_digest_is_fnv1a_64() {
             digest: 5,
         }),
         drawing: None,
+        words: None,
     };
     assert_eq!(serde_json::to_value(&r).unwrap(), req(sel()));
     assert_eq!(serde_json::from_value::<SelectionSetReq>(req(sel())).unwrap(), r);
-    let clear = SelectionSetReq { workspace_id: "ws-1".into(), selection: None, drawing: None };
+    let clear = SelectionSetReq { workspace_id: "ws-1".into(), selection: None, drawing: None, words: None };
     assert_eq!(serde_json::to_value(&clear).unwrap(), req(Value::Null));
     assert_eq!(serde_json::from_value::<SelectionSetReq>(req(Value::Null)).unwrap(), clear);
     for (s, v) in [("shared", SelectionState::Shared), ("held", SelectionState::Held)] {
@@ -161,6 +162,7 @@ fn a_drawing_rides_selection_set_within_its_bounds() {
             base: InkBase::Figure { node_id: "n".repeat(MAX_SELECTION_NODE), page: None },
             strokes: vec![vec![[65535, 65535]; per]; n],
         }),
+        words: None,
     };
     let bytes = serde_json::to_vec(&widest).unwrap().len();
     assert!(bytes < crate::codec::MAX_ENVELOPE_BYTES / 2, "{bytes}");
@@ -195,6 +197,62 @@ fn a_figure_base_may_name_a_page_and_stays_additive() {
     // a page is a whole number that fits `u32`
     for bad in [json!(-1), json!(1.5), json!("3"), json!(u64::from(u32::MAX) + 1)] {
         assert!(refused(drawing_req(json!({"base": {"figure": {"node_id": "a.pdf", "page": bad}}, "strokes": [[[1, 2]]]}))), "{bad}");
+    }
+}
+
+fn words() -> Value {
+    json!({"node_id": "docs/paper.pdf", "page": 3, "first": 4, "last": 9, "len": 30, "digest": 7})
+}
+
+/// A request shares one thing: a text selection, a drawing or a page's words, or none (a clear). Each alone decodes and
+/// is written as it was read; any two, and all three, are refused.
+#[test]
+fn a_request_shares_one_thing() {
+    let drawing = json!({"base": "canvas", "strokes": [[[1, 2]]]});
+    for (selection, drawing, words, ok) in [
+        (sel(), None, None, true),
+        (Value::Null, Some(drawing.clone()), None, true),
+        (Value::Null, None, Some(words()), true),
+        (sel(), Some(drawing.clone()), None, false),
+        (sel(), None, Some(words()), false),
+        (Value::Null, Some(drawing.clone()), Some(words()), false),
+        (sel(), Some(drawing.clone()), Some(words()), false),
+    ] {
+        let mut v = req(selection);
+        if let Some(d) = drawing {
+            v["drawing"] = d;
+        }
+        if let Some(w) = words {
+            v["words"] = w;
+        }
+        let read = serde_json::from_value::<SelectionSetReq>(v.clone());
+        assert_eq!(read.is_ok(), ok, "{v}");
+        if let Ok(r) = read {
+            assert_eq!(serde_json::to_value(&r).unwrap(), v, "written as read");
+        }
+    }
+}
+
+/// A page's words ride `selection.set` within their bounds: the page from 1, `first` not after `last`, `len` 1 to 2 MiB,
+/// a bounded node id, numbers typed. A request without the field decodes as before and a clear carries no `words` key.
+#[test]
+fn a_words_selection_is_bounded_at_decode_and_stays_additive() {
+    let r = serde_json::from_value::<SelectionSetReq>(json!({"workspace_id": "ws-1", "selection": null, "words": words()})).unwrap();
+    let want = SelectedWords { node_id: "docs/paper.pdf".into(), page: 3, first: 4, last: 9, len: 30, digest: 7 };
+    assert_eq!(r.words, Some(want));
+    let old = serde_json::from_value::<SelectionSetReq>(req(Value::Null)).unwrap();
+    assert!(old.words.is_none() && serde_json::to_value(&old).unwrap().get("words").is_none());
+    let max = u64::from(MAX_SELECTION_LEN);
+    for (field, value, ok) in [
+        ("page", json!(1), true), ("page", json!(0), false), ("first", json!(9), true), ("first", json!(10), false),
+        ("len", json!(1), true), ("len", json!(max), true), ("len", json!(0), false), ("len", json!(max + 1), false),
+        ("node_id", json!("n".repeat(MAX_SELECTION_NODE)), true), ("node_id", json!("n".repeat(MAX_SELECTION_NODE + 1)), false),
+        ("last", json!(-1), false), ("digest", json!("7"), false),
+    ] {
+        let mut w = words();
+        w[field] = value;
+        let read = serde_json::from_value::<SelectionSetReq>(json!({"workspace_id": "ws-1", "selection": null, "words": w}));
+        assert_eq!(read.is_ok(), ok, "{field}: {}", w[field]);
     }
 }
 

@@ -44,6 +44,7 @@ async fn connect_as_window(env: &Env) -> (Conn, u64) {
     assert_eq!(reply.payload["posts_plain_text"], serde_json::json!(true), "{:?}", reply.payload);
     assert_eq!(reply.payload["posts_as_person"], serde_json::json!(true), "{:?}", reply.payload);
     assert_eq!(reply.payload["serves_page_words"], serde_json::json!(true), "{:?}", reply.payload);
+    assert_eq!(reply.payload["takes_page_words"], serde_json::json!(true), "{:?}", reply.payload);
     (conn, 2)
 }
 
@@ -56,7 +57,7 @@ async fn set(conn: &mut Conn, id: u64, workspace: &str, text: Option<(u32, &str)
         len: shown.len() as u32,
         digest: selection_digest(shown),
     });
-    let req = SelectionSetReq { workspace_id: workspace.to_string(), selection, drawing: None };
+    let req = SelectionSetReq { workspace_id: workspace.to_string(), selection, drawing: None, words: None };
     call(conn, id, op::SELECTION_SET, serde_json::to_value(req).unwrap()).await.payload
 }
 
@@ -158,7 +159,7 @@ async fn a_window_drawing_reaches_the_rows_prompt_hook_and_its_end_withdraws_it(
 
     // a drawing over the figure is shared, and the hook names a picture that decodes
     let drawing = Drawing { base: InkBase::Figure { node_id: "files:fig.png".to_string(), page: None }, strokes: vec![vec![[20_000, 20_000], [40_000, 40_000]]] };
-    let req = SelectionSetReq { workspace_id: ws.clone(), selection: None, drawing: Some(drawing) };
+    let req = SelectionSetReq { workspace_id: ws.clone(), selection: None, drawing: Some(drawing), words: None };
     let reply = call(&mut window, window_id, op::SELECTION_SET, serde_json::to_value(req).unwrap()).await.payload;
     assert_eq!(reply["state"], "shared", "{reply}");
     let picture = check_figure_hook(&recorded, &ws);
@@ -287,6 +288,7 @@ async fn codex_selection_follows_the_launcher_across_resets() {
             base: InkBase::Figure { node_id: "files:fig.png".into(), page: None },
             strokes: vec![vec![[20_000, 20_000], [40_000, 40_000]]],
         }),
+        words: None,
     };
     let drawing = serde_json::to_value(drawing).unwrap();
     let reply = call(&mut window, id + 2, op::SELECTION_SET, drawing.clone()).await.payload;

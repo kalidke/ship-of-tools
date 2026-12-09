@@ -1,7 +1,8 @@
-//! The pure half of sharing a window's selection with a row's agent: the check that it is the file's own text, and
-//! its rendering as the hook's output. No I/O; `selection.rs` reads the file, publishes and answers.
+//! The pure half of sharing a window's selection with a row's agent: the check that it is the file's own text (or the
+//! page's own words), and its rendering as the hook's output. No I/O; `selection.rs` reads the file or has the row's
+//! kernel read the page, publishes and answers.
 
-use sot_protocol::ops::SelectedText;
+use sot_protocol::ops::{PageWords, SelectedText, SelectedWords};
 use sot_protocol::selection_digest;
 
 /// The most UTF-16 code units of the range's text the agent is given.
@@ -19,6 +20,9 @@ const TAIL: &str = "\nThis may or may not be related to the current task.";
 const CUT_WORDS: &str = "... (truncated; the range holds  characters)";
 // the context never passes the cap, whatever the paths, text and line numbers (all ASCII words: bytes are units)
 const _: () = assert!(LEAD_WORDS.len() + 40 + PATH_CAP + TEXT_CUT + CUT_WORDS.len() + 20 + TAIL.len() <= CONTEXT_CAP);
+/// The lead of a PDF page's selected text, around the page's number (at most 10 digits) and the path.
+const PAGE_TEXT_LEAD: &str = "The user selected text on page  of  in the Ship of Tools window:\n";
+const _: () = assert!(PAGE_TEXT_LEAD.len() + 10 + PATH_CAP + TEXT_CUT + CUT_WORDS.len() + 20 + TAIL.len() <= CONTEXT_CAP);
 
 /// The fixed words of a drawing's context, in order around its two paths and its digest (16 hex digits).
 const FIGURE_WORDS: [&str; 4] = [
@@ -112,6 +116,15 @@ pub(crate) fn check_selection(bytes: &[u8], sel: &SelectedText) -> Option<FileTe
     Some(FileText { text, first_line: sl + 1, last_line: if eb == 0 { el } else { el + 1 } })
 }
 
+/// The text of the words a window selected on a page, from `page`, the page's words as the row's kernel reads them now,
+/// joined by wire's one definition (`PageWords::text`, which the window's `len` and digest are of), or `None`
+/// (`not_file_text`): a document of another page, a range past its words, and a `len` or `digest` that differs. The
+/// text holds no control character but the LF between lines (wire's decoder refuses one in a word).
+pub(crate) fn check_words(page: &PageWords, sel: &SelectedWords) -> Option<String> {
+    let text = page.text(sel.first as usize, sel.last as usize).filter(|_| page.page == sel.page)?;
+    (u32::try_from(text.len()).ok()? == sel.len && selection_digest(&text) == sel.digest).then_some(text)
+}
+
 fn units(s: &str) -> usize {
     s.chars().map(char::len_utf16).sum()
 }
@@ -160,18 +173,30 @@ fn left_cut(s: &str, max: usize) -> String {
 pub(crate) fn render_selection(f: &FileText, path: &str, rel: &str) -> String {
     let (a, b) = (f.first_line, f.last_line);
     let lead = format!("The user selected lines {a} to {b} of {} in the Ship of Tools window:\n", left_cut(&plain(path), PATH_CAP));
-    let text = if units(&f.text) > TEXT_CUT {
-        format!("{}... (truncated; the range holds {} characters)", head(&f.text, TEXT_CUT), f.text.chars().count())
-    } else {
-        f.text.clone()
-    };
-    let (pre, post) = ("Selection: ", format!(" lines {a}-{b}"));
-    let message = format!("{pre}{}{post}", left_cut(&plain(rel), MESSAGE_CAP.saturating_sub(units(pre) + units(&post))));
+    hook_output(format!("{lead}{}{TAIL}", cut(&f.text)), "Selection: ", &plain(rel), &format!(" lines {a}-{b}"))
+}
+
+/// The hook's output for the text of a PDF page's selected words, in `render_selection`'s shape, cut and caps: the
+/// context names the page and the file's absolute path, the message is `Selection: <rel> page <n>`.
+pub(crate) fn render_page_text(text: &str, page: u32, path: &str, rel: &str) -> String {
+    let lead = format!("The user selected text on page {page} of {} in the Ship of Tools window:\n", left_cut(&plain(path), PATH_CAP));
+    hook_output(format!("{lead}{}{TAIL}", cut(text)), "Selection: ", &plain(rel), &format!(" page {page}"))
+}
+
+/// `text` as the agent is given it: whole up to `TEXT_CUT` UTF-16 units, else cut there, with the suffix that names its
+/// whole size in Unicode scalar values.
+fn cut(text: &str) -> String {
+    if units(text) <= TEXT_CUT {
+        return text.to_string();
+    }
+    format!("{}... (truncated; the range holds {} characters)", head(text, TEXT_CUT), text.chars().count())
+}
+
+/// The hook's one JSON object: `context`, and the message `pre`, `name` cut from the left to fit `MESSAGE_CAP`, `post`.
+fn hook_output(context: String, pre: &str, name: &str, post: &str) -> String {
+    let message = format!("{pre}{}{post}", left_cut(name, MESSAGE_CAP.saturating_sub(units(pre) + units(post))));
     serde_json::json!({
-        "hookSpecificOutput": {
-            "hookEventName": "UserPromptSubmit",
-            "additionalContext": format!("{lead}{text}{TAIL}"),
-        },
+        "hookSpecificOutput": { "hookEventName": "UserPromptSubmit", "additionalContext": context },
         "systemMessage": message,
     })
     .to_string()
@@ -194,14 +219,9 @@ pub(crate) fn render_drawing(figure: Option<(&str, &str, Option<u32>)>, picture:
         }
     };
     let page = figure.and_then(|f| f.2).map_or_else(String::new, |n| format!(" page {n}"));
-    let (pre, post) = ("Drawing: ", format!("{page} ({strokes} {})", if strokes == 1 { "stroke" } else { "strokes" }));
+    let post = format!("{page} ({strokes} {})", if strokes == 1 { "stroke" } else { "strokes" });
     let name = figure.map_or_else(|| "sketch".to_string(), |(_, rel, _)| plain(rel));
-    let message = format!("{pre}{}{post}", left_cut(&name, MESSAGE_CAP.saturating_sub(units(pre) + units(&post))));
-    serde_json::json!({
-        "hookSpecificOutput": { "hookEventName": "UserPromptSubmit", "additionalContext": context },
-        "systemMessage": message,
-    })
-    .to_string()
+    hook_output(context, "Drawing: ", &name, &post)
 }
 
 #[cfg(test)]

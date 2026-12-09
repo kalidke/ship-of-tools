@@ -106,7 +106,7 @@ impl SelectionShare {
             Some(Share::Ink { base, .. }) => (None, Some(Drawing { base: base.clone(), strokes: strokes.to_vec() })),
             None => (None, None),
         };
-        let req = SelectionSetReq { workspace_id, selection, drawing };
+        let req = SelectionSetReq { workspace_id, selection, drawing, words: None };
         self.flight = Some(Flight { host: host.clone(), req: req.clone(), want: next });
         if send(&host, OutgoingReq::SelectionSet { req }).is_err() {
             self.on_connection(&host, false);

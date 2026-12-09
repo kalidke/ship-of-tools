@@ -192,6 +192,63 @@ fn a_page_drawing_names_the_file_and_the_page() {
     assert!(msg.encode_utf16().count() <= 200 && msg.ends_with(" page 4294967295 (16384 strokes)"), "{msg}");
 }
 
+/// Page 3's words, two lines: `alpha beta` and `gamma`.
+fn page_three() -> sot_protocol::ops::PageWords {
+    serde_json::from_value(serde_json::json!({"page": 3, "cut": false, "lines": [
+        [[0, 0, 1000, 1000, "alpha"], [2000, 0, 3000, 1000, "beta"]], [[0, 2000, 1000, 3000, "gamma"]]
+    ]}))
+    .unwrap()
+}
+
+fn words(page: u32, first: u32, last: u32, text: &str) -> SelectedWords {
+    SelectedWords { node_id: "files:a.pdf".into(), page, first, last, len: text.len() as u32, digest: selection_digest(text) }
+}
+
+/// A page's selected words are shared only as the page's own words: the text of the range, joined as the window joins it,
+/// whose `len` and digest are the window's, on the page the window named. Any other is `None` (`not_file_text`).
+#[test]
+fn a_words_selection_is_the_kernels_own_words_or_refused() {
+    let page = page_three();
+    assert_eq!(check_words(&page, &words(3, 0, 2, "alpha beta\ngamma")).as_deref(), Some("alpha beta\ngamma"));
+    assert_eq!(check_words(&page, &words(3, 1, 1, "beta")).as_deref(), Some("beta"));
+    for (name, sel) in [
+        ("another page", words(2, 0, 2, "alpha beta\ngamma")),
+        ("another text of the same length", words(3, 0, 2, "alpha beta\ngammb")),
+        ("another length", SelectedWords { len: 15, ..words(3, 0, 2, "alpha beta\ngamma") }),
+        ("another digest", SelectedWords { digest: 1, ..words(3, 0, 2, "alpha beta\ngamma") }),
+        ("joined otherwise", words(3, 0, 2, "alpha beta gamma")),
+        ("past the page's words", words(3, 2, 3, "gamma")),
+    ] {
+        assert_eq!(check_words(&page, &sel), None, "{name}");
+    }
+}
+
+/// A page's selected text is the hook's one object, named by the page and the file, with a text selection's cut and caps:
+/// at the longest paths, the largest page and a text past the cut, the context stays under 9,000 UTF-16 units and the
+/// message under 200.
+#[test]
+fn the_rendering_names_the_page_and_stays_under_the_context_cap() {
+    let v = parse(&render_page_text("alpha beta\ngamma", 3, "/p/docs/paper.pdf", "docs/paper.pdf"));
+    assert_eq!(v["systemMessage"], "Selection: docs/paper.pdf page 3");
+    assert_eq!(
+        v["hookSpecificOutput"]["additionalContext"],
+        "The user selected text on page 3 of /p/docs/paper.pdf in the Ship of Tools window:\nalpha beta\ngamma\n\
+         This may or may not be related to the current task."
+    );
+    assert_eq!(v["hookSpecificOutput"]["hookEventName"], "UserPromptSubmit");
+    let long = format!("/{}", "\u{1F600}".repeat(50_000));
+    let text = "\u{1F600}".repeat(1500);
+    let v = parse(&render_page_text(&text, u32::MAX, &long, &long));
+    let ctx = v["hookSpecificOutput"]["additionalContext"].as_str().unwrap();
+    assert!(ctx.encode_utf16().count() <= 9_000, "{}", ctx.encode_utf16().count());
+    assert!(ctx.contains(&format!("{}... (truncated; the range holds 1500 characters)\n", "\u{1F600}".repeat(1000))));
+    let msg = v["systemMessage"].as_str().unwrap();
+    assert!(msg.encode_utf16().count() <= 200 && msg.starts_with("Selection: ...") && msg.ends_with(" page 4294967295"), "{msg}");
+    // a file name never breaks a line or carries an escape
+    let v = parse(&render_page_text("x", 1, "/p/a\nb\u{1b}.pdf", "a\nb\u{1b}.pdf"));
+    assert_eq!(v["systemMessage"], "Selection: a?b?.pdf page 1");
+}
+
 const MARKDOWN_FIXTURE: &str = r"---
 title: plan
 ---
