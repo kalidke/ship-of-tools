@@ -133,14 +133,34 @@ try {
             # still finds the old process by its name and --socket, which a rename does not change.
             Rename-Item -LiteralPath (Join-Path $p7d 'bin\sotd.exe') -NewName 'sotd-stale-7d.exe'
             Copy-Item -LiteralPath $fakeExe -Destination (Join-Path $p7d 'bin\sotd.exe')
-            $env:FAKE_SOTD_SAME = '3'
+            # The old daemon lists one REPL a restart ends (the fake's `update repls`).
+            $env:FAKE_SOTD_SAME = '3'; $env:FAKE_SOTD_REPLS = 'repl Kept REPL'; $env:FAKE_SOTD_REPLS_EXIT = '3'
             $out7d = & $script -Prefix $p7d -DevBinDir 'C:\sot-test-does-not-exist' -PipeName $pipe7d -ProjectRoot $root 6>&1 2>&1
             $exit7d = $LASTEXITCODE
-            Remove-Item Env:\FAKE_SOTD_SAME -ErrorAction SilentlyContinue
+            Remove-Item Env:\FAKE_SOTD_SAME, Env:\FAKE_SOTD_REPLS, Env:\FAKE_SOTD_REPLS_EXIT -ErrorAction SilentlyContinue
             $after7d = @(Get-DaemonProcs (Get-PipePath $pipe7d) | ForEach-Object { $_.ProcessId })
             Check '7d: another version is replaced (exit 0)' ($exit7d -eq 0) "got $exit7d; log: $out7d"
             Check '7d: the ensure names the version it replaced' (($out7d -join ' ') -match 'runs 0\.0\.0-older, another version') "log: $out7d"
-            Check '7d: the ensure notice says the rows keep running and the REPLs restart' (($out7d -join ' ') -match 'NOTICE: the local daemon ran .* and was replaced; its rows keep running and their REPLs restart') "log: $out7d"
+            Check '7d: the ensure notice names the REPLs the replace restarts, as the old daemon listed them' (($out7d -join ' ') -match 'NOTICE: the local daemon ran 0\.0\.0-older and was replaced; its rows keep running; these REPLs restart: Kept REPL') "log: $out7d"
+            # The replace's words from the launcher's own function, for each answer of the daemon's `update repls` (its
+            # lines and exit): REPLs, Pluto alone, both, neither, and a daemon that cannot say.
+            $ast7d = [System.Management.Automation.Language.Parser]::ParseFile($script, [ref]$null, [ref]$null)
+            $fn7d = $ast7d.Find({ param($n) ($n -is [System.Management.Automation.Language.FunctionDefinitionAst]) -and $n.Name -eq 'Get-SotReplaceCost' }, $true)
+            Check '7d: sot-local-daemon.ps1 defines Get-SotReplaceCost' ($null -ne $fn7d) 'function not found'
+            if ($fn7d) {
+                . ([scriptblock]::Create($fn7d.Extent.Text))
+                foreach ($c in @(
+                        @('repl Kept REPL;repl scan', '3', 'its rows keep running; these REPLs restart: Kept REPL, scan'),
+                        @('pluto server', '3', 'its rows and their REPLs keep running; the Pluto server and its notebooks end'),
+                        @('repl Kept REPL;pluto server', '3', 'its rows keep running; these REPLs restart: Kept REPL; the Pluto server and its notebooks end'),
+                        @('', '0', 'its rows and their REPLs keep running'),
+                        @('repl Kept REPL', '1', 'its rows keep running; their REPLs may restart'))) {
+                    $env:FAKE_SOTD_REPLS = $c[0]; $env:FAKE_SOTD_REPLS_EXIT = $c[1]
+                    $got7d = Get-SotReplaceCost $fakeExe (Get-PipePath $pipe7d)
+                    Check "7d: a replace whose daemon lists '$($c[0])' with exit $($c[1]) says what it ends" ("$got7d" -ceq $c[2]) "got '$got7d'"
+                }
+                Remove-Item Env:\FAKE_SOTD_REPLS, Env:\FAKE_SOTD_REPLS_EXIT -ErrorAction SilentlyContinue
+            }
             $oldAlive7d = $null -ne (Get-Process -Id $first7d[0] -ErrorAction SilentlyContinue)
             Check '7d: the old daemon is gone and one new one serves' ((-not $oldAlive7d) -and ($after7d.Count -eq 1) -and ($first7d -notcontains $after7d[0])) "before $first7d, after $after7d, old alive $oldAlive7d"
             # Another version under a window's lease (same-version exit 4) is kept, and the launch says it is out of date.

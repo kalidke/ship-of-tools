@@ -404,6 +404,23 @@ if (-not (Test-Path -LiteralPath $realSotd)) {
     & $apply -Prefix $p9f -DropOnly 6>&1 2>&1 | Out-Null
     Check 'drop-only, a pointer that fits: kept for the next start' (Test-Path (Join-Path $f9f.updates 'pending-windows-x86_64.json')) 'pointer gone'
     Check 'drop-only, a pointer that fits: binary untouched' ((Get-Content (Join-Path $f9f.bin 'sot.exe') -Raw) -eq 'OLD-BINARY') 'applied'
+
+    # A rollback to a program that cannot reach the REPL hosts the installed sotd started ends them first, with the
+    # installed sotd's `repl-host end-all`: a stand-in sotd.exe.prev that answers no lane (the fixture's text) has them
+    # ended; one that names the same lane (this tree's sotd) leaves them. The scratch profile holds no REPL folder, so
+    # the end-all ends nothing here.
+    foreach ($c in @(@('p9h', $null, $true), @('p9i', $realSotd, $false))) {
+        $p9r = Join-Path $root $c[0]
+        $f9r = New-Fixture $p9r 'v0.5.0' 'v0.6.0'
+        & $apply -Prefix $p9r 6>&1 2>&1 | Out-Null
+        Copy-Item -LiteralPath $realSotd -Destination (Join-Path $f9r.bin 'sotd.exe') -Force
+        if ($c[1]) { Copy-Item -LiteralPath $c[1] -Destination (Join-Path $f9r.bin 'sotd.exe.prev') -Force }
+        $out9r = (& $apply -Prefix $p9r -Rollback 6>&1 2>&1) -join ' '
+        $what9r = if ($c[2]) { 'a .prev that answers no lane: the REPL hosts are ended first' } else { 'a .prev of the same lane: no REPL host is ended' }
+        Check "rollback, $what9r" (($out9r -match 'ending the REPL hosts first') -eq $c[2]) "log was: $out9r"
+        $same9r = (Get-FileHash (Join-Path $f9r.bin 'sotd.exe')).Hash -eq (Get-FileHash (Join-Path $f9r.bin 'sotd.exe.prev')).Hash
+        Check "rollback ($($c[0])): sotd.exe restored from .prev" $same9r 'not restored'
+    }
 }
 
 Write-Host "`n=== 10. the hand-off's loop guard does not outlive the staged run ===" -ForegroundColor Cyan

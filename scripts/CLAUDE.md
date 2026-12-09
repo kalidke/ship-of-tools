@@ -507,14 +507,15 @@ Apply (`sot-apply.sh`, `sot-apply.ps1`):
   and exit code on the one log line that drops the pointer. It still leaves the install and staged files alone.
 - A release runs its own apply at every later update: the installed apply hands off once to the staged release's
   (`SOT_APPLY_REEXECED`; Unix: the archive's executable `sot-apply`, which reads the prefix from where the stage sits).
-- A rollback never leaves a REPL host that the restored `sotd` cannot reach (Unix): before it restores the binaries it
+- A rollback never leaves a REPL host that the restored `sotd` cannot reach: before it restores the binaries it
   asks the installed `sotd` and `sotd.prev` `repl-host --protocol` (each bounded by `timeout 30` where `timeout`
-  exists); when the installed one names a lane and the `.prev` fails or names another (a release older than the REPL
+  exists, and on Windows by `Invoke-SotWithin 30`, `sot-hosts.ps1`); when the installed one names a lane and the `.prev` fails or names another (a release older than the REPL
   hosts), the installed `sotd repl-host end-all` ends every host first, and a failure is logged and the rollback goes
   on. `tests/installer-apply.sh`, `rollback_ends_the_repls_before_a_program_that_cannot_reach_them` (stand-ins that
-  record what they are asked: a `.prev` that fails the question, and one that names the same lane). Limits: an
-  installed `sotd` that cannot answer (one older than the REPL hosts) ends nothing; Windows (`sot-apply.ps1`) has no
-  guard, since a host there ends with its daemon.
+  record what they are asked: a `.prev` that fails the question, and one that names the same lane); on Windows
+  `tests/test-sot-apply.ps1`, section 9's rollback cases (the real `sotd` installed, a `.prev` that cannot start and one
+  that is the same `sotd`). Limits: an installed `sotd` that cannot answer (one older than the REPL hosts) ends
+  nothing.
 
 Launch (`launch-sot.sh`, the rendered `sot-launch`, `lib/sot-daemon.sh`, `launch-sot.ps1` and the files it sources):
 - It fails open: every update or freshness step logs and the window still starts. A launcher run from a clone of main
@@ -523,12 +524,12 @@ Launch (`launch-sot.sh`, the rendered `sot-launch`, `lib/sot-daemon.sh`, `launch
   executes it, locally or hosted), and carries on.
 - It keeps this computer's daemon only when it runs the launch's version, unless a window holds it (`sotd
   same-version` exit 4); one launcher per user; on Windows no window spawns without a lease held across the gap.
-- The Unix launch that replaces a daemon says what the replace ends, from the lines of its own `sotd update repls`
-  (`sot_replace_cost` in `lib/sot-daemon.sh`): `these REPLs restart: <labels>` for the REPLs it lists, `the Pluto
+- A launch that replaces a daemon says what the replace ends, from the lines of its own `sotd update repls`
+  (`sot_replace_cost` in `lib/sot-daemon.sh`, `Get-SotReplaceCost` in `sot-local-daemon.ps1`): `these REPLs restart: <labels>` for the REPLs it lists, `the Pluto
   server and its notebooks end` when the Pluto server runs, `its rows and their REPLs keep running` when neither, and
   `their REPLs may restart` when the daemon or the program cannot say. `tests/installer-apply.sh`, the ensure case,
-  checks each against a stand-in `sotd`. The Windows launcher's notice still says the REPLs restart, which is true there: a
-  Windows REPL host ends with its daemon.
+  checks each against a stand-in `sotd`, and `tests/test-local-daemon-binary.ps1`, case 7d, the Windows replace's
+  notice and each wording against the fake `sotd`'s `update repls`.
 - On Windows a program the launcher starts gets its arguments whole when a user name or a path holds a space (the
   daemon's pipe carries the user name, `\\.\pipe\sot-<USERNAME>-local`, and the launcher's folder, its logs and its
   status file lie under the profile): Windows PowerShell 5.1's `Start-Process` joins an `-ArgumentList` array with

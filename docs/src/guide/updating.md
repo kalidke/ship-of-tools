@@ -313,7 +313,7 @@ and the resource tree, and changes in it are not carried to the next version.
   previous install as *last good*. The `--local` launcher runs `sot-apply --rollback` if the frontend exits with an error
   within 10 seconds twice in the 30 minutes after an update. Windows rolls back after a single such exit within two hours
   of the update, through `launch-sot.ps1`. A `--backend` (frontend-only) install on Linux or macOS does not roll back on
-  its own: run the installer with `--version` to go back. On Linux and macOS a session's Julia REPL outlives the backend
+  its own: run the installer with `--version` to go back. A session's Julia REPL outlives the backend
   daemon, and a release older than that cannot reach it: a rollback to such a release ends the REPLs first, and so does
   the backend daemon when it stops and finds such a release installed in its place, so a session never gets a second
   Julia (the REPLs' variables are lost).

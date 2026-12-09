@@ -252,6 +252,23 @@ if ($Rollback) {
     # build was then left in place instead of being reverted. Restoring the
     # binaries is the part that actually rescues the machine; the checkout flip
     # is a nicety that only some layouts have.
+    # The REPL hosts the installed sotd started outlive its daemon; a .prev that names another lane (or none) could not
+    # reach them, and a row would start a second Julia beside each, so the installed sotd ends them first.
+    $sotdNow = Join-Path $BinDir 'sotd.exe'
+    $sotdPrev = Join-Path $BinDir 'sotd.exe.prev'
+    if ((Test-Path -LiteralPath $sotdPrev) -and (Test-Path -LiteralPath $sotdNow)) {
+        try {
+            . (Join-Path $PSScriptRoot 'sot-lease.ps1'); . (Join-Path $PSScriptRoot 'sot-hosts.ps1')
+            $laneNow = Invoke-SotWithin 30 $sotdNow @('repl-host', '--protocol')
+            $lanePrev = Invoke-SotWithin 30 $sotdPrev @('repl-host', '--protocol')
+            if ($laneNow.Code -eq 0 -and ($lanePrev.Code -ne 0 -or "$($lanePrev.Stdout)".Trim() -ne "$($laneNow.Stdout)".Trim())) {
+                Write-ApplyLog 'the previous sotd cannot reach the REPL hosts of this one: ending the REPL hosts first'
+                $ended = Invoke-SotWithin 30 $sotdNow @('repl-host', 'end-all')
+                "$($ended.Output)".Trim() -split "`r?`n" | Where-Object { $_ } | ForEach-Object { Write-ApplyLog $_ }
+                if ($ended.Code -ne 0) { Write-ApplyLog 'WARNING: not every REPL host was ended; a row may start a second Julia' }
+            }
+        } catch { Write-ApplyLog "WARNING: could not ask about the REPL hosts: $($_.Exception.Message)" }
+    }
     $restored = @()
     foreach ($b in @('sot.exe', 'sotd.exe', 'sot-capsule.exe')) {
         $prev = Join-Path $BinDir "$b.prev"
