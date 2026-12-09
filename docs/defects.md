@@ -880,7 +880,7 @@ owned by `docs/CLAUDE.md`.
   drive the test's signals as `Escalation` does, place the held-still window from the child's first line, then return
   the testsets to `CI.yml`.
 - **DISPLAY-INTO-CHILD** [note] `sidecars/display/` (one 235-line file and a page) moves to
-  `sidecars/child/display.rs`, the concept "what each child the daemon starts carries"; it deletes a folder, a page and
+  `rust/sidecar-child/src/child/display/`, the concept "what each child the daemon starts carries"; it deletes a folder, a page and
   the "display/ sibling" cross-reference.
 - **PKG-DOWNLOAD-TARBALL** [note] A Pkg download tarball was left in `TMPDIR`; the root cause was not proven, so
   newer child-folder cleanup cannot be said to fix it. Needs a Linux Julia/Pkg interrupted-download setup.

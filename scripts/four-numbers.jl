@@ -26,7 +26,7 @@ const PREFIXES = [
     "comm/adapters/claude/sot-comm/references/work-state.md" => "rows",
     "comm/tests/test-status-floor.sh" => "rows", "comm/tests/status_floor/" => "rows",
     "rust/backend/src/files/" => "files",
-    "rust/backend/src/sidecars/" => "sidecars", "rust/backend/sidecars/" => "sidecars", "julia/" => "sidecars",
+    "rust/backend/src/sidecars/" => "sidecars", "rust/sidecar-child/" => "sidecars", "rust/backend/sidecars/" => "sidecars", "julia/" => "sidecars",
     "core/" => "sidecars",
     "rust/backend/src/pages/" => "pages", "rust/frontend/src/pages" => "pages",
     "rust/frontend/src/ui/" => "fe-ui", "rust/frontend/src/main.rs" => "fe-ui", "rust/frontend/src/cli.rs" => "fe-ui",
@@ -63,7 +63,7 @@ const STEM_SUBSYSTEM = Dict(s => sub for (sub, v) in TEST_STEMS for s in v)
 const TEST_DIRS = ("rust/backend/tests/", "rust/log/tests/", "rust/capsule/tests/")
 
 # Rust crates by name as `use` paths spell them, to the folder of their source.
-const CRATE_DIR = Dict("sot_platform" => "rust/platform", "sot_containment" => "rust/containment", "sot_protocol" => "rust/protocol", "sot_chat" => "rust/chat", "sot_topology" => "rust/topology", "sot_updater" => "rust/updater", "sot_log" => "rust/log", "sot_capsule" => "rust/capsule",
+const CRATE_DIR = Dict("sot_platform" => "rust/platform", "sot_containment" => "rust/containment", "sot_protocol" => "rust/protocol", "sot_chat" => "rust/chat", "sot_topology" => "rust/topology", "sot_updater" => "rust/updater", "sot_log" => "rust/log", "sot_capsule" => "rust/capsule", "sot_sidecar_child" => "rust/sidecar-child",
                        "sot_backend" => "rust/backend", "sot_frontend" => "rust/frontend")
 const CODE_EXT = (".rs", ".jl", ".sh", ".ps1", ".ts", ".js", ".mjs", ".py")
 const GENERIC = Set(["main", "new", "run", "default", "fmt", "from", "drop", "clone", "eq", "hash", "parse", "usage",

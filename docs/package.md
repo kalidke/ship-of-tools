@@ -86,6 +86,8 @@ over this page. The table above says what each guarantees to the rest.
   Owns: `.concept/`, `.sot-trash/`, the watches. Does not: interpret file content.
 - **sidecars:** `rust/backend/src/sidecars/CLAUDE.md`. The REPL announces its browser ports through a capability pages
   owns, so sidecars names nothing in pages. Rests on: containment, platform, the julia resolver. Does not: serve pages.
+  Its child primitives (a child's folder, its display, its stderr tail) and the Julia resolver are the crate
+  `sot-sidecar-child` (`rust/sidecar-child/`), which calls nothing of the daemon's.
 - **pages:** `rust/backend/src/pages/CLAUDE.md`. Rests on: topology, sidecars (Pluto's grant), containment. Owns: the
   grant tables (memory only). Does not: render documents itself.
 - **fe-net, fe-ui:** `rust/frontend/src/net/CLAUDE.md` and `rust/frontend/src/ui/CLAUDE.md`. fe-net rests on wire, topology, platform, lifecycle's window lease; owns
@@ -100,8 +102,10 @@ over this page. The table above says what each guarantees to the rest.
 ## Depends on
 
 Today (crates): platform <- {containment, protocol, capsule, updater}; protocol <- capsule (the row socket's frames,
-since 6c-1a1); protocol <- chat; platform <- chat; chat <- backend; {protocol, capsule} <- topology; the backend depends on
-protocol, topology, updater, containment, capsule, chat and platform, the frontend on all of those but containment and chat. Wire
+since 6c-1a1); protocol <- chat; platform <- chat; chat <- backend; {protocol, capsule} <- topology;
+{platform, protocol, containment} <- sidecar-child <- backend; the backend depends on protocol, topology, updater,
+containment, capsule, chat, sidecar-child and platform, the frontend on all of those but containment, chat and
+sidecar-child. Wire
 (protocol) depends on platform alone; topology on wire, platform and capsule (the capsule's `Endpoint`); containment
 on platform alone. Inside `sot-backend`
 (one binary, no library target) the modules form one cycle: {agents chat clients comm files lifecycle pages rows server
@@ -115,7 +119,9 @@ Target (one crate per subsystem, acyclic; a call the contract does not name does
 - containment -> platform
 - capsule -> platform (and its own store, leg, supervisor, lanes, attach client inside, or the D2 replacement)
 - topology -> wire, platform, containment, capsule (the lane client's endpoint)
-- files, sidecars, agents -> wire, platform, containment
+- sidecar-child -> wire, platform, containment
+- files, agents -> wire, platform, containment
+- sidecars -> wire, platform, containment, sidecar-child
 - pages -> wire, topology, containment, sidecars (Pluto's grant read through a narrow trait)
 - messaging -> wire, topology, platform, containment
 - rows -> capsule, agents, sidecars, files, messaging (handle binding), containment, platform
