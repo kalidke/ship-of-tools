@@ -46,9 +46,10 @@ A test of a Windows or macOS arm runs on the hosted runner for its OS;
    is `<runtime dir>/row-<h>.sock` (`h` is platform's `state_dir_hash`; a pipe `\\.\pipe\sot-row-<h>` on Windows). Unix:
    the runtime folder must be private, the socket is mode 0600, a peer of another uid is dropped at accept before a byte
    is read, and a bind replaces a socket file a dead supervisor left (the fence is held, so the file is its own) and
-   refuses anything that is not a socket. Windows: every pipe instance carries platform's owner-only descriptor. A
-   connection is served nothing before its `row.hello` is admitted, within one absolute deadline (5 s, Unix) with
-   wire's envelope cap on the whole line. A client trusts a reply only after platform's challenge (`Proven`: the OS's
+   refuses anything that is not a socket. Windows: every pipe instance carries platform's owner-only descriptor. The
+   row server binds and admits through platform's owner-checked listener (`transport::listen_own`), which holds those
+   steps; the accept loop is the capsule's. A connection is served nothing before its `row.hello` is admitted, within
+   one absolute deadline (5 s, Unix) with wire's envelope cap on the whole line. A client trusts a reply only after platform's challenge (`Proven`: the OS's
    record of the peer and the hello's `(pid, created)` agree); one that cannot prove the peer says `Unproven`, apart
    from a deadline that expired (`Timeout`). The hello's `row` number (`ROW_PROTOCOL`, now 1) is the one gate: no reader
    judges a frame's `v`, so a daemon update never strands a live row; the number rises only when a row op changes, and
@@ -289,12 +290,12 @@ failures; `storage_exhaustion` reads it through platform's native storage table.
 ## Calls in
 The OS (pty and process groups, `prctl`, ConPTY and job objects, sockets and named pipes, the kernel's peer records); the
 vt100 fork (`../vt100/`: the parser and its checkpoint); platform: `host::{lock_supervisor, lock_supervisor_for_handover,
-HandoverLock, write_durable, remove_durable, preflight_volume, owner_protected_pipe_descriptor, harden_own_stdio, Redial,
-native_storage_code}`, `host::state_dir::{state_dir_hash, runtime_dir, current_uid}`, `host::fd::{openpty_cloexec,
+HandoverLock, write_durable, remove_durable, preflight_volume, harden_own_stdio, Redial, native_storage_code}`,
+`host::state_dir::{state_dir_hash, runtime_dir, current_uid}`, `host::fd::{openpty_cloexec,
 fork_guard}`, `host::winjob::AnonymousJob`,
 `identity::{challenge::*, exchange::IdentityExchange, deadline::run_with_deadline}` and the per-OS challenge steps,
-`transport::{Client, TransportError, connect_own}` and the two clients; wire: `Frame`, `Kind` and the blocking codec with
-its envelope cap; serde_json, uuid, tracing, libc (Unix), interprocess (Windows).
+`transport::{Client, TransportError, connect_own, listen_own}` and the two clients; wire: `Frame`, `Kind` and the
+blocking codec with its envelope cap; serde_json, uuid, tracing, libc (Unix), interprocess (Windows).
 
 ## Calls out
 Rows: `supervisor::{supervise, SuperviseConfig, StartMode, EXIT_*}` and the `sot-capsule supervise` command line,

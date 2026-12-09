@@ -11,6 +11,7 @@ use super::proto::{
 use super::run::{code_of, ConnId, Out, OutQueue, RowRun, Slot};
 use super::ROW_PROTOCOL;
 use sot_platform::transport::accept_policy::{accept_policy, AcceptAction, ACCEPT_SLEEP};
+use sot_platform::transport::listen_own::{self, BindError};
 use serde::de::DeserializeOwned;
 use serde_json::json;
 use sot_protocol::codec::{read_frame_blocking, read_frame_blocking_blob, write_frame_blocking_blob};
@@ -84,27 +85,16 @@ pub fn row_socket_path(h: &str) -> Result<PathBuf, RowError> {
 #[cfg(unix)]
 pub fn socket_path_in(dir: &Path, h: &str) -> Result<PathBuf, RowError> {
     let path = dir.join(format!("row-{h}.sock"));
-    check_path_len(&path)?;
+    listen_own::check_path_len(&path).map_err(bind_error)?;
     Ok(path)
 }
 
-#[cfg(unix)]
-fn check_path_len(path: &Path) -> Result<(), RowError> {
-    use std::os::unix::ffi::OsStrExt;
-    // sun_path holds its terminating NUL.
-    let max = std::mem::size_of_val(&unsafe { std::mem::zeroed::<libc::sockaddr_un>() }.sun_path) - 1;
-    if path.as_os_str().as_bytes().len() > max {
-        return Err(RowError::PathTooLong(path.to_path_buf()));
+/// Platform's listener's refusal in the row's words.
+fn bind_error(e: BindError) -> RowError {
+    match e {
+        BindError::PathTooLong(path) => RowError::PathTooLong(path),
+        BindError::Io(e) => RowError::Io(e),
     }
-    Ok(())
-}
-
-#[cfg(unix)]
-fn peer_euid(fd: std::os::unix::io::RawFd) -> std::io::Result<u32> {
-    #[cfg(target_os = "linux")]
-    return sot_platform::identity::challenge_unix::peer_credentials(fd).map(|c| c.uid);
-    #[cfg(target_os = "macos")]
-    return sot_platform::identity::challenge_macos::peer_euid(fd);
 }
 
 impl RowServer {
@@ -131,15 +121,7 @@ impl RowServer {
 
     #[cfg(unix)]
     fn bind_as_uid(path: &Path, run: Arc<RowRun>, own_uid: u32, on_death: Death) -> Result<Self, RowError> {
-        use std::os::unix::fs::{FileTypeExt, PermissionsExt};
-        check_path_len(path)?;
-        if let Ok(meta) = std::fs::symlink_metadata(path) {
-            if meta.file_type().is_socket() {
-                std::fs::remove_file(path)?;
-            }
-        }
-        let listener = std::os::unix::net::UnixListener::bind(path)?;
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
+        let listener = listen_own::bind(path).map_err(bind_error)?;
         listener.set_nonblocking(true)?;
         let stop = Arc::new(AtomicBool::new(false));
         let threads: Threads = Arc::default();
@@ -162,22 +144,8 @@ impl RowServer {
     /// permanent listener failure, after which no viewer can connect.
     #[cfg(windows)]
     pub fn bind_watched(path: &Path, run: Arc<RowRun>, on_death: impl Fn() + Send + Sync + 'static) -> Result<Self, RowError> {
-        use interprocess::os::windows::named_pipe::{pipe_mode, PipeListenerOptions};
-        use interprocess::os::windows::security_descriptor::{AsSecurityDescriptorExt as _, BorrowedSecurityDescriptor};
         let on_death: Death = Arc::new(on_death);
-        let text = path
-            .to_str()
-            .ok_or_else(|| RowError::Protocol("the pipe name is not valid Unicode".into()))?;
-        let descriptor = sot_platform::host::owner_protected_pipe_descriptor().map_err(|e| RowError::Protocol(e.to_string()))?;
-        // SAFETY: `descriptor` was built by `ConvertStringSecurityDescriptorToSecurityDescriptorW` (self-relative, valid,
-        // unaliased) and outlives this call; `to_owned_sd` copies it before it is freed.
-        let owned = unsafe { BorrowedSecurityDescriptor::from_ptr(descriptor.as_ptr()) }
-            .to_owned_sd()?;
-        #[allow(clippy::disallowed_methods, reason = "listener: an owner-only DACL on every instance")]
-        let listener = PipeListenerOptions::new()
-            .path(text)
-            .security_descriptor(Some(owned))
-            .create_duplex::<pipe_mode::Bytes>()?;
+        let listener = listen_own::bind(path).map_err(bind_error)?;
         let stop = Arc::new(AtomicBool::new(false));
         let threads: Threads = Arc::default();
         let accept = {
@@ -229,7 +197,6 @@ fn accept_loop(
     own_uid: u32,
     on_death: Death,
 ) {
-    use std::os::unix::io::AsRawFd;
     if listener_dies_for_test() {
         on_death();
         return;
@@ -247,16 +214,9 @@ fn accept_loop(
                     return;
                 }
                 // Another account's peer is dropped before a byte is read.
-                match peer_euid(stream.as_raw_fd()) {
-                    Ok(uid) if uid == own_uid => {}
-                    Ok(_) => {
-                        crate::supervisor::note(format_args!("row connection refused: peer is another account"));
-                        continue;
-                    }
-                    Err(e) => {
-                        crate::supervisor::note(format_args!("row connection refused: peer credentials: {e:?}"));
-                        continue;
-                    }
+                if let Err(refused) = listen_own::admit(&stream, own_uid) {
+                    crate::supervisor::note(format_args!("row connection refused: {refused}"));
+                    continue;
                 }
                 let _ = stream.set_nonblocking(false);
                 let closer_stream = match stream.try_clone() {
@@ -308,10 +268,7 @@ fn accept_loop(
 
 #[cfg(windows)]
 fn accept_loop(
-    listener: interprocess::os::windows::named_pipe::PipeListener<
-        interprocess::os::windows::named_pipe::pipe_mode::Bytes,
-        interprocess::os::windows::named_pipe::pipe_mode::Bytes,
-    >,
+    listener: listen_own::PipeListener,
     run: Arc<RowRun>,
     stop: Arc<AtomicBool>,
     threads: Threads,

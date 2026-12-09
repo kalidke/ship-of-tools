@@ -1,8 +1,8 @@
 # rust/platform: platform (contract)
 
 The bottom of the workspace: one answer per machine fact and one primitive per OS mechanism, for every crate above it:
-the local connection (a bounded client of a socket or pipe on this box, reaching only this account) and the masking of
-page secrets in logs among them.
+the local connection (a bounded client of a socket or pipe on this box, reaching only this account, and the
+owner-checked listener that serves one) and the masking of page secrets in logs among them.
 The crate (`sot-platform`) depends on nothing of ours; sot-capsule (the capsule), sot-protocol (wire), the backend, the
 window and the updater depend on it, and nothing re-exports it. It holds no runtime state and starts no process for
 anyone but the native launcher it hands out.
@@ -132,13 +132,20 @@ where each lives).
     but is cancelled from any thread: `cancel` ends a blocked read or write at once (Unix by `shutdown(2)`, Windows by
     `CancelIoEx`), and a cancelled client refuses every later call; a second same-direction call is refused as
     `ConcurrentSubmit` before it touches the OS; `Ok(0)` is ordered EOF, never a spurious completion. On Unix a terminal write
-    failure latches the client like a cancel. `accept_policy` is the one rule an accept loop applies to an accept
+    failure latches the client like a cancel. `transport::listen_own` is the owner-checked listener a server binds
+    through (the row socket's): on Unix `bind` refuses a path longer than `sun_path` by name before the filesystem is
+    touched, removes a socket file already at the path and nothing else, binds and makes the socket mode 0600, and
+    `admit` refuses an accepted peer the kernel records as another account, or whose account it cannot read, before a
+    byte is read; on Windows `bind` creates the pipe with `owner_protected_pipe_descriptor` on every instance it makes.
+    The accept loop is the caller's. `accept_policy` is the one rule an accept loop applies to an accept
     error: retry, sleep `ACCEPT_SLEEP` on resource exhaustion, or end. Rests on `shutdown(2)`/`CancelIoEx`, the
     kernel's peer records (SO_PEERCRED, LOCAL_PEERCRED, the pipe's SID) and the identification impersonation level.
     Limits: on Windows a write that fails synchronously does not latch the pipe client (the slot stays idle and
     a later call reaches the OS again; the latch test, `rust/capsule/tests/socket_unix/client.rs`, is Unix-only); an attempt or wait in progress finishes before the bound is read (a 20 ms sleep, a 200 ms pipe wait), so
     the bound is not an exact elapsed time; Windows `connect_own` opens at identification level but cannot refuse a
-    pipe before that open.
+    pipe before that open; between `listen_own::bind`'s bind and its mode the socket has the process's umask, so the
+    caller's private folder is what keeps another account out then; the daemon's own listener
+    (`rust/backend/src/server/listen.rs`) keeps an owner check of its own beside `listen_own`.
 14. **A page secret or a Slack token is masked in the logs written through `RedactingWriter`.** `secret::redact` replaces the value after every
     `secret=` (up to the first delimiter), every maximal run of exactly 32 lowercase hex characters and every Slack
     token (`xapp-`, or `xox`, a lowercase letter and `-`, then a value ending at the same delimiters, prefix
@@ -239,8 +246,8 @@ The folders and host name above (`host/state_dir.rs`); durable publication and r
 kernel locks and held folders (`host/lock.rs`, `host/held_dir.rs`); descriptor birth and the native process-birth
 launcher (`host/fd.rs`, `host/process_tree/`, one native C file); the directory pin (`host/pinned_dir.rs`); the volume
 preflight; storage recognition; `Redial`; the Windows descriptors and SIDs (`host/winsec.rs`, `host/winhandle.rs`) the anonymous kill-on-close job with its assignment (`host/winjob.rs`, guarantees 12 and 18) and the primitives of a process that bounds itself (`host/bound.rs`, `host/heap_cap.rs`, guarantee 18);
-the private-dir and socket-dir checks; the local connection (`transport/`: `connect_own`, the two clients, the accept
-policy, `Client` and `TransportError`) and the log masking (`secret.rs`); the test support every crate's tests share
+the private-dir and socket-dir checks; the local connection (`transport/`: `connect_own`, the owner-checked listener
+`listen_own`, the two clients, the accept policy, `Client` and `TransportError`) and the log masking (`secret.rs`); the test support every crate's tests share
 (`test_wait`, `test_isolated`, `test_exec`, `test_log`, `test_scan`, `test_copy`, `test_scratch`, `test_foreign`, `test_hold` and, under
 `native-barrier`, `test_barrier`); the resource folder (`resource_dir`, `SOT_RESOURCE_ROOT`) and the verbatim-path
 strip; the peer challenge's OS steps, `PeerIdentity` and `PeerProcess`, the exchange trait and the deadline
@@ -257,7 +264,8 @@ converts its own reader in its own pass and then deletes it.
 ## Calls in
 The OS (renameat2, renamex_np, MoveFileEx, flock, LockFileEx, SO_PEERCRED, pidfd, kqueue, the TCP owner tables (Linux, Windows), libproc (macOS: `proc_listpids`, `proc_pidinfo`, `proc_pidfdinfo`)), the
 C compiler for the native launcher (build time), and std, libc, windows-sys (its `Wdk_Foundation`, `Wdk_Storage_FileSystem` and `Win32_System_Kernel` features for the Windows write beneath a root, `Win32_System_Diagnostics_Debug` for the error mode), tokio and tracing (peer_owner only),
-gethostname, sha2, thiserror, getrandom; tracing-subscriber and tempfile for the test support alone.
+gethostname, sha2, thiserror, getrandom, interprocess (Windows: `listen_own`'s pipe listener); tracing-subscriber and
+tempfile for the test support alone.
 
 ## Calls out
 Everything above; each name is a path under `sot_platform::`: `host::state_dir::{sot_state_dir, sot_config_dir,
@@ -268,7 +276,8 @@ storage_exhaustion, dir_identity, PinnedDir, inherit_none, harden_own_stdio}`, `
 `host::redial::{Redial, STABLE}`, `host::env::Env`, `identity::challenge::*`, `identity::exchange::{IdentityExchange,
 ExchangeDecode}`, `identity::deadline::run_with_deadline`, `identity::os_account::own_account_id`,
 `identity::peer_owner::serve_own`, `transport::{Client, TransportError, CONNECT_BOUND, transport_error_to_io}`,
-`transport::connect_own::connect_own`, `transport::accept_policy::{accept_policy, AcceptAction, ACCEPT_SLEEP}`,
+`transport::connect_own::connect_own`, `transport::listen_own::{bind, admit, check_path_len, BindError, Refused,
+PipeListener}`, `transport::accept_policy::{accept_policy, AcceptAction, ACCEPT_SLEEP}`,
 `transport::socket_unix::SocketClient`, `transport::pipe_win::PipeClient`, `secret::{redact, RedactingWriter}`, and the shell and script twins (`sot_host`, `check_remote_fs`) which follow these
 rules and are owned by them.
 
@@ -303,7 +312,7 @@ Windows or macOS arm runs on the hosted runner for its OS.
 | 10 | dir pin | `host/pinned_dir_tests.rs`: `a_fifo_fails_at_once_and_never_waits_for_a_writer`, `a_directory_pin_rejects_an_ordinary_file`, `a_borrowed_directory_pin_keeps_its_folder_after_an_ancestor_swap` |
 | 11 | private dir | `host/state_dir_is_private_dir_tests.rs`; `host/paths_secure_private_dir_tests.rs`: `a_missing_parent_is_created_and_the_leaf_is_private`, `ensure_private_dir_makes_an_owner_only_folder_that_is_private` |
 | 12 | job ends at last close (Windows) | `rust/capsule/tests/conpty.rs`: `containment_kills_child_and_grandchild` (`:147`); `rust/capsule/tests/capsule/windows_only.rs`: `the_agent_job_refuses_a_breakaway` (`:488`); containment's `contain_tests.rs` `contain_job_permits_no_breakaway` reads the flags only |
-| 13 | local connection | `transport/accept_policy_tests.rs`; `tests/connect_own.rs`: `a_socket_this_account_listens_on_is_reached_wherever_it_is`, `a_socket_another_account_listens_on_is_refused`, `a_full_backlog_ends_the_connect_within_its_bound`, `a_missing_socket_is_not_found` (and the Windows pipe cases); the capsule's `rust/capsule/tests/socket_unix/` and `rust/capsule/tests/pipe_win/` (cancel, concurrent submit, the connector's bounds), `rust/capsule/tests/socket_unix/cloexec.rs` |
+| 13 | local connection | `transport/accept_policy_tests.rs`; `transport/listen_own_tests.rs`: `listen_own_admits_only_its_own_account`, and through the row server `rust/capsule/tests/row.rs`: `a_peer_of_another_uid_is_dropped_at_accept`, `a_row_socket_path_past_sun_path_is_refused_by_name`, `rust/capsule/tests/row_limits.rs`: `a_bind_replaces_a_socket_file_a_dead_supervisor_left_and_nothing_else`, `rust/capsule/tests/row_pipe.rs`: `every_pipe_instance_is_owner_only` (hosted Windows); `tests/connect_own.rs`: `a_socket_this_account_listens_on_is_reached_wherever_it_is`, `a_socket_another_account_listens_on_is_refused`, `a_full_backlog_ends_the_connect_within_its_bound`, `a_missing_socket_is_not_found` (and the Windows pipe cases); the capsule's `rust/capsule/tests/socket_unix/` and `rust/capsule/tests/pipe_win/` (cancel, concurrent submit, the connector's bounds), `rust/capsule/tests/socket_unix/cloexec.rs` |
 | 14 | secret masking | `secret_tests.rs`: `a_slack_token_is_masked_whole_and_a_bare_prefix_is_not`, `a_logged_secret_is_masked_in_the_file`, `only_a_run_of_exactly_32_lowercase_hex_characters_is_masked`, `one_write_call_masks_the_whole_buffer_and_reports_it_all_written` |
 | 15 | regular open, bounded read | `host/regular_tests.rs`: `a_regular_file_reads_up_to_the_cap_and_no_further`, `a_planted_fifo_or_device_is_refused_without_a_wait`; Windows: `a_name_refused_for_a_moment_is_read_once_it_answers`, `a_name_refused_past_the_window_answers_the_refusal`, `a_denial_that_is_not_a_name_being_replaced_is_answered_without_asking_again`; the two-writers reader (`host/beneath_tests.rs`) reads through `open_regular` |
 | 16 | hold tool | `hold_tests.rs` (child cases through a rerun of the test binary: `a_child_started_with_the_folder_is_held_at_its_line_and_released`, `two_children_sharing_a_folder_take_distinct_tickets`, `the_arm_drop_releases_a_held_child`; the cases by name: `a_held_arrival_waits_at_its_line_until_released`, `an_arrival_nobody_releases_gives_up_within_its_bound_and_fails_the_arm`, `an_async_point_holds_under_paused_time`, ...); the name rule is `hold.rs`'s `compile_fail` doc test |

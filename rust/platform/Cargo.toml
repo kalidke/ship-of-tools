@@ -33,6 +33,8 @@ libc = { workspace = true }
 tempfile = { workspace = true, optional = true }
 
 [target.'cfg(windows)'.dependencies]
+# `transport::listen_own`'s pipe listener, its owner-only descriptor on every instance.
+interprocess = { workspace = true }
 # Raw Win32 for the durability arms (MoveFileExW, GetVolumeInformationByHandleW, FILE_FLAG_BACKUP_SEMANTICS), the
 # atomic-DACL-at-birth arm (SECURITY_ATTRIBUTES, TokenUser, the SDDL conversions), the process-birth and challenge
 # calls (Threading), the pipe challenge (Pipes, IO), GetExtendedTcpTable (identity/peer_owner, decision 0031) and the

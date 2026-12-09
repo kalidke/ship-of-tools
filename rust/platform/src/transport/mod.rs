@@ -1,7 +1,8 @@
 //! The local connection: a bounded, cancellable client of a socket or pipe on this box, and the one rule that reaches
 //! it only when this OS account serves it (`CLAUDE.md`, guarantee 13). The clients are `socket_unix::SocketClient`
-//! (Unix) and `pipe_win::PipeClient` (Windows); [`connect_own`] is the way in by name; [`accept_policy`] is what an
-//! accept loop does with an error. Every server is its owner's (the row socket, the daemon's listener).
+//! (Unix) and `pipe_win::PipeClient` (Windows); [`connect_own`] is the way in by name; [`listen_own`] is the
+//! owner-checked listener a server binds and admits through; [`accept_policy`] is what an accept loop does with an
+//! error. Every server is its owner's (the row socket, the daemon's listener).
 //!
 //! Deliberately ungated: [`Client`] and [`TransportError`] are the contract, not an implementation.
 
@@ -11,6 +12,7 @@ use std::time::Duration;
 
 pub mod accept_policy;
 pub mod connect_own;
+pub mod listen_own;
 #[cfg(windows)]
 pub mod pipe_win;
 #[cfg(unix)]
