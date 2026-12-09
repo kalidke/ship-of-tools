@@ -18,8 +18,10 @@ use std::{path::Path, sync::atomic::{AtomicUsize, Ordering}};
 /// host outlives the daemon), its child under `host`, never the REPL's Signal. It holds the folder's fence as
 /// `sotd repl-host` does, and frees it once the host has ended; `keep` is held as long as the birth is and each host it
 /// started has not ended, so a folder `keep` removes goes only once no host holds a file in it (Windows refuses that
-/// removal, and the folder would stay). Each host it starts is listed with `stop` until it has ended (`hosts_ended`,
-/// `end_hosts`).
+/// removal, and the folder would stay). A handle's look at the fence (`client::fence_free`) holds the fence file too,
+/// for up to a retry step after the host frees it, so a test that needs the folder gone ends the REPL first
+/// (`Repl::end_for_row`), as a row's end does. Each host it starts is listed with `stop` until it has ended
+/// (`hosts_ended`, `end_hosts`).
 pub(crate) fn in_process(stop: &'static Signal, host: &'static Signal, keep: Option<tempfile::TempDir>) -> HostBirth {
     let keep = Arc::new(keep);
     Arc::new(move |launch: &Launch| {

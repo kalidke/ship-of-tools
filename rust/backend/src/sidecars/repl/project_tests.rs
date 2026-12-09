@@ -245,7 +245,7 @@ async fn pkg_add_does_not_edit_shim() {
 
 /// A REPL child the daemon kills leaves none of its temporary files. Julia's copy of SSH's known hosts, written on
 /// first use, and a user's `mktemp` file live in the child's own folder, which goes after the child's reap: on a
-/// restart, and when an ended row's handle drops.
+/// restart, and at a row's end (`Workspace::end_repl`).
 #[tokio::test]
 async fn a_killed_child_leaves_no_temp_files() {
     if !isolated(
@@ -307,6 +307,10 @@ async fn a_killed_child_leaves_no_temp_files() {
         second.len() == 2 && second.iter().all(|p| p.exists()),
         "setup: the second child made its files"
     );
+    // A row's end ends its REPL before the handle goes, as a removal does: the handle's folder, a temporary one in
+    // `tmp`, then goes after every look at its host's fence (`client::fence_free`), which holds the fence file open
+    // and so, on Windows, would refuse its removal.
+    row.end_repl().await.expect("the row's REPL ends");
     drop(other);
     drop(row);
     within(

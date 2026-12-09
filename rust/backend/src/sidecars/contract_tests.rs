@@ -369,6 +369,10 @@ async fn the_shim_answers_a_request_that_carries_an_owner() {
     assert!(answer.is_object() && answer.get("error").is_none(), "the shim answered the request: {answer}");
     host.fire().expect("the host's end");
     within(Duration::from_secs(60), "the ended host's child is reaped", || host.live() == 0).await;
+    // The REPL's folder is in the root: the REPL ends before the root goes, as a row's end ends its REPL before its
+    // folder goes, so no look at the ended host's fence (`client::fence_free`) holds the fence file open, which Windows
+    // refuses to remove.
+    repl.end_for_row().await.expect("the REPL ends");
     root.end().await;
 }
 
