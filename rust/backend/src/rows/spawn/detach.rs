@@ -167,7 +167,7 @@ pub(crate) fn supervisor_stderr() -> Stdio {
 }
 
 /// The daemon's log, opened fresh for append (see [`supervisor_stderr`]).
-fn supervisor_stderr_file() -> std::io::Result<std::fs::File> {
+pub(crate) fn supervisor_stderr_file() -> std::io::Result<std::fs::File> {
     std::fs::OpenOptions::new()
         .append(true)
         .open(sot_platform::host::state_dir::daemon_state_dir().join("sotd.log"))

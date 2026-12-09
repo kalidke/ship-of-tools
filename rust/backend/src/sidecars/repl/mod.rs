@@ -47,11 +47,16 @@ use crate::sidecars::ports::PortGrants;
 use host::HostBirth;
 use lifecycle::ReplLifecycle;
 use lifecycle::{LifecycleCell, SharedLifecycle};
+pub(crate) use supervisor::wait_detached;
 use supervisor::{spawn_supervisor, Supervisor};
 
 /// How long a retirement (the stop, the tree's termination request and the direct child's reap) may take before a
 /// restart gives up with an error. It bounds that asynchronous wait only, not lock acquisition or the OS calls.
 pub(crate) const REPL_RESTART_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// How long the daemon's end waits for a host's marker after its detach (`host.detach`), reading what the host wrote
+/// before it.
+pub(crate) const DETACH_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// How long `repl.interrupt` waits for the child's answer once its submission is queued.
 pub(crate) const REPL_INTERRUPT_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
@@ -77,6 +82,8 @@ pub(crate) enum ReplEnded {
     Restarted,
     /// The daemon is shutting down, or the REPL's owner is gone (its row ended).
     Stopped,
+    /// The daemon is ending and let the REPL's host go (Unix): the REPL keeps running, and the next daemon reaches it.
+    Detached,
     /// The child exited, or its pipes failed.
     Died,
     /// Its own display ended under it (Linux), so the supervisor ended the child: a child left on an ended display
@@ -97,7 +104,7 @@ impl ReplEnded {
                 "the REPL before this one was ended because its own display (Xvfb) ended; this is a new REPL with a \
                  new display, and nothing the old one defined or loaded is here",
             ),
-            Self::Restarted | Self::Stopped | Self::Died | Self::Killed | Self::LaneTaken => None,
+            Self::Restarted | Self::Stopped | Self::Detached | Self::Died | Self::Killed | Self::LaneTaken => None,
         }
     }
 }
@@ -107,6 +114,7 @@ impl std::fmt::Display for ReplEnded {
         f.write_str(match self {
             Self::Restarted => "the REPL was restarted before this eval ended, so it did not finish",
             Self::Stopped => "the REPL was stopped (its row ended or the daemon is shutting down) before this eval ended",
+            Self::Detached => "the daemon is stopping; the REPL keeps running",
             Self::Died => {
                 "REPL process died mid-eval — it respawns on your next eval; the backend log has its stderr tail"
             }
@@ -520,6 +528,10 @@ impl Repl {
     /// selected project is kept for every later spawn, a death respawn
     /// included.
     pub async fn restart_with_project(&self, user_project: &Path) -> Result<()> {
+        // The daemon's end detaches its REPL: a restart then would end what the next daemon reaches.
+        if self.inner.sig.is_fired() {
+            return Err(anyhow!("the daemon is stopping, so the REPL is not restarted"));
+        }
         let mut slot = self.inner.slot.lock().await;
         slot.settle().await?;
         // A live host this handle is not attached to (another connection took its lane) is ended too.

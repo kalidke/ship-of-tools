@@ -6,9 +6,14 @@
 //! it, and in neither case is a row lost or a supervisor left without its row. (A close that a start outlasts records the
 //! row unended and keeps it: window_lease's `shutdown_bound_is_end_to_end`.) Real `sotd` and `sot-capsule` (the barrier
 //! build); the held durable parent and the supervisor it forks are watched, never signalled: the supervisor is ended
-//! through the product.
+//! through the product. And a row's REPL at a row's end (sidecars' R3, a shell stand-in for Julia that keeps a value): a
+//! removal ends a REPL its daemon never attached, the end of the default row's run keeps it, and a close ends it.
 
 use crate::fixture_owner::Fixture;
+use crate::guard::Run;
+use crate::routes::ready_row;
+use crate::support::repl::{keeping_julia, run_keeping};
+use crate::support::{select_repl_hosts, RealProcFs};
 use crate::observations::{BarrierDir, Report};
 use crate::support::{
     call, connect_and_hello, find_row, handoff, sot_capsule_exe, Conn, Env, BOUND,
@@ -356,4 +361,88 @@ async fn a_destroy_during_a_held_birth_loses_no_row_and_leaves_no_supervisor() {
         "0",
         "a close after the destroy found a row it could not end"
     );
+}
+
+/// A daemon whose REPLs run the keeping stand-in (`support::repl`), its default row a capsule row (`ws-preseeded-default`)
+/// when `default_capsule`; the stand-in's path.
+async fn keeping_run(tag: &str, default_capsule: bool) -> (Run, String) {
+    let env = Env::new(tag);
+    if default_capsule {
+        env.seed_default_capsule_toml("none");
+    }
+    let julia = keeping_julia(env._tmp.path()).to_string_lossy().into_owned();
+    let run = Run::boot(env, &[("SOT_JULIA_BIN", julia.as_str())], false, false).await;
+    (run, julia)
+}
+
+/// The default capsule row's REPL holding `x = 41`, its stand-in watched: the row, the stand-in's pid and its identity.
+async fn default_rows_repl(run: &Run, fx: &mut Fixture) -> (&'static str, i32, usize) {
+    let row = "ws-preseeded-default";
+    let (mut conn, id) = connect_and_hello(&run.env.socket_path).await;
+    let (x, pid) = run_keeping(&mut conn, id, row, "x = 41").await;
+    assert_eq!(x, "41", "the stand-in keeps the value");
+    (row, pid, fx.watch(pid, None, "the REPL's stand-in").expect("an identity for the REPL"))
+}
+
+/// A row's removal ends a REPL its daemon never attached: a REPL started under one daemon, that daemon ended by its
+/// signal (which detaches the REPL), and the row destroyed by the next daemon with no REPL request between. The REPL lives
+/// until the destroy and has ended after it, with no host of the daemons' left.
+#[tokio::test]
+async fn a_rows_removal_ends_a_repl_its_daemon_never_attached() {
+    let _serial = SERIAL.lock().await;
+    let mut fx = Fixture::new("removal_ends_an_unattached_repl");
+    let (mut run, julia) = keeping_run("replremove", false).await;
+    let (mut conn, mut next_id) = connect_and_hello(&run.env.socket_path).await;
+    let (row, _) = ready_row(&run.env, &mut conn, &mut next_id, "replremove").await;
+    let (_, pid) = run_keeping(&mut conn, next_id, &row, "x = 41").await;
+    let repl = fx.watch(pid, None, "the REPL's stand-in").expect("an identity for the REPL");
+    drop(conn);
+    run.daemon_does("raise:15");
+    run.successor(&[("SOT_JULIA_BIN", julia.as_str())]).await;
+    fx.save("alive_before", !fx.identity(repl).exited(Duration::from_secs(1)));
+    let (mut conn, id) = connect_and_hello(&run.env.socket_path).await;
+    let destroyed = call(&mut conn, id, op::WORKSPACE_DESTROY, serde_json::json!({ "workspace_id": row })).await;
+    fx.save("destroyed", destroyed.payload.get("error").is_none());
+    fx.save("ended", fx.identity(repl).exited(BOUND));
+    fx.save("hosts", format!("{:?}", select_repl_hosts(&RealProcFs, &run.env.state_root)));
+    drop(conn);
+    run.end_capsules().await;
+    let cleanup = fx.cleanup();
+    assert!(cleanup.complete(), "{cleanup:?}");
+    assert_eq!(fx.saved("alive_before"), Some("true"), "the REPL did not live to the destroy");
+    assert_eq!(fx.saved("destroyed"), Some("true"), "workspace.destroy: {}", destroyed.payload);
+    assert_eq!(fx.saved("ended"), Some("true"), "the row's removal left its REPL running");
+    assert_eq!(fx.saved("hosts"), Some("Ok([])"), "a REPL host outlived its row's removal");
+}
+
+/// Ending the default row's run (`workspace.destroy` of the default row, which keeps the row) keeps its REPL: the next
+/// eval runs in the same process, with the value it kept.
+#[tokio::test]
+async fn ending_the_default_rows_run_keeps_its_repl() {
+    let _serial = SERIAL.lock().await;
+    let mut fx = Fixture::new("default_run_end_keeps_the_repl");
+    let (mut run, _) = keeping_run("repldefault", true).await;
+    let (row, pid, _) = default_rows_repl(&run, &mut fx).await;
+    let (mut conn, id) = connect_and_hello(&run.env.socket_path).await;
+    let ended = call(&mut conn, id, op::WORKSPACE_DESTROY, serde_json::json!({ "workspace_id": row })).await;
+    let reached = run_keeping(&mut conn, id + 1, row, "x").await;
+    drop(conn);
+    run.end_capsules().await;
+    let cleanup = fx.cleanup();
+    assert!(cleanup.complete(), "{cleanup:?}");
+    assert_eq!(reached, ("41".to_owned(), pid), "ending the default row's run ended its REPL: {}", ended.payload);
+}
+
+/// The window's close ends every row's REPL, the default row's included.
+#[tokio::test]
+async fn a_close_ends_the_default_rows_repl() {
+    let _serial = SERIAL.lock().await;
+    let mut fx = Fixture::new("close_ends_the_default_repl");
+    let (mut run, _) = keeping_run("replclose", true).await;
+    let (_, _, repl) = default_rows_repl(&run, &mut fx).await;
+    run.end_capsules().await;
+    fx.save("ended", fx.identity(repl).exited(Duration::from_secs(10)));
+    let cleanup = fx.cleanup();
+    assert!(cleanup.complete(), "{cleanup:?}");
+    assert_eq!(fx.saved("ended"), Some("true"), "the window's close left the default row's REPL running");
 }

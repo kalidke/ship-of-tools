@@ -28,7 +28,7 @@ Guarantees, each with the mechanism it rests on:
 - The cut refuses nothing that only repeats the local gate: it runs no tests and reads no hosted run. Each of its checks
   prints what it found (HEAD and origin's main, the highest tag compared, the stamp, the stamp after the tag).
 - The local gate is `tests/rc-gate.sh` (every suite, in a test container that reaches no user manager) and
-  `tests/user-manager-tests.sh` (the five tests that need a user manager, each by name with
+  `tests/user-manager-tests.sh` (the seven tests that need a user manager, each by name with
   `SOT_TEST_REQUIRE_USER_MANAGER=1`, in a test container that keeps it). Each writes a `summary.txt` naming the head and
   tree it ran and ending `ALLDONE` or `ALLDONE FAILED`. The maintainer's word is given on a commit both passed. The
   local gate needs `jq`, a yacc (bash32.sh's build), a git of 2.28 or later (`init -b`) and `Xvfb`; a host without them runs `tests/gate-tools.sh`, which
@@ -95,7 +95,7 @@ Guarantees, each with the mechanism it rests on:
   exactly once. The times are kept per checkout in `<CARGO_TARGET_DIR>/rc-gate-times.tsv`, keyed by a name unique to the
   job (a test binary by its target, a shell suite by its path) and written at the run's end from the jobs that ran (a
   failed or timed-out job's time counts; a job that did not run keeps its old time). `user-manager-tests.sh` runs when the scope selects `backend`, `capsule`,
-  `platform` or `containment`, since its five tests are the backend's over those. A job the scope
+  `repl-host`, `platform` or `containment`, since its seven tests are the backend's over those. A job the scope
   does not select has no result file; one it selects starts `unrun`, and a selected package or shell group the tree no
   longer has fails (101). A scoped summary says so: `scoped base <sha>` and one `scope <piece>` line each (a widened
   scope says `scope whole <path>`), and it ends `ALLDONE SCOPED`, never `ALLDONE` (`ALLDONE FAILED` as always). A

@@ -244,7 +244,8 @@ pub(crate) fn pin_env(julia_bin: &Path, resource_root: &Path) -> EnvPin {
 }
 
 /// A real eval completes through the REPL's host, its child under the host's Signal; firing only the REPL's own Signal
-/// closes the supervisor out and ends its host, which reaps the child, and the REPL then refuses to start another.
+/// (the daemon's end) closes the supervisor out and detaches the host, whose child lives on, and the REPL then refuses
+/// to start another; the host's own end reaps the child.
 #[tokio::test]
 async fn repl_uses_private_signal() {
     if !isolated(
@@ -289,17 +290,12 @@ async fn repl_uses_private_signal() {
 
     sig.fire().expect("fire");
     within(
-        Duration::from_secs(60),
-        "the ended host's child is reaped and released",
-        || host.live() == 0,
-    )
-    .await;
-    within(
         Duration::from_secs(10),
-        "the REPL reports its child dead",
+        "the REPL reports its child gone from it",
         || repl.state() == ReplLifecycle::Dead,
     )
     .await;
+    assert_eq!(host.live(), owned, "the daemon's end leaves the host's child");
     let refused = repl
         .execute(
             "repl.eval",
@@ -307,7 +303,14 @@ async fn repl_uses_private_signal() {
         )
         .await;
     assert!(refused.is_err(), "a fired Signal must refuse another start");
-    assert_eq!(host.live(), 0, "the refused start created no child");
+    assert_eq!(host.live(), owned, "the refused start created no child");
+    host.fire().expect("the host's end");
+    within(
+        Duration::from_secs(60),
+        "the ended host's child is reaped and released",
+        || host.live() == 0,
+    )
+    .await;
     println!("D-L repl private Signal PASS");
     root.end().await;
 }

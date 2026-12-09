@@ -14,7 +14,8 @@ pub(crate) const HOST_START_WAIT: Duration = Duration::from_secs(15);
 /// How long a live host has to answer an attach.
 pub(crate) const HOST_ATTACH_WAIT: Duration = Duration::from_secs(2);
 
-/// A host started for a launch, which the REPL's owner gives (rows: `sotd repl-host` in the daemon's kill domain).
+/// A host started for a launch, which the REPL's owner gives (rows: `sotd repl-host`, on Unix born by the durable
+/// parent, so it outlives the daemon). It may block, so the reach calls it on a thread of its own.
 pub(crate) type HostBirth = Arc<dyn Fn(&Launch) -> std::io::Result<Born> + Send + Sync>;
 
 /// What a birth did.
@@ -34,7 +35,9 @@ pub(super) async fn reach(folder: &Path, birth: &HostBirth, launch: &Launch) -> 
         return Ok(Some(lane));
     }
     let _ = std::fs::remove_file(folder.join("ended"));
-    let mut born = birth(launch).with_context(|| format!("the REPL host for {} did not start", launch.julia.display()))?;
+    let (start, of) = (Arc::clone(birth), launch.clone());
+    let born = tokio::task::spawn_blocking(move || start(&of)).await.map_err(|e| anyhow!("the REPL host's birth: {e}"))?;
+    let mut born = born.with_context(|| format!("the REPL host for {} did not start", launch.julia.display()))?;
     let deadline = tokio::time::Instant::now() + HOST_START_WAIT;
     loop {
         if let Some(lane) = client::attach(folder, HOST_ATTACH_WAIT).await? {

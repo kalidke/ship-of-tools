@@ -185,6 +185,8 @@ where
 }
 mod env;
 mod procs;
+#[cfg(unix)]
+pub mod repl;
 #[cfg(target_os = "linux")]
 mod reaper;
 pub(crate) use self::env::*;

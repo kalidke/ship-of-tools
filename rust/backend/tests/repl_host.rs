@@ -1,7 +1,9 @@
 #![cfg(unix)]
-//! `sotd repl-host` (`rust/repl-host/CLAUDE.md`, guarantees 5 and 8): the real binary, a stand-in for julia, no daemon.
-//! One host per REPL folder; a host asked to end ends its child and frees the folder; on Linux what its child detached
-//! ends with it, and a host that does not end when asked is terminated.
+//! `sotd repl-host` (`rust/repl-host/CLAUDE.md`, guarantees 5 and 8): the real binary, a stand-in for julia, no daemon
+//! but in the last case. One host per REPL folder; a host asked to end ends its child and frees the folder; on Linux
+//! what its child detached ends with it, and a host that does not end when asked is terminated; a host born holding
+//! its folder's claim tells its parent so. And with real daemons (sidecars' R3): a REPL outlives its daemon's end, and
+//! the next daemon reaches it.
 
 use std::io::Write;
 use std::os::unix::net::UnixStream;
@@ -11,8 +13,8 @@ use std::time::{Duration, Instant};
 
 use sot_platform::test_isolated::drain;
 
-#[path = "support/sotd.rs"]
-mod sotd;
+#[allow(dead_code, reason = "the shared fixture serves more suites than this one uses")]
+mod support;
 
 /// The longest a host here may take to start or end; its child's display alone may take 10 s to start.
 const BOUND: Duration = Duration::from_secs(30);
@@ -35,7 +37,7 @@ fn host(dir: &Path, julia: &Path) -> Child {
 /// a birth claim.
 fn host_command(dir: &Path, julia: &Path, first: &[String]) -> std::process::Command {
     let root = dir.parent().expect("the folder's parent");
-    let mut cmd = sotd::sotd_command();
+    let mut cmd = support::sotd_command();
     cmd.arg("repl-host").args(first).arg("--dir").arg(dir).args(["--workspace", "repl-host-tests", "--survives", "1"]);
     cmd.arg("--julia").arg(julia).arg("--shim").arg(root).arg("--project").arg(root);
     cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
@@ -213,4 +215,41 @@ fn a_claimed_host_tells_its_parent_the_pid_it_forked() {
     let (status, _, ended) = drain(host).wait_within(BOUND);
     assert_eq!(status.code(), Some(0), "the host: {ended}");
     sot_capsule::supervisor::fence::lock_supervisor(&dir).expect("the folder's fence is free");
+}
+
+/// A REPL outlives its daemon's end, and the next daemon on the same state reaches it: the same process, with the value
+/// it kept. A Close then ends it. A shell stand-in for Julia that keeps a value, and no display (`PATH` holds only an
+/// empty folder). In a process of its own: an `Env` points this process's `SOT_RUNTIME_DIR` at a folder it removes,
+/// where the cases above name their hosts' endpoints.
+#[tokio::test]
+async fn a_repl_outlives_its_daemon_and_the_next_daemon_reaches_it() {
+    let name = "a_repl_outlives_its_daemon_and_the_next_daemon_reaches_it";
+    let deadline = Instant::now() + Duration::from_secs(180);
+    if !sot_platform::test_isolated::run_isolated_until(name, deadline).unwrap_or_else(|e| panic!("{e}")) {
+        return;
+    }
+    let env = support::Env::new("replkeeps");
+    let folder = env.daemon_project_root.parent().expect("the env's folder").to_path_buf();
+    let bin = folder.join("bin");
+    std::fs::create_dir_all(&bin).expect("an empty PATH entry");
+    let (julia, bin_only) = (support::repl::keeping_julia(&folder), bin.to_string_lossy().into_owned());
+    let julia = julia.to_string_lossy();
+    let vars = [("SOT_JULIA_BIN", &*julia), ("PATH", bin_only.as_str())];
+    env.spawn_sotd_with_env(&vars);
+    let (mut conn, id) = support::connect_and_hello(&env.socket_path).await;
+    let row = support::repl::default_row(&mut conn, id).await;
+    let (x, pid) = support::repl::run_keeping(&mut conn, id + 1, &row, "x = 41").await;
+    assert_eq!(x, "41", "the stand-in keeps the value");
+    let _repl = Leftover(pid);
+    drop(conn);
+    env.kill_daemon_bounded().await; // TERM to the daemon: its terminal (`support::end_daemon`)
+    // SAFETY: signal 0 checks for existence and sends nothing.
+    assert_eq!(unsafe { libc::kill(pid, 0) }, 0, "the REPL ended with its daemon");
+    env.spawn_sotd_with_env(&vars);
+    let (mut conn, id) = support::connect_and_hello(&env.socket_path).await;
+    let reached = support::repl::run_keeping(&mut conn, id, &row, "x").await;
+    assert_eq!(reached, ("41".to_owned(), pid), "the next daemon did not reach the same REPL");
+    drop(conn);
+    support::repl::close(&env.socket_path).await;
+    assert!(support::repl::gone_within(pid).await, "the window's close left the REPL running");
 }

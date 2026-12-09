@@ -114,10 +114,12 @@ daemon starts and lists but does not hold up, so sessions survive frontend relau
 daemon restarts alike (closing the window ends this computer's sessions; see ADR 0050) — see [Sessions and persistence](../concepts/sessions.md).
 
 On Linux the daemon runs as the child of a small guard process, which is the process the launcher or the unit starts.
-The kernel, the REPL, Pluto and every other process the daemon starts, at any depth and however they detach, end
-within a few seconds of the daemon's end, even when the daemon is killed; a capsule does not, by design. The REPL's
-Julia is the child of a REPL host of its own (`sotd repl-host`), which the daemon starts and which ends with it; on
-Linux what a REPL starts, however it detaches, also ends when the REPL restarts, stops or its Julia exits. A crashed
+The kernel, Pluto and every other process the daemon starts, at any depth and however they detach, end within a few
+seconds of the daemon's end, even when the daemon is killed; a capsule does not, by design, and on Linux and macOS
+neither does a REPL. The REPL's Julia is the child of a REPL host of its own (`sotd repl-host`). On Linux and macOS
+the host is started the way a capsule is, so it outlives the daemon and the next daemon reaches the same Julia process;
+removing its session or closing the window ends it. On Windows the daemon starts the host, which ends with it. On Linux
+what a REPL starts, however it detaches, also ends when the REPL restarts, stops or its Julia exits. A crashed
 Pluto server can leave one Julia worker per open notebook, which ends when the daemon ends. The guard
 exits with the daemon's own status. A process a broker starts, the loss of the guard itself and a process stuck in an
 uninterruptible kernel call are outside it, and macOS has no guard: only a controlled end of the daemon ends its

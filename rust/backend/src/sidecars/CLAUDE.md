@@ -114,7 +114,9 @@ of each.
     it where its supervisor polls it.** The kernel, Pluto, MathJax and monitor supervisors take the `Signal` for both
     spawn and shutdown observation; the REPL and MathJax select the daemon's process `Signal` only where their
     production handles are built (`server/mod.rs`, `Workspace::repl`), Pluto in `ensure_supervisor`; the REPL's child is
-    its host's, under the host's own `Signal`, and the REPL's fired `Signal` ends its host and starts no other. After the
+    its host's, under the host's own `Signal`, and the REPL's fired `Signal` starts no other: on Unix it detaches the
+    host, which rows' birth puts outside the daemon's kill domain, and ends nothing (R3); on Windows it ends the host,
+    which is in that domain. After the
     fire no supervisor respawns and the monitor's backoff ends; the kernel's and Pluto's blocked stdin writes do not outlive it.
     Dropping a handle during a start ends the child. Limits: MathJax's blocked write and the monitor's initial script
     write are not polled for the `Signal` (`mathjax.rs:284`, `monitor.rs:731`; docs/defects.md: DEADLINES-IN-CALLER and MONITOR-SCRIPT-DELIVERY); the Pluto handle reads the
@@ -314,7 +316,14 @@ R3. **Every accepted run is closed out when its child ends, and its waiting repl
     the workspace (`Repl::end_for_row`, which rows calls): the supervisor is let go as its owner's (`Stopped`), then the
     host of the REPL's folder, one this daemon never attached included, is ended (`host::end_host`: R5's `Lane::end`,
     or with nothing answering the folder's fence free within `REPL_RESTART_WAIT`); a REPL not proven ended keeps the
-    row. The end of the default row's run, which keeps the row, does not end its REPL. Limits:
+    row. The end of the default row's run, which keeps the row, does not end its REPL. On Unix the daemon's signal
+    detaches the REPL and ends nothing: the supervisor sends `host.detach`, writes nothing more and reads the host's
+    lines until its `host.detached` marker, for at most `DETACH_WAIT` (2 s), each waiting request answered `Detached`
+    and each streamed run closed out as above while the eval goes on in the host, its own `done` reaching the ending
+    daemon before the marker or the next daemon's attach after it, never neither; after the signal no handle's drop or
+    stop ends the host and a restart is refused, and the daemon's terminal waits for every REPL's detach within
+    lifecycle's folders wait (`wait_detached`). Limits: a line the host wrote before its marker that the ending daemon
+    does not read within `DETACH_WAIT` is lost;
     a run's frames are published on a bounded broadcast bus, so a subscriber that lags loses frames; `repl.execute`
     collects its own frames loss-free.
 R4. **An interrupt signals only the eval the child runs, only while it runs, and an eval that never yields is
@@ -401,7 +410,8 @@ R7. **Output reaches the window as `repl.frame`s, and a collected run's text is 
     process stderr, the startup lines and the stalled-start error's tail are not colored; a sequence a program splits
     across two writes more than 0.1 s apart reaches a connection that does not read escapes as two halves, each cleaned.
 
-Item 41 (a row's REPL outlives a daemon restart) is not built and not ordered; the result file says what it would take.
+Item 41, a row's REPL outlives its daemon, is built on Linux and macOS (R3's detach, the host's birth below); on Windows
+the REPL still ends with its daemon.
 
 ### The REPL host
 The REPL host is being built in the crate `sot-repl-host` (`rust/repl-host/`, whose page states its guarantees, limits
@@ -415,21 +425,22 @@ requests the child has not answered and the lines dropped, and after `host.go` t
 order. At its end it retires the child and writes `<REPL folder>/ended` (`{at_ms, cause, status, stderr_tail}`).
 
 Every REPL above is a host's child. The REPL's owner gives its folder and how a host is born (`repl/host.rs`
-`HostBirth`: rows' starts `sotd repl-host` in the daemon's kill domain, its temporary folder a child folder of the
-daemon's, so what a killed host leaves goes at the daemon's end); sidecars never starts a host itself. `host::reach`
-attaches the folder's live host (the crate's `client::attach`, the challenge proving the host; nothing answering is no
-host), else has one born and dials it within `HOST_START_WAIT`, a birth that finds the folder held (`Contended`, or exit
-70) dialing on. The hello's `next_id` numbers the daemon's requests after every one the host gave its child, so no
+`HostBirth`: on Unix rows' has the durable parent start `sotd repl-host` with the daemon's environment, as it starts a
+capsule, so the host is no descendant of the daemon and, under a user manager, outside its unit; on Windows rows'
+starts it in the daemon's kill domain, its temporary folder a child folder of the daemon's); sidecars never starts a
+host itself. `host::reach` attaches the folder's live host (the crate's `client::attach`, the challenge proving the
+host; nothing answering is no host), else has one born, on a blocking thread, and dials it within `HOST_START_WAIT`, a
+birth that finds the folder held (`Contended`, or exit 70) dialing on. The hello's `next_id` numbers the daemon's requests after every one the host gave its child, so no
 caller gets an earlier handle's answer; its `in_flight` counts against R2's 16; its `project` is the slot's; its
 `ready` makes the REPL ready at once. A `host.stderr` line is the child's stderr (the start's words, the log at debug).
 A lane's end is read from the folder (`client::lane_end`): the host's record (the child's death, its display's end, a
 spawn that failed), none ("the REPL host ended with no record (killed)"), or the fence still held (another connection
-took the lane: the REPL reads `starting`, and its next request takes the lane back). The daemon's signal ends the
-REPL through the host's end. Limits: the host is a daemon descendant, so the REPL ends with the daemon as before, but
-for a SIGKILL of the daemon's guard, which no drain follows (containment's guarantee 8): the host and its child then
-live on, where a child of the daemon ended at its input's end (`tests/child_folders.rs`
-`a_killed_guards_repl_host_ends_at_its_envs_end`, whose `Env` ends them); the lane is any process of the account's
-(the crate's limit).
+took the lane: the REPL reads `starting`, and its next request takes the lane back). On Unix the host outlives its
+daemon however the daemon ends (its signal detaches it, R3; a kill leaves it), and the next daemon's first request
+attaches it with the REPL's state; a Close or a row's removal ends it (R3). Limits: the host is in the daemon's control
+group where the durable parent has no scope of its own (no user manager), so a stop of the daemon's unit there would
+end it (the hello's `survives` says which); a host left with no daemon after it runs until a later daemon ends or
+restarts its REPL, or its child ends; the lane is any process of the account's (the crate's limit).
 
 ## Owns
 - Per row a `Kernel` and a `Repl` handle (the row builds them lazily, `Workspace::kernel`, `Workspace::repl`); the
@@ -447,7 +458,7 @@ live on, where a child of the daemon ended at its input's end (`tests/child_fold
 `sot_containment` (`Signal`, `Signal::spawn`, `Contained`, `Contained::wait_until_exited`, `process`), `sot_platform`
 (`HeldDir`, `remove_ended`, `Redial`, `STABLE`, `host_name`, `state_dir_hash`, `resource_dir`, `sot_state_dir`,
 `sot_config_dir`, `SSH_OPTS`), `sot_repl_host` (`client::{attach, Lane, lane_end, LaneEnd}`, `host::{Launch, Ended,
-EXIT_CONTENDED}`, `wire::{line, INTERRUPT, STDERR}`), `sot_protocol` (`ChildLines`, the op names and payloads,
+EXIT_CONTENDED}`, `wire::{line, INTERRUPT, STDERR, DETACH, DETACHED}`), `sot_protocol` (`ChildLines`, the op names and payloads,
 `page_url::loopback_port_from_url`, `reply::HandlerOutput`), rows (`Workspaces::resolve`, `row_or_reply`,
 `capsule_guard`, for the REPL's ops; `Workspace::repl` gives a REPL its folder and its `HostBirth`), files (`canonicalize_within_any_workspace`, for `pluto.open`; `FilesMode::write`, for `repl.execute`'s figures) and the server's
 `Session` (the revision a reply carries). The REPL names no module of pages: its port announcements go through `ports::PortGrants`, which pages implements and the
@@ -456,8 +467,8 @@ daemon installs (R6).
 ## Calls out
 `Kernel::request` (files' previews), `Kernel`, `KernelUnavailable`, `Repl` and `ReplFrameMsg` (rows, files, the server),
 the handlers in `ops.rs` and `repl/` (the server's op table), `Pluto::server_up` (rows' `workspace.list`),
-`bound_pluto_port` (pages' proxy), `julia::resolve_bin` (pages' quarto, the updater), `child::remove_own` and
-`child::sweep_gone` (lifecycle's terminal, the server's start), `child::last_lines` (pages' quarto), `MonitorHub` and
+`bound_pluto_port` (pages' proxy), `julia::resolve_bin` (pages' quarto, the updater), `child::remove_own`,
+`repl::wait_detached` and `child::sweep_gone` (lifecycle's terminal, the server's start), `child::last_lines` (pages' quarto), `MonitorHub` and
 `monitor.tick` (rows' registry, the server's tick bus). One edge stays to undo for the package page's cut: the server's `repl_numbers` handed to the REPL's handlers.
 Pages depends on sidecars (`bound_pluto_port`) and implements `PortGrants`; sidecars does not name pages.
 
@@ -526,7 +537,7 @@ One per guarantee. Paths are under `rust/backend/src/sidecars/` unless they star
 | 19 | plugins and core | `core/test/runtests.jl` (the external-tool bound); `core/test/tools.jl` (system tool first and nothing fetched; one fetch across processes and across its start-up; the start stamp; a start that never reached the lock; the failure words, the pace and the bound; a killed fetch; the copy's validity; the child's lock tries; a silent reclaim; the log), with the real `fetch_tool.jl` and a stand-in download; both plugin suites (the system tool, the copy and its library path, the note, no note holding a command or environment); `julia/kernel/test/runtests.jl` (the resolved manifest holds neither JLL); the real fetch only in the hosted `preview-tools` job (`julia/plugins/*/test/real_fetch.jl`); the lazy-load table and the page cache by reading, no test; a page's words, `julia/plugins/pdf-file/test/words.jl`: `a words request answers the page's lines and boxes` (the document byte for byte, one run of each tool for that page, no picture drawn), `a quarter turn swaps the page's sides`, `a word's text is decoded and cleaned`, `the document is cut at a whole word under its bound`, `a page with no text answers no lines`, `the text tool is the one beside pdftoppm, and no text tool is a note`, `a words request that fails is a note of fixed words, inside the one bound`, `a page request runs no text tool`, and `the real tools give a generated page's words where they were drawn` (the system's poppler, an upright page and one turned a quarter) |
 | R1 | one child, lazily, replaced | `repl/respawn_after_death_tests.rs`: `submit_after_instant_child_death_respawns`, `submit_survives_a_launcher_that_leaves_a_grandchild`, `spawn_failure_is_returned_immediately`, `repl_project_is_resolved_at_every_spawn`; `repl/restart_tests.rs`: `restart_reaps_before_replacement`, `selected_project_survives_death`; `repl/supervisor_interrupt_guard_tests.rs`: `request_if_running_never_spawns`; `repl/project_tests.rs`: `bare_workspace_is_active`, `repl_child_arguments_and_environment_match_selected_project`; `repl/lifecycle_tests.rs`: `begin_starting_bumps_gen_sets_state_and_announces`, `stale_generation_cannot_stomp_a_respawned_child`, `current_generation_death_is_reported`, `wire_words_match_protocol_vocabulary`; `tests/repl_windows.rs` (Linux only, a shell stand-in for julia: the ops and frames of two windows, not a Windows or real-julia test); `repl/respawn_after_death_tests.rs`: `a_blocked_stdin_write_hides_neither_the_childs_death_nor_its_grant`; through the host, `repl/host_tests.rs`: `a_second_handle_on_a_live_repl_folder_attaches_to_its_host`, `a_reply_to_an_earlier_handles_request_reaches_no_caller`, `a_repl_with_no_state_folder_does_not_start`; `tests/repl_windows.rs`: `the_repl_child_is_its_hosts_child` |
 | R2 | stated bounds, a full queue refused | `repl/host_tests.rs`: `a_full_unanswered_count_refuses_the_next_submission`; `repl/ops_busy_tests.rs`: `a_full_queue_is_refused_at_once`, `an_unanswered_interrupt_ends_at_its_bound`; `repl/execute_tests.rs`: `a_run_behind_a_repl_still_starting_says_so`, `a_run_the_child_never_answers_ends_at_its_timeout` |
-| R3 | every run closed out once | `repl/host_tests.rs`: `a_rows_end_ends_its_repl_while_another_handle_holds_it`; `rows/ops/destroy_tests.rs`: `a_repl_that_will_not_end_keeps_its_row`; `repl/ops_fresh_tests.rs`: `a_run_waiting_when_the_repl_dies_is_answered_died`, `a_run_waiting_when_fresh_restarts_the_repl_is_answered_and_closed`, `a_windows_run_is_named_running_from_its_write_until_its_end`; `repl/restart_tests.rs`: `channel_close_finishes_streamed_runs`, `a_submission_pushed_after_the_close_is_answered`; `repl/respawn_after_death_tests.rs`: `a_child_that_answers_then_exits_still_delivers_its_answer`; `repl/ops_interrupt_tests.rs`: `an_eval_whose_code_is_not_a_string_is_refused_before_it_is_accepted`; `repl/numbers_tests.rs`: `a_run_is_marked_ended_before_its_done_is_published`; `repl/host_tests.rs`: `a_host_killed_without_a_record_closes_its_runs_with_the_reason`, `a_lane_taken_by_another_connection_is_not_taken_back_until_the_next_request` |
+| R3 | every run closed out once; the daemon's end detaches | `repl/host_tests.rs`: `a_rows_end_ends_its_repl_while_another_handle_holds_it`, `the_daemons_end_detaches_its_repl_and_ends_nothing`; `tests/daemon_lifetime/updates.rs::update_apply_exits_75_keeps_the_repl_and_the_capsule` (a real Julia, the harness job); `tests/repl_host.rs::a_repl_outlives_its_daemon_and_the_next_daemon_reaches_it` (Unix, a shell stand-in); `tests/daemon_lifetime/gated_end.rs`: `a_rows_removal_ends_a_repl_its_daemon_never_attached`, `ending_the_default_rows_run_keeps_its_repl`, `a_close_ends_the_default_rows_repl`; `tests/daemon_lifetime/workers.rs::every_descendant_of_a_killed_daemon_ends` (the REPL's tree lives on, and the close ends it); `tests/capsule_workspaces/platform.rs` (a user manager): `a_repl_host_survives_a_real_user_service_stop`, `ending_a_rows_run_keeps_its_repl_host`; `tests/child_folders.rs`: `a_stop_leaves_the_repls_folder_with_its_host`, `a_close_removes_its_childrens_folders`; `rows/ops/destroy_tests.rs`: `a_repl_that_will_not_end_keeps_its_row`; `repl/ops_fresh_tests.rs`: `a_run_waiting_when_the_repl_dies_is_answered_died`, `a_run_waiting_when_fresh_restarts_the_repl_is_answered_and_closed`, `a_windows_run_is_named_running_from_its_write_until_its_end`; `repl/restart_tests.rs`: `channel_close_finishes_streamed_runs`, `a_submission_pushed_after_the_close_is_answered`; `repl/respawn_after_death_tests.rs`: `a_child_that_answers_then_exits_still_delivers_its_answer`; `repl/ops_interrupt_tests.rs`: `an_eval_whose_code_is_not_a_string_is_refused_before_it_is_accepted`; `repl/numbers_tests.rs`: `a_run_is_marked_ended_before_its_done_is_published`; `repl/host_tests.rs`: `a_host_killed_without_a_record_closes_its_runs_with_the_reason`, `a_lane_taken_by_another_connection_is_not_taken_back_until_the_next_request` |
 | R4 | interrupt reaches only the running eval; non-yielding evals by signal | `repl/escalation_tests.rs`: all (`it_signals_only_the_running_eval_the_request_names`, `a_forced_request_for_the_same_eval_replaces_a_plain_escalation`, `a_forced_burst_ends_at_its_span_or_at_the_childs_first_line`, `each_answer_says_what_is_left`); `repl/interrupt_tests.rs`: `one_interrupt_stops_a_loop_with_a_safepoint`, `a_loop_with_no_safepoint_needs_the_force`, `an_interrupt_naming_another_eval_sends_no_signal`; `repl/ops_busy_tests.rs`: `an_interrupt_the_signal_does_not_stop_says_so`, `an_idle_repl_is_never_signalled`, `no_signal_follows_the_evals_done`; `julia/repl/test/interrupt_child.jl` (local gate and release gate) |
 | R5 | checked retirement | `repl/restart_tests.rs`: `restart_timeout_retains_owner_and_starts_no_replacement`, `cleanup_error_prevents_replacement`; `repl/host_tests.rs`: `a_restart_ends_the_host_before_the_next_starts`, `a_restart_ends_a_host_whose_lane_another_connection_took`; the host's terminate, `tests/repl_host.rs`: `a_stopped_host_is_terminated_after_the_restart_wait` |
 | R6 | the port channel | `repl/ports_tests.rs`: `an_allow_is_applied_before_its_browser_frame_is_forwarded`, `a_refused_allow_withholds_the_frame_and_says_why`, `an_end_a_receiver_refuses_is_logged_and_changes_nothing`, `an_allow_the_cap_would_evict_at_once_is_refused` (pages), `a_repl_with_no_receiver_refuses_every_allow`, `a_new_repl_handle_starts_above_the_last_generation`; `repl/restart_tests.rs`: `retired_generation_cannot_grant`; pages' side, `src/pages/proxy_tests.rs`: `a_stale_generation_is_refused_by_the_table`, `an_older_childs_end_cannot_erase_its_replacements_grant`, `browser_ports_record_revoke_and_allowlist` |

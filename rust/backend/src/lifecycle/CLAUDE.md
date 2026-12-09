@@ -66,8 +66,9 @@ of each.
 6. **Every controlled end of the serving daemon takes one terminal, `shutdown::exit`.** The first caller claims the exit
    and its code stands (`Signal::claim_exit`; a second waits for the process to end under it); it fires the child
    signal on a thread of its own and waits at most `FIRE_WAIT` (2 s) for the answer, logs a failed or unanswered fire,
-   removes its Julia children's temporary folders waiting at most `FOLDERS_WAIT` (2 s) (`sidecars::child::remove_own`),
-   then makes the process's one raw exit; when no thread can be started for the fire it exits without it, logging that.
+   waits for its REPLs' hosts to be let go (on Unix the fire detaches them, sidecars' R3: `sidecars::repl::wait_detached`)
+   and removes its Julia children's temporary folders, the two together waiting at most `FOLDERS_WAIT` (2 s)
+   (`sidecars::child::remove_own` gets what the detach left), then makes the process's one raw exit; when no thread can be started for the fire it exits without it, logging that.
    Between the claim and the fire the terminal retires the in-process services registered with
    `retire::participants()` (the project chat, `chat::Chat`, registers when the daemon is the hub at its boot, whatever its files gave, so a service a later reload starts retires too; a hub with no chat configured is a participant whose stop has nothing to end; nothing else is migrated): every participant's admission
    closes, then every stop is asked, then each is awaited, all by one bound, `RETIRE_WAIT` (1 s), on a thread of its
@@ -118,7 +119,7 @@ read only by a build with `daemon-lifetime-faults` (an installed binary reads no
 ## Calls in
 `sot_containment` (`process()`, `Signal::fire`, `claim_exit`, `reset_child_signal`, the guard's `require_one_thread`,
 `install`, `guard_pid`), rows (`rows::end::{end_every, forget}`, `rows::resume_all`, `Workspaces::{claim_create,
-close_gate_and_settle, list}`), sidecars (`child::remove_own`), the server (the accept loop's break on `Leases::gone`,
+close_gate_and_settle, list}`), sidecars (`repl::wait_detached`, `child::remove_own`), the server (the accept loop's break on `Leases::gone`,
 `handle_connection` handing a lease connection to `lease::hold`), `sot_platform` (`sot_state_dir`, `boot_identity`,
 `write_durable`, `remove_durable`), `sot_protocol::ops::lease`, tokio, tracing, libc (the signal thread).
 

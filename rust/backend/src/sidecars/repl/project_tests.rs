@@ -487,7 +487,8 @@ async fn a_repl_child_has_its_own_display_which_ends_with_it() {
 
     let (fourth, fourth_cookie) = display_of(&fixture.repl, 5).await;
     fixture.finish().await;
-    display_ended(fourth, &fourth_cookie, "the daemon's stop ends the display").await;
+    // A test's host ends with the daemon's Signal (`in_process`); the product's ends only at its own end.
+    display_ended(fourth, &fourth_cookie, "the host's end ends the display").await;
 }
 
 /// A REPL whose display ends under it, one that never opened it, ends with everything it started, in its process group

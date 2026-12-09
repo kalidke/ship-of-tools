@@ -571,9 +571,12 @@ scripts during an install logs one refused dialog stamp a row until it restarts.
 Calls out: capsule (`sot-capsule supervise`, the supervisor client, the attach client); agents (argv, environment,
 folder trust: `under_declared_prefix`, `claude_prepared_within`, `effective_claude_trust_file`); sidecars (`Kernel`,
 `Repl`: `Workspace::repl` gives a row's REPL its folder, `repl` in the row's state folder, none with no state root, and
-its host's birth, `HostBirth`: `sotd repl-host` from the daemon's own path, started through the daemon's process
-`Signal`, its input and output closed, its standard error the daemon's log and its temporary folder a child folder of
-the daemon's, `ChildTmp`, retired when the host exits); files (`FilesMode`, `ConceptStore`, `Watcher`); messaging (`edit_entry`,
+its host's birth, `HostBirth`: `sotd repl-host` from the daemon's own path, its standard error the daemon's log; on
+Unix through the durable parent as a capsule's supervisor is born (`durable::launch`, the REPL folder the claimed state
+folder, the daemon's environment, no scope of its own), so the host outlives the daemon, `--survives 1` where the
+parent's control group is not the daemon's (Linux) and on macOS; on Windows started through the daemon's process
+`Signal`, its input and output closed and its temporary folder a child folder of the daemon's, `ChildTmp`, retired
+when the host exits); files (`FilesMode`, `ConceptStore`, `Watcher`); messaging (`edit_entry`,
 `read_comm_agents`, `remove_comm_agents_for_workspace`, `stamp_last_seen`, `last_joiner`, the stamp's parser and
 formatter `epoch_of` and `iso8601_utc_from_secs`, the wake's `dialog_of`,
 `startup_of`, `type_if_free`, the list's `wake::codex::not_woken_by_mail`);

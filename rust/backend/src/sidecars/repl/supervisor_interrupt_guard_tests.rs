@@ -73,3 +73,28 @@ fn a_line_that_does_not_parse_is_logged_without_its_bytes() {
     assert_eq!(logged.lines().filter(|l| l.contains("WARN")).count(), 2, "{logged}");
     assert!(!logged.contains("0123"), "{logged}");
 }
+
+/// The daemon's terminal waits for every supervisor that holds a lane to let it go (`wait_detached`), within its bound:
+/// past the bound while one holds on, and no longer than the last one's let-go, with the rest of the bound left for the
+/// folders. In a process of its own, since the count is the process's.
+#[test]
+fn the_terminal_waits_for_each_lane_to_be_let_go_within_its_bound() {
+    use std::time::{Duration, Instant};
+    if !crate::sidecars::contract_tests::isolated(
+        "sidecars::repl::supervisor::interrupt_guard_tests::the_terminal_waits_for_each_lane_to_be_let_go_within_its_bound",
+        Duration::from_secs(60),
+    ) {
+        return;
+    }
+    let held = Counted::new();
+    let begun = Instant::now();
+    assert_eq!(wait_detached(Duration::from_millis(200)), Duration::ZERO, "nothing is left of a bound a lane outlasts");
+    assert!(begun.elapsed() >= Duration::from_millis(200), "the bound is waited out while a lane is held");
+    let letting_go = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(100));
+        drop(held);
+    });
+    let left = wait_detached(Duration::from_secs(10));
+    letting_go.join().expect("the let-go");
+    assert!(left > Duration::from_secs(5), "the wait ends at the last let-go, with the rest of the bound left: {left:?}");
+}

@@ -339,10 +339,12 @@ pub async fn supervisor_of(run: &Run, state_dir: &Path) -> Option<(i32, u64)> {
     supervisor_in(&run.env, state_dir).await
 }
 
-/// Save what the killed daemon left, before any cleanup.
+/// Save what the killed daemon left, before any cleanup. The REPL is no descendant of the daemon and outlives it, so the
+/// tree its cell started is alive.
 pub fn save_oracle(fx: &mut Fixture, held: &Held, supervisor_id: usize) {
     let within = Duration::from_secs(10);
-    fx.save("repl_ended", all_ended(fx, &held.repl_ids, within));
+    let kept = held.repl_ids.iter().all(|i| !fx.identity(*i).exited(Duration::ZERO));
+    fx.save("repl_tree_kept", !held.repl_ids.is_empty() && kept);
     fx.save("pluto_ended", all_ended(fx, &held.pluto_ids, within));
     let quarto = all_ended(fx, &held.quarto_ids, within)
         && held
@@ -389,7 +391,8 @@ pub async fn save_successor(
 }
 
 /// The asserts, after cleanup: the launched process ended by the daemon's signal, nothing ephemeral survives, the capsule
-/// stays and the successor adopts it.
+/// and the REPL stay, the successor adopts the capsule, and the close ends the REPL's tree (`repl_tree_ended`, saved
+/// after it).
 pub fn assert_oracle(fx: &Fixture, status: Option<std::process::ExitStatus>, said: &str) {
     use std::os::unix::process::ExitStatusExt;
     let status = status.unwrap_or_else(|| {
@@ -403,8 +406,8 @@ pub fn assert_oracle(fx: &Fixture, status: Option<std::process::ExitStatus>, sai
         Some(libc::SIGKILL),
         "the launched process did not end by the daemon's signal: {status:?}"
     );
+    assert_eq!(fx.saved("repl_tree_kept"), Some("true"), "a killed daemon took the REPL with it");
     let survivors: Vec<&str> = [
-        ("the REPL's tree", "repl_ended"),
         ("Pluto's server, worker and tree", "pluto_ended"),
         ("Quarto's server, worker and tree", "quarto_ended"),
     ]
@@ -426,6 +429,7 @@ pub fn assert_oracle(fx: &Fixture, status: Option<std::process::ExitStatus>, sai
         Some("true"),
         "the successor did not adopt the same supervisor"
     );
+    assert_eq!(fx.saved("repl_tree_ended"), Some("true"), "the window's close left the REPL's tree running");
     assert!(
         fx.saved("nonce").is_some_and(|n| n.starts_with("true")),
         "the fresh nonce did not come back: {:?}",

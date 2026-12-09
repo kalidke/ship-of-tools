@@ -17,6 +17,35 @@ use crate::sidecars::WireRequest;
 /// queue fills behind a child that reads nothing and refuses at once (`ReplBusy`).
 const UNANSWERED: usize = 16;
 
+/// The supervisor tasks that hold a lane, which the daemon's end lets detach before it exits (`wait_detached`).
+static WITH_A_LANE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// One count in `WITH_A_LANE`, for as long as a task holds it.
+struct Counted;
+
+impl Counted {
+    fn new() -> Counted {
+        WITH_A_LANE.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Counted
+    }
+}
+
+impl Drop for Counted {
+    fn drop(&mut self) {
+        WITH_A_LANE.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+/// Waits, after the daemon's signal has fired, until no supervisor task holds a lane (each detaches within
+/// `DETACH_WAIT`), for at most `bound`; returns what is left of it. Blocking: the daemon's terminal calls it.
+pub(crate) fn wait_detached(bound: std::time::Duration) -> std::time::Duration {
+    let deadline = std::time::Instant::now() + bound;
+    while WITH_A_LANE.load(std::sync::atomic::Ordering::SeqCst) > 0 && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    deadline.saturating_duration_since(std::time::Instant::now())
+}
+
 /// One line off the REPL child's stdout. Both the streamed `repl.frame` evts
 /// and the terminal res ack share this envelope shape; `kind`/`op` disambiguate
 /// them. `kind`/`op` default to `""` so a malformed line still deserializes far
@@ -165,24 +194,38 @@ async fn supervisor_task(
     let mut in_order: std::collections::VecDeque<u64> = std::collections::VecDeque::new();
     // An unanswered interrupt the child says nothing through.
     let mut escalation: Option<Escalation> = None;
+    // The daemon's end: its detach is sent, and the loop reads the host's lines until its marker or this deadline.
+    let mut detach_by: Option<tokio::time::Instant> = None;
+    let _counted = lane.as_ref().map(|_| Counted::new());
 
     // Why the loop ended, which the close-out below names to every unfinished eval; `None` when the lane ended, whose
     // folder says why.
     let end = loop {
         tokio::select! {
             biased;
-            // The daemon is shutting down: the signal has already killed the
-            // child's tree.
-            _ = sig.fired() => {
-                break Some(ReplEnded::Stopped);
+            // The daemon is ending: on Unix its host is let go (`host.detach`), with its child, and what the host wrote
+            // before its marker is read and routed as ever; nothing more is written to it. On Windows the host is in
+            // the daemon's kill domain, which the signal ends.
+            _ = sig.fired(), if detach_by.is_none() => {
+                if cfg!(windows) {
+                    break Some(ReplEnded::Stopped);
+                }
+                let detach = sot_repl_host::wire::line("req", sot_repl_host::wire::DETACH, serde_json::json!({}));
+                if !lane.as_ref().is_some_and(|lane| lane.send(detach)) {
+                    break Some(ReplEnded::Detached);
+                }
+                detach_by = Some(tokio::time::Instant::now() + DETACH_WAIT);
+            }
+            _ = tokio::time::sleep_until(detach_by.unwrap_or_else(tokio::time::Instant::now)), if detach_by.is_some() => {
+                break Some(ReplEnded::Detached);
             }
             // The owner retires this supervisor (restart, or its handle is
             // gone): independent of the submit senders and of Julia reading
             // stdin.
-            stop = &mut stop_rx => {
+            stop = &mut stop_rx, if detach_by.is_none() => {
                 break Some(retired(stop));
             }
-            sub = submit_rx.recv(), if unanswered.len() < UNANSWERED => {
+            sub = submit_rx.recv(), if detach_by.is_none() && unanswered.len() < UNANSWERED => {
                 // Every sender is gone: the same closeout as a stop.
                 let Some(sub) = sub else {
                     break Some(ReplEnded::Stopped);
@@ -244,6 +287,9 @@ async fn supervisor_task(
             }
             line = next_line(&mut lane) => {
                 match line {
+                    Ok(Some(line)) if detach_by.is_some() && is_detached(&line) => {
+                        break Some(ReplEnded::Detached);
+                    }
                     Ok(Some(line)) => {
                         // The child's stderr, as its host relays it: its start's words, and the log at debug.
                         if let Some(said) = child_stderr(&line) {
@@ -281,6 +327,7 @@ async fn supervisor_task(
                         in_order.retain(|e| streaming.contains_key(e) || collectors.contains_key(e));
                         escalation = escalation.and_then(|e| e.heard(&pending)).filter(|e| e.targets(in_order.front()));
                     }
+                    Ok(None) | Err(_) if detach_by.is_some() => break Some(ReplEnded::Detached),
                     Ok(None) => {
                         tracing::warn!("repl host lane closed");
                         break None;
@@ -292,7 +339,7 @@ async fn supervisor_task(
                 }
             }
             _ = tokio::time::sleep_until(escalation.as_ref().map_or_else(tokio::time::Instant::now, |e| e.at())),
-                if escalation.is_some() => {
+                if escalation.is_some() && detach_by.is_none() => {
                 let interrupt = sot_repl_host::wire::line("req", sot_repl_host::wire::INTERRUPT, serde_json::json!({}));
                 let interrupt = || lane.as_ref().is_some_and(|lane| lane.send(interrupt));
                 escalation = match escalation.take().filter(|e| e.targets(in_order.front())).map(|e| e.step(interrupt)) {
@@ -392,7 +439,10 @@ async fn supervisor_task(
         }
     }
     let reaped = match (&lane, end) {
-        (Some(lane), ReplEnded::Restarted | ReplEnded::Stopped) => lane.end(&folder, REPL_RESTART_WAIT).await.map_err(|e| e.to_string()),
+        // No end after the daemon's signal, whoever asks: the daemon's end keeps its REPLs.
+        (Some(lane), ReplEnded::Restarted | ReplEnded::Stopped) if !sig.is_fired() => {
+            lane.end(&folder, REPL_RESTART_WAIT).await.map_err(|e| e.to_string())
+        }
         _ => Ok(()),
     };
     // A restart and a stop are the owner's own acts; only a death leaves the child's last words at warn.
@@ -424,6 +474,12 @@ async fn next_line(lane: &mut Option<Lane>) -> std::io::Result<Option<String>> {
         Some(lane) => lane.lines.next_line().await,
         None => std::future::pending().await,
     }
+}
+
+/// Whether `line` is the host's marker after a detach (`host.detached`).
+fn is_detached(line: &str) -> bool {
+    let detached = sot_repl_host::wire::DETACHED;
+    line.contains(detached) && serde_json::from_str::<WireEnvelope>(line).is_ok_and(|env| env.op == detached)
 }
 
 /// The text of a `host.stderr` line: a line of the child's stderr.

@@ -14,10 +14,10 @@ use serde_json::{json, Value};
 #[cfg(unix)]
 use std::{path::Path, sync::atomic::{AtomicUsize, Ordering}};
 
-/// A birth that serves a host on a task of this process until the daemon's `sig` fires (rows' host ends with the
-/// daemon), its child under `host`, never the REPL's Signal. It holds the folder's fence as `sotd repl-host` does, and
-/// frees it once the host has ended; `keep` is held as long as the birth is.
-pub(crate) fn in_process(sig: &'static Signal, host: &'static Signal, keep: Option<tempfile::TempDir>) -> HostBirth {
+/// A birth that serves a host on a task of this process until `stop` fires (a test's end of its host; the product's
+/// host outlives the daemon), its child under `host`, never the REPL's Signal. It holds the folder's fence as
+/// `sotd repl-host` does, and frees it once the host has ended; `keep` is held as long as the birth is.
+pub(crate) fn in_process(stop: &'static Signal, host: &'static Signal, keep: Option<tempfile::TempDir>) -> HostBirth {
     Arc::new(move |launch: &Launch| {
         let _held = &keep;
         let fence = match sot_capsule::supervisor::fence::lock_supervisor(&launch.dir) {
@@ -28,7 +28,7 @@ pub(crate) fn in_process(sig: &'static Signal, host: &'static Signal, keep: Opti
         let (exited, born) = oneshot::channel();
         let launch = launch.clone();
         tokio::spawn(async move {
-            sot_repl_host::host::serve(launch, host, sig.fired()).await;
+            sot_repl_host::host::serve(launch, host, stop.fired()).await;
             drop(fence);
             let _ = exited.send(Some(0));
         });
@@ -43,17 +43,19 @@ pub(crate) fn host_signal() -> &'static Signal {
 
 impl Repl {
     /// A REPL whose host runs in this process (`in_process`), its folder a temporary one, its child under a Signal of
-    /// its own.
+    /// its own; the test's end of the daemon (`sig`) ends the host too.
     pub(crate) fn in_process(
         frame_tx: broadcast::Sender<ReplFrameMsg>,
         workspace_id: Option<String>,
         project: PathBuf,
         sig: &'static Signal,
     ) -> Repl {
-        Repl::in_process_under(frame_tx, workspace_id, project, sig, host_signal())
+        let host = host_signal();
+        Repl::in_process_ended_by(frame_tx, workspace_id, project, sig, sig, host)
     }
 
-    /// [`Repl::in_process`] with its child under `host`.
+    /// [`Repl::in_process`] with its child under `host`, whose fire alone ends the host, as only its own end ends a
+    /// real host: the daemon's `sig` detaches it.
     pub(crate) fn in_process_under(
         frame_tx: broadcast::Sender<ReplFrameMsg>,
         workspace_id: Option<String>,
@@ -61,9 +63,20 @@ impl Repl {
         sig: &'static Signal,
         host: &'static Signal,
     ) -> Repl {
+        Repl::in_process_ended_by(frame_tx, workspace_id, project, sig, host, host)
+    }
+
+    fn in_process_ended_by(
+        frame_tx: broadcast::Sender<ReplFrameMsg>,
+        workspace_id: Option<String>,
+        project: PathBuf,
+        sig: &'static Signal,
+        stop: &'static Signal,
+        host: &'static Signal,
+    ) -> Repl {
         let folder = tempfile::tempdir().expect("a REPL folder");
         let path = folder.path().to_path_buf();
-        Repl::new(frame_tx, workspace_id, project, sig, Some(path), in_process(sig, host, Some(folder)))
+        Repl::new(frame_tx, workspace_id, project, sig, Some(path), in_process(stop, host, Some(folder)))
     }
 }
 
@@ -108,6 +121,19 @@ while IFS= read -r line; do
   id=$(printf '%s' "$line" | sed -e 's/.*"id":\([0-9]*\).*/\1/')
   eid=$(printf '%s' "$line" | sed -n -e 's/.*"eval_id":\([0-9]*\).*/\1/p')
   if [ -n "$first" ]; then : > "$0.first"; while [ ! -e "$0.go" ]; do sleep 0.02; done; first=; fi
+  printf '{"v":1,"id":%s,"kind":"res","op":"repl.eval","payload":{"eval_id":%s,"pid":%s}}\n' "$id" "${eid:-0}" "$$"
+done"#;
+
+#[cfg(unix)]
+/// [`ANSWERS`] with a `done` frame (`elapsed_ms` 7) before each answer.
+const FRAMES: &str = r#"echo $$ >> "$0.pids"
+printf '{"v":1,"id":0,"kind":"evt","op":"repl.ready","payload":{}}\n'
+first=1
+while IFS= read -r line; do
+  id=$(printf '%s' "$line" | sed -e 's/.*"id":\([0-9]*\).*/\1/')
+  eid=$(printf '%s' "$line" | sed -n -e 's/.*"eval_id":\([0-9]*\).*/\1/p')
+  if [ -n "$first" ]; then : > "$0.first"; while [ ! -e "$0.go" ]; do sleep 0.02; done; first=; fi
+  printf '{"v":1,"id":0,"kind":"evt","op":"repl.frame","payload":{"eval_id":%s,"frame":{"kind":"done","eval_id":%s,"elapsed_ms":7}}}\n' "${eid:-0}" "${eid:-0}"
   printf '{"v":1,"id":%s,"kind":"res","op":"repl.eval","payload":{"eval_id":%s,"pid":%s}}\n' "$id" "${eid:-0}" "$$"
 done"#;
 
@@ -321,6 +347,50 @@ async fn a_rows_end_ends_its_repl_while_another_handle_holds_it() {
     assert!(unsafe { libc::kill(pids(&stub)[0], 0) } != 0, "the child is gone when the end returns");
     assert!(sot_repl_host::client::fence_free(folder.path(), Duration::ZERO).await, "the folder's fence is free");
     drop(handler);
+}
+
+/// The daemon's end detaches its REPL and ends nothing: the host and its child live on, a restart after it is refused,
+/// the handle dropped at the end sends no end, the `done` the child writes as the daemon detaches reaches the ending
+/// daemon or the next attach and never neither, and a second handle attaches to the same child.
+#[cfg(unix)]
+#[tokio::test]
+async fn the_daemons_end_detaches_its_repl_and_ends_nothing() {
+    let stub = Stub::new(FRAMES);
+    let folder = tempfile::tempdir().expect("a REPL folder");
+    let (daemon, host) = (host_signal(), host_signal());
+    let birth = in_process(host, host, None);
+    let (frame_tx, mut frames) = broadcast::channel(256);
+    let project = stub.root.path().to_path_buf();
+    let first = Repl::new(frame_tx.clone(), Some("ws-host".into()), project.clone(), daemon, Some(folder.path().into()), birth.clone());
+    first.submit("repl.eval", json!({ "eval_id": 1, "code": "x" }), &Default::default()).await.expect("submitted");
+    within(Duration::from_secs(30), "the child holds the eval", || stub.path("julia.first").exists()).await;
+    daemon.fire().expect("the daemon's end");
+    assert!(first.restart_with_project(&project).await.is_err(), "a restart after the daemon's end is refused");
+    std::fs::write(stub.path("julia.go"), "").expect("go");
+    drop(first);
+    // The child's done for the eval, counted wherever it arrives; the first daemon has let the host go once it reads
+    // its REPL dead.
+    let ours = |msg: &ReplFrameMsg| usize::from(msg.eval_id == 1 && msg.frame["elapsed_ms"] == 7);
+    let mut done = 0;
+    loop {
+        let msg = tokio::time::timeout(Duration::from_secs(30), frames.recv()).await.expect("the first daemon's end").expect("a frame");
+        done += ours(&msg);
+        if msg.frame["kind"] == "lifecycle" && msg.frame["state"] == "dead" {
+            break;
+        }
+    }
+    // SAFETY: signal 0 checks for existence and sends nothing.
+    assert!(unsafe { libc::kill(pids(&stub)[0], 0) } == 0, "the child lives after the daemon's end");
+    assert!(!sot_repl_host::client::fence_free(folder.path(), Duration::ZERO).await, "the host lives after the daemon's end");
+    // The next daemon: its handle attaches to the host the first let go.
+    let second = Repl::new(frame_tx, Some("ws-host".into()), project, host_signal(), Some(folder.path().into()), birth);
+    let pid = answer(&second, 2).await.expect("the second handle's eval")["pid"].as_i64().expect("a pid");
+    assert_eq!(pids(&stub), vec![pid as i32], "the same child, never a second");
+    while let Ok(msg) = frames.try_recv() {
+        done += ours(&msg);
+    }
+    assert_eq!(done, 1, "the child's done for the eval at the detach reached one daemon");
+    host.fire().expect("the host's end");
 }
 
 #[cfg(unix)]

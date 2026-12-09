@@ -651,16 +651,54 @@ fn repl_folder(workspace_id: &str) -> Option<std::path::PathBuf> {
     Some(crate::rows::spawn::state_root::state_dir_for(&root, workspace_id).join("repl"))
 }
 
-/// The REPL's host birth (`sidecars::repl::host::HostBirth`): `sotd repl-host` in the daemon's kill domain, from the
-/// daemon's own path as it started (`own_sotd_bin`, else `current_exe`), its input and output closed, its standard
-/// error the daemon's log, and its temporary folder a child folder of the daemon's, which goes with the host or with the
-/// daemon's end (the host's own child folders are in it).
+/// The REPL's host birth (`sidecars::repl::host::HostBirth`): `sotd repl-host` from the daemon's own path as it
+/// started (`own_sotd_bin`, else `current_exe`), its standard error the daemon's log. On Unix the durable parent births
+/// it as it does a capsule's supervisor, with the REPL's folder as the claimed state folder and no scope of its own, so
+/// it outlives the daemon: on Linux in the parent's scope when the user manager gave the parent one (`--survives 1`),
+/// else in the daemon's control group (`--survives 0`); on macOS always (`--survives 1`). The host's working folder is
+/// the REPL's folder and its environment the daemon's.
+#[cfg(unix)]
 #[cfg_attr(test, allow(dead_code, reason = "a test's REPL host runs in the test's process"))]
 fn repl_host_birth(launch: &sot_repl_host::host::Launch) -> std::io::Result<crate::sidecars::repl::host::Born> {
-    let program = match crate::agents::env::own_sotd_bin() {
-        Some(own) => std::path::PathBuf::from(own),
-        None => std::env::current_exe()?,
+    use crate::rows::spawn::durable;
+    let mut launch = launch.clone();
+    launch.survives = cfg!(target_os = "macos") || durable::proxy::client().is_ok_and(|parent| parent.has_own_group());
+    let spec = durable::Spec {
+        state_dir: launch.dir.clone(),
+        program: own_sotd()?,
+        args: std::iter::once("repl-host".into()).chain(launch.args()).collect(),
+        inject_at: 1,
+        env: std::env::vars_os().collect(),
+        cwd: launch.dir.clone(),
     };
+    let stderr = crate::rows::spawn::detach::supervisor_stderr_file().or_else(|_| std::fs::File::open("/dev/null"))?;
+    let child = match durable::launch(spec, &stderr)? {
+        durable::Launched::Child(child) => child,
+        durable::Launched::Contended => return Ok(crate::sidecars::repl::host::Born::Contended),
+    };
+    let (exited, born) = tokio::sync::oneshot::channel();
+    tokio::spawn(async move {
+        let _ = exited.send(child.wait().await.ok().flatten());
+    });
+    Ok(crate::sidecars::repl::host::Born::Started(born))
+}
+
+/// The daemon's own path as it started (`own_sotd_bin`), else the running image's.
+#[cfg_attr(test, allow(dead_code, reason = "a test's REPL host runs in the test's process"))]
+fn own_sotd() -> std::io::Result<std::path::PathBuf> {
+    match crate::agents::env::own_sotd_bin() {
+        Some(own) => Ok(std::path::PathBuf::from(own)),
+        None => std::env::current_exe(),
+    }
+}
+
+/// The REPL's host birth on Windows: `sotd repl-host` in the daemon's kill domain, its input and output closed, its
+/// standard error the daemon's log, and its temporary folder a child folder of the daemon's, which goes with the host
+/// or with the daemon's end (the host's own child folders are in it).
+#[cfg(windows)]
+#[cfg_attr(test, allow(dead_code, reason = "a test's REPL host runs in the test's process"))]
+fn repl_host_birth(launch: &sot_repl_host::host::Launch) -> std::io::Result<crate::sidecars::repl::host::Born> {
+    let program = own_sotd()?;
     let mut command = tokio::process::Command::new(program);
     command.arg("repl-host").args(launch.args()).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null());
     command.stderr(crate::rows::spawn::detach::supervisor_stderr());

@@ -100,8 +100,15 @@ Switching the active session is a frontend state change: it never restarts a
 REPL or kernel, so each session's Julia state is where you left it, and two
 sessions can run different versions of the same package side by side.
 
-The kernels and REPLs are children of the daemon, so a daemon restart
-restarts them. The agents survive it; Julia state does not.
+The kernels are children of the daemon, so a daemon restart restarts them.
+On Linux and macOS a session's REPL is not: its Julia runs under a REPL host
+of its own that outlives the daemon, so after a daemon restart (an update, a
+launcher's replace, a stop of the daemon's service) the session's next REPL
+request reaches the same Julia process, with its variables, loaded packages
+and open files. The agents survive a restart too. Removing a session, or
+closing the window, which ends this computer's sessions, ends their REPLs. On
+Windows a daemon restart still restarts the REPLs, and their Julia state is
+lost.
 
 ## Reconnecting
 

@@ -1,11 +1,12 @@
 #![cfg(target_os = "linux")]
-//! A Julia child's temporary folder outlives no daemon (Linux, a shell stand-in for Julia's REPL). A daemon's child
-//! folders are in a folder of its own in its temporary folder (`TMPDIR`, here a folder of the test's own), which the
-//! daemon holds by a lock while it has child folders, and with a display a REPL child's holds the display's cookie and
-//! log. A stop (TERM to the guard) and a close remove it at the daemon's terminal. A SIGKILL of the guard runs no code
-//! in the daemon and leaves it, and the next daemon's start in the same temporary folder removes it, while a running
-//! daemon's stays, whether or not the two daemons share a pid namespace. Nor does a SIGKILL of the guard reach the REPL
-//! host (`sotd repl-host`) its daemon started, which the `Env`'s end then ends.
+//! A Julia child's temporary folder outlives no process that holds it (Linux, a shell stand-in for Julia's REPL). A
+//! process's child folders are in a folder of its own in its temporary folder (`TMPDIR`, here a folder of the test's
+//! own), which the process holds by a lock while it has child folders, and with a display a REPL child's holds the
+//! display's cookie and log. The REPL's child is its host's (`sotd repl-host`), which the durable parent births with the
+//! daemon's environment and which outlives the daemon: a stop (TERM to the guard) leaves the REPL's folder with its live
+//! host, and a close, which ends the REPL, removes it. A host killed with no code run leaves its folder, and the next
+//! daemon's start in the same temporary folder removes it, while a live host's stays, whether or not the two share a pid
+//! namespace. The `Env`'s end ends the hosts a test leaves.
 
 #[allow(dead_code, reason = "the shared fixture serves more suites than this one uses")]
 mod support;
@@ -59,6 +60,27 @@ fn present(tmp: &Path, names: &[String]) -> Vec<String> {
     names.iter().filter(|name| tmp.join(name).exists()).cloned().collect()
 }
 
+/// SIGKILLs every process of `env`'s REPL host (its guard and the host it serves through), so the host runs no code and
+/// leaves its folder; returns once they are gone, with the pid of the one that held the folder's lock, the guard's child.
+fn kill_the_repl_host(env: &Env) -> u32 {
+    let pids = support::select_repl_hosts(&support::RealProcFs, &env.state_root).expect("the REPL host listing");
+    let parent = |pid: &u32| std::fs::read_to_string(format!("/proc/{pid}/stat")).ok().and_then(|stat| {
+        stat.rsplit_once(") ")?.1.split_whitespace().nth(1)?.parse::<u32>().ok()
+    });
+    let holder = *pids.iter().find(|pid| parent(pid).is_some_and(|p| pids.contains(&p))).expect("the host its guard serves through");
+    for pid in &pids {
+        // SAFETY: a signal to a process this test's daemon started, listed by its command line a moment ago.
+        unsafe { libc::kill(*pid as libc::pid_t, libc::SIGKILL) };
+    }
+    let gone = || pids.iter().all(|pid| !Path::new(&format!("/proc/{pid}")).exists());
+    let deadline = std::time::Instant::now() + BOUND;
+    while !gone() {
+        assert!(std::time::Instant::now() < deadline, "the killed REPL host {pids:?} is still there");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    holder
+}
+
 /// SIGKILLs `env`'s guard, the process this test spawned, so its daemon dies at once (`PR_SET_PDEATHSIG`) and runs no
 /// code; returns once the daemon is gone, with the daemon's pid. The daemon is the guard's one child.
 async fn kill_the_guard(env: &Env) -> u32 {
@@ -74,19 +96,21 @@ async fn kill_the_guard(env: &Env) -> u32 {
     daemon[0]
 }
 
+/// A stop leaves the REPL's folder with its host, which outlives the daemon; the host's end removes it.
 #[tokio::test]
-async fn a_stop_removes_its_childrens_folders() {
+async fn a_stop_leaves_the_repls_folder_with_its_host() {
     let tmp = tempfile::tempdir().expect("the daemons' temporary folder");
     let env = Env::new("childstop");
     let made = daemon_with_a_child(&env, tmp.path(), true).await;
     let held: Vec<_> = std::fs::read_dir(tmp.path().join(&made[0])).expect("the child's folder").flatten().map(|e| e.file_name()).collect();
     println!("child-folders: the REPL child's folder {made:?} holds {held:?}");
     env.kill_daemon_bounded().await; // TERM to the guard: the daemon's terminal (`support::end_daemon`)
-    assert_eq!(present(tmp.path(), &made), Vec::<String>::new(), "a stopped daemon's child folders are gone");
+    assert_eq!(present(tmp.path(), &made), made, "a stopped daemon's REPL keeps its folder");
+    support::end_repl_hosts(&env.state_root).expect("the REPL host's end");
+    assert_eq!(present(tmp.path(), &made), Vec::<String>::new(), "the ended host's folders are gone");
 }
 
-/// A close (a lease, then `fe.leaving` close), which ends through `shutdown::exit` and not the signal path, removes the
-/// REPL child's folder too.
+/// A close (a lease, then `fe.leaving` close), which ends the rows and their REPLs, removes the REPL child's folder.
 #[tokio::test]
 async fn a_close_removes_its_childrens_folders() {
     let tmp = tempfile::tempdir().expect("the daemons' temporary folder");
@@ -106,14 +130,16 @@ async fn a_close_removes_its_childrens_folders() {
 }
 
 #[tokio::test]
-async fn a_killed_guards_folders_go_at_the_next_start_and_a_running_daemons_stay() {
+async fn a_killed_hosts_folders_go_at_the_next_start_and_a_running_hosts_stay() {
     let tmp = tempfile::tempdir().expect("the daemons' temporary folder");
     let running = Env::new("childrun");
     let kept = daemon_with_a_child(&running, tmp.path(), false).await;
     let killed = Env::new("childkill");
     let left = daemon_with_a_child(&killed, tmp.path(), false).await;
     kill_the_guard(&killed).await;
-    assert_eq!(present(tmp.path(), &left), left, "a SIGKILL of the guard runs no code in the daemon: its folders stay");
+    assert_eq!(present(tmp.path(), &left), left, "a killed daemon's REPL lives on with its folders");
+    kill_the_repl_host(&killed);
+    assert_eq!(present(tmp.path(), &left), left, "a SIGKILL of the host runs no code in it: its folders stay");
 
     let next = Env::new("childnext");
     let tmp_var = tmp.path().to_string_lossy();
@@ -125,14 +151,15 @@ async fn a_killed_guards_folders_go_at_the_next_start_and_a_running_daemons_stay
         "the next start to remove the ended daemon's child folders",
     )
     .await;
-    assert_eq!(present(tmp.path(), &kept), kept, "a running daemon's child folders stay");
+    assert_eq!(present(tmp.path(), &kept), kept, "a running host's child folders stay");
     next.kill_daemon_bounded().await;
     running.kill_daemon_bounded().await;
-    assert_eq!(present(tmp.path(), &kept), Vec::<String>::new(), "and go at its stop");
+    support::end_repl_hosts(&running.state_root).expect("the running REPL host's end");
+    assert_eq!(present(tmp.path(), &kept), Vec::<String>::new(), "and go at its end");
 }
 
-/// A SIGKILL of the guard does not reach the REPL host its daemon started (containment's guarantee 8 names the limit),
-/// so the host and its child outlive the daemon; the `Env`'s end ends them, and no process names its folder after.
+/// A SIGKILL of the guard does not reach the REPL host its daemon started, which outlives its daemon by design; the
+/// `Env`'s end ends it and its child, and no process names the `Env`'s folder after.
 #[tokio::test]
 async fn a_killed_guards_repl_host_ends_at_its_envs_end() {
     let tmp = tempfile::tempdir().expect("the daemons' temporary folder");
@@ -195,11 +222,11 @@ fn namespace_pids(launched: u32) -> Vec<u32> {
 }
 
 /// Two daemons that share a temporary folder but not a pid namespace, as daemons on two computers sharing one over NFS
-/// do: a start in a pid namespace of its own removes a crashed daemon's child folders though the crashed daemon's pid
-/// is running there (held by another process, as a reused pid is), and never a running daemon's, though no pid of the
-/// running daemon is running there. Skipped, saying why, where this account cannot make the namespaces.
+/// do: a start in a pid namespace of its own removes a crashed REPL host's child folders though the crashed host's pid
+/// is running there (held by another process, as a reused pid is), and never a running host's, though no pid of the
+/// running host is running there. Skipped, saying why, where this account cannot make the namespaces.
 #[tokio::test]
-async fn a_start_in_another_pid_namespace_removes_a_crashed_daemons_folders_and_never_a_running_ones() {
+async fn a_start_in_another_pid_namespace_removes_a_crashed_hosts_folders_and_never_a_running_ones() {
     if !pid_namespaces_here() {
         return;
     }
@@ -208,7 +235,8 @@ async fn a_start_in_another_pid_namespace_removes_a_crashed_daemons_folders_and_
     let kept = daemon_with_a_child(&running, tmp.path(), false).await;
     let crashed = Env::new("childnscrash");
     let left = daemon_with_a_child(&crashed, tmp.path(), false).await;
-    let taken = kill_the_guard(&crashed).await;
+    kill_the_guard(&crashed).await;
+    let taken = kill_the_repl_host(&crashed);
 
     let sweeper = Env::new("childnssweep");
     let launcher = in_own_pid_namespace(sweeper.daemon_project_root.parent().expect("the env's folder"), taken);
@@ -228,7 +256,8 @@ async fn a_start_in_another_pid_namespace_removes_a_crashed_daemons_folders_and_
     launched.kill().expect("SIGKILL to the launched unshare");
     sot_platform::test_isolated::wait_within(&mut launched, BOUND);
     assert!(pids.contains(&taken), "premise: pid {taken} runs in the sweeping daemon's pid namespace: {pids:?}");
-    assert_eq!(after, (kept.clone(), Vec::new()), "a running daemon's child folders stay and a crashed one's go");
+    assert_eq!(after, (kept.clone(), Vec::new()), "a running host's child folders stay and a crashed one's go");
     running.kill_daemon_bounded().await;
-    assert_eq!(present(tmp.path(), &kept), Vec::<String>::new(), "and the running daemon's go at its stop");
+    support::end_repl_hosts(&running.state_root).expect("the running REPL host's end");
+    assert_eq!(present(tmp.path(), &kept), Vec::<String>::new(), "and the running host's go at its end");
 }

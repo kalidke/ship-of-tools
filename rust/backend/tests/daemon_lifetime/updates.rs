@@ -10,7 +10,7 @@ use crate::ephemerals::{start_spinning_at, start_spinning_with};
 use crate::fixture_owner::Fixture;
 use crate::guard::{close_by_lease, lease, leave_with_close, Run};
 use crate::observations::{engage, held_points, open};
-use crate::routes::{all_ended, ready_row, supervisor_in};
+use crate::routes::{all_ended, call_long, julia_bin, ready_row, supervisor_in};
 use crate::support::{call, connect_and_hello, Env};
 use crate::update_fixture;
 use crate::SERIAL;
@@ -160,6 +160,61 @@ async fn update_apply_exits_75_ends_the_trees_and_leaves_the_capsule() {
         Some("true"),
         "the update restart took the capsule with it"
     );
+}
+
+/// `code` run in `workspace_id`'s REPL (`repl.execute`): the text of its value, else the whole reply.
+async fn value_of(run: &Run, workspace_id: &str, code: &str) -> String {
+    let (mut conn, id) = connect_and_hello(&run.env.socket_path).await;
+    let req = serde_json::json!({ "workspace_id": workspace_id, "input": { "kind": "eval", "code": code }, "timeout_ms": 120_000 });
+    let ran = call_long(&mut conn, id, op::REPL_EXECUTE, req, Duration::from_secs(300)).await.payload;
+    ran["values"][0]["text"].as_str().map_or_else(|| format!("no value: {ran}"), str::to_owned)
+}
+
+/// An update restart keeps the row's REPL: the Julia process that holds the row's variables outlives the daemon's exit
+/// 75, and a successor on the same state reaches that process with its variables. The capsule stays, as before, and
+/// the successor's close ends both.
+#[tokio::test]
+#[ignore = "needs a Julia 1.12 (SOT_JULIA_BIN, else julia); run by the harness job with --include-ignored"]
+async fn update_apply_exits_75_keeps_the_repl_and_the_capsule() {
+    let _serial = SERIAL.lock().await;
+    let mut fx = Fixture::new("update_apply_keeps_the_repl");
+    let case = tempfile::tempdir().unwrap();
+    let julia = julia_bin();
+    let mut v = vars(case.path(), "notify", true);
+    v.push(("SOT_JULIA_BIN".to_string(), julia.clone()));
+    let mut run = Run::start("updrepl", &refs(&v), false).await;
+    let (mut conn, mut next_id) = connect_and_hello(&run.env.socket_path).await;
+    let (row, state_dir) = ready_row(&run.env, &mut conn, &mut next_id, "updrepl").await;
+    drop(conn);
+    let (pid, created) = supervisor_in(&run.env, &state_dir).await.expect("the capsule's supervisor answers");
+    let supervisor = fx.watch(pid, Some(created), "the capsule's supervisor").expect("an identity for the supervisor");
+    let pid_text = value_of(&run, &row, "global x = 41; getpid()").await;
+    let p: i32 = pid_text.parse().unwrap_or_else(|_| panic!("the REPL's pid: {pid_text}"));
+    let repl = fx.watch(p, None, "the REPL's Julia").expect("an identity for the REPL's Julia");
+    arm(&case.path().join("updates")).await;
+    let (mut conn, id) = connect_and_hello(&run.env.socket_path).await;
+    let applied = call(&mut conn, id, op::UPDATE_APPLY, serde_json::json!({})).await;
+    drop(conn);
+    fx.save("applied", &applied.payload);
+    let status = run.status_within(Duration::from_secs(60)).await;
+    fx.save("status", describe(status));
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    fx.save("repl_alive", alive(&fx, repl));
+    if status.is_some() {
+        run.successor(&[("SOT_JULIA_BIN", julia.as_str())]).await;
+        fx.save("reached", value_of(&run, &row, "(x + 1, getpid())").await);
+    }
+    fx.save("capsule_alive", alive(&fx, supervisor));
+    let said = run.said();
+    run.end_capsules().await;
+    fx.save("repl_ended", fx.identity(repl).exited(Duration::from_secs(10)));
+    let cleanup = fx.cleanup();
+    assert!(cleanup.complete(), "{cleanup:?}");
+    assert_eq!(fx.saved("status"), Some("exit 75"), "{said}");
+    assert_eq!(fx.saved("repl_alive"), Some("true"), "the REPL's Julia process ended with the daemon's update restart");
+    assert_eq!(fx.saved("reached"), Some(format!("(42, {p})").as_str()), "the successor did not reach the same REPL");
+    assert_eq!(fx.saved("capsule_alive"), Some("true"), "the update restart took the capsule with it");
+    assert_eq!(fx.saved("repl_ended"), Some("true"), "the window's close left the REPL running");
 }
 
 /// A close that began first keeps its own exit: the update's decision finds the lease past `Open` and exits nothing.

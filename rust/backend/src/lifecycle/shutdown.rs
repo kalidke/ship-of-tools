@@ -105,9 +105,16 @@ pub(super) const FOLDERS_WAIT: Duration = Duration::from_secs(2);
 /// ([`terminal`]). Request errors are logged and the chosen code stands; this is no wait for death, and the exit waits no
 /// longer than [`FIRE_WAIT`] for the requests either: a child creation stalled in the OS holds the mutex the fire needs,
 /// and the exit, the backstop's included, does not depend on it. It waits no longer than [`FOLDERS_WAIT`] for the
-/// folders (`sidecars::child::remove_own`), whose rest the next start removes.
+/// REPLs' detach and the folders together ([`detach_then_remove`]); the next start removes the folders' rest.
 pub(crate) fn exit(code: i32) -> ! {
-    terminal(sot_containment::process(), code, crate::sidecars::child::remove_own, |code| std::process::exit(code))
+    terminal(sot_containment::process(), code, detach_then_remove, |code| std::process::exit(code))
+}
+
+/// The terminal's last wait, after the fire, within `bound`: the REPLs' hosts let go, each after its marker or
+/// `sidecars::repl::DETACH_WAIT` (`sidecars::repl::wait_detached`), so no line a host wrote before its marker is lost in
+/// the socket, then the children's temporary folders removed in what is left (`sidecars::child::remove_own`).
+fn detach_then_remove(bound: Duration) {
+    crate::sidecars::child::remove_own(crate::sidecars::repl::wait_detached(bound));
 }
 
 /// [`exit`] for a caught INT or TERM: the same terminal (its claim and its fire) and the same removal of the children's
@@ -116,7 +123,7 @@ pub(crate) fn exit(code: i32) -> ! {
 /// the signal). If the raise returns, the exit is 128 + n.
 #[cfg(unix)]
 pub(crate) fn exit_by_signal(signum: i32) -> ! {
-    terminal(sot_containment::process(), 128 + signum, crate::sidecars::child::remove_own, |code| {
+    terminal(sot_containment::process(), 128 + signum, detach_then_remove, |code| {
         // SAFETY: the default action restored for one valid signal, the signal unblocked in this thread, then raised at
         // this thread; no handler runs.
         unsafe {

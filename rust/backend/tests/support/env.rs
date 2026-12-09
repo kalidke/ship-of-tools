@@ -604,6 +604,13 @@ impl Env {
     /// starts (Codex BLOCKER 1).
     #[cfg(target_os = "linux")]
     pub fn spawn_sotd_as_user_service(&self) -> (String, u32) {
+        self.spawn_sotd_as_user_service_with(&[])
+    }
+
+    /// [`Env::spawn_sotd_as_user_service`] with `extra` in the unit's environment as well; an `SOT_JULIA_BIN` there is
+    /// the daemon's Julia.
+    #[cfg(target_os = "linux")]
+    pub fn spawn_sotd_as_user_service_with(&self, extra: &[(&str, &str)]) -> (String, u32) {
         let unit = format!("sot-test-{}.service", uuid::Uuid::now_v7());
         let setenv = |k: &str, v: &std::ffi::OsStr| format!("--setenv={k}={}", v.to_string_lossy());
         let path = std::env::var_os("PATH").unwrap_or_default();
@@ -624,8 +631,11 @@ impl Env {
             .arg(setenv("PATH", &path))
             .arg(setenv("HOME", &home));
         // The Julia every other test daemon is given (`sotd_command`), so this one's kernel never runs a juliaup launcher.
-        if let Some(julia) = julia_binary() {
+        if let Some(julia) = julia_binary().filter(|_| !extra.iter().any(|(k, _)| *k == "SOT_JULIA_BIN")) {
             command.arg(setenv("SOT_JULIA_BIN", std::ffi::OsStr::new(&julia)));
+        }
+        for (k, v) in extra {
+            command.arg(setenv(k, std::ffi::OsStr::new(v)));
         }
         command
             .arg("--")
