@@ -482,7 +482,9 @@ REPL drawer). Tests:
 `repl/numbers_tests.rs::a_carried_runs_text_is_bounded_and_offered_to_each_window_once`.
 Limits: a REPL the start did not attach within its bound gives its runs back when it attaches, so a window whose hello
 came first reopens its run only at its next connection; a carried run's images, values, errors and other frames are not
-kept, nor its text before the last 64 KiB; a frame published between a hello's subscription and its read of the text
+kept, nor its text before the last 64 KiB, and its kept stdout and stderr are one text, drawn as the run's plain output
+(an error it printed is not colored as stderr); a run that ends between the attach and its window's first hello that
+would name it is named by no hello, so its kept text and its end reach no window that was not connected; a frame published between a hello's subscription and its read of the text
 can reach that window twice, and all of the text can reach a window twice that was connected when its REPL was attached
 late and whose link then ends (it was written the frames live and is offered the text at its first hello after); what a
 window misses while its link is down after its first hello is not given again, as for any run; the windows offered a

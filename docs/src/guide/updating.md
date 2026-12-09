@@ -316,4 +316,8 @@ and the resource tree, and changes in it are not carried to the next version.
   its own: run the installer with `--version` to go back. A session's Julia REPL outlives the backend
   daemon, and a release older than that cannot reach it: a rollback to such a release ends the REPLs first, and so does
   the backend daemon when it stops and finds such a release installed in its place, so a session never gets a second
-  Julia (the REPLs' variables are lost).
+  Julia (the REPLs' variables are lost). Before you run an older release's installer on a computer whose backend
+  daemon was stopped or ended while its sessions' REPLs ran, end them with `~/.local/share/sot/bin/sotd repl-host
+  end-all` (on Windows `& "$env:LOCALAPPDATA\sot\bin\sotd.exe" repl-host end-all` in PowerShell): a release older than
+  the REPL hosts does not know them, and on Linux and macOS its installer takes each one for a daemon that does not
+  answer and refuses to install.
