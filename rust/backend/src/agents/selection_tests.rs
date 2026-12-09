@@ -599,9 +599,9 @@ async fn a_words_selection_is_published_from_the_rows_kernel_or_refused() {
     let dirs = [(); 3].map(|()| tempfile::tempdir().unwrap());
     std::fs::write(project.path().join("doc.pdf"), b"%PDF-1.4").unwrap();
     let workspaces = Workspaces::new();
-    workspaces.insert(row_with_kernel(dirs[0].path(), project.path(), "ws-wd-1", "claude", words.clone()));
-    workspaces.insert(row_with_kernel(dirs[1].path(), project.path(), "ws-wd-2", "codex", answer("text/markdown", b"# a note")));
-    workspaces.insert(row_with_kernel(dirs[2].path(), project.path(), "ws-wd-3", "none", words));
+    workspaces.insert(row_with_kernel(dirs[0].path(), project.path(), "ws-pw-1", "claude", words.clone()));
+    workspaces.insert(row_with_kernel(dirs[1].path(), project.path(), "ws-pw-2", "codex", answer("text/markdown", b"# a note")));
+    workspaces.insert(row_with_kernel(dirs[2].path(), project.path(), "ws-pw-3", "none", words));
     let file = |id: &str| {
         let folder = state_dir_for(state.path(), id);
         std::fs::create_dir_all(&folder).unwrap();
@@ -611,8 +611,8 @@ async fn a_words_selection_is_published_from_the_rows_kernel_or_refused() {
         node_id: "files:doc.pdf".into(), page, first: 0, last: 1, len: text.len() as u32, digest: selection_digest(text),
     };
 
-    let shared = file("ws-wd-1");
-    assert_eq!(set_words(Some(state.path()), &workspaces, true, 9_006_001, "ws-wd-1", &sel(2, "alpha beta")).await, Ok(SelectionState::Held));
+    let shared = file("ws-pw-1");
+    assert_eq!(set_words(Some(state.path()), &workspaces, true, 9_006_001, "ws-pw-1", &sel(2, "alpha beta")).await, Ok(SelectionState::Held));
     let doc: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&shared).unwrap()).unwrap();
     assert_eq!(doc["systemMessage"], "Selection: doc.pdf page 2");
     let context = doc["hookSpecificOutput"]["additionalContext"].as_str().unwrap();
@@ -622,21 +622,21 @@ async fn a_words_selection_is_published_from_the_rows_kernel_or_refused() {
     assert_eq!(asked["payload"]["params"], serde_json::json!({"page": 2, "words": true}), "the window's own request");
 
     for (name, bad) in [("another text", sel(2, "alpha beat")), ("another page", sel(3, "alpha beta"))] {
-        assert!(set_words(Some(state.path()), &workspaces, true, 9_006_001, "ws-wd-1", &sel(2, "alpha beta")).await.is_ok());
-        let got = set_words(Some(state.path()), &workspaces, true, 9_006_001, "ws-wd-1", &bad).await;
+        assert!(set_words(Some(state.path()), &workspaces, true, 9_006_001, "ws-pw-1", &sel(2, "alpha beta")).await.is_ok());
+        let got = set_words(Some(state.path()), &workspaces, true, 9_006_001, "ws-pw-1", &bad).await;
         assert_eq!(got, Err(selection_code::NOT_FILE_TEXT), "{name}");
         assert!(!shared.exists(), "{name}: the refusal removes the file");
     }
-    assert!(set_words(Some(state.path()), &workspaces, true, 9_006_001, "ws-wd-1", &sel(2, "alpha beta")).await.is_ok());
+    assert!(set_words(Some(state.path()), &workspaces, true, 9_006_001, "ws-pw-1", &sel(2, "alpha beta")).await.is_ok());
     forget(9_006_001);
     assert!(!shared.exists(), "the setter's end withdraws it");
 
-    let noted = file("ws-wd-2");
+    let noted = file("ws-pw-2");
     std::fs::write(&noted, "old").unwrap();
-    let got = set_words(Some(state.path()), &workspaces, true, 9_006_002, "ws-wd-2", &sel(2, "alpha beta")).await;
+    let got = set_words(Some(state.path()), &workspaces, true, 9_006_002, "ws-pw-2", &sel(2, "alpha beta")).await;
     assert_eq!(got, Err(selection_code::NOT_FILE_TEXT), "a note in place of words");
     assert!(!noted.exists(), "the refusal removes the file");
-    let got = set_words(Some(state.path()), &workspaces, true, 9_006_003, "ws-wd-3", &sel(2, "alpha beta")).await;
+    let got = set_words(Some(state.path()), &workspaces, true, 9_006_003, "ws-pw-3", &sel(2, "alpha beta")).await;
     assert_eq!(got, Err(selection_code::NO_AGENT));
     assert!(!dirs[2].path().join("asked").exists(), "no kernel request for a row that takes no text");
 }
