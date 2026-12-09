@@ -3791,3 +3791,29 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
     - After the publish: a window computer's session reported at 19:49 that its install was pinned at 0.7.4,
       ran a plain install on the maintainer's word in its pane and reported the installer's pass and the pin
       gone at 20:33; the comm matrix between it and the hub ran at 20:35, six lines of six, in under 20 seconds.
+- The 0.7.6 release's cut, 2026-12-08, a fixes release with no candidate: the maintainer said at 09:16 to cut it,
+    having been told the steps (the whole local gate, the cut, the hub's install by archive with its daemon's
+    restart and the end of open REPLs, a window computer's install and the comm matrix, the manual's section for
+    his approval, the publish on his word). The whole local gate passed at 09:23 on the commit before the
+    release's, the cut was pushed at 09:25, and the release workflow ran from 09:25 to 09:45, every job green.
+    The manual's section was written and built during the run and kept on a side branch.
+    - The hub's install by archive at 09:46 changed nothing and ended with the installer's refusal, because seven
+      sessions there had open REPLs. The word to cut had named the end of open REPLs in general, and the session
+      did not pass the flag that restarts over them (`--restart-daemon`), against the lesson of 0.7.5's cut, and
+      asked again with the seven named. The answer came at about 11:00; the second run, with the flag, ended at
+      11:03 and every session was there after it. A minute later each of three watched computers held one
+      `nvidia-smi` of the hub's new monitor sampler. The 74 minutes between the two runs were the question's.
+    - The publish: the maintainer said to publish at 11:38, before the window computer's install and the matrix,
+      and the release was published that minute with the workflow's generated notes. The window computer's
+      session had held its install, since an archive install pins and the maintainer had told it not to pin
+      that computer; on his choice, after the publish, it ran a plain install, which stopped once for the one
+      open REPL there and passed on his word in its pane, reported at 18:27. The comm matrix between it and
+      the hub ran at 18:29, six lines of six.
+    - The manual: on the maintainer's word at 18:52 its section for the release and the package page's records
+      were on `main`, and the `stable` branch took that commit's tree by a merge commit pushed at 18:53. Its
+      docs run ended at 19:00, green, but GitHub Pages failed to build the site from both new commits of the
+      site's branch (`main`'s at 18:59 and `stable`'s at 19:00), saying only that the build failed; the content
+      differed from the last good build only in the pages that changed. One rebuild of the same commit,
+      requested through GitHub's API at 19:01, built in seconds, and the site's stable and dev pages showed
+      the release's section when read at 19:03. A green docs run does not prove a deploy: the site is read
+      after it, and a failed Pages build with nothing changed is built again once before anything else.
