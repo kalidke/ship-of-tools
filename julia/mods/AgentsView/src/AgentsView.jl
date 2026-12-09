@@ -1,17 +1,17 @@
 """
     AgentsView
 
-The agents view, the first mod of ADR 0051: each row's work-state and current tool, and its subagents, from
-`Event{:rows}` (rows' `workspace.list`) and `Event{:agent}` (one line of the agent record each). Lines are placed by
-their `t`, never by arrival, so a line that arrives late lands where it belongs. The mod host that loads it, and the
-record it reads, are not built.
+The agents view, the first mod of ADR 0051: each row's work-state and current tool, its subagents, and a timeline of
+the last two hours, from `Event{:rows}` (rows' `workspace.list`) and `Event{:agent}` (one line of the agent record
+each). Lines are placed by their `t`, never by arrival, so a line that arrives late lands where it belongs. The mod host
+that loads it, and the record it reads, are not built.
 """
 module AgentsView
 
 using ConceptExplorerCore
-import ConceptExplorerCore: react, tree_children
+import ConceptExplorerCore: react, tree_children, preview
 
-const WINDOW_MS = 2 * 3_600_000   # what ended this long before now is dropped
+const WINDOW_MS = 2 * 3_600_000   # the timeline's span; what ended before it is dropped
 const DIM_MS = 3_600_000          # an ended subagent stays in the tree, dimmed, this long
 const AGE_MS = 60_000             # ages are told changed once a minute
 const OPEN = -1                   # the end of what has not ended
@@ -240,6 +240,94 @@ function tree_children(m::Agents, id::AbstractString)
               :agents_subagent; payload = Dict{String,Any}("color" => l.t1 == OPEN ? "working" : "done",
                                                            "dim" => l.t1 != OPEN))
      for (k, l) in shown_subs(r, m.now)]
+end
+
+"""
+    Bar(lane, t0, t1, kind, label, open)
+
+One drawn span of a [`Timeline`](@ref): a turn (`kind` `:person`, `:subagent` or `:system`), a subagent's run
+(`:run`) or a tool call (`:call`, `label` its tool), clipped to the window; `open` when it has not ended.
+"""
+struct Bar
+    lane::Int
+    t0::Int64
+    t1::Int64
+    kind::Symbol
+    label::String
+    open::Bool
+end
+
+"""
+    Timeline
+
+What a preview draws: a title, the lanes top to bottom, the bars, the window `from`..`to` in milliseconds and, for a
+subagent, the first lines of its hand-back.
+"""
+struct Timeline
+    title::String
+    lanes::Vector{String}
+    bars::Vector{Bar}
+    from::Int64
+    to::Int64
+    note::String
+end
+
+"""
+    timeline(m, id) -> Union{Timeline,Nothing}
+
+A row's timeline (`id` its workspace id): a lane per session and per subagent, over the last two hours. A subagent's
+(`"<row>/<agent_id>"`): its own lane. `nothing` for an id the view does not hold.
+"""
+function timeline(m::Agents, id::AbstractString)
+    rid, sub = occursin('/', id) ? split(id, '/'; limit = 2) : (id, "")
+    r = get(m.rows, rid, nothing)
+    r === nothing && return nothing
+    from, to = m.now - WINDOW_MS, m.now
+    ids = isempty(sub) ? sort!([k for (k, l) in r.lanes if running(l) || l.last >= from];
+                                by = k -> (r.lanes[k].kind == :subagent, r.lanes[k].t0)) : [String(sub)]
+    all(k -> haskey(r.lanes, k), ids) || return nothing
+    bars = Bar[]
+    bar(i, t0, t1, kind, label) = t1 == OPEN || t1 >= from ?
+        push!(bars, Bar(i, max(t0, from), t1 == OPEN ? to : min(t1, to), kind, label, t1 == OPEN)) : nothing
+    labels = String[]
+    for (i, k) in enumerate(ids)
+        l = r.lanes[k]
+        push!(labels, l.kind == :session ? "session $(first(k, 8))" : name(r, l))
+        l.kind == :subagent && bar(i, l.t0, l.t1, :run, "")
+        foreach(x -> bar(i, x.t0, x.t1, x.by, ""), l.turns)
+        foreach(c -> bar(i, c.t0, c.t1, :call, c.tool), values(l.calls))
+    end
+    if isempty(sub)
+        title = joinparts(r.label, r.state, doing(r, m.now), r.prompt)
+        return Timeline(title, labels, bars, from, to, "")
+    end
+    l = r.lanes[sub]
+    Timeline(joinparts(name(r, l), l.agent_type, l.t1 == OPEN ? "running" : "done"), labels, bars, from, to, l.handback)
+end
+
+"""
+    draw_png(t::Timeline, w, h) -> Vector{UInt8}
+
+The PNG of a timeline at `w` by `h` pixels. Its method is the CairoMakie extension's, loaded at the first preview.
+"""
+function draw_png end
+
+const CAIRO = Base.PkgId(Base.UUID("13f3f980-e62b-5c42-98c6-ff1f3baf88f0"), "CairoMakie")
+note(s) = PreviewPayload("text/plain", Vector{UInt8}(codeunits(s)), Dict{String,Any}())
+
+function preview(m::Agents, id::AbstractString, params::AbstractDict)
+    t = timeline(m, id)
+    t === nothing && return note("The agents view holds no node $(repr(id)).")
+    if !hasmethod(draw_png, Tuple{Timeline,Int,Int})
+        try
+            Base.require(CAIRO)
+        catch
+            return note("CairoMakie could not be loaded, so the timeline is not drawn.")
+        end
+        changed(m, m.listed...)   # windows asked while it loaded ask again
+    end
+    w, h = (clamp(round(Int, get(params, k, d)), 120, 8000) for (k, d) in (("fit_w", 800), ("fit_h", 400)))
+    PreviewPayload("image/png", Base.invokelatest(draw_png, t, w, h), Dict{String,Any}())
 end
 
 end # module

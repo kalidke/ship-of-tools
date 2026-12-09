@@ -405,6 +405,8 @@ Item 41 (a row's REPL outlives a daemon restart) is not built and not ordered; t
   fallback) and `changed` (no method in core; the host's). Tested by `core/test/mods.jl`. The mod host that loads mods
   and calls them (`julia/mods/`, its supervisor, its wire) is not built, so nothing calls them yet. `Mode`, `Tool` and
   `Capture` left core before the 0.7.0 tag.
+- The agents view (`julia/mods/AgentsView`, its own page), the first mod, against those declarations alone: its
+  state, tree and CairoMakie timeline, tested by replaying record lines. No host loads it and no record feeds it yet.
 - The wire of each child: kernel NDJSON and `KERNEL_PROTOCOL_VERSION`; Pluto's `READY`, `OPEN`, `URL` and `ERR` lines
   (`julia/pluto/start.jl`); MathJax's `{"ready":true}` and `{id, tex, display}` lines (`render.mjs`); the REPL's frames.
   A shape changes together with its other side.

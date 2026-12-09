@@ -1,13 +1,13 @@
 # The agents view's done list (ADR 0051, Build, item 4): synthetic record lines, shaped as Claude Code's hook inputs
-# project into the record, replayed into the view, and the tree and the spans that come out. No host: the tests stand
-# in for it, calling `react` in arrival order and taking `changed` with a method of their own.
+# project into the record, replayed into the view, and the tree, the spans, the timeline and its PNG that come out. No
+# host: the tests stand in for it, calling `react` in arrival order and taking `changed` with a method of their own.
 
 using Test
 using JSON3
 using ConceptExplorerCore
-import ConceptExplorerCore: react, tree_children
+import ConceptExplorerCore: react, tree_children, preview
 using AgentsView
-using AgentsView: Agents, OPEN
+using AgentsView: Agents, OPEN, timeline
 
 const CHANGED = Vector{Vector{String}}()
 ConceptExplorerCore.changed(::Agents, ids::AbstractString...) = (push!(CHANGED, collect(String, ids)); nothing)
@@ -212,5 +212,81 @@ overnight() = [line(YESTERDAY; hook = "SessionStart", session_id = S1, source = 
         tick!(m, 3 * 60 * MIN)
         @test isempty(lane(m, "r", S1).calls)
         @test labels(m) == ["r · idle"]                         # its latest session kept: never "no record"
+    end
+end
+
+# A timeline's bars of the given kinds, relative to T0: a call as its tool's name, the rest as their kind.
+bars(tl, kinds...) = sort!([(b.kind == :call ? b.label : b.kind, b.t0 - T0, b.t1 - T0, b.open)
+                            for b in tl.bars if b.kind in kinds]; by = x -> x[2])
+
+@testset "agents view: timeline and preview" begin
+    @testset "a row's timeline: its lane, turns, calls and title over the last two hours" begin
+        m = Agents()
+        rows!(m, 0, ("rowA", "alpha", "working"), ("rowB", "beta", "idle"))
+        replay!(m, "rowA", [prompt(1000, S1, "fix the parser\nand its tests"), pre(2000, S1, "Read", "u1"),
+                            post(2100, S1, "Read", "u1", 100), pre(3000, S1, "Bash", "u2")])
+        tick!(m, 63_000)
+        tl = timeline(m, "rowA")
+        @test tl.lanes == ["session 5f0c6a52"]
+        @test tl.to == T0 + 63_000 && tl.to - tl.from == 2 * 60 * MIN
+        @test bars(tl, :person) == [(:person, 1000, 63_000, true)]          # open: drawn to now
+        @test bars(tl, :call) == [("Read", 2000, 2100, false), ("Bash", 3000, 63_000, true)]
+        @test tl.title == "alpha · working · Bash 1m · fix the parser"
+        @test isempty(timeline(m, "rowB").bars)
+        @test timeline(m, "nosuchrow") === nothing && timeline(m, "rowA/nosuchagent") === nothing
+    end
+
+    @testset "subagents and a nested session: a lane each, in order, and a subagent's own timeline" begin
+        m = Agents()
+        rows!(m, 0, ("r", "r", "working"))
+        replay!(m, "r", [probes(); nested(); handbacks()])
+        tick!(m, 320_000)
+        tl = timeline(m, "r")
+        @test tl.lanes == ["session 5f0c6a52", "session 9a7b3c10", "bg probe", "fg probe"]
+        @test (:person, 0, 300_000, false) in bars(tl, :person)
+        @test bars(tl, :subagent) == [(:subagent, 311_000, 320_000, true)]
+        @test bars(tl, :run) == [(:run, 1200, 310_000, false), (:run, 1300, 299_000, false)]
+        sub = timeline(m, "r/a1")
+        @test sub.title == "bg probe · general-purpose · done"
+        @test sub.lanes == ["bg probe"]
+        @test sub.note == "report: sub-bg\nsecond line\nthird"
+        @test [(b.kind, b.label) for b in sub.bars] == [(:run, ""), (:call, "Bash")]
+    end
+
+    @testset "a turn opened the day before is drawn open across the whole window" begin
+        m = Agents()
+        rows!(m, 2000, ("r", "r", "working"))
+        replay!(m, "r", overnight())
+        tick!(m, 2000)
+        tl = timeline(m, "r")
+        @test bars(tl, :person) == [(:person, tl.from - T0, 2000, true)]
+        @test bars(tl, :call) == [("Bash", tl.from - T0, 2000, true)]
+    end
+
+    @testset "what ended before the window is not drawn" begin
+        m = Agents()
+        rows!(m, 0, ("r", "r", "idle"))
+        replay!(m, "r", [prompt(0, S1, "x"), pre(100, S1, "Read", "u1"), post(200, S1, "Read", "u1", 100),
+                         line(300; hook = "Stop", session_id = S1)])
+        tick!(m, 3 * 60 * MIN)
+        @test isempty(timeline(m, "r").bars) && isempty(timeline(m, "r").lanes)
+    end
+
+    @testset "the preview: CairoMakie loads at the first one, and the PNG is the pane's size" begin
+        m = Agents()
+        rows!(m, 0, ("r", "r", "working"))
+        replay!(m, "r", [prompt(0, S1, "draw me"), pre(1000, S1, "Bash", "u1"), post(4000, S1, "Bash", "u1", 3000),
+                         pre(5000, S1, "Read", "u2"),
+                         line(5100; hook = "SubagentStart", session_id = S1, agent_id = "a1", agent_type = "Explore")])
+        @test !hasmethod(AgentsView.draw_png, Tuple{AgentsView.Timeline,Int,Int})
+        pp = preview(m, "r", Dict{String,Any}("fit_w" => 640, "fit_h" => 360))
+        @test CHANGED[end] == ["r"]                             # its rows, told once CairoMakie has loaded
+        @test pp.mime == "image/png"
+        @test pp.data[1:8] == UInt8[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
+        @test ntoh(reinterpret(UInt32, pp.data[17:20])[1]) == 640
+        @test ntoh(reinterpret(UInt32, pp.data[21:24])[1]) == 360
+        @test preview(m, "r/a1", Dict{String,Any}("fit_w" => 300, "fit_h" => 200)).mime == "image/png"
+        nothere = preview(m, "elsewhere", Dict{String,Any}("fit_w" => 300, "fit_h" => 200))
+        @test nothere.mime == "text/plain" && occursin("no node", String(copy(nothere.data)))
     end
 end

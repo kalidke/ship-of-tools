@@ -4,7 +4,15 @@ uuid = "da797e12-ea11-4734-a9d9-104a64568471"
 [deps]
 ConceptExplorerCore = "5a28ea34-b669-4214-86b0-825ecd8fbc7c"
 
+# CairoMakie loads at the first preview, not with the mod (ADR 0051, "The first mod"); the drawing is its extension.
+[weakdeps]
+CairoMakie = "13f3f980-e62b-5c42-98c6-ff1f3baf88f0"
+
+[extensions]
+AgentsViewCairoMakieExt = "CairoMakie"
+
 [compat]
+CairoMakie = "0.15"
 JSON3 = "1"
 julia = "1.12"
 
@@ -12,8 +20,9 @@ julia = "1.12"
 ConceptExplorerCore = { path = "../../../core" }
 
 [extras]
+CairoMakie = "13f3f980-e62b-5c42-98c6-ff1f3baf88f0"
 JSON3 = "0f8b85d8-7281-11e9-16c2-39a750bddbf1"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 
 [targets]
-test = ["JSON3", "Test"]
+test = ["CairoMakie", "JSON3", "Test"]

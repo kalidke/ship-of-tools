@@ -3,15 +3,17 @@ Part of sidecars: see ../../../rust/backend/src/sidecars/CLAUDE.md.
 # julia/mods/AgentsView: the agents view
 
 The first mod of ADR 0051 (`docs/history/adr/0051-mods.md`, "The first mod"): each row's work-state and current tool,
-and its subagents. It is a package against core's mod declarations (`Mod`, `Event{K}`, `react`, `tree_children`,
-`changed`) and nothing else. Its timeline preview is not built yet.
+its subagents, and a CairoMakie timeline of its last two hours, a lane per session and per subagent. It is a package
+against core's mod declarations (`Mod`, `Event{K}`, `react`, `tree_children`, `preview`, `changed`) and nothing else.
 
 **Unbuilt around it:** the mod host that would load it and call it (`julia/mods/`, ADR 0051 item 1), the daemon's
 record and its writer, `sotd agent-record` (item 2), and the window's Mods mode (item 3). Nothing runs it today but its
 tests and scripts that feed it by hand.
 
 - `src/AgentsView.jl`: the state, from `Event{:rows}` (`data["workspaces"]`, `workspace.list`'s entries: `workspace_id`,
-  `label`, `slug`, `agent_state`) and `Event{:agent}` (one record line each, `row` its workspace id), and the tree.
+  `label`, `slug`, `agent_state`) and `Event{:agent}` (one record line each, `row` its workspace id); the tree; and
+  `timeline`, the pure model a preview draws. `ext/AgentsViewCairoMakieExt.jl`: the drawing, a CairoMakie extension
+  that `preview` loads with `Base.require` at the first preview, then tells its rows `changed`.
 - The record line keys it reads: `t`, `hook`, `session_id`, `agent_id`, `agent_type`, `tool_name`, `tool_use_id`,
   `duration_ms`, `is_interrupt`, `notification_type`, `prompt` (its first lines), `launched_agent_id`, and an Agent
   call's `description` and `subagent_type`. `prompt`, `description` and `subagent_type` are this reader's names for
@@ -25,5 +27,5 @@ tests and scripts that feed it by hand.
   `<task-notification>` the system's; a subagent is named by the Agent result that carried its id back, while it runs
   without one by the one open Agent call of its type, else by its type; a row with no line reads `no record`; a row
   shows the session that acted last; what ended two hours before now goes, but a row keeps its latest session.
-- Tests: `julia --project=julia/mods/AgentsView -e 'using Pkg; Pkg.test()'`. The hosted run and the local gate do not
-  run them yet.
+- Tests: `julia --project=julia/mods/AgentsView -e 'using Pkg; Pkg.test()'` (CairoMakie is a test dependency). The
+  hosted run and the local gate do not run them yet.
