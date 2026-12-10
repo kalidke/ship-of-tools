@@ -116,6 +116,16 @@ async fn ending_a_delivery_whose_owner_is_gone_returns_at_once() {
     lock(&hub.desks).entry("T0AAAA".into()).or_default().ending = Some(ask);
     drop(tokio::spawn(async move { drop(owner.recv().await) }));
     end(hub).await;
+    // An owner whose receiver is gone while the request's answer stays alive: the state tokio leaves when a send is
+    // counted in before the receiver's close and pushed after its drain, the request kept in the channel by the desk's
+    // sender (`chat_mail_tests::a_filing_waiting_behind_another_workspaces_ends_at_once_with_its_delivery` waited
+    // `MAIL_END` on it). Here the owner takes the request and its task keeps it as its output.
+    let hub = Hub::new();
+    let (ask, mut owner) = mpsc::unbounded_channel::<oneshot::Sender<()>>();
+    lock(&hub.desks).entry("T0AAAA".into()).or_default().ending = Some(ask);
+    let kept = tokio::spawn(async move { owner.recv().await });
+    end(hub).await;
+    drop(kept);
 }
 
 /// C7: one channel id watched in two workspaces is two slots, each released, held and stated on its own.
