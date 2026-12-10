@@ -534,22 +534,22 @@
         assert_eq!(warned, 1, "a bad line is logged once per change, not once a line:\n{logged}");
     }
 
-    /// A sampler that ends says why on stderr, and the death's log line names it even when its stdout closed first:
-    /// the stand-in closes its stdout, then says why a tenth of a second later, then exits.
+    /// Runs the stand-in sampler `script` as host `name` until its death shows as a stale tick, and returns the line
+    /// logged for the death and how long the sampler took to be shown stale.
     #[cfg(unix)]
-    #[tokio::test]
-    async fn a_sampler_that_ends_is_logged_with_its_last_words() {
+    async fn the_death_logged_of(name: &str, script: &str) -> (String, Duration) {
         let log = sot_platform::test_log::capture();
         let dir = tempfile::tempdir().unwrap();
         let stub = dir.path().join("sampler");
-        sot_platform::test_exec::write_executable(&stub, "#!/bin/sh\nexec 1>&-\nsleep 0.1\necho 'sampler-last-words-red' >&2\nexit 1\n");
-        STUB_SAMPLER.lock().unwrap().push(("stub-last-words".to_string(), stub.to_string_lossy().into_owned()));
+        sot_platform::test_exec::write_executable(&stub, script);
+        STUB_SAMPLER.lock().unwrap().push((name.to_string(), stub.to_string_lossy().into_owned()));
         let sig: &'static sot_containment::Signal = Box::leak(Box::new(sot_containment::Signal::new()));
         let (tick_tx, mut ticks) = broadcast::channel::<HostLatest>(16);
-        let host = MonitorHost { name: "stub-last-words".to_string(), ssh_alias: None, local: true };
+        let host = MonitorHost { name: name.to_string(), ssh_alias: None, local: true };
         let rings = Arc::new(Mutex::new(HashMap::from([(host.name.clone(), HostRing::new())])));
+        let began = std::time::Instant::now();
         let task = tokio::spawn(supervise(host, tick_tx, rings, sig));
-        let stale = tokio::time::timeout(Duration::from_secs(5), async {
+        let stale = tokio::time::timeout(Duration::from_secs(15), async {
             while let Ok(tick) = ticks.recv().await {
                 if tick.stale {
                     return true;
@@ -558,12 +558,53 @@
             false
         })
         .await;
+        let took = began.elapsed();
         sig.fire().expect("fire");
         let _ = tokio::time::timeout(Duration::from_secs(2), task).await;
         assert_eq!(stale, Ok(true), "the ended sampler's host shows stale");
         let logged = log.text();
         let died = logged.lines().find(|line| line.contains(" WARN ") && line.contains("sampler died"));
-        assert!(died.is_some_and(|line| line.contains("sampler-last-words-red")), "the death names its last words:\n{logged}");
+        (died.unwrap_or_else(|| panic!("the death is logged:\n{logged}")).to_string(), took)
+    }
+
+    /// A sampler that ends says why on stderr, and the death's log line names it even when its stdout closed first:
+    /// the stand-in closes its stdout, then says why a tenth of a second later, then exits.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_sampler_that_ends_is_logged_with_its_last_words() {
+        let script = "#!/bin/sh\nexec 1>&-\nsleep 0.1\necho 'sampler-last-words-red' >&2\nexit 1\n";
+        let (died, _) = the_death_logged_of("stub-last-words", script).await;
+        assert!(died.contains("sampler-last-words-red"), "the death names its last words: {died}");
+    }
+
+    /// The words are read to the end of stderr however long they take: a stand-in that says why 2 s after closing its
+    /// stdout (past any fixed wait the read once had) has them logged, and its death is shown at the end of
+    /// stderr, not at a bound.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn last_words_that_come_late_are_logged() {
+        let script = "#!/bin/sh\nexec 1>&-\nsleep 2\necho 'sampler-late-words-red' >&2\nexit 1\n";
+        let (died, took) = the_death_logged_of("stub-late-words", script).await;
+        assert!(died.contains("sampler-late-words-red"), "the death names its late words: {died}");
+        assert!(!died.contains("did not end"), "stderr ended, so the death does not say it did not: {died}");
+        assert!(took < Duration::from_secs(4), "a sampler that ends adds no wait to its own exit: {took:?}");
+    }
+
+    /// A sampler that closes its stdout and keeps its stderr open (a hung one, or a descendant holding the pipe) is
+    /// read only to `STDERR_END_GUARD`: its death is logged with what it said and that its stderr did not end, and its
+    /// process is gone, ended with its tree.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_stderr_that_never_ends_is_guarded_and_the_sampler_ended() {
+        let dir = tempfile::tempdir().unwrap();
+        let pid = dir.path().join("pid");
+        let script = format!("#!/bin/sh\nexec 1>&-\necho $$ > '{}'\necho 'sampler-held-words-red' >&2\nexec sleep 600\n", pid.display());
+        let pidfile = sot_containment::leftover::Leftover::of_file(pid);
+        let (died, took) = the_death_logged_of("stub-held-stderr", &script).await;
+        assert!(died.contains("sampler-held-words-red"), "the death names what it said: {died}");
+        assert!(died.contains("its stderr did not end in 5s"), "the death says its stderr did not end: {died}");
+        assert!(took >= STDERR_END_GUARD && took < STDERR_END_GUARD + Duration::from_secs(3), "the read ended at the guard: {took:?}");
+        assert!(pidfile.gone(), "the sampler holding stderr was ended");
     }
 
 #[cfg(test)]

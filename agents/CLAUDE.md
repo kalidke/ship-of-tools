@@ -684,6 +684,11 @@ of each.
   a result or report in the project log as an experiment page or a journal entry (with none, its path named), and exits 0; a page elsewhere, which the Queue cannot open, is refused with
   exit 2. It runs no `sot-fe` for a page; a session opens one only when its person asks, with `sot-fe docs`.
   Everything else badges through `sot-fe preview` as before. `tests/test-show-result.sh`.
+- The `show-result` skill also tells a session to put text its person asks to paste on the clipboard itself (the
+  maintainer, 2026-12-09: sessions copy for him): an OSC 52 copy written to the terminal of the row's agent, the process
+  `sot-capsule` started, found through the session's own process ancestors, since a session's shell has no
+  `/dev/tty` and its output is captured. Linux and macOS only; the window's half, the copy to the clipboard of the
+  session on screen, is the agent pane's (fe-ui). No test here: the skill's command reads the live process tree.
 - `sot-fe restart <session>` (`sot-fe/sot-fe-row.sh`, `send_workspace_restart`): the words and exit codes of rows' `workspace.restart`,
   which starts a marked Ready Codex session's agent again under this computer's Ship of Tools, in a new conversation (the
   daemon's rules are rows'). `<session>` is as typed, a slug as `sot-fe version` lists it after `row`, or an id. The verb

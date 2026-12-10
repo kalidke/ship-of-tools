@@ -274,7 +274,8 @@ tasks → timeline → step-detail view).
   the terminal (OSC 52), puts the text on the clipboard of the computer whose window shows the session, on every
   system, whichever computer the session runs on. The status line says how many characters were copied. Only the
   session on screen copies; what a session asked while you were viewing another is dropped. A copy of more than about
-  768 KB of text is dropped whole, and a program cannot read your clipboard this way.
+  768 KB of text is dropped whole, and a program cannot read your clipboard this way. A session you ask to copy
+  something for you puts it there itself this way, when it runs on Linux or macOS.
 
 ### Hand it a file, or a crop of an image
 

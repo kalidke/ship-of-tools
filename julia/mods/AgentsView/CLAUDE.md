@@ -16,7 +16,7 @@ tests and scripts that feed it by hand.
   that `preview` loads with `Base.require` at the first preview, then tells its rows `changed`.
 - A tool's color is fixed by its name (`tool_color`, no state): one color for each of the tools Claude Code and Codex
   commonly call, no two alike, a renamed tool (`Task`, `shell`) on its canonical tool's, and one neutral gray for any
-  other tool, which the legend still names. Its tests run in the scoped gate, the whole gate and the hosted Julia job.
+  other tool, which the legend still names.
 - The record line keys it reads: `t`, `hook`, `session_id`, `agent_id`, `agent_type`, `tool_name`, `tool_use_id`,
   `duration_ms`, `is_interrupt`, `notification_type`, `prompt` (its first lines), `launched_agent_id`, and an Agent
   call's `description` and `subagent_type`. `prompt`, `description` and `subagent_type` are this reader's names for
@@ -31,4 +31,6 @@ tests and scripts that feed it by hand.
   without one by the one open Agent call of its type, else by its type; a row with no line reads `no record`; a row
   shows the session that acted last; what ended two hours before now goes, but a row keeps its latest session.
 - Tests: `julia --project=julia/mods/AgentsView -e 'using Pkg; Pkg.test()'` (CairoMakie is a test dependency). The
-  hosted run and the local gate do not run them yet.
+  whole gate runs them, the scoped gate when this folder changes, and the hosted run in a job of its own on Julia
+  1.12 (`agents-view` in `.github/workflows/CI.yml`), since Pkg.test's first build of CairoMakie outlasts the bound of
+  the job that tests the other Julia packages.

@@ -1,6 +1,6 @@
 ---
 name: show-result
-description: Surface a result you just produced (plot, image, screenshot, PDF, HTML report, built doc, output file, published page) — badge it into the FE nav/preview pane, write an HTML report into the project log, or open a URL in the OS browser. Never merely name a path or URL in text.
+description: Surface a result you just produced (plot, image, screenshot, PDF, HTML report, built doc, output file, published page) — badge it into the FE nav/preview pane, write an HTML report into the project log, or open a URL in the OS browser. Never merely name a path or URL in text. Also puts text your person wants to paste on their clipboard yourself ("copy this", "copy it so I can paste it", "put it on my clipboard").
 ---
 
 # show-result — put what you made in front of the user
@@ -79,6 +79,33 @@ after `sot-fe` actually succeeded.
 Images only, drawn under the figure — write what you'd put under it in a
 paper. Sticky to (workspace, file); a re-preview WITHOUT `--caption` clears
 it. Max 300 chars.
+
+## Copy text to your person's clipboard
+
+When your person asks you to copy something so they can paste it ("copy that", "put it on my clipboard"), put it
+there yourself, on Linux and macOS: write it to your session's terminal as a terminal copy (OSC 52), and the window
+puts it on the clipboard of the computer it runs on, its status line saying how many characters. Do not ask them to
+select it, press a key or type `/copy`.
+
+```bash
+f=<a file holding exactly the text>
+p=$$; t=
+while [ "${p:-0}" -gt 1 ]; do
+  pp=$(ps -o ppid= -p "$p" | tr -d ' ')
+  case $(ps -o comm= -p "$pp") in *sot-capsule) t=$(ps -o tty= -p "$p" | tr -d ' '); break ;; esac
+  p=$pp
+done
+[ -n "$t" ] && printf '\033]52;c;%s\a' "$(base64 < "$f" | tr -d '\n')" > "/dev/$t" && echo "copied $(wc -c < "$f") bytes"
+```
+
+- Your shell has no `/dev/tty`, and what your commands print is captured, not drawn, so the loop finds the terminal
+  of your session's agent: the process the row's supervisor (`sot-capsule`) started. No terminal found means you
+  are not in a row; say so.
+- Only the session on screen copies: a copy made while your person views another session is dropped, and you cannot
+  tell. An ask typed in your pane means they are looking at it, so copy at once.
+- At most about 768 KB of text; a larger copy is dropped whole. Copy only what they asked for.
+- Say in your reply that it is on their clipboard, with its size and first words.
+- On Windows this does not work yet: make the text your whole reply and ask them to type `/copy`.
 
 ## Don't
 

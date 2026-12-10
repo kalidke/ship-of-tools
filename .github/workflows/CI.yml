@@ -32,6 +32,12 @@ concurrency:
   # Cancel intermediate builds: only if it is a pull request build.
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ startsWith(github.ref, 'refs/pull/') }}
+env:
+  # Julia builds each package image for one CPU target, by default the model of the runner that builds it (native).
+  # A hosted Linux or Windows runner's model changes from run to run, and Julia rejects an image that uses a feature
+  # the runner lacks, so a restored depot cache was built again in full (2026-12-09: 266 packages in the 1.12 test
+  # job, 286 in the docs job). An image built for generic loads on every runner.
+  JULIA_CPU_TARGET: generic
 jobs:
   test:
     name: Julia ${{ matrix.version }} - ${{ matrix.os }} - ${{ matrix.arch }}
@@ -193,15 +199,43 @@ jobs:
       - name: Test ShipToolsVideoFile
         timeout-minutes: 5
         run: julia --project=julia/plugins/video-file -e 'using Pkg; Pkg.instantiate(); Pkg.test(coverage=true)'
-      - name: Test AgentsView
-        timeout-minutes: 5
-        run: julia --project=julia/mods/AgentsView -e 'using Pkg; Pkg.instantiate(); Pkg.test(coverage=true)'
       - name: Test the rc gate's Julia step on an old manifest
         timeout-minutes: 5
         run: bash scripts/tests/test-rc-gate-julia-manifest.sh
       - uses: julia-actions/julia-processcoverage@v1
         with:
-          directories: core/src,julia/kernel/src,julia/repl/src,julia/plugins/pdf-file/src,julia/plugins/video-file/src,julia/mods/AgentsView/src
+          directories: core/src,julia/kernel/src,julia/repl/src,julia/plugins/pdf-file/src,julia/plugins/video-file/src
+      - uses: codecov/codecov-action@v7
+        with:
+          files: lcov.info
+          token: ${{ secrets.CODECOV_TOKEN }}
+          fail_ci_if_error: false
+  # The agents view's suite draws with CairoMakie. Pkg.test builds every package under its own flags (bounds checks
+  # on), a build the depot's ordinary one does not serve, and with no cache that build of CairoMakie and its
+  # dependencies alone outlasts the packages job's bound (on 2026-12-09 it was still building Makie when a 5-minute step
+  # bound ended it). So it runs in a job of its own, with its own cache, on the floor version only. Bounds: the suite's
+  # step took 10.4 minutes with no cache (2026-12-09, the job 11), so the step has 20 and the job 23.
+  agents-view:
+    name: AgentsView
+    # stable holds the released manual: its pushes run the docs job alone.
+    if: ${{ github.ref != 'refs/heads/stable' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 23
+    permissions:
+      actions: write # julia-actions/cache proactive cleanup
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1.12'
+      - uses: julia-actions/cache@v3
+      - name: Test AgentsView
+        timeout-minutes: 20
+        run: julia --project=julia/mods/AgentsView -e 'using Pkg; Pkg.instantiate(); Pkg.test(coverage=true)'
+      - uses: julia-actions/julia-processcoverage@v1
+        with:
+          directories: julia/mods/AgentsView/src
       - uses: codecov/codecov-action@v7
         with:
           files: lcov.info
