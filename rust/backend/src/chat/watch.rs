@@ -116,7 +116,7 @@ struct Desk {
     running: bool,
     kick: Arc<Notify>,
     /// The stop's way to the owner: a request to end the delivery, carrying the answer's sender. `None` until an owner
-    /// runs; a send that fails, or an answer dropped unsent, means no owner is left to wait for.
+    /// runs; a failed send, an answer dropped unsent or the owner's receiver gone means no owner is left to wait for.
     ending: Option<mpsc::UnboundedSender<oneshot::Sender<()>>>,
 }
 
@@ -204,12 +204,21 @@ impl Hub {
     }
 
     /// Ask `workspace`'s running owner to end its delivery and wait until it has (bounded): the stop calls it before the
-    /// service's, so the lock outlives the last filing.
+    /// service's, so the lock outlives the last filing. The wait also ends when the owner's receiver is gone, which the
+    /// owner drops only after its delivery's end: a send counted in before the receiver's close and pushed after its
+    /// drain leaves the request in the channel, unanswered and alive while a sender lives (the desk's does until the
+    /// owner's end, which waits for this stop), so the answer alone would hold the stop for all of `MAIL_END`.
     pub(super) async fn end_mail(&self, workspace: &str) {
         let Some(ask) = lock(&self.desks).get(workspace).and_then(|d| d.ending.clone()) else { return };
         let (done, over) = oneshot::channel();
         if ask.send(done).is_ok() {
-            let _ = tokio::time::timeout(MAIL_END, over).await;
+            let _ = tokio::time::timeout(MAIL_END, async {
+                tokio::select! {
+                    _ = over => {}
+                    () = ask.closed() => {}
+                }
+            })
+            .await;
         }
     }
 
