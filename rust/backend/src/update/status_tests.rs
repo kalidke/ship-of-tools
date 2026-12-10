@@ -179,3 +179,21 @@ async fn a_reading_asked_for_behind_one_that_hangs_is_begun_when_it_ends() {
     assert_eq!(status.state().version, "9.9.9");
     assert_eq!(begun.load(Ordering::SeqCst), 2, "one reading for the call that left, and no more");
 }
+
+/// Every change is told to a test's tap in the write that makes it, two writes with no wait between them included,
+/// where a reader that waited at neither is told only the latest. The pipeline's test reads the tap, so no step it
+/// checks is merged away by the order in which its tasks happened to run.
+#[tokio::test]
+async fn two_changes_with_no_wait_between_them_are_two_states_told() {
+    let status = Status::new(Chase::Unchecked, false, || None);
+    let mut told = status.told_at_each_change();
+    let (_, mut reader) = status.reader();
+    status.write(|facts| facts.chase = preparing("9.9.9"));
+    status.write(|facts| facts.chase = found("9.9.9"));
+    async fn next(told: &mut tokio::sync::mpsc::UnboundedReceiver<UpdateState>) -> UpdateState {
+        tokio::time::timeout(Duration::from_secs(5), told.recv()).await.expect("a state within 5 s").expect("the tap is open")
+    }
+    assert_eq!(next(&mut told).await.phase, UpdatePhase::Preparing, "the first change is told, though no task ran before the second");
+    assert_eq!(next(&mut told).await.phase, UpdatePhase::Found);
+    assert_eq!(reader.changed().await.phase, UpdatePhase::Found, "a reader that waited at neither change is told the latest");
+}

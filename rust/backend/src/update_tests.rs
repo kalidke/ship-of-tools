@@ -522,8 +522,8 @@ async fn a_successful_stage_clears_the_recorded_block_before_prepare() {
     assert_eq!(overlay_stage_block(&status, ok_outcome(id)).status, "ok");
 }
 
-/// Each step of the daemon's pipeline is the state a reader is told, in order, on a release folder that stages and has
-/// no install to prepare for: found by the check, preparing while it stages, then found with the reason nothing more
+/// Each step of the daemon's pipeline is a state told, in order (each change, as a reader that waits at it is told it),
+/// on a release folder that stages and has no install to prepare for: found by the check, preparing while it stages, then found with the reason nothing more
 /// was done. A stage that fails is not applied with the step's words, marks only its own release for `update.check`,
 /// and the next attempt clears it. A run turned away because another is under way writes nothing.
 #[cfg(unix)]
