@@ -402,3 +402,45 @@ fn the_last_ask_wins_over_an_end_not_yet_resolved() {
     assert!(!p.advance(frame(t0, 160), 30, 5.0, false));
     assert_eq!(p.scroll(), 0.0, "Home asked after End is the one that lands");
 }
+
+/// U6. The lines in view are the rows the pane draws whole, as file lines: for plain text a wrapped line counts once and
+/// a scroll moves them; for rendered markdown the source lines the rows were rendered from; none for a buffer with no
+/// map.
+#[test]
+fn the_lines_in_view_are_the_rows_the_pane_draws() {
+    // Two whole rows fit (as in `preview_drag_outside_clamps_to_visible_lines`).
+    let (mut p, mut fs) = preview("alpha\nbravo\ncharlie\ndelta\necho", 200.0, 42.0);
+    assert_eq!(p.lines_in_view(), Some((1, 2)));
+    p.scroll_by(1, Instant::now(), Duration::ZERO);
+    assert_eq!(p.lines_in_view(), Some((2, 3)));
+    p.scroll_by(5, Instant::now(), Duration::ZERO);
+    p.advance(Instant::now(), 3, 2.0, false);
+    assert_eq!(p.lines_in_view(), Some((4, 5)), "the end of the file");
+
+    // A line that wraps into several rows is one line.
+    let (p, _) = preview(TEXT, 145.0, 400.0);
+    assert!(p.md().buffer.layout_runs().filter(|r| r.line_i == 0).count() > 1);
+    assert_eq!(p.lines_in_view(), Some((1, 3)));
+
+    // Rendered markdown: the file lines the visible rows came from. A pane as tall as the rows through the first
+    // paragraph's first row sees the heading (line 5) and that paragraph (lines 7 to 10); a taller one sees more.
+    let source = include_str!("markdown/testdata/selection_probe.md");
+    let highlight = crate::ui::preview::markdown::highlight::HighlightService::new().unwrap();
+    let md = MarkdownPreview::new(&mut fs, source, 300.0, 600.0, 1.0, &Default::default(), &Default::default(), &highlight, &Default::default(), true);
+    let foot = |md: &MarkdownPreview, needle: &str| {
+        let line = md.buffer.lines.iter().position(|l| l.text().contains(needle)).unwrap();
+        md.buffer.layout_runs().find(|r| r.line_i == line).map(|r| r.line_top + r.line_height).unwrap()
+    };
+    let h = EXTRA_TOP_PAD_PX + foot(&md, "First line") + 0.3;
+    let mut p = ShapedPreview::new(md, highlight, ScreenRect { x: 37.0, y: 61.0, w: 300.0, h });
+    assert_eq!(p.lines_in_view(), Some((5, 10)));
+    p.layout(ScreenRect { h: 600.0, ..p.rect() }, &mut fs);
+    let (first, last) = p.lines_in_view().unwrap();
+    assert!(first == 5 && last > 10, "{first} {last}");
+
+    // Rendered markdown with no map (`maps_source` off) names no lines.
+    let highlight = p.into_highlight();
+    let md = MarkdownPreview::new(&mut fs, source, 300.0, 600.0, 1.0, &Default::default(), &Default::default(), &highlight, &Default::default(), false);
+    let p = ShapedPreview::new(md, highlight, ScreenRect { x: 37.0, y: 61.0, w: 300.0, h: 600.0 });
+    assert_eq!(p.lines_in_view(), None);
+}

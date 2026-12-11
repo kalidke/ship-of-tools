@@ -356,7 +356,9 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   it answered (what `o`/`W`/`O` act on, never the fired target), its physical scale and, for a markdown reply with a
   node, the document's node and workspace. It is one Clone value: a row's snapshot carries it whole and restores it
   before the repaint, and a first visit clears it whole, so the bytes, node and calibration are always the latest
-  reply's. The markdown origin is not: it is the last markdown reply with a node, so after markdown A with a node, a
+  reply's. It also holds whether the last install was the chat's picture (`chat_picture`, set only after `install_chat_picture`'s own install,
+  cleared by every other, since a nodeless install is also the hello's preamble page) and how many installs it has had (`installs`, so a report of
+  what the window shows follows new bytes at the same scroll); a row's restore keeps both. The markdown origin is not: it is the last markdown reply with a node, so after markdown A with a node, a
   PNG or a node-less markdown B replaces the bytes, node and scale and keeps A's origin (figure fetches for the shown
   markdown still need it). The coordinator repaints from an owned copy of the
   bytes; `figure_failed` stays with the markdown media and travels beside it in the snapshot. A row's restore brings
@@ -709,7 +711,10 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   Installing a buffer clears selection and scrolls to the top. A row switch, Escape in the preview
   and opening edit mode also clear selection. `released_selection` answers the file's text: a plain or token buffer's
   own range and text, rendered markdown's source lines whole (`TextOrigin::Rendered`), and nothing for a rendered buffer
-  with no map (`TextOrigin::Unshared`). The text scope's `preview.copy_selection` copies rendered text on
+  with no map (`TextOrigin::Unshared`). `lines_in_view` answers the file lines (1-based, inclusive) of the rows drawn whole between the pane's text top
+  and the clip's foot, from the same origin and clip as the selection's rectangles: a plain or token buffer's lines, rendered markdown's source lines
+  through `SourceLines::lines_of`, a wrapped line once, and nothing for a buffer with no map or no row drawn whole; it walks the layout, so it is asked only when a
+  report is sent. Test: `the_lines_in_view_are_the_rows_the_pane_draws`. The text scope's `preview.copy_selection` copies rendered text on
   Primary+c or Primary+Shift+c; `y` still copies fenced code sources. Selection does not cover MarkdownMedia's wide
   table buffers, math images, image previews, the concept pane or double-click word selection. A
   sent `preview.get` arms its anchor; the reply consumes it and scrolls to the definition only for a code reply to the
@@ -759,7 +764,9 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   the Terminal drawer inherits the rule through the same type, its own tests having no way to make a shell print between two frames).
   `met_end` stops a roll toward the far end that a pane learns of only when it draws (the REPL's top).
 - `RasterView` privately owns the image pane's view of one raster: its texture, loaded and served dimensions, zoom,
-  pan, the visible source-pixel ROI, the per-directory, per-size view carry and the carry parked at install. A decoded
+  pan, the visible source-pixel ROI, the visible rectangle of any shown raster (`visible`: a PDF page's too, in served pixels with the zoom, recorded by the render pass
+  from the same computation as the ROI and cleared with it, so a frame that draws no raster, a covered preview, leaves none; test
+  `the_visible_rectangle_is_kept_for_any_raster_and_the_roi_for_an_image_only`), the per-directory, per-size view carry and the carry parked at install. A decoded
   raster installs; unless a page re-raster keeps the view, the view resets to fit and an image node's cached
   neighbor view is parked. Each frame clears the ROI and, with a raster shown, frames the canvas: a ready `--roi`
   aim wins over the parked carry, a degenerate solve is logged and dropped, then zoom and pan are clamped to the live

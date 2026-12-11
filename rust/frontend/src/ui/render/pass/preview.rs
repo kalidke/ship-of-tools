@@ -29,40 +29,29 @@ impl State {
             let canvas_rect = frame.rect;
             self.ink.set_frame(canvas_rect, image_rect);
             self.pdf_select.set_frame(canvas_rect, image_rect);
-            // ADR 0022: stash the visible ROI in source-image px so the
-            // `C` hotkey / `capture_roi` fe-command and fe-state.json know
-            // what's on screen. Image files only — a PDF page's source is
-            // the `.pdf`, which `image.crop` can't decode (v2).
-            let new_roi: Option<PreviewRoi> =
-                self.shown_target().and_then(|nid| {
-                    if !Self::is_image_node_id(nid) {
-                        return None;
-                    }
-                    let (src_w, src_h) = frame.src;
-                    let (x, y, w, h) = visible_roi_px(
-                        canvas_rect.x,
-                        canvas_rect.y,
-                        canvas_rect.w,
-                        canvas_rect.h,
-                        image_rect.x,
-                        image_rect.y,
-                        image_rect.w,
-                        image_rect.h,
-                        src_w,
-                        src_h,
-                    )?;
-                    Some(PreviewRoi {
-                        node_id: nid.to_string(),
-                        path: self.backend_abs_path(nid),
-                        x,
-                        y,
-                        w,
-                        h,
-                        src_w,
-                        src_h,
-                        zoom: frame.zoom,
-                    })
-                });
+            // The visible rectangle in source-image px, for any raster (what `fe.shown` reports), and for an image node
+            // also ADR 0022's ROI, stashed so the `C` hotkey / `capture_roi` fe-command and fe-state.json know what's
+            // on screen. Image files only for the ROI: a PDF page's source is the `.pdf`, which `image.crop` can't
+            // decode (v2).
+            let (src_w, src_h) = frame.src;
+            let rect_px = self.record_visible_rect(&frame, image_rect);
+            let new_roi: Option<PreviewRoi> = self.shown_target().and_then(|nid| {
+                if !Self::is_image_node_id(nid) {
+                    return None;
+                }
+                let (x, y, w, h) = rect_px?;
+                Some(PreviewRoi {
+                    node_id: nid.to_string(),
+                    path: self.backend_abs_path(nid),
+                    x,
+                    y,
+                    w,
+                    h,
+                    src_w,
+                    src_h,
+                    zoom: frame.zoom,
+                })
+            });
             self.raster.record_roi(new_roi);
             // ADR 0025: echo the effective (post-clamp) rect for a just-
             // applied `--roi` aim — `fe.command.send` is fire-and-forget,
@@ -97,6 +86,33 @@ impl State {
             rpass.set_scissor_rect(0, 0, self.gpu.config().width, self.gpu.config().height);
         }
         Ok(())
+    }
+
+    /// The frame's visible rectangle in source-image px (`frame.src`), computed once and returned for an image node's ROI;
+    /// recorded for the view, in served pixels (the raster's own unless the GPU cap shrank it), for any raster.
+    fn record_visible_rect(&mut self, frame: &crate::ui::preview::image::raster::CanvasFrame, image_rect: ScreenRect) -> Option<(u32, u32, u32, u32)> {
+        let canvas_rect = frame.rect;
+        let visible_in = |(w, h): (u32, u32)| {
+            visible_roi_px(
+                canvas_rect.x,
+                canvas_rect.y,
+                canvas_rect.w,
+                canvas_rect.h,
+                image_rect.x,
+                image_rect.y,
+                image_rect.w,
+                image_rect.h,
+                w,
+                h,
+            )
+        };
+        let rect_px = visible_in(frame.src);
+        let served = self.raster.served_dims().unwrap_or(frame.src);
+        let served_px = if served == frame.src { rect_px } else { visible_in(served) };
+        self.raster.record_visible(served_px.map(|(x, y, w, h)| {
+            (sot_protocol::ops::Region { width: served.0, height: served.1, x, y, w, h }, frame.zoom)
+        }));
+        rect_px
     }
 
     /// The drawing's overlay at `canvas_rect`, while its base is the one on show. A failed upload skips the overlay.

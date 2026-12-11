@@ -145,7 +145,13 @@ impl State {
         self.reveal_preview();
         let generation = self.preview_requests.issue_preview();
         let workspace_id = self.selected.workspace_id().clone();
+        let before = self.preview_source.generation();
         self.install_preview_reply(PreviewReply { node_id: None, workspace_id, mime, bytes, extras: None, generation });
+        // Marked only when the reply was installed (a return's identical reply is not), since no node does not tell a
+        // chat picture from the hello's preamble page.
+        if self.preview_source.generation() != before {
+            self.preview_source.mark_chat_picture();
+        }
     }
 
     fn install_preview_reply(&mut self, payload: PreviewReply) {

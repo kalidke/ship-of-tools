@@ -131,6 +131,37 @@ impl ShapedPreview {
         }
     }
 
+    /// The buffer lines (first, last, 0-based) with a layout row drawn whole in the pane: from the pane's text top to the
+    /// clip's foot, by the same origin and clip the selection's rectangles use. `None` when no row is drawn whole.
+    fn rows_in_view(&self) -> Option<(usize, usize)> {
+        let text = self.flowed();
+        let top = self.rect.y + EXTRA_TOP_PAD_PX;
+        let mut seen: Option<(usize, usize)> = None;
+        for run in text.buffer.layout_runs() {
+            let (row_top, row_bottom) = (text.origin_y + run.line_top, text.origin_y + run.line_top + run.line_height);
+            if row_top < top - 0.5 {
+                continue;
+            }
+            if row_bottom > text.clip_bottom + 0.5 {
+                break;
+            }
+            seen = Some(seen.map_or((run.line_i, run.line_i), |(first, _)| (first, run.line_i)));
+        }
+        seen
+    }
+
+    /// The file lines (1-based, inclusive) the rows drawn whole came from: a plain or token buffer's lines are the
+    /// file's, rendered markdown's are the source lines its text was rendered from, and a buffer with no map names
+    /// none. A wrapped line counts once. Costs one walk of the layout, so it is asked only when a report is sent.
+    pub(in crate::ui) fn lines_in_view(&self) -> Option<(usize, usize)> {
+        let (first, last) = self.rows_in_view()?;
+        match self.md.origin() {
+            TextOrigin::File => Some((first + 1, last + 1)),
+            TextOrigin::Rendered(map) => map.lines_of(((first, 0), (last, usize::MAX))),
+            TextOrigin::Unshared => None,
+        }
+    }
+
     pub(in crate::ui) fn selection_rects(&self) -> Vec<ScreenRect> {
         if self.selection.is_empty() { return Vec::new(); }
         self.selection.rects(&self.flowed())

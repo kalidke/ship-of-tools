@@ -2,6 +2,7 @@
 //! the same-directory view carry.
 
 use crate::ui::*;
+use sot_protocol::ops::Region;
 
 const ZOOM_STEP: f32 = 1.25;
 
@@ -48,6 +49,10 @@ pub(in crate::ui) struct RasterView {
     /// fe-command) and surfaced in `fe-state.json` so the LLM pane knows what
     /// the user is zoomed into.
     roi: Option<PreviewRoi>,
+    /// The visible rectangle of ANY shown raster (a PDF page's too) in its served pixels, and the zoom (1 fits the
+    /// pane), recomputed each draw and cleared with `roi`; what `fe.shown` reports. Unlike `roi` it is not gated to
+    /// image nodes and feeds no carry.
+    visible: Option<(Region, f32)>,
     /// Per-directory + per-dimensions cache of the last visible SOURCE-PX
     /// ROI, so switching among same-sized image renders in one directory
     /// restores the previous view rather than snapping back to fit.
@@ -100,6 +105,7 @@ impl RasterView {
             dims: None,
             src_dims: None,
             roi: None,
+            visible: None,
             view_cache: HashMap::new(),
             pending_restore: None,
         }
@@ -112,6 +118,7 @@ impl RasterView {
     pub(in crate::ui) fn page(&self) -> Option<u32> { self.quad.as_ref().and(self.page) }
     pub(in crate::ui) fn zoom(&self) -> f32 { self.zoom }
     pub(in crate::ui) fn roi(&self) -> Option<&PreviewRoi> { self.roi.as_ref() }
+    pub(in crate::ui) fn visible(&self) -> Option<(Region, f32)> { self.visible }
 
     /// The raster's dimensions as served (before any GPU-fit downsample), else as loaded.
     pub(in crate::ui) fn served_dims(&self) -> Option<(u32, u32)> { self.src_dims.or(self.dims) }
@@ -223,7 +230,13 @@ impl RasterView {
 
     /// ADR 0022: recomputed by the frame when an image is shown; cleared each
     /// frame so a switch to markdown / no-preview drops the stale ROI.
-    pub(in crate::ui) fn clear_roi(&mut self) { self.roi = None; }
+    pub(in crate::ui) fn clear_roi(&mut self) {
+        self.roi = None;
+        self.visible = None;
+    }
+
+    /// The frame's visible rectangle and zoom, for any shown raster; the render pass's one record of it.
+    pub(in crate::ui) fn record_visible(&mut self, visible: Option<(Region, f32)>) { self.visible = visible; }
 
     /// Frame the canvas for this draw (`None` with no raster). PNG uses a canvas
     /// model — at zoom 1 the canvas equals letterbox (image inside
@@ -366,3 +379,7 @@ impl RasterView {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "raster_tests.rs"]
+mod tests;

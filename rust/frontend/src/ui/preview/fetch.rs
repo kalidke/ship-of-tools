@@ -62,7 +62,7 @@ impl State {
     }
 
     // A directory reply carries no kind. Its installed page can outlive the directory in the tree.
-    fn is_folder_page(&self, node: &str) -> bool {
+    pub(in crate::ui) fn is_folder_page(&self, node: &str) -> bool {
         let Some(name) = node.strip_prefix("files:").and_then(|p| std::path::Path::new(p).file_name()).and_then(|n| n.to_str()) else { return false };
         let suffix = b"\n\nFiles-mode root. Navigate the tree to preview individual files.\n";
         self.preview_source.mime() == Some("text/markdown") && self.preview_source.bytes().and_then(|b| b.strip_prefix(b"# "))

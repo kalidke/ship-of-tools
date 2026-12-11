@@ -66,7 +66,7 @@ impl SourceLines {
     }
 
     /// The least first and greatest last file line of every run that shares a byte with the range, `None` when none does.
-    pub(super) fn lines_of(&self, range: ((usize, usize), (usize, usize))) -> Option<(usize, usize)> {
+    pub(in crate::ui) fn lines_of(&self, range: ((usize, usize), (usize, usize))) -> Option<(usize, usize)> {
         let ((first, from), (last, to)) = range;
         let mut found: Option<(usize, usize)> = None;
         for n in first..=last {

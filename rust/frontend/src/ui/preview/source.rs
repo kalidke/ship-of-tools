@@ -31,11 +31,16 @@ pub(in crate::ui) struct InstalledPreviewSource {
     /// them, as figure fetches for the shown markdown still need them.
     md_node_id: Option<String>,
     md_workspace_id: Option<String>,
+    /// Whether the last install was the chat's picture, opened with no node (`install_chat_picture`); every other install
+    /// clears it, since no node does not tell a chat picture from the hello's preamble page.
+    chat_picture: bool,
+    /// How many installs this source has had: a report of what the window shows follows new bytes at the same scroll.
+    installs: u64,
 }
 
 impl Default for InstalledPreviewSource {
     fn default() -> Self {
-        Self { generation: fresh_generation(), source: None, node_id: None, scale: None, md_node_id: None, md_workspace_id: None }
+        Self { generation: fresh_generation(), source: None, node_id: None, scale: None, md_node_id: None, md_workspace_id: None, chat_picture: false, installs: 0 }
     }
 }
 
@@ -64,7 +69,14 @@ impl InstalledPreviewSource {
         self.source = Some((mime, bytes));
         self.node_id = node_id;
         self.scale = scale;
+        self.chat_picture = false;
+        self.installs += 1;
     }
+
+    /// The install just made is the chat's picture.
+    pub(in crate::ui) fn mark_chat_picture(&mut self) { self.chat_picture = true; }
+    pub(in crate::ui) fn chat_picture(&self) -> bool { self.chat_picture }
+    pub(in crate::ui) fn installs(&self) -> u64 { self.installs }
 
     pub(in crate::ui) fn mime(&self) -> Option<&str> { self.source.as_ref().map(|(m, _)| m.as_str()) }
     pub(in crate::ui) fn bytes(&self) -> Option<&[u8]> { self.source.as_ref().map(|(_, b)| b.as_slice()) }
@@ -109,5 +121,24 @@ mod tests {
         let restored = snapshot.renewed();
         assert_ne!(restored.generation(), source.generation());
         assert_ne!(InstalledPreviewSource::default().generation(), restored.generation());
+    }
+
+    /// U7. Only a chat picture's install is marked as one: every other install clears the mark, an install is counted,
+    /// and a row's restore (`renewed`) keeps the mark and the count while it is a new generation.
+    #[test]
+    fn only_a_chat_install_is_a_chat_picture() {
+        let mut source = InstalledPreviewSource::default();
+        assert!(!source.chat_picture(), "nothing installed is no chat picture");
+        assert_eq!(source.installs(), 0);
+        installed(&mut source);
+        assert!(!source.chat_picture(), "a file's install is none");
+        assert_eq!(source.installs(), 1);
+        source.mark_chat_picture();
+        assert!(source.chat_picture());
+        let restored = source.clone().renewed();
+        assert!(restored.chat_picture() && restored.installs() == 1, "a restore keeps what was installed");
+        installed(&mut source);
+        assert!(!source.chat_picture(), "the next install, of anything else, clears the mark");
+        assert_eq!(source.installs(), 2);
     }
 }
