@@ -153,6 +153,14 @@ async fn connect_and_hello(socket_path: &std::path::Path, client_id: &str, name:
 
 /// `connect_and_hello` declaring `role`: a `"cli"` connection is never a window a command goes to.
 async fn connect_as(socket_path: &std::path::Path, client_id: &str, role: &str, name: &str) -> (Conn, u64) {
+    let (conn, id, _) = connect_reading_hello(socket_path, client_id, role, name).await;
+    (conn, id)
+}
+
+/// `connect_as`, also returning the payload of the hello's reply.
+async fn connect_reading_hello(
+    socket_path: &std::path::Path, client_id: &str, role: &str, name: &str,
+) -> (Conn, u64, serde_json::Value) {
     let mut conn = poll_until_connected(socket_path).await;
     let hello = HelloReq {
         instance: Some(format!("instance-{client_id}")),
@@ -177,7 +185,7 @@ async fn connect_as(socket_path: &std::path::Path, client_id: &str, role: &str, 
         .await
         .unwrap_or_else(|_| panic!("no reply to hello within {BOUND:?}"));
     assert!(frame.payload.get("error").is_none(), "hello refused: {:?}", frame.payload);
-    (conn, 2)
+    (conn, 2, frame.payload)
 }
 
 /// Write a request and read replies (skipping evt frames and any other
@@ -524,6 +532,59 @@ async fn a_browser_open_reaches_only_the_window_in_use() {
         let notice = serde_json::json!({"cmd": "notify", "args": {"text": "hi"}});
         let ack = call(&mut sender, id_s, op::FE_COMMAND_SEND, notice).await;
         assert_eq!(ack["resolved_target"], "fe@host-b", "no row: the window in use: {ack}");
+    };
+    tokio::time::timeout(BOUND, body).await.expect("exchange did not finish within BOUND");
+}
+
+/// What a window shows is reported to the daemon on its own connection and read by any client: the read answers for the
+/// window in use (the latest input), with the file the daemon resolved and the report's age; a connection that is no
+/// window's is refused a report, and the hello says the daemon takes one.
+#[tokio::test]
+async fn what_the_window_in_use_shows_is_read_by_any_client() {
+    let env = Env::spawn("shown");
+    let body = async {
+        let (mut reader, mut id_r, hello) = connect_reading_hello(&env.socket_path, "shown-reader", "cli", "shown-reader").await;
+        assert_eq!(hello["takes_shown"], true, "the hello says the daemon takes a report: {hello}");
+        let none = call(&mut reader, id_r, op::FE_SHOWN_READ, serde_json::json!({})).await;
+        id_r += 1;
+        assert_eq!(none["code"], "no_window", "{none}");
+
+        let ((mut conn_a, mut id_a), (mut conn_b, mut id_b), row) = two_windows(&env).await;
+        let silent = call(&mut reader, id_r, op::FE_SHOWN_READ, serde_json::json!({})).await;
+        id_r += 1;
+        assert_eq!(silent["code"], "no_report", "the window in use has not reported: {silent}");
+
+        let image = serde_json::json!({"row": {"workspace_id": row, "covered": false, "preview": {
+            "kind": "file", "node_id": "files:figs/a.png", "pinned": true,
+            "view": {"kind": "image", "zoom": 3.0, "region": {"width": 80, "height": 60, "x": 4, "y": 8, "w": 20, "h": 10}}}}});
+        let canvas = serde_json::json!({"row": {"workspace_id": row, "covered": true, "preview": {"kind": "canvas"}}});
+        assert_eq!(call(&mut conn_a, id_a, op::FE_SHOWN, image).await["ok"], true);
+        id_a += 1;
+        assert_eq!(call(&mut conn_b, id_b, op::FE_SHOWN, canvas).await["ok"], true);
+        id_b += 1;
+
+        // fe@host-b pressed last: its report answers, not fe@host-a's
+        let read = call(&mut reader, id_r, op::FE_SHOWN_READ, serde_json::json!({})).await;
+        id_r += 1;
+        assert_eq!((read["window"].as_str(), read["why"].as_str()), (Some("fe@host-b"), Some("last-used")), "{read}");
+        assert_eq!((read["row"]["workspace_id"].as_str(), read["row"]["covered"].as_bool()), (Some(row.as_str()), Some(true)), "{read}");
+        assert_eq!(read["row"]["preview"]["kind"], "canvas", "{read}");
+        assert!(read["report_s"].as_u64().is_some_and(|s| s < 30) && read["used_s"].as_u64().is_some_and(|s| s < 30), "{read}");
+
+        // a press at fe@host-a makes its report the answer, its file resolved by the daemon
+        assert_eq!(call(&mut conn_a, id_a, op::FE_PRESENCE, serde_json::json!({})).await["ok"], true);
+        let read = call(&mut reader, id_r, op::FE_SHOWN_READ, serde_json::json!({})).await;
+        id_r += 1;
+        assert_eq!(read["window"], "fe@host-a", "{read}");
+        assert_eq!(read["row"]["in_project"], "figs/a.png", "{read}");
+        assert!(read["row"]["path"].as_str().is_some_and(|p| p.ends_with("figs/a.png")), "{read}");
+        assert_eq!(read["row"]["preview"]["view"]["region"]["w"], 20, "{read}");
+
+        // a connection that is no window's is refused, and a refused payload changes no report
+        let refused = call(&mut reader, id_r, op::FE_SHOWN, serde_json::json!({})).await;
+        assert_eq!(refused["code"], "not_a_window", "{refused}");
+        let bad = call(&mut conn_b, id_b, op::FE_SHOWN, serde_json::json!({"row": {"workspace_id": "w", "covered": false, "preview": {"kind": "nothing"}}})).await;
+        assert!(bad.get("error").is_some(), "{bad}");
     };
     tokio::time::timeout(BOUND, body).await.expect("exchange did not finish within BOUND");
 }

@@ -185,6 +185,7 @@ to route it. A shell, PowerShell or Julia twin of a Rust rule is owned by the ru
 | `fe.command.send` and the `fe.command` bus | op, bus | server | `rust/backend/src/clients.rs` `handle_fe_command_send`; `rust/backend/src/server/events.rs` `write_fe_command` |
 | `FeCommand` meaning and its handling in the window | wire payload | fe-ui | `rust/frontend/src/ui/control/command.rs`; `rust/frontend/src/ui/control/dispatch.rs` |
 | `fe.sessions` | op | server | `rust/backend/src/clients.rs` `handle_fe_sessions`, `declare_sessions` (see two owners) |
+| `fe.shown`: a window's report of what its preview shows; `fe.shown.read`: the read of the window in use's report | op, state | server | `rust/backend/src/clients_shown.rs` `handle_fe_shown`, `handle_fe_shown_read`; `rust/backend/src/clients.rs` `declare_shown`, `ClientInfo.shown`; the payloads are wire's, `rust/protocol/src/ops/shown.rs` |
 | client roster `by_conn`, `disconnected` | state | server | `rust/backend/src/clients.rs` `Clients`, `ClientGuard`, `disconnected_since` |
 | a window's state across its connections (the REPL runs it numbered, its presence, the owner of its pages) | state | server | `rust/backend/src/clients_window.rs` `Window`, `Inner::arrive`, `Inner::leave`, `Inner::report`, `Clients::away_sites` |
 | revision ring, `session_id`, replay at hello | state | server | `rust/backend/src/session.rs` `Session`, `bump`, `replay_after`; `rust/backend/src/server/hello.rs` `handle_hello` |

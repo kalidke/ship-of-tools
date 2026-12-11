@@ -316,6 +316,7 @@
             name: Some(handle.to_string()),
             last_person_input_at,
             sessions: None,
+            shown: None,
         }
     }
 

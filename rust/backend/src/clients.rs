@@ -116,6 +116,9 @@ pub struct ClientInfo {
     /// from `Some(vec![])`, a box that HAS declared and has nothing to
     /// report right now. See `Clients::declare_sessions`.
     pub sessions: Option<Vec<sot_protocol::DeclaredSession>>,
+    /// This connection's most recent `fe.shown` report and when it arrived (`clients_shown.rs`): what its window shows
+    /// of this daemon. Lives on the connection and ends with it, as `sessions` does; `None` until the first one.
+    pub shown: Option<Arc<(sot_protocol::ops::FeShownReq, Instant)>>,
 }
 
 /// The handle of the window a hello declaring `role` and `name` speaks for: a frontend (`"fe"`) that named itself. The
@@ -235,6 +238,7 @@ impl Clients {
             name,
             last_person_input_at: None,
             sessions: None,
+            shown: None,
         };
         let (count, roster, (numbers, sites)) = {
             let mut g = self.inner.lock().unwrap();
@@ -300,6 +304,14 @@ impl Clients {
         // first: `disconnected` is a sibling field, not the same one).
         if let Some(name) = name {
             g.disconnected.remove(&name);
+        }
+    }
+
+    /// Stores `req` as `serial`'s connection's report of what its window shows, replacing its earlier one. Lives on the
+    /// connection like `declare_sessions`'s, so the connection's end takes it. A no-op if `serial` isn't registered.
+    pub fn declare_shown(&self, serial: u64, req: sot_protocol::ops::FeShownReq) {
+        if let Some(info) = self.inner.lock().unwrap().by_conn.get_mut(&serial) {
+            info.shown = Some(Arc::new((req, Instant::now())));
         }
     }
 
@@ -817,6 +829,9 @@ mod show;
 
 #[path = "clients_window.rs"]
 mod window;
+
+#[path = "clients_shown.rs"]
+pub(crate) mod shown;
 
 #[cfg(test)]
 #[path = "clients_tests.rs"]

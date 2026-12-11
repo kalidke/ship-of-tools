@@ -211,8 +211,8 @@ pub async fn handle_hello(
         serves_page_words: true,
         // Its `selection.set` reads a PDF page's selected words (wire guarantee 13, agents' selection handler).
         takes_page_words: true,
-        // Not yet: the daemon reads a window's `fe.shown` report once its handler lands.
-        takes_shown: false,
+        // It reads a window's `fe.shown` report and answers `fe.shown.read` (wire guarantee 18).
+        takes_shown: true,
         // The state of this daemon's update, from memory (wire guarantee 16); each change after it is an
         // `update.state` event on this connection.
         update,

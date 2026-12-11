@@ -62,7 +62,7 @@ of each.
    admitted. The first OS account a host says hello as holds it: a hello for that host as any other account is
    refused until the daemon restarts, the first account is still served, and a refusal changes no record, so one
    stray hello never locks a computer out (`Clients::admit_account`); connections already open are left alone. The accepted hello's reply (`handle_hello`)
-   carries the session id and revision, `snapshot_pending`, `posts_plain_text: true` (chat's door escapes a post's text), `posts_as_person: true` (a person's chat post goes out under their own user token; `tests/selection.rs` asserts it), `takes_drawing: true` (this daemon reads a drawing in `selection.set`; `tests/selection.rs`, which asserts the flag where it connects as a window and shows a drawing read), `draws_pages: true` (it draws one over a page of a PDF; asserted in the same place), `serves_page_words: true` (`preview.get` answers `words` with a page's words, files' contract, preview; `conn_update_tests.rs`: `a_served_hello_says_the_daemon_serves_a_pages_words`, and `tests/selection.rs` asserts it beside the others), `takes_page_words: true` (`selection.set` reads a PDF page's selected words, agents' contract; `conn_update_tests.rs`: `a_served_hello_says_the_daemon_takes_a_pages_selected_words`, and `tests/selection.rs` beside the others) and any replay: a client with no session id gets no replay;
+   carries the session id and revision, `snapshot_pending`, `posts_plain_text: true` (chat's door escapes a post's text), `posts_as_person: true` (a person's chat post goes out under their own user token; `tests/selection.rs` asserts it), `takes_drawing: true` (this daemon reads a drawing in `selection.set`; `tests/selection.rs`, which asserts the flag where it connects as a window and shows a drawing read), `draws_pages: true` (it draws one over a page of a PDF; asserted in the same place), `serves_page_words: true` (`preview.get` answers `words` with a page's words, files' contract, preview; `conn_update_tests.rs`: `a_served_hello_says_the_daemon_serves_a_pages_words`, and `tests/selection.rs` asserts it beside the others), `takes_page_words: true` (`selection.set` reads a PDF page's selected words, agents' contract; `conn_update_tests.rs`: `a_served_hello_says_the_daemon_takes_a_pages_selected_words`, and `tests/selection.rs` beside the others), `takes_shown: true` (`fe.shown` is read and `fe.shown.read` answered, guarantee 17; `tests/active_frontend.rs`: `what_the_window_in_use_shows_is_read_by_any_client` asserts it) and any replay: a client with no session id gets no replay;
    one whose session id matches gets every ring entry newer than its `last_seen_revision`; a mismatched session id (a
    daemon restart) or a revision older than the ring's low watermark gets `snapshot_pending`, and refetches. Limits:
    the declared host and account are not authenticated (guarantee 3); after a restart the first hello holds its host,
@@ -108,6 +108,7 @@ of each.
     capsule, registry, REPL or kernel step with its own bound (5 s, 1 s, 5 s, 10 s), `workspace.reauth` (its caller is a row's own client by convention: dispatch gives the handler no caller identity) on the row's start lock, or on its own writes (`file.download`'s chunks, each within guarantee
     8); the loop answers other requests after it. Limit: a local disk that stalls (a
     network filesystem) or a download to a slow peer holds the loop for that long, and with it the ping and the reaper.
+    `fe.shown` is inline (memory only: a window's reports apply in the order sent and a later one replaces an earlier one); `fe.shown.read` is a job with no permit (it resolves a node through files, which may touch the disk).
     `selection.set` is the one `ORDERED` op: a later selection replaces an earlier one, so they apply in the order sent,
     and a share waits on its row's kernel (a drawing on a page while the kernel draws the page, a PDF page's selected
     words while it reads the page's text, each within the kernel's 10 s bound, the words answered `not_file_text` past
@@ -235,6 +236,26 @@ of each.
     age of the last check (`checked_s`) is counted when a frame is written and no event follows its growing; an event
     written to a peer that has just closed ends that connection's handler with an error, as for every event (a
     reading's end that changes the state while a client closes; `docs/defects.md` item EVENT-TO-A-CLOSED-PEER-IS-AN-ERROR-END).
+17. **A window's report of what it shows lives on its connection and ends with it; the read answers for the window in use.**
+    `clients_shown.rs`: `fe.shown` (wire guarantee 18) stores the request on the connection's roster entry
+    (`ClientInfo.shown`, set by `Clients::declare_shown` under the roster's lock, with its arrival instant), replacing the
+    connection's earlier report, and the entry's removal at the connection's end (`ClientGuard::drop`) takes it, as it takes
+    `fe.sessions`'s declaration, so a closed window never answers from memory. Only a window's connection may report
+    (`Shared.window`, `clients::window_name`): any other is answered `not_a_window` and stores nothing, before its payload is
+    read. `fe.shown.read` takes one `snapshot_with_active()` and answers for the window `in_use()` names (guarantee 13's
+    rule) from memory, with the window's hello name, why it was chosen, the report's age and the window's last input
+    (`used_s`, none when none was seen). With no report to answer from it answers `no_window` (no named window is
+    connected), `away` (the window used last is on another computer and is not connected; the words name the computer) or
+    `no_report` (the window in use has sent none, though another window has), each with the daemon's own words. A report's
+    row is resolved by rows (`Workspaces::resolve`, so an id or a slug; unresolved, the id as reported and no slug), and a file
+    node by files' read resolver (`node_id_to_path`): `path` and `in_project` (the node id less `files:`) are given only
+    for a node it accepts. The role is the client's own declaration, so this is attribution among one account's
+    programs, not a security boundary. Limits: a half-open connection stays in the roster until the 90 s reaper (guarantee
+    9), so its report stands with a growing age; `fe.presence` is sent at most once per 5 s by the window, so `used_s` has
+    that resolution; the report is what the window last sent, and a window withheld frames by its operating system sends
+    nothing newer. Tests `src/clients_shown_tests.rs`: `a_report_is_a_windows_own_and_ends_with_its_connection`,
+    `the_read_answers_for_the_window_in_use_or_says_why_not`, `the_read_names_the_row_the_file_and_the_ages`;
+    `tests/active_frontend.rs`: `what_the_window_in_use_shows_is_read_by_any_client`.
 
 ## Owns
 - `Services` (`context.rs`), the one value of the daemon's buses and handles that `run` builds and every connection is given.
@@ -303,3 +324,4 @@ tests need the built `sotd` and run in test containers.
 | 14 | a handler is given its arguments | the private submodules (compiler); `context_tests.rs`: `each_accepted_connection_is_served_the_services_it_was_given`; the rest by convention |
 | 16 | an event is one frame, or a loss is told | `conn_select_once_wire_tests.rs`: `one_item_is_one_evt_frame`, `a_lagged_bus_writes_one_bus_lost_frame`, `a_closed_bus_writes_nothing` (per bus), `a_bus_lost_frame_that_cannot_be_written_ends_the_connection`; `chat_watch_tests.rs`: `a_lagging_connection_is_told_it_lost_chat_events`; the update's state: `conn_select_once_wire_tests.rs`: `one_update_change_is_one_evt_frame_with_the_latest_state`; `conn_update_tests.rs` (a served connection over a disk whose readings hang): `a_hello_and_an_event_tell_the_state_in_memory_while_the_disk_hangs`, `a_windows_hello_begins_a_reading_and_no_other_hello_does`; `tests/daemon_lifetime/updates.rs` (a real daemon through the real stage, prepare and arm, under `daemon-lifetime-faults`): `a_window_attached_before_the_check_is_told_each_state_and_a_later_one_reads_ready_in_its_hello` |
 | 15 | the log | `src/daemon_log/log_tests.rs`: `daemon_log_masks_slack_and_page_secrets`, `no_log_level_lets_a_network_library_into_the_log`, `a_log_over_the_cap_rolls_after_the_first_write_and_a_held_writer_keeps_the_base`, `a_log_over_the_cap_rolls_within_a_run_and_every_writer_keeps_the_base`, `a_failing_roll_prints_once_and_is_not_retried_before_the_log_grows_by_the_cap`; `tests/daemon_stdout.rs`: `a_daemon_whose_stdout_is_a_file_writes_its_log_once` |
+| 17 | a window's report of what it shows | `src/clients_shown_tests.rs` (the three tests under guarantee 17); `tests/active_frontend.rs`: `what_the_window_in_use_shows_is_read_by_any_client`; `dispatch_place_tests.rs`: `the_lists_are_disjoint_and_reasoned` (it places `fe.shown` inline) |
