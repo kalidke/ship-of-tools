@@ -78,14 +78,16 @@ enum RawFileView {
     Image {
         #[serde(deserialize_with = "zoom")]
         zoom: f32,
-        region: Region,
+        #[serde(default)]
+        region: Option<Region>,
     },
     Page {
         page: u32,
         pages: u32,
         #[serde(deserialize_with = "zoom")]
         zoom: f32,
-        region: Region,
+        #[serde(default)]
+        region: Option<Region>,
     },
     Picture,
     Lines {
@@ -97,7 +99,8 @@ enum RawFileView {
 }
 
 /// How much of a file is in view. `Image`: served-image pixels, `zoom` 1 meaning the picture fits the pane. `Page`: the
-/// 1-based page of `pages`, its region in the page raster's pixels. `Picture` is an SVG, a video's poster or a plugin's
+/// 1-based page of `pages`, its region in the page raster's pixels. A `region` is none while nothing is drawn (the
+/// preview is covered), the kind and the zoom still being the view's. `Picture` is an SVG, a video's poster or a plugin's
 /// picture with no page. `Lines` are 1-based and inclusive. `Text` is text whose lines cannot be told. `Editing` says
 /// the text on screen may differ from the file. Decoding refuses a zoom that is not finite and positive, `first` after
 /// `last` and a page outside its count.
@@ -106,13 +109,15 @@ enum RawFileView {
 pub enum FileView {
     Image {
         zoom: f32,
-        region: Region,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        region: Option<Region>,
     },
     Page {
         page: u32,
         pages: u32,
         zoom: f32,
-        region: Region,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        region: Option<Region>,
     },
     Picture,
     Lines {

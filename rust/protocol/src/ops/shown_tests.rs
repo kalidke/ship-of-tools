@@ -47,12 +47,25 @@ fn the_shown_payloads_round_trip_and_refuse_what_is_out_of_bounds() {
         ShownPreview::Canvas,
         ShownPreview::ChatPicture,
         ShownPreview::Other,
-        file(FileView::Image { zoom: 2.5, region: reg }),
+        file(FileView::Image {
+            zoom: 2.5,
+            region: Some(reg),
+        }),
+        file(FileView::Image {
+            zoom: 1.0,
+            region: None,
+        }),
         file(FileView::Page {
             page: 2,
             pages: 3,
             zoom: 1.0,
-            region: reg,
+            region: Some(reg),
+        }),
+        file(FileView::Page {
+            page: 3,
+            pages: 3,
+            zoom: 1.0,
+            region: None,
         }),
         file(FileView::Picture),
         file(FileView::Lines { first: 4, last: 9 }),
@@ -166,6 +179,26 @@ fn the_shown_payloads_round_trip_and_refuse_what_is_out_of_bounds() {
             ok,
             "region {x} {y} {w} {h}"
         );
+    }
+
+    // a region is left out while the preview is covered, and then it is none whichever way the sender leaves it out
+    for view in [
+        json!({"kind": "image", "zoom": 2.0}),
+        json!({"kind": "image", "zoom": 2.0, "region": null}),
+        json!({"kind": "page", "page": 1, "pages": 2, "zoom": 1.0}),
+    ] {
+        let req: FeShownReq = serde_json::from_value(with_view(view.clone())).unwrap();
+        let Some(ShownRow {
+            preview: ShownPreview::File { view: back, .. },
+            ..
+        }) = req.row
+        else {
+            panic!("no file view in {view}")
+        };
+        assert!(matches!(
+            back,
+            FileView::Image { region: None, .. } | FileView::Page { region: None, .. }
+        ));
     }
 
     // an added field is ignored, and an unknown kind is refused

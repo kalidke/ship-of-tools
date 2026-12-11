@@ -20,7 +20,9 @@ _shown_lines() {
                 "preview file \(($r.in_project // ($v.node_id | ltrimstr("files:")))|clean)",
                 (if $r.path != null then "path \($r.path|clean)" else empty end),
                 (if $v.pinned then "pinned" else empty end),
-                ($v.view | if .kind == "image" then "image \(.region.width|n)x\(.region.height|n) px; zoom \(.zoom|n); region \(.region|reg)"
+                ($v.view | if .kind == "image" and .region == null then "image; zoom \(.zoom|n); no region: nothing of it is drawn now"
+                    elif .kind == "image" then "image \(.region.width|n)x\(.region.height|n) px; zoom \(.zoom|n); region \(.region|reg)"
+                    elif .kind == "page" and .region == null then "page \(.page|n) of \(.pages|n); zoom \(.zoom|n); no region: nothing of it is drawn now"
                     elif .kind == "page" then "page \(.page|n) of \(.pages|n); zoom \(.zoom|n); region \(.region|reg) of \(.region.width|n)x\(.region.height|n) px"
                     elif .kind == "picture" then "picture: an SVG, a video frame or a plugin'"'"'s picture; no region"
                     elif .kind == "lines" then "lines \(.first|n)-\(.last|n)"

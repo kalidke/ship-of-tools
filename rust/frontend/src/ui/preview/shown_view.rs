@@ -18,13 +18,14 @@ enum Seen {
     Other,
     /// Edit mode on a file: the text on screen may differ from the file.
     Editing(String),
-    /// A shown raster of `node`: its page of the count when paged, whether the node is an image file, and the visible
-    /// rectangle with the zoom when a frame drew one (none under a cover, or before the first frame).
+    /// A shown raster of `node`: its page of the count when paged, whether the node is an image file, the visible
+    /// rectangle with the zoom when a frame drew one (none under a cover, or before the first frame) and the view's zoom.
     Raster {
         node: String,
         page: Option<(u32, u32)>,
         image: bool,
         visible: Option<(Region, f32)>,
+        zoom: f32,
     },
     /// Text of `node` (markdown or any text) laid out in `rect` and scrolled `scroll` pixels.
     Text {
@@ -48,10 +49,11 @@ impl Seen {
                 page,
                 image,
                 visible,
+                zoom,
             } => {
-                (5u8, node, page, image).hash(h);
-                if let Some((r, zoom)) = visible {
-                    (r.width, r.height, r.x, r.y, r.w, r.h, zoom.to_bits()).hash(h);
+                (5u8, node, page, image, zoom.to_bits()).hash(h);
+                if let Some((r, _)) = visible {
+                    (r.width, r.height, r.x, r.y, r.w, r.h).hash(h);
                 }
             }
             Seen::Text { node, scroll, rect } => {
@@ -59,6 +61,23 @@ impl Seen {
                 rect.map(f32::to_bits).hash(h);
             }
         }
+    }
+}
+
+/// How much of a shown raster is in view: an image file's zoom and region, a PDF page's number, count, zoom and region,
+/// and any other raster a `Picture`. `visible` is the region and zoom the last frame drew, none under a cover, where the
+/// view's own `zoom` is told and no region.
+fn raster_view(image: bool, page: Option<(u32, u32)>, visible: Option<(Region, f32)>, zoom: f32) -> FileView {
+    let (region, zoom) = visible.map_or((None, zoom), |(region, zoom)| (Some(region), zoom));
+    match page {
+        _ if image => FileView::Image { zoom, region },
+        Some((page, pages)) if (1..=pages).contains(&page) => FileView::Page {
+            page,
+            pages,
+            zoom,
+            region,
+        },
+        _ => FileView::Picture,
     }
 }
 
@@ -107,6 +126,7 @@ impl State {
                 page,
                 image: Self::is_image_node_id(node),
                 visible: self.raster.visible(),
+                zoom: self.raster.zoom(),
             };
         }
         let rect = self.shaped.rect();
@@ -152,24 +172,8 @@ impl State {
                 page,
                 image,
                 visible,
-            } => file(
-                node,
-                match (visible, page, image) {
-                    (Some((region, zoom)), _, true) => FileView::Image {
-                        zoom: *zoom,
-                        region: *region,
-                    },
-                    (Some((region, zoom)), Some((page, pages)), false) if (1..=*pages).contains(page) => {
-                        FileView::Page {
-                            page: *page,
-                            pages: *pages,
-                            zoom: *zoom,
-                            region: *region,
-                        }
-                    }
-                    _ => FileView::Picture,
-                },
-            ),
+                zoom,
+            } => file(node, raster_view(*image, *page, *visible, *zoom)),
             Seen::Text { node, .. } => file(
                 node,
                 match self.shaped.lines_in_view() {
@@ -216,5 +220,64 @@ impl State {
             }
             self.shown.sent(&to);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const REGION: Region = Region {
+        width: 400,
+        height: 300,
+        x: 10,
+        y: 20,
+        w: 100,
+        h: 50,
+    };
+
+    /// D5. A raster keeps its kind when nothing is drawn of it: an image file is an image and a PDF page is its page of
+    /// its count, with the zoom and no region, and only a raster that is neither is a picture.
+    #[test]
+    fn a_covered_raster_keeps_its_kind_and_loses_its_region() {
+        assert_eq!(
+            raster_view(true, None, Some((REGION, 2.0)), 2.0),
+            FileView::Image {
+                zoom: 2.0,
+                region: Some(REGION)
+            }
+        );
+        assert_eq!(
+            raster_view(false, Some((2, 4)), Some((REGION, 1.5)), 1.5),
+            FileView::Page {
+                page: 2,
+                pages: 4,
+                zoom: 1.5,
+                region: Some(REGION)
+            }
+        );
+        assert_eq!(
+            raster_view(true, None, None, 3.0),
+            FileView::Image {
+                zoom: 3.0,
+                region: None
+            }
+        );
+        assert_eq!(
+            raster_view(false, Some((2, 4)), None, 1.0),
+            FileView::Page {
+                page: 2,
+                pages: 4,
+                zoom: 1.0,
+                region: None
+            }
+        );
+        assert_eq!(raster_view(false, None, None, 1.0), FileView::Picture);
+        assert_eq!(raster_view(false, None, Some((REGION, 1.0)), 1.0), FileView::Picture);
+        assert_eq!(
+            raster_view(false, Some((5, 4)), None, 1.0),
+            FileView::Picture,
+            "a page outside its count"
+        );
     }
 }

@@ -161,6 +161,8 @@ $tail_want"
         [ "$SH_RC" = 0 ] && [ "$n" = 1 ] && [ "$SH_OUT" = "$want" ] || { echo "$view: rc=$SH_RC sent=$n out=$SH_OUT"; bad=1; }
     done <<'VIEWS'
 {"kind":"page","page":2,"pages":9,"zoom":1.5,"region":{"width":800,"height":1000,"x":0,"y":100,"w":800,"h":400}}|page 2 of 9; zoom 1.5; region x=0 y=100 w=800 h=400 of 800x1000 px
+{"kind":"page","page":3,"pages":9,"zoom":1}|page 3 of 9; zoom 1; no region: nothing of it is drawn now
+{"kind":"image","zoom":2}|image; zoom 2; no region: nothing of it is drawn now
 {"kind":"picture"}|picture: an SVG, a video frame or a plugin's picture; no region
 {"kind":"lines","first":12,"last":40}|lines 12-40
 {"kind":"text"}|lines unknown

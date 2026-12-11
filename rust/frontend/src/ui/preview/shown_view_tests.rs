@@ -77,7 +77,10 @@ impl State {
         let ShownPreview::File {
             node_id,
             pinned,
-            view: FileView::Image { zoom, region },
+            view: FileView::Image {
+                zoom,
+                region: Some(region),
+            },
         } = preview
         else {
             anyhow::bail!("a zoomed PNG was reported as {preview:?}")
@@ -107,7 +110,7 @@ impl State {
                 FileView::Page {
                     page: 2,
                     pages: 4,
-                    region,
+                    region: Some(region),
                     ..
                 },
             ..
