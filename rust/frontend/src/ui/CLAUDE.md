@@ -359,8 +359,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   node, the document's node and workspace. It is one Clone value: a row's snapshot carries it whole and restores it
   before the repaint, and a first visit clears it whole, so the bytes, node and calibration are always the latest
   reply's. It also holds whether the last install was the chat's picture (`chat_picture`, set only after `install_chat_picture`'s own install,
-  cleared by every other, since a nodeless install is also the hello's preamble page) and how many installs it has had (`installs`, so a report of
-  what the window shows follows new bytes at the same scroll); a row's restore keeps both. The markdown origin is not: it is the last markdown reply with a node, so after markdown A with a node, a
+  cleared by every other, since a nodeless install is also the hello's preamble page); a row's restore keeps it. The markdown origin is not: it is the last markdown reply with a node, so after markdown A with a node, a
   PNG or a node-less markdown B replaces the bytes, node and scale and keeps A's origin (figure fetches for the shown
   markdown still need it). The coordinator repaints from an owned copy of the
   bytes; `figure_failed` stays with the markdown media and travels beside it in the snapshot. A row's restore brings
@@ -710,7 +709,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   definition-line anchor, the `ScrollMotion` that spends a person's scroll over frames, the refused-hello overlay and a `FlowedSelection`. Its `hit`,
   `press`, `extend_drag`, `release`, `clear_selection`, `selected_text` and pure `selection_rects` operations lend the
   selection the text origin, top padding, scroll and media placeholder; the render pass tints the clipped rectangles before painting glyphs.
-  Installing a buffer clears selection and scrolls to the top. A row switch, Escape in the preview
+  Installing a buffer clears selection, scrolls to the top and raises its `generation`, so a reflow at the top in the same rect is a change the report's signature sees (`every_install_is_a_new_generation_at_the_same_scroll_and_rect`). A row switch, Escape in the preview
   and opening edit mode also clear selection. `released_selection` answers the file's text: a plain or token buffer's
   own range and text, rendered markdown's source lines whole (`TextOrigin::Rendered`), and nothing for a rendered buffer
   with no map (`TextOrigin::Unshared`). `lines_in_view` answers the file lines (1-based, inclusive) of the rows drawn whole between the pane's text top
@@ -2435,7 +2434,7 @@ One decider, `shown_seen`, says what the pane holds, and the signature the owner
 (the file, `Editing`, no lines; `Other` for an edit with no project file), else no installed source (`Empty`), else the chat's picture (`InstalledPreviewSource::chat_picture`), else a node
 that is no project file or a folder's page (`Other`), else a shown raster (an image file's served-pixel region and zoom; a PDF page's number, count, region and zoom; any other raster, `Picture`),
 else text (`Lines`, from `ShapedPreview::lines_in_view`, asked only when a report is sent, else `Text`). The node is the raster's own (`RasterView::node`), not the fired target, which can be a newer request in flight.
-The signature is of exact values (the row, whether the preview is covered, the pin, the installs, the raster's visible rectangle and zoom, a text's scroll and rect), so a change of any is a change.
+The signature is of exact values (the row, whether the preview is covered, the pin, the installed source's generation and the shaped buffer's, the raster's visible rectangle and zoom, a text's scroll and rect), so a change of any is a change; the shaped buffer's generation is raised by every shaping, so a figure or an equation arriving or a text-size change at the top of a file, which move the rows in view with the scroll and the rect as they were, is a change too (the native fixture asks for it).
 The selected computer is told the shown session and its preview, every other connected computer no session, so a switch tells the computer left; a session with no row id of its own (the daemon's default) is told as none.
 Tests: `shown_tests.rs` (when a host is told, and that a view that keeps changing is), `the_visible_rectangle_is_kept_for_any_raster_and_the_roi_for_an_image_only`, `the_lines_in_view_are_the_rows_the_pane_draws`, `only_a_chat_install_is_a_chat_picture`, and the native State fixture
 `what_the_preview_shows_is_reported_to_the_daemon` (a zoomed PNG, a PDF page, a scrolled markdown file, a chat picture, the canvas, edit mode, a covered pane, and a switch to another computer's session).

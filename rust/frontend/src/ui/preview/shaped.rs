@@ -39,6 +39,9 @@ pub(in crate::ui) struct ShapedPreview {
     /// The refused-hello overlay shaped for the active host (ADR 0030 §2, ADR 0042 L2a), rebuilt on set, on resize
     /// and on an active-host switch.
     fatal: Option<MarkdownPreview>,
+    /// Raised by every `install`, so any reshape of the buffer (new bytes, a figure or an equation arriving, a text-size
+    /// change) is a new value while the scroll and the rect may be as they were.
+    generation: u64,
 }
 
 impl ShapedPreview {
@@ -47,7 +50,7 @@ impl ShapedPreview {
     ) -> Self {
         Self { md, rect, highlight, anchor_line: None, anchored_to: None, scroll: 0.0,
             motion: ScrollMotion::default(), end_asked: None, edit_shown: false,
-            selection: FlowedSelection::default(), fatal: None }
+            selection: FlowedSelection::default(), fatal: None, generation: 0 }
     }
 
     pub(in crate::ui) fn md(&self) -> &MarkdownPreview { &self.md }
@@ -68,8 +71,12 @@ impl ShapedPreview {
     pub(in crate::ui) fn install(&mut self, md: MarkdownPreview) {
         self.clear_selection();
         self.md = md;
+        self.generation = self.generation.wrapping_add(1);
         self.moves_at_once(0.0);
     }
+
+    /// Which shaping of the buffer is shown: it changes at every `install`.
+    pub(in crate::ui) fn generation(&self) -> u64 { self.generation }
 
     /// The drawn offset in pixels: the position times the body line, on a whole physical pixel while it is between
     /// lines, so text, code panels, media and the hit test all move together.

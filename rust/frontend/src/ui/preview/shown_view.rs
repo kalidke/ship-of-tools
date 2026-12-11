@@ -117,13 +117,21 @@ impl State {
         }
     }
 
-    /// The signature of what the window shows of the selected session: the row, whether the preview is covered, what
-    /// the pane holds and how many installs it has had, so new bytes at the same scroll are a change.
+    /// The signature of what the window shows of the selected session: the row, whether the preview is covered, the
+    /// installed source's and the shaped buffer's generations (so new bytes, and a reflow at the same scroll and rect,
+    /// are a change) and what the pane holds.
     fn shown_signature(&self, row: &str, covered: bool, seen: &Seen) -> u64 {
         let mut h = std::collections::hash_map::DefaultHasher::new();
-        (row, covered, self.preview_source.installs(), self.nav_cursor.pinned()).hash(&mut h);
+        let generations = (self.preview_source.generation(), self.shaped.generation());
+        (row, covered, generations, self.nav_cursor.pinned()).hash(&mut h);
         seen.hash_into(&mut h);
         h.finish()
+    }
+
+    /// The signature of what the shown session's preview holds now, for the native fixture.
+    #[cfg(test)]
+    pub(in crate::ui) fn shown_signature_now(&self, row: &str) -> u64 {
+        self.shown_signature(row, self.preview_covered(), &self.shown_seen())
     }
 
     /// The pane's report for the wire. Asks for the lines of a text in view here, and nowhere else.

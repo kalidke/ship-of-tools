@@ -134,6 +134,18 @@ impl State {
         else {
             anyhow::bail!("markdown at the top was reported as {preview:?}")
         };
+        // A reflow (a figure or an equation arriving, a text-size change) at the top with the same rectangle moves
+        // the rows in view while the scroll, the rectangle and the installed bytes are as they were: the signature
+        // still changes, so the report that follows says the lines the new layout shows.
+        let signature = |s: &State| s.shown_signature_now("repo__box");
+        let before_reflow = signature(self);
+        self.md_media.request_reflow();
+        self.redraw()?;
+        self.redraw()?;
+        anyhow::ensure!(
+            signature(self) != before_reflow,
+            "a reflow at scroll 0 in the same rectangle left the signature as it was"
+        );
         self.shaped.scroll_by(40, Instant::now(), Duration::ZERO);
         self.redraw()?;
         self.redraw()?;

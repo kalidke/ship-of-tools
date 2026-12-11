@@ -403,6 +403,20 @@ fn the_last_ask_wins_over_an_end_not_yet_resolved() {
     assert_eq!(p.scroll(), 0.0, "Home asked after End is the one that lands");
 }
 
+/// D3. Every install of a shaped buffer is a new generation, at scroll 0 and in the same rect too: a reflow that moves
+/// the rows in view is not seen in the scroll or the rect, and a layout pass or a read of the view leaves it be.
+#[test]
+fn every_install_is_a_new_generation_at_the_same_scroll_and_rect() {
+    let (mut p, mut fs) = preview(TEXT, 145.0, 400.0);
+    let first = p.generation();
+    p.layout(p.rect(), &mut fs);
+    let _ = p.lines_in_view();
+    assert_eq!(p.generation(), first, "a layout in the same rect and a read change nothing");
+    let scroll = p.scroll_px();
+    p.install(MarkdownPreview::new_plain(&mut fs, TEXT, 145.0, 1.0));
+    assert!(p.generation() != first && p.scroll_px() == scroll, "a reshape at the top is a new generation");
+}
+
 /// U6. The lines in view are the rows the pane draws whole, as file lines: for plain text a wrapped line counts once and
 /// a scroll moves them; for rendered markdown the source lines the rows were rendered from; none for a buffer with no
 /// map.
