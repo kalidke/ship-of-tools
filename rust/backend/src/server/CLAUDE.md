@@ -253,7 +253,10 @@ of each.
     programs, not a security boundary. Limits: a half-open connection stays in the roster until the 90 s reaper (guarantee
     9), so its report stands with a growing age; `fe.presence` is sent at most once per 5 s by the window, so `used_s` has
     that resolution; the report is what the window last sent, and a window withheld frames by its operating system sends
-    nothing newer. Tests `src/clients_shown_tests.rs`: `a_report_is_a_windows_own_and_ends_with_its_connection`,
+    nothing newer; a report the daemon refuses (a payload the decoder refuses, such as a view kind this daemon does not
+    know) leaves the connection's earlier report standing, so the read answers from it, and the window, which ignores the
+    reply, counts the refused one as delivered; no test reads again after a refusal to show the earlier report stands (the
+    unit test refuses a payload against an empty slot). Tests `src/clients_shown_tests.rs`: `a_report_is_a_windows_own_and_ends_with_its_connection`,
     `the_read_answers_for_the_window_in_use_or_says_why_not`, `the_read_names_the_row_the_file_and_the_ages`;
     `tests/active_frontend.rs`: `what_the_window_in_use_shows_is_read_by_any_client`.
 
@@ -293,7 +296,8 @@ comm registry read and call rows' `work_state::states` and
 `handle::row_of_handle`; its window closure is `Clients::window_connection`.
 
 ## Does not
-Implement an op beyond `hello`, `ping` and the handoffs (every other op is its owner's handler). Decide when anything
+Implement an op beyond `hello`, `ping`, the handoffs and the roster's own (`fe.presence`, `fe.sessions`, `fe.command.send`, `fe.shown`
+and `fe.shown.read`, in `clients.rs`, `clients_show.rs` and `clients_shown.rs`, which the server owns); every other op is its owner's handler. Decide when anything
 ends (lifecycle). Serve a page, a file or a preview (pages, files, sidecars). Hold a service's state. Start a child
 (containment).
 

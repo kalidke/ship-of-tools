@@ -580,7 +580,8 @@ async fn what_the_window_in_use_shows_is_read_by_any_client() {
         assert!(read["row"]["path"].as_str().is_some_and(|p| p.ends_with("figs/a.png")), "{read}");
         assert_eq!(read["row"]["preview"]["view"]["region"]["w"], 20, "{read}");
 
-        // a connection that is no window's is refused, and a refused payload changes no report
+        // a connection that is no window's is refused, and so is a payload the decoder refuses; this does not read again to
+        // show that the report the connection held before stands
         let refused = call(&mut reader, id_r, op::FE_SHOWN, serde_json::json!({})).await;
         assert_eq!(refused["code"], "not_a_window", "{refused}");
         let bad = call(&mut conn_b, id_b, op::FE_SHOWN, serde_json::json!({"row": {"workspace_id": "w", "covered": false, "preview": {"kind": "nothing"}}})).await;
