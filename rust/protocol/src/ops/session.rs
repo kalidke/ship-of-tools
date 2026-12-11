@@ -195,6 +195,11 @@ pub struct HelloRes {
     /// is true. Left out when false.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub takes_page_words: bool,
+    /// True when this daemon reads `fe.shown`, a window's report of what its preview shows (wire guarantee 18). A
+    /// daemon built before the field answers the op as unknown, so a window sends it only when this is true. Left out
+    /// when false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub takes_shown: bool,
     /// The state of this daemon's update when it is the owner of one (wire guarantee 16), read from memory. Left out
     /// when none; absent from a daemon built before the field. A value that is not an update state reads as none and
     /// never refuses the reply.

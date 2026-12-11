@@ -409,11 +409,27 @@ name is in this crate's one op table.
     `a_lone_number_goes_on_only_with_a_line_within_four_heights`, `a_heading_join_is_one_space_whatever_the_boxes_say`,
     `a_words_request_is_the_ordinary_one_with_one_more_field`; `ops/session_tests.rs`:
     `a_hello_says_it_serves_page_words_and_stays_additive`.
+18. **What a window shows is one report, `fe.shown`, sent only to a daemon whose hello says `takes_shown`, and read by any client
+    through `fe.shown.read`; every bound is the decoder's.** `ops/shown.rs`: `FeShownReq { row }` -> `FeShownRes { ok }`, `row` a
+    `ShownRow { workspace_id, covered, preview }` or none (a session of another computer, or none), `preview` a
+    `ShownPreview` (`empty`, `canvas`, `chat_picture`, `other`, or `file { node_id, pinned, view }`), `view` a `FileView`
+    (`image { zoom, region }`, `page { page, pages, zoom, region }`, `picture`, `lines { first, last }`, `text`, `editing`);
+    a `Region { width, height, x, y, w, h }` is the visible rectangle in the pixels of a raster `width` by `height`. The read,
+    `FeShownReadReq {}` -> `FeShownReadRes { window, why, used_s, report_s, row }`, carries the window's hello name, why it was
+    chosen, the ages in seconds of its last input and of its report, and a `ShownRowRead` (the row and file as the daemon
+    resolved them: `slug`, the absolute `path`, `in_project`); its four refusals are the `shown_code` constants (`no_window`,
+    `away`, `no_report`, `not_a_window`). Decode refuses a `workspace_id` of more than `MAX_SHOWN_WORKSPACE` (256) bytes, a
+    `node_id` of more than `MAX_SHOWN_NODE` (4,096), a zoom that is not finite and positive, `first` after `last`, a page 0 or
+    after its count, and a region that leaves its size (the sums are taken in 64 bits); a field it does not know is ignored.
+    `HelloRes.takes_shown` is defaulted and left out when false, so a window sends a report only where the hello said it; a daemon
+    built before it answers the op as unknown. Mechanism: two ops and a defaulted field, so `PROTOCOL_VERSION` stays 4. Tests
+    `ops/shown_tests.rs`: `the_shown_payloads_round_trip_and_refuse_what_is_out_of_bounds`, `the_refusal_codes_are_fixed`;
+    `ops/session_tests.rs`: `a_hello_reply_without_takes_shown_reads_false`.
 
 ## Owns
 The frame, `Kind` and `PROTOCOL_VERSION` (`lib.rs`); the codec (`codec.rs`); child lines (`child_lines.rs`); the op
 names, declared once in `op_table!` (`ops/mod.rs`), which also gives `op::ALL`, so a declared op joins the server's first-frame test with no list to keep; and every op's payload type (`ops/`, its page lists the families; the link family's constants `LINK`, `CHUNK`,
-`WINDOW` and `MAX_CHANNELS` are in `ops/link.rs`); the chat record (`chat.rs`, with `TextSegment`, the Slack app manifest and its address) and the chat family (`ops/chat.rs`); the selection op, its payloads (the drawing and a page's selected words too), `selection_digest` and `whole_lines` (`ops/selection.rs`); a PDF page's words and their one decoder (`ops/page_words.rs`); the update's state and its words (`ops/update.rs`: `UpdateState`, `UpdatePhase`); the drawing's raster (`ink.rs`); the tree and preview payloads and the binary
+`WINDOW` and `MAX_CHANNELS` are in `ops/link.rs`); the chat record (`chat.rs`, with `TextSegment`, the Slack app manifest and its address) and the chat family (`ops/chat.rs`); the selection op, its payloads (the drawing and a page's selected words too), `selection_digest` and `whole_lines` (`ops/selection.rs`); a PDF page's words and their one decoder (`ops/page_words.rs`); what a window shows (`ops/shown.rs`); the update's state and its words (`ops/update.rs`: `UpdateState`, `UpdatePhase`); the drawing's raster (`ink.rs`); the tree and preview payloads and the binary
 preview cap `PREVIEW_BINARY_CAP` (`ir.rs`); the version string and `is_release_build` (`version.rs`, `build.rs`); the
 annotation, physical-scale, page-URL, video-suffix, page-reply, terminal-escape and chat text grammars; the daemon's frame writes and byte pipe (`reply.rs`:
 `HandlerOutput`, `write_frame_to`, `write_frame_within`, `reject`; `pipe.rs`: `pipe_bidirectional`), which services take from
@@ -456,6 +472,7 @@ Same on all three; the blocking codec is the one the ssh bridge and shell wrappe
 | 15 | terminal escapes | `escapes_tests.rs` (the five tests under guarantee 15) |
 | 16 | the update's state | `ops/update_tests.rs` (the five tests under guarantee 16); `ops/session_tests.rs`: `a_hello_and_a_version_answer_carry_the_update_state_and_stay_additive` |
 | 17 | a page's words | `ops/page_words_tests.rs` (the fourteen tests under guarantee 17); `ops/session_tests.rs`: `a_hello_says_it_serves_page_words_and_stays_additive` |
+| 18 | what a window shows | `ops/shown_tests.rs` (the two tests under guarantee 18); `ops/session_tests.rs`: `a_hello_reply_without_takes_shown_reads_false` |
 
 ## Files
 - `Cargo.toml`: the crate manifest (feature `test-support`, dev only); depends on platform alone of ours
@@ -468,7 +485,7 @@ Same on all three; the blocking codec is the one the ssh bridge and shell wrappe
 - `src/ink.rs`: the drawing's one raster (guarantee 14): `raster_dims`, `ink_radius`, `paint_segment`, `segments`, `mask`.
 - `src/ir.rs`: the wire's tree and preview payload types
 - `src/lib.rs`: `Frame`, `Kind`, `PROTOCOL_VERSION` and the crate's re-exports
-- `src/ops/`: the op names and payload types, one file per family; `ops/chat.rs` is the chat family (guarantee 12), `ops/selection.rs` the selection op (guarantee 13), `ops/update.rs` the update ops and the update's state (guarantee 16), `ops/page_words.rs` a PDF page's words (guarantee 17)
+- `src/ops/`: the op names and payload types, one file per family; `ops/chat.rs` is the chat family (guarantee 12), `ops/selection.rs` the selection op (guarantee 13), `ops/update.rs` the update ops and the update's state (guarantee 16), `ops/page_words.rs` a PDF page's words (guarantee 17), `ops/shown.rs` what a window shows (guarantee 18)
 - `src/pipe.rs`: `pipe_bidirectional`, the raw byte pipe after a connect frame (the daemon's `proxy.connect` and `lane.connect`)
 - `src/reply.rs`: `HandlerOutput`, the bounded frame write and the error frame for a refused connect
 - `src/physical_scale.rs`: PhysicalScale, ScaleAxis and parse_physical_scale, shared by preview reads, writes and display.

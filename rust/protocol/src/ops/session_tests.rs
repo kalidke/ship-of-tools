@@ -131,6 +131,19 @@ mod hello_version_tests {
         assert_eq!(serde_json::to_value(&res).unwrap()["takes_page_words"], serde_json::json!(true));
     }
 
+    /// A hello reply says whether the daemon reads `fe.shown` reports (`takes_shown`), additive both ways: the last
+    /// release's whole reply reads as false, and false is not written.
+    #[test]
+    fn a_hello_reply_without_takes_shown_reads_false() {
+        let old = r#"{"session_id":"s1","revision":3,"snapshot_pending":false,"host":"h","project_root":"/p","clients_connected":1,"protocol":4,"app_version":"0.7.6","proxy":true,"repl_running":[2],"takes_drawing":true,"draws_pages":true,"posts_plain_text":true,"posts_as_person":true,"serves_page_words":true,"takes_page_words":true}"#;
+        let res: HelloRes = serde_json::from_str(old).expect("a reply without the field");
+        assert!(!res.takes_shown, "an older daemon reads as taking no report of what the window shows");
+        assert_eq!(serde_json::to_value(&res).unwrap().get("takes_shown"), None, "false is not written");
+        let says = r#"{"session_id":"s1","revision":3,"snapshot_pending":false,"takes_shown":true}"#;
+        let res: HelloRes = serde_json::from_str(says).expect("a reply with the field");
+        assert_eq!(serde_json::to_value(&res).unwrap()["takes_shown"], serde_json::json!(true));
+    }
+
     #[test]
     fn proxy_connect_req_round_trips_and_token_is_optional() {
         // ADR 0035 handshake shapes. `token` absent on the wire must parse

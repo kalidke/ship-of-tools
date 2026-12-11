@@ -965,6 +965,9 @@ owned by `docs/CLAUDE.md`.
 
 ## fe-ui
 
+- **PREVIEW-SHOWN-NOT-READABLE** [person] A session cannot learn what its person's preview shows. On 2026-12-11 the
+  maintainer asked a session to look at his preview and the session found no way to; he called the lack a bug in a
+  core feature. No window tells a daemon which file, page, region or lines it shows, and no op asks.
 - **CHAT-TITLE-COVERED-WHILE-THE-PANEL-HAS-THE-KEYS** [session] Seen on 2026-12-03 by a session taking the manual's
   pictures of the Chat panel, in a 0.7.5 window under a virtual display: while the panel has the keys, its top border
   reads `Chat ·` and the focus hint's keys (`help::border`, painted over the border by `ChromeView::paint_focus_hint`)
