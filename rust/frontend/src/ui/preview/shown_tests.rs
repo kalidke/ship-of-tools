@@ -89,3 +89,44 @@ fn only_the_selected_computer_is_told_a_row() {
     r.observe(None, 0, at(3000, t0));
     assert_eq!(r.due(at(3500, t0)), [(b, false)]);
 }
+
+/// D1. A view that never stops changing is still told: the signature changes every 300 ms for 5 s and the host is told
+/// within `CEILING` of the first change it was not told of (a frame at every change here, so at the first one past the
+/// ceiling), again after the next ceiling, and `next_due` is the earlier of the settle and the ceiling.
+#[test]
+fn a_view_that_keeps_changing_is_told_at_least_every_ceiling() {
+    let t0 = Instant::now();
+    let a = host("a");
+    let mut r = ShownReport::default();
+    r.connection(&a, true);
+    let mut told = Vec::new();
+    for step in 0..=16u64 {
+        let ms = step * 300;
+        r.observe(Some(&a), step + 1, at(ms, t0));
+        if !r.due(at(ms, t0)).is_empty() {
+            r.sent(&a);
+            told.push(ms);
+        }
+    }
+    assert_eq!(
+        told,
+        [2100, 4500],
+        "told at the first frame past each ceiling, never silent for longer"
+    );
+
+    // The view changed at 4800 and was not told of it: the ceiling is 2 s after that, whatever the later changes do.
+    r.observe(Some(&a), 100, at(5000, t0));
+    assert_eq!(
+        r.next_due(),
+        Some(at(5500, t0)),
+        "the settle comes first while it is nearer"
+    );
+    r.observe(Some(&a), 101, at(6600, t0));
+    assert_eq!(
+        r.next_due(),
+        Some(at(6800, t0)),
+        "the ceiling comes first when the view will not settle"
+    );
+    assert!(r.due(at(6799, t0)).is_empty());
+    assert_eq!(r.due(at(6800, t0)), [(a, true)]);
+}

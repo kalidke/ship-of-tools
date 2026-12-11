@@ -232,7 +232,7 @@ at full height or a maximized pane hides it. While you edit a file it is told th
 with no lines.
 
 The answer comes from the window you used last (the one whose keys or mouse you used most recently, the same window
-that opens a page a session shows you), and describes it as it was within about two seconds of your last change there. It
+that opens a page a session shows you), and describes it as it was within about two seconds of your last change there (half a second once you stop changing it, and at most two seconds behind while it keeps changing, as a file does that a program rewrites several times a second). It
 covers the session that window shows: a session you are not looking at is told which session you are looking at
 instead. An image larger than 6000 pixels and 20 MB is described in the smaller copy the window was sent. A window,
 or a computer that runs your sessions, on a release older than this answers that it cannot tell.

@@ -198,9 +198,11 @@ The remaining concepts below still reach shared fields through `impl State` bloc
 - The REPL, Terminal and Monitor drawers: `drawer/`. The project chat's owner: `drawer/chat/`, with its pictures (`drawer/chat/pictures.rs`). The preview pane, images, markdown and the editor: `preview/`.
 - What each connected daemon was last told the window shows (`fe.shown`): `preview::shown::ShownReport` (`preview/shown.rs`, no
   `impl State`) holds the hosts that are up, per host the signature it was told, and the window's view signature with the
-  instant it last changed. A host is told after `SETTLE` (500 ms) of an unchanged view, only when what it would be told
-  differs from what it holds, so at most once per `SETTLE`; the selected computer is told the shown row and every other
-  computer no row; a connection's end forgets what its host held. Test: `ui/preview/shown_tests.rs`.
+  instant it last changed, and per host the instant of the first change it was not told of. A host is told only when
+  what it would be told differs from what it holds, after `SETTLE` (500 ms) of an unchanged view or when its first
+  unreported change is `CEILING` (2 s) old, so at most once per `SETTLE` and, however often the view changes, at least
+  once per `CEILING`; the selected computer is told the shown row and every other computer no row; a connection's end
+  forgets what its host held. Test: `ui/preview/shown_tests.rs`.
 - The agent control surface (`fe.command`, the command directory, `fe-state.json`, the `sot_ui` envelope): `control/`.
 - UI persistence (settings.toml, keybindings.toml discovery, the per-host resume file, which also holds whether a chat post was ever proved made on this computer): `persist/`. Downloads to disk:
   `nav/files/`.
@@ -2435,9 +2437,9 @@ that is no project file or a folder's page (`Other`), else a shown raster (an im
 else text (`Lines`, from `ShapedPreview::lines_in_view`, asked only when a report is sent, else `Text`). The node is the raster's own (`RasterView::node`), not the fired target, which can be a newer request in flight.
 The signature is of exact values (the row, whether the preview is covered, the pin, the installs, the raster's visible rectangle and zoom, a text's scroll and rect), so a change of any is a change.
 The selected computer is told the shown session and its preview, every other connected computer no session, so a switch tells the computer left; a session with no row id of its own (the daemon's default) is told as none.
-Tests: `shown_tests.rs` (when a host is told), `the_visible_rectangle_is_kept_for_any_raster_and_the_roi_for_an_image_only`, `the_lines_in_view_are_the_rows_the_pane_draws`, `only_a_chat_install_is_a_chat_picture`, and the native State fixture
+Tests: `shown_tests.rs` (when a host is told, and that a view that keeps changing is), `the_visible_rectangle_is_kept_for_any_raster_and_the_roi_for_an_image_only`, `the_lines_in_view_are_the_rows_the_pane_draws`, `only_a_chat_install_is_a_chat_picture`, and the native State fixture
 `what_the_preview_shows_is_reported_to_the_daemon` (a zoomed PNG, a PDF page, a scrolled markdown file, a chat picture, the canvas, edit mode, a covered pane, and a switch to another computer's session).
-Limits: a report is at most one per `SETTLE` (500 ms) and describes the view as of the last frame drawn, so a change a person makes is observed by the next frame, at the latest the idle repaint (about 1 s); a window whose frames the system
+Limits: a report is at most one per `SETTLE` (500 ms) and describes the view as of the last frame drawn, so a change a person makes is observed by the next frame, at the latest the idle repaint (about 1 s); what bounds the report's age is the owner's two instants: a view that stops is told `SETTLE` after its last change, and a view that never stops (a file a job rewrites several times a second, which the daemon reports as changed every 200 ms or so) is told `CEILING` (2 s) after its first change not yet told, the deadline waking an idle window (`a_view_that_keeps_changing_is_told_at_least_every_ceiling`), so a report is about two seconds behind at most while frames come; a window whose frames the system
 withholds (a visible window with no focus on macOS or Windows) reports late, and the report's age in the daemon's answer says so (not measured on either system); an image served downsampled (past 6000 px and 20 MB) is reported in the pixels the window was sent, never the source's;
 a preview under a full-height drawer or a maximized pane has no region (nothing is drawn) and a raster there is reported as `Picture` with `covered` set; a row the window does not show is not reported (its parked view can be stale); no lines are told in edit mode;
 rendered markdown with no source map, or a pane with no row drawn whole, tells `Text`; a window's hello carries no flag, so an older window and one that has not reported yet are the same to the daemon (`no_report`).
