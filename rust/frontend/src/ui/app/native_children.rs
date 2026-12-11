@@ -138,7 +138,7 @@ fn a_loss_of_focus_ends_a_drag_over_a_pdf_page(app: &mut App, event_loop: &Activ
 }
 
 fn run_state_fixtures(state: &mut State) -> Result<()> {
-    let fixtures: [(&str, fn(&mut State) -> Result<()>); 58] = [
+    let fixtures: [(&str, fn(&mut State) -> Result<()>); 59] = [
         // First: the window's start-up picture is still the preview's.
         (
             "primary_u_over_the_start_picture_says_the_preview_shows_no_file",
@@ -258,6 +258,7 @@ fn run_state_fixtures(state: &mut State) -> Result<()> {
             State::the_update_mark_is_drawn_for_this_computers_own_daemon,
         ),
         ("a_return_checks_its_parked_file_once", State::a_return_checks_its_parked_file_once),
+        ("what_the_preview_shows_is_reported_to_the_daemon", State::what_the_preview_shows_is_reported_to_the_daemon),
         ("a_return_keeps_equal_bytes_and_replaces_changed_bytes", State::a_return_keeps_equal_bytes_and_replaces_changed_bytes),
         ("a_return_checks_only_the_file_on_screen", State::a_return_checks_only_the_file_on_screen),
         ("a_return_yields_to_existing_reads", State::a_return_yields_to_existing_reads),

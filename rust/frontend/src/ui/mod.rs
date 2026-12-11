@@ -318,6 +318,8 @@ struct State {
     chat: drawer::chat::ChatDrawer,
     /// The preview selection share: what the daemon was last asked to hold and the request in flight.
     selection_share: preview::share::SelectionShare,
+    /// What each connected daemon was last told the window shows (`fe.shown`) and when the view last changed.
+    shown: preview::shown::ShownReport,
     /// The last `fe.sessions` projection this frontend sent out
     /// (session-listing brief decision 2) — `None` until the local
     /// daemon's first `workspace.list` reply. Compared against the next

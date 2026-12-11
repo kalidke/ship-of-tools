@@ -2426,6 +2426,22 @@ Limits: for admitted or never-answered watches, a link that drops more often tha
 choice of the shown row is among them (swapping `chat_shown()` for "the drawer is Chat", or never watching, passes the
 suite); `Limited`'s `assumed` flag is not kept; a Slack socket outage shows in the title only when it costs a snapshot (a gap), since the daemon never says that a gap closed.
 
+## What the window tells each daemon it shows
+`fe.shown` (wire's guarantee 18) tells a daemon what the window shows, so a session can read it with `sot-fe shown` (server's guarantee 17 keeps the report). `preview::shown::ShownReport` decides when
+(see Owns); `State::report_shown` (`preview/shown_view.rs`, called from `frame_upkeep` after the selection share) observes the view each frame and builds each report.
+One decider, `shown_seen`, says what the pane holds, and the signature the owner watches and the request sent are both made from it: the canvas, else the refused-hello notice (`Other`), else edit mode
+(the file, `Editing`, no lines; `Other` for an edit with no project file), else no installed source (`Empty`), else the chat's picture (`InstalledPreviewSource::chat_picture`), else a node
+that is no project file or a folder's page (`Other`), else a shown raster (an image file's served-pixel region and zoom; a PDF page's number, count, region and zoom; any other raster, `Picture`),
+else text (`Lines`, from `ShapedPreview::lines_in_view`, asked only when a report is sent, else `Text`). The node is the raster's own (`RasterView::node`), not the fired target, which can be a newer request in flight.
+The signature is of exact values (the row, whether the preview is covered, the pin, the installs, the raster's visible rectangle and zoom, a text's scroll and rect), so a change of any is a change.
+The selected computer is told the shown session and its preview, every other connected computer no session, so a switch tells the computer left; a session with no row id of its own (the daemon's default) is told as none.
+Tests: `shown_tests.rs` (when a host is told), `the_visible_rectangle_is_kept_for_any_raster_and_the_roi_for_an_image_only`, `the_lines_in_view_are_the_rows_the_pane_draws`, `only_a_chat_install_is_a_chat_picture`, and the native State fixture
+`what_the_preview_shows_is_reported_to_the_daemon` (a zoomed PNG, a PDF page, a scrolled markdown file, a chat picture, the canvas, edit mode, a covered pane, and a switch to another computer's session).
+Limits: a report is at most one per `SETTLE` (500 ms) and describes the view as of the last frame drawn, so a change a person makes is observed by the next frame, at the latest the idle repaint (about 1 s); a window whose frames the system
+withholds (a visible window with no focus on macOS or Windows) reports late, and the report's age in the daemon's answer says so (not measured on either system); an image served downsampled (past 6000 px and 20 MB) is reported in the pixels the window was sent, never the source's;
+a preview under a full-height drawer or a maximized pane has no region (nothing is drawn) and a raster there is reported as `Picture` with `covered` set; a row the window does not show is not reported (its parked view can be stale); no lines are told in edit mode;
+rendered markdown with no source map, or a pane with no row drawn whole, tells `Text`; a window's hello carries no flag, so an older window and one that has not reported yet are the same to the daemon (`no_report`).
+
 ## Selection share
 `SelectionShare` (`preview/share.rs`) keeps the daemon's published selection for a row equal to what the view shows selected: the preview's text selection, the words selected on a PDF page or the row's drawing.
 It privately holds the hosts that are up, two `Want`s (host, row and a `Share`: the text's node, range, `len` and

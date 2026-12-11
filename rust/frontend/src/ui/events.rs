@@ -358,12 +358,14 @@ impl State {
                 self.note_connection(&event_host, Ok(()));
                 self.on_chat_connection(&event_host, true, *posts_as_person);
                 self.selection_share.on_connection(&event_host, true);
+                self.shown.connection(&event_host, true);
                 self.pdf_select.connected(&event_host);
             }
             crate::net::transport::IncomingEvt::Disconnected { reason, .. } => {
                 self.note_connection(&event_host, Err(reason));
                 self.on_chat_connection(&event_host, false, false);
                 self.selection_share.on_connection(&event_host, false);
+                self.shown.connection(&event_host, false);
             }
             _ => {}
         }

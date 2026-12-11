@@ -602,3 +602,6 @@ mod notice_tests;
 #[cfg(test)]
 #[path = "replies_routing_tests.rs"]
 mod routing_tests;
+#[cfg(test)]
+#[path = "shown_view_tests.rs"]
+mod shown_view_tests;

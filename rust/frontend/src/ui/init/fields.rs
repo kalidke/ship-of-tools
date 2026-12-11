@@ -105,6 +105,7 @@ impl State {
             repl_model: ReplModel::default(),
             chat: drawer::chat::ChatDrawer::default(),
             selection_share: preview::share::SelectionShare::default(),
+            shown: preview::shown::ShownReport::default(),
             result_ledger: ResultLedger::default(),
             contrast_dim: cli.contrast_mode == "dim",
             workspace_picker: None,
