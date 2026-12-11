@@ -417,6 +417,18 @@ fn every_install_is_a_new_generation_at_the_same_scroll_and_rect() {
     assert!(p.generation() != first && p.scroll_px() == scroll, "a reshape at the top is a new generation");
 }
 
+/// D2. A note the window wrote in place of the file's text tells no lines, where the same text installed as the file's
+/// does, and the next install of the file's text tells them again.
+#[test]
+fn a_note_in_place_of_the_file_has_no_lines_in_view() {
+    let (mut p, mut fs) = preview("alpha\nbravo", 200.0, 100.0);
+    assert_eq!(p.lines_in_view(), Some((1, 2)));
+    p.install_note(MarkdownPreview::new_plain(&mut fs, "binary file\n\nNot previewed", 200.0, 1.0));
+    assert_eq!(p.lines_in_view(), None);
+    p.install(MarkdownPreview::new_plain(&mut fs, "alpha\nbravo", 200.0, 1.0));
+    assert_eq!(p.lines_in_view(), Some((1, 2)));
+}
+
 /// U6. The lines in view are the rows the pane draws whole, as file lines: for plain text a wrapped line counts once and
 /// a scroll moves them; for rendered markdown the source lines the rows were rendered from; none for a buffer with no
 /// map.

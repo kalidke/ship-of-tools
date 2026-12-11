@@ -42,6 +42,9 @@ pub(in crate::ui) struct ShapedPreview {
     /// Raised by every `install`, so any reshape of the buffer (new bytes, a figure or an equation arriving, a text-size
     /// change) is a new value while the scroll and the rect may be as they were.
     generation: u64,
+    /// Whether the shown buffer is the window's own note in place of the file (a binary, an oversized or a non-UTF-8
+    /// file), whose lines are no lines of the file.
+    note: bool,
 }
 
 impl ShapedPreview {
@@ -50,7 +53,7 @@ impl ShapedPreview {
     ) -> Self {
         Self { md, rect, highlight, anchor_line: None, anchored_to: None, scroll: 0.0,
             motion: ScrollMotion::default(), end_asked: None, edit_shown: false,
-            selection: FlowedSelection::default(), fatal: None, generation: 0 }
+            selection: FlowedSelection::default(), fatal: None, generation: 0, note: false }
     }
 
     pub(in crate::ui) fn md(&self) -> &MarkdownPreview { &self.md }
@@ -72,7 +75,15 @@ impl ShapedPreview {
         self.clear_selection();
         self.md = md;
         self.generation = self.generation.wrapping_add(1);
+        self.note = false;
         self.moves_at_once(0.0);
+    }
+
+    /// `install` of a note the window wrote in place of the file's text: its lines are not the file's, so a report of
+    /// the lines in view tells none (the selection share is unchanged: a note's text is shared as `install`'s is).
+    pub(in crate::ui) fn install_note(&mut self, md: MarkdownPreview) {
+        self.install(md);
+        self.note = true;
     }
 
     /// Which shaping of the buffer is shown: it changes at every `install`.
@@ -161,6 +172,9 @@ impl ShapedPreview {
     /// file's, rendered markdown's are the source lines its text was rendered from, and a buffer with no map names
     /// none. A wrapped line counts once. Costs one walk of the layout, so it is asked only when a report is sent.
     pub(in crate::ui) fn lines_in_view(&self) -> Option<(usize, usize)> {
+        if self.note {
+            return None;
+        }
         let (first, last) = self.rows_in_view()?;
         match self.md.origin() {
             TextOrigin::File => Some((first + 1, last + 1)),

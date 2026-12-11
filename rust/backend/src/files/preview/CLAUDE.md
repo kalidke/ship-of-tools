@@ -68,6 +68,16 @@ the kernel's count of the bytes the thread read), `the_bytes_reader_refuses_a_bi
 `the_bytes_reader_answers_regular_files_as_it_did` (a table of names and sizes on both sides of the text cap, each
 through a link too on Unix).
 
+A reply whose text is not the file's own says so in its extras, `generated: true`, which `build_preview_payload` adds last
+(`mark_generated`) and leaves out of every other reply, so an older daemon's reads as the file's own: a folder's page, what a
+bounded-output plugin answers (`is_bounded_output_plugin`: HDF5, PDF and video, whose plugins write a summary or a note),
+and the reader's own notes (a video no plugin decoded, a path that is no regular file, a binary past its cap; the reader's
+third answer). The text plugins (markdown, plain text, JSON, TOML, Julia source) answer the file's bytes or their tokens and
+are not marked. The window reports no lines of the file for a marked reply. Limits: the plugin rule is the extension list
+`is_bounded_output_plugin` already holds, not a declaration by the plugin, so a new bounded plugin is unmarked until it is
+listed. Test: `a_text_that_is_not_the_files_own_is_marked_generated`, which asks the assembly through a stand-in kernel (Unix);
+the reader's note is `note` in the tests above.
+
 PNG pHYs supplies a physical scale only for metre-unit densities of at least 100,000 pixels per metre on both axes;
 lower values are print density regardless of other chunks. A valid sidecar still takes priority, generated plugin
 bytes are excluded, and anisotropic pHYs is suppressed. Behavior test: `scale::phys_scale_tests::

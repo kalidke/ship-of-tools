@@ -176,7 +176,9 @@ impl State {
             } => file(node, raster_view(*image, *page, *visible, *zoom)),
             Seen::Text { node, .. } => file(
                 node,
-                match self.shaped.lines_in_view() {
+                // No lines of the file where the text is the daemon's summary or note (`extras.generated`) or the
+                // window's own note: they are no lines of the file.
+                match self.shaped.lines_in_view().filter(|_| !self.preview_source.generated()) {
                     Some((first, last)) => match (u32::try_from(first), u32::try_from(last)) {
                         (Ok(first), Ok(last)) => FileView::Lines { first, last },
                         _ => FileView::Text,

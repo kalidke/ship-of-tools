@@ -259,7 +259,8 @@ async fn build_preview_payload(
     // The 4th element is preview PROVENANCE: true only when `bytes` is the
     // file itself. `merge_png_phys_scale` is gated on it — see its doc for
     // why a plugin's generated blob must never be read for embedded scale.
-    let (mime, bytes, extras, raw_file_bytes) = if path.is_dir() {
+    // The 5th says the text shown is not the file's own (see `mark_generated`).
+    let (mime, bytes, extras, raw_file_bytes, generated) = if path.is_dir() {
         // Directory preview: short markdown stub naming the dir. Frontend
         // would otherwise render an empty pane on dir selection.
         let label = path
@@ -267,13 +268,15 @@ async fn build_preview_payload(
             .and_then(|s| s.to_str())
             .unwrap_or_else(|| path.to_str().unwrap_or("/"));
         let md = ROOT_PREVIEW_TEMPLATE.replace("{root}", label);
-        ("text/markdown".to_string(), md.into_bytes(), None, false)
+        ("text/markdown".to_string(), md.into_bytes(), None, false, true)
     } else if let Some((mime, bytes, extras)) = plugin_matched {
         // Plugin-routed preview: a loaded FileType plugin claimed this
         // path. Use the plugin's mime + decoded blob — that's how
         // HDF5Preview, JuliaSource, MarkdownDoc, and any future plugin
         // surface their previews end-to-end.
-        (mime, bytes, extras, false)
+        // The plugins that answer a file's own text (markdown, plain text, JSON, TOML, Julia tokens) are the ones whose
+        // output is not bounded; a bounded-output plugin (HDF5, video, PDF) answers a summary or a note.
+        (mime, bytes, extras, false, is_bounded_output_plugin(&path))
     } else {
         // No plugin claim (or kernel unavailable / errored — logged in
         // `try_plugin_preview`). Fall back to the bytes-level reader so
@@ -288,7 +291,7 @@ async fn build_preview_payload(
             .await
             .context("preview bytes-level read task")?
         {
-            Ok((mime, bytes)) => (mime, bytes, None, true),
+            Ok((mime, bytes, note)) => (mime, bytes, None, true, note),
             Err(e) => return Ok(Err(("io_error".to_string(), format!("read {path:?}: {e}")))),
         }
     };
@@ -334,7 +337,22 @@ async fn build_preview_payload(
         _ => extras,
     };
 
+    let extras = if generated { mark_generated(extras) } else { extras };
+
     Ok(Ok((mime, bytes, extras)))
+}
+
+/// Says in the reply's extras that the text of a preview is not the file's own: a folder's page, a summary or a note a
+/// bounded-output plugin wrote (HDF5, a video or PDF the tools could not read), the reader's own notes (a video no plugin
+/// decoded, a path that is no regular file, a binary past its cap). A window that reports which lines of the file are in
+/// view reports none of such a text. Left out of an ordinary reply, so an older daemon's reads as the file's own.
+fn mark_generated(extras: Option<serde_json::Value>) -> Option<serde_json::Value> {
+    let mut obj = match extras {
+        Some(serde_json::Value::Object(m)) => m,
+        _ => serde_json::Map::new(),
+    };
+    obj.insert("generated".to_string(), true.into());
+    Some(serde_json::Value::Object(obj))
 }
 
 pub async fn handle_preview_get(
@@ -661,7 +679,9 @@ const NOT_A_FILE_NOTE: &str =
 /// what is no regular file is answered `NOT_A_FILE_NOTE` unopened, and a binary past its cap is refused by the
 /// lookup's size, unread. A regular file is opened through platform's `open_regular` and read to its cap and one
 /// byte more, never whole.
-fn read_bytes_preview(path: &std::path::Path, node_id: &str) -> std::io::Result<(String, Vec<u8>)> {
+///
+/// The third element says the answer is one of the reader's own notes, not the file's bytes.
+fn read_bytes_preview(path: &std::path::Path, node_id: &str) -> std::io::Result<(String, Vec<u8>, bool)> {
     // A video reaching the bytes-level reader means no plugin claimed it —
     // the ShipToolsVideoFile kernel plugin isn't loaded (or the kernel is down).
     // Don't ship the raw container (the frontend can't render it and it may be
@@ -669,13 +689,13 @@ fn read_bytes_preview(path: &std::path::Path, node_id: &str) -> std::io::Result<
     if crate::pages::video::is_servable_video(path) {
         tracing::warn!(%node_id, "video reached bytes-level reader — video plugin not loaded");
         let msg = "# video preview unavailable\n\nNo plugin decoded this video — the `ShipToolsVideoFile` kernel plugin isn't loaded (or the kernel is down). Ensure the kernel env has it (`Pkg.develop(path=\"julia/plugins/video-file\")`).\n".to_string();
-        return Ok(("text/markdown".to_string(), msg.into_bytes()));
+        return Ok(("text/markdown".to_string(), msg.into_bytes(), true));
     }
     let mime = mime_for_path(path).to_string();
     let found = std::fs::metadata(path)?;
     if !found.is_file() {
         tracing::warn!(%node_id, "bytes-level reader: not a regular file; not opened");
-        return Ok(("text/markdown".to_string(), NOT_A_FILE_NOTE.into()));
+        return Ok(("text/markdown".to_string(), NOT_A_FILE_NOTE.into(), true));
     }
     let is_text = mime.starts_with("text/");
     let cap = if is_text { PREVIEW_BYTE_CAP } else { PREVIEW_BINARY_CAP };
@@ -707,9 +727,9 @@ fn read_bytes_preview(path: &std::path::Path, node_id: &str) -> std::io::Result<
             mime = %mime,
             "binary preview refused: exceeds PREVIEW_BINARY_CAP"
         );
-        return Ok(("text/markdown".to_string(), msg.into_bytes()));
+        return Ok(("text/markdown".to_string(), msg.into_bytes(), true));
     }
-    Ok((mime, bytes))
+    Ok((mime, bytes, false))
 }
 
 #[cfg(test)]

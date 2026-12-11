@@ -34,11 +34,14 @@ pub(in crate::ui) struct InstalledPreviewSource {
     /// Whether the last install was the chat's picture, opened with no node (`install_chat_picture`); every other install
     /// clears it, since no node does not tell a chat picture from the hello's preamble page.
     chat_picture: bool,
+    /// Whether the daemon said the text of the last install is not the file's own (`extras.generated`: a folder's page, a
+    /// plugin's summary, a note); an older daemon says nothing, which reads as the file's own. Every install clears it.
+    generated: bool,
 }
 
 impl Default for InstalledPreviewSource {
     fn default() -> Self {
-        Self { generation: fresh_generation(), source: None, node_id: None, scale: None, md_node_id: None, md_workspace_id: None, chat_picture: false }
+        Self { generation: fresh_generation(), source: None, node_id: None, scale: None, md_node_id: None, md_workspace_id: None, chat_picture: false, generated: false }
     }
 }
 
@@ -68,11 +71,16 @@ impl InstalledPreviewSource {
         self.node_id = node_id;
         self.scale = scale;
         self.chat_picture = false;
+        self.generated = false;
     }
 
     /// The install just made is the chat's picture.
     pub(in crate::ui) fn mark_chat_picture(&mut self) { self.chat_picture = true; }
     pub(in crate::ui) fn chat_picture(&self) -> bool { self.chat_picture }
+
+    /// The install just made carried a text that is not the file's own.
+    pub(in crate::ui) fn mark_generated(&mut self) { self.generated = true; }
+    pub(in crate::ui) fn generated(&self) -> bool { self.generated }
 
     pub(in crate::ui) fn mime(&self) -> Option<&str> { self.source.as_ref().map(|(m, _)| m.as_str()) }
     pub(in crate::ui) fn bytes(&self) -> Option<&[u8]> { self.source.as_ref().map(|(_, b)| b.as_slice()) }
@@ -117,6 +125,21 @@ mod tests {
         let restored = snapshot.renewed();
         assert_ne!(restored.generation(), source.generation());
         assert_ne!(InstalledPreviewSource::default().generation(), restored.generation());
+    }
+
+    /// D2. The daemon's word that a text is not the file's own is kept with the install it came with: every install
+    /// clears it, and a row's restore keeps it.
+    #[test]
+    fn a_generated_text_is_marked_by_its_own_install_only() {
+        let mut source = InstalledPreviewSource::default();
+        assert!(!source.generated(), "nothing installed says nothing");
+        installed(&mut source);
+        assert!(!source.generated(), "an install the daemon did not mark is the file's own");
+        source.mark_generated();
+        assert!(source.generated());
+        assert!(source.clone().renewed().generated(), "a restore keeps what was installed");
+        installed(&mut source);
+        assert!(!source.generated(), "the next install clears it");
     }
 
     /// U7. Only a chat picture's install is marked as one: every other install clears the mark, and a row's restore

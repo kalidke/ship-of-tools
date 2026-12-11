@@ -965,6 +965,12 @@ owned by `docs/CLAUDE.md`.
 
 ## fe-ui
 
+- **SELECTION-SHARE-ASSUMES-THE-TEXT-IS-THE-FILES** [note] A text selection is shared with the agent as lines or text of the
+  file whenever the buffer's origin says so (`ShapedPreview::released_selection`), whether or not the text shown is the
+  file's own: a selection in an HDF5 file's summary, a PDF's or video's note, a folder's page or the window's own note for
+  a binary is shared as if it were the file's text. The report of what the preview shows (`fe.shown`) does not make the
+  mistake, since the daemon marks such a reply `generated` and the window's notes are known; the share has not been given the
+  same knowledge. Handled at fe-ui's pass.
 - **FE-STATE-JSON-SECOND-OWNER** [note] `fe-state.json` (ADR 0019 and 0022, `ui/control/file_channel.rs`) writes the
   shown image's region to a file on the window's computer, which nothing in the repository reads, while `fe.shown`
   reports the same view to the daemon. A deletion candidate at fe-ui's pass; the maintainer's word is needed because

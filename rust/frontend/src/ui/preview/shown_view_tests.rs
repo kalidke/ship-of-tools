@@ -176,6 +176,37 @@ impl State {
             "scrolled markdown reported lines {first}-{last} after {before}"
         );
 
+        // A text that is not the file's own reports no lines: a summary the daemon marked generated (a plugin's, as an
+        // HDF5 file's), and the window's own note for a binary and for a file that is not UTF-8.
+        for (node, mime, bytes, extras) in [
+            (
+                "files:data.h5",
+                "text/markdown",
+                b"# summary\n\nrows".to_vec(),
+                Some(serde_json::json!({ "generated": true })),
+            ),
+            (
+                "files:model.bin",
+                "application/octet-stream",
+                vec![0, 1, 2, 3, 0, 255],
+                None,
+            ),
+            ("files:latin.txt", "text/plain", b"caf\xe9\nau lait".to_vec(), None),
+        ] {
+            self.install_preview_reply(PreviewReply {
+                extras,
+                ..reply(node, mime, &bytes, None)
+            });
+            self.redraw()?;
+            self.redraw()?;
+            settle(self);
+            let (_, preview) = shown(last_report(&mut sent))?;
+            anyhow::ensure!(
+                matches!(&preview, ShownPreview::File { node_id, view: FileView::Text, .. } if node_id == node),
+                "{node} was reported as {preview:?}, not as text with no lines"
+            );
+        }
+
         // A chat picture has no node; the canvas takes the pane over whatever is installed.
         self.install_chat_picture("image/png".into(), png.to_vec());
         self.redraw()?;

@@ -395,7 +395,7 @@ impl State {
                 self.shaped.rect().w.max(1.0),
                 scale,
             ));
-            self.shaped.install(md);
+            self.shaped.install_note(md);
             self.raster.hide();
         } else if let Ok(s) = std::str::from_utf8(bytes) {
             if mime == "text/markdown" || mime == "text/x-markdown" {
@@ -454,7 +454,7 @@ impl State {
             // no earlier file's text or picture stays under this title, whatever the mime.
             let msg = format!("not UTF-8, {} bytes\n\nNot previewed as text (mime: {mime}).", bytes.len());
             let md = self.canvas.shape(|fs| MarkdownPreview::new_plain(fs, &msg, self.shaped.rect().w.max(1.0), scale));
-            self.shaped.install(md);
+            self.shaped.install_note(md);
             self.raster.hide();
         }
     }
