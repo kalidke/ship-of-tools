@@ -696,7 +696,11 @@ differ, and a refused share leaves a drawing on the same page shared (the last t
 PDF-TEXT-SELECTION, Closed, which has the limits; used by no person yet). On `main` since 2026-12-09 the release of a selection
 or of a drawing on a PDF page waits on the row's kernel off the window's connection, its shares still applied in the
 order sent and none after the connection's end (SELECTION-RELEASE-HOLDS-THE-CONNECTION, Closed, which has the
-limits). Also in
+limits). On `main` since 2026-12-11, after the maintainer asked that day that a session can look at what he has open in
+the preview, a session asks with `sot-fe shown` and is told the file and the part in view (an image's region, a PDF's
+page and region, the lines of a text or markdown file) of the window he used last, which tells each daemon it is
+connected to what it shows once the view has been still for half a second (PREVIEW-SHOWN-NOT-READABLE, Closed, which
+has the limits; used by no person yet). Also in
 progress: the daemon test run toward the maintainer's four minutes, and one shared test tool.
 The gate runs bash 3.2 per changed suite and its longest jobs first (a whole run about 4 minutes at 20 jobs), and
 platform's hold tool (its guarantee 16) works in one process and across processes; the chat watch's, the wake's and the

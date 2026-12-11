@@ -187,8 +187,8 @@
 #              the session before running it again). Waits 60 s (--timeout <s> changes it).
 #   shown    - what the window in use shows in its preview, so a request to look at the preview can be answered: ONE `fe.shown.read`,
 #              answered from memory by the daemon, changing nothing; waits 10 s (--timeout <s> changes it). The window is the
-#              one a person used last (the rule `docs` and `open-url` follow), and what it shows is as of half a second after
-#              the person's last change. It prints, one fact a line: `window fe@<host> (<why>; used <n> s ago | no input
+#              one a person used last (the rule `docs` and `open-url` follow), and what it shows is as of about two seconds
+#              after the person's last change, at most. It prints, one fact a line: `window fe@<host> (<why>; used <n> s ago | no input
 #              seen); reported <n> s ago`, `session <slug> (<id>): this session | another session`, `covered: ...` when a
 #              full-height drawer or a maximized pane hides the preview, `preview file <path in the project>`, `path
 #              <absolute path>`, `pinned`, and the part in view: `image <W>x<H> px; zoom <z>; region x= y= w= h=` (the

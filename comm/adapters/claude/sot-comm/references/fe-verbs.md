@@ -79,6 +79,14 @@ session then reads as in a turn until another turn ends). Run it only when your
 person asks, naming the session. Exit 0 restarted; 2 nothing changed; 3
 something changed or may have: look at the session before you run it again.
 
+## `shown`
+
+`sot-fe shown` tells what the window your person used last shows in its
+preview: the session, the file, and the part in view (an image's region, a
+PDF's page and region, the lines of a text file). Run it when your person asks
+you to look at what they have open; the `show-result` skill's section "What
+your person is looking at" says how to read its lines and exit codes.
+
 ## `preview` / `reveal` flags
 
 - `--roi x,y,w,h` — aim the viewport at a source-image-pixel rect (ADR 0022

@@ -222,6 +222,21 @@ is given the drawing, or text selected in a preview, at its next prompt. See
 
 When you return to a session, the preview shows its parked file immediately. Once you settle there, the window asks for the visible file again if the preview is idle. If the file changed while you were away, the preview updates.
 
+## What the session sees of your preview
+
+A session can ask what you are looking at in the preview, so "look at the figure I have open" or "what is in the
+part I zoomed into" needs no file name. When asked, the session runs `sot-fe shown`, and it learns the file and the
+part in view: for an image, the zoom and the region shown, in the image's pixels; for a PDF, the page and the region;
+for text or markdown, the file's lines in view. It is also told whether the preview is pinned, and whether a drawer
+at full height or a maximized pane hides it. While you edit a file it is told the file and that you are editing it,
+with no lines.
+
+The answer comes from the window you used last (the one whose keys or mouse you used most recently, the same window
+that opens a page a session shows you), and describes it as it was within about two seconds of your last change there. It
+covers the session that window shows: a session you are not looking at is told which session you are looking at
+instead. An image larger than 6000 pixels and 20 MB is described in the smaller copy the window was sent. A window,
+or a computer that runs your sessions, on a release older than this answers that it cannot tell.
+
 ## Messages about the preview
 
 What the preview says about something you just did in it, such as an SVG it could not draw or a crop it refused, shows on the status line and also in a box at the foot of the preview pane, in the look of the help peek. The box stays for 5 seconds and fades; a newer message replaces it, a switch to another row or another file drops it, it does not show while you edit, and a help peek (`Ctrl+?`) shown at that moment takes its place. The status line keeps the message after the box is gone. Some messages are in the box alone, and the status line stays as it was: an equation that could not be drawn, and a file that could not be previewed or drawn again after another program changed it, the window reconnected, or you returned to its session, unless you had asked for the preview meanwhile (selecting the file, turning a page, zooming), when the status line says it too. When a file you are looking at cannot be previewed again, the pane keeps the older content, and its title ends `REFUSED, view not updated` until a preview of it succeeds or another file is shown, long after the box has faded. Some messages are on the status line only: a page or video opened in the browser (and its failures), saving in the editor. The messages about a drawing or a selection are in [Drawing and selecting for the agent](drawing.md#Other-things-the-window-says).
