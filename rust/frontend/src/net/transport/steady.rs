@@ -192,6 +192,10 @@ where
                     // not a page's selected words (it would read the request as a clear).
                     answer_locally(evt_tx, &host, window, IncomingEvt::Selection { req, reply: SelectionReply::Unsupported });
                 }
+                Some(OutgoingReq::FeShown(_)) if !session.takes_shown => {
+                    // This daemon's hello did not say it reads a report; it would log an unknown op for each one. Nothing
+                    // is written and no event follows.
+                }
                 Some(OutgoingReq::PageWords { node_id, workspace_id, page, serial }) if !session.serves_page_words => {
                     // This daemon's hello did not say it serves words; it would answer with the page's picture.
                     answer_locally(evt_tx, &host, window, IncomingEvt::PageWords { node_id, workspace_id, page, serial, reply: PageWordsReply::Unsupported });

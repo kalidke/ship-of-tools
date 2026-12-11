@@ -140,6 +140,13 @@ fn every_request_kind(download_dest: &std::path::Path) -> Vec<OutgoingReq> {
             req: serde_json::from_value(serde_json::json!({ "workspace_id": "sel.ws", "selection": null })).unwrap(),
         },
         OutgoingReq::ReturnPreview { node_id: s("return.node"), workspace_id: o("return.ws"), fit_w: Some(640), fit_h: Some(480), generation: 901 },
+        OutgoingReq::FeShown(
+            serde_json::from_value(serde_json::json!({
+                "row": { "workspace_id": "sh.ws", "covered": true, "preview": { "kind": "file", "node_id": "files:sh.node", "pinned": true,
+                    "view": { "kind": "page", "page": 2, "pages": 3, "zoom": 1.5, "region": { "width": 800, "height": 600, "x": 10, "y": 20, "w": 300, "h": 200 } } } }
+            }))
+            .unwrap(),
+        ),
     ]
 }
 
@@ -161,7 +168,7 @@ async fn every_request_kind_and_its_error_reply_match_the_golden() {
         let (rx, mut tx) = tokio::io::split(far);
         let mut rx = codec::buffered(rx);
         let (hello, _) = codec::read_frame(&mut rx).await.unwrap();
-        let hello_ok = serde_json::json!({ "session_id": "sess-1", "revision": 0, "snapshot_pending": false, "posts_plain_text": true });
+        let hello_ok = serde_json::json!({ "session_id": "sess-1", "revision": 0, "snapshot_pending": false, "posts_plain_text": true, "takes_shown": true });
         codec::write_frame(&mut tx, &Frame::res(hello.id, op::HELLO, hello_ok).with_rev(0), None).await.unwrap();
         let mut wire = Vec::new();
         for _ in 0..(2 + n) {

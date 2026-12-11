@@ -93,6 +93,11 @@ pub enum OutgoingReq {
     /// `PendingKind`, an older daemon's unknown-op error is silently
     /// dropped by the unmatched-id fallthrough.
     FeSessions(Vec<sot_protocol::DeclaredSession>),
+    /// What this window shows of the daemon it is sent to (`fe.shown`, wire's guarantee 18): the shown session and its
+    /// preview, or none. Fire-and-forget, as `FePresence`: no `PendingKind`, the ack is ignored. Not replayable: one
+    /// waiting when its connection ends is retired, and its owner tells the next connection again after `Connected`. Written
+    /// only to a connection whose hello said `takes_shown` (`steady`'s `untaken`).
+    FeShown(sot_protocol::ops::FeShownReq),
     /// Ask the kernel to scan the project's package source tree
     /// (`<project_root>/src/<PkgName>.jl` + everything it `include`s)
     /// and return a nested {modules → types/functions/submodules}
@@ -459,7 +464,7 @@ impl OutgoingReq {
     /// `FileUpload`, `WorkspaceCreate`, `WorkspaceDestroy`, `ToggleHidden`, `AgentSend`, `ReplInterrupt`).
     pub(crate) fn replayable(&self) -> bool {
         match self {
-            OutgoingReq::ReturnPreview { .. } | OutgoingReq::PageWords { .. } | OutgoingReq::PageReply { .. } | OutgoingReq::SelectionSet { .. } | OutgoingReq::ChatPost { .. } | OutgoingReq::ChatPostFile { .. } | OutgoingReq::ChatConnect { .. } | OutgoingReq::ChatPair { .. } | OutgoingReq::ChatWatch { .. } | OutgoingReq::ChatHistory { .. } | OutgoingReq::ChatFile { .. } | OutgoingReq::ReplEval { .. } | OutgoingReq::ReplRunFile { .. } => false,
+            OutgoingReq::ReturnPreview { .. } | OutgoingReq::PageWords { .. } | OutgoingReq::PageReply { .. } | OutgoingReq::SelectionSet { .. } | OutgoingReq::FeShown(_) | OutgoingReq::ChatPost { .. } | OutgoingReq::ChatPostFile { .. } | OutgoingReq::ChatConnect { .. } | OutgoingReq::ChatPair { .. } | OutgoingReq::ChatWatch { .. } | OutgoingReq::ChatHistory { .. } | OutgoingReq::ChatFile { .. } | OutgoingReq::ReplEval { .. } | OutgoingReq::ReplRunFile { .. } => false,
             OutgoingReq::ResultTree { .. }
             | OutgoingReq::TreeChildren { .. }
             | OutgoingReq::TreeRoot { .. }
@@ -524,6 +529,7 @@ pub(super) async fn send_request<W: AsyncWrite + Unpin>(
         OutgoingReq::WorkspaceActivate { workspace_id, read } => send_workspace_activate(&mut tx, id, workspace_id, read).await?,
         OutgoingReq::FePresence => send_fe_presence(&mut tx, id).await?,
         OutgoingReq::FeSessions(sessions) => send_fe_sessions(&mut tx, id, sessions).await?,
+        OutgoingReq::FeShown(req) => send_fe_shown(&mut tx, id, req).await?,
         OutgoingReq::ProjectScan { workspace_id, generation } => send_project_scan(&mut tx, pending, id, workspace_id, generation).await?,
         OutgoingReq::MarkdownTokenize { lang, source_hash, source } => send_markdown_tokenize(&mut tx, pending, id, lang, source_hash, source).await?,
         OutgoingReq::ConceptRead { target, workspace_id, generation } => send_concept_read(&mut tx, pending, id, target, workspace_id, generation).await?,

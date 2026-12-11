@@ -34,7 +34,16 @@ fn rig_taking(capacity: usize, ping_every: Duration, first_id: u64, (takes_drawi
 /// a page's words, takes a page's selected words.
 fn rig_saying(
     capacity: usize, ping_every: Duration, first_id: u64,
+    flags: (bool, bool, bool, bool, bool),
+) -> Rig {
+    rig_hearing(capacity, ping_every, first_id, flags, false)
+}
+
+/// `rig_saying` whose hello also said whether the daemon reads a report of what the window shows.
+fn rig_hearing(
+    capacity: usize, ping_every: Duration, first_id: u64,
     (takes_drawing, draws_pages, posts_plain_text, serves_page_words, takes_page_words): (bool, bool, bool, bool, bool),
+    takes_shown: bool,
 ) -> Rig {
     let env = crate::net::state::test_env::set_test_env();
     let (near, far) = tokio::io::duplex(capacity);
@@ -52,6 +61,7 @@ fn rig_saying(
             posts_plain_text,
             serves_page_words,
             takes_page_words,
+            takes_shown,
         };
         let (rx, tx) = tokio::io::split(near);
         steady::steady_loop(
@@ -414,6 +424,7 @@ async fn a_frame_ready_as_the_silence_deadline_passes_is_read_not_cut() {
                 posts_plain_text: false,
                 serves_page_words: false,
                 takes_page_words: false,
+                takes_shown: false,
             };
             steady::steady_loop(
                 codec::buffered(reader),
@@ -590,5 +601,21 @@ async fn a_words_selection_is_sent_only_where_the_hello_said() {
         // The answer is sent before the request behind it is taken, so it is already here when that request is read.
         let unsupported = rig.events.try_iter().any(|(_, e)| matches!(e, IncomingEvt::Selection { reply: SelectionReply::Unsupported, ref req } if req.words.is_some()));
         assert_eq!(unsupported, !takes, "takes={takes}: the unsupported answer");
+    }
+}
+
+/// What the window shows goes only to a connection whose hello said the daemon reads it; on any other it is never
+/// written and no event or answer follows (an older daemon would log an unknown op for each), and the request behind
+/// it still goes.
+#[tokio::test]
+async fn a_shown_report_reaches_only_a_daemon_that_takes_it() {
+    let report = || OutgoingReq::FeShown(serde_json::from_value(serde_json::json!({ "row": { "workspace_id": "r", "covered": false, "preview": { "kind": "empty" } } })).unwrap());
+    for takes in [false, true] {
+        let mut rig = rig_hearing(1 << 16, NEVER, 1, (false, false, true, false, false), takes);
+        rig.out_tx.as_ref().unwrap().send(report()).unwrap();
+        rig.out_tx.as_ref().unwrap().send(OutgoingReq::ChatResolve { row: "r".into() }).unwrap();
+        let (req, _) = tokio::time::timeout(WAIT, codec::read_frame(&mut rig.far_rd)).await.expect("a request reaches the daemon").unwrap();
+        assert_eq!(req.op == op::FE_SHOWN, takes, "takes={takes}: the first frame written is {}", req.op);
+        assert_eq!(rig.events.try_iter().count(), 0, "takes={takes}: no event follows a report");
     }
 }

@@ -196,6 +196,11 @@ The remaining concepts below still reach shared fields through `impl State` bloc
 - Chrome, key bindings, help and paste: `chrome/` (panes, status line, nav spill, strip), `input/`.
 - The navigation trees: `nav/`. The session view and its switch: `session/`. The agent pane: `agent_pane/`.
 - The REPL, Terminal and Monitor drawers: `drawer/`. The project chat's owner: `drawer/chat/`, with its pictures (`drawer/chat/pictures.rs`). The preview pane, images, markdown and the editor: `preview/`.
+- What each connected daemon was last told the window shows (`fe.shown`): `preview::shown::ShownReport` (`preview/shown.rs`, no
+  `impl State`) holds the hosts that are up, per host the signature it was told, and the window's view signature with the
+  instant it last changed. A host is told after `SETTLE` (500 ms) of an unchanged view, only when what it would be told
+  differs from what it holds, so at most once per `SETTLE`; the selected computer is told the shown row and every other
+  computer no row; a connection's end forgets what its host held. Test: `ui/preview/shown_tests.rs`.
 - The agent control surface (`fe.command`, the command directory, `fe-state.json`, the `sot_ui` envelope): `control/`.
 - UI persistence (settings.toml, keybindings.toml discovery, the per-host resume file, which also holds whether a chat post was ever proved made on this computer): `persist/`. Downloads to disk:
   `nav/files/`.

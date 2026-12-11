@@ -1,4 +1,4 @@
-//! workspace.activate, .create, .list, .destroy, accounts.list, fe.presence, fe.sessions, pty.open, agent.send: the requests (send_<op>: write the frame, then record its PendingKind).
+//! workspace.activate, .create, .list, .destroy, accounts.list, fe.presence, fe.sessions, fe.shown, pty.open, agent.send: the requests (send_<op>: write the frame, then record its PendingKind).
 //! Their replies (on_<op>: the reply frame becomes an IncomingEvt).
 
 use super::*;
@@ -204,6 +204,17 @@ pub(crate) async fn send_fe_presence<W: AsyncWrite + Unpin>(
     .await?;
     // No PendingKind: fire-and-forget, same idiom as
     // ToggleHidden/WorkspaceActivate above.
+    Ok(())
+}
+
+pub(crate) async fn send_fe_shown<W: AsyncWrite + Unpin>(
+    mut tx: W,
+    id: u64,
+    req: sot_protocol::ops::FeShownReq,
+) -> Result<()> {
+    tracing::debug!(id, row = req.row.is_some(), "→ fe.shown");
+    codec::write_frame(&mut tx, &Frame::req(id, op::FE_SHOWN, serde_json::to_value(req)?), None).await?;
+    // No PendingKind: fire-and-forget, same idiom as FePresence above.
     Ok(())
 }
 
