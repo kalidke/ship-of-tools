@@ -66,7 +66,7 @@ asked_by() {
 case_each_verb_asks_once() {
     local verb n bad=0
     for verb in "docs ws $WORK/a.html" "repl run ws $WORK/a.jl" "repl run ws $WORK/a.jl --fresh" "repl eval ws --code 1" \
-                "repl status ws" "repl interrupt ws" "goto ws" "type ws x" "screen ws"; do
+                "repl status ws" "repl interrupt ws" "goto ws" "type ws x" "screen ws" "shown"; do
         # shellcheck disable=SC2086
         n="$(asked_by $verb)"
         [ "$n" = 1 ] || { echo "  'sot-fe $verb' asked $n times"; bad=1; }

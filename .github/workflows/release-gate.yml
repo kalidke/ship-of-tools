@@ -473,6 +473,8 @@ jobs:
           bash test-sot-fe-reauth.sh
           # restart asks for a Codex session's agent once, never the caller's own, and tells each outcome by its exit code.
           bash test-sot-fe-restart.sh
+          # shown asks what the window in use shows once, prints it a line a fact, and tells a refusal, an older daemon and no answer apart by words and exit code.
+          bash test-sot-fe-shown.sh
           # chat post replies for the row it runs in: one resolve, one post, never a second send, free text on stdin.
           bash test-sot-fe-chat.sh
           # goto switches the window and starts nothing: --boot is refused as an unknown flag.
