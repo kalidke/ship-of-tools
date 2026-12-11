@@ -192,6 +192,11 @@ impl State {
     /// its preview, every other computer no session; a session with no row id of its own (the daemon's default) or one
     /// past the wire's bound is told as no session.
     pub(in crate::ui) fn report_shown(&mut self, now: Instant) {
+        // A harness window (`--ephemeral`, any `--capture`) shares nothing with the daemon, as `fe.presence` and
+        // `fe-state.json` already do not.
+        if self.ephemeral {
+            return;
+        }
         let host = self.selected.host().clone();
         let row = self
             .selected

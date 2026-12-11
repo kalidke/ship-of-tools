@@ -64,6 +64,16 @@ impl State {
             Ok((row.covered, row.preview))
         };
 
+        // A window started with `--ephemeral` (a capture or a media script's) sends no `fe.presence` and writes no
+        // `fe-state.json`, and reports nothing either, whatever it shows.
+        self.ephemeral = true;
+        settle(self);
+        anyhow::ensure!(
+            last_report(&mut sent).is_none() && last_report(&mut sent_other).is_none(),
+            "an ephemeral window reported what it shows"
+        );
+        self.ephemeral = false;
+
         // A PNG zoomed in: its region is a part of the image's served pixels, at the view's zoom.
         self.install_preview_reply(reply("files:a.png", "image/png", png, None));
         self.redraw()?;
