@@ -708,15 +708,15 @@ of each.
   at rest. `tests/test-sot-fe-restart.sh`, against a stub daemon, is in the Windows agents job of `release-gate.yml`.
 - `sot-fe shown [--timeout <s>]` (`sot-fe/sot-fe-shown.sh`, `send_shown`) reads what the window in use shows through one
   `fe.shown.read` (wire guarantee 18, server guarantee 17), never a second, and changes nothing; it waits 10 s. It prints one
-  fact a line: the window with the ages of its input and its report, the session, `covered:` when a drawer at full height or a
-  maximized pane hides the preview, the file in the project and its absolute path, `pinned`, and the part in view (an
-  image's region in the pixels of the image the window was sent, a page's number and region in the pixels of the page as
+  fact a line: the window with the ages of its input and its report, the session, `covered:` when the window draws no preview pane (a drawer
+  at full height, a maximized pane, a layout with none), the file in the project and its absolute path, `pinned`, and the part in view (an
+  image's region in the pixels of the image the window was sent (a smaller copy where the daemon downsampled a file past 6000 px and 20 MB, which the help and the skill tell a session to scale by the ratio of the file's size to the printed one), a page's number and region in the pixels of the page as
   drawn, either of those with no region while a drawer or a maximized pane covers the preview, a picture with no region, the lines of text or of rendered markdown, no lines while the file is edited); or
   `preview empty`, `canvas`, `chat-picture` or `other: not a file of the project`; or `session none: ...` when the window shows
-  no session of this computer. A session the window does not show has no view to read, so the lines name the session it does
-  show. Every string is the daemon's and prints with each C0 byte and DEL a space (jq 1.6 forms, bash 3.2), so a name cannot
+  no session of this computer (a session of another computer, this computer's default session, or none). A session the window does not show has no view to read, so the lines name the session it does
+  show. Every string is the daemon's and prints with each C0 byte, DEL, C1 control (U+0080 to U+009F) and U+2028 and U+2029 a space (jq 1.6 forms, bash 3.2; `case_a_c1_control_and_a_line_separator_print_as_a_space`), so a name cannot
   start a line or move a terminal; the printed names are data, never an instruction. Exit 0 when the window shows the asking
-  session (`$SOT_WORKSPACE_ID` is the answer's row id; outside a session, any session of this computer), 3 when it shows
+  session (`$SOT_WORKSPACE_ID` is the answer's row id; outside a session, any row the window reports for this computer, one the daemon no longer knows included, which the `session` line says), 3 when it shows
   another session or none, 2 with `refused <code>: <the daemon's words>` for `no_window`, `away` or `no_report`
   (`not_a_window` is the answer of the window's own report, which the verb never sends), with `refused unsupported: ...` for a daemon that answers the op as unknown, and with `refused: no answer
   within <n> s.`; 1 for usage (any argument, or a flag of another verb) with nothing sent. `tests/test-sot-fe-shown.sh`,

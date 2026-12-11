@@ -234,7 +234,7 @@ with no lines.
 The answer comes from the window you used last (the one whose keys or mouse you used most recently, the same window
 that opens a page a session shows you), and describes it as it was within about two seconds of your last change there (half a second once you stop changing it, and at most two seconds behind while it keeps changing, as a file does that a program rewrites several times a second). It
 covers the session that window shows: a session you are not looking at is told which session you are looking at
-instead. An image larger than 6000 pixels and 20 MB is described in the smaller copy the window was sent. A window,
+instead. An image larger than 6000 pixels and 20 MB is described in the smaller copy the window was sent, and the session is told to scale the region by the ratio of the file's size to the copy's. Where the window shows a summary or a note in place of the file's text (an HDF5 file's summary, a binary), no lines are told. While a full-height drawer or a maximized pane hides the preview, an image or a PDF page is told with its zoom and no region. A window,
 or a computer that runs your sessions, on a release older than this answers that it cannot tell.
 
 ## Messages about the preview

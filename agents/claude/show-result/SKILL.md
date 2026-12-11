@@ -119,11 +119,16 @@ at", "this figure", "the part I zoomed into"), ask the window, once per ask:
 It answers at once from what the window your person used last told this computer, one fact a line: the session the
 window shows, `preview file <path in the project>` and `path <absolute path>`, and the part in view (`image <W>x<H>
 px; zoom <z>; region x= y= w= h=` in the pixels of the image the window was sent, `page <n> of <m>; ... region ... of
-<W>x<H> px` in the pixels of the page as drawn, `lines <a>-<b>`, or `editing: ...` with no lines), with `pinned` and
-`covered: ...` when they apply and `reported <n> s ago` on the first line.
+<W>x<H> px` in the pixels of the page as drawn, `lines <a>-<b>`, `lines unknown` or `editing: ...` with no lines),
+with `pinned` and `covered: ...` when they apply (an image or a page then has `no region`) and `reported <n> s ago` on
+the first line.
 
 - Exit 0: the window shows this session. Read the file at `path` and use the region, the page or the lines it
-  printed; crop an image's region yourself when the detail matters.
+  printed; crop an image's region yourself when the detail matters. The region is in the pixels of the image the
+  window was sent, whose size is on the `image` line: when the file's own size is larger (the daemon sends a smaller
+  copy of a file past 6000 px and 20 MB), scale the region by the ratio of the file's size to the printed one before
+  you crop. `lines unknown` means the text on screen is not lines of the file you can name (a summary or a note
+  in place of it): read the file and say you do not know which part is shown.
 - Exit 3: the window shows another session, or none of this computer. Tell your person which session it shows and
   ask; a session's view is told only while the window shows it.
 - Exit 2: a refusal (`no_window`, `away`, `no_report`, or an older Ship of Tools that cannot tell). Say why in one

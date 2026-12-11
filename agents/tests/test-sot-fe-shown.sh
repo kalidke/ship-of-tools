@@ -192,7 +192,7 @@ PREVIEWS
     run_shown SOT_WORKSPACE_ID=$ROW_ID --; stop_stub_daemon
     unseen="window fe@desk (last-connected; no input seen); reported 0 s ago
 session alpha (ws-alpha-1a2b): this session
-covered: a drawer at full height or a maximized pane hides the preview"
+covered: the window draws no preview pane (a drawer at full height, a maximized pane or a layout with none)"
     [ "$SH_RC" = 0 ] && [ "$(printf '%s' "$SH_OUT" | head -3)" = "$unseen" ] || { echo "covered: rc=$SH_RC out=$SH_OUT"; bad=1; }
     local unresolved
     unresolved="$(printf '%s' "$IMAGE_ROW" | jq -c 'del(.slug, .path, .in_project)')"
@@ -218,7 +218,7 @@ case_another_session_or_none_is_exit_3() {
     stage_reply fe.shown.read "$(reply "{$WINDOW_HEAD}")"; start_stub_daemon
     run_shown SOT_WORKSPACE_ID=$ROW_ID --; n="$(sent_read)"; stop_stub_daemon
     [ "$SH_RC" = 3 ] && [ "$n" = 1 ] && [ "$SH_OUT" = "window fe@desk (last-used; used 4 s ago); reported 2 s ago
-session none: the window shows a session of another computer, or none" ] || { echo "none: rc=$SH_RC sent=$n out=$SH_OUT"; bad=1; }
+session none: the window shows a session of another computer, this computer's default session, or none" ] || { echo "none: rc=$SH_RC sent=$n out=$SH_OUT"; bad=1; }
     stage_reply fe.shown.read "$(reply "{$WINDOW_HEAD}")"; start_stub_daemon
     run_shown --; stop_stub_daemon
     [ "$SH_RC" = 3 ] || { echo "none outside a session: rc=$SH_RC out=$SH_OUT"; bad=1; }
@@ -279,6 +279,18 @@ case_a_control_byte_prints_as_a_space() {
     [ "$bad" = 0 ]
 }
 
+# A C1 control (U+0080 to U+009F, the next-line mark U+0085 and the control sequence introducer U+009B among them) and the
+# line and paragraph separators (U+2028, U+2029) print as a space too, since a terminal or a reader may treat each as a line
+# break or an escape; the no-break space (U+00A0) next to them, and ordinary non-ASCII text, print as they are.
+case_a_c1_control_and_a_line_separator_print_as_a_space() {
+    local row want nbsp=$'\xc2\xa0'
+    row="$(printf '%s' "$IMAGE_ROW" | jq -c '.path = "/p/a\u0085b\u009bc\u2028d\u2029e\u009ff\u0080g\u00a0h\u00e9\u4e2d.png"')"
+    stage_reply fe.shown.read "$(shown_of "$row")"; start_stub_daemon
+    run_shown SOT_WORKSPACE_ID=$ROW_ID --; stop_stub_daemon
+    want="path /p/a b c d e f g${nbsp}h"$'\xc3\xa9\xe4\xb8\xad'".png"
+    [ "$SH_RC" = 0 ] && contains "$SH_OUT" "$want" || { echo "rc=$SH_RC out=$SH_OUT"; return 1; }
+}
+
 case_usage_sends_nothing() {
     stage_reply fe.shown.read "$(shown_of "$IMAGE_ROW")"; start_stub_daemon
     local bad=0 n args
@@ -298,6 +310,7 @@ check "each refusal has the daemon's words and exit 2"                          
 check "an older daemon is refused as unsupported"                                   case_an_older_daemon_is_refused_unsupported
 check "no answer is one request and exit 2"                                         case_no_answer_is_one_request_and_exit_2
 check "a control byte prints as a space"                                            case_a_control_byte_prints_as_a_space
+check "a C1 control and a line separator print as a space"                          case_a_c1_control_and_a_line_separator_print_as_a_space
 check "usage sends nothing"                                                         case_usage_sends_nothing
 
 echo ""

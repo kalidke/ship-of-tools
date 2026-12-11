@@ -1,9 +1,10 @@
 # sot-fe's `shown`: what the window in use shows in its preview, from one `fe.shown.read`, a read of memory that changes
 # nothing. Sourced by sot-fe; defines functions only.
 
-# jq's cleaning of what the daemon sent: every C0 byte and DEL of a string becomes a space (1.6 forms only), so a name
-# cannot start a line of its own or move the terminal; `n` does the same to a number's text.
-_SHOWN_JQ_DEFS='def clean: if type == "string" then explode | map(if . < 32 or . == 127 then 32 else . end) | implode else . end;
+# jq's cleaning of what the daemon sent: every C0 byte, DEL, C1 control (U+0080 to U+009F) and the line and paragraph
+# separators (U+2028, U+2029) of a string becomes a space (1.6 forms only), so a name cannot start a line of its own or
+# move the terminal; `n` does the same to a number's text.
+_SHOWN_JQ_DEFS='def clean: if type == "string" then explode | map(if . < 32 or . == 127 or (. >= 128 and . < 160) or . == 8232 or . == 8233 then 32 else . end) | implode else . end;
 def n: tostring | clean;
 def reg: "x=\(.x|n) y=\(.y|n) w=\(.w|n) h=\(.h|n)";'
 
@@ -13,9 +14,9 @@ _shown_lines() {
     printf '%s' "$1" | jq -r --arg who "$2" "$_SHOWN_JQ_DEFS"'
         .payload as $p
         | "window \($p.window|clean) (\($p.why|clean); \(if $p.used_s == null then "no input seen" else "used \($p.used_s|n) s ago" end)); reported \($p.report_s|n) s ago",
-          ($p.row as $r | if $r == null then "session none: the window shows a session of another computer, or none" else
+          ($p.row as $r | if $r == null then "session none: the window shows a session of another computer, this computer'"'"'s default session, or none" else
             "session \(if $r.slug == null then "\($r.workspace_id|clean) (not known to this computer)" else "\($r.slug|clean) (\($r.workspace_id|clean))" end): \($who)",
-            (if $r.covered then "covered: a drawer at full height or a maximized pane hides the preview" else empty end),
+            (if $r.covered then "covered: the window draws no preview pane (a drawer at full height, a maximized pane or a layout with none)" else empty end),
             ($r.preview as $v | if $v.kind == "file" then
                 "preview file \(($r.in_project // ($v.node_id | ltrimstr("files:")))|clean)",
                 (if $r.path != null then "path \($r.path|clean)" else empty end),
