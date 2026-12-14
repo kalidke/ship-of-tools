@@ -175,7 +175,9 @@ waiting) and carries the report that state demands (the `sitrep` skill
 holds the three shapes). The `Stop` hook stamps that state **explicitly** —
 the matching declaration sets the fact — with the rest of the marker line
 as the row summary (the next non-empty line when the marker stands alone).
-A complete marker is followed by `stop` as normal, so the fact it just set survives, subject to the artifact audit.
+A complete marker is followed by `stop` as normal, so the fact it just set survives, subject to the artifact audit: a
+result the closing block names that was never shown is held once, and the answer is `show-result` on it and an empty
+reply, since the row is already stamped from the marker and a second sitrep block would be a second report.
 The blocked marker carries this whole convention on one line, then the context needed to answer cold below it:
 
 ```text
@@ -188,6 +190,14 @@ The check reads the same grammar as rows: remove `Page:` and its value first, sp
 end options at the first valid `Recommend[ed][:] [(]letter[)]`. An error while checking passes the stop. A stop-hook
 continuation is never refused for the shape and stamps from its marker as usual.
 
+A question that owes a decision page (an `Irreversible:` clause with no `Page:`) is held the same way, once: make the
+page with `/decision-page`, then close again with the whole line and its `Page:`; the continuation stamps the line as
+written. A `SITREP-WAITING:` line that addresses your person is held once too, since waiting on the person is no wait;
+close again with `SITREP-WAITING:` for a job or a session, `SITREP-QUESTION:` for a decision that parks work, or a plain
+`SITREP:` for anything else, and a continuation with no marker stamps the wait as written. Each of these holds is one
+short line that names what to do; when nothing is owed, the line says to end with an empty reply, and you add no line of
+your own about why no block is owed.
+
 Without a marker, a **human** turn that ends `blocked` / `done` gets one
 Stop nudge naming the shape it owes; the continuation's marker then stamps
 the row. A `waiting` fact is NEVER nudged here — it is not this turn's word,
@@ -195,7 +205,8 @@ and a wait carried over from an earlier turn would otherwise nudge every
 short exchange on the row; a turn that IS newly waiting still declares
 `SITREP-WAITING:` and the marker sets it. A machine wake (relay, Monitor,
 notification) never nudges — a peer's ack on a parked row is not a report —
-and a plain answer with no explicit state floors exactly as before.
+and a plain answer with no explicit state floors exactly as before. If the row's state in the nudge is wrong, run
+`comm-status.sh` with the right one and still close with the matching marker.
 
 **Effort vs exchange (2026-09-10).** The parked-row nudge only ever reached a
 session that had already stamped itself; the sessions that never stamp ended
@@ -242,11 +253,12 @@ misses:
 
 A confirmed finding comes back as a Stop nudge ("Turn-end audit: …"); you
 still gate on it — act on real findings, end the turn normally on false
-ones. The same finding won't re-fire within 30 minutes.
+ones. The same finding won't re-fire within 30 minutes. For a background job, the act is
+`comm-status.sh waiting "<what is being monitored and what completion looks like>"` and the same sentence in your reply.
 
 Kill switch: `SOT_TURN_AUDITOR=0` (env) or `touch ~/.sot-comm/auditor.off`
-(falls back to the legacy `?`-grep reminder, which a person's short turn never gets and which says only what makes a
-card). `SOT_AUDITOR_CHECKS` selects checks and passes through the Stop hook on an unmarked turn; a closing-marker turn
+(falls back to the legacy `?`-grep reminder, which a person's short turn never gets, which fires once a turn and which
+says only what makes a card). `SOT_AUDITOR_CHECKS` selects checks and passes through the Stop hook on an unmarked turn; a closing-marker turn
 runs the artifact check alone, over a caller's selection.
 
 ## Known limits

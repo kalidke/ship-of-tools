@@ -287,9 +287,9 @@ check "a long quiet turn is an effort by duration" case_long_quiet_user_turn_is_
 check "a short exchange step is never nudged" case_short_exchange_turn_is_never_nudged
 check "a short Codex turn floors without an effort hold" case_codex_effort 3 40
 check "shipped comm and hook filters use jq 1.6 variable names" case_jq16_keywords
-check "a Codex turn at the tool threshold is held once with its true counts" case_codex_effort 8 60 "This turn ran 8 tool calls over 1 min "
-check "a quiet Codex turn at the time threshold is held once with its true counts" case_codex_effort 2 300 "This turn ran 2 tool calls over 5 min "
-check "a Codex turn past both thresholds is held once with its true counts" case_codex_effort 10 375 "This turn ran 10 tool calls over 6 min "
+check "a Codex turn at the tool threshold is held once with its true counts" case_codex_effort 8 60 "Long turn (8 tool calls over 1 min), no closing line."
+check "a quiet Codex turn at the time threshold is held once with its true counts" case_codex_effort 2 300 "Long turn (2 tool calls over 5 min), no closing line."
+check "a Codex turn past both thresholds is held once with its true counts" case_codex_effort 10 375 "Long turn (10 tool calls over 6 min), no closing line."
 for condition in missing null malformed; do
     check "regression: unknown Codex effort ($condition) still honors mail before the final marker" case_unknown_effort "$condition"
 done
@@ -325,7 +325,7 @@ check "an unreadable assistant message preserves Claude's observed calls" case_p
 check "Codex counts the observed calls alongside unreadable response items" case_partial_call_count codex
 check "Claude reports zero elapsed minutes for equal timestamps" case_claude_measurement 8 "2026-01-01T00:00:00Z" "2026-01-01T00:00:00Z" "8 tool calls over 0 min"
 check "a short turn with unknown duration ends without a numeric comparison error" case_claude_measurement 1 "" "" ""
-check "Codex counts eight calls even when the clock runs backwards" case_codex_effort 8 -60 "This turn ran 8 tool calls and ends"
+check "Codex counts eight calls even when the clock runs backwards" case_codex_effort 8 -60 "Long turn (8 tool calls), no closing line."
 check "a Codex Stop never stamps a marker from Claude records" case_codex_skips_claude_slice
 check "an effort on a machine wake is not nudged" case_effort_machine_turn_is_not_nudged
 check "the turn auditor reads the row's facts, not its state" case_the_auditor_reads_the_facts_not_the_state

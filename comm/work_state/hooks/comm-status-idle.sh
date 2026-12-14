@@ -421,7 +421,7 @@ if [ "$mail_pending" -gt 0 ]; then
             [ -z "$lock_warn" ] || printf '%s' "$lock_warn" 2>/dev/null > "$fault_tick" || true
             emit_block "$(jq -nc --arg n "$NAME" '{
               decision: "block",
-              reason: ("New sot-comm mail for @" + $n + " — run comm-poll.sh now, act on it, then end the turn.")
+              reason: ("New mail for @" + $n + ": run comm-poll.sh, act on it, then end the turn.")
             }')"
             exit 0
         fi
@@ -468,7 +468,7 @@ if [ "$marker_state" = blocked ] && printf '%s' "$input" | jq -e '.stop_hook_act
     if [ "$question_shape" = incomplete ]; then
         if question_block="$(jq -nc --arg f "$question_form" '{
           decision: "block",
-          reason: ("Your closing question marker needs at least two (letter) options after Options: and a Recommend with a letter, all on the marker line: " + $f + ". Options: and Recommend are required; Irreversible: is optional; Page: is the default, skipped only when the question and a sentence or two of background are all the person needs, and always owed for an Irreversible question. Put the context needed to answer it cold below that line. The deficient line has not been stamped; an earlier blocked declaration is kept. This nudge will not fire in a stop-hook continuation.")
+          reason: ("Your SITREP-QUESTION line needs Options: with at least two (letter) choices and Recommend with a letter: " + $f + ". Not stamped yet; write the line again.")
         }' 2>/dev/null)" && [ -n "$question_block" ]; then
             emit_block "$question_block"
             exit 0
@@ -496,9 +496,9 @@ if [ -n "$marker_state" ]; then
             stamp_err="$("$STATUS" "$marker_state" "$marker_summary" 2>&1 >/dev/null)" || stamp_rc=$?
             case "$stamp_rc:$stamp_err" in
                 2:*"blocked refused:"*)
-                    if page_block="$(jq -nc --arg w "$stamp_err" --arg f "$question_form" '{
+                    if page_block="$(jq -nc --arg w "$stamp_err" '{
                       decision: "block",
-                      reason: ("Your closing question owes a decision page: " + $w + " Make the page with /decision-page, then close again with the whole marker line, Page: included: " + $f + ". The question has not been stamped yet; a stop-hook continuation stamps it as written.")
+                      reason: ("Your question owes a decision page (" + $w + "). Make it with /decision-page, then close again with the line and its Page:. Not stamped yet.")
                     }' 2>/dev/null)" && [ -n "$page_block" ]; then
                         emit_block "$page_block"
                         exit 0
@@ -508,9 +508,9 @@ if [ -n "$marker_state" ]; then
                     # The refusal's words are relayed, which name the phrase that addressed the person; the binary's own
                     # words are the ones that must not say to stamp blocked. Each way out ends in a marker line, since a
                     # continuation with no marker stamps the refused line as written (the base's behavior).
-                    if wait_block="$(jq -nc --arg w "$stamp_err" --arg f "$question_form" '{
+                    if wait_block="$(jq -nc --arg w "$stamp_err" '{
                       decision: "block",
-                      reason: ("Your closing SITREP-WAITING line waits on your person: " + $w + " Close again, with a marker line opening the last block of your reply, in the way that is true. If you wait on a job or a session: a SITREP-WAITING line that names it. If a decision that parks work is owed, raise the card by ending the turn with a closing block that opens with the question line: " + $f + ", and the context to answer it cold below it. If it was only a question that clarifies what the person meant, or offers a next step: a plain SITREP: line, with the question in the prose under it. A continuation with no marker stamps this line as written, as a wait. The line has not been stamped yet.")
+                      reason: ("Your SITREP-WAITING line waits on your person (" + $w + "). Close again: SITREP-WAITING: for a job or a session, SITREP-QUESTION: for a decision that parks work, SITREP: for anything else.")
                     }' 2>/dev/null)" && [ -n "$wait_block" ]; then
                         emit_block "$wait_block"
                         exit 0
@@ -537,7 +537,7 @@ if [ -n "$marker_state" ]; then
             # hook sources no library, so the form is written out here).
             emit_block "$(printf '%s' "$findings" | jq -Rsc '{
               decision: "block",
-              reason: ("Your closing block names a result that was never surfaced: " + . + " -- badge it now via the show-result skill (show-result <path>), then end the turn. Your row is already stamped from the marker -- do not write a second sitrep block.")
+              reason: ("Not shown to your person yet: " + . + ". Run show-result on it, then end the turn with an empty reply.")
             }')"
             exit 0
         fi
@@ -600,12 +600,12 @@ case "$parked" in
     blocked|done)
         if [ "$origin" = user ]; then
             case "$parked" in
-                blocked) owed="$question_form  (all on one line; Options: and Recommend are required; Irreversible: is optional; Page: is the default, skipped only when the question and a sentence or two of background are all the person needs, and always owed for an Irreversible question), then below it the context needed to answer it cold: what was being done, what follows from each option, the default if unanswered, what is irreversible" ;;
-                *)       owed='SITREP: <one-line headline>  then the sitrep chain (the sitrep skill): issue in context, diagnosis, design, result with its scale, interpretation, plan' ;;
+                blocked) owed="$question_form" ;;
+                *)       owed='SITREP: <one-line headline>, then the sitrep in plain words' ;;
             esac
             emit_block "$(jq -nc --arg s "$parked" --arg o "$owed" '{
               decision: "block",
-              reason: ("Your row ends this turn as `" + $s + "` but the reply carries no closing marker. Write the closing block now, as the last thing in your reply, opening with the marker line:  " + $o + ".  The Stop hook stamps the row from that line (the rest of the marker line is the nav summary). If the state is wrong, run comm-status.sh with the right one and still close with the matching marker.")
+              reason: ("Your row is " + $s + " but your reply has no closing line. End with: " + $o + ".")
             }')"
             exit 0
         fi
@@ -645,7 +645,7 @@ if [ "$origin" = user ] &&
     [ -z "$turn_secs" ] || measure="${measure:+$measure over }$prefix$((turn_secs / 60)) min"
     emit_block "$(jq -nc --arg measure "$measure" --arg f "$question_form" '{
       decision: "block",
-      reason: ("This turn ran " + $measure + " and ends with no closing marker. IF it CLOSED a work effort (a result landed, a fix shipped, a diagnosis was reached), close with the sitrep block now, as the last thing in your reply: a line  SITREP: <one-line headline>  then the chain (issue in context, diagnosis, design, result with its scale, interpretation, plan) in plain words -- no hashes, paths, names, backticks or bullets. IF it reached a decision that parks work (a merge, a tag, a release, money, public text, a choice only your person'\''s preference settles), end the turn with a closing block that opens with the question line instead, never with SITREP: (a SITREP: is a done, and makes no card): " + $f + " -- a merge, a tag or a release always owes the Irreversible: and Page: clauses, and the context to answer it cold goes below the line. IF this turn was a step in a live back-and-forth with the user, end normally: no block is owed. This will not fire again this turn.")
+      reason: ("Long turn (" + $measure + "), no closing line. Closed an effort: end with SITREP:. Parked on a decision: " + $f + ". A step in a conversation: end with an empty reply.")
     }')"
     exit 0
 fi
@@ -673,7 +673,7 @@ if [ -x "$AUDITOR" ] && [ -n "$tp" ]; then
             # findings is free text from an LLM judge: it reaches jq on stdin, never argv (comm-lib-base.sh, free text and jq).
             emit_block "$(printf '%s' "$findings" | jq -Rsc '{
                   decision: "block",
-                  reason: ("Turn-end audit: " + . + " -- IF a finding is real, act on it now: blocked -> end the turn with a closing block that opens with the SITREP-QUESTION line (the decision that parks work, Options: and Recommend), the context to answer it cold below it; waiting -> state plainly what is being monitored and what completion looks like (comm-status.sh waiting, and the same sentence in your reply); artifact -> badge it via the show-result skill. IF a finding is wrong (rhetorical question, a question that only clarifies or offers a next step that is none of those kinds, artifact already shown, job already done), just end the turn normally. This audit will not re-fire for the same situation.")
+                  reason: ("Turn-end check: " + . + ". If it is right, fix it (a card, a waiting stamp or show-result); if not, end with an empty reply.")
                 }')"
             exit 0
         fi
@@ -687,7 +687,7 @@ if [ "$origin" != user ] && grep -q '?' <<<"$last_text"; then
     # REMINDER — block the stop once, saying only what makes a card. The model gates.
     emit_block "$(jq -nc '{
       decision: "block",
-      reason: "Reminder: your last reply contains a question mark. A question that only clarifies what the person meant, or offers a next step that is none of those kinds, needs nothing. A card in the Queue comes only from a closing block that opens with the line  SITREP-QUESTION: <question> Options: (a) ...; (b) .... Recommend (a).  for a decision that parks work (a merge, a tag, a release, money, public text, a choice only a preference settles). IF this turn ends parked on such a decision, end the turn with a closing block that opens with that line now. Otherwise end the turn normally; this reminder will not fire again this turn."
+      reason: "Your reply has a question mark. A decision that parks work needs a closing SITREP-QUESTION: line; otherwise end with an empty reply."
     }')"
     exit 0
 fi

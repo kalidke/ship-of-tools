@@ -304,7 +304,7 @@ case_a_wait_on_the_person_is_nudged_then_stamped() {
     printf '%s' "$out" | jq -e '.reason | contains("names the job or the session") and (test("[Ss]tamp blocked|status[.]sh blocked") | not)' >/dev/null \
         || { echo "    the wait nudge says to stamp blocked, or not what a wait names: '$out'"; return 1; }
     # it relays the refusal's phrase, and says how to close again in each of the three cases, each with a marker
-    printf '%s' "$out" | jq -e '.reason | contains("(\"your\")") and contains("a SITREP-WAITING line that names it") and contains("a plain SITREP: line") and contains("A continuation with no marker stamps this line as written")' >/dev/null \
+    printf '%s' "$out" | jq -e '.reason | contains("(\"your\")") and contains("SITREP-WAITING: for a job or a session") and contains("SITREP-QUESTION: for a decision that parks work") and contains("SITREP: for anything else")' >/dev/null \
         || { echo "    the wait nudge does not name the phrase or the three ways to close: '$out'"; return 1; }
     [ "$(row_all)" = "$before" ] || { echo "    the nudged wait changed the row"; return 1; }
     out="$(IT "SITREP-WAITING: rc.8 is ready, your go to cut it" true)"
@@ -558,7 +558,7 @@ case_claude_measurement() {  # NUMBER-OF-CALLS START-TIMESTAMP END-TIMESTAMP EXP
 }
 effort_message() {
     [ -n "$1" ] && printf '%s' "$1" | jq -e --arg m "$2" '
-        .decision=="block" and (.reason|startswith("This turn ran " + $m + " and ends with no closing marker."))' >/dev/null &&
+        .decision=="block" and (.reason|startswith("Long turn (" + $m + "), no closing line."))' >/dev/null &&
         expect working/user/-/-/- held || { echo "    expected '$2', got '$1'"; return 1; }
 }
 case_full_tail() {  # AGENT
@@ -601,7 +601,7 @@ case_codex_skips_claude_slice() {
 case_effort_user_turn_without_marker_gets_one_soft_nudge() {
     seed idle; W "$GENUINE"
     local out; out="$(ITX 10 60 'Fixed it; all green.')"
-    [ -n "$out" ] && printf '%s' "$out" | jq -e '.decision=="block" and (.reason|test("SITREP: ")) and (.reason|test("back-and-forth"))' >/dev/null || { echo "    no soft nudge: '$out'"; return 1; }
+    [ -n "$out" ] && printf '%s' "$out" | jq -e '.decision=="block" and (.reason|contains("Closed an effort: end with SITREP:.")) and (.reason|contains("A step in a conversation: end with an empty reply."))' >/dev/null || { echo "    no soft nudge: '$out'"; return 1; }
     expect working/user/-/-/- untouched || return 1
     out="$(ITX 10 60 'That was a step in our exchange.' true)"
     [ -z "$out" ] || { echo "    re-nudged in continuation: '$out'"; return 1; }

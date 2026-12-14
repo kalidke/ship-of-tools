@@ -57,7 +57,7 @@ case_marker_artifact_audit_blocks_unsurfaced_result() {
     local out
     out="$(PATH="$CLAUDE_STUB_DIR:$PATH" SOT_TEST_CLAUDE_FINDINGS='{"findings":[{"kind":"artifact","message":"badge /tmp/brief.md"}]}' \
         ITT "Write:::/tmp/brief.md" $'SITREP: wrote the design brief\n\nThe plan is in /tmp/brief.md.')"
-    [ -n "$out" ] && printf '%s' "$out" | jq -e '.decision=="block" and (.reason|test("show-result")) and (.reason|test("never surfaced"))' >/dev/null \
+    [ -n "$out" ] && printf '%s' "$out" | jq -e '.decision=="block" and (.reason|test("show-result")) and (.reason|startswith("Not shown to your person yet: "))' >/dev/null \
         || { echo "    no artifact-audit block: '$out'"; return 1; }
     expect working/user/-/-/d state
 }
@@ -128,7 +128,7 @@ case_marker_artifact_audit_skipped_in_continuation() {
 # mail waits blocks with the same "run comm-poll.sh" text, neither stamped from
 # its marker nor floored; the turn end that passes stamps. With no unread mail
 # a marker turn is exactly as before.
-MAIL_BLOCK="{\"decision\":\"block\",\"reason\":\"New sot-comm mail for @$NAME — run comm-poll.sh now, act on it, then end the turn.\"}"
+MAIL_BLOCK="{\"decision\":\"block\",\"reason\":\"New mail for @$NAME: run comm-poll.sh, act on it, then end the turn.\"}"
 # A Stop that blocks leaves the Stop hook's own `stop_at` mark, so the row is compared without it.
 row_all() { jq -c --arg n "$NAME" '.agents[$n] | del(.stop_at)' "$REGISTRY"; }
 stop_mark() { jq -r --arg n "$NAME" '.agents[$n].stop_at // ""' "$REGISTRY"; }
@@ -262,7 +262,7 @@ case_marker_audit_block_with_read_mail_is_byte_identical() {
     local out
     out="$(PATH="$CLAUDE_STUB_DIR:$PATH" SOT_TEST_CLAUDE_FINDINGS='{"findings":[{"kind":"artifact","message":"badge /tmp/brief2.md"}]}' \
         ITT "Write:::/tmp/brief2.md" $'SITREP: wrote the second brief\n\nThe plan is in /tmp/brief2.md.')"
-    [ "$out" = '{"decision":"block","reason":"Your closing block names a result that was never surfaced: [artifact] badge /tmp/brief2.md -- badge it now via the show-result skill (show-result <path>), then end the turn. Your row is already stamped from the marker -- do not write a second sitrep block."}' ] \
+    [ "$out" = '{"decision":"block","reason":"Not shown to your person yet: [artifact] badge /tmp/brief2.md. Run show-result on it, then end the turn with an empty reply."}' ] \
         || { echo "    '$out'"; return 1; }
     expect working/user/-/-/d state && [ "$(summ)" = "wrote the second brief" ] || { echo "    summary '$(summ)'"; return 1; }
 }
@@ -304,7 +304,7 @@ IQ() {
 # QTURN MODE TEXT: the Stop of a turn ending in TEXT. `audit`: the auditor runs, its stub judge finding a question in
 # any reply; `off`: the auditor is switched off, so the legacy `?` reminder is what is left; `absent`: no auditor
 # beside the hook, the same fallback.
-QUESTION_FINDING='{"findings":[{"kind":"question","message":"the reply asks something"}]}'
+QUESTION_FINDING='{"findings":[{"kind":"question","message":"end the turn with a closing block that opens with the SITREP-QUESTION line"}]}'
 QTURN() {
     rm -f "${SOT_COMM_HOME:?}/state/auditor-$NAME"
     case "$1" in
@@ -347,17 +347,17 @@ case_no_turn_is_told_to_stamp_blocked_from_a_question_mark() {
         # where the question line goes: the closing block opens with it, the context below; never "the last line"
         ! printf '%s' "$out" | jq -e '.reason | test("last line")' >/dev/null 2>&1 \
             || { echo "    machine/$mode: the question line is put last: '$out'"; return 1; }
-        # every mode, the audit finding and both modes of the legacy reminder, says to end the turn with a closing block
-        # that opens with the line
-        printf '%s' "$out" | jq -e '.reason | contains("closing block that opens with")' >/dev/null \
-            || { echo "    machine/$mode: no words saying the closing block opens with the line: '$out'"; return 1; }
+        # every mode, the audit finding (the judge's message, which the stub writes as the judge is told to) and both modes
+        # of the legacy reminder, says the closing line is the question line
+        printf '%s' "$out" | jq -e '.reason | contains("closing block that opens with") or contains("closing SITREP-QUESTION: line")' >/dev/null \
+            || { echo "    machine/$mode: no words saying the closing line is the question line: '$out'"; return 1; }
     done
     seed idle; W "$GENUINE"
     out="$(ITX 9 10 'Shall I merge it?')"
     [ -n "$out" ] && ! printf '%s' "$out" | jq -e '.reason | test("status[.]sh blocked|RESTATE|restate the exact")' >/dev/null 2>&1 \
         || { echo "    effort: no nudge, or told to stamp blocked: '$out'"; return 1; }
     # an effort that reached a decision that parks work is told to close with the question line, never with SITREP:
-    printf '%s' "$out" | jq -e '.reason | contains("closing block that opens with the question line instead, never with SITREP:") and contains("a choice only your person'"'"'s preference settles") and (contains("a decision point arrived") | not) and contains("Irreversible:") and contains("Page:") and contains("always owes the Irreversible: and Page: clauses")' >/dev/null \
+    printf '%s' "$out" | jq -e '.reason | contains("Parked on a decision: SITREP-QUESTION: <question> Irreversible: <what happens>. Options: (a) ...; (b) .... Recommend (a). Page: <absolute path>") and contains("Closed an effort: end with SITREP:.")' >/dev/null \
         || { echo "    the effort nudge does not send a decision to the question line with its clauses: '$out'"; return 1; }
 }
 # A caller's own SOT_AUDITOR_CHECKS passes through the Stop hook: a machine turn with a `?`, under a caller that
