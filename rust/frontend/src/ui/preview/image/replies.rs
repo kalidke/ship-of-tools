@@ -188,7 +188,8 @@ impl State {
     ) {
         // ADR 0042 L2a codex review, item F: only the host
         // capture_roi actually pinned may drive this reply's
-        // side effect (the LLM-pane paste + focus move) — a
+        // side effect (the LLM-pane paste + focus move, or the
+        // clipboard write) — a
         // stray/late reply from a non-owning host (or one
         // that arrives after a second capture_roi already
         // consumed the pin) is dropped.
@@ -198,8 +199,9 @@ impl State {
             return;
         }
         tracing::info!(%node_id, %path, w, h, ?for_, "image.cropped received");
-        // ADR 0022: paste a ready-to-send "look at this" line into
-        // the LLM pane (BL pty). No trailing Enter — the user can
+        // ADR 0022: a ready-to-send "look at this" line, pasted into
+        // the LLM pane (BL pty) for `CropFor::Agent` and put on the
+        // clipboard for `CropFor::Clipboard`. No trailing Enter — the user can
         // add context and submit, so we never fire a half-formed
         // prompt or clobber partial input in a shared pane. The
         // message names the *full source path* (provenance) and the

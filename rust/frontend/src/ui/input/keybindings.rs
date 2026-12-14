@@ -162,7 +162,7 @@ actions! {
     CopyCode, "preview.copy_code", ["y"], "Copy code blocks", "Copy the displayed markdown code blocks to the clipboard.", "Text", Text;
     PreviewCopySelection, "preview.copy_selection", ["Primary+c", "Primary+Shift+c"], "Copy selection", "Copy selected preview text, or the words selected on a PDF page, to the clipboard.", "Text", CopyText;
     CaptureRegion, "preview.capture", ["c"], "Send visible region", "Crop the visible image region and attach it to the agent input.", "Image", Image;
-    CopyRegion, "preview.capture_copy", ["Primary+c"], "Copy visible region", "Crop the visible image region and copy the line that names the crop to the clipboard; nothing is sent to the agent.", "Image", Image;
+    CopyRegion, "preview.capture_copy", ["Primary+c"], "Copy the region's line", "Crop the visible image region and copy a line of text that names the cropped picture (a file on the computer that runs the session) to the clipboard; nothing is sent to the agent.", "Image", Image;
     EditFile, "preview.edit", ["e"], "Edit", "Edit the displayed file or its concept annotation.", "Text", PreviewFile;
     ScrollPageUp, "view.page_up", ["PageUp"], "Scroll up", "Scroll back through this pane.", "Scroll", PageScroll;
     ScrollPageDown, "view.page_down", ["PageDown"], "Scroll down", "Scroll forward through this pane.", "Scroll", PageScroll;

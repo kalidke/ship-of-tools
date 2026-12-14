@@ -250,13 +250,16 @@ such as "what's the artifact here?". The crop is taken from
 the source image on the backend and delivered to the agent, so it
 sees exactly the region you are looking at.
 
-`Ctrl+C` (`Cmd+C` on a Mac) on a picture is a copy instead: the same crop is taken,
-and the line that names it is put on your computer's clipboard, ready to paste
-into the agent pane or anywhere else. Nothing is typed into the agent pane and
-the focus stays on the picture. The status line says `copied ROI` with the
-crop's size. A crop the backend cannot make says so, for both keys. Where a
-text file, or words selected on a PDF page, are shown, `Ctrl+C` still copies
-the selected text.
+`Ctrl+c` (`Cmd+c` on macOS) on a picture is a copy instead: the same crop is taken,
+and a line of text that names the cropped picture, a file on the computer that
+runs the session, is put on your computer's clipboard. The picture itself is not
+copied, so the line is useful in a program that can read that computer's files,
+such as the agent pane. Nothing is typed into the agent pane and the focus stays
+on the picture. The line reaches the clipboard when the crop is ready, which
+the status line says with `copied ROI` and the crop's size; a paste before that
+pastes what was on the clipboard before. A crop the backend cannot make says so,
+for both keys. Where a text file, or words selected on a PDF page, are shown,
+`Ctrl+c` still copies the selected text.
 
 ## Formats added by external plugins
 

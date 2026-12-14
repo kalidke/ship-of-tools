@@ -18,8 +18,9 @@ impl State {
     }
 
     /// ADR 0022: capture the current image-preview ROI. Fires `image.crop`
-    /// against the active workspace; `for_` rides the request and comes back
-    /// with its reply. For `CropFor::Agent` the `ImageCropped` reply pastes a
+    /// against the active workspace; `for_` stays in the window's table of
+    /// requests in flight and is given to that request's reply (the daemon is
+    /// not told it). For `CropFor::Agent` the `ImageCropped` reply pastes a
     /// "look at this" line into the LLM pane AND moves focus there, so the
     /// user can type context and hit Enter without a pane hop; for
     /// `CropFor::Clipboard` it puts that line on the clipboard and touches
@@ -42,9 +43,10 @@ impl State {
             "image.crop requested (capture_roi)");
         // ADR 0042 L2a codex review, item F: pin the requesting host so
         // the ImageCropped/ImageCropFailed reply (which pastes into the
-        // LLM pane — a side effect, not just a paint) can confirm it's
-        // still answering FOR this host before acting, even if the user
-        // switched hosts between the request and the reply landing.
+        // LLM pane or writes the clipboard — a side effect, not just a
+        // paint) can confirm it's still answering FOR this host before
+        // acting, even if the user switched hosts between the request and
+        // the reply landing.
         let roi_host = self.selected.host().clone();
         if self
             .send_to(

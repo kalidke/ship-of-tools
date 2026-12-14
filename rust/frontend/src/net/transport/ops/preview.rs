@@ -278,7 +278,6 @@ pub(crate) fn on_image_crop(
         emit(IncomingEvt::ImageCropFailed {
             node_id,
             message: err.to_string(),
-            for_,
         });
     } else {
         match serde_json::from_value::<ImageCropRes>(frame.payload) {

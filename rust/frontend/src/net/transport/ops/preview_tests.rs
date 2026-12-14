@@ -156,3 +156,32 @@ async fn a_words_request_ends_once_when_its_connection_ends_and_is_never_replaye
     assert_eq!(frame.payload, serde_json::json!({ "node_id": "files:a.pdf", "workspace_id": "repo__box", "page": 3, "words": true }));
 }
 
+
+/// A crop's purpose stays in the window: two crops asked for different purposes and answered in reverse order each reach
+/// their own reply with their own purpose, and the frame sent for either carries no purpose.
+#[tokio::test]
+async fn two_crops_answered_in_reverse_order_each_keep_their_own_purpose() {
+    let mut pending = HashMap::new();
+    let mut wire = Vec::new();
+    send_image_crop(&mut wire, &mut pending, 1, "files:a.png".into(), 1, 2, 3, 4, None, CropFor::Agent).await.unwrap();
+    send_image_crop(&mut wire, &mut pending, 2, "files:a.png".into(), 5, 6, 7, 8, None, CropFor::Clipboard).await.unwrap();
+    let mut frames = std::io::BufReader::new(&wire[..]);
+    for want in [
+        serde_json::json!({ "node_id": "files:a.png", "x": 1, "y": 2, "w": 3, "h": 4 }),
+        serde_json::json!({ "node_id": "files:a.png", "x": 5, "y": 6, "w": 7, "h": 8 }),
+    ] {
+        let frame = sot_protocol::codec::read_frame_blocking(&mut frames).unwrap();
+        assert_eq!((frame.op.as_str(), frame.payload), (op::IMAGE_CROP, want));
+    }
+    let (evt_tx, evt_rx) = std::sync::mpsc::channel();
+    for (id, x) in [(2, 5), (1, 1)] {
+        let res = serde_json::json!({ "path": "/c.png", "x": x, "y": 0, "w": 1, "h": 1, "src_w": 9, "src_h": 9 });
+        handle_response_frame(Frame::res(id, op::IMAGE_CROP, res), None, &mut pending, &evt_tx, &"h".to_string());
+    }
+    assert!(pending.is_empty());
+    let got: Vec<(u32, CropFor)> = evt_rx.try_iter().map(|(_, e)| match e {
+        IncomingEvt::ImageCropped { x, for_, .. } => (x, for_),
+        other => panic!("not a crop: {other:?}"),
+    }).collect();
+    assert_eq!(got, [(5, CropFor::Clipboard), (1, CropFor::Agent)]);
+}

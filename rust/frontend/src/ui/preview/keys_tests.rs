@@ -1,6 +1,8 @@
 //! Clipboard dispatch without depending on a desktop clipboard service.
 
-use super::copy_selection_status;
+use super::{copy_selection_status, crop_purpose};
+use crate::net::transport::CropFor;
+use crate::ui::Action;
 use crate::ui::preview::{markdown::{MarkdownPreview, highlight::HighlightService}, shaped::ShapedPreview};
 use crate::ui::render::{quad::ScreenRect, text::EXTRA_TOP_PAD_PX};
 
@@ -21,4 +23,11 @@ fn preview_copy_writes_selected_text_and_reports_success_or_failure() {
     assert_eq!(copy_selection_status(&p, |_| Err("clipboard unavailable".into())).as_deref(),
         Some("copy failed · clipboard unavailable"));
     assert_eq!(p.selected_text().as_deref(), Some("alpha\nbravo"), "a copy leaves the selection available");
+}
+
+/// `c` asks for the crop to go to the agent pane and the copy chord for its line to go to the clipboard.
+#[test]
+fn the_region_keys_ask_for_their_own_purposes() {
+    assert_eq!(crop_purpose(Action::CaptureRegion), CropFor::Agent);
+    assert_eq!(crop_purpose(Action::CopyRegion), CropFor::Clipboard);
 }

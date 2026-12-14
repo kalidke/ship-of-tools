@@ -16,8 +16,9 @@ pub(crate) enum ResultTreeRequest {
     Children { parent_id: String },
 }
 
-/// What a person asked the crop of a picture's visible region for; the reply carries it back, so a reply is applied as
-/// its own request asked, whatever other captures are in flight.
+/// What a person asked the crop of a picture's visible region for. It never goes to the daemon: it stays in this
+/// connection's table of requests in flight and is given to that request's reply, so a reply is applied as its own
+/// request asked, whatever other captures are in flight.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CropFor {
     /// Send the crop to the agent pane.
@@ -176,7 +177,8 @@ pub enum OutgoingReq {
     MathRender { latex: String, display: bool },
     /// Crop an image node's visible ROI (source-image px) on the backend and
     /// write it to `<workspace>/.sot/captures/` as a PNG (ADR 0022). Reply
-    /// → `IncomingEvt::ImageCropped`, which the chrome sends to the LLM pane or copies, as `for_` says.
+    /// → `IncomingEvt::ImageCropped`, which the chrome sends to the LLM pane or copies, as `for_` says (`for_` is kept
+    /// by the window's transport with the request in flight and is not part of the frame).
     ImageCrop {
         node_id: String,
         x: u32,

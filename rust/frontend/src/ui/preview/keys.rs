@@ -46,14 +46,12 @@ pub(in crate::ui) fn preview_action_key(state: &mut State, action: Option<Action
         // arm, because the crop is async and may fail).
         // `capture_roi` no-ops with a status hint when the
         // preview isn't a croppable image.
-        Some(Action::CaptureRegion) if !repeat => {
-            state.capture_roi(CropFor::Agent);
-        }
+        //
         // The universal copy chord on a picture is a copy:
         // the crop's line goes to the clipboard, the agent
         // pane is sent nothing and focus stays here.
-        Some(Action::CopyRegion) if !repeat => {
-            state.capture_roi(CropFor::Clipboard);
+        Some(action @ (Action::CaptureRegion | Action::CopyRegion)) if !repeat => {
+            state.capture_roi(crop_purpose(action));
         }
         // `e` enters edit mode for the cursored
         // annotation, if there is one. Per the
@@ -121,6 +119,14 @@ pub(in crate::ui) fn preview_action_key(state: &mut State, action: Option<Action
             enter_editor(state);
         }
         _ => preview_scroll_key(state, action, repeat, h),
+    }
+}
+
+/// What a region action's crop is for: `c` sends it to the agent pane, the copy chord puts its line on the clipboard.
+fn crop_purpose(action: Action) -> CropFor {
+    match action {
+        Action::CopyRegion => CropFor::Clipboard,
+        _ => CropFor::Agent,
     }
 }
 

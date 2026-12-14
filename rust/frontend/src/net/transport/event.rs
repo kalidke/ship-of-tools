@@ -115,7 +115,8 @@ pub enum IncomingEvt {
     },
     /// `image.crop` succeeded (ADR 0022): the backend wrote the ROI PNG at
     /// `path` (on the backend host). The chrome sends a "look at this" line
-    /// referencing `path` to the LLM pane or copies it, as `for_` says. `x,y,w,h`
+    /// referencing `path` to the LLM pane or copies it, as `for_` says (the purpose
+    /// of the request this answers, never sent to the daemon). `x,y,w,h`
     /// are the clamped crop rect; `src_w,src_h` the source image dims, surfaced
     /// in the line.
     ImageCropped {
@@ -133,7 +134,6 @@ pub enum IncomingEvt {
     ImageCropFailed {
         node_id: String,
         message: String,
-        for_: CropFor,
     },
     /// `preview.set_scale` failed (ADR 0034 live entry). The backend rejects
     /// with a code — `not_a_raster`, `bad_scale`, `path_escape`, `io_error`,

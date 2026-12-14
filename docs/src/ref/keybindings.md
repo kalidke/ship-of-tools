@@ -184,7 +184,7 @@ Normal text entry and terminal-application controls retain their own input handl
 | `preview.copy_code` | `y` | Copy the displayed markdown code blocks to the clipboard. |
 | `preview.copy_selection` | `Primary+c` / `Primary+Shift+c` | Copy selected preview text, or the words selected on a PDF page, to the clipboard. |
 | `preview.capture` | `c` | Crop the visible image region and attach it to the agent input. |
-| `preview.capture_copy` | `Primary+c` | Crop the visible image region and copy the line that names the crop to the clipboard; nothing is sent to the agent. |
+| `preview.capture_copy` | `Primary+c` | Crop the visible image region and copy a line of text that names the cropped picture (a file on the computer that runs the session) to the clipboard; nothing is sent to the agent. |
 | `preview.edit` | `e` | Edit the displayed file or its concept annotation. |
 | `view.page_up` | `PageUp` | Scroll back through this pane. |
 | `view.page_down` | `PageDown` | Scroll forward through this pane. |
