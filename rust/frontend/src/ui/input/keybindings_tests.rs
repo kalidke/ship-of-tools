@@ -116,8 +116,8 @@ fn preview_copy_selection_wins_only_its_two_chords_in_text_context() {
 }
 
 /// On a PDF page (the preview is in the image context) the copy chords copy the selected words: with words selected both
-/// resolve to `preview.copy_selection`, ahead of the region capture that holds `Primary+c` there; with none, `Primary+c`
-/// is still the capture and `Primary+Shift+c` nothing; with the canvas over the page, in another pane or while editing, neither.
+/// resolve to `preview.copy_selection`, ahead of the region copy that holds `Primary+c` there; with none, `Primary+c`
+/// is still the region copy and `Primary+Shift+c` nothing; with the canvas over the page, in another pane or while editing, neither.
 #[test]
 fn a_pdf_page_with_words_selected_copies_them_with_the_copy_chords() {
     use crate::ui::input::help::{Context, Pane};
@@ -129,10 +129,28 @@ fn a_pdf_page_with_words_selected_copies_them_with_the_copy_chords() {
     };
     let selected = Context { pdf_text: true, ..page.clone() };
     assert_eq!((resolve(&selected, false), resolve(&selected, true)), (Some("preview.copy_selection"), Some("preview.copy_selection")));
-    assert_eq!((resolve(&page, false), resolve(&page, true)), (Some("preview.capture"), None));
+    assert_eq!((resolve(&page, false), resolve(&page, true)), (Some("preview.capture_copy"), None));
     for other in [Context { canvas: true, ..selected.clone() }, Context { pane: Pane::Nav, ..selected.clone() }, Context { editing: true, ..selected.clone() }] {
         assert_ne!(resolve(&other, false), Some("preview.copy_selection"), "{other:?}");
     }
+}
+
+/// On a picture `c` alone sends the visible region to the agent and the copy chord copies the line that names it; neither
+/// is the other's, so the copy chord never types into the agent pane and `c` never writes the clipboard. On a text file
+/// the same chord is the selection's copy, and the region actions are not there at all.
+#[test]
+fn on_a_picture_c_sends_the_region_and_the_copy_chord_copies_it_and_a_text_file_keeps_its_copy() {
+    use crate::ui::input::help::{Context, Pane};
+    let b = KeyBindings::defaults();
+    let resolve = |context: &Context, key: &str, m: Modifiers| {
+        b.resolve(&Key::Character(key.into()), None, m, context.consumes_text(), |a| context.allows(a)).map(|a| a.spec().name)
+    };
+    let picture = Context { pane: Pane::Preview, file: Some("a.png".into()), image: true, ..Context::default() };
+    assert_eq!(resolve(&picture, "c", Modifiers::default()), Some("preview.capture"));
+    assert_eq!(resolve(&picture, "c", primary()), Some("preview.capture_copy"));
+    let text = Context { pane: Pane::Preview, file: Some("a.txt".into()), ..Context::default() };
+    assert_eq!(resolve(&text, "c", primary()), Some("preview.copy_selection"));
+    assert_eq!(resolve(&text, "c", Modifiers::default()), None);
 }
 
 /// The catalog's order is dispatch precedence, and the PDF copy moved it only between actions that share no context: a
@@ -149,11 +167,11 @@ fn the_copy_chord_bound_to_the_code_copy_still_resolves_to_it_in_a_markdown_prev
     };
     assert_eq!(resolve(&b, &markdown, "c"), Some("preview.copy_code"));
     let picture = Context { image: true, ..markdown.clone() };
-    assert_eq!(resolve(&b, &picture, "c"), Some("preview.capture"), "a picture's capture keeps its chord");
+    assert_eq!(resolve(&b, &picture, "c"), Some("preview.capture_copy"), "a picture's region copy keeps its chord");
     let defaults = KeyBindings::defaults();
     assert_eq!(resolve(&defaults, &markdown, "c"), Some("preview.copy_selection"));
     let order = |name: &str| ACTIONS.iter().position(|s| s.name == name).unwrap();
-    assert!(order("preview.copy_code") < order("preview.copy_selection") && order("preview.copy_selection") < order("preview.capture"));
+    assert!(order("preview.copy_code") < order("preview.copy_selection") && order("preview.copy_selection") < order("preview.capture_copy"));
 }
 
 /// The Chat drawer takes `Primary+k` alone, like its siblings `drawer.repl` (`Primary+j`), `drawer.terminal` and
@@ -185,7 +203,7 @@ fn primary_k_opens_the_chat_drawer_and_primary_shift_k_chooses_its_channel_in_th
 #[test]
 fn preview_reference_rows_match_catalog() {
     let manual = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/src/ref/keybindings.md"));
-    for name in ["agent.copy", "agent.copy_line", "preview.copy_selection", "preview.draw", "preview.ink_undo", "preview.ink_clear", "drawer.chat", "chat.latest", "chat.mark_older", "chat.mark_newer", "chat.thread_open", "chat.thread_close", "chat.open_image", "chat.copy_selection", "chat.setup", "chat.send", "chat.newline", "workspace.first", "workspace.last"] {
+    for name in ["agent.copy", "agent.copy_line", "preview.copy_selection", "preview.capture", "preview.capture_copy", "preview.draw", "preview.ink_undo", "preview.ink_clear", "drawer.chat", "chat.latest", "chat.mark_older", "chat.mark_newer", "chat.thread_open", "chat.thread_close", "chat.open_image", "chat.copy_selection", "chat.setup", "chat.send", "chat.newline", "workspace.first", "workspace.last"] {
         let spec = ACTIONS.iter().find(|s| s.name == name).expect("preview action");
         let row = manual.lines().find(|line| line.starts_with(&format!("| `{name}` |"))).expect("manual row");
         let shortcuts = spec.defaults.iter().map(|s| format!("`{s}`")).collect::<Vec<_>>().join(" / ");

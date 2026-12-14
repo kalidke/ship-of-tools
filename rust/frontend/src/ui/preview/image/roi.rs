@@ -1,6 +1,7 @@
 //! The image ROI: raster-node test and the crop capture with its applied report.
 
 use crate::ui::*;
+use crate::net::transport::CropFor;
 
 impl State {
     /// True if a `files:` node id names a raster image the backend can decode
@@ -17,12 +18,15 @@ impl State {
     }
 
     /// ADR 0022: capture the current image-preview ROI. Fires `image.crop`
-    /// against the active workspace; the `ImageCropped` reply pastes a
+    /// against the active workspace; `for_` rides the request and comes back
+    /// with its reply. For `CropFor::Agent` the `ImageCropped` reply pastes a
     /// "look at this" line into the LLM pane AND moves focus there, so the
-    /// user can type context and hit Enter without a pane hop. No-op (with a
-    /// status hint) when the preview isn't a croppable image — and no focus
-    /// move on any failure path, so a no-op leaves you on the image.
-    pub(in crate::ui) fn capture_roi(&mut self) {
+    /// user can type context and hit Enter without a pane hop; for
+    /// `CropFor::Clipboard` it puts that line on the clipboard and touches
+    /// neither the pane nor the focus. No-op (with a status hint) when the
+    /// preview isn't a croppable image — and no focus move on any failure
+    /// path, so a no-op leaves you on the image.
+    pub(in crate::ui) fn capture_roi(&mut self, for_: CropFor) {
         let Some(roi) = self.raster.roi().cloned() else {
             self.preview_says(no_roi_line(self.raster.node()));
             self.window.request_redraw();
@@ -52,6 +56,7 @@ impl State {
                     w: roi.w,
                     h: roi.h,
                     workspace_id: self.selected.workspace_id().clone(),
+                    for_,
                 },
             )
             .is_err()
@@ -61,7 +66,11 @@ impl State {
             return;
         }
         self.preview_requests.arm_crop(roi_host);
-        self.preview_says(format!("capturing ROI {}×{} of {} → LLM…", roi.w, roi.h, name));
+        let to = match for_ {
+            CropFor::Agent => "→ LLM",
+            CropFor::Clipboard => "→ clipboard",
+        };
+        self.preview_says(format!("capturing ROI {}×{} of {} {to}…", roi.w, roi.h, name));
         self.window.request_redraw();
     }
 
@@ -109,6 +118,33 @@ impl State {
         }) {
             tracing::warn!(error = %e, "preview_roi_applied: transport closed — echo dropped");
         }
+    }
+}
+
+/// What a crop reply does with the line that names the crop: the bytes to paste into the agent pane (only for
+/// `CropFor::Agent`) and the words for the status line. `CropFor::Clipboard` hands the line to `clipboard` and pastes
+/// nothing; `CropFor::Agent` never calls it.
+pub(in crate::ui) fn deliver_crop(
+    for_: CropFor,
+    line: &str,
+    (w, h, name): (u32, u32, &str),
+    clipboard: impl FnOnce(String) -> Result<(), String>,
+) -> (Option<Vec<u8>>, String) {
+    match for_ {
+        CropFor::Agent => (
+            Some(bracketed_paste_bytes(line)),
+            format!("ROI {w}×{h} of {name} → LLM pane · Enter to send"),
+        ),
+        CropFor::Clipboard => (
+            None,
+            match clipboard(line.to_string()) {
+                Ok(()) => format!("copied ROI {w}×{h} of {name}"),
+                Err(error) => {
+                    tracing::warn!(%error, "failed to copy the crop's line");
+                    format!("copy failed · {error}")
+                }
+            },
+        ),
     }
 }
 

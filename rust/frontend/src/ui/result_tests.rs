@@ -1683,7 +1683,7 @@ impl State {
         self.switch_to_workspace(a.clone(), Some("s1".into()), None, false);
         self.raster.hide();
         // A real call site: a crop with no picture shown.
-        self.capture_roi();
+        self.capture_roi(crate::net::transport::CropFor::Agent);
         let said = "capture: no image ROI in preview (zoom an image first)";
         anyhow::ensure!(self.status.text() == said && self.preview_notice.text() == Some(said),
             "capture_roi wrote `{}` and the box `{:?}`", self.status.text(), self.preview_notice.text());

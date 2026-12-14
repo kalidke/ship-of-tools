@@ -75,7 +75,7 @@ pub(crate) use self::{
         FileDeleteResult, FileWriteResult, MarkdownToken, MethodInfo, ReplRunFileInfo,
         PageWordsReply, ScanModule, ScanType, SelectionReply, WorkspaceCreatedInfo, WorkspaceDestroyedInfo, WorkspaceInfo,
     },
-    request::{OutgoingReq, ResultAttemptId, ResultTreeRequest},
+    request::{CropFor, OutgoingReq, ResultAttemptId, ResultTreeRequest},
 };
 
 #[cfg(test)]

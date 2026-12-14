@@ -349,7 +349,15 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   one, preventing error retries from looping; a failed send also releases it. Portable behavior test in the existing
   frontend unit suite: `preview::requests::tests::page_presses_and_repeats_coalesce_until_the_latest_target_is_shown`.
   Crop still takes its host pin before comparing, so a wrong host consumes it and two
-  same-host crops are indistinguishable. Save success still requires current preview admission and target equality;
+  same-host crops are indistinguishable: whichever reply lands first takes the pin and the other is dropped. What a
+  crop is for rides its request and returns on its reply (`CropFor`: `c`, `preview.capture`, sends the line to the
+  agent pane and moves focus there; `Primary+c`, `preview.capture_copy`, puts the same line on the clipboard through
+  the window's one writer and types nothing into the pane or moves focus), so a reply is applied as its own request
+  asked and a second capture before the first reply cannot lend its purpose to the first one's crop; a failed crop
+  says so for both. Tests: `preview::image::roi::tests::a_crop_asked_for_the_clipboard_copies_its_line_and_pastes_nothing`,
+  `a_crop_asked_for_the_agent_pastes_its_line_and_leaves_the_clipboard_alone` and
+  `input::keybindings::tests::on_a_picture_c_sends_the_region_and_the_copy_chord_copies_it_and_a_text_file_keeps_its_copy`;
+  the reply's own path through `State` is not exercised by a native fixture. Save success still requires current preview admission and target equality;
   ScaleSetFailed remains unfenced and clears its marker unconditionally. An aim is certified by an installed raster
   for its row and node, retired by a non-raster install, and consumed by the render pass only while it is still the
   fired target. No stronger transaction identity is claimed. The native result fixture reaches the fired target and
@@ -2556,9 +2564,9 @@ so a press the drawing takes clears it too) and by Escape in the focused preview
 state, down or released and waiting for its words, so no later move, release or reply brings back what was cleared. The marks are `PageText::bands` on this frame's rectangles, pushed into
 the same `Solid::SelectionBg` batch as the text selections' (`paint_text_selections`). With words selected,
 `preview.copy_selection` is allowed in the image context (`Context::pdf_text`, scope `CopyText`), so the copy chords resolve to it on a PDF page. The
-catalog (its order is the precedence) holds it after `preview.copy_code` and ahead of `preview.capture`: the only pair
-whose order changed against the order before the PDF selection is it and the capture, which shared no context before, and
-the code copy and the capture (text and image contexts), which still share none, so a person's own binding of the code copy
+catalog (its order is the precedence) holds it after `preview.copy_code` and ahead of `preview.capture_copy`, which holds the copy chord on a picture: the only pair
+whose order changed against the order before the PDF selection is it and the region copy, which shared no context before, and
+the code copy and the region copy (text and image contexts), which still share none, so a person's own binding of the code copy
 to the copy chord resolves in a markdown preview as it did; it copies the words' text to the clipboard and says
 `copied PDF text`; with none selected the chords do what they did. A released selection is shared with the session's
 agent (Selection share, above). A page with no words (`There is no text to select on this page.`), a refusal `no_words` (`The text on this page can't

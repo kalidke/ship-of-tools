@@ -4,6 +4,8 @@
 use super::figure_store::{Reply, Settled};
 use super::figures::{FigureCacheEntry, FIGURE_SVG_SIZE};
 use super::svg_preview::settle_frame;
+use super::roi::deliver_crop;
+use crate::net::transport::CropFor;
 use crate::ui::*;
 
 impl State {
@@ -175,6 +177,7 @@ impl State {
         &mut self,
         event_host: HostKey,
         node_id: String,
+        for_: CropFor,
         path: String,
         x: u32,
         y: u32,
@@ -194,7 +197,7 @@ impl State {
                 "image.cropped from a non-owning/stale host — dropped");
             return;
         }
-        tracing::info!(%node_id, %path, w, h, "image.cropped received → pasting to LLM pane");
+        tracing::info!(%node_id, %path, w, h, ?for_, "image.cropped received");
         // ADR 0022: paste a ready-to-send "look at this" line into
         // the LLM pane (BL pty). No trailing Enter — the user can
         // add context and submit, so we never fire a half-formed
@@ -212,34 +215,40 @@ impl State {
             "Look at this cropped region of {src_path} ({src_w}×{src_h} source) — \
              ROI x={x} y={y}, {w}×{h} px. Cropped PNG: {path}"
         );
-        let bytes = bracketed_paste_bytes(&msg);
-        // Focus follows the paste: the capture key's whole
-        // point is to ask the agent about what you're looking
-        // at, and the pasted line is deliberately unsent (no
-        // trailing Enter) so you can add context first. Landing
-        // focus here removes the Ctrl+Arrow hop that every
-        // capture used to require. Moved on the REPLY, not on
-        // the keypress, so a crop that fails leaves focus in
-        // the Preview pane where the image still is — see the
-        // ImageCropFailed arm, which deliberately does not move
-        // focus.
-        // A hidden LLM pane can't show the paste it was just
-        // handed — drop wide-preview so the pane (and the
-        // focus move) are actually visible.
-        let reveal = self.layout_help.reveal_agent();
-        // Focus moves leave an open quit question intact; its next key
-        // still answers the dialog before reaching the agent pane.
-        // ADR 0042 slice L1b fix 3: routed through the ONE
-        // session-pane input dispatcher, exactly like
-        // `forward_clipboard_paste_to_llm` — a live capsule
-        // gets `send_input` on its own connection, a pending
-        // resolution buffers, and only a confirmed tmux row
-        // reaches the daemon's `pty.write`. Before this fix
-        // the ROI paste always went straight to `pty.write`,
-        // landing in whatever tmux pty the daemon still had
-        // open even while a capsule was live and selected.
-        layout_help::finish_agent_reveal(reveal, self, Some(&bytes));
-        self.preview_says(format!("ROI {w}×{h} of {name} → LLM pane · Enter to send"));
+        let (paste, said) = deliver_crop(for_, &msg, (w, h, &name), |text| {
+            crate::ui::input::write_clipboard_text(text).map_err(|e| e.to_string())
+        });
+        // Only a crop asked for the agent reaches the agent pane: the clipboard's types nothing and keeps focus where
+        // the picture is.
+        if let Some(bytes) = paste {
+            // Focus follows the paste: the capture key's whole
+            // point is to ask the agent about what you're looking
+            // at, and the pasted line is deliberately unsent (no
+            // trailing Enter) so you can add context first. Landing
+            // focus here removes the Ctrl+Arrow hop that every
+            // capture used to require. Moved on the REPLY, not on
+            // the keypress, so a crop that fails leaves focus in
+            // the Preview pane where the image still is — see the
+            // ImageCropFailed arm, which deliberately does not move
+            // focus.
+            // A hidden LLM pane can't show the paste it was just
+            // handed — drop wide-preview so the pane (and the
+            // focus move) are actually visible.
+            let reveal = self.layout_help.reveal_agent();
+            // Focus moves leave an open quit question intact; its next key
+            // still answers the dialog before reaching the agent pane.
+            // ADR 0042 slice L1b fix 3: routed through the ONE
+            // session-pane input dispatcher, exactly like
+            // `forward_clipboard_paste_to_llm` — a live capsule
+            // gets `send_input` on its own connection, a pending
+            // resolution buffers, and only a confirmed tmux row
+            // reaches the daemon's `pty.write`. Before this fix
+            // the ROI paste always went straight to `pty.write`,
+            // landing in whatever tmux pty the daemon still had
+            // open even while a capsule was live and selected.
+            layout_help::finish_agent_reveal(reveal, self, Some(&bytes));
+        }
+        self.preview_says(said);
         self.window.request_redraw();
     }
 

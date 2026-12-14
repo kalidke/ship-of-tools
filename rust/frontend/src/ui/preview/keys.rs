@@ -1,6 +1,7 @@
 //! What a key does in the preview pane, in order: the editor, page turns, the image, then actions and scroll.
 
 use crate::ui::*;
+use crate::net::transport::CropFor;
 use std::ops::ControlFlow::{self, Break, Continue};
 use crate::ui::input::keypress::{KeyCell, KeyPress};
 use crate::ui::preview::editor::keys::{editor_key, enter_editor};
@@ -40,19 +41,19 @@ pub(in crate::ui) fn preview_action_key(state: &mut State, action: Option<Action
             state.set_focus(PaneFocus::NavTree);
         }
         // ADR 0022: `c` captures the visible image ROI and
-        // sends it to the LLM pane. `capture_roi` no-ops
-        // with a status hint when the preview isn't a
-        // croppable image.
-        //
-        // Deliberately unguarded on modifiers: Ctrl+C lands
-        // here too, and users reach
-        // for the universal copy chord out of habit. Both
-        // spellings are the same action and both move focus
-        // to the LLM pane once the crop paste lands — the
-        // focus move itself lives in the ImageCropped arm,
-        // not here, because the crop is async and may fail.
+        // sends it to the LLM pane, moving focus there once
+        // the crop lands (the move lives in the ImageCropped
+        // arm, because the crop is async and may fail).
+        // `capture_roi` no-ops with a status hint when the
+        // preview isn't a croppable image.
         Some(Action::CaptureRegion) if !repeat => {
-            state.capture_roi();
+            state.capture_roi(CropFor::Agent);
+        }
+        // The universal copy chord on a picture is a copy:
+        // the crop's line goes to the clipboard, the agent
+        // pane is sent nothing and focus stays here.
+        Some(Action::CopyRegion) if !repeat => {
+            state.capture_roi(CropFor::Clipboard);
         }
         // `e` enters edit mode for the cursored
         // annotation, if there is one. Per the

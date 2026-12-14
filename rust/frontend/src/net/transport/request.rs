@@ -16,6 +16,16 @@ pub(crate) enum ResultTreeRequest {
     Children { parent_id: String },
 }
 
+/// What a person asked the crop of a picture's visible region for; the reply carries it back, so a reply is applied as
+/// its own request asked, whatever other captures are in flight.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CropFor {
+    /// Send the crop to the agent pane.
+    Agent,
+    /// Put the crop's line on the computer's clipboard.
+    Clipboard,
+}
+
 /// Requests the GPU thread asks the transport task to send. Kept narrow: only
 /// the ops the interactive UI currently triggers. Adding a new op means a new
 /// variant + a new arm in `send_request` and `handle_response_frame`.
@@ -166,7 +176,7 @@ pub enum OutgoingReq {
     MathRender { latex: String, display: bool },
     /// Crop an image node's visible ROI (source-image px) on the backend and
     /// write it to `<workspace>/.sot/captures/` as a PNG (ADR 0022). Reply
-    /// → `IncomingEvt::ImageCropped`, which the chrome pastes into the LLM pane.
+    /// → `IncomingEvt::ImageCropped`, which the chrome sends to the LLM pane or copies, as `for_` says.
     ImageCrop {
         node_id: String,
         x: u32,
@@ -174,6 +184,7 @@ pub enum OutgoingReq {
         w: u32,
         h: u32,
         workspace_id: Option<String>,
+        for_: CropFor,
     },
     /// Per-fence semantic-overlay highlighting via JuliaSyntax (or, in
     /// future, other backend-side parsers). Codex's industry-standard
@@ -534,7 +545,7 @@ pub(super) async fn send_request<W: AsyncWrite + Unpin>(
         OutgoingReq::MarkdownTokenize { lang, source_hash, source } => send_markdown_tokenize(&mut tx, pending, id, lang, source_hash, source).await?,
         OutgoingReq::ConceptRead { target, workspace_id, generation } => send_concept_read(&mut tx, pending, id, target, workspace_id, generation).await?,
         OutgoingReq::MathRender { latex, display } => send_math_render(&mut tx, pending, id, latex, display).await?,
-        OutgoingReq::ImageCrop { node_id, x, y, w, h, workspace_id } => send_image_crop(&mut tx, pending, id, node_id, x, y, w, h, workspace_id).await?,
+        OutgoingReq::ImageCrop { node_id, x, y, w, h, workspace_id, for_ } => send_image_crop(&mut tx, pending, id, node_id, x, y, w, h, workspace_id, for_).await?,
         OutgoingReq::ConceptWrite { target, content, expected_ast_hash, workspace_id } => send_concept_write(&mut tx, pending, id, target, content, expected_ast_hash, workspace_id).await?,
         OutgoingReq::FileRead { node_id, workspace_id } => send_file_read(&mut tx, pending, id, node_id, workspace_id).await?,
         OutgoingReq::FileWrite { node_id, content, expected_version, workspace_id } => send_file_write(&mut tx, pending, id, node_id, content, expected_version, workspace_id).await?,

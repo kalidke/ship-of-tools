@@ -55,6 +55,7 @@ pub(super) enum PendingKind {
     },
     ImageCrop {
         node_id: String,
+        for_: CropFor,
     },
     FileParse {
         path: String,
@@ -376,7 +377,7 @@ pub(super) fn handle_response_frame(
             PendingKind::MarkdownTokenize { lang, source_hash } => on_markdown_tokenize(frame, &emit, lang, source_hash),
             PendingKind::ConceptRead { target, workspace_id, generation } => on_concept_read(frame, &emit, target, workspace_id, generation),
             PendingKind::MathRender { latex, display } => on_math_render(frame, blob, &emit, latex, display),
-            PendingKind::ImageCrop { node_id } => on_image_crop(frame, &emit, node_id),
+            PendingKind::ImageCrop { node_id, for_ } => on_image_crop(frame, &emit, node_id, for_),
             PendingKind::ConceptWrite { target } => on_concept_write(frame, &emit, target),
             PendingKind::FileRead { node_id } => on_file_read(frame, &emit, node_id),
             PendingKind::FileWrite { node_id } => on_file_write(frame, &emit, node_id),

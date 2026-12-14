@@ -279,6 +279,7 @@ impl State {
                 }
                 crate::net::transport::IncomingEvt::ImageCropped {
                     node_id,
+                    for_,
                     path,
                     x,
                     y,
@@ -286,8 +287,8 @@ impl State {
                     h,
                     src_w,
                     src_h,
-                } => self.on_image_cropped(event_host, node_id, path, x, y, w, h, src_w, src_h),
-                crate::net::transport::IncomingEvt::ImageCropFailed { node_id, message } => {
+                } => self.on_image_cropped(event_host, node_id, for_, path, x, y, w, h, src_w, src_h),
+                crate::net::transport::IncomingEvt::ImageCropFailed { node_id, message, for_: _ } => {
                     self.on_image_crop_failed(event_host, node_id, message)
                 }
                 crate::net::transport::IncomingEvt::ScaleSetFailed { workspace_id, node_id, message } => {

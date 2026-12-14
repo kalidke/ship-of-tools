@@ -102,8 +102,9 @@ pub(crate) async fn send_image_crop<W: AsyncWrite + Unpin>(
     w: u32,
     h: u32,
     workspace_id: Option<String>,
+    for_: CropFor,
 ) -> Result<()> {
-    tracing::debug!(%node_id, x, y, w, h, ?workspace_id, id, "→ image.crop");
+    tracing::debug!(%node_id, x, y, w, h, ?workspace_id, ?for_, id, "→ image.crop");
     codec::write_frame(
         &mut tx,
         &Frame::req(
@@ -121,7 +122,7 @@ pub(crate) async fn send_image_crop<W: AsyncWrite + Unpin>(
         None,
     )
     .await?;
-    pending.insert(id, PendingKind::ImageCrop { node_id });
+    pending.insert(id, PendingKind::ImageCrop { node_id, for_ });
     Ok(())
 }
 
@@ -271,17 +272,20 @@ pub(crate) fn on_image_crop(
     frame: Frame,
     emit: &impl Fn(IncomingEvt),
     node_id: String,
+    for_: CropFor,
 ) {
     if let Some(err) = frame.payload.get("error").and_then(|v| v.as_str()) {
         emit(IncomingEvt::ImageCropFailed {
             node_id,
             message: err.to_string(),
+            for_,
         });
     } else {
         match serde_json::from_value::<ImageCropRes>(frame.payload) {
             Ok(res) => {
                 emit(IncomingEvt::ImageCropped {
                     node_id,
+                    for_,
                     path: res.path,
                     x: res.x,
                     y: res.y,

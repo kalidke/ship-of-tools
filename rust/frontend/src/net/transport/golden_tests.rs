@@ -35,7 +35,7 @@ fn every_request_kind(download_dest: &std::path::Path) -> Vec<OutgoingReq> {
         OutgoingReq::MarkdownTokenize { lang: s("mt.lang"), source_hash: 102, source: s("mt.source") },
         OutgoingReq::ConceptRead { target: s("cr.target"), workspace_id: o("cr.ws"), generation: 103 },
         OutgoingReq::MathRender { latex: s("mr.latex"), display: true },
-        OutgoingReq::ImageCrop { node_id: s("ic.node"), x: 104, y: 105, w: 106, h: 107, workspace_id: o("ic.ws") },
+        OutgoingReq::ImageCrop { node_id: s("ic.node"), x: 104, y: 105, w: 106, h: 107, workspace_id: o("ic.ws"), for_: CropFor::Agent },
         OutgoingReq::ConceptWrite {
             target: s("cw.target"),
             content: s("cw.content"),

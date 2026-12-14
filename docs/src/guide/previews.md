@@ -250,6 +250,14 @@ such as "what's the artifact here?". The crop is taken from
 the source image on the backend and delivered to the agent, so it
 sees exactly the region you are looking at.
 
+`Ctrl+C` (`Cmd+C` on a Mac) on a picture is a copy instead: the same crop is taken,
+and the line that names it is put on your computer's clipboard, ready to paste
+into the agent pane or anywhere else. Nothing is typed into the agent pane and
+the focus stays on the picture. The status line says `copied ROI` with the
+crop's size. A crop the backend cannot make says so, for both keys. Where a
+text file, or words selected on a PDF page, are shown, `Ctrl+C` still copies
+the selected text.
+
 ## Formats added by external plugins
 
 File types do not have to be built-in. The [HDF5 worked example](../extend/hdf5.md)

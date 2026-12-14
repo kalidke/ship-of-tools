@@ -166,7 +166,7 @@ impl State {
             }
             FeCommand::CaptureRoi => {
                 tracing::info!("fe-command: capture_roi");
-                self.capture_roi();
+                self.capture_roi(crate::net::transport::CropFor::Agent);
             }
             FeCommand::Preview {
                 workspace,
