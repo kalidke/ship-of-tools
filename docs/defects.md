@@ -533,6 +533,15 @@ owned by `docs/CLAUDE.md`.
 
 ## messaging
 
+- **WAKE-WITHHELD-BY-TEXT-IN-THE-BOX-UNSHOWN** [session] Seen by a session on 2026-12-13 on the hub: an idle Claude
+  session's input box held one unsent character, so no wake was typed for eleven minutes, while a post of the
+  maintainer's in its paired Slack channel waited as mail; once the character was deleted (by another session's
+  `sot-fe type`, on his word), the waiting wake typed within seconds. The refusal is by design, since a wake must not
+  add to a person's draft (Waking, what a wake types into), but nothing shows it: the window draws the session as idle,
+  `sotd status` says nothing of it, and the sender's `filed` is all it learns, so a stray key left in a box makes the
+  session deaf to mail with no sign anywhere. Fix at messaging's pass: a session whose unread mail a wake has withheld
+  for a draft for some minutes is marked, in the window's Sessions list and strip and in `sotd status`, with what holds
+  it.
 - **EDITOR-MODE-TYPED-AS-COMMANDS** [note] The free-prompt test (`comm/wake/screen.rs`) does not read Claude Code's
   editor mode. In its vim editor mode left in NORMAL mode, the wake's line and a page reply are read as commands: the
   typed-line gate withholds Enter, but the box can keep an altered remnant, without its mark, that the person's next
