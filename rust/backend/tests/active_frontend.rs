@@ -595,7 +595,9 @@ async fn what_the_window_in_use_shows_is_read_by_any_client() {
         id_r += 1;
         assert_eq!(read["window"], "fe@host-a", "{read}");
         assert_eq!(read["row"]["in_project"], "figs/a.png", "{read}");
-        assert!(read["row"]["path"].as_str().is_some_and(|p| p.ends_with("figs/a.png")), "{read}");
+        // compared by parts, since the path is the computer's own spelling (`\` between its parts on Windows)
+        let tail = std::path::Path::new("figs").join("a.png");
+        assert!(read["row"]["path"].as_str().is_some_and(|p| std::path::Path::new(p).ends_with(&tail)), "{read}");
         assert_eq!(read["row"]["preview"]["view"]["region"]["w"], 20, "{read}");
 
         // a connection that is no window's is refused, and so is a payload the decoder refuses; this does not read again to

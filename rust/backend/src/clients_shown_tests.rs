@@ -210,7 +210,8 @@ fn the_read_names_the_row_the_file_and_the_ages() {
     assert_eq!(r["row"]["slug"], ws.slug.as_str());
     assert_eq!(r["row"]["covered"], false);
     assert_eq!(r["row"]["preview"]["view"]["kind"], "image");
-    assert_eq!(r["row"]["path"], root.join("a/b.png").to_string_lossy().as_ref());
+    // the path is the computer's own spelling: `\` between its parts on Windows
+    assert_eq!(r["row"]["path"], root.join("a").join("b.png").to_string_lossy().as_ref());
     assert_eq!(r["row"]["in_project"], "a/b.png");
 
     // a row the daemon does not know is answered by the id reported, with no slug and no path
