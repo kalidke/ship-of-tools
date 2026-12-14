@@ -39,6 +39,12 @@ pub(in crate::ui) struct ShapedPreview {
     /// The refused-hello overlay shaped for the active host (ADR 0030 §2, ADR 0042 L2a), rebuilt on set, on resize
     /// and on an active-host switch.
     fatal: Option<MarkdownPreview>,
+    /// Raised by every `install`, so any reshape of the buffer (new bytes, a figure or an equation arriving, a text-size
+    /// change) is a new value while the scroll and the rect may be as they were.
+    generation: u64,
+    /// Whether the shown buffer is the window's own note in place of the file (a binary, an oversized or a non-UTF-8
+    /// file), whose lines are no lines of the file.
+    note: bool,
 }
 
 impl ShapedPreview {
@@ -47,7 +53,7 @@ impl ShapedPreview {
     ) -> Self {
         Self { md, rect, highlight, anchor_line: None, anchored_to: None, scroll: 0.0,
             motion: ScrollMotion::default(), end_asked: None, edit_shown: false,
-            selection: FlowedSelection::default(), fatal: None }
+            selection: FlowedSelection::default(), fatal: None, generation: 0, note: false }
     }
 
     pub(in crate::ui) fn md(&self) -> &MarkdownPreview { &self.md }
@@ -68,8 +74,20 @@ impl ShapedPreview {
     pub(in crate::ui) fn install(&mut self, md: MarkdownPreview) {
         self.clear_selection();
         self.md = md;
+        self.generation = self.generation.wrapping_add(1);
+        self.note = false;
         self.moves_at_once(0.0);
     }
+
+    /// `install` of a note the window wrote in place of the file's text: its lines are not the file's, so a report of
+    /// the lines in view tells none (the selection share is unchanged: a note's text is shared as `install`'s is).
+    pub(in crate::ui) fn install_note(&mut self, md: MarkdownPreview) {
+        self.install(md);
+        self.note = true;
+    }
+
+    /// Which shaping of the buffer is shown: it changes at every `install`.
+    pub(in crate::ui) fn generation(&self) -> u64 { self.generation }
 
     /// The drawn offset in pixels: the position times the body line, on a whole physical pixel while it is between
     /// lines, so text, code panels, media and the hit test all move together.
@@ -127,6 +145,40 @@ impl ShapedPreview {
         match self.md.origin() {
             TextOrigin::File => Some((range, self.selected_text()?)),
             TextOrigin::Rendered(map) => map.file_selection(range),
+            TextOrigin::Unshared => None,
+        }
+    }
+
+    /// The buffer lines (first, last, 0-based) with a layout row drawn whole in the pane: from the pane's text top to the
+    /// clip's foot, by the same origin and clip the selection's rectangles use. `None` when no row is drawn whole.
+    fn rows_in_view(&self) -> Option<(usize, usize)> {
+        let text = self.flowed();
+        let top = self.rect.y + EXTRA_TOP_PAD_PX;
+        let mut seen: Option<(usize, usize)> = None;
+        for run in text.buffer.layout_runs() {
+            let (row_top, row_bottom) = (text.origin_y + run.line_top, text.origin_y + run.line_top + run.line_height);
+            if row_top < top - 0.5 {
+                continue;
+            }
+            if row_bottom > text.clip_bottom + 0.5 {
+                break;
+            }
+            seen = Some(seen.map_or((run.line_i, run.line_i), |(first, _)| (first, run.line_i)));
+        }
+        seen
+    }
+
+    /// The file lines (1-based, inclusive) the rows drawn whole came from: a plain or token buffer's lines are the
+    /// file's, rendered markdown's are the source lines its text was rendered from, and a buffer with no map names
+    /// none. A wrapped line counts once. Costs one walk of the layout, so it is asked only when a report is sent.
+    pub(in crate::ui) fn lines_in_view(&self) -> Option<(usize, usize)> {
+        if self.note {
+            return None;
+        }
+        let (first, last) = self.rows_in_view()?;
+        match self.md.origin() {
+            TextOrigin::File => Some((first + 1, last + 1)),
+            TextOrigin::Rendered(map) => map.lines_of(((first, 0), (last, usize::MAX))),
             TextOrigin::Unshared => None,
         }
     }

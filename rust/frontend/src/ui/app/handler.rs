@@ -240,6 +240,10 @@ impl ApplicationHandler for App {
         if has_passed(state.chat.next_ask(), std::time::Instant::now()) {
             state.window.request_redraw();
         }
+        // The report of what the window shows, once the view has been still: an idle window draws no frame to send it.
+        if has_passed(state.shown.next_due(), std::time::Instant::now()) {
+            state.window.request_redraw();
+        }
         // A held word's end: the connection line comes back without waiting for the next event. The idle tick below
         // brings us back here within about 1 s.
         if state.expire_status_hold(std::time::Instant::now()) {
@@ -304,6 +308,7 @@ impl ApplicationHandler for App {
                 state.focus_prompts.hint_deadline(),
                 state.reply_bar.arm_deadline(std::time::Instant::now()),
                 state.chat.next_ask(),
+                state.shown.next_due(),
             ]);
             let deadline = arm_idle(&mut self.idle_due, std::time::Instant::now(), interval, fade_at);
             event_loop.set_control_flow(ControlFlow::WaitUntil(deadline));

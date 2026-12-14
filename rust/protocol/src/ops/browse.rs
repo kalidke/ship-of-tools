@@ -92,8 +92,9 @@ pub struct PreviewGetRes {
     pub blob: BlobDescriptor,
     /// Plugin-reported metadata, forwarded verbatim from
     /// `PreviewPayload.extras` (ADR 0021). Opaque to the backend; the
-    /// frontend reads the keys it knows (`page`, `page_count`) and ignores
-    /// the rest — Rust never learns about new entity kinds.
+    /// frontend reads the keys it knows (`page`, `page_count`, `physical_scale`,
+    /// and `generated`, which the daemon adds when the text is not the file's
+    /// own) and ignores the rest — Rust never learns about new entity kinds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub extras: Option<serde_json::Value>,
 }

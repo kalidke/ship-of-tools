@@ -130,6 +130,7 @@ impl State {
         self.drain_events();
         self.settle_svg_draws();
         self.reconcile_selection_share();
+        self.report_shown(std::time::Instant::now());
         // Prune finished status-change flashes; while any is still fading,
         // mark dirty so the frame loop keeps animating it (the fast-repaint
         // cadence is armed in `about_to_wait`).

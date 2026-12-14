@@ -551,6 +551,13 @@ pub mod op {
     /// (`ops/selection.rs`): [`crate::ops::SelectionSetReq`], reply [`crate::ops::SelectionSetRes`].
     pub const SELECTION_SET: &str = "selection.set";
 
+    /// A window tells a daemon what its preview shows (`ops/shown.rs`): [`crate::ops::FeShownReq`], reply
+    /// [`crate::ops::FeShownRes`]. Sent only to a daemon whose hello says `takes_shown`, and only by a named window.
+    pub const FE_SHOWN: &str = "fe.shown";
+    /// Any client asks for what the window in use shows (`ops/shown.rs`): [`crate::ops::FeShownReadReq`], reply
+    /// [`crate::ops::FeShownReadRes`], or a refusal with a `shown_code`.
+    pub const FE_SHOWN_READ: &str = "fe.shown.read";
+
     /// The frame behind a `handoff` hello on a dedicated lease connection: the window claims this
     /// daemon. Payload [`crate::ops::FeLeaseReq`]; reply [`crate::ops::FeLeaseRes`].
     pub const FE_LEASE: &str = "fe.lease";
@@ -614,6 +621,9 @@ pub use chat::*;
 
 mod selection;
 pub use selection::*;
+
+mod shown;
+pub use shown::*;
 
 mod page_words;
 pub use page_words::*;

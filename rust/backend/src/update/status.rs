@@ -131,6 +131,9 @@ struct Inner {
     /// A reading was asked for and none has begun since. Set by each call before it waits and taken by the reading that
     /// begins after it, so a call whose caller stopped waiting is still followed by a reading of its own time.
     owed: AtomicBool,
+    /// For a test: where each state told is sent at its change ([`Status::told_at_each_change`]).
+    #[cfg(test)]
+    tap: std::sync::Mutex<Option<tokio::sync::mpsc::UnboundedSender<UpdateState>>>,
 }
 
 /// The owner: one per daemon, cloned to whoever writes or reads it.
@@ -140,7 +143,15 @@ pub(crate) struct Status(Arc<Inner>);
 impl Status {
     pub(crate) fn new(start: Chase, auto: bool, disk: impl Fn() -> Option<Disk> + Send + Sync + 'static) -> Self {
         let (facts, _) = watch::channel(Facts { chase: start, armed: Armed::Nothing, checked: None });
-        Self(Arc::new(Inner { facts, auto, disk: Box::new(disk), reading: tokio::sync::Mutex::new(None), owed: AtomicBool::new(false) }))
+        Self(Arc::new(Inner {
+            facts,
+            auto,
+            disk: Box::new(disk),
+            reading: tokio::sync::Mutex::new(None),
+            owed: AtomicBool::new(false),
+            #[cfg(test)]
+            tap: std::sync::Mutex::new(None),
+        }))
     }
 
     /// The state as memory holds it now, for one connection's hello, and that connection's reader of every change
@@ -227,7 +238,14 @@ impl Status {
         self.0.facts.send_if_modified(|facts| {
             let before = told(&facts.chase, &facts.armed, None);
             change(facts);
-            told(&facts.chase, &facts.armed, None) != before
+            let changed = told(&facts.chase, &facts.armed, None) != before;
+            #[cfg(test)]
+            if changed {
+                if let Some(tap) = &*self.0.tap.lock().unwrap() {
+                    let _ = tap.send(facts.told());
+                }
+            }
+            changed
         });
     }
 }
@@ -252,11 +270,12 @@ impl Reader {
 
 #[cfg(test)]
 impl Status {
-    /// For a test: each state a reader woken at a change is told, in order.
+    /// For a test: each state told from now on, in order, one for each change, sent in the write that makes it. A
+    /// reader that waits at a change is told the same state; one that lags behind the next change is told only the
+    /// latest, so a test that reads every step reads them here.
     pub(crate) fn told_at_each_change(&self) -> tokio::sync::mpsc::UnboundedReceiver<UpdateState> {
         let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
-        let (_, mut reader) = self.reader();
-        tokio::spawn(async move { while tx.send(reader.changed().await).is_ok() {} });
+        *self.0.tap.lock().unwrap() = Some(tx);
         rx
     }
 }

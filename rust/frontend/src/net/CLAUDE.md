@@ -45,6 +45,13 @@ through the channel types below.
   the two flags are read apart. Tests: `a_words_selection_is_sent_only_where_the_hello_said` (a daemon that says every
   other flag and not this one is answered here, and the clear behind the words still goes),
   `the_accepted_hello_sets_whether_the_connection_takes_page_words`.
+- What the window shows is written only to a daemon that reads it, and never replayed: `OutgoingReq::FeShown` (`fe.shown`,
+  wire's guarantee 18) is written only on a connection whose hello said `HelloRes::takes_shown` (`SessionState`); on any other
+  it is dropped with nothing written and no event, since an older daemon would log an unknown op for each report. A report
+  waiting when its connection ends is retired with no outcome and written to no later connection, since the window's owner
+  tells each daemon again at its next `Connected`. Tests: `a_shown_report_reaches_only_a_daemon_that_takes_it`,
+  `the_accepted_hello_sets_whether_the_connection_takes_a_shown_report`, `a_shown_report_is_not_replayed` (`outbox_tests.rs`), and the golden's `fe.shown` row in
+  `every_request_kind_and_its_error_reply_match_the_golden`.
 - A post sent only to a daemon whose door posts plain text: each connection keeps its own hello's
   `HelloRes::posts_plain_text` (`SessionState`), and a `chat.post`, on a connection whose hello did not say it, is answered
   `ChatEvt::PostNotSent` and never written (that daemon sends the text as given, so `<!channel>` would ping). Tests:

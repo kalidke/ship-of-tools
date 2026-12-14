@@ -196,6 +196,13 @@ The remaining concepts below still reach shared fields through `impl State` bloc
 - Chrome, key bindings, help and paste: `chrome/` (panes, status line, nav spill, strip), `input/`.
 - The navigation trees: `nav/`. The session view and its switch: `session/`. The agent pane: `agent_pane/`.
 - The REPL, Terminal and Monitor drawers: `drawer/`. The project chat's owner: `drawer/chat/`, with its pictures (`drawer/chat/pictures.rs`). The preview pane, images, markdown and the editor: `preview/`.
+- What each connected daemon was last told the window shows (`fe.shown`): `preview::shown::ShownReport` (`preview/shown.rs`, no
+  `impl State`) holds the hosts that are up, per host the signature it was told, and the window's view signature with the
+  instant it last changed, and per host the instant of the first change it was not told of. A host is told only when
+  what it would be told differs from what it holds, after `SETTLE` (500 ms) of an unchanged view or when its first
+  unreported change is `CEILING` (2 s) old, so at most once per `SETTLE` and, however often the view changes, at least
+  once per `CEILING`; the selected computer is told the shown row and every other computer no row; a connection's end
+  forgets what its host held. Test: `ui/preview/shown_tests.rs`.
 - The agent control surface (`fe.command`, the command directory, `fe-state.json`, the `sot_ui` envelope): `control/`.
 - UI persistence (settings.toml, keybindings.toml discovery, the per-host resume file, which also holds whether a chat post was ever proved made on this computer): `persist/`. Downloads to disk:
   `nav/files/`.
@@ -351,7 +358,8 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   it answered (what `o`/`W`/`O` act on, never the fired target), its physical scale and, for a markdown reply with a
   node, the document's node and workspace. It is one Clone value: a row's snapshot carries it whole and restores it
   before the repaint, and a first visit clears it whole, so the bytes, node and calibration are always the latest
-  reply's. The markdown origin is not: it is the last markdown reply with a node, so after markdown A with a node, a
+  reply's. It also holds whether the last install was the chat's picture (`chat_picture`, set only after `install_chat_picture`'s own install,
+  cleared by every other, since a nodeless install is also the hello's preamble page); a row's restore keeps it. The markdown origin is not: it is the last markdown reply with a node, so after markdown A with a node, a
   PNG or a node-less markdown B replaces the bytes, node and scale and keeps A's origin (figure fetches for the shown
   markdown still need it). The coordinator repaints from an owned copy of the
   bytes; `figure_failed` stays with the markdown media and travels beside it in the snapshot. A row's restore brings
@@ -701,10 +709,13 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   definition-line anchor, the `ScrollMotion` that spends a person's scroll over frames, the refused-hello overlay and a `FlowedSelection`. Its `hit`,
   `press`, `extend_drag`, `release`, `clear_selection`, `selected_text` and pure `selection_rects` operations lend the
   selection the text origin, top padding, scroll and media placeholder; the render pass tints the clipped rectangles before painting glyphs.
-  Installing a buffer clears selection and scrolls to the top. A row switch, Escape in the preview
+  Installing a buffer clears selection, scrolls to the top and raises its `generation`, so a reflow at the top in the same rect is a change the report's signature sees (`every_install_is_a_new_generation_at_the_same_scroll_and_rect`). A row switch, Escape in the preview
   and opening edit mode also clear selection. `released_selection` answers the file's text: a plain or token buffer's
   own range and text, rendered markdown's source lines whole (`TextOrigin::Rendered`), and nothing for a rendered buffer
-  with no map (`TextOrigin::Unshared`). The text scope's `preview.copy_selection` copies rendered text on
+  with no map (`TextOrigin::Unshared`). `lines_in_view` answers the file lines (1-based, inclusive) of the rows drawn whole between the pane's text top
+  and the clip's foot, from the same origin and clip as the selection's rectangles: a plain or token buffer's lines, rendered markdown's source lines
+  through `SourceLines::lines_of`, a wrapped line once, and nothing for a buffer with no map or no row drawn whole; it walks the layout, so it is asked only when a
+  report is sent. Test: `the_lines_in_view_are_the_rows_the_pane_draws`. The text scope's `preview.copy_selection` copies rendered text on
   Primary+c or Primary+Shift+c; `y` still copies fenced code sources. Selection does not cover MarkdownMedia's wide
   table buffers, math images, image previews, the concept pane or double-click word selection. A
   sent `preview.get` arms its anchor; the reply consumes it and scrolls to the definition only for a code reply to the
@@ -754,7 +765,9 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   the Terminal drawer inherits the rule through the same type, its own tests having no way to make a shell print between two frames).
   `met_end` stops a roll toward the far end that a pane learns of only when it draws (the REPL's top).
 - `RasterView` privately owns the image pane's view of one raster: its texture, loaded and served dimensions, zoom,
-  pan, the visible source-pixel ROI, the per-directory, per-size view carry and the carry parked at install. A decoded
+  pan, the visible source-pixel ROI, the visible rectangle of any shown raster (`visible`: a PDF page's too, in served pixels with the zoom, recorded by the render pass
+  from the same computation as the ROI and cleared with it, so a frame that draws no raster, a covered preview, leaves none; test
+  `the_visible_rectangle_is_kept_for_any_raster_and_the_roi_for_an_image_only`), the per-directory, per-size view carry and the carry parked at install. A decoded
   raster installs; unless a page re-raster keeps the view, the view resets to fit and an image node's cached
   neighbor view is parked. Each frame clears the ROI and, with a raster shown, frames the canvas: a ready `--roi`
   aim wins over the parked carry, a degenerate solve is logged and dropped, then zoom and pan are clamped to the live
@@ -2422,6 +2435,22 @@ methods are `pub(super)`, so no other ui code can drop the requests they return.
 Limits: for admitted or never-answered watches, a link that drops more often than the gap's first instant (the Chat owner's rule on `Gap(reason)`) never shows a gap (a refused watch is a gap at once); records of the window's page below the daemon's own set (deletions between the daemon's read and the window's) are held and never updated; the `State` routing in `ui/events.rs` (`on_chat`, `on_chat_bus_lost`, `on_chat_connection`, `tick_chat`) and `with_chat` are run by the native fixture `a_chat_of_200_messages_scrolls_posts_and_recovers` (`drawer/chat/native_fixture_tests.rs`, in `run_state_fixtures`, so only under a display: it lists a row, shows Chat, answers each request the window sends by kind and value through the window's own event queue, pages to 200 records, scrolls (the wheel through `mouse_wheel`, the window's own adapter), opens and closes a thread, takes 256 records of 8 KiB and a canvas resize, types, pastes, posts once, and sends a `Disconnected`, a `Connected` and a `bus.lost`; it asserts that every frame presents, the requests the connection carried by kind (the link's return brings one watch and one read, `bus.lost` one watch), that the REPL's draft and scroll are unchanged (this guards the events and the frames and the wheel, not the key routing) and that each frame's prepared areas hold the anchored record, and prints `chat-witness frames=… max_ms=… p95_ms=… resize_ms=…`, asserting no time; it is red with `tick_chat`'s wanted row removed and with `Pane::of_drawer(Chat)` mapped to the REPL); its keys are resolved by the real bindings under the real help context and routed by `witness_key`, a copy of the Chat branch of `drawer_pane_key`, of `chat_key` and of `scroll_line_chords`' Alt+Up branch, which skips the layers that run before them in `route_key_layers`: a winit `KeyEvent` cannot be built outside the event loop, so those three functions are not run and breaking any of them leaves the fixture green (a key press carrying its data, as the reply bar's key does, would delete the copy; not built), and neither is the window's own `Resized` event (the resize is the canvas's, the X window is not changed); `tick_chat`'s own
 choice of the shown row is among them (swapping `chat_shown()` for "the drawer is Chat", or never watching, passes the
 suite); `Limited`'s `assumed` flag is not kept; a Slack socket outage shows in the title only when it costs a snapshot (a gap), since the daemon never says that a gap closed.
+
+## What the window tells each daemon it shows
+`fe.shown` (wire's guarantee 18) tells a daemon what the window shows, so a session can read it with `sot-fe shown` (server's guarantee 17 keeps the report). `preview::shown::ShownReport` decides when
+(see Owns); `State::report_shown` (`preview/shown_view.rs`, called from `frame_upkeep` after the selection share) observes the view each frame and builds each report.
+One decider, `shown_seen`, says what the pane holds, and the signature the owner watches and the request sent are both made from it: the canvas, else the refused-hello notice (`Other`), else edit mode
+(the file, `Editing`, no lines; `Other` for an edit with no project file), else no installed source (`Empty`), else the chat's picture (`InstalledPreviewSource::chat_picture`), else a node
+that is no project file or a folder's page (`Other`), else a shown raster (an image file's zoom and served-pixel region; a PDF page's number, count, zoom and region; any other raster, `Picture`; `raster_view` is the one function that tells them, `a_covered_raster_keeps_its_kind_and_loses_its_region`),
+else text (`Lines`, from `ShapedPreview::lines_in_view`, asked only when a report is sent, else `Text`). The node is the raster's own (`RasterView::node`), not the fired target, which can be a newer request in flight.
+The signature is of exact values (the row, whether the preview is covered, the pin, the installed source's generation and the shaped buffer's, the raster's visible rectangle and zoom, a text's scroll and rect), so a change of any is a change; the shaped buffer's generation is raised by every shaping, so a figure or an equation arriving or a text-size change at the top of a file, which move the rows in view with the scroll and the rect as they were, is a change too (the native fixture asks for it).
+The selected computer is told the shown session and its preview, every other connected computer no session, so a switch tells the computer left; a session with no row id of its own (the daemon's default) is told as none. A window started with `--ephemeral` (or any `--capture`) reports nothing, as it sends no `fe.presence` and writes no `fe-state.json`, so a media script's window on a person's computer is never the one a session reads.
+Tests: `shown_tests.rs` (when a host is told, and that a view that keeps changing is), `the_visible_rectangle_is_kept_for_any_raster_and_the_roi_for_an_image_only`, `the_lines_in_view_are_the_rows_the_pane_draws`, `only_a_chat_install_is_a_chat_picture`, and the native State fixture
+`what_the_preview_shows_is_reported_to_the_daemon` (an ephemeral window's silence, a zoomed PNG, a PDF page, a scrolled markdown file, a chat picture, the canvas, edit mode, a covered pane, and a switch to another computer's session).
+Limits: a report is at most one per `SETTLE` (500 ms) and describes the view as of the last frame drawn, so a change a person makes is observed by the next frame, at the latest the idle repaint (about 1 s); what bounds the report's age is the owner's two instants: a view that stops is told `SETTLE` after its last change, and a view that never stops (a file a job rewrites several times a second, which the daemon reports as changed every 200 ms or so) is told `CEILING` (2 s) after its first change not yet told, the deadline waking an idle window (`a_view_that_keeps_changing_is_told_at_least_every_ceiling`), so a report is about two seconds behind at most while frames come; a window whose frames the system
+withholds (a visible window with no focus on macOS or Windows) reports late, and the report's age in the daemon's answer says so (not measured on either system); an image served downsampled (past 6000 px and 20 MB) is reported in the pixels the window was sent, never the source's;
+a preview under a full-height drawer or a maximized pane has no region (nothing is drawn) and an image file or a PDF page there is reported with its kind, its page and the view's zoom, and no region, beside `covered` (any other raster is `Picture`); a row the window does not show is not reported (its parked view can be stale); no lines are told in edit mode; the cost of `lines_in_view`, which walks the layout from the first line on the UI thread at each report that is sent, is not measured on a file at the preview's text cap (2 MiB) scrolled to its end;
+rendered markdown with no source map, a pane with no row drawn whole, a text the daemon marked `generated` in the reply's extras (a folder's page, a plugin's summary such as an HDF5 file's or a note of a PDF or a video that could not be read, the daemon's notes) and the window's own note for a binary, an oversized or a non-UTF-8 file tell `Text`, since their lines are no lines of the file (the native fixture `what_the_preview_shows_is_reported_to_the_daemon`'s three cases, `a_note_in_place_of_the_file_has_no_lines_in_view`; an older daemon marks nothing, so its summaries are told as lines); a window's hello carries no flag, so an older window and one that has not reported yet are the same to the daemon (`no_report`).
 
 ## Selection share
 `SelectionShare` (`preview/share.rs`) keeps the daemon's published selection for a row equal to what the view shows selected: the preview's text selection, the words selected on a PDF page or the row's drawing.

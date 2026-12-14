@@ -298,3 +298,25 @@ async fn a_retirement_ends_the_unreplayable_and_keeps_the_rest_in_order() {
     }
     assert_eq!(kept, ["a", "b"]);
 }
+
+/// A report of what the window shows is not replayed: one waiting when a connection ends is retired with no outcome and
+/// written to no later connection, since the owner sends again at the next `Connected`.
+#[tokio::test]
+async fn a_shown_report_is_not_replayed() {
+    let (out_tx, out_rx) = outgoing_channel();
+    let mut outbox = Outbox::new(out_rx);
+    let (evt_tx, evt_rx) = std::sync::mpsc::channel();
+    let report = OutgoingReq::FeShown(serde_json::from_value(serde_json::json!({ "row": null })).unwrap());
+    assert!(!report.replayable());
+    out_tx.send(report).unwrap();
+    out_tx.send(OutgoingReq::FileRead { node_id: "a".into(), workspace_id: None }).unwrap();
+    outbox.retire(&evt_tx, &"h".to_string()).await;
+    assert_eq!(evt_rx.try_iter().count(), 0, "a retired report ends with no outcome");
+    drop(out_tx);
+    let mut kept = 0;
+    while let Some(req) = outbox.recv().await {
+        assert!(matches!(req, OutgoingReq::FileRead { .. }), "kept {req:?}");
+        kept += 1;
+    }
+    assert_eq!(kept, 1);
+}

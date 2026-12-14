@@ -510,6 +510,7 @@ where
         posts_plain_text: false,
         serves_page_words: false,
         takes_page_words: false,
+        takes_shown: false,
     };
     tracing::info!(
         %host,
@@ -599,6 +600,7 @@ where
         posts_plain_text: false,
         serves_page_words: false,
         takes_page_words: false,
+        takes_shown: false,
     };
     steady::steady_loop(
         rx,

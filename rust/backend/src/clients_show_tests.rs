@@ -14,6 +14,7 @@ fn fe(serial: u64, name: &str, used: Option<Instant>) -> ClientInfo {
         name: Some(name.into()),
         last_person_input_at: used,
         sessions: None,
+        shown: None,
     }
 }
 

@@ -19,13 +19,15 @@ fn the_bytes_reader_answers_a_video_with_the_unavailable_note() {
     let dir = tempfile::tempdir().unwrap();
     let video = dir.path().join("clip.MOV");
     std::fs::write(&video, b"\x00\x01\x02").unwrap();
-    let (mime, body) = read_bytes_preview(&video, "n1").unwrap();
+    let (mime, body, note) = read_bytes_preview(&video, "n1").unwrap();
+    assert!(note, "the video note is the reader's own");
     assert_eq!(mime, "text/markdown");
     assert!(body.starts_with(b"# video preview unavailable"));
     let other = dir.path().join("clip.avi");
     std::fs::write(&other, b"raw-bytes").unwrap();
-    let (_, body) = read_bytes_preview(&other, "n2").unwrap();
+    let (_, body, note) = read_bytes_preview(&other, "n2").unwrap();
     assert_eq!(body, b"raw-bytes");
+    assert!(!note, "a file's own bytes are no note");
 }
 
 /// Bytes that show where a cut fell.
@@ -60,8 +62,8 @@ fn the_bytes_reader_answers_a_fifo_with_a_note_and_never_opens_it() {
         std::thread::spawn(move || std::fs::write(fifo, b"meant for another reader"))
     };
     let asked = fifo.clone();
-    let (mime, body) = answered("the read of a FIFO", move || read_bytes_preview(&asked, "n")).unwrap();
-    assert_eq!((mime.as_str(), body.as_slice()), ("text/markdown", NOT_A_FILE_NOTE.as_bytes()));
+    let (mime, body, note) = answered("the read of a FIFO", move || read_bytes_preview(&asked, "n")).unwrap();
+    assert_eq!((mime.as_str(), body.as_slice(), note), ("text/markdown", NOT_A_FILE_NOTE.as_bytes(), true));
     let rest = answered("the other reader", move || std::fs::read(fifo)).unwrap();
     assert_eq!(rest, b"meant for another reader");
     writer.join().unwrap().unwrap();
@@ -82,8 +84,8 @@ fn the_bytes_reader_answers_a_folder_a_socket_and_a_device_with_the_note() {
         std::os::unix::net::UnixListener::bind(socket).unwrap()
     };
     for path in cases {
-        let (mime, body) = read_bytes_preview(&path, "n").unwrap_or_else(|e| panic!("{path:?}: {e}"));
-        assert_eq!((mime.as_str(), body.as_slice()), ("text/markdown", NOT_A_FILE_NOTE.as_bytes()), "{path:?}");
+        let (mime, body, note) = read_bytes_preview(&path, "n").unwrap_or_else(|e| panic!("{path:?}: {e}"));
+        assert_eq!((mime.as_str(), body.as_slice(), note), ("text/markdown", NOT_A_FILE_NOTE.as_bytes(), true), "{path:?}");
     }
 }
 
@@ -105,8 +107,9 @@ fn the_bytes_reader_reads_the_cap_and_one_byte_of_a_longer_text_file() {
     let whole = patterned(PREVIEW_BYTE_CAP + 1024 * 1024);
     std::fs::write(&path, &whole).unwrap();
     let before = thread_bytes_read();
-    let (mime, body) = read_bytes_preview(&path, "n").unwrap();
+    let (mime, body, note) = read_bytes_preview(&path, "n").unwrap();
     let read = thread_bytes_read() - before;
+    assert!(!note);
     assert_eq!(mime, "text/plain; charset=utf-8");
     assert!(body == whole[..PREVIEW_BYTE_CAP], "cut at the cap: {} bytes", body.len());
     let most = PREVIEW_BYTE_CAP as u64 + 1;
@@ -122,8 +125,9 @@ fn the_bytes_reader_refuses_a_binary_past_its_cap_by_its_size_unread() {
     file.set_len(sot_protocol::ir::PREVIEW_BINARY_CAP as u64 + 1024 * 1024 + 512 * 1024).unwrap();
     #[cfg(unix)]
     std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o000)).unwrap();
-    let (mime, body) = read_bytes_preview(&path, "n").unwrap();
+    let (mime, body, note) = read_bytes_preview(&path, "n").unwrap();
     assert_eq!(mime, "text/markdown");
+    assert!(note, "the refusal of a binary past its cap is the reader's own note");
     assert_eq!(
         String::from_utf8(body).unwrap(),
         "# preview too large\n\nfile is 513.5 MiB; binary preview cap is 512 MiB.\n\nbinary mimes can't be safely truncated — a partial PNG/JPEG won't decode.\n"
@@ -151,7 +155,8 @@ fn the_bytes_reader_answers_regular_files_as_it_did() {
         let path = dir.path().join(name);
         let whole = patterned(len);
         std::fs::write(&path, &whole).unwrap();
-        let (got_mime, body) = read_bytes_preview(&path, "n").unwrap();
+        let (got_mime, body, note) = read_bytes_preview(&path, "n").unwrap();
+        assert!(!note, "{name}");
         assert_eq!(got_mime, mime, "{name}");
         assert!(body == whole[..kept], "{name}: {} bytes answered", body.len());
         // A link to the file answers as the file does: the reader follows links, as the read resolver does.
@@ -159,7 +164,7 @@ fn the_bytes_reader_answers_regular_files_as_it_did() {
         {
             let link = dir.path().join(format!("link-{name}"));
             std::os::unix::fs::symlink(&path, &link).unwrap();
-            let (link_mime, link_body) = read_bytes_preview(&link, "n").unwrap();
+            let (link_mime, link_body, _) = read_bytes_preview(&link, "n").unwrap();
             assert!(link_mime == mime && link_body == body, "{name} through a link");
         }
     }
@@ -533,3 +538,25 @@ fn the_pdf_plugins_note_is_logged_as_its_fixed_words_and_nothing_else_is() {
     assert_eq!(plugin_note(Path::new("a.pdf"), "text/markdown", long.as_bytes()).map(|n| n.chars().count()), Some(200));
 }
 
+
+/// A text that is not the file's own says so in the reply's extras (`generated`), and nothing else does: a folder's page,
+/// what a bounded-output plugin (HDF5, PDF, video) answers, and the reader's own notes; not a text file's bytes, not a
+/// text plugin's answer, and not the reply of a file that carries other extras, which keep theirs.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_text_that_is_not_the_files_own_is_marked_generated() {
+    let generated = |reply: serde_json::Value, node: &'static str| async move {
+        let dir = tempfile::tempdir().unwrap();
+        let ws = words_workspace(dir.path(), stub_kernel(dir.path(), reply));
+        let (_, _, extras) = build_preview_payload(&ws, &words_ask(node, None, false)).await.unwrap().expect(node);
+        extras.and_then(|e| e.get("generated").cloned()) == Some(serde_json::json!(true))
+    };
+    let summary = matched("text/markdown", b"# a summary the plugin wrote");
+    assert!(generated(summary.clone(), "files:folder").await, "a folder's page");
+    assert!(generated(summary.clone(), "files:a.h5").await, "an HDF5 file's summary");
+    assert!(generated(summary.clone(), "files:a.pdf").await, "a PDF's note");
+    assert!(!generated(summary, "files:notes.txt").await, "a text plugin's answer is the file's own text");
+    let unmatched = serde_json::json!({"matched": false});
+    assert!(generated(unmatched.clone(), "files:a.mp4").await, "the reader's note for a video no plugin decoded");
+    assert!(!generated(unmatched, "files:notes.txt").await, "the file's own bytes");
+}
