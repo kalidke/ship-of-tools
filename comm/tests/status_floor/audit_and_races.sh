@@ -57,9 +57,21 @@ case_marker_artifact_audit_blocks_unsurfaced_result() {
     local out
     out="$(PATH="$CLAUDE_STUB_DIR:$PATH" SOT_TEST_CLAUDE_FINDINGS='{"findings":[{"kind":"artifact","message":"badge /tmp/brief.md"}]}' \
         ITT "Write:::/tmp/brief.md" $'SITREP: wrote the design brief\n\nThe plan is in /tmp/brief.md.')"
-    [ -n "$out" ] && printf '%s' "$out" | jq -e '.decision=="block" and (.reason|test("show-result")) and (.reason|test("never surfaced"))' >/dev/null \
+    [ -n "$out" ] && printf '%s' "$out" | jq -e '.decision=="block" and (.reason|startswith("Turn-end check: [artifact] badge /tmp/brief.md. ")) and (.reason|contains("write no second closing block"))' >/dev/null \
         || { echo "    no artifact-audit block: '$out'"; return 1; }
     expect working/user/-/-/d state
+}
+# A marker turn's audit also carries the blind-badge check (the artifact selection enables it): a figure badged and
+# never read. Its finding says to read the figure and say what it shows, so the hold must not call the result
+# unshown or say to end with an empty reply when the finding is right; it relays the finding and defers to it.
+case_marker_audit_blind_badge_finding_is_not_told_to_stay_silent() {
+    seed idle; W "$GENUINE"; rm -f "${SOT_COMM_HOME:?}/state/auditor-$NAME"
+    local out
+    out="$(PATH="$CLAUDE_STUB_DIR:$PATH" SOT_TEST_CLAUDE_FINDINGS='{"findings":[{"kind":"blind-badge","message":"Read-view /tmp/plot.png now and tell the user what they are looking at"}]}' \
+        ITT "Bash:::show-result /tmp/plot.png" $'SITREP: made the plot\n\nThe plot is at /tmp/plot.png.')"
+    [ -n "$out" ] && printf '%s' "$out" | jq -e '.decision=="block" and (.reason | contains("[blind-badge] Read-view /tmp/plot.png now and tell the user")
+        and contains("do what it says") and (contains("Not shown") | not) and (contains("show-result on it") | not))' >/dev/null \
+        || { echo "    the blind-badge hold tells the session the figure is unshown, or to stay silent: '$out'"; return 1; }
 }
 # A marker turn whose artifact audit blocks has not ended: the row keeps its
 # floor (and the Stop hook's `stop_at` mark) until the Stop that lets it end,
@@ -128,7 +140,7 @@ case_marker_artifact_audit_skipped_in_continuation() {
 # mail waits blocks with the same "run comm-poll.sh" text, neither stamped from
 # its marker nor floored; the turn end that passes stamps. With no unread mail
 # a marker turn is exactly as before.
-MAIL_BLOCK="{\"decision\":\"block\",\"reason\":\"New sot-comm mail for @$NAME — run comm-poll.sh now, act on it, then end the turn.\"}"
+MAIL_BLOCK="{\"decision\":\"block\",\"reason\":\"New mail for @$NAME: run comm-poll.sh, act on it, then end the turn.\"}"
 # A Stop that blocks leaves the Stop hook's own `stop_at` mark, so the row is compared without it.
 row_all() { jq -c --arg n "$NAME" '.agents[$n] | del(.stop_at)' "$REGISTRY"; }
 stop_mark() { jq -r --arg n "$NAME" '.agents[$n].stop_at // ""' "$REGISTRY"; }
@@ -262,7 +274,7 @@ case_marker_audit_block_with_read_mail_is_byte_identical() {
     local out
     out="$(PATH="$CLAUDE_STUB_DIR:$PATH" SOT_TEST_CLAUDE_FINDINGS='{"findings":[{"kind":"artifact","message":"badge /tmp/brief2.md"}]}' \
         ITT "Write:::/tmp/brief2.md" $'SITREP: wrote the second brief\n\nThe plan is in /tmp/brief2.md.')"
-    [ "$out" = '{"decision":"block","reason":"Your closing block names a result that was never surfaced: [artifact] badge /tmp/brief2.md -- badge it now via the show-result skill (show-result <path>), then end the turn. Your row is already stamped from the marker -- do not write a second sitrep block."}' ] \
+    [ "$out" = '{"decision":"block","reason":"Turn-end check: [artifact] badge /tmp/brief2.md. Your closing line already stamped the row, so write no second closing block. If it is right, do what it says; if not, end with an empty reply."}' ] \
         || { echo "    '$out'"; return 1; }
     expect working/user/-/-/d state && [ "$(summ)" = "wrote the second brief" ] || { echo "    summary '$(summ)'"; return 1; }
 }
@@ -330,35 +342,76 @@ case_a_short_person_turn_is_still_audited_for_an_unsurfaced_result() {
     local out
     out="$(PATH="$CLAUDE_STUB_DIR:$PATH" SOT_TEST_CLAUDE_FINDINGS='{"findings":[{"kind":"artifact","message":"badge /tmp/plot.png"}]}' \
         ITT "Write:::/tmp/plot.png" 'Here is the plot at /tmp/plot.png, does it look right?')"
-    [ -n "$out" ] && printf '%s' "$out" | jq -e '.decision=="block" and (.reason|test("show-result"))' >/dev/null \
+    [ -n "$out" ] && printf '%s' "$out" | jq -e '.decision=="block" and (.reason|startswith("Turn-end check: [artifact] badge /tmp/plot.png"))' >/dev/null \
         || { echo "    no artifact finding on a short person turn: '$out'"; return 1; }
 }
-# A machine-started turn with a `?` is told nothing about stamping blocked from prose: where a reminder or a finding
-# still reaches it, its words name the closing question line. An effort turn gets only the effort nudge.
+# A machine-started turn with a `?` is told nothing about stamping blocked from prose. With the auditor on, the turn-end
+# check relays the judge's finding whole and says only to do what it says or to end with an empty reply: where the
+# question line goes is the judge's wording, which the next case pins in the words the judge is sent. With the
+# auditor off or absent, the legacy reminder is the hook's own words and says the question line opens the closing block.
+# An effort turn gets only the effort nudge.
 case_no_turn_is_told_to_stamp_blocked_from_a_question_mark() {
     local out mode
     for mode in audit off absent; do
         seed idle; W "$RELAY"
         out="$(QTURN "$mode" 'Shall I merge it?')"
-        [ -n "$out" ] && printf '%s' "$out" | jq -e '.decision=="block" and (.reason|test("SITREP-QUESTION"))' >/dev/null \
-            || { echo "    machine/$mode: no words naming the question line: '$out'"; return 1; }
+        [ -n "$out" ] && printf '%s' "$out" | jq -e '.decision=="block"' >/dev/null \
+            || { echo "    machine/$mode: no block: '$out'"; return 1; }
         ! printf '%s' "$out" | jq -e '.reason | test("status[.]sh blocked|RESTATE|restate the exact")' >/dev/null 2>&1 \
             || { echo "    machine/$mode: told to stamp blocked: '$out'"; return 1; }
         # where the question line goes: the closing block opens with it, the context below; never "the last line"
         ! printf '%s' "$out" | jq -e '.reason | test("last line")' >/dev/null 2>&1 \
             || { echo "    machine/$mode: the question line is put last: '$out'"; return 1; }
-        # every mode, the audit finding and both modes of the legacy reminder, says to end the turn with a closing block
-        # that opens with the line
-        printf '%s' "$out" | jq -e '.reason | contains("closing block that opens with")' >/dev/null \
-            || { echo "    machine/$mode: no words saying the closing block opens with the line: '$out'"; return 1; }
+        if [ "$mode" = audit ]; then
+            printf '%s' "$out" | jq -e '.reason | startswith("Turn-end check: [question] the reply asks something. ")' >/dev/null \
+                || { echo "    machine/audit: the finding is not relayed whole: '$out'"; return 1; }
+        else
+            printf '%s' "$out" | jq -e '.reason | contains("a closing block that opens with a SITREP-QUESTION: line")' >/dev/null \
+                || { echo "    machine/$mode: the reminder does not say the question line opens the closing block: '$out'"; return 1; }
+        fi
     done
     seed idle; W "$GENUINE"
     out="$(ITX 9 10 'Shall I merge it?')"
     [ -n "$out" ] && ! printf '%s' "$out" | jq -e '.reason | test("status[.]sh blocked|RESTATE|restate the exact")' >/dev/null 2>&1 \
         || { echo "    effort: no nudge, or told to stamp blocked: '$out'"; return 1; }
     # an effort that reached a decision that parks work is told to close with the question line, never with SITREP:
-    printf '%s' "$out" | jq -e '.reason | contains("closing block that opens with the question line instead, never with SITREP:") and contains("a choice only your person'"'"'s preference settles") and (contains("a decision point arrived") | not) and contains("Irreversible:") and contains("Page:") and contains("always owes the Irreversible: and Page: clauses")' >/dev/null \
+    printf '%s' "$out" | jq -e '.reason | contains("Parked on a decision: SITREP-QUESTION: <question> Irreversible: <what happens>. Options: (a) ...; (b) .... Recommend (a). Page: <absolute path>") and contains("Closed an effort: end with SITREP:.")' >/dev/null \
         || { echo "    the effort nudge does not send a decision to the question line with its clauses: '$out'"; return 1; }
+}
+# Every reminder path sends one short line, and a reason with nothing owed ends by saying to end with an empty reply, so
+# the session adds no line of its own about why no block is owed (the charter's rule). Each path is driven through the
+# hook with the helpers above; the bound is on the whole reason, with the relayed finding or measure in it.
+REASON_BOUND=320
+reason_is_one_short_line() {  # NAME OUT NOTHING-OWED
+    local r
+    printf '%s' "$2" | jq -e '.decision=="block"' >/dev/null || { echo "    $1: no block: '$2'"; return 1; }
+    r="$(printf '%s' "$2" | jq -r '.reason')"
+    case "$r" in *$'\n'*) echo "    $1: the reason has a newline: '$r'"; return 1 ;; esac
+    [ "${#r}" -le "$REASON_BOUND" ] || { echo "    $1: ${#r} characters, over $REASON_BOUND: '$r'"; return 1; }
+    [ "$3" = owed ] || case "$r" in *"end with an empty reply.") ;; *) echo "    $1: nothing is owed and the reason does not end with the empty-reply instruction: '$r'"; return 1 ;; esac
+}
+case_every_reminder_is_one_short_line_and_a_quiet_end_says_to_reply_empty() {
+    local out
+    seed idle; W "$GENUINE"
+    out="$(IT 'SITREP-QUESTION: which port?')"; reason_is_one_short_line "question shape" "$out" owed || return 1
+    seed idle; W "$GENUINE"
+    out="$(IT "SITREP-QUESTION: $IRREV_QUESTION")"; reason_is_one_short_line "decision page" "$out" owed || return 1
+    seed idle; W "$GENUINE"
+    out="$(IT 'SITREP-WAITING: rc.8 is ready, your go to cut it')"; reason_is_one_short_line "wait on the person" "$out" owed || return 1
+    seed idle; W "$GENUINE"; "$ST" done "shipped it" >/dev/null
+    out="$(IT 'all set.')"; reason_is_one_short_line "parked done" "$out" owed || return 1
+    seed idle; W "$GENUINE"; "$ST" blocked "q?" >/dev/null
+    out="$(ITP 'please keep going' 'I will ask now.')"; reason_is_one_short_line "parked blocked" "$out" owed || return 1
+    seed idle; W "$GENUINE"
+    out="$(ITX 10 60 'Fixed it; all green.')"; reason_is_one_short_line "long turn" "$out" quiet || return 1
+    seed idle; W "$GENUINE"; rm -f "${SOT_COMM_HOME:?}/state/auditor-$NAME"
+    out="$(PATH="$CLAUDE_STUB_DIR:$PATH" SOT_TEST_CLAUDE_FINDINGS='{"findings":[{"kind":"artifact","message":"badge /tmp/brief4.md"}]}' \
+        ITT "Write:::/tmp/brief4.md" $'SITREP: wrote the fourth brief\n\nThe plan is in /tmp/brief4.md.')"
+    reason_is_one_short_line "marker turn audit" "$out" quiet || return 1
+    seed idle; W "$RELAY"
+    out="$(QTURN audit 'Shall I merge it?')"; reason_is_one_short_line "turn-end check" "$out" quiet || return 1
+    seed idle; W "$RELAY"
+    out="$(QTURN off 'Shall I merge it?')"; reason_is_one_short_line "question-mark reminder" "$out" quiet || return 1
 }
 # A caller's own SOT_AUDITOR_CHECKS passes through the Stop hook: a machine turn with a `?`, under a caller that
 # selected only `artifact`, is not audited for a question. (A guard: the base passes the selection through too.)
@@ -371,7 +424,7 @@ case_a_callers_auditor_selection_passes_through_the_stop_hook() {
     seed idle; W "$GENUINE"; rm -f "${SOT_COMM_HOME:?}/state/auditor-$NAME"
     out="$(SOT_AUDITOR_CHECKS=question,artifact PATH="$CLAUDE_STUB_DIR:$PATH" SOT_TEST_CLAUDE_FINDINGS='{"findings":[{"kind":"artifact","message":"badge /tmp/plot.png"}]}' \
         ITT "Write:::/tmp/plot.png" 'The plot is at /tmp/plot.png, which size do you want?')"
-    [ -n "$out" ] && printf '%s' "$out" | jq -e '.decision=="block" and (.reason|test("show-result"))' >/dev/null \
+    [ -n "$out" ] && printf '%s' "$out" | jq -e '.decision=="block" and (.reason|startswith("Turn-end check: [artifact] badge /tmp/plot.png"))' >/dev/null \
         || { echo "    the caller's artifact check did not run on a person's short turn: '$out'"; return 1; }
 }
 # The judge is sent no question check when the question check is off, and a question finding it returns anyway is
@@ -384,7 +437,7 @@ case_the_auditor_sends_its_judge_no_stamp_blocked_words_and_forwards_no_question
         ITT "Write:::/tmp/plot.png" 'The plot is at /tmp/plot.png, which size do you want?')"
     [ -s "$sent" ] || { echo "    the judge was never sent a prompt"; return 1; }
     case "$out" in *"[question]"*) echo "    a question finding was forwarded: '$out'"; return 1 ;; esac
-    case "$out" in *show-result*) ;; *) echo "    the artifact finding was dropped with it: '$out'"; return 1 ;; esac
+    case "$out" in *"[artifact] badge /tmp/plot.png"*) ;; *) echo "    the artifact finding was dropped with it: '$out'"; return 1 ;; esac
     ! grep -qE '^- question:' "$sent" || { echo "    the judge was sent the question check"; return 1; }
     ! grep -qE '"kind":"[^"]*question' "$sent" || { echo "    the judge's schema lists question"; return 1; }
     ! grep -qE "$bad" "$sent" || { echo "    the judge was told to stamp blocked: $(grep -E "$bad" "$sent")"; return 1; }
@@ -404,7 +457,7 @@ case_a_callers_skip_cannot_switch_off_the_artifact_check() {
         seed idle; W "$GENUINE"; rm -f "${SOT_COMM_HOME:?}/state/auditor-$NAME"
         out="$(SOT_AUDITOR_SKIP=artifact PATH="$CLAUDE_STUB_DIR:$PATH" SOT_TEST_CLAUDE_FINDINGS='{"findings":[{"kind":"artifact","message":"badge /tmp/plot.png"}]}' \
             ITT "Write:::/tmp/plot.png" "$reply")"
-        [ -n "$out" ] && printf '%s' "$out" | jq -e '.decision=="block" and (.reason|test("show-result"))' >/dev/null \
+        [ -n "$out" ] && printf '%s' "$out" | jq -e '.decision=="block" and (.reason|startswith("Turn-end check: [artifact] badge /tmp/plot.png"))' >/dev/null \
             || { echo "    a caller's skip switched off the artifact check for '$reply': '$out'"; return 1; }
     done
 }

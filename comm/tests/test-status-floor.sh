@@ -287,9 +287,9 @@ check "a long quiet turn is an effort by duration" case_long_quiet_user_turn_is_
 check "a short exchange step is never nudged" case_short_exchange_turn_is_never_nudged
 check "a short Codex turn floors without an effort hold" case_codex_effort 3 40
 check "shipped comm and hook filters use jq 1.6 variable names" case_jq16_keywords
-check "a Codex turn at the tool threshold is held once with its true counts" case_codex_effort 8 60 "This turn ran 8 tool calls over 1 min "
-check "a quiet Codex turn at the time threshold is held once with its true counts" case_codex_effort 2 300 "This turn ran 2 tool calls over 5 min "
-check "a Codex turn past both thresholds is held once with its true counts" case_codex_effort 10 375 "This turn ran 10 tool calls over 6 min "
+check "a Codex turn at the tool threshold is held once with its true counts" case_codex_effort 8 60 "Long turn (8 tool calls over 1 min), no closing line."
+check "a quiet Codex turn at the time threshold is held once with its true counts" case_codex_effort 2 300 "Long turn (2 tool calls over 5 min), no closing line."
+check "a Codex turn past both thresholds is held once with its true counts" case_codex_effort 10 375 "Long turn (10 tool calls over 6 min), no closing line."
 for condition in missing null malformed; do
     check "regression: unknown Codex effort ($condition) still honors mail before the final marker" case_unknown_effort "$condition"
 done
@@ -325,7 +325,7 @@ check "an unreadable assistant message preserves Claude's observed calls" case_p
 check "Codex counts the observed calls alongside unreadable response items" case_partial_call_count codex
 check "Claude reports zero elapsed minutes for equal timestamps" case_claude_measurement 8 "2026-01-01T00:00:00Z" "2026-01-01T00:00:00Z" "8 tool calls over 0 min"
 check "a short turn with unknown duration ends without a numeric comparison error" case_claude_measurement 1 "" "" ""
-check "Codex counts eight calls even when the clock runs backwards" case_codex_effort 8 -60 "This turn ran 8 tool calls and ends"
+check "Codex counts eight calls even when the clock runs backwards" case_codex_effort 8 -60 "Long turn (8 tool calls), no closing line."
 check "a Codex Stop never stamps a marker from Claude records" case_codex_skips_claude_slice
 check "an effort on a machine wake is not nudged" case_effort_machine_turn_is_not_nudged
 check "the turn auditor reads the row's facts, not its state" case_the_auditor_reads_the_facts_not_the_state
@@ -333,6 +333,7 @@ check "marker variants (bold closing before the colon, a heading) still stamp" c
 check "a turn that already has its block is never nudged, whatever the block says" case_turn_with_a_block_is_never_nudged_twice
 check "a marker naming an unsurfaced result is blocked by the artifact audit" case_marker_artifact_audit_blocks_unsurfaced_result
 check "a marker whose result was read and show-result'd is not blocked" case_marker_artifact_audit_clean_when_shown
+check "a marker turn's blind-badge finding is not told the figure is unshown or to stay silent" case_marker_audit_blind_badge_finding_is_not_told_to_stay_silent
 check "the artifact audit does not re-fire in a stop-hook continuation" case_marker_artifact_audit_skipped_in_continuation
 check "the artifact audit never orders a Page: page or the handoff badged" case_marker_artifact_audit_skips_a_page_and_the_handoff
 check "the artifact audit never orders a markdown record the closing text does not name" case_marker_artifact_audit_skips_a_markdown_record_the_text_does_not_name
@@ -353,6 +354,7 @@ check "a failed prompt-event write exits non-zero and leaves the row untouched" 
 check "a short person-started turn with a question mark gets no block and no card" case_a_short_person_turn_with_a_question_mark_gets_no_block_and_no_card
 check "a short person-started turn is still audited for an unsurfaced result" case_a_short_person_turn_is_still_audited_for_an_unsurfaced_result
 check "no machine-started or effort turn is told to stamp blocked from a question mark" case_no_turn_is_told_to_stamp_blocked_from_a_question_mark
+check "every reminder is one short line, and one with nothing owed ends by saying to reply with nothing" case_every_reminder_is_one_short_line_and_a_quiet_end_says_to_reply_empty
 check "a caller's auditor selection passes through the Stop hook" case_a_callers_auditor_selection_passes_through_the_stop_hook
 check "the auditor sends its judge no stamp-blocked words and forwards no question finding" case_the_auditor_sends_its_judge_no_stamp_blocked_words_and_forwards_no_question_finding
 check "a caller's SOT_AUDITOR_SKIP cannot switch off the artifact check" case_a_callers_skip_cannot_switch_off_the_artifact_check

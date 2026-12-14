@@ -125,6 +125,15 @@ A decision page named in `Page:` must
 use relative asset and navigation paths (`assets/app.js`, not `/assets/app.js`); decision grants do not support
 root-relative paths.
 
+The end-of-turn hook answers with one short line, and each line names what to do. A question marker whose options or
+recommendation are not on the marker line itself is held once; write the whole line again. A question that owes a
+decision page is held once; make the page, then close again with the line and its `Page:`. A `SITREP-WAITING:` line
+that addresses your person is held once, since waiting on the person is no wait; close again with `SITREP-WAITING:` for a
+job or a session, `SITREP-QUESTION:` for a decision that parks work, or `SITREP:` for anything else, and a continuation
+with no marker stamps the wait as written. If a parked row's state is wrong, run `comm-status.sh` with the right one and
+still close with the matching marker. A line that says to end with an empty reply means no block is owed: add no line
+about why.
+
 ## Results
 
 If work produces a visual or browsable artifact, show it before final response:

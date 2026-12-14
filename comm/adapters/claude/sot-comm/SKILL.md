@@ -88,8 +88,8 @@ of those kinds, is the reply, with no marker and no
 stamp. The full rule is `references/work-state.md`, and the line printed at every
 session start. A step in a live back-and-forth owes no closing report — answer and end; a decision of the kinds still ends the turn with the question line. Nudges, each once per turn: a
 human turn ending parked without a marker; a long human turn (many tool calls
-or minutes of wall time) ending green without one — "close with the block if
-this closed an effort, end normally if it was a step". A turn that already
+or minutes of wall time) ending green without one, whose one line says to close with `SITREP:` if
+it closed an effort and to end with an empty reply if it was a step. A turn that already
 carries its block is never nudged for its language — a send-back can only append, and the owner would read two
 reports. An incomplete question marker gets one shape nudge before stamping; a stop-hook continuation passes
 and stamps its marker. Unread mail is checked first.
