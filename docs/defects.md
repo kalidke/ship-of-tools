@@ -280,6 +280,17 @@ owned by `docs/CLAUDE.md`.
 
 ## server
 
+- **START-PROBE-MISSED-A-LIVE-LISTENER** [note] A red in a hosted run, 2026-12-14, once in 40 runs and gone on its
+  rerun: on macOS 27, `server::listen::tests::the_start_probes_tell_missing_and_stale_from_live` saw
+  `refuse_live_socket` (`server/listen.rs`) return no refusal for a socket the test's own thread was listening on and
+  would have answered. The log shows the test ended within 91 ms, so the probe's 2 s reply bound did not run out, and
+  the listener thread printed nothing, so it most likely never got a connection: the probe's connect was refused or
+  found no socket while the listener was bound. Not reproduced in 1000 runs of the test alone, nor in the macOS job's
+  test set at its three threads, both on Linux; the cause is not found. A real start is still fenced by the daemon
+  lock (`lock_daemon`), so a probe that misses a live daemon does not by itself start a second one where the
+  computer has a state root. The test now reports, when the probe sees none, whether the socket file exists and what
+  a second connect finds, so the next red says which. Also from reading: `replies` reads an interrupted read as no
+  reply.
 - **EVENT-TO-A-CLOSED-PEER-IS-AN-ERROR-END** [note] Met as a race in a test, 2026-11-22, never seen in use: an event written to a peer that has just closed fails its write, and the connection's handler then ends with an error where a peer's close alone ends it cleanly (`rust/backend/src/server/conn.rs`, `select_once`; in the product one warning line from `server/listen.rs`). It is true of every event. It was met when the end of a disk reading was always told as an `update.state` event: a window's hello begins a reading, the reading's end wrote an event to a client the test had just dropped, and `server::context::tests::only_a_named_frontends_connection_may_share_a_selection`, which requires a clean end, failed about one looped run in twelve. A reading's end is now told only when it changes the state, which happens only in a fixture that waits for the event, so no test meets it; the product still can, whenever a reading changes the state while a client closes. Not fixed.
 - **ADMISSION-OP-SCAN** [note] `rust/backend/tests/admission.rs` `op_names` lists the ops by scanning `ops/mod.rs`'s
   source, against the rule that no test proves code by scanning its text; read the op table through code (an exported
