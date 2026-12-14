@@ -333,6 +333,7 @@ check "marker variants (bold closing before the colon, a heading) still stamp" c
 check "a turn that already has its block is never nudged, whatever the block says" case_turn_with_a_block_is_never_nudged_twice
 check "a marker naming an unsurfaced result is blocked by the artifact audit" case_marker_artifact_audit_blocks_unsurfaced_result
 check "a marker whose result was read and show-result'd is not blocked" case_marker_artifact_audit_clean_when_shown
+check "a marker turn's blind-badge finding is not told the figure is unshown or to stay silent" case_marker_audit_blind_badge_finding_is_not_told_to_stay_silent
 check "the artifact audit does not re-fire in a stop-hook continuation" case_marker_artifact_audit_skipped_in_continuation
 check "the artifact audit never orders a Page: page or the handoff badged" case_marker_artifact_audit_skips_a_page_and_the_handoff
 check "the artifact audit never orders a markdown record the closing text does not name" case_marker_artifact_audit_skips_a_markdown_record_the_text_does_not_name
@@ -353,6 +354,7 @@ check "a failed prompt-event write exits non-zero and leaves the row untouched" 
 check "a short person-started turn with a question mark gets no block and no card" case_a_short_person_turn_with_a_question_mark_gets_no_block_and_no_card
 check "a short person-started turn is still audited for an unsurfaced result" case_a_short_person_turn_is_still_audited_for_an_unsurfaced_result
 check "no machine-started or effort turn is told to stamp blocked from a question mark" case_no_turn_is_told_to_stamp_blocked_from_a_question_mark
+check "every reminder is one short line, and one with nothing owed ends by saying to reply with nothing" case_every_reminder_is_one_short_line_and_a_quiet_end_says_to_reply_empty
 check "a caller's auditor selection passes through the Stop hook" case_a_callers_auditor_selection_passes_through_the_stop_hook
 check "the auditor sends its judge no stamp-blocked words and forwards no question finding" case_the_auditor_sends_its_judge_no_stamp_blocked_words_and_forwards_no_question_finding
 check "a caller's SOT_AUDITOR_SKIP cannot switch off the artifact check" case_a_callers_skip_cannot_switch_off_the_artifact_check

@@ -201,6 +201,9 @@ case_incomplete_question_marker_is_refused() {
     local before out; before="$(row_all)"
     out="$(IT "SITREP-QUESTION: $1")"
     question_shape_block "$out" || return 1
+    # the cause: the options and the recommendation are on the marker line itself, not in the body below it
+    printf '%s' "$out" | jq -e '.reason | contains("needs, on that line itself, Options:")' >/dev/null \
+        || { echo "    the shape hold does not say the options go on the marker line: '$out'"; return 1; }
     [ "$(row_all)" = "$before" ] || { echo "    the deficient marker changed the row"; return 1; }
 }
 hold_bare_question() {
@@ -270,7 +273,7 @@ case_a_question_owing_a_page_is_nudged_then_stamped() {
     seed idle; W "$GENUINE"
     local before out; before="$(row_all)"
     out="$(IT "SITREP-QUESTION: $IRREV_QUESTION")"
-    [ -n "$out" ] && printf '%s' "$out" | jq -e '.decision=="block" and (.reason | contains("owes a decision page") and contains("/decision-page"))' >/dev/null \
+    [ -n "$out" ] && printf '%s' "$out" | jq -e '.decision=="block" and (.reason | contains("owes a decision page") and contains("/decision-page") and contains("Irreversible") and (contains("stamp discarded") | not))' >/dev/null \
         || { echo "    no page nudge: '$out'"; return 1; }
     [ "$(row_all)" = "$before" ] || { echo "    the nudged question changed the row"; return 1; }
     out="$(IT "SITREP-QUESTION: $IRREV_QUESTION" true)"
@@ -301,7 +304,7 @@ case_a_wait_on_the_person_is_nudged_then_stamped() {
     [ -n "$out" ] && printf '%s' "$out" | jq -e '.decision=="block" and (.reason | contains("waits on your person") and contains("SITREP-QUESTION:"))' >/dev/null \
         || { echo "    no wait nudge: '$out'"; return 1; }
     # the nudge says what a wait names and what a decision that parks work is raised with, never to stamp blocked
-    printf '%s' "$out" | jq -e '.reason | contains("names the job or the session") and (test("[Ss]tamp blocked|status[.]sh blocked") | not)' >/dev/null \
+    printf '%s' "$out" | jq -e '.reason | contains("SITREP-WAITING: for a job or a session") and (test("[Ss]tamp blocked|status[.]sh blocked|stamp discarded") | not)' >/dev/null \
         || { echo "    the wait nudge says to stamp blocked, or not what a wait names: '$out'"; return 1; }
     # it relays the refusal's phrase, and says how to close again in each of the three cases, each with a marker
     printf '%s' "$out" | jq -e '.reason | contains("(\"your\")") and contains("SITREP-WAITING: for a job or a session") and contains("SITREP-QUESTION: for a decision that parks work") and contains("SITREP: for anything else")' >/dev/null \
@@ -409,7 +412,7 @@ case_parked_row_with_missed_prompt_hook_is_not_nudged() {
 case_parked_row_with_genuine_last_prompt_is_still_nudged() {
     seed idle; W "$GENUINE"; "$ST" blocked "q?" >/dev/null
     local out; out="$(ITP 'please keep going' 'I will ask now.')"
-    [ -n "$out" ] && printf '%s' "$out" | jq -e '.decision=="block" and (.reason|test("SITREP-QUESTION"))' >/dev/null || { echo "    no nudge: '$out'"; return 1; }
+    [ -n "$out" ] && printf '%s' "$out" | jq -e '.decision=="block" and (.reason|contains("Close with a block that opens with: SITREP-QUESTION: ") and contains(", then the context to answer it cold below it."))' >/dev/null || { echo "    no nudge: '$out'"; return 1; }
     expect working/user/q/-/- end
 }
 case_plain_user_turn_without_marker_floors_blue_unnudged() {

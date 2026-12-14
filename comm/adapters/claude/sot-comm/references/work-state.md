@@ -175,9 +175,10 @@ waiting) and carries the report that state demands (the `sitrep` skill
 holds the three shapes). The `Stop` hook stamps that state **explicitly** —
 the matching declaration sets the fact — with the rest of the marker line
 as the row summary (the next non-empty line when the marker stands alone).
-A complete marker is followed by `stop` as normal, so the fact it just set survives, subject to the artifact audit: a
-result the closing block names that was never shown is held once, and the answer is `show-result` on it and an empty
-reply, since the row is already stamped from the marker and a second sitrep block would be a second report.
+A complete marker is followed by `stop` as normal, so the fact it just set survives, subject to the marker turn's audit
+(the artifact and blind-badge checks only): a finding is held once as a "Turn-end check", and you do what the finding
+says (`show-result` on a result never shown; look at a figure you badged unread and say what it shows) or, if it is
+wrong, end with an empty reply. The row is already stamped from the marker, so write no second closing block.
 The blocked marker carries this whole convention on one line, then the context needed to answer cold below it:
 
 ```text
@@ -215,7 +216,7 @@ effort — at least 8 tool calls, or 5 minutes of wall time since the prompt,
 measured from the transcript — and ends green with no marker gets one SOFT
 nudge: close with `SITREP:` if the turn closed an effort, close with the
 question line if it reached a decision that parks the work (never with
-`SITREP:`, a done), end normally if it was a step in a live back-and-forth (no closing
+`SITREP:`, a done), end with an empty reply if it was a step in a live back-and-forth (no closing
 report during an exchange; a decision of the kinds above still ends the turn with
 the question line). Short turns never trip it, whatever they did.
 
@@ -251,9 +252,8 @@ misses:
   file counts only when the closing text names it),
 - a background job armed without `waiting` set.
 
-A confirmed finding comes back as a Stop nudge ("Turn-end audit: …"); you
-still gate on it — act on real findings, end the turn normally on false
-ones. The same finding won't re-fire within 30 minutes. For a background job, the act is
+A confirmed finding comes back as a Stop nudge ("Turn-end check: …"); you
+still gate on it — do what it says when it is right, and end with an empty reply when it is wrong. The same finding won't re-fire within 30 minutes. For a background job, the act is
 `comm-status.sh waiting "<what is being monitored and what completion looks like>"` and the same sentence in your reply.
 
 Kill switch: `SOT_TURN_AUDITOR=0` (env) or `touch ~/.sot-comm/auditor.off`

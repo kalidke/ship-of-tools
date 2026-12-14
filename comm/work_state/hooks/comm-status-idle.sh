@@ -23,7 +23,7 @@
 #       calls or a long wall time — and ends green with no marker gets ONE
 #       soft nudge: close with the sitrep block if the turn closed an effort,
 #       with the question line if it reached a decision that parks work (never
-#       with SITREP:, 2026-12-03), end normally if it was a step in a live exchange. Before this, only a
+#       with SITREP:, 2026-12-03), end with an empty reply if it was a step in a live exchange. Before this, only a
 #       row the session had already parked was ever nudged, so the sessions
 #       that never stamp were never reminded. Short turns are never nudged.
 #       (b) WITHDRAWN the same day: a plain-language lint that sent a block
@@ -468,7 +468,7 @@ if [ "$marker_state" = blocked ] && printf '%s' "$input" | jq -e '.stop_hook_act
     if [ "$question_shape" = incomplete ]; then
         if question_block="$(jq -nc --arg f "$question_form" '{
           decision: "block",
-          reason: ("Your SITREP-QUESTION line needs Options: with at least two (letter) choices and Recommend with a letter: " + $f + ". Not stamped yet; write the line again.")
+          reason: ("Your SITREP-QUESTION line needs, on that line itself, Options: with at least two (letter) choices and Recommend with a letter: " + $f + ". Not stamped yet; write the line again.")
         }' 2>/dev/null)" && [ -n "$question_block" ]; then
             emit_block "$question_block"
             exit 0
@@ -496,21 +496,23 @@ if [ -n "$marker_state" ]; then
             stamp_err="$("$STATUS" "$marker_state" "$marker_summary" 2>&1 >/dev/null)" || stamp_rc=$?
             case "$stamp_rc:$stamp_err" in
                 2:*"blocked refused:"*)
-                    if page_block="$(jq -nc --arg w "$stamp_err" '{
+                    # A page is owed for one reason only (rows' question::page_owed: an Irreversible: or Pane only: clause).
+                    if page_block="$(jq -nc '{
                       decision: "block",
-                      reason: ("Your question owes a decision page (" + $w + "). Make it with /decision-page, then close again with the line and its Page:. Not stamped yet.")
+                      reason: "Your question is Irreversible, so it owes a decision page: make it with /decision-page, then close again with the line and its Page:. Not stamped yet."
                     }' 2>/dev/null)" && [ -n "$page_block" ]; then
                         emit_block "$page_block"
                         exit 0
                     fi
                     stamp_rc=0; COMM_STATUS_PAGE_NUDGED=1 "$STATUS" "$marker_state" "$marker_summary" >/dev/null 2>&1 || stamp_rc=$? ;;
                 2:*"waiting refused:"*)
-                    # The refusal's words are relayed, which name the phrase that addressed the person; the binary's own
-                    # words are the ones that must not say to stamp blocked. Each way out ends in a marker line, since a
+                    # Only the phrase that addressed the person is relayed, from the refusal's `addresses its person
+                    # ("<word>")`; the hook's own words never say to stamp blocked. Each way out ends in a marker, since a
                     # continuation with no marker stamps the refused line as written (the base's behavior).
-                    if wait_block="$(jq -nc --arg w "$stamp_err" '{
+                    wait_word="${stamp_err#*addresses its person (\"}"; wait_word="${wait_word%%\"*}"
+                    if wait_block="$(jq -nc --arg w "$wait_word" '{
                       decision: "block",
-                      reason: ("Your SITREP-WAITING line waits on your person (" + $w + "). Close again: SITREP-WAITING: for a job or a session, SITREP-QUESTION: for a decision that parks work, SITREP: for anything else.")
+                      reason: ("Your SITREP-WAITING line waits on your person (\"" + $w + "\"). Close again: SITREP-WAITING: for a job or a session, SITREP-QUESTION: for a decision that parks work, SITREP: for anything else.")
                     }' 2>/dev/null)" && [ -n "$wait_block" ]; then
                         emit_block "$wait_block"
                         exit 0
@@ -537,7 +539,7 @@ if [ -n "$marker_state" ]; then
             # hook sources no library, so the form is written out here).
             emit_block "$(printf '%s' "$findings" | jq -Rsc '{
               decision: "block",
-              reason: ("Not shown to your person yet: " + . + ". Run show-result on it, then end the turn with an empty reply.")
+              reason: ("Turn-end check: " + . + ". Your closing line already stamped the row, so write no second closing block. If it is right, do what it says; if not, end with an empty reply.")
             }')"
             exit 0
         fi
@@ -600,12 +602,12 @@ case "$parked" in
     blocked|done)
         if [ "$origin" = user ]; then
             case "$parked" in
-                blocked) owed="$question_form" ;;
+                blocked) owed="$question_form, then the context to answer it cold below it" ;;
                 *)       owed='SITREP: <one-line headline>, then the sitrep in plain words' ;;
             esac
             emit_block "$(jq -nc --arg s "$parked" --arg o "$owed" '{
               decision: "block",
-              reason: ("Your row is " + $s + " but your reply has no closing line. End with: " + $o + ".")
+              reason: ("Your row is " + $s + " but your reply has no closing line. Close with a block that opens with: " + $o + ".")
             }')"
             exit 0
         fi
@@ -673,7 +675,7 @@ if [ -x "$AUDITOR" ] && [ -n "$tp" ]; then
             # findings is free text from an LLM judge: it reaches jq on stdin, never argv (comm-lib-base.sh, free text and jq).
             emit_block "$(printf '%s' "$findings" | jq -Rsc '{
                   decision: "block",
-                  reason: ("Turn-end check: " + . + ". If it is right, fix it (a card, a waiting stamp or show-result); if not, end with an empty reply.")
+                  reason: ("Turn-end check: " + . + ". If it is right, do what it says; if not, end with an empty reply.")
                 }')"
             exit 0
         fi
@@ -687,7 +689,7 @@ if [ "$origin" != user ] && grep -q '?' <<<"$last_text"; then
     # REMINDER — block the stop once, saying only what makes a card. The model gates.
     emit_block "$(jq -nc '{
       decision: "block",
-      reason: "Your reply has a question mark. A decision that parks work needs a closing SITREP-QUESTION: line; otherwise end with an empty reply."
+      reason: "Your reply has a question mark. A decision that parks work needs a closing block that opens with a SITREP-QUESTION: line; otherwise end with an empty reply."
     }')"
     exit 0
 fi
