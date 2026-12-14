@@ -217,7 +217,7 @@ fn check_codex_stop_mail(read_wait: Option<&str>) {
     let require_poll = |ran: Ran| {
         let output: Value = serde_json::from_str(&ran.stdout).unwrap_or_else(|_| panic!("expected a Stop decision: {ran}"));
         assert_eq!(output["decision"], "block");
-        assert!(output["reason"].as_str().unwrap().contains("mail for @alpha-box1 — run comm-poll.sh"), "{ran}");
+        assert!(output["reason"].as_str().unwrap().contains("mail for @alpha-box1: run comm-poll.sh"), "{ran}");
         assert_eq!(entry()["floor"], "user");
     };
     prompt("one");
