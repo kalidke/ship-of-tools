@@ -80,9 +80,16 @@ fn the_start_probes_tell_missing_and_stale_from_live() {
         let refusal = Frame::res(frame.id, &frame.op, serde_json::json!({ "code": "unauthenticated" }));
         sot_protocol::codec::write_frame_blocking(&mut stream, &refusal).expect("reply");
     });
-    let refusal = refuse_live_socket(&path)
-        .expect_err("a live listener refuses the start")
-        .to_string();
+    // A probe that sees no listener says what a second look finds, so a rare red tells a refused or missing
+    // connect from a listener that never answered (docs/defects.md, START-PROBE-MISSED-A-LIVE-LISTENER).
+    let refusal = match refuse_live_socket(&path) {
+        Err(e) => e.to_string(),
+        Ok(()) => panic!(
+            "a live listener refuses the start, but the probe saw none; the socket file exists: {}; a second connect: {:?}",
+            path.exists(),
+            sot_platform::transport::connect_own::connect_own(&path).map(|_| "connected"),
+        ),
+    };
     assert!(
         refusal.contains("another daemon is already listening on"),
         "{refusal}"
