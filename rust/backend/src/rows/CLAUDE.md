@@ -260,10 +260,16 @@ Ends:
 - A row is reported ended only after a confirmed end or the destroy proof: the supervisor fence can be taken (or no
   fence file exists, which proves never started) and nothing answers on the row's socket (`run::end_run`); an already
   resting supervisor is stopped and its scopes ended without the proof, and a stop that fails is logged, not an error.
-  Then its comm entries are pruned, its toml removed durably, the row unregistered and
-  `workspace.changed` sent. `workspace.destroy` renames a non-default row's state folder to `.closed-<id>` and removes
-  it on a thread; a row the end API ends keeps its folder for a later start's sweep; the default row ends its run and
-  stays registered.
+  Then, under the row's guard the end returned, its REPL is ended (`Workspace::end_repl`: the handle's
+  `Repl::end_for_row`, or with none built the host of the row's `repl` folder, which an earlier daemon may have
+  started; sidecars' R3), for a non-default row's `workspace.destroy` and for every row the end API ends, the default
+  row's included, since a Close ends the daemon; a REPL not proven ended keeps the row (`workspace.destroy` answers
+  `capsule_end_not_reached` with the reason, the end API counts it not ended; test
+  `ops/destroy_tests.rs` `a_repl_that_will_not_end_keeps_its_row`). The default row's own run end (`workspace.destroy`
+  of the default row) and a reauth do not end its REPL. Then its comm entries are pruned, its toml removed durably, the
+  row unregistered and `workspace.changed` sent. `workspace.destroy` renames a non-default row's state folder to
+  `.closed-<id>` and removes it on a thread; a row the end API ends keeps its folder for a later start's sweep; the
+  default row ends its run and stays registered.
 - Lifecycle ends rows only through the end API (`end.rs`): `end_every` ends the rows it is given
   concurrently, at most `LANE_CONCURRENCY` at a time, tries a refused end again once a second until the deadline it is
   given, and reports each row ended, not ended, or to forget; `forget` drops the rows a past end could not remove. With
@@ -271,9 +277,16 @@ Ends:
 - The resume walk (`run::resume::resume_all`) first calls `agents::selection::clear_unowned` for every registered row,
   whatever its runtime, which removes a selection file no connection of this process set (agents' contract; test
   `run::resume::selection_tests`).
+- A resumed start attaches each registered row's live REPL before the listener binds (`run::repls::attach_live_repls`,
+  lifecycle's guarantee 4): every row whose `repl` folder exists builds its `Repl` and calls `attach_live` (sidecars'
+  REPL host section), 4 at a time, the start waiting at most `BOOT_ATTACH_BOUND` (3 s) and the rest going on behind
+  it; a row with no folder builds nothing. Test `tests/repl_host.rs::a_repl_outlives_its_daemon_and_the_next_daemon_reaches_it`.
 - The start sweep removes every tombstone, and removes a state folder no registry names only on a whole load of every
   registry, when nothing runs in it, it holds no `row-scopes` record and nothing in it was written for 24 hours; a link
-  at or inside the `workspaces` folder is never followed (`state_folder.rs`).
+  at or inside the `workspaces` folder is never followed (`state_folder.rs`). Nothing runs in it means the row's fence
+  free and its socket silent, and its `repl` folder, a real directory or none, with its fence free too, held by the
+  sweep through the rename on Unix, so a live REPL host keeps its folder (test `state_folder_tests.rs`
+  `the_state_folder_sweep_keeps_a_folder_whose_repl_lives`); a close's removal of the folder takes the same checks.
   It also removes, in every row folder, registered or not, the `.retired-voyages/` a 0.6 retire made once its own time
   is 24 hours old (creating it and each move into it set the time, so the age counts from the last move; the sweep never
   looks inside a registered row's folder otherwise). A registered row's is removed only under the row's guard (a retire
@@ -561,7 +574,15 @@ scripts during an install logs one refused dialog stamp a row until it restarts.
 
 Calls out: capsule (`sot-capsule supervise`, the supervisor client, the attach client); agents (argv, environment,
 folder trust: `under_declared_prefix`, `claude_prepared_within`, `effective_claude_trust_file`); sidecars (`Kernel`,
-`Repl`); files (`FilesMode`, `ConceptStore`, `Watcher`); messaging (`edit_entry`,
+`Repl`: `Workspace::repl` gives a row's REPL its folder, `repl` in the row's state folder, none with no state root, and
+its host's birth, `HostBirth`: `sotd repl-host` from the daemon's own path, its standard error the daemon's log; on
+Unix through the durable parent as a capsule's supervisor is born (`durable::launch`, the REPL folder the claimed state
+folder, the daemon's environment, no scope of its own), so the host outlives the daemon, `--survives 1` where the
+parent's control group is not the daemon's (Linux) and on macOS; on Windows created directly
+(`spawn::detach::spawn_repl_host`) as a supervisor is, breaking away from the daemon's job where the job allows it
+(`--survives 1`, which the host keeps only in no job at all) and else inside it (`--survives 0`), with a process group
+and a console of its own and no window, its input and output closed, its working folder the REPL folder and its
+environment the daemon's); files (`FilesMode`, `ConceptStore`, `Watcher`); messaging (`edit_entry`,
 `read_comm_agents`, `remove_comm_agents_for_workspace`, `stamp_last_seen`, `last_joiner`, the stamp's parser and
 formatter `epoch_of` and `iso8601_utc_from_secs`, the wake's `dialog_of`,
 `startup_of`, `type_if_free`, the list's `wake::codex::not_woken_by_mail`);
@@ -581,8 +602,9 @@ Platforms: Linux runs the durable parent and tries a systemd scope per row (`spa
 destroy ends a child that left the agent's process group. When a transient scope is unavailable, a supervisor can
 start without one and the durable parent can remain in the daemon's cgroup, so those processes can end with the
 daemon's cgroup (capsule guarantee 3). macOS runs the durable parent and no scope; an agent that ignores SIGHUP can
-outlive a killed supervisor (capsule guarantee 2). Windows creates the supervisor directly, trying breakaway from
-the daemon's job; when that job forbids breakaway it retries inside the job, so the supervisor cannot outlive it.
+outlive a killed supervisor (capsule guarantee 2). Windows creates the supervisor and the REPL host directly, trying
+breakaway from the daemon's job; when that job forbids breakaway it retries inside the job, so the process cannot
+outlive it, and a breakaway leaves the process in any job above the daemon's that forbids it.
 A held fence is the supervisor's own exit 70. `sotd work-state` and the dialog tick run on all three. The scripts run under bash 3.2 and
 Git Bash (messaging's rule, comm/CLAUDE.md).
 
@@ -611,7 +633,8 @@ The project chat reads the registry for the current entry of a canonical row id 
 ## Files
 - `mod.rs`: the `Workspace`, `Workspaces` and `Inner` structs, `row_or_reply`, the `WorkspaceChanged` event and the
   session name rule.
-- `workspace.rs`: the row's methods, `Phase`, `Observation`, `SupervisorIdentity`, the phase cell, `now_unix`.
+- `workspace.rs`: the row's methods, `Phase`, `Observation`, `SupervisorIdentity`, the phase cell, `now_unix`, and the
+  REPL's folder and host birth (`repl_folder`, `repl_host_birth`).
 - `registry.rs`: `Workspaces` insert, lookup, removal, observers, buses, the account cell and the per-row guard.
 - `handle.rs`: the declared cell (`Declared`), `bound_handle`, `declared_handle`, the two moves of a handle
   (`set_agent_handle`, `clear_shared_handles`), the page channel's `row_of_handle` and the liveness stamp's choice of handles.

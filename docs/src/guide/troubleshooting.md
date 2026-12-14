@@ -103,8 +103,11 @@ versions.
 
 When a launch finds the daemon on an older version while a window is open, it leaves that daemon running and the new
 window's startup notice says `daemon out of date, restart when ready`. Restart the daemon after closing your other
-windows, or launch again once none is open; a launch that replaces a daemon says its rows keep running and their REPLs
-restart.
+windows, or launch again once none is open. A launch that replaces a daemon says what the replace ends, as the daemon
+listed it: its rows keep running, and either the REPLs that restart (`these REPLs restart:` and their sessions' names)
+or that their REPLs keep running too, since a REPL whose host outlives the daemon is not named (see
+[Sessions](../concepts/sessions.md)); `the Pluto server and its notebooks end` when the Pluto server was running. When
+the daemon cannot say, the notice says `their REPLs may restart`.
 
 ## The bottom of the preview
 
@@ -220,9 +223,10 @@ runs first. See [Sessions and persistence](../concepts/sessions.md).
 Never start the frontend or the daemon from a shell running under an agent (a
 Claude pane, a capsule row's shell). The agent process sits in a Windows job
 object that forbids breakaway, and a daemon started there can never free the
-supervisors it spawns: its sessions die with it. Launch from the launcher or a
-plain shell. The daemon log says `this daemon's own job forbids breakaway`
-when this has happened.
+supervisors and REPL hosts it spawns: its sessions and their REPLs die with it.
+Launch from the launcher or a plain shell. The daemon log says `this daemon's
+own job forbids breakaway` when this has happened, after `capsule supervisor:`
+or `REPL host:`.
 
 ## Enrolment failures
 

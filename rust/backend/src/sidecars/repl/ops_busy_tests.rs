@@ -151,13 +151,14 @@ async fn no_signal_follows_the_evals_done() {
     assert_eq!(unanswered_interrupt_signals(&row).await, "", "a signal followed the eval's done");
 }
 
+/// Past the 16 requests written unanswered and the queue's 16 behind them, an eval is refused at once.
 #[tokio::test]
 async fn a_full_queue_is_refused_at_once() {
     let row = deaf_row().await;
     let (session, workspaces, id) = (&row.session, &row.workspaces, &row.id);
     let code = "x".repeat(64 * 1024);
     let mut codes = Vec::new();
-    for n in 1..=20u64 {
+    for n in 1..=40u64 {
         let eval = json!({ "workspace_id": id, "eval_id": n, "code": code });
         let out = bounded(&format!("eval {n}"), handle_repl_eval(n, eval, session, workspaces, &Default::default())).await;
         codes.push(code_of(&out.expect("handler")));
@@ -165,15 +166,15 @@ async fn a_full_queue_is_refused_at_once() {
     let busy = codes.iter().filter(|c| *c == "repl_busy").count();
     assert!(busy >= 1 && codes.iter().all(|c| c == "accepted" || c == "repl_busy"), "{codes:?}");
     let conn = CallerNumbers::default();
-    let interrupt = handle_repl_interrupt(21, json!({ "workspace_id": id }), session, workspaces, &conn);
+    let interrupt = handle_repl_interrupt(41, json!({ "workspace_id": id }), session, workspaces, &conn);
     let refused = bounded("an interrupt", interrupt).await;
     assert_eq!(code_of(&refused.expect("handler")), "repl_busy");
     let execute = json!({ "workspace_id": id, "input": { "kind": "eval", "code": "1" } });
-    let execute = crate::sidecars::repl::execute::handle_repl_execute(22, execute, session, workspaces);
+    let execute = crate::sidecars::repl::execute::handle_repl_execute(42, execute, session, workspaces);
     let executed = bounded("an execute", execute).await;
     assert_eq!(executed.expect("handler")[0].0.payload["outcome"], "busy");
     println!(
-        "repl-busy: 20 evals to a full queue -> {} accepted, {busy} repl_busy; then interrupt -> repl_busy, execute -> busy",
-        20 - busy
+        "repl-busy: 40 evals to a full queue -> {} accepted, {busy} repl_busy; then interrupt -> repl_busy, execute -> busy",
+        40 - busy
     );
 }

@@ -88,7 +88,7 @@ impl Fixture {
         std::fs::create_dir(&first).expect("create first project");
         std::fs::create_dir(&second).expect("create second project");
         let (tx, frames) = broadcast::channel(256);
-        let repl = Repl::new(tx.clone(), Some("ws-restart".into()), first.clone(), owned.sig());
+        let repl = Repl::in_process(tx.clone(), Some("ws-restart".into()), first.clone(), owned.sig());
         let repl = match ports {
             Some(ports) => repl.with_ports(ports),
             None => repl,

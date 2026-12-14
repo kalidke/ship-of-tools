@@ -146,6 +146,18 @@ async fn end_row(
             return Ended::Not;
         }
     };
+    // The row's REPL ends with it, the anchor's too (a Close ends the daemon); one not proven ended keeps the row.
+    match tokio::time::timeout_at(deadline, ws.end_repl()).await {
+        Ok(Ok(())) => {}
+        Ok(Err(error)) => {
+            tracing::warn!(workspace_id = %ws.workspace_id, error = %format!("{error:#}"), "{reason}: the row's REPL was not proven ended; the row stays");
+            return Ended::Not;
+        }
+        Err(_) => {
+            tracing::warn!(workspace_id = %ws.workspace_id, "{reason}: the row's REPL was still ending at the deadline; the row stays");
+            return Ended::Not;
+        }
+    }
     if is_anchor {
         let end =
             crate::rows::anchor::end_default_row_run(workspaces, ws_events, &ws.workspace_id, &ws.slug, &agent_name, true, held);

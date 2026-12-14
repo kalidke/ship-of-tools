@@ -116,6 +116,12 @@ pub async fn handle_workspace_destroy(
         match outcome {
             CapsuleDestroyOutcome::Removable(outcome) => {
                 tracing::info!(workspace_id = %workspace_id, %outcome, "workspace.destroy: capsule run ended; removing the row");
+                // The row's REPL ends with it; one not proven ended keeps the row, as a run not ended does.
+                if let Err(error) = ws.end_repl().await {
+                    let detail = format!("the row's REPL was not proven ended: {error:#}");
+                    tracing::warn!(workspace_id = %workspace_id, %detail, "workspace.destroy: keeping the row");
+                    return Ok(vec![(Frame::res(req_id, op::WORKSPACE_DESTROY, capsule_end_not_reached_payload(&detail)), None)]);
+                }
                 held
             }
             CapsuleDestroyOutcome::Kept { detail } => {

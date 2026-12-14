@@ -60,6 +60,17 @@ impl super::Clients {
             .map(|(info, handle)| super::ActiveFrontend { serial: info.serial, handle: handle.to_string() })
     }
 
+    /// The REPL numbers of the window `host`/`instance`, whose record is made, as away and owning its pages by a serial
+    /// of its own, when it has not connected since this daemon started: a run a REPL's host carried over a restart goes
+    /// back to the window that numbered it (`numbers::adopt`), whose next connection finds it.
+    pub fn window_numbers(&self, host: &str, instance: &str) -> CallerNumbers {
+        let mut inner = self.inner.lock().unwrap();
+        let key = (host.to_owned(), instance.to_owned());
+        let (numbers, sites) = (CallerNumbers::of(key.clone()), super::NEXT_SERIAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+        let away = Window { numbers, sites, left_at: Some(Instant::now()), ..Window::default() };
+        inner.windows.entry(key).or_insert(away).numbers.clone()
+    }
+
     /// The owners of the pages of the windows with no live connection, the one away longest first: whose pool port a
     /// new open may take when every port is held (`pages::site::assign_pool_port`). Never a live window's.
     pub fn away_sites(&self) -> Vec<u64> {
@@ -80,7 +91,8 @@ impl Inner {
             return (CallerNumbers::default(), info.serial);
         };
         let sites = info.serial;
-        let window = self.windows.entry(key).or_insert_with(|| Window { sites, ..Window::default() });
+        let numbers = CallerNumbers::of(key.clone());
+        let window = self.windows.entry(key).or_insert_with(|| Window { numbers, sites, ..Window::default() });
         window.live += 1;
         window.left_at = None;
         info.last_person_input_at = window.last_person_input_at;

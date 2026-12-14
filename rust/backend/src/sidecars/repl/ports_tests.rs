@@ -77,7 +77,7 @@ fn fixture(refuse: Option<PortRefused>) -> (Fixture, Arc<Recorder>) {
     std::fs::create_dir(&project).expect("create project");
     let (tx, bus) = broadcast::channel(256);
     let recorder = Recorder::new(tx.subscribe(), refuse);
-    let repl = Repl::new(tx, Some("ws-ports".into()), project, owned.sig()).with_ports(recorder.clone());
+    let repl = Repl::in_process(tx, Some("ws-ports".into()), project, owned.sig()).with_ports(recorder.clone());
     (Fixture { owned, repl, bus }, recorder)
 }
 
@@ -169,6 +169,7 @@ fn a_new_repl_handle_starts_above_the_last_generation() {
             state: ReplLifecycle::NotStarted,
             notice: None,
             start: None,
+            survives: false,
         }))
     };
     let (old, new) = (cell(), cell());

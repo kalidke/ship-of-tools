@@ -91,6 +91,7 @@ pub async fn handle_workspace_list(
                 active_at: ws.active_at(&work.status_at),
                 agent_status_at: work.status_at,
                 repl_state: ws.repl_state().to_string(),
+                repl_survives: ws.repl_survives(),
                 runtime: ws.runtime.clone(),
                 state_dir,
                 phase,

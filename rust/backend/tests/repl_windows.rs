@@ -8,7 +8,7 @@
 //! redials while its eval runs is the same window (its hello's `instance`): it is written the rest of the run under its
 //! own number, and its Ctrl+C reaches the run. Each hello reply names the window's runs still running there
 //! (`repl_running`, by the window's numbers), never one that has ended, whether or not the window was connected when
-//! it ended.
+//! it ended. The stand-in is the child of the REPL's host (`sotd repl-host`), not of the daemon.
 
 #[allow(dead_code, reason = "the shared fixture serves more suites than this one uses")]
 mod support;
@@ -291,5 +291,40 @@ async fn a_window_that_redials_mid_eval_can_still_interrupt_it() {
     let number = eval["payload"]["eval_id"].as_u64().expect("the eval's number");
     let interrupt = read.iter().find(|v| v["op"] == op::REPL_INTERRUPT).expect("the interrupt reached the REPL");
     assert_eq!(interrupt["payload"]["eval_ids"], json!([number]), "the REPL is named the run by the daemon's number");
+    env.kill_daemon_bounded().await;
+}
+
+/// A `julia` stand-in that says it is ready, then answers each request with one stdout frame holding its parent's
+/// command line, the request's `done` and its `res`.
+const PARENT: &str = r#"#!/bin/sh
+printf '{"v":1,"id":0,"kind":"evt","op":"repl.ready","payload":{}}\n'
+while IFS= read -r line; do
+  id=$(printf '%s' "$line" | sed -e 's/.*"id":\([0-9]*\).*/\1/')
+  eid=$(printf '%s' "$line" | sed -n -e 's/.*"eval_id":\([0-9]*\).*/\1/p')
+  parent=$(tr '\0' ' ' < /proc/$PPID/cmdline)
+  printf '{"v":1,"id":%s,"kind":"evt","op":"repl.frame","payload":{"eval_id":%s,"frame":{"kind":"stdout","text":"%s"}}}\n' "$id" "$eid" "$parent"
+  printf '{"v":1,"id":%s,"kind":"evt","op":"repl.frame","payload":{"eval_id":%s,"frame":{"kind":"done","eval_id":%s,"elapsed_ms":1}}}\n' "$id" "$eid" "$eid"
+  printf '{"v":1,"id":%s,"kind":"res","op":"repl.eval","payload":{}}\n' "$id"
+done
+"#;
+
+/// A REPL's Julia is its host's child: through a real daemon, the stand-in's parent is `sotd repl-host`, not the
+/// daemon.
+#[tokio::test]
+async fn the_repl_child_is_its_hosts_child() {
+    let env = Env::new("replhost");
+    daemon_running(&env, PARENT);
+    let (mut w, _) = Window::open_as(&env, "window-a").await;
+    let list = w.request(op::WORKSPACE_LIST, json!({})).await;
+    let row = list["workspaces"]
+        .as_array()
+        .and_then(|rows| rows.iter().find(|w| w["is_default"].as_bool() == Some(true)))
+        .and_then(|w| w["workspace_id"].as_str())
+        .expect("the default row")
+        .to_string();
+    let ran = w.request(op::REPL_EXECUTE, json!({ "workspace_id": row, "input": { "kind": "eval", "code": "parent" } })).await;
+    let parent = ran["stdout"].as_str().unwrap_or_default().to_string();
+    println!("repl-windows: the REPL child's parent is {parent:?}");
+    assert_eq!(parent.split(' ').nth(1), Some("repl-host"), "the parent is the REPL's host: {ran}");
     env.kill_daemon_bounded().await;
 }

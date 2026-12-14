@@ -41,8 +41,16 @@ name is in this crate's one op table.
    `WorkspaceListEntry.active_at` (the row's last activity, rows' rule) is an additive string defaulting to empty, and
    empty is a daemon before the field, which the window reads as the signal to sort by `agent_status_at`; the list entry's
    previous shape is pinned in `ops/workspace_tests.rs` (`a_list_entry_grows_by_its_last_activity_and_stays_additive`).
+   `HelloRes.repl_running` keeps its shape while it names more: since the REPL hosts it also names, by the daemon's
+   numbers, the runs no window numbered that a host carried over a daemon restart, and a window's own carried run by
+   the window's number, and, to a window, a carried run another window of its declared host numbered, by the daemon's
+   number; a window before it reopens each as it reopens its own, and no protocol number moves.
+   `HelloRes.repl_text` (`ReplText {eval_id, text, workspace_id?}`: what a carried run printed since its daemon
+   attached it, and its row) is additive, left out when empty, and so is its row, left out when none: the last
+   release's reply reads as carrying none, a record without its row reads as none, whose run a window opens no entry
+   for, and a window before either ignores it (`ops/session_tests.rs::repl_text_is_additive`).
    The families with none are agent, browse, lane, monitor, pty, repl, update's check and apply payloads (the two
-   `update` fields have guarantee 16's), the rest of workspace (`workspace.restart`'s `WorkspaceRestartReq {session, by?}` (`by` the asker's own row id, absent when empty, an older sender's none) and `WorkspaceRestartRes {outcome, workspace_id, slug, detail}`, and `WorkspaceListEntry.not_woken_by_mail`, absent when false, so an older reader reads false; a daemon that predates the op answers its unknown-op error with no `code`; `ops/workspace_tests.rs` pins the field) and the preview payloads (`ir.rs`), and the other page
+   `update` fields have guarantee 16's), the rest of workspace (`workspace.restart`'s `WorkspaceRestartReq {session, by?}` (`by` the asker's own row id, absent when empty, an older sender's none) and `WorkspaceRestartRes {outcome, workspace_id, slug, detail}`, and `WorkspaceListEntry.not_woken_by_mail`, absent when false, so an older reader reads false; a daemon that predates the op answers its unknown-op error with no `code`; `ops/workspace_tests.rs` pins the field; `WorkspaceListEntry.repl_survives`, the row's REPL host said it outlives the daemon, absent when false, so an older daemon's entry reads as a REPL a restart ends, which is true of it, pinned beside it) and the preview payloads (`ir.rs`), and the other page
    payloads have no previous-shape fixtures.
 4. **A child's output is read by lines, lossily, so no byte ends a reader.** A line is the bytes up to `\n`, less a
    `\r` before it, decoded lossily, through `ChildLines` or `blocking_child_lines` only; `rust/clippy.toml`'s

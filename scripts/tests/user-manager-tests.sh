@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# user-manager-tests.sh <checkout> <logdir> -- the local gate's second container: the five tests that need a systemd user
+# user-manager-tests.sh <checkout> <logdir> -- the local gate's second container: the seven tests that need a systemd user
 # manager, each run by name with SOT_TEST_REQUIRE_USER_MANAGER=1, so a missing manager fails it rather than skips it.
 #
 #   CARGO_TARGET_DIR=... scripts/tests/in-container.sh --user-manager user-manager-tests -- \
 #       bash scripts/tests/user-manager-tests.sh <checkout> <logdir>
 #
-# rc-gate.sh runs every test in a container that reaches no user manager, where these five print SKIPPED and pass, and
+# rc-gate.sh runs every test in a container that reaches no user manager, where these seven print SKIPPED and pass, and
 # no hosted runner has one; until the cut stopped running the workspace suite, it was the one place they ran. Each
 # test's rows run in systemd scopes of their own, outside the container, and the test ends them. Linux only. Reads
 # CARGO_TARGET_DIR (required; locked with flock for the whole run, as rc-gate.sh also does, so a second gate on it
@@ -14,9 +14,9 @@
 # <logdir>/<test binary>__<name>.log, and <logdir>/summary.txt holds one `<binary> <name> rc=<n>` line per test, then
 # ALLDONE or ALLDONE FAILED. A test passes only when its exact body ran and passed (lib-test-body.sh). Exit: 0 when
 # every test passed, 1 when any failed, 2 on bad arguments or setup.
-# Scoped as rc-gate.sh is (RCG_SCOPE=<base commit-ish>, lib-gate-scope.sh): the five tests are sot-backend's and exercise the
-# capsule, the containment and the platform under it, so they run when the scope selects one of those four crates (or is
-# whole) and are not run otherwise. A scoped run says so on `scoped` and `scope` lines and ends ALLDONE SCOPED, never ALLDONE.
+# Scoped as rc-gate.sh is (RCG_SCOPE=<base commit-ish>, lib-gate-scope.sh): the seven tests are sot-backend's and exercise the
+# capsule, the REPL host, the containment and the platform under it, so they run when the scope selects one of those five
+# crates (or is whole) and are not run otherwise. A scoped run says so on `scoped` and `scope` lines and ends ALLDONE SCOPED, never ALLDONE.
 
 SELF=$(readlink -f "$0")
 source "$(dirname "$SELF")/lib-test-body.sh" || exit 2
@@ -28,6 +28,8 @@ TESTS=(
     "window_start killed_after_capture_next_start_ends_scope"
     "window_lease lease::shutdown_ends_a_child_that_left_the_agents_process_group"
     "contained_job a_killed_test_job_leaves_no_row"
+    "capsule_workspaces platform::a_repl_host_survives_a_real_user_service_stop"
+    "capsule_workspaces platform::ending_a_rows_run_keeps_its_repl_host"
 )
 
 if [ $# -ne 2 ] || [ -z "${CARGO_TARGET_DIR:-}" ]; then
@@ -50,11 +52,13 @@ for v in $(compgen -v SOT_); do unset "$v"; done
 export SOT_TEST_REQUIRE_USER_MANAGER=1
 M=$D/rust/Cargo.toml
 selected=1
-if narrow && ! want rust backend && ! want rust capsule && ! want rust platform && ! want rust containment; then selected=0; fi
+if narrow && ! want rust backend && ! want rust capsule && ! want rust repl-host && ! want rust platform && ! want rust containment; then
+    selected=0
+fi
 
 echo "head $(git -C "$D" rev-parse HEAD) tree $(git -C "$D" rev-parse 'HEAD^{tree}')" > "$L/summary.txt"
 gate_scope_summary >> "$L/summary.txt"
-if [ -n "$RCG_SCOPE_BASE" ] && [ "$selected" -eq 0 ]; then echo "scope selects none of the five tests" >> "$L/summary.txt"; fi
+if [ -n "$RCG_SCOPE_BASE" ] && [ "$selected" -eq 0 ]; then echo "scope selects none of the seven tests" >> "$L/summary.txt"; fi
 failed=0
 r=0
 if [ "$selected" -eq 1 ]; then

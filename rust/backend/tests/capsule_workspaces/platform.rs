@@ -506,6 +506,120 @@ async fn capsule_supervisor_survives_a_real_user_service_stop() {
     env.kill_daemon_bounded().await;
 }
 
+/// Whether this host reaches a user manager, as the user-service tests need: a missing one fails the test under
+/// `SOT_TEST_REQUIRE_USER_MANAGER=1` and skips it loudly otherwise.
+#[cfg(target_os = "linux")]
+fn user_manager_here() -> bool {
+    match user_manager_available_for_test() {
+        Ok(()) => true,
+        Err(e) if std::env::var("SOT_TEST_REQUIRE_USER_MANAGER").as_deref() == Ok("1") => {
+            panic!("SOT_TEST_REQUIRE_USER_MANAGER=1 but no user manager is reachable: {e}")
+        }
+        Err(e) => {
+            eprintln!("SKIPPED: no user manager: {e}");
+            false
+        }
+    }
+}
+
+/// A REPL host the durable parent births in its own scope outlives a stop of the daemon's own unit (a real
+/// `systemd --user` service, as in the test above), for 3 s sustained, says so in its hello (`survives`), and the next
+/// daemon reaches it: the same process, with the value it kept. A close then ends it. A shell stand-in for Julia
+/// (`support::repl`).
+#[tokio::test]
+#[cfg(target_os = "linux")]
+async fn a_repl_host_survives_a_real_user_service_stop() {
+    let _serial = SERIAL.lock().await;
+    if !user_manager_here() {
+        return;
+    }
+    let env = Env::new("ussrepl");
+    let julia = support::repl::keeping_julia(env._tmp.path()).to_string_lossy().into_owned();
+    let vars = [("SOT_JULIA_BIN", julia.as_str())];
+    let (unit, daemon_pid) = env.spawn_sotd_as_user_service_with(&vars);
+    let (mut conn, mut next_id) = connect_and_hello(&env.socket_path).await;
+    let row = support::repl::default_row(&mut conn, next_id).await;
+    next_id += 1;
+    let state_dir = state_dir_from_list(&mut conn, &mut next_id, &row).await;
+    let (_, pid) = support::repl::run_keeping(&mut conn, next_id, &row, "x = 41").await;
+    let cgroup = cgroup_rel(pid as u32);
+    assert!(!cgroup.contains(&unit), "the REPL is in the daemon's own unit {unit:?}: {cgroup:?}");
+    drop(conn);
+    stop_user_service(&unit, daemon_pid);
+    env.forget_user_service();
+    let sustain_deadline = Instant::now() + Duration::from_secs(3);
+    while Instant::now() < sustain_deadline {
+        // SAFETY: signal 0 checks for existence and sends nothing.
+        assert_eq!(unsafe { libc::kill(pid, 0) }, 0, "the REPL ended within 3 s of the daemon's own unit stopping");
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+    let lane = sot_repl_host::client::attach(&state_dir.join("repl"), BOUND).await.expect("an attach");
+    assert!(lane.expect("the host answers").hello.survives, "the host says it does not outlive its daemon's unit");
+    env.spawn_sotd_with_env(&vars);
+    let (mut conn, id) = connect_and_hello(&env.socket_path).await;
+    let reached = support::repl::run_keeping(&mut conn, id, &row, "x").await;
+    assert_eq!(reached, ("41".to_owned(), pid), "the next daemon did not reach the same REPL");
+    drop(conn);
+    support::repl::close(&env.socket_path).await;
+    assert!(support::repl::gone_within(pid).await, "the window's close left the REPL running");
+}
+
+/// Ending a row's run as a reauth does (`run::end_run`, here through `workspace.destroy` of the default row, which ends
+/// its run, and with it the row's scope, and keeps the row) leaves its REPL host running, the host being in the durable
+/// parent's scope and never in the row's: the next eval runs in the same process, with the value it kept. The row runs
+/// a stand-in `claude` that sleeps.
+#[tokio::test]
+#[cfg(target_os = "linux")]
+async fn ending_a_rows_run_keeps_its_repl_host() {
+    let _serial = SERIAL.lock().await;
+    if !user_manager_here() {
+        return;
+    }
+    let env = Env::new("runrepl");
+    env.seed_default_capsule_toml("claude");
+    let bin = env._tmp.path().join("fakebin");
+    std::fs::create_dir_all(&bin).expect("the stand-in's folder");
+    sot_platform::test_exec::write_executable(&bin.join("claude"), "#!/bin/sh\nexec sleep 120\n");
+    let julia = support::repl::keeping_julia(env._tmp.path()).to_string_lossy().into_owned();
+    env.spawn_sotd_with_path_and_env(&bin, &[("SOT_JULIA_BIN", julia.as_str())]);
+    let (mut conn, mut next_id) = connect_and_hello(&env.socket_path).await;
+    let row = "ws-preseeded-default";
+    // A default row starts on a window's attach, as `pty.open` asks.
+    let listed = call(&mut conn, next_id, op::WORKSPACE_LIST, serde_json::json!({})).await.payload;
+    let target = find_row(&listed, row).expect("the default row")["session_name"].clone();
+    let opened = serde_json::json!({ "cols": 80, "rows": 24, "user_switch": true, "target": target });
+    let opened = call(&mut conn, next_id + 1, op::PTY_OPEN, opened).await.payload;
+    next_id += 2;
+    assert_eq!(opened["code"], "attach_direct", "pty.open: {opened}");
+    let deadline = Instant::now() + BOUND;
+    loop {
+        let listed = call(&mut conn, next_id, op::WORKSPACE_LIST, serde_json::json!({})).await.payload;
+        next_id += 1;
+        if find_row(&listed, row).is_some_and(|r| r["phase"] == "ready") {
+            break;
+        }
+        assert!(Instant::now() < deadline, "the default row's run never read ready: {listed}");
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    let state_dir = state_dir_from_list(&mut conn, &mut next_id, row).await;
+    let (_, pid) = support::repl::run_keeping(&mut conn, next_id, row, "x = 41").await;
+    let (_, process) = tokio::task::spawn_blocking(move || {
+        sot_capsule::attach_client::supervisor_client::query_status(&state_dir)
+    })
+    .await
+    .unwrap()
+    .expect("the row's run");
+    let scope = cgroup_rel(process.pid());
+    drop(process);
+    assert!(scope.ends_with(".scope") && scope != cgroup_rel(pid as u32), "the REPL is in the row's scope {scope}");
+    let ended = call(&mut conn, next_id + 1, op::WORKSPACE_DESTROY, serde_json::json!({ "workspace_id": row })).await;
+    let reached = support::repl::run_keeping(&mut conn, next_id + 2, row, "x").await;
+    assert_eq!(reached, ("41".to_owned(), pid), "ending the row's run ended its REPL: {}", ended.payload);
+    drop(conn);
+    support::repl::close(&env.socket_path).await;
+    assert!(support::repl::gone_within(pid).await, "the window's close left the REPL running");
+}
+
 /// A4b: a destroy ends EVERY process the row started, including a
 /// descendant that left the agent's process group with `setsid`, which
 /// the leg's `killpg` cannot reach: the row's own systemd scope is its

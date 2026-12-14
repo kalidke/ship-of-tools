@@ -6,7 +6,8 @@ crate owns and rests on.
 
 Owns: the Julia the daemon resolves (`julia`: `resolve_bin`, `load_path`, `JuliaError`) and what each child of Julia
 carries with it (`child`): its own temporary folder in the process's held folder and its removal (`ChildTmp`,
-`remove_own`, `sweep_gone`), its stderr tail (`StderrTail`, `Start`, `last_lines`) and, on Linux, its own X display and
+`remove_own`, `sweep_gone`), its stderr tail (`StderrTail`, `Start`, `last_lines`; `Start::kept` for an owner that reads the lines itself, as the
+REPL's daemon does from its host) and, on Linux, its own X display and
 the end of every process that holds its cookie (`display`). The kernel, the REPL, Pluto, MathJax's helper and the daemon's
 update prepare use it.
 

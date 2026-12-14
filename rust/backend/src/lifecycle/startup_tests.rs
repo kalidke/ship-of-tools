@@ -53,7 +53,7 @@ async fn failed_forget_removal_is_kept_for_the_next_start() {
     lease::write_or_delete(&path, &rec).unwrap();
 
     let (ws_events, _rx) = broadcast::channel(4);
-    let leases = begin(Some(state.path().to_path_buf()), &workspaces, &ws_events);
+    let (leases, _) = begin(Some(state.path().to_path_buf()), &workspaces, &ws_events);
     let req = FeLeaseReq { boot: own, pid: 1, created: 7001, token: None };
     let peer = PeerAuthenticated { pid: 1, created: 7001 };
     assert_eq!(leases.grant(&req, Some(&peer)).0, LeaseOutcome::Granted);

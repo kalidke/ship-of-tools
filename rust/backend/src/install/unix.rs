@@ -435,7 +435,10 @@ pub(super) struct Question<'a> {
 pub(super) fn question(q: &Question, a: &Asks) -> Result<(daemon::Work, bool), Stop> {
     let (socket, why) = (q.socket, q.why);
     let agents = daemon::agents_note(q.before, why);
-    let refuse_hint = format!("Restarting the daemon ends every live REPL and Pluto notebook (their variables are lost); {agents} Nothing under the install was changed. Ask whoever uses this computer, then re-run with --restart-daemon.");
+    let refuse_hint = |named: bool, unsure: bool| {
+        let ends = daemon::restart_ends(named, unsure);
+        format!("{ends} {agents} Nothing under the install was changed. Ask whoever uses this computer, then re-run with --restart-daemon.")
+    };
     // The run ends the unit it restarts, or the one its role's retire stops.
     let ends_unit = q.unit_runs || q.retire_stops;
     let (acting, act) = if q.retire_stops { ("stopping", "stopping it would end") } else { ("restarting", "restarting it would end") };
@@ -443,16 +446,16 @@ pub(super) fn question(q: &Question, a: &Asks) -> Result<(daemon::Work, bool), S
         let kids = (a.kids)();
         let (repl, pluto) = kids.as_ref().map_or((false, false), |k| (k.contains(&"repl"), k.contains(&"pluto")));
         if ends_unit && q.restart_flag {
-            (a.note)(&format!("note: the daemon on {socket} could not be told its version ({why}); restarting sotd.service ends any live REPL or Pluto notebook (--restart-daemon)"));
+            (a.note)(&format!("note: the daemon on {socket} could not be told its version ({why}); restarting sotd.service may end live REPLs and Pluto notebooks (--restart-daemon)"));
         } else if ends_unit && kids.as_ref().is_some_and(Vec::is_empty) {
             (a.note)(&format!("note: the daemon on {socket} could not be told its version ({why}); it has no REPL or Pluto child, so restarting sotd.service ends nothing live"));
         } else if ends_unit && (a.ask)(&daemon::ask_words(&[], repl, pluto, true)) {
             (a.note)(&format!("note: the daemon on {socket} could not be told its version ({why}); restarting sotd.service as answered"));
         } else {
             let hint = if ends_unit {
-                "Restarting the daemon ends every live REPL and Pluto notebook (their variables are lost); ask whoever uses this computer, then re-run with --restart-daemon."
+                format!("{} ask whoever uses this computer, then re-run with --restart-daemon.", daemon::restart_ends(false, true))
             } else {
-                "Find why it does not answer, or stop it, then run this again."
+                "Find why it does not answer, or stop it, then run this again.".to_string()
             };
             println!("       Nothing under the install was changed. {hint}");
             return Err(Stop::new(2, format!("a daemon runs on {socket} and could not be told its version ({why})")));
@@ -477,7 +480,7 @@ pub(super) fn question(q: &Question, a: &Asks) -> Result<(daemon::Work, bool), S
             (a.note)(&format!("{} (answered yes)", ended(&format!("{acting} the daemon ends"))));
         }
         None => {
-            println!("       Restarting the daemon ends those REPLs and notebooks (their variables are lost); {agents} Nothing under the install was changed. Ask whoever uses this computer, then re-run with --restart-daemon.");
+            println!("       {}", refuse_hint(true, false));
             let what = if q.retire_stops { format!("this run stops the daemon on {socket}, since this computer runs none in this role") } else { format!("the daemon on {socket} runs another version") };
             return Err(Stop::new(2, format!("{what}, and {}", ended(act))));
         }
@@ -495,12 +498,12 @@ pub(super) fn question(q: &Question, a: &Asks) -> Result<(daemon::Work, bool), S
                 unknown = true;
             } else if q.restart_flag {
                 unknown = true;
-                (a.note)(&format!("note: could not ask the daemon on {socket} in full ({reason}); restarting it ends any REPL or Pluto notebook that is live (--restart-daemon)"));
+                (a.note)(&format!("note: could not ask the daemon on {socket} in full ({reason}); restarting it may end live REPLs and Pluto notebooks (--restart-daemon)"));
             } else if (a.ask)(&daemon::ask_words(&live.rows, repl, live.pluto || pluto, true)) {
                 unknown = true;
                 (a.note)(&format!("note: could not ask the daemon on {socket} in full ({reason}); restarting it as answered"));
             } else {
-                println!("       {refuse_hint}");
+                println!("       {}", refuse_hint(!live.rows.is_empty(), true));
                 let rows = if live.rows.is_empty() { String::new() } else { format!(", and restarting it would end the REPLs of: {}", live.rows.join(", ")) };
                 return Err(Stop::new(2, format!("could not ask the daemon on {socket} in full: it runs another version{rows}; {reason}")));
             }

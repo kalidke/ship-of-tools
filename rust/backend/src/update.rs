@@ -110,9 +110,11 @@ async fn first_check_wait() {
 /// stage + prepare + arm in the background, apply at next launch. `auto`:
 /// additionally exit for the apply owner once armed, but ONLY while no
 /// clients are attached. Caveat (documented in the ADR amendment): "no
-/// clients" means no live daemon connections — detached tmux workspaces and
-/// their REPLs can still be running, and an auto restart interrupts them;
-/// `auto` is opt-in for exactly that reason.
+/// clients" means no live daemon connections — detached rows can still be
+/// running, and an auto restart ends every REPL whose host shares the
+/// daemon's kill domain (each a Windows host, and a Linux one born where the
+/// user manager gave the parent no scope) and the Pluto server; a REPL whose
+/// host outlives the daemon keeps running. `auto` is opt-in for that reason.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Mode {
     Off,

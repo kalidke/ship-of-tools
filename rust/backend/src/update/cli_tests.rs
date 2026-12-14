@@ -462,6 +462,21 @@ fn a_live_repl_is_one_the_daemon_says_is_ready() {
     assert_eq!((none.lines.len(), none.unsure.is_none(), repls_exit(&none)), (0, true, 0), "a server not started adds no Pluto line");
 }
 
+/// A ready REPL whose host outlives the daemon's restart (`repl_survives`) is not named: the restart does not end it.
+#[test]
+fn update_repls_names_only_repls_a_restart_ends() {
+    let reply = serde_json::json!({ "pluto_server_up": false, "workspaces": [
+        { "slug": "rig", "label": "Rig PC", "repl_state": "ready" },
+        { "slug": "kept", "label": "Kept", "repl_state": "ready", "repl_survives": true },
+        { "slug": "said", "label": "Said", "repl_state": "ready", "repl_survives": false },
+    ]});
+    assert_eq!(live_work(&reply).lines, ["repl Rig PC", "repl Said"]);
+    let kept = live_work(&serde_json::json!({ "pluto_server_up": false, "workspaces": [
+        { "slug": "kept", "label": "Kept", "repl_state": "ready", "repl_survives": true },
+    ]}));
+    assert_eq!((kept.lines.len(), repls_exit(&kept)), (0, 0), "only surviving REPLs: nothing a restart ends");
+}
+
 #[test]
 fn a_pluto_server_that_is_up_is_live_work_with_no_notebook_opened_through_the_daemon() {
     // Pluto's own home page opens notebooks the daemon never sees, so the server being up is the fact.

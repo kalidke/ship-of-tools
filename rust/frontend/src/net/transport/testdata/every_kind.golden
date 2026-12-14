@@ -56,7 +56,7 @@
 > {"v":4,"id":57,"kind":"req","op":"selection.set","payload":{"selection":null,"workspace_id":"sel.ws"}}
 > {"v":4,"id":58,"kind":"req","op":"preview.get","payload":{"fit_h":480,"fit_w":640,"node_id":"return.node","workspace_id":"return.ws"}}
 > {"v":4,"id":59,"kind":"req","op":"fe.shown","payload":{"row":{"covered":true,"preview":{"kind":"file","node_id":"files:sh.node","pinned":true,"view":{"kind":"page","page":2,"pages":3,"region":{"h":200,"height":600,"w":300,"width":800,"x":10,"y":20},"zoom":1.5}},"workspace_id":"sh.ws"}}}
-< golden Connected { session_id: "sess-1", revision: 0, host: None, project_root: None, proxy: false, resolved: Local, backend_version: "", repl_running: [], posts_as_person: false }
+< golden Connected { session_id: "sess-1", revision: 0, host: None, project_root: None, proxy: false, resolved: Local, backend_version: "", repl_running: [], repl_text: [], posts_as_person: false }
 < golden TreeChildrenFailed { workspace_id: Some("tc.ws"), parent_id: "tc.parent", error: "err-tree.children" }
 < golden Event { op: "nav.toggle_hidden", payload: Object {"code": String("code-nav.toggle_hidden"), "error": String("err-nav.toggle_hidden")} }
 < golden Event { op: "workspace.activate", payload: Object {"code": String("code-workspace.activate"), "error": String("err-workspace.activate")} }

@@ -243,7 +243,6 @@ async fn a_service_manager_counts_int_and_term_as_a_clean_stop() {
 }
 
 #[tokio::test]
-#[ignore = "needs a Julia 1.12 (SOT_JULIA_BIN, else julia); run by the harness job with --include-ignored"]
 async fn a_close_that_outlasts_its_bound_ends_with_1_and_takes_the_ephemeral_trees() {
     let _serial = SERIAL.lock().await;
     let mut fx = Fixture::new("close_backstop_with_live_birth");
@@ -260,7 +259,6 @@ async fn a_close_that_outlasts_its_bound_ends_with_1_and_takes_the_ephemeral_tre
     )
     .await;
     let mut run = spinning.run;
-    spinning.task.abort();
     crate::guard::close_by_lease(&run.env).await;
     let status = run.status_within(Duration::from_secs(60)).await;
     fx.save("status", format!("{status:?}"));
@@ -277,7 +275,7 @@ async fn a_close_that_outlasts_its_bound_ends_with_1_and_takes_the_ephemeral_tre
     assert_eq!(
         fx.saved("tree_ended"),
         Some("true"),
-        "the REPL's tree outlived the daemon's backstop exit"
+        "the daemon's tree outlived its backstop exit"
     );
 }
 

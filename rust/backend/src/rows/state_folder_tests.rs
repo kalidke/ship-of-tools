@@ -111,6 +111,20 @@ fn a_held_lock_keeps_the_folder() {
     assert_eq!(remove_now(&workspaces_of(&root), ID, Some(AGE_FLOOR)), Removal::Removed);
 }
 
+/// The sweep keeps a folder whose REPL lives: its host holds `repl/supervisor.lock`.
+#[test]
+fn the_state_folder_sweep_keeps_a_folder_whose_repl_lives() {
+    let _env = crate::paths::EnvPinned::fresh();
+    let (root, folder) = root_with(ID);
+    std::fs::create_dir_all(folder.join("repl")).unwrap();
+    let host = sot_capsule::supervisor::fence::lock_supervisor(&folder.join("repl")).unwrap();
+    let kept = remove_now(&workspaces_of(&root), ID, Some(AGE_FLOOR));
+    assert!(matches!(kept, Removal::Kept(why) if why.contains("REPL")), "{kept:?}");
+    assert!(folder.join("ended").is_file());
+    drop(host);
+    assert_eq!(remove_now(&workspaces_of(&root), ID, Some(AGE_FLOOR)), Removal::Removed);
+}
+
 #[test]
 fn a_scopes_record_keeps_the_folder() {
     let _env = crate::paths::EnvPinned::fresh();

@@ -604,6 +604,13 @@ impl Env {
     /// starts (Codex BLOCKER 1).
     #[cfg(target_os = "linux")]
     pub fn spawn_sotd_as_user_service(&self) -> (String, u32) {
+        self.spawn_sotd_as_user_service_with(&[])
+    }
+
+    /// [`Env::spawn_sotd_as_user_service`] with `extra` in the unit's environment as well; an `SOT_JULIA_BIN` there is
+    /// the daemon's Julia.
+    #[cfg(target_os = "linux")]
+    pub fn spawn_sotd_as_user_service_with(&self, extra: &[(&str, &str)]) -> (String, u32) {
         let unit = format!("sot-test-{}.service", uuid::Uuid::now_v7());
         let setenv = |k: &str, v: &std::ffi::OsStr| format!("--setenv={k}={}", v.to_string_lossy());
         let path = std::env::var_os("PATH").unwrap_or_default();
@@ -624,8 +631,11 @@ impl Env {
             .arg(setenv("PATH", &path))
             .arg(setenv("HOME", &home));
         // The Julia every other test daemon is given (`sotd_command`), so this one's kernel never runs a juliaup launcher.
-        if let Some(julia) = julia_binary() {
+        if let Some(julia) = julia_binary().filter(|_| !extra.iter().any(|(k, _)| *k == "SOT_JULIA_BIN")) {
             command.arg(setenv("SOT_JULIA_BIN", std::ffi::OsStr::new(&julia)));
+        }
+        for (k, v) in extra {
+            command.arg(setenv(k, std::ffi::OsStr::new(v)));
         }
         command
             .arg("--")
@@ -693,7 +703,8 @@ impl Env {
 /// sweep this env's own capsule processes
 /// ([`try_own_capsule_pids`], listed by argv naming this env's own state
 /// root, each ended through a handle opened first — never a pattern kill
-/// or a bare pid), THEN kill this env's own ISOLATED tmux
+/// or a bare pid), THEN end its REPL hosts ([`end_repl_hosts`], on
+/// Linux), THEN kill this env's own ISOLATED tmux
 /// server (F3) — in that exact order, on EVERY exit path including a
 /// panic, which a per-test teardown call can never guarantee.
 /// `_tmp`/`_runtime_tmp`'s own `Drop` (temp dir removal, the final step)
@@ -736,6 +747,13 @@ impl Drop for Env {
         // `Drop` never runs, the reaper does the same.
         #[cfg(any(windows, target_os = "linux"))]
         if let Err(error) = sweep_capsules(&self.state_root) {
+            eprintln!("Env::drop: {error}");
+        }
+
+        // (3) end this env's REPL hosts (`end_repl_hosts`): a host whose daemon's guard was killed outlives its daemon.
+        // Best-effort, as (2); when this `Drop` never runs, the reaper does the same.
+        #[cfg(target_os = "linux")]
+        if let Err(error) = end_repl_hosts(&self.state_root) {
             eprintln!("Env::drop: {error}");
         }
 

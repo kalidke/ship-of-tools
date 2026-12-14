@@ -556,9 +556,27 @@ impl Workspace {
                 // Default the REPL into THIS workspace's directory so user code
                 // runs in the session package's env, not the ShipToolsRepl
                 // shim, whether or not it has a Project.toml yet.
-                Repl::new(frame_tx, Some(self.workspace_id.clone()), self.project_root.clone(), sot_containment::process())
+                let (id, project) = (Some(self.workspace_id.clone()), self.project_root.clone());
+                // A test's REPL host runs in the test's process, its folder a temporary one.
+                #[cfg(test)]
+                return Repl::in_process(frame_tx, id, project, sot_containment::process());
+                #[cfg(not(test))]
+                return Repl::new(frame_tx, id, project, sot_containment::process(), repl_folder(&self.workspace_id), std::sync::Arc::new(repl_host_birth));
             })
             .clone()
+    }
+
+    /// Ends this row's REPL for the row's end (`Repl::end_for_row`); with no handle built, the host of its folder, which
+    /// an earlier daemon may have started. An error while the REPL is not proven ended: the caller keeps the row.
+    pub async fn end_repl(&self) -> anyhow::Result<()> {
+        if let Some(repl) = self.repl.get() {
+            return repl.end_for_row().await;
+        }
+        #[cfg(not(test))]
+        if let Some(folder) = repl_folder(&self.workspace_id) {
+            return crate::sidecars::repl::host::end_host(&folder).await;
+        }
+        Ok(())
     }
 
     /// Whether the Kernel handle has been constructed yet. Reflects
@@ -580,6 +598,12 @@ impl Workspace {
             .get()
             .map(|r| r.state().as_str())
             .unwrap_or(crate::sidecars::repl::lifecycle::ReplLifecycle::NotStarted.as_str())
+    }
+
+    /// Whether this workspace's REPL outlives a restart of its daemon (`Repl::survives`); false with no handle.
+    /// Consumed by `workspace.list` (`repl_survives`) and so by `sotd update repls`.
+    pub fn repl_survives(&self) -> bool {
+        self.repl.get().is_some_and(|r| r.survives())
     }
 }
 
@@ -624,6 +648,68 @@ impl Workspace {
             task,
         )
     }
+}
+
+/// The REPL's folder: `repl` in the row's state folder (`None`: this computer has no state folder, so no REPL starts).
+#[cfg_attr(test, allow(dead_code, reason = "a test's REPL folder is a temporary one"))]
+pub(crate) fn repl_folder(workspace_id: &str) -> Option<std::path::PathBuf> {
+    let root = sot_platform::host::state_dir::sot_state_dir()?;
+    Some(crate::rows::spawn::state_root::state_dir_for(&root, workspace_id).join("repl"))
+}
+
+/// The REPL's host birth (`sidecars::repl::host::HostBirth`): `sotd repl-host` from the daemon's own path as it
+/// started (`own_sotd_bin`, else `current_exe`), its standard error the daemon's log. On Unix the durable parent births
+/// it as it does a capsule's supervisor, with the REPL's folder as the claimed state folder and no scope of its own, so
+/// it outlives the daemon: on Linux in the parent's scope when the user manager gave the parent one (`--survives 1`),
+/// else in the daemon's control group (`--survives 0`); on macOS always (`--survives 1`). The host's working folder is
+/// the REPL's folder and its environment the daemon's.
+#[cfg(unix)]
+#[cfg_attr(test, allow(dead_code, reason = "a test's REPL host runs in the test's process"))]
+fn repl_host_birth(launch: &sot_repl_host::host::Launch) -> std::io::Result<crate::sidecars::repl::host::Born> {
+    use crate::rows::spawn::durable;
+    let mut launch = launch.clone();
+    launch.survives = cfg!(target_os = "macos") || durable::proxy::client().is_ok_and(|parent| parent.has_own_group());
+    let spec = durable::Spec {
+        state_dir: launch.dir.clone(),
+        program: own_sotd()?,
+        args: std::iter::once("repl-host".into()).chain(launch.args()).collect(),
+        inject_at: 1,
+        env: std::env::vars_os().collect(),
+        cwd: launch.dir.clone(),
+    };
+    let stderr = crate::rows::spawn::detach::supervisor_stderr_file().or_else(|_| std::fs::File::open("/dev/null"))?;
+    let child = match durable::launch(spec, &stderr)? {
+        durable::Launched::Child(child) => child,
+        durable::Launched::Contended => return Ok(crate::sidecars::repl::host::Born::Contended),
+    };
+    let (exited, born) = tokio::sync::oneshot::channel();
+    tokio::spawn(async move {
+        let _ = exited.send(child.wait().await.ok().flatten());
+    });
+    Ok(crate::sidecars::repl::host::Born::Started(born))
+}
+
+/// The daemon's own path as it started (`own_sotd_bin`), else the running image's.
+pub(crate) fn own_sotd() -> std::io::Result<std::path::PathBuf> {
+    match crate::agents::env::own_sotd_bin() {
+        Some(own) => Ok(std::path::PathBuf::from(own)),
+        None => std::env::current_exe(),
+    }
+}
+
+/// The REPL's host birth on Windows: `sotd repl-host` created directly (`spawn::detach::spawn_repl_host`), outside the
+/// daemon's job where the job allows breakaway (`--survives 1`; the host then says it survives only when it is in no job
+/// at all) and else inside it (`--survives 0`), its working folder the REPL's folder and its environment the daemon's.
+#[cfg(windows)]
+#[cfg_attr(test, allow(dead_code, reason = "a test's REPL host runs in the test's process"))]
+fn repl_host_birth(launch: &sot_repl_host::host::Launch) -> std::io::Result<crate::sidecars::repl::host::Born> {
+    let args = |survives| sot_repl_host::host::Launch { survives, ..launch.clone() }.args();
+    let mut host = crate::rows::spawn::detach::spawn_repl_host(&own_sotd()?, args, &launch.dir)?;
+    let (exited, born) = tokio::sync::oneshot::channel();
+    tokio::spawn(async move {
+        let _ = exited.send(host.wait().await.ok().and_then(|status| status.code()));
+    });
+    Ok(crate::sidecars::repl::host::Born::Started(born))
 }
 
 pub(crate) fn now_unix() -> i64 {

@@ -6,6 +6,7 @@ fn cell() -> SharedLifecycle {
         state: ReplLifecycle::NotStarted,
         notice: None,
         start: None,
+        survives: false,
     }))
 }
 

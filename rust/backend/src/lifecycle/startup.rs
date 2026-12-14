@@ -20,13 +20,15 @@ use crate::rows::{Workspace, WorkspaceChanged, Workspaces};
 
 /// The daemon's leases, built from the record before any connection is
 /// accepted, so no grant can rewrite the record from a state that lacks
-/// it. With no state root there is no record: no plan, no resume, as the
-/// resume skip has always been.
+/// it, and whether the start resumes its rows (a Resume or a Pending), when
+/// the daemon attaches their live REPLs before it serves
+/// (`rows::run::repls`); a Cleanup ends them instead. With no state root
+/// there is no record: no plan, no resume, as the resume skip has always been.
 pub(crate) fn begin(
     state_root: Option<PathBuf>,
     workspaces: &Workspaces,
     ws_events: &broadcast::Sender<WorkspaceChanged>,
-) -> Arc<Leases> {
+) -> (Arc<Leases>, bool) {
     let own_boot = sot_platform::identity::challenge::boot_identity();
     let now_ms = lease::now_ms();
     if let Err(e) = &own_boot {
@@ -38,7 +40,7 @@ pub(crate) fn begin(
              ({} unset)",
             crate::rows::STATE_ROOT_HINT
         );
-        return Arc::new(Leases::new(own_boot.ok(), None, None, false));
+        return (Arc::new(Leases::new(own_boot.ok(), None, None, false)), false);
     };
     let path = state_root.join(bounds::HELD_RECORD_FILE);
     let read = lease::read_record(&path);
@@ -79,7 +81,7 @@ pub(crate) fn begin(
             });
         }
     }
-    leases
+    (leases, plan != StartPlan::Cleanup)
 }
 
 /// A startup Cleanup: `rows` ended without a resume, by the shutdown's

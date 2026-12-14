@@ -14,7 +14,10 @@ processes that serve them, and the window holds one connection to each daemon it
   bounded screen file and serving the row's one socket. Rows outlive the window and the daemon by design; the last window's lease decides whether a
   computer's rows end when it closes.
 - Julia children of the daemon: a kernel per row (Julia-aware previews and project scans; it never runs user code and
-  never loads the user's environment), a REPL per row (runs user code in the row's environment), one Pluto server.
+  never loads the user's environment), a REPL per row (runs user code in the row's environment; its Julia is the child
+  of the REPL's own host, `sotd repl-host`, which on Linux and macOS the durable parent starts and on Windows the daemon
+  creates outside its own job, with a console of its own and no window, so the REPL outlives the daemon as a row does),
+  one Pluto server.
 - Other computers: `hosts.toml` declares them and names the hub; the window reaches a far daemon over ssh into
   `sotd stdio-bridge`. Sessions message each other through the comm folder `~/.sot-comm`.
 
@@ -39,7 +42,7 @@ and tests whole; Order of passes says how a load is counted.
 | messaging | `filed` only when the line is appended; a wake for an idle row; one writer per registry | 139 | 308 | 22 | 22 | no (2x) |
 | agents | rows get one argv and environment per agent kind and account, with folder trust prepared first | 137 | 79 | 10 | 12 | borderline |
 | files | a workspace's files confined to its root; versioned writes; delete is a trash | 37 | 19 | 6 | 48 | yes |
-| sidecars | per row a kernel and a REPL, per daemon Pluto and MathJax; callers submit and wait a stated bound, never spawn | 106 | 119 | 42 | 34 | borderline |
+| sidecars | per row a kernel and a REPL, the REPL outliving its daemon on Linux and macOS; per daemon Pluto and MathJax; callers submit and wait a stated bound, never spawn | 106 | 119 | 42 | 34 | borderline |
 | pages | nothing served that an op did not grant; loopback only; a remote window reaches pages over its one link | 36 | 50 | 12 | 26 | yes |
 | fe-net | one connection per dialled host, retried on a pace; typed requests and events, never bytes | 62 | 33 | 22 | 79 | yes |
 | fe-ui | one UI thread owns all view state; one wgpu pass draws every pixel | 391 | 194 | 66 | 29 | no (3x) |
@@ -85,9 +88,12 @@ over this page. The table above says what each guarantees to the rest.
 - **files:** `rust/backend/src/files/CLAUDE.md`. Rests on: containment (gio trash), sidecars (the kernel's previews).
   Owns: `.concept/`, `.sot-trash/`, the watches. Does not: interpret file content.
 - **sidecars:** `rust/backend/src/sidecars/CLAUDE.md`. The REPL announces its browser ports through a capability pages
-  owns, so sidecars names nothing in pages. Rests on: containment, platform, the julia resolver. Does not: serve pages.
+  owns, so sidecars names nothing in pages. Rests on: containment, platform, the julia resolver, capsule (the REPL
+  folder's fence, the birth claim, the endpoint), rows' durable parent (through `HostBirth`). Does not: serve pages.
   Its child primitives (a child's folder, its display, its stderr tail) and the Julia resolver are the crate
-  `sot-sidecar-child` (`rust/sidecar-child/`), which calls nothing of the daemon's.
+  `sot-sidecar-child` (`rust/sidecar-child/`), which calls nothing of the daemon's. The crate `sot-repl-host`
+  (`rust/repl-host/`) holds the REPL child's recipe and the REPL host (`sotd repl-host`), its relay and its lane; no
+  daemon starts a host yet.
 - **pages:** `rust/backend/src/pages/CLAUDE.md`. Rests on: topology, sidecars (Pluto's grant), containment. Owns: the
   grant tables (memory only). Does not: render documents itself.
 - **fe-net, fe-ui:** `rust/frontend/src/net/CLAUDE.md` and `rust/frontend/src/ui/CLAUDE.md`. fe-net rests on wire, topology, platform, lifecycle's window lease; owns
@@ -103,9 +109,10 @@ over this page. The table above says what each guarantees to the rest.
 
 Today (crates): platform <- {containment, protocol, capsule, updater}; protocol <- capsule (the row socket's frames,
 since 6c-1a1); protocol <- chat; platform <- chat; chat <- backend; {protocol, capsule} <- topology;
-{platform, protocol, containment} <- sidecar-child <- backend; the backend depends on protocol, topology, updater,
-containment, capsule, chat, sidecar-child and platform, the frontend on all of those but containment, chat and
-sidecar-child. Wire
+{platform, protocol, containment} <- sidecar-child <- backend; {sidecar-child, capsule, containment, platform,
+protocol} <- repl-host <- backend; the backend depends on protocol, topology, updater, containment, capsule, chat,
+sidecar-child, repl-host and platform, the frontend on all of those but containment, chat, sidecar-child and
+repl-host. Wire
 (protocol) depends on platform alone; topology on wire, platform and capsule (the capsule's `Endpoint`); containment
 on platform alone. Inside `sot-backend`
 (one binary, no library target) the modules form one cycle: {agents chat clients comm files lifecycle pages rows server
@@ -120,8 +127,9 @@ Target (one crate per subsystem, acyclic; a call the contract does not name does
 - capsule -> platform (and its own store, leg, supervisor, lanes, attach client inside, or the D2 replacement)
 - topology -> wire, platform, containment, capsule (the lane client's endpoint)
 - sidecar-child -> wire, platform, containment
+- repl-host -> wire, platform, containment, capsule, sidecar-child
 - files, agents -> wire, platform, containment
-- sidecars -> wire, platform, containment, sidecar-child
+- sidecars -> wire, platform, containment, sidecar-child, repl-host
 - pages -> wire, topology, containment, sidecars (Pluto's grant read through a narrow trait)
 - messaging -> wire, topology, platform, containment
 - rows -> capsule, agents, sidecars, files, messaging (handle binding), containment, platform
@@ -139,8 +147,10 @@ the roster's `ClientGuard`.
 
 Same on all three except: containment (Linux: guard subreaper; macOS: only controlled ends end children, the birth
 lock; Windows: jobs and console groups); server (Unix: peer uid at accept; Windows: the pipe's owner-only descriptor
-and inbound buffer); capsule (pty on Unix, ConPTY on Windows); sidecars (Linux only: the per-child X display and the
-local monitor sampler); distribution (sh and systemd on Linux, sh on macOS, PowerShell 5.1 and a launch supervisor on
+and inbound buffer); capsule (pty on Unix, ConPTY on Windows); sidecars (Linux only: the per-child X display, the REPL
+host's guard and the local monitor sampler; a REPL outlives its daemon on all three, on Windows only where every job
+above the daemon allows its host to break away);
+distribution (sh and systemd on Linux, sh on macOS, PowerShell 5.1 and a launch supervisor on
 Windows).
 
 ## Decisions in force (settled 2026-10-20)
@@ -189,6 +199,21 @@ archive, stays pinned at the release until a plain install. That evening the ses
 maintainer uses moved it to the release by a plain install, on his word in its own pane (its daemon restarted, ending
 one open REPL), and the comm matrix then passed between it and the hub, six lines of six. It is 0.7.5 with what this
 page names past 0.7.5 below.
+On `main` since 2026-12-09, used by no person, after the maintainer asked on 2026-12-08 that a session's Julia REPL
+outlive a daemon restart: a session's REPL keeps its process and variables across a daemon restart on Linux and macOS
+(an update's restart, a launcher's replace, a crash, and a stop of the daemon's unit where the user manager gives the
+durable parent a scope of its own) and on Windows (an update's restart, a launcher's replace and a crash, where every
+job above the daemon allows the REPL's host to break away from it; elsewhere the host tells the daemon at its start
+that it will not outlive it, and the update and the launcher's notice name that REPL); a Close and a session's removal still end
+it. The update's question, the installer's refusal and the launch notice name only the REPLs a restart ends (a
+REPL that outlives the restart is not named, and Pluto alone is named as Pluto), and a move back to an older release,
+by a rollback or by an older installer followed by the daemon's restart, ends the REPLs first, so no session gets a
+second Julia. A start after such a restart reaches every live REPL before it answers a window, so the REPL reads live
+at once; a run begun before the restart reopens in its window, or opens, marked carried, in a window started again on
+the same computer, shows what it printed while the daemon was away (its last 64 KiB of text), goes on with what it
+prints from the reconnect, and can be interrupted; and a REPL of another version than the daemon's, or one that ended
+while no daemon ran, says so at the next run, one that a reboot or a logout ended as ended with the computer or its
+session (REPL-SURVIVES-DAEMON).
 v0.7.5 was published 2026-12-01. Its cut, its publish and what it carries are told below,
 where this page speaks of v0.7.5. v0.7.4 was published 2026-11-28; its cut, its installs and what it carries are
 told below, where this page speaks of the 0.7.4 candidates and of what `main` holds past 0.7.3. v0.7.3 was published

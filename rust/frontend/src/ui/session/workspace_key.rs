@@ -103,7 +103,8 @@ impl State {
         // host's entries would be a silent no-op (miss) at best.
         let to_key: WsKey = (host.clone(), DEFAULT_KEY.to_string());
         self.parked_views.migrate(&from_key, to_key.clone());
-        self.repl_model.migrate_default_key(&from_key, to_key.clone());
+        let active = self.active_ws_key();
+        self.repl_model.migrate_default_key(&from_key, to_key.clone(), &active);
         // The README-defaulted one-shot marker is keyed the same way (an
         // ADR-0017 resume can restore the active ws BY SLUG pre-learn); a
         // slug-keyed marker left behind would let the README default fire a

@@ -51,14 +51,18 @@ of each.
    recorded, as the close counts it, and claims the slugs of the rows it lists before any listener binds and
    holds them until it ends (`Workspaces::claim_create`), so a same-label create is refused meanwhile and the Cleanup
    never ends a row a window created. The leases are built from the record, and a listed row's `forget` dropped, before
-   any connection is accepted.
+   any connection is accepted. A Resume or a Pending also attaches each row's live REPL before the listener binds
+   (`startup::begin` says the plan resumes; `server/mod.rs` awaits `rows::run::repls::attach_live_repls`, 4 at a time,
+   at most `BOOT_ATTACH_BOUND`, 3 s; what is left attaches while the daemon serves), so a window's first hello finds
+   each REPL as its child is; a Cleanup attaches none, and its ends reach each REPL through `end_for_row`.
 5. **The close stops accepting before it touches a row, and ends within `SHUTDOWN_BOUND` plus the terminal's waits.** The accept loop breaks on
    `Leases::gone` and drops the listener before `shutdown::run`; the close asks rows to end every row without resuming
    any (`rows::end::end_every`) by one deadline, counts each row not confirmed ended, writes the final record
    (`not_ended` stays recorded until a window acknowledges it), and a backstop thread calls the terminal with code 1 at `SHUTDOWN_BOUND` after the close decision (it is armed when
    `shutdown::run` starts, after the listener's teardown in `server/listen.rs`, not at the decision itself). The
    terminal then adds up to `FIRE_WAIT` and `FOLDERS_WAIT` (guarantee 6), so the process's exit is within
-   `SHUTDOWN_BOUND` + `FIRE_WAIT` + `FOLDERS_WAIT` (4 s over the bound) of the decision plus the listener teardown;
+   `SHUTDOWN_BOUND` + `FIRE_WAIT` + `FOLDERS_WAIT` (4 s over the bound) of the decision plus the listener teardown and
+   guarantee 6's question to the daemon's program (at most 2 s, and 11 s more at a downgrade);
    charging those waits inside the bound is open (docs/defects.md: SHUTDOWN-BOUND-TAIL). A close that finishes exits 0. The update restart exits 75 only while no shutdown has begun:
    `Leases::commit_update` moves the phase to `Updating` under the lease lock, so no close begins afterwards, and a close
    that began first refuses the update. Limit: a child creation stalled in the OS can delay the fire (containment's limit
@@ -66,8 +70,17 @@ of each.
 6. **Every controlled end of the serving daemon takes one terminal, `shutdown::exit`.** The first caller claims the exit
    and its code stands (`Signal::claim_exit`; a second waits for the process to end under it); it fires the child
    signal on a thread of its own and waits at most `FIRE_WAIT` (2 s) for the answer, logs a failed or unanswered fire,
-   removes its Julia children's temporary folders waiting at most `FOLDERS_WAIT` (2 s) (`sidecars::child::remove_own`),
-   then makes the process's one raw exit; when no thread can be started for the fire it exits without it, logging that.
+   waits for its REPLs' hosts to be let go (the fire detaches them, sidecars' R3: `sidecars::repl::wait_detached`)
+   and removes its Julia children's temporary folders, the two together waiting at most `FOLDERS_WAIT` (2 s)
+   (`sidecars::child::remove_own` gets what the detach left), then makes the process's one raw exit; when no thread can be started for the fire it exits without it, logging that.
+   The daemon that holds the daemon lock asks, before the claim (`exit`, `exit_by_signal`), whether the program now at
+   its path speaks its REPL hosts' lane (`sidecars::repl::host::program_reaches_hosts`: `repl-host --protocol` within
+   2 s, on a thread of its own, so a creation stalled in the OS costs the 2 s); when that program is gone, fails or names another lane (a release older than the REPL hosts, which an older
+   installer laid before its restart), the terminal ends every REPL host of the account after the detach
+   (`end_all_hosts`, repl-host's guarantee 9, within its 11 s), so a downgrade adds at most 13 s to the end and any other
+   end of that daemon one run of the program. Limits: no answer within 2 s, or no way to ask, leaves the hosts running
+   and is logged; any other process that takes the terminal asks nothing; an end that does not take the terminal (a
+   kill, a crash) ends no host, and the rollback's guard covers the move it makes (`scripts/CLAUDE.md`).
    Between the claim and the fire the terminal retires the in-process services registered with
    `retire::participants()` (the project chat, `chat::Chat`, registers when the daemon is the hub at its boot, whatever its files gave, so a service a later reload starts retires too; a hub with no chat configured is a participant whose stop has nothing to end; nothing else is migrated): every participant's admission
    closes, then every stop is asked, then each is awaited, all by one bound, `RETIRE_WAIT` (1 s), on a thread of its
@@ -111,12 +124,14 @@ points of the daemon-lifetime harness (`test_gates.rs`, feature `daemon-lifetime
 `sot_protocol::ops::lease` (the window and the launcher share them: `launcher_bounds_match_ops`); the window's lease
 half (`rust/frontend/src/lease.rs`, `lease_exit.rs`) and `scripts/sot-lease.ps1`. Test seams: `SOT_TEST_SHUTDOWN_BOUND_MS`
 and `SOT_TEST_HANDOVER_BOUND_MS` (read once per process, unset in every deployment); `SOT_TEST_MAIN_OUTCOME`,
-`SOT_TEST_GATES` and their kin are read only by a build with `daemon-lifetime-faults` (an installed binary reads none).
+`SOT_TEST_SPAWN_TREE` (a shell command the daemon starts at its start through its own signal and holds while it serves,
+so the guard's drain cases end a tree the daemon itself started, never a REPL's), `SOT_TEST_GATES` and their kin are
+read only by a build with `daemon-lifetime-faults` (an installed binary reads none).
 
 ## Calls in
 `sot_containment` (`process()`, `Signal::fire`, `claim_exit`, `reset_child_signal`, the guard's `require_one_thread`,
 `install`, `guard_pid`), rows (`rows::end::{end_every, forget}`, `rows::resume_all`, `Workspaces::{claim_create,
-close_gate_and_settle, list}`), sidecars (`child::remove_own`), the server (the accept loop's break on `Leases::gone`,
+close_gate_and_settle, list}`), sidecars (`repl::wait_detached`, `child::remove_own`), the server (the accept loop's break on `Leases::gone`,
 `handle_connection` handing a lease connection to `lease::hold`), `sot_platform` (`sot_state_dir`, `boot_identity`,
 `write_durable`, `remove_durable`), `sot_protocol::ops::lease`, tokio, tracing, libc (the signal thread).
 
@@ -144,9 +159,9 @@ One per guarantee. Paths are under `rust/backend/` (`src/lifecycle/` unless they
 | 1 | grant only to the OS's peer | `lease_tests.rs`: `lease_claim_table`, `boots_match_table`, `grant_refused_when_record_cannot_be_written` |
 | 2 | one record | `lease_tests.rs`: `record_roundtrip_and_empty_file_is_deleted`, `record_write_syncs_its_directory`, `record_survives_other_windows_keep`, `pending_deadline_is_persisted_once`; `tests/window_lease/lease.rs`: `closing_flag_spans_shutdown` |
 | 3 | the last departure decides | `lease_tests.rs`: `departure_table`, `handover_table`, `latest_intent_wins_table`, `lease_generation_fences_removal`, `pending_expiry_shuts_down`; `tests/window_lease/lease.rs`: `last_one_out_two_windows`, `keep_is_open_ended`, `relaunch_handover_expires_then_shuts_down`, `unannounced_disconnect_is_a_handover`, `lease_end_any_way_departs`, `malformed_lease_line_does_not_depart`, `lane_connection_close_does_not_shut_down`, `close_after_keep_on_one_lease_shuts_down`; frontend `ui/app/exit_tests.rs`: `native_quit_delivers_close_before_the_transport_ends` (headless delivery, native menu not exercised); `scripts/tests/test-launcher-leases.ps1` case 11h (explicit shutdown Close before EOF) |
-| 4 | the start plan | `lease_tests.rs`: `startup_plan_table`, `startup_plan_boot_row_compares_only_two_nonempty_boots`, `lease_during_startup_cleanup_keeps_the_record`; `startup_tests.rs`: `failed_forget_removal_is_kept_for_the_next_start`; `src/rows/ops/create_tests.rs` (the Cleanup's slug claim) |
+| 4 | the start plan | `lease_tests.rs`: `startup_plan_table`, `startup_plan_boot_row_compares_only_two_nonempty_boots`, `lease_during_startup_cleanup_keeps_the_record`; `startup_tests.rs`: `failed_forget_removal_is_kept_for_the_next_start`; `src/rows/ops/create_tests.rs` (the Cleanup's slug claim); `tests/repl_host.rs::a_repl_outlives_its_daemon_and_the_next_daemon_reaches_it` (a resumed start's REPL reads `ready` before any request) |
 | 5 | the close and its bound | `lease_tests.rs`: `not_ended_survives_restart_until_acked`, `shutdown_keeps_an_unacked_loaded_count`, `close_during_startup_cleanup_writes_closing`; `src/update_tests.rs`: `a_committed_update_is_not_undone_by_a_later_close`; `tests/window_lease/lease.rs`: `create_during_shutdown_refused`, `shutdown_bound_is_end_to_end`, `never_run_rows_count_as_ended`, `shutdown_ends_a_child_that_left_the_agents_process_group`; `tests/daemon_lifetime/outcomes.rs`: `a_close_that_outlasts_its_bound_ends_with_1_and_takes_the_ephemeral_trees` |
-| 6 | one terminal | `shutdown_tests.rs`: `the_first_controlled_exit_decides_the_code`, `the_terminal_does_not_wait_for_a_stalled_creation`, `a_terminal_with_no_thread_to_fire_on_exits_without_the_fire`, `the_terminal_removes_the_folders_within_their_wait_before_it_exits`; `retire_tests.rs`: `participants_close_stop_complete_and_then_the_terminal_runs`, `a_stalled_participant_is_reported_incomplete_within_the_bound_and_the_exit_stands`, `no_participant_means_nothing_to_retire`; `tests/daemon_lifetime/outcomes.rs`: `a_main_outcome_becomes_the_launched_status`, `early_commands_and_boot_refusals_keep_their_statuses`, `a_service_manager_counts_int_and_term_as_a_clean_stop` |
+| 6 | one terminal | `shutdown_tests.rs`: `the_first_controlled_exit_decides_the_code`, `the_terminal_does_not_wait_for_a_stalled_creation`, `a_terminal_with_no_thread_to_fire_on_exits_without_the_fire`, `the_terminal_removes_the_folders_within_their_wait_before_it_exits`; `retire_tests.rs`: `participants_close_stop_complete_and_then_the_terminal_runs`, `a_stalled_participant_is_reported_incomplete_within_the_bound_and_the_exit_stands`, `no_participant_means_nothing_to_retire`; `tests/daemon_lifetime/outcomes.rs`: `a_main_outcome_becomes_the_launched_status`, `early_commands_and_boot_refusals_keep_their_statuses`, `a_service_manager_counts_int_and_term_as_a_clean_stop`; `tests/daemon_lifetime/updates.rs::a_daemon_whose_program_no_longer_speaks_the_lane_ends_its_repls` (a daemon run from a copy, the copy replaced by a script that exits 2, then TERM: the REPL ends) |
 | 7 | INT and TERM | `signal_exit.rs`: `an_installation_failure_is_a_concrete_failure_exit`; `tests/daemon_lifetime/outcomes.rs`: `int_and_term_end_a_stalled_daemon_whatever_mask_it_inherited` |
 | 8 | the window keeps an unanswered request | `lease_leave_tests.rs`: `leave_failure_table`, `second_close_during_handover_exits_zero_on_every_path`, `forced_exit_delivers_the_queued_close`; `lease_grant_tests.rs`: `an_unanswered_lease_is_named_and_held_until_its_answer`, `harness_never_leases`; `scripts/sot-lease.ps1` (Windows: `Open-SotLease` keeps an unanswered request) is held by `scripts/tests/test-launcher-leases.ps1` case 11g (`an unanswered lease is kept`); `lease_delivery_tests.rs`: `frozen_worker_and_multiple_holders_share_one_deadline`, `held_book_does_not_extend_forced_delivery` |
 | 9 | the notice | `lease_grant_tests.rs`: `no_lease_status_line`; `lease_leave_tests.rs`: `mixed_outcomes_show_the_sum`, `not_ended_status_line` |

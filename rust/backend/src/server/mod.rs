@@ -62,6 +62,7 @@ pub async fn run(opts: Opts) -> Result<()> {
     // predecessor is still shutting down. With no state root there is no
     // record to fence, the same posture as the resume skip below.
     let _daemon_lock = take_daemon_lock(&opts).await?;
+    crate::sidecars::repl::host::mark_serving();
 
     // Only the daemon that holds the lock refreshes the hub's relay units: a `sotd.service` start that waits out another
     // holder and exits is not restarted into a reload of the user manager.
@@ -161,7 +162,7 @@ pub async fn run(opts: Opts) -> Result<()> {
     // resume (`startup::begin`). Here because a Cleanup's ends publish on
     // the workspace bus, and before any listener binds, so the record is
     // in the leases before the first grant.
-    let leases = crate::lifecycle::startup::begin(sot_platform::host::state_dir::sot_state_dir(), &workspaces, &ws_events_tx);
+    let (leases, resumes) = crate::lifecycle::startup::begin(sot_platform::host::state_dir::sot_state_dir(), &workspaces, &ws_events_tx);
     tokio::spawn(crate::lifecycle::lease::ticker(leases.clone()));
 
     // Topology write path (plan §B "Editing the master list"): one store
@@ -222,6 +223,9 @@ pub async fn run(opts: Opts) -> Result<()> {
     // across both listeners so the live count spans transports; each
     // connection registers on hello and deregisters on drop.
     let clients = Clients::new();
+    // A run a REPL's host carried over a restart goes back to the window that numbered it (`numbers::adopt`).
+    let windows = clients.clone();
+    crate::sidecars::repl::numbers::install_windows(move |host, instance| windows.window_numbers(host, instance));
 
     // Page verbs receive only the facts and command route they use, after the roster and bus exist.
     let states_rows = workspaces.clone();
@@ -276,6 +280,12 @@ pub async fn run(opts: Opts) -> Result<()> {
         crate::chat::HUB_CHECK,
         sot_chat::delivery::Timing::PRODUCT,
     );
+
+    // A resumed start reaches its rows' live REPLs before the listener binds, so a window's first hello finds each as
+    // its child is (`rows::run::repls`, bounded).
+    if resumes {
+        crate::rows::run::repls::attach_live_repls(&workspaces).await;
+    }
 
     let label = Arc::new(opts.label);
     let mut tasks: Vec<tokio::task::JoinHandle<Result<()>>> = Vec::new();

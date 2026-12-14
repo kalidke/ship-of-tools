@@ -116,6 +116,29 @@ linux_check "a daemon-reload followed the restore" "2" "$(reloads "$d")"
 check "the checkout flipped back" "$d/prev-co" "$(readlink "$d/prefix/repo/current")"
 
 # ---------------------------------------------------------------------------
+case_start "rollback_ends_the_repls_before_a_program_that_cannot_reach_them"
+# The rollback asks both programs which REPL lane they speak (`sotd repl-host --protocol`): a .prev that fails the
+# question (a release older than the REPL hosts) cannot reach the hosts the bad release started, so the bad release's
+# sotd ends them first (`repl-host end-all`); a .prev that speaks the same lane leaves them running. The stand-ins
+# record what they are asked, under the lane each answers, so the bad release's own program is seen asked.
+standin() {  # <file> <the lane it answers, or empty to fail the question>
+    { echo '#!/bin/sh'
+      echo "echo \"lane-$2 \$0 \$*\" >> '$d/asked'"
+      if [ -n "$2" ]; then echo "[ \"\$*\" = 'repl-host --protocol' ] && echo $2"; else echo "[ \"\$*\" = 'repl-host --protocol' ] && exit 2"; fi
+      echo 'exit 0'
+    } > "$1"
+    chmod 0755 "$1"
+}
+for prev in "" 1; do
+    d="$WORK/ap-repl-$prev"; mk_apply_fixture "$d" 1 1; run_apply "$d"
+    standin "$d/prefix/bin/sotd" 1; standin "$d/prefix/bin/sotd.prev" "$prev"
+    run_apply "$d" --rollback
+    ended="$(grep -cxF "lane-1 $d/prefix/bin/sotd repl-host end-all" "$d/asked" || true)"
+    check "a .prev answering '${prev:-nothing}': the bad release's end-all runs (1) or not (0), and the rollback completes" \
+        "$([ -n "$prev" ] && echo 0 || echo 1) 1" "$ended $(grep -c 'rollback complete' "$d/out" || true)"
+done
+
+# ---------------------------------------------------------------------------
 case_start "failed_apply_keeps_old_record_and_pending"
 d="$WORK/ap7"; mk_apply_fixture "$d" 1 1
 chmod 0555 "$d/home/.local/bin"
@@ -404,8 +427,9 @@ check "the pull carries the stall bound" "0" \
 case_start "the ensure replaces a daemon an update left on the old binary (sot_daemon_current)"
 # An apply that ran while the daemon ran swaps the binary and leaves the process (a Windows field box, 2026-10-16: an
 # rc1 daemon kept serving after rc9.13 landed, and every launch kept it because its pipe answered). The stand-in sotd is
-# a daemon that listens on its --socket and logs its pid, a bridge that connects, and a same-version that answers
-# STUB_THEIRS (exit 3) or nothing (exit 0). The stand-in ps lists this account's processes as the old daemon's: the
+# a daemon that listens on its --socket and logs its pid, a bridge that connects, a same-version that answers
+# STUB_THEIRS (exit 3) or nothing (exit 0), and an `update repls` that prints STUB_REPLS and exits STUB_REPLS_RC (1, a
+# daemon that cannot say, when unset). The stand-in ps lists this account's processes as the old daemon's: the
 # ensure finds it there by its socket and ends it by its pid.
 d="$WORK/stale"; mkdir -p "$d/bin" "$d/home" "$d/prefix"
 cat > "$d/bin/sotd" <<'PY'
@@ -418,6 +442,10 @@ if a[:1] == ["stdio-bridge"]:
     except OSError:
         sys.exit(1)
     sys.exit(0)
+if a[:1] == ["update"]:
+    if os.environ.get("STUB_REPLS"):
+        print(os.environ["STUB_REPLS"])
+    sys.exit(int(os.environ.get("STUB_REPLS_RC", "1")))
 if a[:1] == ["same-version"]:
     if os.environ.get("STUB_RACE"):
         # another launch replaces the daemon while this one's probe is out: it ends the old one, starts a new one
@@ -480,7 +508,7 @@ stale_ensure() {  # [STUB_THEIRS]: run the ensure once; its rc and stderr in ST_
 stale_ensure
 check "a daemon of this version is kept" "0 1 alive" \
     "$ST_RC $(grep -c '^daemon ' "$d/log") $(state "$old")"
-stale_ensure 0.6.6-rc1
+STUB_REPLS='repl Rig PC' STUB_REPLS_RC=3 stale_ensure 0.6.6-rc1
 new="$(sed -n 's/^daemon //p' "$d/log" | tail -1)"
 check "a daemon of another version is ended and this version's started in its place" "0 gone 2 up" \
     "$ST_RC $(state "$old") $(grep -c '^daemon ' "$d/log") $(sot_socket_open "$d/bin/sotd" "$d/s.sock" && echo up || echo down)"
@@ -489,13 +517,19 @@ case "$ST_ERR" in
     *) check "the ensure says which version it replaced" "a replacing line" "$ST_ERR" ;;
 esac
 case "$ST_ERR" in
-    *"their REPLs restart"*) check "the ensure says the rows keep running and the REPLs restart" ok ok ;;
-    *) check "the ensure says the rows keep running and the REPLs restart" "the cost sentence" "$ST_ERR" ;;
+    *"replacing it (its rows keep running; these REPLs restart: Rig PC)"*) check "the ensure says what the replace ends" ok ok ;;
+    *) check "the ensure says what the replace ends" "the cost sentence" "$ST_ERR" ;;
 esac
-case "$ST_NOTICE" in
-    *"was replaced; its rows keep running and their REPLs restart"*) check "the launch notice names the replace and its cost" ok ok ;;
-    *) check "the launch notice names the replace and its cost" "the cost sentence" "$ST_NOTICE" ;;
-esac
+check "the launch notice names the replace and what it ends" "the backend ran 0.6.6-rc1 and was replaced; its rows keep running; these REPLs restart: Rig PC" "$ST_NOTICE"
+cost() {  # <lines> <rc>: the words of a replace whose daemon's `update repls` prints LINES and exits RC
+    STUB_REPLS="$1" STUB_REPLS_RC="$2" bash -c '. "$1"; sot_replace_cost "$2" "$3"' cost "$LIB" "$d/bin/sotd" "$d/s.sock"
+}
+check "the notice names the REPLs a replace ends" "its rows keep running; these REPLs restart: Rig PC, scan" "$(cost "$(printf 'repl Rig PC\nrepl scan')" 3)"
+check "the notice names Pluto alone as Pluto" "its rows and their REPLs keep running; the Pluto server and its notebooks end" "$(cost 'pluto server' 3)"
+check "the notice names the REPLs and Pluto" "its rows keep running; these REPLs restart: Rig PC; the Pluto server and its notebooks end" \
+    "$(cost "$(printf 'repl Rig PC\npluto server')" 3)"
+check "the notice says nothing ends when nothing would" "its rows and their REPLs keep running" "$(cost '' 0)"
+check "the notice of a daemon that cannot say" "its rows keep running; their REPLs may restart" "$(cost 'repl Rig PC' 1)"
 # A window holds a lease: the daemon of another version is kept, and the launch says it is out of date.
 ps_before="$(grep -c '^daemon ' "$d/log")"
 printf '%s sotd %s/bin/sotd --socket %s/s.sock --label sot\n' "$new" "$d" "$d" > "$d/pslist"

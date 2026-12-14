@@ -73,16 +73,14 @@
 # handover decides only then), it waits until that deadline plus the same
 # bound (Get-StopWaitMs). Only a daemon still there after the wait is killed.
 #
-# -Stop: sotd installs no signal/console-control handler on either platform
-# (grepped: no SIGTERM/ctrl_c handling in rust/backend/src/*.rs) and exposes
-# no clean-stop IPC op. Linux's own "graceful" stop is systemd's UNHANDLED
-# default SIGTERM (deploy/sotd.service has no ExecStop/KillSignal override)
-# -- there is no gentler mechanism to reach for on either platform, so
-# Stop-Process is what "clean stop" already reduces to here. Capsule
-# supervisors (sot-capsule.exe) are never touched by -Stop: they are
-# separate DETACHED processes (spawned with CREATE_BREAKAWAY_FROM_JOB) and
-# the one authority over a workspace's live state; the daemon re-adopts them
-# via `--resume` on its next start (ADR 0042 L1a). Matched for -Stop by an
+# -Stop: sotd exposes no clean-stop op, so -Stop ends it with Stop-Process
+# -Force, which runs none of the daemon's own end (the Unix daemon's TERM
+# handler has no Windows counterpart here). Capsule supervisors
+# (sot-capsule.exe) and REPL hosts (`sotd repl-host`) are never touched by
+# -Stop: they are separate processes born with CREATE_BREAKAWAY_FROM_JOB, a
+# supervisor the one authority over a workspace's live state and a host the
+# REPL's Julia; the next daemon re-adopts the supervisors via `--resume`
+# (ADR 0042 L1a) and attaches to the hosts. Matched for -Stop by an
 # pid the pipe's owner reports (Get-SotPipeOwnerPid), owned by this account --
 # never a command-line or name match, which a decoy naming this pipe, or a
 # daemon of another account, could satisfy (ADR 0050). A daemon whose pipe is
@@ -406,6 +404,18 @@ public static class SotPipeOwner
 
 # This account's daemon: the process serving $PipeName, when this account owns it. Selected by the pipe's owner, never by
 # a command line or a name, so a decoy that names this pipe, or a daemon on another pipe, is never returned.
+# What a replace of the daemon on pipe $Pipe ends, in words, from `$Exe update repls`: the REPLs whose hosts do not
+# outlive it by label and the Pluto server's notebooks, or that its REPLs may restart when the daemon cannot say.
+function Get-SotReplaceCost([string]$Exe, [string]$Pipe) {
+    $global:LASTEXITCODE = 1
+    $lines = @(& $Exe update repls --endpoint "pipe:$Pipe" 2>$null)
+    if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne 3) { return 'its rows keep running; their REPLs may restart' }
+    $labels = @($lines | Where-Object { "$_".StartsWith('repl ') } | ForEach-Object { "$_".Substring(5) })
+    $cost = if ($labels.Count -gt 0) { "its rows keep running; these REPLs restart: $($labels -join ', ')" } else { 'its rows and their REPLs keep running' }
+    if (@($lines | Where-Object { "$_" -ceq 'pluto server' }).Count -gt 0) { $cost += '; the Pluto server and its notebooks end' }
+    return $cost
+}
+
 function Get-LocalDaemonProcess {
     $ownerPid = Get-SotPipeOwnerPid $PipeName
     if ($ownerPid -le 0) { return }
@@ -521,13 +531,14 @@ if (Test-SotPipeOpen $PipeName) {
         Write-LocalDaemonLog "could not find the daemon process on $PipePath to end it (it runs $($theirs -join ' ')) - keeping it"
         exit 0
     }
-    Write-LocalDaemonLog "the daemon on $PipePath runs $($theirs -join ' '), another version than $daemonExe - replacing it"
+    $cost = Get-SotReplaceCost $daemonExe $PipePath
+    Write-LocalDaemonLog "the daemon on $PipePath runs $($theirs -join ' '), another version than $daemonExe - replacing it ($cost)"
     & $PSCommandPath -Stop -Prefix $Prefix -DevBinDir $DevBinDir -PipeName $PipeName -OnlyPids $askedPids
     if ($LASTEXITCODE -ne 0) {
         Write-LocalDaemonLog "REFUSED: the daemon of another version on $PipePath did not stop"
         exit 1
     }
-    Write-LocalDaemonLog "NOTICE: the local daemon ran $($theirs -join ' ') and was replaced; its rows keep running and their REPLs restart"
+    Write-LocalDaemonLog "NOTICE: the local daemon ran $($theirs -join ' ') and was replaced; $cost"
     if (Test-SotPipeOpen $PipeName) {
         Write-LocalDaemonLog "a successor already answers on $PipePath"
         exit 0

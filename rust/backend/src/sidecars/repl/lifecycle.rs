@@ -39,12 +39,14 @@ impl ReplLifecycle {
 pub(super) struct LifecycleCell {
     pub(super) gen: u64,
     pub(super) state: ReplLifecycle,
-    /// What the next child says at its first eval (`ReplEnded::successor_notice`): set when the current generation
-    /// dies, cleared when the next one opens.
-    pub(super) notice: Option<&'static str>,
+    /// What the next child says at its first eval (`ReplEnded::successor_notice`, `host::away`): set when the current
+    /// generation dies, or when its host ended while no daemon listened, cleared when the next one opens.
+    pub(super) notice: Option<String>,
     /// The current generation's start (its age and stderr tail), set at its spawn and read while `state` is
     /// `Starting` (`Repl::still_starting`).
     pub(super) start: Option<crate::sidecars::child::Start>,
+    /// Whether the current generation's host said it outlives the daemon (its hello's `survives`), set at its spawn.
+    pub(super) survives: bool,
 }
 
 pub(super) type SharedLifecycle = Arc<std::sync::Mutex<LifecycleCell>>;

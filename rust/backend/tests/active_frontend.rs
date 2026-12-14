@@ -126,7 +126,21 @@ impl Env {
 impl Drop for Env {
     fn drop(&mut self) {
         support::end_daemon(&mut self.daemon);
+        // A REPL host outlives its daemon's end by design (sidecars, "The REPL host"): an eval's host ends here, with
+        // its child and display. This suite starts no REPL on Windows.
+        #[cfg(target_os = "linux")]
+        if let Err(error) = support::end_repl_hosts(&self._tmp.path().join("state")) {
+            eprintln!("Env::drop: {error}");
+        }
     }
+}
+
+/// Ends `env` and checks that no process it started is left: nothing names its folder after its end.
+#[cfg(target_os = "linux")]
+fn end_leaving_nothing(env: Env) {
+    let folder = env._tmp.path().to_path_buf();
+    drop(env);
+    assert_eq!(support::naming(&[folder]), Vec::<u32>::new(), "a process names the env's folder after its end");
 }
 
 type Conn = tokio::io::BufReader<LocalStream>;
@@ -450,6 +464,8 @@ async fn an_announced_page_opens_in_one_window_the_one_in_use() {
         assert_eq!(next_browser_frame(&mut conn_b).await["open"], true, "the window in use opens it");
     };
     tokio::time::timeout(BOUND, body).await.expect("exchange did not finish within BOUND");
+    #[cfg(target_os = "linux")]
+    end_leaving_nothing(env);
 }
 
 /// A page the window's own eval announces opens in that window, under the number the window gave the eval: the window's
@@ -476,6 +492,8 @@ async fn a_page_a_windows_own_eval_announces_opens_there_under_its_own_number() 
         assert_eq!(other["frame"]["open"], false, "never every window: {other}");
     };
     tokio::time::timeout(BOUND, body).await.expect("exchange did not finish within BOUND");
+    #[cfg(target_os = "linux")]
+    end_leaving_nothing(env);
 }
 
 /// What a session puts in the preview pane (`sot-fe preview`, show-result) reaches every window, not only the window

@@ -28,7 +28,7 @@ Guarantees, each with the mechanism it rests on:
 - The cut refuses nothing that only repeats the local gate: it runs no tests and reads no hosted run. Each of its checks
   prints what it found (HEAD and origin's main, the highest tag compared, the stamp, the stamp after the tag).
 - The local gate is `tests/rc-gate.sh` (every suite, in a test container that reaches no user manager) and
-  `tests/user-manager-tests.sh` (the five tests that need a user manager, each by name with
+  `tests/user-manager-tests.sh` (the seven tests that need a user manager, each by name with
   `SOT_TEST_REQUIRE_USER_MANAGER=1`, in a test container that keeps it). Each writes a `summary.txt` naming the head and
   tree it ran and ending `ALLDONE` or `ALLDONE FAILED`. The maintainer's word is given on a commit both passed. The
   local gate needs `jq`, a yacc (bash32.sh's build), a git of 2.28 or later (`init -b`) and `Xvfb`; a host without them runs `tests/gate-tools.sh`, which
@@ -95,7 +95,7 @@ Guarantees, each with the mechanism it rests on:
   exactly once. The times are kept per checkout in `<CARGO_TARGET_DIR>/rc-gate-times.tsv`, keyed by a name unique to the
   job (a test binary by its target, a shell suite by its path) and written at the run's end from the jobs that ran (a
   failed or timed-out job's time counts; a job that did not run keeps its old time). `user-manager-tests.sh` runs when the scope selects `backend`, `capsule`,
-  `platform` or `containment`, since its five tests are the backend's over those. A job the scope
+  `repl-host`, `platform` or `containment`, since its seven tests are the backend's over those. A job the scope
   does not select has no result file; one it selects starts `unrun`, and a selected package or shell group the tree no
   longer has fails (101). A scoped summary says so: `scoped base <sha>` and one `scope <piece>` line each (a widened
   scope says `scope whole <path>`), and it ends `ALLDONE SCOPED`, never `ALLDONE` (`ALLDONE FAILED` as always). A
@@ -283,9 +283,15 @@ Guarantees, each with the mechanism it rests on. Install:
   only where this run owns it (Unix: an active `sotd.service` no window holds; Windows: the window's supervisor, by its
   converge), and stopped, whatever its version, only where the run's role has no daemon here (Unix: the retire of an
   active `sotd.service`) or an update applies at the desk (Windows); each only once its live work (`sotd update repls`:
-  REPL rows and the Pluto server; a daemon that cannot say is judged by its own child processes, by parent id) is
-  answered: yes at a console, or `--restart-daemon`/`-RestartDaemon`; else the run stops changing nothing. The Unix
-  console is the file `SOT_INSTALL_TTY` names when set, else `/dev/tty` only when standard output or error is a terminal
+  the REPL rows a restart ends, never one whose host said it outlives the daemon (`repl_survives`, the test
+  `update_repls_names_only_repls_a_restart_ends` in `update/cli_tests.rs`), and the Pluto server; a refusal says the
+  restart ends the work it names, and may end others only where the daemon could not list them all, `restart_ends` in
+  `install/daemon.rs`, the test `a_refusal_says_the_restart_ends_the_repls_it_names`; a daemon that cannot say is judged by its own child processes, by parent id, where a
+  REPL host, `sotd repl-host`, is a REPL and, though it runs the daemon's program, never a daemon, as the tests
+  `a_listing_with_a_repl_host_and_no_daemon_reads_as_no_daemon` and `a_repl_host_under_a_daemon_is_a_live_repl` in
+  `install/daemon_tests.rs` pin) is answered: yes at a console, or `--restart-daemon`/`-RestartDaemon`; else the run
+  stops changing nothing. The Unix console is the file `SOT_INSTALL_TTY` names when set, else `/dev/tty` only when
+  standard output or error is a terminal
   (a person at `curl | bash` or in a terminal-only row); an agent's shell tool captures both, where `/dev/tty` is the row's
   terminal, so there is no console and the run stops with its `daemon:` line (the role question refuses): `console` in
   `install/daemon.rs`, pinned with the variable's reading by tests there. `docs/UPDATE-AGENT.md` still sets
@@ -501,6 +507,15 @@ Apply (`sot-apply.sh`, `sot-apply.ps1`):
   and exit code on the one log line that drops the pointer. It still leaves the install and staged files alone.
 - A release runs its own apply at every later update: the installed apply hands off once to the staged release's
   (`SOT_APPLY_REEXECED`; Unix: the archive's executable `sot-apply`, which reads the prefix from where the stage sits).
+- A rollback never leaves a REPL host that the restored `sotd` cannot reach: before it restores the binaries it
+  asks the installed `sotd` and `sotd.prev` `repl-host --protocol` (each bounded by `timeout 30` where `timeout`
+  exists, and on Windows by `Invoke-SotWithin 30`, `sot-hosts.ps1`); when the installed one names a lane and the `.prev` fails or names another (a release older than the REPL
+  hosts), the installed `sotd repl-host end-all` ends every host first, and a failure is logged and the rollback goes
+  on. `tests/installer-apply.sh`, `rollback_ends_the_repls_before_a_program_that_cannot_reach_them` (stand-ins that
+  record what they are asked: a `.prev` that fails the question, and one that names the same lane); on Windows
+  `tests/test-sot-apply.ps1`, section 9's rollback cases (the real `sotd` installed, a `.prev` that cannot start and one
+  that is the same `sotd`). Limits: an installed `sotd` that cannot answer (one older than the REPL hosts) ends
+  nothing.
 
 Launch (`launch-sot.sh`, the rendered `sot-launch`, `lib/sot-daemon.sh`, `launch-sot.ps1` and the files it sources):
 - It fails open: every update or freshness step logs and the window still starts. A launcher run from a clone of main
@@ -509,6 +524,12 @@ Launch (`launch-sot.sh`, the rendered `sot-launch`, `lib/sot-daemon.sh`, `launch
   executes it, locally or hosted), and carries on.
 - It keeps this computer's daemon only when it runs the launch's version, unless a window holds it (`sotd
   same-version` exit 4); one launcher per user; on Windows no window spawns without a lease held across the gap.
+- A launch that replaces a daemon says what the replace ends, from the lines of its own `sotd update repls`
+  (`sot_replace_cost` in `lib/sot-daemon.sh`, `Get-SotReplaceCost` in `sot-local-daemon.ps1`): `these REPLs restart: <labels>` for the REPLs it lists, `the Pluto
+  server and its notebooks end` when the Pluto server runs, `its rows and their REPLs keep running` when neither, and
+  `their REPLs may restart` when the daemon or the program cannot say. `tests/installer-apply.sh`, the ensure case,
+  checks each against a stand-in `sotd`, and `tests/test-local-daemon-binary.ps1`, case 7d, the Windows replace's
+  notice and each wording against the fake `sotd`'s `update repls`.
 - On Windows a program the launcher starts gets its arguments whole when a user name or a path holds a space (the
   daemon's pipe carries the user name, `\\.\pipe\sot-<USERNAME>-local`, and the launcher's folder, its logs and its
   status file lie under the profile): Windows PowerShell 5.1's `Start-Process` joins an `-ArgumentList` array with

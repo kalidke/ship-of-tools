@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use sot_containment::Signal;
 use crate::sidecars::mathjax::MathJax;
+use crate::sidecars::repl::host::tests::{end_hosts, hosts_ended};
 use crate::sidecars::repl::{lifecycle::ReplLifecycle, Repl};
 use tokio::sync::broadcast;
 
@@ -143,12 +144,14 @@ fn private_signal() -> &'static Signal {
     Box::leak(Box::new(Signal::new()))
 }
 
-/// A fixture's owned root, a temporary folder, with the Signal that holds the children the fixture starts. `end` is the
-/// fixture's one end: it ends every child, waits until each is reaped, then removes the root. A test that fails before
-/// its end drops this instead: the drop fires the Signal, which requests the end of every child it holds, then removes
-/// the root. A drop cannot await the reaps (the failure unwinds the runtime that runs them), so a removal that meets a
-/// killed child's last write is tried again, within `END`; a fire that fails may leave a child running, so then the
-/// root stays and its path is printed. The root is removed once: `end` takes it, and a drop after `end` finds none.
+/// A fixture's owned root, a temporary folder, with the Signal that holds the children the fixture starts and stops the
+/// REPL hosts it starts in this process (`repl::host::tests::in_process`, whose children are under Signals of their
+/// own). `end` is the fixture's one end: it ends every child and host, waits until each child is reaped and each host
+/// has returned, then removes the root. A test that fails before its end drops this instead: the drop fires the Signal
+/// and the Signal of each host's child, which requests the end of every child they hold, then removes the root. A drop
+/// cannot await the reaps (the failure unwinds the runtime that runs them), so a removal that meets a killed child's
+/// last write is tried again, within `END`; a fire that fails may leave a child running, so then the root stays and its
+/// path is printed. The root is removed once: `end` takes it, and a drop after `end` finds none.
 pub(crate) struct OwnedRoot {
     dir: Option<tempfile::TempDir>,
     sig: &'static Signal,
@@ -172,10 +175,12 @@ impl OwnedRoot {
         self.sig
     }
 
-    /// Ends every child the Signal holds, waits within `END` until each is reaped, then removes the root.
+    /// Ends every child the Signal holds and every host it stops, waits within `END` until each child is reaped and each
+    /// host has returned, then removes the root.
     pub(crate) async fn end(mut self) {
         self.sig.fire().expect("fire");
-        within(END, "owned children reaped", || self.sig.live() == 0).await;
+        let ended = || self.sig.live() == 0 && hosts_ended(self.sig);
+        within(END, "owned children reaped and the REPL hosts they stop ended", ended).await;
         // Removed while the folder is still held: a removal that fails panics into a drop that retries it.
         std::fs::remove_dir_all(self.path()).expect("remove the owned fixture root");
         self.dir.take().map(tempfile::TempDir::keep);
@@ -192,6 +197,7 @@ impl Drop for OwnedRoot {
             eprintln!("fixture root {} kept: its children are not confirmed ended: {e}", root.display());
             return;
         }
+        end_hosts(self.sig);
         let deadline = Instant::now() + END;
         loop {
             match std::fs::remove_dir_all(&root) {
@@ -243,8 +249,9 @@ pub(crate) fn pin_env(julia_bin: &Path, resource_root: &Path) -> EnvPin {
     pin
 }
 
-/// A real eval completes under the REPL's own Signal; firing only that Signal closes the supervisor out and reaps
-/// its child, and the REPL then refuses to start another.
+/// A real eval completes through the REPL's host, its child under the host's Signal; firing only the REPL's own Signal
+/// (the daemon's end) closes the supervisor out and detaches the host, whose child lives on, and the REPL then refuses
+/// to start another; the host's own end reaps the child.
 #[tokio::test]
 async fn repl_uses_private_signal() {
     if !isolated(
@@ -258,10 +265,11 @@ async fn repl_uses_private_signal() {
     let root = OwnedRoot::private();
     owned_julia_env(root.path());
     let sig = root.sig();
+    let host = crate::sidecars::repl::host::tests::host_signal();
     let (frames, _keep) = broadcast::channel(64);
     let workspace = root.path().join("workspace");
     std::fs::create_dir(&workspace).expect("create the workspace");
-    let repl = Repl::new(frames, Some("ws".into()), workspace, sig);
+    let repl = Repl::in_process_under(frames, Some("ws".into()), workspace, sig, host);
 
     let (reply, collector) = repl
         .execute(
@@ -284,21 +292,16 @@ async fn repl_uses_private_signal() {
     assert!(value, "the real eval must return its value");
     // The child, and on Linux its display (`ChildTmp::for_user_code`).
     let owned = if cfg!(target_os = "linux") { 2 } else { 1 };
-    assert_eq!(sig.live(), owned, "the supplied Signal owns the child and its display");
+    assert_eq!(host.live(), owned, "the host's Signal owns the child and its display");
 
     sig.fire().expect("fire");
     within(
-        Duration::from_secs(60),
-        "the fired Signal's child is reaped and released",
-        || sig.live() == 0,
-    )
-    .await;
-    within(
         Duration::from_secs(10),
-        "the REPL reports its child dead",
+        "the REPL reports its child gone from it",
         || repl.state() == ReplLifecycle::Dead,
     )
     .await;
+    assert_eq!(host.live(), owned, "the daemon's end leaves the host's child");
     let refused = repl
         .execute(
             "repl.eval",
@@ -306,8 +309,70 @@ async fn repl_uses_private_signal() {
         )
         .await;
     assert!(refused.is_err(), "a fired Signal must refuse another start");
-    assert_eq!(sig.live(), 0, "the refused start created no child");
+    assert_eq!(host.live(), owned, "the refused start created no child");
+    host.fire().expect("the host's end");
+    within(
+        Duration::from_secs(60),
+        "the ended host's child is reaped and released",
+        || host.live() == 0,
+    )
+    .await;
     println!("D-L repl private Signal PASS");
+    root.end().await;
+}
+
+/// A request of a run a window numbered names the window beside its envelope: the host keeps it with the request (its
+/// hello's `in_flight`, read by a second attach while the real shim runs the eval), and the shim, which never reads it,
+/// answers the request.
+#[tokio::test]
+async fn the_shim_answers_a_request_that_carries_an_owner() {
+    if !isolated("sidecars::contract_tests::the_shim_answers_a_request_that_carries_an_owner", Duration::from_secs(150)) {
+        return;
+    }
+    use crate::sidecars::repl::numbers::CallerNumbers;
+    #[cfg(target_os = "linux")]
+    executable("Xvfb");
+    let root = OwnedRoot::private();
+    owned_julia_env(root.path());
+    let host = crate::sidecars::repl::host::tests::host_signal();
+    let (frames, mut seen) = broadcast::channel(64);
+    let (workspace, folder) = (root.path().join("workspace"), root.path().join("repl"));
+    std::fs::create_dir(&workspace).expect("create the workspace");
+    let birth = crate::sidecars::repl::host::tests::in_process(host, host, None);
+    let repl = Repl::new(frames, Some("ws".into()), workspace, root.sig(), Some(folder.clone()), birth);
+    let window = CallerNumbers::of(("host-a".into(), "window-a".into()));
+    let number = window.number(Some(7));
+    let code = "println(\"begun\"); flush(stdout); sleep(3); 40 + 2";
+    repl.submit("repl.eval", serde_json::json!({ "code": code, "eval_id": number }), &window).await.expect("submitted");
+    let begun = async {
+        while let Ok(msg) = seen.recv().await {
+            if msg.eval_id == number && msg.frame["kind"] == "stdout" {
+                return;
+            }
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(120), begun).await.expect("the eval begins");
+    let mut lane = sot_repl_host::client::attach(&folder, Duration::from_secs(10)).await.expect("an attach").expect("the host");
+    let run = lane.hello.in_flight.iter().find(|run| run.eval_id == Some(number)).cloned().expect("the run in flight");
+    let owner = sot_repl_host::wire::Owner { host: "host-a".into(), instance: "window-a".into(), own: 7 };
+    assert_eq!(run.owner, Some(owner), "the host keeps the window the request named");
+    let answered = async {
+        while let Ok(Some(line)) = lane.lines.next_line().await {
+            let line: serde_json::Value = serde_json::from_str(&line).expect("a line");
+            if line["kind"] == "res" && line["id"] == run.id {
+                return line["payload"].clone();
+            }
+        }
+        serde_json::Value::Null
+    };
+    let answer = tokio::time::timeout(Duration::from_secs(60), answered).await.expect("the shim answers");
+    assert!(answer.is_object() && answer.get("error").is_none(), "the shim answered the request: {answer}");
+    host.fire().expect("the host's end");
+    within(Duration::from_secs(60), "the ended host's child is reaped", || host.live() == 0).await;
+    // The REPL's folder is in the root: the REPL ends before the root goes, as a row's end ends its REPL before its
+    // folder goes, so no look at the ended host's fence (`client::fence_free`) holds the fence file open, which Windows
+    // refuses to remove.
+    repl.end_for_row().await.expect("the REPL ends");
     root.end().await;
 }
 
@@ -327,7 +392,7 @@ async fn a_repl_child_that_fails_its_start_logs_its_stderr_at_warn() {
     let (frames, _keep) = broadcast::channel(64);
     let workspace = dir.path().join("workspace");
     std::fs::create_dir(&workspace).expect("create the workspace");
-    let repl = Repl::new(frames, Some("ws".into()), workspace, sig);
+    let repl = Repl::in_process(frames, Some("ws".into()), workspace, sig);
     let _ = repl.execute("repl.eval", serde_json::json!({ "code": "1", "eval_id": 1 })).await;
     within(Duration::from_secs(10), "the REPL child's stderr is in the log at warn", || super::warned(&log.text(), "repl-boot-red")).await;
     sig.fire().expect("fire");

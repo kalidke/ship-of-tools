@@ -21,6 +21,7 @@ use serde_json::Value;
 use tokio::sync::{broadcast, mpsc, oneshot, Mutex};
 
 pub(crate) mod execute;
+pub(crate) mod host;
 pub(crate) mod lifecycle;
 pub(crate) mod numbers;
 pub(crate) mod ops;
@@ -43,13 +44,19 @@ mod restart_tests;
 mod tree_argv_tests;
 
 use crate::sidecars::ports::PortGrants;
+use host::HostBirth;
 use lifecycle::ReplLifecycle;
 use lifecycle::{LifecycleCell, SharedLifecycle};
+pub(crate) use supervisor::wait_detached;
 use supervisor::{spawn_supervisor, Supervisor};
 
 /// How long a retirement (the stop, the tree's termination request and the direct child's reap) may take before a
 /// restart gives up with an error. It bounds that asynchronous wait only, not lock acquisition or the OS calls.
 pub(crate) const REPL_RESTART_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// How long the daemon's end waits for a host's marker after its detach (`host.detach`), reading what the host wrote
+/// before it.
+pub(crate) const DETACH_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// How long `repl.interrupt` waits for the child's answer once its submission is queued.
 pub(crate) const REPL_INTERRUPT_WAIT: std::time::Duration = std::time::Duration::from_secs(10);
@@ -75,11 +82,17 @@ pub(crate) enum ReplEnded {
     Restarted,
     /// The daemon is shutting down, or the REPL's owner is gone (its row ended).
     Stopped,
+    /// The daemon is ending and let the REPL's host go (Unix): the REPL keeps running, and the next daemon reaches it.
+    Detached,
     /// The child exited, or its pipes failed.
     Died,
     /// Its own display ended under it (Linux), so the supervisor ended the child: a child left on an ended display
     /// could open the display's name once another account binds it.
     DisplayEnded,
+    /// Its host ended with no record: it was killed.
+    Killed,
+    /// Another connection took its host's lane; the REPL lives, and the next request takes the lane back.
+    LaneTaken,
 }
 
 impl ReplEnded {
@@ -91,7 +104,7 @@ impl ReplEnded {
                 "the REPL before this one was ended because its own display (Xvfb) ended; this is a new REPL with a \
                  new display, and nothing the old one defined or loaded is here",
             ),
-            Self::Restarted | Self::Stopped | Self::Died => None,
+            Self::Restarted | Self::Stopped | Self::Detached | Self::Died | Self::Killed | Self::LaneTaken => None,
         }
     }
 }
@@ -101,12 +114,18 @@ impl std::fmt::Display for ReplEnded {
         f.write_str(match self {
             Self::Restarted => "the REPL was restarted before this eval ended, so it did not finish",
             Self::Stopped => "the REPL was stopped (its row ended or the daemon is shutting down) before this eval ended",
+            Self::Detached => "the daemon is stopping; the REPL keeps running",
             Self::Died => {
                 "REPL process died mid-eval — it respawns on your next eval; the backend log has its stderr tail"
             }
             Self::DisplayEnded => {
                 "the REPL's own display (Xvfb) ended, so the REPL was ended with it before this eval ended; your next \
                  eval starts a new REPL with a new display"
+            }
+            Self::Killed => "the REPL host ended with no record (killed) before this eval ended; your next eval starts a new REPL",
+            Self::LaneTaken => {
+                "another connection took the REPL's lane before this eval ended; the REPL still runs, and your next \
+                 request takes the lane back"
             }
         })
     }
@@ -206,6 +225,10 @@ struct ReplInner {
     lifecycle: SharedLifecycle,
     /// The receiver of this REPL's port announcements, when a test gives one; else the installed one (`ports::installed`).
     ports: Option<Arc<dyn PortGrants>>,
+    /// The REPL's folder, its host's fence and record (`None`: this computer has no state folder, so no REPL starts).
+    folder: Option<PathBuf>,
+    /// How a host for this REPL is started.
+    birth: HostBirth,
 }
 
 /// What the handle owns. `project` is the workspace directory, activated as the DEFAULT env for the persistent REPL
@@ -230,7 +253,8 @@ impl Slot {
         let Some(retiring) = self.retiring.as_mut() else {
             return Ok(());
         };
-        let outcome = retiring.retire(REPL_RESTART_WAIT).await;
+        // The host's end may take its wait twice: once for its own end, once after it is terminated.
+        let outcome = retiring.retire(REPL_RESTART_WAIT * 2 + host::HOST_ATTACH_WAIT).await;
         if retiring.is_done() {
             self.retiring = None;
         }
@@ -258,11 +282,14 @@ struct Submission {
 }
 
 impl Repl {
+    /// A REPL whose host serves `folder` and is started by `birth`.
     pub fn new(
         frame_tx: broadcast::Sender<ReplFrameMsg>,
         workspace_id: Option<String>,
         user_project: PathBuf,
         sig: &'static sot_containment::Signal,
+        folder: Option<PathBuf>,
+        birth: HostBirth,
     ) -> Self {
         Self {
             inner: Arc::new(ReplInner {
@@ -279,8 +306,11 @@ impl Repl {
                     state: ReplLifecycle::NotStarted,
                     notice: None,
                     start: None,
+                    survives: false,
                 })),
                 ports: None,
+                folder,
+                birth,
             }),
         }
     }
@@ -292,6 +322,12 @@ impl Repl {
         self
     }
 
+    /// The REPL's folder.
+    #[cfg(test)]
+    pub(crate) fn folder(&self) -> Option<&Path> {
+        self.inner.folder.as_deref()
+    }
+
     /// Current child lifecycle. `NotStarted` until the first eval forces a
     /// spawn; consumed by `workspace.list` to populate `repl_state`.
     pub fn state(&self) -> ReplLifecycle {
@@ -300,6 +336,12 @@ impl Repl {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .state
+    }
+
+    /// Whether the current child's host said it outlives the daemon (its hello's `survives`); false before a first
+    /// spawn. Consumed by `workspace.list` as `repl_survives`.
+    pub fn survives(&self) -> bool {
+        self.inner.lifecycle.lock().unwrap_or_else(|e| e.into_inner()).survives
     }
 
     /// What a caller still waiting on this REPL is told while its child has not said it is ready: how long it has been
@@ -450,12 +492,49 @@ impl Repl {
         slot.settle().await?;
         let sup = self.spawn(&slot.project).await?;
         let tx = sup.tx.clone();
+        // A live host runs the project it was started with.
+        if let Some(project) = sup.project.clone() {
+            slot.project = project;
+        }
         slot.current = Some(sup);
         Ok(tx)
     }
 
+    /// At the daemon's start (`rows::run::repls`): the live host of this REPL's folder is attached, so the REPL reads as
+    /// its child is before any request; a host that ended while no daemon listened (its fence free, its record there)
+    /// leaves the REPL `dead`, and the next child's first eval says why (`host::away`). With nothing there, nothing.
+    pub async fn attach_live(&self) -> Result<()> {
+        let Some(folder) = self.inner.folder.as_deref() else { return Ok(()) };
+        let mut slot = self.inner.slot.lock().await;
+        if slot.current.is_some() || slot.retiring.is_some() || self.inner.sig.is_fired() {
+            return Ok(());
+        }
+        let Some(lane) = sot_repl_host::client::attach(folder, host::HOST_ATTACH_WAIT).await? else {
+            if sot_repl_host::client::fence_free(folder, std::time::Duration::ZERO).await {
+                if let Some(notice) = host::away(sot_repl_host::client::take_ended(folder)) {
+                    let mut cell = self.inner.lifecycle.lock().unwrap_or_else(|e| e.into_inner());
+                    (cell.state, cell.notice) = (ReplLifecycle::Dead, Some(notice));
+                }
+            }
+            return Ok(());
+        };
+        let (frame_tx, workspace_id, lifecycle) = (self.inner.frame_tx.clone(), self.inner.workspace_id.clone(), self.inner.lifecycle.clone());
+        let sup = supervisor::start_supervisor(Some(lane), folder, frame_tx, workspace_id, lifecycle, self.inner.sig, self.inner.ports.clone());
+        if let Some(project) = sup.project.clone() {
+            slot.project = project;
+        }
+        slot.current = Some(sup);
+        Ok(())
+    }
+
     async fn spawn(&self, project: &Path) -> Result<Supervisor> {
+        if self.inner.sig.is_fired() {
+            return Err(anyhow!("the daemon is stopping, so no REPL starts"));
+        }
+        let folder = self.inner.folder.as_deref().ok_or_else(|| anyhow!("the REPL needs this computer's state folder"))?;
         spawn_supervisor(
+            folder,
+            &self.inner.birth,
             project,
             self.inner.frame_tx.clone(),
             self.inner.workspace_id.clone(),
@@ -483,12 +562,35 @@ impl Repl {
     /// selected project is kept for every later spawn, a death respawn
     /// included.
     pub async fn restart_with_project(&self, user_project: &Path) -> Result<()> {
+        // The daemon's end detaches its REPL: a restart then would end what the next daemon reaches.
+        if self.inner.sig.is_fired() {
+            return Err(anyhow!("the daemon is stopping, so the REPL is not restarted"));
+        }
         let mut slot = self.inner.slot.lock().await;
         slot.settle().await?;
+        // A live host this handle is not attached to (another connection took its lane) is ended too.
+        if let Some(folder) = self.inner.folder.as_deref() {
+            host::end_host(folder).await?;
+        }
         slot.project = user_project.to_path_buf();
         let sup = self.spawn(user_project).await?;
         slot.current = Some(sup);
         Ok(())
+    }
+
+    /// Ends this REPL for its row's end (a removal, a Close): the running supervisor retired, then the host of its
+    /// folder ended (`host::end_host`), one this handle never attached included. An error while the REPL is not proven
+    /// ended. A later request starts another.
+    pub async fn end_for_row(&self) -> Result<()> {
+        let mut slot = self.inner.slot.lock().await;
+        if let Some(current) = slot.current.as_mut() {
+            current.owner_gone();
+        }
+        slot.settle().await?;
+        match self.inner.folder.as_deref() {
+            Some(folder) => host::end_host(folder).await,
+            None => Ok(()),
+        }
     }
 }
 

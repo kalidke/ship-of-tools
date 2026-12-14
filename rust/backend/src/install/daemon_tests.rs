@@ -292,6 +292,19 @@ fn a_live_daemon_is_asked_before_it_ends() {
 
 }
 
+/// A refusal says the restart ends the REPLs and notebooks its reason names, which never include a REPL whose host
+/// outlives the daemon, and may end others only when the daemon could not list them all; none says every REPL ends.
+#[test]
+fn a_refusal_says_the_restart_ends_the_repls_it_names() {
+    assert_eq!(restart_ends(true, false), "Restarting the daemon ends the REPLs and notebooks named here (their variables are lost);");
+    assert_eq!(
+        restart_ends(true, true),
+        "Restarting the daemon ends the REPLs and notebooks named here, and may end others the daemon could not list (their variables are lost);"
+    );
+    assert_eq!(restart_ends(false, false), "Restarting the daemon may end live REPLs and Pluto notebooks (their variables are lost);");
+    assert_eq!(restart_ends(false, true), restart_ends(false, false), "with none named, an unsure daemon says the same");
+}
+
 /// Bounded waits: a wait for the daemon keeps its bound by the clock: a daemon whose endpoint accepts and never answers
 /// costs the bound, not the bound plus an ask's own reply bound, no ask starts after the deadline, and the last ask's
 /// reason comes back with its state, so the check that reports it asks nothing more.
@@ -319,6 +332,33 @@ fn children_from_a_listing_with_no_answer_rule_nothing_out() {
         let all = procs::parse_ps("10 1 sotd /p/bin/sotd --label sot\n11 10 julia /j/julia -e ShipToolsRepl.run_shim()\n").unwrap();
         assert_eq!(children_in(Ok(all), Path::new("/p")), Some(vec!["repl"]));
     }
+}
+
+/// A REPL host runs the daemon's program but is no daemon: a listing whose only `sotd` is a REPL host that outlived its
+/// daemon reads as no daemon.
+#[cfg(unix)]
+#[test]
+fn a_listing_with_a_repl_host_and_no_daemon_reads_as_no_daemon() {
+    let all = procs::parse_ps("20 1 sotd /p/bin/sotd repl-host --dir /s/repl --workspace w\n21 20 julia /j/julia -e ShipToolsRepl.run_shim()\n").unwrap();
+    assert_eq!(procs::daemon_pids(&all, Path::new("/p")), Vec::<u32>::new());
+    assert_eq!(children_in(Ok(all), Path::new("/p")), None);
+}
+
+/// A REPL host under a daemon is one live REPL, whether its child has started and whether a guard stands between
+/// (Linux: the daemon's child is the host's guard, `sotd-guard`, and the serving host is the guard's child).
+#[cfg(unix)]
+#[test]
+fn a_repl_host_under_a_daemon_is_a_live_repl() {
+    let listing = [
+        "10 1 sotd /p/bin/sotd --label sot",
+        "20 10 sotd-guard /p/bin/sotd repl-host --dir /s/a/repl --workspace a",
+        "21 20 sotd /p/bin/sotd repl-host --dir /s/a/repl --workspace a",
+        "22 21 julia /j/julia -e ShipToolsRepl.run_shim()",
+        "30 10 sotd /p/bin/sotd repl-host --dir /s/b/repl --workspace b",
+    ];
+    let all = procs::parse_ps(&format!("{}\n", listing.join("\n"))).unwrap();
+    assert_eq!(procs::daemon_pids(&all, Path::new("/p")), [10]);
+    assert_eq!(children_in(Ok(all), Path::new("/p")), Some(vec!["repl", "repl"]));
 }
 
 /// Where the Unix questions go. `SOT_INSTALL_TTY` wins whatever the terminals are; otherwise `/dev/tty` only when

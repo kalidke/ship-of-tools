@@ -132,10 +132,10 @@ pub(super) fn children_in(listing: Result<Vec<procs::Proc>, String>, prefix: &Pa
     Some(all.iter().filter(|p| daemon.contains(&p.ppid)).filter_map(|p| child_kind(&p.args)).collect())
 }
 
-/// A daemon child's kind from its command line: the REPL sidecar runs ShipToolsRepl's shim, the Pluto server the
-/// daemon's `julia/pluto/start.jl`.
+/// A daemon child's kind from its command line: a REPL is a REPL host, or under a daemon older than the host the
+/// REPL sidecar running ShipToolsRepl's shim; the Pluto server runs the daemon's `julia/pluto/start.jl`.
 pub(super) fn child_kind(args: &str) -> Option<&'static str> {
-    if args.contains("ShipToolsRepl.run_shim") {
+    if procs::repl_host(args) || args.contains("ShipToolsRepl.run_shim") {
         return Some("repl");
     }
     let pluto = args.split_whitespace().any(|w| {
@@ -156,6 +156,17 @@ pub(super) fn work_words(rows: &[String], pluto: bool, lead: &str) -> String {
         out = if out.is_empty() { p.to_string() } else { format!("{out}; {p}") };
     }
     out
+}
+
+/// A refusal's first words: the restart ends the REPLs and notebooks its reason names (`named`), and may end others when
+/// the daemon could not list them all (`unsure`); with none named, it may end live ones. A REPL whose host outlives the
+/// daemon is never named (`sotd update repls`), since the restart does not end it, so no refusal says every REPL ends.
+pub(super) fn restart_ends(named: bool, unsure: bool) -> &'static str {
+    match (named, unsure) {
+        (true, false) => "Restarting the daemon ends the REPLs and notebooks named here (their variables are lost);",
+        (true, true) => "Restarting the daemon ends the REPLs and notebooks named here, and may end others the daemon could not list (their variables are lost);",
+        (false, _) => "Restarting the daemon may end live REPLs and Pluto notebooks (their variables are lost);",
+    }
 }
 
 /// What the question names: the REPL rows, else a REPL child the daemon could not name, then the Pluto server; `unsure`
@@ -246,7 +257,8 @@ pub(super) fn ask_before_update(state: State, pipe: &str, why: &str, restart_fla
         return Ok(live);
     }
     let agents = agents_note(state, why);
-    println!("       Restarting the daemon ends every live REPL and Pluto notebook (their variables are lost); {agents} Nothing under the install was changed. Ask whoever uses this computer, then run this again with -RestartDaemon.");
+    let ends = restart_ends(!work.rows.is_empty() || work.pluto, unsure);
+    println!("       {ends} {agents} Nothing under the install was changed. Ask whoever uses this computer, then run this again with -RestartDaemon.");
     Err(Stop::new(2, live))
 }
 

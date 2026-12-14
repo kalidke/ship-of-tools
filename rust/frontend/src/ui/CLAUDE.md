@@ -1389,12 +1389,21 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   a recorded missing parked row drops output. Unknown owners keep the legacy live-log fallback. Acceptance leaves
   routing and flight state intact; terminal replies append to streamed output. Done consumes run-file display
   information and reports real elapsed time. Reconnect reopens only that host's named closed live/parked runs,
-  appends the link-back line and reinstalls routing.
+  appends what the hello carried each run printed while the window was not connected (`HelloRes::repl_text`, a run a
+  REPL's host carried over a daemon restart; one `stdout` frame, the run's output, not the window's own), then the
+  link-back line, and reinstalls routing (`model_tests::a_reopened_run_shows_the_text_its_hello_carried`). A run the
+  hello names that the window holds no entry or route for, whose record names its row (`ReplText::workspace_id`, keyed
+  through `reply_ws_key`), is opened in that row in flight, marked `carried ▸ a run that began before the daemon
+  restarted`, with that text and no link-back line, and routed, so its frames, its `done` and a Ctrl+C reach it; a row
+  not visited gets a parked record for it; a record with no row opens nothing
+  (`model_tests::a_run_the_window_holds_no_entry_for_is_opened_marked_carried`).
 - Lifecycle and Browser are control frames, handled before eval mutation. State translates lifecycle hints through
   RowDirectory and Started hints through reply_ws_key; Started admits only existing live/parked destinations and
   skips duplicate ownership. Lifecycle refreshes the event host's listing. Presentation supplies nonempty listing
   catch-up; insertion retains unmentioned values but may overwrite mentioned ones, without freshness arbitration.
-  Default migration preserves an existing destination record and rewrites only matching host-qualified routes;
+  Default migration preserves an existing destination record and rewrites only matching host-qualified routes; when the
+  destination is the row shown, the raw record's runs in flight (a carried run opened before the default was known)
+  join the row shown instead;
   lifecycle retains raw slugs. A destroyed row's parked record is forgotten at State's existing cleanup point, under
   `(host, slug)` as given (a destroyed row is never a default row, so no default-slug collapse), by the window's own
   destroy reply and by the sweep of every row a listing drops.
@@ -2656,7 +2665,7 @@ under it, as it reaches a text preview's selection and the drawing
 
 ## Files
 - `mod.rs`: `State` and the module declarations (over 800 lines under standing exemption E11).
-- `events.rs`: drain_events routes each IncomingEvt variant to its owner (a `Connected`'s REPL runs still running to the REPL drawer's `on_repl_running`, the rest of it to the session's `on_connected`), forwarding result-tree attempt identities unchanged to the navigation reply handler; event-service scheduling remains owned by the app.
+- `events.rs`: drain_events routes each IncomingEvt variant to its owner (a `Connected`'s REPL runs still running, with what its hello carried they printed, to the REPL drawer's `on_repl_running`, the rest of it to the session's `on_connected`), forwarding result-tree attempt identities unchanged to the navigation reply handler; event-service scheduling remains owned by the app.
 - `connections.rs`: the window's view of its connection set: `send`, `send_to`, `default_host`, `ordered_hosts`.
 - `page_proxy.rs`: arming a local listener so a remote daemon's page opens, at a port of the window's own for a page a
   daemon op served, and the URL that opens it (`ensure_proxy_for_url`, `PageSource`, `bind_proxy_listener`).

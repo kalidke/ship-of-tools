@@ -35,6 +35,9 @@ pub struct Client {
     routes: Mutex<Routes>,
     next_id: std::sync::atomic::AtomicU64,
     alive: std::sync::atomic::AtomicBool,
+    /// The parent's hello named a control group other than the daemon's (a scope of its own, Linux): what it births
+    /// outlives a stop of the daemon's unit.
+    own_group: std::sync::atomic::AtomicBool,
 }
 
 #[derive(Default)]
@@ -73,6 +76,7 @@ impl Client {
             routes: Mutex::new(Routes::default()),
             next_id: std::sync::atomic::AtomicU64::new(1),
             alive: std::sync::atomic::AtomicBool::new(true),
+            own_group: std::sync::atomic::AtomicBool::new(false),
         });
         let (hello_tx, hello_rx) = channel();
         client.routes.lock().unwrap().replies.insert(0, hello_tx);
@@ -82,6 +86,7 @@ impl Client {
             .spawn(move || router.route(reader))?;
         match hello_rx.recv_timeout(HELLO_BOUND) {
             Ok(Reply::Hello { pid, cgroup }) => {
+                client.own_group.store(cgroup != own_cgroup(), std::sync::atomic::Ordering::SeqCst);
                 if cgroup == own_cgroup() {
                     tracing::warn!(pid, "durable parent: started in the daemon's own control group (degraded): a capsule's birth in flight dies with the daemon's service");
                 } else {
@@ -98,6 +103,11 @@ impl Client {
 
     pub fn is_alive(&self) -> bool {
         self.alive.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// Whether the parent runs in a control group of its own, outside the daemon's (`own_group`).
+    pub fn has_own_group(&self) -> bool {
+        self.own_group.load(std::sync::atomic::Ordering::SeqCst)
     }
 
     /// Route every reply to the request it answers, until the channel ends.

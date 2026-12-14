@@ -130,8 +130,9 @@ pub(super) fn admit_hello(req: HelloReq, clients: &Clients) -> Result<Admitted, 
     }
 }
 
-/// The reply to an admitted hello: the session, its revision, the window's REPL runs still running (`repl_running`,
-/// read by the caller after the connection subscribed to the REPL frame bus), the state of this daemon's update as
+/// The reply to an admitted hello: the session, its revision, the window's REPL runs still running and what the runs a
+/// REPL's host carried over a restart printed before (`repl_running`, `repl_text`: `numbers::hello_running`, read by
+/// the caller after the connection subscribed to the REPL frame bus), the state of this daemon's update as
 /// its owner holds it in memory (`update`, taken by the caller with the connection's reader of the changes after it;
 /// none for a handoff, which is sent no event) and any replay the client missed.
 pub async fn handle_hello(
@@ -141,7 +142,7 @@ pub async fn handle_hello(
     files_mode: &FilesMode,
     label: Option<&str>,
     clients: &crate::clients::Clients,
-    repl_running: Vec<u64>,
+    (repl_running, repl_text): (Vec<u64>, Vec<sot_protocol::ops::ReplText>),
     update: Option<sot_protocol::UpdateState>,
 ) -> Result<HandlerOutput> {
     let (session_id, revision) = session.snapshot().await;
@@ -199,6 +200,7 @@ pub async fn handle_hello(
         // through the one control tunnel, no per-port ssh forward.
         proxy: true,
         repl_running,
+        repl_text,
         // This daemon's `selection.set` reads a drawing (wire guarantee 13).
         takes_drawing: true,
         // It draws one over a page of a paged file (the same guarantee).
