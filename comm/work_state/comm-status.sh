@@ -14,10 +14,11 @@
 #            USER prompt also clears `question` and `done` (typing into the
 #            session answers it and reads it); a machine prompt clears
 #            nothing, and leaves a `user` floor as it is (a notification
-#            queued into a person's running turn is no new turn).
+#            queued into a person's running turn is no new turn: inferred
+#            from one probe, not confirmed); it still ends a dialog.
 #            COMM_STATUS_MACHINE_TURN=1 with a machine prompt says the turn
-#            that runs is a machine's whatever the floor read: the Stop hook's
-#            correction of a stale `user` floor and the join send it.
+#            that runs is a machine's whatever the floor read: the join and
+#            the Stop hook's correction of a stale `user` floor send it.
 #            Row or no row, it writes the turn mark (below).
 #   stop     a turn just ended (sent by the Stop that lets the turn end, after
 #            any marker stamp below has already run; a Stop that blocks sends
@@ -190,8 +191,9 @@ ORIGIN="${COMM_STATUS_ORIGIN:-machine}"
 # `/` for a native program). Its rc 2 is a question or a wait with no text, a
 # question that owes a decision page and names none, or a wait whose line
 # addresses the person (sotd prints why and how); COMM_STATUS_PAGE_NUDGED=1,
-# which only the Stop hook sets once it has nudged the session, lets that
-# question or wait through so its closing line is never left unstamped.
+# which only the Stop hook sets, once it has nudged the session or on a turn a
+# person typed that ends with a visible reply (which it may not nudge), lets
+# that question or wait through so its closing line is never left unstamped.
 SOTD="$(sot_sotd)" || { echo "comm-status.sh: no sotd found (SOTD_BIN, PATH, the install paths) -- stamp discarded" >&2; exit 1; }
 set -- work-state "$VERB" --handle "$NAME" --origin "$ORIGIN" --lock-wait "$SOT_LOCK_WAIT_SECS"
 [ "${COMM_STATUS_PAGE_NUDGED:-}" = 1 ] && set -- "$@" --page-nudged

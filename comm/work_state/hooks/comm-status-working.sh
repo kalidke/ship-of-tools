@@ -27,9 +27,10 @@
 # reduction (comm-status.sh) puts `floor` above `waiting`, so a purple row
 # never needs a hold: a machine wake simply paints green for the turn and the
 # closing Stop puts the row back where the still-set facts say it belongs. It
-# also leaves a `user` floor as it is: Claude Code runs this hook for a
-# notification it queues into a person's running turn, and that is not a new
-# turn, so the turn stays the person's (rows' work-state, `Event::Prompt`).
+# also leaves a `user` floor as it is: Claude Code is inferred to run this hook
+# for a notification it queues into a person's running turn (from one probe, not
+# confirmed), and that is not a new turn, so the turn stays the person's (rows'
+# work-state, `Event::Prompt`).
 set -uo pipefail
 # A headless claude launched BY comm tooling (the turn auditor's tier-2 call)
 # runs these same hooks under the parent's identity: its prompt hook painted

@@ -91,8 +91,8 @@ human turn that ends with an empty reply, parked without a marker; a long human 
 or minutes of wall time) that ends with an empty reply, green without a marker, whose one line says to close with `SITREP:` if
 it closed an effort and to end with an empty reply if it was a step. A turn that already
 carries its block is never nudged for its language — a send-back can only append, and the owner would read two
-reports. An incomplete question marker gets one shape nudge before stamping; a stop-hook continuation passes
-and stamps its marker. Unread mail is checked first.
+reports. On any turn but a typed one that ends with a reply your person can read, an incomplete question marker gets one
+shape nudge before stamping; a stop-hook continuation passes and stamps its marker. Unread mail is checked first.
 
 **The row is a set of facts (floor/question/waiting/done), reduced to one
 colour: a running turn (green) or an open question with no turn running

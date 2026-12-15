@@ -262,6 +262,22 @@ case_mail_filed_mid_turn_blocks_the_marker_end() {
     out="$(IT 'SITREP-WAITING: the build')"
     [ "$out" = "$MAIL_BLOCK" ] && [ "$(row_all)" = "$before" ] || { echo "    '$out' $before -> $(row_all)"; return 1; }
 }
+# A person's turn Esc'd (no Stop, so the floor stays `user`), then the typed mail line wakes the row. A machine prompt
+# leaves the person's floor, so the hook corrects it where it reads the turn's origin, before the continuation's guard
+# ends the turn (the mail block before it writes nothing): the row ends gray, not blue for a turn no person started.
+case_a_machine_turn_after_an_interrupted_persons_turn_ends_gray_through_a_mail_block() {
+    local wake='[sot-comm] you have mail from @peer' out
+    seed idle; _mail_reset; poll_mail
+    W "$GENUINE"; W "{\"prompt\":\"$wake\"}"; _mail_line "$NAME"
+    expect working/user/-/-/- "the wake leaves the person's floor" || return 1
+    out="$(ITP "$wake" 'ok.')"
+    [ "$out" = "$MAIL_BLOCK" ] || { echo "    no mail block: '$out'"; return 1; }
+    expect working/user/-/-/- "the mail block comes before the origin is read" || return 1
+    poll_mail
+    out="$(ITP "$wake" 'ok.' true)"
+    [ -z "$out" ] || { echo "    the continuation blocked: '$out'"; return 1; }
+    expect idle/-/-/-/- "the continuation ended gray"
+}
 case_marker_turn_with_read_mail_is_unchanged() {
     seed idle; W "$GENUINE"; _mail_reset; _mail_line "$NAME"; poll_mail
     local out rc=0

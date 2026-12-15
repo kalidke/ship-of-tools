@@ -363,7 +363,8 @@ check "(g) the recorded text without isMeta reads as a prompt" case_feedback_wit
 check "mail filed mid-turn blocks that turn's marker end" case_mail_filed_mid_turn_blocks_the_marker_end
 check "a marker turn's audit block keeps the turn and its stop mark until the Stop that ends it" case_marker_audit_block_keeps_the_turn_until_its_last_stop
 check "stop deletes the Stop hook's stop_at mark" case_stop_deletes_the_stop_mark
-check "a marker turn with its mail read prints nothing and stamps as before" case_marker_turn_with_read_mail_is_unchanged
+check "a machine turn after an interrupted person's turn ends gray through a mail block and a continuation" case_a_machine_turn_after_an_interrupted_persons_turn_ends_gray_through_a_mail_block
+check "a marker turn with its mail read prints nothing and stamps as before"case_marker_turn_with_read_mail_is_unchanged
 check "a marker turn's artifact-audit block is byte-identical with its mail read" case_marker_audit_block_with_read_mail_is_byte_identical
 check "a failed declaration write exits non-zero and leaves the row untouched" case_failed_declaration_write_exits_nonzero
 check "a failed prompt-event write exits non-zero and leaves the row untouched" case_failed_prompt_write_exits_nonzero

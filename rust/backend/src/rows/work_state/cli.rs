@@ -5,8 +5,8 @@
 //! could not be locked, read or written, with one FAILED line on stderr; 2 for a refused stamp (a question or a wait
 //! with no text, a question that owes a decision page and names none, `question::page_owed`, or a wait whose line
 //! addresses the session's person, `question::addresses_person`, each with its reason on stderr) or a bad argument.
-//! `--page-nudged` lets that question or wait through: the Stop hook passes it once it has nudged the session, so a
-//! closing line is never left unstamped. `--machine-turn` with a machine `prompt` says the running turn is a machine's
+//! `--page-nudged` lets that question or wait through: the Stop hook passes it once it has nudged the session, and on a turn a
+//! person typed that ends with a visible reply, which it may not nudge, so a closing line is never left unstamped. `--machine-turn` with a machine `prompt` says the running turn is a machine's
 //! whatever the floor read ([`super::Event::MachineTurn`]); a plain machine `prompt` leaves a person's floor. `comm-status.sh` keeps its own identity, gate and markers.
 //! Exit 3 tells the hook to leave the dialog marker alone when the turn check declined its write.
 

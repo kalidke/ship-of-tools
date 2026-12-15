@@ -95,7 +95,8 @@ acknowledgment of it before its answer buttons work, and the click types the ans
 `Pane only:` is still read, and gated as `Irreversible:` is. A question carries a decision page (`Page:`, made with
 `/decision-page`) by default: skip it only when the question and a sentence or two of background are everything the
 person needs to decide. An `Irreversible:` question always carries one: `blocked` refuses one without a page (rc 2,
-naming why), and the Stop hook asks for the page once before it stamps the line as written.
+naming why), and the Stop hook asks for the page once before it stamps the line as written (not on a turn your person
+typed that ends with a reply they can read: it stamps as written at once, below).
 
 Only a question's `Page:` reaches the page channel (the maintainer, 2026-12-01: the Queue is for decisions). A `Page:`
 on any other line (a `SITREP:` or `SITREP-WAITING:` marker, or a `waiting`, `done`, `idle` or `working` stamp's text)
@@ -185,7 +186,8 @@ The blocked marker carries this whole convention on one line, then the context n
 SITREP-QUESTION: <question> Irreversible: <what happens>. Options: (a) ...; (b) .... Recommend (a). Page: <absolute path>
 ```
 
-Unread mail is checked first. A question marker missing `Options:` with at least two `(letter)` choices before a
+Unread mail is checked first. Every hold in this section and the next is for a turn a machine started or a typed turn
+that ends with no reply they can read; the typed turn with a reply is below. A question marker missing `Options:` with at least two `(letter)` choices before a
 `Recommend` with a letter is refused once, before stamping or flooring, preserving any earlier blocked declaration.
 The check reads the same grammar as rows: remove `Page:` and its value first, split at the first `Options:`, then
 end options at the first valid `Recommend[ed][:] [(]letter[)]`. An error while checking passes the stop. A stop-hook

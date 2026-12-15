@@ -483,15 +483,37 @@ stored_origin="$origin"
 # $origin is left exactly as read, same as before this change. This hook's
 # own recorded feedback never lands here (the slice pass skips it), so the
 # "Stop hook feedback:" arm now covers only feedback it did not record.
+#
+# The registry is corrected right here (2026-12-15), before any exit below:
+# the plain turn-end `stop` re-reads `floor` fresh, not this script's $origin,
+# and a machine prompt now leaves a `user` floor (rows' work-state,
+# `Event::Prompt`), so a Stop that read a stale `user` floor would set `done`
+# for a turn no person started. A mail block, a marker turn and a stop-hook
+# continuation each end the turn before the parked-row check further down,
+# where this write used to be the only one. The write is the `MachineTurn`
+# event (COMM_STATUS_MACHINE_TURN=1 with a machine `prompt`): it sets `floor`
+# and clears nothing else. Not written here: a "Stop hook feedback:" record
+# this hook did not record. Such feedback says nothing about who started the
+# turn (the person's prompt came before it), so $feedback_only keeps that
+# reading to this run's decision and leaves the write to the parked-row
+# check below, as before. A Codex Stop is never corrected: its prompt record
+# is not read ($prompt_text is "").
+feedback_only=""; corrected=""
 case "$prompt_text" in
     "[SYSTEM NOTIFICATION"*|*"<task-notification>"*|"[relay] from"*|"[sot-comm] "*|\[*:*\]\ *)
         origin=machine ;;
-    "Another Claude session sent a message"*|*"<teammate-message"*|*"<agent-message"*|*"<cross-session-message"*|"Stop hook feedback:"*)
+    "Another Claude session sent a message"*|*"<teammate-message"*|*"<agent-message"*|*"<cross-session-message"*)
         origin=machine ;;
+    "Stop hook feedback:"*)
+        origin=machine; feedback_only=1 ;;
     # The launcher's bootstrap, typed by no person, answers nothing.
     "/sot-session-start"*|*"<command-name>/sot-session-start</command-name>"*)
         origin=machine ;;
 esac
+if [ "$origin" = machine ] && [ "$stored_origin" != machine ] && [ -z "$feedback_only" ] && [ -x "$STATUS" ]; then
+    corrected=1
+    COMM_STATUS_ORIGIN=machine COMM_STATUS_MACHINE_TURN=1 "$STATUS" prompt >/dev/null 2>&1 || true
+fi
 
 # A TYPED TURN WITH A VISIBLE REPLY IS NEVER SENT BACK BUT FOR MAIL (2026-12-15).
 # A survey of one session's morning found this check had sent it back four times
@@ -635,16 +657,12 @@ fi
 # deleted arm); a turn that IS newly waiting still declares SITREP-WAITING:
 # and the marker path above sets it. $origin and $parked are read above.
 #
-# Correct the registry too, not just this run's decision, so the plain
-# turn-end `stop` (reached on every OTHER path below) also floors gray
-# rather than blue -- it re-reads `floor` fresh, not this script's $origin.
-# Reuses comm-status.sh's own `prompt` event with COMM_STATUS_MACHINE_TURN=1: a
-# plain machine prompt leaves a `user` floor (rows' work-state), and this is the
-# one writer that takes a person's floor back. It only sets `floor`, clearing
-# nothing else, so this corrects provenance without touching the
-# question/done/waiting facts already on the row. A marker turn, and a
-# stop-hook continuation, end before this and never correct it.
-if [ "$origin" = machine ] && [ "$stored_origin" != machine ] && [ -x "$STATUS" ]; then
+# The one reading the correction at the origin decision leaves: a "Stop hook
+# feedback:" prompt record this hook did not record, on a first Stop with no
+# marker, is corrected here as it was before that earlier write existed (the
+# write sets `floor` and clears nothing else). A marker turn and a
+# continuation end before this.
+if [ "$origin" = machine ] && [ "$stored_origin" != machine ] && [ -z "$corrected" ] && [ -x "$STATUS" ]; then
     COMM_STATUS_ORIGIN=machine COMM_STATUS_MACHINE_TURN=1 "$STATUS" prompt >/dev/null 2>&1 || true
 fi
 case "$parked" in

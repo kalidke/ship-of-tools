@@ -63,8 +63,9 @@ a merge, a tag, a General registration or anything else that cannot be undone, s
 acknowledgment before its answer buttons work, and the click types the answer into the pane). A question carries a
 decision page (`Page:`, made with `/decision-page`) by default: skip it only when the question and a sentence or two
 of background are everything the person needs to decide. An `Irreversible:` question always carries one, and a stamp
-of one without a page is refused. An incomplete question gets one Stop nudge before stamping; a stop-hook
-continuation passes and stamps its marker.
+of one without a page is refused. On a turn a machine started, an incomplete question gets one Stop nudge before stamping and a
+stop-hook continuation passes and stamps its marker; on a turn your person typed that ends with a reply they can read, the
+Stop hook sends the turn back only for unread mail and the marker line stamps as written.
 
 What is a decision that parks the work, the test for it, the two examples and what a typed prompt does are in the
 work-state line printed below at every start, and in the sot-comm skill's `references/work-state.md`. A question that
