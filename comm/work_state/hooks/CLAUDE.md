@@ -28,7 +28,11 @@ reminder nor the auditor's question check: the hook sets `SOT_AUDITOR_SKIP=quest
 `SOT_AUDITOR_CHECKS`, which passes through on an unmarked turn. `SOT_AUDITOR_SKIP` is the hook's own, set or cleared on every
 call and never a caller's; a closing-marker turn runs the artifact check alone, as before. The auditor sends its judge only
 the enabled kinds and drops a finding of any other kind, or whose kind or message is not a string, keeping the rest. The
-hook trusts the recorded origin, so a wake of a shape the origin check does not list reads as a person's. A turn whose
+hook trusts the recorded origin, so a wake of a shape the origin check does not list reads as a person's. The recorded
+origin is the row's `floor`, which names who started the running turn: the prompt hook's machine prompt leaves a person's
+floor, since Claude Code runs it for a notification queued into a person's running turn, and the hook's own origin
+correction (the transcript's last prompt record read as a machine's, sent as `COMM_STATUS_MACHINE_TURN=1` with a machine
+`prompt`) is the one write that takes a stale `user` floor back, rows' work-state having the rule and its limit. A turn whose
 length cannot be measured (no transcript path, a tail shorter than the limit with no prompt record, a tail with no Claude
 records, a Codex rollout whose start is outside a full tail, an unreadable duration with under eight tool calls) reads as
 under the line; a full tail with no prompt record is measured as lower bounds, so the tool count can still trip the effort

@@ -201,6 +201,8 @@ check "a harness teammate report is a machine turn" case_teammate_report_is_a_ma
 check "a Stop hook send-back is a machine turn" case_stop_hook_sendback_is_a_machine_turn
 check "blue survives a machine wake, gray at the next stop" case_blue_survives_machine_wake
 check "blue is cleared by the next genuine prompt" case_blue_cleared_by_next_user_prompt
+check "a machine prompt queued into a person's turn leaves it the person's; with no floor it starts a machine's" case_a_machine_prompt_in_a_persons_turn_leaves_it_the_persons
+check "a stale person's floor is taken back by the Stop hook's correction, for the typed mail line and a task notification" case_a_stale_persons_floor_is_corrected_by_the_stop_hook
 check "a question mid-turn is green, red once the turn stops" case_question_during_running_turn_is_green
 check "a machine wake on red goes green; a plain answer returns red" case_machine_wake_on_red_goes_green_returns_at_stop
 check "declared text supersedes an old note (blocked and waiting)" case_declared_text_supersedes_an_old_note

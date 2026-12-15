@@ -27,6 +27,16 @@ fn a_verb_names_its_event_and_the_text_comes_from_stdin() {
     assert_eq!(e, Event::Dialog("codex permission request: Bash".into()));
 }
 
+/// `--machine-turn` makes a machine prompt the turn's correction; with another verb or a person's origin it is refused.
+#[test]
+fn the_machine_turn_flag_goes_with_a_machine_prompt() {
+    let (e, _, _, _) = parse(&args(&["prompt", "--handle", "h", "--origin", "machine", "--machine-turn"]), no_text).expect("parses");
+    assert_eq!(e, Event::MachineTurn);
+    for bad in [&["prompt", "--handle", "h", "--origin", "user", "--machine-turn"][..], &["stop", "--handle", "h", "--machine-turn"]] {
+        assert!(parse(&args(bad), no_text).is_err(), "{bad:?}");
+    }
+}
+
 /// A missing handle, an unknown verb or argument, a bad origin or wait is refused before anything is read or written.
 #[test]
 fn a_bad_command_line_is_refused() {

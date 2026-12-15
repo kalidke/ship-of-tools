@@ -51,6 +51,28 @@ case_blue_cleared_by_next_user_prompt() {
     seed idle; W "$GENUINE"; I; expect done/-/-/-/d after-user-turn || return 1
     W "$GENUINE"; expect working/user/-/-/- no-d
 }
+# Claude Code runs the prompt hook for a notification it queues into a person's running turn; that is no new turn, so
+# the floor keeps naming the person and the turn still ends blue. A machine prompt with no floor starts a machine turn.
+case_a_machine_prompt_in_a_persons_turn_leaves_it_the_persons() {
+    local note='{"prompt":"<task-notification>\\n<task-id>a1</task-id><status>killed</status>\\n</task-notification>"}'
+    seed idle; W "$GENUINE"; W "$note"; expect working/user/-/-/- notification || return 1
+    W "$RELAY"; W "$STOPBACK"; expect working/user/-/-/- relay-and-sendback || return 1
+    I && expect done/-/-/-/d end || return 1
+    W "$note"; expect working/machine/-/-/d no-floor || return 1
+    I && expect done/-/-/-/d machine-end
+}
+# The one writer that takes a person's floor back is the Stop hook's origin correction, which reads the turn's own prompt
+# record: after an interrupt left `user`, the typed mail line and a task notification that start a turn both read as a
+# machine's there. A person's prompt after either takes the turn back.
+case_a_stale_persons_floor_is_corrected_by_the_stop_hook() {
+    local p
+    for p in '[sot-comm] you have mail from @peer' '<task-notification><status>completed</status></task-notification>' \
+        '[relay] from peer: ack'; do
+        seed idle; W "$GENUINE"; W "{\"prompt\":\"$p\"}"; expect working/user/-/-/- "stale: $p" || return 1
+        ITP "$p" 'ok.' >/dev/null; expect idle/-/-/-/- "corrected: $p" || return 1
+    done
+    seed idle; W "$GENUINE"; W "$RELAY"; W "$GENUINE"; expect working/user/-/-/- "person's prompt after a machine's"
+}
 case_question_during_running_turn_is_green() {
     seed idle; W "$GENUINE"
     "$ST" blocked "the question?" >/dev/null

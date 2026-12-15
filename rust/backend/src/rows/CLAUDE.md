@@ -375,6 +375,22 @@ its name:
   tests. Limits: a session that writes the question line or the stamp for a question that was only conversation still
   makes a card; a typed side question clears a standing card, and the session is told to end that turn with the same
   question line again, which nothing checks (`docs/defects.md`, TYPED-SIDE-QUESTION-WITHDRAWS-A-STANDING-CARD).
+- The floor names who started the running turn (2026-12-15). Claude Code runs the prompt hook for a notification it
+  queues into a person's running turn, and that is no new turn, so a `prompt` with a machine origin while `floor` is
+  `user` leaves `user`: it still ends a dialog and restamps the row, and as before a machine prompt clears no other
+  fact. A machine prompt with no floor sets `machine`, and a person's prompt takes any floor. Only the `MachineTurn`
+  event (`sotd work-state prompt --machine-turn`, which `comm-status.sh` sends for `COMM_STATUS_MACHINE_TURN=1`) sets
+  `machine` over `user`, and two writers send it: the join, whose turn is a machine's whatever the floor read, and
+  the Stop hook's origin correction, which reads the turn's own last prompt record. The limit: a person's turn that
+  ended with no Stop (an interrupt) leaves `user`, and a machine turn after it reads as a person's until its Stop,
+  where the correction takes it back to `machine`. The correction covers every wake whose prompt record has the
+  shape the hook lists: the typed mail line (`[sot-comm] `), a task notification, a relay, a teammate, agent or
+  cross-session message, the Stop hook's own feedback and the launcher's bootstrap. It does not cover a wake of any
+  other shape, or a turn longer than the hook's 3000-line tail, whose prompt record the tail does not hold
+  (`work_state::tests::{a_machine_prompt_leaves_a_persons_turn_a_persons, a_machine_turn_takes_the_floor_from_a_persons}`,
+  `work_state::cli::tests::the_machine_turn_flag_goes_with_a_machine_prompt`, and the status-floor cases
+  `case_a_machine_prompt_in_a_persons_turn_leaves_it_the_persons` and
+  `case_a_stale_persons_floor_is_corrected_by_the_stop_hook`; `docs/defects.md`, TYPED-TURN-READ-AS-MACHINE).
 - One writer path. Every work-state stamp runs through `write_hook_event` and applies its facts with `work_state::apply_event`, one read-decide-write under the registry lock
   on a fresh read (messaging's `edit_entry`). A session reaches it through `sotd work-state`, which `comm-status.sh`
   runs; the daemon calls it in its own process.

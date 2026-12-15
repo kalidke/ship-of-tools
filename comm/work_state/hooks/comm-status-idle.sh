@@ -592,11 +592,13 @@ esac
 # Correct the registry too, not just this run's decision, so the plain
 # turn-end `stop` (reached on every OTHER path below) also floors gray
 # rather than blue -- it re-reads `floor` fresh, not this script's $origin.
-# Reuses comm-status.sh's own `prompt` event: a machine origin only sets
-# `floor`, clearing nothing else, so this corrects provenance without
-# touching the question/done/waiting facts already on the row.
+# Reuses comm-status.sh's own `prompt` event with COMM_STATUS_MACHINE_TURN=1: a
+# plain machine prompt leaves a `user` floor (rows' work-state), and this is the
+# one writer that takes a person's floor back. It only sets `floor`, clearing
+# nothing else, so this corrects provenance without touching the
+# question/done/waiting facts already on the row.
 if [ "$origin" = machine ] && [ "$stored_origin" != machine ] && [ -x "$STATUS" ]; then
-    COMM_STATUS_ORIGIN=machine "$STATUS" prompt >/dev/null 2>&1 || true
+    COMM_STATUS_ORIGIN=machine COMM_STATUS_MACHINE_TURN=1 "$STATUS" prompt >/dev/null 2>&1 || true
 fi
 case "$parked" in
     blocked|done)

@@ -45,8 +45,13 @@ pub(crate) enum Declaration {
 /// One write of work-state facts.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Event {
-    /// A turn starts: sets `floor` to its origin; a person's prompt answers a question and reads a result.
+    /// A prompt is submitted: sets `floor` to its origin, except that a machine's prompt leaves a person's floor as it is (a
+    /// notification Claude Code queues into a person's running turn is no new turn); a person's prompt answers a question
+    /// and reads a result.
     Prompt(Origin),
+    /// The turn that runs is a machine's, whatever the floor said: sets `floor` to `machine` and clears nothing else. The
+    /// Stop hook's correction of a stale `user` floor, and the join of the session whose turn it is, send it.
+    MachineTurn,
     /// A turn ends: `done` when a person's turn ended with nothing else pending; the floor and any dialog go.
     Stop,
     /// A matching Codex root turn ended without a Stop.
@@ -152,10 +157,17 @@ pub(crate) fn apply_event(entry: &mut Map<String, Value>, event: &Event, now: &s
     match event {
         Event::Prompt(origin) => {
             entry.remove("dialog");
-            set(entry, "floor", origin.floor_value());
+            // The floor names who started the running turn, so a machine prompt cannot take a person's turn.
+            if *origin == Origin::User || text_of(entry, "floor") != "user" {
+                set(entry, "floor", origin.floor_value());
+            }
             if *origin == Origin::User {
                 drop_keys(entry, &["question", "done"]);
             }
+        }
+        Event::MachineTurn => {
+            entry.remove("dialog");
+            set(entry, "floor", Origin::Machine.floor_value());
         }
         Event::Stop => {
             if text_of(entry, "floor") == "user" && !is_set(entry, "question") && !is_set(entry, "waiting") {
