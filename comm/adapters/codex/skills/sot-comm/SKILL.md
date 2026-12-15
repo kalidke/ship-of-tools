@@ -125,7 +125,8 @@ A decision page named in `Page:` must
 use relative asset and navigation paths (`assets/app.js`, not `/assets/app.js`); decision grants do not support
 root-relative paths.
 
-The end-of-turn hook answers with one short line, and each line names what to do. A question marker whose options or
+The end-of-turn hook answers with one short line, and each line names what to do. A turn your person typed that ends with
+a reply they can read is held only for unread mail, and a marker line on it stamps as written. On any other turn a question marker whose options or
 recommendation are not on the marker line itself is held once; write the whole line again. A question that owes a
 decision page is held once; make the page, then close again with the line and its `Page:`. A `SITREP-WAITING:` line
 that addresses your person is held once, since waiting on the person is no wait; close again with `SITREP-WAITING:` for a

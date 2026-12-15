@@ -99,6 +99,36 @@ fn a_prompt_sets_the_floor_and_a_persons_answers() {
     assert_eq!(shows(&e).0, "working");
 }
 
+/// The floor names who started the running turn: a machine's prompt while it is `user` (a notification Claude Code queued
+/// into a person's running turn) keeps it, and clears no fact; with no floor it sets `machine`; a person's prompt takes
+/// a machine's turn.
+#[test]
+fn a_machine_prompt_leaves_a_persons_turn_a_persons() {
+    let facts = json!({"floor": "user", "question": "q", "waiting": "w", "done": true, "dialog": "d"});
+    let (e, write) = after(facts, Event::Prompt(Origin::Machine));
+    assert!(write, "the prompt still restamps the row");
+    assert_eq!(
+        (e["floor"].as_str(), e["question"].as_str(), e["waiting"].as_str(), e.get("done"), e.get("dialog")),
+        (Some("user"), Some("q"), Some("w"), Some(&json!(true)), None),
+    );
+    assert_eq!(e["status_at"].as_str(), Some(NOW));
+    let (e, _) = after(json!({"waiting": "w"}), Event::Prompt(Origin::Machine));
+    assert_eq!(e["floor"].as_str(), Some("machine"), "no floor: a machine's prompt starts a machine's turn");
+    let (e, _) = after(json!({"floor": "machine"}), Event::Prompt(Origin::User));
+    assert_eq!(e["floor"].as_str(), Some("user"), "a person's prompt takes over a machine's turn");
+    let (e, _) = after(json!({"floor": "machine"}), Event::Prompt(Origin::Machine));
+    assert_eq!(e["floor"].as_str(), Some("machine"));
+}
+
+/// The correction of the running turn's origin sets `machine` over a `user` floor and clears nothing but a dialog.
+#[test]
+fn a_machine_turn_takes_the_floor_from_a_persons() {
+    let (e, _) = after(json!({"floor": "user", "question": "q", "done": true, "dialog": "d"}), Event::MachineTurn);
+    assert_eq!((e["floor"].as_str(), e["question"].as_str(), e.get("done"), e.get("dialog")), (Some("machine"), Some("q"), Some(&json!(true)), None));
+    let (e, _) = after(json!({}), Event::MachineTurn);
+    assert_eq!(e["floor"].as_str(), Some("machine"));
+}
+
 /// A stop leaves `done` only after a person's turn with nothing pending, and takes the floor, the wake's mark and any
 /// dialog with it.
 #[test]

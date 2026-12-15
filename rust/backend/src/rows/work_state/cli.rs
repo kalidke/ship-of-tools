@@ -5,8 +5,9 @@
 //! could not be locked, read or written, with one FAILED line on stderr; 2 for a refused stamp (a question or a wait
 //! with no text, a question that owes a decision page and names none, `question::page_owed`, or a wait whose line
 //! addresses the session's person, `question::addresses_person`, each with its reason on stderr) or a bad argument.
-//! `--page-nudged` lets that question or wait through: the Stop hook passes it once it has nudged the session, so a
-//! closing line is never left unstamped. `comm-status.sh` keeps its own identity, gate and markers.
+//! `--page-nudged` lets that question or wait through: the Stop hook passes it once it has nudged the session, and on a turn a
+//! person typed that ends with a visible reply, which it may not nudge, so a closing line is never left unstamped. `--machine-turn` with a machine `prompt` says the running turn is a machine's
+//! whatever the floor read ([`super::Event::MachineTurn`]); a plain machine `prompt` leaves a person's floor. `comm-status.sh` keeps its own identity, gate and markers.
 //! Exit 3 tells the hook to leave the dialog marker alone when the turn check declined its write.
 
 use std::io::Read;
@@ -16,7 +17,7 @@ use super::{codex_turn, write_hook_event, Declaration, Event, Origin, StampError
 use crate::comm::registry::registry::EditError;
 
 pub(crate) const USAGE: &str = "usage: sotd work-state <prompt|stop|interrupt|dialog|resumed|tick|working|idle|blocked|waiting|done> \
---handle <h> [--origin user|machine] [--text] [--lock-wait <secs>] [--page-nudged]";
+--handle <h> [--origin user|machine] [--text] [--lock-wait <secs>] [--page-nudged] [--machine-turn]";
 
 /// The registry lock's wait when `--lock-wait` is not given: `comm-lib.sh`'s `SOT_LOCK_WAIT_SECS`.
 const LOCK_WAIT: Duration = Duration::from_secs(10);
@@ -40,14 +41,17 @@ fn event_for(verb: &str, origin: Origin, text: Option<String>) -> Option<Event> 
     }
 }
 
-/// The parsed command line: the event, the handle, the lock's wait and `--page-nudged`; `Err` is the line to print.
+/// The parsed command line: the event (`--machine-turn` turns a machine prompt into [`Event::MachineTurn`]), the handle, the
+/// lock's wait and `--page-nudged`; `Err` is the line to print.
 fn parse(args: &[String], read_text: impl FnOnce() -> std::io::Result<String>) -> Result<(Event, String, Duration, bool), String> {
     let mut it = args.iter();
     let verb = it.next().ok_or("no verb")?.clone();
     let (mut handle, mut origin, mut want_text, mut lock_wait, mut nudged) = (None, Origin::Machine, false, LOCK_WAIT, false);
+    let mut machine_turn = false;
     while let Some(a) = it.next() {
         match a.as_str() {
             "--page-nudged" => nudged = true,
+            "--machine-turn" => machine_turn = true,
             "--handle" => handle = Some(it.next().ok_or("--handle needs a value")?.clone()),
             "--origin" => {
                 origin = match it.next().map(String::as_str) {
@@ -66,7 +70,13 @@ fn parse(args: &[String], read_text: impl FnOnce() -> std::io::Result<String>) -
     }
     let handle = handle.filter(|h| !h.is_empty()).ok_or("--handle is required")?;
     let text = if want_text { Some(read_text().map_err(|e| format!("the text could not be read: {e}"))?) } else { None };
-    let event = event_for(&verb, origin, text).ok_or_else(|| format!("unknown verb {verb:?}"))?;
+    let mut event = event_for(&verb, origin, text).ok_or_else(|| format!("unknown verb {verb:?}"))?;
+    if machine_turn {
+        if !matches!(event, Event::Prompt(Origin::Machine)) {
+            return Err("--machine-turn goes with a machine prompt".into());
+        }
+        event = Event::MachineTurn;
+    }
     Ok((event, handle, lock_wait, nudged))
 }
 

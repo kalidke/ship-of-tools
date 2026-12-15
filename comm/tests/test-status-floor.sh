@@ -63,6 +63,14 @@ ln -s "$SCRIPTS_DIR/comm-status.sh" "$FLAT_BIN_DIR/comm-status.sh"
 
 W() { printf '%s' "$1" | bash "$HOOKS_DIR/comm-status-working.sh"; }
 I() { printf '{}' | bash "$HOOKS_DIR/comm-status-idle.sh"; }
+# stop_lam: the Stop payload, as the Stop-hook helpers below build it, with `last_assistant_message` set to $STOP_LAM when
+# that variable is set (`STOP_LAM= IT ...` is a payload whose last message is empty). A typed turn whose reply is visible
+# is sent back for nothing but mail, so the cases that test a nudge a typed turn gets run it on a machine turn
+# (`W "$RELAY"`) or end the typed turn with an empty message, as this does. Without the variable the payload has no
+# such key and the visible reply is the transcript's last assistant text.
+stop_lam() {
+    if [ "${STOP_LAM+set}" = set ]; then jq -c --arg m "$STOP_LAM" '. + {last_assistant_message:$m}'; else cat; fi
+}
 # B: the PreToolUse AskUserQuestion hook (sends blocked with the question, then stop). Carries
 # a fixed tool_use_id so a paired HBQ call in the SAME test can consume the
 # marker it drops; a bare HBQ with no preceding B for that id is exactly the
@@ -99,7 +107,7 @@ IT() {
     local tr="$WORK/transcript.jsonl"
     { jq -nc '{type:"user",message:{content:"go"}}'
       jq -nc --arg t "$1" '{type:"assistant",message:{content:[{type:"text",text:$t}]}}'; } > "$tr"
-    jq -nc --arg p "$tr" --argjson a "${2:-false}" '{transcript_path:$p, stop_hook_active:$a}' | bash "$HOOKS_DIR/comm-status-idle.sh"
+    jq -nc --arg p "$tr" --argjson a "${2:-false}" '{transcript_path:$p, stop_hook_active:$a}' | stop_lam | bash "$HOOKS_DIR/comm-status-idle.sh"
 }
 # ITP PROMPT TEXT [stop_hook_active]: like IT, but the transcript's OWN prompt
 # record carries PROMPT instead of the literal "go" -- simulates a turn whose
@@ -110,7 +118,7 @@ ITP() {
     local tr="$WORK/transcript.jsonl"
     { jq -nc --arg p "$1" '{type:"user",message:{content:$p}}'
       jq -nc --arg t "$2" '{type:"assistant",message:{content:[{type:"text",text:$t}]}}'; } > "$tr"
-    jq -nc --arg p "$tr" --argjson a "${3:-false}" '{transcript_path:$p, stop_hook_active:$a}' | bash "$HOOKS_DIR/comm-status-idle.sh"
+    jq -nc --arg p "$tr" --argjson a "${3:-false}" '{transcript_path:$p, stop_hook_active:$a}' | stop_lam | bash "$HOOKS_DIR/comm-status-idle.sh"
 }
 # IT2 TEXT1 TEXT2 [stop_hook_active]: like IT, but the closing reply is split
 # across TWO separate assistant transcript records (TEXT1 then TEXT2), as a
@@ -120,7 +128,7 @@ IT2() {
     { jq -nc '{type:"user",message:{content:"go"}}'
       jq -nc --arg t "$1" '{type:"assistant",message:{content:[{type:"text",text:$t}]}}'
       jq -nc --arg t "$2" '{type:"assistant",message:{content:[{type:"text",text:$t}]}}'; } > "$tr"
-    jq -nc --arg p "$tr" --argjson a "${3:-false}" '{transcript_path:$p, stop_hook_active:$a}' | bash "$HOOKS_DIR/comm-status-idle.sh"
+    jq -nc --arg p "$tr" --argjson a "${3:-false}" '{transcript_path:$p, stop_hook_active:$a}' | stop_lam | bash "$HOOKS_DIR/comm-status-idle.sh"
 }
 # ITX TOOLS SECS TEXT [stop_hook_active]: Stop with a transcript whose turn ran TOOLS
 # tool calls over SECS wall seconds after the human prompt, ending in TEXT.
@@ -132,7 +140,7 @@ ITX() {
         jq -nc --arg i "$i" '{type:"user",message:{content:[{type:"tool_result",tool_use_id:("t"+$i),content:"ok"}]}}'
       done
       jq -nc --arg t "$3" --argjson s "$secs" '{type:"assistant",timestamp:(("2026-09-10T12:00:00Z"|fromdateiso8601)+$s|todate),message:{content:[{type:"text",text:$t}]}}'; } > "$tr"
-    jq -nc --arg p "$tr" --argjson a "${4:-false}" '{transcript_path:$p, stop_hook_active:$a}' | bash "$HOOKS_DIR/comm-status-idle.sh"
+    jq -nc --arg p "$tr" --argjson a "${4:-false}" '{transcript_path:$p, stop_hook_active:$a}' | stop_lam | bash "$HOOKS_DIR/comm-status-idle.sh"
 }
 GENUINE='{"prompt":"please do the thing"}'
 RELAY='{"prompt":"[relay] from peer: ack"}'
@@ -201,6 +209,8 @@ check "a harness teammate report is a machine turn" case_teammate_report_is_a_ma
 check "a Stop hook send-back is a machine turn" case_stop_hook_sendback_is_a_machine_turn
 check "blue survives a machine wake, gray at the next stop" case_blue_survives_machine_wake
 check "blue is cleared by the next genuine prompt" case_blue_cleared_by_next_user_prompt
+check "a machine prompt queued into a person's turn leaves it the person's; with no floor it starts a machine's" case_a_machine_prompt_in_a_persons_turn_leaves_it_the_persons
+check "a stale person's floor is taken back by the Stop hook's correction, for the typed mail line and a task notification" case_a_stale_persons_floor_is_corrected_by_the_stop_hook
 check "a question mid-turn is green, red once the turn stops" case_question_during_running_turn_is_green
 check "a machine wake on red goes green; a plain answer returns red" case_machine_wake_on_red_goes_green_returns_at_stop
 check "declared text supersedes an old note (blocked and waiting)" case_declared_text_supersedes_an_old_note
@@ -275,6 +285,7 @@ check "a torn inbox line does not silence pending mail" case_torn_line_does_not_
 check "an offset past the end of the inbox still announces" case_offset_past_the_end_still_announces
 check "an unwritable tick fails open instead of blocking every turn" case_unwritable_tick_fails_open
 check "a legacy timestamp cursor that covers the inbox never blocks the stop" case_mail_older_than_the_cursor_never_blocks
+check "a typed turn with a visible reply and unread mail is still held for the mail, once" case_a_typed_turn_with_a_visible_reply_and_unread_mail_is_held_for_the_mail
 unset CLAUDE_CODE_SESSION_ID
 check "a human turn parked blocked without a marker is nudged once, row untouched" case_parked_user_turn_blocked_without_marker_is_nudged_once
 check "a human turn parked done without a marker is nudged once, row untouched" case_parked_user_turn_done_without_marker_is_nudged_once
@@ -331,6 +342,11 @@ check "an effort on a machine wake is not nudged" case_effort_machine_turn_is_no
 check "the turn auditor reads the row's facts, not its state" case_the_auditor_reads_the_facts_not_the_state
 check "marker variants (bold closing before the colon, a heading) still stamp" case_marker_variants_bold_after_and_heading_still_stamp
 check "a turn that already has its block is never nudged, whatever the block says" case_turn_with_a_block_is_never_nudged_twice
+check "a typed turn over the effort line with a visible reply passes with no block" case_a_typed_turn_over_the_effort_line_with_a_visible_reply_is_not_sent_back
+check "a typed turn with a visible reply gets no parked-row nudge, question-mark reminder or audit finding" case_a_typed_turn_with_a_visible_reply_gets_no_reminder_or_audit_finding
+check "a typed marker turn stamps its line as written, unheld, whatever the stamp would have refused" case_a_typed_marker_turn_stamps_its_line_as_written_and_is_not_held
+check "the visible reply is the payload's message, else the transcript's last assistant text" case_the_visible_reply_is_the_payloads_message_else_the_transcripts_last_text
+check "a typed turn ending with an empty reply over the effort line, or parked, still gets its nudge" case_a_typed_turn_ending_with_an_empty_reply_over_the_effort_line_is_nudged
 check "a marker naming an unsurfaced result is blocked by the artifact audit" case_marker_artifact_audit_blocks_unsurfaced_result
 check "a marker whose result was read and show-result'd is not blocked" case_marker_artifact_audit_clean_when_shown
 check "a marker turn's blind-badge finding is not told the figure is unshown or to stay silent" case_marker_audit_blind_badge_finding_is_not_told_to_stay_silent
@@ -347,7 +363,8 @@ check "(g) the recorded text without isMeta reads as a prompt" case_feedback_wit
 check "mail filed mid-turn blocks that turn's marker end" case_mail_filed_mid_turn_blocks_the_marker_end
 check "a marker turn's audit block keeps the turn and its stop mark until the Stop that ends it" case_marker_audit_block_keeps_the_turn_until_its_last_stop
 check "stop deletes the Stop hook's stop_at mark" case_stop_deletes_the_stop_mark
-check "a marker turn with its mail read prints nothing and stamps as before" case_marker_turn_with_read_mail_is_unchanged
+check "a machine turn after an interrupted person's turn ends gray through a mail block and a continuation" case_a_machine_turn_after_an_interrupted_persons_turn_ends_gray_through_a_mail_block
+check "a marker turn with its mail read prints nothing and stamps as before"case_marker_turn_with_read_mail_is_unchanged
 check "a marker turn's artifact-audit block is byte-identical with its mail read" case_marker_audit_block_with_read_mail_is_byte_identical
 check "a failed declaration write exits non-zero and leaves the row untouched" case_failed_declaration_write_exits_nonzero
 check "a failed prompt-event write exits non-zero and leaves the row untouched" case_failed_prompt_write_exits_nonzero

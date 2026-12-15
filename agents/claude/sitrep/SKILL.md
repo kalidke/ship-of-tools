@@ -31,7 +31,8 @@ A sitrep is not a progress report and not a technical report. Activity
   raised by ending the turn with a closing block that opens with the question line
   (the full rule is the work-state line printed at every session
   start). The block belongs to an effort's close and to a parked end. The Stop
-  hook asks once after a long turn; if the turn was a step, say nothing and end.
+  hook asks once after a long turn that ended with an empty reply; if the turn was a step, say nothing and end. A turn
+  your person typed that ends with a reply they can read is not asked.
 
 One sitrep per effort. If several efforts closed since the reader last looked,
 write one sitrep that carries the chain across all of them, not one per effort.
@@ -116,19 +117,21 @@ line. Use `Irreversible:` for a merge, a tag, a General registration or anything
 what it does; the card asks the user to acknowledge it before its answer buttons work, and the user's click types the
 answer into the pane. A question carries a decision page (`Page:`, the absolute path to an HTML page explaining the options) by default: skip it
 only when the question and a sentence or two of background are everything the user needs to decide. An
-`Irreversible:` question always carries one, and the Stop hook asks for it before stamping. `Page:` belongs to the
+`Irreversible:` question always carries one, and on a turn a machine started the Stop hook asks for it before stamping (a turn your person typed that ends with a reply they can read stamps the line as written). `Page:` belongs to the
 question marker alone: the Queue is for decisions (the maintainer, 2026-12-01), and a `Page:` on a `SITREP:` or
 `SITREP-WAITING:` line offers nothing. A result or a report you made goes into the repo's project log as an experiment page or a journal entry, and your
 closing words say so (with no `project-log/` in the repo, make none unasked: name the page's path and say your person can
 ask to see it); it is not opened in a browser tab unless your person asks. Keep the prose
-below the line in plain words. The Stop hook nudges an incomplete question once,
-without stamping it; a stop-hook continuation is allowed to stamp its marker.
+below the line in plain words. On a turn a machine started the Stop hook nudges an incomplete question once,
+without stamping it; a stop-hook continuation is allowed to stamp its marker, and so is a turn your person typed that
+ends with a reply they can read.
 
 The marker starts a line (bold-wrapping it is fine). The block is the last
 thing in the reply. A turn that ends parked (blocked / done) from a
-human prompt and carries no marker is nudged once for the shape it owes; a
-long human turn ending green without one is asked once whether it closed an
-effort (then it owes `SITREP:`) or was a step in an exchange (then nothing);
+human prompt, with an empty last reply and no marker, is nudged once for the shape it owes; a
+long human turn ending green with an empty last reply and no marker is asked once whether it closed an
+effort (then it owes `SITREP:`) or was a step in an exchange (then nothing); a turn your person typed that
+ends with a reply they can read is sent back only for unread mail, and a marker on it stamps as written;
 a plain answer needs no marker and floors as before. Red shows once the turn
 actually ends, not while it's still running; a wait declared earlier returns
 purple on its own once an answered question's turn closes — you don't
