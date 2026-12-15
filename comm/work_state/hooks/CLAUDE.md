@@ -1,7 +1,26 @@
 Part of rows: see ../../../rust/backend/src/rows/CLAUDE.md (work-state); the Stop hook's mail gate and comm-subagent-guard.sh are messaging's (../../CLAUDE.md).
 
 `comm-status-idle.sh` checks unread mail before markers. A Codex Stop whose stop-mark write identifies a provably older
-root turn exits before either check. A blocked closing marker carries this convention on one
+root turn exits before either check.
+
+A turn a person typed (the row's `floor` is `user`, after the origin correction below) whose last reply has visible text
+is sent back for nothing but mail (the maintainer, 2026-12-15, after a survey of one session's morning found the check
+had sent it back four times in 39 minutes of a discussion, each time toward a closing report or a decision card where a
+plain reply was what the conversation needed). The unread-mail block and an inbox lock fault's once-block run first and
+are unchanged. Everything the hook can send back after them is skipped on such a turn: the long-turn nudge, the
+parked-row nudge, the turn auditor's findings (the result-not-shown reminder among them), the `?` reminder and, on a
+turn that closed with a marker line, the question-shape, decision-page and wait nudges and the artifact audit. A marker
+line still stamps its row from its line, and where the stamp would be refused for a page owed or for a wait that
+addresses the person the hook stamps it as written, as a stop-hook continuation does (`COMM_STATUS_PAGE_NUDGED=1`); an
+incomplete question stamps as the stamp command takes it. Then the turn is floored as before. The visible reply is the
+Stop payload's `last_assistant_message` whenever the payload carries it as a string (an empty or whitespace-only one is no
+reply, whatever the turn's earlier records held), and otherwise the last assistant text of the turn's slice. A
+machine-started turn, and a typed turn that ended with no visible reply, keep every nudge below. The cost: a long piece
+of work a person started can end without a closing report, its reply still there. Pinned by the
+`a_typed_turn_*` and `the_visible_reply_*` cases of `comm/tests/status_floor/markers.sh`; every other nudge case runs
+on a machine turn or on a typed turn with an empty reply (`STOP_LAM=`).
+
+A blocked closing marker carries this convention on one
 line, followed by the context needed to answer cold:
 
     SITREP-QUESTION: <question> Irreversible: <what happens>. Options: (a) ...; (b) .... Recommend (a). Page: <absolute path>
@@ -23,7 +42,7 @@ without a marker is owed a closing block that opens with this same whole line, t
 
 A card comes from that line, from a `blocked` stamp the session runs itself, or from Claude Code's question dialog (which
 stamps the same fact for any question it carries), for a decision that parks the work; no hook infers one from a `?`. A turn
-a person started in the pane that stayed under the effort line (`EFFORT_TOOLS`, `EFFORT_SECS`) gets neither the `?`
+a person started in the pane that ended with no visible reply and stayed under the effort line (`EFFORT_TOOLS`, `EFFORT_SECS`) gets neither the `?`
 reminder nor the auditor's question check: the hook sets `SOT_AUDITOR_SKIP=question` over the selection the caller made with
 `SOT_AUDITOR_CHECKS`, which passes through on an unmarked turn. `SOT_AUDITOR_SKIP` is the hook's own, set or cleared on every
 call and never a caller's; a closing-marker turn runs the artifact check alone, as before. The auditor sends its judge only

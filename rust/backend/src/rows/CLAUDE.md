@@ -370,8 +370,9 @@ its name:
   the_three_full_statements`). A card comes from the question line that opens a closing block, from a `blocked` stamp the session runs
   itself, or from Claude Code's question dialog, which stamps the same fact for any question it carries; no hook infers
   one from prose. A question that clarifies what the person meant, or offers a next step that is none of those kinds, is the reply. The Stop hook's
-  side (no `?` reminder or auditor question check on a short person-started turn, no words anywhere that say to stamp
-  blocked from prose, a refused wait that says what a wait names) is in `comm/work_state/hooks/CLAUDE.md`, with its
+  side (a turn a person typed that ends with a visible reply is sent back for nothing but unread mail, 2026-12-15; no
+  `?` reminder or auditor question check on a short person-started turn that ends empty, no words anywhere that say to
+  stamp blocked from prose, a refused wait that says what a wait names) is in `comm/work_state/hooks/CLAUDE.md`, with its
   tests. Limits: a session that writes the question line or the stamp for a question that was only conversation still
   makes a card; a typed side question clears a standing card, and the session is told to end that turn with the same
   question line again, which nothing checks (`docs/defects.md`, TYPED-SIDE-QUESTION-WITHDRAWS-A-STANDING-CARD).

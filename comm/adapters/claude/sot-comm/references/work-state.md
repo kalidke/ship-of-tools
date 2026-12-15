@@ -199,7 +199,17 @@ close again with `SITREP-WAITING:` for a job or a session, `SITREP-QUESTION:` fo
 short line that names what to do; when nothing is owed, the line says to end with an empty reply, and you add no line of
 your own about why no block is owed.
 
-Without a marker, a **human** turn that ends `blocked` / `done` gets one
+**A turn your person typed that ends with a reply they can read is sent back only for unread mail** (2026-12-15: a
+discussion had been sent back four times in 39 minutes, each time toward a report or a card where a plain reply was
+what the conversation needed). The Stop hook's other nudges, those above and below, are skipped on it: the long-turn
+nudge, the parked-row nudge, the turn auditor's findings, the `?` reminder and, when you closed with a marker line, the
+shape, decision-page and wait holds and the marker turn's audit. A marker line still stamps the row, as written: a
+question that owes a page, or has no options, and a wait that addresses your person are stamped as you wrote them, so
+write the line right the first time. A turn a machine started, and a typed turn whose last reply is empty, get every
+nudge. The cost is that a long piece of work your person started can end without a closing report, your reply still
+there: when the work closed an effort, end with the `SITREP:` block yourself.
+
+Without a marker, a **human** turn that ends with no reply they can read, `blocked` / `done`, gets one
 Stop nudge naming the shape it owes; the continuation's marker then stamps
 the row. A `waiting` fact is NEVER nudged here — it is not this turn's word,
 and a wait carried over from an earlier turn would otherwise nudge every
@@ -213,7 +223,7 @@ and a plain answer with no explicit state floors exactly as before. If the row's
 session that had already stamped itself; the sessions that never stamp ended
 every turn green and were never reminded. So a **human** turn that was an
 effort — at least 8 tool calls, or 5 minutes of wall time since the prompt,
-measured from the transcript — and ends green with no marker gets one SOFT
+measured from the transcript — and ends green with no marker and an empty last reply gets one SOFT
 nudge: close with `SITREP:` if the turn closed an effort, close with the
 question line if it reached a decision that parks the work (never with
 `SITREP:`, a done), end with an empty reply if it was a step in a live back-and-forth (no closing
@@ -252,7 +262,7 @@ misses:
   file counts only when the closing text names it),
 - a background job armed without `waiting` set.
 
-A confirmed finding comes back as a Stop nudge ("Turn-end check: …"); you
+A turn your person typed that ends with a reply they can read is not audited at all. A confirmed finding comes back as a Stop nudge ("Turn-end check: …"); you
 still gate on it — do what it says when it is right, and end with an empty reply when it is wrong. The same finding won't re-fire within 30 minutes. For a background job, the act is
 `comm-status.sh waiting "<what is being monitored and what completion looks like>"` and the same sentence in your reply.
 

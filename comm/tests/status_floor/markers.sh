@@ -197,7 +197,7 @@ question_shape_block() {
         || { echo "    no question-shape block: '$1'"; return 1; }
 }
 case_incomplete_question_marker_is_refused() {
-    seed idle; W "$GENUINE"
+    seed idle; W "$RELAY"
     local before out; before="$(row_all)"
     out="$(IT "SITREP-QUESTION: $1")"
     question_shape_block "$out" || return 1
@@ -207,7 +207,7 @@ case_incomplete_question_marker_is_refused() {
     [ "$(row_all)" = "$before" ] || { echo "    the deficient marker changed the row"; return 1; }
 }
 hold_bare_question() {
-    seed idle; W "$GENUINE"
+    seed idle; W "$RELAY"
     LT_NEW 'please choose a port'
     LT_REPLY $'SITREP-QUESTION: which port?\n\nOptions: (a) 8080; (b) 8081. Recommend (a).'
     local before out; before="$(row_all)"
@@ -218,10 +218,10 @@ hold_bare_question() {
 }
 case_bare_question_marker_is_refused() {
     hold_bare_question || return 1
-    expect working/user/-/-/- unstamped
+    expect working/machine/-/-/- unstamped
 }
 case_deficient_question_keeps_the_declared_question() {
-    seed idle; W "$GENUINE"; "$ST" blocked "$PORT_QUESTION" >/dev/null
+    seed idle; W "$RELAY"; "$ST" blocked "$PORT_QUESTION" >/dev/null
     local before out; before="$(row_all)"
     out="$(IT 'SITREP-QUESTION: which port?')"
     question_shape_block "$out" || return 1
@@ -270,7 +270,7 @@ case_bare_question_continuation_stamps() {
 # at a turn's first stop: the hook asks for the page and keeps the row; its continuation stamps the line as written.
 IRREV_QUESTION='Merge it? Irreversible: main moves. Options: (a) merge; (b) wait. Recommend (a).'
 case_a_question_owing_a_page_is_nudged_then_stamped() {
-    seed idle; W "$GENUINE"
+    seed idle; W "$RELAY"
     local before out; before="$(row_all)"
     out="$(IT "SITREP-QUESTION: $IRREV_QUESTION")"
     [ -n "$out" ] && printf '%s' "$out" | jq -e '.decision=="block" and (.reason | contains("owes a decision page") and contains("/decision-page") and contains("Irreversible") and (contains("stamp discarded") | not))' >/dev/null \
@@ -298,7 +298,7 @@ case_a_blocked_stamp_owing_a_page_is_refused() {
 # stop: the hook nudges once, saying a wait names a job or a session and a decision that parks work is raised by ending the turn with a
 # question line (never to stamp blocked); its continuation stamps it.
 case_a_wait_on_the_person_is_nudged_then_stamped() {
-    seed idle; W "$GENUINE"
+    seed idle; W "$RELAY"
     local before out; before="$(row_all)"
     out="$(IT "SITREP-WAITING: rc.8 is ready, your go to cut it")"
     [ -n "$out" ] && printf '%s' "$out" | jq -e '.decision=="block" and (.reason | contains("waits on your person") and contains("SITREP-QUESTION:"))' >/dev/null \
@@ -330,7 +330,7 @@ case_an_explicit_wait_on_the_person_is_refused() {
 }
 case_mail_outranks_the_question_shape_nudge() {
     hold_bare_question || return 1
-    seed idle; W "$GENUINE"; _mail_reset; _mail_line "$NAME"
+    seed idle; W "$RELAY"; _mail_reset; _mail_line "$NAME"
     LT_NEW 'please choose a port'; LT_REPLY 'SITREP-QUESTION: which port?'
     local before out; before="$(row_all)"
     out="$(LT_STOP)"
@@ -370,7 +370,7 @@ case_marker_only_in_stop_payload_still_stamps() {
 case_parked_user_turn_blocked_without_marker_is_nudged_once() {
     seed idle; W "$GENUINE"; "$ST" blocked "q?" >/dev/null
     expect working/user/q/-/- pre-stop
-    local out; out="$(IT 'I will ask now.')"
+    local out; out="$(STOP_LAM= IT 'I will ask now.')"
     question_shape_block "$out" || return 1
     expect working/user/q/-/- untouched || return 1
     out="$(IT 'still nothing' true)"
@@ -380,7 +380,7 @@ case_parked_user_turn_blocked_without_marker_is_nudged_once() {
 case_parked_user_turn_done_without_marker_is_nudged_once() {
     seed idle; W "$GENUINE"; "$ST" done "shipped it" >/dev/null
     expect working/user/-/-/d pre-stop
-    local out; out="$(IT 'all set.')"
+    local out; out="$(STOP_LAM= IT 'all set.')"
     [ -n "$out" ] && printf '%s' "$out" | jq -e '.decision=="block" and (.reason|test("SITREP: "))' >/dev/null || { echo "    no nudge: '$out'"; return 1; }
     expect working/user/-/-/d untouched || return 1
     out="$(IT 'still nothing' true)"
@@ -411,7 +411,7 @@ case_parked_row_with_missed_prompt_hook_is_not_nudged() {
 # a real nudge.
 case_parked_row_with_genuine_last_prompt_is_still_nudged() {
     seed idle; W "$GENUINE"; "$ST" blocked "q?" >/dev/null
-    local out; out="$(ITP 'please keep going' 'I will ask now.')"
+    local out; out="$(STOP_LAM= ITP 'please keep going' 'I will ask now.')"
     [ -n "$out" ] && printf '%s' "$out" | jq -e '.decision=="block" and (.reason|contains("Close with a block that opens with: SITREP-QUESTION: ") and contains(", then the context to answer it cold below it."))' >/dev/null || { echo "    no nudge: '$out'"; return 1; }
     expect working/user/q/-/- end
 }
@@ -480,11 +480,11 @@ codex_stop() {  # TRANSCRIPT FINAL-TEXT [ACTIVE]
 case_codex_effort() {  # TOOLS SECONDS [EXPECTED REASON PREFIX]
     local out tr="$WORK/codex.jsonl"
     seed idle; W "$GENUINE"; codex_rollout "$1" "$2" || return 1
-    out="$(codex_stop "$tr" "Finished.")" || return 1
+    out="$(codex_stop "$tr" "")" || return 1
     if [ -n "${3:-}" ]; then
         printf '%s' "$out" | jq -e --arg prefix "$3" '.decision=="block" and (.reason|startswith($prefix))' >/dev/null &&
             expect working/user/-/-/- held || { echo "    wrong effort block: $out"; return 1; }
-        out="$(codex_stop "$tr" "Finished." true)" || return 1
+        out="$(codex_stop "$tr" "" true)" || return 1
     fi
     [ -z "$out" ] && expect done/-/-/-/d end || { echo "    unexpected hold: $out"; return 1; }
 }
@@ -499,7 +499,7 @@ case_unknown_effort() {  # TRANSCRIPT CONDITION
         other) printf '{"type":"unrecognized"}\n' > "$tr" ;;
         stale) codex_rollout 10 600 && sed 's/"current"/"older"/g' "$WORK/codex.jsonl" > "$tr" || return 1 ;;
     esac
-    out="$(codex_stop "$tr" "Finished.")" || return 1
+    out="$(codex_stop "$tr" "")" || return 1
     [ -z "$out" ] && expect done/-/-/-/d end || { echo "    unknown effort held: $out"; return 1; }
     seed idle; W "$GENUINE"; _mail_line "$NAME"
     out="$(codex_stop "$tr" "SITREP: Complete")" || return 1
@@ -514,9 +514,9 @@ case_codex_tail_without_boundary() {  # conflicting-id or missing-id
     seed idle; W "$GENUINE"; codex_rollout 1000 361 || return 1
     if [ "$1" = conflicting-id ]; then
         printf '%s\n' '{"type":"event_msg","payload":{"type":"item_completed","turn_id":"older"}}' >> "$tr"
-        out="$(codex_stop "$tr" "Finished.")" || return 1
+        out="$(codex_stop "$tr" "")" || return 1
     else
-        out="$(jq -nc --arg p "$tr" '{transcript_path:$p,last_assistant_message:"Finished."}' | bash "$HOOKS_DIR/comm-status-idle.sh")" || return 1
+        out="$(jq -nc --arg p "$tr" '{transcript_path:$p,last_assistant_message:""}' | bash "$HOOKS_DIR/comm-status-idle.sh")" || return 1
     fi
     [ -z "$out" ] && expect done/-/-/-/d end || { echo "    unexpected hold: $out"; return 1; }
 }
@@ -525,7 +525,7 @@ case_claude_without_turn_boundary() {  # RECORDS [codex]
     seed idle; W "$GENUINE"
     jq -nc --argjson n "$1" 'range($n) | {type:"assistant",timestamp:((1760000000+.)|todate),
         message:{content:[{type:"tool_use"}]}}' > "$tr" || return 1
-    if [ "${2:-}" = codex ]; then out="$(codex_stop "$tr" "Finished.")" || return 1
+    if [ "${2:-}" = codex ]; then out="$(codex_stop "$tr" "")" || return 1
     else out="$(jq -nc --arg p "$tr" '{transcript_path:$p}' | bash "$HOOKS_DIR/comm-status-idle.sh")" || return 1; fi
     [ -z "$out" ] && expect done/-/-/-/d end || { echo "    missing prompt produced a hold: $out"; return 1; }
 }
@@ -535,7 +535,7 @@ case_partial_call_count() {  # codex, claude-block, or claude-message
     if [ "$1" = codex ]; then
         codex_rollout 9 61 || return 1
         jq -c 'if .payload.type=="message" then .payload.type=42 else . end' "$WORK/codex.jsonl" > "$tr" || return 1
-        out="$(codex_stop "$tr" "Finished.")" || return 1
+        out="$(codex_stop "$tr" "")" || return 1
     else
         jq -nc --arg shape "$1" '{type:"user",timestamp:"2026-01-01T00:00:00Z",message:{content:"go"}},
             (([range(9)|{type:"tool_use"}]) as $calls
@@ -570,7 +570,7 @@ case_full_tail() {  # AGENT
     if [ "$1" = codex ]; then
         codex_rollout 1000 361 || return 1
         printf '%s\n' '{"type":"response_item","payload":{"type":"reasoning"}}' >> "$WORK/codex.jsonl"
-        out="$(codex_stop "$WORK/codex.jsonl" "Finished.")"
+        out="$(codex_stop "$WORK/codex.jsonl" "")"
         effort_message "$out" "at least 999 tool calls over at least 6 min"
     else
         jq -nc '{type:"user",message:{content:"go"}},
@@ -590,7 +590,7 @@ case_quiet_full_tail() {
          | (if $agent=="codex" then {type:"event_msg",payload:{type:"item_completed",turn_id:"current",item:{type:"Reasoning"}}}
             else {type:"progress"} end)
          + {timestamp:(if $i==2999 then "2026-01-01T00:05:00.625Z" else "2026-01-01T00:00:00.625Z" end)})' > "$tr" || return 1
-    if [ "$1" = codex ]; then out="$(codex_stop "$tr" "Finished.")"
+    if [ "$1" = codex ]; then out="$(codex_stop "$tr" "")"
     else out="$(printf '%s' "$tr" | jq -Rsc '{transcript_path:.}' | bash "$HOOKS_DIR/comm-status-idle.sh")"; fi
     effort_message "$out" "at least 0 tool calls over at least 5 min"
 }
@@ -598,12 +598,12 @@ case_codex_skips_claude_slice() {
     local tr="$WORK/wrong-shape.jsonl" out
     seed idle; W "$GENUINE"
     printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"text","text":"SITREP-WAITING: prior job"}]}}' > "$tr"
-    out="$(codex_stop "$tr" "Finished.")"
+    out="$(codex_stop "$tr" "")"
     [ -z "$out" ] && expect done/-/-/-/d end
 }
 case_effort_user_turn_without_marker_gets_one_soft_nudge() {
     seed idle; W "$GENUINE"
-    local out; out="$(ITX 10 60 'Fixed it; all green.')"
+    local out; out="$(STOP_LAM= ITX 10 60 'Fixed it; all green.')"
     [ -n "$out" ] && printf '%s' "$out" | jq -e '.decision=="block" and (.reason|contains("Closed an effort: end with SITREP:.")) and (.reason|contains("A step in a conversation: end with an empty reply."))' >/dev/null || { echo "    no soft nudge: '$out'"; return 1; }
     expect working/user/-/-/- untouched || return 1
     out="$(ITX 10 60 'That was a step in our exchange.' true)"
@@ -612,12 +612,12 @@ case_effort_user_turn_without_marker_gets_one_soft_nudge() {
 }
 case_long_quiet_user_turn_is_an_effort_by_duration() {
     seed idle; W "$GENUINE"
-    local out; out="$(ITX 1 400 'Done after a long build.')"
+    local out; out="$(STOP_LAM= ITX 1 400 'Done after a long build.')"
     [ -n "$out" ] && printf '%s' "$out" | jq -e '.decision=="block"' >/dev/null || { echo "    no nudge: '$out'"; return 1; }
 }
 case_short_exchange_turn_is_never_nudged() {
     seed idle; W "$GENUINE"
-    local out; out="$(ITX 3 40 'Changed the label as you asked.')"
+    local out; out="$(STOP_LAM= ITX 3 40 'Changed the label as you asked.')"
     [ -z "$out" ] || { echo "    nudged an exchange step: '$out'"; return 1; }
     expect done/-/-/-/d end
 }
@@ -636,7 +636,131 @@ case_marker_variants_bold_after_and_heading_still_stamp() {
 }
 case_turn_with_a_block_is_never_nudged_twice() {
     seed idle; W "$GENUINE"
-    local out; out="$(ITX 12 600 $'SITREP-WAITING: the suite is running in `bg`\n\n- a bullet')"
+    local out; out="$(STOP_LAM= ITX 12 600 $'SITREP-WAITING: the suite is running in `bg`\n\n- a bullet')"
     [ -z "$out" ] || { echo "    nudged a turn that had its block: '$out'"; return 1; }
     expect waiting/-/-/w/- stamped
+}
+
+# ---- a typed turn with a visible reply is sent back for nothing but mail (2026-12-15) ----
+# The visible reply is the text the person sees last: the Stop payload's last_assistant_message when the payload has the
+# key as a string (an empty or whitespace-only one is no reply, whatever earlier records held), else the last assistant
+# text of the turn's slice. Every other send-back is skipped on a typed turn with one; a machine-started turn and a typed
+# turn that ended with no visible reply keep them all (the cases above and the ones below). TYPED_LONG TOOLS SECS
+# LAST-TEXT writes a transcript of a typed turn that made TOOLS calls over SECS seconds and ends in the visible text
+# 'Fixed it.' and then LAST-TEXT, as a streaming harness can write them; the payload carries no message unless STOP_LAM is set.
+TYPED_LONG() {
+    local tr="$WORK/transcript.jsonl" i
+    { jq -nc '{type:"user",timestamp:"2026-09-10T12:00:00.000Z",message:{content:"go"}}'
+      for ((i=0; i<$1; i++)); do
+        jq -nc --arg i "$i" '{type:"assistant",timestamp:"2026-09-10T12:00:01.000Z",message:{content:[{type:"tool_use",id:("t"+$i),name:"Bash",input:{command:"ls"}}]}}'
+        jq -nc --arg i "$i" '{type:"user",message:{content:[{type:"tool_result",tool_use_id:("t"+$i),content:"ok"}]}}'
+      done
+      jq -nc --argjson s "$2" '{type:"assistant",timestamp:(("2026-09-10T12:00:00Z"|fromdateiso8601)+$s|todate),message:{content:[{type:"text",text:"Fixed it."}]}}'
+      jq -nc --arg t "$3" --argjson s "$2" '{type:"assistant",timestamp:(("2026-09-10T12:00:00Z"|fromdateiso8601)+$s|todate),message:{content:[{type:"text",text:$t}]}}'; } > "$tr"
+    jq -nc --arg p "$tr" '{transcript_path:$p, stop_hook_active:false}' | stop_lam | bash "$HOOKS_DIR/comm-status-idle.sh"
+}
+case_a_typed_turn_over_the_effort_line_with_a_visible_reply_is_not_sent_back() {
+    local out
+    seed idle; W "$GENUINE"
+    out="$(ITX 10 60 'Fixed it; all green.')"
+    [ -z "$out" ] || { echo "    tool calls: '$out'"; return 1; }
+    expect done/-/-/-/d tools || return 1
+    seed idle; W "$GENUINE"
+    out="$(ITX 1 400 'Done after a long build.')"
+    [ -z "$out" ] || { echo "    seconds: '$out'"; return 1; }
+    expect done/-/-/-/d secs || return 1
+    seed idle; W "$GENUINE"; codex_rollout 10 600 || return 1
+    out="$(codex_stop "$WORK/codex.jsonl" "Finished.")"
+    [ -z "$out" ] || { echo "    a Codex turn: '$out'"; return 1; }
+    expect done/-/-/-/d codex
+}
+# The parked-row nudge, the question-mark reminder and the auditor's findings (a result never shown, a background job
+# armed with no wait) are skipped on such a turn too, with the auditor's stub judge finding something in each.
+case_a_typed_turn_with_a_visible_reply_gets_no_reminder_or_audit_finding() {
+    local out
+    seed idle; W "$GENUINE"; "$ST" done "shipped it" >/dev/null
+    out="$(IT 'all set.')"
+    [ -z "$out" ] || { echo "    the parked-done nudge: '$out'"; return 1; }
+    seed idle; W "$GENUINE"; "$ST" blocked "q?" >/dev/null
+    out="$(IT 'I will ask now.')"
+    [ -z "$out" ] || { echo "    the parked-blocked nudge: '$out'"; return 1; }
+    expect blocked/-/q/-/- parked-end || return 1
+    seed idle; W "$GENUINE"
+    out="$(SOT_TURN_AUDITOR=0 IT 'Which port do you want, 8080 or 8081?')"
+    [ -z "$out" ] || { echo "    the question-mark reminder: '$out'"; return 1; }
+    seed idle; W "$GENUINE"; rm -f "${SOT_COMM_HOME:?}/state/auditor-$NAME"
+    out="$(PATH="$CLAUDE_STUB_DIR:$PATH" SOT_TEST_CLAUDE_FINDINGS='{"findings":[{"kind":"artifact","message":"badge /tmp/plot.png"},{"kind":"question","message":"which port"}]}' \
+        ITT "Write:::/tmp/plot.png" 'The plot is at /tmp/plot.png, which size do you want?')"
+    [ -z "$out" ] || { echo "    the auditor's findings: '$out'"; return 1; }
+    expect done/-/-/-/d end
+}
+# A marker still stamps its line on such a turn, as a stop-hook continuation does: a question with no options, a question
+# that owes a decision page and a wait that addresses the person are stamped as written, and the artifact audit is not run.
+case_a_typed_marker_turn_stamps_its_line_as_written_and_is_not_held() {
+    local out
+    seed idle; W "$GENUINE"
+    out="$(IT "SITREP-QUESTION: $IRREV_QUESTION")"
+    [ -z "$out" ] || { echo "    a question owing a page: '$out'"; return 1; }
+    expect blocked/-/q/-/- page && [ "$(summ)" = "$IRREV_QUESTION" ] || { echo "    summary '$(summ)'"; return 1; }
+    seed idle; W "$GENUINE"
+    out="$(IT 'SITREP-QUESTION: which port?')"
+    [ -z "$out" ] || { echo "    an incomplete question: '$out'"; return 1; }
+    expect blocked/-/q/-/- shape && [ "$(summ)" = 'which port?' ] || { echo "    summary '$(summ)'"; return 1; }
+    seed idle; W "$GENUINE"
+    out="$(IT 'SITREP-WAITING: rc.8 is ready, your go to cut it')"
+    [ -z "$out" ] || { echo "    a wait on the person: '$out'"; return 1; }
+    expect waiting/-/-/w/- wait && [ "$(summ)" = 'rc.8 is ready, your go to cut it' ] || { echo "    summary '$(summ)'"; return 1; }
+    seed idle; W "$GENUINE"; rm -f "${SOT_COMM_HOME:?}/state/auditor-$NAME"
+    out="$(PATH="$CLAUDE_STUB_DIR:$PATH" SOT_TEST_CLAUDE_FINDINGS='{"findings":[{"kind":"artifact","message":"badge /tmp/brief.md"}]}' \
+        ITT "Write:::/tmp/brief.md" $'SITREP: wrote the design brief\n\nThe plan is in /tmp/brief.md.')"
+    [ -z "$out" ] || { echo "    the artifact audit: '$out'"; return 1; }
+    expect done/-/-/-/d audit
+}
+# What counts as visible, pinned: the payload's message wins over the transcript when it is a string, so an empty or
+# whitespace-only one is no reply even with visible text earlier in the turn, and a visible one is a reply even when the
+# transcript ends in whitespace; with no message in the payload the transcript's last assistant text decides.
+case_the_visible_reply_is_the_payloads_message_else_the_transcripts_last_text() {
+    local out
+    seed idle; W "$GENUINE"
+    out="$(STOP_LAM= ITX 10 60 'Fixed it; all green.')"
+    printf '%s' "$out" | jq -e '.decision=="block" and (.reason|startswith("Long turn"))' >/dev/null \
+        || { echo "    an empty message: '$out'"; return 1; }
+    seed idle; W "$GENUINE"
+    out="$(STOP_LAM=$' \n\t ' ITX 10 60 'Fixed it; all green.')"
+    printf '%s' "$out" | jq -e '.decision=="block" and (.reason|startswith("Long turn"))' >/dev/null \
+        || { echo "    a whitespace-only message: '$out'"; return 1; }
+    seed idle; W "$GENUINE"
+    out="$(STOP_LAM='Done.' TYPED_LONG 10 60 '  ')"
+    [ -z "$out" ] || { echo "    a visible message over a blank transcript end: '$out'"; return 1; }
+    seed idle; W "$GENUINE"
+    out="$(TYPED_LONG 10 60 $' \n ')"
+    printf '%s' "$out" | jq -e '.decision=="block" and (.reason|startswith("Long turn"))' >/dev/null \
+        || { echo "    no message and a blank last text: '$out'"; return 1; }
+    seed idle; W "$GENUINE"
+    out="$(TYPED_LONG 10 60 'Closing words.')"
+    [ -z "$out" ] || { echo "    no message and a visible last text: '$out'"; return 1; }
+}
+# A typed turn that ends with no visible reply keeps the long-turn nudge and the parked-row nudge.
+case_a_typed_turn_ending_with_an_empty_reply_over_the_effort_line_is_nudged() {
+    local out
+    seed idle; W "$GENUINE"
+    out="$(STOP_LAM= ITX 10 60 'Fixed it; all green.')"
+    printf '%s' "$out" | jq -e '.decision=="block" and (.reason|contains("Closed an effort: end with SITREP:."))' >/dev/null \
+        || { echo "    no long-turn nudge: '$out'"; return 1; }
+    expect working/user/-/-/- held || return 1
+    seed idle; W "$GENUINE"; "$ST" done "shipped it" >/dev/null
+    out="$(STOP_LAM= IT 'all set.')"
+    printf '%s' "$out" | jq -e '.decision=="block" and (.reason|test("SITREP: "))' >/dev/null \
+        || { echo "    no parked-row nudge: '$out'"; return 1; }
+}
+# Unread mail still blocks a typed turn with a visible reply, once, as before.
+case_a_typed_turn_with_a_visible_reply_and_unread_mail_is_held_for_the_mail() {
+    seed idle; W "$GENUINE"; _mail_reset; _mail_line "$NAME"
+    local out; out="$(ITX 10 60 'Fixed it; all green.')"
+    [ "$out" = "$MAIL_BLOCK" ] || { echo "    no mail block: '$out'"; return 1; }
+    expect working/user/-/-/- held || return 1
+    poll_mail || return 1
+    out="$(ITX 10 60 'Fixed it; all green.' true)"
+    [ -z "$out" ] || { echo "    the turn end after the poll blocked: '$out'"; return 1; }
+    expect done/-/-/-/d end
 }

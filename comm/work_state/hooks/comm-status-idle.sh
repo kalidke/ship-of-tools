@@ -5,6 +5,15 @@
 # included; then (0); then (1) and the other nudges; then (3). While an inbox
 # lock fault lasts, every block carries its warning first.
 #
+# A TURN A PERSON TYPED THAT ENDS WITH A VISIBLE REPLY (2026-12-15) is sent back
+# for nothing but mail: after the mail block and the lock fault's once-block,
+# which stay as they are, the nudges below (the long-turn nudge, the parked-row
+# nudge, the auditor's findings, the `?` reminder and, on a marker turn, the
+# question-shape, decision-page and wait nudges and the artifact audit) are all
+# skipped, and a marker still stamps its line as written, as a stop-hook
+# continuation does. A machine-started turn, and a typed one whose last reply
+# is empty or only whitespace, keep every nudge described below.
+#
 #   (0) CLOSING MARKER (2026-09-09). A turn whose last reply opens a line with
 #       `SITREP:` / `SITREP-QUESTION:` / `SITREP-WAITING:` has DECLARED its
 #       end state (done / blocked / waiting) and written the report that state
@@ -268,7 +277,7 @@ fi
 # as {stop_feedback: R}, never through argv: a reason can hold free text, and
 # MSYS2 rewrites an argument that looks like a path.
 EFFORT_TOOLS=8; EFFORT_SECS=300; TAIL_LINES=3000
-counts=""; last_text=""; prompt_text=""
+counts=""; last_text=""; prompt_text=""; slice_reply=""
 # turn_id is the Codex Stop schema's extension. Its marker comes from the
 # final message below; its effort is measured only after mail and markers pass.
 turn_id="$(jqget '.turn_id | strings')"
@@ -289,8 +298,9 @@ if [ -z "$turn_id" ] && [ -n "$tp" ] && [ -r "$tp" ]; then
         | ([to_entries[] | select(.value | is_prompt and (is_own_feedback($fb) | not)) | .key] | last) as $h
         | (if $h == null then . else .[$h+1:] end) as $turn
         | ([$turn[] | select(.type=="assistant") | .message.content? | .[]? | select(.type?=="text") | .text] | join("\n")) as $text
+        | ([$turn[] | select(.type=="assistant") | .message.content? | .[]? | select(.type?=="text") | .text] | last // "") as $reply
         | if $h == null and (length < $limit or all(.[]; .type!="assistant" and .type!="user" and .type!="progress" and .type!="system"))
-          then {text: $text, prompt: ""}
+          then {text: $text, reply: $reply, prompt: ""}
           else
             [$turn[] | select(.type=="assistant") | (.message.content? // null)
              | if type=="array" then .[] | ((.type? | strings) // null) else null end] as $kinds
@@ -301,10 +311,11 @@ if [ -z "$turn_id" ] && [ -n "$tp" ] && [ -r "$tp" ]; then
             | {tools:([$kinds[] | select(.=="tool_use")] | length), lower:($h==null or any($kinds[]; .==null)),
                secs:(if ($times|length)>=2 and $t0!=null and $t1 >= $t0
                      then $t1[0] - $t0[0] - (if $t1[1] < $t0[1] then 1 else 0 end) else null end),
-               text:$text, prompt:(if $h==null then "" else .[$h] | prompt_of end)}
+               text:$text, reply:$reply, prompt:(if $h==null then "" else .[$h] | prompt_of end)}
           end' 2>/dev/null)"
     counts="$(printf '%s' "$turn_json" | jq -j '[.lower,.tools,.secs] | join("|")' 2>/dev/null)"
     last_text="$(printf '%s' "$turn_json" | jq -r '.text // ""' 2>/dev/null)"
+    slice_reply="$(printf '%s' "$turn_json" | jq -r '.reply // ""' 2>/dev/null)"
     # Last prompt record's own text (2026-09-15, turn-origin correction below):
     # empty when the turn is longer than the tail ($h was null) -- the origin
     # override is skipped in that case, same as before this change.
@@ -319,6 +330,19 @@ if [ -n "$lam" ]; then
     last_text="${last_text}
 ${lam}"
 fi
+# The VISIBLE reply (2026-12-15): the text the person sees last, the one test of
+# whether a turn a person typed gets only its mail checks (below). It is the
+# Stop payload's last_assistant_message whenever the payload carries it as a
+# string (an empty one means the turn ended with nothing to read, even if an
+# earlier record held text), else the last assistant text of the turn's slice.
+# Only whitespace is no reply.
+if printf '%s' "$input" | jq -e '.last_assistant_message | strings' >/dev/null 2>&1; then
+    visible_reply="$lam"
+else
+    visible_reply="$slice_reply"
+fi
+reply_visible=""
+if grep -q '[^[:space:]]' <<<"$visible_reply"; then reply_visible=1; fi
 
 # (0) CLOSING MARKER: the LAST line in the turn opening with
 # SITREP[-QUESTION|-WAITING]: (optionally bold-wrapped). State from that
@@ -440,8 +464,52 @@ if [ -n "$lock_warn" ] && [ "$(jqget '.stop_hook_active // false')" != "true" ] 
     fi
 fi
 
+# sot_registry_read as above (0 a row, 1 no row, 2 unreadable); only a row
+# prints anything, so no row and unreadable are both "|".
+row_facts="$( ( . "$FE_LIB" >/dev/null 2>&1 || exit 2; sot_registry_read "$NAME" ) | jq -r '(.floor // "") + "|" + (if .question != null then "blocked" elif .done == true then "done" else "" end)' 2>/dev/null)"
+[ -n "$row_facts" ] || row_facts="|"
+origin="${row_facts%%|*}"; parked="${row_facts#*|}"
+stored_origin="$origin"
+
+# TURN ORIGIN CORRECTION (2026-09-15): UserPromptSubmit does not fire for
+# every harness-injected wake -- a subagent/peer report or idle notice
+# arriving AS a prompt, a cross-session message, this hook's own send-back --
+# so $origin above can still be a stale "user" left by the last HUMAN prompt.
+# Classify the transcript's own last-prompt-record text the same way
+# comm-status-working.sh classifies hook stdin (that script is this check's
+# twin -- keep both pattern lists in sync by hand; no shared library, both
+# hooks stay standalone by design). $prompt_text is "" when the turn is
+# longer than the tail ($h was null above), so this never fires there --
+# $origin is left exactly as read, same as before this change. This hook's
+# own recorded feedback never lands here (the slice pass skips it), so the
+# "Stop hook feedback:" arm now covers only feedback it did not record.
+case "$prompt_text" in
+    "[SYSTEM NOTIFICATION"*|*"<task-notification>"*|"[relay] from"*|"[sot-comm] "*|\[*:*\]\ *)
+        origin=machine ;;
+    "Another Claude session sent a message"*|*"<teammate-message"*|*"<agent-message"*|*"<cross-session-message"*|"Stop hook feedback:"*)
+        origin=machine ;;
+    # The launcher's bootstrap, typed by no person, answers nothing.
+    "/sot-session-start"*|*"<command-name>/sot-session-start</command-name>"*)
+        origin=machine ;;
+esac
+
+# A TYPED TURN WITH A VISIBLE REPLY IS NEVER SENT BACK BUT FOR MAIL (2026-12-15).
+# A survey of one session's morning found this check had sent it back four times
+# in 39 minutes of a discussion, each time toward a closing report or a decision
+# card where a plain reply was what the conversation needed. The mail gate and
+# the lock fault's once-block above are about delivering mail and stay as they
+# are; every other send-back is skipped when a person started the turn and its
+# last reply has text: the long-turn nudge, the parked-row nudge, the auditor's
+# findings, the `?` reminder and, on a marker turn, the shape, decision-page and
+# wait nudges and the artifact audit. A marker still stamps its line as written
+# (the continuation's stamp, COMM_STATUS_PAGE_NUDGED), so no closing line goes
+# unstamped. A machine-started turn, and a typed one that ended with no visible
+# reply, keep every nudge.
+quiet=""
+[ "$origin" != user ] || [ -z "$reply_visible" ] || quiet=1
+
 question_form='SITREP-QUESTION: <question> Irreversible: <what happens>. Options: (a) ...; (b) .... Recommend (a). Page: <absolute path>'
-if [ "$marker_state" = blocked ] && printf '%s' "$input" | jq -e '.stop_hook_active != true' >/dev/null 2>&1; then
+if [ "$marker_state" = blocked ] && [ -z "$quiet" ] && printf '%s' "$input" | jq -e '.stop_hook_active != true' >/dev/null 2>&1; then
     # Rows' question grammar: remove the first Page value, split at the first
     # Options:, and count letter marks before the first valid recommendation.
     # Only a successful check can refuse; a continuation always stamps below.
@@ -492,7 +560,7 @@ if [ -n "$marker_state" ]; then
     if [ -x "$STATUS" ]; then
         stamp_rc=0
         if { [ "$marker_state" = blocked ] || [ "$marker_state" = waiting ]; } && [ -n "$marker_summary" ] \
-            && [ "$(jqget '.stop_hook_active // false')" != "true" ]; then
+            && [ -z "$quiet" ] && [ "$(jqget '.stop_hook_active // false')" != "true" ]; then
             stamp_err="$("$STATUS" "$marker_state" "$marker_summary" 2>&1 >/dev/null)" || stamp_rc=$?
             case "$stamp_rc:$stamp_err" in
                 2:*"blocked refused:"*)
@@ -528,7 +596,9 @@ if [ -n "$marker_state" ]; then
     # ARTIFACT AUDIT EXCEPTION (2026-09-14): the row is already stamped from
     # the marker above -- this only catches a result the closing block named
     # (or produced) but never badged into the nav pane. Loop guard first: a
-    # stop-hook continuation never gets a second nudge.
+    # stop-hook continuation never gets a second nudge, and a typed turn with
+    # a visible reply is never sent back for it.
+    [ -z "$quiet" ] || { turn_floor; exit 0; }
     [ "$(jqget '.stop_hook_active // false')" = "true" ] && { turn_floor; exit 0; }
     AUDITOR="$SELF_DIR/comm-turn-auditor.sh"
     if [ -x "$AUDITOR" ] && [ -n "$tp" ]; then
@@ -548,6 +618,9 @@ if [ -n "$marker_state" ]; then
     exit 0
 fi
 
+# A typed turn with a visible reply is sent back for nothing but mail (above).
+[ -z "$quiet" ] || { turn_floor; exit 0; }
+
 # Loop guard: if we are ALREADY in a stop-hook continuation, never re-nudge —
 # floor + let the turn end (one nudge per turn, no infinite continue-loop).
 [ "$(jqget '.stop_hook_active // false')" = "true" ] && { turn_floor; exit 0; }
@@ -560,35 +633,8 @@ fi
 # not this turn's word, and a wait carried over from an earlier turn would
 # otherwise nudge every short exchange on the row (ADR 0044 amendment, a
 # deleted arm); a turn that IS newly waiting still declares SITREP-WAITING:
-# and the marker path above sets it.
-# sot_registry_read as above (0 a row, 1 no row, 2 unreadable); only a row
-# prints anything, so no row and unreadable are both "|".
-row_facts="$( ( . "$FE_LIB" >/dev/null 2>&1 || exit 2; sot_registry_read "$NAME" ) | jq -r '(.floor // "") + "|" + (if .question != null then "blocked" elif .done == true then "done" else "" end)' 2>/dev/null)"
-[ -n "$row_facts" ] || row_facts="|"
-origin="${row_facts%%|*}"; parked="${row_facts#*|}"
-stored_origin="$origin"
-
-# TURN ORIGIN CORRECTION (2026-09-15): UserPromptSubmit does not fire for
-# every harness-injected wake -- a subagent/peer report or idle notice
-# arriving AS a prompt, a cross-session message, this hook's own send-back --
-# so $origin above can still be a stale "user" left by the last HUMAN prompt.
-# Classify the transcript's own last-prompt-record text the same way
-# comm-status-working.sh classifies hook stdin (that script is this check's
-# twin -- keep both pattern lists in sync by hand; no shared library, both
-# hooks stay standalone by design). $prompt_text is "" when the turn is
-# longer than the tail ($h was null above), so this never fires there --
-# $origin is left exactly as read, same as before this change. This hook's
-# own recorded feedback never lands here (the slice pass skips it), so the
-# "Stop hook feedback:" arm now covers only feedback it did not record.
-case "$prompt_text" in
-    "[SYSTEM NOTIFICATION"*|*"<task-notification>"*|"[relay] from"*|"[sot-comm] "*|\[*:*\]\ *)
-        origin=machine ;;
-    "Another Claude session sent a message"*|*"<teammate-message"*|*"<agent-message"*|*"<cross-session-message"*|"Stop hook feedback:"*)
-        origin=machine ;;
-    # The launcher's bootstrap, typed by no person, answers nothing.
-    "/sot-session-start"*|*"<command-name>/sot-session-start</command-name>"*)
-        origin=machine ;;
-esac
+# and the marker path above sets it. $origin and $parked are read above.
+#
 # Correct the registry too, not just this run's decision, so the plain
 # turn-end `stop` (reached on every OTHER path below) also floors gray
 # rather than blue -- it re-reads `floor` fresh, not this script's $origin.
@@ -596,7 +642,8 @@ esac
 # plain machine prompt leaves a `user` floor (rows' work-state), and this is the
 # one writer that takes a person's floor back. It only sets `floor`, clearing
 # nothing else, so this corrects provenance without touching the
-# question/done/waiting facts already on the row.
+# question/done/waiting facts already on the row. A marker turn, and a
+# stop-hook continuation, end before this and never correct it.
 if [ "$origin" = machine ] && [ "$stored_origin" != machine ] && [ -x "$STATUS" ]; then
     COMM_STATUS_ORIGIN=machine COMM_STATUS_MACHINE_TURN=1 "$STATUS" prompt >/dev/null 2>&1 || true
 fi

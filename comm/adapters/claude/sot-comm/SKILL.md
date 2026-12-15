@@ -86,9 +86,9 @@ that parks the work and is raised by ending the turn with a closing block that o
 question that clarifies what your person meant, or offers a next step that is none
 of those kinds, is the reply, with no marker and no
 stamp. The full rule is `references/work-state.md`, and the line printed at every
-session start. A step in a live back-and-forth owes no closing report — answer and end; a decision of the kinds still ends the turn with the question line. Nudges, each once per turn: a
-human turn ending parked without a marker; a long human turn (many tool calls
-or minutes of wall time) ending green without one, whose one line says to close with `SITREP:` if
+session start. A step in a live back-and-forth owes no closing report — answer and end; a decision of the kinds still ends the turn with the question line. A turn your person typed that ends with a reply they can read is sent back only for unread mail, and a marker line on it stamps as written, so write the line right the first time. Nudges, each once per turn: a
+human turn that ends with an empty reply, parked without a marker; a long human turn (many tool calls
+or minutes of wall time) that ends with an empty reply, green without a marker, whose one line says to close with `SITREP:` if
 it closed an effort and to end with an empty reply if it was a step. A turn that already
 carries its block is never nudged for its language — a send-back can only append, and the owner would read two
 reports. An incomplete question marker gets one shape nudge before stamping; a stop-hook continuation passes

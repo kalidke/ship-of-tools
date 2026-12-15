@@ -31,7 +31,8 @@ A sitrep is not a progress report and not a technical report. Activity
   raised by ending the turn with a closing block that opens with the question line
   (the full rule is the work-state line printed at every session
   start). The block belongs to an effort's close and to a parked end. The Stop
-  hook asks once after a long turn; if the turn was a step, say nothing and end.
+  hook asks once after a long turn that ended with an empty reply; if the turn was a step, say nothing and end. A turn
+  your person typed that ends with a reply they can read is not asked.
 
 One sitrep per effort. If several efforts closed since the reader last looked,
 write one sitrep that carries the chain across all of them, not one per effort.
@@ -126,9 +127,10 @@ without stamping it; a stop-hook continuation is allowed to stamp its marker.
 
 The marker starts a line (bold-wrapping it is fine). The block is the last
 thing in the reply. A turn that ends parked (blocked / done) from a
-human prompt and carries no marker is nudged once for the shape it owes; a
-long human turn ending green without one is asked once whether it closed an
-effort (then it owes `SITREP:`) or was a step in an exchange (then nothing);
+human prompt, with an empty last reply and no marker, is nudged once for the shape it owes; a
+long human turn ending green with an empty last reply and no marker is asked once whether it closed an
+effort (then it owes `SITREP:`) or was a step in an exchange (then nothing); a turn your person typed that
+ends with a reply they can read is sent back only for unread mail, and a marker on it stamps as written;
 a plain answer needs no marker and floors as before. Red shows once the turn
 actually ends, not while it's still running; a wait declared earlier returns
 purple on its own once an answered question's turn closes — you don't
