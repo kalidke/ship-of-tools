@@ -13,7 +13,7 @@ use sot_platform::host::paths::ensure_private_dir;
 use sot_platform::host::{read_regular, write_durable_private};
 
 use crate::text::{hex, random, Words};
-use crate::{Change, Changed, ReadAnswer, Record, Request, Set, SetResult, Value};
+use crate::{Change, Changed, Code, ReadAnswer, Record, Refusal, Request, Set, SetResult, Value};
 
 const CACHE: &str = "cache.json";
 const OUTBOX: &str = "outbox.json";
@@ -90,6 +90,16 @@ pub struct Conflict {
     pub stored: Value,
 }
 
+/// A change the server refused as a whole after it was queued, kept until the person dismisses it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Refused {
+    pub change_id: String,
+    pub made_at: i64,
+    pub sets: Vec<Set>,
+    pub code: Code,
+    pub words: String,
+}
+
 #[derive(Deserialize)]
 struct CacheFile {
     version: u32,
@@ -101,6 +111,8 @@ struct CacheFile {
     names: BTreeMap<String, String>,
     #[serde(default)]
     conflicts: Vec<Conflict>,
+    #[serde(default)]
+    refused: Vec<Refused>,
 }
 
 #[derive(Deserialize)]
@@ -116,6 +128,7 @@ pub struct Store {
     names: BTreeMap<String, String>,
     since: Json,
     conflicts: Vec<Conflict>,
+    refused: Vec<Refused>,
     queue: Vec<Waiting>,
     dirty: bool,
     revision: u64,
@@ -132,6 +145,7 @@ impl Store {
             names: BTreeMap::new(),
             since: Json::Null,
             conflicts: Vec::new(),
+            refused: Vec::new(),
             queue: Vec::new(),
             dirty: false,
             revision: 1,
@@ -165,6 +179,7 @@ impl Store {
         self.since = file.since;
         self.names = file.names;
         self.conflicts = file.conflicts;
+        self.refused = file.refused;
         for r in file.records {
             self.records.insert((r.kind.clone(), r.id.clone()), r);
         }
@@ -232,6 +247,7 @@ impl Store {
             "records": self.records.values().collect::<Vec<_>>(),
             "names": self.names,
             "conflicts": self.conflicts,
+            "refused": self.refused,
         });
         self.write(CACHE, &file)?;
         self.dirty = false;
@@ -323,6 +339,35 @@ impl Store {
             self.conflicts = kept;
             self.dirty = true;
         }
+        self.leave_queue()
+    }
+
+    /// The server refused the next change as a whole. A refusal that drops a change (`not_allowed`, `bad_request`,
+    /// `bad_signature`, `too_large`) removes it from the queue and keeps it as refused until `dismiss`; returns whether
+    /// it did. Any other refusal leaves the change first in the queue.
+    pub fn refuse(&mut self, change_id: &str, refusal: &Refusal) -> Result<bool, StoreError> {
+        let Some(change) = self.queue.first().filter(|c| c.change_id == change_id) else {
+            return Err(not_next());
+        };
+        if !matches!(
+            refusal.refused,
+            Code::NotAllowed | Code::BadRequest | Code::BadSignature | Code::TooLarge
+        ) {
+            return Ok(false);
+        }
+        self.refused.push(Refused {
+            change_id: change.change_id.clone(),
+            made_at: change.made_at,
+            sets: change.sets.clone(),
+            code: refusal.refused,
+            words: refusal.words.clone(),
+        });
+        self.dirty = true;
+        self.leave_queue().map(|()| true)
+    }
+
+    /// Writes the copy, then the queue without its first change, as `answered` and `refuse` both leave it.
+    fn leave_queue(&mut self) -> Result<(), StoreError> {
         self.flush()?;
         let bytes = self.outbox_bytes(self.queue.iter().skip(1));
         let path = self.folder.join(OUTBOX);
@@ -332,7 +377,21 @@ impl Store {
         Ok(())
     }
 
-    /// What a page is shown of the store: the records, the names, the changes waiting and the conflicts.
+    /// Removes a change's refused entry and its conflicts, once the person has seen them. A change with nothing left
+    /// is not an error and moves nothing.
+    pub fn dismiss(&mut self, change_id: &str) -> Result<(), StoreError> {
+        let held = self.refused.len() + self.conflicts.len();
+        self.refused.retain(|r| r.change_id != change_id);
+        self.conflicts.retain(|c| c.change_id != change_id);
+        if self.refused.len() + self.conflicts.len() != held {
+            self.dirty = true;
+            self.flush()?;
+            self.revision += 1;
+        }
+        Ok(())
+    }
+
+    /// What a page is shown of the store: the records, the names, the changes waiting, the conflicts and the refused changes.
     pub fn view(&self) -> Json {
         json!({
             "records": self.records.values().collect::<Vec<_>>(),
@@ -341,6 +400,7 @@ impl Store {
                 "change_id": w.change_id, "made_at": w.made_at, "sets": w.sets,
             })).collect::<Vec<_>>(),
             "conflicts": self.conflicts,
+            "refused": self.refused,
         })
     }
 }

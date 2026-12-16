@@ -97,8 +97,8 @@ the change that connects it to the server is a later one.
 9. **The copy and the queue are two owner-only files, each written whole, and a copy that cannot be read is set aside.** `Store::open(folder)` makes the folder (`ensure_private_dir`) and reads `outbox.json` and `cache.json`
    through platform's `read_regular`; each is written whole by `write_durable_private`, a JSON document with a `version`
    (1) of its own. The copy holds the records the person may see by kind and id, each as the read gave it, the member
-   names, the read's `since` unchanged (`Store::since`, `null` until a read is applied) and the conflicts (guarantee
-   11). `apply_read` applies an answer in memory: `whole` drops every record first, each record replaces the one with
+   names, the read's `since` unchanged (`Store::since`, `null` until a read is applied), the conflicts and the refused
+   changes (guarantee 11). `apply_read` applies an answer in memory: `whole` drops every record first, each record replaces the one with
    its kind and id, each `removed` entry is dropped (one not held is ignored), `names` are merged, `since` is stored; it
    returns whether anything a page shows changed. `flush` writes the copy only if a read changed it; the caller writes at
    most once every 2 s, a read applied and not flushed is lost at a crash, and the next read from the older `since`
@@ -120,15 +120,22 @@ the change that connects it to the server is a later one.
     holds the person's unsent work, and the open fails. Limits: a set's ids and times are not checked, nor that a field is
     set once in a change (the server refuses those as `bad_request` after the change was queued); the store does not
     know a field's rights, which the server checks.
-11. **A conflict is kept until the person changes that field, and the revision moves for everything a page shows.**
+11. **A conflict or a refused change is kept until the person sees it, and the revision moves for everything a page shows.**
     `answered` keeps each set of the answered change whose result is `conflict` as a `Conflict` (the change id, the
     record, the field, the value the person set and the value stored), in the copy's file, written before the change
     leaves the queue so a crash between the two sends the change again and its answer is the same; a later conflict of
-    the same field replaces it. `queue` clears the conflicts of the fields it sets, written at once when it can be. The
+    the same field replaces it. `refuse(change_id, &Refusal)` is the server's refusal of the next change as a whole: with
+    the code `not_allowed`, `bad_request`, `bad_signature` or `too_large` the change leaves the queue and is kept as a
+    `Refused` (the change id, `made_at`, its sets, the code and the server's words) in the copy's file, written before
+    the queue as an answer's conflicts are, and `refuse` returns true; with any other code the change stays first in the
+    queue, nothing moves and it returns false (a resend is the caller's, as for `unavailable`). `dismiss(change_id)`
+    removes that change's refused entry and all its conflicts, written at once, and is no error, and moves nothing, when
+    none is left. `queue` clears the conflicts of the fields it sets, written at once when it can be. The
     revision is an integer that starts at 1 at each open and moves for a read that changed something, a change queued, a
-    change answered (and with it a conflict kept or cleared) and `moved()`, which the caller calls for a connect or a
-    disconnect; a read that changed nothing does not move it. `view()` gives the `records`, `names`, `waiting` and
-    `conflicts` of the page's `shared.read` answer as one JSON value. Limits: the clearing of a conflict by a queued
+    change answered or refused, a change dismissed (when it had something to remove) and `moved()`, which the caller calls for a connect or a
+    disconnect; a read that changed nothing does not move it. `view()` gives the `records`, `names`, `waiting`,
+    `conflicts` and `refused` of the page's `shared.read` answer as one JSON value. Limits: refused changes and
+    conflicts are not bounded in number, only by what the person leaves undismissed; the clearing of a conflict by a queued
     change is written best effort, so a crash before the next flush brings the conflict back; a page that held an older
     revision number simply reads the whole view.
 
@@ -167,6 +174,10 @@ specification's `refused_requests` are the server's to check and are not tested 
 each time it is asked), `an_answer_that_is_not_the_next_changes_is_refused`,
 `a_conflict_is_kept_and_a_new_change_of_the_field_clears_it` (kept across a reopen; a change of another field keeps it),
 `past_256_changes_or_1_mib_the_next_is_refused_and_the_file_is_unchanged`, `a_whole_read_drops_records_and_a_removed_one_is_dropped`,
+`a_change_the_server_refuses_as_a_whole_leaves_the_queue_and_shows_as_refused` (for each of the four codes; the entry and
+the shortened queue survive a reopen), `any_other_refusal_leaves_the_change_first_in_the_queue` (and an answer for a
+change that is not the next is refused),
+`dismiss_removes_the_refused_entry_and_the_changes_conflicts_and_a_second_dismiss_is_fine`,
 `a_read_replaces_a_record_and_merges_names_and_the_copy_reopens`, `a_read_not_flushed_is_lost_and_the_older_since_stands`,
 `a_damaged_copy_is_set_aside_and_the_store_starts_empty` (a second one is set aside beside the first; another version
 the same), `a_damaged_queue_refuses_the_open_and_its_bytes_are_unchanged` (a truncated file, another version, bytes that

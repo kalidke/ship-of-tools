@@ -4,7 +4,9 @@ use std::path::Path;
 
 use serde_json::{json, Value as Json};
 
-use crate::{Changed, ReadAnswer, Record, Removed, Set, SetResult, Store, StoreError, Value};
+use crate::{
+    Changed, Code, ReadAnswer, Record, Refusal, Removed, Set, SetResult, Store, StoreError, Value,
+};
 
 const TASK: &str = "11111111111111111111111111111111";
 const OTHER: &str = "22222222222222222222222222222222";
@@ -393,4 +395,101 @@ fn a_set_with_an_unknown_kind_or_field_is_refused_before_it_is_queued() {
         )
         .unwrap_err();
     assert!(words(e).contains("colour"));
+}
+
+fn refusal(code: Code) -> Refusal {
+    Refusal {
+        refused: code,
+        words: "no".into(),
+        now: None,
+        versions: None,
+    }
+}
+
+#[test]
+fn a_change_the_server_refuses_as_a_whole_leaves_the_queue_and_shows_as_refused() {
+    for code in [
+        Code::NotAllowed,
+        Code::BadRequest,
+        Code::BadSignature,
+        Code::TooLarge,
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = open(dir.path());
+        let first = store.queue(title(TASK, "one"), 100, "page").unwrap();
+        let second = store.queue(title(OTHER, "two"), 101, "page").unwrap();
+        let before = store.revision();
+        assert!(store.refuse(&first, &refusal(code)).unwrap());
+        assert_eq!(store.revision(), before + 1);
+        assert_eq!(store.next().unwrap().change_id, second);
+        let held = |s: &Store| s.view()["refused"].clone();
+        let shown = json!([{"change_id": first, "made_at": 100, "sets": title(TASK, "one"), "code": code, "words": "no"}]);
+        assert_eq!(held(&store), shown);
+        // On disk before it returned: a reopen holds the refused entry and the queue without the change.
+        let store = open(dir.path());
+        assert_eq!(held(&store), shown);
+        assert_eq!(store.view()["waiting"].as_array().unwrap().len(), 1);
+        assert_eq!(store.next().unwrap().change_id, second);
+    }
+}
+
+#[test]
+fn any_other_refusal_leaves_the_change_first_in_the_queue() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(dir.path());
+    let first = store.queue(title(TASK, "one"), 100, "page").unwrap();
+    let before = store.revision();
+    for code in [
+        Code::Unavailable,
+        Code::Clock,
+        Code::Replay,
+        Code::TooManyReads,
+        Code::Revoked,
+        Code::Other,
+    ] {
+        assert!(!store.refuse(&first, &refusal(code)).unwrap());
+    }
+    assert_eq!(store.next().unwrap().change_id, first);
+    assert_eq!(store.view()["refused"], json!([]));
+    assert_eq!(store.revision(), before);
+    assert!(store.refuse(OTHER, &refusal(Code::NotAllowed)).is_err());
+    assert_eq!(open(dir.path()).next().unwrap().change_id, first);
+}
+
+#[test]
+fn dismiss_removes_the_refused_entry_and_the_changes_conflicts_and_a_second_dismiss_is_fine() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(dir.path());
+    let conflicted = store.queue(title(TASK, "mine"), 100, "page").unwrap();
+    let conflict = SetResult::Conflict {
+        stored: Value::Null,
+    };
+    store
+        .answered(&answer(&conflicted, vec![conflict]))
+        .unwrap();
+    let refused = store.queue(title(OTHER, "x"), 101, "page").unwrap();
+    store.refuse(&refused, &refusal(Code::NotAllowed)).unwrap();
+    assert_eq!(store.view()["conflicts"].as_array().unwrap().len(), 1);
+    assert_eq!(store.view()["refused"].as_array().unwrap().len(), 1);
+
+    let before = store.revision();
+    store.dismiss(&refused).unwrap();
+    assert_eq!(store.view()["refused"], json!([]));
+    assert_eq!(store.view()["conflicts"].as_array().unwrap().len(), 1);
+    assert_eq!(store.revision(), before + 1);
+    store.dismiss(&conflicted).unwrap();
+    assert_eq!(store.view()["conflicts"], json!([]));
+    assert_eq!(store.revision(), before + 2);
+    let again = store.revision();
+    store.dismiss(&conflicted).unwrap();
+    store.dismiss(&refused).unwrap();
+    assert_eq!(store.revision(), again);
+    let store = open(dir.path());
+    assert_eq!(
+        (
+            store.view()["refused"].clone(),
+            store.view()["conflicts"].clone()
+        ),
+        (json!([]), json!([]))
+    );
 }

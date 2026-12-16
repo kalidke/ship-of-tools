@@ -208,7 +208,7 @@ pub struct Changed {
 }
 
 /// The code of a refusal (section 5). A code added later reads as `Other`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Code {
     BadRequest,
