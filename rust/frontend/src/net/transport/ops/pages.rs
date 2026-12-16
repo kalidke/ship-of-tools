@@ -51,6 +51,7 @@ pub(crate) async fn send_docs_open<W: AsyncWrite + Unpin>(
     id: u64,
     path: String,
     direct: sot_protocol::ReplyScope,
+    shared: bool,
 ) -> Result<()> {
     tracing::info!(%path, id, "→ docs.open");
     codec::write_frame(
@@ -58,7 +59,7 @@ pub(crate) async fn send_docs_open<W: AsyncWrite + Unpin>(
         &Frame::req(
             id,
             op::DOCS_OPEN,
-            serde_json::to_value(DocsOpenReq { path, direct })?,
+            serde_json::to_value(DocsOpenReq { path, direct, shared })?,
         ),
         None,
     )

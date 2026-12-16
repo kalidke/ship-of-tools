@@ -97,7 +97,7 @@ impl State {
                 "docs lost its opener's scope before the encoded request: {:?}", frame.payload);
         }
         self.docs_open_external(b, "/site/ordinary.html".into());
-        anyhow::ensure!(matches!(b_rx.try_recv(), Ok(OutgoingReq::DocsOpen { direct: sot_protocol::ReplyScope::None, .. })),
+        anyhow::ensure!(matches!(b_rx.try_recv(), Ok(OutgoingReq::DocsOpen { direct: sot_protocol::ReplyScope::None, shared: false, .. })),
             "an ordinary UI open requested direct replies");
         Ok(())
     }

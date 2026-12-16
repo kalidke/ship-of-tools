@@ -20,7 +20,7 @@
 #   sot-fe mode    <mode>             [--fe <host>]
 #   sot-fe notify  <text> [--level <l>] [--ws <workspace>] [--fe <host>]
 #   sot-fe open-url <http(s)-url>                  [--fe <host>]
-#   sot-fe docs    <workspace> <abs-path> [--direct | --direct-all] [--fe <host>]
+#   sot-fe docs    <workspace> <abs-path> [--direct | --direct-all] [--shared] [--fe <host>]
 #   sot-fe relaunch [--fe <host>] [--converge]
 #   sot-fe repl run  <workspace> <path>            [--fresh] [--timeout <s>] [--origin <who>]
 #   sot-fe repl eval <workspace> (--code <c> | --stdin) [--timeout <s>] [--origin <who>]
@@ -71,6 +71,10 @@
 #              --direct-all grants replies for all rows to this entry (list
 #              pages). Other HTML navigation is ordinary. The page reads its
 #              scope from states; replies still use the window's bar in landing A.
+#              --shared admits the page to the shared-workspace page verbs,
+#              which are not built yet; it covers every document the page
+#              serves, may be given with either reply flag, and states
+#              reports it as `shared`.
 #   relaunch — ask ONE frontend to respawn itself (ADR 0017): plain (exit 75,
 #              re-stage + respawn) or --converge (exit 76: pull, rebuild,
 #              daemon-pair re-ensure, respawn). With no --fe, the daemon
@@ -341,6 +345,7 @@ ENDPOINT=""
 FE=""          # --fe <host> → wire `target` fe@<host>
 URGENT=false
 DIRECT=none   # docs: one entry's reply scope; never inferred from page contents
+SHARED=false  # docs: the whole grant's right to the shared-workspace page verbs; never inferred either
 CONVERGE=false   # --converge → relaunch exits 76 (pull + rebuild) instead of 75
 LEVEL=""
 NOTIFY_WS=""
@@ -371,6 +376,8 @@ while [ $# -gt 0 ]; do
                     [ "$DIRECT" = none ] || { echo "ERROR: choose only one of --direct and --direct-all" >&2; exit 1; }
                     case "$1" in --direct) DIRECT=row ;; --direct-all) DIRECT=all ;; esac
                     shift ;;
+        --shared)   [ "$CMD" = docs ] || { echo "ERROR: --shared is only for docs" >&2; exit 1; }
+                    SHARED=true; shift ;;
         --fresh)    FRESH=true; shift ;;
         --force)    FORCE=true; shift ;;
         --level)    LEVEL="$2"; shift 2 ;;
@@ -504,7 +511,7 @@ case "$CMD" in
         ;;
     docs)
         WS="${POS[0]:-}"; PATH_ARG="${POS[1]:-}"
-        [ -n "$WS" ] && [ -n "$PATH_ARG" ] || { echo "usage: sot-fe docs <workspace> <abs-path> [--direct | --direct-all] [--fe <host>]" >&2; exit 1; }
+        [ -n "$WS" ] && [ -n "$PATH_ARG" ] || { echo "usage: sot-fe docs <workspace> <abs-path> [--direct | --direct-all] [--shared] [--fe <host>]" >&2; exit 1; }
         # docs.open (the FE `W` key, backend-triggered) serves a LOCAL .html/site
         # from backend disk over the forwarded site_serve port and opens it in the
         # FE's real browser (runs JS/WebGL, no preview size caps). Unlike
@@ -531,8 +538,8 @@ case "$CMD" in
             || { echo "ERROR: cannot give the path in the spelling of the daemon at $ENDPOINT (cygpath failed)" >&2; exit 1; }
         # PATH_ARG is absolute here (the case above enforced it): it reaches jq on stdin
         # (comm-lib-base.sh, free text and jq).
-        ARGS="$(printf '%s' "$PATH_ARG" | jq -Rsc --arg w "$WS" --arg scope "$DIRECT" \
-            '{workspace:$w, path:., direct: (if $scope == "row" then {scope:$scope, workspace_id:$w} else {scope:$scope} end)}')"
+        ARGS="$(printf '%s' "$PATH_ARG" | jq -Rsc --arg w "$WS" --arg scope "$DIRECT" --argjson shared "$SHARED" \
+            '{workspace:$w, path:., direct: (if $scope == "row" then {scope:$scope, workspace_id:$w} else {scope:$scope} end), shared:$shared}')"
         send_fe_command docs "$ARGS"
         ;;
     goto)
@@ -726,7 +733,7 @@ case "$CMD" in
         # Nothing but --endpoint and --timeout: no argument, and none of the flags another verb takes.
         if [ "${#POS[@]}" -ne 0 ] || [ -n "$FE$THREAD$BEFORE$CODE$ORIGIN$ROI$LEVEL$NOTIFY_WS$SLACK_WS" ] \
             || [ "$URGENT$FILE_SET$READ_STDIN$CAPTION_SET$FORCE$FRESH$ENTER$CONVERGE" != falsefalsefalsefalsefalsefalsefalsefalse ] \
-            || [ "$DIRECT" != none ]; then
+            || [ "$DIRECT" != none ] || [ "$SHARED" = true ]; then
             echo "usage: sot-fe shown [--timeout <s>]  -- what the window you used last shows in its preview; no argument" >&2; exit 1
         fi
         send_shown

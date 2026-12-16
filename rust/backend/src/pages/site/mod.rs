@@ -141,11 +141,11 @@ pub fn pool_ports() -> std::ops::RangeInclusive<u16> {
 /// surfaces "slots busy"; the two cases share one message since the RNG
 /// failure should never actually happen).
 pub fn assign_pool_port(owner: u64, site: Site, away: impl FnOnce() -> Vec<u64>) -> Option<(u16, String)> {
-    assign_pool_port_scoped(owner, site, "", ReplyScope::None, away)
+    assign_pool_port_scoped(owner, site, "", ReplyScope::None, false, away)
 }
 
-pub(super) fn assign_pool_port_scoped(owner: u64, site: Site, entry: &str, scope: ReplyScope, away: impl FnOnce() -> Vec<u64>) -> Option<(u16, String)> {
-    let root = Arc::new(Grant::new(site, entry, scope)?);
+pub(super) fn assign_pool_port_scoped(owner: u64, site: Site, entry: &str, scope: ReplyScope, shared: bool, away: impl FnOnce() -> Vec<u64>) -> Option<(u16, String)> {
+    let root = Arc::new(Grant::new(site, entry, scope, shared)?);
     let secret = random_token()?;
     let mut g = POOL.write().unwrap_or_else(|p| p.into_inner());
     if let Some(port) = g
@@ -245,9 +245,9 @@ pub fn set_root(owner: u64, site: Site) -> Option<String> {
     set_grant(owner, Grant::ordinary(Arc::new(site)))
 }
 
-pub(super) fn set_root_scoped(owner: u64, site: Site, entry: &str, scope: ReplyScope) -> Option<String> {
-    if scope == ReplyScope::None { return set_root(owner, site); }
-    set_grant(owner, Grant::new(site, entry, scope)?)
+pub(super) fn set_root_scoped(owner: u64, site: Site, entry: &str, scope: ReplyScope, shared: bool) -> Option<String> {
+    if scope == ReplyScope::None && !shared { return set_root(owner, site); }
+    set_grant(owner, Grant::new(site, entry, scope, shared)?)
 }
 
 fn set_grant(owner: u64, grant: Grant) -> Option<String> {
@@ -433,7 +433,7 @@ fn forget_nonce(owner: u64, nonce: &str) {
 
 /// Pass an already-confined page through the existing docs command/reply route, which arms remote proxies.
 pub(super) fn page_grant_path(owner: u64, site: Site, relative: &str, workspace_id: String) -> Option<String> {
-    let nonce = set_root_scoped(owner, site, relative, ReplyScope::Row { workspace_id })?;
+    let nonce = set_root_scoped(owner, site, relative, ReplyScope::Row { workspace_id }, false)?;
     Some(format!("sot-page:{nonce}/{}", encode_url_path(relative)))
 }
 
@@ -689,8 +689,9 @@ async fn serve_request(stream: &mut TcpStream, buf: &mut Vec<u8>, request: &Requ
     let decoded = percent_decode(&rest);
     let cookie_only = matches!(&capability, Capability::Pool { secret, .. } if secret.is_empty());
     let scope = if ordinary || cookie_only { ReplyScope::None } else { grant.scope_at(&decoded) };
+    let shared = grant.is_shared() && !cookie_only;
     if method == "POST" {
-        return verbs.serve(stream, buf, request, &capability, &scope, set_cookie.as_deref()).await;
+        return verbs.serve(stream, buf, request, &capability, &scope, shared, set_cookie.as_deref()).await;
     }
 
     // Percent-decode the per-root path and resolve it. `resolve_and_open` does
@@ -708,7 +709,7 @@ async fn serve_request(stream: &mut TcpStream, buf: &mut Vec<u8>, request: &Requ
     if grant.is_direct() && scope == ReplyScope::None && !ordinary && content_type(&resolved).starts_with("text/html") {
         let location = match mode {
             ServeMode::Prefix => {
-                let Some(nonce) = set_grant(capability.owner(), Grant::ordinary(grant.site.clone())) else {
+                let Some(nonce) = set_grant(capability.owner(), grant.navigated()) else {
                     return write_simple(stream, method, "503 Service Unavailable", "could not mint a navigation grant", keep).await;
                 };
                 let suffix = target.strip_prefix(raw_path).unwrap_or("");

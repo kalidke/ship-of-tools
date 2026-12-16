@@ -363,7 +363,7 @@ pub enum OutgoingReq {
     /// from `docs/build` + SSH-forwarded). `path` is the cursored file's
     /// absolute backend path (deep-links to a built page when applicable, else
     /// the index). Response surfaces as `IncomingEvt::DocsOpened`. ADR 0024.
-    DocsOpen { path: String, direct: sot_protocol::ReplyScope },
+    DocsOpen { path: String, direct: sot_protocol::ReplyScope, shared: bool },
     /// Type the reply a person confirmed on the reply bar into the row's prompt, marked as from a page. Sent only by
     /// the bar's Enter. Response surfaces as `IncomingEvt::PageReplied`.
     PageReply { workspace_id: String, handle: String, line: String },
@@ -574,7 +574,7 @@ pub(super) async fn send_request<W: AsyncWrite + Unpin>(
         OutgoingReq::WorkspaceDestroy { workspace_id } => send_workspace_destroy(&mut tx, pending, id, workspace_id).await?,
         OutgoingReq::PlutoOpen { path } => send_pluto_open(&mut tx, pending, id, path).await?,
         OutgoingReq::VideoOpen { path } => send_video_open(&mut tx, pending, id, path).await?,
-        OutgoingReq::DocsOpen { path, direct } => send_docs_open(&mut tx, pending, id, path, direct).await?,
+        OutgoingReq::DocsOpen { path, direct, shared } => send_docs_open(&mut tx, pending, id, path, direct, shared).await?,
         OutgoingReq::PageReply { workspace_id, handle, line } => send_page_reply(&mut tx, pending, id, workspace_id, handle, line).await?,
         OutgoingReq::SelectionSet { req } => send_selection_set(&mut tx, pending, id, req).await?,
         OutgoingReq::ChatResolve { row } => {

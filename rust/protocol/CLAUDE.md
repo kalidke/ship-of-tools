@@ -33,7 +33,9 @@ name is in this crate's one op table.
    enforce the defaulted-field rule: it is a maintenance obligation, held by review and by previous-shape tests only for
    the hello and version query (`ops/session_tests.rs`, where the last release's `DaemonVersion` is frozen and the last release's whole `HelloRes` parses with `takes_drawing` and `posts_plain_text` absent), the lease
    (`ops/lease_wire_tests.rs`) and docs opens (`ops/pages_tests.rs`). `DocsOpenReq.direct` is an additive field defaulting
-   to `ReplyScope::None`; an older frontend's payload without it grants no direct scope. Adding authority must never
+   to `ReplyScope::None`; an older frontend's payload without it grants no direct scope. `DocsOpenReq.shared` is the same:
+   a bool defaulting to false and left out of the frame when false, so an older payload grants no shared right
+   (`docs_open_grows_by_a_defaulted_shared_right_and_old_payloads_grant_none`). Adding authority must never
    change that default; `CommFileReq.expected_row` is an additive optional field, left out of the frame when unset, so an
    ordinary filing is the one an older daemon reads (`the_expected_row_is_an_optional_wire_field`). An older daemon would
    drop the field and file as an ordinary request, so a request that names a row is never sent to another daemon: the daemon
@@ -503,7 +505,7 @@ Same on all three; the blocking codec is the one the ssh bridge and shell wrappe
   for the new `page.reply` op. Older daemons refuse the unknown op; older windows drop `page_reply` commands, so no
   protocol integer change is needed.
 - `src/ops/pages.rs` also holds `ReplyScope`, tagged by `scope`: `none`, `row` with `workspace_id`, or `all`.
-  `DocsOpenReq { path, direct }` defaults its scope to `none`; pages canonicalizes the requested row id or slug and
+  `DocsOpenReq { path, direct, shared }` defaults its scope to `none` and `shared` to false; pages canonicalizes the requested row id or slug and
   attaches authority to one entry. HTTP `states.reply_scope` uses this same representation. The opener's field
   survives the frontend encoder; a missing field means no authority, including with an older frontend that drops it.
   `PageReplyReq.hold` is an additive field defaulting to false (the bar's request): with it, a busy row holds the

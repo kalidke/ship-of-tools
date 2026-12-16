@@ -500,7 +500,9 @@ of each.
   `sot-gh-auth.sh`, and the suites `tests/`.
 - `sot-fe docs <workspace> <absolute-page>` carries an explicit entry reply scope through `fe.command docs`:
   ordinary by default, `--direct` for the named row, or `--direct-all` for all rows (the list pages). The two flags are
-  exclusive and accepted only for docs. The daemon resolves the row to its canonical id and refuses a row-scoped
+  exclusive and accepted only for docs. `--shared` (docs only, with either flag or alone) sends `shared: true`, which
+  admits the page to the shared-workspace page verbs for every document its grant serves; those verbs are not built, and
+  the page reads `states.shared`. The daemon resolves the row to its canonical id and refuses a row-scoped
   page outside its project folder; the CLI never infers authority from a document. Navigation to another HTML
   document is ordinary, and the page reads `states.reply_scope` before enabling scoped controls. A scoped page's reply
   is typed directly; an unscoped page's is refused (pages' contract). `tests/test-sot-fe-paths.sh` records the scope in

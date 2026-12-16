@@ -16,3 +16,18 @@ fn docs_open_grows_by_a_defaulted_scope_and_old_payloads_grant_none() {
         assert_eq!(old_reader.path, "/site/index.html");
     }
 }
+
+#[test]
+fn docs_open_grows_by_a_defaulted_shared_right_and_old_payloads_grant_none() {
+    let old: DocsOpenReq = serde_json::from_value(serde_json::json!({"path": "/site/index.html", "direct": {"scope": "all"}})).unwrap();
+    assert!(!old.shared);
+    assert!(serde_json::to_value(&old).unwrap().get("shared").is_none(), "false is left out of the frame");
+    let shared: DocsOpenReq = serde_json::from_value(serde_json::json!({"path": "/site/index.html", "shared": true})).unwrap();
+    assert!(shared.shared);
+    assert_eq!(shared.direct, ReplyScope::None, "the right is independent of the reply scope");
+    let encoded = serde_json::to_value(&shared).unwrap();
+    assert_eq!(encoded["shared"], true);
+    #[derive(serde::Deserialize)]
+    struct OldDocsOpen { path: String }
+    assert_eq!(serde_json::from_value::<OldDocsOpen>(encoded).unwrap().path, "/site/index.html");
+}

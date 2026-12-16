@@ -71,6 +71,10 @@ pub struct DocsOpenReq {
     pub path: String,
     #[serde(default)]
     pub direct: ReplyScope,
+    /// Admits the page to the shared-workspace page verbs. It belongs to the whole grant, not to one entry, and is
+    /// independent of `direct`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub shared: bool,
 }
 
 /// `docs.open` response — the loopback HTTP URL the frontend hands to the OS

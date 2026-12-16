@@ -149,7 +149,7 @@ pub(in crate::ui) fn route_fe_command(evt: &sot_protocol::ops::FeCommandEvt, sel
             let path = str_arg("path")?;
             let direct = args.get("direct").map(|v| serde_json::from_value(v.clone()))
                 .transpose().ok()?.unwrap_or_default();
-            Some(FeCommand::Docs { workspace, path, direct })
+            Some(FeCommand::Docs { workspace, path, direct, shared: bool_arg("shared") })
         }
         "page_reply" => {
             // A page's reply is offered to one window for its person's word; a broadcast would offer it to every
@@ -293,6 +293,8 @@ pub(in crate::ui) enum FeCommand {
         path: String,
         #[serde(default)]
         direct: sot_protocol::ReplyScope,
+        #[serde(default)]
+        shared: bool,
     },
     /// ADR 0017 self-relaunch, requested over the command channel: exit 75
     /// (plain respawn) or 76 (`converge`: pull + rebuild + daemon-pair

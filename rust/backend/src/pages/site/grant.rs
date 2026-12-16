@@ -1,4 +1,5 @@
-//! Reply authority belongs to one entry, independently of the site's file roots.
+//! Reply authority belongs to one entry, independently of the site's file roots. The shared right belongs to the
+//! whole grant.
 
 use super::*;
 use sot_protocol::ReplyScope;
@@ -7,21 +8,29 @@ pub(super) struct Grant {
     pub site: Arc<Site>,
     entry: String,
     scope: ReplyScope,
+    shared: bool,
     navigation_secret: Option<String>,
 }
 
 impl Grant {
     pub fn ordinary(site: Arc<Site>) -> Self {
-        Self { site, entry: String::new(), scope: ReplyScope::None, navigation_secret: None }
+        Self { site, entry: String::new(), scope: ReplyScope::None, shared: false, navigation_secret: None }
     }
 
-    pub fn new(site: Site, entry: &str, scope: ReplyScope) -> Option<Self> {
-        if scope == ReplyScope::None { return Some(Self::ordinary(Arc::new(site))); }
+    pub fn new(site: Site, entry: &str, scope: ReplyScope, shared: bool) -> Option<Self> {
+        if scope == ReplyScope::None {
+            return Some(Self { shared, ..Self::ordinary(Arc::new(site)) });
+        }
         Some(Self {
-            site: Arc::new(site), entry: entry_path(entry), scope,
+            site: Arc::new(site), entry: entry_path(entry), scope, shared,
             navigation_secret: Some(random_token()?),
         })
     }
+
+    /// The grant a prefix navigation from a scoped entry exchanges to: no reply scope, the same right to shared verbs.
+    pub fn navigated(&self) -> Self { Self { shared: self.shared, ..Self::ordinary(self.site.clone()) } }
+
+    pub fn is_shared(&self) -> bool { self.shared }
 
     pub fn scope_at(&self, path: &str) -> ReplyScope {
         if entry_path(path) == self.entry { self.scope.clone() } else { ReplyScope::None }

@@ -68,6 +68,17 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   logs one INFO line (target `page_reply`, "page reply answered": the handle, the entry's scope, the status and the
   answer), whether it was offered to the bar, given a receipt or refused, so an answer that never landed can be found
   (`site/verbs_tests.rs::a_scoped_reply_is_delivered_directly_and_a_row_scope_answers_only_its_row`).
+- An authenticated opener may also set `DocsOpenReq.shared`, the right to the shared-workspace page verbs (false when
+  absent, so an older window grants none; independent of `direct`). Unlike the reply scope, which belongs to one entry,
+  the right belongs to the whole grant: every document served under it has it, so the page may navigate among its own
+  files. A navigation that exchanges a scoped entry's capability keeps the right and loses only the reply scope (a prefix
+  document's ordinary nonce and a pool document's ordinary secret are the same grant's, or its copy, with `shared`
+  carried); a grant opened with `shared` and no reply scope needs no exchange. A document of any other grant, an
+  embedded or an opened question page included, never has it, and nothing a page sends (a body, a query) sets or raises
+  it. `states.shared` reports it for the requesting document, and the page channel hands it to the verbs beside the
+  reply scope as a plain bool (`site/mod.rs` to `PageVerbs::serve` and `dispatch`); a pool POST decided by the cookie
+  alone has none. Confinement is `docs.open`'s, unchanged: a page outside every known workspace is refused whether or not
+  it asks for the right. No verb checks it yet; `shared.read` and `shared.change` come with the shared workspace.
 - A site's POST channel admits a live site capability first (prefix nonce or explicit pool secret), then requires
   `Origin` to equal `http://` plus the request's own `Host`. Missing, null, repeated or foreign origins are refused
   with 403 `forbidden`; a missing nonce is a file 404. No command runs before these checks. GET and HEAD remain files;
@@ -185,7 +196,7 @@ Elsewhere: rust/frontend/src/pages.rs (the window's page proxy).
 - `proxy.rs`: `proxy.connect`, the loopback allowlist, the browser-port table and its receiver (`PagesGrants`).
 - `site/`: the static-site server (own page).
 - `site/verbs.rs`: the page channel and its four server-supplied capabilities; it reads no row registry or roster.
-- `site/grant.rs`: entry reply scopes and the ordinary pool credential used for other document navigation.
+- `site/grant.rs`: entry reply scopes, the grant-wide shared right and the ordinary pool credential used for other document navigation.
 
 Page channel tests: `tests/page_channel.rs` drives a real daemon, `docs.open`, separate windows and their redials,
 HTTP capability/Origin checks, states, go-to, page containment, site retention and persistent bodies. The bounded
@@ -226,5 +237,8 @@ on a free stub-agent row.
 Landing A's scope proofs in `tests/page_channel.rs`: `states_reports_the_entry_scope_with_a_canonical_row_id`,
 `a_direct_row_open_refuses_a_page_in_another_known_workspace`, `the_open_verb_always_grants_the_targets_row_and_never_all`,
 `navigation_from_a_direct_entry_gets_an_ordinary_grant_in_both_servers`, and
-`a_post_cannot_change_scope_and_an_unscoped_reply_is_refused`. Direct delivery: `site/verbs_tests.rs::
+`a_post_cannot_change_scope_and_an_unscoped_reply_is_refused`. The shared right's proofs in the same file:
+`states_reports_the_shared_right_of_the_grant_and_an_ordinary_open_has_none`,
+`navigation_within_a_shared_grant_keeps_the_right_in_both_servers` and
+`a_post_cannot_set_the_shared_right_and_a_page_it_opens_or_embeds_has_none`. Direct delivery: `site/verbs_tests.rs::
 a_scoped_reply_is_delivered_directly_and_a_row_scope_answers_only_its_row`.

@@ -115,6 +115,7 @@ impl PageVerbs {
         request: &Request,
         capability: &Capability,
         reply_scope: &sot_protocol::ReplyScope,
+        shared: bool,
         set_cookie: Option<&str>,
     ) -> Result<bool> {
         let own_origin = request.host.as_ref().map(|host| format!("http://{host}"));
@@ -146,7 +147,7 @@ impl PageVerbs {
         // A direct reply types under the wake's gate (a still-screen hold and bounded input steps): it gets longer, and a
         // page that sees its deadline reads the outcome from `states`' receipts by its request id.
         let bound = if *reply_scope == sot_protocol::ReplyScope::None { HANDLER_BOUND } else { DIRECT_BOUND };
-        let (status, answer) = match tokio::time::timeout(bound, self.dispatch(capability, reply_scope, &body, permit.clone())).await {
+        let (status, answer) = match tokio::time::timeout(bound, self.dispatch(capability, reply_scope, shared, &body, permit.clone())).await {
             Ok(Ok(answer)) => answer,
             Ok(Err(cause)) => {
                 tracing::warn!(error = %cause, "page verb failed");
@@ -164,14 +165,14 @@ impl PageVerbs {
         write_json(stream, status, &answer, set_cookie, request.keep).await
     }
 
-    async fn dispatch(&self, capability: &Capability, reply_scope: &sot_protocol::ReplyScope, body: &Value, permit: Arc<OwnedSemaphorePermit>) -> Result<(&'static str, Value)> {
+    async fn dispatch(&self, capability: &Capability, reply_scope: &sot_protocol::ReplyScope, shared: bool, body: &Value, permit: Arc<OwnedSemaphorePermit>) -> Result<(&'static str, Value)> {
         if !capability.live() { return Ok(grant_gone()); }
         let verb = body.get("verb").and_then(Value::as_str).unwrap_or("");
         if verb == "states" {
             let states = self.states.clone();
             let rows = tokio::task::spawn_blocking(move || { let _permit = permit; states() }).await??;
             if !capability.live() { return Ok(grant_gone()); }
-            return Ok(("200 OK", json!({"ok": true, "rows": rows, "reply_scope": reply_scope, "replies": (self.receipts)()})));
+            return Ok(("200 OK", json!({"ok": true, "rows": rows, "reply_scope": reply_scope, "shared": shared, "replies": (self.receipts)()})));
         }
         // No HTTP verb confirms or types a reply.
         if !matches!(verb, "goto" | "open" | "reply") {

@@ -150,6 +150,18 @@ async fn open_scoped(conn: &mut Conn, path: &Path, direct: Value) -> SiteUrl {
     SiteUrl::parse(res.payload["url"].as_str().unwrap())
 }
 
+async fn open_shared(conn: &mut Conn, path: &Path, direct: Value) -> SiteUrl {
+    let res = call(conn, 10, op::DOCS_OPEN, json!({"path": path, "direct": direct, "shared": true})).await;
+    assert!(res.payload.get("error").is_none(), "{res:?}");
+    SiteUrl::parse(res.payload["url"].as_str().unwrap())
+}
+
+async fn shared_right(site: &SiteUrl) -> Value {
+    let res = site.post(json!({"verb": "states"})).await;
+    assert_eq!(res.status, 200, "{}", String::from_utf8_lossy(&res.body));
+    res.json()["shared"].clone()
+}
+
 async fn reply_scope(site: &SiteUrl) -> Value {
     let res = site.post(json!({"verb": "states"})).await;
     assert_eq!(res.status, 200, "{}", String::from_utf8_lossy(&res.body));
@@ -330,6 +342,105 @@ async fn a_post_cannot_change_scope_and_an_unscoped_reply_is_refused() {
         let elsewhere = SiteUrl { target: site.target.replace("decision.html", "no-file-needed"), ..site.clone() };
         assert_eq!(reply_scope(&elsewhere).await, json!({"scope": "none"}), "a POST path beneath the nonce does not inherit entry authority");
     }
+}
+
+#[tokio::test]
+async fn states_reports_the_shared_right_of_the_grant_and_an_ordinary_open_has_none() {
+    let _serial = SERIAL.lock().await;
+    let (env, mut a) = setup("page-shared-states").await;
+    let page = env.workspace_project_root.join("decision.html");
+    let ordinary = open(&mut a, &page).await;
+    assert_eq!(shared_right(&ordinary).await, json!(false), "an older window sends no field");
+    let direct_only = open_scoped(&mut a, &page, json!({"scope": "row", "workspace_id": ROW})).await;
+    assert_eq!(shared_right(&direct_only).await, json!(false), "a reply scope is not the shared right");
+    let shared = open_shared(&mut a, &page, json!({"scope": "none"})).await;
+    assert_eq!(shared_right(&shared).await, json!(true));
+    assert_eq!(reply_scope(&shared).await, json!({"scope": "none"}), "the right is independent of the reply scope");
+    let both = open_shared(&mut a, &page, json!({"scope": "row", "workspace_id": ROW})).await;
+    assert_eq!(shared_right(&both).await, json!(true));
+    assert_eq!(reply_scope(&both).await, json!({"scope": "row", "workspace_id": ROW}));
+    assert_eq!(shared_right(&ordinary).await, json!(false), "another open's grant never has it");
+    // The right adds no confinement rule and removes none: a page outside every workspace is refused as an ordinary open is.
+    let outside = env._runtime_tmp.path().join("outside.html");
+    std::fs::write(&outside, "<p>Outside</p>").unwrap();
+    for shared in [false, true] {
+        let refused = call(&mut a, 11, op::DOCS_OPEN, json!({"path": outside, "shared": shared})).await;
+        assert_eq!(refused.payload["code"], "outside_workspace", "{refused:?}");
+        assert!(refused.payload.get("url").is_none());
+    }
+}
+
+#[tokio::test]
+async fn navigation_within_a_shared_grant_keeps_the_right_in_both_servers() {
+    let _serial = SERIAL.lock().await;
+    let (env, mut a) = setup("page-shared-navigation").await;
+    for pool in [false, true] {
+        let folder = env.workspace_project_root.join(if pool { "shared-pool" } else { "shared-prefix" });
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("index.html"), if pool { "<script src=\"/a.js\"></script>" } else { "<p>Entry</p>" }).unwrap();
+        std::fs::write(folder.join("other page.html"), "<p>Other document</p>").unwrap();
+        std::fs::write(folder.join("a.js"), "// asset").unwrap();
+        for scope in [json!({"scope": "none"}), json!({"scope": "row", "workspace_id": ROW})] {
+            let scoped = scope != json!({"scope": "none"});
+            let entry = open_shared(&mut a, &folder.join("index.html"), scope.clone()).await;
+            assert_eq!(shared_right(&entry).await, json!(true));
+            assert_eq!(entry.raw("GET", None, "", "").await.status, 200);
+            let (path, query) = entry.target.split_once('?').unwrap_or((&entry.target, ""));
+            let parent = path.rsplit_once('/').unwrap().0;
+            let suffix = if query.is_empty() { String::new() } else { format!("?{query}") };
+            let other = SiteUrl { target: format!("{parent}/other%20page.html{suffix}"), ..entry.clone() };
+            let reached = if scoped {
+                let redirected = other.raw("GET", None, "", "").await;
+                assert_eq!(redirected.status, 302, "a reply scope still exchanges on navigation");
+                let target = redirected.headers.lines().find_map(|l| l.strip_prefix("Location: ")).unwrap().to_string();
+                SiteUrl { target, ..entry.clone() }
+            } else {
+                other.clone()
+            };
+            let file = reached.raw("GET", None, "", "").await;
+            assert_eq!(file.status, 200, "a shared-only grant needs no exchange");
+            assert_eq!(file.body, b"<p>Other document</p>");
+            assert_eq!(shared_right(&reached).await, json!(true), "the right belongs to the whole grant");
+            assert_eq!(reply_scope(&reached).await, json!({"scope": "none"}));
+            let back = SiteUrl { target: reached.target.replace("other%20page.html", "index.html"), ..reached.clone() };
+            assert_eq!(shared_right(&back).await, json!(true));
+            assert_eq!(reply_scope(&back).await, json!({"scope": "none"}));
+            assert_eq!(shared_right(&entry).await, json!(true));
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_post_cannot_set_the_shared_right_and_a_page_it_opens_or_embeds_has_none() {
+    let _serial = SERIAL.lock().await;
+    let (env, mut a) = setup("page-shared-post").await;
+    let page = env.workspace_project_root.join("decision.html");
+    set_entry(&env, HANDLE, json!({"host": TEST_STATE_HOST, "workspace_id": ROW, "state": "blocked",
+        "question": format!("Land it? Page: {}", page.display())}));
+    let ordinary = open(&mut a, &page).await;
+    let forged = SiteUrl { target: format!("{}?shared=true", ordinary.target), ..ordinary.clone() };
+    let res = forged.post(json!({"verb": "states", "shared": true, "direct": {"scope": "all"}, "reply_scope": {"scope": "all"}})).await;
+    assert_eq!(res.status, 200);
+    assert_eq!(res.json()["shared"], json!(false), "neither a body nor a query field raises it");
+    let elsewhere = SiteUrl { target: ordinary.target.replace("decision.html", "no-file-needed"), ..ordinary.clone() };
+    assert_eq!(shared_right(&elsewhere).await, json!(false));
+    let caller = queue_shared(&env, &mut a).await;
+    assert_eq!(shared_right(&caller).await, json!(true));
+    // The window's redemption of a page the shared page asked to open is the row's own grant: a wider request in it is ignored.
+    assert_eq!(caller.post(json!({"verb": "open", "handle": HANDLE, "shared": true})).await.status, 202);
+    let args = command(&mut a, "docs").await;
+    let res = call(&mut a, 11, op::DOCS_OPEN, json!({"path": args["path"], "direct": {"scope": "all"}, "shared": true})).await;
+    let opened = SiteUrl::parse(res.payload["url"].as_str().unwrap());
+    assert_eq!(shared_right(&opened).await, json!(false), "a page a shared page asks to open is another grant");
+    let framed = caller.post(json!({"verb": "open", "handle": HANDLE, "embed": true})).await;
+    assert_eq!(framed.status, 200, "{:?}", framed.json());
+    let framed = SiteUrl { target: framed.json()["url"].as_str().unwrap().to_string(), ..caller.clone() };
+    assert_eq!(shared_right(&framed).await, json!(false), "an embedded page is another grant");
+    assert_eq!(shared_right(&caller).await, json!(true));
+}
+
+async fn queue_shared(env: &Env, conn: &mut Conn) -> SiteUrl {
+    open_shared(conn, &env.daemon_project_root.join("queue/index.html"), json!({"scope": "none"})).await
 }
 
 async fn queue(env: &Env, conn: &mut Conn) -> SiteUrl {

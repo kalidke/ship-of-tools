@@ -335,8 +335,8 @@ async fn a_scoped_reply_is_delivered_directly_and_a_row_scope_answers_only_its_r
     let root = tempfile::tempdir().unwrap();
     const OWNER: u64 = 8_000_000_077;
     let site = || Site::plain(root.path().to_path_buf());
-    let row_nonce = set_root_scoped(OWNER, site(), "index.html", ReplyScope::Row { workspace_id: "row".into() }).unwrap();
-    let all_nonce = set_root_scoped(OWNER, site(), "index.html", ReplyScope::All).unwrap();
+    let row_nonce = set_root_scoped(OWNER, site(), "index.html", ReplyScope::Row { workspace_id: "row".into() }, false).unwrap();
+    let all_nonce = set_root_scoped(OWNER, site(), "index.html", ReplyScope::All, false).unwrap();
     let delivered = Arc::new(std::sync::Mutex::new(Vec::new()));
     let d = delivered.clone();
     let verbs = Arc::new(PageVerbs::new(

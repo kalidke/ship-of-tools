@@ -1044,7 +1044,8 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   `docs.open` request on the sending daemon's connection. It defaults to `none`; row scopes carry their workspace,
   which the daemon resolves to a canonical id, and `all` is explicit. Ordinary UI opens pass `none`. An older
   frontend that discards the field grants no direct authority; the page reads `states.reply_scope` to learn what
-  the daemon granted. Landing A carries scope only: every reply still reaches the confirmation bar below.
+  the daemon granted. The `shared` flag of the same command (false when absent) travels beside it to
+  `DocsOpenReq.shared`; ordinary UI opens pass false. Landing A carries scope only: every reply still reaches the confirmation bar below.
   Proofs: `control::command::tests::docs_scopes_reach_the_encoded_request_and_an_old_frontend_grants_none`, the
   transport's `every_request_kind_and_its_error_reply_match_the_golden`, and the native
   `result_target_uses_host_and_listed_identity` fixture's docs route (parse, dispatch, encoder and ordinary UI open).

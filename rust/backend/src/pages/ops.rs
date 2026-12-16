@@ -321,10 +321,10 @@ pub async fn handle_docs_open(
     let mut site = Some(site);
     if root_relative {
         let site = site.take().expect("site");
-        let assigned = if direct == ReplyScope::None {
+        let assigned = if direct == ReplyScope::None && !req.shared {
             crate::pages::site::assign_pool_port(owner, site, away_sites)
         } else {
-            crate::pages::site::assign_pool_port_scoped(owner, site, &rel, direct.clone(), away_sites)
+            crate::pages::site::assign_pool_port_scoped(owner, site, &rel, direct.clone(), req.shared, away_sites)
         };
         match assigned {
             Some(assigned) => pool_port = Some(assigned),
@@ -364,7 +364,7 @@ pub async fn handle_docs_open(
         // nonce `set_root` minted (security review — not the raw serial).
         // `None` means the CSPRNG read failed — fail closed rather than mint
         // a guessable nonce.
-        let Some(nonce) = crate::pages::site::set_root_scoped(owner, site.take().expect("site"), &rel, direct) else {
+        let Some(nonce) = crate::pages::site::set_root_scoped(owner, site.take().expect("site"), &rel, direct, req.shared) else {
             return Ok(err(
                 "could not mint a secure site token (system RNG unavailable) — try again".into(),
                 "rng_unavailable",

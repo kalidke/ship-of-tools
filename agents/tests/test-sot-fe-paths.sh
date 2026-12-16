@@ -260,6 +260,13 @@ check "docs (windows): a pipe: daemon gets its spelling" \
     "$(sent fe.command.send .payload.args.path "$WIN_PATH" bash "$SCRIPTS_DIR/sot-fe" docs ws "$F" --endpoint "$PIPE" --timeout 1)" "$FW"
 check "docs: a unix: daemon gets the path as written" \
     "$(sent fe.command.send .payload.args.path "$PATH" bash "$SCRIPTS_DIR/sot-fe" docs ws "$F" --endpoint "unix:$REC" --timeout 1)" "$F"
+for shared_args in "" --shared; do
+    want_shared=false; [ -z "$shared_args" ] || want_shared=true
+    check "docs: the opener sends ${shared_args:---no-shared} as the shared right through fe.command" \
+        "$(sent fe.command.send '.payload.args.shared | tojson' "$PATH" bash "$SCRIPTS_DIR/sot-fe" docs ws "$F" ${shared_args:+"$shared_args"} --endpoint "unix:$REC" --timeout 1)" "$want_shared"
+done
+check "docs: --shared goes with a reply scope and leaves it as sent" \
+    "$(sent fe.command.send '[.payload.args.direct.scope, .payload.args.shared] | tojson' "$PATH" bash "$SCRIPTS_DIR/sot-fe" docs ws "$F" --direct-all --shared --endpoint "unix:$REC" --timeout 1)" '["all",true]'
 for scope in none row all; do
     direct_args=()
     case "$scope" in row) direct_args=(--direct) ;; all) direct_args=(--direct-all) ;; esac

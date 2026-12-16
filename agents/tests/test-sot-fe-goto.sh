@@ -55,8 +55,12 @@ case_direct_flags_are_exclusive_and_docs_only() {
     [ "$rc" = 1 ] && [[ $out == *"choose only one"* ]] || { echo "rc=$rc out=$out"; return 1; }
     out="$("$SOT_FE" goto demo --direct --endpoint "unix:$WORK/nobody.sock" 2>&1)"; rc=$?
     [ "$rc" = 1 ] && [[ $out == *"only for docs"* ]] || { echo "rc=$rc out=$out"; return 1; }
+    out="$("$SOT_FE" goto demo --shared --endpoint "unix:$WORK/nobody.sock" 2>&1)"; rc=$?
+    [ "$rc" = 1 ] && [[ $out == *"--shared is only for docs"* ]] || { echo "rc=$rc out=$out"; return 1; }
+    out="$("$SOT_FE" docs demo /site/index.html --direct --shared --endpoint "unix:$WORK/nobody.sock" 2>&1)"; rc=$?
+    [[ $out != *"choose only one"* && $out != *"only for docs"* ]] || { echo "--shared refused beside --direct: rc=$rc out=$out"; return 1; }
 }
-check "direct scope flags are exclusive and only accepted for docs" case_direct_flags_are_exclusive_and_docs_only
+check "direct scope flags are exclusive and only accepted for docs; --shared is docs-only and goes with either" case_direct_flags_are_exclusive_and_docs_only
 
 echo ""
 echo "$PASS passed, $FAIL failed"

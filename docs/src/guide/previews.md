@@ -154,7 +154,8 @@ mark. Only a page opened with a reply scope answers: `sot-fe docs --direct` give
 is typed at once at the session's free prompt, or held until the prompt frees, and answers 200 with its receipt:
 `sent`, `held`, `refused` with the reason, or `unknown`. A page opened without a scope is refused, 403
 `no_reply_scope`, and nothing is typed or offered anywhere. Every reply leaves one line in the daemon's log, whatever
-became of it.
+became of it. `sot-fe docs --shared` also admits the page to the shared-workspace verbs for every document it serves,
+and `states` answers `shared: true` or `false`; those verbs come with the shared workspace and are not built yet.
 
 The typing rechecks the mark and the target handle and uses the wake's free-prompt gate, sharing one typing attempt
 per row. It refuses a dialog, a menu, unsent text a person typed (the refusal quotes a one-line draft) and an
