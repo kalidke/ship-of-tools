@@ -1,12 +1,13 @@
 //! The shared workspace's client (contract: `CLAUDE.md`): the key a person's hub signs with, the HTTPS connection that
-//! trusts exactly the server certificate an invitation pins, and the protocol's text forms, request signatures, messages
-//! and the invitation.
+//! trusts exactly the server certificate an invitation pins, and the protocol's text forms, request signatures,
+//! messages, the invitation, and the store a hub keeps between connections.
 
 mod invitation;
 mod key;
 mod messages;
 mod pin;
 mod sign;
+mod store;
 mod text;
 
 pub use invitation::Invitation;
@@ -17,9 +18,12 @@ pub use messages::{
 };
 pub use pin::{Client, Error, Pin, MAX_ANSWER, REQUEST_WITHIN};
 pub use sign::{Request, Signed};
+pub use store::{Conflict, Store, StoreError, Waiting};
 pub use text::{code_hash, is_id, new_code, right_id, Words};
 
 #[cfg(test)]
 mod protocol_tests;
+#[cfg(test)]
+mod store_tests;
 #[cfg(test)]
 mod tests;

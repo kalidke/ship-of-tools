@@ -5,14 +5,15 @@ its own, with its own server in a separate repository, and Ship of Tools is its 
 hub) joins a workspace with an invitation, signs each request with its own Ed25519 key and talks to the server over
 HTTPS, trusting exactly the server certificate the invitation names. The crate (`sot-shared`) depends on `sot-platform`
 of ours, and on `ring`, `rustls`, `reqwest`, `sha2`, `subtle`, `base64`, `serde` and `serde_json`; no daemon or window
-code uses it yet. It holds five parts: the key, the pinned connection, the protocol's text forms, the signature on a
-request, and the messages of the join, the read and the change with the invitation. The protocol is the specification's
+code uses it yet. It holds six parts: the key, the pinned connection, the protocol's text forms, the signature on a
+request, the messages of the join, the read and the change with the invitation, and the store. The protocol is the specification's
 version 1, in its own repository; `src/fixtures/vectors.json` is its worked examples, copied unchanged from its commit
 9af46d0. The log message (section 4.4) is not built: no part of the protocol's stage 2 reads it.
 
-It owns one file on disk and no run-time state: `<folder>/key`, in the folder its caller names (the daemon will pass
-`<state root>/shared/<workspace id>/`). The copy of the workspace and the queue of changes made offline will live in
-that state folder too and are unbuilt.
+It owns three files on disk, in the folder its caller names (the daemon will pass `<state root>/shared/<workspace id>/`):
+`key`, `cache.json` (the copy of what the person may see, with the conflicts the server reported) and `outbox.json`
+(the person's changes not yet answered). Its only run-time state is the open store's revision. The store has no network:
+the change that connects it to the server is a later one.
 
 ## Guarantees
 1. **A key is made once, kept owner-only, and never replaced.** `Key::load_or_make(folder)` reads `<folder>/key` through
@@ -93,6 +94,44 @@ that state folder too and are unbuilt.
    refuses one it cannot use); the code is not checked against a server; making an invitation (a code, its hash and the
    change that records it) is a later change's.
 
+9. **The copy and the queue are two owner-only files, each written whole, and a copy that cannot be read is set aside.** `Store::open(folder)` makes the folder (`ensure_private_dir`) and reads `outbox.json` and `cache.json`
+   through platform's `read_regular`; each is written whole by `write_durable_private`, a JSON document with a `version`
+   (1) of its own. The copy holds the records the person may see by kind and id, each as the read gave it, the member
+   names, the read's `since` unchanged (`Store::since`, `null` until a read is applied) and the conflicts (guarantee
+   11). `apply_read` applies an answer in memory: `whole` drops every record first, each record replaces the one with
+   its kind and id, each `removed` entry is dropped (one not held is ignored), `names` are merged, `since` is stored; it
+   returns whether anything a page shows changed. `flush` writes the copy only if a read changed it; the caller writes at
+   most once every 2 s, a read applied and not flushed is lost at a crash, and the next read from the older `since`
+   brings it again. A copy that does not parse, is over 256 MiB or has another version is renamed beside itself to
+   `cache.json.damaged-<n>`, the first `n` not in use, never deleted or written over, and the store starts empty with
+   `since` null, so the next read asks for the whole view; its conflicts are lost with it. Limits: a record is kept as `Record` reads it, so a member of a record or of its provenance that a later version of
+   the protocol adds is not in the copy (a field's value of a form `Value` does not know is); the copy is one file
+   rewritten whole at each flush; the store is not safe for two openers (the daemon is the one).
+10. **A change is queued only once it is on disk, and a queue that cannot be read refuses the open.** `queue(sets,
+    made_at, via)` checks the change with `Change::check` (1 to 32 sets, values within their bounds, `via` within 128
+    bytes), refuses a set whose kind is not one of the specification's section 6 or whose field a change may not set
+    (a field only the server sets, such as `joined_through`, included), as `StoreError::Refused` with words naming the
+    kind or field, makes the change's id (32 hex digits from 16 bytes of `ring`'s system random), writes `outbox.json`,
+    and only then adds the change to memory and returns the id, so the caller answers its page after the write. Past 256
+    changes or a queue file of 1 MiB, it refuses with `StoreError::Full` and writes nothing. `next` is the oldest change;
+    it stays first, with its id, until `answered` gets the server's answer to it, so a lost answer is sent again with the
+    same id; `answered` refuses an answer for any other change id. The file `outbox.json` that does not parse, has
+    another version or is over 2 MiB is `StoreError::Damaged`, whose words name the file; it is left as it is, because it
+    holds the person's unsent work, and the open fails. Limits: a set's ids and times are not checked, nor that a field is
+    set once in a change (the server refuses those as `bad_request` after the change was queued); the store does not
+    know a field's rights, which the server checks.
+11. **A conflict is kept until the person changes that field, and the revision moves for everything a page shows.**
+    `answered` keeps each set of the answered change whose result is `conflict` as a `Conflict` (the change id, the
+    record, the field, the value the person set and the value stored), in the copy's file, written before the change
+    leaves the queue so a crash between the two sends the change again and its answer is the same; a later conflict of
+    the same field replaces it. `queue` clears the conflicts of the fields it sets, written at once when it can be. The
+    revision is an integer that starts at 1 at each open and moves for a read that changed something, a change queued, a
+    change answered (and with it a conflict kept or cleared) and `moved()`, which the caller calls for a connect or a
+    disconnect; a read that changed nothing does not move it. `view()` gives the `records`, `names`, `waiting` and
+    `conflicts` of the page's `shared.read` answer as one JSON value. Limits: the clearing of a conflict by a queued
+    change is written best effort, so a crash before the next flush brings the conflict back; a page that held an older
+    revision number simply reads the whole view.
+
 ## Tests
 `src/tests.rs`. The key: `a_key_is_made_once_owner_only_and_signs` (the second load returns the same public key, the id is
 the SHA-256 of it, a signature verifies with `ring`'s verifier, the file is mode `0o600` on Unix),
@@ -122,3 +161,16 @@ set result and refusal code).
 the string), `a_wrong_invitation_is_refused_with_words` (another prefix, padding, bad base64, missing members, a certificate of
 31 bytes or in uppercase, a short code, a short workspace id, no address). The
 specification's `refused_requests` are the server's to check and are not tested here.
+
+`src/store_tests.rs`, each on a folder in a temporary directory:
+`a_queued_change_survives_a_reopen_and_its_answer_removes_it` (and the next change is the same one, with the same id,
+each time it is asked), `an_answer_that_is_not_the_next_changes_is_refused`,
+`a_conflict_is_kept_and_a_new_change_of_the_field_clears_it` (kept across a reopen; a change of another field keeps it),
+`past_256_changes_or_1_mib_the_next_is_refused_and_the_file_is_unchanged`, `a_whole_read_drops_records_and_a_removed_one_is_dropped`,
+`a_read_replaces_a_record_and_merges_names_and_the_copy_reopens`, `a_read_not_flushed_is_lost_and_the_older_since_stands`,
+`a_damaged_copy_is_set_aside_and_the_store_starts_empty` (a second one is set aside beside the first; another version
+the same), `a_damaged_queue_refuses_the_open_and_its_bytes_are_unchanged` (a truncated file, another version, bytes that
+are not text), `the_revision_moves_for_a_change_and_not_for_a_read_that_changed_nothing`, `both_files_are_owner_only` (mode
+`0o600` on Unix), `a_set_with_an_unknown_kind_or_field_is_refused_before_it_is_queued`. Not tested: the Windows owner-only
+descriptor of the files, which is platform's guarantee, and a crash between two writes (the order of the writes is
+tested only by the guarantee's reading of the code).

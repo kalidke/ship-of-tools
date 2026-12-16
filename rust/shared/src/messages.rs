@@ -71,7 +71,7 @@ pub struct Read {
     pub here: Option<Vec<Here>>,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Set {
     pub kind: String,
     pub id: String,
@@ -135,7 +135,7 @@ pub struct Joined {
 }
 
 /// Who made a record or last changed it, and when. `by`, `key` and `for` are null in the records the server makes.
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Provenance {
     pub position: u64,
@@ -148,7 +148,7 @@ pub struct Provenance {
     pub at: i64,
 }
 
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Record {
     pub kind: String,
