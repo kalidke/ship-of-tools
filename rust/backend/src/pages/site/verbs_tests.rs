@@ -411,7 +411,7 @@ async fn post_raw(addr: std::net::SocketAddr, nonce: &str, body: &str) -> (u16, 
 /// one sends the head only, as the cap's other tests do.
 async fn post_declared(addr: std::net::SocketAddr, nonce: &str, length: usize, body: &str) -> (u16, serde_json::Value) {
     let mut stream = TcpStream::connect(addr).await.unwrap();
-    stream.write_all(format!("POST /{nonce}/ HTTP/1.1\r\nHost: {addr}\r\nOrigin: http://{addr}\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n{body}").as_bytes()).await.unwrap();
+    stream.write_all(format!("POST /{nonce}/index.html HTTP/1.1\r\nHost: {addr}\r\nOrigin: http://{addr}\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n{body}").as_bytes()).await.unwrap();
     let mut bytes = Vec::new();
     tokio::time::timeout(Duration::from_secs(8), stream.read_to_end(&mut bytes)).await.unwrap().unwrap();
     let text = String::from_utf8(bytes).unwrap();
@@ -452,6 +452,7 @@ fn plain_verbs() -> PageVerbs {
 #[tokio::test]
 async fn the_shared_verbs_need_the_right_and_the_operations_and_pass_their_fields() {
     let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("index.html"), "<p>page</p>").unwrap();
     const OWNER: u64 = 8_000_000_081;
     let site = || Site::plain(root.path().to_path_buf());
     let ordinary = set_root(OWNER, site()).unwrap();
@@ -506,6 +507,7 @@ async fn the_shared_verbs_need_the_right_and_the_operations_and_pass_their_field
 #[tokio::test]
 async fn a_refusal_from_a_shared_operation_keeps_its_code_and_words_and_takes_its_status() {
     let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("index.html"), "<p>page</p>").unwrap();
     const OWNER: u64 = 8_000_000_082;
     let shared = set_root_scoped(OWNER, Site::plain(root.path().to_path_buf()), "index.html", ReplyScope::None, true).unwrap();
     for (code, status) in [("bad_change", 400), ("not_joined", 409), ("outbox_full", 409), ("bad_request", 400)] {
@@ -523,6 +525,7 @@ async fn a_refusal_from_a_shared_operation_keeps_its_code_and_words_and_takes_it
 #[tokio::test]
 async fn a_shared_document_may_post_64_kib_and_any_other_only_4_kib() {
     let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("index.html"), "<p>page</p>").unwrap();
     const OWNER: u64 = 8_000_000_083;
     let site = || Site::plain(root.path().to_path_buf());
     let ordinary = set_root(OWNER, site()).unwrap();
@@ -578,6 +581,7 @@ async fn stalled_shared_changes_do_not_stop_reads_and_stalled_reads_do_not_stop_
             dismiss: Arc::new(|_| Ok(json!({"ok": true}))),
         };
         let root = tempfile::tempdir().unwrap();
+        std::fs::write(root.path().join("index.html"), "<p>page</p>").unwrap();
         let shared = set_root_scoped(owner, Site::plain(root.path().to_path_buf()), "index.html", ReplyScope::None, true).unwrap();
         let addr = serve_posts(Arc::new(plain_verbs().with_shared(ops))).await;
         let read = json!({"verb": "shared.read"});
