@@ -4,11 +4,11 @@ use std::fmt;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
-use ring::rand::SystemRandom;
+use ring::rand::{SecureRandom, SystemRandom};
 use ring::signature::{Ed25519KeyPair, KeyPair};
 use sha2::{Digest, Sha256};
 use sot_platform::host::paths::ensure_private_dir;
-use sot_platform::host::{open_regular, write_durable_private};
+use sot_platform::host::{open_regular, publish_noreplace, write_durable_private};
 
 use crate::text::hex;
 
@@ -48,28 +48,15 @@ pub struct Key {
 }
 
 impl Key {
-    /// The key in `folder`, made there on first use. Two callers racing the first use can each make one; the daemon
-    /// is the one caller.
+    /// The key in `folder`, made there on first use. Whatever is at the key's name is loaded or refused, never replaced,
+    /// and callers making the key at once all end holding the one that was published.
     pub fn load_or_make(folder: &Path) -> Result<Key, KeyError> {
         let path = folder.join(FILE);
-        let io = |e| KeyError::Io(path.clone(), e);
-        let bytes = match open_regular(&path) {
-            Ok(file) => {
-                let mut bytes = Vec::new();
-                file.take(MAX_FILE + 1)
-                    .read_to_end(&mut bytes)
-                    .map_err(io)?;
-                bytes
-            }
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                ensure_private_dir(folder).map_err(io)?;
-                let made = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new())
-                    .map_err(|_| io(io::Error::other("no random bytes")))?;
-                write_durable_private(&path, made.as_ref()).map_err(io)?;
-                made.as_ref().to_vec()
-            }
-            Err(e) => return Err(io(e)),
-        };
+        let bytes = match read(&path) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => make(folder, &path),
+            found => found,
+        }
+        .map_err(|e| KeyError::Io(path.clone(), e))?;
         match Ed25519KeyPair::from_pkcs8(&bytes) {
             Ok(pair) if bytes.len() as u64 <= MAX_FILE => Ok(Key { pair }),
             _ => Err(KeyError::Damaged(path)),
@@ -113,6 +100,45 @@ impl Key {
             .as_ref()
             .try_into()
             .expect("an Ed25519 signature is 64 bytes")
+    }
+}
+
+/// The file's bytes, to one past the cap.
+fn read(path: &Path) -> io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    open_regular(path)?
+        .take(MAX_FILE + 1)
+        .read_to_end(&mut bytes)?;
+    Ok(bytes)
+}
+
+/// A new key published at `path` without replacing anything: written under a name of its own, then renamed to `path`
+/// by a rename that refuses an existing entry, a link to nothing included. When something is there the key made here
+/// is dropped and what is there is read, so a caller that lost a race holds the winner's key.
+fn make(folder: &Path, path: &Path) -> io::Result<Vec<u8>> {
+    ensure_private_dir(folder)?;
+    let rng = SystemRandom::new();
+    let key =
+        Ed25519KeyPair::generate_pkcs8(&rng).map_err(|_| io::Error::other("no random bytes"))?;
+    let mut tag = [0u8; 8];
+    rng.fill(&mut tag)
+        .map_err(|_| io::Error::other("no random bytes"))?;
+    let temp = folder.join(format!("{FILE}.{}.tmp", hex(&tag)));
+    write_durable_private(&temp, key.as_ref())?;
+    let published = publish_noreplace(&temp, path);
+    // After a publish the name is gone; after a refusal this removes the key that lost.
+    let _ = std::fs::remove_file(&temp);
+    match published {
+        Ok(()) => Ok(key.as_ref().to_vec()),
+        Err(sot_platform::Error::Io(e)) if e.kind() == io::ErrorKind::AlreadyExists => read(path)
+            .map_err(|e| match e.kind() {
+                io::ErrorKind::NotFound => io::Error::new(
+                    io::ErrorKind::AlreadyExists,
+                    "a link to nothing is at this name; it was left as it is",
+                ),
+                _ => e,
+            }),
+        Err(e) => Err(io::Error::other(e.to_string())),
     }
 }
 

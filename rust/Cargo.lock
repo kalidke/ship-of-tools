@@ -4416,7 +4416,6 @@ dependencies = [
  "serde_json",
  "sha2",
  "sot-platform",
- "subtle",
  "tempfile",
  "tokio",
  "tokio-rustls",

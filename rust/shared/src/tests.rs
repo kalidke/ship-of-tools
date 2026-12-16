@@ -1,9 +1,12 @@
 //! The key's and the pinned connection's tests. The connection runs against a loopback TLS server of the test's own,
-//! hand-written over `tokio-rustls`; its two certificates (`fixtures/`, test keys with no other use) were made once with
-//! OpenSSL 3.0: `openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 36500`, each
-//! self-signed with its own name, so a server holding one is not the other.
+//! hand-written over `tokio-rustls`. Its two certificates (`fixtures/`, test keys with no other use) were made once
+//! with OpenSSL 3.5.5, each by `openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 36500
+//! -subj "/CN=sot-shared test server a"` (and `b`), so each is self-signed with its own name and carries OpenSSL's
+//! default extensions. A new run makes new random keys, so the fixtures are kept, not regenerated; any two self-signed
+//! P-256 certificates with their keys serve.
 
 use std::net::SocketAddr;
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -61,6 +64,47 @@ fn a_damaged_key_file_is_refused_with_words_and_left_as_it_is() {
     assert_eq!(std::fs::read(&path).unwrap(), b"not a key");
 }
 
+#[cfg(unix)]
+#[test]
+fn a_first_use_never_replaces_what_is_at_the_keys_name() {
+    // A link whose target is away reads as missing; the key must not be made over it.
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("key");
+    std::os::unix::fs::symlink("away/key", &path).unwrap();
+    let error = Key::load_or_make(dir.path()).unwrap_err();
+    assert!(
+        error.to_string().contains(&path.display().to_string()),
+        "{error}"
+    );
+    assert_eq!(std::fs::read_link(&path).unwrap(), Path::new("away/key"));
+    let names: Vec<_> = std::fs::read_dir(dir.path())
+        .unwrap()
+        .map(|e| e.unwrap().file_name())
+        .collect();
+    assert_eq!(names, ["key"], "no stray file is left");
+}
+
+#[test]
+fn callers_making_the_key_at_once_all_hold_the_key_on_disk() {
+    for _ in 0..20 {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = Arc::new(dir.path().join("w"));
+        let start = Arc::new(std::sync::Barrier::new(4));
+        let callers: Vec<_> = (0..4)
+            .map(|_| {
+                let (folder, start) = (folder.clone(), start.clone());
+                std::thread::spawn(move || {
+                    start.wait();
+                    Key::load_or_make(&folder).unwrap().public_key()
+                })
+            })
+            .collect();
+        let held: Vec<_> = callers.into_iter().map(|c| c.join().unwrap()).collect();
+        let on_disk = Key::load_or_make(&folder).unwrap().public_key();
+        assert!(held.iter().all(|k| *k == on_disk));
+    }
+}
+
 #[test]
 fn debug_prints_no_private_byte() {
     let dir = tempfile::tempdir().unwrap();
@@ -88,6 +132,8 @@ fn pin_of(pem: &str) -> Pin {
 enum Then {
     Answer(Vec<u8>),
     Hang,
+    /// An answer's head and three body bytes, then a record that is no part of the session.
+    Garbage,
 }
 
 struct Server {
@@ -118,6 +164,11 @@ async fn serve(
 }
 
 async fn listen(config: rustls::ServerConfig, then: Then) -> Server {
+    listen_n(config, then, 1).await
+}
+
+/// `listen` for `connections` connections in turn.
+async fn listen_n(config: rustls::ServerConfig, then: Then, connections: usize) -> Server {
     let socket = TcpSocket::new_v4().unwrap();
     socket.bind(SocketAddr::from(([127, 0, 0, 1], 0))).unwrap();
     let listener = socket.listen(8).unwrap();
@@ -126,38 +177,58 @@ async fn listen(config: rustls::ServerConfig, then: Then) -> Server {
     let read = Arc::new(Mutex::new(Vec::new()));
     let seen = read.clone();
     let task = tokio::spawn(async move {
-        let Ok((tcp, _)) = listener.accept().await else {
-            return;
-        };
-        let Ok(mut tls) = acceptor.accept(tcp).await else {
-            return;
-        };
-        let mut head = Vec::new();
-        let mut chunk = [0u8; 4096];
-        // The request is read to the end of its head; the tests' bodies are small.
-        while !head.windows(4).any(|w| w == b"\r\n\r\n") {
-            match tls.read(&mut chunk).await {
-                Ok(0) | Err(_) => return,
-                Ok(n) => {
-                    head.extend_from_slice(&chunk[..n]);
-                    seen.lock().unwrap().extend_from_slice(&chunk[..n]);
-                }
-            }
-        }
-        match then {
-            Then::Answer(body) => {
-                let head = format!(
-                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-                    body.len()
-                );
-                let _ = tls.write_all(head.as_bytes()).await;
-                let _ = tls.write_all(&body).await;
-                let _ = tls.shutdown().await;
-            }
-            Then::Hang => tokio::time::sleep(Duration::from_secs(60)).await,
+        for _ in 0..connections {
+            let Ok((tcp, _)) = listener.accept().await else {
+                return;
+            };
+            let Ok(tls) = acceptor.accept(tcp).await else {
+                continue;
+            };
+            serve_one(tls, then.clone(), &seen).await;
         }
     });
     Server { addr, read, task }
+}
+
+async fn serve_one(
+    mut tls: tokio_rustls::server::TlsStream<tokio::net::TcpStream>,
+    then: Then,
+    seen: &Mutex<Vec<u8>>,
+) {
+    let mut head = Vec::new();
+    let mut chunk = [0u8; 4096];
+    // The request is read to the end of its head; the tests' bodies are small.
+    while !head.windows(4).any(|w| w == b"\r\n\r\n") {
+        match tls.read(&mut chunk).await {
+            Ok(0) | Err(_) => return,
+            Ok(n) => {
+                head.extend_from_slice(&chunk[..n]);
+                seen.lock().unwrap().extend_from_slice(&chunk[..n]);
+            }
+        }
+    }
+    match then {
+        Then::Answer(body) => {
+            let head = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            );
+            let _ = tls.write_all(head.as_bytes()).await;
+            let _ = tls.write_all(&body).await;
+            let _ = tls.shutdown().await;
+        }
+        Then::Hang => tokio::time::sleep(Duration::from_secs(60)).await,
+        Then::Garbage => {
+            let head = "HTTP/1.1 200 OK\r\nContent-Length: 100\r\nConnection: close\r\n\r\nabc";
+            let _ = tls.write_all(head.as_bytes()).await;
+            let _ = tls.flush().await;
+            // An application-data record whose bytes the session cannot decrypt.
+            let mut record = vec![0x17, 0x03, 0x03, 0x00, 0x20];
+            record.extend_from_slice(&[0x42; 32]);
+            let _ = tls.get_mut().0.write_all(&record).await;
+            tokio::time::sleep(Duration::from_secs(2)).await;
+        }
+    }
 }
 
 const TLS13: &[&rustls::SupportedProtocolVersion] = &[&rustls::version::TLS13];
@@ -263,4 +334,105 @@ async fn a_server_that_never_answers_is_cut_at_the_bound() {
         .unwrap_err();
     assert_eq!(error, Error::Timeout);
     assert!(start.elapsed() < Duration::from_secs(10));
+}
+
+#[tokio::test]
+async fn a_second_call_checks_the_certificate_as_the_first_did() {
+    // A server whose second handshake would show another certificate: a resumed connection shows none, so a client
+    // that resumes never sees the change.
+    #[derive(Debug)]
+    struct Flip {
+        shown: std::sync::atomic::AtomicUsize,
+        keys: [Arc<rustls::sign::CertifiedKey>; 2],
+    }
+    impl rustls::server::ResolvesServerCert for Flip {
+        fn resolve(
+            &self,
+            _hello: rustls::server::ClientHello<'_>,
+        ) -> Option<Arc<rustls::sign::CertifiedKey>> {
+            let n = self.shown.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Some(self.keys[n.min(1)].clone())
+        }
+    }
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let certified = |pem: &str, key: &str| {
+        let key = PrivateKeyDer::from_pem_slice(key.as_bytes()).unwrap();
+        Arc::new(
+            rustls::sign::CertifiedKey::from_der(vec![certificate(pem)], key, &provider).unwrap(),
+        )
+    };
+    let flip = Flip {
+        shown: 0.into(),
+        keys: [certified(A_PEM, A_KEY), certified(B_PEM, B_KEY)],
+    };
+    let config = rustls::ServerConfig::builder_with_provider(provider.clone())
+        .with_protocol_versions(TLS13)
+        .unwrap()
+        .with_no_client_auth()
+        .with_cert_resolver(Arc::new(flip));
+    let server = listen_n(config, Then::Answer(b"ok".to_vec()), 2).await;
+    let client = Client::new(pin_of(A_PEM)).unwrap();
+    client
+        .post(&server.addr, "/v1/read", &[], b"{}")
+        .await
+        .unwrap();
+    let second = client.post(&server.addr, "/v1/read", &[], b"{}").await;
+    assert_eq!(second.unwrap_err(), Error::Tls);
+}
+
+#[tokio::test]
+async fn a_bad_record_after_a_good_handshake_is_not_a_certificate_failure() {
+    let server = serve(A_PEM, A_KEY, TLS13, Then::Garbage).await;
+    assert_eq!(
+        post(&server, pin_of(A_PEM)).await.unwrap_err(),
+        Error::Protocol
+    );
+}
+
+#[tokio::test]
+async fn a_server_that_accepts_and_never_speaks_is_cut_at_the_connect_bound() {
+    let socket = TcpSocket::new_v4().unwrap();
+    socket.bind(SocketAddr::from(([127, 0, 0, 1], 0))).unwrap();
+    let listener = socket.listen(8).unwrap();
+    let addr = listener.local_addr().unwrap().to_string();
+    let held = tokio::spawn(async move {
+        let _connection = listener.accept().await;
+        tokio::time::sleep(Duration::from_secs(60)).await;
+    });
+    // The whole-call bound is 40 s, so only the connect bound can end this at about 3 s.
+    let client = Client::new(pin_of(A_PEM)).unwrap();
+    let start = Instant::now();
+    let error = client
+        .post(&addr, "/v1/read", &[], b"{}")
+        .await
+        .unwrap_err();
+    assert_eq!(error, Error::Timeout);
+    assert!(
+        start.elapsed() < Duration::from_secs(5),
+        "{:?}",
+        start.elapsed()
+    );
+    held.abort();
+}
+
+#[tokio::test]
+async fn an_address_is_a_host_and_a_port_and_nothing_else() {
+    let server = serve(A_PEM, A_KEY, TLS13, Then::Answer(b"ok".to_vec())).await;
+    let client = Client::new(pin_of(A_PEM)).unwrap();
+    for addr in [
+        format!("{}/v1/change#", server.addr),
+        format!("{}?x=1", server.addr),
+        format!("member:secret@{}", server.addr),
+        "127.0.0.1".to_string(),
+        "".to_string(),
+    ] {
+        let error = client
+            .post(&addr, "/v1/read", &[], b"{}")
+            .await
+            .unwrap_err();
+        assert_eq!(error, Error::Invalid, "{addr:?}");
+    }
+    assert!(server.read.lock().unwrap().is_empty());
+    assert!(!server.task.is_finished(), "the server saw a connection");
+    server.task.abort();
 }

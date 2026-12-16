@@ -12,9 +12,7 @@ A keyboard-driven Julia development environment built to be driven by AI agents:
 
 ## Users and scope
 
-- Single user per install: each person runs their own install. People of a lab share a workspace (nodes, tasks, rights)
-  through the workspace protocol, which has its own server in a separate repository; Ship of Tools is one client of it, and
-  its client crate is `rust/shared/`.
+- Single user.
 - One project at a time. A project is flexible in definition but is typically a git repository.
   *Status: the built system runs many rows, each on its own project root, at once.*
 - Cross-platform: must run on Windows and Linux.
@@ -118,7 +116,7 @@ The system must avoid the following assumptions, all of which are expected to be
 - Manual coding as the primary workflow. The LLM writes code; the user may intervene.
 - IDE features whose purpose is to support manual authoring of code: language servers, completion, linting, formatting, refactoring tooling, and graphical debuggers.
 - Mouse-driven interaction, except drawing in the preview pane and selecting text to copy.
-- Multi-user or collaborative use of one environment instance. Sharing a workspace between installs is the workspace protocol's, not an instance's.
+- Multi-user or collaborative use of the environment.
 - First-class environment surfaces for runtime value inspection, dataflow visualization, and execution tracing. The user accesses runtime values through the REPL itself.
 - A configuration surface specified at the requirements level. Configuration will be opinionated by design and is treated as an implementation concern.
 
@@ -152,6 +150,11 @@ one load-bearing. The following are now **in scope**, governed by ADR 0030
 
 Unchanged: multi-user/collaborative use of one environment instance stays
 out of scope; "distribution" means many single-user installs, not a shared
-deployment. Each person still runs their own install; people share a workspace
-through the workspace protocol and its own server, of which Ship of Tools is one
-client.
+deployment.
+
+## Amendment 2026-12-16: a workspace shared between installs
+
+On 2026-12-16 the maintainer decided that the people of a lab share a workspace (nodes, tasks, rights) through a
+protocol of its own, with its own server in a separate repository, and that Ship of Tools is the first client of that
+protocol. Each person still runs their own install, and one environment instance stays single-user: what is shared
+lives on the workspace server, and an install reaches it through its client crate, `rust/shared/`.

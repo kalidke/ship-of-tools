@@ -4,7 +4,7 @@ The client of the workspace protocol: the people of a lab share a workspace (nod
 its own, with its own server in a separate repository, and Ship of Tools is its first client. A person's daemon (their
 hub) joins a workspace with an invitation, signs each request with its own Ed25519 key and talks to the server over
 HTTPS, trusting exactly the server certificate the invitation names. The crate (`sot-shared`) depends on `sot-platform`
-of ours, and on `ring`, `rustls`, `reqwest`, `sha2`, `subtle`, `base64`, `serde` and `serde_json`; no daemon or window
+of ours, and on `ring`, `rustls`, `reqwest`, `sha2`, `base64`, `serde` and `serde_json`; no daemon or window
 code uses it yet. It holds six parts: the key, the pinned connection, the protocol's text forms, the signature on a
 request, the messages of the join, the read and the change with the invitation, and the store. The protocol is the specification's
 version 1, in its own repository; `src/fixtures/vectors.json` is its worked examples, copied unchanged from its commit
@@ -19,23 +19,30 @@ the change that connects it to the server is a later one.
 1. **A key is made once, kept owner-only, and never replaced.** `Key::load_or_make(folder)` reads `<folder>/key` through
    platform's `open_regular` (a FIFO or device is no key), and when the file is missing makes the folder
    (`ensure_private_dir`), an Ed25519 key from `ring` (`generate_pkcs8`) and writes its PKCS#8 bytes with platform's
-   `write_durable_private`, owner-only from the temporary file's creation. A later load returns the same key. A file
+   `write_durable_private`, owner-only from the temporary file's creation, under a temporary name of its own, then
+   publishes it with platform's `publish_noreplace`, whose rename refuses any existing entry. So a first use never
+   replaces what is at the key's name: a link to nothing is refused with words naming the file and left as it is, and
+   callers making the key at once all end holding the one that was published (a loser drops its own key and reads the
+   winner's). A later load returns the same key. A file
    that exists and does not parse as an Ed25519 PKCS#8 key (or is over 4 KiB) is `KeyError::Damaged`, whose words name
    the file and say a new key would end this computer's membership; the file is left exactly as it is, because a new key
    would silently end the person's membership. Any other failure to read or write is `KeyError::Io` with the file named.
    `Key` gives the 32-byte public key, its id (the SHA-256 of the public key, 32 bytes) and a signature of a byte
-   string; its `Debug` prints a fixed mask and no byte of the private key. Limits: two callers racing the first use can
-   each make a key and the later write wins, so the daemon is the one caller; a key file is as private as its folder's
-   parent (`ensure_private_dir` trusts a parent no hostile account can write into, as the state folder is); a key's
+   string; its `Debug` prints a fixed mask and no byte of the private key. Limits: a key file is as private as its folder's
+   parent (`ensure_private_dir` trusts a parent no hostile account can write into, as the state folder is); the
+   permissions of an existing key file or folder are not checked on a load, so a key restored from a backup with group
+   or other bits set stays readable by them wherever the folders above it let them through; a key's
    bytes live in `ring`'s key pair in memory and are not zeroed by this crate; the text forms are guarantee 4's.
 2. **The connection trusts exactly the pinned certificate and nothing else.** A `Pin` is the SHA-256 of the server's
    whole certificate, its DER bytes. `Client::new(pin)` is a `reqwest` client over a rustls configuration of the ring
    provider with its own server-certificate check: TLS 1.3 only; the end-entity certificate's SHA-256 equals the pin,
-   compared in constant time (`subtle`); the handshake's signature verified by rustls's `verify_tls13_signature` with the
+   compared as the public hash it is; the handshake's signature verified by rustls's `verify_tls13_signature` with the
    provider's algorithms, so a server that shows the pinned certificate without holding its key is refused; no name,
    date or chain check, since the pin replaces them (the certificate is self-signed and long-lived by the protocol). A
    server showing any other certificate, or speaking less than TLS 1.3, is `Error::Tls`, during the handshake and before
-   a byte of the request is sent. The client is built as chat's is: HTTPS only, HTTP/1 only, no redirects, no retries, no
+   a byte of the request is sent. TLS session resumption is off, so no connection is trusted on an earlier one: a resumed
+   connection shows no certificate, and every call is a full handshake that checks the pin and the signature (one round
+   trip, as a resumed one takes in TLS 1.3). The client is built as chat's is: HTTPS only, HTTP/1 only, no redirects, no retries, no
    proxy, no idle connection kept, so one call is one request. Limits: the pin is only as good as the invitation that
    carried it; its text form is guarantee 4's; nothing here rotates a certificate (a server that changes its
    certificate is refused until the person joins again with a new invitation).
@@ -43,8 +50,12 @@ the change that connects it to the server is a later one.
    answer's status, headers and body. The connection is made within `CONNECT_WITHIN` (3 s); the whole call, connect to the
    last body byte, within `REQUEST_WITHIN` (40 s), of which the server may hold a read up to 25 s; an answer's body is at
    most `MAX_ANSWER` (1 MiB), counted as it streams whatever its `Content-Length` claims, and one byte over is
-   `Error::TooLarge` with the bytes read so far dropped. `addr` is a host and port, and the server name sent in the
-   handshake is the host as given. `Error` is a code (`tls`, `connect`, `timeout`, `too_large`, `protocol`, `invalid`)
+   `Error::TooLarge` with the bytes read so far dropped. `addr` is exactly a host (a name or an IP address) and a port:
+   an address holding `/`, `?`, `#`, `@` or `\`, or with no numeric port, is `Error::Invalid` before anything is sent,
+   so the path sent is the path the caller signed. The server name sent in the handshake is the host as given when it
+   is a name; for an IP address TLS allows no name, so none is sent (the pin is what identifies the server either way).
+   A TLS error is `Error::Tls` only while the connection is made, where the pin, the handshake's signature and the
+   version are settled; after that, a damaged record is `Error::Protocol`. `Error` is a code (`tls`, `connect`, `timeout`, `too_large`, `protocol`, `invalid`)
    with a fixed explanation; the library's text, which can hold the address, is dropped. Limits: the crate logs nothing;
    a name lookup that outlives the bound keeps its blocking thread until the resolver returns.
 
@@ -149,8 +160,16 @@ exactly them): `the_pinned_certificates_server_answers_a_post`,
 `another_certificate_is_refused_before_a_byte_of_the_request` (the server reads none),
 `the_pinned_certificate_with_another_key_is_refused`, `a_tls_12_only_server_is_refused`,
 `an_answer_past_the_bound_is_refused_and_one_at_it_is_not`, `a_server_that_never_answers_is_cut_at_the_bound` (through
-`Client::bounded`, which shortens the 40 s). Not tested: the 3 s connect bound, which needs an address that never
-completes a connection, and the Windows owner-only descriptor of the key file, which is platform's guarantee.
+`Client::bounded`, which shortens the 40 s), `a_server_that_accepts_and_never_speaks_is_cut_at_the_connect_bound` (the
+3 s bound covers the handshake, so a listener that accepts and says nothing is cut under 5 s, while the whole-call bound is
+40 s), `a_second_call_checks_the_certificate_as_the_first_did` (one client, two calls, the second handshake showing the
+other certificate: refused), `a_bad_record_after_a_good_handshake_is_not_a_certificate_failure`,
+`an_address_is_a_host_and_a_port_and_nothing_else` (a path, a fragment, a query, a user, no port and an empty address are
+refused and the server sees no connection). The key's tests add `a_first_use_never_replaces_what_is_at_the_keys_name` (a
+link to nothing, Unix) and `callers_making_the_key_at_once_all_hold_the_key_on_disk` (four threads, 20 rounds). Not tested:
+the Windows owner-only descriptor of the key file, which is platform's guarantee; and `a_tls_12_only_server_is_refused` goes
+red only when both the version restriction and the verifier's own refusal of a TLS 1.2 signature are removed, which is held
+on purpose.
 
 `src/protocol_tests.rs` runs on `src/fixtures/vectors.json`, the specification's worked examples, copied once and unchanged
 from the specification's commit 9af46d0; its two private keys are for tests only (`Key::from_seed`, which exists only in

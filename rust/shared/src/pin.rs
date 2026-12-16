@@ -11,7 +11,6 @@ use rustls::crypto::{ring as provider, CryptoProvider};
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::SignatureScheme;
 use sha2::{Digest, Sha256};
-use subtle::ConstantTimeEq;
 
 /// Connecting, TCP and TLS together.
 const CONNECT_WITHIN: Duration = Duration::from_secs(3);
@@ -82,7 +81,7 @@ impl ServerCertVerifier for PinVerifier {
         _now: UnixTime,
     ) -> Result<ServerCertVerified, rustls::Error> {
         let seen = Pin::of_certificate(end_entity.as_ref());
-        if bool::from(seen.0.ct_eq(&self.pin.0)) {
+        if seen == self.pin {
             Ok(ServerCertVerified::assertion())
         } else {
             Err(rustls::Error::InvalidCertificate(
@@ -137,12 +136,14 @@ impl Client {
     /// `new` with a shorter whole-call bound, for a test that cannot wait out `REQUEST_WITHIN`.
     pub(crate) fn bounded(pin: Pin, request_within: Duration) -> Result<Client, Error> {
         let provider = Arc::new(provider::default_provider());
-        let tls = rustls::ClientConfig::builder_with_provider(provider.clone())
+        let mut tls = rustls::ClientConfig::builder_with_provider(provider.clone())
             .with_protocol_versions(&[&rustls::version::TLS13])
             .map_err(|_| Error::Invalid)?
             .dangerous()
             .with_custom_certificate_verifier(Arc::new(PinVerifier { pin, provider }))
             .with_no_client_auth();
+        // A resumed connection shows no certificate, so the pin would go unchecked: every call is a full handshake.
+        tls.resumption = rustls::client::Resumption::disabled();
         let http = reqwest::Client::builder()
             .tls_backend_preconfigured(tls)
             .https_only(true)
@@ -166,16 +167,15 @@ impl Client {
         headers: &[(&str, &str)],
         body: &[u8],
     ) -> Result<(u16, HeaderMap, Vec<u8>), Error> {
-        let url =
-            reqwest::Url::parse(&format!("https://{addr}{path}")).map_err(|_| Error::Invalid)?;
+        let url = url(addr, path)?;
         let mut request = self.http.post(url).body(body.to_vec());
         for (name, value) in headers {
             request = request.header(*name, *value);
         }
-        let mut response = request.send().await.map_err(classify)?;
+        let mut response = request.send().await.map_err(|e| classify(e, true))?;
         let (status, headers) = (response.status().as_u16(), response.headers().clone());
         let mut answer = Vec::new();
-        while let Some(chunk) = response.chunk().await.map_err(classify)? {
+        while let Some(chunk) = response.chunk().await.map_err(|e| classify(e, false))? {
             if answer.len() + chunk.len() > MAX_ANSWER {
                 return Err(Error::TooLarge);
             }
@@ -185,12 +185,36 @@ impl Client {
     }
 }
 
-/// A library error becomes a fixed code; its text is dropped.
-fn classify(error: reqwest::Error) -> Error {
+/// `https://<addr><path>`, refusing an `addr` that is not exactly a host (a name or an IP address) and a port: nothing
+/// in it may change the path, add a user or end the request early, so the path sent is the path the caller signed.
+fn url(addr: &str, path: &str) -> Result<reqwest::Url, Error> {
+    let port = addr.rsplit_once(':').map(|(_, port)| port.parse::<u16>());
+    if addr.contains(['/', '?', '#', '@', '\\'])
+        || !matches!(port, Some(Ok(_)))
+        || !path.starts_with('/')
+    {
+        return Err(Error::Invalid);
+    }
+    let mut url = reqwest::Url::parse(&format!("https://{addr}")).map_err(|_| Error::Invalid)?;
+    if url.host_str().is_none_or(str::is_empty) {
+        return Err(Error::Invalid);
+    }
+    url.set_path(path);
+    Ok(url)
+}
+
+/// A library error becomes a fixed code; its text is dropped. A TLS error is the certificate's or the version's only
+/// while the connection is being made (`handshaking`): the pin check, the handshake's signature and the version are
+/// all settled before the first byte of the answer, so a later TLS error is a damaged connection, not a changed server.
+fn classify(error: reqwest::Error, handshaking: bool) -> Error {
     let mut source: Option<&(dyn StdError + 'static)> = Some(&error);
     while let Some(err) = source {
         if is_tls(err) {
-            return Error::Tls;
+            return if handshaking && error.is_connect() {
+                Error::Tls
+            } else {
+                Error::Protocol
+            };
         }
         source = err.source();
     }
