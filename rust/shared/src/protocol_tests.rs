@@ -290,7 +290,7 @@ fn a_body_past_64_kib_is_refused_before_it_is_signed() {
 }
 
 #[test]
-fn the_specifications_invitation_decodes_and_encodes_back() {
+fn the_specifications_invitation_decodes_and_encodes_its_contents() {
     let v = vectors();
     for e in v["invitations"].as_array().unwrap() {
         let invitation = Invitation::decode(&text(e, "string")).unwrap();
@@ -303,43 +303,111 @@ fn the_specifications_invitation_decodes_and_encodes_back() {
         );
         assert_eq!(invitation.code, text(c, "code"));
         assert_eq!(invitation.encode(), text(e, "string"));
+        assert_eq!(
+            Invitation::decode(&invitation.encode()).unwrap(),
+            invitation
+        );
     }
+}
+
+fn invitation_text(body: Json) -> String {
+    format!(
+        "sw1_{}",
+        base64::Engine::encode(
+            &base64::engine::general_purpose::URL_SAFE_NO_PAD,
+            body.to_string()
+        )
+    )
+}
+
+#[test]
+fn an_invitation_written_another_way_has_the_same_contents() {
+    let good = text(&vectors()["invitations"][0], "string");
+    let held = Invitation::decode(&good).unwrap();
+    let c = vectors()["invitations"][0]["contents"].clone();
+    // The members sorted, as the reference server writes them.
+    let sorted = format!(
+        "sw1_{}",
+        base64::Engine::encode(
+            &base64::engine::general_purpose::URL_SAFE_NO_PAD,
+            format!(
+                r#"{{"addresses":{},"certificate":{},"code":{},"workspace":{}}}"#,
+                c["addresses"], c["certificate"], c["code"], c["workspace"]
+            )
+        )
+    );
+    // A member a later version adds is ignored.
+    let mut more = c.clone();
+    more["expires"] = json!(1_800_000_000);
+    for other in [sorted, invitation_text(more), format!("  {good}\n")] {
+        let again = Invitation::decode(&other).unwrap();
+        assert_eq!(again, held, "{other}");
+        assert_eq!(again.encode(), good);
+    }
+    assert_eq!(held.code, "33".repeat(16));
+    assert!(!format!("{held:?}").contains(&held.code));
+    assert!(format!("{held:?}").contains(&held.workspace));
 }
 
 #[test]
 fn a_wrong_invitation_is_refused_with_words() {
     let good = text(&vectors()["invitations"][0], "string");
-    let with = |body: Json| {
-        format!(
-            "sw1_{}",
-            base64::Engine::encode(
-                &base64::engine::general_purpose::URL_SAFE_NO_PAD,
-                body.to_string()
-            )
-        )
-    };
+    let c = vectors()["invitations"][0]["contents"].clone();
     let contents = |change: (&str, Json)| {
-        let mut c = vectors()["invitations"][0]["contents"].clone();
+        let mut c = c.clone();
         c[change.0] = change.1;
-        with(c)
+        invitation_text(c)
     };
+    let members = "its contents are not a JSON object with the four members";
     let cases = [
-        good.replacen("sw1_", "sw2_", 1),
-        format!("{good}="),
-        "sw1_!!!".into(),
-        with(json!({"workspace": WS})),
-        contents(("certificate", json!("11".repeat(31)))),
-        contents(("certificate", json!("AB".repeat(32)))),
-        contents(("code", json!("33".repeat(7)))),
-        contents(("workspace", json!("abc"))),
-        contents(("addresses", json!([]))),
+        (
+            good.replacen("sw1_", "sw2_", 1),
+            "it does not start with sw1_",
+        ),
+        (format!("{good}="), "the text after sw1_ is not base64"),
+        ("sw1_!!!".into(), "the text after sw1_ is not base64"),
+        (invitation_text(json!({"workspace": WS})), members),
+        (
+            invitation_text(json!([
+                c["workspace"],
+                c["certificate"],
+                c["addresses"],
+                c["code"]
+            ])),
+            members,
+        ),
+        (
+            contents(("certificate", json!("11".repeat(31)))),
+            "the certificate hash is not 64 hex digits",
+        ),
+        (
+            contents(("certificate", json!("AB".repeat(32)))),
+            "the certificate hash is not 64 hex digits",
+        ),
+        (
+            contents(("code", json!("33".repeat(7)))),
+            "the code is not 32 hex digits",
+        ),
+        (
+            contents(("workspace", json!("abc"))),
+            "the workspace id is not 32 hex digits",
+        ),
+        (
+            contents(("addresses", json!([]))),
+            "it names no address, or more than 32",
+        ),
+        (
+            contents(("addresses", json!(vec!["a:1"; 33]))),
+            "it names no address, or more than 32",
+        ),
+        (
+            format!("sw1_{}", "A".repeat(4096)),
+            "it is longer than 4096 bytes",
+        ),
     ];
-    for case in cases {
-        let words = Invitation::decode(&case).unwrap_err().0;
-        assert!(
-            words.starts_with("this is not an invitation: "),
-            "{case}: {words}"
-        );
+    for (case, words) in cases {
+        let got = Invitation::decode(&case).unwrap_err().0;
+        assert_eq!(got, format!("this is not an invitation: {words}"), "{case}");
     }
-    assert!(Invitation::decode(&good).is_ok());
+    assert!(Invitation::decode(&contents(("addresses", json!(vec!["a:1"; 32])))).is_ok());
 }

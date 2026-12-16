@@ -95,15 +95,20 @@ the change that connects it to the server is a later one.
    30 s, and send again). Limits: a status other than 200 is the caller's to read as a refusal, and a body that is not
    JSON at all is the caller's `Error`; the log message is not built.
 
-8. **An invitation is read with every part checked and written back as it was read.** `Invitation::decode` takes the text
+8. **An invitation is read with every part checked, and its contents are what count.** `Invitation::decode` takes the text
    `sw1_` and the base64url form, without padding, of a JSON object, and returns the workspace id (32 lowercase hex
-   digits), the certificate (a `Pin`, 64 digits), at least one address and the code (32 digits); it refuses, with words that
-   start `this is not an invitation:` and say which part is wrong, a text with another prefix, a base64 that is not,
-   padding, JSON that is not the four members, a hash, id or code not in its exact form (uppercase included) and an empty
-   list of addresses. `Invitation::encode` writes the same four members in the specification's order and the same base64
-   form, so a decoded invitation encodes back to the string it came from. Limits: an address is not parsed (the connection
-   refuses one it cannot use); the code is not checked against a server; making an invitation (a code, its hash and the
-   change that records it) is a later change's.
+   digits), the certificate (a `Pin`, 64 digits), 1 to 32 addresses and the code (32 digits). It refuses, with words that
+   start `this is not an invitation:` and say which part is wrong, a text over 4,096 bytes (before decoding it), another
+   prefix, a base64 that is not (padding included), contents that are not a JSON object with the four members (an array
+   of the four values included), a hash, id or code not in its exact form (uppercase included), and no address or more
+   than 32. A member it does not know is ignored, as in an answer, and white space around the text is dropped. The
+   string is not canonical: the reference server writes the members sorted, the specification's example in the table's
+   order, and either has the same contents. So two invitations are the same when their contents are
+   (`PartialEq`), and `Invitation::encode` writes its contents in the specification's order and form, which is the input
+   string only when the input was written that way. `Debug` shows every part but the code, a one-time secret until the
+   join is answered. Limits: an address is not parsed (the connection refuses one it cannot use); the code is not
+   checked against a server; the `Join` and `Signed` that carry the code print it in `Debug`, so a caller logs neither
+   before the join's answer; making an invitation (a code, its hash and the change that records it) is a later change's.
 
 9. **The copy and the queue are two owner-only files, each written whole, and a copy that cannot be read is set aside.** `Store::open(folder)` makes the folder (`ensure_private_dir`) and reads `outbox.json` and `cache.json`
    through platform's `read_regular`; each is written whole by `write_durable_private`, a JSON document with a `version`
@@ -183,9 +188,12 @@ vectors, byte for byte), `a_request_past_its_bound_is_refused_before_it_is_signe
 an unknown value, a change of 0 or 33 sets, a `via` of 129 bytes, a body over 64 KiB, a wait of 26, 33 open nodes, with the limits
 themselves accepted), `an_answer_with_what_it_does_not_know_reads_without_error` (an unknown member, kind, field, value,
 set result and refusal code).
-`the_specifications_invitation_decodes_and_encodes_back` (the example's string decoded to its contents and encoded back to
-the string), `a_wrong_invitation_is_refused_with_words` (another prefix, padding, bad base64, missing members, a certificate of
-31 bytes or in uppercase, a short code, a short workspace id, no address). The
+`the_specifications_invitation_decodes_and_encodes_its_contents` (the example's string decoded to its contents, encoded
+to the same string, and decoded again to the same invitation), `an_invitation_written_another_way_has_the_same_contents`
+(members sorted, a member added, white space around: the same contents and the specification's string from `encode`; `Debug`
+shows no code), `a_wrong_invitation_is_refused_with_words` (each case by its exact words: another prefix, padding, bad
+base64, missing members, an array, a certificate of 31 bytes or in uppercase, a short code, a short workspace id, no
+address, 33 addresses, a text of 4,100 bytes; 32 addresses are accepted). The
 specification's `refused_requests` are the server's to check and are not tested here.
 
 `src/store_tests.rs`, each on a folder in a temporary directory:
