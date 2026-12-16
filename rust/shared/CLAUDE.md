@@ -5,9 +5,9 @@ its own, with its own server in a separate repository, and Ship of Tools is its 
 hub) joins a workspace with an invitation, signs each request with its own Ed25519 key and talks to the server over
 HTTPS, trusting exactly the server certificate the invitation names. The crate (`sot-shared`) depends on `sot-platform`
 of ours, and on `ring`, `rustls`, `reqwest`, `sha2`, `subtle`, `base64`, `serde` and `serde_json`; no daemon or window
-code uses it yet. It holds three parts so far: the key, the pinned connection, and the protocol's text forms and the
-signature on a request, which follow the specification (version 1, in its own repository; `src/fixtures/vectors.json`
-is its worked examples, copied unchanged from its commit 9af46d0). The messages and the invitation are not here yet.
+code uses it yet. It holds four parts so far: the key, the pinned connection, the protocol's text forms and the
+signature on a request, and the messages of the join, the read and the change, which follow the specification (version 1, in its own repository; `src/fixtures/vectors.json`
+is its worked examples, copied unchanged from its commit 9af46d0). The invitation and the log message (section 4.4, which no part of stage 2 reads) are not here yet.
 
 It owns one file on disk and no run-time state: `<folder>/key`, in the folder its caller names (the daemon will pass
 `<state root>/shared/<workspace id>/`). The copy of the workspace and the queue of changes made offline will live in
@@ -64,6 +64,24 @@ that state folder too and are unbuilt.
    caller holds from a `clock` refusal, which this crate does not hold. Limits: the crate sends nothing; the caller
    passes `Signed`'s headers to `Client::post`; a nonce is not checked for uniqueness beyond its randomness.
 
+6. **A request carries exactly the members the specification names, and nothing past its bounds is signed.** `Join`,
+   `Read` and `Change` (`messages.rs`) are serde types whose JSON members are those of the specification's sections 4.1
+   to 4.3, in its order, and an optional member (`label`, `wait`, `here`, `for`) is left out when not given, since the
+   server refuses a member it does not know. A `Value` is null, a bool, an integer, a string of at most 4,096 bytes or a
+   list of at most 32 such strings; `Request::check` refuses, with words and before a signature, any other value (a
+   `Value::Unknown`, which only an answer produces), a change of no set or more than 32, a `via` over 128 bytes, a read
+   that waits over 25 seconds or names over 32 open nodes. Limits: ids and times are not checked (the server refuses a
+   bad one as `bad_request`); a read's `since` is the server's own JSON, passed back unchanged.
+7. **An answer is read leniently: what a later version adds never refuses it.** `Joined`, `ReadAnswer` (with `Record`,
+   `Provenance`, `Removed`, `Present`) and `Changed` (with `SetResult`) take every member as optional and ignore members
+   they do not know; a record's `kind` and a field's name are text, so an unknown kind or field reads; a value that is
+   not one of `Value`'s forms (a number with a fraction, an object, a list of non-texts) reads as `Value::Unknown` and an
+   unknown set result as `SetResult::Other`. A `Refusal` is `{refused, words}` with `now` for `clock` and `versions` for
+   `unsupported_version`; `Code` is the table of section 5, a code added later reads as `Code::Other`, and
+   `Code::is_unavailable` is true for `Unavailable` and for `Other`, which a caller handles alike (wait 1 s, doubling to
+   30 s, and send again). Limits: a status other than 200 is the caller's to read as a refusal, and a body that is not
+   JSON at all is the caller's `Error`; the log message is not built.
+
 ## Tests
 `src/tests.rs`. The key: `a_key_is_made_once_owner_only_and_signs` (the second load returns the same public key, the id is
 the SHA-256 of it, a signature verifies with `ring`'s verifier, the file is mode `0o600` on Unix),
@@ -83,5 +101,10 @@ tests, builds a key from a vector's seed); the secret scan flags nothing in the 
 `the_specifications_requests_sign_byte_for_byte` (for each of the four requests the digest, the signature base, the
 `Signature-Input` and the `Signature`, which Ed25519 makes deterministic, from the vector's seed, body, time and nonce),
 `the_specifications_hashes_and_ids_match` (the right's id, the code hash, the certificate hash),
-`every_signature_of_one_request_has_a_new_nonce`, `a_body_past_64_kib_is_refused_before_it_is_signed`. The
+`every_signature_of_one_request_has_a_new_nonce`, `a_body_past_64_kib_is_refused_before_it_is_signed`.
+`the_messages_write_the_bodies_the_specification_shows` (the three types serialize to the bodies of the join, read and change
+vectors, byte for byte), `a_request_past_its_bound_is_refused_before_it_is_signed` (a value over 4,096 bytes, a list of 33,
+an unknown value, a change of 0 or 33 sets, a `via` of 129 bytes, a body over 64 KiB, a wait of 26, 33 open nodes, with the limits
+themselves accepted), `an_answer_with_what_it_does_not_know_reads_without_error` (an unknown member, kind, field, value,
+set result and refusal code). The
 specification's `refused_requests` are the server's to check and are not tested here.

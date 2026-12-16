@@ -2,11 +2,16 @@
 //! for tests only.
 
 use serde::Serialize;
-use serde_json::Value as Json;
+use serde_json::{json, Value as Json};
 
 use crate::sign::{digest, params, signature_base};
 use crate::text::unhex;
-use crate::{code_hash, right_id, Key, Pin, Request, Signed, Words};
+use crate::{
+    code_hash, right_id, Change, Code, Here, Join, Key, Pin, Read, ReadAnswer, Refusal, Request,
+    Set, SetResult, Signed, Value, Words,
+};
+
+const WS: &str = "0f1e2d3c4b5a69788796a5b4c3d2e1f0";
 
 fn vectors() -> Json {
     serde_json::from_str(include_str!("fixtures/vectors.json")).unwrap()
@@ -24,6 +29,26 @@ fn test_key(vectors: &Json, index: u64) -> Key {
     key
 }
 
+fn change_of(sets: Vec<Set>) -> Change {
+    Change {
+        workspace: WS.into(),
+        change_id: "4".repeat(32),
+        made_at: 1,
+        via: "page".into(),
+        for_member: None,
+        sets,
+    }
+}
+
+fn a_set(value: Value) -> Set {
+    Set {
+        kind: "task".into(),
+        id: "5".repeat(32),
+        field: "title".into(),
+        expected: Value::Null,
+        value,
+    }
+}
 /// A request of no particular message, to try the signing alone.
 #[derive(Serialize)]
 struct Probe(String);
@@ -75,6 +100,48 @@ fn the_specifications_requests_sign_byte_for_byte() {
 }
 
 #[test]
+fn the_messages_write_the_bodies_the_specification_shows() {
+    let r = &vectors()["requests"];
+    let body = |i: usize| r[i]["body"].as_str().unwrap().to_string();
+    let read = Read {
+        workspace: WS.into(),
+        since: Json::Null,
+        wait: None,
+        here: None,
+    };
+    assert_eq!(serde_json::to_string(&read).unwrap(), body(0));
+    let task = |field: &str, value: Value| Set {
+        field: field.into(),
+        ..a_set(value)
+    };
+    let sets = vec![
+        Set {
+            id: "5".repeat(32),
+            value: Value::Text("1".repeat(32)),
+            ..task("node", Value::Null)
+        },
+        task(
+            "title",
+            Value::Text("Measure 5 µm beads \"twice\" / größer 測定".into()),
+        ),
+        task("state", Value::Text("open".into())),
+    ];
+    let change = Change {
+        made_at: 1_800_000_001,
+        change_id: "4".repeat(32),
+        ..change_of(sets)
+    };
+    assert_eq!(serde_json::to_string(&change).unwrap(), body(1));
+    let join = Join {
+        workspace: WS.into(),
+        code: "3".repeat(32),
+        public_key: text(&vectors()["keys"][1], "public_key"),
+        label: Some("laptop".into()),
+    };
+    assert_eq!(serde_json::to_string(&join).unwrap(), body(3));
+}
+
+#[test]
 fn the_specifications_hashes_and_ids_match() {
     let v = vectors();
     for e in v["right_ids"].as_array().unwrap() {
@@ -93,6 +160,99 @@ fn the_specifications_hashes_and_ids_match() {
             .unwrap();
         assert_eq!(Pin::of_certificate(&der).to_hex(), text(e, "hash"));
     }
+}
+
+#[test]
+fn an_answer_with_what_it_does_not_know_reads_without_error() {
+    let answer: ReadAnswer = serde_json::from_value(json!({
+        "whole": true, "since": "s-1", "a_new_member": [1, 2],
+        "records": [{"kind": "a_new_kind", "id": WS, "fields": {"title": "x", "ratio": 1.5, "nested": {"a": 1}, "tags": ["a", "b"], "n": null, "done": true},
+                     "made": {"position": 12, "by": null, "key": null, "for": null, "via": "page", "made_at": 1, "at": 2, "extra": 3},
+                     "changed": {"position": 15, "by": "m", "key": "k", "for": "m", "via": "page", "made_at": 1, "at": 2}, "more": 1}],
+        "removed": [{"kind": "other", "id": WS}], "names": {"m": "A"}, "present": [{"member": "m", "node": "n", "kind": "later"}]
+    }))
+    .unwrap();
+    let fields = &answer.records[0].fields;
+    assert_eq!(fields["ratio"], Value::Unknown(json!(1.5)));
+    assert_eq!(fields["tags"], Value::List(vec!["a".into(), "b".into()]));
+    assert_eq!(answer.records[0].made.by, None);
+    assert_eq!(answer.records[0].changed.position, 15);
+    let refusal: Refusal =
+        serde_json::from_value(json!({"refused": "a_code_from_later", "words": "w", "extra": 1}))
+            .unwrap();
+    assert!(
+        refusal.refused == Code::Other
+            && refusal.refused.is_unavailable()
+            && Code::Unavailable.is_unavailable()
+            && !Code::Replay.is_unavailable()
+    );
+    let clock: Refusal =
+        serde_json::from_value(json!({"refused": "clock", "words": "w", "now": 7})).unwrap();
+    assert_eq!((clock.refused, clock.now), (Code::Clock, Some(7)));
+    let sets: Vec<SetResult> = serde_json::from_value(
+        json!([{"result": "applied"}, {"result": "conflict", "stored": "s"}, {"result": "later"}]),
+    )
+    .unwrap();
+    assert_eq!(
+        sets,
+        [
+            SetResult::Applied,
+            SetResult::Conflict {
+                stored: Value::Text("s".into())
+            },
+            SetResult::Other
+        ]
+    );
+}
+
+#[test]
+fn a_request_past_its_bound_is_refused_before_it_is_signed() {
+    let key = Key::from_seed(&[7; 32]);
+    let refused = |c: Change| key.sign_request(&c, 1).unwrap_err().0;
+    assert!(refused(change_of(vec![a_set(Value::Text("x".repeat(4097)))])).contains("4096"));
+    assert!(refused(change_of(vec![a_set(Value::List(vec!["x".into(); 33]))])).contains("32"));
+    assert!(refused(change_of(vec![a_set(Value::Unknown(json!(1.5)))])).contains("null"));
+    assert!(refused(change_of(vec![])).contains("1 to 32"));
+    assert!(refused(change_of(vec![a_set(Value::Null); 33])).contains("1 to 32"));
+    assert!(refused(Change {
+        via: "v".repeat(129),
+        ..change_of(vec![a_set(Value::Null)])
+    })
+    .contains("128"));
+    let sets = vec![a_set(Value::Text("x".repeat(4096))); 32];
+    assert!(refused(change_of(sets)).contains("65536"));
+    let read = Read {
+        workspace: WS.into(),
+        since: Json::Null,
+        wait: Some(26),
+        here: None,
+    };
+    assert!(key.sign_request(&read, 1).unwrap_err().0.contains("25"));
+    let here = |n: usize| Read {
+        wait: None,
+        here: Some(vec![
+            Here {
+                node: WS.into(),
+                kind: "shown".into()
+            };
+            n
+        ]),
+        ..read.clone()
+    };
+    assert!(key.sign_request(&here(33), 1).unwrap_err().0.contains("32"));
+    assert!(key.sign_request(&here(32), 1).is_ok());
+    assert!(key
+        .sign_request(
+            &Read {
+                wait: Some(25),
+                ..read
+            },
+            1
+        )
+        .is_ok());
+    assert!(key
+        .sign_request(&change_of(vec![a_set(Value::Text("x".repeat(4096)))]), 1)
+        .is_ok());
 }
 
 #[test]
