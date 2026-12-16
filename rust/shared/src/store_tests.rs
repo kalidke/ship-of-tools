@@ -5,7 +5,8 @@ use std::path::Path;
 use serde_json::{json, Value as Json};
 
 use crate::{
-    Changed, Code, ReadAnswer, Record, Refusal, Removed, Set, SetResult, Store, StoreError, Value,
+    Changed, Code, ReadAnswer, Record, Refusal, Removed, Set, SetResult, Since, Store, StoreError,
+    Value,
 };
 
 const TASK: &str = "11111111111111111111111111111111";
@@ -25,7 +26,7 @@ fn read(whole: bool, records: Vec<Record>, since: Json) -> ReadAnswer {
     ReadAnswer {
         whole,
         records,
-        since,
+        since: Since::parse(&since.to_string()).unwrap(),
         ..ReadAnswer::default()
     }
 }
@@ -212,7 +213,7 @@ fn a_whole_read_drops_records_and_a_removed_one_is_dropped() {
     let records = store.view()["records"].clone();
     assert_eq!(records.as_array().unwrap().len(), 1);
     assert_eq!(records[0]["id"], OTHER);
-    assert_eq!(store.since(), &json!("s3"));
+    assert_eq!(store.since().as_str(), r#""s3""#);
 }
 
 #[test]
@@ -232,7 +233,7 @@ fn a_read_replaces_a_record_and_merges_names_and_the_copy_reopens() {
     assert_eq!(view["records"].as_array().unwrap().len(), 1);
     assert_eq!(view["records"][0]["fields"]["title"], "b");
     assert_eq!(view["names"], json!({"m1": "Ann", "m2": "Bo"}));
-    assert_eq!(store.since(), &json!({"p": 2}));
+    assert_eq!(store.since().as_str(), r#"{"p":2}"#);
 }
 
 #[test]
@@ -244,7 +245,7 @@ fn a_read_not_flushed_is_lost_and_the_older_since_stands() {
     store.apply_read(&read(false, vec![task(OTHER, "b")], json!(2)));
     drop(store);
     let store = open(dir.path());
-    assert_eq!(store.since(), &json!(1));
+    assert_eq!(store.since().as_str(), "1");
     assert_eq!(store.view()["records"].as_array().unwrap().len(), 1);
 }
 
@@ -260,7 +261,7 @@ fn a_damaged_copy_is_set_aside_and_the_store_starts_empty() {
     let cache = dir.path().join("shared/cache.json");
     std::fs::write(&cache, b"{\"version\": 1, \"records\": [").unwrap();
     let store = open(dir.path());
-    assert_eq!(store.since(), &Json::Null);
+    assert_eq!(store.since().as_str(), "null");
     assert_eq!(store.view()["records"], json!([]));
     assert_eq!(store.next().unwrap().sets, title(TASK, "kept"));
     let aside = dir.path().join("shared/cache.json.damaged-1");
@@ -284,7 +285,7 @@ fn a_damaged_copy_is_set_aside_and_the_store_starts_empty() {
 
     // A copy of a version this release does not know is set aside the same way.
     std::fs::write(&cache, br#"{"version": 2, "since": "x"}"#).unwrap();
-    assert_eq!(open(dir.path()).since(), &Json::Null);
+    assert_eq!(open(dir.path()).since().as_str(), "null");
 }
 
 #[test]
@@ -379,6 +380,11 @@ fn a_set_with_an_unknown_kind_or_field_is_refused_before_it_is_queued() {
             Value::Text("x".repeat(4097)),
         )],
         vec![],
+        // A field of a record set twice, which the server refuses as a whole.
+        vec![
+            set(TASK, "title", Value::Null, Value::Text("a".into())),
+            set(TASK, "title", Value::Null, Value::Text("b".into())),
+        ],
     ];
     for sets in cases {
         let e = store.queue(sets, 1, "page").unwrap_err();
@@ -395,6 +401,24 @@ fn a_set_with_an_unknown_kind_or_field_is_refused_before_it_is_queued() {
         )
         .unwrap_err();
     assert!(words(e).contains("colour"));
+    let twice = vec![
+        set(TASK, "title", Value::Null, Value::Text("a".into())),
+        set(TASK, "title", Value::Null, Value::Text("b".into())),
+    ];
+    assert!(words(store.queue(twice, 1, "page").unwrap_err()).contains("more than once"));
+}
+
+#[test]
+fn the_since_the_server_sent_is_kept_byte_for_byte_across_a_reopen() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(dir.path());
+    for form in [r#"{"p":12,"e":"abc"}"#, "18446744073709551616", "1e3"] {
+        let answer: ReadAnswer = serde_json::from_str(&format!(r#"{{"since": {form}}}"#)).unwrap();
+        store.apply_read(&answer);
+        store.flush().unwrap();
+        assert_eq!(store.since().as_str(), form);
+        assert_eq!(open(dir.path()).since().as_str(), form);
+    }
 }
 
 fn refusal(code: Code) -> Refusal {

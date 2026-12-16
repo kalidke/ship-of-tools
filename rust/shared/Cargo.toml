@@ -9,7 +9,7 @@ license.workspace = true
 sot-platform = { path = "../platform" }
 base64 = "0.22"
 serde = { workspace = true }
-serde_json = { workspace = true }
+serde_json = { workspace = true, features = ["raw_value"] }
 # The version rustls already resolves to, so the lock holds one copy.
 ring = { version = "0.17", default-features = false, features = ["alloc"] }
 rustls = { workspace = true }

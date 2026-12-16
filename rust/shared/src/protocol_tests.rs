@@ -7,8 +7,8 @@ use serde_json::{json, Value as Json};
 use crate::sign::{digest, params, signature_base};
 use crate::text::unhex;
 use crate::{
-    code_hash, right_id, Change, Code, Here, Invitation, Join, Key, Pin, Read, ReadAnswer, Refusal,
-    Request, Set, SetResult, Signed, Value, Words,
+    code_hash, right_id, Change, Code, Here, Invitation, Key, Pin, Read, ReadAnswer, Refusal,
+    Request, Set, SetResult, Signed, Since, Value, Words,
 };
 
 const WS: &str = "0f1e2d3c4b5a69788796a5b4c3d2e1f0";
@@ -49,6 +49,25 @@ fn a_set(value: Value) -> Set {
         value,
     }
 }
+/// `n` sets of different records, so that none repeats a field of a record.
+fn sets_of(n: usize, value: Value) -> Vec<Set> {
+    (0..n)
+        .map(|i| Set {
+            id: format!("{i:032x}"),
+            ..a_set(value.clone())
+        })
+        .collect()
+}
+
+fn a_read(wait: Option<u8>) -> Read {
+    Read {
+        workspace: WS.into(),
+        since: Since::default(),
+        wait,
+        here: None,
+    }
+}
+
 /// A request of no particular message, to try the signing alone.
 #[derive(Serialize)]
 struct Probe(String);
@@ -99,24 +118,35 @@ fn the_specifications_requests_sign_byte_for_byte() {
     }
 }
 
+/// The request `message` signed with the vector's key, time and nonce is the vector's request: its path, body and all
+/// four headers.
+fn signs_as_the_vector<R: Request>(v: &Json, i: usize, message: &R) {
+    let r = &v["requests"][i];
+    let key = test_key(v, r["key"].as_u64().unwrap());
+    let body = serde_json::to_vec(message).unwrap();
+    let nonce = text(r, "nonce");
+    let signed = key.sign_body(R::PATH, body, r["created"].as_i64().unwrap(), &nonce);
+    assert_eq!(signed.path, text(r, "path"), "{}", r["name"]);
+    assert_eq!(signed.body, text(r, "body").as_bytes(), "{}", r["name"]);
+    for (header, name) in [
+        (1, "content_digest"),
+        (2, "signature_input"),
+        (3, "signature"),
+    ] {
+        assert_eq!(signed.headers[header].1, text(r, name), "{}", r["name"]);
+    }
+}
+
 #[test]
-fn the_messages_write_the_bodies_the_specification_shows() {
-    let r = &vectors()["requests"];
-    let body = |i: usize| r[i]["body"].as_str().unwrap().to_string();
-    let read = Read {
-        workspace: WS.into(),
-        since: Json::Null,
-        wait: None,
-        here: None,
-    };
-    assert_eq!(serde_json::to_string(&read).unwrap(), body(0));
+fn the_messages_sign_to_the_specifications_requests() {
+    let v = vectors();
+    signs_as_the_vector(&v, 0, &a_read(None));
     let task = |field: &str, value: Value| Set {
         field: field.into(),
         ..a_set(value)
     };
     let sets = vec![
         Set {
-            id: "5".repeat(32),
             value: Value::Text("1".repeat(32)),
             ..task("node", Value::Null)
         },
@@ -128,17 +158,11 @@ fn the_messages_write_the_bodies_the_specification_shows() {
     ];
     let change = Change {
         made_at: 1_800_000_001,
-        change_id: "4".repeat(32),
         ..change_of(sets)
     };
-    assert_eq!(serde_json::to_string(&change).unwrap(), body(1));
-    let join = Join {
-        workspace: WS.into(),
-        code: "3".repeat(32),
-        public_key: text(&vectors()["keys"][1], "public_key"),
-        label: Some("laptop".into()),
-    };
-    assert_eq!(serde_json::to_string(&join).unwrap(), body(3));
+    signs_as_the_vector(&v, 1, &change);
+    let join = test_key(&v, 1).join(WS, &"3".repeat(32), Some("laptop"));
+    signs_as_the_vector(&v, 3, &join);
 }
 
 #[test]
@@ -164,31 +188,31 @@ fn the_specifications_hashes_and_ids_match() {
 
 #[test]
 fn an_answer_with_what_it_does_not_know_reads_without_error() {
-    let answer: ReadAnswer = serde_json::from_value(json!({
+    let answer: ReadAnswer = serde_json::from_str(&json!({
         "whole": true, "since": "s-1", "a_new_member": [1, 2],
         "records": [{"kind": "a_new_kind", "id": WS, "fields": {"title": "x", "ratio": 1.5, "nested": {"a": 1}, "tags": ["a", "b"], "n": null, "done": true},
                      "made": {"position": 12, "by": null, "key": null, "for": null, "via": "page", "made_at": 1, "at": 2, "extra": 3},
                      "changed": {"position": 15, "by": "m", "key": "k", "for": "m", "via": "page", "made_at": 1, "at": 2}, "more": 1}],
         "removed": [{"kind": "other", "id": WS}], "names": {"m": "A"}, "present": [{"member": "m", "node": "n", "kind": "later"}]
-    }))
+    }).to_string())
     .unwrap();
     let fields = &answer.records[0].fields;
     assert_eq!(fields["ratio"], Value::Unknown(json!(1.5)));
     assert_eq!(fields["tags"], Value::List(vec!["a".into(), "b".into()]));
     assert_eq!(answer.records[0].made.by, None);
     assert_eq!(answer.records[0].changed.position, 15);
-    let refusal: Refusal =
-        serde_json::from_value(json!({"refused": "a_code_from_later", "words": "w", "extra": 1}))
-            .unwrap();
-    assert!(
-        refusal.refused == Code::Other
-            && refusal.refused.is_unavailable()
-            && Code::Unavailable.is_unavailable()
-            && !Code::Replay.is_unavailable()
+    let refusal = Refusal::read(
+        400,
+        br#"{"refused": "a_code_from_later", "words": "w", "extra": 1}"#,
     );
-    let clock: Refusal =
-        serde_json::from_value(json!({"refused": "clock", "words": "w", "now": 7})).unwrap();
+    assert!(refusal.refused == Code::Other && refusal.words == "w");
+    let clock = Refusal::read(401, br#"{"refused": "clock", "words": "w", "now": 7}"#);
     assert_eq!((clock.refused, clock.now), (Code::Clock, Some(7)));
+    let versions = br#"{"refused": "unsupported_version", "versions": ["v1", "v2"]}"#;
+    assert_eq!(
+        Refusal::read(404, versions).versions,
+        Some(vec!["v1".to_string(), "v2".to_string()])
+    );
     let sets: Vec<SetResult> = serde_json::from_value(
         json!([{"result": "applied"}, {"result": "conflict", "stored": "s"}, {"result": "later"}]),
     )
@@ -209,27 +233,34 @@ fn an_answer_with_what_it_does_not_know_reads_without_error() {
 fn a_request_past_its_bound_is_refused_before_it_is_signed() {
     let key = Key::from_seed(&[7; 32]);
     let refused = |c: Change| key.sign_request(&c, 1).unwrap_err().0;
-    assert!(refused(change_of(vec![a_set(Value::Text("x".repeat(4097)))])).contains("4096"));
-    assert!(refused(change_of(vec![a_set(Value::List(vec!["x".into(); 33]))])).contains("32"));
-    assert!(refused(change_of(vec![a_set(Value::Unknown(json!(1.5)))])).contains("null"));
+    let one = |set: Set| change_of(vec![set]);
+    assert!(refused(one(a_set(Value::Text("x".repeat(4097))))).contains("4096"));
+    assert!(refused(one(a_set(Value::List(vec!["x".into(); 33])))).contains("32"));
+    // Each text of a list, and `expected` as much as `value`, is held to 4 KiB.
+    assert!(refused(one(a_set(Value::List(vec!["x".repeat(4097)])))).contains("4096"));
+    let long = Value::Text("x".repeat(4097));
+    assert!(refused(one(Set {
+        expected: long,
+        ..a_set(Value::Null)
+    }))
+    .contains("4096"));
+    assert!(refused(one(a_set(Value::Unknown(json!(1.5))))).contains("null"));
     assert!(refused(change_of(vec![])).contains("1 to 32"));
-    assert!(refused(change_of(vec![a_set(Value::Null); 33])).contains("1 to 32"));
+    assert!(refused(change_of(sets_of(33, Value::Null))).contains("1 to 32"));
     assert!(refused(Change {
         via: "v".repeat(129),
-        ..change_of(vec![a_set(Value::Null)])
+        ..one(a_set(Value::Null))
     })
     .contains("128"));
-    let sets = vec![a_set(Value::Text("x".repeat(4096))); 32];
-    assert!(refused(change_of(sets)).contains("65536"));
-    let read = Read {
-        workspace: WS.into(),
-        since: Json::Null,
-        wait: Some(26),
-        here: None,
-    };
-    assert!(key.sign_request(&read, 1).unwrap_err().0.contains("25"));
-    let here = |n: usize| Read {
-        wait: None,
+    assert!(refused(change_of(sets_of(32, Value::Text("x".repeat(4096))))).contains("65536"));
+    let join =
+        |label: usize| test_key(&vectors(), 0).join(WS, &"3".repeat(32), Some(&"l".repeat(label)));
+    assert!(key
+        .sign_request(&join(4097), 1)
+        .unwrap_err()
+        .0
+        .contains("4096"));
+    let read = |n: usize| Read {
         here: Some(vec![
             Here {
                 node: WS.into(),
@@ -237,22 +268,125 @@ fn a_request_past_its_bound_is_refused_before_it_is_signed() {
             };
             n
         ]),
-        ..read.clone()
+        ..a_read(None)
     };
-    assert!(key.sign_request(&here(33), 1).unwrap_err().0.contains("32"));
-    assert!(key.sign_request(&here(32), 1).is_ok());
     assert!(key
-        .sign_request(
-            &Read {
-                wait: Some(25),
-                ..read
-            },
-            1
-        )
-        .is_ok());
-    assert!(key
-        .sign_request(&change_of(vec![a_set(Value::Text("x".repeat(4096)))]), 1)
-        .is_ok());
+        .sign_request(&a_read(Some(26)), 1)
+        .unwrap_err()
+        .0
+        .contains("25"));
+    assert!(key.sign_request(&read(33), 1).unwrap_err().0.contains("32"));
+    // The limits themselves are accepted.
+    let at = |c: Change| key.sign_request(&c, 1).map(|_| ());
+    assert_eq!(key.sign_request(&join(4096), 1).map(|_| ()), Ok(()));
+    assert_eq!(key.sign_request(&read(32), 1).map(|_| ()), Ok(()));
+    assert_eq!(key.sign_request(&a_read(Some(25)), 1).map(|_| ()), Ok(()));
+    assert_eq!(at(change_of(sets_of(32, Value::Null))), Ok(()));
+    assert_eq!(
+        at(Change {
+            via: "v".repeat(128),
+            ..one(a_set(Value::Null))
+        }),
+        Ok(())
+    );
+    assert_eq!(at(one(a_set(Value::List(vec!["x".into(); 32])))), Ok(()));
+    assert_eq!(at(one(a_set(Value::List(vec!["x".repeat(4096)])))), Ok(()));
+    assert_eq!(
+        at(one(Set {
+            expected: Value::Text("x".repeat(4096)),
+            ..a_set(Value::Null)
+        })),
+        Ok(())
+    );
+}
+
+#[test]
+fn a_change_sets_a_field_of_a_record_at_most_once() {
+    let key = Key::from_seed(&[7; 32]);
+    let words = |sets: Vec<Set>| key.sign_request(&change_of(sets), 1).map(|_| ());
+    let again = vec![a_set(Value::Null), a_set(Value::Text("b".into()))];
+    let refused = words(again).unwrap_err().0;
+    assert!(
+        refused.contains("title of the task") && refused.contains("more than once"),
+        "{refused}"
+    );
+    let other_field = Set {
+        field: "state".into(),
+        ..a_set(Value::Null)
+    };
+    assert_eq!(words(vec![a_set(Value::Null), other_field]), Ok(()));
+    assert_eq!(words(sets_of(2, Value::Null)), Ok(()));
+}
+
+#[test]
+fn a_since_of_any_form_goes_back_byte_for_byte() {
+    let key = Key::from_seed(&[7; 32]);
+    let forms = [
+        r#"{"p":12,"e":"abc"}"#,
+        "123456789012345678901234567890",
+        "18446744073709551616",
+        "1e3",
+        "0.1",
+        r#""a string""#,
+        "[2,1]",
+        "null",
+        r#"{ "p" : 1 }"#,
+    ];
+    for form in forms {
+        let answer: ReadAnswer = serde_json::from_str(&format!(r#"{{"since": {form}}}"#)).unwrap();
+        let read = Read {
+            since: answer.since,
+            ..a_read(None)
+        };
+        let signed = key.sign_request(&read, 1).unwrap();
+        let body = format!(r#"{{"workspace":"{WS}","since":{form}}}"#);
+        assert_eq!(String::from_utf8(signed.body).unwrap(), body);
+    }
+}
+
+#[test]
+fn a_refusal_is_read_whatever_the_body_and_a_code_that_cannot_be_read_is_retried() {
+    let read = |status, body: &str| Refusal::read(status, body.as_bytes());
+    for (status, body) in [
+        (502, "<html>bad gateway</html>"),
+        (503, ""),
+        (400, r#"{"words": "no code"}"#),
+        (400, r#"{"refused": null, "words": "w"}"#),
+        (400, r#"{"refused": 7}"#),
+        (400, r#"{"refused": {"a": 1}}"#),
+        (400, "[1]"),
+    ] {
+        let refusal = read(status, body);
+        assert_eq!(refusal.refused, Code::Other, "{body}");
+        assert!(refusal.refused.is_unavailable());
+        assert!(!refusal.words.is_empty(), "{body}");
+    }
+    assert!(read(502, "<html>").words.contains("502"));
+    // A member of the wrong type reads as absent and does not turn a real code into another.
+    let odd = read(
+        403,
+        r#"{"refused": "not_allowed", "words": null, "now": 1.5, "versions": 3}"#,
+    );
+    assert_eq!(
+        (odd.refused, odd.now, odd.versions),
+        (Code::NotAllowed, None, None)
+    );
+    assert!(odd.words.contains("403"));
+    assert_eq!(
+        read(429, r#"{"refused": "too_many_reads"}"#).refused,
+        Code::TooManyReads
+    );
+    for code in [Code::Unavailable, Code::TooManyReads, Code::Other] {
+        assert!(code.is_unavailable());
+    }
+    for code in [
+        Code::Replay,
+        Code::Clock,
+        Code::BadRequest,
+        Code::NotAllowed,
+    ] {
+        assert!(!code.is_unavailable());
+    }
 }
 
 #[test]

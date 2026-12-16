@@ -1,14 +1,16 @@
-//! The messages of stage 2 (specification sections 4.1 to 4.3 and 5). A request carries exactly the members the
+//! The messages a hub needs to join a workspace, read it and change it (specification sections 4.1 to 4.3 and 5). A request carries exactly the members the
 //! specification names, since the server refuses others; an answer is read leniently, since a later version of the
 //! protocol adds members, kinds, fields, values and refusal codes inside version 1.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use serde::{Deserialize, Serialize};
+use serde_json::value::RawValue;
 use serde_json::Value as Json;
 
 use crate::sign::Request;
 use crate::text::Words;
+use crate::Key;
 
 const MAX_TEXT: usize = 4096;
 const MAX_LIST: usize = 32;
@@ -44,13 +46,54 @@ impl Value {
     }
 }
 
+/// A read's position token: held as the exact JSON text the server sent, whatever its form, and sent back byte for byte.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Since(Box<RawValue>);
+
+impl Since {
+    /// A token from JSON text, kept as written; `None` when the text is not JSON.
+    pub fn parse(text: &str) -> Option<Since> {
+        RawValue::from_string(text.to_string()).ok().map(Since)
+    }
+
+    pub fn as_str(&self) -> &str {
+        self.0.get()
+    }
+}
+
+/// `null`: the first read's, which asks for the whole view.
+impl Default for Since {
+    fn default() -> Since {
+        Since::parse("null").expect("null is JSON")
+    }
+}
+
+impl PartialEq for Since {
+    fn eq(&self, other: &Since) -> bool {
+        self.as_str() == other.as_str()
+    }
+}
+
+/// A join, made by `Key::join` so that its `public_key` is the key that signs it.
 #[derive(Clone, Debug, Serialize)]
 pub struct Join {
-    pub workspace: String,
-    pub code: String,
-    pub public_key: String,
+    workspace: String,
+    code: String,
+    public_key: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub label: Option<String>,
+    label: Option<String>,
+}
+
+impl Key {
+    pub fn join(&self, workspace: &str, code: &str, label: Option<&str>) -> Join {
+        Join {
+            workspace: workspace.into(),
+            code: code.into(),
+            public_key: self.public_key_hex(),
+            label: label.map(Into::into),
+        }
+    }
 }
 
 /// A node this client has open.
@@ -64,7 +107,7 @@ pub struct Here {
 pub struct Read {
     pub workspace: String,
     /// `null` the first time, then the last answer's `since` unchanged: its form is the server's own.
-    pub since: Json,
+    pub since: Since,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub wait: Option<u8>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -94,7 +137,12 @@ pub struct Change {
 impl Request for Join {
     const PATH: &'static str = "/v1/join";
     fn check(&self) -> Result<(), Words> {
-        Ok(())
+        match &self.label {
+            Some(label) if label.len() > MAX_TEXT => Err(Words(format!(
+                "a key's label may hold at most {MAX_TEXT} bytes"
+            ))),
+            _ => Ok(()),
+        }
     }
 }
 
@@ -120,9 +168,16 @@ impl Request for Change {
         if !(1..=MAX_LIST).contains(&self.sets.len()) {
             return Err(Words(format!("a change holds 1 to {MAX_LIST} sets")));
         }
-        self.sets
-            .iter()
-            .try_for_each(|s| s.expected.check().and_then(|_| s.value.check()))
+        let mut seen = HashSet::new();
+        self.sets.iter().try_for_each(|s| {
+            if !seen.insert((&s.kind, &s.id, &s.field)) {
+                return Err(Words(format!(
+                    "a change sets the field {} of the {} {} more than once",
+                    s.field, s.kind, s.id
+                )));
+            }
+            s.expected.check().and_then(|_| s.value.check())
+        })
     }
 }
 
@@ -182,7 +237,7 @@ pub struct ReadAnswer {
     pub removed: Vec<Removed>,
     pub names: BTreeMap<String, String>,
     pub present: Vec<Present>,
-    pub since: Json,
+    pub since: Since,
     pub more: bool,
 }
 
@@ -229,20 +284,38 @@ pub enum Code {
 }
 
 impl Code {
-    /// Whether a client waits and sends the same again: `unavailable`, and a code this client does not know.
+    /// Whether a client waits and sends the same again: `unavailable`, `too_many_reads` (section 5 says to wait as for
+    /// `unavailable`) and a code this client does not know.
     pub fn is_unavailable(self) -> bool {
-        matches!(self, Code::Unavailable | Code::Other)
+        matches!(self, Code::Unavailable | Code::TooManyReads | Code::Other)
     }
 }
 
 /// A refusal: a 4xx or 5xx answer's body. `now` comes with `clock`, `versions` with `unsupported_version`.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug)]
 pub struct Refusal {
     pub refused: Code,
-    #[serde(default)]
     pub words: String,
-    #[serde(default)]
     pub now: Option<i64>,
-    #[serde(default)]
     pub versions: Option<Vec<String>>,
+}
+
+impl Refusal {
+    /// The refusal in the body of an answer whose status was not 200. It never fails: a body that is not JSON, or
+    /// whose `refused` is missing or is not text, is `Code::Other` (handled as `unavailable`, so it never drops a
+    /// person's change), with words naming the status; a member that is not of its form reads as absent.
+    pub fn read(status: u16, body: &[u8]) -> Refusal {
+        let json: Json = serde_json::from_slice(body).unwrap_or(Json::Null);
+        let member = |name: &str| json.get(name).cloned().unwrap_or(Json::Null);
+        let words = match member("words") {
+            Json::String(w) if !w.is_empty() => w,
+            _ => format!("the server refused the request (status {status}) and gave no reason that can be read"),
+        };
+        Refusal {
+            refused: serde_json::from_value(member("refused")).unwrap_or(Code::Other),
+            words,
+            now: member("now").as_i64(),
+            versions: serde_json::from_value(member("versions")).ok(),
+        }
+    }
 }

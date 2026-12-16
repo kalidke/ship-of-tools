@@ -12,8 +12,10 @@ use serde_json::{json, Value as Json};
 use sot_platform::host::paths::ensure_private_dir;
 use sot_platform::host::{read_regular, write_durable_private};
 
-use crate::text::{hex, random, Words};
-use crate::{Change, Changed, Code, ReadAnswer, Record, Refusal, Request, Set, SetResult, Value};
+use crate::text::{new_id, Words};
+use crate::{
+    Change, Changed, Code, ReadAnswer, Record, Refusal, Request, Set, SetResult, Since, Value,
+};
 
 const CACHE: &str = "cache.json";
 const OUTBOX: &str = "outbox.json";
@@ -104,7 +106,7 @@ pub struct Refused {
 struct CacheFile {
     version: u32,
     #[serde(default)]
-    since: Json,
+    since: Since,
     #[serde(default)]
     records: Vec<Record>,
     #[serde(default)]
@@ -113,6 +115,16 @@ struct CacheFile {
     conflicts: Vec<Conflict>,
     #[serde(default)]
     refused: Vec<Refused>,
+}
+
+#[derive(Serialize)]
+struct CacheOut<'a> {
+    version: u32,
+    since: &'a Since,
+    records: Vec<&'a Record>,
+    names: &'a BTreeMap<String, String>,
+    conflicts: &'a [Conflict],
+    refused: &'a [Refused],
 }
 
 #[derive(Deserialize)]
@@ -126,7 +138,7 @@ pub struct Store {
     folder: PathBuf,
     records: BTreeMap<(String, String), Record>,
     names: BTreeMap<String, String>,
-    since: Json,
+    since: Since,
     conflicts: Vec<Conflict>,
     refused: Vec<Refused>,
     queue: Vec<Waiting>,
@@ -143,7 +155,7 @@ impl Store {
             folder: folder.to_path_buf(),
             records: BTreeMap::new(),
             names: BTreeMap::new(),
-            since: Json::Null,
+            since: Since::default(),
             conflicts: Vec::new(),
             refused: Vec::new(),
             queue: Vec::new(),
@@ -195,7 +207,7 @@ impl Store {
     }
 
     /// The `since` the next read sends, unchanged from the last answer; `null` asks for the whole view.
-    pub fn since(&self) -> &Json {
+    pub fn since(&self) -> &Since {
         &self.since
     }
 
@@ -210,16 +222,18 @@ impl Store {
 
     /// Applies a read's answer in memory. Returns whether anything a page shows changed. The caller calls `flush`.
     pub fn apply_read(&mut self, answer: &ReadAnswer) -> bool {
-        let before = answer.whole.then(|| std::mem::take(&mut self.records));
+        let before = answer.whole.then(|| {
+            (
+                std::mem::take(&mut self.records),
+                std::mem::take(&mut self.names),
+            )
+        });
         let mut changed = false;
         for r in &answer.records {
             let old = self
                 .records
                 .insert((r.kind.clone(), r.id.clone()), r.clone());
             changed |= old.as_ref() != Some(r);
-        }
-        if let Some(before) = &before {
-            changed = *before != self.records;
         }
         for gone in &answer.removed {
             changed |= self
@@ -229,6 +243,10 @@ impl Store {
         }
         for (member, name) in &answer.names {
             changed |= self.names.insert(member.clone(), name.clone()).as_ref() != Some(name);
+        }
+        // A whole answer begins the view again: what was held, records and names, is dropped first.
+        if let Some((records, names)) = before {
+            changed = records != self.records || names != self.names;
         }
         self.dirty |= changed || self.since != answer.since;
         self.since = answer.since.clone();
@@ -241,32 +259,31 @@ impl Store {
         if !self.dirty {
             return Ok(());
         }
-        let file = json!({
-            "version": VERSION,
-            "since": self.since,
-            "records": self.records.values().collect::<Vec<_>>(),
-            "names": self.names,
-            "conflicts": self.conflicts,
-            "refused": self.refused,
-        });
-        self.write(CACHE, &file)?;
+        // Written from typed values, not a JSON tree, so `since` keeps the server's own bytes.
+        let file = CacheOut {
+            version: VERSION,
+            since: &self.since,
+            records: self.records.values().collect(),
+            names: &self.names,
+            conflicts: &self.conflicts,
+            refused: &self.refused,
+        };
+        self.write(CACHE, &serde_json::to_vec(&file).expect("the copy writes"))?;
         self.dirty = false;
         Ok(())
     }
 
-    fn write(&self, name: &str, file: &Json) -> Result<(), StoreError> {
+    fn write(&self, name: &str, bytes: &[u8]) -> Result<(), StoreError> {
         let path = self.folder.join(name);
-        let bytes = serde_json::to_vec(file).expect("a JSON value writes");
-        write_durable_private(&path, &bytes).map_err(|e| StoreError::Io(path, e))
+        write_durable_private(&path, bytes).map_err(|e| StoreError::Io(path, e))
     }
 
     /// Queues a change: its sets are checked, a new id made, and the queue file written before this returns. The
     /// conflicts of the fields it sets are cleared. Returns the change's id.
     pub fn queue(&mut self, sets: Vec<Set>, made_at: i64, via: &str) -> Result<String, StoreError> {
-        let id = random::<16>().map_err(StoreError::Refused)?;
         let change = Change {
             workspace: String::new(),
-            change_id: hex(&id),
+            change_id: new_id().map_err(StoreError::Refused)?,
             made_at,
             via: via.to_string(),
             for_member: None,

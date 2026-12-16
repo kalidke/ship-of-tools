@@ -48,8 +48,9 @@ pub fn is_id(text: &str) -> bool {
     unhex::<16>(text).is_some()
 }
 
-/// A fresh invitation code: 32 hex digits from 16 random bytes.
-pub fn new_code() -> Result<String, Words> {
+/// A fresh id: 32 hex digits from 16 random bytes. A change's id, a new record's id and an invitation's code are each
+/// made by it.
+pub fn new_id() -> Result<String, Words> {
     Ok(hex(&random::<16>()?))
 }
 

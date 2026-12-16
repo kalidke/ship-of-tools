@@ -63,9 +63,9 @@ the change that connects it to the server is a later one.
    digits and its id (`keyid`) the 64 digits of the SHA-256 of the 32 public-key bytes (`Key::public_key_hex`,
    `Key::id_hex`); a certificate hash, the `Pin`, is 64 digits (`Pin::to_hex`, `Pin::from_hex`, which refuses any other
    form, uppercase included); an id is 32 lowercase hex digits (`is_id`); a right's id is the first 32 digits of the
-   SHA-256 of `<node id>:<member id>` (`right_id`); an invitation code is 32 hex digits from 16 bytes of `ring`'s system
-   random (`new_code`, `Err(Words)` when the system gives none) and its hash the SHA-256 of its 32 characters
-   (`code_hash`). `Words` is the one error of the protocol's own checks: a sentence for a person. Limit: the functions
+   SHA-256 of `<node id>:<member id>` (`right_id`); a new id (a change's, a new record's) and an invitation code are one
+   thing, 32 hex digits from 16 bytes of `ring`'s system random (`new_id`, `Err(Words)` when the system gives none, the
+   only function that makes one), and a code's hash is the SHA-256 of its 32 characters (`code_hash`). `Words` is the one error of the protocol's own checks: a sentence for a person. Limit: the functions
    that take ids (`right_id`, `code_hash`) do not check them; the messages' callers hold the ids.
 5. **A request is signed exactly as the specification's section 3 says, and a refused one is never signed.**
    `Key::sign_request(&request, created)` writes the request's JSON, refuses a body past 64 KiB (65,536 bytes) or past a
@@ -80,20 +80,34 @@ the change that connects it to the server is a later one.
 6. **A request carries exactly the members the specification names, and nothing past its bounds is signed.** `Join`,
    `Read` and `Change` (`messages.rs`) are serde types whose JSON members are those of the specification's sections 4.1
    to 4.3, in its order, and an optional member (`label`, `wait`, `here`, `for`) is left out when not given, since the
-   server refuses a member it does not know. A `Value` is null, a bool, an integer, a string of at most 4,096 bytes or a
-   list of at most 32 such strings; `Request::check` refuses, with words and before a signature, any other value (a
-   `Value::Unknown`, which only an answer produces), a change of no set or more than 32, a `via` over 128 bytes, a read
-   that waits over 25 seconds or names over 32 open nodes. Limits: ids and times are not checked (the server refuses a
-   bad one as `bad_request`); a read's `since` is the server's own JSON, passed back unchanged.
+   server refuses a member it does not know. A `Join` is made only by `Key::join(workspace, code, label)`, which fills
+   `public_key` from the key that will sign it, so the two cannot differ. A `Value` is null, a bool, an integer, a string
+   of at most 4,096 bytes or a list of at most 32 such strings; `Request::check` refuses, with words and before a
+   signature, any other value (a `Value::Unknown`, which only an answer produces) in `value` or in `expected`, a join's
+   `label` over 4,096 bytes (the bound of the key record's `label` field), a change of no set or more than 32, a change
+   that sets the same field of the same record twice (the server refuses it as a whole, which would drop the person's
+   other sets), a `via` over 128 bytes, a read that waits over 25 seconds or names over 32 open nodes. A read's `since`
+   is a `Since`: the exact JSON text of the answer's member, so whatever its form (an object, a number past 64 bits, `1e3`)
+   it goes back byte for byte. Limits: ids and times are not checked (the server refuses a bad one as `bad_request`);
+   `Join` and `Signed` carry the invitation's code and print it in `Debug`, so a caller does not log them before the
+   join's answer.
 7. **An answer is read leniently: what a later version adds never refuses it.** `Joined`, `ReadAnswer` (with `Record`,
    `Provenance`, `Removed`, `Present`) and `Changed` (with `SetResult`) take every member as optional and ignore members
    they do not know; a record's `kind` and a field's name are text, so an unknown kind or field reads; a value that is
    not one of `Value`'s forms (a number with a fraction, an object, a list of non-texts) reads as `Value::Unknown` and an
-   unknown set result as `SetResult::Other`. A `Refusal` is `{refused, words}` with `now` for `clock` and `versions` for
-   `unsupported_version`; `Code` is the table of section 5, a code added later reads as `Code::Other`, and
-   `Code::is_unavailable` is true for `Unavailable` and for `Other`, which a caller handles alike (wait 1 s, doubling to
-   30 s, and send again). Limits: a status other than 200 is the caller's to read as a refusal, and a body that is not
-   JSON at all is the caller's `Error`; the log message is not built.
+   unknown set result as `SetResult::Other`. `Refusal::read(status, body)` is a refusal's one reader and never fails:
+   `refused`, `words`, and `now` for `clock` and `versions` for `unsupported_version`, each member read as absent when it
+   is not of its form (a `words` that is null or a `now` that is a float leaves the real code in place); a body that is
+   not JSON, or has no `refused` that is text, is `Code::Other` with words naming the status. `Code` is the table of
+   section 5, a code added later reads as `Code::Other`, and `Code::is_unavailable` is true for `Unavailable`, for
+   `TooManyReads` (section 5 says to wait as for `unavailable`) and for `Other`, so a refusal that cannot be read is
+   retried and never drops a person's change; a caller then waits 1 s, doubling to 30 s, and sends again. A server
+   certificate that is not the pinned one is `Error::Tls` from the connection, which section 2 counts as an address that
+   cannot be reached: the caller tries the next address and, with none left, waits as for `unavailable`. Limits: a status
+   other than 200 is the caller's to read as a refusal (`Refusal::read`); an answer's members are all optional, so an
+   answer with a required member missing reads as one with an empty one, and a member of the wrong type (`null` included)
+   fails the whole answer, so a caller checks that `sets` has one entry for each set it sent; the log message is not
+   built.
 
 8. **An invitation is read with every part checked, and its contents are what count.** `Invitation::decode` takes the text
    `sw1_` and the base64url form, without padding, of a JSON object, and returns the workspace id (32 lowercase hex
@@ -113,7 +127,7 @@ the change that connects it to the server is a later one.
 9. **The copy and the queue are two owner-only files, each written whole, and a copy that cannot be read is set aside.** `Store::open(folder)` makes the folder (`ensure_private_dir`) and reads `outbox.json` and `cache.json`
    through platform's `read_regular`; each is written whole by `write_durable_private`, a JSON document with a `version`
    (1) of its own. The copy holds the records the person may see by kind and id, each as the read gave it, the member
-   names, the read's `since` unchanged (`Store::since`, `null` until a read is applied), the conflicts and the refused
+   names, the read's `since` unchanged, byte for byte (`Store::since`, `null` until a read is applied), the conflicts and the refused
    changes (guarantee 11). `apply_read` applies an answer in memory: `whole` drops every record first, each record replaces the one with
    its kind and id, each `removed` entry is dropped (one not held is ignored), `names` are merged, `since` is stored; it
    returns whether anything a page shows changed. `flush` writes the copy only if a read changed it; the caller writes at
@@ -124,17 +138,17 @@ the change that connects it to the server is a later one.
    the protocol adds is not in the copy (a field's value of a form `Value` does not know is); the copy is one file
    rewritten whole at each flush; the store is not safe for two openers (the daemon is the one).
 10. **A change is queued only once it is on disk, and a queue that cannot be read refuses the open.** `queue(sets,
-    made_at, via)` checks the change with `Change::check` (1 to 32 sets, values within their bounds, `via` within 128
-    bytes), refuses a set whose kind is not one of the specification's section 6 or whose field a change may not set
+    made_at, via)` checks the change with `Change::check` (1 to 32 sets, none setting a field of a record twice, values
+    within their bounds, `via` within 128 bytes), refuses a set whose kind is not one of the specification's section 6 or whose field a change may not set
     (a field only the server sets, such as `joined_through`, included), as `StoreError::Refused` with words naming the
-    kind or field, makes the change's id (32 hex digits from 16 bytes of `ring`'s system random), writes `outbox.json`,
+    kind or field, makes the change's id (`new_id`), writes `outbox.json`,
     and only then adds the change to memory and returns the id, so the caller answers its page after the write. Past 256
     changes or a queue file of 1 MiB, it refuses with `StoreError::Full` and writes nothing. `next` is the oldest change;
     it stays first, with its id, until `answered` gets the server's answer to it, so a lost answer is sent again with the
     same id; `answered` refuses an answer for any other change id. The file `outbox.json` that does not parse, has
     another version or is over 2 MiB is `StoreError::Damaged`, whose words name the file; it is left as it is, because it
-    holds the person's unsent work, and the open fails. Limits: a set's ids and times are not checked, nor that a field is
-    set once in a change (the server refuses those as `bad_request` after the change was queued); the store does not
+    holds the person's unsent work, and the open fails. Limits: a set's ids and times are not checked (the server refuses a bad one as `bad_request` after the change was
+    queued); the store does not
     know a field's rights, which the server checks.
 11. **A conflict or a refused change is kept until the person sees it, and the revision moves for everything a page shows.**
     `answered` keeps each set of the answered change whose result is `conflict` as a `Conflict` (the change id, the
@@ -183,11 +197,19 @@ tests, builds a key from a vector's seed); the secret scan flags nothing in the 
 `Signature-Input` and the `Signature`, which Ed25519 makes deterministic, from the vector's seed, body, time and nonce),
 `the_specifications_hashes_and_ids_match` (the right's id, the code hash, the certificate hash),
 `every_signature_of_one_request_has_a_new_nonce`, `a_body_past_64_kib_is_refused_before_it_is_signed`.
-`the_messages_write_the_bodies_the_specification_shows` (the three types serialize to the bodies of the join, read and change
-vectors, byte for byte), `a_request_past_its_bound_is_refused_before_it_is_signed` (a value over 4,096 bytes, a list of 33,
-an unknown value, a change of 0 or 33 sets, a `via` of 129 bytes, a body over 64 KiB, a wait of 26, 33 open nodes, with the limits
-themselves accepted), `an_answer_with_what_it_does_not_know_reads_without_error` (an unknown member, kind, field, value,
-set result and refusal code).
+`the_messages_sign_to_the_specifications_requests` (the read, the change and the join, the join made by `Key::join`,
+signed with the vector's key, time and nonce: the path, the body and the three headers that depend on them are the
+vector's, so a wrong path, body or key in a message is red), `a_request_past_its_bound_is_refused_before_it_is_signed`
+(a text of 4,097 bytes in a value, in a list's item and in `expected`, a list of 33, an unknown value, a change of 0 or 33 sets,
+a `via` of 129 bytes, a body over 64 KiB, a join label of 4,097 bytes, a wait of 26, 33 open nodes; and accepted, each at its
+limit: a label of 4,096, 32 open nodes, a wait of 25, 32 sets, a `via` of 128, a list of 32 texts, a list of one text of 4,096,
+an `expected` of 4,096), `a_change_sets_a_field_of_a_record_at_most_once` (another field of the record, and the same field of
+another record, are fine), `a_since_of_any_form_goes_back_byte_for_byte` (nine forms, among them an object whose members are not
+in sorted order, an integer past 64 bits, `1e3` and white space inside),
+`a_refusal_is_read_whatever_the_body_and_a_code_that_cannot_be_read_is_retried` (a body of HTML, empty, an array, a `refused`
+missing, null, a number or an object; a `words` null, a `now` float and a `versions` number beside a real code; which codes
+`is_unavailable`), `an_answer_with_what_it_does_not_know_reads_without_error` (an unknown member, kind, field, value, set
+result and refusal code).
 `the_specifications_invitation_decodes_and_encodes_its_contents` (the example's string decoded to its contents, encoded
 to the same string, and decoded again to the same invitation), `an_invitation_written_another_way_has_the_same_contents`
 (members sorted, a member added, white space around: the same contents and the specification's string from `encode`; `Debug`
@@ -206,9 +228,10 @@ the shortened queue survive a reopen), `any_other_refusal_leaves_the_change_firs
 change that is not the next is refused),
 `dismiss_removes_the_refused_entry_and_the_changes_conflicts_and_a_second_dismiss_is_fine`,
 `a_read_replaces_a_record_and_merges_names_and_the_copy_reopens`, `a_read_not_flushed_is_lost_and_the_older_since_stands`,
-`a_damaged_copy_is_set_aside_and_the_store_starts_empty` (a second one is set aside beside the first; another version
+`the_since_the_server_sent_is_kept_byte_for_byte_across_a_reopen`, `a_damaged_copy_is_set_aside_and_the_store_starts_empty` (a second one is set aside beside the first; another version
 the same), `a_damaged_queue_refuses_the_open_and_its_bytes_are_unchanged` (a truncated file, another version, bytes that
 are not text), `the_revision_moves_for_a_change_and_not_for_a_read_that_changed_nothing`, `both_files_are_owner_only` (mode
-`0o600` on Unix), `a_set_with_an_unknown_kind_or_field_is_refused_before_it_is_queued`. Not tested: the Windows owner-only
+`0o600` on Unix), `a_set_with_an_unknown_kind_or_field_is_refused_before_it_is_queued` (a field of a record set twice
+included). Not tested: the Windows owner-only
 descriptor of the files, which is platform's guarantee, and a crash between two writes (the order of the writes is
 tested only by the guarantee's reading of the code).
