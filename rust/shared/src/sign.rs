@@ -45,6 +45,9 @@ impl Key {
     /// every call, so a resend is signed again.
     pub fn sign_request<R: Request>(&self, request: &R, created: i64) -> Result<Signed, Words> {
         request.check()?;
+        if !(0..=(1 << 53) - 1).contains(&created) {
+            return Err(Words("a time is within 0 and 2^53 - 1".into()));
+        }
         let body = serde_json::to_vec(request)
             .map_err(|e| Words(format!("the request cannot be written: {e}")))?;
         if body.len() > MAX_BODY {

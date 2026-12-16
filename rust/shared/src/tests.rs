@@ -18,7 +18,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpSocket;
 use tokio_rustls::TlsAcceptor;
 
-use crate::{Client, Error, Key, KeyError, Pin, Read, Since, MAX_ANSWER};
+use crate::{Client, Error, Key, KeyError, Pin, Read, MAX_ANSWER};
 
 const A_PEM: &str = include_str!("fixtures/a.pem");
 const A_KEY: &str = include_str!("fixtures/a.key");
@@ -442,7 +442,7 @@ async fn a_signed_request_is_sent_as_signed() {
     let key = Key::from_seed(&[7; 32]);
     let read = Read {
         workspace: "0f1e2d3c4b5a69788796a5b4c3d2e1f0".into(),
-        since: Since::default(),
+        since: None,
         wait: None,
         here: None,
     };

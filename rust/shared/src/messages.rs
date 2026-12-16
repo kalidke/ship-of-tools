@@ -4,8 +4,8 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use serde::{Deserialize, Serialize};
-use serde_json::value::RawValue;
+use serde::de::Error as _;
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value as Json;
 
 use crate::sign::Request;
@@ -17,7 +17,7 @@ const MAX_LIST: usize = 32;
 
 /// A field value: null, a bool, an integer, a string of at most 4 KiB or a list of at most 32 such strings.
 /// `Unknown` is what an answer held that this client does not know; it is never sent.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(untagged)]
 pub enum Value {
     Null,
@@ -26,6 +26,53 @@ pub enum Value {
     Text(String),
     List(Vec<String>),
     Unknown(Json),
+}
+
+/// Every integer of the protocol lies within plus or minus 2^53 - 1, which every JSON reader keeps exactly; times and
+/// positions are not negative.
+const MAX_SAFE: i64 = (1 << 53) - 1;
+
+/// What a field value is made of: an integer past the bound, a number with a fraction, an object or a list of anything
+/// but texts is `Unknown`, which reads and is never sent.
+impl From<Json> for Value {
+    fn from(json: Json) -> Value {
+        let texts = |l: &[Json]| l.iter().map(|t| t.as_str().map(String::from)).collect();
+        match json {
+            Json::Null => Value::Null,
+            Json::Bool(b) => Value::Bool(b),
+            Json::String(s) => Value::Text(s),
+            Json::Number(n) => match n.as_i64() {
+                Some(i) if (-MAX_SAFE..=MAX_SAFE).contains(&i) => Value::Int(i),
+                _ => Value::Unknown(Json::Number(n)),
+            },
+            Json::Array(l) => match texts(&l) {
+                Some(texts) => Value::List(texts),
+                None => Value::Unknown(Json::Array(l)),
+            },
+            other => Value::Unknown(other),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for Value {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Value, D::Error> {
+        Json::deserialize(d).map(Value::from)
+    }
+}
+
+/// A time or a position in an answer: within 0 and 2^53 - 1, or the answer is refused.
+fn safe<'de, D, T>(d: D) -> Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de> + Copy + TryInto<i64>,
+{
+    let n = T::deserialize(d)?;
+    match n.try_into() {
+        Ok(i) if (0..=MAX_SAFE).contains(&i) => Ok(n),
+        _ => Err(D::Error::custom(
+            "a time or a position is within 0 and 2^53 - 1",
+        )),
+    }
 }
 
 impl Value {
@@ -38,40 +85,14 @@ impl Value {
             Value::List(l) if l.len() > MAX_LIST || l.iter().any(long) => Err(Words(format!(
                 "a list value may hold at most {MAX_LIST} texts of at most {MAX_TEXT} bytes each"
             ))),
+            Value::Int(i) if !(-MAX_SAFE..=MAX_SAFE).contains(i) => Err(Words(
+                "a whole number may be at most 2^53 - 1 either way".into(),
+            )),
             Value::Unknown(_) => Err(Words(
                 "a value must be null, true, false, a whole number, text or a list of texts".into(),
             )),
             _ => Ok(()),
         }
-    }
-}
-
-/// A read's position token: held as the exact JSON text the server sent, whatever its form, and sent back byte for byte.
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(transparent)]
-pub struct Since(Box<RawValue>);
-
-impl Since {
-    /// A token from JSON text, kept as written; `None` when the text is not JSON.
-    pub fn parse(text: &str) -> Option<Since> {
-        RawValue::from_string(text.to_string()).ok().map(Since)
-    }
-
-    pub fn as_str(&self) -> &str {
-        self.0.get()
-    }
-}
-
-/// `null`: the first read's, which asks for the whole view.
-impl Default for Since {
-    fn default() -> Since {
-        Since::parse("null").expect("null is JSON")
-    }
-}
-
-impl PartialEq for Since {
-    fn eq(&self, other: &Since) -> bool {
-        self.as_str() == other.as_str()
     }
 }
 
@@ -106,8 +127,8 @@ pub struct Here {
 #[derive(Clone, Debug, Serialize)]
 pub struct Read {
     pub workspace: String,
-    /// `null` the first time, then the last answer's `since` unchanged: its form is the server's own.
-    pub since: Since,
+    /// `null` the first time, then the last answer's `since` unchanged: a string whose form is the server's own.
+    pub since: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub wait: Option<u8>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -165,6 +186,9 @@ impl Request for Change {
         if self.via.len() > 128 {
             return Err(Words("a change's via may hold at most 128 bytes".into()));
         }
+        if !(0..=MAX_SAFE).contains(&self.made_at) {
+            return Err(Words("a change's time is within 0 and 2^53 - 1".into()));
+        }
         if !(1..=MAX_LIST).contains(&self.sets.len()) {
             return Err(Words(format!("a change holds 1 to {MAX_LIST} sets")));
         }
@@ -193,13 +217,17 @@ pub struct Joined {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Provenance {
+    #[serde(deserialize_with = "safe")]
     pub position: u64,
     pub by: Option<String>,
     pub key: Option<String>,
     #[serde(rename = "for")]
     pub for_member: Option<String>,
-    pub via: Option<String>,
+    /// Always there, and empty when the maker gave no words.
+    pub via: String,
+    #[serde(deserialize_with = "safe")]
     pub made_at: i64,
+    #[serde(deserialize_with = "safe")]
     pub at: i64,
 }
 
@@ -237,7 +265,7 @@ pub struct ReadAnswer {
     pub removed: Vec<Removed>,
     pub names: BTreeMap<String, String>,
     pub present: Vec<Present>,
-    pub since: Since,
+    pub since: Option<String>,
     pub more: bool,
 }
 
@@ -258,6 +286,7 @@ pub enum SetResult {
 #[serde(default)]
 pub struct Changed {
     pub change_id: String,
+    #[serde(deserialize_with = "safe")]
     pub position: u64,
     pub sets: Vec<SetResult>,
 }
@@ -314,7 +343,9 @@ impl Refusal {
         Refusal {
             refused: serde_json::from_value(member("refused")).unwrap_or(Code::Other),
             words,
-            now: member("now").as_i64(),
+            now: member("now")
+                .as_i64()
+                .filter(|t| (0..=MAX_SAFE).contains(t)),
             versions: serde_json::from_value(member("versions")).ok(),
         }
     }

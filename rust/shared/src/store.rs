@@ -13,9 +13,7 @@ use sot_platform::host::paths::ensure_private_dir;
 use sot_platform::host::{read_regular, write_durable_private};
 
 use crate::text::{new_id, Words};
-use crate::{
-    Change, Changed, Code, ReadAnswer, Record, Refusal, Request, Set, SetResult, Since, Value,
-};
+use crate::{Change, Changed, Code, ReadAnswer, Record, Refusal, Request, Set, SetResult, Value};
 
 const CACHE: &str = "cache.json";
 const OUTBOX: &str = "outbox.json";
@@ -106,7 +104,7 @@ pub struct Refused {
 struct CacheFile {
     version: u32,
     #[serde(default)]
-    since: Since,
+    since: Option<String>,
     #[serde(default)]
     records: Vec<Record>,
     #[serde(default)]
@@ -120,7 +118,7 @@ struct CacheFile {
 #[derive(Serialize)]
 struct CacheOut<'a> {
     version: u32,
-    since: &'a Since,
+    since: &'a Option<String>,
     records: Vec<&'a Record>,
     names: &'a BTreeMap<String, String>,
     conflicts: &'a [Conflict],
@@ -138,7 +136,7 @@ pub struct Store {
     folder: PathBuf,
     records: BTreeMap<(String, String), Record>,
     names: BTreeMap<String, String>,
-    since: Since,
+    since: Option<String>,
     conflicts: Vec<Conflict>,
     refused: Vec<Refused>,
     queue: Vec<Waiting>,
@@ -155,7 +153,7 @@ impl Store {
             folder: folder.to_path_buf(),
             records: BTreeMap::new(),
             names: BTreeMap::new(),
-            since: Since::default(),
+            since: None,
             conflicts: Vec::new(),
             refused: Vec::new(),
             queue: Vec::new(),
@@ -206,9 +204,9 @@ impl Store {
         std::fs::rename(path, aside).map_err(|e| StoreError::Io(path.to_path_buf(), e))
     }
 
-    /// The `since` the next read sends, unchanged from the last answer; `null` asks for the whole view.
-    pub fn since(&self) -> &Since {
-        &self.since
+    /// The `since` the next read sends, unchanged from the last answer; `None` asks for the whole view.
+    pub fn since(&self) -> Option<&str> {
+        self.since.as_deref()
     }
 
     pub fn revision(&self) -> u64 {
@@ -259,7 +257,6 @@ impl Store {
         if !self.dirty {
             return Ok(());
         }
-        // Written from typed values, not a JSON tree, so `since` keeps the server's own bytes.
         let file = CacheOut {
             version: VERSION,
             since: &self.since,

@@ -75,7 +75,8 @@ impl Invitation {
     }
 
     /// The string for these contents, written in the specification's order; another string may carry the same contents.
-    pub fn encode(&self) -> String {
+    /// Refused, with words, when the contents are not one an invitation may hold (1 to 32 addresses, 4 KiB in all).
+    pub fn encode(&self) -> Result<String, Words> {
         let body = Body {
             workspace: self.workspace.clone(),
             certificate: self.certificate.to_hex(),
@@ -83,7 +84,13 @@ impl Invitation {
             code: self.code.clone(),
         };
         let json = serde_json::to_vec(&body).expect("four strings write as JSON");
-        format!("{PREFIX}{}", URL_SAFE_NO_PAD.encode(json))
+        let text = format!("{PREFIX}{}", URL_SAFE_NO_PAD.encode(json));
+        match (1..=MAX_ADDRESSES).contains(&self.addresses.len()) && text.len() <= MAX_TEXT {
+            true => Ok(text),
+            false => Err(Words(format!(
+                "an invitation holds 1 to {MAX_ADDRESSES} addresses and at most {MAX_TEXT} bytes in all"
+            ))),
+        }
     }
 }
 

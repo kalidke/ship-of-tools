@@ -14,7 +14,7 @@ pub use invitation::Invitation;
 pub use key::{Key, KeyError};
 pub use messages::{
     Change, Changed, Code, Here, Join, Joined, Present, Provenance, Read, ReadAnswer, Record,
-    Refusal, Removed, Set, SetResult, Since, Value,
+    Refusal, Removed, Set, SetResult, Value,
 };
 pub use pin::{Client, Error, Pin, MAX_ANSWER, REQUEST_WITHIN};
 pub use sign::{Request, Signed};

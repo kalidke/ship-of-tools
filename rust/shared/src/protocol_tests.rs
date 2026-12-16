@@ -7,8 +7,8 @@ use serde_json::{json, Value as Json};
 use crate::sign::{digest, params, signature_base};
 use crate::text::unhex;
 use crate::{
-    code_hash, right_id, Change, Code, Here, Invitation, Key, Pin, Read, ReadAnswer, Refusal,
-    Request, Set, SetResult, Signed, Since, Value, Words,
+    code_hash, right_id, Change, Changed, Code, Here, Invitation, Key, Pin, Read, ReadAnswer,
+    Refusal, Request, Set, SetResult, Signed, Value, Words,
 };
 
 const WS: &str = "0f1e2d3c4b5a69788796a5b4c3d2e1f0";
@@ -62,7 +62,7 @@ fn sets_of(n: usize, value: Value) -> Vec<Set> {
 fn a_read(wait: Option<u8>) -> Read {
     Read {
         workspace: WS.into(),
-        since: Since::default(),
+        since: None,
         wait,
         here: None,
     }
@@ -319,28 +319,96 @@ fn a_change_sets_a_field_of_a_record_at_most_once() {
 }
 
 #[test]
-fn a_since_of_any_form_goes_back_byte_for_byte() {
+fn a_since_goes_back_exactly_as_the_server_gave_it() {
     let key = Key::from_seed(&[7; 32]);
-    let forms = [
-        r#"{"p":12,"e":"abc"}"#,
-        "123456789012345678901234567890",
+    for since in [
+        "p:12|e:abc",
+        "größer 測定 \\ \" / \n",
         "18446744073709551616",
-        "1e3",
-        "0.1",
-        r#""a string""#,
-        "[2,1]",
+        "",
         "null",
-        r#"{ "p" : 1 }"#,
-    ];
-    for form in forms {
-        let answer: ReadAnswer = serde_json::from_str(&format!(r#"{{"since": {form}}}"#)).unwrap();
+    ] {
+        let answer = json!({ "since": since }).to_string();
+        let answer: ReadAnswer = serde_json::from_str(&answer).unwrap();
         let read = Read {
             since: answer.since,
             ..a_read(None)
         };
         let signed = key.sign_request(&read, 1).unwrap();
-        let body = format!(r#"{{"workspace":"{WS}","since":{form}}}"#);
-        assert_eq!(String::from_utf8(signed.body).unwrap(), body);
+        let sent: Json = serde_json::from_slice(&signed.body).unwrap();
+        assert_eq!(sent["since"], json!(since));
+    }
+    // The first read's is `null`.
+    let first = key.sign_request(&a_read(None), 1).unwrap();
+    assert_eq!(
+        String::from_utf8(first.body).unwrap(),
+        format!(r#"{{"workspace":"{WS}","since":null}}"#)
+    );
+}
+
+#[test]
+fn an_integer_past_2_to_the_53_and_a_time_or_position_below_0_are_refused() {
+    let key = Key::from_seed(&[7; 32]);
+    let safe = (1i64 << 53) - 1;
+    let value = |n: i64| change_of(vec![a_set(Value::Int(n))]);
+    for ok in [safe, -safe, 0] {
+        assert_eq!(key.sign_request(&value(ok), 1).map(|_| ()), Ok(()));
+    }
+    for bad in [safe + 1, -safe - 1, i64::MIN] {
+        let words = key.sign_request(&value(bad), 1).unwrap_err().0;
+        assert!(words.contains("2^53 - 1"), "{words}");
+    }
+    // Times in a request: the change's own and the signature's.
+    for made_at in [-1, safe + 1] {
+        let at = Change {
+            made_at,
+            ..value(0)
+        };
+        assert!(key.sign_request(&at, 1).unwrap_err().0.contains("time"));
+    }
+    assert!(key
+        .sign_request(&value(0), -1)
+        .unwrap_err()
+        .0
+        .contains("time"));
+    assert!(key.sign_request(&value(0), safe + 1).is_err());
+    assert!(key.sign_request(&value(0), safe).is_ok());
+    // In an answer a value past the bound reads as one this client does not know; a time or position refuses the answer.
+    let read = |provenance: Json| {
+        let record = json!({"kind": "task", "id": WS, "fields": {"n": 9007199254740992i64, "m": -9007199254740991i64},
+                            "made": provenance, "changed": provenance});
+        serde_json::from_str::<ReadAnswer>(&json!({"records": [record]}).to_string())
+    };
+    let fine = json!({"position": 9007199254740991i64, "via": "", "made_at": 0, "at": 9007199254740991i64});
+    let answer = read(fine.clone()).unwrap();
+    let fields = &answer.records[0].fields;
+    assert_eq!(fields["n"], Value::Unknown(json!(9007199254740992i64)));
+    assert_eq!(fields["m"], Value::Int(-9007199254740991));
+    assert_eq!(answer.records[0].made.via, "");
+    for (member, bad) in [
+        ("position", json!(9007199254740992i64)),
+        ("position", json!(-1)),
+        ("made_at", json!(-1)),
+        ("at", json!(9007199254740992i64)),
+    ] {
+        let mut stamp = fine.clone();
+        stamp[member] = bad;
+        assert!(read(stamp).is_err(), "{member}");
+    }
+    let changed = |position: i64| {
+        serde_json::from_str::<Changed>(
+            &json!({"change_id": WS, "position": position, "sets": []}).to_string(),
+        )
+    };
+    assert!(changed(safe).is_ok() && changed(safe + 1).is_err() && changed(-1).is_err());
+    // A refusal's `now` is a time: outside the bound it reads as absent.
+    for (now, read_as) in [
+        (json!(7), Some(7)),
+        (json!(-1), None),
+        (json!(9007199254740992i64), None),
+    ] {
+        let body = json!({"refused": "clock", "now": now}).to_string();
+        assert_eq!(Refusal::read(401, body.as_bytes()).now, read_as);
     }
 }
 
@@ -436,9 +504,9 @@ fn the_specifications_invitation_decodes_and_encodes_its_contents() {
             ["server.example:7443", "192.0.2.7:7443"]
         );
         assert_eq!(invitation.code, text(c, "code"));
-        assert_eq!(invitation.encode(), text(e, "string"));
+        assert_eq!(invitation.encode().unwrap(), text(e, "string"));
         assert_eq!(
-            Invitation::decode(&invitation.encode()).unwrap(),
+            Invitation::decode(&invitation.encode().unwrap()).unwrap(),
             invitation
         );
     }
@@ -476,7 +544,7 @@ fn an_invitation_written_another_way_has_the_same_contents() {
     for other in [sorted, invitation_text(more), format!("  {good}\n")] {
         let again = Invitation::decode(&other).unwrap();
         assert_eq!(again, held, "{other}");
-        assert_eq!(again.encode(), good);
+        assert_eq!(again.encode().unwrap(), good);
     }
     assert_eq!(held.code, "33".repeat(16));
     assert!(!format!("{held:?}").contains(&held.code));
@@ -544,4 +612,25 @@ fn a_wrong_invitation_is_refused_with_words() {
         assert_eq!(got, format!("this is not an invitation: {words}"), "{case}");
     }
     assert!(Invitation::decode(&contents(("addresses", json!(vec!["a:1"; 32])))).is_ok());
+}
+
+#[test]
+fn an_invitation_past_the_specifications_size_is_not_written() {
+    let good = Invitation::decode(&text(&vectors()["invitations"][0], "string")).unwrap();
+    let with = |addresses: Vec<String>| Invitation {
+        addresses,
+        ..good.clone()
+    };
+    assert!(with(vec!["a:1".into(); 32]).encode().is_ok());
+    for addresses in [
+        vec![],
+        vec!["a:1".into(); 33],
+        vec!["h".repeat(3000) + ":1"],
+    ] {
+        let words = with(addresses).encode().unwrap_err().0;
+        assert!(
+            words.contains("1 to 32 addresses") && words.contains("4096"),
+            "{words}"
+        );
+    }
 }

@@ -7,8 +7,9 @@ HTTPS, trusting exactly the server certificate the invitation names. The crate (
 of ours, and on `ring`, `rustls`, `reqwest`, `sha2`, `base64`, `serde` and `serde_json`; no daemon or window
 code uses it yet. It holds six parts: the key, the pinned connection, the protocol's text forms, the signature on a
 request, the messages of the join, the read and the change with the invitation, and the store. The protocol is the specification's
-version 1, kept in its own repository, which has no revision mark yet; `src/fixtures/vectors.json` is its worked examples,
-copied unchanged, the file whose SHA-256 is `00f916d1330cfaedf75f927ef6c654d94b50b63e4d3bec1e9a6efd300d65c23c`. The log
+version 1, kept in its own repository, at its revision 5; `src/fixtures/vectors.json` is that revision's worked examples,
+copied unchanged (it carries `"revision": 5`; the file's SHA-256 is
+`86e9d4aa1ce642e9966468ab3698cdb2e3b787b401fddc2bce43451c100a0861`). The log
 message (section 4.4) is not built: nothing the hub does yet reads the log.
 
 It owns three files on disk, in the folder its caller names (the daemon will pass `<state root>/shared/<workspace id>/`):
@@ -88,17 +89,22 @@ the change that connects it to the server is a later one.
    `label` over 4,096 bytes (the bound of the key record's `label` field), a change of no set or more than 32, a change
    that sets the same field of the same record twice (the server refuses it as a whole, which would drop the person's
    other sets), a `via` over 128 bytes, a read that waits over 25 seconds or names over 32 open nodes. A read's `since`
-   is a `Since`: the exact JSON text of the answer's member, so whatever its form (an object, a number past 64 bits, `1e3`)
-   it goes back byte for byte. Limits: ids and times are not checked (the server refuses a bad one as `bad_request`);
+   is `null` the first time and then the string of the last answer, held and sent back exactly (the specification fixes it as
+   a string whose form is the server's own). Every integer lies within plus or minus 2^53 - 1 and a time is not negative:
+   a `Value::Int` past the bound, a change's `made_at` and the `created` of a signature outside 0 to 2^53 - 1 are refused
+   with words before they are signed. Limits: that each set of a new record expects `null` (section 4.3) is the caller's,
+   since the types cannot know whether a record is new; ids are not checked (the server refuses a bad one as `bad_request`);
    `Join` and `Signed` carry the invitation's code and print it in `Debug`, so a caller does not log them before the
    join's answer.
 7. **An answer is read leniently: what a later version adds never refuses it.** `Joined`, `ReadAnswer` (with `Record`,
    `Provenance`, `Removed`, `Present`) and `Changed` (with `SetResult`) take every member as optional and ignore members
    they do not know; a record's `kind` and a field's name are text, so an unknown kind or field reads; a value that is
-   not one of `Value`'s forms (a number with a fraction, an object, a list of non-texts) reads as `Value::Unknown` and an
-   unknown set result as `SetResult::Other`. `Refusal::read(status, body)` is a refusal's one reader and never fails:
+   not one of `Value`'s forms (a number with a fraction or past 2^53 - 1 either way, an object, a list of non-texts) reads
+   as `Value::Unknown` and an unknown set result as `SetResult::Other`. A record's `via` is always there (empty when the
+   maker gave no words), and a position or a time in an answer (`made_at`, `at`, a change's `position`) that is negative or
+   past 2^53 - 1 refuses the whole answer. `Refusal::read(status, body)` is a refusal's one reader and never fails:
    `refused`, `words`, and `now` for `clock` and `versions` for `unsupported_version`, each member read as absent when it
-   is not of its form (a `words` that is null or a `now` that is a float leaves the real code in place); a body that is
+   is not of its form (a `words` that is null or a `now` that is a float, negative or past 2^53 - 1 leaves the real code in place); a body that is
    not JSON, or has no `refused` that is text, is `Code::Other` with words naming the status. `Code` is the table of
    section 5, a code added later reads as `Code::Other`, and `Code::is_unavailable` is true for `Unavailable`, for
    `TooManyReads` (section 5 says to wait as for `unavailable`) and for `Other`, so a refusal that cannot be read is
@@ -120,7 +126,8 @@ the change that connects it to the server is a later one.
    string is not canonical: the reference server writes the members sorted, the specification's example in the table's
    order, and either has the same contents. So two invitations are the same when their contents are
    (`PartialEq`), and `Invitation::encode` writes its contents in the specification's order and form, which is the input
-   string only when the input was written that way. `Debug` shows every part but the code, a one-time secret until the
+   string only when the input was written that way, and refuses (`Err(Words)`) contents of no address, more than 32 or a
+   string over 4,096 bytes, so it never writes what `decode` would refuse. `Debug` shows every part but the code, a one-time secret until the
    join is answered. Limits: an address is not parsed (the connection refuses one it cannot use); the code is not
    checked against a server; the `Join` and `Signed` that carry the code print it in `Debug`, so a caller logs neither
    before the join's answer; making an invitation (a code, its hash and the change that records it) is a later change's.
@@ -128,7 +135,7 @@ the change that connects it to the server is a later one.
 9. **The copy and the queue are two owner-only files, each written whole, and a copy that cannot be read is set aside.** `Store::open(folder)` makes the folder (`ensure_private_dir`) and reads `outbox.json` and `cache.json`
    through platform's `read_regular`; each is written whole by `write_durable_private`, a JSON document with a `version`
    (1) of its own. The copy holds the records the person may see by kind and id, each as the read gave it, the member
-   names, the read's `since` unchanged, byte for byte (`Store::since`, `null` until a read is applied), the conflicts and the refused
+   names, the read's `since` unchanged (a string, `Store::since`, `None` until a read is applied), the conflicts and the refused
    changes (guarantee 11). `apply_read` applies an answer in memory: `whole` drops every record and every name first (section 4.2), each record replaces the one with
    its kind and id, each `removed` entry is dropped (one not held is ignored), `names` are merged, `since` is stored; it
    returns whether anything a page shows changed. `flush` writes the copy only if a read changed it; the caller writes at
@@ -206,8 +213,12 @@ vector's, so a wrong path, body or key in a message is red), `a_request_past_its
 a `via` of 129 bytes, a body over 64 KiB, a join label of 4,097 bytes, a wait of 26, 33 open nodes; and accepted, each at its
 limit: a label of 4,096, 32 open nodes, a wait of 25, 32 sets, a `via` of 128, a list of 32 texts, a list of one text of 4,096,
 an `expected` of 4,096), `a_change_sets_a_field_of_a_record_at_most_once` (another field of the record, and the same field of
-another record, are fine), `a_since_of_any_form_goes_back_byte_for_byte` (nine forms, among them an object whose members are not
-in sorted order, an integer past 64 bits, `1e3` and white space inside),
+another record, are fine), `a_since_goes_back_exactly_as_the_server_gave_it` (a string with non-ASCII text, a quote, a backslash and a
+line feed, an empty one, one that reads `null`; and the first read's `null`),
+`an_integer_past_2_to_the_53_and_a_time_or_position_below_0_are_refused` (a value, a change's `made_at` and a signature's
+`created` at and past the bound; in an answer, a value past it reading as unknown and a position or time past it or below 0
+refusing the answer, and a refusal's `now` past it reading as absent),
+`an_invitation_past_the_specifications_size_is_not_written` (no address, 33, and a string over 4,096 bytes),
 `a_refusal_is_read_whatever_the_body_and_a_code_that_cannot_be_read_is_retried` (a body of HTML, empty, an array, a `refused`
 missing, null, a number or an object; a `words` null, a `now` float and a `versions` number beside a real code; which codes
 `is_unavailable`), `an_answer_with_what_it_does_not_know_reads_without_error` (an unknown member, kind, field, value, set
@@ -233,7 +244,7 @@ the shortened queue survive a reopen), `any_other_refusal_leaves_the_change_firs
 change that is not the next is refused),
 `dismiss_removes_the_refused_entry_and_the_changes_conflicts_and_a_second_dismiss_is_fine`,
 `a_read_replaces_a_record_and_merges_names_and_the_copy_reopens`, `a_read_not_flushed_is_lost_and_the_older_since_stands`,
-`the_since_the_server_sent_is_kept_byte_for_byte_across_a_reopen`, `a_damaged_copy_is_set_aside_and_the_store_starts_empty` (a second one is set aside beside the first; another version
+`the_since_the_server_sent_is_kept_exactly_across_a_reopen`, `a_damaged_copy_is_set_aside_and_the_store_starts_empty` (a second one is set aside beside the first; another version
 the same), `a_damaged_queue_refuses_the_open_and_its_bytes_are_unchanged` (a truncated file, another version, bytes that
 are not text), `the_revision_moves_for_a_change_and_not_for_a_read_that_changed_nothing`, `both_files_are_owner_only` (mode
 `0o600` on Unix), `a_set_with_an_unknown_kind_or_field_is_refused_before_it_is_queued` (a field of a record set twice
