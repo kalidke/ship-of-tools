@@ -1,12 +1,15 @@
 //! The shared workspace's client (contract: `CLAUDE.md`): the key a person's hub signs with, the HTTPS connection that
-//! trusts exactly the server certificate an invitation pins, and the protocol's text forms, request signatures and messages.
+//! trusts exactly the server certificate an invitation pins, and the protocol's text forms, request signatures, messages
+//! and the invitation.
 
+mod invitation;
 mod key;
 mod messages;
 mod pin;
 mod sign;
 mod text;
 
+pub use invitation::Invitation;
 pub use key::{Key, KeyError};
 pub use messages::{
     Change, Changed, Code, Here, Join, Joined, Present, Provenance, Read, ReadAnswer, Record,

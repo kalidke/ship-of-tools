@@ -7,8 +7,8 @@ use serde_json::{json, Value as Json};
 use crate::sign::{digest, params, signature_base};
 use crate::text::unhex;
 use crate::{
-    code_hash, right_id, Change, Code, Here, Join, Key, Pin, Read, ReadAnswer, Refusal, Request,
-    Set, SetResult, Signed, Value, Words,
+    code_hash, right_id, Change, Code, Here, Invitation, Join, Key, Pin, Read, ReadAnswer, Refusal,
+    Request, Set, SetResult, Signed, Value, Words,
 };
 
 const WS: &str = "0f1e2d3c4b5a69788796a5b4c3d2e1f0";
@@ -287,4 +287,59 @@ fn a_body_past_64_kib_is_refused_before_it_is_signed() {
     let words = key.sign_request(&Probe("x".repeat(65_535)), 1).unwrap_err();
     assert!(words.0.contains("65537"), "{words}");
     assert!(key.sign_request(&Probe("x".repeat(65_534)), 1).is_ok());
+}
+
+#[test]
+fn the_specifications_invitation_decodes_and_encodes_back() {
+    let v = vectors();
+    for e in v["invitations"].as_array().unwrap() {
+        let invitation = Invitation::decode(&text(e, "string")).unwrap();
+        let c = &e["contents"];
+        assert_eq!(invitation.workspace, text(c, "workspace"));
+        assert_eq!(invitation.certificate.to_hex(), text(c, "certificate"));
+        assert_eq!(
+            invitation.addresses,
+            ["server.example:7443", "192.0.2.7:7443"]
+        );
+        assert_eq!(invitation.code, text(c, "code"));
+        assert_eq!(invitation.encode(), text(e, "string"));
+    }
+}
+
+#[test]
+fn a_wrong_invitation_is_refused_with_words() {
+    let good = text(&vectors()["invitations"][0], "string");
+    let with = |body: Json| {
+        format!(
+            "sw1_{}",
+            base64::Engine::encode(
+                &base64::engine::general_purpose::URL_SAFE_NO_PAD,
+                body.to_string()
+            )
+        )
+    };
+    let contents = |change: (&str, Json)| {
+        let mut c = vectors()["invitations"][0]["contents"].clone();
+        c[change.0] = change.1;
+        with(c)
+    };
+    let cases = [
+        good.replacen("sw1_", "sw2_", 1),
+        format!("{good}="),
+        "sw1_!!!".into(),
+        with(json!({"workspace": WS})),
+        contents(("certificate", json!("11".repeat(31)))),
+        contents(("certificate", json!("AB".repeat(32)))),
+        contents(("code", json!("33".repeat(7)))),
+        contents(("workspace", json!("abc"))),
+        contents(("addresses", json!([]))),
+    ];
+    for case in cases {
+        let words = Invitation::decode(&case).unwrap_err().0;
+        assert!(
+            words.starts_with("this is not an invitation: "),
+            "{case}: {words}"
+        );
+    }
+    assert!(Invitation::decode(&good).is_ok());
 }

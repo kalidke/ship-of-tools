@@ -5,9 +5,10 @@ its own, with its own server in a separate repository, and Ship of Tools is its 
 hub) joins a workspace with an invitation, signs each request with its own Ed25519 key and talks to the server over
 HTTPS, trusting exactly the server certificate the invitation names. The crate (`sot-shared`) depends on `sot-platform`
 of ours, and on `ring`, `rustls`, `reqwest`, `sha2`, `subtle`, `base64`, `serde` and `serde_json`; no daemon or window
-code uses it yet. It holds four parts so far: the key, the pinned connection, the protocol's text forms and the
-signature on a request, and the messages of the join, the read and the change, which follow the specification (version 1, in its own repository; `src/fixtures/vectors.json`
-is its worked examples, copied unchanged from its commit 9af46d0). The invitation and the log message (section 4.4, which no part of stage 2 reads) are not here yet.
+code uses it yet. It holds five parts: the key, the pinned connection, the protocol's text forms, the signature on a
+request, and the messages of the join, the read and the change with the invitation. The protocol is the specification's
+version 1, in its own repository; `src/fixtures/vectors.json` is its worked examples, copied unchanged from its commit
+9af46d0. The log message (section 4.4) is not built: no part of the protocol's stage 2 reads it.
 
 It owns one file on disk and no run-time state: `<folder>/key`, in the folder its caller names (the daemon will pass
 `<state root>/shared/<workspace id>/`). The copy of the workspace and the queue of changes made offline will live in
@@ -82,6 +83,16 @@ that state folder too and are unbuilt.
    30 s, and send again). Limits: a status other than 200 is the caller's to read as a refusal, and a body that is not
    JSON at all is the caller's `Error`; the log message is not built.
 
+8. **An invitation is read with every part checked and written back as it was read.** `Invitation::decode` takes the text
+   `sw1_` and the base64url form, without padding, of a JSON object, and returns the workspace id (32 lowercase hex
+   digits), the certificate (a `Pin`, 64 digits), at least one address and the code (32 digits); it refuses, with words that
+   start `this is not an invitation:` and say which part is wrong, a text with another prefix, a base64 that is not,
+   padding, JSON that is not the four members, a hash, id or code not in its exact form (uppercase included) and an empty
+   list of addresses. `Invitation::encode` writes the same four members in the specification's order and the same base64
+   form, so a decoded invitation encodes back to the string it came from. Limits: an address is not parsed (the connection
+   refuses one it cannot use); the code is not checked against a server; making an invitation (a code, its hash and the
+   change that records it) is a later change's.
+
 ## Tests
 `src/tests.rs`. The key: `a_key_is_made_once_owner_only_and_signs` (the second load returns the same public key, the id is
 the SHA-256 of it, a signature verifies with `ring`'s verifier, the file is mode `0o600` on Unix),
@@ -106,5 +117,8 @@ tests, builds a key from a vector's seed); the secret scan flags nothing in the 
 vectors, byte for byte), `a_request_past_its_bound_is_refused_before_it_is_signed` (a value over 4,096 bytes, a list of 33,
 an unknown value, a change of 0 or 33 sets, a `via` of 129 bytes, a body over 64 KiB, a wait of 26, 33 open nodes, with the limits
 themselves accepted), `an_answer_with_what_it_does_not_know_reads_without_error` (an unknown member, kind, field, value,
-set result and refusal code). The
+set result and refusal code).
+`the_specifications_invitation_decodes_and_encodes_back` (the example's string decoded to its contents and encoded back to
+the string), `a_wrong_invitation_is_refused_with_words` (another prefix, padding, bad base64, missing members, a certificate of
+31 bytes or in uppercase, a short code, a short workspace id, no address). The
 specification's `refused_requests` are the server's to check and are not tested here.
