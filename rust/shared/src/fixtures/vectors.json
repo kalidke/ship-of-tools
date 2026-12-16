@@ -1,5 +1,473 @@
 {
- "about": "Worked examples for protocol.md, version 1. The private keys are for tests only.",
+ "about": "Worked examples for protocol.md, version 1. A private key is its 32-byte seed, and for tests only.",
+ "reads": [
+  {
+   "name": "the whole view, cut at its bound: read again at once",
+   "answer": {
+    "whole": true,
+    "records": [
+     {
+      "kind": "node",
+      "id": "11111111111111111111111111111111",
+      "fields": {
+       "type": "project",
+       "name": "P"
+      },
+      "made": {
+       "position": 2,
+       "by": "22222222222222222222222222222222",
+       "key": "56475aa75463474c0285df5dbf2bcab73da651358839e9b77481b2eab107708c",
+       "for": "22222222222222222222222222222222",
+       "via": "page",
+       "made_at": 1800000002,
+       "at": 1800000002
+      },
+      "changed": {
+       "position": 2,
+       "by": "22222222222222222222222222222222",
+       "key": "56475aa75463474c0285df5dbf2bcab73da651358839e9b77481b2eab107708c",
+       "for": "22222222222222222222222222222222",
+       "via": "page",
+       "made_at": 1800000002,
+       "at": 1800000002
+      }
+     }
+    ],
+    "removed": [],
+    "names": {
+     "22222222222222222222222222222222": "Ada"
+    },
+    "present": [],
+    "since": "one",
+    "more": true
+   },
+   "copy": {
+    "records": [
+     {
+      "kind": "node",
+      "id": "11111111111111111111111111111111",
+      "fields": {
+       "type": "project",
+       "name": "P"
+      },
+      "made": {
+       "position": 2,
+       "by": "22222222222222222222222222222222",
+       "key": "56475aa75463474c0285df5dbf2bcab73da651358839e9b77481b2eab107708c",
+       "for": "22222222222222222222222222222222",
+       "via": "page",
+       "made_at": 1800000002,
+       "at": 1800000002
+      },
+      "changed": {
+       "position": 2,
+       "by": "22222222222222222222222222222222",
+       "key": "56475aa75463474c0285df5dbf2bcab73da651358839e9b77481b2eab107708c",
+       "for": "22222222222222222222222222222222",
+       "via": "page",
+       "made_at": 1800000002,
+       "at": 1800000002
+      }
+     }
+    ],
+    "names": {
+     "22222222222222222222222222222222": "Ada"
+    },
+    "present": [],
+    "since": "one"
+   }
+  },
+  {
+   "name": "its second part",
+   "answer": {
+    "whole": false,
+    "records": [
+     {
+      "kind": "task",
+      "id": "55555555555555555555555555555555",
+      "fields": {
+       "node": "11111111111111111111111111111111",
+       "title": "T",
+       "state": "open"
+      },
+      "made": {
+       "position": 3,
+       "by": "22222222222222222222222222222222",
+       "key": "56475aa75463474c0285df5dbf2bcab73da651358839e9b77481b2eab107708c",
+       "for": "22222222222222222222222222222222",
+       "via": "page",
+       "made_at": 1800000003,
+       "at": 1800000003
+      },
+      "changed": {
+       "position": 3,
+       "by": "22222222222222222222222222222222",
+       "key": "56475aa75463474c0285df5dbf2bcab73da651358839e9b77481b2eab107708c",
+       "for": "22222222222222222222222222222222",
+       "via": "page",
+       "made_at": 1800000003,
+       "at": 1800000003
+      }
+     }
+    ],
+    "removed": [],
+    "names": {
+     "22222222222222222222222222222222": "Ada",
+     "88888888888888888888888888888888": "Ben"
+    },
+    "present": [
+     {
+      "member": "88888888888888888888888888888888",
+      "node": "11111111111111111111111111111111",
+      "kind": "shown"
+     }
+    ],
+    "since": "two",
+    "more": false
+   },
+   "copy": {
+    "records": [
+     {
+      "kind": "node",
+      "id": "11111111111111111111111111111111",
+      "fields": {
+       "type": "project",
+       "name": "P"
+      },
+      "made": {
+       "position": 2,
+       "by": "22222222222222222222222222222222",
+       "key": "56475aa75463474c0285df5dbf2bcab73da651358839e9b77481b2eab107708c",
+       "for": "22222222222222222222222222222222",
+       "via": "page",
+       "made_at": 1800000002,
+       "at": 1800000002
+      },
+      "changed": {
+       "position": 2,
+       "by": "22222222222222222222222222222222",
+       "key": "56475aa75463474c0285df5dbf2bcab73da651358839e9b77481b2eab107708c",
+       "for": "22222222222222222222222222222222",
+       "via": "page",
+       "made_at": 1800000002,
+       "at": 1800000002
+      }
+     },
+     {
+      "kind": "task",
+      "id": "55555555555555555555555555555555",
+      "fields": {
+       "node": "11111111111111111111111111111111",
+       "title": "T",
+       "state": "open"
+      },
+      "made": {
+       "position": 3,
+       "by": "22222222222222222222222222222222",
+       "key": "56475aa75463474c0285df5dbf2bcab73da651358839e9b77481b2eab107708c",
+       "for": "22222222222222222222222222222222",
+       "via": "page",
+       "made_at": 1800000003,
+       "at": 1800000003
+      },
+      "changed": {
+       "position": 3,
+       "by": "22222222222222222222222222222222",
+       "key": "56475aa75463474c0285df5dbf2bcab73da651358839e9b77481b2eab107708c",
+       "for": "22222222222222222222222222222222",
+       "via": "page",
+       "made_at": 1800000003,
+       "at": 1800000003
+      }
+     }
+    ],
+    "names": {
+     "22222222222222222222222222222222": "Ada",
+     "88888888888888888888888888888888": "Ben"
+    },
+    "present": [
+     {
+      "member": "88888888888888888888888888888888",
+      "node": "11111111111111111111111111111111",
+      "kind": "shown"
+     }
+    ],
+    "since": "two"
+   }
+  },
+  {
+   "name": "a changed record, a record never held removed, and nobody present",
+   "answer": {
+    "whole": false,
+    "records": [
+     {
+      "kind": "task",
+      "id": "55555555555555555555555555555555",
+      "fields": {
+       "node": "11111111111111111111111111111111",
+       "title": "T",
+       "state": "done"
+      },
+      "made": {
+       "position": 3,
+       "by": "22222222222222222222222222222222",
+       "key": "56475aa75463474c0285df5dbf2bcab73da651358839e9b77481b2eab107708c",
+       "for": "22222222222222222222222222222222",
+       "via": "page",
+       "made_at": 1800000003,
+       "at": 1800000003
+      },
+      "changed": {
+       "position": 4,
+       "by": "22222222222222222222222222222222",
+       "key": "56475aa75463474c0285df5dbf2bcab73da651358839e9b77481b2eab107708c",
+       "for": "22222222222222222222222222222222",
+       "via": "page",
+       "made_at": 1800000004,
+       "at": 1800000004
+      }
+     }
+    ],
+    "removed": [
+     {
+      "kind": "task",
+      "id": "99999999999999999999999999999999"
+     }
+    ],
+    "names": {
+     "22222222222222222222222222222222": "Ada L."
+    },
+    "present": [],
+    "since": "three",
+    "more": false
+   },
+   "copy": {
+    "records": [
+     {
+      "kind": "node",
+      "id": "11111111111111111111111111111111",
+      "fields": {
+       "type": "project",
+       "name": "P"
+      },
+      "made": {
+       "position": 2,
+       "by": "22222222222222222222222222222222",
+       "key": "56475aa75463474c0285df5dbf2bcab73da651358839e9b77481b2eab107708c",
+       "for": "22222222222222222222222222222222",
+       "via": "page",
+       "made_at": 1800000002,
+       "at": 1800000002
+      },
+      "changed": {
+       "position": 2,
+       "by": "22222222222222222222222222222222",
+       "key": "56475aa75463474c0285df5dbf2bcab73da651358839e9b77481b2eab107708c",
+       "for": "22222222222222222222222222222222",
+       "via": "page",
+       "made_at": 1800000002,
+       "at": 1800000002
+      }
+     },
+     {
+      "kind": "task",
+      "id": "55555555555555555555555555555555",
+      "fields": {
+       "node": "11111111111111111111111111111111",
+       "title": "T",
+       "state": "done"
+      },
+      "made": {
+       "position": 3,
+       "by": "22222222222222222222222222222222",
+       "key": "56475aa75463474c0285df5dbf2bcab73da651358839e9b77481b2eab107708c",
+       "for": "22222222222222222222222222222222",
+       "via": "page",
+       "made_at": 1800000003,
+       "at": 1800000003
+      },
+      "changed": {
+       "position": 4,
+       "by": "22222222222222222222222222222222",
+       "key": "56475aa75463474c0285df5dbf2bcab73da651358839e9b77481b2eab107708c",
+       "for": "22222222222222222222222222222222",
+       "via": "page",
+       "made_at": 1800000004,
+       "at": 1800000004
+      }
+     }
+    ],
+    "names": {
+     "22222222222222222222222222222222": "Ada L.",
+     "88888888888888888888888888888888": "Ben"
+    },
+    "present": [],
+    "since": "three"
+   }
+  },
+  {
+   "name": "sight of one node lost, of another gained",
+   "answer": {
+    "whole": false,
+    "records": [
+     {
+      "kind": "node",
+      "id": "66666666666666666666666666666666",
+      "fields": {
+       "type": "paper",
+       "name": "Q"
+      },
+      "made": {
+       "position": 5,
+       "by": "22222222222222222222222222222222",
+       "key": "56475aa75463474c0285df5dbf2bcab73da651358839e9b77481b2eab107708c",
+       "for": "22222222222222222222222222222222",
+       "via": "page",
+       "made_at": 1800000005,
+       "at": 1800000005
+      },
+      "changed": {
+       "position": 5,
+       "by": "22222222222222222222222222222222",
+       "key": "56475aa75463474c0285df5dbf2bcab73da651358839e9b77481b2eab107708c",
+       "for": "22222222222222222222222222222222",
+       "via": "page",
+       "made_at": 1800000005,
+       "at": 1800000005
+      }
+     }
+    ],
+    "removed": [
+     {
+      "kind": "node",
+      "id": "11111111111111111111111111111111"
+     },
+     {
+      "kind": "task",
+      "id": "55555555555555555555555555555555"
+     }
+    ],
+    "names": {
+     "22222222222222222222222222222222": "Ada"
+    },
+    "present": [],
+    "since": "four",
+    "more": false
+   },
+   "copy": {
+    "records": [
+     {
+      "kind": "node",
+      "id": "66666666666666666666666666666666",
+      "fields": {
+       "type": "paper",
+       "name": "Q"
+      },
+      "made": {
+       "position": 5,
+       "by": "22222222222222222222222222222222",
+       "key": "56475aa75463474c0285df5dbf2bcab73da651358839e9b77481b2eab107708c",
+       "for": "22222222222222222222222222222222",
+       "via": "page",
+       "made_at": 1800000005,
+       "at": 1800000005
+      },
+      "changed": {
+       "position": 5,
+       "by": "22222222222222222222222222222222",
+       "key": "56475aa75463474c0285df5dbf2bcab73da651358839e9b77481b2eab107708c",
+       "for": "22222222222222222222222222222222",
+       "via": "page",
+       "made_at": 1800000005,
+       "at": 1800000005
+      }
+     }
+    ],
+    "names": {
+     "22222222222222222222222222222222": "Ada",
+     "88888888888888888888888888888888": "Ben"
+    },
+    "present": [],
+    "since": "four"
+   }
+  },
+  {
+   "name": "the whole view again, after the server was restored from an older copy",
+   "answer": {
+    "whole": true,
+    "records": [
+     {
+      "kind": "node",
+      "id": "77777777777777777777777777777777",
+      "fields": {
+       "type": "paper",
+       "name": "R"
+      },
+      "made": {
+       "position": 2,
+       "by": "22222222222222222222222222222222",
+       "key": "56475aa75463474c0285df5dbf2bcab73da651358839e9b77481b2eab107708c",
+       "for": "22222222222222222222222222222222",
+       "via": "page",
+       "made_at": 1800000002,
+       "at": 1800000002
+      },
+      "changed": {
+       "position": 2,
+       "by": "22222222222222222222222222222222",
+       "key": "56475aa75463474c0285df5dbf2bcab73da651358839e9b77481b2eab107708c",
+       "for": "22222222222222222222222222222222",
+       "via": "page",
+       "made_at": 1800000002,
+       "at": 1800000002
+      }
+     }
+    ],
+    "removed": [],
+    "names": {
+     "22222222222222222222222222222222": "Ada"
+    },
+    "present": [],
+    "since": "five",
+    "more": false
+   },
+   "copy": {
+    "records": [
+     {
+      "kind": "node",
+      "id": "77777777777777777777777777777777",
+      "fields": {
+       "type": "paper",
+       "name": "R"
+      },
+      "made": {
+       "position": 2,
+       "by": "22222222222222222222222222222222",
+       "key": "56475aa75463474c0285df5dbf2bcab73da651358839e9b77481b2eab107708c",
+       "for": "22222222222222222222222222222222",
+       "via": "page",
+       "made_at": 1800000002,
+       "at": 1800000002
+      },
+      "changed": {
+       "position": 2,
+       "by": "22222222222222222222222222222222",
+       "key": "56475aa75463474c0285df5dbf2bcab73da651358839e9b77481b2eab107708c",
+       "for": "22222222222222222222222222222222",
+       "via": "page",
+       "made_at": 1800000002,
+       "at": 1800000002
+      }
+     }
+    ],
+    "names": {
+     "22222222222222222222222222222222": "Ada"
+    },
+    "present": [],
+    "since": "five"
+   }
+  }
+ ],
  "keys": [
   {
    "private_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
@@ -123,25 +591,25 @@
    "refused": "bad_signature"
   },
   {
-   "name": "parameters in another order",
+   "name": "parameters in another order, with a signature that verifies",
    "key": 0,
    "method": "POST",
    "path": "/v1/read",
    "body": "{\"workspace\":\"0f1e2d3c4b5a69788796a5b4c3d2e1f0\",\"since\":null}",
    "content_digest": "sha-256=:9vzy/iQ43MSdtF943eqvRkmkRG4ZHjDb3wyktZ9ZS4k=:",
    "signature_input": "sig1=(\"@method\" \"@path\" \"content-digest\");nonce=\"AAAAAAAAAAAAAAAAAAAAAA\";created=1800000000;keyid=\"56475aa75463474c0285df5dbf2bcab73da651358839e9b77481b2eab107708c\";alg=\"ed25519\"",
-   "signature": "sig1=:5csuc7Rs29Cszms6cbWRXdokMknV3H3rzMC6w0RgPlOTdSurnptH1CHXiVcY3iWKjWaBGrEVdQld4Oz9ofaRBw==:",
+   "signature": "sig1=:JDVnqT6aBM5zPUD5JF2lxq8+OJQV8PKgaAeR844gKN1hIGPvwg1RuOFBC5qgjTtGTFa02yCXRnSfYxgZZFnnDQ==:",
    "refused": "bad_signature"
   },
   {
-   "name": "a nonce too short",
+   "name": "a nonce too short, with a signature that verifies",
    "key": 0,
    "method": "POST",
    "path": "/v1/read",
    "body": "{\"workspace\":\"0f1e2d3c4b5a69788796a5b4c3d2e1f0\",\"since\":null}",
    "content_digest": "sha-256=:9vzy/iQ43MSdtF943eqvRkmkRG4ZHjDb3wyktZ9ZS4k=:",
    "signature_input": "sig1=(\"@method\" \"@path\" \"content-digest\");created=1800000000;nonce=\"AAAAAAAAAAAAAAA\";keyid=\"56475aa75463474c0285df5dbf2bcab73da651358839e9b77481b2eab107708c\";alg=\"ed25519\"",
-   "signature": "sig1=:5csuc7Rs29Cszms6cbWRXdokMknV3H3rzMC6w0RgPlOTdSurnptH1CHXiVcY3iWKjWaBGrEVdQld4Oz9ofaRBw==:",
+   "signature": "sig1=:wgvNAABsiG85uZ0mtgLVau8qcVIQ17Mr3wbBkepzwwObmjnYpWa3F1HnDmgFzM5WYf2fCJCacLhZBbAWYFZlCg==:",
    "refused": "bad_signature"
   }
  ],

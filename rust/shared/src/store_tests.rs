@@ -517,3 +517,38 @@ fn dismiss_removes_the_refused_entry_and_the_changes_conflicts_and_a_second_dism
         (json!([]), json!([]))
     );
 }
+
+#[test]
+fn the_copy_the_specification_gives_after_each_read_is_the_copy_the_store_holds() {
+    let v: Json = serde_json::from_str(include_str!("fixtures/vectors.json")).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(dir.path());
+    for r in v["reads"].as_array().unwrap() {
+        let answer: ReadAnswer = serde_json::from_str(&r["answer"].to_string()).unwrap();
+        store.apply_read(&answer);
+        store.flush().unwrap();
+        // The copy as held, and as read back from its file.
+        for store in [&store, &open(dir.path())] {
+            let view = store.view();
+            let sorted = |records: &Json| {
+                let mut records: Vec<Record> = serde_json::from_value(records.clone()).unwrap();
+                records.sort_by(|a, b| (&a.kind, &a.id).cmp(&(&b.kind, &b.id)));
+                records
+            };
+            let copy = &r["copy"];
+            assert_eq!(
+                sorted(&view["records"]),
+                sorted(&copy["records"]),
+                "{}",
+                r["name"]
+            );
+            assert_eq!(view["names"], copy["names"], "{}", r["name"]);
+            assert_eq!(
+                store.since().as_str(),
+                copy["since"].to_string(),
+                "{}",
+                r["name"]
+            );
+        }
+    }
+}

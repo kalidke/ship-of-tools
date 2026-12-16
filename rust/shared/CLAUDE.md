@@ -7,8 +7,9 @@ HTTPS, trusting exactly the server certificate the invitation names. The crate (
 of ours, and on `ring`, `rustls`, `reqwest`, `sha2`, `base64`, `serde` and `serde_json`; no daemon or window
 code uses it yet. It holds six parts: the key, the pinned connection, the protocol's text forms, the signature on a
 request, the messages of the join, the read and the change with the invitation, and the store. The protocol is the specification's
-version 1, in its own repository; `src/fixtures/vectors.json` is its worked examples, copied unchanged from its commit
-9af46d0. The log message (section 4.4) is not built: no part of the protocol's stage 2 reads it.
+version 1, kept in its own repository, which has no revision mark yet; `src/fixtures/vectors.json` is its worked examples,
+copied unchanged, the file whose SHA-256 is `00f916d1330cfaedf75f927ef6c654d94b50b63e4d3bec1e9a6efd300d65c23c`. The log
+message (section 4.4) is not built: nothing the hub does yet reads the log.
 
 It owns three files on disk, in the folder its caller names (the daemon will pass `<state root>/shared/<workspace id>/`):
 `key`, `cache.json` (the copy of what the person may see, with the conflicts the server reported) and `outbox.json`
@@ -46,8 +47,9 @@ the change that connects it to the server is a later one.
    proxy, no idle connection kept, so one call is one request. Limits: the pin is only as good as the invitation that
    carried it; its text form is guarantee 4's; nothing here rotates a certificate (a server that changes its
    certificate is refused until the person joins again with a new invitation).
-3. **Every call is bounded, and its failure is a fixed code.** `Client::post(addr, path, headers, body)` returns the
-   answer's status, headers and body. The connection is made within `CONNECT_WITHIN` (3 s); the whole call, connect to the
+3. **Every call is bounded, and its failure is a fixed code.** `Client::send(addr, signed)` takes a `Signed` request by value, so the path,
+   body and headers sent are the ones signed together and a request is sent once (to send it again, sign it again), and
+   returns the answer's status, headers and body. The connection is made within `CONNECT_WITHIN` (3 s); the whole call, connect to the
    last body byte, within `REQUEST_WITHIN` (40 s), of which the server may hold a read up to 25 s; an answer's body is at
    most `MAX_ANSWER` (1 MiB), counted as it streams whatever its `Content-Length` claims, and one byte over is
    `Error::TooLarge` with the bytes read so far dropped. `addr` is exactly a host (a name or an IP address) and a port:
@@ -74,8 +76,7 @@ the change that connects it to the server is a later one.
    signature base of the specification, with `alg="ed25519"`, the three components and four parameters in its order and
    spacing. The nonce is the base64url form, without padding, of 16 bytes from `ring`'s system random: 22 characters,
    new for every call, so a resend is signed again. `created` is an argument: the hub's clock plus the correction the
-   caller holds from a `clock` refusal, which this crate does not hold. Limits: the crate sends nothing; the caller
-   passes `Signed`'s headers to `Client::post`; a nonce is not checked for uniqueness beyond its randomness.
+   caller holds from a `clock` refusal, which this crate does not hold. Limits: signing sends nothing (`Client::send` does); a nonce is not checked for uniqueness beyond its randomness.
 
 6. **A request carries exactly the members the specification names, and nothing past its bounds is signed.** `Join`,
    `Read` and `Change` (`messages.rs`) are serde types whose JSON members are those of the specification's sections 4.1
@@ -128,7 +129,7 @@ the change that connects it to the server is a later one.
    through platform's `read_regular`; each is written whole by `write_durable_private`, a JSON document with a `version`
    (1) of its own. The copy holds the records the person may see by kind and id, each as the read gave it, the member
    names, the read's `since` unchanged, byte for byte (`Store::since`, `null` until a read is applied), the conflicts and the refused
-   changes (guarantee 11). `apply_read` applies an answer in memory: `whole` drops every record first, each record replaces the one with
+   changes (guarantee 11). `apply_read` applies an answer in memory: `whole` drops every record and every name first (section 4.2), each record replaces the one with
    its kind and id, each `removed` entry is dropped (one not held is ignored), `names` are merged, `since` is stored; it
    returns whether anything a page shows changed. `flush` writes the copy only if a read changed it; the caller writes at
    most once every 2 s, a read applied and not flushed is lost at a crash, and the next read from the older `since`
@@ -179,7 +180,8 @@ exactly them): `the_pinned_certificates_server_answers_a_post`,
 `another_certificate_is_refused_before_a_byte_of_the_request` (the server reads none),
 `the_pinned_certificate_with_another_key_is_refused`, `a_tls_12_only_server_is_refused`,
 `an_answer_past_the_bound_is_refused_and_one_at_it_is_not`, `a_server_that_never_answers_is_cut_at_the_bound` (through
-`Client::bounded`, which shortens the 40 s), `a_server_that_accepts_and_never_speaks_is_cut_at_the_connect_bound` (the
+`Client::bounded`, which shortens the 40 s), `a_signed_request_is_sent_as_signed` (`Client::send` puts the signed path, the four headers and the body's length on the wire),
+`a_server_that_accepts_and_never_speaks_is_cut_at_the_connect_bound` (the
 3 s bound covers the handshake, so a listener that accepts and says nothing is cut under 5 s, while the whole-call bound is
 40 s), `a_second_call_checks_the_certificate_as_the_first_did` (one client, two calls, the second handshake showing the
 other certificate: refused), `a_bad_record_after_a_good_handshake_is_not_a_certificate_failure`,
@@ -190,9 +192,9 @@ the Windows owner-only descriptor of the key file, which is platform's guarantee
 red only when both the version restriction and the verifier's own refusal of a TLS 1.2 signature are removed, which is held
 on purpose.
 
-`src/protocol_tests.rs` runs on `src/fixtures/vectors.json`, the specification's worked examples, copied once and unchanged
-from the specification's commit 9af46d0; its two private keys are for tests only (`Key::from_seed`, which exists only in
-tests, builds a key from a vector's seed); the secret scan flags nothing in the file, so `.gitleaks.toml` has no entry for it.
+`src/protocol_tests.rs` runs on `src/fixtures/vectors.json`, the specification's worked examples, copied once and unchanged (its SHA-256
+is in the paragraph at the top); its two private keys are for tests only (`Key::from_seed`, which exists only in
+tests, builds a key from a vector's seed); the secret scan flags its digests and signatures as generic keys, so `.gitleaks.toml` allows that one file by its exact path.
 `the_specifications_requests_sign_byte_for_byte` (for each of the four requests the digest, the signature base, the
 `Signature-Input` and the `Signature`, which Ed25519 makes deterministic, from the vector's seed, body, time and nonce),
 `the_specifications_hashes_and_ids_match` (the right's id, the code hash, the certificate hash),
@@ -223,6 +225,9 @@ specification's `refused_requests` are the server's to check and are not tested 
 each time it is asked), `an_answer_that_is_not_the_next_changes_is_refused`,
 `a_conflict_is_kept_and_a_new_change_of_the_field_clears_it` (kept across a reopen; a change of another field keeps it),
 `past_256_changes_or_1_mib_the_next_is_refused_and_the_file_is_unchanged`, `a_whole_read_drops_records_and_a_removed_one_is_dropped`,
+`the_copy_the_specification_gives_after_each_read_is_the_copy_the_store_holds` (the specification's five read answers applied in
+order to a store, flushed and read back: after each, the records, the names and the `since` equal the vector's copy; the store
+holds no `present` list, which the vector's copy also has),
 `a_change_the_server_refuses_as_a_whole_leaves_the_queue_and_shows_as_refused` (for each of the four codes; the entry and
 the shortened queue survive a reopen), `any_other_refusal_leaves_the_change_first_in_the_queue` (and an answer for a
 change that is not the next is refused),

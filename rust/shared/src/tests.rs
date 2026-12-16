@@ -18,7 +18,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpSocket;
 use tokio_rustls::TlsAcceptor;
 
-use crate::{Client, Error, Key, KeyError, Pin, MAX_ANSWER};
+use crate::{Client, Error, Key, KeyError, Pin, Read, Since, MAX_ANSWER};
 
 const A_PEM: &str = include_str!("fixtures/a.pem");
 const A_KEY: &str = include_str!("fixtures/a.key");
@@ -435,4 +435,34 @@ async fn an_address_is_a_host_and_a_port_and_nothing_else() {
     assert!(server.read.lock().unwrap().is_empty());
     assert!(!server.task.is_finished(), "the server saw a connection");
     server.task.abort();
+}
+
+#[tokio::test]
+async fn a_signed_request_is_sent_as_signed() {
+    let key = Key::from_seed(&[7; 32]);
+    let read = Read {
+        workspace: "0f1e2d3c4b5a69788796a5b4c3d2e1f0".into(),
+        since: Since::default(),
+        wait: None,
+        here: None,
+    };
+    let signed = key.sign_request(&read, 1_800_000_000).unwrap();
+    let (headers, length) = (signed.headers.clone(), signed.body.len());
+    let server = serve(A_PEM, A_KEY, TLS13, Then::Answer(b"ok".to_vec())).await;
+    let client = Client::new(pin_of(A_PEM)).unwrap();
+    let (status, _, body) = client.send(&server.addr, signed).await.unwrap();
+    assert_eq!((status, body.as_slice()), (200, &b"ok"[..]));
+    let head = String::from_utf8(finished(server).await).unwrap();
+    assert!(head.starts_with("POST /v1/read HTTP/1.1\r\n"), "{head}");
+    let lines: Vec<String> = head.lines().map(str::to_string).collect();
+    let has = |name: &str, value: &str| {
+        let prefix = format!("{}: ", name.to_ascii_lowercase());
+        lines
+            .iter()
+            .any(|l| l.to_ascii_lowercase().starts_with(&prefix) && l[prefix.len()..] == *value)
+    };
+    for (name, value) in &headers {
+        assert!(has(name, value), "{name}: {value}\n{head}");
+    }
+    assert!(has("content-length", &length.to_string()), "{head}");
 }

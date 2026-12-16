@@ -17,12 +17,13 @@ pub trait Request: Serialize {
     fn check(&self) -> Result<(), Words>;
 }
 
-/// A request ready to send: `body` to `path` with `headers`, in the order the specification lists them.
+/// A request ready to send: `body` to `path` with `headers`, in the order the specification lists them. Only
+/// `Client::send` takes it apart, and by value, so the bytes sent are the bytes signed and a resend is signed again.
 #[derive(Debug)]
 pub struct Signed {
-    pub path: String,
-    pub body: Vec<u8>,
-    pub headers: [(&'static str, String); 4],
+    pub(crate) path: String,
+    pub(crate) body: Vec<u8>,
+    pub(crate) headers: [(&'static str, String); 4],
 }
 
 pub(crate) fn digest(body: &[u8]) -> String {

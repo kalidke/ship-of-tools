@@ -12,6 +12,8 @@ use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::SignatureScheme;
 use sha2::{Digest, Sha256};
 
+use crate::Signed;
+
 /// Connecting, TCP and TLS together.
 const CONNECT_WITHIN: Duration = Duration::from_secs(3);
 /// One call whole, connect to last body byte; the server may hold a read for 25 s of it.
@@ -159,8 +161,23 @@ impl Client {
         Ok(Client { http })
     }
 
+    /// Send a signed request to `addr`, a host and port: the status, headers and body of the answer. It takes the
+    /// request by value, so a request is sent once as signed; to send it again, sign it again.
+    pub async fn send(
+        &self,
+        addr: &str,
+        signed: Signed,
+    ) -> Result<(u16, HeaderMap, Vec<u8>), Error> {
+        let headers: Vec<(&str, &str)> = signed
+            .headers
+            .iter()
+            .map(|(n, v)| (*n, v.as_str()))
+            .collect();
+        self.post(addr, &signed.path, &headers, &signed.body).await
+    }
+
     /// POST `body` to `https://<addr><path>`, `addr` a host and port. The status, headers and body of the answer.
-    pub async fn post(
+    pub(crate) async fn post(
         &self,
         addr: &str,
         path: &str,

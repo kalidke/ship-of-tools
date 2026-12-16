@@ -34,3 +34,10 @@ targetRules = ["private-key"]
 paths = [
   '''^rust/shared/src/fixtures/[ab]\.key$''',
 ]
+
+[[allowlists]]
+description = "the shared workspace client's tests: the protocol specification's worked examples (test-only key seeds, digests, nonces and signatures of made-up requests), copied unchanged"
+targetRules = ["generic-api-key"]
+paths = [
+  '''^rust/shared/src/fixtures/vectors\.json$''',
+]
