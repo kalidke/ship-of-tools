@@ -181,7 +181,7 @@ of each.
     opens nowhere for this reason tells its REPL run nothing (docs/defects.md: REPL-AWAY-NOT-TOLD); a tie between a live window and the window away
     goes to the one away; a window's use lands on every connection of it, and only a named `fe` connection's use is
     remembered (`Inner::report`).
-    An untargeted `docs` open with a reply scope additionally needs person input in the chosen window within
+    An untargeted `docs` open with a reply scope or the shared right (`shared: true`) additionally needs person input in the chosen window within
     `SCOPED_OPEN_WINDOW` (30 minutes, `clients_show.rs`). Otherwise it publishes nothing and refuses with
     `no_recent_frontend`, naming `--fe`; the away window still prevents fallback to another computer. An ordinary
     open and an explicit `--fe` keep their routing. Test: `clients_tests.rs::

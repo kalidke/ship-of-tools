@@ -25,9 +25,10 @@ impl ClientsSnapshot {
     pub fn scoped_open_refusal(&self, cmd: &str, args: &serde_json::Value, route: &Route) -> Option<String> {
         use sot_protocol::ReplyScope;
 
-        let scoped = cmd == "docs" && args.get("direct").is_some_and(|value| {
+        let replies = args.get("direct").is_some_and(|value| {
             serde_json::from_value::<ReplyScope>(value.clone()).is_ok_and(|scope| scope != ReplyScope::None)
         });
+        let scoped = cmd == "docs" && (replies || args.get("shared").and_then(serde_json::Value::as_bool) == Some(true));
         if !scoped {
             return None;
         }
@@ -38,7 +39,7 @@ impl ClientsSnapshot {
             }
         }
         Some(format!(
-            "A page with reply scope needs a window with person input in the last {} minutes; name a window with --fe.",
+            "A page with reply scope or the shared right needs a window with person input in the last {} minutes; name a window with --fe.",
             SCOPED_OPEN_WINDOW.as_secs() / 60,
         ))
     }

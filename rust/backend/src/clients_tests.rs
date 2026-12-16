@@ -661,10 +661,13 @@ mod fe_command_send_tests {
     async fn a_scoped_open_requires_recent_person_input_unless_a_window_is_named() {
         use std::time::{Duration, Instant};
 
-        let open = |scope: serde_json::Value, target: Option<&str>| serde_json::json!({
-            "cmd": "docs", "args": {"workspace": "w", "path": "/site/index.html", "direct": scope}, "target": target,
-        });
-        for scope in [serde_json::json!({"scope": "row", "workspace_id": "w"}), serde_json::json!({"scope": "all"})] {
+        // A shared open is scoped too: the page it opens can change records in the person's name.
+        for (scope, shared) in [(serde_json::json!({"scope": "row", "workspace_id": "w"}), false),
+            (serde_json::json!({"scope": "all"}), false), (serde_json::json!({"scope": "none"}), true)] {
+            let open = |scope: serde_json::Value, target: Option<&str>| serde_json::json!({
+                "cmd": "docs", "args": {"workspace": "w", "path": "/site/index.html", "direct": scope, "shared": shared},
+                "target": target,
+            });
             let clients = Clients::new();
             let window = |host: &str| clients.register(
                 "c", "0.7.0", 4, "fe".into(), Some(host.into()), Some(host.into()), Some(format!("fe@{host}")),
@@ -693,7 +696,9 @@ mod fe_command_send_tests {
             assert_eq!(rx.try_recv().unwrap().target_serial, Some(desk.serial()));
 
             clients.inner.lock().unwrap().report(desk.serial(), Instant::now() - Duration::from_secs(3600));
-            let out = handle_fe_command_send(1, open(serde_json::json!({"scope": "none"}), None), &tx, &clients).await.unwrap();
+            let ordinary = serde_json::json!({"cmd": "docs", "args": {"workspace": "w", "path": "/site/index.html",
+                "direct": {"scope": "none"}, "shared": false}, "target": null});
+            let out = handle_fe_command_send(1, ordinary, &tx, &clients).await.unwrap();
             assert_eq!(delivered_to_of(&out), Some(1), "an ordinary open keeps its routing");
             assert_eq!(rx.try_recv().unwrap().target_serial, Some(desk.serial()));
 
