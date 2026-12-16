@@ -140,12 +140,15 @@ pub fn pool_ports() -> std::ops::RangeInclusive<u16> {
 /// security review) or every port is held by an owner not away (the caller
 /// surfaces "slots busy"; the two cases share one message since the RNG
 /// failure should never actually happen).
+#[cfg(test)] // `docs.open` calls `assign_pool_port_scoped`; the tests keep this one-argument form
 pub fn assign_pool_port(owner: u64, site: Site, away: impl FnOnce() -> Vec<u64>) -> Option<(u16, String)> {
-    assign_pool_port_scoped(owner, site, "", ReplyScope::None, false, away)
+    assign_pool_port_scoped(owner, site, "", ReplyScope::None, away)
 }
 
-pub(super) fn assign_pool_port_scoped(owner: u64, site: Site, entry: &str, scope: ReplyScope, shared: bool, away: impl FnOnce() -> Vec<u64>) -> Option<(u16, String)> {
-    let root = Arc::new(Grant::new(site, entry, scope, shared)?);
+/// A pool grant never has the shared right: a root-relative page shares its origin and cookie with every page the port
+/// served before it.
+pub(super) fn assign_pool_port_scoped(owner: u64, site: Site, entry: &str, scope: ReplyScope, away: impl FnOnce() -> Vec<u64>) -> Option<(u16, String)> {
+    let root = Arc::new(Grant::new(site, entry, scope, false)?);
     let secret = random_token()?;
     let mut g = POOL.write().unwrap_or_else(|p| p.into_inner());
     if let Some(port) = g
@@ -241,12 +244,12 @@ pub fn bound_site_port() -> Option<u16> {
 /// `None` if the CSPRNG couldn't be read — fails closed rather than mint a
 /// guessable nonce (security review). Ignores lock poisoning (a panicked
 /// reader can't corrupt the map).
+#[cfg(test)] // `docs.open` calls `set_root_scoped`; the tests keep this ordinary-grant form
 pub fn set_root(owner: u64, site: Site) -> Option<String> {
     set_grant(owner, Grant::ordinary(Arc::new(site)))
 }
 
 pub(super) fn set_root_scoped(owner: u64, site: Site, entry: &str, scope: ReplyScope, shared: bool) -> Option<String> {
-    if scope == ReplyScope::None && !shared { return set_root(owner, site); }
     set_grant(owner, Grant::new(site, entry, scope, shared)?)
 }
 
@@ -409,15 +412,17 @@ impl Capability {
 /// embeds as often as it likes spends one of its window's `SITES_PER_WINDOW` slots and never evicts itself.
 static EMBED_OF: RwLock<BTreeMap<String, String>> = RwLock::new(BTreeMap::new());
 
-/// An ordinary grant (no reply scope) for an already-confined page that the prefix page `caller` shows in a frame,
-/// replacing that caller's last embed: the path its own origin resolves, `/<nonce>/<relative>`, so the frame is the
-/// caller's origin locally and through a remote window's proxy alike.
+/// An ordinary grant (no reply scope, no shared right) for an already-confined page that the prefix page `caller` shows
+/// in a frame, replacing that caller's last embed: the path its own origin resolves, `/<nonce>/<relative>`, so the frame
+/// is served on the caller's origin locally and through a remote window's proxy alike. Every response of it is sandboxed
+/// (`Content-Security-Policy: sandbox allow-scripts`), so the framed document has an opaque origin: it cannot read its
+/// parent, and its POSTs carry `Origin: null`, which the page channel refuses.
 pub(super) fn embed_grant_path(owner: u64, caller: &str, site: Site, relative: &str) -> Option<String> {
     let old = EMBED_OF.write().unwrap_or_else(|p| p.into_inner()).remove(caller);
     if let Some(old) = old {
         forget_nonce(owner, &old);
     }
-    let nonce = set_root(owner, site)?;
+    let nonce = set_grant(owner, Grant::embedded(site))?;
     EMBED_OF.write().unwrap_or_else(|p| p.into_inner()).insert(caller.to_string(), nonce.clone());
     Some(format!("/{nonce}/{}", encode_url_path(relative)))
 }
@@ -578,6 +583,17 @@ async fn refuse_method(stream: &mut TcpStream, method: &str) -> Result<bool> {
     .await
 }
 
+/// Whether the document a request path names is a file inside the site folder. A page reached through a link out of it
+/// (a share another person may write) is served, and has no shared right.
+async fn in_site_folder(site: &Arc<Site>, decoded: &str) -> bool {
+    let (site, decoded) = (site.clone(), decoded.to_string());
+    tokio::task::spawn_blocking(move || {
+        resolve_and_open(&site, &decoded).is_ok_and(|(_, resolved)| resolved.starts_with(&site.content_root))
+    })
+    .await
+    .unwrap_or(false)
+}
+
 /// One request, from its target to its reply. Returns whether the connection stays open.
 async fn serve_request(stream: &mut TcpStream, buf: &mut Vec<u8>, request: &Request, mode: ServeMode, verbs: &PageVerbs) -> Result<bool> {
     let (method, target, keep) = (request.method.as_str(), request.target.as_str(), request.keep);
@@ -689,8 +705,8 @@ async fn serve_request(stream: &mut TcpStream, buf: &mut Vec<u8>, request: &Requ
     let decoded = percent_decode(&rest);
     let cookie_only = matches!(&capability, Capability::Pool { secret, .. } if secret.is_empty());
     let scope = if ordinary || cookie_only { ReplyScope::None } else { grant.scope_at(&decoded) };
-    let shared = grant.is_shared() && !cookie_only;
     if method == "POST" {
+        let shared = grant.is_shared() && in_site_folder(&grant.site, &decoded).await;
         return verbs.serve(stream, buf, request, &capability, &scope, shared, set_cookie.as_deref()).await;
     }
 
@@ -722,6 +738,9 @@ async fn serve_request(stream: &mut TcpStream, buf: &mut Vec<u8>, request: &Requ
 
     // no-cache so a rebuilt site is picked up without a hard browser refresh.
     let mut extra = String::from("Cache-Control: no-cache\r\n");
+    if grant.is_embed() {
+        extra.push_str("Content-Security-Policy: sandbox allow-scripts\r\n");
+    }
     if let Some(cookie) = &set_cookie {
         extra.push_str(&format!("Set-Cookie: {cookie}\r\n"));
     }

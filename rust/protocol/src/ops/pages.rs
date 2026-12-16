@@ -72,7 +72,7 @@ pub struct DocsOpenReq {
     #[serde(default)]
     pub direct: ReplyScope,
     /// Admits the page to the shared-workspace page verbs. It belongs to the whole grant, not to one entry, and is
-    /// independent of `direct`.
+    /// independent of `direct`. Only a window may send it, for a page that uses relative URLs.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub shared: bool,
 }

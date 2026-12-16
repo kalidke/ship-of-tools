@@ -96,6 +96,21 @@ impl State {
                 && frame.payload["path"] == "/site/page.html" && frame.payload["direct"] == scope,
                 "docs lost its opener's scope before the encoded request: {:?}", frame.payload);
         }
+        // The shared right goes only to the page `[home] page` names: any other is refused with words and nothing is sent.
+        let shared = |path: &str| FeCommand::Docs {
+            workspace: "project".into(), path: path.into(), direct: sot_protocol::ReplyScope::None, shared: true,
+        };
+        self.settings.home_page = None;
+        self.dispatch_fe_command(Some(b), shared("/site/home.html"));
+        anyhow::ensure!(b_rx.try_recv().is_err() && a_rx.try_recv().is_err() && self.status.text().contains("[home] page"),
+            "a shared open with no home page set was sent or said nothing: {:?}", self.status.text());
+        self.settings.home_page = Some("/site/home.html".into());
+        self.dispatch_fe_command(Some(b), shared("/site/other.html"));
+        anyhow::ensure!(b_rx.try_recv().is_err() && a_rx.try_recv().is_err(), "a session's page was opened with the shared right");
+        self.dispatch_fe_command(Some(b), shared("/site/home.html"));
+        anyhow::ensure!(matches!(b_rx.try_recv(), Ok(OutgoingReq::DocsOpen { shared: true, direct: sot_protocol::ReplyScope::None, .. })),
+            "the home page was not opened with the shared right");
+        self.settings.home_page = None;
         self.docs_open_external(b, "/site/ordinary.html".into());
         anyhow::ensure!(matches!(b_rx.try_recv(), Ok(OutgoingReq::DocsOpen { direct: sot_protocol::ReplyScope::None, shared: false, .. })),
             "an ordinary UI open requested direct replies");

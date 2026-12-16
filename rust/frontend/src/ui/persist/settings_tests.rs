@@ -420,3 +420,23 @@
         assert!((s.laptop.columns[0].width - 0.5).abs() < 1e-4);
         assert!((s.laptop.columns[1].width - 0.5).abs() < 1e-4);
     }
+
+    #[test]
+    fn the_shared_right_goes_only_to_the_home_page_the_settings_name() {
+        let mut s = Settings::default();
+        assert!(!s.grants_shared_to("/home/u/home/index.html"), "unset: no page gets it");
+        s.merge_text("[home]\npage = \"/home/u/home/index.html\"\n");
+        assert!(s.grants_shared_to("/home/u/home/index.html"));
+        assert!(!s.grants_shared_to("/home/u/project/decision.html"), "a session's page is not the home page");
+        assert!(!s.grants_shared_to("/home/u/home/../project/decision.html"));
+        assert!(!s.grants_shared_to(""));
+        // A relative path or a blank one never names a page; a drive-letter path does, as the daemon takes it.
+        let mut relative = Settings::default();
+        relative.merge_text("[home]\npage = \"home/index.html\"\n");
+        assert!(relative.home_page.is_none());
+        assert!(!relative.grants_shared_to("home/index.html"));
+        s.merge_text("[home]\npage = \"\"\n");
+        assert!(s.home_page.is_none(), "blank unsets it");
+        s.merge_text("[home]\npage = \"C:\\Users\\u\\home\\index.html\"\n");
+        assert_eq!(s.home_page.as_deref(), Some("C:\\Users\\u\\home\\index.html"));
+    }

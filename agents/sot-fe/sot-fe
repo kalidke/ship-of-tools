@@ -72,8 +72,11 @@
 #              pages). Other HTML navigation is ordinary. The page reads its
 #              scope from states; replies still use the window's bar in landing A.
 #              --shared admits the page to the shared-workspace page verbs,
-#              which are not built yet; it covers every document the page
-#              serves, may be given with either reply flag, and states
+#              which are not built yet. The window grants it only to the page
+#              `[home] page` names in its settings.toml (any other page is
+#              refused, nothing opened), and only for a page that uses
+#              relative URLs. It covers the documents inside the page's site
+#              folder, may be given with either reply flag, and states
 #              reports it as `shared`.
 #   relaunch — ask ONE frontend to respawn itself (ADR 0017): plain (exit 75,
 #              re-stage + respawn) or --converge (exit 76: pull, rebuild,
@@ -733,7 +736,7 @@ case "$CMD" in
         # Nothing but --endpoint and --timeout: no argument, and none of the flags another verb takes.
         if [ "${#POS[@]}" -ne 0 ] || [ -n "$FE$THREAD$BEFORE$CODE$ORIGIN$ROI$LEVEL$NOTIFY_WS$SLACK_WS" ] \
             || [ "$URGENT$FILE_SET$READ_STDIN$CAPTION_SET$FORCE$FRESH$ENTER$CONVERGE" != falsefalsefalsefalsefalsefalsefalsefalse ] \
-            || [ "$DIRECT" != none ] || [ "$SHARED" = true ]; then
+            || [ "$DIRECT" != none ]; then
             echo "usage: sot-fe shown [--timeout <s>]  -- what the window you used last shows in its preview; no argument" >&2; exit 1
         fi
         send_shown

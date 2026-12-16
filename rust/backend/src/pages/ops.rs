@@ -170,6 +170,7 @@ pub async fn handle_docs_open(
     payload_json: serde_json::Value,
     session: &Session,
     owner: u64,
+    window: bool,
     workspaces: &Workspaces,
     away_sites: impl FnOnce() -> Vec<u64> + Send,
 ) -> Result<HandlerOutput> {
@@ -182,6 +183,11 @@ pub async fn handle_docs_open(
             None,
         )]
     };
+    // The shared right names a page the person chose, which only their window opens (the window checks it against
+    // `[home] page`); the connection's role is its own declaration, so this is attribution among one account's programs.
+    if req.shared && !window {
+        return Ok(err("only a window opens a page with the shared right".into(), "not_a_window"));
+    }
 
     // A page verb already granted a site confined to its target row. Keep that authority through the window's
     // normal docs.open reply and proxy path; never turn it back into a pathname admitted under any workspace.
@@ -304,6 +310,13 @@ pub async fn handle_docs_open(
     // link styles resolve. A project's `__site` / genhtml trees open via W again.
     let links = root_relative_links(&entry).await;
     let root_relative = !links.is_empty();
+    // A root-relative page rides a pool port, whose cookie any earlier page on the port also holds.
+    if req.shared && root_relative {
+        return Ok(err(
+            format!("{} uses root-relative links; a page opened with the shared right must use relative URLs", req.path),
+            "shared_needs_relative_urls",
+        ));
+    }
     let root = narrow_to_links(root, &dir, &links).await;
     // `root` is `dir` or an ancestor of it, so the strip cannot fail.
     let below = dir
@@ -321,11 +334,7 @@ pub async fn handle_docs_open(
     let mut site = Some(site);
     if root_relative {
         let site = site.take().expect("site");
-        let assigned = if direct == ReplyScope::None && !req.shared {
-            crate::pages::site::assign_pool_port(owner, site, away_sites)
-        } else {
-            crate::pages::site::assign_pool_port_scoped(owner, site, &rel, direct.clone(), req.shared, away_sites)
-        };
+        let assigned = crate::pages::site::assign_pool_port_scoped(owner, site, &rel, direct.clone(), away_sites);
         match assigned {
             Some(assigned) => pool_port = Some(assigned),
             None => {

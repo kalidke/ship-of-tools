@@ -140,8 +140,9 @@ Windows retains a path-based check/open race. The page
 script supplies a handle; it cannot select an arbitrary file. These actions need no confirmation and answer
 `202` with `{ok: true}`. They go to the page's own window even when another window is in use, locally and through a
 remote window's page proxy. `{verb: "open", handle, embed: true}` instead answers `200` with `{ok: true, url}`, a
-path on the calling page's own origin for an `<iframe>`, and opens nothing: the framed page can be read but cannot
-answer, and a page keeps one embed at a time, so a new one replaces the last.
+path on the calling page's own origin for an `<iframe>`, and opens nothing. The framed page is served sandboxed
+(`Content-Security-Policy: sandbox allow-scripts`), so it cannot read its parent and its own requests to the page
+channel are refused: it can be read but calls no verb. A page keeps one embed at a time, so a new one replaces the last.
 
 Replies are JSON and never cached. A refusal has `error` (the explanation) and `code`: `not_a_row` (409, including a
 foreign session, whose daemon is named), `no_page` (409), `page_outside` (403), or `window_gone` (503). States still
@@ -154,8 +155,10 @@ mark. Only a page opened with a reply scope answers: `sot-fe docs --direct` give
 is typed at once at the session's free prompt, or held until the prompt frees, and answers 200 with its receipt:
 `sent`, `held`, `refused` with the reason, or `unknown`. A page opened without a scope is refused, 403
 `no_reply_scope`, and nothing is typed or offered anywhere. Every reply leaves one line in the daemon's log, whatever
-became of it. `sot-fe docs --shared` also admits the page to the shared-workspace verbs for every document it serves,
-and `states` answers `shared: true` or `false`; those verbs come with the shared workspace and are not built yet.
+became of it. `sot-fe docs --shared` also admits the page to the shared-workspace verbs for the documents inside its
+site folder, and `states` answers `shared: true` or `false`. The window grants it only to the one page that `[home] page`
+names in its `settings.toml`, and only if that page uses relative URLs; any other page is not opened, and the window says
+why. Those verbs come with the shared workspace and are not built yet.
 
 The typing rechecks the mark and the target handle and uses the wake's free-prompt gate, sharing one typing attempt
 per row. It refuses a dialog, a menu, unsent text a person typed (the refusal quotes a one-line draft) and an

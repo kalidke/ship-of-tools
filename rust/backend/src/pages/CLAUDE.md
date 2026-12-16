@@ -68,17 +68,27 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   logs one INFO line (target `page_reply`, "page reply answered": the handle, the entry's scope, the status and the
   answer), whether it was offered to the bar, given a receipt or refused, so an answer that never landed can be found
   (`site/verbs_tests.rs::a_scoped_reply_is_delivered_directly_and_a_row_scope_answers_only_its_row`).
-- An authenticated opener may also set `DocsOpenReq.shared`, the right to the shared-workspace page verbs (false when
-  absent, so an older window grants none; independent of `direct`). Unlike the reply scope, which belongs to one entry,
-  the right belongs to the whole grant: every document served under it has it, so the page may navigate among its own
-  files. A navigation that exchanges a scoped entry's capability keeps the right and loses only the reply scope (a prefix
-  document's ordinary nonce and a pool document's ordinary secret are the same grant's, or its copy, with `shared`
-  carried); a grant opened with `shared` and no reply scope needs no exchange. A document of any other grant, an
-  embedded or an opened question page included, never has it, and nothing a page sends (a body, a query) sets or raises
-  it. `states.shared` reports it for the requesting document, and the page channel hands it to the verbs beside the
-  reply scope as a plain bool (`site/mod.rs` to `PageVerbs::serve` and `dispatch`); a pool POST decided by the cookie
-  alone has none. Confinement is `docs.open`'s, unchanged: a page outside every known workspace is refused whether or not
-  it asks for the right. No verb checks it yet; `shared.read` and `shared.change` come with the shared workspace.
+- A window may also set `DocsOpenReq.shared`, the right to the shared-workspace page verbs (false when absent, so an
+  older window grants none; independent of `direct`). It names a page the person chose, not the person's presence: the
+  window grants it only to the page `[home] page` names in its `settings.toml` (a `docs` command for any other page is
+  refused in the window with words naming the setting, and nothing is sent), and `docs.open` refuses it from a connection
+  that is not a window's (`not_a_window`; the role is the connection's own declaration, so this is attribution among one
+  account's programs, and anything that can write the account's files can change the setting: the account boundary
+  stated below). Only the prefix server serves it: a page whose root-relative links put it on a pool port is refused
+  (`shared_needs_relative_urls`, the page must use relative URLs), since a pool port's cookie is held by every page the
+  port served before. Unlike the reply scope, which belongs to one entry, the right belongs to the whole grant, so the
+  page may navigate among its own files; a navigation that exchanges a scoped entry's capability keeps the right and
+  loses only the reply scope (`Grant::navigated`), and a grant opened with `shared` and no reply scope needs no
+  exchange. The right covers the documents inside the site folder only: a document reached through a tracked link to a
+  share outside it (which other people may write) is served and has no right, decided at each POST from the document's
+  resolved path (`in_site_folder`). A document of any other grant, an embedded or an opened question page included,
+  never has it, and nothing a page sends (a body, a query) sets or raises it. `states.shared` reports it for the
+  requesting document, and the page channel hands it to the verbs beside the reply scope as a plain bool (`site/mod.rs`
+  to `PageVerbs::serve` and `dispatch`). Confinement is `docs.open`'s, unchanged: a page outside every known workspace is
+  refused whether or not it asks for the right. No verb checks it yet; `shared.read` and `shared.change` come with the
+  shared workspace. Limits the home page keeps: every prefix page shares one origin (`http://127.0.0.1:<port>`), so a page
+  holding the right opens other pages only through the `open` verb, never `window.open` (an opened page would hold
+  `opener`), and keeps its own URL, which holds its nonce, out of storage that other prefix pages read.
 - A site's POST channel admits a live site capability first (prefix nonce or explicit pool secret), then requires
   `Origin` to equal `http://` plus the request's own `Host`. Missing, null, repeated or foreign origins are refused
   with 403 `forbidden`; a missing nonce is a file 404. No command runs before these checks. GET and HEAD remain files;
@@ -119,10 +129,13 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   existing grant even if its request asks for a wider scope. `open` with `embed: true` (since 2026-10-27, for a page
   that shows a row's question page in a frame) takes the same checks (`not_a_row`, `no_page`, `page_outside`), sends
   the window nothing and answers `200 {ok, url}`: `url` is the path `/<nonce>/<relative>` of an ordinary grant (no
-  reply scope, so the framed page cannot answer) on the prefix server, which the calling page's own origin resolves,
-  locally and through a remote window's proxy. Each calling page holds one embed, so a new one replaces its last
+  reply scope, no shared right) on the prefix server, which the calling page's own origin resolves,
+  locally and through a remote window's proxy. Every response of an embed grant carries
+  `Content-Security-Policy: sandbox allow-scripts` (no `allow-same-origin`), so the framed document has an opaque origin:
+  it cannot read `parent`, and its own POSTs carry `Origin: null`, which the channel refuses, so a framed page calls no
+  verb, neither with its own grant nor with its parent's. Each calling page holds one embed, so a new one replaces its last
   (`site::embed_grant_path`, `EMBED_OF`) and embeds never evict the caller from its window's eight slots; a pool page
-  (its own origin) is answered `409 embed_unsupported`. No response header forbids framing
+  (its own origin) is answered `409 embed_unsupported`. Nothing forbids framing; the header isolates the frame
   (`tests/page_channel.rs::an_embedded_question_page_is_on_the_callers_origin_and_one_per_caller`). On Unix a decision site holds the row's `PinnedDir` from preparation through the grant's lifetime, after checking
   that its identity matches the row's original folder. Every file request refuses a changed base identity and opens
   each component with `openat` from the borrowed pin descriptor (`AsFd`), never by reopening the base pathname.
@@ -239,6 +252,10 @@ Landing A's scope proofs in `tests/page_channel.rs`: `states_reports_the_entry_s
 `navigation_from_a_direct_entry_gets_an_ordinary_grant_in_both_servers`, and
 `a_post_cannot_change_scope_and_an_unscoped_reply_is_refused`. The shared right's proofs in the same file:
 `states_reports_the_shared_right_of_the_grant_and_an_ordinary_open_has_none`,
-`navigation_within_a_shared_grant_keeps_the_right_in_both_servers` and
-`a_post_cannot_set_the_shared_right_and_a_page_it_opens_or_embeds_has_none`. Direct delivery: `site/verbs_tests.rs::
+`navigation_within_a_shared_grant_keeps_the_right`,
+`the_shared_right_is_refused_to_a_connection_of_no_window_and_to_a_pool_page` and
+`a_post_cannot_set_the_shared_right_and_a_page_it_opens_or_embeds_has_none`, and in `site/links_case_tests.rs`
+`a_shared_grant_has_no_right_on_a_document_reached_through_a_link_out_of_the_site_folder`; the window's side is
+`persist/settings_tests.rs::the_shared_right_goes_only_to_the_home_page_the_settings_name` and the native fixture
+`result_target_uses_host_and_listed_identity`. Direct delivery: `site/verbs_tests.rs::
 a_scoped_reply_is_delivered_directly_and_a_row_scope_answers_only_its_row`.

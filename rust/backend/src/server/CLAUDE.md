@@ -184,7 +184,8 @@ of each.
     An untargeted `docs` open with a reply scope or the shared right (`shared: true`) additionally needs person input in the chosen window within
     `SCOPED_OPEN_WINDOW` (30 minutes, `clients_show.rs`). Otherwise it publishes nothing and refuses with
     `no_recent_frontend`, naming `--fe`; the away window still prevents fallback to another computer. An ordinary
-    open and an explicit `--fe` keep their routing. Test: `clients_tests.rs::
+    open and an explicit `--fe` keep their routing. A `docs.open` that carries `shared` from a connection that is not a
+    window's is refused `not_a_window` (`handle_docs_open`, `shared.window`, as `selection.set` is). Test: `clients_tests.rs::
     a_scoped_open_requires_recent_person_input_unless_a_window_is_named` through `handle_fe_command_send`.
     A page's command instead goes to the window that opened its site: `Clients::window_connection(owner)` selects
     that owner's newest live named `fe` connection, and `PageVerbs` publishes with its name and serial. The bus writer

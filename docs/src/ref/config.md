@@ -80,6 +80,7 @@ out-of-range values warn and fall back to the default.
 | `[terminal] shell` | string | *(auto)* | Shell the Terminal drawer spawns. Unset resolves per platform: `$SHELL`, then `/bin/bash`, `/bin/sh` on Unix; `pwsh.exe`, `powershell.exe`, `cmd.exe` on Windows. |
 | `[downloads] dir` | path | *(OS download dir)* | Local directory `d` (download) writes to. Empty means the OS download directory. |
 | `[chat] name` | string | *(unset)* | The author a chat post carries beside the app's name, only when the computer that runs your sessions runs an older Ship of Tools, which posts as your Slack app. A newer one posts as your own Slack account: nothing asks for this name and nothing uses it. Unset or blank, with an older one, the first `Enter` in the Chat drawer asks for it and saves it to the settings file the window loaded (the per-user file when it loaded none, made if missing), and the window uses it at once; a hand edit of the file is read at the next window start. The prompt refuses a name that is longer than 160 bytes, holds a control character, a double quote or a backslash. |
+| `[home] page` | path | *(unset)* | The absolute path, on the computer that runs your sessions, of your home page: the one page `sot-fe docs <session> <page> --shared` may open with the right to the shared-workspace verbs, spelled as that command sends it. Any other page given `--shared` is not opened, and the window says to set this. A relative path is ignored with a warning in the window's log. The verbs themselves come with the shared workspace and are not built yet. |
 | `[sessions] new_session_root` | path | *(fallback chain)* | Backend-host directory the new-session picker starts browsing from. Unset falls back to `$SOT_PROJECTS_ROOT`, `$SOT_REMOTE_HOME`, the daemon's default root, then `$HOME`. |
 
 ### `[gpu]`
@@ -145,6 +146,9 @@ smooth_scroll_ms = 150          # how long a scroll takes to arrive; 0 moves at 
 
 [chat]
 name = "Ada"                    # the author a chat post carries from an older Ship of Tools; quote it
+
+[home]
+page = "/home/ada/home/index.html"   # the one page that may be opened with --shared (absolute)
 ```
 
 ## `hosts.toml`

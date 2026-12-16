@@ -268,6 +268,13 @@ impl State {
                 // the site_serve nonce, so the URL outlives the send (a backend
                 // one-shot docs.open would have its nonce reaped on disconnect).
                 tracing::info!(%workspace, %path, "fe-command: docs");
+                if shared && !self.settings.grants_shared_to(&path) {
+                    // Nothing is sent: the right is the home page's alone, and a session's page is not it.
+                    self.status.set(
+                        "docs · not opened: [home] page in settings.toml does not name this page, and only that page may have the shared right".to_string(),
+                    );
+                    return;
+                }
                 let host = from_host.unwrap_or(self.selected.host()).clone();
                 self.docs_open_with_scope(&host, path, direct, shared);
             }

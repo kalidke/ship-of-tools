@@ -88,6 +88,13 @@
 //   name = "Ada"                    # The author a chat post carries; unset,
 //                                   # the Chat drawer does not post.
 //
+//   [home]
+//   page = "/home/me/home/index.html"  # The one page on the computer that
+//                                   # runs your sessions that `sot-fe docs
+//                                   # --shared` may open with the shared
+//                                   # right. Absolute; a relative path warns
+//                                   # and is ignored. Unset: no page gets it.
+//
 // `columns` lists named slots in left-to-right order; `widths` is the
 // matching fractional split, one per column (a `widths` count that
 // differs from the columns warns and gives the columns an equal split;
@@ -382,6 +389,9 @@ pub struct Settings {
     pub smooth_scroll_ms: u64,
     /// `[chat] name` — the author a chat post carries beside the app's name. `None` (unset or blank): the window does not post.
     pub chat_name: Option<String>,
+    /// `[home] page`: the absolute path, on the computer that runs the sessions, of the one page a `docs` command may
+    /// open with the shared right (`grants_shared_to`). `None` (unset, blank or not absolute): no page gets it.
+    pub home_page: Option<String>,
     /// The settings file the window loaded, when it loaded one: where the Chat drawer writes `[chat] name`.
     pub source: Option<PathBuf>,
 }
@@ -414,6 +424,7 @@ impl Default for Settings {
             fullscreen_vsync_pin: false,
             smooth_scroll_ms: 150,
             chat_name: None,
+            home_page: None,
             source: None,
         }
     }
@@ -460,6 +471,12 @@ impl Settings {
             PresetMode::Laptop => &self.laptop,
             PresetMode::Portrait => &self.portrait,
         }
+    }
+
+    /// Whether a `docs` command for `path` may be opened with the shared right: only the page `[home] page` names, spelled
+    /// as the command sends it. The right names a page the person chose, not the person's presence.
+    pub fn grants_shared_to(&self, path: &str) -> bool {
+        self.home_page.as_deref() == Some(path)
     }
 
     /// Resolve the effective local download directory. Configured
@@ -571,6 +588,17 @@ impl Settings {
                 // our own install writes is not reported as a typo at every
                 // start; there is nothing for the frontend to do with it.
                 ("trust", "root_prefix") => {}
+                ("home", "page") => {
+                    let v = value.trim();
+                    if v.is_empty() {
+                        self.home_page = None;
+                    } else if is_absolute_path(v) {
+                        self.home_page = Some(v.to_string());
+                    } else {
+                        tracing::warn!(line = lineno + 1, value = %value,
+                            "home.page: expected an absolute path on the computer that runs your sessions; ignored");
+                    }
+                }
                 ("chat", "name") => self.chat_name = Some(value.trim().to_string()).filter(|n| !n.is_empty()),
                 _ => {
                     tracing::warn!(line = lineno + 1, section = %section, key,
@@ -582,6 +610,12 @@ impl Settings {
         apply_preset_keys("layout.laptop", &mut self.laptop, laptop_keys);
         apply_preset_keys("layout.portrait", &mut self.portrait, portrait_keys);
     }
+}
+
+/// An absolute path in either spelling a daemon takes: rooted with `/`, or with a drive letter and a separator.
+fn is_absolute_path(s: &str) -> bool {
+    let b = s.as_bytes();
+    s.starts_with('/') || (b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && (b[2] == b'/' || b[2] == b'\\'))
 }
 
 /// The `columns` and `widths` keys of one preset section, held until every key

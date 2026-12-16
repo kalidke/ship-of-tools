@@ -252,7 +252,15 @@ async fn an_embedded_question_page_is_on_the_callers_origin_and_one_per_caller()
     assert!(url.starts_with('/') && url.ends_with("/decision.html"), "a path on the caller's origin: {url}");
     no_command(&mut a).await;
     let framed = SiteUrl { target: url, ..caller.clone() };
-    assert_eq!(framed.raw("GET", None, "", "").await.status, 200);
+    let framed_file = framed.raw("GET", None, "", "").await;
+    assert_eq!(framed_file.status, 200);
+    // The frame has an opaque origin: it cannot read its parent, and its POSTs carry `Origin: null`, which is refused.
+    assert!(framed_file.headers.contains("Content-Security-Policy: sandbox allow-scripts\r\n"), "{}", framed_file.headers);
+    assert!(!caller.raw("GET", None, "", "").await.headers.contains("Content-Security-Policy"), "the caller itself is not sandboxed");
+    let mut stream = framed.connect().await;
+    let head = format!("POST {} HTTP/1.1\r\nHost: {}\r\nOrigin: null\r\nContent-Length: 17\r\nConnection: close\r\n\r\n{{\"verb\":\"states\"}}",
+        framed.target, framed.host);
+    exchange(&mut stream, &head, false).await.code(403, "forbidden");
     assert_eq!(reply_scope(&framed).await, json!({"scope": "none"}), "an embedded page cannot answer");
     let second = caller.post(json!({"verb": "open", "handle": HANDLE, "embed": true})).await;
     assert_eq!(second.status, 200, "{:?}", second.json());
@@ -371,43 +379,68 @@ async fn states_reports_the_shared_right_of_the_grant_and_an_ordinary_open_has_n
 }
 
 #[tokio::test]
-async fn navigation_within_a_shared_grant_keeps_the_right_in_both_servers() {
+async fn navigation_within_a_shared_grant_keeps_the_right() {
     let _serial = SERIAL.lock().await;
     let (env, mut a) = setup("page-shared-navigation").await;
-    for pool in [false, true] {
-        let folder = env.workspace_project_root.join(if pool { "shared-pool" } else { "shared-prefix" });
-        std::fs::create_dir_all(&folder).unwrap();
-        std::fs::write(folder.join("index.html"), if pool { "<script src=\"/a.js\"></script>" } else { "<p>Entry</p>" }).unwrap();
-        std::fs::write(folder.join("other page.html"), "<p>Other document</p>").unwrap();
-        std::fs::write(folder.join("a.js"), "// asset").unwrap();
-        for scope in [json!({"scope": "none"}), json!({"scope": "row", "workspace_id": ROW})] {
-            let scoped = scope != json!({"scope": "none"});
-            let entry = open_shared(&mut a, &folder.join("index.html"), scope.clone()).await;
-            assert_eq!(shared_right(&entry).await, json!(true));
-            assert_eq!(entry.raw("GET", None, "", "").await.status, 200);
-            let (path, query) = entry.target.split_once('?').unwrap_or((&entry.target, ""));
-            let parent = path.rsplit_once('/').unwrap().0;
-            let suffix = if query.is_empty() { String::new() } else { format!("?{query}") };
-            let other = SiteUrl { target: format!("{parent}/other%20page.html{suffix}"), ..entry.clone() };
-            let reached = if scoped {
-                let redirected = other.raw("GET", None, "", "").await;
-                assert_eq!(redirected.status, 302, "a reply scope still exchanges on navigation");
-                let target = redirected.headers.lines().find_map(|l| l.strip_prefix("Location: ")).unwrap().to_string();
-                SiteUrl { target, ..entry.clone() }
-            } else {
-                other.clone()
-            };
-            let file = reached.raw("GET", None, "", "").await;
-            assert_eq!(file.status, 200, "a shared-only grant needs no exchange");
-            assert_eq!(file.body, b"<p>Other document</p>");
-            assert_eq!(shared_right(&reached).await, json!(true), "the right belongs to the whole grant");
-            assert_eq!(reply_scope(&reached).await, json!({"scope": "none"}));
-            let back = SiteUrl { target: reached.target.replace("other%20page.html", "index.html"), ..reached.clone() };
-            assert_eq!(shared_right(&back).await, json!(true));
-            assert_eq!(reply_scope(&back).await, json!({"scope": "none"}));
-            assert_eq!(shared_right(&entry).await, json!(true));
-        }
+    let folder = env.workspace_project_root.join("shared-prefix");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("index.html"), "<p>Entry</p>").unwrap();
+    std::fs::write(folder.join("other page.html"), "<p>Other document</p>").unwrap();
+    for scope in [json!({"scope": "none"}), json!({"scope": "row", "workspace_id": ROW})] {
+        let scoped = scope != json!({"scope": "none"});
+        let entry = open_shared(&mut a, &folder.join("index.html"), scope.clone()).await;
+        assert_eq!(shared_right(&entry).await, json!(true));
+        assert_eq!(entry.raw("GET", None, "", "").await.status, 200);
+        // A link in the page, `<a href="other page.html">`, is what a browser sends: the page's own nonce path.
+        let parent = entry.target.rsplit_once('/').unwrap().0;
+        let other = SiteUrl { target: format!("{parent}/other%20page.html"), ..entry.clone() };
+        let reached = if scoped {
+            let redirected = other.raw("GET", None, "", "").await;
+            assert_eq!(redirected.status, 302, "a reply scope still exchanges on navigation");
+            let target = redirected.headers.lines().find_map(|l| l.strip_prefix("Location: ")).unwrap().to_string();
+            SiteUrl { target, ..entry.clone() }
+        } else {
+            other.clone()
+        };
+        let file = reached.raw("GET", None, "", "").await;
+        assert_eq!(file.status, 200, "a shared-only grant needs no exchange");
+        assert_eq!(file.body, b"<p>Other document</p>");
+        assert_eq!(shared_right(&reached).await, json!(true), "the right belongs to the whole grant");
+        assert_eq!(reply_scope(&reached).await, json!({"scope": "none"}));
+        let back = SiteUrl { target: reached.target.replace("other%20page.html", "index.html"), ..reached.clone() };
+        assert_eq!(shared_right(&back).await, json!(true));
+        assert_eq!(reply_scope(&back).await, json!({"scope": "none"}));
+        assert_eq!(shared_right(&entry).await, json!(true));
     }
+}
+
+/// The right is the window's to give, and only to a page that rides the prefix server: a connection of no window is
+/// refused, and so is a page whose root-relative links put it on a pool port (whose cookie an earlier page on the port
+/// also holds). The same page opens without the right.
+#[tokio::test]
+async fn the_shared_right_is_refused_to_a_connection_of_no_window_and_to_a_pool_page() {
+    let _serial = SERIAL.lock().await;
+    let (env, mut a) = setup("page-shared-refused").await;
+    let page = env.workspace_project_root.join("decision.html");
+    let (mut session, _) = support::connect_and_hello(&env.socket_path).await;
+    let refused = call(&mut session, 20, op::DOCS_OPEN, json!({"path": page, "shared": true})).await;
+    assert_eq!(refused.payload["code"], "not_a_window", "{refused:?}");
+    assert!(refused.payload.get("url").is_none());
+    let ordinary = call(&mut session, 21, op::DOCS_OPEN, json!({"path": page})).await;
+    assert!(ordinary.payload["url"].is_string(), "the same page opens without the right: {ordinary:?}");
+    let folder = env.workspace_project_root.join("shared-pool");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("index.html"), "<script src=\"/a.js\"></script>").unwrap();
+    std::fs::write(folder.join("a.js"), "// asset").unwrap();
+    for scope in [json!({"scope": "none"}), json!({"scope": "row", "workspace_id": ROW})] {
+        let res = call(&mut a, 22, op::DOCS_OPEN,
+            json!({"path": folder.join("index.html"), "direct": scope, "shared": true})).await;
+        assert_eq!(res.payload["code"], "shared_needs_relative_urls", "{res:?}");
+        assert!(res.payload.get("url").is_none());
+    }
+    let open = open(&mut a, &folder.join("index.html")).await;
+    assert!(open.target.contains("?secret="), "without the right the page opens on its pool port");
+    assert_eq!(shared_right(&open).await, json!(false));
 }
 
 #[tokio::test]

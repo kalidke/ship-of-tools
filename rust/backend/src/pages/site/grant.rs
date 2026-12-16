@@ -1,5 +1,5 @@
 //! Reply authority belongs to one entry, independently of the site's file roots. The shared right belongs to the
-//! whole grant.
+//! whole grant, and only a prefix grant has it. An embed grant is served sandboxed.
 
 use super::*;
 use sot_protocol::ReplyScope;
@@ -9,12 +9,14 @@ pub(super) struct Grant {
     entry: String,
     scope: ReplyScope,
     shared: bool,
+    /// Served with `Content-Security-Policy: sandbox allow-scripts`: the framed page has an opaque origin.
+    embed: bool,
     navigation_secret: Option<String>,
 }
 
 impl Grant {
     pub fn ordinary(site: Arc<Site>) -> Self {
-        Self { site, entry: String::new(), scope: ReplyScope::None, shared: false, navigation_secret: None }
+        Self { site, entry: String::new(), scope: ReplyScope::None, shared: false, embed: false, navigation_secret: None }
     }
 
     pub fn new(site: Site, entry: &str, scope: ReplyScope, shared: bool) -> Option<Self> {
@@ -22,10 +24,15 @@ impl Grant {
             return Some(Self { shared, ..Self::ordinary(Arc::new(site)) });
         }
         Some(Self {
-            site: Arc::new(site), entry: entry_path(entry), scope, shared,
+            site: Arc::new(site), entry: entry_path(entry), scope, shared, embed: false,
             navigation_secret: Some(random_token()?),
         })
     }
+
+    /// The ordinary grant of a page another page shows in a frame.
+    pub fn embedded(site: Site) -> Self { Self { embed: true, ..Self::ordinary(Arc::new(site)) } }
+
+    pub fn is_embed(&self) -> bool { self.embed }
 
     /// The grant a prefix navigation from a scoped entry exchanges to: no reply scope, the same right to shared verbs.
     pub fn navigated(&self) -> Self { Self { shared: self.shared, ..Self::ordinary(self.site.clone()) } }

@@ -258,7 +258,7 @@ async fn serve(frame: Frame, shared: &Shared) -> Result<HandlerOutput> {
             // port only from a window the roster lists as away.
             let roster = clients.clone();
             crate::pages::ops::handle_docs_open(
-                req_id, payload, session, shared.site_owner, workspaces, move || roster.away_sites(),
+                req_id, payload, session, shared.site_owner, shared.window, workspaces, move || roster.away_sites(),
             )
             .await
         }
