@@ -10,6 +10,8 @@ use sha2::{Digest, Sha256};
 use sot_platform::host::paths::ensure_private_dir;
 use sot_platform::host::{open_regular, write_durable_private};
 
+use crate::text::hex;
+
 /// The key's file in the folder the caller names.
 const FILE: &str = "key";
 /// The most a key file may hold: an Ed25519 PKCS#8 document is 85 bytes.
@@ -85,6 +87,24 @@ impl Key {
     /// The SHA-256 of the public key.
     pub fn id(&self) -> [u8; 32] {
         Sha256::digest(self.public_key()).into()
+    }
+
+    /// The public key as the protocol writes it: 64 hex digits.
+    pub fn public_key_hex(&self) -> String {
+        hex(&self.public_key())
+    }
+
+    /// The id as the protocol writes it (its `keyid`): 64 hex digits.
+    pub fn id_hex(&self) -> String {
+        hex(&self.id())
+    }
+
+    /// A key from a seed, for the specification's vectors.
+    #[cfg(test)]
+    pub(crate) fn from_seed(seed: &[u8; 32]) -> Key {
+        Key {
+            pair: Ed25519KeyPair::from_seed_unchecked(seed).expect("a 32-byte seed"),
+        }
     }
 
     pub fn sign(&self, message: &[u8]) -> [u8; 64] {
