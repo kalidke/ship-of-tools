@@ -391,3 +391,216 @@ async fn a_scoped_reply_is_delivered_directly_and_a_row_scope_answers_only_its_r
     assert!(text.contains("handle=\"mine\"") && text.contains("\"outcome\":\"held\""), "{text}");
     remove_root(OWNER);
 }
+
+/// A listener over `verbs` and a post of raw body bytes to one grant's page channel: the status and the JSON answer.
+async fn serve_posts(verbs: Arc<PageVerbs>) -> std::net::SocketAddr {
+    let listener = crate::pages::bind_page_listener(0).unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(sot_platform::identity::peer_owner::serve_own(listener, "page-shared-test", move |stream| {
+        let verbs = verbs.clone();
+        async move { handle_conn(stream, ServeMode::Prefix, verbs).await.expect("page connection"); }
+    }));
+    addr
+}
+
+async fn post_raw(addr: std::net::SocketAddr, nonce: &str, body: &str) -> (u16, serde_json::Value) {
+    post_declared(addr, nonce, body.len(), body).await
+}
+
+/// A post that declares `length` bytes and sends `body`: a refusal for the length alone is answered unread, so a test of
+/// one sends the head only, as the cap's other tests do.
+async fn post_declared(addr: std::net::SocketAddr, nonce: &str, length: usize, body: &str) -> (u16, serde_json::Value) {
+    let mut stream = TcpStream::connect(addr).await.unwrap();
+    stream.write_all(format!("POST /{nonce}/ HTTP/1.1\r\nHost: {addr}\r\nOrigin: http://{addr}\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n{body}").as_bytes()).await.unwrap();
+    let mut bytes = Vec::new();
+    tokio::time::timeout(Duration::from_secs(8), stream.read_to_end(&mut bytes)).await.unwrap().unwrap();
+    let text = String::from_utf8(bytes).unwrap();
+    (text.split_whitespace().nth(1).unwrap().parse().unwrap(), serde_json::from_str(text.split("\r\n\r\n").nth(1).unwrap_or("null")).unwrap_or_default())
+}
+
+async fn post_json(addr: std::net::SocketAddr, nonce: &str, body: serde_json::Value) -> (u16, serde_json::Value) {
+    post_raw(addr, nonce, &body.to_string()).await
+}
+
+/// What the stand-in operations were called with, in order.
+type Calls = Arc<std::sync::Mutex<Vec<String>>>;
+
+fn stand_in(calls: &Calls, refusal: Option<(&'static str, &'static str)>) -> verbs::SharedOps {
+    let refuse = move || refusal.map(|(code, words)| verbs::SharedRefusal { code, words: words.into() });
+    let (a, b, c) = (calls.clone(), calls.clone(), calls.clone());
+    verbs::SharedOps {
+        read: Arc::new(move |after| {
+            a.lock().unwrap().push(format!("read {after:?}"));
+            refuse().map_or_else(|| Ok(json!({"ok": true, "revision": 17, "after": after})), Err)
+        }),
+        change: Arc::new(move |sets| {
+            b.lock().unwrap().push(format!("change {}", serde_json::Value::Array(sets)));
+            refuse().map_or_else(|| Ok(json!({"ok": true, "change_id": "c1", "revision": 18})), Err)
+        }),
+        dismiss: Arc::new(move |id| {
+            c.lock().unwrap().push(format!("dismiss {id}"));
+            refuse().map_or_else(|| Ok(json!({"ok": true, "revision": 19})), Err)
+        }),
+    }
+}
+
+fn plain_verbs() -> PageVerbs {
+    PageVerbs::new(Arc::new(|| Ok(Vec::new())), Arc::new(|_| Err("no row".into())), Arc::new(|_| None), tokio::sync::broadcast::channel(16).0)
+}
+
+/// Each shared verb is answered only to a document holding the right, and only once the daemon has the operations.
+#[tokio::test]
+async fn the_shared_verbs_need_the_right_and_the_operations_and_pass_their_fields() {
+    let root = tempfile::tempdir().unwrap();
+    const OWNER: u64 = 8_000_000_081;
+    let site = || Site::plain(root.path().to_path_buf());
+    let ordinary = set_root(OWNER, site()).unwrap();
+    let shared = set_root_scoped(OWNER, site(), "index.html", ReplyScope::None, true).unwrap();
+    let requests = [
+        json!({"verb": "shared.read"}),
+        json!({"verb": "shared.change", "sets": [{"kind": "task"}]}),
+        json!({"verb": "shared.dismiss", "change_id": "c1"}),
+    ];
+    let calls: Calls = Arc::default();
+    let addr = serve_posts(Arc::new(plain_verbs().with_shared(stand_in(&calls, None)))).await;
+    for request in &requests {
+        let (status, answer) = post_json(addr, &ordinary, request.clone()).await;
+        assert_eq!((status, answer["code"].as_str()), (403, Some("no_shared_scope")), "{request}: {answer}");
+        assert!(answer["error"].as_str().unwrap().contains("sot-fe docs"), "{answer}");
+    }
+    assert!(calls.lock().unwrap().is_empty(), "a document without the right reached an operation");
+    // A daemon that has joined nothing answers every verb 409 not_joined, and still 403 to a document without the right.
+    let addr_none = serve_posts(Arc::new(plain_verbs())).await;
+    for request in &requests {
+        let (status, answer) = post_json(addr_none, &shared, request.clone()).await;
+        assert_eq!((status, answer["code"].as_str()), (409, Some("not_joined")), "{request}: {answer}");
+        assert_eq!(post_json(addr_none, &ordinary, request.clone()).await.0, 403);
+    }
+    let (status, answer) = post_json(addr, &shared, json!({"verb": "shared.read"})).await;
+    assert_eq!((status, answer["revision"].clone(), answer["after"].clone()), (200, json!(17), json!(null)), "{answer}");
+    let (status, answer) = post_json(addr, &shared, json!({"verb": "shared.read", "after": 16})).await;
+    assert_eq!((status, answer["after"].clone()), (200, json!(16)), "{answer}");
+    let sets = json!([{"kind": "task", "id": "a", "field": "title", "expected": null, "value": "Fit"}]);
+    let (status, answer) = post_json(addr, &shared, json!({"verb": "shared.change", "sets": sets})).await;
+    assert_eq!((status, answer["change_id"].as_str()), (200, Some("c1")), "{answer}");
+    let (status, answer) = post_json(addr, &shared, json!({"verb": "shared.dismiss", "change_id": "c1"})).await;
+    assert_eq!((status, answer["revision"].clone()), (200, json!(19)), "{answer}");
+    assert_eq!(calls.lock().unwrap().clone(), ["read None", "read Some(16)", &format!("change {sets}"), "dismiss c1"]);
+    // A request the pages layer can see is wrong calls nothing.
+    calls.lock().unwrap().clear();
+    for (request, code) in [
+        (json!({"verb": "shared.dismiss"}), "bad_request"),
+        (json!({"verb": "shared.dismiss", "change_id": ""}), "bad_request"),
+        (json!({"verb": "shared.read", "after": "17"}), "bad_request"),
+        (json!({"verb": "shared.change"}), "bad_change"),
+        (json!({"verb": "shared.change", "sets": "x"}), "bad_change"),
+    ] {
+        let (status, answer) = post_json(addr, &shared, request.clone()).await;
+        assert_eq!((status, answer["code"].as_str()), (400, Some(code)), "{request}: {answer}");
+    }
+    assert!(calls.lock().unwrap().is_empty(), "a malformed request reached an operation");
+    remove_root(OWNER);
+}
+
+/// The operations' refusal codes become the statuses the page was promised, with the operation's words.
+#[tokio::test]
+async fn a_refusal_from_a_shared_operation_keeps_its_code_and_words_and_takes_its_status() {
+    let root = tempfile::tempdir().unwrap();
+    const OWNER: u64 = 8_000_000_082;
+    let shared = set_root_scoped(OWNER, Site::plain(root.path().to_path_buf()), "index.html", ReplyScope::None, true).unwrap();
+    for (code, status) in [("bad_change", 400), ("not_joined", 409), ("outbox_full", 409), ("bad_request", 400)] {
+        let calls: Calls = Arc::default();
+        let addr = serve_posts(Arc::new(plain_verbs().with_shared(stand_in(&calls, Some((code, "words of the operation")))))).await;
+        for request in [json!({"verb": "shared.read"}), json!({"verb": "shared.change", "sets": []}), json!({"verb": "shared.dismiss", "change_id": "c"})] {
+            let (got, answer) = post_json(addr, &shared, request.clone()).await;
+            assert_eq!((got, answer["code"].as_str(), answer["error"].as_str()), (status, Some(code), Some("words of the operation")), "{request}");
+        }
+    }
+    remove_root(OWNER);
+}
+
+/// A shared document may post 64 KiB, any other 4 KiB; the cap is chosen before the verb is known.
+#[tokio::test]
+async fn a_shared_document_may_post_64_kib_and_any_other_only_4_kib() {
+    let root = tempfile::tempdir().unwrap();
+    const OWNER: u64 = 8_000_000_083;
+    let site = || Site::plain(root.path().to_path_buf());
+    let ordinary = set_root(OWNER, site()).unwrap();
+    let shared = set_root_scoped(OWNER, site(), "index.html", ReplyScope::None, true).unwrap();
+    let calls: Calls = Arc::default();
+    let addr = serve_posts(Arc::new(plain_verbs().with_shared(stand_in(&calls, None)))).await;
+    let padded = |verb: &str, total: usize| {
+        let head = format!("{{\"verb\":\"{verb}\"}}");
+        format!("{head}{}", " ".repeat(total - head.len()))
+    };
+    let sets = |total: usize| {
+        // One set whose value is a list of 15 strings of 4 KiB, then padding to the exact size.
+        let value: Vec<String> = (0..15).map(|_| "v".repeat(4096)).collect();
+        let head = format!("{{\"verb\":\"shared.change\",\"sets\":[{{\"kind\":\"task\",\"value\":{}}}]}}", json!(value));
+        format!("{head}{}", " ".repeat(total - head.len()))
+    };
+    for nonce in [&ordinary, &shared] {
+        assert_eq!(post_raw(addr, nonce, &padded("states", 4096)).await.0, 200, "4 KiB passes both");
+    }
+    let (status, answer) = post_raw(addr, &shared, &sets(64 * 1024)).await;
+    assert_eq!(status, 200, "a 64 KiB change from a shared document: {answer}");
+    assert!(calls.lock().unwrap().last().is_some_and(|c| c.starts_with("change ")));
+    let (status, answer) = post_declared(addr, &ordinary, 64 * 1024, "").await;
+    assert_eq!((status, answer["code"].as_str()), (413, Some("body_too_large")), "{answer}");
+    let (status, answer) = post_declared(addr, &shared, 64 * 1024 + 1, "").await;
+    assert_eq!((status, answer["code"].as_str()), (413, Some("body_too_large")), "{answer}");
+    assert!(answer["error"].as_str().unwrap().contains("64 KiB"), "{answer}");
+    // With no operations to answer, a shared document gets the ordinary cap too.
+    let addr_none = serve_posts(Arc::new(plain_verbs())).await;
+    assert_eq!(post_declared(addr_none, &shared, 4097, "").await.0, 413);
+    remove_root(OWNER);
+}
+
+/// Changes and dismissals share the action slots and reads the polling slots: four stalled calls of one class leave the
+/// other class answering, and a fifth of the stalled class is refused.
+#[tokio::test]
+async fn stalled_shared_changes_do_not_stop_reads_and_stalled_reads_do_not_stop_changes() {
+    for (reads_stalled, owner) in [(false, 8_000_000_084), (true, 8_000_000_085)] {
+        use std::sync::{Condvar, Mutex};
+        let gate = Arc::new((Mutex::new(false), Condvar::new()));
+        let _release = ReleaseWorkers(gate.clone());
+        let started = Arc::new(AtomicUsize::new(0));
+        let s = started.clone();
+        let stall = Arc::new(move || {
+            s.fetch_add(1, SeqCst);
+            let mut released = gate.0.lock().unwrap();
+            while !*released { released = gate.1.wait(released).unwrap(); }
+        });
+        let (read_stall, change_stall) = (stall.clone(), stall);
+        let ops = verbs::SharedOps {
+            read: Arc::new(move |_| { if reads_stalled { read_stall(); } Ok(json!({"ok": true})) }),
+            change: Arc::new(move |_| { if !reads_stalled { change_stall(); } Ok(json!({"ok": true})) }),
+            dismiss: Arc::new(|_| Ok(json!({"ok": true}))),
+        };
+        let root = tempfile::tempdir().unwrap();
+        let shared = set_root_scoped(owner, Site::plain(root.path().to_path_buf()), "index.html", ReplyScope::None, true).unwrap();
+        let addr = serve_posts(Arc::new(plain_verbs().with_shared(ops))).await;
+        let read = json!({"verb": "shared.read"});
+        let change = json!({"verb": "shared.change", "sets": []});
+        let (stalled, healthy) = if reads_stalled { (read, change) } else { (change, read) };
+        let requests: Vec<_> = (0..4).map(|_| {
+            let (nonce, request) = (shared.clone(), stalled.clone());
+            tokio::spawn(async move { post_json(addr, &nonce, request).await })
+        }).collect();
+        tokio::time::timeout(Duration::from_secs(3), async {
+            while started.load(SeqCst) != 4 { tokio::time::sleep(Duration::from_millis(10)).await; }
+        }).await.expect("four stalled calls admitted");
+        let (status, answer) = tokio::time::timeout(Duration::from_secs(1), post_json(addr, &shared, stalled.clone())).await.expect("refused at once");
+        assert_eq!((status, answer["code"].as_str()), (503, Some("server_busy")), "{answer}");
+        let (status, answer) = tokio::time::timeout(Duration::from_secs(1), post_json(addr, &shared, healthy)).await.expect("the other class answers");
+        assert_eq!(status, 200, "{answer}");
+        // A dismissal is an action as a change is.
+        let dismissed = post_json(addr, &shared, json!({"verb": "shared.dismiss", "change_id": "c"})).await;
+        assert_eq!(dismissed.0, if reads_stalled { 200 } else { 503 }, "{}", dismissed.1);
+        for request in requests {
+            let (status, answer) = tokio::time::timeout(Duration::from_secs(7), request).await.expect("handler deadline").unwrap();
+            assert_eq!((status, answer["code"].as_str()), (503, Some("handler_timeout")), "{answer}");
+        }
+        remove_root(owner);
+    }
+}

@@ -111,7 +111,9 @@ pub(crate) async fn read_request<S: AsyncRead + AsyncWrite + Unpin>(
 }
 
 /// The page channel's body cap. No other page request consumes a body.
-const MAX_BODY: usize = 4 * 1024;
+pub(crate) const MAX_BODY: usize = 4 * 1024;
+/// The cap for a POST from a document holding the shared right, whose `shared.change` carries up to 32 values of 4 KiB.
+pub(crate) const SHARED_BODY: usize = 64 * 1024;
 
 pub(crate) struct BodyRefusal {
     pub status: &'static str,
@@ -125,18 +127,20 @@ pub(crate) async fn read_body<S: AsyncRead + Unpin>(
     stream: &mut S,
     buf: &mut Vec<u8>,
     request: &Request,
+    max: usize,
 ) -> Result<std::result::Result<Vec<u8>, BodyRefusal>> {
     let length = if request.transfer_encoding { None } else { request.content_length };
     let Some(length) = length else {
         return Ok(Err(BodyRefusal { status: "411 Length Required", code: "length_required", words: "one valid Content-Length is required; transfer encoding is not supported" }));
     };
-    if length > MAX_BODY {
-        return Ok(Err(BodyRefusal { status: "413 Content Too Large", code: "body_too_large", words: "the page request body is over 4 KiB" }));
+    if length > max {
+        let words = if max == MAX_BODY { "the page request body is over 4 KiB" } else { "the page request body is over 64 KiB" };
+        return Ok(Err(BodyRefusal { status: "413 Content Too Large", code: "body_too_large", words }));
     }
     let read = async {
         while buf.len() < length {
             let mut chunk = [0; MAX_BODY];
-            let want = length - buf.len();
+            let want = (length - buf.len()).min(MAX_BODY);
             let n = stream.read(&mut chunk[..want]).await?;
             if n == 0 { return Ok::<_, std::io::Error>(false); }
             buf.extend_from_slice(&chunk[..n]);

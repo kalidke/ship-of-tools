@@ -52,7 +52,7 @@ async fn a_body_dripped_past_the_bound_is_refused_at_the_bound() {
         }
     });
     let start = tokio::time::Instant::now();
-    let result = read_body(&mut server, &mut buf, &request).await.unwrap();
+    let result = read_body(&mut server, &mut buf, &request, MAX_BODY).await.unwrap();
     let refusal = result.err().expect("incomplete body refused");
     assert_eq!(refusal.status, "408 Request Timeout");
     assert!(start.elapsed() >= IDLE_BOUND && start.elapsed() < IDLE_BOUND + Duration::from_secs(1));
@@ -65,7 +65,7 @@ async fn a_short_body_is_refused() {
     client.shutdown().await.unwrap();
     let mut buf = Vec::new();
     let request = read_request(&mut server, &mut buf).await.unwrap().unwrap();
-    let refusal = read_body(&mut server, &mut buf, &request).await.unwrap().err().expect("short body refused");
+    let refusal = read_body(&mut server, &mut buf, &request, MAX_BODY).await.unwrap().err().expect("short body refused");
     assert_eq!(refusal.status, "400 Bad Request");
     assert_eq!(refusal.code, "bad_request");
 }

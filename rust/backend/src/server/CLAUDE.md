@@ -207,7 +207,8 @@ of each.
     module can name them. What remains reachable crate-wide is the entry's (`server::run`, `server::refuse_live_socket`)
     and the server-owned modules at the crate root (`clients*`, `session`, `daemon_log`, `paths`): the services take
     `Session` (the revision ring's handle) as an argument, and no longer take the roster: pages is given the window's key
-    and the away windows as a closure, and `PageVerbs` with the states, handle and window lookups and fe-command bus;
+    and the away windows as a closure, and `PageVerbs` with the states, handle and window lookups and fe-command bus (and, once a
+    daemon joins a shared workspace, its three operations for the shared page verbs; none is given yet);
     the updater the count of attached windows and the owner of the update's state (`update::Status`, distribution's,
     made in `run` and kept in `Services`; `version.query` and `update.check` are handed the same one, and each
     control connection takes a reader of it, guarantee 16),

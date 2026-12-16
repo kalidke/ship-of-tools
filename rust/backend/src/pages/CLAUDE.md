@@ -85,10 +85,24 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   never has it, and nothing a page sends (a body, a query) sets or raises it. `states.shared` reports it for the
   requesting document, and the page channel hands it to the verbs beside the reply scope as a plain bool (`site/mod.rs`
   to `PageVerbs::serve` and `dispatch`). Confinement is `docs.open`'s, unchanged: a page outside every known workspace is
-  refused whether or not it asks for the right. No verb checks it yet; `shared.read` and `shared.change` come with the
-  shared workspace. Limits the home page keeps: every prefix page shares one origin (`http://127.0.0.1:<port>`), so a page
+  refused whether or not it asks for the right. The three shared verbs below check it. Limits the home page keeps: every prefix page shares one origin (`http://127.0.0.1:<port>`), so a page
   holding the right opens other pages only through the `open` verb, never `window.open` (an opened page would hold
   `opener`), and keeps its own URL, which holds its nonce, out of storage that other prefix pages read.
+- Three verbs read and change the person's shared workspace records: `shared.read` (with an optional `after`, a
+  revision), `shared.change` (`sets`, a list) and `shared.dismiss` (`change_id`). Pages does not hold the work: the
+  server gives `PageVerbs`, by `with_shared`, one optional capability, `SharedOps`, of three operations, each taking the
+  request's decoded fields and returning the answer's JSON (`ok` included) or a `SharedRefusal` (a code and words),
+  and each may block, so it runs on a blocking thread that keeps the verb's slot until it ends, as `states` does. After
+  the capability, Origin and a live grant (the same checks every verb passes, the grant checked again before an answer
+  is sent), a shared verb from a document without the right answers 403 `no_shared_scope`, its words naming `sot-fe
+  docs --shared`, and calls nothing; with the right but no capability (a daemon that has joined no workspace, and every
+  daemon until the shared client is wired in) it answers 409 `not_joined`. A request pages can see is wrong calls
+  nothing: `shared.dismiss` without a non-empty `change_id` and a non-numeric `after` answer 400 `bad_request`, and a
+  `shared.change` whose `sets` is not a list 400 `bad_change`. An operation's refusal keeps its code and words, and its
+  status is `bad_change` and `bad_request` 400, `not_joined` and `outbox_full` 409, any other code 500. `shared.read`
+  takes a polling slot (the `states` class), `shared.change` and `shared.dismiss` action slots, so four stalled
+  changes leave reads answering and four stalled reads leave changes answering; a shared verb's deadline is the 5 s
+  `HANDLER_BOUND` even on a grant with a reply scope.
 - A site's POST channel admits a live site capability first (prefix nonce or explicit pool secret), then requires
   `Origin` to equal `http://` plus the request's own `Host`. Missing, null, repeated or foreign origins are refused
   with 403 `forbidden`; a missing nonce is a file 404. No command runs before these checks. GET and HEAD remain files;
@@ -99,7 +113,9 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   so a surviving old tab cannot act for the new owner even when the browser sends the new tab's cookie. The captured
   owner and nonce/secret are checked again after blocking work, before returning states or sending a command.
   POSTs never set a file cookie, so an earlier grant's slow verb cannot overwrite a newer document's cookie.
-- A POST body requires one valid `Content-Length`, at most 4 KiB, read within 30 s (`IDLE_BOUND`). Missing or invalid
+- A POST body requires one valid `Content-Length`, at most 4 KiB (64 KiB when the document holds the shared right and
+  `PageVerbs` has the shared operations: the verb is not known until the body is read, so the cap follows the right and
+  the capability, and the four body readers hold at most 256 KiB), read within 30 s (`IDLE_BOUND`). Missing or invalid
   lengths and transfer encoding answer 411; oversize answers 413; an incomplete body answers 400, a timed-out body
   408. These refusals close the connection. A consumed body leaves the connection open unless requested closed,
   including after a bad JSON object or verb. Verb answers are JSON with `Cache-Control: no-store`: success has
@@ -208,7 +224,7 @@ Elsewhere: rust/frontend/src/pages.rs (the window's page proxy).
 - `ops_error_tests.rs`: direct cross-platform tables for Quarto failure selection, bounded ERROR retention and transport guidance; one Unix real-handler flood stand-in through the shared `test_isolated::run_isolated` owner checks reply code, no blob, one render, partial-HTML removal and the real writer/decoder boundary.
 - `proxy.rs`: `proxy.connect`, the loopback allowlist, the browser-port table and its receiver (`PagesGrants`).
 - `site/`: the static-site server (own page).
-- `site/verbs.rs`: the page channel and its four server-supplied capabilities; it reads no row registry or roster.
+- `site/verbs.rs`: the page channel and its server-supplied capabilities (four, and the optional shared operations); it reads no row registry or roster.
 - `site/grant.rs`: entry reply scopes, the grant-wide shared right and the ordinary pool credential used for other document navigation.
 
 Page channel tests: `tests/page_channel.rs` drives a real daemon, `docs.open`, separate windows and their redials,
@@ -257,5 +273,9 @@ Landing A's scope proofs in `tests/page_channel.rs`: `states_reports_the_entry_s
 `a_post_cannot_set_the_shared_right_and_a_page_it_opens_or_embeds_has_none`, and in `site/links_case_tests.rs`
 `a_shared_grant_has_no_right_on_a_document_reached_through_a_link_out_of_the_site_folder`; the window's side is
 `persist/settings_tests.rs::the_shared_right_goes_only_to_the_home_page_the_settings_name` and the native fixture
-`result_target_uses_host_and_listed_identity`. Direct delivery: `site/verbs_tests.rs::
+`result_target_uses_host_and_listed_identity`. The shared verbs' proofs in
+`site/verbs_tests.rs`: `the_shared_verbs_need_the_right_and_the_operations_and_pass_their_fields`,
+`a_refusal_from_a_shared_operation_keeps_its_code_and_words_and_takes_its_status`,
+`a_shared_document_may_post_64_kib_and_any_other_only_4_kib` and
+`stalled_shared_changes_do_not_stop_reads_and_stalled_reads_do_not_stop_changes`. Direct delivery: `site/verbs_tests.rs::
 a_scoped_reply_is_delivered_directly_and_a_row_scope_answers_only_its_row`.
