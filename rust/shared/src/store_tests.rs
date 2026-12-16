@@ -5,11 +5,14 @@ use std::path::Path;
 use serde_json::{json, Value as Json};
 
 use crate::{
-    Changed, Code, ReadAnswer, Record, Refusal, Removed, Set, SetResult, Store, StoreError, Value,
+    Change, Changed, Code, Key, ReadAnswer, Record, Refusal, Removed, Set, SetResult, Store,
+    StoreError, Value,
 };
 
 const TASK: &str = "11111111111111111111111111111111";
 const OTHER: &str = "22222222222222222222222222222222";
+const WS: &str = "0f1e2d3c4b5a69788796a5b4c3d2e1f0";
+const ME: &str = "a1a2a3a4a5a6a7a8a9aaabacadaeaf00";
 
 fn task(id: &str, title: &str) -> Record {
     let mut r = Record {
@@ -45,7 +48,7 @@ fn title(id: &str, value: &str) -> Vec<Set> {
 }
 
 fn open(dir: &Path) -> Store {
-    Store::open(&dir.join("shared")).unwrap()
+    Store::open(&dir.join("shared"), WS, ME).unwrap()
 }
 
 fn answer(id: &str, results: Vec<SetResult>) -> Changed {
@@ -53,6 +56,17 @@ fn answer(id: &str, results: Vec<SetResult>) -> Changed {
         change_id: id.into(),
         position: 7,
         sets: results,
+    }
+}
+
+/// The store's `view()` as the JSON a page is given.
+trait Shown {
+    fn shown(&self) -> Json;
+}
+
+impl Shown for Store {
+    fn shown(&self) -> Json {
+        serde_json::to_value(self.view()).unwrap()
     }
 }
 
@@ -75,6 +89,11 @@ fn a_queued_change_survives_a_reopen_and_its_answer_removes_it() {
         (first.as_str(), 100, "page")
     );
     assert_eq!(next.sets, title(TASK, "one"));
+    // The change is held as it is sent: the workspace and the person it is for are in it.
+    assert_eq!(
+        (next.workspace.as_str(), next.for_member.as_deref()),
+        (WS, Some(ME))
+    );
     // Asked twice, the next change is the same one with the same id: a lost answer is sent again as it was.
     assert_eq!(store.next().unwrap().change_id, first);
 
@@ -84,7 +103,7 @@ fn a_queued_change_survives_a_reopen_and_its_answer_removes_it() {
     assert_eq!(store.next().unwrap().change_id, second);
     let store = open(dir.path());
     assert_eq!(store.next().unwrap().change_id, second);
-    assert_eq!(store.view()["waiting"].as_array().unwrap().len(), 1);
+    assert_eq!(store.shown()["waiting"].as_array().unwrap().len(), 1);
 }
 
 #[test]
@@ -113,11 +132,11 @@ fn a_conflict_is_kept_and_a_new_change_of_the_field_clears_it() {
         ))
         .unwrap();
     let held = json!([{"change_id": id, "kind": "task", "id": TASK, "field": "title", "mine": "mine", "stored": "theirs"}]);
-    assert_eq!(store.view()["conflicts"], held);
+    assert_eq!(store.shown()["conflicts"], held);
 
-    // The conflict is in the copy's file: a reopen holds it, with nothing flushed by the caller.
+    // The conflict is in the outbox's file: a reopen holds it, with nothing flushed by the caller.
     let mut store = open(dir.path());
-    assert_eq!(store.view()["conflicts"], held);
+    assert_eq!(store.shown()["conflicts"], held);
 
     // A new change of another field of the record keeps it; one of the same field clears it.
     store
@@ -127,10 +146,10 @@ fn a_conflict_is_kept_and_a_new_change_of_the_field_clears_it() {
             "page",
         )
         .unwrap();
-    assert_eq!(store.view()["conflicts"], held);
+    assert_eq!(store.shown()["conflicts"], held);
     store.queue(title(TASK, "theirs"), 102, "page").unwrap();
-    assert_eq!(store.view()["conflicts"], json!([]));
-    assert_eq!(open(dir.path()).view()["conflicts"], json!([]));
+    assert_eq!(store.shown()["conflicts"], json!([]));
+    assert_eq!(open(dir.path()).shown()["conflicts"], json!([]));
 }
 
 #[test]
@@ -145,23 +164,11 @@ fn past_256_changes_or_1_mib_the_next_is_refused_and_the_file_is_unchanged() {
     let e = store.queue(title(TASK, "x"), 300, "page").unwrap_err();
     assert!(matches!(e, StoreError::Full(_)), "{e}");
     assert_eq!(std::fs::read(&file).unwrap(), before);
-    assert_eq!(store.view()["waiting"].as_array().unwrap().len(), 256);
+    assert_eq!(store.shown()["waiting"].as_array().unwrap().len(), 256);
 
-    // Nine changes of 32 sets of 4,096 bytes are past 1 MiB.
+    // Changes of 15 sets of 4,000 bytes are about 63 KB each, within what can be signed, and 17 of them are past 1 MiB.
     let dir = tempfile::tempdir().unwrap();
     let mut store = open(dir.path());
-    let big = |n: usize| -> Vec<Set> {
-        (0..32)
-            .map(|i| {
-                set(
-                    &format!("{n:030}{i:02x}"),
-                    "title",
-                    Value::Null,
-                    Value::Text("x".repeat(4096)),
-                )
-            })
-            .collect()
-    };
     let mut queued = 0;
     let refused = loop {
         match store.queue(big(queued), 1, "page") {
@@ -170,11 +177,25 @@ fn past_256_changes_or_1_mib_the_next_is_refused_and_the_file_is_unchanged() {
         }
     };
     assert!(
-        matches!(refused, StoreError::Full(_)) && (7..=8).contains(&queued),
+        matches!(refused, StoreError::Full(_)) && (15..=17).contains(&queued),
         "{queued}"
     );
     let file = dir.path().join("shared/outbox.json");
     assert!(std::fs::metadata(&file).unwrap().len() <= 1 << 20);
+}
+
+/// 15 sets of 4,000 bytes, each of its own field of its own record.
+fn big(n: usize) -> Vec<Set> {
+    (0..15)
+        .map(|i| {
+            set(
+                &format!("{n:030}{i:02x}"),
+                "title",
+                Value::Null,
+                Value::Text("x".repeat(4000)),
+            )
+        })
+        .collect()
 }
 
 #[test]
@@ -184,7 +205,10 @@ fn a_whole_read_drops_records_and_a_removed_one_is_dropped() {
     store.apply_read(&read(false, vec![task(TASK, "a"), task(OTHER, "b")], "s1"));
     store.flush().unwrap();
     assert_eq!(
-        open(dir.path()).view()["records"].as_array().unwrap().len(),
+        open(dir.path()).shown()["records"]
+            .as_array()
+            .unwrap()
+            .len(),
         2
     );
 
@@ -200,12 +224,12 @@ fn a_whole_read_drops_records_and_a_removed_one_is_dropped() {
         },
     ];
     store.apply_read(&gone);
-    let records = store.view()["records"].clone();
+    let records = store.shown()["records"].clone();
     assert_eq!(records.as_array().unwrap().len(), 1);
     assert_eq!(records[0]["id"], TASK);
 
     store.apply_read(&read(true, vec![task(OTHER, "c")], "s3"));
-    let records = store.view()["records"].clone();
+    let records = store.shown()["records"].clone();
     assert_eq!(records.as_array().unwrap().len(), 1);
     assert_eq!(records[0]["id"], OTHER);
     assert_eq!(store.since(), Some("s3"));
@@ -224,7 +248,7 @@ fn a_read_replaces_a_record_and_merges_names_and_the_copy_reopens() {
     store.flush().unwrap();
 
     let store = open(dir.path());
-    let view = store.view();
+    let view = store.shown();
     assert_eq!(view["records"].as_array().unwrap().len(), 1);
     assert_eq!(view["records"][0]["fields"]["title"], "b");
     assert_eq!(view["names"], json!({"m1": "Ann", "m2": "Bo"}));
@@ -241,7 +265,7 @@ fn a_read_not_flushed_is_lost_and_the_older_since_stands() {
     drop(store);
     let store = open(dir.path());
     assert_eq!(store.since(), Some("1"));
-    assert_eq!(store.view()["records"].as_array().unwrap().len(), 1);
+    assert_eq!(store.shown()["records"].as_array().unwrap().len(), 1);
 }
 
 #[test]
@@ -257,7 +281,7 @@ fn a_damaged_copy_is_set_aside_and_the_store_starts_empty() {
     std::fs::write(&cache, b"{\"version\": 1, \"records\": [").unwrap();
     let store = open(dir.path());
     assert_eq!(store.since(), None);
-    assert_eq!(store.view()["records"], json!([]));
+    assert_eq!(store.shown()["records"], json!([]));
     assert_eq!(store.next().unwrap().sets, title(TASK, "kept"));
     let aside = dir.path().join("shared/cache.json.damaged-1");
     assert_eq!(
@@ -292,11 +316,11 @@ fn a_damaged_queue_refuses_the_open_and_its_bytes_are_unchanged() {
     let file = dir.path().join("shared/outbox.json");
     for bytes in [
         &b"{\"version\": 1, \"changes\": [{"[..],
-        br#"{"version": 2, "changes": []}"#,
+        br#"{"version": 2, "changes": [], "conflicts": [], "refused": []}"#,
         b"\xff\xfe",
     ] {
         std::fs::write(&file, bytes).unwrap();
-        let e = Store::open(&dir.path().join("shared"))
+        let e = Store::open(&dir.path().join("shared"), WS, ME)
             .err()
             .expect("the open is refused");
         assert!(matches!(e, StoreError::Damaged(_)));
@@ -309,29 +333,28 @@ fn a_damaged_queue_refuses_the_open_and_its_bytes_are_unchanged() {
 fn the_revision_moves_for_a_change_and_not_for_a_read_that_changed_nothing() {
     let dir = tempfile::tempdir().unwrap();
     let mut store = open(dir.path());
-    assert_eq!(store.revision(), 1);
+    let r = store.revision();
     assert!(store.apply_read(&read(false, vec![task(TASK, "a")], "1")));
-    assert_eq!(store.revision(), 2);
+    assert_eq!(store.revision(), r + 1);
     // The same record again, a new `since`: nothing a page shows changed.
     assert!(!store.apply_read(&read(false, vec![task(TASK, "a")], "2")));
-    assert_eq!(store.revision(), 2);
+    assert_eq!(store.revision(), r + 1);
     assert!(!store.apply_read(&read(true, vec![task(TASK, "a")], "3")));
-    assert_eq!(store.revision(), 2);
+    assert_eq!(store.revision(), r + 1);
     assert!(store.apply_read(&read(true, vec![], "4")));
-    assert_eq!(store.revision(), 3);
+    assert_eq!(store.revision(), r + 2);
 
     let id = store.queue(title(TASK, "x"), 1, "page").unwrap();
-    assert_eq!(store.revision(), 4);
+    assert_eq!(store.revision(), r + 3);
     let conflict = SetResult::Conflict {
         stored: Value::Null,
     };
     store.answered(&answer(&id, vec![conflict])).unwrap();
-    assert_eq!(store.revision(), 5);
+    assert_eq!(store.revision(), r + 4);
     store.queue(title(TASK, "y"), 2, "page").unwrap();
-    assert_eq!(store.revision(), 6);
+    assert_eq!(store.revision(), r + 5);
     store.moved();
-    assert_eq!(store.revision(), 7);
-    assert_eq!(open(dir.path()).revision(), 1);
+    assert_eq!(store.revision(), r + 6);
 }
 
 #[cfg(unix)]
@@ -356,6 +379,7 @@ fn both_files_are_owner_only() {
 fn a_set_with_an_unknown_kind_or_field_is_refused_before_it_is_queued() {
     let dir = tempfile::tempdir().unwrap();
     let mut store = open(dir.path());
+    let r = store.revision();
     let mut other_kind = set(TASK, "title", Value::Null, Value::Text("x".into()));
     other_kind.kind = "spaceship".into();
     let cases = [
@@ -387,7 +411,7 @@ fn a_set_with_an_unknown_kind_or_field_is_refused_before_it_is_queued() {
     }
     assert!(store.next().is_none());
     assert!(!dir.path().join("shared/outbox.json").exists());
-    assert_eq!(store.revision(), 1);
+    assert_eq!(store.revision(), r);
     let e = store
         .queue(
             vec![set(TASK, "colour", Value::Null, Value::Null)],
@@ -445,13 +469,13 @@ fn a_change_the_server_refuses_as_a_whole_leaves_the_queue_and_shows_as_refused(
         assert!(store.refuse(&first, &refusal(code)).unwrap());
         assert_eq!(store.revision(), before + 1);
         assert_eq!(store.next().unwrap().change_id, second);
-        let held = |s: &Store| s.view()["refused"].clone();
+        let held = |s: &Store| s.shown()["refused"].clone();
         let shown = json!([{"change_id": first, "made_at": 100, "sets": title(TASK, "one"), "code": code, "words": "no"}]);
         assert_eq!(held(&store), shown);
         // On disk before it returned: a reopen holds the refused entry and the queue without the change.
         let store = open(dir.path());
         assert_eq!(held(&store), shown);
-        assert_eq!(store.view()["waiting"].as_array().unwrap().len(), 1);
+        assert_eq!(store.shown()["waiting"].as_array().unwrap().len(), 1);
         assert_eq!(store.next().unwrap().change_id, second);
     }
 }
@@ -473,7 +497,7 @@ fn any_other_refusal_leaves_the_change_first_in_the_queue() {
         assert!(!store.refuse(&first, &refusal(code)).unwrap());
     }
     assert_eq!(store.next().unwrap().change_id, first);
-    assert_eq!(store.view()["refused"], json!([]));
+    assert_eq!(store.shown()["refused"], json!([]));
     assert_eq!(store.revision(), before);
     assert!(store.refuse(OTHER, &refusal(Code::NotAllowed)).is_err());
     assert_eq!(open(dir.path()).next().unwrap().change_id, first);
@@ -492,16 +516,16 @@ fn dismiss_removes_the_refused_entry_and_the_changes_conflicts_and_a_second_dism
         .unwrap();
     let refused = store.queue(title(OTHER, "x"), 101, "page").unwrap();
     store.refuse(&refused, &refusal(Code::NotAllowed)).unwrap();
-    assert_eq!(store.view()["conflicts"].as_array().unwrap().len(), 1);
-    assert_eq!(store.view()["refused"].as_array().unwrap().len(), 1);
+    assert_eq!(store.shown()["conflicts"].as_array().unwrap().len(), 1);
+    assert_eq!(store.shown()["refused"].as_array().unwrap().len(), 1);
 
     let before = store.revision();
     store.dismiss(&refused).unwrap();
-    assert_eq!(store.view()["refused"], json!([]));
-    assert_eq!(store.view()["conflicts"].as_array().unwrap().len(), 1);
+    assert_eq!(store.shown()["refused"], json!([]));
+    assert_eq!(store.shown()["conflicts"].as_array().unwrap().len(), 1);
     assert_eq!(store.revision(), before + 1);
     store.dismiss(&conflicted).unwrap();
-    assert_eq!(store.view()["conflicts"], json!([]));
+    assert_eq!(store.shown()["conflicts"], json!([]));
     assert_eq!(store.revision(), before + 2);
     let again = store.revision();
     store.dismiss(&conflicted).unwrap();
@@ -510,8 +534,8 @@ fn dismiss_removes_the_refused_entry_and_the_changes_conflicts_and_a_second_dism
     let store = open(dir.path());
     assert_eq!(
         (
-            store.view()["refused"].clone(),
-            store.view()["conflicts"].clone()
+            store.shown()["refused"].clone(),
+            store.shown()["conflicts"].clone()
         ),
         (json!([]), json!([]))
     );
@@ -528,7 +552,7 @@ fn the_copy_the_specification_gives_after_each_read_is_the_copy_the_store_holds(
         store.flush().unwrap();
         // The copy as held, and as read back from its file.
         for store in [&store, &open(dir.path())] {
-            let view = store.view();
+            let view = store.shown();
             let sorted = |records: &Json| {
                 let mut records: Vec<Record> = serde_json::from_value(records.clone()).unwrap();
                 records.sort_by(|a, b| (&a.kind, &a.id).cmp(&(&b.kind, &b.id)));
@@ -545,4 +569,223 @@ fn the_copy_the_specification_gives_after_each_read_is_the_copy_the_store_holds(
             assert_eq!(store.since(), copy["since"].as_str(), "{}", r["name"]);
         }
     }
+}
+
+/// Sets whose change, as the store queues it with `made_at` 1 and `via` "page", is exactly `len` bytes.
+fn sets_for_body(len: usize) -> Vec<Set> {
+    let mut sets: Vec<Set> = (0..16)
+        .map(|i| {
+            set(
+                &format!("{i:032x}"),
+                "title",
+                Value::Null,
+                Value::Text(String::new()),
+            )
+        })
+        .collect();
+    let probe = Change {
+        workspace: WS.into(),
+        change_id: "0".repeat(32),
+        made_at: 1,
+        via: "page".into(),
+        for_member: Some(ME.into()),
+        sets: sets.clone(),
+    };
+    let mut room = len - serde_json::to_vec(&probe).unwrap().len();
+    for s in &mut sets {
+        let n = room.min(4096);
+        s.value = Value::Text("x".repeat(n));
+        room -= n;
+    }
+    assert_eq!(room, 0);
+    sets
+}
+
+#[test]
+fn a_change_is_queued_as_it_is_signed_and_one_past_the_body_bound_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(dir.path());
+    store.queue(sets_for_body(65_536), 1, "page").unwrap();
+    let bytes = serde_json::to_vec(store.next().unwrap()).unwrap();
+    assert_eq!(bytes.len(), 65_536);
+    // What is queued can be signed, and after a reopen it is the same bytes.
+    assert!(Key::from_seed(&[7; 32])
+        .sign_request(store.next().unwrap(), 1)
+        .is_ok());
+    assert_eq!(
+        serde_json::to_vec(open(dir.path()).next().unwrap()).unwrap(),
+        bytes
+    );
+
+    let file = dir.path().join("shared/outbox.json");
+    let (before, r) = (std::fs::read(&file).unwrap(), store.revision());
+    let e = store.queue(sets_for_body(65_537), 1, "page").unwrap_err();
+    assert!(matches!(e, StoreError::Refused(_)) && words(e).contains("65536"));
+    assert_eq!(
+        (std::fs::read(&file).unwrap(), store.revision()),
+        (before, r)
+    );
+}
+
+#[test]
+fn refused_changes_and_conflicts_count_toward_the_outbox_bound() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(dir.path());
+    let mut ids = Vec::new();
+    while let Ok(id) = store.queue(big(ids.len()), 1, "page") {
+        ids.push(id);
+    }
+    for id in &ids {
+        assert!(store.refuse(id, &refusal(Code::NotAllowed)).unwrap());
+    }
+    assert!(store.next().is_none());
+    // The queue is empty, and the refused changes still fill the outbox: at most one more fits.
+    let mut more = 0;
+    let full = loop {
+        match store.queue(big(100 + more), 1, "page") {
+            Ok(_) => more += 1,
+            Err(e) => break e,
+        }
+    };
+    assert!(matches!(full, StoreError::Full(_)) && more <= 1, "{more}");
+    assert!(words(full).contains("dismiss"));
+    store.dismiss(&ids[0]).unwrap();
+    store.dismiss(&ids[1]).unwrap();
+    store.queue(big(200), 1, "page").unwrap();
+}
+
+#[test]
+fn a_later_conflict_of_the_same_field_replaces_the_earlier_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(dir.path());
+    let first = store.queue(title(TASK, "a"), 1, "page").unwrap();
+    let second = store.queue(title(TASK, "b"), 2, "page").unwrap();
+    for (id, stored) in [(&first, "s1"), (&second, "s2")] {
+        let conflict = SetResult::Conflict {
+            stored: Value::Text(stored.into()),
+        };
+        store.answered(&answer(id, vec![conflict])).unwrap();
+    }
+    let held = json!([{"change_id": second, "kind": "task", "id": TASK, "field": "title", "mine": "b", "stored": "s2"}]);
+    assert_eq!(store.shown()["conflicts"], held);
+    assert_eq!(open(dir.path()).shown()["conflicts"], held);
+}
+
+#[test]
+fn a_change_judged_again_is_not_refused_twice_or_refused_after_it_was_applied() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(dir.path());
+    let id = store.queue(title(TASK, "x"), 1, "page").unwrap();
+    let file = dir.path().join("shared/outbox.json");
+    let queued: Json = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+    // The file as it was, with the change back in the queue after the refusal: what a resend that the server judges
+    // again meets.
+    let put_back = |file: &Path| {
+        let mut now: Json = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
+        now["changes"] = queued["changes"].clone();
+        std::fs::write(file, serde_json::to_vec(&now).unwrap()).unwrap();
+    };
+    store.refuse(&id, &refusal(Code::BadRequest)).unwrap();
+    put_back(&file);
+    let mut store = open(dir.path());
+    assert_eq!(store.shown()["refused"].as_array().unwrap().len(), 1);
+    store.refuse(&id, &refusal(Code::NotAllowed)).unwrap();
+    let shown = store.shown();
+    assert_eq!(shown["refused"].as_array().unwrap().len(), 1);
+    assert_eq!(shown["refused"][0]["code"], "not_allowed");
+
+    // Applied this time: nothing is left refused.
+    put_back(&file);
+    let mut store = open(dir.path());
+    store
+        .answered(&answer(&id, vec![SetResult::Applied]))
+        .unwrap();
+    assert_eq!(store.shown()["refused"], json!([]));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_failed_write_changes_nothing_a_page_sees() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(dir.path());
+    let first = store.queue(title(TASK, "a"), 1, "page").unwrap();
+    let second = store.queue(title(OTHER, "b"), 2, "page").unwrap();
+    store.refuse(&first, &refusal(Code::NotAllowed)).unwrap();
+    let folder = dir.path().join("shared");
+    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o500)).unwrap();
+    let writable = std::fs::write(folder.join("probe"), b"").is_ok();
+    let (shown, r) = (store.shown(), store.revision());
+    let conflict = SetResult::Conflict {
+        stored: Value::Null,
+    };
+    let failed = [
+        store.dismiss(&first).is_err(),
+        store.answered(&answer(&second, vec![conflict])).is_err(),
+        store.refuse(&second, &refusal(Code::NotAllowed)).is_err(),
+        store.queue(title(TASK, "c"), 3, "page").is_err(),
+    ];
+    let after = (store.shown(), store.revision());
+    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o700)).unwrap();
+    if writable {
+        return; // an account that ignores permissions, such as root, cannot fail a write this way
+    }
+    assert_eq!(failed, [true; 4]);
+    assert_eq!(after, (shown, r));
+    // The retry after the fault leaves one refused entry of the change, not two.
+    store.refuse(&second, &refusal(Code::NotAllowed)).unwrap();
+    assert_eq!(store.shown()["refused"].as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn the_revision_never_repeats_across_opens() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut first = open(dir.path());
+    first.apply_read(&read(false, vec![task(TASK, "a")], "1"));
+    first.flush().unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    assert!(open(dir.path()).revision() > first.revision());
+}
+
+#[test]
+fn a_damaged_copy_loses_nothing_of_the_persons_own_work() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(dir.path());
+    let first = store.queue(title(TASK, "a"), 1, "page").unwrap();
+    let second = store.queue(title(OTHER, "b"), 2, "page").unwrap();
+    store.refuse(&first, &refusal(Code::NotAllowed)).unwrap();
+    let conflict = SetResult::Conflict {
+        stored: Value::Null,
+    };
+    store.answered(&answer(&second, vec![conflict])).unwrap();
+    store.queue(title(TASK, "c"), 3, "page").unwrap();
+    store.apply_read(&read(false, vec![task(TASK, "a")], "1"));
+    store.flush().unwrap();
+    std::fs::write(dir.path().join("shared/cache.json"), b"damaged").unwrap();
+    let store = open(dir.path());
+    let shown = store.shown();
+    assert_eq!(shown["records"], json!([]));
+    assert_eq!(shown["refused"].as_array().unwrap().len(), 1);
+    assert_eq!(shown["conflicts"].as_array().unwrap().len(), 1);
+    assert_eq!(shown["waiting"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn an_outbox_one_byte_past_the_read_bound_is_damaged_and_one_at_it_is_read() {
+    let dir = tempfile::tempdir().unwrap();
+    open(dir.path());
+    let file = dir.path().join("shared/outbox.json");
+    let empty = br#"{"version":1,"changes":[],"conflicts":[],"refused":[]}"#;
+    let pad = |len: u64| {
+        let mut bytes = empty.to_vec();
+        bytes.resize(len as usize, b' ');
+        std::fs::write(&file, &bytes).unwrap();
+    };
+    pad(crate::store::MAX_OUTBOX);
+    assert!(Store::open(&dir.path().join("shared"), WS, ME).is_ok());
+    pad(crate::store::MAX_OUTBOX + 1);
+    let e = Store::open(&dir.path().join("shared"), WS, ME)
+        .err()
+        .expect("refused");
+    assert!(matches!(e, StoreError::Damaged(_)));
 }

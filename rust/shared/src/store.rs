@@ -1,17 +1,18 @@
-//! What a person's hub keeps between connections, in one folder per workspace: the copy of what the person may see
-//! (`cache.json`) with the conflicts the server reported, and the queue of their changes not yet answered
-//! (`outbox.json`). No network: a later change connects it to the server.
+//! What a person's hub keeps between connections, in one folder per workspace: the copy of what reads gave
+//! (`cache.json`), and the person's own work (`outbox.json`): their changes not yet answered, the conflicts the server
+//! reported for them and the changes it refused. No network: a later change connects it to the server.
 
 use std::collections::BTreeMap;
 use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value as Json};
 use sot_platform::host::paths::ensure_private_dir;
 use sot_platform::host::{read_regular, write_durable_private};
 
+use crate::sign::MAX_BODY;
 use crate::text::{new_id, Words};
 use crate::{Change, Changed, Code, ReadAnswer, Record, Refusal, Request, Set, SetResult, Value};
 
@@ -20,10 +21,12 @@ const OUTBOX: &str = "outbox.json";
 /// Each file's own version, so a later release can read or refuse an older file.
 const VERSION: u32 = 1;
 const MAX_CACHE: u64 = 256 << 20;
-/// The queue holds at most 256 changes and 1 MiB of file; a file a little past that is damaged, not read.
+/// A change is queued only while the queue holds fewer than 256 changes and the outbox file would stay within 1 MiB.
 const MAX_CHANGES: usize = 256;
 const MAX_QUEUE: usize = 1 << 20;
-const MAX_OUTBOX: u64 = 2 << 20;
+/// What the outbox file may hold to be read. Past `MAX_QUEUE` only through answers: a conflict or a refusal cannot be
+/// refused, and one answer adds at most about 280 KiB, so this holds the answers of a full queue.
+pub(crate) const MAX_OUTBOX: u64 = 64 << 20;
 
 /// The fields a person's change may set, by kind (specification section 6, without the fields only the server sets).
 const SETTABLE: [(&str, &[&str]); 8] = [
@@ -45,11 +48,11 @@ const SETTABLE: [(&str, &[&str]); 8] = [
 pub enum StoreError {
     /// A file or the folder could not be read or written.
     Io(PathBuf, io::Error),
-    /// The queue file exists and cannot be read. It is left as it is: it holds the person's unsent work.
+    /// The outbox file exists and cannot be read. It is left as it is: it holds the person's unsent work.
     Damaged(PathBuf),
     /// A change this store will not queue, or an answer that is not the next change's: words for a person.
     Refused(Words),
-    /// The queue holds 256 changes or 1 MiB already.
+    /// The outbox holds 256 changes or 1 MiB already.
     Full(Words),
 }
 
@@ -69,15 +72,6 @@ impl fmt::Display for StoreError {
 }
 
 impl std::error::Error for StoreError {}
-
-/// A change not yet answered. `workspace` and `for` are added when it is sent.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Waiting {
-    pub change_id: String,
-    pub made_at: i64,
-    pub via: String,
-    pub sets: Vec<Set>,
-}
 
 /// A set of an answered change that the server refused because the field no longer held `expected`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -103,16 +97,9 @@ pub struct Refused {
 #[derive(Deserialize)]
 struct CacheFile {
     version: u32,
-    #[serde(default)]
     since: Option<String>,
-    #[serde(default)]
     records: Vec<Record>,
-    #[serde(default)]
     names: BTreeMap<String, String>,
-    #[serde(default)]
-    conflicts: Vec<Conflict>,
-    #[serde(default)]
-    refused: Vec<Refused>,
 }
 
 #[derive(Serialize)]
@@ -121,49 +108,77 @@ struct CacheOut<'a> {
     since: &'a Option<String>,
     records: Vec<&'a Record>,
     names: &'a BTreeMap<String, String>,
+}
+
+/// The person's own work, the whole of `outbox.json`: written whole by every operation on it, in memory only after the
+/// write has returned.
+#[derive(Clone, Serialize, Deserialize)]
+struct Outbox {
+    version: u32,
+    /// Each as it is sent, `workspace` and `for` included, oldest first.
+    changes: Vec<Change>,
+    conflicts: Vec<Conflict>,
+    refused: Vec<Refused>,
+}
+
+/// What a page is shown of the store, as the specification's read answer and the page verbs give it.
+#[derive(Serialize)]
+pub struct View<'a> {
+    records: Vec<&'a Record>,
+    names: &'a BTreeMap<String, String>,
+    waiting: Vec<Pending<'a>>,
     conflicts: &'a [Conflict],
     refused: &'a [Refused],
 }
 
-#[derive(Deserialize)]
-struct OutboxFile {
-    version: u32,
-    changes: Vec<Waiting>,
+#[derive(Serialize)]
+struct Pending<'a> {
+    change_id: &'a str,
+    made_at: i64,
+    sets: &'a [Set],
 }
 
-/// A workspace's copy, queue and conflicts, with the revision a page asks after.
+/// A workspace's copy and the person's own work, with the revision a page asks after.
 pub struct Store {
     folder: PathBuf,
+    workspace: String,
+    member: String,
     records: BTreeMap<(String, String), Record>,
     names: BTreeMap<String, String>,
     since: Option<String>,
-    conflicts: Vec<Conflict>,
-    refused: Vec<Refused>,
-    queue: Vec<Waiting>,
+    mine: Outbox,
     dirty: bool,
     revision: u64,
 }
 
 impl Store {
-    /// The store in `folder`, made there on first use. A copy that does not parse is renamed beside itself with
-    /// `.damaged-<n>` and the store starts without it; a queue that does not parse refuses the open.
-    pub fn open(folder: &Path) -> Result<Store, StoreError> {
+    /// The store in `folder` for `workspace` and the person's `member` id, made there on first use. A copy that does
+    /// not parse is renamed beside itself with `.damaged-<n>` and the store starts without it; an outbox that does not
+    /// parse refuses the open. The revision starts at the clock in milliseconds, so no open repeats a number an
+    /// earlier one gave.
+    pub fn open(folder: &Path, workspace: &str, member: &str) -> Result<Store, StoreError> {
         ensure_private_dir(folder).map_err(|e| StoreError::Io(folder.to_path_buf(), e))?;
+        let now = SystemTime::now().duration_since(UNIX_EPOCH);
         let mut store = Store {
             folder: folder.to_path_buf(),
+            workspace: workspace.into(),
+            member: member.into(),
             records: BTreeMap::new(),
             names: BTreeMap::new(),
             since: None,
-            conflicts: Vec::new(),
-            refused: Vec::new(),
-            queue: Vec::new(),
+            mine: Outbox {
+                version: VERSION,
+                changes: Vec::new(),
+                conflicts: Vec::new(),
+                refused: Vec::new(),
+            },
             dirty: false,
-            revision: 1,
+            revision: now.map_or(1, |d| d.as_millis() as u64),
         };
         let path = folder.join(OUTBOX);
         match read_regular(&path, MAX_OUTBOX) {
-            Ok(text) => match serde_json::from_str::<OutboxFile>(&text) {
-                Ok(file) if file.version == VERSION => store.queue = file.changes,
+            Ok(text) => match serde_json::from_str::<Outbox>(&text) {
+                Ok(file) if file.version == VERSION => store.mine = file,
                 _ => return Err(StoreError::Damaged(path)),
             },
             Err(e) if e.kind() == io::ErrorKind::NotFound => {}
@@ -188,8 +203,6 @@ impl Store {
     fn take_cache(&mut self, file: CacheFile) {
         self.since = file.since;
         self.names = file.names;
-        self.conflicts = file.conflicts;
-        self.refused = file.refused;
         for r in file.records {
             self.records.insert((r.kind.clone(), r.id.clone()), r);
         }
@@ -252,7 +265,8 @@ impl Store {
         changed
     }
 
-    /// Writes the copy if a read changed it since the last write. The caller writes at most once every 2 s.
+    /// Writes the copy if a read changed it since the last write; only this writes it. The caller writes at most once
+    /// every 2 s.
     pub fn flush(&mut self) -> Result<(), StoreError> {
         if !self.dirty {
             return Ok(());
@@ -262,84 +276,89 @@ impl Store {
             since: &self.since,
             records: self.records.values().collect(),
             names: &self.names,
-            conflicts: &self.conflicts,
-            refused: &self.refused,
         };
-        self.write(CACHE, &serde_json::to_vec(&file).expect("the copy writes"))?;
+        let path = self.folder.join(CACHE);
+        let bytes = serde_json::to_vec(&file).expect("the copy writes");
+        write_durable_private(&path, &bytes).map_err(|e| StoreError::Io(path, e))?;
         self.dirty = false;
         Ok(())
     }
 
-    fn write(&self, name: &str, bytes: &[u8]) -> Result<(), StoreError> {
-        let path = self.folder.join(name);
-        write_durable_private(&path, bytes).map_err(|e| StoreError::Io(path, e))
+    /// Writes `next` as the whole outbox and only then holds it in memory and moves the revision, so a failed write
+    /// changes nothing a page sees.
+    fn commit(&mut self, next: Outbox, bytes: Vec<u8>) -> Result<(), StoreError> {
+        let path = self.folder.join(OUTBOX);
+        write_durable_private(&path, &bytes).map_err(|e| StoreError::Io(path, e))?;
+        self.mine = next;
+        self.revision += 1;
+        Ok(())
     }
 
-    /// Queues a change: its sets are checked, a new id made, and the queue file written before this returns. The
-    /// conflicts of the fields it sets are cleared. Returns the change's id.
+    fn commit_now(&mut self, next: Outbox) -> Result<(), StoreError> {
+        let bytes = serde_json::to_vec(&next).expect("the outbox writes");
+        self.commit(next, bytes)
+    }
+
+    /// Queues a change as it will be sent: `workspace` and `for` included, its sets checked, its id new, its body within
+    /// what can be signed. The outbox is written before this returns; the conflicts of the fields it sets are cleared
+    /// in the same write. Returns the change's id.
     pub fn queue(&mut self, sets: Vec<Set>, made_at: i64, via: &str) -> Result<String, StoreError> {
         let change = Change {
-            workspace: String::new(),
+            workspace: self.workspace.clone(),
             change_id: new_id().map_err(StoreError::Refused)?,
             made_at,
             via: via.to_string(),
-            for_member: None,
+            for_member: Some(self.member.clone()),
             sets,
         };
         change.check().map_err(StoreError::Refused)?;
         change.sets.iter().try_for_each(settable)?;
-        let waiting = Waiting {
-            change_id: change.change_id,
-            made_at,
-            via: change.via,
-            sets: change.sets,
-        };
-        let bytes = self.outbox_bytes(self.queue.iter().chain([&waiting]));
-        if self.queue.len() >= MAX_CHANGES || bytes.len() > MAX_QUEUE {
-            return Err(StoreError::Full(Words(format!(
-                "{MAX_CHANGES} changes or 1 MiB of changes are already waiting to be sent; try again when the \
-                 server has answered some"
+        let size = serde_json::to_vec(&change).expect("a change writes").len();
+        if size > MAX_BODY {
+            return Err(StoreError::Refused(Words(format!(
+                "this change is {size} bytes and a change may hold at most {MAX_BODY}; make it in smaller changes"
             ))));
         }
-        let path = self.folder.join(OUTBOX);
-        write_durable_private(&path, &bytes).map_err(|e| StoreError::Io(path, e))?;
-        let cleared = self.conflicts.len();
-        self.conflicts
-            .retain(|c| !waiting.sets.iter().any(|s| is_of(c, s)));
-        self.dirty |= self.conflicts.len() != cleared;
-        let id = waiting.change_id.clone();
-        self.queue.push(waiting);
-        self.revision += 1;
-        // A cleared conflict is written now when it can be; a failure leaves it for the next flush.
-        let _ = self.flush();
+        let id = change.change_id.clone();
+        let mut next = self.mine.clone();
+        next.conflicts
+            .retain(|c| !change.sets.iter().any(|s| is_of(c, s)));
+        next.changes.push(change);
+        let bytes = serde_json::to_vec(&next).expect("the outbox writes");
+        if self.mine.changes.len() >= MAX_CHANGES || bytes.len() > MAX_QUEUE {
+            return Err(StoreError::Full(Words(format!(
+                "{MAX_CHANGES} changes or 1 MiB of waiting, refused and conflicting changes are already kept; dismiss \
+                 the refused changes and conflicts you have seen, or try again when the server has answered some"
+            ))));
+        }
+        self.commit(next, bytes)?;
         Ok(id)
     }
 
-    fn outbox_bytes<'a>(&self, changes: impl Iterator<Item = &'a Waiting>) -> Vec<u8> {
-        let changes: Vec<_> = changes.collect();
-        serde_json::to_vec(&json!({"version": VERSION, "changes": changes}))
-            .expect("a JSON value writes")
+    /// The oldest change not yet answered, exactly as it is signed and sent: the same bytes each time until the
+    /// server answers it, so a resend is the first send again.
+    pub fn next(&self) -> Option<&Change> {
+        self.mine.changes.first()
     }
 
-    /// The oldest change not yet answered: the next to send, with the same id each time until it is answered.
-    pub fn next(&self) -> Option<&Waiting> {
-        self.queue.first()
+    /// The first change of `next`, or the refusal of a caller that answers another.
+    fn first_is(&self, change_id: &str) -> Result<&Change, StoreError> {
+        self.mine
+            .changes
+            .first()
+            .filter(|c| c.change_id == change_id)
+            .ok_or_else(not_next)
     }
 
-    /// The server's answer to the next change: each conflicting set is kept, the change leaves the queue, and both
-    /// files are written (the copy first, so a crash between sends the change again and its answer is the same).
+    /// The server's answer to the next change: each conflicting set is kept, any refused entry of the change is
+    /// dropped (a resend judged again), and the change leaves the queue, in one write.
     pub fn answered(&mut self, answer: &Changed) -> Result<(), StoreError> {
-        let Some(change) = self.queue.first() else {
-            return Err(not_next());
-        };
-        if change.change_id != answer.change_id {
-            return Err(not_next());
-        }
-        let mut kept = self.conflicts.clone();
+        let change = self.first_is(&answer.change_id)?;
+        let mut next = self.mine.clone();
         for (set, result) in change.sets.iter().zip(&answer.sets) {
             if let SetResult::Conflict { stored } = result {
-                kept.retain(|c| !is_of(c, set));
-                kept.push(Conflict {
+                next.conflicts.retain(|c| !is_of(c, set));
+                next.conflicts.push(Conflict {
                     change_id: change.change_id.clone(),
                     kind: set.kind.clone(),
                     id: set.id.clone(),
@@ -349,73 +368,66 @@ impl Store {
                 });
             }
         }
-        if kept != self.conflicts {
-            self.conflicts = kept;
-            self.dirty = true;
-        }
-        self.leave_queue()
+        next.refused.retain(|r| r.change_id != answer.change_id);
+        next.changes.remove(0);
+        self.commit_now(next)
     }
 
     /// The server refused the next change as a whole. A refusal that drops a change (`not_allowed`, `bad_request`,
-    /// `bad_signature`, `too_large`) removes it from the queue and keeps it as refused until `dismiss`; returns whether
-    /// it did. Any other refusal leaves the change first in the queue.
+    /// `bad_signature`, `too_large`) removes it from the queue and keeps it as refused until `dismiss`, in one write,
+    /// replacing any refused entry of the same change; returns whether it did. Any other refusal leaves the change
+    /// first in the queue.
     pub fn refuse(&mut self, change_id: &str, refusal: &Refusal) -> Result<bool, StoreError> {
-        let Some(change) = self.queue.first().filter(|c| c.change_id == change_id) else {
-            return Err(not_next());
-        };
+        let change = self.first_is(change_id)?;
         if !matches!(
             refusal.refused,
             Code::NotAllowed | Code::BadRequest | Code::BadSignature | Code::TooLarge
         ) {
             return Ok(false);
         }
-        self.refused.push(Refused {
+        let mut next = self.mine.clone();
+        next.refused.retain(|r| r.change_id != change_id);
+        next.refused.push(Refused {
             change_id: change.change_id.clone(),
             made_at: change.made_at,
             sets: change.sets.clone(),
             code: refusal.refused,
             words: refusal.words.clone(),
         });
-        self.dirty = true;
-        self.leave_queue().map(|()| true)
-    }
-
-    /// Writes the copy, then the queue without its first change, as `answered` and `refuse` both leave it.
-    fn leave_queue(&mut self) -> Result<(), StoreError> {
-        self.flush()?;
-        let bytes = self.outbox_bytes(self.queue.iter().skip(1));
-        let path = self.folder.join(OUTBOX);
-        write_durable_private(&path, &bytes).map_err(|e| StoreError::Io(path, e))?;
-        self.queue.remove(0);
-        self.revision += 1;
-        Ok(())
+        next.changes.remove(0);
+        self.commit_now(next).map(|()| true)
     }
 
     /// Removes a change's refused entry and its conflicts, once the person has seen them. A change with nothing left
     /// is not an error and moves nothing.
     pub fn dismiss(&mut self, change_id: &str) -> Result<(), StoreError> {
-        let held = self.refused.len() + self.conflicts.len();
-        self.refused.retain(|r| r.change_id != change_id);
-        self.conflicts.retain(|c| c.change_id != change_id);
-        if self.refused.len() + self.conflicts.len() != held {
-            self.dirty = true;
-            self.flush()?;
-            self.revision += 1;
+        let mut next = self.mine.clone();
+        next.refused.retain(|r| r.change_id != change_id);
+        next.conflicts.retain(|c| c.change_id != change_id);
+        if next.refused.len() + next.conflicts.len()
+            == self.mine.refused.len() + self.mine.conflicts.len()
+        {
+            return Ok(());
         }
-        Ok(())
+        self.commit_now(next)
     }
 
-    /// What a page is shown of the store: the records, the names, the changes waiting, the conflicts and the refused changes.
-    pub fn view(&self) -> Json {
-        json!({
-            "records": self.records.values().collect::<Vec<_>>(),
-            "names": self.names,
-            "waiting": self.queue.iter().map(|w| json!({
-                "change_id": w.change_id, "made_at": w.made_at, "sets": w.sets,
-            })).collect::<Vec<_>>(),
-            "conflicts": self.conflicts,
-            "refused": self.refused,
-        })
+    /// What a page is shown of the store: the records, the names, the changes waiting, the conflicts and the refused
+    /// changes. It borrows the store, so a caller serializes it without a copy.
+    pub fn view(&self) -> View<'_> {
+        View {
+            records: self.records.values().collect(),
+            names: &self.names,
+            waiting: (self.mine.changes.iter())
+                .map(|c| Pending {
+                    change_id: &c.change_id,
+                    made_at: c.made_at,
+                    sets: &c.sets,
+                })
+                .collect(),
+            conflicts: &self.mine.conflicts,
+            refused: &self.mine.refused,
+        }
     }
 }
 

@@ -9,7 +9,7 @@ use crate::text::{random, Words};
 use crate::Key;
 
 /// A body is at most 64 KiB.
-const MAX_BODY: usize = 65_536;
+pub(crate) const MAX_BODY: usize = 65_536;
 
 /// A message a client sends: its path, and the check that holds it to the specification's bounds before it is signed.
 pub trait Request: Serialize {

@@ -144,7 +144,7 @@ pub struct Set {
     pub value: Value,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Change {
     pub workspace: String,
     pub change_id: String,
