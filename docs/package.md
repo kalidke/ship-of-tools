@@ -48,10 +48,11 @@ and tests whole; Order of passes says how a load is counted.
 | fe-ui | one UI thread owns all view state; one wgpu pass draws every pixel | 391 | 194 | 66 | 29 | no (3x) |
 | distribution | a box runs exactly one tagged release; install verifies before it writes; launch fails open | 211 | 308 | 30 | 18 | no (2.5x) |
 | chat | Slack's message JSON becomes one bounded wire record: identity, origin and bounds kept, edits and deletes told from new messages, no forged own post; the Slack calls (history paged and bound to its query, one post submitted once, reads paced by the retry header, names through a bounded cache) all leave through one HTTPS door that verifies the server, sends the bot authorization only to Slack hosts, and bounds time, admission and size; the Socket Mode listener acknowledges each envelope of its own app before any work and ends on another app's, keeps one socket at a time, and latches a gap for anything it loses | 24 | 27 | 45 | 1 | yes |
+| shared | a person's hub holds one key per joined workspace, owner-only, and trusts only the server certificate its invitation pins | 3 | 3 | n/m | n/m | yes |
 | records | the manual says what is true now | 20 | 1 | 10 | 0 | yes |
 | total | | 1,959 | 2,087 | 305 | 404 | |
 
-The wire and chat rows are measured by the script at this change (the fake Slack's server code counts as product); the other rows and the total are as measured at a25f3c39f. Outside the table: the vt100 fork (47 + 39, vendored, never loaded in a pass) and the shared test support (26).
+The shared row is `wc -c / 4` of the crate's product files (`lib.rs`, `key.rs`, `pin.rs`) and test files (`tests.rs`, the four fixtures), measured that way at its first change, since `scripts/four-numbers.jl` does not know the crate yet (twice and cross are not measured, and the total is as before). The wire and chat rows are measured by the script at this change (the fake Slack's server code counts as product); the other rows and the total are as measured at a25f3c39f. Outside the table: the vt100 fork (47 + 39, vendored, never loaded in a pass) and the shared test support (26).
 The design records (51 ADRs and their index) and the old folder pages live in `docs/history/` and load nowhere.
 
 ## Contracts
@@ -67,6 +68,9 @@ over this page. The table above says what each guarantees to the rest.
   normalization of Slack's message JSON into the wire's record (representation: wire's), `http`, the one door to the
   network, the Slack calls, the Socket Mode listener, and the configuration and channel mapping read through platform's
   config folder. Does not: hold a credential at rest, resolve a row, lock a workspace or file mail.
+- **shared:** `rust/shared/CLAUDE.md`, crate `sot-shared`, on platform alone of ours. The client of the workspace protocol, with its own server in a
+  separate repository, through which the people of a lab share a workspace. Owns: the key file per joined workspace and, later, the
+  copy and the queue of changes in the daemon's state folder. Does not: sign or send a protocol message yet, run in the daemon or the window yet.
 - **topology:** `rust/topology/CLAUDE.md`, crate `sot-topology`; the daemon's half is in `sotd`. Owns: the hub's
   hosts.toml and the generated relay units. Does not: hold the window's or the daemon's connections.
 - **containment:** `rust/containment/CLAUDE.md`, crate `sot-containment`, on platform alone. Owns: the registry of
@@ -108,7 +112,7 @@ over this page. The table above says what each guarantees to the rest.
 ## Depends on
 
 Today (crates): platform <- {containment, protocol, capsule, updater}; protocol <- capsule (the row socket's frames,
-since 6c-1a1); protocol <- chat; platform <- chat; chat <- backend; {protocol, capsule} <- topology;
+since 6c-1a1); protocol <- chat; platform <- chat; chat <- backend; platform <- shared (no caller yet); {protocol, capsule} <- topology;
 {platform, protocol, containment} <- sidecar-child <- backend; {sidecar-child, capsule, containment, platform,
 protocol} <- repl-host <- backend; the backend depends on protocol, topology, updater, containment, capsule, chat,
 sidecar-child, repl-host and platform, the frontend on all of those but containment, chat, sidecar-child and
@@ -123,6 +127,7 @@ Target (one crate per subsystem, acyclic; a call the contract does not name does
 - platform -> (none)
 - wire -> platform
 - chat -> wire, platform
+- shared -> platform
 - containment -> platform
 - capsule -> platform (and its own store, leg, supervisor, lanes, attach client inside, or the D2 replacement)
 - topology -> wire, platform, containment, capsule (the lane client's endpoint)

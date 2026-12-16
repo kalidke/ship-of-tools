@@ -4405,6 +4405,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "sot-shared"
+version = "0.7.7-rc.2-dev"
+dependencies = [
+ "reqwest",
+ "ring",
+ "rustls",
+ "sha2",
+ "sot-platform",
+ "subtle",
+ "tempfile",
+ "tokio",
+ "tokio-rustls",
+]
+
+[[package]]
 name = "sot-sidecar-child"
 version = "0.7.7-rc.2-dev"
 dependencies = [

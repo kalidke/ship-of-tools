@@ -27,3 +27,10 @@ targetRules = ["private-key"]
 paths = [
   '''^rust/chat/src/fake_slack/(server|rogue)\.key$''',
 ]
+
+[[allowlists]]
+description = "the shared workspace client's tests: two test-only TLS keys of the pinned-connection test server, with no use outside that folder"
+targetRules = ["private-key"]
+paths = [
+  '''^rust/shared/src/fixtures/[ab]\.key$''',
+]

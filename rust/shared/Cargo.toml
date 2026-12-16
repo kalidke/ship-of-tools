@@ -1,0 +1,21 @@
+[package]
+name = "sot-shared"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+sot-platform = { path = "../platform" }
+# The version rustls already resolves to, so the lock holds one copy.
+ring = { version = "0.17", default-features = false, features = ["alloc"] }
+rustls = { workspace = true }
+reqwest = { workspace = true }
+sha2 = { workspace = true }
+# The pin's constant-time comparison; rustls already resolves it, so the lock holds one copy.
+subtle = "2"
+tokio = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+tokio-rustls = { workspace = true }
