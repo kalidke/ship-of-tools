@@ -13,6 +13,8 @@ enum Seen {
     Empty,
     Canvas,
     ChatPicture,
+    /// A web page, which a file of `node` shows live: no lines of it are in view.
+    Page(String),
     /// Anything with no project file: the refused-hello notice, a folder's page, a session or computer page, the
     /// preamble, a concept note in the editor.
     Other,
@@ -43,6 +45,7 @@ impl Seen {
             Seen::Canvas => 1u8.hash(h),
             Seen::ChatPicture => 2u8.hash(h),
             Seen::Other => 3u8.hash(h),
+            Seen::Page(node) => (7u8, node).hash(h),
             Seen::Editing(node) => (4u8, node).hash(h),
             Seen::Raster {
                 node,
@@ -129,6 +132,9 @@ impl State {
                 zoom: self.raster.zoom(),
             };
         }
+        if shows.web {
+            return Seen::Page(node.to_string());
+        }
         let rect = self.shaped.rect();
         Seen::Text {
             node: node.to_string(),
@@ -154,6 +160,12 @@ impl State {
         self.shown_signature(row, self.shown_covered(), &self.shown_seen())
     }
 
+    /// What the shown session's preview reports now, for the native fixture.
+    #[cfg(test)]
+    pub(in crate::ui) fn shown_preview_now(&self) -> ShownPreview {
+        self.shown_preview(&self.shown_seen())
+    }
+
     /// The preview is not what the person sees: another pane covers it, or the home page fills the window.
     fn shown_covered(&self) -> bool {
         self.preview_covered() || self.home.shown()
@@ -172,6 +184,7 @@ impl State {
             Seen::ChatPicture => ShownPreview::ChatPicture,
             Seen::Other => ShownPreview::Other,
             Seen::Editing(node) => file(node, FileView::Editing),
+            Seen::Page(node) => file(node, FileView::Text),
             Seen::Raster {
                 node,
                 page,

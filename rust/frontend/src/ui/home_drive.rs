@@ -151,6 +151,8 @@ pub(in crate::ui) mod recorder {
     pub(in crate::ui) enum Call {
         Show,
         Hide,
+        /// The view was dropped: it is gone, and so is its page.
+        Ended,
         SetBounds(Bounds),
         SetZoom(f64),
         Navigate(String),
@@ -182,6 +184,12 @@ pub(in crate::ui) mod recorder {
         fn record(&self, call: Call) {
             let stamp = ORDER.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             (self.0).0.lock().unwrap().push((stamp, call));
+        }
+    }
+
+    impl Drop for Recorder {
+        fn drop(&mut self) {
+            self.record(Call::Ended);
         }
     }
 
@@ -337,8 +345,9 @@ impl State {
         }
         let chords = self.bindings.view_chords(Action::HomeToggle);
         // The page in the preview is above the full view where the system stacks child views by their making (Windows):
-        // it hides first, and the next frame shows it again if the preview still decides on one.
-        if matches!(event, Event::Toggle) && self.home.press_shows() {
+        // it hides first, at every press, so no frame has both. A press the owner refuses leaves the page hidden for one
+        // frame; the next places it again.
+        if matches!(event, Event::Toggle) {
             self.pane_page.place(None);
         }
         let (pressed, was_shown) = (matches!(event, Event::Toggle), self.home.shown());

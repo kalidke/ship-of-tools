@@ -24,7 +24,7 @@ impl PaneView {
         self.holder.unavailable().is_none()
     }
 
-    /// The view fills `at`, or is hidden (`None`); it is told only what changed. It never takes the keys.
+    /// The view fills `at`, or is hidden (`None`); it is told only what changed. The window gives it no keys.
     pub(in crate::ui) fn place(&mut self, at: Option<Bounds>) {
         if self.placed == at {
             return;
@@ -47,11 +47,12 @@ impl PaneView {
 }
 
 /// Where the preview's page fills, or `None` where it is hidden: only while the pane decides on it, the pane has a
-/// rectangle, no dialog covers the panes, the help's peek does not lie over the preview and the home base does not show.
-/// The view is the system's, above everything the window draws, so what would draw over it hides it instead.
-pub(in crate::ui) fn pane_page_bounds(decided: bool, preview: ScreenRect, dialog: bool, help: Option<ScreenRect>, home: bool) -> Option<Bounds> {
+/// rectangle, no dialog covers the panes and the help's peek does not lie over the preview (while the home base shows no
+/// frame is drawn, and the pane holds no page). The view is the system's, above everything the window draws, so what would
+/// draw over it hides it instead.
+pub(in crate::ui) fn pane_page_bounds(decided: bool, preview: ScreenRect, dialog: bool, help: Option<ScreenRect>) -> Option<Bounds> {
     let over = |a: ScreenRect, b: ScreenRect| a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-    let covered = dialog || home || help.is_some_and(|help| over(help, preview));
+    let covered = dialog || help.is_some_and(|help| over(help, preview));
     // inside the pane's rectangle on every side
     let (left, top, right, bottom) = (preview.x.ceil(), preview.y.ceil(), (preview.x + preview.w).floor(), (preview.y + preview.h).floor());
     (decided && !covered && right > left && bottom > top).then(|| Bounds {
@@ -65,10 +66,10 @@ pub(in crate::ui) fn pane_page_bounds(decided: bool, preview: ScreenRect, dialog
 impl State {
     /// The page the installed preview asks for: a `text/html` file of a project, on a computer whose daemon keeps a
     /// window's page place (an older one would spend one of the window's eight grants at each ask), with the generation
-    /// of the install that asks.
+    /// of the install that asks. None while the home base shows: the page stops, and the cut back asks again.
     fn pane_page_wanted(&self) -> Option<(Page, u64)> {
         let host = self.selected.host();
-        (self.preview_source.mime() == Some("text/html") && self.home_slot_hosts.contains(host))
+        (self.preview_source.mime() == Some("text/html") && self.home_slot_hosts.contains(host) && !self.home.shown())
             .then(|| self.previewed_files_path())
             .flatten()
             .map(|path| (Page { host: host.clone(), path }, self.preview_source.generation()))
@@ -88,7 +89,7 @@ impl State {
                 .ok_or_else(|| "the page proxy to the computer is not open".to_string()),
             Err(words) => Err(words),
         };
-        self.pane_web_event(Event::Granted(result));
+        self.pane_web_event(Event::Granted(event_host, result));
     }
 
     /// One event of the owner, its effects carried out: an ask that cannot be sent is a refusal in words.
@@ -104,7 +105,7 @@ impl State {
                     };
                     if let Err(e) = self.send_to(&host, ask) {
                         tracing::warn!(error = %e, "failed to dispatch the preview page's docs.open");
-                        self.pane_web_event(Event::Granted(Err("the page could not be asked for".into())));
+                        self.pane_web_event(Event::Granted(host, Err("the page could not be asked for".into())));
                     }
                 }
                 Effect::Say(words) => self.preview_says(words),
@@ -116,6 +117,10 @@ impl State {
                     }
                 }
                 Effect::Navigate(url) => self.pane_page.holder.navigate(&url),
+                Effect::End => {
+                    self.pane_page.holder.end();
+                    self.pane_page.placed = None;
+                }
             }
         }
     }
@@ -124,17 +129,16 @@ impl State {
     /// preview's rectangle or is hidden. A notice or the nav spill that would draw over a page is not drawn
     /// (`prepare_overlays`).
     pub(in crate::ui) fn place_pane_page(&mut self, decided: bool, preview: ScreenRect, dialog: bool, help: Option<ScreenRect>) {
-        let at = pane_page_bounds(decided, preview, dialog, help, self.home.shown());
+        let at = pane_page_bounds(decided, preview, dialog, help);
         self.pane_page.place(at);
     }
 
-    /// The frame's drain of what the pane's view said: its chord is the home key pressed inside the page, its end falls
-    /// back to the text with its words, and the addresses it asked to leave for come back for the caller to open, none
-    /// from a page that does not show.
-    #[must_use]
-    pub(in crate::ui) fn drain_pane_view(&mut self) -> Vec<String> {
-        let mut outside = Vec::new();
-        for event in self.pane_page.holder.take_events(self.pane_page.placed.is_some()) {
+    /// The frame's drain of what the pane's view said: its chord is the home key pressed inside the page, and its end
+    /// falls back to the text with its words. A page in the preview sends nothing to the browser: an address off its
+    /// origin, a new window and a download are refused in the view, and what it says of them is not heard (`o` opens the
+    /// file in the browser).
+    pub(in crate::ui) fn drain_pane_view(&mut self) {
+        for event in self.pane_page.holder.take_events(false) {
             match event {
                 sot_webview::Event::Chord(_) => self.home_event(crate::ui::home::Event::Toggle),
                 sot_webview::Event::Gone(words) => {
@@ -142,10 +146,9 @@ impl State {
                     self.pane_page.placed = None;
                     self.pane_web_event(Event::Gone(words));
                 }
-                sot_webview::Event::Outside(url) => outside.push(url),
+                sot_webview::Event::Outside(_) => {}
             }
         }
-        outside
     }
 }
 

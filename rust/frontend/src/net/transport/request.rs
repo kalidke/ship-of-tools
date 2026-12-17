@@ -472,7 +472,8 @@ pub enum OutgoingReq {
 
 impl OutgoingReq {
     /// Whether this request may be written on a connection other than the one current when the window admitted it.
-    /// A read may. A request that must not run twice, or whose person may already have been told it failed, may not:
+    /// A read may. The preview page's `docs.open` may not: its owner asks again after `Connected`, and an ask that outlived
+    /// its connection would answer a file the pane has left (a slot's reply names no file). A request that must not run twice, or whose person may already have been told it failed, may not:
     /// it is written on the connection current when it is dequeued, or on none (`Outbox::retire`), and a write that
     /// got no answer ends as the unknown outcome its kind already has (`PendingGuard`). One arm per variant, so a new
     /// kind decides. The marked arms (the `false` ones) each already have an outcome for a connection that
@@ -482,7 +483,7 @@ impl OutgoingReq {
     /// `FileUpload`, `WorkspaceCreate`, `WorkspaceDestroy`, `ToggleHidden`, `AgentSend`, `ReplInterrupt`).
     pub(crate) fn replayable(&self) -> bool {
         match self {
-            OutgoingReq::ReturnPreview { .. } | OutgoingReq::PageWords { .. } | OutgoingReq::PageReply { .. } | OutgoingReq::SelectionSet { .. } | OutgoingReq::FeShown(_) | OutgoingReq::ChatPost { .. } | OutgoingReq::ChatPostFile { .. } | OutgoingReq::ChatConnect { .. } | OutgoingReq::ChatPair { .. } | OutgoingReq::ChatWatch { .. } | OutgoingReq::ChatHistory { .. } | OutgoingReq::ChatFile { .. } | OutgoingReq::ReplEval { .. } | OutgoingReq::ReplRunFile { .. } => false,
+            OutgoingReq::DocsOpen { slot: sot_protocol::PageSlot::Preview, .. } | OutgoingReq::ReturnPreview { .. } | OutgoingReq::PageWords { .. } | OutgoingReq::PageReply { .. } | OutgoingReq::SelectionSet { .. } | OutgoingReq::FeShown(_) | OutgoingReq::ChatPost { .. } | OutgoingReq::ChatPostFile { .. } | OutgoingReq::ChatConnect { .. } | OutgoingReq::ChatPair { .. } | OutgoingReq::ChatWatch { .. } | OutgoingReq::ChatHistory { .. } | OutgoingReq::ChatFile { .. } | OutgoingReq::ReplEval { .. } | OutgoingReq::ReplRunFile { .. } => false,
             OutgoingReq::ResultTree { .. }
             | OutgoingReq::TreeChildren { .. }
             | OutgoingReq::TreeRoot { .. }

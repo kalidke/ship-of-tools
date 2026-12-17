@@ -132,7 +132,7 @@ fn a_gone_view_cuts_in_and_is_built_again() {
     let ran = view.run(&mut owner, Event::Gone("the engine ended".into()), &[]);
     assert_eq!(ran.says, ["the engine ended"], "its words are told");
     assert!(!owner.shown(), "the window has the keys again");
-    assert!(made.borrow()[0].probe.calls().ends_with(&[Call::FocusParent, Call::Hide]), "the cut gave the window the keys first");
+    assert!(made.borrow()[0].probe.calls().ends_with(&[Call::FocusParent, Call::Hide, Call::Ended]), "the cut gave the window the keys first, and the view was dropped");
     let ended_calls = made.borrow()[0].probe.calls().len();
     view.resized(winit::dpi::PhysicalSize::new(10, 10), 1.0);
     assert_eq!(made.borrow()[0].probe.calls().len(), ended_calls, "the ended view is dropped, and hears nothing more");

@@ -320,3 +320,29 @@ async fn a_shown_report_is_not_replayed() {
     }
     assert_eq!(kept, 1);
 }
+
+/// The preview page's `docs.open` is not replayed: a slot's reply names no file, so an ask that outlived its connection
+/// would answer a file the pane has left. One waiting when a connection ends is retired with no outcome; the page's owner
+/// asks again at the next `Connected`. An ordinary `docs.open` (the browser's) is kept, as it was.
+#[tokio::test]
+async fn the_preview_pages_ask_is_not_replayed_and_an_ordinary_open_is() {
+    let (out_tx, out_rx) = outgoing_channel();
+    let mut outbox = Outbox::new(out_rx);
+    let (evt_tx, evt_rx) = std::sync::mpsc::channel();
+    let open = |slot| OutgoingReq::DocsOpen { path: "/p/a.html".into(), direct: sot_protocol::ReplyScope::None, shared: false, slot };
+    assert!(!open(sot_protocol::PageSlot::Preview).replayable());
+    assert!(open(sot_protocol::PageSlot::None).replayable());
+    out_tx.send(open(sot_protocol::PageSlot::Preview)).unwrap();
+    out_tx.send(open(sot_protocol::PageSlot::None)).unwrap();
+    outbox.retire(&evt_tx, &"h".to_string()).await;
+    assert_eq!(evt_rx.try_iter().count(), 0, "a retired ask ends with no outcome");
+    drop(out_tx);
+    let mut kept = Vec::new();
+    while let Some(req) = outbox.recv().await {
+        match req {
+            OutgoingReq::DocsOpen { slot, .. } => kept.push(slot),
+            other => panic!("kept {other:?}"),
+        }
+    }
+    assert_eq!(kept, [sot_protocol::PageSlot::None]);
+}

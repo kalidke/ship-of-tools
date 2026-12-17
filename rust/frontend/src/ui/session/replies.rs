@@ -262,6 +262,7 @@ impl State {
 
     pub(crate) fn on_disconnected(&mut self, event_host: HostKey, reason: String, refused: bool) {
         self.update_mark.disconnected(&event_host);
+        self.pane_web_event(crate::ui::preview::web::Event::Lost(event_host.clone()));
         // A refusal says "daemon out of date" only while the daemon answers: a drop or a failed dial after it means
         // nothing answers now, so the host reads unreachable again.
         if !refused {

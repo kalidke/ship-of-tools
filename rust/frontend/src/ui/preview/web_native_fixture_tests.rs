@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::ui::home_drive::{recorder::Call, ViewHolder};
+use sot_protocol::ops::{FileView, ShownPreview};
 use crate::ui::preview::web::PaneWeb;
 use crate::ui::preview::web_drive::{pane_page_bounds, PaneView};
 
@@ -125,7 +126,7 @@ impl State {
     #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
     pub(in crate::ui) fn html_preview_shows_live(&mut self) -> Result<()> {
         let (_sent, _made, probe) = self.pane_page_shown()?;
-        let want = pane_page_bounds(true, self.preview_rect_px(), false, None, false).ok_or_else(|| anyhow::anyhow!("the preview has no rectangle"))?;
+        let want = pane_page_bounds(true, self.preview_rect_px(), false, None).ok_or_else(|| anyhow::anyhow!("the preview has no rectangle"))?;
         anyhow::ensure!(
             probe.calls()[1..] == [Call::SetBounds(want), Call::Show],
             "the page was not shown in the pane's rectangle {want:?}: {:?}",
@@ -174,18 +175,112 @@ impl State {
     #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
     pub(in crate::ui) fn the_pane_page_hides_before_the_home_base_shows(&mut self) -> Result<()> {
         let (_sent, _made, probe) = self.pane_page_shown()?;
-        let want = pane_page_bounds(true, self.preview_rect_px(), false, None, false).ok_or_else(|| anyhow::anyhow!("the preview has no rectangle"))?;
+        let want = pane_page_bounds(true, self.preview_rect_px(), false, None).ok_or_else(|| anyhow::anyhow!("the preview has no rectangle"))?;
         self.the_cut_back_hides_the_page_first(&probe, want)
     }
 
-    /// A row switch hides the page until the new row's preview decides.
+    /// A row switch ends the page: it stops, where a hidden view would go on fetching and playing.
     #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
-    pub(in crate::ui) fn a_row_switch_hides_the_pane_page(&mut self) -> Result<()> {
+    pub(in crate::ui) fn a_row_switch_ends_the_pane_page(&mut self) -> Result<()> {
         let (_sent, _made, probe) = self.pane_page_shown()?;
         anyhow::ensure!(probe.calls().last() == Some(&Call::Show), "the page was not shown: {:?}", probe.calls());
         self.switch_to_workspace(HUB.to_string(), Some("other".into()), None, false);
         self.redraw()?;
-        anyhow::ensure!(probe.calls().last() == Some(&Call::Hide), "a row switch left the page shown: {:?}", probe.calls());
+        anyhow::ensure!(probe.calls().last() == Some(&Call::Ended), "a row switch left the page's view standing: {:?}", probe.calls());
+        Ok(())
+    }
+
+    /// The home base ends the page: it stops while the base shows, and the cut back asks for the page again and builds a new
+    /// view, which the frame places.
+    #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
+    pub(in crate::ui) fn the_home_base_ends_the_pane_page_and_the_cut_back_asks_again(&mut self) -> Result<()> {
+        let (mut sent, made, probe) = self.pane_page_shown()?;
+        let _ = docs_asks(&mut sent);
+        let (home, _home_made) = ViewHolder::recording(None);
+        self.home_view = home;
+        self.home_event(home::Event::Granted(Ok("http://127.0.0.1:1236/nonce/index.html".into())));
+        self.home_event(home::Event::Toggle);
+        self.redraw()?;
+        anyhow::ensure!(probe.calls().last() == Some(&Call::Ended), "the home base left the page running: {:?}", probe.calls());
+        self.home_event(home::Event::Toggle);
+        self.redraw()?;
+        anyhow::ensure!(docs_asks(&mut sent).len() == 1, "the cut back did not ask for the page again");
+        self.on_pane_opened(HUB.to_string(), Ok(URL.to_string()));
+        self.redraw()?;
+        let (views, again) = (made.borrow().len(), made.borrow().last().map(|m| m.probe.calls()));
+        anyhow::ensure!(views == 2 && again.is_some_and(|calls| calls.last() == Some(&Call::Show)), "the cut back did not show a new view");
+        Ok(())
+    }
+
+    /// A reply of another computer is not the answer to this one's ask: the page is not shown, and the ask stays.
+    #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
+    pub(in crate::ui) fn a_reply_of_another_computer_is_dropped(&mut self) -> Result<()> {
+        let (mut sent, made) = self.pane_web_fixture(true);
+        self.sync_pane_web();
+        let _ = docs_asks(&mut sent);
+        self.on_pane_opened("far".to_string(), Ok("http://127.0.0.1:1236/far/b.html".to_string()));
+        anyhow::ensure!(made.borrow().is_empty() && !self.preview_shows().web, "another computer's reply built or showed a page");
+        self.sync_pane_web();
+        anyhow::ensure!(docs_asks(&mut sent).is_empty(), "the ask that was still in flight was asked again");
+        self.on_pane_opened(HUB.to_string(), Ok(URL.to_string()));
+        anyhow::ensure!(self.preview_shows().web && made.borrow().len() == 1, "the computer's own reply did not show the page");
+        Ok(())
+    }
+
+    /// A link that ended loses what it was asked: nothing is asked of the computer until it is back, and then the file
+    /// now wanted is asked, whatever was asked of the old connection.
+    #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
+    pub(in crate::ui) fn a_link_that_ended_loses_its_ask_and_the_return_asks_the_file_now_wanted(&mut self) -> Result<()> {
+        let (mut sent, _made) = self.pane_web_fixture(true);
+        self.sync_pane_web();
+        anyhow::ensure!(docs_asks(&mut sent).len() == 1, "the file was not asked");
+        self.on_disconnected(HUB.to_string(), "the link ended".into(), false);
+        self.preview_source.install("text/html".into(), b"<p>c".to_vec(), Some("files:site/c.html".into()), None, None);
+        self.sync_pane_web();
+        anyhow::ensure!(docs_asks(&mut sent).is_empty(), "a computer whose link is down was asked");
+        self.pane_web_event(crate::ui::preview::web::Event::Reconnected(HUB.to_string()));
+        let asked = docs_asks(&mut sent);
+        anyhow::ensure!(
+            matches!(asked.as_slice(), [OutgoingReq::DocsOpen { path, .. }] if path == "/projects/project/site/c.html"),
+            "the return asked {asked:?}"
+        );
+        Ok(())
+    }
+
+    /// What a page in the preview says to the window: the home key pressed inside it is the home key, and its end leaves the
+    /// text with the engine's words and no view; an address it would leave for opens nothing (the browser is only for `o`).
+    #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
+    pub(in crate::ui) fn the_pane_view_tells_the_window_its_key_and_its_end(&mut self) -> Result<()> {
+        let (_sent, made, probe) = self.pane_page_shown()?;
+        let events = made.borrow()[0].events.clone();
+        let (home, _home_made) = ViewHolder::recording(None);
+        self.home_view = home;
+        self.home_event(home::Event::Granted(Ok("http://127.0.0.1:1236/nonce/index.html".into())));
+        events.push(sot_webview::Event::Outside("https://example.org/".into()));
+        events.push(sot_webview::Event::Chord(0));
+        self.drain_pane_view();
+        anyhow::ensure!(self.home.shown(), "the home key pressed inside the page did not show the home base");
+        anyhow::ensure!(probe.calls().last() == Some(&Call::Hide), "the page stayed shown over the home base: {:?}", probe.calls());
+        self.home_event(home::Event::Toggle);
+        events.push(sot_webview::Event::Gone("the web process ended".into()));
+        self.drain_pane_view();
+        anyhow::ensure!(probe.calls().last() == Some(&Call::Ended), "a view that ended was kept: {:?}", probe.calls());
+        anyhow::ensure!(
+            !self.preview_shows().web && self.preview_notice.text() == Some("the web process ended"),
+            "the end did not leave the text with its words"
+        );
+        Ok(())
+    }
+
+    /// `sot-fe shown` while a page shows: the file and no lines, since the page has no source lines in view.
+    #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
+    pub(in crate::ui) fn a_shown_page_reports_its_file_and_no_lines(&mut self) -> Result<()> {
+        let (_sent, _made, _probe) = self.pane_page_shown()?;
+        self.shaped.scroll_by(0, std::time::Instant::now(), std::time::Duration::ZERO);
+        let ShownPreview::File { node_id, view, .. } = self.shown_preview_now() else {
+            anyhow::bail!("a shown page was not reported as a file: {:?}", self.shown_preview_now());
+        };
+        anyhow::ensure!(node_id == "files:site/a.html" && view == FileView::Text, "the page was reported as {view:?} of {node_id}");
         Ok(())
     }
 

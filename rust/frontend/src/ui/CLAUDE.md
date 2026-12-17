@@ -1328,20 +1328,27 @@ The remaining concepts below still reach shared fields through `impl State` bloc
 - `PaneWeb` (`preview/web.rs`, private fields, no `impl State`; its glue is `preview/web_drive.rs`) owns what the window
   knows of the web page that can take the preview pane's text for a file typed `text/html` (the daemon's tree types an
   `.html` or `.htm` file so, and `preview_route` sends that mime to `Other`, the text, which stays the fallback): the file
-  wanted (a computer and an absolute path, with the generation of the install that asks), the one grant in flight, the
-  URL held and the page refused. Each frame's upkeep (`State::sync_pane_web`) tells it what the installed preview asks
+  wanted (a computer and an absolute path, with the generation of the install that asks), the grant in flight on each
+  computer, the computers whose link is down, the URL held and the page refused. Each frame's upkeep (`State::sync_pane_web`) tells it what the installed preview asks
   for: the shown `text/html` file of a project, on a computer whose daemon keeps a window's page place (the same hello
   word as the home page's, so an older daemon is asked nothing and spends none of the window's eight grants). A file not
   asked for before sends `docs.open` with the `preview` slot, no reply scope and no shared right, to the row's computer,
-  confined and served as any open is; a slot's reply carries no file, so the owner keeps at most one open in flight, and
-  a reply for a file the pane has left is dropped and the file now wanted is asked. The reply (`DocsSlotOpened` with the
-  `preview` slot, through the page proxy for a remote computer) is the owner's `Granted`: its URL builds the view, hidden,
-  the first time and is `Navigate` on the view that stands after. Nothing is parked: a row with no html file in its
-  preview (every row switch installs another source or none) drops the grant, so a return asks again and loads the page
-  again; a new install of the same file (a change of the file, a reconnect's refetch) is `Navigate` on the URL held; a link
-  that comes back drops the asks of that computer's link and the URL it granted, since a daemon that restarted keeps none
-  (`Reconnected`). A refused page, and a view that ended, leave today's text with the words in the preview's box, and are
-  not asked again until the file is installed again. `PaneWeb::shows` is true when the page granted is the page wanted;
+  confined and served as any open is; a slot's reply carries no file, so the owner keeps at most one open in flight on a
+  computer (an unanswered ask of one computer holds back no other's), and a reply is taken only as the answer of the
+  computer it comes from, to the ask that computer was sent: one from a computer asked nothing is dropped, and one for a file
+  the pane has left is dropped and the file now wanted is asked. The preview slot's request is not replayable
+  (`OutgoingReq::replayable`), and the owner is told when a link ends (`Lost`: what it was asked is lost, and nothing is asked
+  of that computer until `Reconnected`), so no ask outlives its connection and no reply can answer another file than the one
+  asked. The reply (`DocsSlotOpened` with the `preview` slot, through the page proxy for a remote computer) is the owner's
+  `Granted`: its URL builds the view, hidden. A view stands exactly while a page is held. Nothing is parked: a row with no
+  html file in its preview (every row switch installs another source or none), another file, the home base showing
+  (`pane_page_wanted` is none then) and a refusal end the view, so the page stops (no fetch, script or sound goes on in a view
+  that is only hidden: measured with the real helper, a hidden page still fetched about once a second) and a return asks again
+  and builds a view again (on Linux a helper process, whose drop took 30 ms measured under a virtual display); a new install of
+  the same file (a change of the file, a reconnect's refetch) is `Navigate` on the URL held; a link that comes back ends the
+  view of that computer's page, since a daemon that restarted keeps no URL it granted (`Reconnected`). A refused page, and a
+  view that ended, leave today's text with the words in the preview's box, and are not asked again until the file is installed
+  again. `PaneWeb::shows` is true when the page granted is the page wanted;
   it reaches the pane only through `preview::layout::shows`' `web`, which `State::preview_shows` calls and nothing else
   decides: the page takes the text's place and loses to the refused-hello overlay, edit mode, the canvas and a shown
   raster, so everything that gates on `preview_shows().md` (selection, the text's shaping, the wheel) is off while it
@@ -1349,24 +1356,40 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   nothing and the pane stays the text otherwise: macOS, Wayland, no helper). The view is the second `ViewHolder`, made hidden at the
   grant with `home.toggle`'s chord alone (the window's other keys are not passed on yet, PANE-PAGE-WINDOW-KEYS-NOT-PASSED-ON). The frame places it
   (`State::place_pane_page`, after `prepare_overlays`) by `pane_page_bounds`: the preview's rectangle in physical pixels, rounded to
-  lie inside it, when the page is decided and nothing covers it, else hidden: the close dialog, a help box overlapping the preview,
-  the home base and a preview with no area (a full-height drawer, another pane maximized) hide it; only changes reach the view, and it
-  never takes the keys. A system web view is above every pixel the window draws, so over a shown page `prepare_overlays` draws no
+  lie inside it, when the page is decided and nothing covers it, else hidden: the close dialog, a help box overlapping the preview
+  and a preview with no area (a full-height drawer, another pane maximized) hide it; only changes reach the view, and the window
+  never gives it the keys (`focus_view`), so the view holds none: on Linux the helper's view selects no key event on its X windows
+  until `FocusView`, so a pointer resting over the page takes no key of the window's (`rust/webview/CLAUDE.md`, guarantee 12), and
+  a click into the page leaves the X focus, and so the keys, with the window (measured under a virtual display, no window
+  manager); the page therefore takes no key, and a field in it cannot be typed in. What a click does on Windows is not measured. A system web view is above every pixel the window draws, so over a shown page `prepare_overlays` draws no
   nav spill and moves the preview's message to the status line, where it is not covered; `render/pass/panes.rs` says the same where
-  it lists what draws above the text. A row switch drops the page with the source, so the frame hides it. The press that shows the home base
-  hides the page first (`State::home_event`): on Windows a pane-sized view made after the full one stays above it. A view that ends (`Gone`) is
-  dropped, the owner leaves the text with the words, and the view's `Outside` address opens in the browser, heard only while it is placed.
+  it lists what draws above the text. A row switch drops the page with the source, so the owner ends its view. Every press of the home key hides the page first
+  (`State::home_event`; on Windows a pane-sized view made after the full one stays above it), whether or not the press shows
+  the home base, so a press the owner refuses leaves the page hidden for one frame, which the next places again; the home
+  base showing then ends the view at the next upkeep, and the cut back builds a new one. A view that ends (`Gone`) is dropped,
+  and the owner leaves the text with the words. A page in the preview sends nothing to the browser: what the view says of an
+  address off its origin, a new window or a download is not heard (`drain_pane_view`), and `o` opens the file in the browser.
+  `sot-fe shown` while a page shows is told the file and no lines (`Seen::Page`: the page has no source lines in view).
+  Limits: on Windows a page that moved its own fragment may not reload at a change of the file, since the new address then
+  differs by a fragment alone and Chromium may treat it as a same-document navigation (on Linux WebKit reloaded: measured);
+  the view is built at the window's start-up size and then moved (`place`), so a page that sizes itself once at load lays out
+  at the wrong size (PANE-PAGE-BUILT-AT-START-UP-SIZE, PANE-PAGE-FRAGMENT-MAY-NOT-RELOAD-ON-WINDOWS).
   Tests: `layout::layout_tests::{an_html_file_shows_as_a_web_page_where_a_view_exists, fatal_edit_and_canvas_win_over_the_web_page}`;
-  `web::tests::{a_new_html_file_asks_the_preview_grant_on_its_rows_host, a_slot_has_at_most_one_open_in_flight,
+  `web::tests::{a_new_html_file_asks_the_preview_grant_on_its_rows_host, a_computer_has_at_most_one_open_in_flight,
+  an_unanswered_ask_of_one_computer_does_not_hold_back_another_and_a_reply_is_of_its_own_computer,
+  a_lost_link_loses_its_asks_and_nothing_is_asked_until_it_is_back,
   a_refused_page_falls_back_to_the_text_preview_with_its_words, a_change_of_the_file_reloads_the_page,
-  leaving_the_file_hides_the_page_and_a_return_reloads_it, no_view_keeps_todays_text_preview,
+  leaving_the_file_ends_the_page_and_a_return_asks_again, no_view_keeps_todays_text_preview,
   a_view_that_ends_leaves_the_text_with_its_words_until_the_file_changes,
-  a_reconnect_asks_again_what_the_old_link_lost_and_what_a_restarted_daemon_forgot}`; `pane::tests::a_preview_is_routed_by_its_mime_an_svg_to_the_picture_not_the_raster_decoder_or_the_text`
+  a_reconnect_ends_a_page_a_restarted_daemon_forgot_and_asks_again}`; `pane::tests::a_preview_is_routed_by_its_mime_an_svg_to_the_picture_not_the_raster_decoder_or_the_text`
   (`text/html` is `Other`); the State fixtures of `window_minimized` (`web_native_fixture_tests.rs`:
   `a_new_html_file_asks_the_preview_grant_on_its_rows_host`, `a_refused_page_falls_back_to_the_text_preview_with_its_words`,
   `no_view_keeps_todays_text_preview_in_the_window`, `html_preview_shows_live` (the step's done test: the page in the pane's
   rectangle, the close dialog and a help box hiding it, a change reloading it, a cut back hiding it before the full view shows),
-  `a_row_switch_hides_the_pane_page`, `the_pane_page_hides_before_the_home_base_shows`,
+  `a_row_switch_ends_the_pane_page`, `the_pane_page_hides_before_the_home_base_shows`,
+  `the_home_base_ends_the_pane_page_and_the_cut_back_asks_again`, `a_reply_of_another_computer_is_dropped`,
+  `a_link_that_ended_loses_its_ask_and_the_return_asks_the_file_now_wanted`,
+  `the_pane_view_tells_the_window_its_key_and_its_end`, `a_shown_page_reports_its_file_and_no_lines`,
   `preview_notices_go_to_the_status_line_over_a_page`, `the_nav_spill_is_not_drawn_over_a_shown_page`);
   `web_drive::tests::the_pane_page_shows_only_when_nothing_covers_it`. Not covered by a test: the web view of either engine
   in the window (`sot-webview`'s own tests cover the offset rectangle under X11; the Windows view builds in the gate's cross-check and its

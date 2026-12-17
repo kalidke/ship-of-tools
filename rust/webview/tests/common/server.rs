@@ -151,6 +151,9 @@ fn page_for(path: &str, lan: Option<&str>) -> String {
         ("text/html", "", "<!doctype html><script>location.href='/download'</script>".to_string())
     } else if path.starts_with("/download") {
         ("application/octet-stream", "Content-Disposition: attachment; filename=x.bin\r\n", "x".to_string())
+    } else if path.starts_with("/ticker") {
+        // a page that goes on by itself, as a page with a timer, a poll or a sound does
+        ("text/html", "", "<!doctype html><script>setInterval(function(){fetch('/rep/tick?v=1',{cache:'no-store'})},100)</script>".to_string())
     } else if path.starts_with("/page") {
         ("text/html", "", PAGE_HTML.to_string())
     } else if path.starts_with("/other") {

@@ -1292,11 +1292,24 @@ owned by `docs/CLAUDE.md`.
   `.github/workflows/rust.yml`) printing nothing, so the step failed before any test ran. A run that morning had
   installed the same package versions and printed the device; a second run of the job passed. Cause not found. When
   it is seen again: have the step print the checker's own output and exit code before the search.
-- **PANE-PAGE-WINDOW-KEYS-NOT-PASSED-ON** [note] A page shown in the preview (`preview/web_drive.rs`) takes only the
+- **PANE-PAGE-WINDOW-KEYS-NOT-PASSED-ON** [session] A page shown in the preview (`preview/web_drive.rs`) takes only the
   chord of `home.toggle` from its view; the window's other keys (the drawers, the focus moves, F1, F5, F11, the text
-  size, quit) are not passed on, and what a click on the page does to the keyboard focus has not been measured on
-  either engine. The fix is to give the view every default global and quit chord from the key table, to take the keys
-  back at a press on the window, and to test both through the table.
+  size, quit) are not passed on. A reviewing session ran it on Linux under a virtual display with no window manager: with
+  the X focus on the window, a key pressed with the pointer resting over the page went to the page and winit saw nothing
+  (X gives a key to the deepest window under the pointer that selects it); it is fixed, the helper's view selecting no key
+  event until it is given the keys, and a test starts the view at an offset rectangle with the pointer over it. A click
+  into the page did not move the X focus: the keys stay with the window and the page takes none, so a field in it cannot
+  be typed in until the window gives the view the keys on a click, which needs the key table's chords passed on first. What
+  a click does on Windows is not measured. The fix is to give the view every default global and quit chord from the key
+  table, to take the keys at a click on the page and give them back at a press on the window, and to test both through
+  the table on both engines.
+- **PANE-PAGE-FRAGMENT-MAY-NOT-RELOAD-ON-WINDOWS** [note] After a page in the preview moved its own fragment, a change of
+  the file navigates the Windows view to the same address with that fragment (`navigate` keeps the current one), which
+  Chromium may treat as a same-document navigation with no reload; the Linux view reloaded (measured). Read from
+  `rust/webview/src/windows.rs`, not run.
+- **PANE-PAGE-BUILT-AT-START-UP-SIZE** [note] The preview's page view is built with the window's start-up rectangle and
+  then moved to the pane's (`PaneView::place`), so a page that sizes itself once at load lays out at the wrong size until
+  it is loaded again. Read from `preview/web_drive.rs`, not run; the fix is to build at the pane's rectangle.
 
 ## distribution
 

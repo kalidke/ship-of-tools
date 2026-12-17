@@ -99,15 +99,20 @@ on Linux under X11 when the helper `sot-webview` stands beside `sot` and
 served by the daemon's page server, so the figure and movie beside it load and a
 missing one shows that the page dropped it; a page whose links start with `/` is
 refused there, and the preview then shows the file's text with the reason in its
-box. Nothing is kept for a page you leave: coming back to the file loads it again, and
-a change of the file on disk loads it again. The preview's other messages show on the
+box. A page you leave stops (no fetch, script or sound goes on) and nothing of it is kept:
+coming back to the file, or back from the home base, loads it again, and a change of the
+file on disk loads it again. A link off the page does nothing in the preview, as a new
+window and a download do not; `o` opens the file in the browser. The preview's other messages show on the
 status line while a page shows, a help box or the close question over the preview hides
 the page until it ends, and the navigation pane's long names are not drawn over it.
 Without a web view (macOS, a Wayland window, a daemon older than the window) the
 preview shows the file's text as before. `o` opens the file in the browser in every
-case. Not built yet: the window's own keys (the drawers, the focus moves, `F1`, `F5`, `F11`, the
-text size, quit) from a page in the preview. Only `Primary+Shift+h` is passed on to the
-window, and what a click on the page does to the keys has not been measured.
+case. The page takes no keys yet: on Linux a click into it leaves the keyboard with the
+window, so a field in the page cannot be typed in, and the window's keys act as before (what a
+click does on Windows has not been measured). Only `Primary+Shift+h` is passed on from a
+page that has the keys. On Windows a page that moved its own place in the file (its `#`
+part) may not load again when the file changes, and the page is laid out at the window's
+size at start-up before it is moved to the pane.
 
 ## Opens in the browser, not the pane
 

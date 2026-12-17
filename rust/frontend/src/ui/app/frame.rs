@@ -135,9 +135,10 @@ impl State {
         layout_help::start_pending(requests, self);
 
         self.drain_events();
-        for url in self.drain_home_view().into_iter().chain(self.drain_pane_view()) {
+        for url in self.drain_home_view() {
             crate::ui::home_drive::open_outside(&url);
         }
+        self.drain_pane_view();
         self.sync_pane_web();
         self.settle_svg_draws();
         self.reconcile_selection_share();

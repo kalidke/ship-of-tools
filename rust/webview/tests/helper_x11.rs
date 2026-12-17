@@ -216,6 +216,27 @@ fn helper_navigate_keeps_the_fragment() {
     assert_eq!(rig.server.reports("hash").last().unwrap(), "#place", "the second page opened at the first one's fragment");
 }
 
+/// A page the window lets go of stops: its timers and fetches end with the view, where a hidden view would keep them going.
+#[test]
+fn a_page_the_window_ends_stops_fetching() {
+    let mut rig = Rig::start(None);
+    let url = rig.page_url("/ticker");
+    rig.open_helper(&url);
+    rig.tell(Tell::Show);
+    rig.server.wait_report("tick", |_| true, 30.0);
+    // hidden, it goes on, slowed to about a fetch a second (WebKit throttles the timers of a page nobody sees)
+    rig.tell(Tell::Hide);
+    std::thread::sleep(Duration::from_millis(500));
+    let hidden = rig.server.reports("tick").len();
+    std::thread::sleep(Duration::from_millis(3500));
+    assert!(rig.server.reports("tick").len() > hidden, "a hidden page stopped by itself: the view need not end for it");
+    // ended, it stops
+    assert!(rig.helper().end_by_eof(5.0), "the helper did not end when its stdin closed");
+    let ended = rig.server.reports("tick").len();
+    std::thread::sleep(Duration::from_millis(2500));
+    assert_eq!(rig.server.reports("tick").len(), ended, "the page fetched after its view ended");
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // The keyboard
 
@@ -262,6 +283,51 @@ fn helper_focus_calls_move_the_keys() {
     rig.screen.key("b", &[]);
     assert_eq!(host_keys(&mut rig).len(), 1, "winit did not get the key after the focus came back");
     assert_eq!(rig.server.reports("key"), ["a"], "the page got a key after the focus left it");
+}
+
+/// A view that does not hold the keys takes none, though the pointer rests over it: X gives a key to the deepest window under
+/// the pointer that selects it, so the view's X windows select none until the window gives the view the keys. A click into
+/// the page does not move the X focus, so it does not give it either. The view is at a pane's rectangle, offset in the window.
+#[test]
+fn a_view_without_the_keys_takes_none_under_the_pointer() {
+    let mut rig = Rig::start(None);
+    let url = rig.page_url("/page");
+    let pane = sot_webview::Bounds { x: 40, y: 30, width: 400, height: 300 };
+    rig.open_helper_with(&[], pane, &url, vec![]);
+    rig.tell(Tell::Show);
+    loaded(&mut rig);
+    std::thread::sleep(Duration::from_millis(500));
+    let over = (pane.x + pane.width as i32 / 2, pane.y + pane.height as i32 / 2);
+    assert_eq!(rig.screen.shot(over.0, over.1, 1, 1).at(0, 0), PAGE, "the page is under the pointer");
+    rig.screen.motion(over.0, over.1);
+
+    // the window has the keys, as a window manager gives them, and the pointer rests over the page
+    rig.tell(Tell::FocusParent);
+    std::thread::sleep(Duration::from_millis(150));
+    assert_eq!(rig.screen.focus(), rig.xid, "the X focus is on the window");
+    rig.screen.key("j", &[]);
+    assert_eq!(host_keys(&mut rig).len(), 1, "the window did not get a key with the pointer over a page that does not hold the keys");
+    assert!(rig.server.reports("key").is_empty(), "the page took a key under the pointer: {:?}", rig.server.reports("key"));
+
+    // a click into the page leaves the X focus, and so the keys, where they were
+    rig.screen.click(over.0, over.1);
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(rig.screen.focus(), rig.xid, "a click moved the X focus");
+    rig.screen.key("k", &[]);
+    assert_eq!(host_keys(&mut rig).len(), 1, "the window did not get a key after a click into the page");
+    assert!(rig.server.reports("key").is_empty(), "the page took a key after a click: {:?}", rig.server.reports("key"));
+
+    // given the keys, the page takes them; and the window has them again when they are given back
+    rig.tell(Tell::FocusView);
+    std::thread::sleep(Duration::from_millis(150));
+    rig.screen.key("a", &[]);
+    rig.server.wait_report("key", |k| k == "a", 10.0);
+    assert_eq!(host_keys(&mut rig).len(), 0, "the window saw a key that went to the page");
+    rig.tell(Tell::FocusParent);
+    std::thread::sleep(Duration::from_millis(150));
+    rig.screen.key("b", &[]);
+    assert_eq!(host_keys(&mut rig).len(), 1, "the window did not get a key after the page gave the keys back");
+    assert_eq!(rig.server.reports("key"), ["a"], "the page took a key after it gave the keys back");
 }
 
 // ---------------------------------------------------------------------------------------------------------------

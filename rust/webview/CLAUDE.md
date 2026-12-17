@@ -103,10 +103,15 @@ URL (a URL carries a grant).
    and no mixed frame (the other order, the view hidden and then the frame presented, shows the window's last picture for
    the time between the two). `Bounds` moves the view; `Navigate` keeps the current page's fragment (guarantee 4);
    `FocusView` and `FocusParent` each give the X input focus to WebKit's window or to the window's own, so the keys go to
-   the page or to the window. The helper ends when its standard input ends (the window's end is the end of its pipe) and
+   the page or to the window. X gives a key to the deepest window under the pointer that selects it, at or below the focus
+   window, so the view's two X windows select no key event from `Open` until `FocusView` and again after `FocusParent`: a
+   pointer resting over a view that does not hold the keys takes none of the window's. A click into the page does not move the
+   X focus (measured, no window manager), so it does not give the view the keys either. The helper ends when its standard input ends (the window's end is the end of its pipe) and
    the rectangle is the window's. Tests (under Xvfb, the Tests section): `helper_embeds_in_a_foreign_window` (which places it at an offset too),
    `helper_built_hidden_shows_nothing_until_shown`, `helper_navigate_keeps_the_fragment`,
-   `helper_focus_calls_move_the_keys`, `helper_ends_at_stdin_eof`.
+   `helper_focus_calls_move_the_keys`, `a_view_without_the_keys_takes_none_under_the_pointer` (a view at an offset rectangle, the
+   pointer over it, the window's focus, a key, a click), `helper_ends_at_stdin_eof`, `a_page_the_window_ends_stops_fetching`
+   (a hidden page's timers go on, slowed; an ended one's stop).
 13. **A computer with the libraries and not their development packages builds the helper.**
    `scripts/build-webview-helper.sh [CARGO ARGS]` writes stand-in link flags and versions for GTK 3 and WebKitGTK
    4.1 from the installed libraries (the versions from the packages that own them) into `webview-sysroot` under cargo's

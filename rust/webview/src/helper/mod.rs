@@ -90,6 +90,9 @@ struct Live {
     parent: u64,
     /// WebKit's own window, a child of wry's container.
     inner: u64,
+    /// The two GDK windows of the view (wry's container and WebKit's own) with the events each selected: the keys are
+    /// taken out of both while the view does not hold them.
+    keyed: [(gtk::gdk::Window, gtk::gdk::EventMask); 2],
     /// The origin the view admits; `Navigate` moves it before it loads, since the handler sees that load too.
     origin: Rc<RefCell<Origin>>,
     page: Rc<Page>,
@@ -195,11 +198,15 @@ impl Live {
         });
         // wry's container and WebKit's window both paint black when mapped; with no background the server keeps what is
         // on the screen, so a cut back to the page shows no black frame.
-        let container = xid(wk.toplevel().and_then(|t| t.window())).ok_or("the view has no window")?;
-        let inner = xid(wk.window()).ok_or("the view has no inner window")?;
+        let container_window = wk.toplevel().and_then(|t| t.window()).ok_or("the view has no window")?;
+        let inner_window = wk.window().ok_or("the view has no inner window")?;
+        let container = xid(Some(container_window.clone())).ok_or("the view has no window")?;
+        let inner = xid(Some(inner_window.clone())).ok_or("the view has no inner window")?;
         x.background_none(container);
         x.background_none(inner);
-        let mut live = Live { view, x, parent, inner, origin, page };
+        let keyed = [(container_window.events(), container_window), (inner_window.events(), inner_window)].map(|(mask, w)| (w, mask));
+        let mut live = Live { view, x, parent, inner, keyed, origin, page };
+        live.keys(false);
         live.set_visible(false); // wry shows the view whatever was asked
         Ok(live)
     }
@@ -215,10 +222,21 @@ impl Live {
         let _ = self.view.load_url(&keep_fragment(&current, url));
     }
 
-    /// The keyboard goes to `window`; a chord still held was begun elsewhere, and is a new press here.
+    /// The keyboard goes to `window`; a chord still held was begun elsewhere, and is a new press here. X gives a key to the
+    /// deepest window under the pointer that selects it, at or below the focus window, so a view the keys are not given
+    /// to selects none: a pointer resting over the page does not take the window's keys.
     fn focus(&mut self, window: u64) {
         self.page.held.set(0);
+        self.keys(window == self.inner);
         self.x.focus(window);
+    }
+
+    /// The view's windows select key events, or none.
+    fn keys(&self, held: bool) {
+        use gtk::gdk::EventMask as Mask;
+        for (window, selected) in &self.keyed {
+            window.set_events(if held { *selected } else { *selected & !(Mask::KEY_PRESS_MASK | Mask::KEY_RELEASE_MASK) });
+        }
     }
 
     /// WebKit lays a page out at the scale of the resource database's Xft.dpi by itself, so the zoom is what the window's

@@ -1,10 +1,11 @@
 //! The preview's web page: for a file the tree types `text/html`, the page the daemon grants in the window's `preview`
-//! slot. The owner holds what the window knows of it (the file wanted, the one grant in flight, the URL held, the page
-//! refused) and returns what to do for each event; it draws nothing and touches no view. No `impl State` lives here
-//! (`web_drive.rs`). The pane shows the page while `shows` holds and today's text otherwise, so a refused, lost or
-//! unavailable page leaves the text.
+//! slot. The owner holds what the window knows of it (the file wanted, the grant in flight on each computer, the URL
+//! held, the page refused) and returns what to do for each event; it draws nothing and touches no view. No `impl State`
+//! lives here (`web_drive.rs`). The pane shows the page while `shows` holds and today's text otherwise, so a refused,
+//! lost or unavailable page leaves the text.
 
 use crate::net::dial::HostKey;
+use std::collections::HashSet;
 
 /// A file on a computer: what a grant is asked for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -18,10 +19,13 @@ pub(in crate::ui) enum Event {
     /// What the installed preview asks for, with the generation of the install that asks: told every frame, so the same
     /// page and generation again changes nothing.
     Wants(Option<(Page, u64)>),
-    /// The daemon answered the ask: the URL the window reaches the page by, or why it was refused.
-    Granted(Result<String, String>),
+    /// A computer's daemon answered the ask it was sent: the URL the window reaches the page by, or why it was refused.
+    Granted(HostKey, Result<String, String>),
     /// The view ended, with the engine's words.
     Gone(String),
+    /// The link to a computer ended: what it was asked and had not answered is lost, and nothing is asked of it until it
+    /// is back.
+    Lost(HostKey),
     /// The link to a computer came back.
     Reconnected(HostKey),
 }
@@ -34,6 +38,9 @@ pub(in crate::ui) enum Effect {
     Build(String),
     /// Send the view that stands to this URL; its fragment is kept where the page is the same.
     Navigate(String),
+    /// End the view: a page the pane left stops (no fetch, script or sound), and a view of a page costs a helper process
+    /// and an engine.
+    End,
     /// Words for the preview's box.
     Say(String),
 }
@@ -43,19 +50,21 @@ pub(in crate::ui) struct PaneWeb {
     available: bool,
     /// The file the installed preview asks for, and its install's generation.
     want: Option<(Page, u64)>,
-    /// The one grant in flight: a slot's reply carries no file, so a second open could not be told from the first.
-    asked: Option<Page>,
+    /// The grants in flight, one at most for each computer: a slot's reply carries no file, so a second open of one
+    /// computer could not be told from the first, and a reply is of the computer it comes from.
+    asked: Vec<Page>,
+    /// The computers whose link is down (`Lost`, until `Reconnected`): an ask would wait for a link that may be another
+    /// connection's, so none is made.
+    down: HashSet<HostKey>,
     /// The page granted, and its URL.
     held: Option<(Page, String)>,
     /// The page the daemon refused, or whose view ended: its text shows until the file changes.
     refused: Option<Page>,
-    /// A view stands (it may be hidden).
-    built: bool,
 }
 
 impl PaneWeb {
     pub(in crate::ui) fn new(available: bool) -> Self {
-        Self { available, want: None, asked: None, held: None, refused: None, built: false }
+        Self { available, want: None, asked: Vec::new(), down: HashSet::new(), held: None, refused: None }
     }
 
     /// The pane shows the web page: the page wanted is the one granted. Nothing is kept for a page the pane left, so a
@@ -64,17 +73,21 @@ impl PaneWeb {
         matches!((&self.held, &self.want), (Some((held, _)), Some((want, _))) if held == want)
     }
 
+    /// A view stands exactly while a page is held, so a grant builds one and every drop of the page ends it.
     #[must_use]
     pub(in crate::ui) fn on(&mut self, event: Event) -> Vec<Effect> {
         match event {
             Event::Wants(want) => self.wants(want),
-            Event::Granted(result) => {
-                let Some(page) = self.asked.take() else { return Vec::new() };
+            Event::Granted(host, result) => {
+                // A reply answers the ask of the computer it comes from, and no other: one from a computer asked nothing
+                // is dropped.
+                let Some(at) = self.asked.iter().position(|page| page.host == host) else { return Vec::new() };
+                let page = self.asked.remove(at);
                 let wanted = self.want.as_ref().is_some_and(|(want, _)| *want == page);
                 match result {
                     Ok(url) if wanted => {
                         self.held = Some((page, url.clone()));
-                        vec![if std::mem::replace(&mut self.built, true) { Effect::Navigate(url) } else { Effect::Build(url) }]
+                        vec![Effect::Build(url)]
                     }
                     Err(words) if wanted => {
                         self.refused = Some(page);
@@ -84,25 +97,28 @@ impl PaneWeb {
                     _ => self.ask_wanted(),
                 }
             }
-            Event::Gone(words) => {
-                self.built = false;
-                match self.held.take() {
-                    Some((page, _)) => {
-                        self.refused = Some(page);
-                        vec![Effect::Say(words)]
-                    }
-                    None => Vec::new(),
+            Event::Gone(words) => match self.held.take() {
+                Some((page, _)) => {
+                    self.refused = Some(page);
+                    vec![Effect::Say(words)]
                 }
+                None => Vec::new(),
+            },
+            Event::Lost(host) => {
+                self.asked.retain(|page| page.host != host);
+                self.down.insert(host);
+                Vec::new()
             }
             Event::Reconnected(host) => {
-                // What the old link was asked is lost, and a daemon that restarted keeps no URL it granted: ask again.
-                if self.asked.as_ref().is_some_and(|page| page.host == host) {
-                    self.asked = None;
-                }
+                // A daemon that restarted keeps no URL it granted: the page is asked for again.
+                self.down.remove(&host);
+                let mut effects = Vec::new();
                 if self.held.as_ref().is_some_and(|(page, _)| page.host == host) {
                     self.held = None;
+                    effects.push(Effect::End);
                 }
-                self.ask_wanted()
+                effects.extend(self.ask_wanted());
+                effects
             }
         }
     }
@@ -113,8 +129,7 @@ impl PaneWeb {
         }
         let before = std::mem::replace(&mut self.want, want);
         let Some((page, generation)) = self.want.clone() else {
-            (self.held, self.refused) = (None, None);
-            return Vec::new();
+            return self.drop_page();
         };
         match before {
             Some((was, g)) if was == page && g != generation => {
@@ -126,18 +141,28 @@ impl PaneWeb {
                 }
             }
             Some((was, _)) if was == page => {}
-            _ => (self.held, self.refused) = (None, None),
+            _ => {
+                let mut effects = self.drop_page();
+                effects.extend(self.ask_wanted());
+                return effects;
+            }
         }
         self.ask_wanted()
+    }
+
+    /// The pane has no page to show: the one held and the one refused are let go, and its view ends.
+    fn drop_page(&mut self) -> Vec<Effect> {
+        self.refused = None;
+        self.held.take().map(|_| Effect::End).into_iter().collect()
     }
 
     fn ask_wanted(&mut self) -> Vec<Effect> {
         let Some((page, _)) = &self.want else { return Vec::new() };
         let known = self.refused.as_ref() == Some(page) || self.held.as_ref().is_some_and(|(held, _)| held == page);
-        if self.asked.is_some() || known {
+        if known || self.down.contains(&page.host) || self.asked.iter().any(|asked| asked.host == page.host) {
             return Vec::new();
         }
-        self.asked = Some(page.clone());
+        self.asked.push(page.clone());
         vec![Effect::Ask(page.clone())]
     }
 }

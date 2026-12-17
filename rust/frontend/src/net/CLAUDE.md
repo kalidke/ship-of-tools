@@ -115,9 +115,11 @@ through the channel types below.
   `none` encodes as it always has, so the golden frames do not change, and its reply is `IncomingEvt::DocsOpened`, which
   the browser's open consumes; a request with a slot has its reply, a URL or the daemon's refusal, as
   `IncomingEvt::DocsSlotOpened { slot, result }`, an event the browser's open never sees, so no slot's reply opens a
-  browser. A slot has at most one open in flight, and its owner keeps to it (the reply names no page, and the daemon runs
+  browser. A slot has at most one open in flight on a computer, and its owner keeps to it (the reply names no page, and the daemon runs
   opens unordered, so two for one slot can land in either order); a link that drops during an open tells the owner
-  nothing, so the owner asks again at the next hello. Test `reply::tests::docs_open_reply_carries_its_slot`.
+  nothing of it, so the owner learns of the drop from `Disconnected` and asks again at the next `Connected`. The preview
+  slot's open is not replayable, so an ask never outlives its connection and answers a file the pane has left. Tests
+  `reply::tests::docs_open_reply_carries_its_slot` and `outbox_tests::the_preview_pages_ask_is_not_replayed_and_an_ordinary_open_is`.
 - A request that must not run twice is written on one connection at most. Each `OutgoingReq` kind says whether it is
   replayable (`OutgoingReq::replayable`, one arm per kind); the requests wait in an `Outbox`, and `Outbox::retire` ends
   every waiting one that is not replayable when a connection ends (`run_protocol`) and when the next is about to send its
