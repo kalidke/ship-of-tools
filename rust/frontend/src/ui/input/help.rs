@@ -55,6 +55,9 @@ pub struct Context {
     pub alternate_screen: bool,
     /// The Chat drawer shows a modal screen (the channel picker or the Connect step), whose own words name its keys.
     pub chat_picking: bool,
+    /// A web page fills the preview and holds the keys while it is focused: of its keys only the window's own (Global and
+    /// Quit) run, which is also what the view takes from the page (`web_chords`).
+    pub web_page: bool,
 }
 /// Who the drawer's keys, paste, wheel and line scroll reach: the one decision every handler matches, with no
 /// wildcard. Only `Repl` reaches the REPL's draft and scrollback; `Chat` reaches the chat's reading keys and its draft;
@@ -85,6 +88,10 @@ impl Pane {
     }
 }
 impl Context {
+    /// The page's context: the preview focused with a page in it.
+    pub fn web_chords() -> Self {
+        Self { pane: Pane::Preview, web_page: true, ..Self::default() }
+    }
     pub fn allows(&self, action: Action) -> bool {
         use Scope::*;
         if self.confirmation != Confirmation::None {
@@ -97,6 +104,9 @@ impl Context {
                 Modal => self.confirmation == Confirmation::Delete,
                 _ => false,
             };
+        }
+        if self.web_page && self.pane == Pane::Preview && !matches!(action.spec().scope, Global | Quit) {
+            return false;
         }
         let nav = self.pane == Pane::Nav && !self.picker && !self.prompt;
         let preview = self.pane == Pane::Preview && !self.editing;

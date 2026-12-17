@@ -159,6 +159,7 @@ impl ApplicationHandler for App {
                 if focused {
                     // While the page shows, the keys go back to it.
                     state.home_event(crate::ui::home::Event::FocusRegained);
+                    state.pane_page.focus_regained();
                 } else {
                     self.modifiers = winit::keyboard::ModifiersState::empty();
                     state.ink_focus_lost();
@@ -452,6 +453,7 @@ fn redraw_requested(state: &mut State, event_loop: &ActiveEventLoop) {
         if let Err(e) = state.redraw() {
             tracing::error!(error = %e, "redraw failed");
         }
+        state.run_page_chords(event_loop);
         // ADR 0019: refresh fe-state.json if the observable state
         // changed this frame (cheap signature no-op otherwise).
         state.maybe_write_fe_state();

@@ -940,8 +940,8 @@ fn the_home_chord_converts_on_every_os() {
             View { ctrl: true, alt: true, shift: false, super_: false, key: Key::Arrow(Arrow::Left) },
             View { ctrl: false, alt: false, shift: true, super_: true, key: Key::Char('h') },
             View { ctrl: false, alt: true, shift: false, super_: false, key: Key::Function(5) },
-            View { ctrl: true, alt: false, shift: false, super_: false, key: Key::Char('?') },
+            View { ctrl: true, alt: false, shift: true, super_: false, key: Key::Char('/') },
         ],
-        "an override reaches the view; Enter has no form and a bare j is typed text"
+        "an override reaches the view, a symbol as its unshifted key with Shift; Enter has no form and a bare j is typed text"
     );
 }

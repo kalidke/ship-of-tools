@@ -20,7 +20,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use serde::{Deserialize, Serialize};
 
-pub use chord::{Arrow, Chord, ChordKey};
+pub use chord::{unshifted, Arrow, Chord, ChordKey, US_SHIFTED};
 pub use rules::{Origin, BLANK};
 
 /// Said when the window is neither a Windows window nor an X11 one.

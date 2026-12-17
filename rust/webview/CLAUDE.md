@@ -84,7 +84,7 @@ URL (a URL carries a grant).
    messages only while it makes the engine's environment and controller), and only queue an event and wake the window.
    Tests: `virtual_keys_convert_to_chords` (a virtual key and the modifiers to a chord: letters, digits, F1 to F24, the
    arrows; anything else is `None`); desktop, `#[ignore]`d: `windows_view_takes_its_chord_before_the_page` (with a held
-   chord, and `focus_parent`), `windows_view_sends_other_origins_outside`, `windows_new_window_goes_outside`,
+   chord, and `focus_parent`), `windows_view_passes_every_window_chord` (a table of the window's own keys, symbols included, on a US layout; a layout whose symbol keys sit elsewhere tells other chords), `windows_view_sends_other_origins_outside`, `windows_new_window_goes_outside`,
    `windows_download_goes_outside`.
 
 11. **The helper speaks one small protocol.** `wire` has one JSON value to a line: `Command` for each call of `View`
@@ -107,12 +107,12 @@ URL (a URL carries a grant).
    `FocusView` and `FocusParent` each give the X input focus to WebKit's window or to the window's own, so the keys go to
    the page or to the window. X gives a key to the deepest window under the pointer that selects it, at or below the focus
    window, so the view's two X windows select no key event from `Open` until `FocusView` and again after `FocusParent`: a
-   pointer resting over a view that does not hold the keys takes none of the window's. A click into the page does not move the
-   X focus (measured, no window manager), so it does not give the view the keys either. The helper ends when its standard input ends (the window's end is the end of its pipe) and
+   pointer resting over a view that does not hold the keys takes none of the window's. A press in the page gives the view the keyboard (the
+   helper's button-press handler, no window manager needed), and the window gives it back with `FocusParent`. The helper ends when its standard input ends (the window's end is the end of its pipe) and
    the rectangle is the window's. Tests (under Xvfb, the Tests section): `helper_embeds_in_a_foreign_window` (which places it at an offset too),
    `helper_built_hidden_shows_nothing_until_shown`, `helper_navigate_keeps_the_fragment`,
    `helper_focus_calls_move_the_keys`, `a_view_without_the_keys_takes_none_under_the_pointer` (a view at an offset rectangle, the
-   pointer over it, the window's focus, a key, a click), `helper_ends_at_stdin_eof`, `a_page_sent_to_about_blank_stops_fetching_and_the_view_loads_the_next`
+   pointer over it, the window's focus, a key), `a_click_into_the_page_gives_it_the_keys`, `helper_ends_at_stdin_eof`, `a_page_sent_to_about_blank_stops_fetching_and_the_view_loads_the_next`
    (a hidden page's timers go on, slowed; an emptied one's stop, and the same helper loads the next page).
 13. **A computer with the libraries and not their development packages builds the helper.**
    `scripts/build-webview-helper.sh [CARGO ARGS]` writes stand-in link flags and versions for GTK 3 and WebKitGTK
@@ -133,7 +133,7 @@ URL (a URL carries a grant).
    of it can fail, and none is kept.
 15. **The helper takes the window's chords from the page and sends outside only what a person started.** GTK's key-press
    handler on the WebKit widget, which runs before WebKit's own, converts a key (GDK's key value and the modifiers held,
-   `from_gdk_key`: letters, digits, F1 to F24 and the arrows; GDK reports a letter held with Shift as its capital) and, when
+   `from_gdk_key`: letters, digits, the US layout's punctuation, F1 to F24 and the arrows; GDK reports a letter held with Shift as its capital and a shifted key as its symbol, which the form names by the unshifted key with Shift held, as the Windows view does) and, when
    it is one of the chords of `Open`, stops it, so the page does not see it, and says `Chord(index)` once while the key is
    held (the X server's repeats are stopped and not said; the release, or a `FocusView` or `FocusParent`, ends the hold).
    The helper's own `decide-policy` admits a navigation to the granted origin (`Origin::admits`, moved by `Navigate`)
@@ -141,7 +141,7 @@ URL (a URL carries a grant).
    new window; a refusal is said as `Outside(url)` only when WebKit marks it as started by the person (a click), so a
    frame, a script or a redirect that goes elsewhere is refused and says nothing, and a download is said as `Outside`, each only when its address is
    `http` or `https` (a `data` page, a `mailto` link or any other scheme is refused and told to no one).
-   Tests: `gdk_keys_convert_to_chords`, `helper_takes_its_chord_before_the_page`, `helper_tells_a_held_chord_once`,
+   Tests: `gdk_keys_convert_to_chords`, `a_symbol_is_its_unshifted_key_with_shift_on_both_engines`, `helper_takes_its_chord_before_the_page`, `helper_passes_every_window_chord`, `helper_tells_a_held_chord_once`,
    `helper_sends_other_origins_outside`, `helper_tells_only_web_addresses_outside`,
    `helper_refuses_what_no_person_started_and_says_nothing`.
 16. **The page lays out at the window's scale.** WebKitGTK already lays a page out at the scale of the resource database's

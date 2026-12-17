@@ -4,6 +4,7 @@ use super::*;
 use std::ops::ControlFlow::{self, Break, Continue};
 use winit::event::KeyEvent;
 use winit::keyboard::ModifiersState;
+use crate::ui::keybindings::named_key_from_str;
 use crate::ui::input::global_keys::{confirm_quit_key, drawer_chords, help_key, layout_chords, navigation_chords, quit_chord, scroll_line_chords, table_scroll_key, window_chords};
 use crate::ui::nav::keys::nav_tree_key;
 use crate::ui::drawer::keys::drawer_pane_key;
@@ -13,7 +14,7 @@ use crate::ui::agent_pane::keys::agent_pane_key;
 /// One keypress as `keyboard_input` resolved it; every layer reads it, none resolves it again.
 #[derive(Clone, Copy)]
 pub(in crate::ui) struct KeyPress<'a> {
-    pub(in crate::ui) event: &'a KeyEvent,
+    pub(in crate::ui) event: &'a Pressed,
     pub(in crate::ui) action: Option<Action>,
     pub(in crate::ui) ctrl: bool,
     pub(in crate::ui) alt: bool,
@@ -21,8 +22,46 @@ pub(in crate::ui) struct KeyPress<'a> {
     pub(in crate::ui) super_: bool,
 }
 
+/// What the layers read of a key: the winit event's, or a chord a web page in the preview told (winit builds a `KeyEvent`
+/// only inside its loop).
+pub(in crate::ui) struct Pressed {
+    pub(in crate::ui) logical_key: Key,
+    base: Key,
+    pub(in crate::ui) repeat: bool,
+}
+
+impl Pressed {
+    fn of_event(event: &KeyEvent) -> Self {
+        Self { logical_key: event.logical_key.clone(), base: event.key_without_modifiers(), repeat: event.repeat }
+    }
+
+    /// The key a page's chord stands for: a symbol is its unshifted key with Shift held, the form the key table reads.
+    fn of_chord(chord: sot_webview::Chord) -> Option<(Self, Modifiers)> {
+        use sot_webview::ChordKey as C;
+        let key = match chord.key {
+            C::Char(c) => Key::Character(c.to_string().into()),
+            C::Arrow(a) => Key::Named(named_key_from_str(&format!("Arrow{a:?}"))?),
+            C::Function(n) => Key::Named(named_key_from_str(&format!("F{n}"))?),
+        };
+        Some((Self { logical_key: key.clone(), base: key, repeat: false }, Modifiers { ctrl: chord.ctrl, alt: chord.alt, shift: chord.shift, super_: chord.super_ }))
+    }
+
+    pub(in crate::ui) fn key_without_modifiers(&self) -> Key {
+        self.base.clone()
+    }
+}
+
+/// A window key pressed inside the page in the preview: it runs as if typed in the preview pane.
+pub(in crate::ui) fn page_chord(state: &mut State, event_loop: &ActiveEventLoop, chord: sot_webview::Chord) {
+    let Some((pressed, mods)) = Pressed::of_chord(chord) else { return };
+    let (action, (texts, context, was_destroy_pending)) = prepare_keyboard_input(state, mods, &pressed);
+    let key = KeyPress { event: &pressed, action, ctrl: mods.ctrl, alt: mods.alt, shift: mods.shift, super_: mods.super_ };
+    let _ = route_key(state, event_loop, key, texts, context, was_destroy_pending);
+}
+
 pub(in crate::ui) fn keyboard_input(state: &mut State, event_loop: &ActiveEventLoop, modifiers: ModifiersState, event: KeyEvent, is_synthetic: bool) {
     let mods = Modifiers { ctrl: modifiers.control_key(), alt: modifiers.alt_key(), shift: modifiers.shift_key(), super_: modifiers.super_key() };
+    let pressed = Pressed::of_event(&event);
     // The home key is the one key the page does not keep: it brings the window back even when the page has lost the keys.
     let home_key = state.is_home_key(&event.logical_key, Some(&event.key_without_modifiers()), mods);
     if state.home_native_key(home_key) {
@@ -34,12 +73,12 @@ pub(in crate::ui) fn keyboard_input(state: &mut State, event_loop: &ActiveEventL
     let quit_again = keep.is_some() && state.bindings.resolve(&event.logical_key, Some(&event.key_without_modifiers()),
         mods, false, |a| a == Action::Quit) == Some(Action::Quit);
     input_continuation(state, &event.logical_key, event.repeat, is_synthetic, event.state == ElementState::Pressed,
-        keep, quit_again, |state| prepare_keyboard_input(state, modifiers, &event),
+        keep, quit_again, |state| prepare_keyboard_input(state, mods, &pressed),
         |state| state.reply_bar_key(bar_key_kind(&event.logical_key, event.repeat, modifiers), std::time::Instant::now()),
         |state, route| match route {
             InputRoute::Prompt(step) => confirm_quit_key(state, event_loop, step),
             InputRoute::Next(action, (texts, context, was_destroy_pending)) => {
-                let key = KeyPress { event: &event, action, ctrl: modifiers.control_key(), alt: modifiers.alt_key(),
+                let key = KeyPress { event: &pressed, action, ctrl: modifiers.control_key(), alt: modifiers.alt_key(),
                     shift: modifiers.shift_key(), super_: modifiers.super_key() };
                 let _ = route_key(state, event_loop, key, texts, context, was_destroy_pending);
             }
@@ -75,7 +114,7 @@ pub(in crate::ui) fn input_continuation<S, P>(
 
 pub(in crate::ui) enum InputRoute<P> { Prompt(QuitPromptStep), Next(Option<Action>, P) }
 
-fn prepare_keyboard_input(state: &mut State, modifiers: ModifiersState, event: &KeyEvent) -> (Option<Action>, (KeyTexts, help::Context, Option<WsKey>)) {
+fn prepare_keyboard_input(state: &mut State, modifiers: Modifiers, event: &Pressed) -> (Option<Action>, (KeyTexts, help::Context, Option<WsKey>)) {
     // Escape can restore layout before reaching the preview's pane handler.
     if state.focus_prompts.focus() == PaneFocus::Preview && event.logical_key == Key::Named(NamedKey::Escape) {
         state.shaped.clear_selection();
@@ -91,10 +130,10 @@ fn prepare_keyboard_input(state: &mut State, modifiers: ModifiersState, event: &
     // mode switch, etc.) silently clears it. Same pattern
     // as the now-retired exit-confirm.
     let was_destroy_pending = state.selected.take_destroy_arm();
-    let ctrl = modifiers.control_key();
-    let alt = modifiers.alt_key();
-    let shift = modifiers.shift_key();
-    let super_ = modifiers.super_key();
+    let ctrl = modifiers.ctrl;
+    let alt = modifiers.alt;
+    let shift = modifiers.shift;
+    let super_ = modifiers.super_;
     let texts = key_texts(&event.logical_key, ctrl, alt, super_);
     let base_key = event.key_without_modifiers();
     let context = state.help_context();

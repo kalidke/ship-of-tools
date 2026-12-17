@@ -23,6 +23,19 @@ their own shortcuts; the catalog describes SoT controls around them.
 writes a printable cheat sheet of the loaded bindings and opens it in the
 browser; print it or save it as PDF there.
 
+## Keys from a page in the preview
+
+When the preview shows a web page (an `.html` file), the page has the keys while the preview pane is focused, and a click
+into it gives it the keys too. The window's own keys still act from inside the page: the Help keys, F5 and F11, the text
+size keys, the focus moves between panes, `Alt+=` and `Alt++` for the layout, the screenshot, the session order, the home page
+key, the four drawers and the quit key. Each does what it does when typed in the preview pane; every other key is the
+page's. A key you rebind to one of these actions moves with it.
+
+Two limits. Escape inside a page is the page's, so it does not undo a maximized pane there: click outside the page, or move
+the focus to another pane, first. And on Windows the keys made of a symbol (`?`, `=`, `+`,
+`-`, `_`) are read as they sit on a US keyboard layout, so on another layout those keys may reach the page instead of the
+window. A click on the window outside the page gives the keys back to the window.
+
 ## Configuration
 
 Each action maps to one chord or a list of chords in a `[keys]` table:

@@ -1,6 +1,6 @@
 //! A Windows virtual key or a GDK key value and the held modifiers convert to the neutral chord.
 
-use super::{from_gdk_key, from_virtual_key, Arrow, Chord, ChordKey};
+use super::{from_gdk_key, from_virtual_key, unshifted, Arrow, Chord, ChordKey};
 
 #[test]
 fn virtual_keys_convert_to_chords() {
@@ -18,8 +18,8 @@ fn virtual_keys_convert_to_chords() {
         assert_eq!(from_virtual_key(vk, true, false, false, false), chord(ChordKey::Arrow(arrow), true, false, false));
     }
     assert_eq!(from_virtual_key(0x48, false, false, false, true).map(|c| c.super_), Some(true));
-    // Enter, Escape, the punctuation keys and the keys just outside each range have no name in the form.
-    for vk in [0x0D, 0x1B, 0xBF, 0xBB, 0x40, 0x5B, 0x2F, 0x3A, 0x6F, 0x88, 0x29] {
+    // Enter, Escape and the keys just outside each range have no name in the form.
+    for vk in [0x0D, 0x1B, 0xB9, 0xC1, 0xDA, 0xDF, 0x40, 0x5B, 0x2F, 0x3A, 0x6F, 0x88, 0x29] {
         assert_eq!(from_virtual_key(vk, true, false, false, false), None, "{vk:#x}");
     }
 }
@@ -38,8 +38,27 @@ fn gdk_keys_convert_to_chords() {
         assert_eq!(from_gdk_key(keyval, false, true, false, false), chord(ChordKey::Arrow(arrow), false, true, false));
     }
     assert_eq!(from_gdk_key(0x68, false, false, false, true).map(|c| c.super_), Some(true));
-    // Enter, Escape, a shifted digit's symbol and the keys just outside each range have no name in the form.
-    for keyval in [0xFF0D, 0xFF1B, 0x21, 0x40, 0x5B, 0x60, 0x7B, 0x2F, 0x3A, 0xFFBD, 0xFFD6, 0xFF50, 0xFF55] {
+    // Enter, Escape, Delete and the keys just outside each range have no name in the form.
+    for keyval in [0xFF0D, 0xFF1B, 0x7F, 0x20, 0xFFBD, 0xFFD6, 0xFF50, 0xFF55] {
         assert_eq!(from_gdk_key(keyval, true, false, false, false), None, "{keyval:#x}");
     }
+}
+
+/// A symbol is its unshifted key on the US layout with Shift held, whichever engine reports it: Windows gives the unshifted
+/// key and GDK the shifted symbol, so `Ctrl+?` is one chord, the one the window's key table names.
+#[test]
+fn a_symbol_is_its_unshifted_key_with_shift_on_both_engines() {
+    let chord = |c, shift| Some(Chord { ctrl: true, alt: false, shift, super_: false, key: ChordKey::Char(c) });
+    for (vk, key) in [(0xBF, '/'), (0xBB, '='), (0xBD, '-'), (0xBA, ';'), (0xBC, ','), (0xBE, '.'), (0xC0, '`'), (0xDB, '['), (0xDC, '\\'), (0xDD, ']'), (0xDE, '\'')] {
+        assert_eq!(from_virtual_key(vk, true, false, false, false), chord(key, false), "{vk:#x}");
+        assert_eq!(from_virtual_key(vk, true, false, true, false), chord(key, true), "{vk:#x} with Shift");
+    }
+    // GDK: Ctrl+Shift+/ is `?` (0x3F), Ctrl+Shift+= is `+` (0x2B), Ctrl+Shift+- is `_` (0x5F), Ctrl+= is `=` (0x3D)
+    assert_eq!(from_gdk_key(0x3F, true, false, true, false), chord('/', true));
+    assert_eq!(from_gdk_key(0x2B, true, false, true, false), chord('=', true));
+    assert_eq!(from_gdk_key(0x5F, true, false, true, false), chord('-', true));
+    assert_eq!(from_gdk_key(0x3D, true, false, false, false), chord('=', false));
+    assert_eq!(from_gdk_key(0x21, true, false, true, false), chord('1', true));
+    assert_eq!(unshifted('?'), '/');
+    assert_eq!(unshifted('h'), 'h');
 }

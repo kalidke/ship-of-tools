@@ -116,6 +116,18 @@ impl ApplicationHandler for FixturesDriver {
             println!("state-fixture name=a_loss_of_focus_ends_a_drag_over_a_pdf_page ok={}", result.is_ok());
             self.outcome = Some(result);
         }
+        // The window's key told by a page in the preview needs the loop's handle, which only this driver holds.
+        if self.outcome.as_ref().is_some_and(|r| r.is_ok()) {
+            let result = match self.app.state.as_mut() {
+                Some(state) => state.a_window_chord_from_the_page_runs_its_action(event_loop),
+                None => Err(anyhow::anyhow!("no State")),
+            };
+            println!("state-fixture name=a_window_chord_from_the_page_runs_its_action ok={}", result.is_ok());
+            if let Err(e) = &result {
+                println!("state-fixture name=a_window_chord_from_the_page_runs_its_action: {e}");
+            }
+            self.outcome = Some(result);
+        }
         // Last: the close it starts ends the loop.
         if self.outcome.as_ref().is_some_and(|r| r.is_ok()) {
             let result = a_close_request_cuts_in_first(&mut self.app, event_loop);
@@ -167,7 +179,7 @@ fn a_close_request_cuts_in_first(
 }
 
 fn run_state_fixtures(state: &mut State) -> Result<()> {
-    let fixtures: [(&str, fn(&mut State) -> Result<()>); 87] = [
+    let fixtures: [(&str, fn(&mut State) -> Result<()>); 89] = [
         // First: the window's start-up picture is still the preview's.
         (
             "primary_u_over_the_start_picture_says_the_preview_shows_no_file",
@@ -337,6 +349,8 @@ fn run_state_fixtures(state: &mut State) -> Result<()> {
         ("the_pane_page_hides_before_the_home_base_shows", State::the_pane_page_hides_before_the_home_base_shows),
         ("preview_notices_go_to_the_status_line_over_a_page", State::preview_notices_go_to_the_status_line_over_a_page),
         ("the_nav_spill_is_not_drawn_over_a_shown_page", State::the_nav_spill_is_not_drawn_over_a_shown_page),
+        ("focus_onto_a_page_pane_gives_the_page_the_keys", State::focus_onto_a_page_pane_gives_the_page_the_keys),
+        ("a_click_on_the_window_takes_the_keys_back", State::a_click_on_the_window_takes_the_keys_back),
     ];
     // Every fixture runs and reports; the child fails after the last if any failed.
     let mut failed = Vec::new();

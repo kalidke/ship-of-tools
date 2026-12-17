@@ -12,11 +12,48 @@ pub(in crate::ui) struct PaneView {
     holder: ViewHolder,
     /// Where the view fills the window while it shows; `None` while it is hidden.
     placed: Option<Bounds>,
+    /// The chords the view took from its page, in the order its events index them: the window's own keys.
+    chords: Vec<sot_webview::Chord>,
+    /// The chords told since the last frame ran them.
+    told: Vec<usize>,
+    /// The window's focus is on the page (the preview pane focused, the page shown), and the page has the keys.
+    focused: bool,
+    keys: bool,
 }
 
 impl PaneView {
     pub(in crate::ui) fn of_window(window: &MainWindow, wake: &MainWake) -> Self {
-        Self { holder: ViewHolder::of_window(window, wake), placed: None }
+        Self { holder: ViewHolder::of_window(window, wake), placed: None, chords: Vec::new(), told: Vec::new(), focused: false, keys: false }
+    }
+
+    /// The page is shown now.
+    pub(in crate::ui) fn shown(&self) -> bool {
+        self.placed.is_some()
+    }
+
+    /// The keys follow the window's focus: the page has them while its pane is focused and shown, the window otherwise.
+    /// Told only at a change, so a click on the window that took them back is not undone.
+    fn follow_focus(&mut self, focused: bool) {
+        if std::mem::replace(&mut self.focused, focused) != focused {
+            self.keys = focused;
+            self.holder.with_view(|v| if focused { v.focus_view() } else { v.focus_parent() });
+        }
+    }
+
+    /// A press on the window outside the page takes the keys back, from a page a click of the person's gave them to as well;
+    /// they stay with the window until the focus moves.
+    pub(in crate::ui) fn took_back(&mut self) {
+        self.keys = false;
+        if self.shown() {
+            self.holder.with_view(|v| v.focus_parent());
+        }
+    }
+
+    /// The window regained the OS focus: the page has the keys again where it had them.
+    pub(in crate::ui) fn focus_regained(&mut self) {
+        if self.keys {
+            self.holder.with_view(|v| v.focus_view());
+        }
     }
 
     /// A view can be made on this window.
@@ -24,7 +61,7 @@ impl PaneView {
         self.holder.unavailable().is_none()
     }
 
-    /// The view fills `at`, or is hidden (`None`); it is told only what changed. The window gives it no keys.
+    /// The view fills `at`, or is hidden (`None`); it is told only what changed. Its keys follow the window's focus (`follow_focus`).
     pub(in crate::ui) fn place(&mut self, at: Option<Bounds>) {
         if self.placed == at {
             return;
@@ -111,8 +148,10 @@ impl State {
                 Effect::Say(words) => self.preview_says(words),
                 Effect::Build(url) => {
                     self.pane_page.placed = None;
-                    let chords = self.bindings.view_chords(Action::HomeToggle);
-                    if let Err(words) = self.pane_page.holder.build(url, &chords) {
+                    // the window's own keys, as the one decider lets them run in the page's pane
+                    let context = crate::ui::input::help::Context::web_chords();
+                    self.pane_page.chords = self.bindings.view_chords_where(|a| context.allows(a));
+                    if let Err(words) = self.pane_page.holder.build(url, &self.pane_page.chords) {
                         self.pane_web_event(Event::Gone(words));
                     }
                 }
@@ -135,19 +174,36 @@ impl State {
     /// (`prepare_overlays`).
     pub(in crate::ui) fn place_pane_page(&mut self, decided: bool, preview: ScreenRect, dialog: bool, help: Option<ScreenRect>) {
         let at = pane_page_bounds(decided, preview, dialog, help);
+        let focused = at.is_some() && self.focus_prompts.focus() == PaneFocus::Preview;
+        if !focused {
+            self.pane_page.follow_focus(false);
+        }
         self.pane_page.place(at);
+        if focused {
+            self.pane_page.follow_focus(true);
+        }
     }
 
-    /// The frame's drain of what the pane's view said: its chord is the home key pressed inside the page, and its end
-    /// falls back to the text with its words. A page in the preview sends nothing to the browser: an address off its
+    /// The frame's drain of what the pane's view said: a chord is one of the window's own keys pressed inside the page
+    /// (`run_page_chords` runs it once the frame is done), and its end falls back to the text with its words. A page in the preview sends nothing to the browser: an address off its
     /// origin, a new window and a download are refused in the view, and what it says of them is not heard (`o` opens the
     /// file in the browser).
     pub(in crate::ui) fn drain_pane_view(&mut self) {
         for event in self.pane_page.holder.take_events(false) {
             match event {
-                sot_webview::Event::Chord(_) => self.home_event(crate::ui::home::Event::Toggle),
+                sot_webview::Event::Chord(index) => self.pane_page.told.push(index),
                 sot_webview::Event::Gone(words) => self.pane_web_event(Event::Gone(words)),
                 sot_webview::Event::Outside(_) => {}
+            }
+        }
+    }
+
+    /// Runs each window key the page told, as if typed in the preview pane (the window's focus moves there).
+    pub(in crate::ui) fn run_page_chords(&mut self, event_loop: &ActiveEventLoop) {
+        for index in std::mem::take(&mut self.pane_page.told) {
+            if let Some(chord) = self.pane_page.chords.get(index).copied() {
+                self.focus_prompts.set_focus(PaneFocus::Preview);
+                crate::ui::input::keypress::page_chord(self, event_loop, chord);
             }
         }
     }
@@ -158,7 +214,7 @@ impl PaneView {
     /// A view of the recorder (`ViewHolder::recording`); `made` lists what it was asked to make.
     pub(in crate::ui) fn recording() -> (Self, std::rc::Rc<std::cell::RefCell<Vec<crate::ui::home_drive::Made>>>) {
         let (holder, made) = ViewHolder::recording(None);
-        (Self { holder, placed: None }, made)
+        (Self { holder, placed: None, chords: Vec::new(), told: Vec::new(), focused: false, keys: false }, made)
     }
 }
 

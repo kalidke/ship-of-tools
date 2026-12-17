@@ -1,4 +1,5 @@
 use super::*;
+use crate::ui::keybindings::{Scope, ACTIONS};
 
 fn route(keep: Option<bool>, logical: Key, m: Modifiers, repeat: bool, synthetic: bool,
     pressed: bool, rebound: bool) -> (Option<QuitPromptStep>, usize, Vec<u8>) {
@@ -239,5 +240,34 @@ fn a_lock_key_leaves_no_line_and_no_cell() {
         assert_eq!(route(None, Key::Named(named), modifiers(), false, false, true, false), (None, 0, vec![]), "{named:?}");
         let (step, calls, _) = route(Some(false), Key::Named(named), modifiers(), false, false, true, false);
         assert_eq!((step, calls), (Some(QuitPromptStep::Ignore), 0), "{named:?}");
+    }
+}
+
+/// The chords a page in the preview takes are the defaults of the actions the one decider lets run there (the window's own
+/// keys, Global and Quit), and every one of them converts to the view's form: none of those actions is left out.
+#[test]
+fn every_default_window_chord_maps_to_a_view_chord() {
+    let (bindings, context) = (KeyBindings::defaults(), help::Context::web_chords());
+    let mut actions = 0;
+    for spec in ACTIONS.iter().filter(|s| context.allows(s.action)) {
+        assert!(matches!(spec.scope, Scope::Global | Scope::Quit), "{} is not a window key", spec.name);
+        assert_eq!(bindings.view_chords(spec.action).len(), spec.defaults.len(), "{} has a default the page cannot take", spec.name);
+        actions += 1;
+    }
+    assert!(actions >= 20, "only {actions} actions are window keys");
+    assert_eq!(bindings.view_chords_where(|a| context.allows(a)).len(), ACTIONS.iter().filter(|s| context.allows(s.action)).map(|s| s.defaults.len()).sum::<usize>());
+}
+
+/// A chord the page tells is the key the table resolves to its own action in the page's pane, for every default: the
+/// symbols (`Ctrl+?`, `Ctrl++`) and the arrows included.
+#[test]
+fn a_page_chord_resolves_to_the_action_it_came_from() {
+    let (bindings, context) = (KeyBindings::defaults(), help::Context::web_chords());
+    for spec in ACTIONS.iter().filter(|s| context.allows(s.action)) {
+        for chord in bindings.view_chords(spec.action) {
+            let (pressed, mods) = Pressed::of_chord(chord).expect("a key the table names");
+            let got = bindings.resolve(&pressed.logical_key, Some(&pressed.key_without_modifiers()), mods, false, |a| context.allows(a));
+            assert_eq!(got, Some(spec.action), "{} as {chord:?}", spec.name);
+        }
     }
 }

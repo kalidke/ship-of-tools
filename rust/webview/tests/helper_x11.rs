@@ -299,8 +299,8 @@ fn helper_focus_calls_move_the_keys() {
 }
 
 /// A view that does not hold the keys takes none, though the pointer rests over it: X gives a key to the deepest window under
-/// the pointer that selects it, so the view's X windows select none until the window gives the view the keys. A click into
-/// the page does not move the X focus, so it does not give it either. The view is at a pane's rectangle, offset in the window.
+/// the pointer that selects it, so the view's X windows select none until the window gives the view the keys (a click into
+/// the page gives them, `a_click_into_the_page_gives_it_the_keys`). The view is at a pane's rectangle, offset in the window.
 #[test]
 fn a_view_without_the_keys_takes_none_under_the_pointer() {
     let mut rig = Rig::start(None);
@@ -322,14 +322,6 @@ fn a_view_without_the_keys_takes_none_under_the_pointer() {
     assert_eq!(host_keys(&mut rig).len(), 1, "the window did not get a key with the pointer over a page that does not hold the keys");
     assert!(rig.server.reports("key").is_empty(), "the page took a key under the pointer: {:?}", rig.server.reports("key"));
 
-    // a click into the page leaves the X focus, and so the keys, where they were
-    rig.screen.click(over.0, over.1);
-    std::thread::sleep(Duration::from_millis(300));
-    assert_eq!(rig.screen.focus(), rig.xid, "a click moved the X focus");
-    rig.screen.key("k", &[]);
-    assert_eq!(host_keys(&mut rig).len(), 1, "the window did not get a key after a click into the page");
-    assert!(rig.server.reports("key").is_empty(), "the page took a key after a click: {:?}", rig.server.reports("key"));
-
     // given the keys, the page takes them; and the window has them again when they are given back
     rig.tell(Tell::FocusView);
     std::thread::sleep(Duration::from_millis(150));
@@ -341,6 +333,78 @@ fn a_view_without_the_keys_takes_none_under_the_pointer() {
     rig.screen.key("b", &[]);
     assert_eq!(host_keys(&mut rig).len(), 1, "the window did not get a key after the page gave the keys back");
     assert_eq!(rig.server.reports("key"), ["a"], "the page took a key after it gave the keys back");
+}
+
+/// A press in the page gives it the keyboard, with no window manager to do it: the page then takes the keys, and the chords of
+/// the window are told from it; the window's call gives the keyboard back.
+#[test]
+fn a_click_into_the_page_gives_it_the_keys() {
+    let mut rig = Rig::start(None);
+    let url = rig.page_url("/page");
+    let pane = sot_webview::Bounds { x: 40, y: 30, width: 400, height: 300 };
+    let chord = Chord { ctrl: true, alt: false, shift: true, super_: false, key: ChordKey::Char('h') };
+    rig.open_helper_with(&[], pane, &url, vec![chord]);
+    rig.tell(Tell::Show);
+    loaded(&mut rig);
+    std::thread::sleep(Duration::from_millis(500));
+    rig.tell(Tell::FocusParent);
+    std::thread::sleep(Duration::from_millis(150));
+    let over = (pane.x + pane.width as i32 / 2, pane.y + pane.height as i32 / 2);
+    rig.screen.click(over.0, over.1);
+    std::thread::sleep(Duration::from_millis(300));
+    rig.screen.key("a", &[]);
+    rig.server.wait_report("key", |k| k == "a", 10.0);
+    rig.screen.key("h", &["Control_L", "Shift_L"]);
+    rig.helper().wait_event(|e| *e == Event::Chord(0), 10.0);
+    assert!(host_keys(&mut rig).is_empty(), "the window saw keys that went to the page after a click");
+    rig.tell(Tell::FocusParent);
+    std::thread::sleep(Duration::from_millis(150));
+    rig.screen.key("b", &[]);
+    assert_eq!(host_keys(&mut rig).len(), 1, "the window did not get the keys back");
+}
+
+/// Every key the window's own table takes from a page, in the forms the window sends them (a symbol is its unshifted key with
+/// Shift held), is told from the page as its chord and never reaches it: the text size, the help, the function keys, the
+/// focus moves and the drawers, on the US layout.
+#[test]
+fn helper_passes_every_window_chord() {
+    let mut rig = Rig::start(None);
+    let chord = |key, ctrl, alt, shift| Chord { ctrl, alt, shift, super_: false, key };
+    let (c, a) = (ChordKey::Char, ChordKey::Arrow);
+    // each chord, and the keys that press it
+    let table: Vec<(Chord, &str, Vec<&str>)> = vec![
+        (chord(c('/'), true, false, true), "slash", vec!["Control_L", "Shift_L"]),
+        (chord(c('='), true, false, false), "equal", vec!["Control_L"]),
+        (chord(c('='), true, false, true), "equal", vec!["Control_L", "Shift_L"]),
+        (chord(c('-'), true, false, false), "minus", vec!["Control_L"]),
+        (chord(c('-'), true, false, true), "minus", vec!["Control_L", "Shift_L"]),
+        (chord(c('0'), true, false, false), "0", vec!["Control_L"]),
+        (chord(c('='), false, true, false), "equal", vec!["Alt_L"]),
+        (chord(c('='), false, true, true), "equal", vec!["Alt_L", "Shift_L"]),
+        (chord(ChordKey::Function(1), false, false, false), "F1", vec![]),
+        (chord(ChordKey::Function(5), false, false, false), "F5", vec![]),
+        (chord(ChordKey::Function(11), false, false, false), "F11", vec![]),
+        (chord(a(Arrow::Left), true, false, false), "Left", vec!["Control_L"]),
+        (chord(c('j'), true, false, false), "j", vec!["Control_L"]),
+        (chord(c('q'), true, false, false), "q", vec!["Control_L"]),
+        (chord(c('h'), true, false, true), "h", vec!["Control_L", "Shift_L"]),
+    ];
+    let url = rig.page_url("/page");
+    rig.open_helper_with(&[], RECT, &url, table.iter().map(|(chord, ..)| *chord).collect());
+    rig.tell(Tell::Show);
+    loaded(&mut rig);
+    rig.wait_page(RECT);
+    rig.screen.motion(1500, 900);
+    rig.tell(Tell::FocusView);
+    std::thread::sleep(Duration::from_millis(150));
+    for (index, (_, key, mods)) in table.iter().enumerate() {
+        rig.screen.key(key, mods);
+        rig.helper().wait_event(|e| *e == Event::Chord(index), 10.0);
+    }
+    assert_eq!(told(&mut rig), table.len(), "a chord was told twice: {:?}", rig.helper().events);
+    // the modifiers alone reach the page, as they must; the keys of the chords do not
+    let seen: Vec<String> = rig.server.reports("key").into_iter().filter(|k| !k.ends_with("Control") && !k.ends_with("Shift") && !k.ends_with("Alt")).collect();
+    assert!(seen.is_empty(), "the page saw a window chord's key: {seen:?}");
 }
 
 // ---------------------------------------------------------------------------------------------------------------

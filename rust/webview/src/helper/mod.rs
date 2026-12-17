@@ -202,6 +202,11 @@ impl Live {
             }
             glib::Propagation::Proceed
         });
+        // A press in the page is a person going to type there: the keyboard goes to the page, as the window's own call gives it.
+        wk.connect_button_press_event(|_, _| {
+            with_live(|l| l.focus(l.inner));
+            glib::Propagation::Proceed
+        });
         // wry's container and WebKit's window both paint black when mapped; with no background the server keeps what is
         // on the screen, so a cut back to the page shows no black frame.
         let container_window = wk.toplevel().and_then(|t| t.window()).ok_or("the view has no window")?;

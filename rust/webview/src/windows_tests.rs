@@ -16,7 +16,7 @@ use winit::window::{Window, WindowId};
 use wry::WebViewExtWindows;
 
 use super::{open, WindowsView};
-use crate::{Bounds, Chord, ChordKey, Event, Events, Spec, View};
+use crate::{Arrow, Bounds, Chord, ChordKey, Event, Events, Spec, View};
 
 // The page server of the helper's tests, which serves these tests' pages too.
 #[allow(dead_code, reason = "the helper's tests use what these do not")]
@@ -382,6 +382,59 @@ fn windows_view_takes_its_chord_before_the_page() {
     desk.pump(300);
     press(&[0x4B]);
     desk.pump_until("the key in the window", |app| app.log.iter().any(|l| l.contains("KeyK")));
+}
+
+/// Every key the window's own table takes from a page, as the window sends them (a symbol is its unshifted key with Shift
+/// held), is told from the page as its chord, once, and never reaches it: the accelerator key event gives each, symbols
+/// included, on the US layout (a layout whose symbol keys sit elsewhere tells other chords: a stated limit).
+#[test]
+#[ignore = "needs a logged-in Windows desktop with the WebView2 runtime, and a click on the test window"]
+fn windows_view_passes_every_window_chord() {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+
+    let mut desk = Desk::new();
+    let server = Server::start();
+    let chord = |key, ctrl, alt, shift| Chord { ctrl, alt, shift, super_: false, key };
+    let c = ChordKey::Char;
+    // (the chord, the virtual keys that press it)
+    let table: [(Chord, &[u16]); 15] = [
+        (chord(c('/'), true, false, true), &[0x11, 0x10, 0xBF]),
+        (chord(c('='), true, false, false), &[0x11, 0xBB]),
+        (chord(c('='), true, false, true), &[0x11, 0x10, 0xBB]),
+        (chord(c('-'), true, false, false), &[0x11, 0xBD]),
+        (chord(c('-'), true, false, true), &[0x11, 0x10, 0xBD]),
+        (chord(c('0'), true, false, false), &[0x11, 0x30]),
+        (chord(c('='), false, true, false), &[0x12, 0xBB]),
+        (chord(c('='), false, true, true), &[0x12, 0x10, 0xBB]),
+        (chord(ChordKey::Function(1), false, false, false), &[0x70]),
+        (chord(ChordKey::Function(5), false, false, false), &[0x74]),
+        (chord(ChordKey::Function(11), false, false, false), &[0x7A]),
+        (chord(ChordKey::Arrow(Arrow::Left), true, false, false), &[0x11, 0x25]),
+        (chord(c('j'), true, false, false), &[0x11, 0x4A]),
+        (chord(c('q'), true, false, false), &[0x11, 0x51]),
+        (chord(c('h'), true, false, true), &[0x11, 0x10, 0x48]),
+    ];
+    let (mut view, events) = desk.view_taking(&url(&server, "/page"), table.iter().map(|(chord, _)| *chord).collect());
+    view.show();
+    let Ok(RawWindowHandle::Win32(handle)) = desk.window().window_handle().map(|h| h.as_raw()) else { panic!("not Win32") };
+    let hwnd = HWND(handle.hwnd.get() as *mut std::ffi::c_void);
+    // SAFETY: reads which window is in front.
+    let in_front = || unsafe { GetForegroundWindow() } == hwnd;
+    for _ in 0..6000 {
+        if in_front() {
+            break;
+        }
+        desk.pump(10);
+    }
+    assert!(in_front(), "the test window was not in front after 60 s, so the keys would go to another window");
+    view.focus_view();
+    desk.pump(300);
+    for (index, (_, keys)) in table.iter().enumerate() {
+        press(keys);
+        assert_eq!(desk.wait_event(&events, |e| matches!(e, Event::Chord(_))), Event::Chord(index), "{keys:x?}");
+    }
+    assert!(server.reports("key").is_empty(), "the page saw a window chord's key: {:?}", server.reports("key"));
 }
 
 #[test]

@@ -1363,14 +1363,25 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   raster, so everything that gates on `preview_shows().md` (selection, the text's shaping, the wheel) is off while it
   holds. `available` is `PaneView::available()`, true when the window can show a web view at all (`sot_webview::available`; the owner asks
   nothing and the pane stays the text otherwise: macOS, Wayland, no helper). The view is the second `ViewHolder`, made hidden at the
-  grant with `home.toggle`'s chord alone (the window's other keys are not passed on yet, PANE-PAGE-WINDOW-KEYS-NOT-PASSED-ON). The frame places it
+  grant with the window's own keys (below). The frame places it
   (`State::place_pane_page`, after `prepare_overlays`) by `pane_page_bounds`: the preview's rectangle in physical pixels, rounded to
   lie inside it, when the page is decided and nothing covers it, else hidden: the close dialog, a help box overlapping the preview
-  and a preview with no area (a full-height drawer, another pane maximized) hide it; only changes reach the view, and the window
-  never gives it the keys (`focus_view`), so the view holds none: on Linux the helper's view selects no key event on its X windows
-  until `FocusView`, so a pointer resting over the page takes no key of the window's (`rust/webview/CLAUDE.md`, guarantee 12), and
-  a click into the page leaves the X focus, and so the keys, with the window (measured under a virtual display, no window
-  manager); the page therefore takes no key, and a field in it cannot be typed in. What a click does on Windows is not measured. A system web view is above every pixel the window draws, so over a shown page `prepare_overlays` draws no
+  and a preview with no area (a full-height drawer, another pane maximized) hide it; only changes reach the view. The keys rule: the view is built with every chord the key table lets run in the page's pane, which
+  is `Context::web_chords()` (`web_page` set: of its keys only Global and Quit run, `Context::allows` the one decider, and
+  `view_chords_where` the one conversion), so an override reaches it and an action added to those scopes does too. A chord the
+  page tells waits in `PaneView::told` until the frame has been drawn (`drain_pane_view`), then `run_page_chords` focuses
+  the preview pane and runs it through `keypress::page_chord`, which builds the key the table reads (`Pressed::of_chord`) and goes
+  down the layers of a typed key from the top; the home key, the drawers, F5, F11, the text size, the focus moves and quit act as
+  in the preview pane. A symbol is its unshifted key with Shift held on both engines and in the table's conversion (`Ctrl+?` is `/` with
+  Shift). The keys follow the window's focus (`PaneView::follow_focus`, in `place_pane_page`): the page has them while the
+  preview pane is focused and the page shown, the window otherwise, told only at a change; the helper also gives the page the keyboard at a
+  press in it, so a click into the page is typing there, and a press on the window (`mouse_input`, `PaneView::took_back`) gives
+  the keyboard to the window, which the page keeps until the focus has moved and returned; the window regaining the OS focus gives the
+  page the keys again only where the window had given them (`focus_regained`), and a key that reaches the window natively is the window's
+  and is not sent back to the page, as the home page's is. Limits: Escape inside a page is the page's (`pane.restore` is Restore
+  scope), so a person leaves the page first; on Windows the symbol keys are the US layout's (`from_virtual_key`); a click into the
+  page on Windows is not measured; a page that holds the keys by a click is not known to the window until a press on the window or
+  a move of the focus; a keybindings change does not reach a view that stands. A system web view is above every pixel the window draws, so over a shown page `prepare_overlays` draws no
   nav spill and moves the preview's message to the status line, where it is not covered; `render/pass/panes.rs` says the same where
   it lists what draws above the text. A row switch drops the page with the source, so the owner empties its view. Every press of the home key hides the page first
   (`State::home_event`; on Windows a pane-sized view made after the full one stays above it), whether or not the press shows
@@ -1399,9 +1410,9 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   `a_row_switch_empties_the_pane_page`, `a_move_between_two_html_files_navigates_the_standing_view`,
   `the_pane_page_hides_before_the_home_base_shows`, `the_home_base_empties_the_pane_page_and_the_cut_back_asks_again`, `a_reply_of_another_computer_is_dropped`,
   `a_link_that_ended_loses_its_ask_and_the_return_asks_the_file_now_wanted`,
-  `the_pane_view_tells_the_window_its_key_and_its_end`, `a_shown_page_reports_its_file_and_no_lines`,
+  `the_pane_view_tells_the_window_its_key_and_its_end`, `a_window_chord_from_the_page_runs_its_action` (in `native_children.rs`, which holds the loop's handle), `focus_onto_a_page_pane_gives_the_page_the_keys`, `a_click_on_the_window_takes_the_keys_back`, `a_shown_page_reports_its_file_and_no_lines`,
   `preview_notices_go_to_the_status_line_over_a_page`, `the_nav_spill_is_not_drawn_over_a_shown_page`);
-  `web_drive::tests::the_pane_page_shows_only_when_nothing_covers_it`. Not covered by a test: the web view of either engine
+  `web_drive::tests::the_pane_page_shows_only_when_nothing_covers_it`; `keypress::tests::{every_default_window_chord_maps_to_a_view_chord, a_page_chord_resolves_to_the_action_it_came_from}`, `help::tests::a_web_page_pane_allows_only_the_window_keys`. Not covered by a test: the web view of either engine
   in the window (`sot-webview`'s own tests cover the offset rectangle under X11; the Windows view builds in the gate's cross-check and its
   desktop tests have not run).
 - `UpdateMark` (`chrome/update_mark.rs`, a leaf module with no `impl State`) privately owns the standing mark of an

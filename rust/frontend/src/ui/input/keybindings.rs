@@ -231,13 +231,7 @@ actions! {
 /// only when a platform hands over the unshifted key while Shift is held with
 /// a modifier (Windows under Ctrl/Alt); see `Chord::matches_input`.
 fn us_shifted(base: &str) -> Option<&'static str> {
-    Some(match base {
-        "/" => "?", "=" => "+", "-" => "_", ";" => ":", "'" => "\"", "," => "<", "." => ">",
-        "[" => "{", "]" => "}", "\\" => "|", "`" => "~",
-        "1" => "!", "2" => "@", "3" => "#", "4" => "$", "5" => "%", "6" => "^", "7" => "&",
-        "8" => "*", "9" => "(", "0" => ")",
-        _ => return None,
-    })
+    sot_webview::US_SHIFTED.iter().find(|(b, _)| *b == base).map(|(_, s)| *s)
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -314,14 +308,16 @@ impl Chord {
     fn to_view(&self) -> Option<sot_webview::Chord> {
         use sot_webview::{Arrow, ChordKey as ViewKey};
         let key = match &self.key {
-            ChordKey::Char(s) => ViewKey::Char(s.chars().next()?.to_ascii_lowercase()),
+            ChordKey::Char(s) => ViewKey::Char(sot_webview::unshifted(s.chars().next()?.to_ascii_lowercase())),
             ChordKey::Named(NamedKey::ArrowLeft) => ViewKey::Arrow(Arrow::Left),
             ChordKey::Named(NamedKey::ArrowRight) => ViewKey::Arrow(Arrow::Right),
             ChordKey::Named(NamedKey::ArrowUp) => ViewKey::Arrow(Arrow::Up),
             ChordKey::Named(NamedKey::ArrowDown) => ViewKey::Arrow(Arrow::Down),
             ChordKey::Named(named) => ViewKey::Function(function_number(*named)?),
         };
-        (!self.is_bare_text()).then_some(sot_webview::Chord { ctrl: self.ctrl, alt: self.alt, shift: self.shift, super_: self.super_, key })
+        // a symbol typed with Shift names its unshifted key and holds Shift (`?` is `/` with Shift), as the engines report it
+        let shift = self.shift || matches!(&self.key, ChordKey::Char(s) if s.chars().next().is_some_and(|c| sot_webview::unshifted(c) != c));
+        (!self.is_bare_text()).then_some(sot_webview::Chord { ctrl: self.ctrl, alt: self.alt, shift, super_: self.super_, key })
     }
     /// No Ctrl/Alt/Super and a printable key: pressing it TYPES a character.
     /// Such a chord (a user override like `help.toggle = "?"`) must never
@@ -581,7 +577,12 @@ impl KeyBindings {
     /// The chords of `action` a web view takes from its page, resolved as the window's own are: `Primary` is already Ctrl or
     /// Command, and an override reaches the view.
     pub fn view_chords(&self, action: Action) -> Vec<sot_webview::Chord> {
-        self.chords[&action].iter().filter_map(Chord::to_view).collect()
+        self.view_chords_where(|a| a == action)
+    }
+    /// The chords of every action `allowed` takes, in the catalog's order, so a view takes only what the one decider
+    /// (`Context::allows`) lets a key run.
+    pub fn view_chords_where(&self, allowed: impl Fn(Action) -> bool) -> Vec<sot_webview::Chord> {
+        ACTIONS.iter().filter(|s| allowed(s.action)).flat_map(|s| self.chords[&s.action].iter().filter_map(Chord::to_view)).collect()
     }
     pub fn first_label(&self, action: Action) -> String {
         self.chords[&action]
@@ -600,7 +601,7 @@ fn function_number(key: NamedKey) -> Option<u8> {
     use NamedKey::*;
     [F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12].iter().position(|f| *f == key).map(|i| i as u8 + 1)
 }
-fn named_key_from_str(s: &str) -> Option<NamedKey> {
+pub(in crate::ui) fn named_key_from_str(s: &str) -> Option<NamedKey> {
     Some(match s {
         "Tab" => NamedKey::Tab,
         "Enter" | "Return" => NamedKey::Enter,

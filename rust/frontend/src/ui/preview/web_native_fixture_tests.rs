@@ -29,6 +29,8 @@ impl State {
         let (page, made) = PaneView::recording();
         (self.pane_page, self.pane_web) = (page, PaneWeb::new(available));
         self.preview_source.install("text/html".into(), b"<p>a".to_vec(), Some("files:site/a.html".into()), None, None);
+        // the keys are the window's until a fixture focuses the preview (`follow_focus`), so the calls it counts are the page's own
+        self.focus_prompts.set_focus(PaneFocus::NavTree);
         (sent, made)
     }
 
@@ -275,21 +277,17 @@ impl State {
         Ok(())
     }
 
-    /// What a page in the preview says to the window: the home key pressed inside it is the home key, and its end leaves the
-    /// text with the engine's words and no view; an address it would leave for opens nothing (the browser is only for `o`).
+    /// What a page in the preview says to the window: a window key pressed inside it is kept for the frame's end, and its end
+    /// leaves the text with the engine's words and no view; an address it would leave for opens nothing (the browser is only
+    /// for `o`).
     #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
     pub(in crate::ui) fn the_pane_view_tells_the_window_its_key_and_its_end(&mut self) -> Result<()> {
         let (_sent, made, probe) = self.pane_page_shown()?;
         let events = made.borrow()[0].events.clone();
-        let (home, _home_made) = ViewHolder::recording(None);
-        self.home_view = home;
-        self.home_event(home::Event::Granted(Ok("http://127.0.0.1:1236/nonce/index.html".into())));
         events.push(sot_webview::Event::Outside("https://example.org/".into()));
         events.push(sot_webview::Event::Chord(0));
         self.drain_pane_view();
-        anyhow::ensure!(self.home.shown(), "the home key pressed inside the page did not show the home base");
-        anyhow::ensure!(probe.calls().last() == Some(&Call::Hide), "the page stayed shown over the home base: {:?}", probe.calls());
-        self.home_event(home::Event::Toggle);
+        anyhow::ensure!(self.pane_page.told == [0] && !self.home.shown(), "the key was not kept for the frame's end: {:?}", self.pane_page.told);
         events.push(sot_webview::Event::Gone("the web process ended".into()));
         self.drain_pane_view();
         anyhow::ensure!(probe.calls().last() == Some(&Call::Ended), "a view that ended was kept: {:?}", probe.calls());
@@ -297,6 +295,75 @@ impl State {
             !self.preview_shows().web && self.preview_notice.text() == Some("the web process ended"),
             "the end did not leave the text with its words"
         );
+        Ok(())
+    }
+
+    /// The page's pane is focused and the page shown: the page has the keys; the focus moving to another pane gives them to
+    /// the window, and back gives them to the page again.
+    #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
+    pub(in crate::ui) fn focus_onto_a_page_pane_gives_the_page_the_keys(&mut self) -> Result<()> {
+        let (_sent, _made, probe) = self.pane_page_shown()?;
+        self.focus_prompts.set_focus(PaneFocus::NavTree);
+        self.redraw()?;
+        anyhow::ensure!(!probe.calls().contains(&Call::FocusView), "the page took the keys with another pane focused: {:?}", probe.calls());
+        self.focus_prompts.set_focus(PaneFocus::Preview);
+        self.redraw()?;
+        anyhow::ensure!(probe.calls().last() == Some(&Call::FocusView), "the focus on the page's pane did not give the page the keys: {:?}", probe.calls());
+        self.focus_prompts.set_focus(PaneFocus::NavTree);
+        self.redraw()?;
+        anyhow::ensure!(probe.calls().last() == Some(&Call::FocusParent), "the focus leaving did not give the window the keys: {:?}", probe.calls());
+        Ok(())
+    }
+
+    /// A press on the window takes the keys from the page and the focus stays on its pane: the keys are not given back until
+    /// the focus has moved away and returned, and the window's regained OS focus gives the page none it does not hold.
+    #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
+    pub(in crate::ui) fn a_click_on_the_window_takes_the_keys_back(&mut self) -> Result<()> {
+        let (_sent, _made, probe) = self.pane_page_shown()?;
+        self.focus_prompts.set_focus(PaneFocus::Preview);
+        self.redraw()?;
+        self.pane_page.took_back();
+        self.redraw()?;
+        self.pane_page.focus_regained();
+        anyhow::ensure!(probe.calls().ends_with(&[Call::FocusView, Call::FocusParent]), "the press did not take the keys back: {:?}", probe.calls());
+        self.focus_prompts.set_focus(PaneFocus::NavTree);
+        self.redraw()?;
+        self.focus_prompts.set_focus(PaneFocus::Preview);
+        self.redraw()?;
+        anyhow::ensure!(probe.calls().last() == Some(&Call::FocusView), "a return of the focus did not give the page the keys: {:?}", probe.calls());
+        // a person's click into the page gave it the keys without the window's knowing: a press on the window takes them
+        self.focus_prompts.set_focus(PaneFocus::NavTree);
+        self.redraw()?;
+        self.pane_page.took_back();
+        anyhow::ensure!(probe.calls().last() == Some(&Call::FocusParent), "a press did not take back keys the page was given by a click: {:?}", probe.calls());
+        Ok(())
+    }
+
+    /// A window key told by the page runs its action as if typed in the preview pane: the text size, then the home key, which
+    /// cuts the page out; run where the loop's handle is, as the frame's end runs it.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn a_window_chord_from_the_page_runs_its_action(&mut self, event_loop: &winit::event_loop::ActiveEventLoop) -> Result<()> {
+        let (_sent, made, _probe) = self.pane_page_shown()?;
+        let index_of = |s: &Self, action| s.pane_page.chords.iter().position(|c| Some(c) == s.bindings.view_chords(action).first());
+        self.focus_prompts.set_focus(PaneFocus::NavTree);
+        let (up, home) = (index_of(self, Action::FontScaleUp), index_of(self, Action::HomeToggle));
+        anyhow::ensure!(up.is_some() && home.is_some(), "the view was not given the window's chords: {:?}", made.borrow()[0].chords.len());
+        let before = self.canvas.text_scale_mult();
+        made.borrow()[0].events.push(sot_webview::Event::Chord(up.unwrap_or(0)));
+        self.drain_pane_view();
+        self.run_page_chords(event_loop);
+        anyhow::ensure!(self.canvas.text_scale_mult() > before, "the text size key did nothing: {} -> {}", before, self.canvas.text_scale_mult());
+        anyhow::ensure!(self.focus_prompts.focus() == PaneFocus::Preview, "the key did not run as typed in the preview pane");
+        let reset = index_of(self, Action::FontScaleReset).unwrap_or(0);
+        made.borrow()[0].events.push(sot_webview::Event::Chord(reset));
+        made.borrow()[0].events.push(sot_webview::Event::Chord(home.unwrap_or(0)));
+        let (home_view, _home_made) = ViewHolder::recording(None);
+        self.home_view = home_view;
+        self.home_event(home::Event::Granted(Ok("http://127.0.0.1:1236/nonce/index.html".into())));
+        self.drain_pane_view();
+        self.run_page_chords(event_loop);
+        anyhow::ensure!(self.canvas.text_scale_mult() == 1.0, "the reset key did nothing");
+        anyhow::ensure!(self.home.shown(), "the home key pressed inside the page did not show the home base");
         Ok(())
     }
 
