@@ -26,11 +26,13 @@ const MAX_WAIT: Duration = Duration::from_secs(30);
 const FLUSH_EVERY: Duration = Duration::from_secs(2);
 /// How long the server may hold a read.
 const READ_WAIT: u8 = 25;
+/// A read answered with nothing new sooner than this after it was sent is not followed at once.
+const MIN_READ: Duration = Duration::from_secs(1);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LinkState {
-    /// No answer from the server yet, or the last try failed.
-    Connecting,
+    /// No answer from the server yet (`None`), or the last try failed or was told to wait (the words say how).
+    Connecting(Option<String>),
     /// The server answered the last read or send.
     Connected,
     /// The link ended; the words are for the person. Changes stay queued.
@@ -40,8 +42,10 @@ pub enum LinkState {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Status {
     pub state: LinkState,
-    /// When the state last changed, seconds since 1970.
+    /// When the state last changed, seconds since 1970. The page's `connection_changed_at` is read from it.
     pub changed_at: i64,
+    /// Why the copy on disk is behind what reads gave (the words of the failed write), while a write fails.
+    pub copy: Option<String>,
 }
 
 /// A running link. Dropping it ends both connections at once; a change in flight is sent again at the next start.
@@ -54,7 +58,8 @@ pub struct Link {
 
 impl Link {
     /// Starts the link for the workspace `store` was opened with, to the server whose certificate is `pin`, trying
-    /// `addresses` in order (the store's `server` record replaces them when it holds one).
+    /// `addresses`, the invitation's, in order; the addresses of the store's `server` record, when it holds a usable
+    /// one, are tried before them (section 2).
     pub async fn start(
         pin: Pin,
         addresses: Vec<String>,
@@ -67,19 +72,23 @@ impl Link {
             (held.workspace().to_string(), held.addresses())
         };
         let (status, watcher) = watch::channel(Status {
-            state: LinkState::Connecting,
+            state: LinkState::Connecting(None),
             changed_at: now(),
+            copy: None,
         });
         let queued = Arc::new(Notify::new());
+        let mut list = Addresses::new(addresses);
+        list.use_record(known);
         let inner = Inner {
             workspace,
             key,
             client,
             store: store.clone(),
-            addresses: StdMutex::new(known.unwrap_or(addresses)),
+            addresses: StdMutex::new(list),
             offset: AtomicI64::new(0),
             status,
             queued: queued.clone(),
+            applied: Notify::new(),
         };
         let task = tokio::spawn(inner.run());
         Ok(Link {
@@ -131,7 +140,7 @@ fn now() -> i64 {
         .map_or(0, |d| d.as_secs() as i64)
 }
 
-/// `f` on the store, on a thread of the blocking pool: the store writes files.
+/// `f` on the store, on a thread of the blocking pool: the calls that write a file, and the work of applying a read.
 async fn with_store<T: Send + 'static>(
     store: &SharedStore,
     f: impl FnOnce(&mut Store) -> T + Send + 'static,
@@ -160,97 +169,144 @@ enum Done<T> {
     Stop(Words),
 }
 
+/// The addresses to try: the `server` record's first, then the invitation's (section 2), and where to start.
+struct Addresses {
+    invitation: Vec<String>,
+    list: Vec<String>,
+    /// The index of the address that last answered: each request starts there and goes on in order.
+    first: usize,
+}
+
+impl Addresses {
+    fn new(invitation: Vec<String>) -> Addresses {
+        Addresses {
+            list: invitation.clone(),
+            invitation,
+            first: 0,
+        }
+    }
+
+    /// The record's usable addresses first, then the invitation's that are not among them.
+    fn use_record(&mut self, record: Option<Vec<String>>) {
+        let mut list = record.unwrap_or_default();
+        let rest: Vec<String> = (self.invitation.iter())
+            .filter(|a| !list.contains(a))
+            .cloned()
+            .collect();
+        list.extend(rest);
+        if list != self.list {
+            (self.list, self.first) = (list, 0);
+        }
+    }
+
+    fn answered(&mut self, list: &[String], at: usize) {
+        if self.list == list {
+            self.first = at;
+        }
+    }
+}
+
 struct Inner {
     workspace: String,
     key: Key,
     client: Client,
     store: SharedStore,
-    addresses: StdMutex<Vec<String>>,
+    addresses: StdMutex<Addresses>,
     /// Added to every `created` after a `clock` refusal, never to `made_at`.
     offset: AtomicI64,
     status: watch::Sender<Status>,
     queued: Arc<Notify>,
+    /// A read was applied: the copy is to be written.
+    applied: Notify,
 }
 
 impl Inner {
-    /// Runs both loops until one stops; the other is dropped with its connection.
+    /// Runs the loops until one stops; the others are dropped with their connections.
     async fn run(self) {
         let words = tokio::select! {
             w = self.read_loop() => w,
             w = self.change_loop() => w,
+            w = self.flush_loop() => w,
         };
         self.set(LinkState::Stopped(words.0)).await;
     }
 
-    async fn set(&self, state: LinkState) {
+    /// Edits the status; a change moves the store's revision, so a page sees it.
+    async fn edit(&self, change: impl FnOnce(&mut Status)) {
         let changed = self.status.send_if_modified(|s| {
-            let differs = s.state != state;
-            if differs {
-                *s = Status {
-                    state: state.clone(),
-                    changed_at: now(),
-                };
+            let mut next = s.clone();
+            change(&mut next);
+            if next == *s {
+                return false;
             }
-            differs
+            if next.state != s.state {
+                next.changed_at = now();
+            }
+            *s = next;
+            true
         });
         if changed {
             self.store.lock().await.moved();
         }
     }
 
-    async fn flush(&self) -> Result<(), Words> {
-        store_op(&self.store, |s| s.flush()).await
+    async fn set(&self, state: LinkState) {
+        self.edit(|s| s.state = state).await;
     }
 
-    /// One read at a time, each answer applied at once and the next read sent at once. The copy is written at most
-    /// every 2 s: an answer that comes sooner after a write is written when the 2 s are out, while the next read waits.
+    /// Writes the copy after a read was applied, and at most every 2 s (the store's contract). A write that fails is
+    /// tried again at the next flush and says so in the status; the person's own work is not in this file.
+    async fn flush_loop(&self) -> Words {
+        let mut failed = false;
+        loop {
+            if !failed {
+                self.applied.notified().await;
+            }
+            failed = match store_op(&self.store, |s| s.flush()).await {
+                Ok(()) => false,
+                Err(words) => {
+                    self.edit(|s| s.copy = Some(words.0)).await;
+                    true
+                }
+            };
+            if !failed {
+                self.edit(|s| s.copy = None).await;
+            }
+            sleep(FLUSH_EVERY).await;
+        }
+    }
+
+    /// One read at a time, each answer applied and the next read sent at once, unless the answer brought nothing new
+    /// sooner than a second after the read was sent.
     async fn read_loop(&self) -> Words {
-        let (mut flushed, mut due): (Option<Instant>, Option<Instant>) = (None, None);
         loop {
             let since = self.store.lock().await.since().map(String::from);
             let read = Read {
                 workspace: self.workspace.clone(),
-                since,
+                since: since.clone(),
                 wait: Some(READ_WAIT),
                 here: None,
             };
-            let exchange = self.exchange::<_, ReadAnswer>(&read);
-            tokio::pin!(exchange);
-            let done = loop {
-                tokio::select! {
-                    done = &mut exchange => break done,
-                    () = sleep_until(due.unwrap_or_else(Instant::now)), if due.is_some() => {
-                        due = None;
-                        flushed = Some(Instant::now());
-                        if let Err(words) = self.flush().await {
-                            return words;
-                        }
-                    }
-                }
-            };
-            let answer = match done {
+            let sent = Instant::now();
+            let answer = match self
+                .exchange(&read, |a: &ReadAnswer| a.since.is_some())
+                .await
+            {
                 Done::Answer(answer) => answer,
                 Done::Stop(words) => return words,
                 Done::Refused(r) => return fault("read", &r),
             };
-            let applied = with_store(&self.store, move |s| {
-                s.apply_read(&answer);
-                s.addresses()
-            })
-            .await;
-            match applied {
-                Ok(Some(addresses)) => *self.addresses.lock().unwrap() = addresses,
-                Ok(None) => {}
+            let (more, same_since) = (answer.more, answer.since == since);
+            let applied =
+                with_store(&self.store, move |s| (s.apply_read(&answer), s.addresses())).await;
+            let (changed, record) = match applied {
+                Ok(applied) => applied,
                 Err(words) => return words,
-            }
-            match flushed {
-                Some(at) if at.elapsed() < FLUSH_EVERY => due = Some(at + FLUSH_EVERY),
-                _ => {
-                    flushed = Some(Instant::now());
-                    if let Err(words) = self.flush().await {
-                        return words;
-                    }
-                }
+            };
+            self.addresses.lock().unwrap().use_record(record);
+            self.applied.notify_one();
+            if !(more || changed || !same_since) {
+                sleep_until(sent + MIN_READ).await;
             }
         }
     }
@@ -258,17 +314,13 @@ impl Inner {
     /// The oldest queued change, sent when it is queued and then, once the answer to it is recorded, the next.
     async fn change_loop(&self) -> Words {
         loop {
-            let next = with_store(&self.store, |s| s.next().cloned()).await;
-            let change: Change = match next {
-                Ok(Some(change)) => change,
-                Ok(None) => {
-                    self.queued.notified().await;
-                    continue;
-                }
-                Err(words) => return words,
+            let next = self.store.lock().await.next().cloned();
+            let Some(change): Option<Change> = next else {
+                self.queued.notified().await;
+                continue;
             };
             let id = change.change_id.clone();
-            let recorded = match self.exchange::<_, Changed>(&change).await {
+            let recorded = match self.exchange(&change, |_: &Changed| true).await {
                 Done::Stop(words) => return words,
                 Done::Answer(answer) if answer.sets.len() != change.sets.len() => {
                     return Words("the server's answer to a change did not match its sets".into())
@@ -286,24 +338,40 @@ impl Inner {
         }
     }
 
-    /// Sends `request`, signed afresh for each try, and returns when the server has answered it. Addresses are tried in
-    /// order; when none answers, or the server says it is not ready, wait and start again; `clock` and `replay` are
-    /// corrected once.
-    async fn exchange<R: Request, T: DeserializeOwned>(&self, request: &R) -> Done<T> {
+    /// Sends `request`, signed afresh for each try, and returns when the server has answered it with an answer that is
+    /// `usable`. Addresses are tried in order from the one that last answered; when none answers, or the server says it
+    /// is not ready, wait and start again. Each round may correct `clock` once and sign `replay` again once.
+    async fn exchange<R: Request, T: DeserializeOwned>(
+        &self,
+        request: &R,
+        usable: fn(&T) -> bool,
+    ) -> Done<T> {
         let (mut wait, mut corrected, mut resigned) = (MIN_WAIT, false, false);
         'round: loop {
-            let addresses = self.addresses.lock().unwrap().clone();
-            for address in &addresses {
+            let (list, first) = {
+                let held = self.addresses.lock().unwrap();
+                (held.list.clone(), held.first)
+            };
+            let mut why = "no server address is known".to_string();
+            for step in 0..list.len() {
+                let at = (first + step) % list.len();
                 let created = now() + self.offset.load(Ordering::Relaxed);
                 let signed = match self.key.sign_request(request, created) {
                     Ok(signed) => signed,
                     Err(words) => return Done::Stop(words),
                 };
-                let Ok((status, _, body)) = self.client.send(address, signed).await else {
-                    continue;
+                let (status, _, body) = match self.client.send(&list[at], signed).await {
+                    Ok(answer) => answer,
+                    Err(error) => {
+                        why = error.to_string();
+                        continue;
+                    }
                 };
+                self.addresses.lock().unwrap().answered(&list, at);
                 if status == 200 {
-                    let Ok(answer) = serde_json::from_slice(&body) else {
+                    let Some(answer) = serde_json::from_slice(&body).ok().filter(|a| usable(a))
+                    else {
+                        why = "the server's answer could not be used".into();
                         continue;
                     };
                     self.set(LinkState::Connected).await;
@@ -326,7 +394,8 @@ impl Inner {
                     | Code::WrongWorkspace
                     | Code::UnsupportedVersion => return Done::Stop(stops(&refusal)),
                     code if code.is_unavailable() || matches!(code, Code::Clock | Code::Replay) => {
-                        break
+                        why = format!("the server asked this computer to wait ({})", refusal.words);
+                        break;
                     }
                     _ => {
                         self.set(LinkState::Connected).await;
@@ -334,9 +403,10 @@ impl Inner {
                     }
                 }
             }
-            self.set(LinkState::Connecting).await;
+            self.set(LinkState::Connecting(Some(why))).await;
             sleep(wait).await;
             wait = (wait * 2).min(MAX_WAIT);
+            corrected = false;
         }
     }
 }

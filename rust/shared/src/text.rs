@@ -73,3 +73,17 @@ impl Pin {
         unhex(text).map(Pin)
     }
 }
+
+/// Whether `address` is exactly a host (a name, an IPv4 address or an IPv6 address in brackets) and a port: nothing in
+/// it may change a path, add a user or end a request early. The one check of an address, for the connection and for the
+/// `server` record's list.
+pub(crate) fn is_address(address: &str) -> bool {
+    let port = address
+        .rsplit_once(':')
+        .map(|(_, port)| port.parse::<u16>());
+    if address.contains(['/', '?', '#', '@', '\\']) || !matches!(port, Some(Ok(_))) {
+        return false;
+    }
+    reqwest::Url::parse(&format!("https://{address}"))
+        .is_ok_and(|url| url.host_str().is_some_and(|host| !host.is_empty()))
+}

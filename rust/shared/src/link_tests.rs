@@ -602,6 +602,11 @@ async fn a_change_refused_not_allowed_is_kept_as_refused_and_the_next_is_sent() 
         .answer(403, json!({"refused": "not_allowed", "words": "not yours"}));
     let second = server.change().await;
     assert_eq!(second.body["change_id"], two.as_str());
+    assert_eq!(
+        rig.link.status().state,
+        LinkState::Connected,
+        "a refusal the link handles is an answer"
+    );
     second.answer(200, applied(&two));
     eventually(|| {
         rig.link
@@ -613,7 +618,6 @@ async fn a_change_refused_not_allowed_is_kept_as_refused_and_the_next_is_sent() 
     let shown = rig.shown().await;
     assert_eq!(shown["refused"][0]["change_id"], one.as_str());
     assert_eq!(shown["refused"][0]["code"], "not_allowed");
-    assert_eq!(rig.link.status().state, LinkState::Connected);
 }
 
 #[tokio::test(start_paused = true)]
@@ -631,7 +635,7 @@ async fn an_address_showing_another_certificate_is_passed_over() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_server_records_addresses_replace_the_list() {
+async fn a_server_records_addresses_are_tried_before_the_invitations() {
     let (mut old, mut new) = (fake(A_PEM, A_KEY).await, fake(A_PEM, A_KEY).await);
     let _rig = Rig::start(&[&old.addr], A_PEM).await;
     let record = json!({"kind": "server", "id": WS, "fields": {"addresses": [new.addr]}});
@@ -670,4 +674,264 @@ async fn stopping_the_link_ends_both_connections_within_a_second() {
         2,
         "both connections ended within a second"
     );
+}
+
+/// An address nothing listens at: a connection to it is refused at once.
+async fn dead_address() -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    listener.local_addr().unwrap().to_string()
+}
+
+/// An address that accepts a connection and never speaks.
+async fn silent_address() -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap().to_string();
+    tokio::spawn(async move {
+        let mut held = Vec::new();
+        while let Ok((tcp, _)) = listener.accept().await {
+            held.push(tcp);
+        }
+    });
+    addr
+}
+
+fn revision(rig: &Rig) -> u64 {
+    rig.link.store().try_lock().unwrap().revision()
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_read_applied_while_a_page_holds_the_store_does_not_lock_it_for_good() {
+    let mut server = fake(A_PEM, A_KEY).await;
+    let rig = Rig::start(&[&server.addr], A_PEM).await;
+    server.read().await.answer(200, json!({"since": "s1"}));
+    server.read().await.answer(200, json!({"since": "s2"}));
+    let held = server.read().await;
+    // A change is told to wait, so the state is `Connecting` when the read is answered.
+    rig.queue(1).await;
+    server.change().await.answer(503, unavailable());
+    settle().await;
+    let page = spin_until(|| rig.link.store().try_lock().ok()).await;
+    held.answer(200, json!({"since": "s3"}));
+    settle().await;
+    pass(Duration::from_secs(2)).await;
+    drop(page);
+    settle().await;
+    assert_eq!(
+        server.read().await.body["since"],
+        "s3",
+        "the link reads again"
+    );
+    eventually(|| rig.link.store().try_lock().is_ok()).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn addresses_are_tried_in_order() {
+    let (mut first, mut second) = (fake(A_PEM, A_KEY).await, fake(A_PEM, A_KEY).await);
+    let _rig = Rig::start(&[&first.addr, &second.addr], A_PEM).await;
+    first.read().await.answer(200, json!({"since": "s1"}));
+    let _held = first.read().await;
+    settle().await;
+    assert!(
+        second.reads.try_recv().is_err(),
+        "the second address was never needed"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn each_request_starts_at_the_address_that_last_answered() {
+    let (silent, mut server) = (silent_address().await, fake(A_PEM, A_KEY).await);
+    let rig = Rig::start(&[&silent, &server.addr], A_PEM).await;
+    settle().await;
+    pass(Duration::from_millis(3010)).await;
+    server.read().await.answer(200, json!({"since": "s1"}));
+    let _held = server.read().await;
+    rig.queue(1).await;
+    let change = server.change().await;
+    assert!(
+        change.body["change_id"].is_string(),
+        "sent without waiting out the silent address again"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_server_record_with_no_usable_address_leaves_the_list_as_it_was() {
+    let (mut old, dead) = (fake(A_PEM, A_KEY).await, dead_address().await);
+    let _rig = Rig::start(&[&old.addr], A_PEM).await;
+    // An IPv6 address without its brackets, and an address nothing listens at.
+    let record =
+        json!({"kind": "server", "id": WS, "fields": {"addresses": ["2001:db8::7:7443", dead]}});
+    old.read()
+        .await
+        .answer(200, json!({"records": [record], "since": "s1"}));
+    let held = old.read().await;
+    assert_eq!(
+        held.body["since"], "s1",
+        "the invitation's address still answers"
+    );
+    let unusable =
+        json!({"kind": "server", "id": WS, "fields": {"addresses": ["2001:db8::7:7443"]}});
+    held.answer(200, json!({"records": [unusable], "since": "s2"}));
+    assert_eq!(old.read().await.body["since"], "s2");
+}
+
+#[tokio::test(start_paused = true)]
+async fn each_round_may_correct_the_clock_once() {
+    let mut server = fake(A_PEM, A_KEY).await;
+    let _rig = Rig::start(&[&server.addr], A_PEM).await;
+    let off = |by: i64| json!({"refused": "clock", "words": "off", "now": local_now() + by});
+    server.read().await.answer(401, off(1000));
+    server.read().await.answer(401, off(2000));
+    settle().await;
+    pass(SECOND).await;
+    let third = server.read().await;
+    assert!((third.created - local_now() - 1000).abs() < 5);
+    third.answer(401, off(2000));
+    let fourth = server.read().await;
+    assert!(
+        (fourth.created - local_now() - 2000).abs() < 5,
+        "corrected again, at once"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_clock_refusal_without_the_time_is_waited_out() {
+    let mut server = fake(A_PEM, A_KEY).await;
+    let _rig = Rig::start(&[&server.addr], A_PEM).await;
+    server
+        .read()
+        .await
+        .answer(401, json!({"refused": "clock", "words": "off"}));
+    settle().await;
+    assert!(server.reads.try_recv().is_err());
+    pass(SECOND).await;
+    server.read().await;
+}
+
+#[cfg(unix)]
+#[tokio::test(start_paused = true)]
+async fn a_copy_that_cannot_be_written_leaves_the_link_running_and_says_so() {
+    use std::os::unix::fs::PermissionsExt;
+    let mut server = fake(A_PEM, A_KEY).await;
+    let rig = Rig::start(&[&server.addr], A_PEM).await;
+    let folder = rig.dir.path().join("w");
+    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o500)).unwrap();
+    let writable = std::fs::write(folder.join("probe"), b"").is_ok();
+    server
+        .read()
+        .await
+        .answer(200, json!({"records": [task("one")], "since": "s1"}));
+    let held = server.read().await;
+    let (read_only, status) = (!writable, rig.link.status());
+    if read_only {
+        let words = spin_until(|| rig.link.status().copy).await;
+        assert!(words.contains("cache.json"), "{words}");
+        assert_ne!(status.state, LinkState::Stopped(String::new()));
+        assert!(
+            matches!(rig.link.status().state, LinkState::Connected),
+            "still running"
+        );
+    }
+    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o700)).unwrap();
+    if !read_only {
+        return; // an account that ignores permissions, such as root, cannot fail a write this way
+    }
+    pass(Duration::from_secs(2)).await;
+    eventually(|| rig.link.status().copy.is_none() && open(rig.dir.path()).since() == Some("s1"))
+        .await;
+    drop(held);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_answer_without_since_is_waited_out_and_the_old_since_kept() {
+    let mut server = fake(A_PEM, A_KEY).await;
+    let rig = Rig::start(&[&server.addr], A_PEM).await;
+    server.read().await.answer(200, json!({"since": "s1"}));
+    server
+        .read()
+        .await
+        .answer(200, json!({"records": [task("x")]}));
+    settle().await;
+    assert!(
+        server.reads.try_recv().is_err(),
+        "waited as for unavailable"
+    );
+    pass(SECOND).await;
+    assert_eq!(server.read().await.body["since"], "s1");
+    assert_eq!(
+        rig.shown().await["records"],
+        json!([]),
+        "the faulty answer was not applied"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_answer_that_cannot_be_read_is_waited_out_and_does_not_stop_the_link() {
+    let mut server = fake(A_PEM, A_KEY).await;
+    let rig = Rig::start(&[&server.addr], A_PEM).await;
+    server.read().await.answer(200, json!("nonsense"));
+    settle().await;
+    assert!(server.reads.try_recv().is_err());
+    pass(SECOND).await;
+    server.read().await;
+    assert!(!matches!(rig.link.status().state, LinkState::Stopped(_)));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failed_round_says_why_and_moves_the_revision() {
+    let mut server = fake(A_PEM, A_KEY).await;
+    let rig = Rig::start(&[&server.addr], A_PEM).await;
+    assert_eq!(rig.link.status().state, LinkState::Connecting(None));
+    server.read().await.answer(200, json!({"since": "s1"}));
+    let held = server.read().await;
+    settle().await;
+    let (connected, before) = (rig.link.status(), revision(&rig));
+    assert_eq!(connected.state, LinkState::Connected);
+    held.answer(503, json!({"refused": "unavailable", "words": "slow down"}));
+    settle().await;
+    let LinkState::Connecting(Some(why)) = rig.link.status().state else {
+        panic!("a failed round is Connecting, with words")
+    };
+    assert!(why.contains("slow down"), "{why}");
+    assert!(revision(&rig) > before, "a page sees the state change");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_read_answered_with_nothing_new_is_not_followed_at_once() {
+    let mut server = fake(A_PEM, A_KEY).await;
+    let _rig = Rig::start(&[&server.addr], A_PEM).await;
+    server.read().await.answer(200, json!({"since": "s1"}));
+    server.read().await.answer(200, json!({"since": "s1"}));
+    settle().await;
+    assert!(
+        server.reads.try_recv().is_err(),
+        "an answer with nothing new waits out the second"
+    );
+    pass(SECOND).await;
+    server.read().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_change_refused_bad_code_stops_the_link_and_stays_queued() {
+    let mut server = fake(A_PEM, A_KEY).await;
+    let rig = Rig::start(&[&server.addr], A_PEM).await;
+    let _held = server.read().await;
+    rig.queue(1).await;
+    server
+        .change()
+        .await
+        .answer(403, json!({"refused": "bad_code", "words": "no"}));
+    assert!(stopped(&rig.link).await.contains("fault"));
+    assert!(rig.link.store().lock().await.next().is_some());
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_answer_with_the_wrong_number_of_results_stops_the_link_and_stays_queued() {
+    let mut server = fake(A_PEM, A_KEY).await;
+    let rig = Rig::start(&[&server.addr], A_PEM).await;
+    let _held = server.read().await;
+    let change = rig.queue(1).await;
+    let wrong = json!({"change_id": change, "position": 5, "sets": []});
+    server.change().await.answer(200, wrong);
+    assert!(stopped(&rig.link).await.contains("did not match"));
+    assert!(rig.link.store().lock().await.next().is_some());
 }

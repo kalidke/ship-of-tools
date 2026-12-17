@@ -789,3 +789,38 @@ fn an_outbox_one_byte_past_the_read_bound_is_damaged_and_one_at_it_is_read() {
         .expect("refused");
     assert!(matches!(e, StoreError::Damaged(_)));
 }
+
+#[test]
+fn a_server_record_gives_only_its_usable_addresses() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(dir.path());
+    assert_eq!(store.addresses(), None, "no record");
+    let record = |addresses: Vec<&str>| {
+        let mut r = Record {
+            kind: "server".into(),
+            id: WS.into(),
+            ..Record::default()
+        };
+        let list = addresses.into_iter().map(String::from).collect();
+        r.fields.insert("addresses".into(), Value::List(list));
+        read(false, vec![r], "s")
+    };
+    // An IPv6 address without its brackets, a path, a user and no port are not addresses the connection accepts.
+    let bad = ["2001:db8::7:7443", "host:7443/x", "me@host:7443", "host"];
+    store.apply_read(&record(bad.to_vec()));
+    assert_eq!(store.addresses(), None, "nothing usable");
+    let mixed = [
+        bad[0],
+        "10.0.0.1:7443",
+        bad[1],
+        "[2001:db8::7]:7443",
+        "lab.example:7443",
+    ];
+    store.apply_read(&record(mixed.to_vec()));
+    let want = ["10.0.0.1:7443", "[2001:db8::7]:7443", "lab.example:7443"];
+    assert_eq!(
+        store.addresses().unwrap(),
+        want,
+        "the usable ones, in order"
+    );
+}

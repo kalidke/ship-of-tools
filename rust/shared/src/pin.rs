@@ -12,6 +12,7 @@ use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::SignatureScheme;
 use sha2::{Digest, Sha256};
 
+use crate::text::is_address;
 use crate::Signed;
 
 /// Connecting, TCP and TLS together.
@@ -205,17 +206,10 @@ impl Client {
 /// `https://<addr><path>`, refusing an `addr` that is not exactly a host (a name or an IP address) and a port: nothing
 /// in it may change the path, add a user or end the request early, so the path sent is the path the caller signed.
 fn url(addr: &str, path: &str) -> Result<reqwest::Url, Error> {
-    let port = addr.rsplit_once(':').map(|(_, port)| port.parse::<u16>());
-    if addr.contains(['/', '?', '#', '@', '\\'])
-        || !matches!(port, Some(Ok(_)))
-        || !path.starts_with('/')
-    {
+    if !is_address(addr) || !path.starts_with('/') {
         return Err(Error::Invalid);
     }
     let mut url = reqwest::Url::parse(&format!("https://{addr}")).map_err(|_| Error::Invalid)?;
-    if url.host_str().is_none_or(str::is_empty) {
-        return Err(Error::Invalid);
-    }
     url.set_path(path);
     Ok(url)
 }

@@ -13,7 +13,7 @@ use sot_platform::host::paths::ensure_private_dir;
 use sot_platform::host::{read_regular, write_durable_private};
 
 use crate::sign::MAX_BODY;
-use crate::text::{new_id, Words};
+use crate::text::{is_address, new_id, Words};
 use crate::{Change, Changed, Code, ReadAnswer, Record, Refusal, Request, Set, SetResult, Value};
 
 const CACHE: &str = "cache.json";
@@ -222,13 +222,15 @@ impl Store {
         &self.workspace
     }
 
-    /// The addresses of the workspace's `server` record when the copy holds one (specification section 6).
+    /// The usable addresses (`is_address`) of the workspace's `server` record when the copy holds it, in its order; none
+    /// when it holds none (specification section 6).
     pub fn addresses(&self) -> Option<Vec<String>> {
         let key = ("server".to_string(), self.workspace.clone());
-        match self.records.get(&key)?.fields.get("addresses")? {
-            Value::List(list) if !list.is_empty() => Some(list.clone()),
-            _ => None,
-        }
+        let Value::List(list) = self.records.get(&key)?.fields.get("addresses")? else {
+            return None;
+        };
+        let usable: Vec<String> = list.iter().filter(|a| is_address(a)).cloned().collect();
+        (!usable.is_empty()).then_some(usable)
     }
 
     /// The `since` the next read sends, unchanged from the last answer; `None` asks for the whole view.
