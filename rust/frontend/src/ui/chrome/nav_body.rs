@@ -160,9 +160,11 @@ impl ChromeView<'_> {
             match count {
                 Some((end, count)) => {
                     let (name, rest) = text.split_at(*end);
-                    let (r, g, b) = crate::ui::chrome::STRIP_COUNT_RGB;
                     spans.push(Span::styled(cell_row(name).into_owned(), style));
-                    spans.push(Span::styled(count.clone(), Style::default().fg(Color::Rgb(r, g, b))));
+                    // The count's space stays the row's; a mention's badge is filled from its glyph on.
+                    let (gap, badge) = count.split_at(1);
+                    spans.push(Span::styled(gap.to_string(), style));
+                    spans.push(Span::styled(badge.to_string(), count_style(count)));
                     spans.push(Span::styled(cell_row(rest).into_owned(), style));
                 }
                 None => spans.push(Span::styled(cell_row(text).into_owned(), style)),

@@ -540,7 +540,7 @@ fn strip_pending_badges_name_with_sigil_and_accent() {
     let labels: Vec<String> = ["aa", "bb"]
         .iter()
         .zip(&pendings)
-        .map(|(l, &p)| strip_label(l, p, 0))
+        .map(|(l, &p)| strip_label(l, p, NewPosts::default()))
         .collect();
     let cell_w = 10.0;
     let win_w = 800.0;
@@ -583,9 +583,10 @@ fn strip_pending_badges_name_with_sigil_and_accent() {
 fn a_count_never_changes_the_names_color() {
     let cell_w = 10.0;
     let lines = |labels: &[&str], posts: &[u16], tone: Option<(AgentTone, bool)>, pending: bool| {
+        let posts: Vec<NewPosts> = posts.iter().map(|&posts| NewPosts { posts, mentions: 0 }).collect();
         let labels: Vec<String> = labels.iter().map(|l| l.to_string()).collect();
         let scroll = session_strip_target(&labels, 0, cell_w, &[]);
-        session_strip_lines(&labels, 0, scroll, 800.0, cell_w, 100.0, &[tone], false, &[], &[pending], posts, &[])
+        session_strip_lines(&labels, 0, scroll, 800.0, cell_w, 100.0, &[tone], false, &[], &[pending], &posts, &[])
     };
     for (tone, pending) in [(None, false), (Some((AgentTone::Blocked, false)), false), (Some((AgentTone::Working, false)), true)] {
         let bare = lines(&["aa"], &[0], tone, pending);
@@ -599,4 +600,25 @@ fn a_count_never_changes_the_names_color() {
         assert_eq!((count.x, count.y), (name.x + 2.0 * cell_w, name.y), "right after the name, on its line");
         assert!(!count.bold && !count.dim);
     }
+}
+
+/// A mention's badge is drawn in its own dark ink on a fill of the active name's cream: the fill is the badge's cells without
+/// the space before it, one cell row high, the count's line takes the dark ink, and a plain count has no fill.
+#[test]
+fn a_mention_badge_has_a_fill_under_it_and_a_plain_count_has_none() {
+    let cell_w = 10.0;
+    let lines = |new: NewPosts| {
+        let labels = vec![strip_label("aa", false, new)];
+        let scroll = session_strip_target(&labels, 0, cell_w, &[]);
+        session_strip_lines(&labels, 0, scroll, 800.0, cell_w, 100.0, &[None], false, &[], &[false], &[new], &[])
+    };
+    let plain = lines(NewPosts { posts: 4, mentions: 0 });
+    assert_eq!(plain.len(), 2);
+    assert!(plain.iter().all(|l| mention_fill(l, cell_w, 20.0).is_none()), "a plain count has no fill");
+    let mention = lines(NewPosts { posts: 4, mentions: 3 });
+    let (name, badge) = (&mention[0], &mention[1]);
+    assert_eq!((badge.text.as_str(), badge.color), (" @3", Some(MENTION_INK_RGB)), "the badge has its own ink");
+    assert!(mention_fill(name, cell_w, 20.0).is_none(), "the name has no fill");
+    let fill = mention_fill(badge, cell_w, 20.0).expect("the badge's fill");
+    assert_eq!((fill.x, fill.y, fill.w, fill.h), (badge.x + cell_w, badge.y, 2.0 * cell_w, 20.0), "the badge's two cells, not the space before them");
 }

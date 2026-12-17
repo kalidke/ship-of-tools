@@ -398,7 +398,9 @@ defend this against another program running under your own account, which can na
 A session whose project has a Slack channel shows, after its name in the strip at the bottom of the window and in the
 Sessions list, `#` and the number of posts other members have made in that channel since you last looked at it: `#3`, and
 `#99+` past 99. A session with no channel, or on a computer other than the one that runs your sessions, shows no number,
-and sessions of one project show the same number. The number is drawn in its own color, so it never changes the color that
+and sessions of one project show the same number. Where one of those posts names you (Slack's `@` mention of your own
+account; `@here`, `@channel` and a group you belong to do not count), the number is replaced by `@` and the count of the
+posts that name you, as `@2`, on a filled cream background, in the strip, in the Sessions list and in the total. The number is drawn in its own color, so it never changes the color that
 shows what the session's agent is doing. One total, the posts over all the channels, is on the window's bottom border after
 the version, as `#14`; a channel several sessions share is counted once in it.
 

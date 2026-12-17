@@ -445,7 +445,7 @@ impl State {
                     // The session's count of new chat posts, which the hub names by the session's workspace id.
                     let count = host
                         .zip(r.node.payload.get("workspace_id").and_then(|v| v.as_str()))
-                        .map(|(h, id)| strip_count(self.post_counts.posts_drawn(&h.to_string(), id, self.chat.at_newest())))
+                        .map(|(h, id)| strip_count(self.post_counts.new_posts_drawn(&h.to_string(), id, self.chat.at_newest())))
                         .filter(|c| !c.is_empty())
                         .and_then(|c| Some((session_name_end(&r.node, &format_tree_row(r, selected, pinned), pinned)?, c)));
                     (agent_tone_for(&r.node.payload, now), flash, pending, count)

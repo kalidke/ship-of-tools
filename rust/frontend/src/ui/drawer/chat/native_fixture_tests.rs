@@ -997,9 +997,14 @@ impl State {
 }
 
 /// Whether `pixel` is the count's ink, a few levels off where the glyph is blended.
-fn is_count_ink(pixel: &image::Rgba<u8>) -> bool {
-    let (r, g, b) = crate::ui::chrome::STRIP_COUNT_RGB;
+fn is_ink(pixel: &image::Rgba<u8>, (r, g, b): (u8, u8, u8)) -> bool {
     pixel.0[..3].iter().zip([r, g, b]).all(|(a, b)| a.abs_diff(b) <= 12)
+}
+
+/// One channel's state as the hub's `chat.counts` carries it, with `mentions` of its `posts` naming the person.
+fn mention_evt(row: &str, channel: &str, posts: u16, mentions: u16) -> IncomingEvt {
+    let channels = serde_json::json!([{ "workspace": "WS1", "channel": channel, "posts": posts, "mentions": mentions, "rows": [row] }]);
+    IncomingEvt::ChatCounts(serde_json::from_value(serde_json::json!({ "channels": channels })).unwrap())
 }
 
 /// `counts` as the hub's `chat.counts` carries them: each is `(session id, channel, posts)`.
@@ -1026,20 +1031,20 @@ impl State {
         self.switch_to_workspace(host.clone(), Some("chat".into()), None, false);
         send(connected())?;
         self.drain_events();
-        let bare = self.strip_count_ink("bare")?;
+        let bare = self.count_ink("bare")?.0;
         anyhow::ensure!(bare == 0, "count ink is drawn with no count: {bare}");
         send(counts_evt(&[("ROW1", "CH1", 2)]))?;
         self.drain_events();
-        let counted = self.strip_count_ink("counted")?;
+        let counted = self.count_ink("counted")?.0;
         anyhow::ensure!(counted > 0, "the strip draws no count");
         send(IncomingEvt::Disconnected { reason: "eof".into(), refused: false })?;
         self.drain_events();
-        let down = self.strip_count_ink("down")?;
+        let down = self.count_ink("down")?.0;
         anyhow::ensure!(down == 0, "a host's count outlives its link: {down}");
         send(connected())?;
         send(counts_evt(&[("ROW1", "CH1", 2)]))?;
         self.drain_events();
-        anyhow::ensure!(self.strip_count_ink("again")? > 0, "the strip draws no count on the new link");
+        anyhow::ensure!(self.count_ink("again")?.0 > 0, "the strip draws no count on the new link");
         // The drawer shows the channel at its newest post: it tells the hub once, and the strip draws nothing for the channel
         // before the hub's next state, which this daemon does not send.
         self.layout_help.toggle_drawer(DrawerContent::Chat, self.focus_prompts.focus());
@@ -1051,24 +1056,12 @@ impl State {
         self.redraw()?;
         self.witness_pump(events, sent, &mut daemon)?;
         anyhow::ensure!(daemon.seen.told == [ts(3).as_str().to_string()], "the hub was told {:?}", daemon.seen.told);
-        let read = self.strip_count_ink("read")?;
+        let read = self.count_ink("read")?.0;
         anyhow::ensure!(read == 0, "the strip draws a count for the channel the drawer reads: {read}");
         // The hub's counts are the window's, not this fixture's: leave none behind for the next.
         send(counts_evt(&[]))?;
         self.drain_events();
         Ok(())
-    }
-
-    /// One frame read back: the pixels in the count's ink in the strip's band below the chrome's grid.
-    fn strip_count_ink(&mut self, label: &str) -> Result<usize> {
-        let path = std::env::temp_dir().join(format!("sot-chat-counts-{label}-{}.png", std::process::id()));
-        self.capture.request_selfie(path.clone());
-        self.redraw()?;
-        let shot = image::open(&path).map_err(|e| anyhow::anyhow!("the frame was not read back: {e}")).map(|i| i.to_rgba8());
-        let _ = std::fs::remove_file(&path);
-        let shot = shot?;
-        let grid_bottom = self.canvas.origin_y() + self.canvas.chrome().rows() as f32 * self.canvas.cell_h();
-        Ok(shot.enumerate_pixels().filter(|(_, y, p)| (*y as f32) >= grid_bottom && is_count_ink(p)).count())
     }
 }
 
@@ -1108,11 +1101,24 @@ impl State {
         // The first session's channel has 2 new posts and the second's 12; the drawer is closed.
         send(counts_evt(&[("ROW1", "CH1", 2), ("ROW2", "CH2", 12)]))?;
         self.drain_events();
-        anyhow::ensure!(self.post_counts.total(None) == 14, "the total is {}", self.post_counts.total(None));
+        anyhow::ensure!(self.post_counts.total(None).posts == 14, "the total is {:?}", self.post_counts.total(None));
         let before = self.count_ink("counted")?;
         anyhow::ensure!(before.0 > 0, "the strip draws no count");
         anyhow::ensure!(before.1 > 0, "the Sessions list draws no count");
         anyhow::ensure!(before.2 > 0, "the bottom border draws no total");
+        // A post that names the person: the first session's count becomes a filled badge in all three places, where the second
+        // session's stays plain. The fill is the strip's cream, so a few hundred more pixels of it appear in each.
+        let plain = self.ink_in("plain-fill", crate::ui::chrome::MENTION_FILL_RGB)?;
+        send(mention_evt("ROW1", "CH1", 2, 1))?;
+        self.drain_events();
+        let filled = self.ink_in("filled", crate::ui::chrome::MENTION_FILL_RGB)?;
+        let cell = (self.canvas.cell_w() * self.canvas.cell_h()) as usize;
+        anyhow::ensure!(
+            filled.0 > plain.0 + cell && filled.1 > plain.1 + cell && filled.2 > plain.2 + cell,
+            "a mention's badge is not filled in the strip, the list and the border: {plain:?} then {filled:?}"
+        );
+        send(counts_evt(&[("ROW1", "CH1", 2), ("ROW2", "CH2", 12)]))?;
+        self.drain_events();
         // The drawer opens on the first session at its newest post: it tells the hub once, with that post's time.
         self.layout_help.toggle_drawer(DrawerContent::Chat, self.focus_prompts.focus());
         self.set_focus(PaneFocus::Repl);
@@ -1161,6 +1167,11 @@ impl State {
     /// One frame read back: the pixels in the count's ink in the strip's band below the chrome's grid, in the nav pane's list,
     /// and on the bottom border row.
     fn count_ink(&mut self, label: &str) -> Result<(usize, usize, usize)> {
+        self.ink_in(label, crate::ui::chrome::STRIP_COUNT_RGB)
+    }
+
+    /// The same read-back for pixels of `ink`.
+    fn ink_in(&mut self, label: &str, ink: (u8, u8, u8)) -> Result<(usize, usize, usize)> {
         let path = std::env::temp_dir().join(format!("sot-chat-counts-{label}-{}.png", std::process::id()));
         self.capture.request_selfie(path.clone());
         self.redraw()?;
@@ -1171,7 +1182,7 @@ impl State {
         let grid_bottom = oy + self.canvas.chrome().rows() as f32 * ch;
         let nav = self.pane_rects.nav;
         let inside = |x0: f32, y0: f32, x1: f32, y1: f32| {
-            shot.enumerate_pixels().filter(|(x, y, p)| (*x as f32) >= x0 && (*x as f32) < x1 && (*y as f32) >= y0 && (*y as f32) < y1 && is_count_ink(p)).count()
+            shot.enumerate_pixels().filter(|(x, y, p)| (*x as f32) >= x0 && (*x as f32) < x1 && (*y as f32) >= y0 && (*y as f32) < y1 && is_ink(p, ink)).count()
         };
         let width = shot.width() as f32;
         Ok((

@@ -174,7 +174,7 @@ fn deletes_never_take_the_place_of_an_unread_post() {
         c.record(&post(n));
         c.deleted(C, &at(n));
     }
-    assert_eq!(c.count(C), Count { posts: 5, more: false });
+    assert_eq!(c.count(C), Count { posts: 5, mentions: 0, more: false });
     let mut c = counter();
     for n in 1..=MAX_POSTS as u64 {
         c.record(&post(n));
@@ -185,7 +185,7 @@ fn deletes_never_take_the_place_of_an_unread_post() {
     for n in 201..201 + MAX_POSTS as u64 / 2 {
         c.record(&post(n));
     }
-    assert_eq!(c.count(C), Count { posts: MAX_POSTS, more: false });
+    assert_eq!(c.count(C), Count { posts: MAX_POSTS, mentions: 0, more: false });
 }
 
 /// Whatever order a post, its delete and a `seen` of it come in, the posts at or before the `seen` are read: all 120
@@ -242,12 +242,12 @@ fn past_a_hundred_the_oldest_leave_and_the_count_says_more() {
     for n in 1..=MAX_POSTS as u64 {
         c.record(&post(n));
     }
-    assert_eq!(c.count(C), Count { posts: MAX_POSTS, more: false });
+    assert_eq!(c.count(C), Count { posts: MAX_POSTS, mentions: 0, more: false });
     c.record(&post(MAX_POSTS as u64 + 1));
-    assert_eq!(c.count(C), Count { posts: MAX_POSTS, more: true }, "the oldest did not leave");
+    assert_eq!(c.count(C), Count { posts: MAX_POSTS, mentions: 0, more: true }, "the oldest did not leave");
     // Reading past the dropped post ends `more`; reading only some of the held ones does not.
     c.seen(C, &at(50));
-    assert_eq!(c.count(C), Count { posts: 51, more: false }, "the dropped post is before the mark");
+    assert_eq!(c.count(C), Count { posts: 51, mentions: 0, more: false }, "the dropped post is before the mark");
     let mut c = counter();
     for n in 1..=MAX_POSTS as u64 + 5 {
         c.record(&post(n * 10));
@@ -286,7 +286,7 @@ fn a_post_received_twice_is_counted_once() {
         c.record(&post(n));
     }
     c.record(&post(10));
-    assert_eq!(c.count(C), Count { posts: MAX_POSTS, more: true });
+    assert_eq!(c.count(C), Count { posts: MAX_POSTS, mentions: 0, more: true });
 }
 
 #[test]
@@ -300,5 +300,53 @@ fn counted_names_only_the_channels_that_have_a_count() {
     c.record(&quiet);
     c.seen("C0BBBB", &at(6));
     c.record(&post(7));
-    assert_eq!(c.counted(), [(C, Count { posts: 1, more: false }), ("C0CCCC", Count { posts: 1, more: false })]);
+    assert_eq!(c.counted(), [(C, Count { posts: 1, mentions: 0, more: false }), ("C0CCCC", Count { posts: 1, mentions: 0, more: false })]);
+}
+
+/// A counted post mentions the person only by Slack's mention token of the person's own id, `<@id>` or `<@id|label>`: not
+/// another id, a whole-channel token, a user group, the id as plain words, a literal token the poster typed (sent escaped),
+/// a malformed one or the id as the start of a longer id. Each post still counts as a post; a mention also leaves with its
+/// post's delete and with the mark.
+#[test]
+fn a_mention_is_the_persons_id_in_a_mention_token_alone() {
+    let said = |ts: u64, text: &str| ChatRecord { text: text.into(), ..post(ts) };
+    let mut c = counter();
+    let cases = [
+        ("hello <@U0PERS>", true),
+        ("<@U0PERS|ada> look", true),
+        ("a <@U0OTHR> and <@U0PERS> and more", true),
+        ("<@U0OTHR> only", false),
+        ("<@U0PERSON> a longer id", false),
+        ("<@U0PERS|x|y>", true),
+        ("<!here> everyone", false),
+        ("<!channel> everyone", false),
+        ("<!subteam^S0TEAM|team> the group", false),
+        ("<#C0AAAA|general> a channel", false),
+        ("U0PERS and @U0PERS in words", false),
+        ("&lt;@U0PERS&gt; typed as text", false),
+        ("<@U0PERS", false),
+        ("<@ U0PERS>", false),
+        ("no token", false),
+    ];
+    for (n, (text, _)) in cases.iter().enumerate() {
+        c.record(&said(20 + n as u64, text));
+    }
+    let want = cases.iter().filter(|(_, mention)| *mention).count();
+    assert_eq!(c.count(C), Count { posts: cases.len(), mentions: want, more: false }, "every post counts, the mentions are counted among them");
+    // Each case alone, so a count that is right in sum for the wrong posts is red.
+    for (n, (text, mention)) in cases.iter().enumerate() {
+        let mut one = counter();
+        one.record(&said(20, text));
+        assert_eq!(one.count(C).mentions, usize::from(*mention), "case {n}: {text:?}");
+    }
+    // A mention leaves with its post, whether deleted or read.
+    c.deleted(C, &at(20));
+    assert_eq!(c.count(C).mentions, want - 1);
+    c.seen(C, &at(20 + cases.len() as u64));
+    assert_eq!(c.count(C), Count::default());
+    // A post handed over twice, as the socket's and a pass's are, counts once and keeps what it was first.
+    let mut twice = counter();
+    twice.record(&said(30, "<@U0PERS>"));
+    twice.record(&said(30, "no token"));
+    assert_eq!(twice.count(C), Count { posts: 1, mentions: 1, more: false });
 }

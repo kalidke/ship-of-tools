@@ -95,7 +95,7 @@ pub(super) struct ChromeView<'a> {
     /// The standing mark of this computer's update, drawn after the stamp when there is one.
     pub(super) update_mark: Option<&'a sot_protocol::Mark>,
     /// The hub's count of new chat posts over every channel, drawn after the stamp when there is one.
-    pub(super) new_posts: u16,
+    pub(super) new_posts: crate::ui::drawer::chat::NewPosts,
     pub(super) pty_screen: &'a vt100::Screen,
     pub(super) pane_overlay: &'a Vec<String>,
     pub(super) term_screen: Option<&'a vt100::Screen>,
@@ -607,11 +607,12 @@ impl ChromeView<'_> {
                 let mut after = area.x + 2 + stamp_cells + 1;
                 let total = crate::ui::chrome::strip_count(new_posts);
                 if !total.is_empty() {
-                    let text = format!("{total} ");
-                    let cells = text.chars().count() as u16;
+                    let cells = total.chars().count() as u16 + 1;
                     if after + cells + 2 <= area.x + area.width {
-                        let (r, g, b) = crate::ui::chrome::STRIP_COUNT_RGB;
-                        write_title(buf, after, bot_y, &text, cells, Style::default().fg(Color::Rgb(r, g, b)));
+                        // The space either side stays the border's; a mention's badge is filled between them.
+                        write_title(buf, after, bot_y, " ", 1, Style::default());
+                        write_title(buf, after + 1, bot_y, &total[1..], cells - 2, count_style(&total));
+                        write_title(buf, after + cells - 1, bot_y, " ", 1, Style::default());
                         after += cells + 1;
                     }
                 }

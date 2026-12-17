@@ -1,6 +1,7 @@
 //! Strip items, labels, widths and cursor positions: what the band lays out, left to right.
 
 use super::*;
+use crate::ui::drawer::chat::NewPosts;
 
 /// Max characters shown for one session label in the bottom strip before
 /// truncating with an ellipsis — keeps a long workspace name from dominating.
@@ -41,14 +42,26 @@ pub(in crate::ui) fn strip_truncate(label: &str) -> String {
     }
 }
 
-/// The count of new chat posts that ends a session's name: ` #n`, ` #99+` past 99, and nothing for none (never ` #0`).
-pub(in crate::ui) fn strip_count(posts: u16) -> String {
-    match posts {
+/// The count of new chat posts that ends a session's name: ` #n`, ` #99+` past 99, and nothing for none (never ` #0`). Where
+/// any of the posts mentions the person, the mentions alone in place of the posts, as ` @m` (` @99+`): the badge that the
+/// strip, the Sessions list and the border fill (`is_mention_badge`).
+pub(in crate::ui) fn strip_count(new: NewPosts) -> String {
+    let (mark, n) = if new.mentions > 0 { ('@', new.mentions) } else { ('#', new.posts) };
+    match n {
         0 => String::new(),
-        1..=99 => format!(" #{posts}"),
-        _ => " #99+".to_string(),
+        1..=99 => format!(" {mark}{n}"),
+        _ => format!(" {mark}99+"),
     }
 }
+
+/// Whether a count's text (`strip_count`) is a mention's badge: the one rule every place that draws a count fills by.
+pub(in crate::ui) fn is_mention_badge(text: &str) -> bool {
+    text.starts_with(" @")
+}
+
+/// The fill behind a mention's badge on the strip: the active name's cream, with `MENTION_INK_RGB` text on it. Never red.
+pub(in crate::ui) const MENTION_FILL_RGB: (u8, u8, u8) = (250, 250, 215);
+pub(in crate::ui) const MENTION_INK_RGB: (u8, u8, u8) = (24, 24, 24);
 
 /// The text the strip draws for one session, and so the text every width the
 /// strip reserves for it is measured from: the badge-floor sigil (ADR 0025 §1)
@@ -58,7 +71,7 @@ pub(in crate::ui) fn strip_count(posts: u16) -> String {
 /// cut. The hull, the cursor walk, the centring target and the drawn line all
 /// read this one string; a badge added anywhere else grows the name past the
 /// hull reserved for it (the name hung over the stern).
-pub(in crate::ui) fn strip_label(label: &str, pending: bool, posts: u16) -> String {
+pub(in crate::ui) fn strip_label(label: &str, pending: bool, posts: NewPosts) -> String {
     let name = if pending { strip_truncate(&format!("●{label}")) } else { strip_truncate(label) };
     name + &strip_count(posts)
 }

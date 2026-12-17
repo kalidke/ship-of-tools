@@ -10,6 +10,13 @@ use crate::ui::State;
 use crate::net::dial::HostKey;
 use sot_protocol::ops::{ChatCount, ChatCounts, ChatTarget};
 
+/// The hub's count of a session's channel, or the window's total: the new posts, and how many of them mention the person.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(in crate::ui) struct NewPosts {
+    pub posts: u16,
+    pub mentions: u16,
+}
+
 #[derive(Default)]
 pub(in crate::ui) struct PostCounts {
     hosts: HashMap<HostKey, Vec<ChatCount>>,
@@ -34,34 +41,38 @@ impl PostCounts {
         self.hosts.get(host).and_then(|cs| cs.iter().find(|c| c.rows.iter().any(|r| r == row)))
     }
 
-    /// The new posts counted for session `row` of `host`, 0 when it has none or no channel.
-    pub(in crate::ui) fn posts(&self, host: &HostKey, row: &str) -> u16 {
-        self.count(host, row).map_or(0, |c| c.posts)
+    /// The new posts counted for session `row` of `host`, none when it has none or no channel.
+    pub(in crate::ui) fn new_posts(&self, host: &HostKey, row: &str) -> NewPosts {
+        self.count(host, row).map_or_else(NewPosts::default, |c| NewPosts { posts: c.posts, mentions: c.mentions })
     }
 
-    /// What a window draws of `count` on `host`: its posts, and none for the channel `at_newest` names, the one whose newest post
-    /// the Chat drawer shows. The hub counts a post before the drawer's `chat.seen` of it comes back, and a person looking at a
-    /// post is not told it is new. Every place that draws a count asks through here.
-    fn drawn(host: &HostKey, count: &ChatCount, at_newest: Option<(&HostKey, &ChatTarget)>) -> u16 {
+    /// What a window draws of `count` on `host`: its posts and mentions, and none for the channel `at_newest` names, the one whose
+    /// newest post the Chat drawer shows. The hub counts a post before the drawer's `chat.seen` of it comes back, and a person
+    /// looking at a post is not told it is new. Every place that draws a count asks through here.
+    fn drawn(host: &HostKey, count: &ChatCount, at_newest: Option<(&HostKey, &ChatTarget)>) -> NewPosts {
         let read = at_newest.is_some_and(|(h, t)| h == host && t.workspace == count.workspace && t.channel == count.channel);
-        if read { 0 } else { count.posts }
+        if read { NewPosts::default() } else { NewPosts { posts: count.posts, mentions: count.mentions } }
     }
 
-    /// The new posts drawn for session `row` of `host` (`drawn`), 0 when it has none or no channel.
-    pub(in crate::ui) fn posts_drawn(&self, host: &HostKey, row: &str, at_newest: Option<(&HostKey, &ChatTarget)>) -> u16 {
-        self.count(host, row).map_or(0, |c| Self::drawn(host, c, at_newest))
+    /// The new posts drawn for session `row` of `host` (`drawn`), none when it has none or no channel.
+    pub(in crate::ui) fn new_posts_drawn(&self, host: &HostKey, row: &str, at_newest: Option<(&HostKey, &ChatTarget)>) -> NewPosts {
+        self.count(host, row).map_or_else(NewPosts::default, |c| Self::drawn(host, c, at_newest))
     }
 
     /// The new posts drawn for the session the strip calls `slug` on `host`: the hub names a session by its workspace id,
-    /// which `rows` (the host's listing) pairs with the slug; 0 for a slug the listing does not hold.
-    pub(in crate::ui) fn posts_of_slug(&self, host: &HostKey, rows: Option<&[crate::net::transport::WorkspaceInfo]>, slug: &str, at_newest: Option<(&HostKey, &ChatTarget)>) -> u16 {
-        rows.and_then(|rows| rows.iter().find(|r| r.slug == slug)).map_or(0, |r| self.posts_drawn(host, &r.workspace_id, at_newest))
+    /// which `rows` (the host's listing) pairs with the slug; none for a slug the listing does not hold.
+    pub(in crate::ui) fn new_posts_of_slug(&self, host: &HostKey, rows: Option<&[crate::net::transport::WorkspaceInfo]>, slug: &str, at_newest: Option<(&HostKey, &ChatTarget)>) -> NewPosts {
+        rows.and_then(|rows| rows.iter().find(|r| r.slug == slug)).map_or_else(NewPosts::default, |r| self.new_posts_drawn(host, &r.workspace_id, at_newest))
     }
 
-    /// The new posts drawn over every host's channels (`drawn`), each channel once however many sessions show it. A state holds at
-    /// most 64 channels of at most 100 posts (decoding refuses more), so a handful of hosts never reach `u16::MAX`.
-    pub(in crate::ui) fn total(&self, at_newest: Option<(&HostKey, &ChatTarget)>) -> u16 {
-        self.hosts.iter().flat_map(|(h, cs)| cs.iter().map(move |c| Self::drawn(h, c, at_newest))).fold(0, u16::saturating_add)
+    /// The new posts, and the mentions among them, drawn over every host's channels (`drawn`), each channel once however many
+    /// sessions show it. A state holds at most 64 channels of at most 100 posts (decoding refuses more), so a handful of hosts
+    /// never reach `u16::MAX`.
+    pub(in crate::ui) fn total(&self, at_newest: Option<(&HostKey, &ChatTarget)>) -> NewPosts {
+        self.hosts
+            .iter()
+            .flat_map(|(h, cs)| cs.iter().map(move |c| Self::drawn(h, c, at_newest)))
+            .fold(NewPosts::default(), |t, c| NewPosts { posts: t.posts.saturating_add(c.posts), mentions: t.mentions.saturating_add(c.mentions) })
     }
 
     /// How many states have been taken: it changes whenever a `chat.counts` comes.
@@ -80,11 +91,11 @@ pub(in crate::ui) fn next_with_posts(posts: &[u16], shown: Option<usize>) -> Opt
 }
 
 impl State {
-    /// The count drawn for each session of the strip, in the strip's order: the hub's count for the session's channel, 0 for none
+    /// The count drawn for each session of the strip, in the strip's order: the hub's count for the session's channel, none for none
     /// and for the channel the Chat drawer reads at its newest post (`PostCounts::drawn`).
-    pub(in crate::ui) fn strip_posts(&self) -> Vec<u16> {
+    pub(in crate::ui) fn strip_posts(&self) -> Vec<NewPosts> {
         let at_newest = self.chat.at_newest();
-        self.row_presentation.keys().iter().map(|(h, s)| self.post_counts.posts_of_slug(h, self.row_directory.rows(h), s, at_newest)).collect()
+        self.row_presentation.keys().iter().map(|(h, s)| self.post_counts.new_posts_of_slug(h, self.row_directory.rows(h), s, at_newest)).collect()
     }
 }
 

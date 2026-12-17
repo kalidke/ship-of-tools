@@ -72,7 +72,7 @@ impl State {
     /// step, and show its Chat drawer where the key was pressed (the caller's). With no count anywhere nothing is switched and
     /// the status line says so. Returns whether a session was named; the key's label is shown only then.
     pub(in crate::ui) fn go_to_next_posts(&mut self, person_driven: bool) -> bool {
-        let posts = self.strip_posts();
+        let posts: Vec<u16> = self.strip_posts().iter().map(|p| p.posts).collect();
         let keys = self.row_presentation.keys();
         let shown = self.row_presentation.selected_key(self.selected.host(), self.selected.workspace_id().as_deref())
             .and_then(|key| keys.iter().position(|k| *k == key));

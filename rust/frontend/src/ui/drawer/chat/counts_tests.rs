@@ -16,12 +16,12 @@ fn a_hosts_counts_go_with_its_link() {
     let mut c = PostCounts::default();
     c.told(&hub, counts(&[("repo__a", "C1", 3), ("repo__b", "C2", 12)]));
     c.told(&other, counts(&[("repo__a", "C9", 5)]));
-    assert_eq!((c.posts(&hub, "repo__a"), c.posts(&hub, "repo__b"), c.posts(&other, "repo__a")), (3, 12, 5), "a session's count is its own host's");
-    assert_eq!(c.posts(&hub, "repo__none"), 0, "a session with no channel has none");
+    assert_eq!((c.new_posts(&hub, "repo__a").posts, c.new_posts(&hub, "repo__b").posts, c.new_posts(&other, "repo__a").posts), (3, 12, 5), "a session's count is its own host's");
+    assert_eq!(c.new_posts(&hub, "repo__none").posts, 0, "a session with no channel has none");
     c.told(&hub, counts(&[("repo__b", "C2", 1)]));
-    assert_eq!((c.posts(&hub, "repo__a"), c.posts(&hub, "repo__b")), (0, 1), "a state replaces the last");
+    assert_eq!((c.new_posts(&hub, "repo__a").posts, c.new_posts(&hub, "repo__b").posts), (0, 1), "a state replaces the last");
     c.gone(&hub);
-    assert_eq!((c.posts(&hub, "repo__b"), c.posts(&other, "repo__a")), (0, 5), "a host's link going down drops its counts and no other's");
+    assert_eq!((c.new_posts(&hub, "repo__b").posts, c.new_posts(&other, "repo__a").posts), (0, 5), "a host's link going down drops its counts and no other's");
     assert_eq!(c.changes(), 3, "each state taken is counted, a drop is not");
 }
 
@@ -33,25 +33,10 @@ fn a_strips_session_is_counted_by_its_workspace_id() {
     let mut c = PostCounts::default();
     c.told(&hub, counts(&[("ws-chat-0000", "C1", 7)]));
     let rows = [crate::ui::nav::ws_info("chat", "chat-session"), crate::ui::nav::ws_info("other", "other-session")];
-    assert_eq!(c.posts_of_slug(&hub, Some(&rows), "chat", None), 7);
-    assert_eq!(c.posts_of_slug(&hub, Some(&rows), "other", None), 0, "a session of no counted channel");
-    assert_eq!(c.posts_of_slug(&hub, Some(&rows), "ws-chat-0000", None), 0, "the id is not a slug");
-    assert_eq!(c.posts_of_slug(&hub, None, "chat", None), 0, "a host with no listing");
-}
-
-/// The strip draws no count for the channel the drawer reads at its newest, and the count of any other channel, or of the same
-/// channel's name on another computer, stays.
-#[test]
-fn the_channel_a_drawer_reads_is_not_counted_in_the_strip() {
-    let (hub, other) = ("hub".to_string(), "other".to_string());
-    let mut c = PostCounts::default();
-    c.told(&hub, counts(&[("ws-chat-0000", "C1", 7), ("ws-other-0000", "C2", 4)]));
-    c.told(&other, counts(&[("ws-chat-0000", "C1", 2)]));
-    let rows = [crate::ui::nav::ws_info("chat", "chat-session"), crate::ui::nav::ws_info("other", "other-session")];
-    let reading = ChatTarget { row: "chat-session".into(), workspace: "T1".into(), channel: serde_json::from_value(serde_json::json!("C1")).unwrap() };
-    let at = |host: &HostKey, slug: &str| c.posts_of_slug(host, Some(&rows), slug, Some((&hub, &reading)));
-    assert_eq!((at(&hub, "chat"), at(&hub, "other"), at(&other, "chat")), (0, 4, 2));
-    assert_eq!(c.posts_of_slug(&hub, Some(&rows), "chat", None), 7, "the drawer reading nothing leaves the count");
+    assert_eq!(c.new_posts_of_slug(&hub, Some(&rows), "chat", None).posts, 7);
+    assert_eq!(c.new_posts_of_slug(&hub, Some(&rows), "other", None).posts, 0, "a session of no counted channel");
+    assert_eq!(c.new_posts_of_slug(&hub, Some(&rows), "ws-chat-0000", None).posts, 0, "the id is not a slug");
+    assert_eq!(c.new_posts_of_slug(&hub, None, "chat", None).posts, 0, "a host with no listing");
 }
 
 /// The key goes to the first session after the shown one, in the strip's order, whose channel has a count; at the end of the
@@ -82,25 +67,59 @@ fn a_channel_shared_by_two_sessions_counts_once_in_the_total() {
     let channel = |id: &str, posts: u16, rows: &[&str]| serde_json::json!({ "workspace": "T1", "channel": id, "posts": posts, "rows": rows });
     let state = |channels: Vec<serde_json::Value>| -> ChatCounts { serde_json::from_value(serde_json::json!({ "channels": channels })).unwrap() };
     let mut c = PostCounts::default();
-    assert_eq!(c.total(None), 0);
+    assert_eq!(c.total(None).posts, 0);
     c.told(&"hub".to_string(), state(vec![channel("C1", 3, &["repo__a", "repo__b"]), channel("C2", 12, &["repo__c"])]));
-    assert_eq!(c.total(None), 15, "the shared channel's three are counted once");
+    assert_eq!(c.total(None).posts, 15, "the shared channel's three are counted once");
     c.told(&"other".to_string(), state(vec![channel("C9", 5, &["repo__d"])]));
-    assert_eq!(c.total(None), 20, "a second host's channels add");
+    assert_eq!(c.total(None).posts, 20, "a second host's channels add");
     c.gone(&"other".to_string());
-    assert_eq!(c.total(None), 15, "a host that is gone adds nothing");
+    assert_eq!(c.total(None).posts, 15, "a host that is gone adds nothing");
     c.told(&"hub".to_string(), state((0..64).map(|i| channel(&format!("C{i}"), 100, &["repo__a"])).collect()));
-    assert_eq!(c.total(None), 6400, "a full state of 64 channels of 100 posts");
+    assert_eq!(c.total(None).posts, 6400, "a full state of 64 channels of 100 posts");
 }
 
-/// The list's and the border's counts leave out the channel a drawer reads, as the strip's does, and no other.
+/// A channel's mentions are told with its posts, a session finds them as it finds its posts, and the total adds them once
+/// per channel as it adds the posts.
+#[test]
+fn mentions_are_counted_with_the_posts_of_their_channel() {
+    let state = |channels: serde_json::Value| -> ChatCounts { serde_json::from_value(serde_json::json!({ "channels": channels })).unwrap() };
+    let channel = |id: &str, posts: u16, mentions: u16, rows: &[&str]| serde_json::json!({ "workspace": "T1", "channel": id, "posts": posts, "mentions": mentions, "rows": rows });
+    let hub = "hub".to_string();
+    let mut c = PostCounts::default();
+    c.told(&hub, state(serde_json::json!([channel("C1", 3, 1, &["repo__a", "repo__b"]), channel("C2", 12, 0, &["repo__c"]), channel("C3", 2, 2, &["repo__d"])])));
+    assert_eq!(c.new_posts(&hub, "repo__a"), NewPosts { posts: 3, mentions: 1 });
+    assert_eq!(c.new_posts(&hub, "repo__b"), NewPosts { posts: 3, mentions: 1 }, "a session of the same channel");
+    assert_eq!(c.new_posts(&hub, "repo__c"), NewPosts { posts: 12, mentions: 0 });
+    assert_eq!(c.total(None), NewPosts { posts: 17, mentions: 3 }, "each channel once");
+    assert_eq!(c.new_posts(&hub, "repo__none"), NewPosts::default());
+}
+
+/// The strip draws no count for the channel the drawer reads at its newest, and the count of any other channel, or of the same
+/// channel's name on another computer, stays.
+#[test]
+fn the_channel_a_drawer_reads_is_not_counted_in_the_strip() {
+    let (hub, other) = ("hub".to_string(), "other".to_string());
+    let mut c = PostCounts::default();
+    c.told(&hub, counts(&[("ws-chat-0000", "C1", 7), ("ws-other-0000", "C2", 4)]));
+    c.told(&other, counts(&[("ws-chat-0000", "C1", 2)]));
+    let rows = [crate::ui::nav::ws_info("chat", "chat-session"), crate::ui::nav::ws_info("other", "other-session")];
+    let reading = ChatTarget { row: "chat-session".into(), workspace: "T1".into(), channel: serde_json::from_value(serde_json::json!("C1")).unwrap() };
+    let at = |host: &HostKey, slug: &str| c.new_posts_of_slug(host, Some(&rows), slug, Some((&hub, &reading))).posts;
+    assert_eq!((at(&hub, "chat"), at(&hub, "other"), at(&other, "chat")), (0, 4, 2));
+    assert_eq!(c.new_posts_of_slug(&hub, Some(&rows), "chat", None).posts, 7, "the drawer reading nothing leaves the count");
+}
+
+/// The list's and the border's counts leave out the channel a drawer reads, as the strip's does, mentions included, and no other.
 #[test]
 fn the_list_and_the_total_leave_out_the_channel_a_drawer_reads() {
     let hub = "hub".to_string();
     let mut c = PostCounts::default();
-    c.told(&hub, counts(&[("ws-chat-0000", "C1", 7), ("ws-other-0000", "C2", 4)]));
+    let state: ChatCounts = serde_json::from_value(serde_json::json!({ "channels": [
+        { "workspace": "T1", "channel": "C1", "posts": 7, "mentions": 2, "rows": ["ws-chat-0000"] },
+        { "workspace": "T1", "channel": "C2", "posts": 4, "mentions": 1, "rows": ["ws-other-0000"] } ] })).unwrap();
+    c.told(&hub, state);
     let reading = ChatTarget { row: "chat-session".into(), workspace: "T1".into(), channel: serde_json::from_value(serde_json::json!("C1")).unwrap() };
     let at = Some((&hub, &reading));
-    assert_eq!((c.posts_drawn(&hub, "ws-chat-0000", at), c.posts_drawn(&hub, "ws-other-0000", at)), (0, 4));
-    assert_eq!((c.total(at), c.total(None)), (4, 11), "the border's total drops the channel read");
+    assert_eq!((c.new_posts_drawn(&hub, "ws-chat-0000", at), c.new_posts_drawn(&hub, "ws-other-0000", at)), (NewPosts::default(), NewPosts { posts: 4, mentions: 1 }));
+    assert_eq!((c.total(at), c.total(None)), (NewPosts { posts: 4, mentions: 1 }, NewPosts { posts: 11, mentions: 3 }), "the border's total drops the channel read");
 }

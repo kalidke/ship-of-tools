@@ -49,7 +49,7 @@ async fn a_member_post_in_a_paired_channel_that_neither_delivers_nor_is_watched_
     post(&lv, "C0AAAA", 2);
     post(&lv, "C0BBBB", 3);
     until("the posts are counted", || posts(&rig, "C0AAAA") == 2 && posts(&rig, "C0BBBB") == 1).await;
-    assert_eq!(rig.services.chat.hub().count_of("T0AAAA", "C0AAAA"), Some(Count { posts: 2, more: false }));
+    assert_eq!(rig.services.chat.hub().count_of("T0AAAA", "C0AAAA"), Some(Count { posts: 2, mentions: 0, more: false }));
     // A channel the plan does not map is nobody's, and no post of it is kept.
     post(&lv, "C0ZZZZ", 4);
     post(&lv, "C0AAAA", 5);
@@ -204,6 +204,28 @@ async fn the_persons_own_post_clears_what_came_before_it() {
     own["payload"]["event"]["user"] = json!("U0OWNER");
     lv.feed.send(own).unwrap();
     told(&mut window, empty).await;
+}
+
+/// A post naming the person is told to the window as a mention among the channel's posts, and a post that names no one, or
+/// names the whole channel, is not.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_post_that_mentions_the_person_counts_as_a_mention() {
+    let (fake, lv) = live().await;
+    let rig = counting(&fake).await;
+    let mut window = connect_counting(rig.services.clone()).await;
+    let saying = |n: u32, text: &str| {
+        let mut m = message("C0AAAA", n);
+        m["payload"]["event"]["text"] = json!(text);
+        lv.feed.send(m).unwrap();
+    };
+    saying(1, "no one in particular");
+    saying(2, "<!channel> all hands");
+    let counts = told(&mut window, |c| c.channels.first().is_some_and(|c| c.posts == 2)).await;
+    assert_eq!((counts.channels[0].posts, counts.channels[0].mentions), (2, 0), "no mention yet");
+    saying(3, "<@U0OWNER> could you look");
+    let counts = told(&mut window, |c| c.channels.first().is_some_and(|c| c.posts == 3)).await;
+    assert_eq!((counts.channels[0].posts, counts.channels[0].mentions), (3, 1), "one of the three names the person");
+    assert_eq!(rig.services.chat.hub().count_of("T0AAAA", "C0AAAA"), Some(Count { posts: 3, mentions: 1, more: false }));
 }
 
 #[tokio::test(flavor = "multi_thread")]

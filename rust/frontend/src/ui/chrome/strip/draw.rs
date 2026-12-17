@@ -1,6 +1,7 @@
 //! The strip's frame: `draw_session_strip` lays the labels and ships out and eases the scroll.
 
 use super::*;
+use crate::ui::drawer::chat::NewPosts;
 
 impl State {
     pub(in crate::ui) fn draw_session_strip(
@@ -75,6 +76,12 @@ impl State {
             let (baseline_y, ship_y) = strip_row_tops(grid_bottom, self.canvas.cell_h());
             let strip_lines = self.strip_name_lines(&labels, active, scroll, baseline_y, &pendings, &posts, &divider_offsets);
             let (strip_hull_rects, tag_lines) = self.strip_ships(&items, &item_positions, &item_widths, wheel_w, scroll, logo_dims, baseline_y, ship_y, &mut strip_logo_rects);
+            // A mention's badge rides the same colour-keyed quads, under its text.
+            let fills: Vec<ScreenRect> = strip_lines.iter().filter_map(|l| mention_fill(l, self.canvas.cell_w(), self.canvas.cell_h())).collect();
+            if !fills.is_empty() {
+                self.brushes.ensure_border(MENTION_FILL_RGB, &self.gpu, "failed to build mention-badge quad")?;
+                border_rects_by_color.entry(MENTION_FILL_RGB).or_default().extend(fills);
+            }
             lines.extend(strip_lines);
             lines.extend(tag_lines);
             // Hulls ride the chrome's own colour-keyed solid-quad cache, so the
@@ -91,7 +98,7 @@ impl State {
         Ok(strip_logo_rects)
     }
 
-    fn strip_labels(&self) -> (Vec<bool>, Vec<u16>, Vec<String>, usize) {
+    fn strip_labels(&self) -> (Vec<bool>, Vec<NewPosts>, Vec<String>, usize) {
         // ADR 0042 L2a: `workspace_slugs` is the UNION across every
         // host, so every parallel vector below keys off the full
         // `(host, slug)` pair, not the bare slug — two hosts can share
@@ -141,7 +148,7 @@ impl State {
         scroll: f32,
         baseline_y: f32,
         pendings: &[bool],
-        posts: &[u16],
+        posts: &[NewPosts],
         divider_offsets: &[f32],
     ) -> Vec<crate::ui::render::text::Line> {
         // Per-name work-state tone, parallel to `labels` (built from

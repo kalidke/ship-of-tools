@@ -73,8 +73,8 @@ fn counts_of(counted: &[(String, String, sot_chat::count::Count)], sessions: &[(
         .filter_map(|(workspace, channel, count)| {
             let rows: Vec<String> = sessions.iter().filter(|(_, w, c)| w == workspace && c == channel).map(|(id, _, _)| id.clone()).take(MAX_COUNT_ROWS).collect();
             let channel = ChatChannel::try_from(channel.clone()).ok()?;
-            let posts = u16::try_from(count.posts).ok()?;
-            (!rows.is_empty()).then_some(ChatCount { workspace: workspace.clone(), channel, posts, mentions: 0, more: count.more, rows, marks: ChatMarks::Unknown })
+            let (posts, mentions) = (u16::try_from(count.posts).ok()?, u16::try_from(count.mentions).ok()?);
+            (!rows.is_empty()).then_some(ChatCount { workspace: workspace.clone(), channel, posts, mentions, more: count.more, rows, marks: ChatMarks::Unknown })
         })
         .take(MAX_COUNTED)
         .collect();

@@ -644,7 +644,7 @@ fn a_badged_name_stays_inside_its_hull() {
     let labels: Vec<String> = raw
         .iter()
         .zip(&pendings)
-        .map(|(l, &p)| strip_label(l, p, 0))
+        .map(|(l, &p)| strip_label(l, p, crate::ui::drawer::chat::NewPosts::default()))
         .collect();
     let items = strip_items(&slugs, |h| h.clone());
     let label_widths: Vec<f32> = labels

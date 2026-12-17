@@ -3,9 +3,9 @@
 //! a delivering channel's pass hand over, and the window's record of what a drawer showed (`seen`), and reads the counts
 //! back. Nothing here is kept past the workspace's service.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, HashMap};
 
-use sot_protocol::chat::{ChatRecord, Origin, Ts};
+use sot_protocol::chat::{text_segments, ChatRecord, Origin, TextSegment, Ts};
 
 use crate::mail::by_owner;
 use crate::normalize::{ts_key, Normalized};
@@ -20,6 +20,8 @@ type Key = (u128, u32);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Count {
     pub posts: usize,
+    /// How many of those posts mention the person (`mentions`).
+    pub mentions: usize,
     /// Older posts after the mark than the `posts` held were dropped at the bound.
     pub more: bool,
 }
@@ -28,8 +30,9 @@ pub struct Count {
 struct Chan {
     /// A post at or before this is read: the later of the person's own newest top-level post and the newest `seen`.
     mark: Key,
-    /// The counted posts after the mark, at most `MAX_POSTS` of them, the oldest leaving first.
-    posts: BTreeSet<Key>,
+    /// The counted posts after the mark, at most `MAX_POSTS` of them, the oldest leaving first, each with whether it mentions
+    /// the person.
+    posts: BTreeMap<Key, bool>,
     /// The newest counted post dropped at the bound; it is still unread while it is after the mark.
     dropped: Key,
 }
@@ -43,10 +46,10 @@ impl Chan {
         }
     }
 
-    fn put(&mut self, at: Key) {
-        self.posts.insert(at);
+    fn put(&mut self, at: Key, mention: bool) {
+        self.posts.entry(at).or_insert(mention);
         if self.posts.len() > MAX_POSTS {
-            self.dropped = self.dropped.max(self.posts.pop_first().unwrap_or_default());
+            self.dropped = self.dropped.max(self.posts.pop_first().map(|(at, _)| at).unwrap_or_default());
         }
     }
 }
@@ -78,7 +81,7 @@ impl Counter {
         if by_owner(r, Some(person)) {
             chan.read_to(at);
         } else if r.origin == Origin::Member && at > chan.mark {
-            chan.put(at);
+            chan.put(at, mentions(&r.text, person));
         }
     }
 
@@ -116,6 +119,16 @@ impl Counter {
 
     /// A channel's count; nothing for a channel not counted.
     pub fn count(&self, channel: &str) -> Count {
-        self.channels.get(channel).map_or_else(Count::default, |c| Count { posts: c.posts.len(), more: c.dropped > c.mark })
+        self.channels.get(channel).map_or_else(Count::default, |c| Count { posts: c.posts.len(), mentions: c.posts.values().filter(|m| **m).count(), more: c.dropped > c.mark })
     }
+}
+
+/// Whether `text` holds a mention token of `person`: Slack's `<@id>` or `<@id|label>`, read as wire's one text grammar reads
+/// them, so a literal `<@id>` the poster typed (sent escaped, and so plain text) is none, and neither is `<!here>`,
+/// `<!channel>`, a user group's `<!subteam^…>` or another person's id.
+fn mentions(text: &str, person: &str) -> bool {
+    text_segments(text).iter().any(|s| match s {
+        TextSegment::Markup(token) => token.strip_prefix("<@").and_then(|t| t.strip_suffix('>')).is_some_and(|t| t.split('|').next() == Some(person)),
+        TextSegment::Text(_) => false,
+    })
 }

@@ -391,7 +391,7 @@ impl ChatOwner {
         self.at_newest()?;
         let w = self.watch.as_mut()?;
         let newest = w.newest()?;
-        let (changes, counted) = (counts.changes(), counts.posts(&w.host, &w.target.row) > 0);
+        let (changes, counted) = (counts.changes(), counts.new_posts(&w.host, &w.target.row).posts > 0);
         if w.told.as_ref().is_some_and(|(ts, at)| *ts == newest && (*at == changes || !counted)) {
             return None;
         }

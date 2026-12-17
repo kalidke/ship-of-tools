@@ -1,6 +1,7 @@
 //! The band's rows, the scroll target and animation constants, and the strip's text lines.
 
 use super::*;
+use crate::ui::drawer::chat::NewPosts;
 
 /// Easing time-constant (seconds) for the strip slide — ~50 ms → an
 /// exponential ease-out that settles in ~150 ms, frame-rate independent.
@@ -126,9 +127,11 @@ pub(in crate::ui) fn session_strip_target(
 /// waiting here", distinct from the work-state colours. Non-disruptive — it
 /// only changes how the name renders, never the view.
 ///
-/// `posts[i]` (parallel to `labels`, `0` past its end) is the count of new chat posts that ends `labels[i]` (`strip_count`,
+/// `posts[i]` (parallel to `labels`, none past its end) is the count of new chat posts that ends `labels[i]` (`strip_count`,
 /// inside the string every width is measured from); the name is drawn without it, and the count as a line of its own right
-/// after, in `STRIP_COUNT_RGB`, so it never changes the name's color.
+/// after, in `STRIP_COUNT_RGB`, so it never changes the name's color. A mention's badge (`is_mention_badge`) is drawn in
+/// `MENTION_INK_RGB` instead, on the fill `mention_fill` gives.
+
 ///
 /// `divider_offsets[i]` (parallel to `labels`, `0.0` past its end — `&[]`
 /// from a caller with nothing interleaved to place) shifts session i's
@@ -147,7 +150,7 @@ pub(in crate::ui) fn session_strip_lines(
     contrast_dim: bool,
     flashes: &[f32],
     pendings: &[bool],
-    posts: &[u16],
+    posts: &[NewPosts],
     divider_offsets: &[f32],
 ) -> Vec<crate::ui::render::text::Line> {
     let gap = STRIP_GAP_CELLS * cell_w;
@@ -214,7 +217,7 @@ pub(in crate::ui) fn session_strip_lines(
         } else {
             (color, dim)
         };
-        let count = strip_count(posts.get(i).copied().unwrap_or(0));
+        let count = strip_count(posts.get(i).copied().unwrap_or_default());
         let name: String = lab.chars().take(lab.chars().count() - count.chars().count()).collect();
         // Lift the active name a bit so it pops by VERTICAL position, not
         // just colour (it was hard to tell the active session from the
@@ -235,10 +238,22 @@ pub(in crate::ui) fn session_strip_lines(
             dim,
         });
         if !count.is_empty() {
-            out.push(crate::ui::render::text::Line { text: count, x: left + name_w, y, color: Some(STRIP_COUNT_RGB), bold: false, italic: false, dim: false });
+            let ink = if is_mention_badge(&count) { MENTION_INK_RGB } else { STRIP_COUNT_RGB };
+            out.push(crate::ui::render::text::Line { text: count, x: left + name_w, y, color: Some(ink), bold: false, italic: false, dim: false });
         }
     }
     out
+}
+
+/// The fill behind a count line `session_strip_lines` drew, when it is a mention's badge: the badge's cells, not the space
+/// that separates it from the name, one cell row high.
+pub(in crate::ui) fn mention_fill(line: &crate::ui::render::text::Line, cell_w: f32, cell_h: f32) -> Option<ScreenRect> {
+    (line.color == Some(MENTION_INK_RGB) && is_mention_badge(&line.text)).then(|| ScreenRect {
+        x: line.x + cell_w,
+        y: line.y,
+        w: (line.text.chars().count() - 1) as f32 * cell_w,
+        h: cell_h,
+    })
 }
 
 #[cfg(test)]

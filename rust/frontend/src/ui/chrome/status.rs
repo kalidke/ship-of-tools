@@ -271,6 +271,17 @@ pub(in crate::ui) fn clock_label(now: chrono::NaiveDateTime, available_width: u1
     }
 }
 
+/// The style of a count's badge (`strip_count`): the count's own ink, or for a mention's badge (`is_mention_badge`) the strip's
+/// ink on its fill, in a ratatui cell's background. The count's leading space is not part of it.
+pub(in crate::ui) fn count_style(text: &str) -> Style {
+    let rgb = |(r, g, b): (u8, u8, u8)| Color::Rgb(r, g, b);
+    if is_mention_badge(text) {
+        Style::default().fg(rgb(MENTION_INK_RGB)).bg(rgb(MENTION_FILL_RGB))
+    } else {
+        Style::default().fg(rgb(STRIP_COUNT_RGB))
+    }
+}
+
 /// Overlay a pane title onto a border row, clamped to `max_w` cells (by width, not characters) so
 /// it can't overrun the pane's width and clobber the inner-cross
 /// junction or the neighbouring pane's title. The wireframe was

@@ -132,7 +132,7 @@ struct NavFrame<'a> {
     /// The update's mark, drawn after the version stamp.
     update: Option<&'a sot_protocol::Mark>,
     /// The count of new chat posts, drawn after the version stamp and before the update's mark.
-    new_posts: u16,
+    new_posts: crate::ui::drawer::chat::NewPosts,
 }
 
 /// `paint_chrome_chat` from `nav`, and the nav pane's rect, the spill's segments and the nav scroll the frame ends
@@ -899,7 +899,7 @@ fn the_total_follows_the_version_and_the_update_mark_follows_it() {
     let kept = std::cell::RefCell::new(None);
     let frame = |width: u16, new_posts: u16, update: Option<&Mark>| {
         let repl = ("draft".to_string(), Vec::new(), 0, DrawerContent::Repl);
-        let (rows, ..) = paint_chrome_nav((width, 30), "pinned", file_rows(3, 0, 0), repl, None, NavFrame { new_posts, update, keep: Some(&kept), ..Default::default() });
+        let (rows, ..) = paint_chrome_nav((width, 30), "pinned", file_rows(3, 0, 0), repl, None, NavFrame { new_posts: crate::ui::drawer::chat::NewPosts { posts: new_posts, mentions: 0 }, update, keep: Some(&kept), ..Default::default() });
         rows
     };
     let ready = Mark { long: "update 0.7.4 ready".into(), short: "0.7.4 ready".into(), kind: MarkKind::Ready };
@@ -918,4 +918,37 @@ fn the_total_follows_the_version_and_the_update_mark_follows_it() {
     assert_eq!(buf[(3, 29)].fg, Color::DarkGray);
     // 16 cells are the corner, the stamp and one border cell; the total needs 4 more and the row's last 2 cells stay alone.
     assert!(frame(22, 7, None)[29].contains("#7") && !frame(21, 7, None)[29].contains("#7"), "{} / {}", frame(22, 7, None)[29], frame(21, 7, None)[29]);
+}
+
+/// A mention's badge is filled in the Sessions list and on the border, the space round it is not, and the counts of
+/// the other rows keep their plain ink.
+#[test]
+fn a_mention_fills_the_rows_and_the_totals_badge() {
+    use crate::ui::drawer::chat::NewPosts;
+    let row = |text: &str, count: Option<(usize, String)>| (text.to_string(), false, false, false, None, 0.0, false, false, count);
+    let tree = vec![
+        row("  . alpha · idle", Some((9, " @2".to_string()))),
+        row("  . bravo · idle", Some((9, " #5".to_string()))),
+    ];
+    let kept = std::cell::RefCell::new(None);
+    let frame = NavFrame { new_posts: NewPosts { posts: 7, mentions: 2 }, keep: Some(&kept), ..NavFrame::default() };
+    let (rows, ..) = paint_chrome_nav((120, 40), "ready", tree, (String::new(), Vec::new(), 0, DrawerContent::Repl), None, frame);
+    let buf = kept.borrow().clone().unwrap();
+    let (fill, ink, plain) = (Color::Rgb(250, 250, 215), Color::Rgb(24, 24, 24), Color::Rgb(233, 178, 61));
+    let at = |text: &str| {
+        let y = rows.iter().position(|r| r.contains(text)).unwrap_or_else(|| panic!("no {text:?} in {rows:?}"));
+        (rows[y][..rows[y].find(text).unwrap()].chars().count() as u16, y as u16)
+    };
+    let (x, y) = at("alpha @2");
+    let badge = &buf[(x + 6, y)];
+    assert_eq!((badge.symbol(), badge.fg, badge.bg), ("@", ink, fill), "the list's badge is filled");
+    assert_ne!(buf[(x + 5, y)].bg, fill, "the space before it is not");
+    assert_ne!(buf[(x + 8, y)].bg, fill, "nor the space after it");
+    let (x, y) = at("bravo #5");
+    assert_eq!((buf[(x + 6, y)].fg, buf[(x + 6, y)].bg == fill), (plain, false), "a plain count is not filled");
+    // The border's total is the mentions alone, filled, with the border's own cells round it.
+    let total = rows.iter().position(|r| r.contains("─ @2 ─")).expect("the total on the border");
+    let col = rows[total].find("@2").map(|b| rows[total][..b].chars().count()).unwrap() as u16;
+    assert_eq!((buf[(col, total as u16)].fg, buf[(col, total as u16)].bg), (ink, fill), "the total's badge is filled");
+    assert_ne!(buf[(col - 1, total as u16)].bg, fill, "the border cell before it is not");
 }

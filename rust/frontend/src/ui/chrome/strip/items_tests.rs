@@ -15,7 +15,7 @@ fn strip_names_keep_their_lines_apart() {
     // control character reaches the glyph layer, which would start a new line there or jump to a tab stop.
     assert_eq!(strip_truncate("AA\nBB"), "AA ⏎ BB");
     assert_eq!(strip_truncate("AA\r\nBB\tCC"), "AA ⏎ BB CC");
-    assert_eq!(strip_label("AA\rBB", true, 0), "●AA ⏎ BB");
+    assert_eq!(strip_label("AA\rBB", true, NewPosts::default()), "●AA ⏎ BB");
     assert_eq!(
         strip_truncate(&format!("{}\n{}", "a".repeat(20), "b".repeat(20)))
             .chars()
@@ -243,11 +243,11 @@ fn ship_spans_run_each_bow_to_its_own_groups_last_item() {
 
 #[test]
 fn strip_label_puts_the_badge_inside_the_label_cap() {
-    assert_eq!(strip_label("aa", false, 0), "aa");
-    assert_eq!(strip_label("aa", true, 0), "●aa");
+    assert_eq!(strip_label("aa", false, NewPosts::default()), "aa");
+    assert_eq!(strip_label("aa", true, NewPosts::default()), "●aa");
     let long = "x".repeat(STRIP_MAX_LABEL);
-    assert_eq!(strip_label(&long, false, 0), long, "an unbadged name at the cap is untouched");
-    let badged = strip_label(&long, true, 0);
+    assert_eq!(strip_label(&long, false, NewPosts::default()), long, "an unbadged name at the cap is untouched");
+    let badged = strip_label(&long, true, NewPosts::default());
     assert_eq!(
         badged.chars().count(),
         STRIP_MAX_LABEL,
@@ -261,10 +261,22 @@ fn strip_label_puts_the_badge_inside_the_label_cap() {
 #[test]
 fn a_count_follows_the_name_inside_the_one_measured_string() {
     for (posts, want) in [(0, "aa"), (1, "aa #1"), (12, "aa #12"), (99, "aa #99"), (100, "aa #99+"), (u16::MAX, "aa #99+")] {
-        assert_eq!(strip_label("aa", false, posts), want, "{posts} posts");
+        assert_eq!(strip_label("aa", false, NewPosts { posts, mentions: 0 }), want, "{posts} posts");
     }
     let long = "x".repeat(STRIP_MAX_LABEL + 5);
-    let counted = strip_label(&long, true, 100);
+    let counted = strip_label(&long, true, NewPosts { posts: 100, mentions: 0 });
     assert_eq!(counted, format!("●{}… #99+", "x".repeat(STRIP_MAX_LABEL - 2)), "the name is cut to the cap, the count is not");
     assert_eq!(counted.chars().count(), STRIP_MAX_LABEL + " #99+".chars().count());
+}
+
+/// A mention shows its count alone, as ` @m` (` @99+` past 99), in place of the posts' ` #n`; every place that draws a count
+/// fills the one text `is_mention_badge` names, and no plain count is one.
+#[test]
+fn a_mention_draws_a_filled_badge_in_place_of_the_count() {
+    for ((posts, mentions), want) in [((5, 0), " #5"), ((5, 2), " @2"), ((12, 12), " @12"), ((300, 100), " @99+"), ((300, 0), " #99+"), ((0, 0), "")] {
+        let text = strip_count(NewPosts { posts, mentions });
+        assert_eq!((text.as_str(), is_mention_badge(&text)), (want, want.starts_with(" @")), "{posts} posts, {mentions} mentions");
+    }
+    assert_eq!(strip_label("aa", false, NewPosts { posts: 5, mentions: 2 }), "aa @2", "the badge is inside the one measured string");
+    assert_eq!(strip_label("aa", false, NewPosts { posts: 5, mentions: 2 }).chars().count(), strip_label("aa", false, NewPosts { posts: 5, mentions: 0 }).chars().count(), "the badge is as wide as the count it replaces");
 }
