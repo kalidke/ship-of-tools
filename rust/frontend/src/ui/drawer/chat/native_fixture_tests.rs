@@ -1210,8 +1210,23 @@ impl State {
         self.ink_in(label, crate::ui::chrome::STRIP_COUNT_RGB)
     }
 
-    /// The same read-back for pixels of `ink`.
+    /// The same read-back for pixels of `ink`, from a frame drawn with the strip at rest. The strip's scroll eases toward
+    /// its target on the wall clock for some frames after a label changes width (each frame by the time since the last), so
+    /// a frame read sooner has the names a pixel or two off their place and the edges of their glyphs counting differently
+    /// in a color the active name shares with a badge's fill: the same state read at two moments gave two counts.
     fn ink_in(&mut self, label: &str, ink: (u8, u8, u8)) -> Result<(usize, usize, usize)> {
+        // The first frame of an ease moves nothing (it has no earlier frame to take a time from), so rest is two frames
+        // that leave the scroll where it was.
+        let mut at = self.strip_motion.scroll_or(f32::MAX);
+        let (mut still, mut frames) = (0, 0);
+        while still < 2 {
+            self.redraw()?;
+            let now = self.strip_motion.scroll_or(f32::MAX);
+            still = if now == at { still + 1 } else { 0 };
+            at = now;
+            frames += 1;
+            anyhow::ensure!(frames < 1000, "the strip's scroll did not come to rest in {frames} frames");
+        }
         let path = std::env::temp_dir().join(format!("sot-chat-counts-{label}-{}.png", std::process::id()));
         self.capture.request_selfie(path.clone());
         self.redraw()?;
