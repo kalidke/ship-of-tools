@@ -1558,6 +1558,7 @@ owned by `docs/CLAUDE.md`.
 
 ## chat
 
+- **CHAT-POST-REFUSED-OUTSIDE-THE-ROWS-ROOT** [note] From reading code, by the analogy of a fault a review ran on 2026-12-17 in the shared workspace's session commands (fixed there): `sot-fe chat post`, `delete`, `read`, `pair` and `unpair` take the session's handle from `comm-context.sh` (`_chat_handle`, `agents/sot-fe/sot-fe-chat.sh`), which names one only when the working folder's git top, or the folder itself outside git, is the row's own root; a session working in a worktree of its project or in a folder outside the project is refused as having no comm handle. Fix decided by the shared commands' fix: the command sends the row alone and the daemon takes the handle from the row it already resolves.
 - **CHAT-COUNT-MISSES-WHAT-THE-HUB-DID-NOT-HEAR** [note] The strip's count of new chat posts (built 2026-12-16, used by no
   person yet) counts the posts the hub's Slack listener receives while the daemon runs, and every count starts at zero at
   the daemon's start, since Slack's own read markers are not read. Since the catch-up read, a post made while the
