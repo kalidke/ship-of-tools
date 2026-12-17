@@ -243,9 +243,10 @@ jobs:
         timeout-minutes: 3
         run: python3 ../scripts/tests/shards.py check
       # The window's State fixtures (`child fixtures` of the window_minimized target; the target's workload phase runs
-      # for minutes and stays in release-gate.yml). The renderer asks wgpu for a Vulkan adapter, which a hosted runner
-      # has only from Mesa's software driver (lavapipe), under a virtual display; the vulkaninfo line names the adapter
-      # the run got. One shard runs them: rest-0.
+      # for minutes and stays in release-gate.yml) run after the web view helper's steps below, which build the helper
+      # the fixture of the home page through it needs in the same target folder. The renderer asks wgpu for a Vulkan
+      # adapter, which a hosted runner has only from Mesa's software driver (lavapipe), under a virtual display; the
+      # vulkaninfo line names the adapter the run got. One shard runs them: rest-0.
       - name: Install the software renderer and virtual display (Linux)
         if: runner.os == 'Linux' && contains(matrix.shard, 'rest-0')
         timeout-minutes: 3
@@ -255,16 +256,6 @@ jobs:
           sudo timeout 120 apt-get -o Acquire::Retries=3 install -y -q --no-install-recommends xvfb mesa-vulkan-drivers libvulkan1 vulkan-tools \
             libxkbcommon0 libxkbcommon-x11-0 libx11-6 libxcb1 libxcursor1 libxi6 libxrandr2 libxrender1
           xvfb-run -a vulkaninfo --summary | grep -E 'deviceName|deviceType|driverName'
-      - name: Build the State fixtures (Linux)
-        if: runner.os == 'Linux' && contains(matrix.shard, 'rest-0')
-        timeout-minutes: 8
-        shell: bash
-        run: cargo test -p sot-frontend --test window_minimized --features test-window-progress --locked --no-run
-      - name: Run the State fixtures (Linux)
-        if: runner.os == 'Linux' && contains(matrix.shard, 'rest-0')
-        timeout-minutes: 3
-        shell: bash
-        run: xvfb-run -a cargo test -p sot-frontend --test window_minimized --features test-window-progress --locked -- child fixtures
       # The Linux web view helper (the `helper` feature of sot-webview, which no other step builds): its tests start a private
       # X server each, with a stand-in window of another process, and need a session bus.
       - name: Install the WebKitGTK development files and the session bus (Linux)
@@ -289,6 +280,19 @@ jobs:
         timeout-minutes: 6
         shell: bash
         run: dbus-run-session -- cargo test -p sot-webview --features helper --locked -- --test-threads 1
+      - name: Build the State fixtures (Linux)
+        if: runner.os == 'Linux' && contains(matrix.shard, 'rest-0')
+        timeout-minutes: 8
+        shell: bash
+        run: cargo test -p sot-frontend --test window_minimized --features test-window-progress --locked --no-run
+      - name: Run the State fixtures (Linux)
+        if: runner.os == 'Linux' && contains(matrix.shard, 'rest-0')
+        timeout-minutes: 3
+        shell: bash
+        env:
+          # The fixture that runs the home page through the real helper is an error, not a skip, where the helper is built.
+          WEBVIEW_HELPER_REQUIRED: "1"
+        run: dbus-run-session -- xvfb-run -a cargo test -p sot-frontend --test window_minimized --features test-window-progress --locked -- child fixtures
 
   # The PowerShell scripts' suites, each in a scratch profile of its own (scripts/tests/scratch-guard.ps1); the launcher's
   # (the local daemon, the leases) and the heartbeat suite run in release-gate.yml.

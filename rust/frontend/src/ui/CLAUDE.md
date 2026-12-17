@@ -1319,7 +1319,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   holds the page's own chord cutting in and a new grant navigating the view that stands), `the_home_key_drops_an_unfired_read_mark_and_arms_one_on_the_way_back`, `where_no_view_can_be_made_the_press_asks_the_browser_and_nothing_before`,
   `a_hub_that_keeps_no_page_place_is_asked_nothing_and_the_press_takes_the_browser`,
   `the_home_page_shows_through_the_helper_under_x11` (the real helper: where `sot-webview` is built beside the test's target
-  folder it runs the press, the cut, the helper killed while the page shows and the press after it; it prints `SKIPPED` where none is),
+  folder it runs the press, the cut, the helper killed while the page shows and the press after it; it prints `SKIPPED` where none is, unless `WEBVIEW_HELPER_REQUIRED` is set, as the hosted job's fixture step sets it after that job builds the helper: then a missing helper fails it),
   `only_the_declared_hub_is_asked_for_the_home_page`, `an_address_outside_the_page_is_passed_on_only_while_the_page_shows`,
   `the_shown_report_is_covered_under_the_home_base`, `a_native_key_under_the_home_base_goes_back_to_the_page`, and
   `a_close_request_cuts_in_first` through the real event), on a recorder of the view; no real view has run in the window. The

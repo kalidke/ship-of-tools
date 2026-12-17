@@ -399,7 +399,7 @@ impl State {
 
     /// On Linux under X11 with the helper built beside this program's target folder, the home base runs through the real
     /// helper: a press starts it and loads the granted page, the cut hides it, the view's end (the helper killed) is told and
-    /// the next press starts another, and dropping the view ends the helper. Skipped, saying so, where no helper is built.
+    /// the next press starts another, and dropping the view ends the helper. Skipped, saying so, where no helper is built, unless `WEBVIEW_HELPER_REQUIRED` is set, which the hosted job sets after it builds the helper: then a missing helper fails it.
     #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
     pub(in crate::ui) fn the_home_page_shows_through_the_helper_under_x11(&mut self) -> Result<()> {
         #[cfg(target_os = "linux")]
@@ -414,6 +414,7 @@ impl State {
         let exe = std::env::current_exe()?;
         let built = exe.parent().and_then(std::path::Path::parent).map(|dir| dir.join("sot-webview")).filter(|p| p.is_file());
         let Some(built) = built else {
+            anyhow::ensure!(std::env::var_os("WEBVIEW_HELPER_REQUIRED").is_none(), "no sot-webview is built beside this test's target folder, and one is required");
             println!("SKIPPED: no sot-webview is built beside this test's target folder");
             return Ok(());
         };
