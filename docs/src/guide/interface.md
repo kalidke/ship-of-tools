@@ -122,8 +122,7 @@ whatever markup it takes in, so that page must not insert another document's HTM
 browser. A change to your key bindings reaches the page only when its view is built again, after the window restarts or
 the page's view ends.
 
-The page shows inside the window on no platform yet. Until the Windows view lands, `Primary+Shift+h` opens the page in
-your browser and the status line says why; with no page set, it says how to set one, and while the computer that holds the page is not connected, it says so and opens nothing.
+With no page set, `Primary+Shift+h` says how to set one, and while the computer that holds the page is not connected, it says so and opens nothing.
 
 ## The Navigation Pane
 
