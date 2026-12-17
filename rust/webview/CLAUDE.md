@@ -27,8 +27,10 @@ URL (a URL carries a grant).
 
 ## Guarantees
 1. **A window that cannot show a page says so before one is asked for.** `available` answers `Unavailable` with words
-   for the status line, or `Ok` where `open` can build a view, and `open` answers the same, so the window asks the
-   daemon for a page's grant only where a view can be made (on Linux, an X window with the helper beside the program). Test: `open_on_appkit_or_wayland_is_unavailable_with_words_and_available_says_the_same`.
+   for the status line, or `Ok` where the helper stands (Windows: a Win32 window; Linux: an X window with a `sot-webview`
+   file beside the program), so the window asks the daemon for a page's grant only where a view may be made. `Ok` does not
+   promise the view: a helper file that is not executable or a missing libwebkit gives `Ok` and then an `open` that answers
+   `Unavailable` with the loader's words, and the window then opens the page in the browser. Test: `open_on_appkit_or_wayland_is_unavailable_with_words_and_available_says_the_same`.
 2. **Events keep their order and wake the loop.** `Events::push` queues and calls the window's wake; `take` returns the
    queued events oldest first. Test: `events_queue_in_order_and_each_push_wakes_the_loop`.
 3. **A view loads only its granted origin.** `Origin::of(url)` takes the scheme, host and port the URL parser reads, so
@@ -119,11 +121,9 @@ URL (a URL carries a grant).
    WebKit no exempt names and so breaks the page itself, which is why it is not used. A view that cannot be given the proxy
    is not built: `Gone`. Tests: `helper_reaches_loopback_only` (the same request from outside the view arrives, so it
    can tell) and `helper_reaches_no_link_local_address` (a connection of the test's own to the address shows the computer
-   routes it, and the test is skipped, with its reason, where it does not). Not measured: WebRTC with the setting off,
-   since the WebKitGTK the tests ran on has no `RTCPeerConnection` with the setting on or off. Where the page reports
-   no `RTCPeerConnection`, the STUN part of `helper_reaches_loopback_only` prints `SKIPPED` with the reason and ends, so it
-   never passes without the setting's rule; the check that no datagram reaches a STUN server was not seen to fail without
-   the setting.
+   routes it, and the test is skipped, with its reason, where it does not). Not measured: WebRTC with the setting off, and so that no datagram
+   reaches a STUN server: the WebKitGTK the tests ran on has no `RTCPeerConnection` with the setting on or off, so no test
+   of it can fail, and none is kept.
 15. **The helper takes the window's chords from the page and sends outside only what a person started.** GTK's key-press
    handler on the WebKit widget, which runs before WebKit's own, converts a key (GDK's key value and the modifiers held,
    `from_gdk_key`: letters, digits, F1 to F24 and the arrows; GDK reports a letter held with Shift as its capital) and, when
@@ -132,9 +132,11 @@ URL (a URL carries a grant).
    The helper's own `decide-policy` admits a navigation to the granted origin (`Origin::admits`, moved by `Navigate`)
    and a page's own `about:blank` and `about:srcdoc`, which reach no network, and refuses every other navigation and every
    new window; a refusal is said as `Outside(url)` only when WebKit marks it as started by the person (a click), so a
-   frame, a script or a redirect that goes elsewhere is refused and says nothing, and a download is said as `Outside`.
+   frame, a script or a redirect that goes elsewhere is refused and says nothing, and a download is said as `Outside`, each only when its address is
+   `http` or `https` (a `data` page, a `mailto` link or any other scheme is refused and told to no one).
    Tests: `gdk_keys_convert_to_chords`, `helper_takes_its_chord_before_the_page`, `helper_tells_a_held_chord_once`,
-   `helper_sends_other_origins_outside`, `helper_refuses_what_no_person_started_and_says_nothing`.
+   `helper_sends_other_origins_outside`, `helper_tells_only_web_addresses_outside`,
+   `helper_refuses_what_no_person_started_and_says_nothing`.
 16. **The page lays out at the window's scale.** WebKitGTK already lays a page out at the scale of the resource database's
    `Xft.dpi`, so `Zoom(scale)` sets the view's zoom to the scale over `gtk-xft-dpi / 1024 / 96` (a zoom of the scale itself
    doubles the page at any Xft.dpi but 96). The helper holds GDK's window scale to 1 after GTK starts (a desktop's
@@ -157,7 +159,9 @@ URL (a URL carries a grant).
    not start: no display for GTK: ...`), and the helper ends. A helper that is not there, does not start (the last line it
    wrote to its standard error, the loader's when a library is missing, is in the words), speaks another protocol or says
    nothing in 10 s is `Unavailable` with those words and is killed and reaped. Each `View` call is one line to the helper's
-   standard input and returns at once; each event line it writes is queued on the window's `Events`; a line that is not of
+   standard input and returns at once while the helper reads its input; the write is blocking, so a helper that is stopped
+   and no longer reads (a signal, a debugger, a swap storm) holds the window's thread in its next call until it reads or
+   ends; each event line it writes is queued on the window's `Events`; a line that is not of
    the protocol is dropped and never said, since it can carry a grant's address, and nothing of the protocol is logged. A
    helper that ends without having told `Gone` is told as `Gone` in its last line. The helper ends with its view: on
    drop the window closes its input, kills the helper a second later if it has not ended, and reaps it; that end is not
@@ -168,6 +172,7 @@ URL (a URL carries a grant).
    `what_the_helper_says_reaches_the_events_and_an_unreadable_line_is_dropped_unsaid`,
    `a_helper_that_ends_unasked_is_told_once_in_its_own_words`, `a_wayland_window_gets_no_helper`, and
    `helper_says_hello_before_gtk_starts` (the real helper, a display that never answers and one that refuses),
+   `the_helper_is_started_for_x11_and_keeps_the_rest_of_the_windows_environment`,
    `an_x_window_is_available_where_the_helper_stands`; and with the real helper under Xvfb (`tests/linux_client.rs`)
    `the_window_shows_hides_and_ends_a_page_through_the_client`: built hidden shows nothing, shown fills the window to its
    corners, the window's redraws arrive while it does, a hide gives the window's frame back, and no helper outlives the view.
@@ -182,7 +187,7 @@ is guarantee 10, and the helper's, from GDK key values, guarantee 15.
 Limits of the helper: a shifted digit
 or other symbol is not a chord on Linux (GDK reports its symbol). A link a person clicks inside a page's own frame, to another
 origin, is said as `Outside` like one in the page. Not measured: that WebKitGTK marks a touch or a keyboard activation of a link as started by a person, a window manager
-(focus under click-to-focus), the window's own wgpu frame as the frame the cut shows (the client's test draws the window's frame with Xlib), the product's window with the real helper, hardware GL, Wayland, a desktop's
+(focus under click-to-focus), the window's own wgpu frame as the frame the cut shows (the client's test draws the window's frame with Xlib), hardware GL, Wayland, a desktop's
 XSETTINGS, Ubuntu 22.04 and 24.04.
 
 Limits of the Windows view:

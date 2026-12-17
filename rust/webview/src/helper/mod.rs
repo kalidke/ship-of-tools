@@ -74,6 +74,15 @@ fn is_inline(url: &str) -> bool {
     url == "about:blank" || url == "about:srcdoc"
 }
 
+/// Tells the window of an address its browser is for: only `http` and `https` addresses are told outside, so the window
+/// is handed no `data` page, no `file` and no other scheme to weigh.
+fn say_outside(url: String) {
+    let web = |scheme: &str| url.len() > scheme.len() && url.as_bytes()[..scheme.len()].eq_ignore_ascii_case(scheme.as_bytes());
+    if web("http://") || web("https://") {
+        say(&Event::Outside(url));
+    }
+}
+
 /// The built view and the X windows the helper moves the keyboard between.
 struct Live {
     view: wry::WebView,
@@ -103,7 +112,7 @@ impl Live {
             .with_incognito(true)
             // A download is refused and told to the window.
             .with_download_started_handler(|url, _| {
-                say(&Event::Outside(url));
+                say_outside(url);
                 false
             })
             .build_as_child(&Foreign(parent))
@@ -135,7 +144,7 @@ impl Live {
             } else {
                 decision.ignore();
                 if action.is_user_gesture() {
-                    say(&Event::Outside(url));
+                    say_outside(url);
                 }
             }
             true

@@ -126,13 +126,6 @@ fn page_for(path: &str, lan: Option<&str>) -> String {
         let body = "<!doctype html><script>fetch('/rep/llstart?v=1');var t=Date.now();fetch('http://169.254.1.1:80/',{mode:'no-cors',cache:'no-store'}).then(\
              function(){fetch('/rep/ll?v=ok')},function(){fetch('/rep/ll?v=failed+'+(Date.now()-t))})</script>";
         ("text/html", "", body.to_string())
-    } else if path.starts_with("/stun") {
-        // an RTCPeerConnection that asks the STUN server at `?to=host:port` (a UDP socket of the test's) for its address
-        let body = "<!doctype html><script>fetch('/rep/rtc?v='+typeof RTCPeerConnection);\
-             if(typeof RTCPeerConnection=='function'){var to=new URLSearchParams(location.search).get('to');\
-             var pc=new RTCPeerConnection({iceServers:[{urls:'stun:'+to}]});pc.createDataChannel('x');\
-             pc.createOffer().then(function(o){return pc.setLocalDescription(o)})}</script>";
-        ("text/html", "", body.to_string())
     } else if path.starts_with("/leave") {
         ("text/html", "", "<!doctype html><script>location.href=new URLSearchParams(location.search).get('to')</script>".to_string())
     } else if path.starts_with("/link") {

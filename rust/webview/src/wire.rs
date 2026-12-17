@@ -6,7 +6,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::{Bounds, Chord};
 
-/// Changes with any change to the lines below; the window refuses a helper that says another.
+/// Changes with any change to the lines below; the window refuses a helper that says another. It counts from the first
+/// release that carries the helper, so a helper and a window of one release always agree and 1 stands until a change.
 pub const PROTOCOL: u32 = 1;
 
 /// What the helper says first, and the whole of what `sot-webview --probe` prints: the protocol it speaks and the

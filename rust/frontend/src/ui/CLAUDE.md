@@ -1322,7 +1322,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   folder it runs the press, the cut, the helper killed while the page shows and the press after it; it prints `SKIPPED` where none is, unless `WEBVIEW_HELPER_REQUIRED` is set, as the hosted job's fixture step sets it after that job builds the helper: then a missing helper fails it),
   `only_the_declared_hub_is_asked_for_the_home_page`, `an_address_outside_the_page_is_passed_on_only_while_the_page_shows`,
   `the_shown_report_is_covered_under_the_home_base`, `a_native_key_under_the_home_base_goes_back_to_the_page`, and
-  `a_close_request_cuts_in_first` through the real event), on a recorder of the view; no real view has run in the window. The
+  `a_close_request_cuts_in_first` through the real event), on a recorder of the view; the one fixture that runs the real helper is named above. The
   setting is `persist/settings_tests.rs::the_shared_right_goes_only_to_the_home_page_the_settings_name`. Not covered by a
   test: the key's own dispatch in `input/global_keys.rs`, which needs a winit key event no test can build.
 - `UpdateMark` (`chrome/update_mark.rs`, a leaf module with no `impl State`) privately owns the standing mark of an

@@ -289,8 +289,7 @@ fn waiting_on_link_local() -> bool {
 
 /// With nothing but the dead proxy and `127.0.0.1` exempt, a page loaded from loopback reaches the server by `127.0.0.1`
 /// and not by `localhost`, and its request to this computer's own non-loopback address never arrives, though the same request
-/// from outside the view does. The page can reach no link-local address, and WebRTC sends no datagram to a STUN server
-/// at this computer's own address.
+/// from outside the view does.
 #[test]
 fn helper_reaches_loopback_only() {
     let Some(lan) = lan_address() else {
@@ -316,18 +315,6 @@ fn helper_reaches_loopback_only() {
         assert!(Instant::now() < end, "the control request never arrived, so the test cannot tell");
         std::thread::sleep(Duration::from_millis(50));
     }
-
-    // WebRTC: a socket of the test's at the computer's own address, named as the page's STUN server, hears nothing
-    let stun = std::net::UdpSocket::bind((lan.as_str(), 0)).expect("a UDP socket");
-    stun.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
-    rig.tell(Tell::Navigate(rig.page_url(&format!("/stun?to={lan}:{}", stun.local_addr().unwrap().port()))));
-    let rtc = rig.server.wait_report("rtc", |_| true, 20.0);
-    if rtc != "function" {
-        // with no RTCPeerConnection the page sends nothing whatever the setting is, so a pass here would show nothing
-        println!("SKIPPED the STUN part: the engine's pages have no RTCPeerConnection ({rtc})");
-        return;
-    }
-    assert!(stun.recv_from(&mut [0u8; 512]).is_err(), "the page sent a datagram to {lan}");
 }
 
 /// The page can reach no link-local address: the request fails at once, where one sent direct waits (this computer
@@ -479,6 +466,34 @@ fn helper_sends_other_origins_outside() {
         std::thread::sleep(Duration::from_millis(50));
     }
     assert!(!rig.helper().events.contains(&Event::Outside(other)));
+}
+
+/// Only an http or https address is told outside: a link to one is told, and a link a person clicks to a `data` or
+/// `mailto` address is refused and told to no one (the click is shown to reach the page by the first link).
+#[test]
+fn helper_tells_only_web_addresses_outside() {
+    // a view of its own for each address: a click after a refusal does not always reach the page again
+    for other in ["data:text/plain,hello", "mailto:someone@example.org"] {
+        let mut rig = Rig::start(None);
+        let url = rig.page_url("/page");
+        rig.open_helper(&url);
+        rig.tell(Tell::Show);
+        loaded(&mut rig);
+        let second = Server::start();
+        let web = format!("http://127.0.0.1:{}/elsewhere", second.port);
+        // the click reaches the page: a link to another http origin is told
+        rig.tell(Tell::Navigate(rig.page_url(&format!("/link?to={web}"))));
+        std::thread::sleep(Duration::from_secs(1));
+        rig.screen.click(200, 200);
+        rig.helper().wait_event(|e| *e == Event::Outside(web.clone()), 20.0);
+        let told = rig.helper().events.len();
+        rig.tell(Tell::Navigate(rig.page_url(&format!("/link?to={other}"))));
+        std::thread::sleep(Duration::from_secs(1));
+        rig.screen.click(200, 200);
+        rig.helper().drain_for(2.0);
+        let events = rig.helper().events.clone();
+        assert_eq!(events.len(), told, "{other} was told outside: {events:?}");
+    }
 }
 
 /// What no person started is refused and told to no one: a page's frames (its own blank and `srcdoc` frames load, as does
