@@ -26,6 +26,11 @@ impl PaneView {
         Self { holder: ViewHolder::of_window(window, wake), placed: None, chords: Vec::new(), told: Vec::new(), focused: false, keys: false }
     }
 
+    #[cfg(test)]
+    pub(in crate::ui) fn told_is_empty(&self) -> bool {
+        self.told.is_empty()
+    }
+
     /// The page is shown now.
     pub(in crate::ui) fn shown(&self) -> bool {
         self.placed.is_some()
@@ -67,6 +72,10 @@ impl PaneView {
             return;
         }
         let was_shown = std::mem::replace(&mut self.placed, at).is_some();
+        if at.is_none() {
+            // a hidden view has lost the keys: the frame that shows it again gives them back where the focus is still here
+            (self.focused, self.keys) = (false, false);
+        }
         self.holder.with_view(|v| match at {
             Some(bounds) => {
                 v.set_bounds(bounds);
@@ -202,6 +211,8 @@ impl State {
     pub(in crate::ui) fn run_page_chords(&mut self, event_loop: &ActiveEventLoop) {
         for index in std::mem::take(&mut self.pane_page.told) {
             if let Some(chord) = self.pane_page.chords.get(index).copied() {
+                // the page has the keys (a click may have given them unseen), so the frame that follows the focus away takes them back
+                (self.pane_page.focused, self.pane_page.keys) = (true, true);
                 self.focus_prompts.set_focus(PaneFocus::Preview);
                 crate::ui::input::keypress::page_chord(self, event_loop, chord);
             }

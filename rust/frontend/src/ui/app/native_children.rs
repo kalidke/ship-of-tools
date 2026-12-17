@@ -110,6 +110,15 @@ impl ApplicationHandler for FixturesDriver {
             Some(state) => run_state_fixtures(state),
             None => Err(anyhow::anyhow!("not runnable here: native App/State startup did not complete")),
         });
+        // The page's keys through the window's own wiring (a press, a frame, the focus event), where the page still shows.
+        if self.outcome.as_ref().is_some_and(|r| r.is_ok()) {
+            let result = a_page_key_runs_through_the_windows_own_wiring(&mut self.app, event_loop);
+            println!("state-fixture name=a_page_key_runs_through_the_windows_own_wiring ok={}", result.is_ok());
+            if let Err(e) = &result {
+                println!("state-fixture name=a_page_key_runs_through_the_windows_own_wiring: {e}");
+            }
+            self.outcome = Some(result);
+        }
         // The fixture that needs the App's own event handler, after the State's, on the State they left.
         if self.outcome.as_ref().is_some_and(|r| r.is_ok()) {
             let result = a_loss_of_focus_ends_a_drag_over_a_pdf_page(&mut self.app, event_loop);
@@ -140,6 +149,56 @@ impl ApplicationHandler for FixturesDriver {
     fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
         self.app.window_event(event_loop, id, event);
     }
+}
+
+/// A window key told by a page in the preview, a press on the window and the window's regained focus, each through the
+/// handler's own path (`redraw_requested`, `mouse_input`, `WindowEvent::Focused`): with the page given the keys by a click the window
+/// did not see, the Julia drawer key from the page opens the Julia drawer and takes the keys back; a press takes them back; the regained
+/// focus gives them to the page again where the pane is focused.
+fn a_page_key_runs_through_the_windows_own_wiring(app: &mut App, event_loop: &winit::event_loop::ActiveEventLoop) -> Result<()> {
+    use crate::ui::home_drive::recorder::Call;
+    let state = app.state.as_mut().ok_or_else(|| anyhow::anyhow!("no State"))?;
+    let id = state.window.id();
+    let (_sent, made, probe) = state.pane_page_shown()?;
+    anyhow::ensure!(probe.calls().contains(&Call::Show), "the page was not shown: {:?}", probe.calls());
+    let frames = |state: &mut State| -> Result<()> {
+        for _ in 0..100 {
+            crate::ui::app::handler::redraw_requested(state, event_loop);
+            std::thread::sleep(Duration::from_millis(20));
+            if state.pane_page.told_is_empty() { break; }
+        }
+        std::thread::sleep(Duration::from_millis(30));
+        crate::ui::app::handler::redraw_requested(state, event_loop);
+        Ok(())
+    };
+    // the navigation pane is focused: a click into the page gave it the keys and the window does not know
+    anyhow::ensure!(state.help_context().web_page, "the help context does not know a page is shown");
+    let ctrl_j = state.pane_chord_of(Action::ToggleReplDrawer);
+    made.borrow()[0].events.push(sot_webview::Event::Chord(ctrl_j.ok_or_else(|| anyhow::anyhow!("no chord for the Julia drawer"))?));
+    state.drain_pane_view();
+    frames(state)?;
+    anyhow::ensure!(state.layout_help.drawer() == DrawerContent::Repl && state.focus_prompts.focus() == PaneFocus::Repl, "the drawer key told from the page did not open the drawer");
+    anyhow::ensure!(probe.calls().contains(&Call::FocusParent) && !probe.calls().contains(&Call::FocusView), "the keys stayed with the page after its own chord moved the focus: {:?}", probe.calls());
+    // the preview focused again gives the page the keys; a press on the window takes them
+    state.focus_prompts.set_focus(PaneFocus::Preview);
+    std::thread::sleep(Duration::from_millis(30));
+    crate::ui::app::handler::redraw_requested(state, event_loop);
+    anyhow::ensure!(probe.calls().last() == Some(&Call::FocusView), "the focus on the pane did not give the page the keys: {:?}", probe.calls());
+    crate::ui::input::mouse::mouse_input(state, event_loop, winit::event::ElementState::Pressed, winit::event::MouseButton::Left);
+    anyhow::ensure!(probe.calls().last() == Some(&Call::FocusParent), "a press on the window did not take the keys back: {:?}", probe.calls());
+    // the keys given again, the window regaining the OS focus gives the page the keys it had
+    state.focus_prompts.set_focus(PaneFocus::NavTree);
+    std::thread::sleep(Duration::from_millis(30));
+    crate::ui::app::handler::redraw_requested(state, event_loop);
+    state.focus_prompts.set_focus(PaneFocus::Preview);
+    std::thread::sleep(Duration::from_millis(30));
+    crate::ui::app::handler::redraw_requested(state, event_loop);
+    let given = probe.calls().iter().filter(|c| **c == Call::FocusView).count();
+    app.window_event(event_loop, id, WindowEvent::Focused(true));
+    let state = app.state.as_mut().ok_or_else(|| anyhow::anyhow!("no State"))?;
+    anyhow::ensure!(probe.calls().iter().filter(|c| **c == Call::FocusView).count() == given + 1, "the regained focus did not give the page the keys: {:?}", probe.calls());
+    let _ = state;
+    Ok(())
 }
 
 /// The window's loss of focus ends a drag over a PDF page, through the real event: the pointer then moving over the page
@@ -179,7 +238,7 @@ fn a_close_request_cuts_in_first(
 }
 
 fn run_state_fixtures(state: &mut State) -> Result<()> {
-    let fixtures: [(&str, fn(&mut State) -> Result<()>); 89] = [
+    let fixtures: [(&str, fn(&mut State) -> Result<()>); 90] = [
         // First: the window's start-up picture is still the preview's.
         (
             "primary_u_over_the_start_picture_says_the_preview_shows_no_file",
@@ -351,6 +410,7 @@ fn run_state_fixtures(state: &mut State) -> Result<()> {
         ("the_nav_spill_is_not_drawn_over_a_shown_page", State::the_nav_spill_is_not_drawn_over_a_shown_page),
         ("focus_onto_a_page_pane_gives_the_page_the_keys", State::focus_onto_a_page_pane_gives_the_page_the_keys),
         ("a_click_on_the_window_takes_the_keys_back", State::a_click_on_the_window_takes_the_keys_back),
+        ("a_page_hidden_and_shown_again_gets_the_keys_back", State::a_page_hidden_and_shown_again_gets_the_keys_back),
     ];
     // Every fixture runs and reports; the child fails after the last if any failed.
     let mut failed = Vec::new();

@@ -26,15 +26,25 @@ browser; print it or save it as PDF there.
 ## Keys from a page in the preview
 
 When the preview shows a web page (an `.html` file), the page has the keys while the preview pane is focused, and a click
-into it gives it the keys too. The window's own keys still act from inside the page: the Help keys, F5 and F11, the text
-size keys, the focus moves between panes, `Alt+=` and `Alt++` for the layout, the screenshot, the session order, the home page
-key, the four drawers and the quit key. Each does what it does when typed in the preview pane; every other key is the
-page's. A key you rebind to one of these actions moves with it.
+into it gives it the keyboard too (measured on Linux; on Windows the code is written and its test has not yet run). The
+window's own keys still act from inside the page: the Help keys, F5 and F11, the text size keys, the focus moves between
+panes, `Alt+=` and `Alt++` for the layout, the screenshot, the session order, the home page key, the four drawers and the
+quit key. Each does what it does when typed in the preview pane, and a key that moves the focus (a drawer, a focus move)
+takes the keyboard from the page. Every other key is the page's. A key you rebind to one of these actions moves with it,
+unless it is one a page view cannot name (Enter, Tab, Space, Home and the like): that one is not passed on.
 
-Two limits. Escape inside a page is the page's, so it does not undo a maximized pane there: click outside the page, or move
-the focus to another pane, first. And on Windows the keys made of a symbol (`?`, `=`, `+`,
-`-`, `_`) are read as they sit on a US keyboard layout, so on another layout those keys may reach the page instead of the
-window. A click on the window outside the page gives the keys back to the window.
+Limits, which a page loses to the window: Ctrl+Arrow (so it does not move the cursor by word in the page's text fields),
+F5, and Ctrl+`=`, Ctrl+`-` and Ctrl+`0` (the window's text size, not the page's zoom).
+- Escape inside a page is the page's, so it does not undo a maximized pane there: click outside the page, or move the
+  focus to another pane, first.
+- The keys that act on workspaces (`Shift+ArrowLeft` and `Shift+ArrowRight`, `Ctrl+Alt+ArrowLeft` and
+  `Ctrl+Alt+ArrowRight`, `Primary+Shift+n`) and `o` are not passed from a page, and do not run while the preview is
+  focused with a page shown: click the navigation pane first.
+- Symbol keys (`?`, `=`, `+`, `-`, `_`) are read as the US keyboard layout has them, on Windows and on Linux. On another
+  layout a key that is one of those symbols there is taken as a window key and withheld from the page, and a symbol key
+  of this table that sits elsewhere reaches the page.
+- A click on the window outside the page gives the keyboard back to the window; a page that holds it by a click is not
+  known to the window until then or until the focus moves.
 
 ## Configuration
 

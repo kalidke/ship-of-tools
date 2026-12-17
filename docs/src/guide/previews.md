@@ -106,11 +106,12 @@ window and a download do not; `o` opens the file in the browser. The preview's o
 status line while a page shows, a help box or the close question over the preview hides
 the page until it ends, and the navigation pane's long names are not drawn over it.
 Without a web view (macOS, a Wayland window, a daemon older than the window) the
-preview shows the file's text as before. `o` opens the file in the browser in every
-case. The page takes no keys yet: on Linux a click into it leaves the keyboard with the
-window, so a field in the page cannot be typed in, and the window's keys act as before (what a
-click does on Windows has not been measured). Only `Primary+Shift+h` is passed on from a
-page that has the keys. On Windows a page that moved its own place in the file (its `#`
+preview shows the file's text as before. `o` opens the file in the browser from the
+navigation pane, and in every case where the preview shows text; while a page holds the
+preview's keys it is the page's, so click the navigation pane first. A click into the page
+gives it the keyboard (measured on Linux; on Windows written and not yet run), so a field in
+it can be typed in, and the window's own keys still act from the page ([Keybindings](../ref/keybindings.md)
+lists which). On Windows a page that moved its own place in the file (its `#`
 part) may not load again when the file changes. On both systems the view is made at the
 window's size at start-up and then moved to the pane, so a page that sizes itself once, as
 it loads, may be laid out at the wrong size.

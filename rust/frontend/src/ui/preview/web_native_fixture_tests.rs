@@ -35,7 +35,7 @@ impl State {
     }
 
     /// The page asked for, granted and drawn once: the view stands and has been placed.
-    fn pane_page_shown(&mut self) -> Result<(Sent, Made, home_drive::recorder::Probe)> {
+    pub(in crate::ui) fn pane_page_shown(&mut self) -> Result<(Sent, Made, home_drive::recorder::Probe)> {
         let (mut sent, made) = self.pane_web_fixture(true);
         self.sync_pane_web();
         let _ = docs_asks(&mut sent);
@@ -336,6 +336,24 @@ impl State {
         self.redraw()?;
         self.pane_page.took_back();
         anyhow::ensure!(probe.calls().last() == Some(&Call::FocusParent), "a press did not take back keys the page was given by a click: {:?}", probe.calls());
+        Ok(())
+    }
+
+    /// Where the page's view holds the first chord of `action`.
+    pub(in crate::ui) fn pane_chord_of(&self, action: Action) -> Option<usize> {
+        self.pane_page.chords.iter().position(|c| Some(c) == self.bindings.view_chords(action).first())
+    }
+
+    /// A page hidden and shown again (the home key twice, a blank canvas) while the preview pane keeps the window's focus has
+    /// the keys again, where the hide had taken them.
+    #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
+    pub(in crate::ui) fn a_page_hidden_and_shown_again_gets_the_keys_back(&mut self) -> Result<()> {
+        let (_sent, _made, probe) = self.pane_page_shown()?;
+        self.focus_prompts.set_focus(PaneFocus::Preview);
+        self.redraw()?;
+        self.pane_page.place(None);
+        self.redraw()?;
+        anyhow::ensure!(probe.calls().last() == Some(&Call::FocusView) && probe.calls().contains(&Call::Hide), "the page shown again had no keys: {:?}", probe.calls());
         Ok(())
     }
 

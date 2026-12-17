@@ -441,7 +441,7 @@ fn arm_idle(
     deadline
 }
 
-fn redraw_requested(state: &mut State, event_loop: &ActiveEventLoop) {
+pub(in crate::ui) fn redraw_requested(state: &mut State, event_loop: &ActiveEventLoop) {
     // Frame-rate cap: if the previous frame finished less than
     // FRAME_BUDGET ago, defer. `about_to_wait` reschedules at
     // the next frame boundary, so this draw isn't dropped —

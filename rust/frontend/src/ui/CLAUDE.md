@@ -1380,8 +1380,10 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   page the keys again only where the window had given them (`focus_regained`), and a key that reaches the window natively is the window's
   and is not sent back to the page, as the home page's is. Limits: Escape inside a page is the page's (`pane.restore` is Restore
   scope), so a person leaves the page first; on Windows the symbol keys are the US layout's (`from_virtual_key`); a click into the
-  page on Windows is not measured; a page that holds the keys by a click is not known to the window until a press on the window or
-  a move of the focus; a keybindings change does not reach a view that stands. A system web view is above every pixel the window draws, so over a shown page `prepare_overlays` draws no
+  page on Windows is not measured; a page that holds the keys by a click is not known to the window until a press on the window or a chord of its own that moves
+  the focus (`run_page_chords` marks the page as holding them, so the next frame takes them back); a page hidden loses the keys and is given them again where the
+  pane stays focused; the workspace-scope keys and `o` do not pass from a page and do not run while the preview is focused with a page
+  shown (`allows`, `web_page`); symbols are the US layout's on both systems; a keybindings change does not reach a view that stands. A system web view is above every pixel the window draws, so over a shown page `prepare_overlays` draws no
   nav spill and moves the preview's message to the status line, where it is not covered; `render/pass/panes.rs` says the same where
   it lists what draws above the text. A row switch drops the page with the source, so the owner empties its view. Every press of the home key hides the page first
   (`State::home_event`; on Windows a pane-sized view made after the full one stays above it), whether or not the press shows
@@ -1410,7 +1412,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   `a_row_switch_empties_the_pane_page`, `a_move_between_two_html_files_navigates_the_standing_view`,
   `the_pane_page_hides_before_the_home_base_shows`, `the_home_base_empties_the_pane_page_and_the_cut_back_asks_again`, `a_reply_of_another_computer_is_dropped`,
   `a_link_that_ended_loses_its_ask_and_the_return_asks_the_file_now_wanted`,
-  `the_pane_view_tells_the_window_its_key_and_its_end`, `a_window_chord_from_the_page_runs_its_action` (in `native_children.rs`, which holds the loop's handle), `focus_onto_a_page_pane_gives_the_page_the_keys`, `a_click_on_the_window_takes_the_keys_back`, `a_shown_page_reports_its_file_and_no_lines`,
+  `the_pane_view_tells_the_window_its_key_and_its_end`, `a_window_chord_from_the_page_runs_its_action` (in `native_children.rs`, which holds the loop's handle), `focus_onto_a_page_pane_gives_the_page_the_keys`, `a_click_on_the_window_takes_the_keys_back`, `a_page_hidden_and_shown_again_gets_the_keys_back`, `a_page_key_runs_through_the_windows_own_wiring` (in `native_children.rs`: a press through `mouse_input`, frames through `redraw_requested`, the focus event), `a_shown_page_reports_its_file_and_no_lines`,
   `preview_notices_go_to_the_status_line_over_a_page`, `the_nav_spill_is_not_drawn_over_a_shown_page`);
   `web_drive::tests::the_pane_page_shows_only_when_nothing_covers_it`; `keypress::tests::{every_default_window_chord_maps_to_a_view_chord, a_page_chord_resolves_to_the_action_it_came_from}`, `help::tests::a_web_page_pane_allows_only_the_window_keys`. Not covered by a test: the web view of either engine
   in the window (`sot-webview`'s own tests cover the offset rectangle under X11; the Windows view builds in the gate's cross-check and its
