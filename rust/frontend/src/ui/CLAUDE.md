@@ -2721,8 +2721,8 @@ under it, as it reaches a text preview's selection and the drawing
   (`session_name_end`, the label the person gave or the slug, found in the row's text and refused when the text does not hold it
   there, so a wrong place draws no count) and the count's text, and `nav_tree_rows` draws the count as its own span there in
   `STRIP_COUNT_RGB`, before the glance, the account and the pin (`sessions_tree_tests::a_count_follows_the_session_name_and_nothing_after_it`,
-  `view_tests::a_sessions_row_shows_its_count_after_its_name`); `paint_version_stamp` draws the total (`PostCounts::total`, which `at_newest` also narrows, as
-  `strip_count` writes it) one border cell after the version stamp, in the same ink, only where it fits before the row's last two cells,
+  `view_tests::a_sessions_row_shows_its_count_after_its_name`); `paint_version_stamp` draws the total (`PostCounts::total`, which `at_newest` also narrows, and which counts each (workspace, channel) once across the hosts, at the
+  larger of their counts, `counts_tests::a_channel_told_by_two_hosts_counts_once_in_the_total`, as `strip_count` writes it) one border cell after the version stamp, in the same ink, only where it fits before the row's last two cells,
   and the update mark follows it (`view_tests::the_total_follows_the_version_and_the_update_mark_follows_it`).
   Where any counted post of a channel mentions the person (`ChatCount.mentions`, `NewPosts`), all three draw `@m`, the mentions
   alone, in place of `#n`, filled (`strip_count` writes the one text; `is_mention_badge` is the one rule every place fills by,
@@ -2731,18 +2731,20 @@ under it, as it reaches a text preview's selection and the drawing
   cells and not the space before them, through the same color-keyed quads as the hull's,
   `band_tests::a_mention_badge_has_a_fill_under_it_and_a_plain_count_has_none`), and the Sessions list and the border give the
   badge's span that ink and fill as a cell background (`count_style`, `view_tests::a_mention_fills_the_rows_and_the_totals_badge`).
-  A whole-channel token is no mention, so no `@here` or `@channel` fills a badge.
   The key `chat.next_posts` (`Primary+Shift+n`, the cycle keys' Workspace scope and the same place in `navigation_chords`)
   goes to the first session after the shown one in the strip's order whose count is above 0, wrapping round to the shown session
   last (`counts::next_with_posts` over `State::strip_posts`, the strip's own counts, so the key and the strip never disagree;
   `counts_tests::the_next_session_with_posts_is_found_after_the_shown_one_wrapping_to_it_last`), by the cycle's own step
-  (`step_to_strip_row`), and then `LayoutHelp::show_drawer(Chat)`: a closed drawer opens, another tenant's is swapped for it and
+  (`step_to_strip_row`, which says whether it switched: a row that cannot be resolved or attached is refused with its reason on the
+  status line and the key opens nothing), and then `LayoutHelp::show_drawer(Chat)` (both in `global_keys::next_posts_key`, which
+  `navigation_chords` calls and the witness presses through the real bindings; a winit `KeyEvent` cannot be built outside the
+  event loop, so `navigation_chords`' one line that calls it is not run by a test): a closed drawer opens, another tenant's is swapped for it and
   the Chat drawer's own stays, each at the height it has (`layout_help_tests::showing_the_chat_drawer_keeps_its_height`). With no
   count it switches nothing, shows no label and says so on the status line (`counts_tests::no_count_switches_nothing`; the
   witness below drives both). A second witness,
   `chat/native_fixture_tests::a_count_shows_on_the_strip_the_list_and_the_border_and_the_drawer_clears_it`, reads a frame back under a
   virtual display: the count's ink is in the strip's band, in the list and on the border and in none of them before a count, the drawer
-  tells the hub once, none of the three draws the count of the channel the drawer reads before the hub answers, a post that names the person fills the badge in all three places (cream pixels read back), the hub's next state takes the count off, and the next-posts key goes to the one session still counted and, with none, stays and says so.
+  tells the hub once, none of the three draws the count of the channel the drawer reads before the hub answers, a post that names the person fills the badge in all three places (cream pixels read back), the hub's next state takes the count off, and the next-posts key, pressed through the bindings, goes to the one session still counted and shows the Chat drawer, with none stays, opens nothing and says so, and with a counted session whose row cannot be attached is refused and opens nothing.
 - `input/`: FocusPrompts, LayoutHelp, the action catalog, key and mouse routing, help and clipboard paste.
 - `nav/`: the navigation pane's trees: `Navigation` (active tree, mode, scroll, store), `TreeView`, `NavCursor`, the
   Modules, Sessions and Hosts trees.

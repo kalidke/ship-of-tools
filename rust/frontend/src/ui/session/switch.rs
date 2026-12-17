@@ -70,7 +70,9 @@ impl State {
 
     /// The next-posts key: switch to the next session whose channel has new posts (`next_with_posts`), by the cycle's own
     /// step, and show its Chat drawer where the key was pressed (the caller's). With no count anywhere nothing is switched and
-    /// the status line says so. Returns whether a session was named; the key's label is shown only then.
+    /// the status line says so; a session whose row cannot be resolved or attached is refused with its reason on the status
+    /// line and the key opens nothing. Returns whether the key went to a session (the shown one, or one it switched to); the
+    /// key's label is shown only then.
     pub(in crate::ui) fn go_to_next_posts(&mut self, person_driven: bool) -> bool {
         let posts: Vec<u16> = self.strip_posts().iter().map(|p| p.posts).collect();
         let keys = self.row_presentation.keys();
@@ -81,26 +83,27 @@ impl State {
             self.window.request_redraw();
             return false;
         };
-        if shown != Some(at) {
-            let (host, slug) = keys[at].clone();
-            self.step_to_strip_row(&host, &slug, 1, person_driven);
+        if shown == Some(at) {
+            return true;
         }
-        true
+        let (host, slug) = keys[at].clone();
+        self.step_to_strip_row(&host, &slug, 1, person_driven)
     }
 
     /// The step both the cycle and the end keys take to a row of the strip: resolve it, flick the wheels toward it, and
-    /// switch as every switch does.
-    fn step_to_strip_row(&mut self, host: &HostKey, slug: &str, direction: i32, person_driven: bool) {
+    /// switch as every switch does. Whether it switched: a row that cannot be resolved or attached is refused, with its
+    /// reason, and nothing changes.
+    fn step_to_strip_row(&mut self, host: &HostKey, slug: &str, direction: i32, person_driven: bool) -> bool {
         let target = match self.row_directory.resolve(host, slug) {
             Ok(target) => target,
             Err(reason) => {
                 self.refuse_result(&reason);
-                return;
+                return false;
             }
         };
         if let Err(reason) = target.attachment() {
             self.refuse_result(&reason);
-            return;
+            return false;
         }
         // Flick the brand wheels in the direction of travel (forward = CW). The
         // per-frame decay + redraw live in the bottom-strip block; nudge the
@@ -109,6 +112,7 @@ impl State {
         self.pacer.mark_dirty();
         self.window.request_redraw();
         self.switch_to_resolved_workspace(target, person_driven);
+        true
     }
 
     /// Carry out `RowDirectory::leave`: switch, as any switch does, to the neighbor it names. With no neighbor, or one

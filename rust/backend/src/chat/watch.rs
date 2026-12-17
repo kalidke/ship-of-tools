@@ -741,10 +741,13 @@ impl Own {
         self.catch = Some(Catch { channels, gap: 0, started, tx, read: None });
     }
 
-    /// A socket hello after the first owes the counts a read: the newest page of each channel the counts watch, one after
-    /// another through the workspace's one read pace, on a task of its own so no drawer's read waits behind it. A read
-    /// still going when the next hello comes is dropped for the new one. The first gap is the start's: with no mark known,
-    /// nothing before the start may count, so there is nothing to read.
+    /// A rise of the socket's gap number after the first (a hello that follows a loss) owes the counts a read: the newest
+    /// page of each channel the counts watch, one at a time, the delivery's `read_pace` apart, on a task of its own: no
+    /// drawer's read waits behind it, and the reads of the channels are never sent at once. A read that fails, a rate
+    /// limit's refusal of the workspace's reads (for the retry header's wait, up to `MAX_RETRY_SECS`) included, is skipped
+    /// with one debug line and is not tried again before the next gap. A read still going when the next gap comes is dropped for the
+    /// new one. The first gap is the start's: with no mark known, nothing before the start may count, so there is nothing
+    /// to read.
     fn catch_up(&mut self, gap: u64) {
         let Some(catch) = &mut self.catch else { return };
         let first = catch.gap == 0;
@@ -756,9 +759,13 @@ impl Own {
             return;
         }
         let (service, channels, tx) = (self.service.clone(), catch.channels.clone(), catch.tx.clone());
+        let pace = lock(&self.hub.timing).read_pace;
         catch.read = Some(AbortOnDrop(
             tokio::spawn(async move {
-                for channel in channels {
+                for (n, channel) in channels.into_iter().enumerate() {
+                    if n > 0 {
+                        tokio::time::sleep(pace).await;
+                    }
                     let Ok(api) = service.api() else { return };
                     let Ok(query) = Bounds::new(None, None, None).and_then(|b| HistoryQuery::new(&channel, None, b, MAX_PAGE)) else { continue };
                     match api.history(&query, None).await {

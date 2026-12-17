@@ -35,6 +35,9 @@ struct Chan {
     posts: BTreeMap<Key, bool>,
     /// The newest counted post dropped at the bound; it is still unread while it is after the mark.
     dropped: Key,
+    /// The posts deleted after the mark, at most `MAX_POSTS` of them, the oldest leaving first: a record of one that comes
+    /// later (a pass's, a catch-up read's page that was asked before the delete) is refused, so a delete is never undone.
+    gone: BTreeSet<Key>,
 }
 
 impl Chan {
@@ -43,10 +46,14 @@ impl Chan {
         if to > self.mark {
             self.mark = to;
             self.posts = self.posts.split_off(&(to.0, to.1.saturating_add(1)));
+            self.gone = self.gone.split_off(&(to.0, to.1.saturating_add(1)));
         }
     }
 
     fn put(&mut self, at: Key, mention: bool) {
+        if self.gone.contains(&at) {
+            return;
+        }
         self.posts.entry(at).or_insert(mention);
         if self.posts.len() > MAX_POSTS {
             self.dropped = self.dropped.max(self.posts.pop_first().map(|(at, _)| at).unwrap_or_default());
@@ -103,10 +110,19 @@ impl Counter {
         }
     }
 
-    /// A post deleted leaves the count.
+    /// A post deleted leaves the count, and no record of it counts afterward: a post deleted is deleted whatever order its
+    /// record and its delete come in (a pass's or a catch-up page's record that was read before the delete included). The
+    /// last `MAX_POSTS` deletes after the mark are remembered; a post older than the oldest of them is not protected.
     pub fn deleted(&mut self, channel: &str, ts: &Ts) {
         if let Some(chan) = self.channels.get_mut(channel) {
-            chan.posts.remove(&ts_key(ts));
+            let at = ts_key(ts);
+            chan.posts.remove(&at);
+            if at > chan.mark {
+                chan.gone.insert(at);
+                if chan.gone.len() > MAX_POSTS {
+                    chan.gone.pop_first();
+                }
+            }
         }
     }
 

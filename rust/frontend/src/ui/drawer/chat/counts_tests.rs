@@ -60,8 +60,8 @@ fn no_count_switches_nothing() {
     assert_eq!(next_with_posts(&[], None), None);
 }
 
-/// The window's one total over the bottom border counts a channel once, however many sessions show it and however many hosts
-/// say so, and a full state of 64 channels is the most a host adds.
+/// The window's one total over the bottom border counts a channel once, however many sessions show it, and a full state of
+/// 64 channels is the most a host adds; a host's other channels add (the next test: the same channel told by two hosts).
 #[test]
 fn a_channel_shared_by_two_sessions_counts_once_in_the_total() {
     let channel = |id: &str, posts: u16, rows: &[&str]| serde_json::json!({ "workspace": "T1", "channel": id, "posts": posts, "rows": rows });
@@ -76,6 +76,21 @@ fn a_channel_shared_by_two_sessions_counts_once_in_the_total() {
     assert_eq!(c.total(None).posts, 15, "a host that is gone adds nothing");
     c.told(&"hub".to_string(), state((0..64).map(|i| channel(&format!("C{i}"), 100, &["repo__a"])).collect()));
     assert_eq!(c.total(None).posts, 6400, "a full state of 64 channels of 100 posts");
+}
+
+/// Two hubs that tell the same channel of the same workspace give it once, at the larger count; a channel of another workspace
+/// with the same id is another channel.
+#[test]
+fn a_channel_told_by_two_hosts_counts_once_in_the_total() {
+    let channel = |workspace: &str, id: &str, posts: u16, mentions: u16, rows: &[&str]| serde_json::json!({ "workspace": workspace, "channel": id, "posts": posts, "mentions": mentions, "rows": rows });
+    let state = |channels: Vec<serde_json::Value>| -> ChatCounts { serde_json::from_value(serde_json::json!({ "channels": channels })).unwrap() };
+    let (hub, other) = ("hub".to_string(), "other".to_string());
+    let mut c = PostCounts::default();
+    c.told(&hub, state(vec![channel("T1", "C1", 3, 0, &["repo__a"]), channel("T1", "C2", 4, 1, &["repo__b"])]));
+    c.told(&other, state(vec![channel("T1", "C1", 5, 2, &["repo__a"]), channel("T2", "C1", 7, 0, &["repo__c"])]));
+    assert_eq!(c.total(None), NewPosts { posts: 5 + 4 + 7, mentions: 2 + 1 }, "C1 of T1 once at its larger count, C1 of T2 apart");
+    c.gone(&other);
+    assert_eq!(c.total(None), NewPosts { posts: 7, mentions: 1 });
 }
 
 /// A channel's mentions are told with its posts, a session finds them as it finds its posts, and the total adds them once

@@ -65,14 +65,20 @@ impl PostCounts {
         rows.and_then(|rows| rows.iter().find(|r| r.slug == slug)).map_or_else(NewPosts::default, |r| self.new_posts_drawn(host, &r.workspace_id, at_newest))
     }
 
-    /// The new posts, and the mentions among them, drawn over every host's channels (`drawn`), each channel once however many
-    /// sessions show it. A state holds at most 64 channels of at most 100 posts (decoding refuses more), so a handful of hosts
-    /// never reach `u16::MAX`.
+    /// The new posts, and the mentions among them, drawn over every host's channels (`drawn`), each channel of each workspace
+    /// once however many sessions show it and however many hosts tell it: two hubs that count the same Slack channel are
+    /// counting the same posts, so the larger of their counts is the channel's (the posts and the mentions each). A state
+    /// holds at most 64 channels of at most 100 posts (decoding refuses more), so a handful of hosts never reach `u16::MAX`.
     pub(in crate::ui) fn total(&self, at_newest: Option<(&HostKey, &ChatTarget)>) -> NewPosts {
-        self.hosts
-            .iter()
-            .flat_map(|(h, cs)| cs.iter().map(move |c| Self::drawn(h, c, at_newest)))
-            .fold(NewPosts::default(), |t, c| NewPosts { posts: t.posts.saturating_add(c.posts), mentions: t.mentions.saturating_add(c.mentions) })
+        let mut channels: HashMap<(&str, &str), NewPosts> = HashMap::new();
+        for (h, cs) in &self.hosts {
+            for c in cs {
+                let drawn = Self::drawn(h, c, at_newest);
+                let held = channels.entry((c.workspace.as_str(), c.channel.as_str())).or_default();
+                *held = NewPosts { posts: held.posts.max(drawn.posts), mentions: held.mentions.max(drawn.mentions) };
+            }
+        }
+        channels.into_values().fold(NewPosts::default(), |t, c| NewPosts { posts: t.posts.saturating_add(c.posts), mentions: t.mentions.saturating_add(c.mentions) })
     }
 
     /// How many states have been taken: it changes whenever a `chat.counts` comes.

@@ -402,11 +402,12 @@ and sessions of one project show the same number. Where one of those posts names
 account; `@here`, `@channel` and a group you belong to do not count), the number is replaced by `@` and the count of the
 posts that name you, as `@2`, on a filled cream background, in the strip, in the Sessions list and in the total. The number is drawn in its own color, so it never changes the color that
 shows what the session's agent is doing. One total, the posts over all the channels, is on the window's bottom border after
-the version, as `#14`; a channel several sessions share is counted once in it.
+the version, as `#14`; a channel several sessions share is counted once in it, and so is one that two computers both tell.
 
 `Ctrl+Shift+n` (`Cmd+Shift+n` on a Mac) goes to the next session in the strip, after the one shown and wrapping round to it
 last, whose channel has a number, and shows that session's Chat panel at the height it already has. With no number anywhere it
-switches nothing and the status line says so.
+switches nothing and the status line says so; a session whose row cannot be attached is refused with the reason on the status
+line, and the key opens no panel.
 
 Opening the Chat panel on a session, with the panel showing the newest post (no older message scrolled to, no thread
 and no channel list open), clears the number for that channel in every window you have open, and keeps clearing it as
@@ -415,11 +416,14 @@ this too. A post you make yourself
 clears what came before it. Only top-level posts are counted; a reply in a thread is not.
 
 The count comes from the posts the computer that runs your sessions receives while it runs: it starts at zero when
-that computer's Ship of Tools daemon starts and again when any project's channel is paired or unpaired, and a post made while the daemon was down is not counted. When the
-connection to Slack is made again (Slack ends it from time to time), the newest 20 posts of each counted channel are read
-once, and the posts among them that were made since the daemon started and that the computer had not received are
-counted; a channel whose posts reach the session as mail is not read, since the mail's own read recovers them.
-Reading a channel in Slack's own app does not clear the count here.
+that computer's Ship of Tools daemon starts and again when any project's channel is paired or unpaired, and a post made
+while the daemon was down is not counted, except in a channel whose posts reach the session as mail, where the mail's own
+read finds it. When the connection to Slack is made again (Slack ends it from time to time), the newest 20 posts of each
+other counted channel are read, one channel at a time and a second and a half apart, and the posts among them that were
+made since the count last started at zero and that the computer had not received are counted; a post deleted while the
+connection was down leaves the count when it is among those 20, and one older than them stays counted. A post made in
+the seconds between the count's start and the first connection is not counted, and a read that fails or that Slack's rate
+limit refuses is made again only at the next reconnection. Reading a channel in Slack's own app does not clear the count here.
 
 ## Mail to the session
 

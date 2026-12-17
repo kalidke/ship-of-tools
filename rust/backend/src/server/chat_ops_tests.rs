@@ -190,6 +190,11 @@ pub(super) async fn rig(fake: &FakeSlack) -> Rig {
     rig_started(fake, false).await
 }
 
+/// The rig whose `chat.toml` delivers mail on both mapped channels, started.
+pub(super) async fn rig_delivering(fake: &FakeSlack) -> Rig {
+    rig_started(fake, true).await
+}
+
 async fn rig_started(fake: &FakeSlack, delivers: bool) -> Rig {
     let rig = rig_booting_with(fake, delivers).await;
     running(&rig.services.chat).await;

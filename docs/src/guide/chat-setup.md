@@ -126,7 +126,7 @@ and with no login the name is `Ship of Tools`.
 
 ![Slack's dialog Create from a manifest: the app's description, the Workspace menu and the Next button. The picture was taken before the description added the user scopes channels:read and groups:read, so it lists two user scopes where the description now lists four](../assets/chat-setup/slack-1-manifest.png)
 
-*Item 1. The workspace's name is covered in this picture.*
+*Item 1. The workspace's name is covered in this picture. The picture was taken before the description added two user scopes, `channels:read` and `groups:read`, so it lists two user scopes where the description now lists four.*
 
 ![Slack's dialog Review your app, with the Create button](../assets/chat-setup/slack-2-review.png)
 
@@ -179,7 +179,7 @@ shows step 3 once both are pasted. A paste that is not a Slack code is dropped, 
 If the page shows no User OAuth Token, your Slack app was made before Ship of Tools posted as you. Click
 **OAuth & Permissions** in the menu on the left, and under **User Token Scopes** click **Add an OAuth Scope** and
 choose `chat:write` (post as you), then again for `files:write` (post a file as you), `channels:read` and `groups:read`
-(see which channels you are in and what you have read there; Ship of Tools uses them to count new posts). Then click the reinstall button
+(asked for now so that an app made today serves a later release that clears a count of new posts you have read in Slack; nothing in Ship of Tools uses them yet). Then click the reinstall button
 (**Reinstall to** and your workspace's name) and **Allow**; the User OAuth Token then shows on the **Install App**
 page.
 

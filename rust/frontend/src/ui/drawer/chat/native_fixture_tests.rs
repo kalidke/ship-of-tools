@@ -1141,15 +1141,41 @@ impl State {
         let after = self.count_ink("cleared")?;
         anyhow::ensure!(after.0 < before.0 && after.1 < before.1, "the strip and the list kept the cleared count: {before:?} then {after:?}");
         anyhow::ensure!(daemon.seen.told.len() == 1, "the drawer told the hub again with nothing new: {:?}", daemon.seen.told);
-        // The next-posts key: only the second session is counted now, so from the first it goes there, and shows the Chat drawer.
-        anyhow::ensure!(self.go_to_next_posts(true), "the key named no session with a count");
+        // The next-posts key, pressed as the window resolves it: only the second session is counted now, so from the first it
+        // goes there, and shows the Chat drawer (which another tenant held before the key).
+        self.layout_help.show_drawer(DrawerContent::Repl);
+        self.press_next_posts()?;
         anyhow::ensure!(self.selected.workspace_id().as_deref() == Some("other"), "the key went to {:?}", self.selected.workspace_id());
+        anyhow::ensure!(self.layout_help.chat_shown(), "the key switched and did not show the Chat drawer");
         send(counts_evt(&[]))?;
         self.drain_events();
-        // With no count anywhere it switches nothing and says so.
-        anyhow::ensure!(!self.go_to_next_posts(true), "the key named a session with no count");
+        // With no count anywhere it switches nothing, opens no drawer and says so.
+        self.layout_help.show_drawer(DrawerContent::Repl);
+        self.press_next_posts()?;
+        anyhow::ensure!(!self.layout_help.chat_shown(), "the key opened the Chat drawer with no count anywhere");
         anyhow::ensure!(self.selected.workspace_id().as_deref() == Some("other"), "the key moved to {:?} with no count", self.selected.workspace_id());
         anyhow::ensure!(self.status.text() == "no session has new Slack posts", "the status line says {:?}", self.status.text());
+        // A counted session whose row cannot be attached is refused with its reason, and the key opens nothing: the drawer of
+        // the session already shown is not the one the key was for.
+        let broken: Vec<_> = [("chat", "ROW1", "chat-session"), ("other", "ROW2", "other-session"), ("quiet", "ROW3", "quiet-session"), ("broken", "ROW4", "")]
+            .into_iter()
+            .map(|(slug, id, session)| crate::net::transport::WorkspaceInfo { workspace_id: id.into(), ..crate::ui::nav::ws_info(slug, session) })
+            .collect();
+        self.on_workspaces(host.clone(), broken);
+        send(counts_evt(&[("ROW4", "CH4", 3)]))?;
+        self.drain_events();
+        self.layout_help.show_drawer(DrawerContent::Repl);
+        self.press_next_posts()?;
+        anyhow::ensure!(!self.layout_help.chat_shown(), "a refused switch opened the Chat drawer of the session already shown");
+        anyhow::ensure!(self.selected.workspace_id().as_deref() == Some("other"), "a refused switch went to {:?}", self.selected.workspace_id());
+        anyhow::ensure!(self.status.text().starts_with("result refused"), "the status line says {:?}", self.status.text());
+        send(counts_evt(&[]))?;
+        self.drain_events();
+        let rows: Vec<_> = [("chat", "ROW1"), ("other", "ROW2"), ("quiet", "ROW3")]
+            .into_iter()
+            .map(|(slug, id)| crate::net::transport::WorkspaceInfo { workspace_id: id.into(), ..crate::ui::nav::ws_info(slug, &format!("{slug}-session")) })
+            .collect();
+        self.on_workspaces(host.clone(), rows);
         // Back on the first session, where the rest of the witness and the fixtures after it expect to be, with the strip's
         // wheels at rest: the key's switch spun them as a cycle does, and a spinning wheel keeps asking for frames.
         self.switch_to_workspace(host.clone(), Some("chat".into()), None, false);
@@ -1161,6 +1187,19 @@ impl State {
         for slug in ["chat", "other"] {
             self.forget_destroyed_row_views(host, slug);
         }
+        Ok(())
+    }
+
+    /// The next-posts chord as the window takes it: resolved by the real bindings under the real help context, which must name
+    /// the action, then run as `navigation_chords` runs it.
+    fn press_next_posts(&mut self) -> Result<()> {
+        let mac = cfg!(target_os = "macos");
+        let key = Key::Character("n".into());
+        let mods = Modifiers { ctrl: !mac, alt: false, shift: true, super_: mac };
+        let context = self.help_context();
+        let action = self.bindings.resolve(&key, Some(&key), mods, context.consumes_text(), |a| context.allows(a));
+        anyhow::ensure!(action == Some(Action::ChatNextPosts), "Primary+Shift+n resolved to {action:?}");
+        crate::ui::input::global_keys::next_posts_key(self, crate::ui::input::keypress::KeyCell::for_test("witness"));
         Ok(())
     }
 

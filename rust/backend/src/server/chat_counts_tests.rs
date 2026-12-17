@@ -1,7 +1,7 @@
 //! The counts of new posts through the daemon's own composition, against the exported fake Slack with a live socket: the
 //! hub counts what other members post in a paired channel, names the sessions that show it, and tells each window.
 
-use super::chat_ops_tests::{code, connect, connect_counting, rig, target, Conn, Rig};
+use super::chat_ops_tests::{code, connect, connect_counting, rig, rig_delivering, target, Conn, Rig};
 use super::chat_watch_tests::{after_hello, live, message, stamp, until, Levers};
 use crate::chat::tests::row;
 use crate::rows::WorkspaceChanged;
@@ -15,7 +15,10 @@ use std::time::Duration;
 
 /// The rig once its service's socket has said hello and the counts' task runs on the services' workspace bus.
 async fn counting(fake: &FakeSlack) -> Rig {
-    let rig = rig(fake).await;
+    counting_in(rig(fake).await).await
+}
+
+async fn counting_in(rig: Rig) -> Rig {
     let target = ChatTarget { row: rig.alpha.clone(), workspace: "T0AAAA".into(), channel: ChatChannel::try_from("C0AAAA".to_string()).unwrap() };
     after_hello(&rig.services.chat, &rig.rows, &target).await;
     rig.services.chat.start_counts(rig.rows.clone(), rig.services.ws_events_tx.subscribe());
@@ -276,6 +279,12 @@ fn reads(lv: &Levers) -> usize {
     lv.channel.lock().unwrap().as_ref().map_or(0, |h| h.asked().len())
 }
 
+/// The catch-up's reads the fake saw, as the channels they asked for: a channel's newest page with no `oldest` bound, where
+/// the mail pass's reads always have one.
+fn catch_up_reads(fake: &FakeSlack) -> Vec<String> {
+    fake.seen().iter().filter(|s| s.path().ends_with("/conversations.history") && s.param("oldest").is_none()).filter_map(|s| s.param("channel")).collect()
+}
+
 /// A post made while the socket was down is counted when the socket is back, once however many times it is down; a post
 /// the page holds that was made before the daemon started is not, and the first socket's hello reads nothing.
 #[tokio::test(flavor = "multi_thread")]
@@ -296,6 +305,40 @@ async fn a_post_made_while_the_socket_was_down_is_counted_once() {
     until("the next hello reads the page again", || reads(&lv) > first).await;
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(posts(&rig, "C0AAAA"), 2, "a page read again counts nothing twice: the live post, the new one, and not the old one");
+}
+
+/// The catch-up reads the mapped channels one at a time, a read pace apart: of the rig's two channels the second is asked for
+/// a pace after the read before it (a second gap, as a socket made again may bring, starts the round again, so the first
+/// channel may be asked for twice), and neither is asked for at the first hello.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_catch_up_reads_one_channel_at_a_time_a_read_pace_apart() {
+    let (fake, lv) = live().await;
+    *lv.channel.lock().unwrap() = Some(Arc::new(History::new().post(&stamp(1))));
+    let rig = counting(&fake).await;
+    assert!(catch_up_reads(&fake).is_empty(), "the first hello read a channel");
+    drop_socket(&lv);
+    until("the second channel was read", || catch_up_reads(&fake).iter().any(|c| c == "C0BBBB")).await;
+    let channels = catch_up_reads(&fake);
+    let asked = lv.channel.lock().unwrap().as_ref().unwrap().asked();
+    let at = channels.iter().position(|c| c == "C0BBBB").unwrap();
+    assert!(at > 0 && channels[at - 1] == "C0AAAA", "the second channel was not read after the first: {channels:?}");
+    let gap = asked[at].duration_since(asked[at - 1]);
+    assert!(gap >= sot_chat::delivery::Timing::PRODUCT.read_pace * 9 / 10, "the second read came {gap:?} after the one before it");
+    drop(rig);
+}
+
+/// A channel that delivers mail is not read by the catch-up, whose pass recovers what the socket missed: after the socket
+/// was down and is back, no channel's newest page was asked for.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_delivering_channel_is_not_read_by_the_catch_up() {
+    let (fake, lv) = live().await;
+    let rig = counting_in(rig_delivering(&fake).await).await;
+    let before = fake.sockets().2;
+    drop_socket(&lv);
+    until("the socket is back", || fake.sockets().2 > before).await;
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    assert_eq!(catch_up_reads(&fake), Vec::<String>::new(), "a delivering channel's page was read for the counts");
+    drop(rig);
 }
 
 /// A deleted post the socket never told leaves the count when a page that spans it lacks it.

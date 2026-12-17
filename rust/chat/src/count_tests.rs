@@ -144,10 +144,10 @@ fn a_deleted_post_leaves_the_count() {
     assert_eq!(posts(&c), 1);
 }
 
-/// A post deleted while a pass held its record is handed over again after the delete and counts until the person reads
-/// the channel; a delete never takes the place of an unread post.
+/// A post deleted is not counted by a record of it that comes afterward (a pass that held it while the delete came, the
+/// socket's late copy): the delete is remembered, until the mark passes the post or `MAX_POSTS` later deletes push it out.
 #[test]
-fn a_post_deleted_while_a_pass_held_its_record_counts_until_it_is_read() {
+fn a_post_handed_over_after_its_delete_never_counts() {
     let mut c = counter();
     for (what, n) in [("post", 5), ("post", 7), ("delete", 7), ("post", 7)] {
         match what {
@@ -155,11 +155,38 @@ fn a_post_deleted_while_a_pass_held_its_record_counts_until_it_is_read() {
             _ => c.deleted(C, &at(n)),
         }
     }
-    assert_eq!(posts(&c), 2);
+    assert_eq!(posts(&c), 1, "the deleted post came back");
+    c.deleted(C, &at(9));
+    c.record(&post(9));
+    assert_eq!(posts(&c), 1, "a delete before its post's record refuses the post");
     c.seen(C, &at(5));
-    assert_eq!(posts(&c), 1);
-    c.seen(C, &at(7));
     assert_eq!(posts(&c), 0);
+    // Only the last MAX_POSTS deletes are remembered, and the mark takes what it passes: the memory is bounded.
+    for n in 1000..1000 + MAX_POSTS as u64 + 1 {
+        c.deleted(C, &at(n));
+    }
+    c.record(&post(1000));
+    assert_eq!(posts(&c), 1, "the oldest delete of MAX_POSTS + 1 is no longer remembered");
+    c.record(&post(1001));
+    assert_eq!(posts(&c), 1, "a delete still remembered refuses its post");
+}
+
+/// A catch-up read asked before a delete and answered after it does not bring the post back, and the delete of a post the
+/// page holds, handed over before the page, leaves it out of the count.
+#[test]
+fn a_delete_told_while_a_catch_up_read_was_in_flight_is_not_undone_by_its_page() {
+    let mut c = counter();
+    let start = at(100);
+    c.record(&post(150));
+    c.record(&post(160));
+    c.deleted(C, &at(150));
+    assert_eq!(posts(&c), 1);
+    c.catch_up(C, &[post(160), post(150), post(120)], &start);
+    assert_eq!(posts(&c), 2, "160 once, the new 120; the deleted 150 is not back");
+    let mut never_seen = counter();
+    never_seen.deleted(C, &at(150));
+    never_seen.catch_up(C, &[post(150)], &start);
+    assert_eq!(posts(&never_seen), 0, "a delete told before the page's record of a post counted never had it");
 }
 
 /// Deletes take only the post they name: the unread posts stay however many deletes come, and a post deleted before

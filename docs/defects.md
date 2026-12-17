@@ -1547,9 +1547,16 @@ owned by `docs/CLAUDE.md`.
 ## chat
 
 - **CHAT-COUNT-MISSES-WHAT-THE-HUB-DID-NOT-HEAR** [note] The strip's count of new chat posts (built 2026-12-16, used by no
-  person yet) counts the posts the hub's Slack listener receives while the daemon runs, so a post made while the daemon
-  was down or the listener's socket was being made again is not counted, and every count starts at zero at the daemon's
-  start. Slack's own read markers are not read. Handled at the chat's pass.
+  person yet) counts the posts the hub's Slack listener receives while the daemon runs, and every count starts at zero at
+  the daemon's start, since Slack's own read markers are not read. Since the catch-up read, a post made while the
+  listener's socket was being made again is counted once the socket is back, for a channel that does not deliver mail (a
+  delivering channel's pass recovers its own). What stays uncounted: a post made while the daemon was down, for a channel
+  that delivers no mail (the daemon-down half waits for the read marker); a post made between a service's start and its
+  first hello; a post pushed past the 20-post page by 20 newer ones while the socket was down; a post whose catch-up
+  read failed or was refused by a rate limit (the next gap reads again, and none is tried before it); a delete lost in a
+  gap for a delivering channel (no page is read for it, and a pass hands over no deletes) or for a post older than the
+  page, which stays counted; and a start after a pairing, which begins every count again at zero. Handled at the chat's
+  pass.
 - **CHAT-COUNT-IGNORES-SLACK-READS-AND-REPLIES** [note] The count clears only when a Chat drawer shows the channel at its
   newest post, or the person posts in it: reading the channel in Slack's own app, or opening a thread, clears nothing, and a
   reply in a thread is never counted, so a channel whose only news is replies shows none. Handled at the chat's pass.

@@ -299,14 +299,21 @@ pub(in crate::ui) fn navigation_chords(state: &mut State, key: KeyPress<'_>, lab
             return Break(());
         }
         if action == Some(Action::ChatNextPosts) {
-            if state.go_to_next_posts(true) {
-                let effect = state.layout_help.show_drawer(DrawerContent::Chat);
-                effect.apply(state, Some(label));
-            }
+            next_posts_key(state, label);
             return Break(());
         }
     }
     Continue(())
+}
+
+/// The next-posts key: the session it goes to (`go_to_next_posts`) shows its Chat drawer where the key was pressed; a key that
+/// went to no session opens nothing. Apart from `navigation_chords` so a fixture can press it, since a winit `KeyEvent` cannot
+/// be built outside the event loop.
+pub(in crate::ui) fn next_posts_key(state: &mut State, label: KeyCell) {
+    if state.go_to_next_posts(true) {
+        let effect = state.layout_help.show_drawer(DrawerContent::Chat);
+        effect.apply(state, Some(label));
+    }
 }
 
 pub(in crate::ui) fn layout_chords(state: &mut State, key: KeyPress<'_>, label: KeyCell) -> ControlFlow<()> {
