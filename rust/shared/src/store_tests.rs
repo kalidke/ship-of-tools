@@ -203,6 +203,10 @@ fn a_whole_read_drops_records_and_a_removed_one_is_dropped() {
     let dir = tempfile::tempdir().unwrap();
     let mut store = open(dir.path());
     store.apply_read(&read(false, vec![task(TASK, "a"), task(OTHER, "b")], "s1"));
+    assert_eq!(
+        (store.records_of("task").count(), store.records_of("node").count()),
+        (2, 0)
+    );
     store.flush().unwrap();
     assert_eq!(
         open(dir.path()).shown()["records"]
@@ -477,6 +481,11 @@ fn a_change_the_server_refuses_as_a_whole_leaves_the_queue_and_shows_as_refused(
         assert_eq!(held(&store), shown);
         assert_eq!(store.shown()["waiting"].as_array().unwrap().len(), 1);
         assert_eq!(store.next().unwrap().change_id, second);
+        let mut store = store;
+        assert_eq!(store.refused(&first).unwrap().words, "no");
+        assert!(store.refused(&second).is_none(), "a change still waiting is not refused");
+        store.dismiss(&first).unwrap();
+        assert!(store.refused(&first).is_none());
     }
 }
 

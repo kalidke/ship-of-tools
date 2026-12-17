@@ -148,18 +148,18 @@ restart begins with no correction and no remembered address. The store has no ne
    link's, and then reads; `Offer::finish(&Store)` gives the string only when the store's copy holds the `invitation`
    record of the offer's id (`Store::record`) with a `code_hash` equal to the hash of its code. So the string is given
    for an invitation the server holds whichever way the change was sent, no other change's answer can stand for it, and
-   a refused change the person has dismissed (gone from the queue, as an applied one is) gives none. The daemon will call `finish` on the
-   locked `SharedStore` after the link has applied a read, and ask again after the next read until it gives the string.
+   a refused change the person has dismissed (gone from the queue, as an applied one is) gives none. The daemon calls `finish` on the
+   locked `SharedStore` every 50 ms until it gives the string (guarantee 20).
    The code is in that string and nowhere else: `Offer`'s `Debug` withholds it and no refusal's words hold it. Limits: the
    code is in memory until the caller drops the `Offer`, and an answer lost between the change's send and the caller's
    read leaves the change queued and the code gone with the process, so the server later holds an invitation nobody
    can use, which the inviter's copy and the log show until it expires; `Offer` makes only an invitation for a new
    member (`node`, `level`, `name`), not the invitation for a member's own new client (section 6's `member`) or the
-   withdrawal (`expires` 0); the addresses in the string are the caller's choice, and the daemon will pass the link's
-   list (the `server` record's usable addresses first, then the invitation's, guarantee 13) where the test tool passes
-   the invitation's own.
+   withdrawal (`expires` 0); the addresses in the string are the caller's choice, and the daemon passes the link's
+   list (`Link::addresses`: the `server` record's usable addresses first, then the invitation's, guarantee 13) where the
+   test tool passes the invitation's own.
 9. **The copy is what reads gave, in one owner-only file written only by `flush`; a copy that cannot be read is set
-   aside.** `Store::record(kind, id)` gives one record of the copy. `Store::open(folder, workspace, member)` makes the folder (`ensure_private_dir`) and reads `outbox.json` and
+   aside.** `Store::record(kind, id)` gives one record of the copy and `Store::records_of(kind)` the records of one kind. `Store::open(folder, workspace, member)` makes the folder (`ensure_private_dir`) and reads `outbox.json` and
    `cache.json` through platform's `read_regular`; each is written whole by `write_durable_private`, a JSON document
    with a `version` (1) of its own. The copy holds the records the person may see by kind and id, each as the read gave
    it, the member names and the read's `since` unchanged (a string, `Store::since`, `None` until a read is applied).
@@ -211,7 +211,7 @@ restart begins with no correction and no remembered address. The store has no ne
     code `not_allowed`, `bad_request`, `bad_signature` or `too_large` the change leaves the queue and is kept as a
     `Refused` (the change id, `made_at`, its sets, the code and the server's words), replacing any refused entry of the
     same change, and `refuse` returns true; with any other code the change stays first in the queue, nothing moves and it
-    returns false (a resend is the caller's, as for `unavailable`). `dismiss(change_id)` removes that change's refused
+    returns false (a resend is the caller's, as for `unavailable`). `refused(change_id)` gives a change's refused entry while it is kept. `dismiss(change_id)` removes that change's refused
     entry and all its conflicts, and is no error, and moves nothing, when none is left. `queue` clears the conflicts of
     the fields it sets in the write that queues the change. The revision is an integer that starts at the open's clock in
     milliseconds, so no open gives a number an earlier open gave (a page that held an older number reads the whole view),
@@ -275,7 +275,7 @@ restart begins with no correction and no remembered address. The store has no ne
     at the next start, and the server applies it once). The addresses are the `server` record's usable addresses
     (`Store::addresses`: those `is_address` accepts, in the record's order; none when none is usable) and then the
     invitation's (the addresses `Link::start` is given), each address once, as the specification's section 2 says: a
-    record never replaces the invitation's list, so a mistake in it does not cut the client off. The record is read at the start and after every read. Limits: the wait is not randomized; a link
+    record never replaces the invitation's list, so a mistake in it does not cut the client off. The record is read at the start and after every read. `Link::addresses()` gives the list as it stands. Limits: the wait is not randomized; a link
     whose servers stop answering waits at 30 s for as long as it runs; a `clock` refusal sets the correction from one
     reading of the server's time, with no allowance for the round trip, and the correction is not kept across a start,
     so a hub whose clock is off pays one refused round trip at each start; the stop words quote the server's own
@@ -295,7 +295,7 @@ restart begins with no correction and no remembered address. The store has no ne
 
 ## The daemon's half
 `rust/backend/src/shared_service.rs` (the service, `SharedService`, one in the daemon's `Services`) and `shared_cli.rs`
-(`sotd shared join`) make the daemon a client of one shared workspace. They are part of `sotd`, not of the crate, and
+(`sotd shared join`, `node` and `invite`) make the daemon a client of one shared workspace. They are part of `sotd`, not of the crate, and
 call the crate only through its public items. The crate's guarantees above hold as the daemon uses them; these are the
 daemon's own.
 15. **One workspace per daemon, in one owner-only folder, and the daemon is the one opener of its store.** The folder is
@@ -370,6 +370,32 @@ daemon's own.
     whose daemon does not answer adds up to 3 s to the command, and on one that runs no daemon the line holds the
     socket's path.
 
+20. **A node and an invitation are made through the link's queue, and the string is given only when the copy holds the
+    record.** `sotd shared node <type> <name>` sends `shared.node` (`{type, name}`; the reply `{ok, node}` or
+    `{error}`) and `sotd shared invite <node> <level> <name> [<days>]` sends `shared.invite` (`{node, level, name,
+    days?}`; the reply `{ok, invitation}` or `{error}`), each a job to the running daemon, which queues the change
+    through `Link::queue` with `via` `command line`, so it keeps the store's one order of changes. Nothing joined, or
+    a folder not running, answers with the page verbs' words (guarantee 18). A node is a new id with the sets `type`
+    and `name`, each expecting `null`, both words with a visible character; its id is answered once the copy holds the
+    node, so a refused node gives none. An invitation is `Offer::make` for the workspace, the certificate hash the join
+    recorded, `Link::addresses()` and the terms (`days` 7 when left out, 1 to 30 as the crate says), and its string is
+    `Offer::finish` on the store, asked every 50 ms. The wait ends with the string; with the server's own words when
+    it refused the change (the store's `refused`, which stays there for the page to dismiss); or at 30 s, with words
+    that say the invitation may still be made, that nobody can use it since its code was never shown, and to make
+    another (a node's say its id). `<node>` is an id, used as given, or the name of the one node of the copy whose
+    `state` is not `retired`: no match and several matches are refused before anything is queued, the several by each
+    one's id and type; a member's own node is not set apart, the server refuses an invitation on it and its words are
+    shown. The wait holds the store and not the workspace, so it never keeps a join again waiting (guarantee 15). The
+    string, which holds the code, is in the reply on the private socket and in the command's standard output and
+    nowhere else: no log line, status or error words, no file; the outbox holds the code's hash. The command prints
+    a node's id or the string alone, its words go to standard error with exit 1, a usage error is exit 2, and it
+    waits 40 s. Limits: the string stays in a terminal's screen, and so in a session's bounded screen file, where the
+    command was run, and no echo is turned off as `join` does, since the code is of use once and the person gives
+    the string away at once; the wait looks at the store, it is not woken by a read; a command that ends before the
+    daemon's answer (its 40 s, a closed connection) leaves the change queued and sent; a name is looked up in the
+    copy, so a node made a moment ago is found once a read brought it, and one the person cannot see is not found;
+    a refused change is shown on the page until dismissed.
+
 ## Daemon tests
 `rust/backend/src/shared_service_tests.rs`, against a fake server of the test's own over loopback TLS 1.3 under the
 crate's test certificate (`src/fixtures/a.pem`, `a.key`, included by path; the gate runs these tests when a fixture
@@ -395,13 +421,28 @@ key),
 `a_change_through_the_capability_shows_in_waiting_and_reaches_the_server` (`via`, `for`, the change id and `made_at` at the
 server and in `waiting`, the revision after the change; a set that is not a set and an unknown kind are `bad_change`),
 `a_dismiss_of_an_unknown_change_answers_ok` and
-`the_daemons_end_stops_the_link_and_closes_admission` (the held read closes). `shared_cli_tests.rs`:
+`the_daemons_end_stops_the_link_and_closes_admission` (the held read closes),
+`a_node_is_made_with_its_two_sets_and_its_id_is_given_once_the_copy_holds_it` (the two sets, `via`, `for`, the record in the
+read, a blank type or name sending nothing),
+`an_invitations_string_decodes_to_the_workspace_the_pin_and_the_links_addresses_in_order` (the server record's usable
+address then the invitation's, the five sets, the hash and not the code at the server, `expires` seven days on),
+`the_string_is_not_given_before_the_copy_holds_the_record` (the change applied, no read showing it: the call stays open
+until it does), `a_refused_invitation_shows_the_servers_words_and_no_string` (and a refused node gives no id, both kept as
+refused), `when_the_bound_passes_first_the_words_say_nobody_can_use_the_invitation` (and the node's, with its id),
+`a_name_is_one_active_node_and_a_name_held_by_two_is_refused_with_both_ids` (a retired node of the name set apart, none
+found, nothing sent for a refusal, an id used as given),
+`before_a_join_or_while_not_running_node_and_invite_answer_with_the_page_verbs_words` (both the commands and the op) and
+`the_invitations_code_is_in_no_log_line_and_no_file_with_trace_logging_on` (every thread of the runtime logging at TRACE,
+every file of the folder, days left out, and days past 30 or not a number refused through `invite_op`). `shared_cli_tests.rs`:
 `an_invitation_given_as_an_argument_is_refused_and_nothing_is_sent`,
 `the_invitation_is_read_from_standard_input_and_the_daemons_answer_is_printed`,
 `echo_is_off_while_a_terminal_is_read_and_restored_after` (a pseudo-terminal, Unix) and
-`the_usage_keeps_the_invitation_out_of_files_and_names_the_end_of_input_on_both_systems`. The status line:
+`the_usage_keeps_the_invitation_out_of_files_and_names_the_end_of_input_on_both_systems`, and for the two new commands
+`node_and_invite_ask_the_daemon_and_print_the_id_or_the_string_alone`,
+`a_command_that_is_not_one_asks_nothing_and_a_refusal_is_the_daemons_words` and `the_usage_names_each_command_with_its_arguments`;
+`main_help_tests.rs`: `help_for_table` (the two commands' help) and `the_help_table_names_each_shared_command`. The status line:
 `topology/status_tests.rs` `the_shared_workspace_has_one_line_from_this_computers_daemon`; through a real daemon,
-`tests/page_channel.rs` `a_daemon_that_has_joined_nothing_answers_the_shared_verbs_not_joined_naming_the_command`, and
+`tests/page_channel.rs` `a_daemon_that_has_joined_nothing_answers_the_shared_verbs_not_joined_naming_the_command` (the two new ops too), and
 `tests/status_integration.rs` (the line on a computer with no `hosts.toml`, text and json). Each was seen red by a
 mutant of the finished code, among them: the joined file written without the private write, a join that does not start
 the link, an argument accepted, a second workspace allowed, a start that does not open the folder, a wrong refusal code,
@@ -411,7 +452,11 @@ the capability not given, a new link started at once on a join again, a wake giv
 inside it, no filter on the folder's entries, no member check, no reopen at a join, the trouble's words not used, no
 check for the key at a start, a clock refusal not corrected, a key removed after a refusal, echo left on, a file
 unreadable read as no workspace, standard input not read and another printed answer, and no shared line on a computer
-with no `hosts.toml`. Not tested: the real server, which is the next change's; the 6 s wait for a store a page holds; a
+with no `hosts.toml`; for the node and the invitation: a string given before the copy holds the record, the refusal's words not read,
+the bound's words, a name resolved to the first of several or a retired node, the link's list reversed, another `via`, the
+string logged, a node answered without waiting, the not-joined words fixed, another default of days, a blank type or name
+accepted, days dropped from the command's payload or a bad one accepted, a help line, the usage line and the op not wired
+to the dispatch. Not tested: the invitation used by a second computer (the server's, the next change's); the real server, which is the next change's; the 6 s wait for a store a page holds; a
 server that closes in the middle of a join's answer; an operation that holds the old workspace past the 10 s of a join
 again; the no-echo read on Windows, where it is not built; the key's words on a real network file system (the words are
 tested on the error kinds alone).
@@ -506,12 +551,12 @@ keeps it), `a_later_conflict_of_the_same_field_replaces_the_earlier_one`,
 `past_256_changes_or_1_mib_the_next_is_refused_and_the_file_is_unchanged` (the 1 MiB case with changes of about 63 KB, each
 within what can be signed), `refused_changes_and_conflicts_count_toward_the_outbox_bound` (refused changes fill the outbox
 with the queue empty, the next change is refused with words that say to dismiss, and two dismissals make room),
-`a_whole_read_drops_records_and_a_removed_one_is_dropped`,
+`a_whole_read_drops_records_and_a_removed_one_is_dropped` (and `records_of`),
 `the_copy_the_specification_gives_after_each_read_is_the_copy_the_store_holds` (the specification's five read answers applied in
 order to a store, flushed and read back: after each, the records, the names and the `since` equal the vector's copy; the store
 holds no `present` list, which the vector's copy also has),
 `a_change_the_server_refuses_as_a_whole_leaves_the_queue_and_shows_as_refused` (for each of the four codes; the entry and
-the shortened queue survive a reopen), `any_other_refusal_leaves_the_change_first_in_the_queue` (and an answer for a
+the shortened queue survive a reopen; `refused` gives the entry until it is dismissed), `any_other_refusal_leaves_the_change_first_in_the_queue` (and an answer for a
 change that is not the next is refused),
 `a_change_judged_again_is_not_refused_twice_or_refused_after_it_was_applied` (the outbox put back with the change in the
 queue, as a resend the server judges again meets it: the new refusal replaces the old entry, and an answer drops it),
@@ -560,7 +605,7 @@ before the start stays queued and nothing is sent after the stop), `each_refusal
 `addresses_are_tried_in_order` (two working servers; the second sees nothing),
 `each_request_starts_at_the_address_that_last_answered` (a silent first address costs the first read its 3 s and no
 later request), `an_address_showing_another_certificate_is_passed_over` (the first address's server reads nothing),
-`a_server_records_addresses_are_tried_before_the_invitations`, `the_stores_server_record_is_used_from_the_start`,
+`a_server_records_addresses_are_tried_before_the_invitations` (and `Link::addresses` gives the list before and after the record), `the_stores_server_record_is_used_from_the_start`,
 `the_list_is_the_records_usable_addresses_then_the_invitations_with_no_duplicates`,
 `a_server_record_with_no_usable_address_leaves_the_list_as_it_was` (an address without its brackets, and an address that
 is refused, and then a record of nothing usable: the invitation's address still answers),

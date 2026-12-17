@@ -1,4 +1,4 @@
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 
 use super::*;
 
@@ -67,4 +67,46 @@ fn echo_is_off_while_a_terminal_is_read_and_restored_after() {
 fn the_usage_keeps_the_invitation_out_of_files_and_names_the_end_of_input_on_both_systems() {
     assert!(!USAGE.contains("invitation.txt") && !USAGE.contains("from a file"), "{USAGE}");
     assert!(USAGE.contains("Ctrl+D") && USAGE.contains("Ctrl+Z"), "{USAGE}");
+}
+
+/// A `node` or `invite` command with the daemon answering `answer`; the op and payload it asked come back.
+fn made(args: &[&str], answer: Result<Value, String>) -> (Result<String, (i32, String)>, Option<(String, Value)>) {
+    let asked = RefCell::new(None);
+    let result = make(&words(args), |verb, payload| {
+        *asked.borrow_mut() = Some((verb.to_string(), payload));
+        answer
+    });
+    (result, asked.take())
+}
+
+#[test]
+fn node_and_invite_ask_the_daemon_and_print_the_id_or_the_string_alone() {
+    let (result, asked) = made(&["node", "project", "Drift study"], Ok(json!({ "ok": true, "node": "n1" })));
+    assert_eq!((result, asked), (Ok("n1".to_string()), Some(("shared.node".to_string(), json!({ "type": "project", "name": "Drift study" })))));
+    let reply = Ok(json!({ "ok": true, "invitation": "sw1_abc" }));
+    let (result, asked) = made(&["invite", "Drift", "change", "Ben"], reply.clone());
+    assert_eq!((result, asked), (Ok("sw1_abc".to_string()), Some(("shared.invite".to_string(), json!({ "node": "Drift", "level": "change", "name": "Ben" })))));
+    let (_, asked) = made(&["invite", "Drift", "see", "Ben", "14"], reply);
+    assert_eq!(asked, Some(("shared.invite".to_string(), json!({ "node": "Drift", "level": "see", "name": "Ben", "days": 14 }))));
+}
+
+#[test]
+fn a_command_that_is_not_one_asks_nothing_and_a_refusal_is_the_daemons_words() {
+    for args in [&["node", "project"][..], &["node", "a", "b", "c"], &["invite", "a", "b"], &["invite", "a", "b", "c", "1", "2"], &["invite", "a", "b", "c", "x"], &["invite", "a", "b", "c", "-1"]] {
+        let (result, asked) = made(args, Ok(json!({})));
+        assert!(matches!(result, Err((2, _))) && asked.is_none(), "{args:?}");
+    }
+    let (result, _) = made(&["invite", "a", "see", "Ben"], Ok(json!({ "error": "the server refused it: not yours" })));
+    assert_eq!(result, Err((1, "sotd shared invite: the server refused it: not yours".to_string())));
+    let (result, _) = made(&["node", "project", "x"], Err("no daemon".into()));
+    assert_eq!(result, Err((1, "sotd shared node: the daemon did not answer: no daemon".to_string())));
+    let (result, _) = made(&["node", "project", "x"], Ok(json!({ "ok": true })));
+    assert!(matches!(result, Err((1, _))), "an answer with no node is no success");
+}
+
+#[test]
+fn the_usage_names_each_command_with_its_arguments() {
+    for line in ["sotd shared join", "sotd shared node <type> <name>", "sotd shared invite <node> <level> <name> [<days>]"] {
+        assert!(USAGE.contains(line), "{line}");
+    }
 }

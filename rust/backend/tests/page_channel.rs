@@ -491,6 +491,11 @@ async fn a_daemon_that_has_joined_nothing_answers_the_shared_verbs_not_joined_na
     let join = call(&mut a, 31, op::SHARED_JOIN, json!({"invitation": "not an invitation"})).await;
     assert!(join.payload["error"].as_str().unwrap().starts_with("this is not an invitation:"), "{join:?}");
     assert!(join.payload.get("workspace").is_none());
+    let made = [(op::SHARED_NODE, json!({"type": "project", "name": "Drift"})), (op::SHARED_INVITE, json!({"node": "Drift", "level": "see", "name": "Ben"}))];
+    for (n, (verb, payload)) in made.into_iter().enumerate() {
+        let said = call(&mut a, 32 + n as u64, verb, payload).await;
+        assert!(said.payload["error"].as_str().unwrap().contains("sotd shared join"), "{said:?}");
+    }
 }
 
 async fn queue_shared(env: &Env, conn: &mut Conn) -> SiteUrl {

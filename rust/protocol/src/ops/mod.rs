@@ -564,6 +564,12 @@ pub mod op {
     pub const SHARED_JOIN: &str = "shared.join";
     /// The state of this daemon's shared workspace, for `sotd status`: payload `{}`, reply `{"line": <one line>}`.
     pub const SHARED_STATUS: &str = "shared.status";
+    /// Make a node in the shared workspace, from `sotd shared node`: payload `{"type", "name"}`, reply `{"ok": true,
+    /// "node"}` or `{"error": <words>}`.
+    pub const SHARED_NODE: &str = "shared.node";
+    /// Invite someone to a node, from `sotd shared invite`: payload `{"node", "level", "name", "days"?}`, reply `{"ok":
+    /// true, "invitation"}` or `{"error": <words>}`. The reply holds the invitation's one-time code: it is never logged.
+    pub const SHARED_INVITE: &str = "shared.invite";
 
     /// The frame behind a `handoff` hello on a dedicated lease connection: the window claims this
     /// daemon. Payload [`crate::ops::FeLeaseReq`]; reply [`crate::ops::FeLeaseRes`].

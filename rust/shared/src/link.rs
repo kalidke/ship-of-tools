@@ -51,6 +51,7 @@ pub struct Status {
 /// A running link. Dropping it ends both connections at once; a change in flight is sent again at the next start.
 pub struct Link {
     store: SharedStore,
+    addresses: Arc<StdMutex<Addresses>>,
     status: watch::Receiver<Status>,
     queued: Arc<Notify>,
     task: JoinHandle<()>,
@@ -79,12 +80,13 @@ impl Link {
         let queued = Arc::new(Notify::new());
         let mut list = Addresses::new(addresses);
         list.use_record(known);
+        let list = Arc::new(StdMutex::new(list));
         let inner = Inner {
             workspace,
             key,
             client,
             store: store.clone(),
-            addresses: StdMutex::new(list),
+            addresses: list.clone(),
             offset: AtomicI64::new(0),
             status,
             queued: queued.clone(),
@@ -93,6 +95,7 @@ impl Link {
         let task = tokio::spawn(inner.run());
         Ok(Link {
             store,
+            addresses: list,
             status: watcher,
             queued,
             task,
@@ -120,6 +123,12 @@ impl Link {
 
     pub fn store(&self) -> &SharedStore {
         &self.store
+    }
+
+    /// The addresses the link tries, in order: the `server` record's usable ones, then the invitation's, each once. An
+    /// invitation made for someone else carries this list.
+    pub fn addresses(&self) -> Vec<String> {
+        self.addresses.lock().unwrap().list.clone()
     }
 
     pub fn status(&self) -> Status {
@@ -222,7 +231,7 @@ struct Inner {
     key: Key,
     client: Client,
     store: SharedStore,
-    addresses: StdMutex<Addresses>,
+    addresses: Arc<StdMutex<Addresses>>,
     /// Added to every `created` after a `clock` refusal, never to `made_at`.
     offset: AtomicI64,
     status: watch::Sender<Status>,

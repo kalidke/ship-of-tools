@@ -243,6 +243,16 @@ impl Store {
         self.records.get(&(kind.to_string(), id.to_string()))
     }
 
+    /// The records of one kind in the copy, in id order.
+    pub fn records_of<'a>(&'a self, kind: &'a str) -> impl Iterator<Item = &'a Record> {
+        self.records.values().filter(move |r| r.kind == kind)
+    }
+
+    /// The server's refusal of the change with this id, while the person has not dismissed it.
+    pub fn refused(&self, change_id: &str) -> Option<&Refused> {
+        self.mine.refused.iter().find(|r| r.change_id == change_id)
+    }
+
     /// The `since` the next read sends, unchanged from the last answer; `None` asks for the whole view.
     pub fn since(&self) -> Option<&str> {
         self.since.as_deref()

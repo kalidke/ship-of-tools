@@ -1,21 +1,29 @@
 //! `sotd shared join`: reads one invitation from standard input and asks this computer's daemon to join the shared
 //! workspace it names. The invitation never travels as an argument: every account on the computer can read a command's
-//! arguments, and its code is a one-time secret.
+//! arguments, and its code is a one-time secret. `sotd shared node` and `sotd shared invite` ask the same daemon to make
+//! a node, and to make an invitation and print its string, which is the one thing they print besides a node's id.
 
 use std::io::{IsTerminal, Read};
 use std::time::Duration;
 
 use serde_json::{json, Value};
+use sot_protocol::op;
 
 pub(crate) const USAGE: &str = "usage: sotd shared join
   join the shared workspace the invitation names. The invitation (sw1_...) is read from standard input, never from an
   argument: an argument is visible to every account on this computer, and the invitation's code works once.
   Paste it and end the input with Ctrl+D (on Windows, Ctrl+Z and then Enter). A terminal does not show what is pasted,
-  except on Windows, where the pasted text stays on the screen.";
+  except on Windows, where the pasted text stays on the screen.
+usage: sotd shared node <type> <name>
+  make a node (a project, a paper, an instrument) in the joined workspace and print its id.
+usage: sotd shared invite <node> <level> <name> [<days>]
+  make an invitation to a node and print its string, which you give to the person. <node> is a node's id, or its name when
+  exactly one active node you see has it; <level> is see, change or manage; <name> is the person's name; <days> is 1 to 30,
+  7 when left out. The string works once and is shown only here: make another if it is lost.";
 
 /// The invitation's text is at most 4,096 bytes; a little more is read so the decoder says why a longer one is refused.
 const MAX_INPUT: u64 = 8192;
-/// A join ends within 30 s in the daemon; this waits a little longer for its answer.
+/// A join, a node and an invitation each end within 30 s in the daemon; this waits a little longer for the answer.
 const WITHIN: Duration = Duration::from_secs(40);
 
 /// Runs `sotd shared <args>`; the process's exit code.
@@ -27,7 +35,11 @@ pub(crate) fn run(args: &[String]) -> i32 {
         eprintln!("{}", if quiet.is_some() { "Paste the invitation (it is not shown), then press Enter and Ctrl+D." } else { "Paste the invitation, then end the input (Ctrl+D; on Windows Ctrl+Z, then Enter). It stays on the screen." });
         quiet
     });
-    match join(args, stdin.lock(), ask_daemon) {
+    let done = match args.first().map(String::as_str) {
+        Some("node" | "invite") => make(args, ask_make),
+        _ => join(args, stdin.lock(), ask_daemon),
+    };
+    match done {
         Ok(said) => {
             println!("{said}");
             0
@@ -57,6 +69,26 @@ fn join(args: &[String], input: impl Read, ask: impl FnOnce(&str) -> Result<Valu
     match (answer.get("workspace").and_then(Value::as_str), answer.get("member").and_then(Value::as_str)) {
         (Some(workspace), Some(member)) => Ok(format!("joined the shared workspace {workspace} as member {member}")),
         _ => Err((1, format!("sotd shared join: {}", answer.get("error").and_then(Value::as_str).unwrap_or("the daemon's answer holds neither a workspace nor a refusal")))),
+    }
+}
+
+/// `sotd shared node` and `sotd shared invite`, with the way of asking the daemon given: what they print (a node's id, or an
+/// invitation's string), or the exit code and words.
+fn make(args: &[String], ask: impl FnOnce(&str, Value) -> Result<Value, String>) -> Result<String, (i32, String)> {
+    let (verb, payload, field) = match args {
+        [verb, kind, name] if verb == "node" => (op::SHARED_NODE, json!({ "type": kind, "name": name }), "node"),
+        [verb, node, level, name] if verb == "invite" => (op::SHARED_INVITE, json!({ "node": node, "level": level, "name": name }), "invitation"),
+        [verb, node, level, name, days] if verb == "invite" => {
+            let days = days.parse::<u32>().map_err(|_| (2, format!("sotd shared invite: the days are a whole number, not {days:?}\n{USAGE}")))?;
+            (op::SHARED_INVITE, json!({ "node": node, "level": level, "name": name, "days": days }), "invitation")
+        }
+        _ => return Err((2, USAGE.into())),
+    };
+    let command = format!("sotd shared {}", args[0]);
+    let answer = ask(verb, payload).map_err(|e| (1, format!("{command}: the daemon did not answer: {e}")))?;
+    match answer.get(field).and_then(Value::as_str) {
+        Some(made) => Ok(made.to_string()),
+        None => Err((1, format!("{command}: {}", answer.get("error").and_then(Value::as_str).unwrap_or("the daemon's answer holds neither the result nor a refusal")))),
     }
 }
 
@@ -107,9 +139,14 @@ impl NoEcho {
 
 /// One `shared.join` to this computer's own daemon.
 fn ask_daemon(text: &str) -> Result<Value, String> {
+    ask_make(op::SHARED_JOIN, json!({ "invitation": text }))
+}
+
+/// One request to this computer's own daemon.
+fn ask_make(verb: &str, payload: Value) -> Result<Value, String> {
     let endpoint = sot_topology::endpoint::local_endpoint();
     let me = sot_platform::host::state_dir::host_name().unwrap_or_default();
-    crate::topology::dial::dial_and_call(&endpoint, &me, sot_protocol::op::SHARED_JOIN, json!({ "invitation": text }), WITHIN)
+    crate::topology::dial::dial_and_call(&endpoint, &me, verb, payload, WITHIN)
 }
 
 #[cfg(test)]

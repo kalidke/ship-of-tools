@@ -111,16 +111,19 @@ async fn fake(answer: impl Fn(&Seen) -> Option<(u16, Json)> + Send + Sync + 'sta
                 while request.path == "/v1/join" && hold.load(Ordering::SeqCst) {
                     tokio::time::sleep(Duration::from_millis(10)).await;
                 }
-                match answer(&request) {
-                    Some((status, body)) => {
+                // A held request is asked again every 20 ms until the client leaves, so what the server answers can follow
+                // what it was sent meanwhile, as a held read's does.
+                let mut probe = [0u8; 1];
+                loop {
+                    if let Some((status, body)) = answer(&request) {
                         let body = body.to_string();
                         let _ = tls.write_all(format!("HTTP/1.1 {status} x\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).as_bytes()).await;
                         let _ = tls.shutdown().await;
+                        break;
                     }
-                    None => {
-                        let mut probe = [0u8; 1];
-                        let _ = tls.read(&mut probe).await;
+                    if tokio::time::timeout(Duration::from_millis(20), tls.read(&mut probe)).await.is_ok() {
                         left.fetch_add(1, Ordering::SeqCst);
+                        break;
                     }
                 }
             });
@@ -452,4 +455,271 @@ async fn a_join_answered_clock_is_corrected_once_and_then_joined() {
     assert_eq!(sent.len(), 2, "one correction, one more send");
     assert!((sent[1].created - sent[0].created - 1000).abs() <= 5, "{} then {}", sent[0].created, sent[1].created);
     assert_eq!(sent[0].keyid, sent[1].keyid);
+}
+
+const NODE_A: &str = "d1d2d3d4d5d6d7d8d9dadbdcdddedf01";
+const NODE_B: &str = "d1d2d3d4d5d6d7d8d9dadbdcdddedf02";
+const NODE_OLD: &str = "d1d2d3d4d5d6d7d8d9dadbdcdddedf03";
+const NODE_SOLO: &str = "d1d2d3d4d5d6d7d8d9dadbdcdddedf04";
+const NODE_SOLO_RETIRED: &str = "d1d2d3d4d5d6d7d8d9dadbdcdddedf05";
+const SHORT: Duration = Duration::from_millis(600);
+const LONG: Duration = Duration::from_secs(10);
+
+/// The first read's answer with `more` records added.
+fn whole_with(more: Vec<Json>) -> Json {
+    let mut first = whole();
+    first["records"].as_array_mut().unwrap().extend(more);
+    first
+}
+
+fn node(id: &str, kind: &str, name: &str, state: Option<&str>) -> Json {
+    let mut fields = json!({ "type": kind, "name": name });
+    if let Some(state) = state {
+        fields["state"] = json!(state);
+    }
+    json!({ "kind": "node", "id": id, "fields": fields })
+}
+
+/// The records a list of changes made, one for each kind and id, as a read gives them.
+fn made_by(changes: &[Json]) -> Vec<Json> {
+    let mut records: Vec<(String, String, serde_json::Map<String, Json>)> = Vec::new();
+    for set in changes.iter().flat_map(|c| c["sets"].as_array().unwrap()) {
+        let (kind, id) = (set["kind"].as_str().unwrap(), set["id"].as_str().unwrap());
+        let at = records.iter().position(|(k, i, _)| k == kind && i == id).unwrap_or_else(|| {
+            records.push((kind.into(), id.into(), Default::default()));
+            records.len() - 1
+        });
+        records[at].2.insert(set["field"].as_str().unwrap().into(), set["value"].clone());
+    }
+    records.into_iter().map(|(kind, id, fields)| json!({ "kind": kind, "id": id, "fields": fields })).collect()
+}
+
+/// A server that answers a first read with `first`, applies every change it is sent, and, once `shown` is set, answers the
+/// held read with the records those changes made, each once (as the real server's held read is answered when a change is made).
+/// With a `refusal` it answers every change with that instead.
+fn recording(first: Json, shown: Arc<AtomicBool>, refusal: Option<(u16, Json)>) -> impl Fn(&Seen) -> Option<(u16, Json)> + Send + Sync + 'static {
+    let changes = Arc::new(Mutex::new(Vec::<Json>::new()));
+    move |seen| match seen.path.as_str() {
+        "/v1/read" if seen.body["since"].is_null() => Some((200, first.clone())),
+        "/v1/read" if shown.load(Ordering::SeqCst) => {
+            // `s<k>` is the read that has seen the first k - 1 changes.
+            let seen_so_far = seen.body["since"].as_str().and_then(|s| s.strip_prefix('s')?.parse::<usize>().ok())? - 1;
+            let held = lock(&changes);
+            (held.len() > seen_so_far).then(|| (200, json!({ "since": format!("s{}", held.len() + 1), "records": made_by(&held[seen_so_far..]) })))
+        }
+        "/v1/change" => match &refusal {
+            Some(refusal) => Some(refusal.clone()),
+            None => {
+                let mut held = lock(&changes);
+                if !held.contains(&seen.body) {
+                    held.push(seen.body.clone());
+                }
+                let sets = vec![json!({ "result": "applied" }); seen.body["sets"].as_array().unwrap().len()];
+                Some((200, json!({ "change_id": seen.body["change_id"], "position": 7, "sets": sets })))
+            }
+        },
+        _ => normal(seen),
+    }
+}
+
+/// The service joined to `server`, once its first read is in the copy.
+async fn ready(server: &Fake) -> (tempfile::TempDir, Arc<SharedService>) {
+    let (dir, service) = joined(server).await;
+    until("the first read", async || !read(&service, None).await["records"].as_array().unwrap().is_empty()).await;
+    (dir, service)
+}
+
+fn sent_set(change: &Json, field: &str) -> Json {
+    change["sets"].as_array().unwrap().iter().find(|s| s["field"] == field).unwrap_or_else(|| panic!("no set of {field}"))["value"].clone()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_node_is_made_with_its_two_sets_and_its_id_is_given_once_the_copy_holds_it() {
+    let server = fake(recording(whole(), Arc::new(AtomicBool::new(true)), None)).await;
+    let (_dir, service) = ready(&server).await;
+    let id = service.node("project", "Drift study", LONG).await.unwrap();
+    assert!(is_id(&id), "{id}");
+    let change = server.first("/v1/change").body;
+    let sets = change["sets"].as_array().unwrap();
+    assert_eq!(sets.len(), 2);
+    for (set, field, value) in [(&sets[0], "type", "project"), (&sets[1], "name", "Drift study")] {
+        assert_eq!((set["kind"].as_str(), set["id"].as_str(), set["field"].as_str(), set["expected"].clone(), set["value"].as_str()), (Some("node"), Some(id.as_str()), Some(field), Json::Null, Some(value)));
+    }
+    assert_eq!((change["via"].as_str(), change["for"].as_str()), (Some("command line"), Some(ME)));
+    let held = read(&service, None).await["records"].as_array().unwrap().iter().any(|r| r["id"] == json!(id) && r["fields"]["name"] == json!("Drift study"));
+    assert!(held, "the id is given when the copy holds the node");
+    for (kind, name) in [("project", "  "), ("", "Name")] {
+        assert!(service.node(kind, name, LONG).await.unwrap_err().contains("visible character"));
+    }
+    assert_eq!(server.count("/v1/change"), 1, "a blank type or name sends nothing");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_invitations_string_decodes_to_the_workspace_the_pin_and_the_links_addresses_in_order() {
+    let record = json!({ "kind": "server", "id": WS, "fields": { "addresses": ["127.0.0.1:9", "not an address/x"] } });
+    let server = fake(recording(whole_with(vec![record]), Arc::new(AtomicBool::new(true)), None)).await;
+    let (_dir, service) = ready(&server).await;
+    until("the record's address in the link's list", async || service.current().unwrap().link.addresses().len() == 2).await;
+    let string = service.invite(NODE_A, "change", "Ben", 7, LONG).await.unwrap();
+    let invitation = Invitation::decode(&string).unwrap();
+    let pin = Pin::of_certificate(CertificateDer::from_pem_slice(PEM.as_bytes()).unwrap().as_ref());
+    assert_eq!((invitation.workspace.as_str(), invitation.certificate), (WS, pin));
+    assert_eq!(invitation.addresses, vec!["127.0.0.1:9".to_string(), server.addr.clone()], "the record's usable address, then the invitation's");
+    let change = server.first("/v1/change").body;
+    assert_eq!(change["sets"].as_array().unwrap().len(), 5);
+    let (node, level, name) = (sent_set(&change, "node"), sent_set(&change, "level"), sent_set(&change, "name"));
+    assert_eq!((node, level, name), (json!(NODE_A), json!("change"), json!("Ben")));
+    assert_eq!(sent_set(&change, "code_hash"), json!(sot_shared::code_hash(&invitation.code)));
+    assert!((sent_set(&change, "expires").as_i64().unwrap() - (now() + 7 * 86_400)).abs() <= 5);
+    assert!(!change.to_string().contains(&invitation.code), "the server is sent the code's hash only");
+    assert_eq!((change["via"].as_str(), change["for"].as_str()), (Some("command line"), Some(ME)));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_string_is_not_given_before_the_copy_holds_the_record() {
+    let shown = Arc::new(AtomicBool::new(false));
+    let server = fake(recording(whole(), shown.clone(), None)).await;
+    let (_dir, service) = ready(&server).await;
+    let asking = service.clone();
+    let invite = tokio::spawn(async move { asking.invite(NODE_A, "see", "Ben", 7, LONG).await });
+    until("the change at the server", async || server.count("/v1/change") >= 1).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(!invite.is_finished(), "the server applied the change, and no read has shown the record");
+    shown.store(true, Ordering::SeqCst);
+    let string = invite.await.unwrap().unwrap();
+    assert!(Invitation::decode(&string).is_ok(), "{string}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_refused_invitation_shows_the_servers_words_and_no_string() {
+    let refusal = (403, json!({ "refused": "not_allowed", "words": "you may not invite anyone to that node" }));
+    let server = fake(recording(whole(), Arc::new(AtomicBool::new(true)), Some(refusal))).await;
+    let (_dir, service) = ready(&server).await;
+    let said = service.invite(NODE_A, "see", "Ben", 7, LONG).await.unwrap_err();
+    assert!(said.contains("you may not invite anyone to that node") && !said.contains("sw1_"), "{said}");
+    let again = service.node("project", "Drift study", LONG).await.unwrap_err();
+    assert!(again.contains("you may not invite anyone to that node"), "a refused node says so and gives no id: {again}");
+    assert_eq!(read(&service, None).await["refused"].as_array().unwrap().len(), 2, "the page shows both refusals until they are dismissed");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn when_the_bound_passes_first_the_words_say_nobody_can_use_the_invitation() {
+    let server = fake(recording(whole(), Arc::new(AtomicBool::new(false)), None)).await;
+    let (_dir, service) = ready(&server).await;
+    let said = service.invite(NODE_A, "see", "Ben", 7, SHORT).await.unwrap_err();
+    for part in ["may still be made", "nobody can use it", "make another"] {
+        assert!(said.contains(part), "{part}: {said}");
+    }
+    assert!(!said.contains("sw1_"), "{said}");
+    let said = service.node("project", "Drift study", SHORT).await.unwrap_err();
+    assert!(said.contains("may still be made") && said.contains("the id "), "{said}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_name_is_one_active_node_and_a_name_held_by_two_is_refused_with_both_ids() {
+    let nodes = vec![
+        node(NODE_A, "project", "Drift", None),
+        node(NODE_B, "paper", "Drift", Some("active")),
+        node(NODE_OLD, "project", "Old", Some("retired")),
+        node(NODE_SOLO, "instrument", "Solo", None),
+        node(NODE_SOLO_RETIRED, "instrument", "Solo", Some("retired")),
+    ];
+    let server = fake(recording(whole_with(nodes), Arc::new(AtomicBool::new(true)), None)).await;
+    let (_dir, service) = ready(&server).await;
+    let said = service.invite("Drift", "see", "Ben", 7, LONG).await.unwrap_err();
+    for part in [NODE_A, NODE_B, "(project)", "(paper)"] {
+        assert!(said.contains(part), "{part}: {said}");
+    }
+    let said = service.invite("Old", "see", "Ben", 7, LONG).await.unwrap_err();
+    assert!(said.contains("no active node named"), "{said}");
+    assert_eq!(server.count("/v1/change"), 0, "a name that is not one node sends nothing");
+    service.invite("Solo", "see", "Ben", 7, LONG).await.unwrap();
+    service.invite(NODE_OLD, "see", "Ben", 7, LONG).await.unwrap();
+    let sent: Vec<Json> = lock(&server.seen).iter().filter(|s| s.path == "/v1/change").map(|s| sent_set(&s.body, "node")).collect();
+    assert_eq!(sent, vec![json!(NODE_SOLO), json!(NODE_OLD)], "a name resolves to its one active node, and an id is used as given");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn before_a_join_or_while_not_running_node_and_invite_answer_with_the_page_verbs_words() {
+    let check = |service: Arc<SharedService>, contains: &'static str| async move {
+        let ops = service.ops();
+        let want = on_a_thread(move || (ops.read)(None)).await.unwrap_err().words;
+        assert!(want.contains(contains), "{want}");
+        assert_eq!(service.node("project", "Drift", SHORT).await, Err(want.clone()));
+        assert_eq!(service.invite(NODE_A, "see", "Ben", 7, SHORT).await, Err(want.clone()));
+        let said = invite_op(1, json!({ "node": NODE_A, "level": "see", "name": "Ben" }), &service).await.unwrap();
+        assert_eq!(said[0].0.payload["error"], json!(want));
+    };
+    check(SharedService::new(tempfile::tempdir().unwrap().path().join("shared")), "sotd shared join").await;
+    let server = fake(normal).await;
+    let (_dir, damaged, _outbox) = boot_damaged(&server).await;
+    check(damaged, "outbox.json").await;
+}
+
+/// The capture of one run, every thread of its runtime logging into it at every level (as chat's setup tests do).
+struct Sink(Arc<Mutex<Vec<u8>>>);
+
+impl std::io::Write for Sink {
+    fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+        lock(&self.0).extend_from_slice(b);
+        Ok(b.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+fn files_under(folder: &Path, found: &mut Vec<PathBuf>) {
+    for entry in std::fs::read_dir(folder).unwrap().flatten() {
+        match entry.file_type().unwrap().is_dir() {
+            true => files_under(&entry.path(), found),
+            false => found.push(entry.path()),
+        }
+    }
+}
+
+#[test]
+fn the_invitations_code_is_in_no_log_line_and_no_file_with_trace_logging_on() {
+    let out = Arc::new(Mutex::new(Vec::new()));
+    let sink = out.clone();
+    let subscriber = tracing_subscriber::fmt().with_writer(move || Sink(sink.clone())).with_ansi(false).without_time().with_max_level(tracing::level_filters::LevelFilter::TRACE).finish();
+    let _here = sot_platform::test_log::install(subscriber);
+    let every = tracing::dispatcher::get_default(|d| d.clone());
+    let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().on_thread_start(move || std::mem::forget(tracing::dispatcher::set_default(&every))).build().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("shared");
+    let (string, code) = runtime.block_on(async {
+        let server = fake(recording(whole(), Arc::new(AtomicBool::new(true)), None)).await;
+        let service = SharedService::new(root.clone());
+        assert_eq!(service.join(&invitation(WS, &server.addr)).await, Ok((WS.to_string(), ME.to_string())));
+        until("the first read", async || !read(&service, None).await["records"].as_array().unwrap().is_empty()).await;
+        // The ops as the daemon's dispatch calls them: days left out is 7, and one past 30 or not a number is refused.
+        for days in [json!(31), json!("x")] {
+            let said = invite_op(1, json!({ "node": NODE_A, "level": "see", "name": "Ben", "days": days }), &service).await.unwrap();
+            assert!(said[0].0.payload["error"].is_string() && said[0].0.payload.get("invitation").is_none(), "{days}: {:?}", said[0].0.payload);
+        }
+        assert_eq!(server.count("/v1/change"), 0);
+        let said = invite_op(2, json!({ "node": NODE_A, "level": "see", "name": "Ben" }), &service).await.unwrap();
+        let string = said[0].0.payload["invitation"].as_str().expect("an invitation").to_string();
+        let change = server.first("/v1/change").body;
+        assert!((sent_set(&change, "expires").as_i64().unwrap() - (now() + 7 * 86_400)).abs() <= 5);
+        until("the copy written with the invitation's record", async || std::fs::read_to_string(root.join(WS).join("cache.json")).is_ok_and(|t| t.contains("code_hash"))).await;
+        let code = Invitation::decode(&string).unwrap().code;
+        (string, code)
+    });
+    runtime.shutdown_timeout(Duration::from_secs(5));
+    let log = String::from_utf8_lossy(&lock(&out)).into_owned();
+    assert!(log.contains("shared workspace: started"), "the capture saw the service: {log}");
+    for secret in [&code, &string] {
+        assert!(!log.contains(secret.as_str()), "a log line holds the invitation's code or string");
+    }
+    let mut files = Vec::new();
+    files_under(&root, &mut files);
+    assert!(files.len() >= 4, "{files:?}");
+    for file in files {
+        let bytes = std::fs::read(&file).unwrap();
+        for secret in [&code, &string] {
+            assert!(!bytes.windows(secret.len()).any(|w| w == secret.as_bytes()), "{} holds the invitation's code or string", file.display());
+        }
+    }
 }

@@ -102,6 +102,11 @@ Pure queries (no startup side effects, answered before any of the above):
                           way comm-status.sh reaches it (text on stdin)
   shared join             join a shared workspace: the invitation is read from
                           standard input (`sotd shared join --help`)
+  shared node <type> <name>
+                          make a node (a project, a paper) and print its id
+  shared invite <node> <level> <name> [<days>]
+                          invite someone to a node and print the invitation's
+                          string; level is see, change or manage, days 1 to 30
   comm <verb> [args]      messaging: send, poll, join, the identity, the
                           shell wrappers' one command (`sotd comm --help`)
   topology <plan|status|relay-endpoint|sync|apply>
@@ -223,7 +228,7 @@ fn main() -> Result<()> {
                 apply_umask();
                 std::process::exit(comm::cli::run(&args[1..]));
             }
-            // `sotd shared join`: reads an invitation on standard input and asks this computer's daemon to join (shared's contract).
+            // `sotd shared join`, `node` and `invite`: ask this computer's daemon (shared's contract).
             "shared" => std::process::exit(shared_cli::run(&args[1..])),
             // The REPL host (`rust/repl-host/`): one process per REPL child, which a daemon will start. Before any
             // thread, since on Linux its prologue forks its guard. Not a user command, so it is in no usage text. Its two

@@ -13,7 +13,8 @@ use serde_json::{json, Value};
 use sot_platform::host::{read_regular, write_durable_private};
 use sot_protocol::reply::HandlerOutput;
 use sot_protocol::{op, Frame};
-use sot_shared::{is_id, Client, Code, Invitation, Joined, Key, Link, LinkState, Pin, Refusal, Set, SharedStore, Store, StoreError};
+use sot_shared::{is_id, new_id, Client, Code, Invitation, Joined, Key, Link, LinkState, Offer, Pin, Record, Refusal, Set, SharedStore, Store, StoreError, Terms};
+use sot_shared::Value as Field;
 use tokio::runtime::Handle;
 use tokio::sync::Mutex as AsyncMutex;
 use tokio::time::timeout;
@@ -30,6 +31,13 @@ const JOIN_WITHIN: Duration = Duration::from_secs(30);
 const STORE_WAIT: Duration = Duration::from_secs(6);
 /// How long a join waits for the operations still holding the workspace it replaces: each holds it at most `STORE_WAIT`.
 const LET_GO_WITHIN: Duration = Duration::from_secs(10);
+/// A node or an invitation made from the command line is settled, or given up on, within this: the daemon's answer to
+/// `sotd shared node` and `sotd shared invite` (the command waits a little longer).
+const MAKE_WITHIN: Duration = Duration::from_secs(30);
+/// How often the copy is looked at while a change made from the command line waits to come back in a read.
+const POLL: Duration = Duration::from_millis(50);
+/// An invitation lasts this many days when the command names none.
+const DAYS: u64 = 7;
 const NOT_JOINED: &str = "this daemon has joined no shared workspace; join one with `sotd shared join`, giving the invitation on standard input";
 
 /// What a joined workspace needs at the next start: the workspace, the person's member id there, the server's certificate
@@ -46,6 +54,7 @@ struct Membership {
 /// A started workspace: its link, which owns the store (and with it the member's id).
 struct Running {
     workspace: String,
+    pin: Pin,
     link: Link,
 }
 
@@ -195,6 +204,36 @@ impl SharedService {
         Ok((m.workspace, m.member))
     }
 
+    /// `sotd shared node`'s work: a node of this type and name, once the copy holds it, and its id; or words.
+    pub(crate) async fn node(&self, kind: &str, name: &str, within: Duration) -> Result<String, String> {
+        let running = self.joined().map_err(|r| r.words)?;
+        if [kind, name].iter().any(|t| t.trim().is_empty()) {
+            return Err("a node needs a type, such as project, and a name, each with a visible character".into());
+        }
+        let id = new_id().map_err(|w| w.0)?;
+        let set = |field: &str, value: &str| Set { kind: "node".into(), id: id.clone(), field: field.into(), expected: Field::Null, value: Field::Text(value.into()) };
+        let late = format!("the server did not confirm the node within {} seconds; it may still be made, with the id {id}", within.as_secs());
+        settle(running, vec![set("type", kind), set("name", name)], within, &late, |store| store.record("node", &id).map(|_| ())).await?;
+        Ok(id)
+    }
+
+    /// `sotd shared invite`'s work: the invitation's string, given only once the copy holds its record, or words. `node`
+    /// is an id or the name of one active node of the copy.
+    pub(crate) async fn invite(&self, node: &str, level: &str, name: &str, days: u32, within: Duration) -> Result<String, String> {
+        let running = self.joined().map_err(|r| r.words)?;
+        let node = {
+            let store = timeout(STORE_WAIT, running.link.store().lock()).await.map_err(|_| "the store did not answer in time".to_string())?;
+            resolve(&store, node)?
+        };
+        let terms = Terms { node, level: level.into(), name: name.into(), days };
+        let offer = Offer::make(&running.workspace, running.pin, running.link.addresses(), terms, now()).map_err(|w| w.0)?;
+        let late = format!(
+            "the server did not confirm the invitation within {} seconds; it may still be made, but its code was never shown, so nobody can use it: make another",
+            within.as_secs()
+        );
+        settle(running, offer.sets(), within, &late, |store| offer.finish(store).ok()).await
+    }
+
     /// One line for `sotd status`: not joined, or the workspace with its link's state and words.
     pub(crate) fn line(&self) -> String {
         let line = match self.current() {
@@ -294,6 +333,51 @@ fn fault(words: &str) -> SharedRefusal {
     refusal(SharedCode::Fault, words)
 }
 
+/// The id of the node `node` names: itself when it is an id, else the one active node of the copy with that name.
+fn resolve(store: &Store, node: &str) -> Result<String, String> {
+    if is_id(node) {
+        return Ok(node.to_string());
+    }
+    let text = |r: &Record, field: &str| match r.fields.get(field) {
+        Some(Field::Text(t)) => t.clone(),
+        _ => String::new(),
+    };
+    let found: Vec<&Record> = store.records_of("node").filter(|r| text(r, "name") == node && text(r, "state") != "retired").collect();
+    match found.as_slice() {
+        [one] => Ok(one.id.clone()),
+        [] => Err(format!("no active node named {node:?} is in this computer's copy of the workspace; give a node's id, or make one with `sotd shared node`")),
+        many => {
+            let each: Vec<String> = many.iter().map(|r| format!("{} ({})", r.id, text(r, "type"))).collect();
+            Err(format!("{} nodes are named {node:?}: {}; give the id of the one meant", many.len(), each.join(", ")))
+        }
+    }
+}
+
+/// Queues `sets` as one change from the command line and waits, within `within`, until `done` has its answer from the
+/// copy, the server has refused the change (its words), or the bound passes (`late`). Only the store is held while
+/// waiting, so a join again, which waits for the workspace to be let go (`LET_GO_WITHIN`), is not kept by it.
+async fn settle<T>(running: Arc<Running>, sets: Vec<Set>, within: Duration, late: &str, done: impl Fn(&Store) -> Option<T>) -> Result<T, String> {
+    let queued = timeout(STORE_WAIT, running.link.queue(sets, now(), "command line")).await;
+    let (change, _) = queued.map_err(|_| "the store did not answer in time".to_string())?.map_err(|e| e.to_string())?;
+    let store = running.link.store().clone();
+    drop(running);
+    let wait = async {
+        loop {
+            {
+                let held = store.lock().await;
+                if let Some(answer) = done(&held) {
+                    return Ok(answer);
+                }
+                if let Some(refused) = held.refused(&change) {
+                    return Err(format!("the server refused it: {}", refused.words));
+                }
+            }
+            tokio::time::sleep(POLL).await;
+        }
+    };
+    timeout(within, wait).await.unwrap_or_else(|_| Err(late.to_string()))
+}
+
 /// The store's lock, waited for at most `STORE_WAIT`; the caller is on a blocking thread.
 fn hold(store: &SharedStore) -> Result<tokio::sync::OwnedMutexGuard<Store>, SharedRefusal> {
     Handle::current().block_on(timeout(STORE_WAIT, store.clone().lock_owned())).map_err(|_| fault("the store did not answer in time"))
@@ -329,7 +413,7 @@ fn read_membership(root: &Path) -> Result<Option<Membership>, String> {
 async fn launch(m: &Membership, key: Key, store: SharedStore) -> Result<Arc<Running>, String> {
     let pin = Pin::from_hex(&m.pin).ok_or("the certificate hash is not one")?;
     let link = Link::start(pin, m.addresses.clone(), key, store).await.map_err(|e| e.to_string())?;
-    Ok(Arc::new(Running { workspace: m.workspace.clone(), link }))
+    Ok(Arc::new(Running { workspace: m.workspace.clone(), pin, link }))
 }
 
 /// Lets go of `old` and waits, within `LET_GO_WITHIN`, until no operation holds it, so its link is dropped.
@@ -385,6 +469,39 @@ pub(crate) async fn join_op(req_id: u64, payload: Value, service: &SharedService
         Err(words) => { tracing::warn!(%words, "shared workspace: join refused"); json!({ "error": words }) }
     };
     Ok(vec![(Frame::res(req_id, op::SHARED_JOIN, payload), None)])
+}
+
+/// An op's answer: what was made, or `{"error": <words>}`. The words never hold an invitation's code.
+fn answered(what: &str, answer: Result<Value, String>) -> Value {
+    answer.unwrap_or_else(|words| {
+        tracing::warn!(%words, "shared workspace: {what} not made");
+        json!({ "error": words })
+    })
+}
+
+/// `shared.node`: `{"type", "name"}`; the reply is `{"ok", "node"}` or `{"error"}`.
+pub(crate) async fn node_op(req_id: u64, payload: Value, service: &SharedService) -> Result<HandlerOutput> {
+    let text = |key: &str| payload.get(key).and_then(Value::as_str);
+    let made = match (text("type"), text("name")) {
+        (Some(kind), Some(name)) => service.node(kind, name, MAKE_WITHIN).await.map(|id| json!({ "ok": true, "node": id })),
+        _ => Err("shared.node takes a `type` and a `name`, each text".to_string()),
+    };
+    Ok(vec![(Frame::res(req_id, op::SHARED_NODE, answered("node", made)), None)])
+}
+
+/// `shared.invite`: `{"node", "level", "name", "days"?}`; the reply is `{"ok", "invitation"}` or `{"error"}`. The string
+/// is the one thing in the reply that is secret: it goes to the command and is not logged.
+pub(crate) async fn invite_op(req_id: u64, payload: Value, service: &SharedService) -> Result<HandlerOutput> {
+    let text = |key: &str| payload.get(key).and_then(Value::as_str);
+    let days = match payload.get("days") {
+        None | Some(Value::Null) => Some(DAYS),
+        Some(days) => days.as_u64(),
+    };
+    let made = match (text("node"), text("level"), text("name"), days.and_then(|d| u32::try_from(d).ok())) {
+        (Some(node), Some(level), Some(name), Some(days)) => service.invite(node, level, name, days, MAKE_WITHIN).await.map(|string| json!({ "ok": true, "invitation": string })),
+        _ => Err("shared.invite takes a `node`, a `level` and a `name`, each text, and `days`, a whole number".to_string()),
+    };
+    Ok(vec![(Frame::res(req_id, op::SHARED_INVITE, answered("invitation", made)), None)])
 }
 
 /// `shared.status`: `{"line": <one line>}`.

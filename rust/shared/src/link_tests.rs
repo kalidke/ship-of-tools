@@ -690,13 +690,19 @@ async fn an_address_showing_another_certificate_is_passed_over() {
 #[tokio::test(start_paused = true)]
 async fn a_server_records_addresses_are_tried_before_the_invitations() {
     let (mut old, mut new) = (fake(A_PEM, A_KEY).await, fake(A_PEM, A_KEY).await);
-    let _rig = Rig::start(&[&old.addr], A_PEM).await;
+    let rig = Rig::start(&[&old.addr], A_PEM).await;
+    assert_eq!(rig.link.addresses(), vec![old.addr.clone()]);
     let record = json!({"kind": "server", "id": WS, "fields": {"addresses": [new.addr]}});
     old.read()
         .await
         .answer(200, json!({"records": [record], "since": "s1"}));
     assert_eq!(new.read().await.body["since"], "s1");
     assert!(old.reads.try_recv().is_err());
+    assert_eq!(
+        rig.link.addresses(),
+        vec![new.addr.clone(), old.addr.clone()],
+        "the link's list, which an invitation made for someone else carries"
+    );
 }
 
 #[tokio::test(start_paused = true)]

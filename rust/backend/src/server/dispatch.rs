@@ -381,6 +381,9 @@ async fn serve(frame: Frame, shared: &Shared) -> Result<HandlerOutput> {
         // The shared workspace: a join waits on a server and the disk, so it is a job; the status reads memory.
         op::SHARED_JOIN => crate::shared_service::join_op(req_id, payload, shared_ws).await,
         op::SHARED_STATUS => crate::shared_service::status_op(req_id, shared_ws),
+        // A node or an invitation waits on the server's answer and a read, so each is a job too.
+        op::SHARED_NODE => crate::shared_service::node_op(req_id, payload, shared_ws).await,
+        op::SHARED_INVITE => crate::shared_service::invite_op(req_id, payload, shared_ws).await,
         other => {
             tracing::warn!(op = %other, "unknown op");
             let payload = serde_json::json!({ "error": format!("unknown op: {other}") });

@@ -18,6 +18,8 @@ fn help_for_table() {
         ("work-state --help", rows::work_state::cli::USAGE),
         ("shared --help", shared_cli::USAGE),
         ("shared join --help", shared_cli::USAGE),
+        ("shared node --help", shared_cli::USAGE),
+        ("shared invite --help", shared_cli::USAGE),
         ("work-state stop --handle h --help", rows::work_state::cli::USAGE),
         ("stdio-bridge --help", topology::stdio_bridge::USAGE),
         ("stdio-bridge --host a --help", topology::stdio_bridge::USAGE),
@@ -64,5 +66,12 @@ fn help_for_table() {
         "",
     ] {
         assert_eq!(help_for(&v(argv)), None, "{argv:?}");
+    }
+}
+
+#[test]
+fn the_help_table_names_each_shared_command() {
+    for line in ["shared join", "shared node <type> <name>", "shared invite <node> <level> <name> [<days>]"] {
+        assert!(SOTD_HELP.contains(line), "{line}");
     }
 }

@@ -437,10 +437,12 @@ name is in this crate's one op table.
     `ops/shown_tests.rs`: `the_shown_payloads_round_trip_and_refuse_what_is_out_of_bounds`, `the_refusal_codes_are_fixed`;
     `ops/session_tests.rs`: `a_hello_reply_without_takes_shown_reads_false`.
 
-19. **The shared workspace's two ops are in the one table, their payloads raw JSON.** `shared.join` (`{"invitation"}`, an
-    invitation's text; the reply `{ok, workspace, member}` or `{error}` with words that never hold the invitation) and
-    `shared.status` (`{}`; the reply `{line}`), declared in `ops/mod.rs` with no typed struct, as `agent.join` is;
-    their handlers are the daemon's shared service's (`rust/shared/CLAUDE.md`, guarantees 16 and 19), and the table's
+19. **The shared workspace's four ops are in the one table, their payloads raw JSON.** `shared.join` (`{"invitation"}`, an
+    invitation's text; the reply `{ok, workspace, member}` or `{error}` with words that never hold the invitation),
+    `shared.status` (`{}`; the reply `{line}`), `shared.node` (`{type, name}`; the reply `{ok, node}` or `{error}`) and
+    `shared.invite` (`{node, level, name, days?}`; the reply `{ok, invitation}`, which holds the invitation's one-time
+    code and is never logged, or `{error}`), declared in `ops/mod.rs` with no typed struct, as `agent.join` is;
+    their handlers are the daemon's shared service's (`rust/shared/CLAUDE.md`, guarantees 16, 19 and 20), and the table's
     first-frame test covers them with every other op. Limit: no decoder here bounds the invitation; the CLI reads at most
     8 KiB and the service decodes it with the crate's grammar.
 
