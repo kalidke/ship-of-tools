@@ -413,5 +413,9 @@ mod chat_mail_tests;
 mod chat_setup_tests;
 
 #[cfg(test)]
+#[path = "chat_counts_tests.rs"]
+mod chat_counts_tests;
+
+#[cfg(test)]
 #[path = "selection_order_tests.rs"]
 mod selection_order_tests;

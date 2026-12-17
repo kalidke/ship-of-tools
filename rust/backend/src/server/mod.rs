@@ -285,6 +285,8 @@ pub async fn run(opts: Opts) -> Result<()> {
         crate::chat::HUB_CHECK,
         sot_chat::delivery::Timing::PRODUCT,
     );
+    // The counts of new posts the windows are told: made again at a change of a count and at each session made or removed.
+    drop(chat.start_counts(workspaces.clone(), ws_events_tx.subscribe()));
 
     // A resumed start reaches its rows' live REPLs before the listener binds, so a window's first hello finds each as
     // its child is (`rows::run::repls`, bounded).

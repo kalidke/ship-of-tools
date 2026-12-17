@@ -103,6 +103,13 @@ impl Counter {
         }
     }
 
+    /// Every channel that has a count now, with it, in channel order.
+    pub fn counted(&self) -> Vec<(&str, Count)> {
+        let mut out: Vec<(&str, Count)> = self.channels.keys().map(|c| (c.as_str(), self.count(c))).filter(|(_, n)| n.posts > 0).collect();
+        out.sort_by_key(|(c, _)| *c);
+        out
+    }
+
     /// A channel's count; nothing for a channel not counted.
     pub fn count(&self, channel: &str) -> Count {
         self.channels.get(channel).map_or_else(Count::default, |c| Count { posts: c.posts.len(), more: c.dropped > c.mark })

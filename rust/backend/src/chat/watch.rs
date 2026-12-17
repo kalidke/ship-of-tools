@@ -13,6 +13,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use sot_chat::api::{Bounds, HistoryQuery};
+use sot_chat::count::Counter;
 use sot_chat::delivery::{Action, Delivery, Filing, Timing, Verdict};
 use sot_chat::mail::Filed;
 use sot_chat::service::{Service, Status};
@@ -21,9 +22,9 @@ use sot_chat::watch::{Arrived, Loaded, State, Wake, Watches, MAX_CHANNELS, MAX_K
 use sot_platform::host::env::Env;
 use sot_protocol::chat::{ChatRecord, Ts};
 use sot_protocol::ops::{
-    ChatChangedEvt, ChatChannel, ChatCode, ChatService, ChatStatusEvt, ChatTarget, ChatWatchState, MAX_PAGE, MAX_PAGE_RECORDS,
+    ChatChangedEvt, ChatChannel, ChatCode, ChatCounts, ChatService, ChatStatusEvt, ChatTarget, ChatWatchState, MAX_PAGE, MAX_PAGE_RECORDS,
 };
-use tokio::sync::{broadcast, mpsc, oneshot, Notify};
+use tokio::sync::{broadcast, mpsc, oneshot, watch, Notify};
 use tokio::task::JoinHandle;
 
 use super::ops::{admitted, code_of, read_code};
@@ -166,6 +167,12 @@ pub(crate) struct Hub {
     /// The delivery's timings, read when an owner starts.
     timing: Mutex<Timing>,
     filing: Arc<FilingSlot>,
+    /// Each running workspace's counts of new posts, by workspace: made when its owner starts and dropped at its end.
+    counters: Mutex<BTreeMap<String, Counter>>,
+    /// The counts as the windows are told them, the one latest state (`chat/counts.rs` makes it).
+    counts: watch::Sender<ChatCounts>,
+    /// Woken when a counter changed or ended: the publisher makes the state again.
+    dirty: Notify,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -182,7 +189,23 @@ impl Hub {
             conns: AtomicU64::new(0),
             timing: Mutex::new(Timing::PRODUCT),
             filing: Arc::new(FilingSlot::new()),
+            counters: Mutex::new(BTreeMap::new()),
+            counts: watch::channel(ChatCounts { channels: Vec::new() }).0,
+            dirty: Notify::new(),
         })
+    }
+
+    /// One take of `workspace`'s socket and passes for its counter: each record and delete of a counted channel, and the
+    /// publisher is woken. A workspace with no counter (its owner is not running, or its plan was replaced) counts nothing.
+    fn feed(&self, workspace: &str, records: &[ChatRecord], gone: &[(String, Ts)]) {
+        if records.is_empty() && gone.is_empty() {
+            return;
+        }
+        if let Some(counter) = lock(&self.counters).get_mut(workspace) {
+            records.iter().for_each(|r| counter.record(r));
+            gone.iter().for_each(|(channel, ts)| counter.deleted(channel, ts));
+            self.dirty.notify_one();
+        }
     }
 
     /// The delivery's timings, read when the owner starts.
@@ -231,6 +254,34 @@ impl Hub {
     #[cfg(test)]
     pub(crate) fn subscribe(&self) -> broadcast::Receiver<Evt> {
         self.events.subscribe()
+    }
+
+    /// Every channel of every running workspace that has a count, as (workspace, channel, count).
+    pub(super) fn counted(&self) -> Vec<(String, String, sot_chat::count::Count)> {
+        let counters = lock(&self.counters);
+        counters.iter().flat_map(|(w, c)| c.counted().into_iter().map(move |(ch, n)| (w.clone(), ch.to_string(), n))).collect()
+    }
+
+    /// The state the windows are told, replaced only when it differs.
+    pub(super) fn set_counts(&self, next: ChatCounts) {
+        self.counts.send_if_modified(|now| std::mem::replace(now, next.clone()) != next);
+    }
+
+    /// Woken when a counter changed or ended.
+    pub(super) fn dirty(&self) -> &Notify {
+        &self.dirty
+    }
+
+    /// The counts as the windows are told them now.
+    #[cfg(test)]
+    pub(crate) fn counts(&self) -> ChatCounts {
+        self.counts.borrow().clone()
+    }
+
+    /// A channel's count in the workspace's counter, as the model holds it.
+    #[cfg(test)]
+    pub(crate) fn count_of(&self, workspace: &str, channel: &str) -> Option<sot_chat::count::Count> {
+        lock(&self.counters).get(workspace).map(|c| c.count(channel))
     }
 
     /// The workspaces with a desk.
@@ -592,6 +643,7 @@ impl Own {
     async fn run(mut self, mut watches: Watches, mut ending: mpsc::UnboundedReceiver<oneshot::Sender<()>>) {
         let (done_tx, mut done_rx) = mpsc::channel::<Fetched>(MAX_CHANNELS);
         let (mail_tx, mut mail_rx) = mpsc::channel::<Done>(8);
+        self.open_counts(&mut watches);
         self.mail = self.open_mail(&mut watches, mail_tx);
         loop {
             let at = self.mail.as_ref().and_then(|m| m.wake);
@@ -635,7 +687,24 @@ impl Own {
         self.end();
     }
 
+    /// The counter of this workspace's mapped channels, made before the socket is first taken, so no record of one falls
+    /// before it: the person's id as the start's check read it, and each channel of the unit's plan counted. A plan that is
+    /// no longer this service's gives none (the service was replaced), and nothing is counted.
+    fn open_counts(&self, watches: &mut Watches) {
+        let Some(plan) = self.chat.plan_of(&self.workspace, &self.service) else { return };
+        let person = self.service.api().ok().and_then(|api| api.person_id());
+        let mut counter = Counter::new(person.as_deref());
+        for (_, channel, _) in plan.mappings() {
+            if watches.count(channel).is_ok() {
+                counter.track(channel);
+            }
+        }
+        lock(&self.hub.counters).insert(self.workspace.clone(), counter);
+    }
+
+    /// One take of the socket: the counts see it before the delivery consumes it.
     fn hand_over(&mut self, arrived: Arrived) {
+        self.hub.feed(&self.workspace, &arrived.records, &arrived.gone);
         if let Some(m) = &mut self.mail {
             m.delivery.hand_over(arrived);
         }
@@ -685,6 +754,8 @@ impl Own {
                 m.delivery.filed(now, if result.is_ok() { Verdict::Filed } else { Verdict::Refused })
             }
             Done::Passed(channel, p) => {
+                // What a pass recovered counts too; a post the socket gave first is already counted.
+                self.hub.feed(&self.workspace, &p.mail, &[]);
                 tracing::info!(channel, outcome = ?p.outcome, reads = p.reads, mail = p.mail.len(), limited = p.limited, skipped = p.skipped, "project chat: pass");
                 m.delivery.passed(now, p);
                 false
@@ -901,6 +972,8 @@ impl Own {
         };
         let status = lock(&self.hub.table).end_of(&self.workspace, phase);
         self.hub.send(Evt::Status(Arc::new(status)));
+        lock(&self.hub.counters).remove(&self.workspace);
+        self.hub.dirty.notify_one();
         if let Some(desk) = lock(&self.hub.desks).get_mut(&self.workspace) {
             (desk.running, desk.ending) = (false, None);
         }

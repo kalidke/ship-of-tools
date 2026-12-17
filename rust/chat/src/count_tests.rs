@@ -190,3 +190,20 @@ fn a_post_received_twice_is_counted_once() {
     c.record(&post(10));
     assert_eq!(c.count(C), Count { posts: MAX_POSTS, more: true });
 }
+
+#[test]
+fn counted_names_only_the_channels_that_have_a_count() {
+    let mut c = Counter::new(Some(PERSON));
+    for ch in ["C0BBBB", "C0AAAA", "C0CCCC"] {
+        c.track(ch);
+    }
+    let mut elsewhere = post(5);
+    elsewhere.channel = "C0CCCC".into();
+    let mut quiet = post(6);
+    quiet.channel = "C0BBBB".into();
+    c.record(&elsewhere);
+    c.record(&quiet);
+    c.seen("C0BBBB", &at(6));
+    c.record(&post(7));
+    assert_eq!(c.counted(), [(C, Count { posts: 1, more: false }), ("C0CCCC", Count { posts: 1, more: false })]);
+}

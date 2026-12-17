@@ -276,6 +276,21 @@ async fn a_post_a_pass_recovers_is_marked_by_the_account_the_service_holds() {
     assert!(other.starts_with("[chat] From a channel member (id U0MEM,"), "{other}");
 }
 
+/// A post a pass recovers is counted as a live one is, and one the socket gave too is counted once.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_post_a_pass_recovers_is_counted_once() {
+    let w = world(true).await;
+    serve(&w.lv, History::new().post(&stamp(2)).post(&stamp(3)));
+    let chat = w.start(&w.fake).await;
+    send(&w.lv, 3, "live-3");
+    w.filed_count(2).await;
+    let count = |chat: &Chat| chat.hub().count_of("T0AAAA", "C0AAAA").map(|c| c.posts);
+    assert!(soon(|| count(&chat) == Some(2)).await, "the pass's post and the live one: {:?}", count(&chat));
+    // The pass came and the socket's post with it: nothing counted twice, and the count stays where it is.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(count(&chat), Some(2));
+}
+
 /// A file without `mail_after` opens no delivery: the trap (an inbox that cannot be read, which makes any read of the
 /// inboxes log its name) is read by a delivering file and by none other, and nothing is filed.
 #[tokio::test(flavor = "current_thread")]
