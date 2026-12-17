@@ -8,18 +8,21 @@ const WRITE_TRIES: usize = 2000;
 /// How long a write may block, so a kernel that holds writes cannot hang the job.
 const WRITE_BOUND: Duration = Duration::from_secs(5);
 
-/// Fact 8 — does a stream shut down but still open take a peer's writes and discard them with no error, and does a
-/// write fail once the last descriptor has closed?
+/// Fact 8 — does a peer's write into a stream shut down but still open return Ok, and does a write fail once the last
+/// descriptor on that end has closed? WRITTEN AND NOT YET RUN on macOS: no one has measured either on a Mac.
 ///
 /// `rust/capsule/src/row/server.rs` ends a refused connection by shutting its stream down (`shutdown(Both)`), and the
 /// peer reads end of stream. The row's fix (`ROW-CLOSE-LEFT-THE-STREAM-OPEN-AFTER-EOF`) closes the row's descriptors
 /// before the connection's slot returns, because a client that wrote in the moment between the shut-down and the
-/// close saw every write succeed on a macOS runner. The fix rests on two things read from the kernel's rule and not
-/// measured: the writes of that moment are accepted and discarded, and a write fails once the last descriptor on the
-/// row's end has closed. Both are asserted here, on a real accepted connection with the row's two descriptors (the
-/// accepted handle and one clone), so that a change in either reports itself as this named red test.
+/// close saw every write succeed on a macOS runner. The fix rests on two things read from the kernel's rule: the
+/// peer's writes of that moment return Ok, and a write fails once the last descriptor on the row's end has closed.
+/// Both are asserted here on a real accepted connection. The row holds four descriptors of its end (the accepted
+/// handle, the writer's half, the writer's closer clone and the run's clone); the test holds two, since only the last
+/// one closing matters. Whether the kernel discards those writes or buffers them is not asserted: eight kilobytes fit
+/// a socket buffer either way. A failure counts only as `BrokenPipe`, `ConnectionReset` or `NotConnected`; a
+/// `WouldBlock` or `TimedOut` would be the kernel holding the writes, the opposite fact.
 #[test]
-fn a_write_into_a_shut_down_stream_is_discarded_until_its_last_descriptor_closes() {
+fn a_write_into_a_shut_down_stream_returns_ok_until_its_last_descriptor_closes() {
     let tmp = tempfile::Builder::new().prefix("sot-t").tempdir_in("/tmp").expect("a short, private run dir");
     let sock = tmp.path().join("s");
     let listener = UnixListener::bind(&sock).unwrap_or_else(|e| panic!("bind {}: {e}", sock.display()));
@@ -41,7 +44,7 @@ fn a_write_into_a_shut_down_stream_is_discarded_until_its_last_descriptor_closes
     fact(&format!("with the row's descriptors still open the peer's writes returned {while_open:?}"));
     assert!(
         while_open.iter().all(|r| r.is_ok()),
-        "the peer's writes into a shut-down stream that is still open must be accepted and discarded, got {while_open:?}"
+        "the peer's writes into a shut-down stream that is still open must return Ok, got {while_open:?}"
     );
 
     drop(accepted);
@@ -56,7 +59,11 @@ fn a_write_into_a_shut_down_stream_is_discarded_until_its_last_descriptor_closes
     }
     fact(&format!("after the row's last descriptor closed the peer's write failed at (try, error) {failed_after:?}"));
     assert!(
-        failed_after.is_some(),
-        "a write must fail once the row's last descriptor has closed; {WRITE_TRIES} writes all returned Ok"
+        matches!(
+            failed_after,
+            Some((_, ErrorKind::BrokenPipe | ErrorKind::ConnectionReset | ErrorKind::NotConnected))
+        ),
+        "a write must fail with a closed-connection error once the row's last descriptor has closed; got {failed_after:?} \
+         ({WRITE_TRIES} tries; None means every write returned Ok)"
     );
 }
