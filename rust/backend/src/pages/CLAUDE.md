@@ -164,8 +164,8 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   every other, so a page holding the right opens other pages only through the `open` verb, never `window.open` (an
   opened page would hold `opener`), and keeps its own URL, which holds its nonce, out of storage that other entries
   with a right read. A page the person opens plainly is at the plain port, another origin, and shares none of its storage
-  or its scripts' reach, but cookies ignore ports: every page at `127.0.0.1` reads a cookie any other sets, so an entry
-  keeps neither its URL nor its nonce in a cookie.
+  or its scripts' reach, but cookies ignore ports: every page at `127.0.0.1` reads and sets a cookie any other can, so
+  an entry keeps neither its URL nor its nonce in a cookie and acts on no cookie it reads.
 - Three verbs read and change the person's shared workspace records: `shared.read` (with an optional `after`, a
   revision), `shared.change` (`sets`, a list) and `shared.dismiss` (`change_id`). Pages does not hold the work: the
   server gives `PageVerbs`, by `with_shared`, one optional capability, `SharedOps`, of three operations, each taking the
