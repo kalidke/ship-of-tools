@@ -169,9 +169,13 @@ async fn a_target_through_a_symlinked_folder_under_a_mount_folder_names_that_fol
     remove_root(serial);
 }
 
+/// The policy of every sandboxed response: an opaque origin that can still download, open a tab, submit a form and show a
+/// dialog (never the flags that give the origin back or let the document leave the sandbox).
+const SANDBOX: &str = "Content-Security-Policy: sandbox allow-scripts allow-downloads allow-popups allow-forms allow-modals\r\n";
+
 /// A grant with the shared right and a reply scope gives both to its entry document alone. Every other document it serves,
 /// inside the site folder or reached through a tracked link to a share (which other people may write), has neither and is
-/// sandboxed (an opaque origin, so it cannot read the entry's address and its posts carry `Origin: null`). The entry is
+/// sandboxed (an opaque origin: its posts carry `Origin: null`). The entry is
 /// the entry again, with both rights, after a move away and back, and a folder URL is its index.
 #[tokio::test]
 async fn only_the_entry_of_a_shared_grant_has_its_rights_and_every_other_document_is_sandboxed() {
@@ -206,7 +210,7 @@ async fn only_the_entry_of_a_shared_grant_has_its_rights_and_every_other_documen
     for entry in ["site/index.html", "site/"] {
         assert_eq!(states(format!("/{nonce}/{entry}")).await, (yes.clone(), all.clone()), "{entry}");
         let (status, head, _) = get(addr, &format!("/{nonce}/{entry}"), &[]).await;
-        assert!(status == 200 && !head.contains("Content-Security-Policy"), "{entry}: {head}");
+        assert!(status == 200 && !head.contains("Content-Security-Policy") && !head.contains("Access-Control-Allow-Origin"), "{entry}: {head}");
     }
     for other in others {
         assert_eq!(states(format!("/{nonce}/{other}")).await, (no.clone(), none.clone()), "{other}");
@@ -214,7 +218,9 @@ async fn only_the_entry_of_a_shared_grant_has_its_rights_and_every_other_documen
     for other in &others[..4] {
         let (status, head, _) = get(addr, &format!("/{nonce}/{other}"), &[]).await;
         assert_eq!(status, 200, "{other}: nothing under a grant with rights exchanges: {head}");
-        assert!(head.contains("Content-Security-Policy: sandbox allow-scripts\r\n"), "{other}: {head}");
+        assert!(head.contains(SANDBOX), "{other}: {head}");
+        assert!(head.contains("Access-Control-Allow-Origin: *\r\n"), "{other}: {head}");
+        assert!(!head.contains("allow-same-origin") && !head.contains("allow-top-navigation") && !head.contains("escape-sandbox"), "{head}");
     }
     assert_eq!(get(addr, &format!("/{nonce}/site/nothing.html"), &[]).await.0, 404);
     // A sandboxed document sends `Origin: null`, even for a no-cors text/plain post: the channel runs nothing for it,
@@ -229,12 +235,9 @@ async fn only_the_entry_of_a_shared_grant_has_its_rights_and_every_other_documen
         assert!(text.starts_with("HTTP/1.1 403"), "{path}: {text}");
         assert!(!text.contains("reply_scope"), "{path}: {text}");
     }
-    // A sandboxed page's fonts load only if the font file allows its opaque origin; nothing else is opened up.
+    // A font a sandboxed page asks for is itself a sandboxed document: it has the same headers as any other.
     let (status, head, _) = get(addr, &format!("/{nonce}/site/k.woff2"), &[]).await;
-    assert!(status == 200 && head.contains("Access-Control-Allow-Origin: *\r\n"), "{head}");
-    assert!(head.contains("Content-Security-Policy: sandbox allow-scripts\r\n"), "{head}");
-    let (_, head, _) = get(addr, &format!("/{nonce}/site/sub/index.html"), &[]).await;
-    assert!(!head.contains("Access-Control-Allow-Origin"), "{head}");
+    assert!(status == 200 && head.contains(SANDBOX) && head.contains("Access-Control-Allow-Origin: *\r\n"), "{head}");
     // Back at the entry after the moves away, the rights are the entry's again.
     assert_eq!(states(format!("/{nonce}/site/index.html")).await, (yes, all));
     remove_root(OWNER);

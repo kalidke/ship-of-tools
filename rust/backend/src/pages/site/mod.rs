@@ -140,15 +140,10 @@ pub fn pool_ports() -> std::ops::RangeInclusive<u16> {
 /// security review) or every port is held by an owner not away (the caller
 /// surfaces "slots busy"; the two cases share one message since the RNG
 /// failure should never actually happen).
-#[cfg(test)] // `docs.open` calls `assign_pool_port_scoped`; the tests keep this one-argument form
-pub fn assign_pool_port(owner: u64, site: Site, away: impl FnOnce() -> Vec<u64>) -> Option<(u16, String)> {
-    assign_pool_port_scoped(owner, site, "", ReplyScope::None, away)
-}
-
-/// A pool grant never has the shared right: a root-relative page shares its origin and cookie with every page the port
-/// served before it.
-pub(super) fn assign_pool_port_scoped(owner: u64, site: Site, entry: &str, scope: ReplyScope, away: impl FnOnce() -> Vec<u64>) -> Option<(u16, String)> {
-    let root = Arc::new(Grant::new(site, entry, scope, false));
+/// A pool grant is an ordinary one: a root-relative page shares its origin and cookie with every page the port served
+/// before it, so `docs.open` gives it neither a reply scope nor the shared right.
+pub(super) fn assign_pool_port(owner: u64, site: Site, away: impl FnOnce() -> Vec<u64>) -> Option<(u16, String)> {
+    let root = Arc::new(Grant::ordinary(Arc::new(site)));
     let secret = random_token()?;
     let mut g = POOL.write().unwrap_or_else(|p| p.into_inner());
     if let Some(port) = g
@@ -436,7 +431,7 @@ static EMBED_OF: RwLock<BTreeMap<String, String>> = RwLock::new(BTreeMap::new())
 /// An ordinary grant (no reply scope, no shared right) for an already-confined page that the prefix page `caller` shows
 /// in a frame, replacing that caller's last embed: the path its own origin resolves, `/<nonce>/<relative>`, so the frame
 /// is served on the caller's origin locally and through a remote window's proxy alike. Every response of it is sandboxed
-/// (`Content-Security-Policy: sandbox allow-scripts`), so the framed document has an opaque origin: it cannot read its
+/// (`SANDBOX_HEADERS`), so the framed document has an opaque origin: it cannot read its
 /// parent, and its POSTs carry `Origin: null`, which the page channel refuses.
 pub(super) fn embed_grant_path(owner: u64, caller: &str, site: Site, relative: &str) -> Option<String> {
     let old = EMBED_OF.write().unwrap_or_else(|p| p.into_inner()).remove(caller);
@@ -604,10 +599,12 @@ async fn refuse_method(stream: &mut TcpStream, method: &str) -> Result<bool> {
     .await
 }
 
-/// Whether a file is a font, by the extension `content_type` names a font type for.
-fn is_font(path: &Path) -> bool {
-    content_type(path).starts_with("font/")
-}
+/// The headers of every sandboxed response. The sandbox leaves the document an opaque origin (never `allow-same-origin`,
+/// `allow-top-navigation` or `allow-popups-to-escape-sandbox`), which is the whole boundary: what it posts carries
+/// `Origin: null` and is refused. The other flags give back what a person's click expects (a download, a new tab, a form,
+/// a dialog), and `Access-Control-Allow-Origin: *` lets the document read what the page server answers it (a `fetch`, a
+/// module script, a font), which it could read as a plain page anyway. Storage, cookies and workers stay lost.
+const SANDBOX_HEADERS: &str = "Content-Security-Policy: sandbox allow-scripts allow-downloads allow-popups allow-forms allow-modals\r\nAccess-Control-Allow-Origin: *\r\n";
 
 /// One request, from its target to its reply. Returns whether the connection stays open.
 async fn serve_request(stream: &mut TcpStream, buf: &mut Vec<u8>, request: &Request, mode: ServeMode, verbs: &PageVerbs) -> Result<bool> {
@@ -717,9 +714,8 @@ async fn serve_request(stream: &mut TcpStream, buf: &mut Vec<u8>, request: &Requ
     };
 
     let decoded = percent_decode(&rest);
-    let cookie_only = matches!(&capability, Capability::Pool { secret, .. } if secret.is_empty());
-    // Both rights belong to the entry document alone; a request that carries no query secret on a pool port has neither.
-    let (scope, shared) = if cookie_only { (ReplyScope::None, false) } else { grant.rights_at(&decoded) };
+    // Both rights belong to the entry document alone.
+    let (scope, shared) = grant.rights_at(&decoded);
     if method == "POST" {
         return verbs.serve(stream, buf, request, &capability, &scope, shared, set_cookie.as_deref()).await;
     }
@@ -739,11 +735,7 @@ async fn serve_request(stream: &mut TcpStream, buf: &mut Vec<u8>, request: &Requ
     // no-cache so a rebuilt site is picked up without a hard browser refresh.
     let mut extra = String::from("Cache-Control: no-cache\r\n");
     if grant.sandboxed_at(&decoded) {
-        extra.push_str("Content-Security-Policy: sandbox allow-scripts\r\n");
-    }
-    if is_font(&resolved) {
-        // A sandboxed page has an opaque origin, and a font loads only across origins that allow it.
-        extra.push_str("Access-Control-Allow-Origin: *\r\n");
+        extra.push_str(SANDBOX_HEADERS);
     }
     if let Some(cookie) = &set_cookie {
         extra.push_str(&format!("Set-Cookie: {cookie}\r\n"));

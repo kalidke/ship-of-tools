@@ -323,11 +323,14 @@ pub async fn handle_docs_open(
             "root_relative_links",
         ));
     }
-    // A root-relative page rides a pool port, whose cookie any earlier page on the port also holds.
-    if req.shared && root_relative {
+    // A root-relative page rides a pool port, whose cookie any earlier page on the port also holds, so no right goes to it.
+    if (req.shared || direct != ReplyScope::None) && root_relative {
         return Ok(err(
-            format!("{} uses root-relative links; a page opened with the shared right must use relative URLs", req.path),
-            "shared_needs_relative_urls",
+            format!(
+                "{} uses root-relative links, such as /assets/app.js; a page opened with a reply scope or the shared right must use relative paths, such as assets/app.js",
+                req.path
+            ),
+            "rights_need_relative_urls",
         ));
     }
     let root = narrow_to_links(root, &dir, &links).await;
@@ -347,7 +350,7 @@ pub async fn handle_docs_open(
     let mut site = Some(site);
     if root_relative {
         let site = site.take().expect("site");
-        let assigned = crate::pages::site::assign_pool_port_scoped(owner, site, &rel, direct.clone(), away_sites);
+        let assigned = crate::pages::site::assign_pool_port(owner, site, away_sites);
         match assigned {
             Some(assigned) => pool_port = Some(assigned),
             None => {

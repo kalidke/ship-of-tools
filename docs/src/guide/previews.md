@@ -141,7 +141,7 @@ script supplies a handle; it cannot select an arbitrary file. These actions need
 `202` with `{ok: true}`. They go to the page's own window even when another window is in use, locally and through a
 remote window's page proxy. `{verb: "open", handle, embed: true}` instead answers `200` with `{ok: true, url}`, a
 path on the calling page's own origin for an `<iframe>`, and opens nothing. The framed page is served sandboxed
-(`Content-Security-Policy: sandbox allow-scripts`), so it cannot read its parent and its own requests to the page
+(`Content-Security-Policy: sandbox`, see below), so it cannot read its parent and its own requests to the page
 channel are refused: it can be read but calls no verb. A page keeps one embed at a time, so a new one replaces the last.
 
 Replies are JSON and never cached. A refusal has `error` (the explanation) and `code`: `not_a_row` (409, including a
@@ -158,13 +158,16 @@ is typed at once at the session's free prompt, or held until the prompt frees, a
 became of it. `sot-fe docs --shared` also admits the page to the shared-workspace verbs, and `states` answers `shared: true` or `false`.
 A page opened with a reply scope or this right has them on its entry document alone, the page you opened (a folder and its
 index are one entry). Every other document it serves, whether in the same folder, reached by a link out of it or framed
-by the page, is shown sandboxed: it has neither, it cannot read the entry's address, and what it posts is refused.
-Following a link from the entry therefore stays at the same address, and a link back to the entry has both again. The
-cost is that a sandboxed document cannot `fetch`, use `XMLHttpRequest` or load module scripts, and on a page served
-from its own port (one whose links start with `/`) its styles, scripts and images do not load; classic scripts, styles
-and images from a page at the shared address do load, and so do its fonts. The window grants it only to the one page that `[home] page`
-names in its `settings.toml`, and only if that page uses relative URLs; any other page is not opened, and the window says
-why. The shared-workspace verbs `shared.read`, `shared.change` and `shared.dismiss` answer a page without that right
+by the page, is shown sandboxed: it has neither, and what it posts is refused. Following a link from the entry therefore
+stays at the same address, and a link back to the entry has both again. A sandboxed document can still download, open a
+new tab, submit a form, show a dialog and read what the page's server answers it (`fetch`, module scripts, fonts); it
+loses `localStorage`, `sessionStorage`, cookies and workers, and on a page served from its own port (one whose links
+start with `/`) a reply scope or this right is refused, so such a page has neither. The rights follow the entry document
+whatever markup it takes in, so an entry must not insert another document's HTML into itself (it would run with the
+entry's rights), nor act on what a sandboxed page sends it (a query, a fragment, a message). A page that another route
+gives the entry's address, such as a plain page the sandboxed document opens, can use it; that is a known gap
+(`docs/defects.md`, GRANT-RIGHTS-SHARE-THE-PREFIX-ORIGIN). The window grants it only to the one page that `[home] page`
+names in its `settings.toml`, and only if that page uses relative URLs; any other page is not opened, and the daemon's refusal names relative paths. The shared-workspace verbs `shared.read`, `shared.change` and `shared.dismiss` answer a page without that right
 403 `no_shared_scope`, and one with it 409 `not_joined` until this computer's daemon has joined a shared workspace with `sotd shared join`; once it has, they read and change the workspace's records.
 
 The typing rechecks the mark and the target handle and uses the wake's free-prompt gate, sharing one typing attempt

@@ -105,6 +105,19 @@ impl SiteUrl {
 
 struct Reply { status: u16, headers: String, body: Vec<u8> }
 
+/// A sandboxed response: an opaque origin that can still download, open a tab, submit a form, show a dialog and read what
+/// the page server answers it, and never the flags that would give the origin back or let it leave the sandbox.
+fn assert_sandboxed(headers: &str) {
+    let policy = headers.lines().find(|l| l.starts_with("Content-Security-Policy: ")).unwrap_or_else(|| panic!("not sandboxed: {headers}"));
+    assert_eq!(policy, "Content-Security-Policy: sandbox allow-scripts allow-downloads allow-popups allow-forms allow-modals");
+    assert!(headers.contains("Access-Control-Allow-Origin: *\r\n"), "{headers}");
+}
+
+/// A document that is not sandboxed: no policy, and never the cross-origin header a sandboxed page's reads need.
+fn assert_plain(headers: &str) {
+    assert!(!headers.contains("Content-Security-Policy") && !headers.contains("Access-Control-Allow-Origin"), "{headers}");
+}
+
 impl Reply {
     fn json(&self) -> Value {
         assert!(self.headers.contains("Cache-Control: no-store\r\n"), "{}", self.headers);
@@ -255,8 +268,8 @@ async fn an_embedded_question_page_is_on_the_callers_origin_and_one_per_caller()
     let framed_file = framed.raw("GET", None, "", "").await;
     assert_eq!(framed_file.status, 200);
     // The frame has an opaque origin: it cannot read its parent, and its POSTs carry `Origin: null`, which is refused.
-    assert!(framed_file.headers.contains("Content-Security-Policy: sandbox allow-scripts\r\n"), "{}", framed_file.headers);
-    assert!(!caller.raw("GET", None, "", "").await.headers.contains("Content-Security-Policy"), "the caller itself is not sandboxed");
+    assert_sandboxed(&framed_file.headers);
+    assert_plain(&caller.raw("GET", None, "", "").await.headers);
     let mut stream = framed.connect().await;
     let head = format!("POST {} HTTP/1.1\r\nHost: {}\r\nOrigin: null\r\nContent-Length: 17\r\nConnection: close\r\n\r\n{{\"verb\":\"states\"}}",
         framed.target, framed.host);
@@ -271,50 +284,50 @@ async fn an_embedded_question_page_is_on_the_callers_origin_and_one_per_caller()
 }
 
 /// A scoped grant's reply scope belongs to its entry document alone. Every other document it serves is sandboxed and has
-/// no scope, so a link from the entry exchanges nothing: the page stays on the grant's own address (a pool port's cookie
-/// reaches it, and its secret never leaves the entry's URL).
+/// no scope, so a link from the entry exchanges nothing: the page stays on the grant's own address.
 #[tokio::test]
-async fn a_document_other_than_the_entry_of_a_scoped_grant_is_sandboxed_with_no_scope_in_both_servers() {
+async fn a_document_other_than_the_entry_of_a_scoped_grant_is_sandboxed_with_no_scope() {
     let _serial = SERIAL.lock().await;
     let (env, mut a) = setup("page-scope-navigation").await;
-    for pool in [false, true] {
-        let folder = env.workspace_project_root.join(if pool { "pool" } else { "prefix" });
-        std::fs::create_dir_all(&folder).unwrap();
-        std::fs::write(folder.join("index.html"), if pool { "<script src=\"/a.js\"></script>" } else { "<p>Entry</p>" }).unwrap();
-        std::fs::write(folder.join("other page.html"), "<p>Other document</p>").unwrap();
-        std::fs::write(folder.join("a.js"), "// asset").unwrap();
-        for scope in [json!({"scope": "row", "workspace_id": ROW}), json!({"scope": "all"})] {
-            let direct = open_scoped(&mut a, &folder.join("index.html"), scope.clone()).await;
-            assert_eq!(reply_scope(&direct).await, scope);
-            let entry_file = direct.raw("GET", None, "", "").await;
-            assert_eq!(entry_file.status, 200);
-            assert!(!entry_file.headers.contains("Content-Security-Policy"), "the entry is not sandboxed");
-            let (path, query) = direct.target.split_once('?').unwrap_or((&direct.target, ""));
-            let parent = path.rsplit_once('/').unwrap().0;
-            let suffix = if query.is_empty() { String::new() } else { format!("?{query}") };
-            let other = SiteUrl { target: format!("{parent}/other%20page.html{suffix}"), ..direct.clone() };
-            if pool {
-                let cookie = entry_file.headers.lines().find_map(|l| l.strip_prefix("Set-Cookie: ")).unwrap().split(';').next().unwrap();
-                let bare = SiteUrl { target: format!("{parent}/other%20page.html"), ..direct.clone() };
-                let file = bare.raw("GET", None, &format!("Cookie: {cookie}\r\n"), "").await;
-                assert_eq!(file.status, 200, "a browser's relative navigation carries its cookie and is served in place");
-                assert!(file.headers.contains("Content-Security-Policy: sandbox allow-scripts\r\n"), "{}", file.headers);
-                let asset = SiteUrl { target: "/a.js".into(), ..direct.clone() };
-                assert_eq!(asset.raw("GET", None, &format!("Cookie: {cookie}\r\n"), "").await.status, 200, "root-relative assets still load");
-            }
-            let file = other.raw("GET", None, "", "").await;
-            assert_eq!(file.status, 200, "another document exchanges nothing");
-            assert_eq!(file.body, b"<p>Other document</p>");
-            assert!(file.headers.contains("Content-Security-Policy: sandbox allow-scripts\r\n"), "{}", file.headers);
-            assert_eq!(reply_scope(&other).await, json!({"scope": "none"}));
-            assert_eq!(reply_scope(&direct).await, scope, "the entry keeps its own scope");
-            if pool {
-                let replacement = open_scoped(&mut a, &folder.join("index.html"), scope.clone()).await;
-                direct.post(json!({"verb": "states"})).await.code(403, "forbidden");
-                assert_eq!(reply_scope(&replacement).await, scope);
-            }
-        }
+    let folder = env.workspace_project_root.join("prefix");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("index.html"), "<p>Entry</p>").unwrap();
+    std::fs::write(folder.join("other page.html"), "<p>Other document</p>").unwrap();
+    for scope in [json!({"scope": "row", "workspace_id": ROW}), json!({"scope": "all"})] {
+        let direct = open_scoped(&mut a, &folder.join("index.html"), scope.clone()).await;
+        assert_eq!(reply_scope(&direct).await, scope);
+        assert_plain(&direct.raw("GET", None, "", "").await.headers);
+        let parent = direct.target.rsplit_once('/').unwrap().0;
+        let other = SiteUrl { target: format!("{parent}/other%20page.html"), ..direct.clone() };
+        let file = other.raw("GET", None, "", "").await;
+        assert_eq!(file.status, 200, "another document exchanges nothing");
+        assert_eq!(file.body, b"<p>Other document</p>");
+        assert_sandboxed(&file.headers);
+        assert_eq!(reply_scope(&other).await, json!({"scope": "none"}));
+        assert_eq!(reply_scope(&direct).await, scope, "the entry keeps its own scope");
     }
+}
+
+/// A page that uses root-relative links rides a pool port, whose cookie every earlier page on the port also holds, so it
+/// is opened with no right: a reply scope or the shared right is refused, with words that say to use relative paths.
+#[tokio::test]
+async fn a_root_relative_page_is_refused_a_reply_scope_with_words_that_say_what_to_do() {
+    let _serial = SERIAL.lock().await;
+    let (env, mut a) = setup("page-scope-pool").await;
+    let folder = env.workspace_project_root.join("pool");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("index.html"), "<script src=\"/a.js\"></script>").unwrap();
+    std::fs::write(folder.join("a.js"), "// asset").unwrap();
+    for (scope, shared) in [(json!({"scope": "row", "workspace_id": ROW}), false), (json!({"scope": "all"}), false), (json!({"scope": "none"}), true)] {
+        let res = call(&mut a, 22, op::DOCS_OPEN, json!({"path": folder.join("index.html"), "direct": scope, "shared": shared})).await;
+        assert_eq!(res.payload["code"], "rights_need_relative_urls", "{res:?}");
+        let words = res.payload["error"].as_str().unwrap();
+        assert!(words.contains("relative paths") && words.contains("assets/app.js"), "{words}");
+        assert!(res.payload.get("url").is_none());
+    }
+    let open = open(&mut a, &folder.join("index.html")).await;
+    assert!(open.target.contains("?secret="), "without a right the page opens on its pool port");
+    assert_plain(&open.raw("GET", None, "", "").await.headers);
 }
 
 #[tokio::test]
@@ -383,14 +396,14 @@ async fn a_document_other_than_the_entry_of_a_shared_grant_has_neither_right_and
         assert_eq!(shared_right(&entry).await, json!(true));
         let entry_file = entry.raw("GET", None, "", "").await;
         assert_eq!(entry_file.status, 200);
-        assert!(!entry_file.headers.contains("Content-Security-Policy"), "the entry is not sandboxed");
+        assert_plain(&entry_file.headers);
         // A link in the page, `<a href="other page.html">`, is what a browser sends: the page's own nonce path.
         let parent = entry.target.rsplit_once('/').unwrap().0;
         let other = SiteUrl { target: format!("{parent}/other%20page.html"), ..entry.clone() };
         let file = other.raw("GET", None, "", "").await;
         assert_eq!(file.status, 200, "a shared grant exchanges nothing, scoped or not");
         assert_eq!(file.body, b"<p>Other document</p>");
-        assert!(file.headers.contains("Content-Security-Policy: sandbox allow-scripts\r\n"), "{}", file.headers);
+        assert_sandboxed(&file.headers);
         assert_eq!((shared_right(&other).await, reply_scope(&other).await), (json!(false), json!({"scope": "none"})));
         let back = SiteUrl { target: other.target.replace("other%20page.html", "index.html"), ..other.clone() };
         assert_eq!((shared_right(&back).await, reply_scope(&back).await), (json!(true), scope.clone()));
@@ -402,7 +415,7 @@ async fn a_document_other_than_the_entry_of_a_shared_grant_has_neither_right_and
 /// documents of its folder and back: the entry (the map) has both rights each time and keeps its address, the other
 /// document has neither, and the window's later opens do not end the grant.
 #[tokio::test]
-async fn the_home_pages_grant_keeps_its_address_and_authority_across_its_site() {
+async fn the_home_pages_entry_keeps_its_address_and_both_rights_while_its_other_documents_have_neither() {
     let _serial = SERIAL.lock().await;
     let (env, mut a) = setup("page-home-site").await;
     let folder = env.workspace_project_root.join("home-site");
@@ -454,7 +467,7 @@ async fn the_shared_right_is_refused_to_a_connection_of_no_window_and_to_a_pool_
     for scope in [json!({"scope": "none"}), json!({"scope": "row", "workspace_id": ROW})] {
         let res = call(&mut a, 22, op::DOCS_OPEN,
             json!({"path": folder.join("index.html"), "direct": scope, "shared": true})).await;
-        assert_eq!(res.payload["code"], "shared_needs_relative_urls", "{res:?}");
+        assert_eq!(res.payload["code"], "rights_need_relative_urls", "{res:?}");
         assert!(res.payload.get("url").is_none());
     }
     let open = open(&mut a, &folder.join("index.html")).await;

@@ -7,11 +7,11 @@ use sot_protocol::{PageSlot, ReplyScope};
 
 pub(super) struct Grant {
     pub site: Arc<Site>,
-    /// The entry document's path; empty for a grant with neither right, which has no entry.
-    entry: String,
+    /// The entry document's path; `None` for a grant with neither right, which has no entry.
+    entry: Option<String>,
     scope: ReplyScope,
     shared: bool,
-    /// Served with `Content-Security-Policy: sandbox allow-scripts`: the framed page has an opaque origin.
+    /// Served sandboxed (`SANDBOX_HEADERS`): the framed page has an opaque origin.
     embed: bool,
     /// The place in its window this grant is held for; a window holds one grant for each slot, outside the eviction queue.
     slot: PageSlot,
@@ -19,11 +19,11 @@ pub(super) struct Grant {
 
 impl Grant {
     pub fn ordinary(site: Arc<Site>) -> Self {
-        Self { site, entry: String::new(), scope: ReplyScope::None, shared: false, embed: false, slot: PageSlot::None }
+        Self { site, entry: None, scope: ReplyScope::None, shared: false, embed: false, slot: PageSlot::None }
     }
 
     pub fn new(site: Site, entry: &str, scope: ReplyScope, shared: bool) -> Self {
-        let entry = if scope != ReplyScope::None || shared { entry_path(entry) } else { String::new() };
+        let entry = (scope != ReplyScope::None || shared).then(|| entry_path(entry));
         Self { entry, scope, shared, ..Self::ordinary(Arc::new(site)) }
     }
 
@@ -40,17 +40,15 @@ impl Grant {
     /// The ordinary grant of a page another page shows in a frame.
     pub fn embedded(site: Site) -> Self { Self { embed: true, ..Self::ordinary(Arc::new(site)) } }
 
-    fn has_rights(&self) -> bool { self.scope != ReplyScope::None || self.shared }
-
     /// The reply scope and the shared right of the document at `path`: the grant's own at the entry, none anywhere else.
     pub fn rights_at(&self, path: &str) -> (ReplyScope, bool) {
-        if self.has_rights() && entry_path(path) == self.entry { (self.scope.clone(), self.shared) } else { (ReplyScope::None, false) }
+        if self.entry.as_deref() == Some(entry_path(path).as_str()) { (self.scope.clone(), self.shared) } else { (ReplyScope::None, false) }
     }
 
     /// Whether the document at `path` is served sandboxed: every document of an embed, and every document but the entry
     /// of a grant with a right.
     pub fn sandboxed_at(&self, path: &str) -> bool {
-        self.embed || (self.has_rights() && entry_path(path) != self.entry)
+        self.embed || self.entry.as_deref().is_some_and(|entry| entry != entry_path(path))
     }
 }
 

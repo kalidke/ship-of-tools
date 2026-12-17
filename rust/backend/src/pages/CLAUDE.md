@@ -75,18 +75,27 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   or `{scope: "all"}` from the requesting capability and entry, even when an older frontend discarded the opener's field.
 - Both rights, the reply scope and the shared right (below), belong to the entry document alone: the path the open
   named (a folder URL and its index are one entry). Every other document served under a grant that has either, inside the
-  site folder or outside it, is served sandboxed, as an embed is (`Content-Security-Policy: sandbox allow-scripts`; the
-  entry itself is not, and a grant with neither right serves as before). A sandboxed document has an opaque origin, so
-  it cannot read the entry's address (not through `document.referrer`, whose nonce it can still see, nor through
-  `parent`), and what it posts carries `Origin: null`, which the channel refuses before it reads a body (403 `forbidden`,
-  also for a no-cors `text/plain` post: measured in headless Chrome 134, which sends `Origin: null` for it). Nothing
-  exchanges: a link from the entry is served in place on the grant's own address (a prefix nonce, a pool port), and a
-  link back to the entry is the entry again with both rights. A POST elsewhere than the entry has scope `none`. Cost: a
-  document other than the entry loses `fetch`, `XMLHttpRequest` and module scripts (each is a cross-origin read the
-  server gives no CORS answer to); classic scripts, styles and images load, and font files (`font/*` types) carry
-  `Access-Control-Allow-Origin: *`, so its fonts load (measured with a KaTeX font). On a pool port the sandboxed
-  document sends no cookie (the cookie is `SameSite=Strict` and an opaque origin is cross-site), so its root-relative
-  styles, scripts and images answer 403, measured: only the entry of a scoped page on a pool port renders whole.
+  site folder or outside it, is served sandboxed, as an embed is, and has neither: every one of its responses carries
+  `Content-Security-Policy: sandbox allow-scripts allow-downloads allow-popups allow-forms allow-modals` and
+  `Access-Control-Allow-Origin: *` (`SANDBOX_HEADERS`; never `allow-same-origin`, `allow-top-navigation` or
+  `allow-popups-to-escape-sandbox`), and the entry carries neither header. A grant with neither right serves as before.
+  The sandbox gives the document an opaque origin, so what it posts carries `Origin: null`, which the channel refuses
+  before it reads a body (403 `forbidden`; also a no-cors `text/plain` post, from a frame or a popup of it too). Nothing
+  exchanges: a link from the entry is served in place on the grant's own address, and a link back to the entry is the
+  entry again with both rights. A POST elsewhere than the entry has scope `none`. The header gives back a download, a new
+  tab, a form and a dialog, and the other header lets the document read what the page server answers it (`fetch`,
+  module scripts, fonts), which it could read as a plain page. What stays lost to a sandboxed document: `localStorage`,
+  `sessionStorage`, cookies and workers. Limits: the rights follow the entry document, whatever markup it takes in, so
+  an entry must not insert another document's HTML into itself (a `fetch` of one, then `innerHTML`): that markup runs
+  with the entry's rights. The entry also receives whatever a sandboxed page sends it (`window.name` across a
+  navigation, a query or fragment, a `postMessage` from a frame or popup with origin `null`) and must not act on it.
+  A page given the entry's address by another route can use it: a sandboxed document sees its own `location.href` and
+  `document.referrer`, so a plain page it navigates or opens, whose origin is the prefix server's, can read the nonce and
+  post to the entry's path (`docs/defects.md`, GRANT-RIGHTS-SHARE-THE-PREFIX-ORIGIN, open). `/<nonce>/<entry>/` serves
+  the entry's file sandboxed with no rights, and `/<nonce>` is the entry with both rights while its relative assets
+  miss. A page on a pool port is given neither right: `docs.open` refuses a reply scope or the shared right for a page
+  with root-relative links, code `rights_need_relative_urls`, in words that say to use relative paths such as
+  `assets/app.js`, because a pool port's cookie is held by every page the port served before.
   A reply from an entry with no scope is refused, 403 `no_reply_scope`, with words naming how to open the page with a
   scope; no reply is offered to the window's bar, where answers waited unseen and were lost (the maintainer,
   2026-10-27). A reply from a scoped entry needs no window: a `row` scope naming any other row's handle is refused `403 out_of_scope`; otherwise rows' direct delivery
@@ -104,14 +113,10 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   refused in the window with words naming the setting, and nothing is sent), and `docs.open` refuses it from a connection
   that is not a window's (`not_a_window`; the role is the connection's own declaration, so this is attribution among one
   account's programs, and anything that can write the account's files can change the setting: the account boundary
-  stated below). Only the prefix server serves it: a page whose root-relative links put it on a pool port is refused
-  (`shared_needs_relative_urls`, the page must use relative URLs), since a pool port's cookie is held by every page the
-  port served before. Like the reply scope, the right belongs to the entry document alone, so the home page's map, the entry, has both and its
-  other documents (the project page, a page of its site folder, a share it links to) have neither and are sandboxed as
-  above; the window's own later opens, which replace only the slot, never end the grant. Measured in headless Chrome 134
-  with the earlier rules (rights on every document of the folder, the others exchanged or sandboxed only outside it): a
-  share page read the grant's nonce from `document.referrer` or `parent.location` and its `states` post answered 200
-  with scope `all` and the right, and a document of the folder, which shares the entry's origin, could do the same.
+  stated below). Only the prefix server serves it: a page with root-relative links is refused (see the reply scope
+  above). Like the reply scope, the right belongs to the entry document alone, so the home page's map, the entry, has
+  both and its other documents (the project page, a page of its site folder, a share it links to) have neither and are
+  sandboxed as above; the window's own later opens, which replace only the slot, never end the grant.
   A document of any other grant, an embedded or an opened question page included,
   never has it, and nothing a page sends (a body, a query) sets or raises it. `states.shared` reports it for the
   requesting document, and the page channel hands it to the verbs beside the reply scope as a plain bool (`site/mod.rs`
@@ -268,7 +273,7 @@ Elsewhere: rust/frontend/src/pages.rs (the window's page proxy).
 - `proxy.rs`: `proxy.connect`, the loopback allowlist, the browser-port table and its receiver (`PagesGrants`).
 - `site/`: the static-site server (own page).
 - `site/verbs.rs`: the page channel and its server-supplied capabilities (four, and the optional shared operations); it reads no row registry or roster.
-- `site/grant.rs`: entry reply scopes, the grant-wide shared right and the ordinary pool credential used for other document navigation.
+- `site/grant.rs`: a grant's entry, its reply scope and shared right at that entry alone, and which documents are sandboxed.
 
 Page channel tests: `tests/page_channel.rs` drives a real daemon, `docs.open`, separate windows and their redials,
 HTTP capability/Origin checks, states, go-to, page containment, site retention and persistent bodies. The bounded
@@ -308,15 +313,15 @@ then `no_reply_scope` for valid lines from an unscoped page, and no command to a
 on a free stub-agent row.
 Landing A's scope proofs in `tests/page_channel.rs`: `states_reports_the_entry_scope_with_a_canonical_row_id`,
 `a_direct_row_open_refuses_a_page_in_another_known_workspace`, `the_open_verb_always_grants_the_targets_row_and_never_all`,
-`a_document_other_than_the_entry_of_a_scoped_grant_is_sandboxed_with_no_scope_in_both_servers`, and
+`a_document_other_than_the_entry_of_a_scoped_grant_is_sandboxed_with_no_scope`, and
 `a_post_cannot_change_scope_and_an_unscoped_reply_is_refused`. The shared right's proofs in the same file:
 `states_reports_the_shared_right_of_the_grant_and_an_ordinary_open_has_none`,
 `a_document_other_than_the_entry_of_a_shared_grant_has_neither_right_and_the_entry_keeps_both`,
-`the_home_pages_grant_keeps_its_address_and_authority_across_its_site`,
-`the_shared_right_is_refused_to_a_connection_of_no_window_and_to_a_pool_page` and
+`the_home_pages_entry_keeps_its_address_and_both_rights_while_its_other_documents_have_neither`,
+`the_shared_right_is_refused_to_a_connection_of_no_window_and_to_a_pool_page`, `a_root_relative_page_is_refused_a_reply_scope_with_words_that_say_what_to_do` and
 `a_post_cannot_set_the_shared_right_and_a_page_it_opens_or_embeds_has_none`, and in `site/links_case_tests.rs`
 `only_the_entry_of_a_shared_grant_has_its_rights_and_every_other_document_is_sandboxed` (which also holds the refused
-`Origin: null` post and the font header); the window's side is
+`Origin: null` post and the sandbox headers); the window's side is
 `persist/settings_tests.rs::the_shared_right_goes_only_to_the_home_page_the_settings_name` and the native fixture
 `result_target_uses_host_and_listed_identity`. The shared verbs' proofs in
 `site/verbs_tests.rs`: `the_shared_verbs_need_the_right_and_the_operations_and_pass_their_fields`,

@@ -94,8 +94,8 @@ pub struct DocsOpenReq {
     /// base, neither for the preview); an older daemon ignores the slot and opens an ordinary grant.
     #[serde(default, skip_serializing_if = "PageSlot::is_none")]
     pub slot: PageSlot,
-    /// Admits the page to the shared-workspace page verbs. It belongs to the whole grant, not to one entry, and is
-    /// independent of `direct`. Only a window may send it, for a page that uses relative URLs.
+    /// Admits the page to the shared-workspace page verbs. It belongs to the grant's entry document alone, as the
+    /// reply scope does, and is independent of `direct`. Only a window may send it, for a page that uses relative URLs.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub shared: bool,
 }
