@@ -472,6 +472,7 @@ impl State {
             // the helper killed while the page shows: the end is told at the next frame, with its words, and cuts in; the
             // press after it starts another helper
             let first = helpers()[0];
+            #[allow(clippy::disallowed_methods, reason = "the fixture ends the helper it started, by its pid, as a crash would")]
             std::process::Command::new("kill").args(["-9", &first.to_string()]).status()?;
             wait("the view's end", &mut |s| !s.home.shown() && s.status.text().contains("ended"), self)?;
             self.home_event(home::Event::Toggle);
