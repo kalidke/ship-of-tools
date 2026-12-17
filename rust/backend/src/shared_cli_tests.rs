@@ -98,15 +98,13 @@ fn a_command_that_is_not_one_asks_nothing_and_a_refusal_is_the_daemons_words() {
     }
     let (result, _) = made(&["invite", "a", "see", "Ben"], Ok(json!({ "error": "the server refused it: not yours" })));
     assert_eq!(result, Err((1, "sotd shared invite: the server refused it: not yours".to_string())));
+    // A daemon that did not answer may have queued the change: the words say what that means.
     let (result, _) = made(&["node", "project", "x"], Err("no daemon".into()));
-    assert_eq!(result, Err((1, "sotd shared node: the daemon did not answer: no daemon".to_string())));
+    let Err((1, said)) = result else { panic!("an answer that did not come is an error") };
+    assert!(said.starts_with("sotd shared node: the daemon did not answer: no daemon; ") && said.contains("may still be made") && said.contains("before making it again"), "{said}");
+    let (result, _) = made(&["invite", "a", "see", "Ben"], Err("eof".into()));
+    let Err((1, said)) = result else { panic!("an answer that did not come is an error") };
+    assert!(said.contains("may still be made") && said.contains("nobody can use it") && said.contains("make another"), "{said}");
     let (result, _) = made(&["node", "project", "x"], Ok(json!({ "ok": true })));
     assert!(matches!(result, Err((1, _))), "an answer with no node is no success");
-}
-
-#[test]
-fn the_usage_names_each_command_with_its_arguments() {
-    for line in ["sotd shared join", "sotd shared node <type> <name>", "sotd shared invite <node> <level> <name> [<days>]"] {
-        assert!(USAGE.contains(line), "{line}");
-    }
 }

@@ -314,6 +314,40 @@ fn a_refused_hello_is_named() {
     assert_eq!(err, format!("{endpoint}: hello refused: no thanks"));
 }
 
+/// A call that waits long for its reply (a node or an invitation waits on the server) meets the hub's events meanwhile:
+/// it reads frames until its reply or its own bound, never a count of them.
+#[cfg(unix)]
+#[test]
+fn many_events_before_the_reply_do_not_end_the_call() {
+    use std::io::{BufRead, Write};
+    const BOUND: std::time::Duration = std::time::Duration::from_secs(30);
+    let dir = tempfile::Builder::new().prefix("sot-events-").permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700)).tempdir_in("/tmp").expect("tempdir");
+    let path = dir.path().join("d.sock");
+    let listener = std::os::unix::net::UnixListener::bind(&path).expect("bind");
+    let daemon = std::thread::spawn(move || {
+        let (mut conn, _) = listener.accept().expect("accept");
+        let mut reader = std::io::BufReader::new(conn.try_clone().expect("clone"));
+        let mut line = String::new();
+        reader.read_line(&mut line).expect("read the hello");
+        let mut send = |frame: Frame| {
+            let mut bytes = serde_json::to_vec(&frame).unwrap();
+            bytes.push(b'\n');
+            conn.write_all(&bytes).expect("write a frame");
+        };
+        send(Frame::res(0, sot_protocol::op::HELLO, serde_json::json!({})));
+        line.clear();
+        reader.read_line(&mut line).expect("read the request");
+        for n in 0..50 {
+            send(Frame::evt(sot_protocol::op::WORKSPACE_CHANGED, serde_json::json!({ "n": n })));
+        }
+        send(Frame::res(1, "shared.invite", serde_json::json!({ "ok": true })));
+    });
+    let endpoint = format!("unix:{}", path.display());
+    let answer = dial_and_call(&endpoint, "host-a", "shared.invite", serde_json::json!({}), std::time::Duration::from_secs(60));
+    sot_platform::test_wait::within(BOUND, "the fake daemon", move || daemon.join()).unwrap();
+    assert_eq!(answer, Ok(serde_json::json!({ "ok": true })));
+}
+
 #[test]
 fn unrecognised_scheme_names_the_dialable_spellings() {
     let err = connect("carrier-pigeon:whatever", sot_containment::process()).err().expect("must be an error");

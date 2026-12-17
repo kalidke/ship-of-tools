@@ -304,7 +304,12 @@ impl Inner {
             let read = Read {
                 workspace: self.workspace.clone(),
                 since: since.clone(),
-                wait: Some(READ_WAIT),
+                // The server holds a read with nothing new for 25 s and the state turns `connected` only at an answer, so
+                // until there has been one the read asks to be answered at once.
+                wait: Some(match self.status.borrow().state {
+                    LinkState::Connected => READ_WAIT,
+                    _ => 0,
+                }),
                 here: None,
             };
             let sent = Instant::now();

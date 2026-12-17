@@ -612,7 +612,9 @@ async fn when_the_bound_passes_first_the_words_say_nobody_can_use_the_invitation
     }
     assert!(!said.contains("sw1_"), "{said}");
     let said = service.node("project", "Drift study", SHORT).await.unwrap_err();
-    assert!(said.contains("may still be made") && said.contains("the id "), "{said}");
+    for part in ["may still be made", "with the id ", "before making it again"] {
+        assert!(said.contains(part), "{part}: {said}");
+    }
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -722,4 +724,82 @@ fn the_invitations_code_is_in_no_log_line_and_no_file_with_trace_logging_on() {
             assert!(!bytes.windows(secret.len()).any(|w| w == secret.as_bytes()), "{} holds the invitation's code or string", file.display());
         }
     }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_queue_that_outlasts_its_bound_says_the_node_may_still_be_made() {
+    let server = fake(recording(whole(), Arc::new(AtomicBool::new(true)), None)).await;
+    let (_dir, service) = ready(&server).await;
+    let held = service.current().unwrap().link.store().clone().lock_owned().await;
+    let said = service.node("project", "Drift study", LONG).await.unwrap_err();
+    drop(held);
+    for part in ["may still be made", "with the id ", "the link is connected"] {
+        assert!(said.contains(part), "{part}: {said}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn with_the_link_stopped_a_command_is_refused_with_the_links_words_and_nothing_is_queued() {
+    let revoked = (401, json!({ "refused": "revoked", "words": "this key was revoked" }));
+    let server = fake(move |seen| if seen.path == "/v1/read" { Some(revoked.clone()) } else { normal(seen) }).await;
+    let (_dir, service) = joined(&server).await;
+    until("the link stopped", async || service.line().contains("stopped")).await;
+    for said in [service.node("project", "Drift study", LONG).await, service.invite(NODE_A, "see", "Ben", 7, LONG).await] {
+        let said = said.unwrap_err();
+        assert!(said.contains("stopped") && said.contains("revoked"), "{said}");
+    }
+    assert_eq!(server.count("/v1/change"), 0);
+    assert!(read(&service, None).await["waiting"].as_array().unwrap().is_empty(), "nothing was queued");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn while_the_server_does_not_answer_the_words_say_the_change_may_still_be_made_and_how_to_go_on() {
+    let busy = (503, json!({ "refused": "unavailable", "words": "the server is busy" }));
+    let server = fake(recording(whole(), Arc::new(AtomicBool::new(true)), Some(busy))).await;
+    let (_dir, service) = ready(&server).await;
+    let said = service.invite(NODE_A, "see", "Ben", 7, SHORT).await.unwrap_err();
+    for part in ["may still be made", "the link is connecting (", "the server is busy", "nobody can use it", "when `sotd status` says connected"] {
+        assert!(said.contains(part), "{part}: {said}");
+    }
+    let said = service.node("project", "Drift study", SHORT).await.unwrap_err();
+    for part in ["may still be made", "the link is connecting (", "the server is busy", "with the id "] {
+        assert!(said.contains(part), "{part}: {said}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_join_again_is_not_kept_waiting_by_an_invitation_that_waits() {
+    let shown = Arc::new(AtomicBool::new(false));
+    let server = fake(recording(whole(), shown.clone(), None)).await;
+    let (_dir, service) = ready(&server).await;
+    let asking = service.clone();
+    let invite = tokio::spawn(async move { asking.invite(NODE_A, "see", "Ben", 7, LONG).await });
+    until("the change at the server", async || server.count("/v1/change") >= 1).await;
+    let again = tokio::time::timeout(Duration::from_secs(5), service.join(&invitation(WS, &server.addr))).await.expect("the join is not kept waiting for the invitation");
+    assert_eq!(again, Ok((WS.to_string(), ME.to_string())));
+    assert!(!invite.is_finished(), "the invitation still waits for the record");
+    shown.store(true, Ordering::SeqCst);
+    let string = invite.await.unwrap().unwrap();
+    assert!(Invitation::decode(&string).is_ok(), "the new link brought the record: {string}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_invitation_takes_the_first_32_addresses_of_the_links_list() {
+    let record: Vec<String> = (1..=32).map(|n| format!("127.0.0.1:{}", 1000 + n)).collect();
+    let more = json!({ "kind": "server", "id": WS, "fields": { "addresses": record } });
+    let server = fake(recording(whole_with(vec![more]), Arc::new(AtomicBool::new(true)), None)).await;
+    let (_dir, service) = ready(&server).await;
+    until("the record's addresses in the link's list", async || service.current().unwrap().link.addresses().len() == 33).await;
+    let string = service.invite(NODE_A, "see", "Ben", 7, LONG).await.unwrap();
+    assert_eq!(Invitation::decode(&string).unwrap().addresses, record, "the record's 32, and not the invitation's own");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn control_characters_in_a_records_words_do_not_reach_the_terminal() {
+    let nodes = vec![node(NODE_A, "pro\u{1b}[31mject", "Drift", None), node(NODE_B, "paper", "Drift", None)];
+    let server = fake(recording(whole_with(nodes), Arc::new(AtomicBool::new(true)), None)).await;
+    let (_dir, service) = ready(&server).await;
+    let said = invite_op(1, json!({ "node": "Drift", "level": "see", "name": "Ben" }), &service).await.unwrap();
+    let error = said[0].0.payload["error"].as_str().expect("a refusal");
+    assert!(error.contains("pro [31mject") && !error.chars().any(char::is_control), "{error:?}");
 }

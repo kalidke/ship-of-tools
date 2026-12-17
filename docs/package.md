@@ -785,6 +785,6 @@ current tool, its subagents, and a timeline of its last two hours drawn with Cai
 feeding it record lines in its tests; the mod host that would load it, the agent record it reads (a file per row that
 `sotd agent-record`, started by each hook event, appends to) and the window's Mods mode are unbuilt, so no person can
 see it in a window yet. Also in progress, since the maintainer decided on 2026-12-16 that the people of a lab share a
-workspace through a protocol of its own: the shared workspace's client (`rust/shared/`), on a branch, built from the
+workspace through a protocol of its own: the shared workspace's client (`rust/shared/`), built from the
 specification of the workspace protocol and used by no one yet: the daemon can join one shared workspace from an invitation given on standard input (`sotd shared join`), makes a node and an invitation to it from a terminal (`sotd shared node`, `sotd shared invite`), keeps its link across restarts, answers the page's three shared verbs from it and shows one status line, used by no person yet and not yet run against the real server. Queued, not started: the installer-observation
 pass (`pass/install-observe`), and each subsystem's findings in `docs/defects.md`, handled at its pass.

@@ -15,7 +15,8 @@ pub(crate) const USAGE: &str = "usage: sotd shared join
   Paste it and end the input with Ctrl+D (on Windows, Ctrl+Z and then Enter). A terminal does not show what is pasted,
   except on Windows, where the pasted text stays on the screen.
 usage: sotd shared node <type> <name>
-  make a node (a project, a paper, an instrument) in the joined workspace and print its id.
+  make a node (a project, a paper, an instrument) in the joined workspace and print its id. Making one needs the right
+  to change the workspace itself; a right on a project is not that.
 usage: sotd shared invite <node> <level> <name> [<days>]
   make an invitation to a node and print its string, which you give to the person. <node> is a node's id, or its name when
   exactly one active node you see has it; <level> is see, change or manage; <name> is the person's name; <days> is 1 to 30,
@@ -23,8 +24,9 @@ usage: sotd shared invite <node> <level> <name> [<days>]
 
 /// The invitation's text is at most 4,096 bytes; a little more is read so the decoder says why a longer one is refused.
 const MAX_INPUT: u64 = 8192;
-/// A join, a node and an invitation each end within 30 s in the daemon; this waits a little longer for the answer.
-const WITHIN: Duration = Duration::from_secs(40);
+/// A join ends within 30 s in the daemon, and a node or an invitation within the name's lookup, the queue and the wait
+/// (42 s); this waits 6 s longer, so the daemon's own words are not lost.
+const WITHIN: Duration = Duration::from_secs(crate::shared_service::MAKE_WITHIN.as_secs() + 3 * crate::shared_service::STORE_WAIT.as_secs());
 
 /// Runs `sotd shared <args>`; the process's exit code.
 pub(crate) fn run(args: &[String]) -> i32 {
@@ -85,7 +87,12 @@ fn make(args: &[String], ask: impl FnOnce(&str, Value) -> Result<Value, String>)
         _ => return Err((2, USAGE.into())),
     };
     let command = format!("sotd shared {}", args[0]);
-    let answer = ask(verb, payload).map_err(|e| (1, format!("{command}: the daemon did not answer: {e}")))?;
+    // A change that was queued is sent whether or not the command hears of it: say so, with the daemon's own sentence.
+    let may = match field {
+        "node" => "the node may still be made, so look at `sotd status` before making it again",
+        _ => crate::shared_service::UNCONFIRMED_INVITATION,
+    };
+    let answer = ask(verb, payload).map_err(|e| (1, format!("{command}: the daemon did not answer: {e}; {may}")))?;
     match answer.get(field).and_then(Value::as_str) {
         Some(made) => Ok(made.to_string()),
         None => Err((1, format!("{command}: {}", answer.get("error").and_then(Value::as_str).unwrap_or("the daemon's answer holds neither the result nor a refusal")))),

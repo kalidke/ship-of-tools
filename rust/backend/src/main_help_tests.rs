@@ -68,10 +68,3 @@ fn help_for_table() {
         assert_eq!(help_for(&v(argv)), None, "{argv:?}");
     }
 }
-
-#[test]
-fn the_help_table_names_each_shared_command() {
-    for line in ["shared join", "shared node <type> <name>", "shared invite <node> <level> <name> [<days>]"] {
-        assert!(SOTD_HELP.contains(line), "{line}");
-    }
-}

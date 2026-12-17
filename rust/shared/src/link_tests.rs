@@ -349,7 +349,7 @@ async fn a_reads_records_reach_the_store_and_survive_a_reopen() {
     let first = server.read().await;
     assert_eq!(
         first.body,
-        json!({"workspace": WS, "since": null, "wait": 25})
+        json!({"workspace": WS, "since": null, "wait": 0})
     );
     first.answer(
         200,
@@ -955,6 +955,17 @@ async fn a_failed_round_says_why_and_moves_the_revision() {
         revision(&rig).await > before,
         "a page sees the state change"
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_first_read_asks_for_an_answer_at_once_and_a_held_one_after() {
+    let mut server = fake(A_PEM, A_KEY).await;
+    let _rig = Rig::start(&[&server.addr], A_PEM).await;
+    let first = server.read().await;
+    assert_eq!(first.body["wait"], 0, "the first read after a start");
+    first.answer(200, json!({"since": "s1"}));
+    let held = server.read().await;
+    assert_eq!(held.body["wait"], 25, "once the server has answered");
 }
 
 #[tokio::test(start_paused = true)]

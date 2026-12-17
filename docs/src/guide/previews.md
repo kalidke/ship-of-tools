@@ -159,7 +159,7 @@ became of it. `sot-fe docs --shared` also admits the page to the shared-workspac
 site folder, and `states` answers `shared: true` or `false`. The window grants it only to the one page that `[home] page`
 names in its `settings.toml`, and only if that page uses relative URLs; any other page is not opened, and the window says
 why. The shared-workspace verbs `shared.read`, `shared.change` and `shared.dismiss` answer a page without that right
-403 `no_shared_scope`, and one with it 409 `not_joined` until the shared workspace is built; they do nothing else yet.
+403 `no_shared_scope`, and one with it 409 `not_joined` until this computer's daemon has joined a shared workspace with `sotd shared join`; once it has, they read and change the workspace's records.
 
 The typing rechecks the mark and the target handle and uses the wake's free-prompt gate, sharing one typing attempt
 per row. It refuses a dialog, a menu, unsent text a person typed (the refusal quotes a one-line draft) and an

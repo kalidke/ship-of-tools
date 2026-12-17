@@ -65,7 +65,7 @@ impl std::io::Write for PipeIo {
 /// the floor would (the default `Drop` for `std::process::Child` neither
 /// kills nor waits). Also carries the last line the child wrote to its
 /// `stderr` (round-2 item 3): a refused login used to reach the operator
-/// as the generic "no reply to topology.set within 8 frames" -- ssh's own
+/// as the generic "no reply to topology.set within 5s" -- ssh's own
 /// line ("Permission denied", "Could not resolve hostname") is what
 /// `stderr_hint` below folds into the caller's error instead. That line arrives through the drain thread
 /// `split()` spawns and is only ever READ here, never waited for: a
@@ -245,10 +245,9 @@ fn connect(endpoint: &str, sig: &'static sot_containment::Signal) -> Result<Conn
 /// Dial `endpoint`, send a `cli`-role hello declaring `self_host`, then one
 /// `req_op` request, and return its response payload verbatim (the caller
 /// checks for `{"error": ..., "code": ...}` itself — same convention every
-/// other daemon refusal already uses). A handful of unrelated evt frames
-/// arriving before the matching `res` (unlikely on a connection this
-/// short-lived, but the wire protocol allows it) are skipped rather than
-/// treated as a protocol violation.
+/// other daemon refusal already uses). Any number of unrelated frames
+/// arriving before the matching `res` (the daemon sends a connection the
+/// hub's events) are skipped rather than treated as a protocol violation.
 ///
 /// The call owns its deadline: it runs on a thread of its own and waits at most `within`, or until the daemon's
 /// shutdown signal, and at either it cancels its [`Track`] (a bridged ssh child's tree is killed) and returns an error
@@ -318,7 +317,7 @@ fn dial_and_call_tracked(
     // Folds the ssh child's last non-empty stderr line into `msg` on any
     // error path below (round-2 item 3): a refused login otherwise
     // reaches the operator as the generic "no reply to topology.set
-    // within 8 frames" -- the daemon looking mute when `ssh` was the
+    // within 5s" -- the daemon looking mute when `ssh` was the
     // thing that failed. A no-op for unix:/pipe: (`guard` is `None`
     // there, nothing to fold) and safe to call after every kind of
     // failure: it reads a value the drain thread parked, so no error path
@@ -346,13 +345,14 @@ fn dial_and_call_tracked(
     const REQ_ID: u64 = 1;
     codec::write_frame_blocking(&mut w, &Frame::req(REQ_ID, req_op, payload))
         .map_err(|e| fold(&guard, format!("{endpoint}: {req_op}: {e}")))?;
-    for _ in 0..8 {
+    // The daemon sends a connection every event of the hub, so any number of frames can come before the reply; the
+    // wait ends at the caller's `within`, never at a count.
+    loop {
         let frame = codec::read_frame_blocking(&mut br).map_err(|e| fold(&guard, format!("{endpoint}: {req_op} reply: {e}")))?;
         if frame.kind == Kind::Res && frame.id == REQ_ID {
             return Ok(frame.payload);
         }
     }
-    Err(fold(&guard, format!("{endpoint}: no reply to {req_op} within 8 frames")))
 }
 
 /// The `cli` hello every call here sends: this process's identity, declaring `self_host` as its host and its name.

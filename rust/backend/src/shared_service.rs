@@ -28,12 +28,13 @@ const MAX_JOINED: u64 = 64 << 10;
 /// A join, from the first address to the last, ends within this.
 const JOIN_WITHIN: Duration = Duration::from_secs(30);
 /// How long an operation waits for the store, a little past the page's own 5 s answer, so the page always answers first.
-const STORE_WAIT: Duration = Duration::from_secs(6);
+pub(crate) const STORE_WAIT: Duration = Duration::from_secs(6);
 /// How long a join waits for the operations still holding the workspace it replaces: each holds it at most `STORE_WAIT`.
 const LET_GO_WITHIN: Duration = Duration::from_secs(10);
-/// A node or an invitation made from the command line is settled, or given up on, within this: the daemon's answer to
-/// `sotd shared node` and `sotd shared invite` (the command waits a little longer).
-const MAKE_WITHIN: Duration = Duration::from_secs(30);
+/// A node or an invitation made from the command line, once queued, is settled or given up on within this. With the
+/// 6 s each of the name's lookup and the queue before it, the daemon answers within 42 s; the command waits for 48 (it
+/// derives its bound from these two).
+pub(crate) const MAKE_WITHIN: Duration = Duration::from_secs(30);
 /// How often the copy is looked at while a change made from the command line waits to come back in a read.
 const POLL: Duration = Duration::from_millis(50);
 /// An invitation lasts this many days when the command names none.
@@ -212,8 +213,8 @@ impl SharedService {
         }
         let id = new_id().map_err(|w| w.0)?;
         let set = |field: &str, value: &str| Set { kind: "node".into(), id: id.clone(), field: field.into(), expected: Field::Null, value: Field::Text(value.into()) };
-        let late = format!("the server did not confirm the node within {} seconds; it may still be made, with the id {id}", within.as_secs());
-        settle(running, vec![set("type", kind), set("name", name)], within, &late, |store| store.record("node", &id).map(|_| ())).await?;
+        let unconfirmed = format!("the server has not confirmed the node yet; it may still be made, with the id {id}, so look at `sotd status` before making it again");
+        settle(running, vec![set("type", kind), set("name", name)], within, &unconfirmed, |store| store.record("node", &id).map(|_| ())).await?;
         Ok(id)
     }
 
@@ -226,12 +227,10 @@ impl SharedService {
             resolve(&store, node)?
         };
         let terms = Terms { node, level: level.into(), name: name.into(), days };
-        let offer = Offer::make(&running.workspace, running.pin, running.link.addresses(), terms, now()).map_err(|w| w.0)?;
-        let late = format!(
-            "the server did not confirm the invitation within {} seconds; it may still be made, but its code was never shown, so nobody can use it: make another",
-            within.as_secs()
-        );
-        settle(running, offer.sets(), within, &late, |store| offer.finish(store).ok()).await
+        // An invitation holds at most 32 addresses; a list past 4 KiB is refused with the invitation's own words.
+        let addresses = running.link.addresses().into_iter().take(32).collect();
+        let offer = Offer::make(&running.workspace, running.pin, addresses, terms, now()).map_err(|w| w.0)?;
+        settle(running, offer.sets(), within, UNCONFIRMED_INVITATION, |store| offer.finish(store).ok()).await
     }
 
     /// One line for `sotd status`: not joined, or the workspace with its link's state and words.
@@ -239,12 +238,7 @@ impl SharedService {
         let line = match self.current() {
             Some(r) => {
                 let s = r.link.status();
-                let state = match s.state {
-                    LinkState::Connecting(None) => "connecting".to_string(),
-                    LinkState::Connecting(Some(why)) => format!("connecting ({why})"),
-                    LinkState::Connected => "connected".to_string(),
-                    LinkState::Stopped(why) => format!("stopped ({why})"),
-                };
+                let state = state_words(&s.state);
                 let copy = s.copy.map(|c| format!("; its copy on disk is behind ({c})")).unwrap_or_default();
                 format!("shared workspace {}: {state}{copy}", r.workspace)
             }
@@ -353,12 +347,34 @@ fn resolve(store: &Store, node: &str) -> Result<String, String> {
     }
 }
 
+/// An invitation not confirmed yet may still be made, and its string is never shown then. Another is advised only once the
+/// server answers: each one asked for while it does not is made when it comes back, and none of them can be used.
+pub(crate) const UNCONFIRMED_INVITATION: &str = "the server has not confirmed the invitation yet; it may still be made, but its code was never shown, so nobody can use it; when `sotd status` says connected, make another";
+
+/// The link's state in the words `sotd status` uses.
+fn state_words(state: &LinkState) -> String {
+    match state {
+        LinkState::Connecting(None) => "connecting".to_string(),
+        LinkState::Connecting(Some(why)) => format!("connecting ({why})"),
+        LinkState::Connected => "connected".to_string(),
+        LinkState::Stopped(why) => format!("stopped ({why})"),
+    }
+}
+
 /// Queues `sets` as one change from the command line and waits, within `within`, until `done` has its answer from the
-/// copy, the server has refused the change (its words), or the bound passes (`late`). Only the store is held while
-/// waiting, so a join again, which waits for the workspace to be let go (`LET_GO_WITHIN`), is not kept by it.
-async fn settle<T>(running: Arc<Running>, sets: Vec<Set>, within: Duration, late: &str, done: impl Fn(&Store) -> Option<T>) -> Result<T, String> {
+/// copy, the server has refused the change (its words), or the change is not confirmed (the queue's bound or the wait's
+/// passed): then `unconfirmed`, the command's sentence on what may exist and what to do, with the link's state added.
+/// It is refused, unqueued, when the link has stopped already. Only the store is held while waiting, so a join again, which waits for the workspace to be let go
+/// (`LET_GO_WITHIN`), is not kept by it.
+async fn settle<T>(running: Arc<Running>, sets: Vec<Set>, within: Duration, unconfirmed: &str, done: impl Fn(&Store) -> Option<T>) -> Result<T, String> {
+    let link = running.link.watch();
+    if let LinkState::Stopped(why) = &link.borrow().state {
+        return Err(format!("the link to the server has stopped, so nothing was queued: {why}"));
+    }
     let queued = timeout(STORE_WAIT, running.link.queue(sets, now(), "command line")).await;
-    let (change, _) = queued.map_err(|_| "the store did not answer in time".to_string())?.map_err(|e| e.to_string())?;
+    let not_confirmed = || format!("{unconfirmed} (the link is {})", state_words(&link.borrow().state));
+    let Ok(queued) = queued else { return Err(not_confirmed()) };
+    let (change, _) = queued.map_err(|e| e.to_string())?;
     let store = running.link.store().clone();
     drop(running);
     let wait = async {
@@ -375,7 +391,7 @@ async fn settle<T>(running: Arc<Running>, sets: Vec<Set>, within: Duration, late
             tokio::time::sleep(POLL).await;
         }
     };
-    timeout(within, wait).await.unwrap_or_else(|_| Err(late.to_string()))
+    timeout(within, wait).await.unwrap_or_else(|_| Err(not_confirmed()))
 }
 
 /// The store's lock, waited for at most `STORE_WAIT`; the caller is on a blocking thread.
@@ -471,12 +487,11 @@ pub(crate) async fn join_op(req_id: u64, payload: Value, service: &SharedService
     Ok(vec![(Frame::res(req_id, op::SHARED_JOIN, payload), None)])
 }
 
-/// An op's answer: what was made, or `{"error": <words>}`. The words never hold an invitation's code.
-fn answered(what: &str, answer: Result<Value, String>) -> Value {
-    answer.unwrap_or_else(|words| {
-        tracing::warn!(%words, "shared workspace: {what} not made");
-        json!({ "error": words })
-    })
+/// An op's answer: what was made, or `{"error": <words>}`, the words with control characters replaced, since some come
+/// from the server and from other members' records and go to a terminal. Nothing is logged: an argument of the command
+/// may be an invitation given by mistake.
+fn answered(answer: Result<Value, String>) -> Value {
+    answer.unwrap_or_else(|words| json!({ "error": words.replace(char::is_control, " ") }))
 }
 
 /// `shared.node`: `{"type", "name"}`; the reply is `{"ok", "node"}` or `{"error"}`.
@@ -486,7 +501,7 @@ pub(crate) async fn node_op(req_id: u64, payload: Value, service: &SharedService
         (Some(kind), Some(name)) => service.node(kind, name, MAKE_WITHIN).await.map(|id| json!({ "ok": true, "node": id })),
         _ => Err("shared.node takes a `type` and a `name`, each text".to_string()),
     };
-    Ok(vec![(Frame::res(req_id, op::SHARED_NODE, answered("node", made)), None)])
+    Ok(vec![(Frame::res(req_id, op::SHARED_NODE, answered(made)), None)])
 }
 
 /// `shared.invite`: `{"node", "level", "name", "days"?}`; the reply is `{"ok", "invitation"}` or `{"error"}`. The string
@@ -501,7 +516,7 @@ pub(crate) async fn invite_op(req_id: u64, payload: Value, service: &SharedServi
         (Some(node), Some(level), Some(name), Some(days)) => service.invite(node, level, name, days, MAKE_WITHIN).await.map(|string| json!({ "ok": true, "invitation": string })),
         _ => Err("shared.invite takes a `node`, a `level` and a `name`, each text, and `days`, a whole number".to_string()),
     };
-    Ok(vec![(Frame::res(req_id, op::SHARED_INVITE, answered("invitation", made)), None)])
+    Ok(vec![(Frame::res(req_id, op::SHARED_INVITE, answered(made)), None)])
 }
 
 /// `shared.status`: `{"line": <one line>}`.
