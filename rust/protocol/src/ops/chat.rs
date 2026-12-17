@@ -33,7 +33,8 @@ pub const MAX_READ_LINE: usize = 4096;
 pub const MAX_NODE_ID: usize = 4096;
 /// The most channels a `several_channels` refusal names.
 pub const MAX_SEVERAL: usize = 4;
-/// The most channels one `chat.counts` event names: only those with a count.
+/// The most channels one `chat.counts` event names: only those with a count. The daemon tells the first 64 and the event
+/// says nothing of the rest.
 pub const MAX_COUNTED: usize = 64;
 /// The most new posts a channel's count says; more are `more`.
 pub const MAX_COUNT_POSTS: u16 = 100;
@@ -1062,7 +1063,7 @@ pub struct ChatSeenRes {}
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ChatMarks {
-    /// Not asked of Slack yet, or no workspace's user token to ask with.
+    /// Not asked of Slack yet.
     #[default]
     Unknown,
     /// Slack's marker is read: reading in Slack's own apps clears the count.

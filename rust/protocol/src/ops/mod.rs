@@ -548,10 +548,11 @@ pub mod op {
     pub const CHAT_WORKSPACES: &str = "chat.workspaces";
     /// A window tells the hub the newest post a Chat drawer showed the person, so the count of new posts there clears in
     /// every window: [`crate::ops::ChatSeenReq`], reply [`crate::ops::ChatSeenRes`]. Sent only on a connection that has been
-    /// sent a `chat.counts`.
+    /// sent a `chat.counts`; the daemon serves it, and no window sends it yet.
     pub const CHAT_SEEN: &str = "chat.seen";
     /// Server to client push, to a connection whose hello says `reads_chat_counts`: the counts of new posts in the channels
-    /// that have any, the latest state and not a change, [`crate::ops::ChatCounts`].
+    /// that have any, the latest state and not a change, [`crate::ops::ChatCounts`]; the daemon sends it, and no window
+    /// reads it yet.
     pub const CHAT_COUNTS: &str = "chat.counts";
 
     /// A window shares, or clears, the text selected in a previewed project file with the row's agent

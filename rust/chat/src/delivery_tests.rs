@@ -10,6 +10,7 @@ use crate::delivery::{Action, Delivery, Timing, Verdict, FILE_GAP, MAX_QUEUED};
 use crate::mail::Filed;
 use crate::state::{State, MAX_FILED};
 use crate::traverse::{Outcome, Passed};
+use crate::normalize::Normalized;
 use crate::watch::Arrived;
 
 const WS: &str = "T0AAAA";
@@ -44,7 +45,7 @@ fn post(n: u64) -> ChatRecord {
 }
 
 fn arrived(records: Vec<ChatRecord>) -> Arrived {
-    Arrived { records, gone: Vec::new(), gap: 0 }
+    Arrived { events: records.into_iter().map(Normalized::New).collect(), gap: 0 }
 }
 
 fn filed(n: u64) -> Filed {
@@ -87,7 +88,7 @@ fn passed(outcome: Outcome, horizon: u64, mail: &[u64]) -> Passed {
 
 /// The first socket hello, which owes every channel its start's pass.
 fn hello() -> Arrived {
-    Arrived { records: Vec::new(), gone: Vec::new(), gap: 1 }
+    Arrived { events: Vec::new(), gap: 1 }
 }
 
 /// Files what the delivery asks for until it asks for anything else, which is returned with the time it was asked; a
@@ -332,13 +333,13 @@ fn a_pass_is_owed_after_every_newer_gap_a_held_or_dropped_filing_and_by_the_swee
     }
     d.hand_over(hello());
     assert!(!is_pass(d.poll(now + Duration::from_secs(60))), "the same gap again");
-    d.hand_over(Arrived { records: Vec::new(), gone: Vec::new(), gap: 2 });
+    d.hand_over(Arrived { events: Vec::new(), gap: 2 });
     assert!(!is_pass(d.poll(now + pace - Duration::from_millis(1))));
     assert!(is_pass(d.poll(now + pace)));
 
     // The pass is handed the greatest `ts` taken for its channel, of any origin and in any order.
     let mut d = started(t0);
-    d.hand_over(Arrived { records: vec![post(7), rec(CH, Origin::Bot, &at(9), &at(9)), post(5)], gone: Vec::new(), gap: 1 });
+    d.hand_over(Arrived { gap: 1, ..arrived(vec![post(7), rec(CH, Origin::Bot, &at(9), &at(9)), post(5)]) });
     let (_, action, _) = run(&mut d, t0, &[]);
     assert!(matches!(action, Action::Pass { order, .. } if order.seen == Some(ts(&at(9)))));
 
@@ -446,7 +447,7 @@ fn backoff_doubles_to_its_cap_and_a_complete_pass_resets_it() {
     // A complete pass resets it: the next failure waits the first backoff again.
     d.passed(now, passed(Outcome::Complete, 10, &[]));
     let _ = d.poll(now);
-    d.hand_over(Arrived { records: Vec::new(), gone: Vec::new(), gap: 2 });
+    d.hand_over(Arrived { events: Vec::new(), gap: 2 });
     now += Timing::PRODUCT.read_pace;
     assert!(is_pass(d.poll(now)));
     d.passed(now, passed(Outcome::TooLong, 10, &[]));
@@ -515,7 +516,7 @@ fn a_channels_failing_passes_never_starve_another() {
 fn a_gap_during_a_pass_owes_another() {
     let t0 = Instant::now();
     let (mut d, now) = in_pass(t0);
-    d.hand_over(Arrived { records: Vec::new(), gone: Vec::new(), gap: 2 });
+    d.hand_over(Arrived { events: Vec::new(), gap: 2 });
     d.passed(now, passed(Outcome::Complete, 10, &[]));
     let chs = pass_channels(&mut d, now, now + Duration::from_secs(600), completes);
     assert_eq!(chs.iter().filter(|c| *c == CH).count(), 1, "the gap that came during the first pass owes its channel a second: {chs:?}");

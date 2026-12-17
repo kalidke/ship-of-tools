@@ -3,6 +3,7 @@
 use sot_protocol::chat::{ChatAuthor, ChatRecord, Origin, Ts};
 
 use crate::count::{Count, Counter, MAX_POSTS};
+use crate::normalize::Normalized;
 
 const C: &str = "C0AAAA";
 const PERSON: &str = "U0PERS";
@@ -133,6 +134,105 @@ fn a_deleted_post_leaves_the_count() {
     // A delete of a post not held, or of a channel not counted, changes nothing.
     c.deleted(C, &at(3));
     c.deleted("C0ZZZZ", &at(4));
+    assert_eq!(posts(&c), 1);
+}
+
+/// What the socket and a pass hand over in either order: the post 7 is deleted, and the person's next `seen` is of 5.
+#[test]
+fn a_deleted_post_handed_over_in_either_order_never_counts() {
+    let steps: [&[(&str, u64)]; 2] = [
+        // Received, deleted live, then handed over again by a pass that read it before the delete.
+        &[("post", 5), ("post", 7), ("delete", 7), ("post", 7)],
+        // Deleted before the pass that read it first hands it over.
+        &[("post", 5), ("delete", 7), ("post", 7)],
+    ];
+    for steps in steps {
+        let mut c = counter();
+        for (what, n) in steps {
+            match *what {
+                "post" => c.record(&post(*n)),
+                _ => c.deleted(C, &at(*n)),
+            }
+        }
+        assert_eq!(posts(&c), 1, "{steps:?}: the deleted post counted");
+        // The drawer's newest post is 5, older than the deleted one: that reads everything that is left.
+        c.seen(C, &at(5));
+        assert_eq!(posts(&c), 0, "{steps:?}: a deleted post held the count");
+    }
+}
+
+/// A deleted post that was never counted, or dropped at the bound, is not "more": only a counted post's loss is.
+#[test]
+fn deletes_are_bounded_and_say_nothing_of_more() {
+    let mut c = counter();
+    for n in 1..=MAX_POSTS as u64 + 5 {
+        c.deleted(C, &at(n));
+    }
+    c.record(&post(500));
+    assert_eq!(c.count(C), Count { posts: 1, more: false });
+}
+
+/// A `seen` of a post the hub has not received reads it when it arrives, in whatever order a batch comes.
+#[test]
+fn a_seen_ahead_of_its_post_reads_it_when_it_arrives_in_any_order() {
+    let orders: [Vec<u64>; 3] = [(1..=20).collect(), (1..=20).rev().collect(), vec![3, 20, 1, 19, 2, 4, 18, 5, 17, 6, 16, 7, 15, 8, 14, 9, 13, 10, 12, 11]];
+    for order in orders {
+        let mut c = counter();
+        c.seen(C, &at(20));
+        assert_eq!(posts(&c), 0);
+        for n in &order {
+            c.record(&post(*n));
+        }
+        assert_eq!(posts(&c), 0, "{order:?}: posts the drawer showed were counted");
+        c.record(&post(21));
+        assert_eq!(posts(&c), 1, "{order:?}: the next post did not count");
+    }
+    // A `ts` no post ever has clears nothing, whatever arrives.
+    let mut c = counter();
+    c.seen(C, &at(99));
+    for n in 1..=20 {
+        c.record(&post(n));
+    }
+    assert_eq!(posts(&c), 20);
+    // One beside a post that was received: 5 is received, 7 is not, and 5 is read by the seen of 7 at once.
+    let mut c = counter();
+    c.record(&post(5));
+    c.seen(C, &at(7));
+    assert_eq!(posts(&c), 0);
+    c.record(&post(7));
+    c.record(&post(6));
+    assert_eq!(posts(&c), 0, "the post at the seen, or one before it, counted");
+}
+
+/// A reply is the newest record too, so a `seen` of it reads the posts before it.
+#[test]
+fn a_reply_bounds_a_seen() {
+    let mut c = counter();
+    c.record(&post(25));
+    c.record(&rec(Origin::Member, OTHER, 30, 3));
+    c.seen(C, &at(30));
+    assert_eq!(posts(&c), 0);
+    c.record(&post(27));
+    assert_eq!(posts(&c), 0, "a seen was held below the reply's ts");
+}
+
+#[test]
+fn counting_a_channel_again_keeps_its_count() {
+    let mut c = counter();
+    c.record(&post(3));
+    c.track(C);
+    assert_eq!(posts(&c), 1);
+}
+
+#[test]
+fn an_event_is_a_record_or_a_delete_and_nothing_else_is() {
+    let mut c = counter();
+    c.event(&Normalized::New(post(3)));
+    c.event(&Normalized::New(post(4)));
+    c.event(&Normalized::Edited(post(5)));
+    c.event(&Normalized::Unsupported);
+    assert_eq!(posts(&c), 2);
+    c.event(&Normalized::Deleted { workspace: "T0TEAM".into(), channel: C.into(), ts: at(3) });
     assert_eq!(posts(&c), 1);
 }
 

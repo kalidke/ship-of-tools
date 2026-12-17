@@ -805,7 +805,7 @@ async fn an_ended_service_ends_its_watches_wait_and_frees_its_lock() {
         assert_eq!(service.api().err(), Some(ServiceError::Stopped));
         assert_eq!(watches.state("C0AAAA"), Some(State::Needed));
         let (ticket, arrived) = watches.begin("C0AAAA", &service);
-        assert_eq!((ticket, arrived.records.len()), (None, 0));
+        assert_eq!((ticket, arrived.events.len()), (None, 0));
         assert_eq!(watches.wait(&service, Duration::from_secs(20)).await, Wake::Stopped);
         drop(watches);
         assert!(service.watches().is_none(), "an ended service gave a Watches");

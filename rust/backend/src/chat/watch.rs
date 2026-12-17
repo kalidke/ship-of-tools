@@ -195,15 +195,11 @@ impl Hub {
         })
     }
 
-    /// One take of `workspace`'s socket and passes for its counter: each record and delete of a counted channel, and the
-    /// publisher is woken. A workspace with no counter (its owner is not running, or its plan was replaced) counts nothing.
-    fn feed(&self, workspace: &str, records: &[ChatRecord], gone: &[(String, Ts)]) {
-        if records.is_empty() && gone.is_empty() {
-            return;
-        }
+    /// What `feed` gives `workspace`'s counter, then the publisher is woken. A workspace with no counter (its owner
+    /// is not running, or its plan was replaced) counts nothing.
+    fn count_with(&self, workspace: &str, feed: impl FnOnce(&mut Counter)) {
         if let Some(counter) = lock(&self.counters).get_mut(workspace) {
-            records.iter().for_each(|r| counter.record(r));
-            gone.iter().for_each(|(channel, ts)| counter.deleted(channel, ts));
+            feed(counter);
             self.dirty.notify_one();
         }
     }
@@ -678,8 +674,8 @@ impl Own {
     async fn run(mut self, mut watches: Watches, mut ending: mpsc::UnboundedReceiver<oneshot::Sender<()>>) {
         let (done_tx, mut done_rx) = mpsc::channel::<Fetched>(MAX_CHANNELS);
         let (mail_tx, mut mail_rx) = mpsc::channel::<Done>(8);
-        self.open_counts(&mut watches);
-        self.mail = self.open_mail(&mut watches, mail_tx);
+        self.open_counts();
+        self.mail = self.open_mail(mail_tx);
         loop {
             let at = self.mail.as_ref().and_then(|m| m.wake);
             tokio::select! {
@@ -725,21 +721,21 @@ impl Own {
     /// The counter of this workspace's mapped channels, made before the socket is first taken, so no record of one falls
     /// before it: the person's id as the start's check read it, and each channel of the unit's plan counted. A plan that is
     /// no longer this service's gives none (the service was replaced), and nothing is counted.
-    fn open_counts(&self, watches: &mut Watches) {
+    fn open_counts(&self) {
         let Some(plan) = self.chat.plan_of(&self.workspace, &self.service) else { return };
         let person = self.service.api().ok().and_then(|api| api.person_id());
         let mut counter = Counter::new(person.as_deref());
         for (_, channel, _) in plan.mappings() {
-            if watches.count(channel).is_ok() {
-                counter.track(channel);
-            }
+            counter.track(channel);
         }
         lock(&self.hub.counters).insert(self.workspace.clone(), counter);
     }
 
     /// One take of the socket: the counts see it before the delivery consumes it.
     fn hand_over(&mut self, arrived: Arrived) {
-        self.hub.feed(&self.workspace, &arrived.records, &arrived.gone);
+        if !arrived.events.is_empty() {
+            self.hub.count_with(&self.workspace, |c| arrived.events.iter().for_each(|e| c.event(e)));
+        }
         if let Some(m) = &mut self.mail {
             m.delivery.hand_over(arrived);
         }
@@ -747,7 +743,7 @@ impl Own {
 
     /// The delivery for its workspace's delivering channels, whose states are read and whose records the model hands
     /// over from here on; the start's read of the inboxes begins. A channel whose state cannot be read stays off.
-    fn open_mail(&self, watches: &mut Watches, tx: mpsc::Sender<Done>) -> Option<Mail> {
+    fn open_mail(&self, tx: mpsc::Sender<Done>) -> Option<Mail> {
         // The plan of the unit that runs this owner's service: a reload that keeps the unit changes nothing it reads, and a
         // service a reload stopped or replaced reads none.
         let plan = self.chat.plan_of(&self.workspace, &self.service)?;
@@ -756,11 +752,10 @@ impl Own {
         for (folder, channel, floor) in plan.mappings() {
             let Some(floor) = floor.cloned() else { continue };
             match sot_chat::state::State::load(&dir, &self.workspace, channel, &floor) {
-                Ok(state) if watches.deliver(channel).is_ok() => {
+                Ok(state) => {
                     states.push((state, floor));
                     folders.push((channel.to_string(), folder.to_string()));
                 }
-                Ok(_) => {}
                 Err(code) => tracing::warn!(?code, channel, "project chat: a delivering channel's state is unreadable; it stays off"),
             }
         }
@@ -790,7 +785,7 @@ impl Own {
             }
             Done::Passed(channel, p) => {
                 // What a pass recovered counts too; a post the socket gave first is already counted.
-                self.hub.feed(&self.workspace, &p.mail, &[]);
+                self.hub.count_with(&self.workspace, |c| p.mail.iter().for_each(|r| c.record(r)));
                 tracing::info!(channel, outcome = ?p.outcome, reads = p.reads, mail = p.mail.len(), limited = p.limited, skipped = p.skipped, "project chat: pass");
                 m.delivery.passed(now, p);
                 false

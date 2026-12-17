@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use sot_protocol::chat::{ChatRecord, Ts};
 
 use crate::mail::{is_mail, Filed};
-use crate::normalize::ts_key;
+use crate::normalize::{ts_key, Normalized};
 use crate::state::{State, MAX_FILED};
 use crate::traverse::{Order, Outcome, Passed};
 use crate::watch::Arrived;
@@ -124,7 +124,8 @@ impl Delivery {
     /// finds the queue or the channel's set full, is not filed and owes a pass instead. The gap number only rises.
     pub fn hand_over(&mut self, arrived: Arrived) {
         self.gap = self.gap.max(arrived.gap);
-        for rec in arrived.records {
+        for event in arrived.events {
+            let Normalized::New(rec) = event else { continue };
             let Some(i) = self.chans.iter().position(|c| c.state.channel() == rec.channel) else { continue };
             let seen = &mut self.chans[i].seen;
             if seen.as_ref().map_or(true, |s| ts_key(&rec.ts) > ts_key(s)) {

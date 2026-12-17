@@ -3,12 +3,12 @@
 //! reads the socket and the API and tells it what happened. Registration (`watch`) precedes the snapshot (`begin`);
 //! while a snapshot is pending, live changes go into a bounded overlay applied after it.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-use sot_protocol::chat::{ChatRecord, Ts};
+use sot_protocol::chat::ChatRecord;
 
 use crate::normalize::{ts_key, valid_id, Normalized};
 use crate::service::{Service, ENDED, FREE, HELD};
@@ -64,14 +64,11 @@ pub enum Loaded {
     Stale,
 }
 
-/// What one take of the socket gave the delivering and counted channels, with the gap number the model knew.
+/// What one take of the socket gave, with the gap number the model knew.
 pub struct Arrived {
-    /// Every new record taken of a delivering or a counted channel, root or reply, any origin, in take order (not `ts`
-    /// order). A caller of one kind skips the other's channels.
-    pub records: Vec<ChatRecord>,
-    /// Each delete taken of a counted channel (channel and `ts`), in take order. No delete of a channel only delivering is
-    /// handed over.
-    pub gone: Vec<(String, Ts)>,
+    /// Every event taken, in take order (not `ts` order): a new record of any channel, root or reply, any origin, an edit,
+    /// a delete. The model keeps none of them for a caller; each receiver skips the channels that are not its own.
+    pub events: Vec<Normalized>,
     /// The highest gap number seen; it only rises, and `reconcile` clearing the gap does not lower it.
     pub gap: u64,
 }
@@ -136,21 +133,16 @@ pub struct Watches {
     seen: u64,
     tickets: u64,
     channels: HashMap<String, Channel>,
-    /// Channels whose every new record is handed over, apart from `channels`: none is a watch, so none keeps
-    /// `reconcile` from clearing the gap.
-    delivering: HashSet<String>,
-    /// Channels whose every new and deleted record is handed over, as `delivering`'s new ones are, for the counts.
-    counted: HashSet<String>,
 }
 
 impl Watches {
     pub(crate) fn claimed(claim: Arc<AtomicU8>) -> Watches {
-        Watches { claim: Some(claim), gap: None, seen: 0, tickets: 0, channels: HashMap::new(), delivering: HashSet::new(), counted: HashSet::new() }
+        Watches { claim: Some(claim), gap: None, seen: 0, tickets: 0, channels: HashMap::new() }
     }
 
     #[cfg(test)]
     pub(crate) fn new() -> Watches {
-        Watches { claim: None, gap: None, seen: 0, tickets: 0, channels: HashMap::new(), delivering: HashSet::new(), counted: HashSet::new() }
+        Watches { claim: None, gap: None, seen: 0, tickets: 0, channels: HashMap::new() }
     }
 
     pub(crate) fn claims(&self, claim: &Arc<AtomicU8>) -> bool {
@@ -169,28 +161,6 @@ impl Watches {
             let ch = Channel { phase: Phase::Needed, messages: BTreeMap::new() };
             self.channels.insert(channel.into(), ch);
         }
-        Ok(())
-    }
-
-    /// Hand over every new record of a channel from here on, through the `Arrived` of each `pump` and `begin`. Its
-    /// bound (`MAX_CHANNELS`) is the configuration's refusal alone (`config::MAX_DELIVERING`); an id that is no
-    /// channel's is refused as `watch` does. The channel is no watch: it never keeps `reconcile` from clearing the gap.
-    pub fn deliver(&mut self, channel: &str) -> Result<(), WatchError> {
-        if !valid_id(channel) {
-            return Err(WatchError::Invalid);
-        }
-        self.delivering.insert(channel.into());
-        Ok(())
-    }
-
-    /// Hand over every new and deleted record of a channel from here on, as `deliver` does for the new ones: the counts'
-    /// feed, whether or not anything watches or delivers the channel. It is refused as `deliver` refuses; its bound is the
-    /// configuration's.
-    pub fn count(&mut self, channel: &str) -> Result<(), WatchError> {
-        if !valid_id(channel) {
-            return Err(WatchError::Invalid);
-        }
-        self.counted.insert(channel.into());
         Ok(())
     }
 
@@ -237,12 +207,12 @@ impl Watches {
     /// Begin a channel's snapshot, after the channel was registered. The service's pending events and gap are taken
     /// here and applied before the channel goes pending, so an event queued before the snapshot never wins over it and
     /// no order is left to the caller. The ticket goes back with the answer; `None` when the channel is
-    /// unwatched or its snapshot is already pending or done (the events are applied either way). The delivering
-    /// channels' new records among the events come back in the same call, so the handover never outgrows one take.
+    /// unwatched or its snapshot is already pending or done (the events are applied either way). The events
+    /// come back whole in the same call, so the handover never outgrows one take.
     #[must_use]
     pub fn begin(&mut self, channel: &str, service: &Service) -> (Option<u64>, Arrived) {
         if self.ended() {
-            return (None, Arrived { records: Vec::new(), gone: Vec::new(), gap: self.seen });
+            return (None, Arrived { events: Vec::new(), gap: self.seen });
         }
         let arrived = self.apply_taken(service.take(self));
         (self.start(channel), arrived)
@@ -250,8 +220,8 @@ impl Watches {
 
     /// The events pending in the socket, applied and the gap synced: what a caller does whenever `wait` says look,
     /// a snapshot pending or not. The take happens under this exclusive borrow, so no caller holds a taken event across a lock or an await while another
-    /// applies newer ones. The delivering channels' new records among them are handed back, each once, in take order
-    /// (not `ts` order); a stopped service takes nothing, so hands nothing over.
+    /// applies newer ones. The events are handed back whole, each once, in take order (not `ts`
+    /// order); a stopped service takes nothing, so hands nothing over.
     #[must_use]
     pub fn pump(&mut self, service: &Service) -> Arrived {
         self.apply_taken(service.take(self))
@@ -276,18 +246,11 @@ impl Watches {
 
     pub(crate) fn apply_taken(&mut self, taken: Taken) -> Arrived {
         self.sync(taken.gap);
-        let mut records = Vec::new();
-        let mut gone = Vec::new();
+        // Each event is applied to the watched channels, and handed over whole.
         for event in &taken.events {
-            // Before `apply`'s top-level filter: a reply, a broadcast and a row's post are handed over too.
-            match event {
-                Normalized::New(r) if self.delivering.contains(&r.channel) || self.counted.contains(&r.channel) => records.push(r.clone()),
-                Normalized::Deleted { channel, ts, .. } if self.counted.contains(channel) => gone.push((channel.clone(), ts.clone())),
-                _ => {}
-            }
             self.apply(event);
         }
-        Arrived { records, gone, gap: self.seen }
+        Arrived { events: taken.events, gap: self.seen }
     }
 
     #[cfg(test)]

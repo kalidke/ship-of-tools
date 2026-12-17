@@ -66,7 +66,8 @@ async fn publish<L: Listener>(weak: Weak<Chat<L>>, hub: Arc<Hub>, rows: Workspac
     }
 }
 
-/// The channels with a count and a session, at most `MAX_COUNTED`, each with at most `MAX_COUNT_ROWS` sessions.
+/// The channels with a count and a session, each with at most `MAX_COUNT_ROWS` sessions, and the first `MAX_COUNTED` of
+/// them in workspace and channel order: the event says nothing of the channels past them, and a window's total may be short.
 fn counts_of(counted: &[(String, String, sot_chat::count::Count)], sessions: &[(String, String, String)]) -> ChatCounts {
     let channels = counted
         .iter()

@@ -576,91 +576,58 @@ fn many_threads_asking_at_once_get_one_watches() {
 }
 
 fn texts_of(a: &Arrived) -> Vec<String> {
-    a.records.iter().map(|r| r.text.clone()).collect()
+    a.events
+        .iter()
+        .map(|e| match e {
+            Normalized::New(r) => format!("new {}", r.text),
+            Normalized::Edited(r) => format!("edited {}", r.text),
+            Normalized::Deleted { channel, ts, .. } => format!("deleted {channel} {}", ts.as_str()),
+            other => format!("{other:?}"),
+        })
+        .collect()
 }
 
 #[tokio::test]
-async fn every_new_message_of_a_delivering_channel_is_handed_over_once_in_order() {
+async fn the_events_taken_are_handed_over_whole_in_take_order_and_once() {
     let other = "C0BBBB";
     let service = Service::inert(test_api());
     let mut w = service.watches().unwrap();
-    w.deliver(C).unwrap();
     let mut reply = rec_in(C, "5.000000", "2.000000", "reply");
     reply.origin = Origin::Member;
-    let mut broadcast = rec_in(C, "4.000000", "2.000000", "broadcast");
-    broadcast.origin = Origin::Bot;
-    let mut row = rec("3.000000", "row");
-    row.origin = Origin::Row;
-    // Take order is not ts order, and an edit, a delete and another channel's message are not handed over.
+    // Take order is not ts order; edits, deletes and every channel's messages are all handed over, watched or not.
     service.feed(new("9.000000", "late"));
     service.feed(Normalized::New(reply));
     service.feed(edited("9.000000", "edit"));
     service.feed(Normalized::New(rec_in(other, "6.000000", "6.000000", "elsewhere")));
     service.feed(deleted("9.000000"));
-    service.feed(Normalized::New(broadcast));
-    service.feed(Normalized::New(row));
-    assert_eq!(texts_of(&w.pump(&service)), ["late", "reply", "broadcast", "row"], "pump's handover");
-    assert!(w.pump(&service).records.is_empty(), "a record handed over twice");
-    // Through `begin` too; a channel only watched is no delivering channel, and a delivering one is no watch.
+    service.feed(new("9.000000", "again"));
+    assert_eq!(
+        texts_of(&w.pump(&service)),
+        ["new late", "new reply", "edited edit", "new elsewhere", "deleted C0AAAA 9.000000", "new again"],
+        "pump's handover"
+    );
+    assert!(w.pump(&service).events.is_empty(), "an event handed over twice");
+    // Through `begin` too, beside the snapshot the channel then owes.
     w.watch(other).unwrap();
-    service.feed(Normalized::New(rec_in(other, "11.000000", "11.000000", "watched only")));
     service.feed(new("10.000000", "begun"));
     let (ticket, arrived) = w.begin(other, &service);
     assert!(ticket.is_some());
-    assert_eq!(texts_of(&arrived), ["begun"], "begin's handover");
-    assert_eq!(w.state(C), None, "a delivering channel became a watch");
+    assert_eq!(texts_of(&arrived), ["new begun"], "begin's handover");
 }
 
 #[tokio::test]
-async fn a_delivering_channel_holds_no_part_of_the_gap() {
+async fn the_gap_number_only_rises_and_a_cleared_gap_does_not_lower_it() {
     let service = Service::inert(test_api());
     let mut w = service.watches().unwrap();
-    w.deliver("C0BBBB").unwrap();
     w.watch(C).unwrap();
     service.lose(GapCause::Reconnect);
     let first = w.pump(&service).gap;
     assert!(first > 0, "the gap number was not read");
     let (t, _) = w.begin(C, &service);
     assert_eq!(w.loaded(C, t.unwrap(), Vec::new(), &service), Loaded::Complete);
-    assert!(w.reconcile(&service), "a delivering channel kept the gap");
+    assert!(w.reconcile(&service), "the gap was not cleared");
     assert_eq!(w.pump(&service).gap, first, "clearing the gap lowered the number");
     service.lose(GapCause::Reconnect);
     assert!(w.pump(&service).gap > first, "the gap number did not rise");
 }
 
-#[test]
-fn a_delivering_channel_is_a_channel_id() {
-    let mut w = Watches::new();
-    assert_eq!(w.deliver("not a channel"), Err(WatchError::Invalid));
-    assert_eq!(w.deliver(""), Err(WatchError::Invalid));
-    assert_eq!(w.deliver(C), Ok(()));
-}
-
-#[tokio::test]
-async fn a_counted_channels_records_and_deletes_are_handed_over() {
-    let other = "C0BBBB";
-    let service = Service::inert(test_api());
-    let mut w = service.watches().unwrap();
-    w.count(C).unwrap();
-    let mut reply = rec_in(C, "5.000000", "2.000000", "reply");
-    reply.origin = Origin::Row;
-    // Watched or not, root or reply, any origin; an edit, another channel's records and its delete are not handed over.
-    service.feed(new("9.000000", "late"));
-    service.feed(Normalized::New(reply));
-    service.feed(edited("9.000000", "edit"));
-    service.feed(Normalized::New(rec_in(other, "6.000000", "6.000000", "elsewhere")));
-    service.feed(Normalized::Deleted { workspace: "T0TEAM".into(), channel: other.into(), ts: ts("6.000000") });
-    service.feed(deleted("9.000000"));
-    let a = w.pump(&service);
-    assert_eq!(texts_of(&a), ["late", "reply"]);
-    assert_eq!(a.gone, [(C.to_string(), ts("9.000000"))], "the delete of a counted channel");
-    assert!(w.pump(&service).gone.is_empty(), "a delete handed over twice");
-    // A channel that only delivers hands over its records and no delete, and counting is no watch.
-    w.deliver(other).unwrap();
-    service.feed(Normalized::New(rec_in(other, "7.000000", "7.000000", "delivered")));
-    service.feed(Normalized::Deleted { workspace: "T0TEAM".into(), channel: other.into(), ts: ts("7.000000") });
-    let a = w.pump(&service);
-    assert_eq!((texts_of(&a), a.gone.len()), (vec!["delivered".to_string()], 0));
-    assert_eq!(w.state(C), None, "a counted channel became a watch");
-    assert_eq!(w.count("not a channel"), Err(WatchError::Invalid));
-}
