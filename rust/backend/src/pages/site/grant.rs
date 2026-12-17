@@ -1,34 +1,30 @@
-//! Reply authority belongs to one entry, independently of the site's file roots, unless the grant has the shared right:
-//! that belongs to the whole grant, and carries the scope to every document of the site folder. Only a prefix grant has it. An embed grant is served sandboxed.
+//! A grant with a reply scope or the shared right gives both to its entry document alone: the path the open named (a
+//! folder URL and its index are one entry). Every other document served under it is sandboxed, as an embed is, so it has
+//! an opaque origin and none of the grant's authority.
 
 use super::*;
 use sot_protocol::{PageSlot, ReplyScope};
 
 pub(super) struct Grant {
     pub site: Arc<Site>,
+    /// The entry document's path; empty for a grant with neither right, which has no entry.
     entry: String,
     scope: ReplyScope,
     shared: bool,
     /// Served with `Content-Security-Policy: sandbox allow-scripts`: the framed page has an opaque origin.
     embed: bool,
-    navigation_secret: Option<String>,
     /// The place in its window this grant is held for; a window holds one grant for each slot, outside the eviction queue.
     slot: PageSlot,
 }
 
 impl Grant {
     pub fn ordinary(site: Arc<Site>) -> Self {
-        Self { site, entry: String::new(), scope: ReplyScope::None, shared: false, embed: false, navigation_secret: None, slot: PageSlot::None }
+        Self { site, entry: String::new(), scope: ReplyScope::None, shared: false, embed: false, slot: PageSlot::None }
     }
 
-    pub fn new(site: Site, entry: &str, scope: ReplyScope, shared: bool) -> Option<Self> {
-        if scope == ReplyScope::None {
-            return Some(Self { shared, ..Self::ordinary(Arc::new(site)) });
-        }
-        Some(Self {
-            site: Arc::new(site), entry: entry_path(entry), scope, shared, embed: false,
-            navigation_secret: Some(random_token()?), slot: PageSlot::None,
-        })
+    pub fn new(site: Site, entry: &str, scope: ReplyScope, shared: bool) -> Self {
+        let entry = if scope != ReplyScope::None || shared { entry_path(entry) } else { String::new() };
+        Self { entry, scope, shared, ..Self::ordinary(Arc::new(site)) }
     }
 
     pub fn in_slot(self, slot: PageSlot) -> Self { Self { slot, ..self } }
@@ -44,38 +40,21 @@ impl Grant {
     /// The ordinary grant of a page another page shows in a frame.
     pub fn embedded(site: Site) -> Self { Self { embed: true, ..Self::ordinary(Arc::new(site)) } }
 
-    pub fn is_embed(&self) -> bool { self.embed }
+    fn has_rights(&self) -> bool { self.scope != ReplyScope::None || self.shared }
 
-    pub fn is_shared(&self) -> bool { self.shared }
-
-    /// The reply scope at `path`: the entry's own, and every document of the site folder when the grant has the shared
-    /// right (`in_site`, which the caller decides from the resolved path), so a page of the home page's site keeps it
-    /// where it moves among its documents.
-    pub fn scope_at(&self, path: &str, in_site: bool) -> ReplyScope {
-        if in_site || entry_path(path) == self.entry { self.scope.clone() } else { ReplyScope::None }
+    /// The reply scope and the shared right of the document at `path`: the grant's own at the entry, none anywhere else.
+    pub fn rights_at(&self, path: &str) -> (ReplyScope, bool) {
+        if self.has_rights() && entry_path(path) == self.entry { (self.scope.clone(), self.shared) } else { (ReplyScope::None, false) }
     }
 
-    pub fn is_direct(&self) -> bool { self.scope != ReplyScope::None }
-
-    pub fn navigation_secret(&self) -> Option<&str> { self.navigation_secret.as_deref() }
-
-    pub fn is_navigation_secret(&self, secret: &str) -> bool {
-        self.navigation_secret().is_some_and(|key| ct_eq(key.as_bytes(), secret.as_bytes()))
+    /// Whether the document at `path` is served sandboxed: every document of an embed, and every document but the entry
+    /// of a grant with a right.
+    pub fn sandboxed_at(&self, path: &str) -> bool {
+        self.embed || (self.has_rights() && entry_path(path) != self.entry)
     }
 }
 
 fn entry_path(path: &str) -> String {
     let path = path.trim_start_matches('/');
     if path.is_empty() || path.ends_with('/') { format!("{path}index.html") } else { path.into() }
-}
-
-/// Preserve the page's other query parameters when replacing its pool capability.
-pub(super) fn navigation_target(target: &str, secret: &str) -> String {
-    let (path, query) = target.split_once('?').unwrap_or((target, ""));
-    let mut parts: Vec<_> = query.split('&').filter(|part| {
-        !part.is_empty() && !percent_decode(part.split('=').next().unwrap_or("")).eq_ignore_ascii_case("secret")
-    }).collect();
-    let key = format!("secret={secret}");
-    parts.push(&key);
-    format!("{path}?{}", parts.join("&"))
 }

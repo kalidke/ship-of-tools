@@ -169,15 +169,17 @@ async fn a_target_through_a_symlinked_folder_under_a_mount_folder_names_that_fol
     remove_root(serial);
 }
 
-/// A shared grant's right covers the documents inside the site folder only: a page reached through a tracked link to a
-/// share (which other people may write) is served, and its POST has neither the right nor the reply scope. A document inside the site folder has it,
-/// through a folder index too.
+/// A grant with the shared right and a reply scope gives both to its entry document alone. Every other document it serves,
+/// inside the site folder or reached through a tracked link to a share (which other people may write), has neither and is
+/// sandboxed (an opaque origin, so it cannot read the entry's address and its posts carry `Origin: null`). The entry is
+/// the entry again, with both rights, after a move away and back, and a folder URL is its index.
 #[tokio::test]
-async fn a_shared_grant_has_no_right_or_scope_on_a_document_reached_through_a_link_out_of_the_site_folder() {
+async fn only_the_entry_of_a_shared_grant_has_its_rights_and_every_other_document_is_sandboxed() {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let f = fixture();
     write(&f.share.join("results/r1/page.html"), b"<p>linked</p>");
     write(&f.repo.join("site/sub/index.html"), b"<p>sub</p>");
+    write(&f.repo.join("site/k.woff2"), b"wOF2 not a font");
     const OWNER: u64 = 8_000_000_092;
     let nonce = set_root_scoped(OWNER, widened(&f).await, "site/index.html", ReplyScope::All, true).unwrap();
     let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
@@ -199,44 +201,41 @@ async fn a_shared_grant_has_no_right_or_scope_on_a_document_reached_through_a_li
         (json["shared"].clone(), json["reply_scope"].clone())
     };
     let (all, none) = (serde_json::json!({"scope": "all"}), serde_json::json!({"scope": "none"}));
-    for inside in ["site/index.html", "site/sub/", "site/sub/index.html"] {
-        assert_eq!(states(format!("/{nonce}/{inside}")).await, (serde_json::json!(true), all.clone()), "{inside}");
+    let (yes, no) = (serde_json::json!(true), serde_json::json!(false));
+    let others = ["site/sub/index.html", "site/sub/", "site/lnk/results/r1/page.html", "data/results/r1/page.html", "site/nothing.html"];
+    for entry in ["site/index.html", "site/"] {
+        assert_eq!(states(format!("/{nonce}/{entry}")).await, (yes.clone(), all.clone()), "{entry}");
+        let (status, head, _) = get(addr, &format!("/{nonce}/{entry}"), &[]).await;
+        assert!(status == 200 && !head.contains("Content-Security-Policy"), "{entry}: {head}");
     }
-    for outside in ["site/lnk/results/r1/page.html", "data/results/r1/page.html", "site/nothing.html"] {
-        assert_eq!(states(format!("/{nonce}/{outside}")).await, (serde_json::json!(false), none.clone()), "{outside}");
+    for other in others {
+        assert_eq!(states(format!("/{nonce}/{other}")).await, (no.clone(), none.clone()), "{other}");
     }
-    remove_root(OWNER);
-}
-
-/// A page a shared grant reaches outside its site folder (a share another person may write) is served on the grant's own
-/// address and sandboxed, so it has an opaque origin: it cannot read the framing page's address, and what it posts
-/// carries `Origin: null`, which the channel refuses. A document inside the folder is not sandboxed, and nothing under a
-/// shared grant exchanges.
-#[tokio::test]
-async fn a_document_outside_the_site_folder_is_served_sandboxed_under_a_shared_grant() {
-    let f = fixture();
-    write(&f.share.join("results/r1/page.html"), b"<p>linked</p>");
-    write(&f.repo.join("site/sub/index.html"), b"<p>sub</p>");
-    const OWNER: u64 = 8_000_000_093;
-    let nonce = set_root_scoped(OWNER, widened(&f).await, "site/index.html", ReplyScope::All, true).unwrap();
-    let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
-    let addr = listener.local_addr().unwrap();
-    tokio::spawn(async move {
-        while let Ok((stream, _)) = listener.accept().await {
-            tokio::spawn(async move { let _ = handle_conn(stream, ServeMode::Prefix, PageVerbs::empty()).await; });
-        }
-    });
-    for inside in ["site/index.html", "site/sub/", "site/sub/index.html"] {
-        let (status, head, _) = get(addr, &format!("/{nonce}/{inside}"), &[]).await;
-        assert!(status == 200 && !head.contains("Content-Security-Policy"), "{inside}: {head}");
+    for other in &others[..4] {
+        let (status, head, _) = get(addr, &format!("/{nonce}/{other}"), &[]).await;
+        assert_eq!(status, 200, "{other}: nothing under a grant with rights exchanges: {head}");
+        assert!(head.contains("Content-Security-Policy: sandbox allow-scripts\r\n"), "{other}: {head}");
     }
-    for outside in ["site/lnk/results/r1/page.html", "data/results/r1/page.html"] {
-        let (status, head, body) = get(addr, &format!("/{nonce}/{outside}"), &[]).await;
-        assert_eq!(status, 200, "{outside}: a shared grant exchanges nothing: {head}");
-        assert!(head.contains("Content-Security-Policy: sandbox allow-scripts\r\n"), "{outside}: {head}");
-        assert_eq!(body_text(&body), "<p>linked</p>");
+    assert_eq!(get(addr, &format!("/{nonce}/site/nothing.html"), &[]).await.0, 404);
+    // A sandboxed document sends `Origin: null`, even for a no-cors text/plain post: the channel runs nothing for it,
+    // at its own address or the entry's.
+    for path in ["site/sub/index.html", "site/index.html"] {
+        let mut stream = TcpStream::connect(addr).await.unwrap();
+        let head = format!("POST /{nonce}/{path} HTTP/1.1\r\nHost: {addr}\r\nOrigin: null\r\nContent-Type: text/plain\r\nContent-Length: 17\r\nConnection: close\r\n\r\n{{\"verb\":\"states\"}}");
+        stream.write_all(head.as_bytes()).await.unwrap();
+        let mut raw = Vec::new();
+        tokio::time::timeout(Duration::from_secs(5), stream.read_to_end(&mut raw)).await.unwrap().unwrap();
+        let text = String::from_utf8(raw).unwrap();
+        assert!(text.starts_with("HTTP/1.1 403"), "{path}: {text}");
+        assert!(!text.contains("reply_scope"), "{path}: {text}");
     }
-    let (status, head, _) = get(addr, &format!("/{nonce}/site/nothing.html"), &[]).await;
-    assert_eq!(status, 404, "{head}");
+    // A sandboxed page's fonts load only if the font file allows its opaque origin; nothing else is opened up.
+    let (status, head, _) = get(addr, &format!("/{nonce}/site/k.woff2"), &[]).await;
+    assert!(status == 200 && head.contains("Access-Control-Allow-Origin: *\r\n"), "{head}");
+    assert!(head.contains("Content-Security-Policy: sandbox allow-scripts\r\n"), "{head}");
+    let (_, head, _) = get(addr, &format!("/{nonce}/site/sub/index.html"), &[]).await;
+    assert!(!head.contains("Access-Control-Allow-Origin"), "{head}");
+    // Back at the entry after the moves away, the rights are the entry's again.
+    assert_eq!(states(format!("/{nonce}/site/index.html")).await, (yes, all));
     remove_root(OWNER);
 }

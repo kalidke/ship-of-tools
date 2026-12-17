@@ -270,8 +270,11 @@ async fn an_embedded_question_page_is_on_the_callers_origin_and_one_per_caller()
     caller.post(json!({"verb": "open", "handle": HANDLE, "embed": true})).await.code(409, "no_page");
 }
 
+/// A scoped grant's reply scope belongs to its entry document alone. Every other document it serves is sandboxed and has
+/// no scope, so a link from the entry exchanges nothing: the page stays on the grant's own address (a pool port's cookie
+/// reaches it, and its secret never leaves the entry's URL).
 #[tokio::test]
-async fn navigation_from_a_direct_entry_gets_an_ordinary_grant_in_both_servers() {
+async fn a_document_other_than_the_entry_of_a_scoped_grant_is_sandboxed_with_no_scope_in_both_servers() {
     let _serial = SERIAL.lock().await;
     let (env, mut a) = setup("page-scope-navigation").await;
     for pool in [false, true] {
@@ -285,39 +288,28 @@ async fn navigation_from_a_direct_entry_gets_an_ordinary_grant_in_both_servers()
             assert_eq!(reply_scope(&direct).await, scope);
             let entry_file = direct.raw("GET", None, "", "").await;
             assert_eq!(entry_file.status, 200);
+            assert!(!entry_file.headers.contains("Content-Security-Policy"), "the entry is not sandboxed");
             let (path, query) = direct.target.split_once('?').unwrap_or((&direct.target, ""));
             let parent = path.rsplit_once('/').unwrap().0;
             let suffix = if query.is_empty() { String::new() } else { format!("?{query}") };
             let other = SiteUrl { target: format!("{parent}/other%20page.html{suffix}"), ..direct.clone() };
             if pool {
                 let cookie = entry_file.headers.lines().find_map(|l| l.strip_prefix("Set-Cookie: ")).unwrap().split(';').next().unwrap();
-                let bare = SiteUrl { target: format!("{parent}/other%20page.html?view=waiting"), ..direct.clone() };
-                let redirected = bare.raw("GET", None, &format!("Cookie: {cookie}\r\n"), "").await;
-                assert_eq!(redirected.status, 302, "a browser's relative navigation carries its cookie, not the entry's query");
-                let target = redirected.headers.lines().find_map(|l| l.strip_prefix("Location: ")).unwrap().to_string();
-                assert!(target.contains("view=waiting&secret="));
-                assert_eq!(reply_scope(&SiteUrl { target, ..direct.clone() }).await, json!({"scope": "none"}));
+                let bare = SiteUrl { target: format!("{parent}/other%20page.html"), ..direct.clone() };
+                let file = bare.raw("GET", None, &format!("Cookie: {cookie}\r\n"), "").await;
+                assert_eq!(file.status, 200, "a browser's relative navigation carries its cookie and is served in place");
+                assert!(file.headers.contains("Content-Security-Policy: sandbox allow-scripts\r\n"), "{}", file.headers);
+                let asset = SiteUrl { target: "/a.js".into(), ..direct.clone() };
+                assert_eq!(asset.raw("GET", None, &format!("Cookie: {cookie}\r\n"), "").await.status, 200, "root-relative assets still load");
             }
-            let redirected = other.raw("GET", None, "", "").await;
-            assert_eq!(redirected.status, 302, "another HTML document must exchange capabilities");
-            let target = redirected.headers.lines().find_map(|l| l.strip_prefix("Location: ")).unwrap().to_string();
-            assert_ne!(target, other.target);
-            let ordinary = SiteUrl { target, ..direct.clone() };
-            let file = ordinary.raw("GET", None, "", "").await;
-            assert_eq!(file.status, 200);
+            let file = other.raw("GET", None, "", "").await;
+            assert_eq!(file.status, 200, "another document exchanges nothing");
             assert_eq!(file.body, b"<p>Other document</p>");
-            assert_eq!(reply_scope(&ordinary).await, json!({"scope": "none"}));
-            let back = SiteUrl { target: ordinary.target.replace("other%20page.html", "index.html"), ..ordinary.clone() };
-            assert_eq!(back.raw("GET", None, "", "").await.status, 200);
-            assert_eq!(reply_scope(&back).await, json!({"scope": "none"}), "navigation back cannot upgrade an ordinary grant");
-            assert_eq!(reply_scope(&direct).await, scope, "the original entry keeps its own grant");
+            assert!(file.headers.contains("Content-Security-Policy: sandbox allow-scripts\r\n"), "{}", file.headers);
+            assert_eq!(reply_scope(&other).await, json!({"scope": "none"}));
+            assert_eq!(reply_scope(&direct).await, scope, "the entry keeps its own scope");
             if pool {
-                let cookie = file.headers.lines().find_map(|l| l.strip_prefix("Set-Cookie: ")).unwrap().split(';').next().unwrap();
-                let asset = SiteUrl { target: "/a.js".into(), ..ordinary.clone() };
-                assert_eq!(asset.raw("GET", None, &format!("Cookie: {cookie}\r\n"), "").await.status, 200,
-                    "ordinary navigation retains root-relative assets on the same pool origin");
                 let replacement = open_scoped(&mut a, &folder.join("index.html"), scope.clone()).await;
-                ordinary.post(json!({"verb": "states"})).await.code(403, "forbidden");
                 direct.post(json!({"verb": "states"})).await.code(403, "forbidden");
                 assert_eq!(reply_scope(&replacement).await, scope);
             }
@@ -379,7 +371,7 @@ async fn states_reports_the_shared_right_of_the_grant_and_an_ordinary_open_has_n
 }
 
 #[tokio::test]
-async fn navigation_within_a_shared_grant_keeps_the_right_and_the_scope() {
+async fn a_document_other_than_the_entry_of_a_shared_grant_has_neither_right_and_the_entry_keeps_both() {
     let _serial = SERIAL.lock().await;
     let (env, mut a) = setup("page-shared-navigation").await;
     let folder = env.workspace_project_root.join("shared-prefix");
@@ -389,25 +381,26 @@ async fn navigation_within_a_shared_grant_keeps_the_right_and_the_scope() {
     for scope in [json!({"scope": "none"}), json!({"scope": "row", "workspace_id": ROW}), json!({"scope": "all"})] {
         let entry = open_shared(&mut a, &folder.join("index.html"), scope.clone()).await;
         assert_eq!(shared_right(&entry).await, json!(true));
-        assert_eq!(entry.raw("GET", None, "", "").await.status, 200);
+        let entry_file = entry.raw("GET", None, "", "").await;
+        assert_eq!(entry_file.status, 200);
+        assert!(!entry_file.headers.contains("Content-Security-Policy"), "the entry is not sandboxed");
         // A link in the page, `<a href="other page.html">`, is what a browser sends: the page's own nonce path.
         let parent = entry.target.rsplit_once('/').unwrap().0;
         let other = SiteUrl { target: format!("{parent}/other%20page.html"), ..entry.clone() };
         let file = other.raw("GET", None, "", "").await;
         assert_eq!(file.status, 200, "a shared grant exchanges nothing, scoped or not");
         assert_eq!(file.body, b"<p>Other document</p>");
-        assert_eq!(shared_right(&other).await, json!(true), "the right belongs to the whole grant");
-        assert_eq!(reply_scope(&other).await, scope, "and so does the reply scope");
+        assert!(file.headers.contains("Content-Security-Policy: sandbox allow-scripts\r\n"), "{}", file.headers);
+        assert_eq!((shared_right(&other).await, reply_scope(&other).await), (json!(false), json!({"scope": "none"})));
         let back = SiteUrl { target: other.target.replace("other%20page.html", "index.html"), ..other.clone() };
         assert_eq!((shared_right(&back).await, reply_scope(&back).await), (json!(true), scope.clone()));
-        assert_eq!(back.host, entry.host);
         assert_eq!(back.target, entry.target, "the same address on the way back");
     }
 }
 
 /// The home page's site: the window's slot grant, with the reply scope `all` and the shared right, moves between two
-/// documents of its folder and back with the same address and the same authority, and the window's later opens do not end
-/// it.
+/// documents of its folder and back: the entry (the map) has both rights each time and keeps its address, the other
+/// document has neither, and the window's later opens do not end the grant.
 #[tokio::test]
 async fn the_home_pages_grant_keeps_its_address_and_authority_across_its_site() {
     let _serial = SERIAL.lock().await;
@@ -424,9 +417,10 @@ async fn the_home_pages_grant_keeps_its_address_and_authority_across_its_site() 
     let prefix = map.target.split('/').nth(1).unwrap().to_string();
     let project = SiteUrl { target: format!("/{prefix}/home/index.html"), ..map.clone() };
     let all = json!({"scope": "all"});
-    for (page, name) in [(&project, "project"), (&map, "map"), (&project, "project again")] {
+    let rights = |own: bool| if own { (all.clone(), json!(true)) } else { (json!({"scope": "none"}), json!(false)) };
+    for (page, name, own) in [(&project, "project", false), (&map, "map", true), (&project, "project again", false), (&map, "map again", true)] {
         assert_eq!(page.raw("GET", None, "", "").await.status, 200, "{name}");
-        assert_eq!((reply_scope(page).await, shared_right(page).await), (all.clone(), json!(true)), "{name}");
+        assert_eq!((reply_scope(page).await, shared_right(page).await), rights(own), "{name}");
     }
     // Nine ordinary opens by the same window (the eight-site limit is passed) leave the page's address alive.
     for i in 0..9 {
@@ -436,7 +430,7 @@ async fn the_home_pages_grant_keeps_its_address_and_authority_across_its_site() 
         assert!(reply["url"].is_string(), "{reply}");
     }
     assert_eq!(reply_scope(&map).await, all, "eight later opens did not end the home page");
-    assert_eq!(reply_scope(&project).await, all);
+    assert_eq!(reply_scope(&project).await, json!({"scope": "none"}));
 }
 
 /// The right is the window's to give, and only to a page that rides the prefix server: a connection of no window is

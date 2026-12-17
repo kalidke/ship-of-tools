@@ -148,7 +148,7 @@ pub fn assign_pool_port(owner: u64, site: Site, away: impl FnOnce() -> Vec<u64>)
 /// A pool grant never has the shared right: a root-relative page shares its origin and cookie with every page the port
 /// served before it.
 pub(super) fn assign_pool_port_scoped(owner: u64, site: Site, entry: &str, scope: ReplyScope, away: impl FnOnce() -> Vec<u64>) -> Option<(u16, String)> {
-    let root = Arc::new(Grant::new(site, entry, scope, false)?);
+    let root = Arc::new(Grant::new(site, entry, scope, false));
     let secret = random_token()?;
     let mut g = POOL.write().unwrap_or_else(|p| p.into_inner());
     if let Some(port) = g
@@ -250,14 +250,14 @@ pub fn set_root(owner: u64, site: Site) -> Option<String> {
 }
 
 pub(super) fn set_root_scoped(owner: u64, site: Site, entry: &str, scope: ReplyScope, shared: bool) -> Option<String> {
-    set_grant(owner, Grant::new(site, entry, scope, shared)?)
+    set_grant(owner, Grant::new(site, entry, scope, shared))
 }
 
 /// The nonce of `owner`'s grant for `slot`: the one it holds when it was made for the same page, authority and site
 /// roots, else a new grant that ends the old one (its URL answers 404) and the page it framed. A grant for a slot is never in
 /// the eviction queue, so eight ordinary opens never end it. `None` if the CSPRNG couldn't be read.
 pub(super) fn set_slot_root(owner: u64, slot: PageSlot, site: Site, entry: &str, scope: ReplyScope, shared: bool) -> Option<String> {
-    let grant = Grant::new(site, entry, scope, shared)?.in_slot(slot);
+    let grant = Grant::new(site, entry, scope, shared).in_slot(slot);
     let nonce = random_token()?;
     let mut queue = OWNER_NONCE.write().unwrap_or_else(|p| p.into_inner());
     let mut roots = SITE_ROOTS.write().unwrap_or_else(|p| p.into_inner());
@@ -424,8 +424,7 @@ impl Capability {
         match self {
             Self::Prefix { owner, nonce } => root_for(nonce).is_some_and(|(current, _)| current == *owner),
             Self::Pool { owner, port, secret } => pool_entry_for(*port)
-                .is_some_and(|(current, grant, key)| current == *owner
-                    && (ct_eq(key.as_bytes(), secret.as_bytes()) || grant.is_navigation_secret(secret))),
+                .is_some_and(|(current, _, key)| current == *owner && ct_eq(key.as_bytes(), secret.as_bytes())),
         }
     }
 }
@@ -605,15 +604,9 @@ async fn refuse_method(stream: &mut TcpStream, method: &str) -> Result<bool> {
     .await
 }
 
-/// Whether the document a request path names is a file inside the site folder. A page reached through a link out of it
-/// (a share another person may write) is served, and has no shared right.
-async fn in_site_folder(site: &Arc<Site>, decoded: &str) -> bool {
-    let (site, decoded) = (site.clone(), decoded.to_string());
-    tokio::task::spawn_blocking(move || {
-        resolve_and_open(&site, &decoded).is_ok_and(|(_, resolved)| resolved.starts_with(&site.content_root))
-    })
-    .await
-    .unwrap_or(false)
+/// Whether a file is a font, by the extension `content_type` names a font type for.
+fn is_font(path: &Path) -> bool {
+    content_type(path).starts_with("font/")
 }
 
 /// One request, from its target to its reply. Returns whether the connection stays open.
@@ -629,7 +622,7 @@ async fn serve_request(stream: &mut TcpStream, buf: &mut Vec<u8>, request: &Requ
     // root-relative links resolve on that origin. `set_cookie`, if `Some`, is
     // a `Set-Cookie` header value the eventual 200 response must include.
     let raw_path = target.split(|c| c == '?' || c == '#').next().unwrap_or("");
-    let (capability, grant, rest, set_cookie, ordinary) = match mode {
+    let (capability, grant, rest, set_cookie) = match mode {
         ServeMode::Pool(port) => {
             let Some((owner, grant, secret)) = pool_entry_for(port) else {
                 return write_simple(
@@ -675,7 +668,7 @@ async fn serve_request(stream: &mut TcpStream, buf: &mut Vec<u8>, request: &Requ
                     .unwrap_or(false)
             };
             let (ok, by_query) = match query_secret {
-                Some(v) => (ct_eq(v.as_bytes(), secret.as_bytes()) || grant.is_navigation_secret(v), true),
+                Some(v) => (ct_eq(v.as_bytes(), secret.as_bytes()), true),
                 None => (method != "POST" && cookie_ok(), false),
             };
             if !ok {
@@ -695,8 +688,7 @@ async fn serve_request(stream: &mut TcpStream, buf: &mut Vec<u8>, request: &Requ
             let set_cookie =
                 (by_query && method != "POST").then(|| format!("{cookie_name}={secret}; HttpOnly; SameSite=Strict; Path=/"));
             let presented = query_secret.unwrap_or("").to_string();
-            let ordinary = grant.is_navigation_secret(&presented);
-            (Capability::Pool { owner, port, secret: presented }, grant, raw_path.trim_start_matches('/').to_string(), set_cookie, ordinary)
+            (Capability::Pool { owner, port, secret: presented }, grant, raw_path.trim_start_matches('/').to_string(), set_cookie)
         }
         ServeMode::Prefix => {
             let trimmed = raw_path.trim_start_matches('/');
@@ -720,18 +712,16 @@ async fn serve_request(stream: &mut TcpStream, buf: &mut Vec<u8>, request: &Requ
                 )
                 .await;
             };
-            (Capability::Prefix { owner, nonce: token.into() }, grant, rest.to_string(), None, false)
+            (Capability::Prefix { owner, nonce: token.into() }, grant, rest.to_string(), None)
         }
     };
 
     let decoded = percent_decode(&rest);
     let cookie_only = matches!(&capability, Capability::Pool { secret, .. } if secret.is_empty());
-    // The shared right and, with it, the reply scope belong to every document inside the site folder, so the page
-    // moves among them with no exchange; a document reached through a link out of the folder has neither.
-    let scope_at = |in_site: bool| if ordinary || cookie_only { ReplyScope::None } else { grant.scope_at(&decoded, in_site) };
+    // Both rights belong to the entry document alone; a request that carries no query secret on a pool port has neither.
+    let (scope, shared) = if cookie_only { (ReplyScope::None, false) } else { grant.rights_at(&decoded) };
     if method == "POST" {
-        let in_site = grant.is_shared() && in_site_folder(&grant.site, &decoded).await;
-        return verbs.serve(stream, buf, request, &capability, &scope_at(in_site), in_site, set_cookie.as_deref()).await;
+        return verbs.serve(stream, buf, request, &capability, &scope, shared, set_cookie.as_deref()).await;
     }
 
     // Percent-decode the per-root path and resolve it. `resolve_and_open` does
@@ -746,28 +736,14 @@ async fn serve_request(stream: &mut TcpStream, buf: &mut Vec<u8>, request: &Requ
         Err(r) => return write_simple(stream, method, r.status, &r.body, keep).await,
     };
 
-    let in_site = grant.is_shared() && resolved.starts_with(&grant.site.content_root);
-    let scope = scope_at(in_site);
-    // A grant with the shared right never exchanges: a document outside its folder is served on the grant's own address,
-    // sandboxed (below), so it can use no authority of the grant.
-    if grant.is_direct() && !grant.is_shared() && scope == ReplyScope::None && !ordinary && content_type(&resolved).starts_with("text/html") {
-        let location = match mode {
-            ServeMode::Prefix => {
-                let Some(nonce) = set_grant(capability.owner(), Grant::ordinary(grant.site.clone())) else {
-                    return write_simple(stream, method, "503 Service Unavailable", "could not mint a navigation grant", keep).await;
-                };
-                let suffix = target.strip_prefix(raw_path).unwrap_or("");
-                format!("/{nonce}/{}{suffix}", encode_url_path(&decoded))
-            }
-            ServeMode::Pool(_) => grant::navigation_target(target, grant.navigation_secret().expect("direct grant")),
-        };
-        return crate::pages::http::write_redirect(stream, &location, keep).await;
-    }
-
     // no-cache so a rebuilt site is picked up without a hard browser refresh.
     let mut extra = String::from("Cache-Control: no-cache\r\n");
-    if grant.is_embed() || (grant.is_shared() && !in_site) {
+    if grant.sandboxed_at(&decoded) {
         extra.push_str("Content-Security-Policy: sandbox allow-scripts\r\n");
+    }
+    if is_font(&resolved) {
+        // A sandboxed page has an opaque origin, and a font loads only across origins that allow it.
+        extra.push_str("Access-Control-Allow-Origin: *\r\n");
     }
     if let Some(cookie) = &set_cookie {
         extra.push_str(&format!("Set-Cookie: {cookie}\r\n"));

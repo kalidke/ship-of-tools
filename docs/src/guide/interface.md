@@ -115,7 +115,9 @@ home key always brings the native window back, even when the page has lost the k
 Limits: while the page has the keys the window sees none of your keys, mouse or wheel, so a session's command that picks
 the window you used last may pick another window. On Windows the window's last picture shows for a moment (30 to 50 ms, measured once with a Windows web view at scale 2)
 before the native window is drawn again. A session on another computer than the one the window shows is refused when you
-choose it in the page: the computer that holds it names its daemon in the refusal. A link in the page to another address opens in your
+choose it in the page: the computer that holds it names its daemon in the refusal. Only the page you named has the shared-workspace and reply rights; any other document of its folder that it links to is
+shown sandboxed, so it has neither and cannot `fetch`, use `XMLHttpRequest` or load module scripts (its classic scripts,
+styles, images and fonts load; see [Previews](previews.md)). A link in the page to another address opens in your
 browser. A change to your key bindings reaches the page only when its view is built again, after the window restarts or
 the page's view ends.
 

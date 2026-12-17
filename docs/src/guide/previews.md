@@ -155,10 +155,14 @@ mark. Only a page opened with a reply scope answers: `sot-fe docs --direct` give
 is typed at once at the session's free prompt, or held until the prompt frees, and answers 200 with its receipt:
 `sent`, `held`, `refused` with the reason, or `unknown`. A page opened without a scope is refused, 403
 `no_reply_scope`, and nothing is typed or offered anywhere. Every reply leaves one line in the daemon's log, whatever
-became of it. `sot-fe docs --shared` also admits the page to the shared-workspace verbs for the documents inside its
-site folder, and `states` answers `shared: true` or `false`. A page opened with both a reply scope and this right has the
-scope on every document inside its site folder too, so the page moves among its documents at one address and its replies
-keep working; a document reached through a link out of the folder, or framed by a page of it, has neither and is shown sandboxed (its scripts and images load, but a page there that fetches its own data with `fetch` or `XMLHttpRequest` does not work). The window grants it only to the one page that `[home] page`
+became of it. `sot-fe docs --shared` also admits the page to the shared-workspace verbs, and `states` answers `shared: true` or `false`.
+A page opened with a reply scope or this right has them on its entry document alone, the page you opened (a folder and its
+index are one entry). Every other document it serves, whether in the same folder, reached by a link out of it or framed
+by the page, is shown sandboxed: it has neither, it cannot read the entry's address, and what it posts is refused.
+Following a link from the entry therefore stays at the same address, and a link back to the entry has both again. The
+cost is that a sandboxed document cannot `fetch`, use `XMLHttpRequest` or load module scripts, and on a page served
+from its own port (one whose links start with `/`) its styles, scripts and images do not load; classic scripts, styles
+and images from a page at the shared address do load, and so do its fonts. The window grants it only to the one page that `[home] page`
 names in its `settings.toml`, and only if that page uses relative URLs; any other page is not opened, and the window says
 why. The shared-workspace verbs `shared.read`, `shared.change` and `shared.dismiss` answer a page without that right
 403 `no_shared_scope`, and one with it 409 `not_joined` until this computer's daemon has joined a shared workspace with `sotd shared join`; once it has, they read and change the workspace's records.
