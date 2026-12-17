@@ -3,22 +3,27 @@
 
 mod chord;
 mod rules;
+pub mod wire;
 #[cfg(windows)]
 mod windows;
 
 #[cfg(any(test, feature = "fake"))]
 pub mod fake;
+/// The Linux helper's code, for its binary; the window never calls it.
+#[cfg(all(target_os = "linux", feature = "helper"))]
+pub mod helper;
 
 use std::collections::VecDeque;
 use std::fmt::Display;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use raw_window_handle::HasWindowHandle;
+use raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle};
+use serde::{Deserialize, Serialize};
 
 pub use chord::{Arrow, Chord, ChordKey};
 
 /// A rectangle in physical pixels of the window's client area.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Bounds {
     pub x: i32,
     pub y: i32,
@@ -27,7 +32,7 @@ pub struct Bounds {
 }
 
 /// What a view tells the window. `Chord` is the index into [`Spec::chords`] of the chord the view took from the page.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Event {
     Ready,
     Chord(usize),

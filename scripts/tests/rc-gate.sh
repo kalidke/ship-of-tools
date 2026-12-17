@@ -362,7 +362,7 @@ producer() {
   for f in "$D"/comm/tests/test-*.sh "$D"/agents/tests/test-*.sh; do
     SHELL_ALL+=("$f")
   done
-  SHELL_ALL+=("$D/scripts/tests/installer-state.sh" "$D/scripts/tests/installer-wrapper.sh" "$D/scripts/tests/installer-apply.sh" "$D/scripts/tests/installer-shared-home.sh" "$D/scripts/tests/test-topology-plan.sh" "$D/scripts/tests/test-test-body.sh" "$D/scripts/tests/test-bash32.sh" "$D/scripts/tests/test-release-cut.sh" "$D/scripts/tests/test-pre-push.sh" "$D/scripts/tests/test-publish-guard-setup.sh" "$D/scripts/tests/test-publish-guard-entries.sh")
+  SHELL_ALL+=("$D/scripts/tests/installer-state.sh" "$D/scripts/tests/installer-wrapper.sh" "$D/scripts/tests/installer-apply.sh" "$D/scripts/tests/installer-shared-home.sh" "$D/scripts/tests/test-topology-plan.sh" "$D/scripts/tests/test-test-body.sh" "$D/scripts/tests/test-bash32.sh" "$D/scripts/tests/test-build-webview-helper.sh" "$D/scripts/tests/test-release-cut.sh" "$D/scripts/tests/test-pre-push.sh" "$D/scripts/tests/test-publish-guard-setup.sh" "$D/scripts/tests/test-publish-guard-entries.sh")
 
   [ -n "${RCG_LIFETIME:-}" ] && emit lifetime lifetime
   # a job the scope does not select has no result file at all; one it selects starts as unrun

@@ -105,7 +105,9 @@ over this page. The table above says what each guarantees to the rest.
   the connection set and `session-<host>.json`; does not touch view state. fe-ui rests on fe-net, the capsule's attach
   client, winit and wgpu; owns all view state and UI persistence (D4). The crate `sot-webview` (`rust/webview/CLAUDE.md`)
   is fe-ui's too, a leaf on platform: the surface the window drives a system web view through and the rules every view keeps.
-  It builds a view on Windows only, and the window depends on it (the home page's glue, with its own recorder in its tests).
+  It builds a view on Windows only, and the window depends on it (the home page's glue, with its own recorder in its tests);
+  its Linux helper (a binary behind the crate's `helper` feature, built by `scripts/build-webview-helper.sh`) has no client
+  in the window yet.
 - **distribution:** `scripts/CLAUDE.md`: the release path, the installers, the publish guard. Rests on: the release
   tag, `sotd` subcommands, GitHub releases. Owns: `$PREFIX`, the units, the comm install. Proven only at the release
   gate: the Windows converge and an old prelude's handoff on a glibc 2.31 host.
@@ -159,8 +161,9 @@ lock; Windows: jobs and console groups); server (Unix: peer uid at accept; Windo
 and inbound buffer); capsule (pty on Unix, ConPTY on Windows); sidecars (Linux only: the per-child X display, the REPL
 host's guard and the local monitor sampler; a REPL outlives its daemon on all three, on Windows only where every job
 above the daemon allows its host to break away); web views (the system's own: WebView2 on Windows, built in
-`sot-webview` and checked only by compiling, its desktop tests not yet run; a WebKitGTK helper on Linux under X11 is
-planned; none on macOS or Wayland);
+`sot-webview` and checked only by compiling, its desktop tests not yet run; on Linux under X11 a WebKitGTK helper
+process of its own, built and tested under a virtual display and not yet started by the window; none on macOS or
+Wayland);
 distribution (sh and systemd on Linux, sh on macOS, PowerShell 5.1 and a launch supervisor on
 Windows).
 

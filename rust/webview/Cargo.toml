@@ -5,11 +5,35 @@ edition.workspace = true
 authors.workspace = true
 license.workspace = true
 
+[features]
+# The recording surface (`fake`) for the window's tests. Never in an installed build: the frontend names it in its
+# dev-dependencies only, and this crate's own tests have it without the feature.
+fake = []
+# The Linux helper (`sot-webview`, GTK 3 and WebKitGTK 4.1 through wry): off by default, so no ordinary build or gate line
+# links GTK or WebKit. `scripts/build-webview-helper.sh` builds it, and the hosted Linux test job.
+helper = ["dep:wry", "dep:gtk", "dep:webkit2gtk", "dep:x11-dl"]
+
+[[bin]]
+name = "sot-webview"
+path = "src/bin/sot-webview.rs"
+required-features = ["helper"]
+
+[[test]]
+name = "helper_x11"
+required-features = ["helper"]
+
+[[example]]
+name = "stand_in_window"
+required-features = ["helper"]
+
 [dependencies]
 # The window's own handle, as winit hands it out: `open` and `available` take it.
 raw-window-handle = "0.6"
 # The origin rule: the URL's own parser decides what a user-info form or a default port is.
 url = "2"
+# The lines between the window and the helper.
+serde = { workspace = true }
+serde_json = { workspace = true }
 
 [target.'cfg(windows)'.dependencies]
 # The system web view on Windows (WebView2), as the window's own child. No default features: the Linux web view stack
@@ -19,6 +43,19 @@ wry = { version = "=0.58.2", default-features = false }
 # hands out is the same type.
 webview2-com = "=0.39.1"
 windows = { version = "=0.62.2", features = ["Win32_Foundation", "Win32_UI_Input_KeyboardAndMouse"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+# The helper's web view: wry on WebKitGTK 4.1, with the `webkit2gtk` and `gtk` crates it is built on, for what wry has no
+# call for (the proxy, the key handler), and Xlib for the window's children, backgrounds and focus. All optional.
+wry = { version = "=0.58.2", default-features = false, features = ["os-webview", "x11"], optional = true }
+gtk = { version = "0.19", optional = true }
+webkit2gtk = { version = "3", features = ["v2_40"], optional = true }
+x11-dl = { version = "2", optional = true }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+# The helper's tests: a winit window of another process to embed in, and a page server on loopback.
+winit = { workspace = true }
+tokio = { workspace = true }
 
 [target.'cfg(windows)'.dev-dependencies]
 # The desktop tests: a winit window to build the view in, a page server on loopback, a posted key.

@@ -1,22 +1,25 @@
 # rust/webview: the system web view (part of fe-ui)
 
 Crate `sot-webview`, a leaf the window (fe-ui's contract, `rust/frontend/src/ui/CLAUDE.md`) will depend on; it depends
-on `sot-platform`, `raw-window-handle` and `url`, and nothing of the frontend's. It holds what the window needs to show
+on `sot-platform`, `raw-window-handle`, `url` and serde, and nothing of the frontend's. It holds what the window needs to show
 a page the daemon granted in the system's own web view (WebView2 on Windows, WebKitGTK on Linux under X11), with no web
 engine of ours: the surface the window drives, the events it drains, the rules every view keeps, and a recording fake for
 the window's tests. The Windows view is built (`windows`, in the window's own process); on every other platform `open`
-answers `Unavailable` with words naming where views work, until the Linux client lands. The desktop tests of the Windows
-view have not been run yet (Tests, below).
+answers `Unavailable` with words naming where views work, until the Linux client lands. The Linux view is a helper process
+of its own, `sot-webview` (the `helper` feature, off by default, so no ordinary build links GTK or WebKit), built and
+tested here and not yet started by anything; its guards, its chords and its zoom are not built (Limits). The desktop tests
+of the Windows view have not been run yet (Tests, below).
 
 Owns: the `View` trait (`show`, `hide`, `set_bounds` in physical pixels, `set_zoom` with the window's scale, `navigate`,
 `focus_view`, `focus_parent`), the `Event` queue (`Ready`, `Chord(index)`, `Outside(url)`, `Gone(words)`; the window keeps
 a clone of `Events` and drains it in its frame upkeep, and every push calls the window's wake), `Spec` (what a view is built
 with, hidden), `open`, the origin rule and the fragment rule (`rules`), WebView2's browser arguments and data folder
-(`rules`), the neutral chord's data (`chord`), the Windows view (`windows`) and the fake (`fake`).
+(`rules`), the neutral chord's data (`chord`), the Windows view (`windows`), the fake (`fake`), the lines between the
+window and the helper (`wire`) and the helper (`helper`, `bin/sot-webview.rs`, `scripts/build-webview-helper.sh`).
 
 Rests on: `sot-platform` (the daemon's state folder and the computer's name), wry 0.58.2 on Windows (WebView2: the
-runtime is Windows 11's, and a computer without it gets `Unavailable`) and the OS windowing system the window's handle
-names.
+runtime is Windows 11's, and a computer without it gets `Unavailable`), in the helper wry 0.58.2 on GTK 3 and WebKitGTK
+4.1 with Xlib, and the OS windowing system the window's handle names.
 
 Does not: decide when a view shows or hides, hold a window's state, build a URL, ask pages for a grant, draw, or log a
 URL (a URL carries a grant).
@@ -60,11 +63,42 @@ URL (a URL carries a grant).
    `#[ignore]`d, not run yet: `windows_view_takes_its_chord_before_the_page`, `windows_view_sends_other_origins_outside`,
    `windows_new_window_goes_outside`, `windows_download_goes_outside`.
 
+9. **The helper speaks one small protocol.** `wire` has one JSON value to a line: `Command` for each call of `View`
+   (`Open` first, with the window's X id, the address, the bounds and the chords; then `Show`, `Hide`, `Bounds`, `Zoom`,
+   `Navigate`, `FocusView`, `FocusParent`) on the helper's standard input, which only the window writes, and, on its
+   standard output, a `Hello` (`protocol` and the linked WebKitGTK version) as the first line and then one `Event` a line.
+   A line of JSON the helper cannot read is told on its standard error and skipped; a line that is not UTF-8 ends it. `sot-webview --probe` prints the hello and
+   ends, opening no display. Tests: `every_command_and_event_is_one_json_line_that_reads_back`,
+   `probe_prints_protocol_and_webkit_version`.
+10. **The helper's view fills the window's rectangle and is the window's again at any cut.** `Open` builds the view
+   hidden, with no page and no host channel (no IPC handler, so no `window.ipc`), as a child X window of the window's
+   X window, in the bounds given in physical pixels, and then loads the address; `Ready` is the page's load finishing.
+   The X backgrounds of wry's container and of WebKit's window are set to none right after the build: with them black,
+   every cut back to the page shows a black frame. A hide and a show flush GDK's display. With the window presenting
+   its frame and then the helper hiding the view, and the view then shown, 40 cuts read from the X screen show no black
+   and no mixed frame (the other order, the view hidden and then the frame presented, shows the window's last picture for
+   the time between the two). `Bounds` moves the view; `Navigate` keeps the current page's fragment (guarantee 2);
+   `FocusView` and `FocusParent` each give the X input focus to WebKit's window or to the window's own, so the keys go to
+   the page or to the window. The helper ends when its standard input ends (the window's end is the end of its pipe) and
+   the rectangle is the window's. Tests (under Xvfb, the Tests section): `helper_embeds_in_a_foreign_window`,
+   `helper_built_hidden_shows_nothing_until_shown`, `helper_navigate_keeps_the_fragment`,
+   `helper_focus_calls_move_the_keys`, `helper_ends_at_stdin_eof`.
+11. **A computer with the libraries and not their development packages builds the helper.**
+   `scripts/build-webview-helper.sh SYSROOT [CARGO ARGS]` writes stand-in link flags and versions for GTK 3 and WebKitGTK
+   4.1 from the installed libraries (the versions from the packages that own them) when pkg-config does not know them,
+   installs nothing and runs cargo with them; where pkg-config knows them it writes nothing. Debian-family computers.
+   Test: `scripts/tests/test-build-webview-helper.sh` (skips with its reason where the runtime is missing).
+
 The neutral chord (`Chord`) is a lowercase letter or another character, F1 to F24 or an arrow, with Ctrl, Alt, Shift and
 Super as flags. The window converts its resolved key table's chords to it (the table, and what `Primary` means, are the
 window's); a chord the form cannot express is not taken from the page, a stated limit. A view only reports which chord of
 `Spec::chords` matched. No test of this crate claims the window's conversion; the Windows view's own, from virtual keys,
 is guarantee 8.
+
+Limits of the helper, until its guards land: it takes no chords from the page, sends no other address outside, sets no proxy (a
+page of the helper's reaches the network) and ignores `Zoom`, so nothing starts it yet. Not measured: a window manager
+(focus under click-to-focus), the flush of GDK's display after a hide or a show (kept; no effect was measured), the window's own wgpu frame as the frame the cut shows, hardware GL, Wayland, a desktop's
+XSETTINGS, Ubuntu 22.04 and 24.04.
 
 Limits: a view takes only the chords of its `Spec`, and the Windows view converts only letters, digits, F1 to F24 and
 the arrows, so a chord on punctuation is not taken there. It reads Ctrl, Alt, Shift and the Windows key from the keyboard
@@ -72,7 +106,11 @@ state when the event arrives, so a modifier pressed by another program's synthet
 
 ## Tests
 `cargo test -p sot-webview --locked` on any computer: every rule is pure or runs on the fake, and on Linux the crate builds
-no GTK, WebKit or WebView2 code. The fake (`fake::fake(&spec)`, behind the `fake` feature outside this crate's own tests) records
+no GTK, WebKit or WebView2 code. The helper's tests (`tests/helper_x11.rs`) need the `helper` feature, Xvfb and a session
+bus, and each starts a private X server with no window manager and a stand-in window of another process
+(`examples/stand_in_window.rs`, a winit window painting flat frames); the page is a green one with a red and a blue square
+that reports back to a loopback server what the view lets it see. On a computer without the development packages:
+`dbus-run-session -- scripts/build-webview-helper.sh SYSROOT test -p sot-webview --features helper --test helper_x11 -- --test-threads 1`. The fake (`fake::fake(&spec)`, behind the `fake` feature outside this crate's own tests) records
 each call in order in a `Probe` and loads as a view does, with `keep_fragment` applied; a test queues events through the
 `Events` it built the `Spec` with.
 
