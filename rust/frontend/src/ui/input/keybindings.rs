@@ -590,6 +590,12 @@ impl KeyBindings {
             .map(|c| c.label(cfg!(target_os = "macos")))
             .unwrap_or_default()
     }
+    /// How many chords `action` holds on this system, a platform's own defaults included (macOS adds `Ctrl+Super+f`
+    /// for fullscreen).
+    #[cfg(test)]
+    pub(in crate::ui) fn chord_count(&self, action: Action) -> usize {
+        self.chords[&action].len()
+    }
     #[cfg(test)]
     fn matches(&self, action: Action, key: &Key, ctrl: bool, alt: bool, shift: bool) -> bool {
         self.chords[&action]
