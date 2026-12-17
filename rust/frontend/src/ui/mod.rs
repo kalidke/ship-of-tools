@@ -161,6 +161,8 @@ use crate::ui::render::text::TextLayer;
 use crate::net::transport::ResolvedDial;
 
 mod connections;
+mod home;
+mod home_drive;
 mod host_view;
 mod page_proxy;
 mod proxy_arms;
@@ -238,6 +240,8 @@ struct State {
     battery: BatteryGauge,
     /// What this computer's own daemon last said of its update, for the mark after the version stamp.
     update_mark: UpdateMark,
+    /// The one web page that fills the window: its grant, its view's life, whether it shows.
+    home: home::HomeBase,
     /// Window-wide focus, prompt editing and close notices; runtime state only.
     focus_prompts: FocusPrompts,
     /// The four pane content rects from the most recent redraw, cached

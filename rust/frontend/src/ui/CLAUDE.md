@@ -5,7 +5,7 @@ One UI thread owns all view state and every other thread reaches it only by waki
 and one wgpu pass draws every pixel. The window's `State` (mod.rs) is driven by one winit loop. `session/row_directory.rs`
 owns authoritative rows and identity; `session/row_presentation.rs` owns their presentation;
 `session/result_ledger.rs` owns owed results and their attempts; `agent_pane::AgentPane` owns the selected agent pane.
-`drawer/repl::ReplModel` owns REPL row state, submissions, history, routing and lifecycle;
+`home::HomeBase` (`home.rs`) owns the home page's grant and whether it shows. `drawer/repl::ReplModel` owns REPL row state, submissions, history, routing and lifecycle;
 `drawer/repl/presentation::ReplPresentation` owns window-wide REPL images, layout and scroll anchoring.
 `drawer/repl/colors` owns every color the REPL drawer chooses; where Julia's REPL has a counterpart it is Julia's (Julia 1.13,
 read from `Base/client.jl`, `Base/stacktraces.jl`, `REPL/src/REPL.jl` and `REPL/src/LineEdit.jl`, the source of truth, never
@@ -1251,6 +1251,21 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   frame looked at under a display; the `about_to_wait` calls of `floating_idle` rest on reading.
 - `BatteryGauge` privately owns the battery readout: the OS is asked at most every 30 s, the label is `None` with
   no battery or on an error (never a fake reading), and every frame between queries reuses it.
+- `HomeBase` (`home.rs`, private fields, no `impl State`; its glue is `home_drive.rs`) owns what the window knows of the one web
+  page that fills it: the URL the hub granted, why a grant was refused, whether a view stands and whether it shows. The
+  window's `[home] page` setting is the page; at each hello of the hub (`State::monitor_host`, the one answer to which
+  computer is the hub; another computer's hello asks nothing, `home::page_to_ask`) the window sends `docs.open` with the
+  `home_base` slot and the shared right, and the hub's reply (`IncomingEvt::DocsSlotOpened`, through the page proxy
+  for a remote hub) is the owner's `Granted`. The same URL again changes nothing (a reconnect reloads nothing); a new one
+  (a daemon restart ends every grant) is `Navigate` on the view that stands, which keeps the page's place; a refusal is
+  kept, with the hub's name, and is what the next press says. The owner returns effects for each event (`Toggle`,
+  `GoTo`, `CloseRequest`, `FocusRegained`, `Gone`): build the view hidden, show it and give it the keys, cut in (the
+  window has the keys and the view hides), give the page the keys, say words. Built now: the ask, the grant and the owner's
+  transitions; the view, the key and the cut are not built, so nothing applies those effects and a person sees
+  nothing of it yet. Tests: `home::tests::{a_hello_of_the_hub_asks_for_the_home_grant, the_same_url_again_changes_nothing,
+  a_new_url_navigates_keeping_the_place, a_refused_grant_is_told_at_the_press, home_base_transitions}`; the setting is
+  `persist/settings_tests.rs::the_shared_right_goes_only_to_the_home_page_the_settings_name`. Not covered by a test: the
+  glue's use of the owner in `State` (`ask_home_grant`, `on_home_opened`), which needs a window.
 - `UpdateMark` (`chrome/update_mark.rs`, a leaf module with no `impl State`) privately owns the standing mark of an
   update: the dial host whose connection is this computer's own daemon (`ResolvedDial::Local`) and the state that
   daemon has said on that connection (fe-net's `IncomingEvt::Update`). The mark is one computer's word, the local
