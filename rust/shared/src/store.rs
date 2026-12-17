@@ -217,6 +217,20 @@ impl Store {
         std::fs::rename(path, aside).map_err(|e| StoreError::Io(path.to_path_buf(), e))
     }
 
+    /// The workspace's id, as the store was opened with it.
+    pub fn workspace(&self) -> &str {
+        &self.workspace
+    }
+
+    /// The addresses of the workspace's `server` record when the copy holds one (specification section 6).
+    pub fn addresses(&self) -> Option<Vec<String>> {
+        let key = ("server".to_string(), self.workspace.clone());
+        match self.records.get(&key)?.fields.get("addresses")? {
+            Value::List(list) if !list.is_empty() => Some(list.clone()),
+            _ => None,
+        }
+    }
+
     /// The `since` the next read sends, unchanged from the last answer; `None` asks for the whole view.
     pub fn since(&self) -> Option<&str> {
         self.since.as_deref()

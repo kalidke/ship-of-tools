@@ -4,9 +4,9 @@ The client of the workspace protocol: the people of a lab share a workspace (nod
 its own, with its own server in a separate repository, and Ship of Tools is its first client. A person's daemon (their
 hub) joins a workspace with an invitation, signs each request with its own Ed25519 key and talks to the server over
 HTTPS, trusting exactly the server certificate the invitation names. The crate (`sot-shared`) depends on `sot-platform`
-of ours, and on `ring`, `rustls`, `reqwest`, `sha2`, `base64`, `serde` and `serde_json`; no daemon or window
-code uses it yet. It holds six parts: the key, the pinned connection, the protocol's text forms, the signature on a
-request, the messages of the join, the read and the change with the invitation, and the store. The protocol is the specification's
+of ours, and on `ring`, `rustls`, `reqwest`, `sha2`, `base64`, `serde`, `serde_json` and `tokio`; no daemon or window
+code uses it yet. It holds seven parts: the key, the pinned connection, the protocol's text forms, the signature on a
+request, the messages of the join, the read and the change with the invitation, the store, and the link. The protocol is the specification's
 version 1, kept in its own repository, at its revision 5; `src/fixtures/vectors.json` is that revision's worked examples,
 copied unchanged (it carries `"revision": 5`; the file's SHA-256 is
 `86e9d4aa1ce642e9966468ab3698cdb2e3b787b401fddc2bce43451c100a0861`). The log
@@ -15,8 +15,9 @@ message (section 4.4) is not built: nothing the hub does yet reads the log.
 It owns three files on disk, in the folder its caller names (the daemon will pass `<state root>/shared/<workspace id>/`):
 `key`, `cache.json` (the copy of what reads gave: the records, the names and the read's `since`) and `outbox.json` (the
 person's own work: their changes not yet answered, the conflicts the server reported for them and the changes it
-refused). Its run-time state is the open store's revision and the reads applied and not yet written to the copy. The
-store has no network: the change that connects it to the server is a later one.
+refused). Its run-time state is the open store's revision and the reads applied and not yet written to the copy, and, while a
+link runs, the link's state, its clock correction and its address list. The store has no network: the link
+(`link.rs`) connects it to the server, and nothing outside the crate starts a link yet.
 
 ## Guarantees
 1. **A key is made once, kept owner-only, and never replaced.** `Key::load_or_make(folder)` reads `<folder>/key` through
@@ -78,7 +79,7 @@ store has no network: the change that connects it to the server is a later one.
    signature base of the specification, with `alg="ed25519"`, the three components and four parameters in its order and
    spacing. The nonce is the base64url form, without padding, of 16 bytes from `ring`'s system random: 22 characters,
    new for every call, so a resend is signed again. `created` is an argument: the hub's clock plus the correction the
-   caller holds from a `clock` refusal, which this crate does not hold. Limits: signing sends nothing (`Client::send` does); a nonce is not checked for uniqueness beyond its randomness.
+   caller holds from a `clock` refusal, which the link holds (guarantee 13). Limits: signing sends nothing (`Client::send` does); a nonce is not checked for uniqueness beyond its randomness.
 
 6. **A request carries exactly the members the specification names, and nothing past its bounds is signed.** `Join`,
    `Read` and `Change` (`messages.rs`) are serde types whose JSON members are those of the specification's sections 4.1
@@ -199,6 +200,53 @@ store has no network: the change that connects it to the server is a later one.
     queue and keeps a conflict only for the sets it has a result for (only a faulty server sends one); each operation
     rewrites the outbox, at most about 1 MiB and more only through answers.
 
+12. **The link holds one read open and sends one change at a time, each as soon as it can.** `Link::start(pin, addresses,
+    key, store)` takes the workspace's id from the store (`Store::workspace`), makes a `Client` for the pin and spawns
+    one task. The store is a `SharedStore`, an `Arc<tokio::sync::Mutex<Store>>`, and every call into it that can write a
+    file (`apply_read`, `flush`, `queue`, `next`, `answered`, `refuse`) runs on the blocking pool with the lock held, so
+    the async loop never waits on a disk. The read loop sends `Read` with `wait` 25, `since` from the store and no
+    `here` (presence is not in this version); each answer is applied, `more` or not the next read is sent at once, and
+    the copy is flushed after an answer unless a flush ran in the last 2 s, in which case the flush is made when the 2 s
+    are out, while the next read is already held. The change loop sends the store's `next()` the moment it is queued
+    (`Link::queue`, which queues in the store and wakes the loop; use it, not `Store::queue`, while a link runs) on a
+    connection of its own, so a held read never delays it; the next change is sent only after the answer to the one
+    before is recorded (`answered`, or `refuse` for a code that drops a change). Every send of a change is its stored
+    body, signed afresh (guarantee 5), so the server's once-only apply holds across resends and restarts. The two
+    loops end together: when one stops the other is dropped with its connection, and dropping the `Link` aborts the
+    task, so both connections close at once (within a second in the test) and a change in flight is sent again at the
+    next start. Limits: a change queued with `Store::queue` instead of `Link::queue` waits for the change loop's next
+    turn, which comes only after the next answer; a server that answers every read at once with an empty answer is read
+    again at once, without a pause; the flush of a stopped or dropped link's last answer may be lost, and the next
+    read from the older `since` brings it again; presence (`here`, `present`) and the log message are not built.
+13. **Every failure is met as the specification's table says, and what ends the link is said in words.** One function
+    sends a request: for each address in order it signs afresh and sends through the pinned `Client`; a connection
+    that fails, closes mid-answer, times out, shows another certificate (`Error::Tls`) or answers with a body that is
+    not the expected one is passed over to the next address, and when none answers the function waits and starts
+    again from the first. `unavailable`, `too_many_reads`, a refusal with no readable code and a code this client does
+    not know (`Code::is_unavailable`) also wait; the wait starts at 1 s, doubles to 30 s and begins again at 1 s for
+    each new request (an answer, or a refusal the caller must handle, ends the request). `clock` sets one offset,
+    the server's `now` minus the hub's clock, added to every later `created` (never to `made_at`) for as long as the link
+    runs, and sends the request again at once, once; a second `clock` for the same request, or one with no `now`, is
+    waited out. `replay` signs again at once, once, and then waits. `unknown_key`, `revoked`, `wrong_workspace` and
+    `unsupported_version` stop the link with words that say what happened (the last names the versions the server
+    serves); the changes stay queued. A read refused with any other code, and a change refused with a code that does
+    not drop it (`bad_code`), stop the link with words that say it is a fault of this client; a change refused with
+    `not_allowed`, `bad_request`, `bad_signature` or `too_large` is kept as refused (guarantee 11) and the next is
+    sent. An answer that is not for the change sent, or has fewer or more results than its sets, stops the link, and
+    so does a store that cannot be written (the answer to the change is not lost: the change is sent again at the next
+    start). When the store holds the `server` record of the workspace its `addresses` replace the list, at the start and
+    after every read that brings it; the invitation's list is not kept as a fallback, as the specification says.
+    Limits: the wait is not randomized; a link whose only address stops answering waits at 30 s for as long as it runs;
+    a `clock` refusal sets the correction from one reading of the server's time, with no allowance for the round
+    trip; the stop words quote the server's own sentence, which is the server's, not checked here.
+14. **The link's state can be read and watched, and the store's revision moves with it.** `Link::status()` is
+    `Connecting` (no answer yet, or the last try failed), `Connected` (the server answered the last read or send,
+    a refusal the caller handles included) or `Stopped(words)`, with the time the state last changed in seconds;
+    `Link::watch()` is a `tokio::sync::watch` receiver of it. Each change of state calls the store's `moved()`, so a
+    page that watches the store's revision sees a connect or a disconnect as it sees a read. The state is one value for
+    both connections: whichever of the two last had an answer or a failure set it. Limits: a link that was dropped is
+    not marked stopped (its status is no longer read); the state does not say which address answered.
+
 ## Tests
 `src/tests.rs`. The key: `a_key_is_made_once_owner_only_and_signs` (the second load returns the same public key, the id is
 the SHA-256 of it, a signature verifies with `ring`'s verifier, the file is mode `0o600` on Unix),
@@ -285,3 +333,32 @@ are not text), `an_outbox_one_byte_past_the_read_bound_is_damaged_and_one_at_it_
 `both_files_are_owner_only` (mode `0o600` on Unix), `a_set_with_an_unknown_kind_or_field_is_refused_before_it_is_queued` (a
 field of a record set twice included). Not tested: the Windows owner-only descriptor of the files, which is platform's
 guarantee, and a crash inside `write_durable_private`, which is platform's.
+
+`src/link_tests.rs`, each against fake servers of the test's own over loopback TLS (the certificates of `tests.rs`; a
+fake hands the test each request with a way to answer it, and keeps the reads and the changes apart), under tokio's
+paused clock. The clock moves only when a test advances it, and a test waits by yielding, never by parking the runtime:
+tokio moves a paused clock to the next timer whenever the runtime parks, which fires the connection's own 3 s and 40 s
+bounds at once while a socket is still settling. `a_reads_records_reach_the_store_and_survive_a_reopen` (the first read's
+body, the next read's `since`, and a reopened store holding the records and the `since`), `more_reads_again_at_once` (two
+`more` answers and no wait between the reads), `the_copy_is_written_at_most_every_two_seconds` (the second answer is
+not on disk until 2 s have passed, and the read does not wait for it),
+`two_changes_go_out_in_order_the_second_after_the_first_is_answered_while_a_read_is_held` (the first goes out while a read
+is held; nothing more in 10 s; the second after the answer), `unavailable_is_retried_after_1_2_4_to_30_seconds_and_the_wait_resets_after_an_answer`
+(the waits 1, 2, 4, 8, 16, 30, 30 to the millisecond, then 1 s again after an answer), `clock_corrects_created_and_sends_once_more_and_never_moves_made_at`
+(the corrected `created` on a read and on a change, a new nonce, `made_at` as given, and a second `clock` waited out),
+`replay_is_signed_again_once` (a new nonce at once, a second `replay` waited out), `revoked_stops_with_words_and_the_change_stays_queued`
+(a change queued before the start stays queued and nothing is sent after the stop), `each_refusal_that_ends_the_link_says_why`
+(`unknown_key`, `wrong_workspace`, `unsupported_version` with its versions), `a_read_refused_as_a_fault_of_the_client_stops_the_link`,
+`a_change_refused_not_allowed_is_kept_as_refused_and_the_next_is_sent`, `an_address_showing_another_certificate_is_passed_over`
+(the first address's server reads nothing), `a_server_records_addresses_replace_the_list` and
+`the_stores_server_record_is_used_from_the_start`, `a_connection_closed_mid_answer_is_retried` (after 1 s),
+`stopping_the_link_ends_both_connections_within_a_second` (a read and a change held, the link dropped, both connections
+closed within 1 s of real time). Each was seen red under a mutant of the finished code (the flush removed, a wait after
+`more`, an answer not recorded, the change loop made to wait for the read, a wait that adds instead of doubling, a cap of 60 s, a
+wait that never resets, the offset not kept, `revoked` retried, `not_allowed` not refused, a failed address that ends
+the try, the server record ignored at a read and at the start, a closed connection that stops the link, a drop that does
+not abort, `replay` waited out, the versions not named, a refused read ignored, the flush at every answer, and
+`Link::queue` not waking the loop). Not tested: a change answer with the wrong number of results or for another
+change, a store that cannot be written while the link runs, a `server` record that holds an empty or unusable list
+(`Store::addresses` returns none, so the list stays), and the same link against a real server, which is the server
+repository's own test.

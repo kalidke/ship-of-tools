@@ -15,8 +15,11 @@ ring = { version = "0.17", default-features = false, features = ["alloc"] }
 rustls = { workspace = true }
 reqwest = { workspace = true }
 sha2 = { workspace = true }
+# The link's timers, its tasks and its two shared locks.
+tokio = { workspace = true }
 
 [dev-dependencies]
-tokio = { workspace = true }
+# `test-util`: the paused clock the link's waits are tested under.
+tokio = { workspace = true, features = ["test-util"] }
 tempfile = { workspace = true }
 tokio-rustls = { workspace = true }
