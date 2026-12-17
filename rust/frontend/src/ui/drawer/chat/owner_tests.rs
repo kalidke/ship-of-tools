@@ -2000,3 +2000,66 @@ fn hidden_history_survives_a_links_return() {
     snapshot_overlapping(&mut o, t0 + PACE, 82..=101);
     assert_eq!((held(&o), o.older_words().as_deref()), (40, Some("your Slack plan hides older messages")));
 }
+
+use sot_protocol::ops::ChatCounts;
+
+fn counted(posts: Option<u16>) -> ChatCounts {
+    let channels: Vec<_> = posts.iter().map(|p| serde_json::json!({ "workspace": "T1", "channel": "C1", "posts": p, "rows": ["repo__box"] })).collect();
+    serde_json::from_value(serde_json::json!({ "channels": channels })).unwrap()
+}
+
+fn seen_ts(out: Option<Out>) -> Ts {
+    match out {
+        Some((h, OutgoingReq::ChatSeen { req })) => {
+            assert_eq!((h, req.target, req.thread), (host(), target("C1"), None));
+            req.ts
+        }
+        other => panic!("one seen expected, got {other:?}"),
+    }
+}
+
+/// The hub is told the newest held record was seen once for each new newest, while the drawer shows a whole channel at the
+/// newest; and again at each state of its counts that still shows a count for the row, never at one that shows none.
+#[test]
+fn the_drawer_tells_the_hub_once_when_the_newest_is_in_view() {
+    let now = Instant::now();
+    let mut o = complete_with(now, &["1700000001.000100", "1700000002.000100"]);
+    let mut counts = PostCounts::default();
+    assert!(o.seen(&counts).is_none(), "nothing while the drawer shows no records");
+    o.shown(true);
+    assert_eq!(seen_ts(o.seen(&counts)), ts("1700000002.000100"));
+    assert!(o.seen(&counts).is_none(), "once for each newest");
+    let put = serde_json::json!({ "workspace": "T1", "channel": "C1", "put": [record("1700000003.000100", "C1")], "deleted": [] });
+    o.on_evt(&host(), ChatEvt::Changed(serde_json::from_value(put).unwrap()), now);
+    assert_eq!(seen_ts(o.seen(&counts)), ts("1700000003.000100"), "a new newest");
+    counts.told(&host(), counted(Some(1)));
+    assert_eq!(seen_ts(o.seen(&counts)), ts("1700000003.000100"), "a state that still shows a count: again");
+    assert!(o.seen(&counts).is_none());
+    counts.told(&host(), counted(None));
+    assert!(o.seen(&counts).is_none(), "a state that shows none: nothing");
+    o.on_connection(&host(), false, now);
+    counts.told(&host(), counted(Some(1)));
+    assert!(o.seen(&counts).is_none(), "nothing while the link is down");
+}
+
+/// A reader scrolled up, a watch that is not whole, a thread or a modal screen over the records (`shown` false) or no
+/// channel have seen nothing of the newest: nothing is told.
+#[test]
+fn a_reader_scrolled_up_tells_nothing() {
+    let now = Instant::now();
+    let counts = PostCounts::default();
+    let mut o = complete_with(now, &["1700000001.000100"]);
+    o.shown(true);
+    o.anchored(Some(ts("1700000001.000100")));
+    assert!(o.seen(&counts).is_none(), "scrolled up");
+    o.anchored(None);
+    o.shown(false);
+    assert!(o.seen(&counts).is_none(), "records covered or the drawer hidden");
+    o.shown(true);
+    o.on_bus_lost(&host(), "chat.changed", now + PACE);
+    assert!(o.seen(&counts).is_none(), "the state is not whole");
+    assert!(ChatOwner::default().seen(&counts).is_none(), "no watch");
+    let mut o = complete_with(now, &["1700000001.000100"]);
+    o.shown(true);
+    assert_eq!(seen_ts(o.seen(&counts)), ts("1700000001.000100"), "at the newest of a whole state it is told");
+}

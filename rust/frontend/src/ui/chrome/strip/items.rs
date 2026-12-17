@@ -5,6 +5,8 @@ use super::*;
 /// Max characters shown for one session label in the bottom strip before
 /// truncating with an ellipsis — keeps a long workspace name from dominating.
 const STRIP_MAX_LABEL: usize = 24;
+/// The ink of a session's count of new chat posts: its own, in no work-state's hue, so the count never reads as the name's tone.
+pub(in crate::ui) const STRIP_COUNT_RGB: (u8, u8, u8) = (233, 178, 61);
 /// Gap between adjacent session labels in the strip, in cell-widths.
 pub(in crate::ui) const STRIP_GAP_CELLS: f32 = 3.0;
 /// Cells of clear water between one ship's stern and the next ship's rake —
@@ -39,19 +41,26 @@ pub(in crate::ui) fn strip_truncate(label: &str) -> String {
     }
 }
 
+/// The count of new chat posts that ends a session's name: ` #n`, ` #99+` past 99, and nothing for none (never ` #0`).
+pub(in crate::ui) fn strip_count(posts: u16) -> String {
+    match posts {
+        0 => String::new(),
+        1..=99 => format!(" #{posts}"),
+        _ => " #99+".to_string(),
+    }
+}
+
 /// The text the strip draws for one session, and so the text every width the
 /// strip reserves for it is measured from: the badge-floor sigil (ADR 0025 §1)
 /// when a nav.preview result is waiting, then the label, truncated as ONE
-/// string so a badged name is never wider than `STRIP_MAX_LABEL`. The hull,
-/// the cursor walk, the centring target and the drawn line all read this one
-/// string; a badge added anywhere else grows the name past the hull reserved
-/// for it (the name hung over the stern).
-pub(in crate::ui) fn strip_label(label: &str, pending: bool) -> String {
-    if pending {
-        strip_truncate(&format!("●{label}"))
-    } else {
-        strip_truncate(label)
-    }
+/// string so a badged name is never wider than `STRIP_MAX_LABEL`, then the
+/// count of new chat posts (`strip_count`), after the truncation so it is never
+/// cut. The hull, the cursor walk, the centring target and the drawn line all
+/// read this one string; a badge added anywhere else grows the name past the
+/// hull reserved for it (the name hung over the stern).
+pub(in crate::ui) fn strip_label(label: &str, pending: bool, posts: u16) -> String {
+    let name = if pending { strip_truncate(&format!("●{label}")) } else { strip_truncate(label) };
+    name + &strip_count(posts)
 }
 
 /// One entry in the bottom session strip's layout: a session badge (its

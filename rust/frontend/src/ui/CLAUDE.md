@@ -2515,6 +2515,18 @@ methods are `pub(super)`, so no other ui code can drop the requests they return.
   where they were as each thumbnail arrives, and a texture is made once per picture. Each pass stage that clips to a pane (the preview's, the REPL's and the chat's) takes its scissor from
   `render::scissor::{scissor_px, set_scissor}`: each edge rounded to the nearest pixel, cut to the surface, empty when
   nothing is left (`a_scissor_rounds_every_edge_and_is_cut_to_the_surface`). Limits: a tile cut by the body's edge shows the picture cut with it.
+- The hub's counts of new posts (`drawer/chat/counts.rs`, `PostCounts`, fields private; State holds one). It keeps each host's latest
+  `chat.counts` state, replaced whole by that host's next one and dropped when its link goes down
+  (`counts_tests::a_hosts_counts_go_with_its_link`). It is read for a session's count by its host and workspace id (0: none, no
+  channel, or a computer that sends no counts) and for how many states have come. The drawer tells the hub the person has seen the
+  channel with `chat.seen` of its newest held record (`ChatOwner::seen`, asked by `State::tell_seen` after each frame's layout, where
+  `ChatOwner::shown` was just told): only while the drawer lays out the channel's own records (`shown`: no thread, no modal screen,
+  not hidden) at the newest (no anchor) of a whole watch (`Complete`) on a link that is up; once for each new newest, and again at each
+  `chat.counts` state that still shows a count for the row, since a post may reach the hub after the window's read of it and the hub
+  moves a mark only forward (`owner_tests::the_drawer_tells_the_hub_once_when_the_newest_is_in_view`, `a_reader_scrolled_up_tells_nothing`,
+  `thread_tests::the_hub_is_told_the_newest_only_while_the_channels_records_are_the_body`). A seen of a thread is not sent.
+  Limits: the strip draws a count only for the first 16 sessions of a channel (the wire's bound) and the first 64 channels; a count
+  clears when the drawer lays out the channel at its newest post, whether or not the person read it.
 
 Limits: for admitted or never-answered watches, a link that drops more often than the gap's first instant (the Chat owner's rule on `Gap(reason)`) never shows a gap (a refused watch is a gap at once); records of the window's page below the daemon's own set (deletions between the daemon's read and the window's) are held and never updated; the `State` routing in `ui/events.rs` (`on_chat`, `on_chat_bus_lost`, `on_chat_connection`, `tick_chat`) and `with_chat` are run by the native fixture `a_chat_of_200_messages_scrolls_posts_and_recovers` (`drawer/chat/native_fixture_tests.rs`, in `run_state_fixtures`, so only under a display: it lists a row, shows Chat, answers each request the window sends by kind and value through the window's own event queue, pages to 200 records, scrolls (the wheel through `mouse_wheel`, the window's own adapter), opens and closes a thread, takes 256 records of 8 KiB and a canvas resize, types, pastes, posts once, and sends a `Disconnected`, a `Connected` and a `bus.lost`; it asserts that every frame presents, the requests the connection carried by kind (the link's return brings one watch and one read, `bus.lost` one watch), that the REPL's draft and scroll are unchanged (this guards the events and the frames and the wheel, not the key routing) and that each frame's prepared areas hold the anchored record, and prints `chat-witness frames=… max_ms=… p95_ms=… resize_ms=…`, asserting no time; it is red with `tick_chat`'s wanted row removed and with `Pane::of_drawer(Chat)` mapped to the REPL); its keys are resolved by the real bindings under the real help context and routed by `witness_key`, a copy of the Chat branch of `drawer_pane_key`, of `chat_key` and of `scroll_line_chords`' Alt+Up branch, which skips the layers that run before them in `route_key_layers`: a winit `KeyEvent` cannot be built outside the event loop, so those three functions are not run and breaking any of them leaves the fixture green (a key press carrying its data, as the reply bar's key does, would delete the copy; not built), and neither is the window's own `Resized` event (the resize is the canvas's, the X window is not changed); `tick_chat`'s own
 choice of the shown row is among them (swapping `chat_shown()` for "the drawer is Chat", or never watching, passes the
@@ -2688,7 +2700,11 @@ under it, as it reaches a text preview's selection and the drawing
 - `render/`: glyph text, the ratatui cell backend, textured quads, the surface and the capture readback.
 - `render/pass/`: the frame's render pass, one `State` method per section, called in order by `State::redraw`.
 - `chrome/`: pane geometry and focus delegation, the status line, nav spill, colours, the wireframe and the frame's chrome draw.
-- `chrome/strip/`: the session strip band under the panes.
+- `chrome/strip/`: the session strip band under the panes. A session's name ends with its count of new chat posts, ` #n` (` #99+`
+  past 99; nothing for none, never `#0`), inside `strip_label`'s one string, after the name is truncated and so never cut: every width
+  (the hull, the cursor walk, the centring target) is measured from it. `session_strip_lines` draws the name without the count and the
+  count as a line of its own in `STRIP_COUNT_RGB`, so no work-state or badge color ever reaches the count and the count never changes the
+  name's (`items_tests::a_count_follows_the_name_inside_the_one_measured_string`, `band_tests::a_count_never_changes_the_names_color`).
 - `input/`: FocusPrompts, LayoutHelp, the action catalog, key and mouse routing, help and clipboard paste.
 - `nav/`: the navigation pane's trees: `Navigation` (active tree, mode, scroll, store), `TreeView`, `NavCursor`, the
   Modules, Sessions and Hosts trees.

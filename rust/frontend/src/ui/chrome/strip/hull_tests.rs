@@ -41,6 +41,7 @@ fn scrolled_fleet() -> (Vec<StripMark>, f32, f32, f32) {
         false,
         &[],
         &[],
+        &[],
         &offsets,
     );
     assert_eq!(
@@ -643,7 +644,7 @@ fn a_badged_name_stays_inside_its_hull() {
     let labels: Vec<String> = raw
         .iter()
         .zip(&pendings)
-        .map(|(l, &p)| strip_label(l, p))
+        .map(|(l, &p)| strip_label(l, p, 0))
         .collect();
     let items = strip_items(&slugs, |h| h.clone());
     let label_widths: Vec<f32> = labels
@@ -656,7 +657,8 @@ fn a_badged_name_stays_inside_its_hull() {
     let offsets = strip_divider_offsets(&items, &item_widths, &label_widths, cell_w);
     let scroll = session_strip_target(&labels, 0, cell_w, &offsets);
     let lines = session_strip_lines(
-        &labels, 0, scroll, win_w, cell_w, 100.0, &[], false, &[], &pendings, &offsets,
+        &labels, 0, scroll, win_w, cell_w, 100.0, &[], false, &[], &pendings,
+        &[], &offsets,
     );
     let marks = ship_marks(
         &items,

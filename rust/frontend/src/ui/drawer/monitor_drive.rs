@@ -84,6 +84,7 @@ impl State {
                 Vec::new()
             }
         };
+        self.tell_seen();
         // A person's scroll still arriving needs the next frame.
         if self.chat.moving() {
             self.pacer.mark_dirty();

@@ -15,7 +15,7 @@ fn strip_names_keep_their_lines_apart() {
     // control character reaches the glyph layer, which would start a new line there or jump to a tab stop.
     assert_eq!(strip_truncate("AA\nBB"), "AA ⏎ BB");
     assert_eq!(strip_truncate("AA\r\nBB\tCC"), "AA ⏎ BB CC");
-    assert_eq!(strip_label("AA\rBB", true), "●AA ⏎ BB");
+    assert_eq!(strip_label("AA\rBB", true, 0), "●AA ⏎ BB");
     assert_eq!(
         strip_truncate(&format!("{}\n{}", "a".repeat(20), "b".repeat(20)))
             .chars()
@@ -243,15 +243,28 @@ fn ship_spans_run_each_bow_to_its_own_groups_last_item() {
 
 #[test]
 fn strip_label_puts_the_badge_inside_the_label_cap() {
-    assert_eq!(strip_label("aa", false), "aa");
-    assert_eq!(strip_label("aa", true), "●aa");
+    assert_eq!(strip_label("aa", false, 0), "aa");
+    assert_eq!(strip_label("aa", true, 0), "●aa");
     let long = "x".repeat(STRIP_MAX_LABEL);
-    assert_eq!(strip_label(&long, false), long, "an unbadged name at the cap is untouched");
-    let badged = strip_label(&long, true);
+    assert_eq!(strip_label(&long, false, 0), long, "an unbadged name at the cap is untouched");
+    let badged = strip_label(&long, true, 0);
     assert_eq!(
         badged.chars().count(),
         STRIP_MAX_LABEL,
         "a badged name is never wider than the cap: {badged:?}"
     );
     assert!(badged.starts_with('●') && badged.ends_with('…'), "{badged:?}");
+}
+
+/// A session's count of new chat posts ends its label (` #n`, ` #99+` past 99, nothing for none), after the name is
+/// truncated and so never cut: every width the strip reserves is measured from this one string.
+#[test]
+fn a_count_follows_the_name_inside_the_one_measured_string() {
+    for (posts, want) in [(0, "aa"), (1, "aa #1"), (12, "aa #12"), (99, "aa #99"), (100, "aa #99+"), (u16::MAX, "aa #99+")] {
+        assert_eq!(strip_label("aa", false, posts), want, "{posts} posts");
+    }
+    let long = "x".repeat(STRIP_MAX_LABEL + 5);
+    let counted = strip_label(&long, true, 100);
+    assert_eq!(counted, format!("●{}… #99+", "x".repeat(STRIP_MAX_LABEL - 2)), "the name is cut to the cap, the count is not");
+    assert_eq!(counted.chars().count(), STRIP_MAX_LABEL + " #99+".chars().count());
 }

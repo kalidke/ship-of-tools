@@ -393,6 +393,22 @@ have been made, in which case running the same command again is safe and says wh
 your sessions runs an older Ship of Tools, the command says so and changes nothing. As with deleting, Ship of Tools does not
 defend this against another program running under your own account, which can name another project's session.
 
+## New posts in the session strip
+
+A session whose project has a Slack channel shows, after its name in the strip at the bottom of the window, `#` and the
+number of posts other members have made in that channel since you last looked at it: `#3`, and `#99+` past 99. A session
+with no channel, or on a computer other than the one that runs your sessions, shows no number, and sessions of one
+project show the same number. The number is drawn in its own color, so it never changes the color that shows what the
+session's agent is doing.
+
+Opening the Chat panel on a session, with the panel showing the newest post (no older message scrolled to, no thread
+and no channel list open), clears the number for that channel in every window you have open. A post you make yourself
+clears what came before it. Only top-level posts are counted; a reply in a thread is not.
+
+The count comes from the posts the computer that runs your sessions receives while it runs: it starts at zero when
+that computer's Ship of Tools daemon starts, a post made while the daemon was down or its connection to Slack was
+being made again is not counted, and reading a channel in Slack's own app does not clear it here.
+
 ## Mail to the session
 
 Posts in a project's channel can reach the session's agent as mail (the messages sessions receive from each other), so

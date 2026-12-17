@@ -20,7 +20,7 @@ impl State {
         // layout it needs only exists in this block.
         let mut strip_logo_rects: Vec<ScreenRect> = Vec::new();
         if !self.row_presentation.keys().is_empty() {
-            let (pendings, labels, active) = self.strip_labels();
+            let (pendings, posts, labels, active) = self.strip_labels();
             // The fleet (asks 2026-09-07 + 2026-09-24 + 2026-09-27, ADR
             // 0042 L2a): each HOST GROUP is a ship — a brand wheel at the bow,
             // inline with the session names, and a row below it a waterline
@@ -73,7 +73,7 @@ impl State {
             let grid_bottom = self.canvas.origin_y()
                 + self.canvas.chrome().rows() as f32 * self.canvas.cell_h();
             let (baseline_y, ship_y) = strip_row_tops(grid_bottom, self.canvas.cell_h());
-            let strip_lines = self.strip_name_lines(&labels, active, scroll, baseline_y, &pendings, &divider_offsets);
+            let strip_lines = self.strip_name_lines(&labels, active, scroll, baseline_y, &pendings, &posts, &divider_offsets);
             let (strip_hull_rects, tag_lines) = self.strip_ships(&items, &item_positions, &item_widths, wheel_w, scroll, logo_dims, baseline_y, ship_y, &mut strip_logo_rects);
             lines.extend(strip_lines);
             lines.extend(tag_lines);
@@ -91,7 +91,7 @@ impl State {
         Ok(strip_logo_rects)
     }
 
-    fn strip_labels(&self) -> (Vec<bool>, Vec<String>, usize) {
+    fn strip_labels(&self) -> (Vec<bool>, Vec<u16>, Vec<String>, usize) {
         // ADR 0042 L2a: `workspace_slugs` is the UNION across every
         // host, so every parallel vector below keys off the full
         // `(host, slug)` pair, not the bare slug — two hosts can share
@@ -107,15 +107,19 @@ impl State {
             .iter()
             .map(|(h, s)| self.result_ledger.has_badge(&(h.clone(), s.clone())))
             .collect();
+        // The hub's count of new chat posts for each session (none: no channel, no post, or a computer that is not the hub);
+        // part of the label for the same reason.
+        let posts: Vec<u16> = self.row_presentation.keys().iter().map(|(h, s)| self.post_counts.posts_of_slug(h, self.row_directory.rows(h), s)).collect();
         let labels: Vec<String> = self
             .row_presentation.keys()
             .iter()
-            .zip(&pendings)
-            .map(|((h, s), &pending)| {
+            .zip(pendings.iter().zip(&posts))
+            .map(|((h, s), (&pending, &posts))| {
                 strip_label(
                     self.row_presentation.label(h, s)
                         .unwrap_or(s.as_str()),
                     pending,
+                    posts,
                 )
             })
             .collect();
@@ -127,7 +131,7 @@ impl State {
             .and_then(|k| self.row_presentation.keys().iter().position(|x| x == k))
             .unwrap_or(0)
             .min(labels.len().saturating_sub(1));
-        (pendings, labels, active)
+        (pendings, posts, labels, active)
     }
 
     fn strip_name_lines(
@@ -137,6 +141,7 @@ impl State {
         scroll: f32,
         baseline_y: f32,
         pendings: &[bool],
+        posts: &[u16],
         divider_offsets: &[f32],
     ) -> Vec<crate::ui::render::text::Line> {
         // Per-name work-state tone, parallel to `labels` (built from
@@ -169,6 +174,7 @@ impl State {
             self.contrast_dim,
             &flashes,
             &pendings,
+            posts,
             &divider_offsets,
         );
         strip_lines

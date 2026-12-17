@@ -13,6 +13,7 @@ use sot_platform::host::env::Env;
 
 mod compose;
 mod connect;
+mod counts;
 mod drawer;
 mod mrkdwn;
 mod owner;
@@ -24,6 +25,7 @@ mod thread;
 mod view;
 pub(in crate::ui) use compose::{compose_rows, ComposeText, Edit};
 pub(in crate::ui) use connect::connect_key;
+pub(in crate::ui) use counts::PostCounts;
 pub(in crate::ui) use drawer::{ChatDrawer, Previewed};
 pub(in crate::ui) use picker::{Body, Tone};
 pub(in crate::ui) use view::{ChatHit, Step};
@@ -85,6 +87,14 @@ impl State {
             } else {
                 self.status.set("picture not opened: you switched projects before it arrived");
             }
+        }
+    }
+
+    /// After a frame's layout: tells the hub the person has seen the channel's newest post, when the drawer shows it.
+    pub(in crate::ui) fn tell_seen(&mut self) {
+        let outs = self.chat.seen(&self.post_counts);
+        if !outs.is_empty() {
+            self.with_chat(|_, _| outs);
         }
     }
 

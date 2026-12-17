@@ -9,8 +9,9 @@ use crate::net::dial::HostKey;
 use crate::net::transport::{ChatEvt, ChatReply, OutgoingReq};
 use sot_protocol::ops::{
     ChatChangedEvt, ChatCode, ChatHistoryReq, ChatHistoryRes, ChatPostFileReq, ChatPostFileRes, ChatPostReq, ChatPostRes, ChatService, ChatUnlinked, ChatStatusEvt, ChatTarget, ChatWatchRes,
-    ChatWatchState, ChatUpper, MAX_PAGE,
+    ChatSeenReq, ChatWatchState, ChatUpper, MAX_PAGE,
 };
+use super::counts::PostCounts;
 use sot_protocol::chat::{ChatRecord, Ts};
 
 /// Between two watch attempts: a quarter of the recovery's age at the last one, within `SHORT_PACE` and `PACE`, so a snapshot
@@ -169,6 +170,10 @@ struct Watch {
     reach: Option<Ts>,
     /// The oldest held record is in the view, as the view last placed it: older history is wanted.
     reaches: bool,
+    /// The drawer shows the channel's records, as the view last placed them: no thread and no modal screen over them.
+    shown: bool,
+    /// The newest record the hub was last told was seen (`seen`), and the count of the hub's states then (`PostCounts`).
+    told: Option<(Ts, u64)>,
     /// What the open thread holds of the drawer's `KEPT` records: the channel keeps the rest.
     reserved: usize,
     /// The one page read in flight, apart from the snapshot's `reading`: it never delays a watch.
@@ -320,7 +325,7 @@ impl ChatOwner {
         let mut out: Vec<Out> = self.watch.take().filter(|w| !same(w)).map(|w| (w.host, OutgoingReq::ChatUnwatch { target: w.target })).into_iter().collect();
         // What the stopped watch knew of the channel stays true: its records, floor and reach, and that Slack's plan hides what is older.
         let (records, floor, reach, stop) = self.parked.iter().position(same).map(|i| self.parked.remove(i)).map_or_else(Default::default, |p| (p.records, p.floor, p.reach, p.stop.filter(|s| *s == Stop::Hides)));
-        self.watch = Some(Watch { host, target, registered: false, fill: Fill::Needed, reading: None, stale: false, last_try: None, began: now, admitted: None, in_flight: false, read_refused: None, records, floor, reach, anchor: None, reaches: false, reserved: 0, paging: None, stop, overlay: Vec::new() });
+        self.watch = Some(Watch { host, target, registered: false, fill: Fill::Needed, reading: None, stale: false, last_try: None, began: now, admitted: None, in_flight: false, read_refused: None, records, floor, reach, anchor: None, reaches: false, shown: false, told: None, reserved: 0, paging: None, stop, overlay: Vec::new() });
         out.extend(self.drive(now));
         out
     }
@@ -363,6 +368,30 @@ impl ChatOwner {
         if let Some(w) = self.watch.as_mut() {
             w.reaches = yes;
         }
+    }
+
+    /// The drawer shows the channel's records (none: a thread or a modal screen has them, or the drawer is not showing).
+    pub(super) fn shown(&mut self, yes: bool) {
+        if let Some(w) = self.watch.as_mut() {
+            w.shown = yes;
+        }
+    }
+
+    /// The `chat.seen` of the newest held record, only while the reader is at the newest of a whole state: once for each
+    /// new newest, and again at each state of the hub's counts that still shows a count for this row (a post may reach the hub
+    /// after the window's read of it, and the hub moves a mark only forward).
+    pub(super) fn seen(&mut self, counts: &PostCounts) -> Option<Out> {
+        let w = self.watch.as_mut()?;
+        if !(w.shown && w.anchor.is_none() && w.fill == Fill::Complete && self.connected.contains(&w.host)) {
+            return None;
+        }
+        let newest = w.newest()?;
+        let (changes, counted) = (counts.changes(), counts.posts(&w.host, &w.target.row) > 0);
+        if w.told.as_ref().is_some_and(|(ts, at)| *ts == newest && (*at == changes || !counted)) {
+            return None;
+        }
+        w.told = Some((newest.clone(), changes));
+        Some((w.host.clone(), OutgoingReq::ChatSeen { req: ChatSeenReq { target: w.target.clone(), thread: None, ts: newest } }))
     }
 
     /// The open thread holds `held` of the `KEPT` records (none once closed): the channel's oldest give way to it.

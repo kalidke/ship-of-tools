@@ -1025,6 +1025,7 @@ impl ChatDrawer {
             self.owner.anchored(self.view.anchor.as_ref().map(|a| a.0.clone()));
             self.owner.reaches(self.view.at_oldest);
         }
+        self.owner.shown(self.thread.is_none() && self.modal.is_none());
         self.view.backs(inside)
     }
 
@@ -1184,7 +1185,13 @@ impl ChatDrawer {
         self.close_modal();
         self.close_thread();
         self.cancel_name();
+        self.owner.shown(false);
         self.view.hide();
+    }
+
+    /// What tells the hub the person has seen the channel's newest post (`ChatOwner::seen`), asked after each frame's layout.
+    pub(in crate::ui) fn seen(&mut self, counts: &super::PostCounts) -> Vec<Out> {
+        self.owner.seen(counts).into_iter().collect()
     }
 
     /// The selection's view calls: a press, the drag and the copy (`view::ChatView`).

@@ -190,8 +190,7 @@ impl State {
                 }
                 crate::net::transport::IncomingEvt::Update { state } => self.update_mark.told(&event_host, state),
                 crate::net::transport::IncomingEvt::Chat(evt) => self.on_chat(&event_host, evt),
-                // No pane reads the hub's counts yet.
-                crate::net::transport::IncomingEvt::ChatCounts(_) => {}
+                crate::net::transport::IncomingEvt::ChatCounts(counts) => self.post_counts.told(&event_host, counts),
                 crate::net::transport::IncomingEvt::Selection { req, reply } => {
                     self.on_selection_reply(&event_host, &req, reply)
                 }
@@ -374,6 +373,7 @@ impl State {
             crate::net::transport::IncomingEvt::Disconnected { reason, .. } => {
                 self.note_connection(&event_host, Err(reason));
                 self.on_chat_connection(&event_host, false, false);
+                self.post_counts.gone(&event_host);
                 self.selection_share.on_connection(&event_host, false);
                 self.shown.connection(&event_host, false);
             }

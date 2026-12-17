@@ -895,3 +895,29 @@ fn a_file_with_no_draft_goes_to_the_open_thread_and_a_blank_draft_is_no_comment(
     };
     assert_eq!((req.target.channel.as_str(), req.comment), ("CH1", None), "a blank draft is no comment");
 }
+
+/// What the drawer lays out is what it tells the hub was seen: the newest, once; and nothing while a thread holds the body,
+/// whatever arrives, until the channel's records return.
+#[test]
+fn the_hub_is_told_the_newest_only_while_the_channels_records_are_the_body() {
+    let mut fonts = FontSystem::new();
+    let (mut d, at) = channel(&[top(1), top(2)]);
+    let counts = super::PostCounts::default();
+    d.layout(&mut fonts, body(), 1.0, body());
+    let told = |outs: Vec<Out>| match outs.as_slice() {
+        [(_, OutgoingReq::ChatSeen { req })] => Some(req.ts.clone()),
+        [] => None,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(told(d.seen(&counts)), Some(top(2).ts));
+    assert!(!open(&mut d, &mut fonts, &[true]).is_empty(), "the thread is read");
+    let put = serde_json::json!({ "workspace": "WS1", "channel": "CH1", "put": [top(3)], "deleted": [] });
+    d.on_evt(&host(), ChatEvt::Changed(serde_json::from_value(put).unwrap()), at);
+    d.layout(&mut fonts, body(), 1.0, body());
+    assert_eq!(told(d.seen(&counts)), None, "a thread holds the body");
+    d.close_thread();
+    d.layout(&mut fonts, body(), 1.0, body());
+    assert_eq!(told(d.seen(&counts)), Some(top(3).ts), "the records are back at the newest");
+    d.hide();
+    assert_eq!(told(d.seen(&counts)), None, "a hidden drawer shows nothing");
+}

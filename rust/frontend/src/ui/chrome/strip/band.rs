@@ -126,6 +126,10 @@ pub(in crate::ui) fn session_strip_target(
 /// waiting here", distinct from the work-state colours. Non-disruptive — it
 /// only changes how the name renders, never the view.
 ///
+/// `posts[i]` (parallel to `labels`, `0` past its end) is the count of new chat posts that ends `labels[i]` (`strip_count`,
+/// inside the string every width is measured from); the name is drawn without it, and the count as a line of its own right
+/// after, in `STRIP_COUNT_RGB`, so it never changes the name's color.
+///
 /// `divider_offsets[i]` (parallel to `labels`, `0.0` past its end — `&[]`
 /// from a caller with nothing interleaved to place) shifts session i's
 /// cursor position over by however much strip space the non-session items
@@ -143,6 +147,7 @@ pub(in crate::ui) fn session_strip_lines(
     contrast_dim: bool,
     flashes: &[f32],
     pendings: &[bool],
+    posts: &[u16],
     divider_offsets: &[f32],
 ) -> Vec<crate::ui::render::text::Line> {
     let gap = STRIP_GAP_CELLS * cell_w;
@@ -209,22 +214,29 @@ pub(in crate::ui) fn session_strip_lines(
         } else {
             (color, dim)
         };
+        let count = strip_count(posts.get(i).copied().unwrap_or(0));
+        let name: String = lab.chars().take(lab.chars().count() - count.chars().count()).collect();
+        // Lift the active name a bit so it pops by VERTICAL position, not
+        // just colour (it was hard to tell the active session from the
+        // bottom). Smaller y = higher; top-left origin.
+        let y = if is_active {
+            baseline_y - STRIP_ACTIVE_LIFT_CELLS * cell_w
+        } else {
+            baseline_y
+        };
+        let name_w = name.chars().count() as f32 * cell_w;
         out.push(crate::ui::render::text::Line {
-            text: lab.clone(),
+            text: name,
             x: left,
-            // Lift the active name a bit so it pops by VERTICAL position, not
-            // just colour (it was hard to tell the active session from the
-            // bottom). Smaller y = higher; top-left origin.
-            y: if is_active {
-                baseline_y - STRIP_ACTIVE_LIFT_CELLS * cell_w
-            } else {
-                baseline_y
-            },
+            y,
             color,
             bold: is_active || pending,
             italic: false,
             dim,
         });
+        if !count.is_empty() {
+            out.push(crate::ui::render::text::Line { text: count, x: left + name_w, y, color: Some(STRIP_COUNT_RGB), bold: false, italic: false, dim: false });
+        }
     }
     out
 }

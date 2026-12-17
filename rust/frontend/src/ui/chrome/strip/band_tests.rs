@@ -272,6 +272,7 @@ fn strip_lines_active_is_bold_and_centered() {
         &[],
         &[],
         &[],
+        &[],
     );
     // All three on-screen here.
     assert_eq!(lines.len(), 3);
@@ -307,6 +308,7 @@ fn strip_lines_culls_offscreen() {
         &[],
         &[],
         &[],
+        &[],
     );
     assert!(
         lines.len() < labels.len(),
@@ -338,6 +340,7 @@ fn strip_lines_color_by_work_state() {
         500.0,
         &tones,
         false,
+        &[],
         &[],
         &[],
         &[],
@@ -385,6 +388,7 @@ fn strip_active_coloured_row_is_distinct_without_bold() {
         &[],
         &[],
         &[],
+        &[],
     );
     assert_eq!(
         bright[0].color,
@@ -405,6 +409,7 @@ fn strip_active_coloured_row_is_distinct_without_bold() {
         500.0,
         &tones,
         true,
+        &[],
         &[],
         &[],
         &[],
@@ -436,6 +441,7 @@ fn strip_working_wilts_when_stale() {
         &[],
         &[],
         &[],
+        &[],
     );
     assert_eq!(lines[0].color, AgentTone::Working.rgb());
     assert!(lines[0].dim, "a wilted working name dims on the strip too");
@@ -458,6 +464,7 @@ fn contrast_dim_strip_fades_non_active_plain_name() {
         500.0,
         &tones,
         true,
+        &[],
         &[],
         &[],
         &[],
@@ -499,6 +506,7 @@ fn flash_brightens_strip_name_toward_white() {
         &[1.0, 0.0],
         &[],
         &[],
+        &[],
     );
     assert_eq!(lit[0].color, Some((255, 255, 255)));
     let cold = session_strip_lines(
@@ -511,6 +519,7 @@ fn flash_brightens_strip_name_toward_white() {
         &tones,
         false,
         &[0.0, 0.0],
+        &[],
         &[],
         &[],
     );
@@ -531,7 +540,7 @@ fn strip_pending_badges_name_with_sigil_and_accent() {
     let labels: Vec<String> = ["aa", "bb"]
         .iter()
         .zip(&pendings)
-        .map(|(l, &p)| strip_label(l, p))
+        .map(|(l, &p)| strip_label(l, p, 0))
         .collect();
     let cell_w = 10.0;
     let win_w = 800.0;
@@ -547,6 +556,7 @@ fn strip_pending_badges_name_with_sigil_and_accent() {
         false,
         &[],
         &pendings,
+        &[],
         &[],
     );
     assert_eq!(lines.len(), 2);
@@ -565,4 +575,28 @@ fn strip_pending_badges_name_with_sigil_and_accent() {
     );
     assert!(lines[1].bold, "pending name is bold so it stands out");
     assert!(!lines[1].dim);
+}
+
+/// A count is drawn as a line of its own right after the name, in its own ink: whatever the name's work-state or badge
+/// colors it, the name's line is what it is with no count, and the count never takes a tone.
+#[test]
+fn a_count_never_changes_the_names_color() {
+    let cell_w = 10.0;
+    let lines = |labels: &[&str], posts: &[u16], tone: Option<(AgentTone, bool)>, pending: bool| {
+        let labels: Vec<String> = labels.iter().map(|l| l.to_string()).collect();
+        let scroll = session_strip_target(&labels, 0, cell_w, &[]);
+        session_strip_lines(&labels, 0, scroll, 800.0, cell_w, 100.0, &[tone], false, &[], &[pending], posts, &[])
+    };
+    for (tone, pending) in [(None, false), (Some((AgentTone::Blocked, false)), false), (Some((AgentTone::Working, false)), true)] {
+        let bare = lines(&["aa"], &[0], tone, pending);
+        let counted = lines(&["aa #12"], &[12], tone, pending);
+        assert_eq!(bare.len(), 1, "no count, no second line");
+        assert_eq!(counted.len(), 2, "a count is a line of its own");
+        let (name, count) = (&counted[0], &counted[1]);
+        assert_eq!((&name.text, name.color, name.bold, name.dim), (&bare[0].text, bare[0].color, bare[0].bold, bare[0].dim), "the name is as it is without a count");
+        assert_eq!(count.text, " #12");
+        assert_eq!(count.color, Some(STRIP_COUNT_RGB), "the count has its own ink");
+        assert_eq!((count.x, count.y), (name.x + 2.0 * cell_w, name.y), "right after the name, on its line");
+        assert!(!count.bold && !count.dim);
+    }
 }

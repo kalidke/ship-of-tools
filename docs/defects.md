@@ -1005,6 +1005,13 @@ owned by `docs/CLAUDE.md`.
 
 ## fe-ui
 
+- **CHAT-COUNT-MISSES-WHAT-THE-HUB-DID-NOT-HEAR** [note] The strip's count of new chat posts (built 2026-12-16, used by no
+  person yet) counts the posts the hub's Slack listener receives while the daemon runs, so a post made while the daemon
+  was down or the listener's socket was being made again is not counted, and every count starts at zero at the daemon's
+  start. Slack's own read markers are not read. Handled at the chat's pass.
+- **CHAT-COUNT-IGNORES-SLACK-READS-AND-REPLIES** [note] The count clears only when a Chat drawer shows the channel at its
+  newest post, or the person posts in it: reading the channel in Slack's own app, or opening a thread, clears nothing, and a
+  reply in a thread is never counted, so a channel whose only news is replies shows none. Handled at the chat's pass.
 - **SELECTION-SHARE-ASSUMES-THE-TEXT-IS-THE-FILES** [note] A text selection is shared with the agent as lines or text of the
   file whenever the buffer's origin says so (`ShapedPreview::released_selection`), whether or not the text shown is the
   file's own: a selection in an HDF5 file's summary, a PDF's or video's note, a folder's page or the window's own note for
