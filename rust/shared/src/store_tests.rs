@@ -959,15 +959,15 @@ fn a_repository_pointers_address_is_made_from_the_remote_it_is_given_and_its_pat
         sets.extend(path.map(|p| pointer_set(id, "path", p)));
         sets
     };
-    store.queue(sets("git@GitHub.com:Owner/Tool.git", Some("docs/guide")), 1, "page").unwrap();
-    assert_eq!(queued_value(&store, "address"), Value::Text("github.com/Owner/Tool".into()));
+    store.queue(sets("git@Forge.Example:Acme/Widget.git", Some("docs/guide")), 1, "page").unwrap();
+    assert_eq!(queued_value(&store, "address"), Value::Text("forge.example/Acme/Widget".into()));
     assert_eq!(queued_value(&store, "path"), Value::Text("docs/guide".into()));
     // An address already in its form is the form; what names no repository is refused with words naming the way to get one.
-    store.queue(sets("https://github.com/o/t/", None), 2, "page").unwrap();
+    store.queue(sets("https://forge.example/q/r/", None), 2, "page").unwrap();
     let said = words(store.queue(sets("not a remote", None), 3, "page").unwrap_err());
     assert!(said.contains("not a repository's address") && said.contains("git remote get-url origin"), "{said}");
     for path in ["/abs", "a/", "a/../b", "./a", "a//b"] {
-        let said = words(store.queue(sets("github.com/o/t", Some(path)), 4, "page").unwrap_err());
+        let said = words(store.queue(sets("forge.example/q/r", Some(path)), 4, "page").unwrap_err());
         assert!(said.contains("not a path in a repository"), "{path}: {said}");
     }
     assert_eq!(store.shown()["waiting"].as_array().unwrap().len(), 2, "a refused change is not queued");
@@ -990,10 +990,10 @@ fn a_folder_pointers_address_must_be_absolute_and_the_type_is_the_changes_or_the
     let mut record = Record { kind: "pointer".into(), id: id.into(), ..Record::default() };
     record.fields.insert("type".into(), Value::Text("repository".into()));
     store.apply_read(&read(true, vec![record], "1"));
-    store.queue(vec![pointer_set(id, "address", "ssh://git@host.example:2222/o/t.git")], 5, "page").unwrap();
+    store.queue(vec![pointer_set(id, "address", "ssh://git@host.example:2222/q/r.git")], 5, "page").unwrap();
     let waiting = store.shown()["waiting"].clone();
     let last = waiting.as_array().unwrap().last().unwrap()["sets"][0]["value"].clone();
-    assert_eq!(last, json!("host.example/o/t"));
+    assert_eq!(last, json!("host.example/q/r"));
 }
 
 #[test]

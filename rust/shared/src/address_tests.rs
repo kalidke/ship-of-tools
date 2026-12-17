@@ -32,16 +32,16 @@ fn what_names_no_repository_gives_none_and_the_other_forms_are_checked() {
     for remote in ["", "  ", "git@:x", "https://", "https://host", "https://host/", "C:\\repos\\tool", "C:/repos/tool", "host", "ht tp://x/y", "https://host/a\nb"] {
         assert_eq!(repository_address(remote), None, "{remote:?}");
     }
-    for ok in ["/a", "/a/b", "/a b/c"] {
+    for ok in ["/a", "/a/b", "/a b/c", "/run~2", "/data/~v/x"] {
         assert!(is_folder_address(ok), "{ok}");
     }
-    for bad in ["", "/", "a/b", "/a/", "/a//b", "/a/./b", "/a/../b", "/~/a", "~/a", "/a\\b"] {
+    for bad in ["", "/", "a/b", "/a/", "/a//b", "/a/./b", "/a/../b", "~/a", "/a\\b"] {
         assert!(!is_folder_address(bad), "{bad}");
     }
-    for ok in ["a", "a/b", "src/x y"] {
+    for ok in ["a", "a/b", "src/x y", "run~2", "~"] {
         assert!(is_repo_path(ok), "{ok}");
     }
-    for bad in ["", "/a", "a/", "a//b", "./a", "a/../b", "~", "a\\b"] {
+    for bad in ["", "/a", "a/", "a//b", "./a", "a/../b", "a\\b"] {
         assert!(!is_repo_path(bad), "{bad}");
     }
 }
@@ -91,15 +91,15 @@ fn the_most_specific_folder_wins_across_folder_and_repository_pointers() {
         record("node", &c, &[("type", "project"), ("name", "A folder of the checkout")]),
         record("node", &gone, &[("type", "project"), ("name", "Old"), ("state", "retired")]),
         // The whole repository, and a deeper folder of it named by path, and the checkout's own folder above both.
-        pointer(1, &a, "repository", "github.com/owner/tool", None),
-        pointer(2, &b, "repository", "https://GitHub.com/Owner/Tool.git", Some("docs/guide")),
+        pointer(1, &a, "repository", "forge.example/acme/widget", None),
+        pointer(2, &b, "repository", "https://Forge.Example/Acme/Widget.git", Some("docs/guide")),
         pointer(3, &c, "folder", "/work/tool", None),
         pointer(4, &gone, "folder", "/work/tool/docs/guide/deep", None),
         // A pointer that ended is where the content was, and holds nothing.
-        ended(pointer(5, &c, "repository", "github.com/owner/tool", Some("docs/guide/deep"))),
+        ended(pointer(5, &c, "repository", "forge.example/acme/widget", Some("docs/guide/deep"))),
         ended(pointer(6, &c, "folder", "/work/tool/src", None)),
     ]);
-    let r = remotes(&["git@github.com:owner/tool.git"]);
+    let r = remotes(&["git@forge.example:acme/widget.git"]);
     // At the checkout's top: the folder pointer names /work/tool (depth 2), the repository pointer the same folder (a, depth 2): a tie.
     assert_eq!(owner(&store, &at("/work/tool", "", &r)), Owner::Several(vec![a.clone(), c.clone()]));
     // In docs/guide: the path pointer names the folder it is in, deeper than both.
@@ -110,9 +110,9 @@ fn the_most_specific_folder_wins_across_folder_and_repository_pointers() {
     // In another folder of the checkout, only the whole-repository and the checkout's folder pointers hold it, the same depth.
     assert_eq!(owner(&store, &at("/work/tool/src", "src", &r)), Owner::Several(vec![a.clone(), c.clone()]));
     // A second checkout of the same repository elsewhere: any remote matches, and the folder pointer does not.
-    assert_eq!(owner(&store, &at("/other/tool", "", &remotes(&["https://github.com/owner/tool", "https://example.org/mirror"]))), Owner::Node(a.clone()));
+    assert_eq!(owner(&store, &at("/other/widget", "", &remotes(&["https://forge.example/acme/widget", "https://example.org/mirror"]))), Owner::Node(a.clone()));
     // A checkout of another repository, or no checkout, with no folder pointer above it: no one.
-    assert_eq!(owner(&store, &at("/other/else", "", &remotes(&["https://github.com/owner/else"]))), Owner::None);
+    assert_eq!(owner(&store, &at("/other/else", "", &remotes(&["https://forge.example/acme/other"]))), Owner::None);
     assert_eq!(owner(&store, &at("/work/toolbox", "", &[])), Owner::None);
     // A folder pointer holds only whole parts of a path: /work/tool does not hold /work/tool2.
     assert_eq!(owner(&store, &at("/work/tool2", "", &[])), Owner::None);
@@ -126,14 +126,45 @@ fn a_pointer_that_cannot_be_read_holds_nothing_and_a_nodes_pointers_are_one_owne
         record("node", &b, &[("type", "project"), ("name", "B")]),
         pointer(1, &a, "folder", "relative/path", None),
         pointer(2, &a, "folder", "/work/x/", None),
-        pointer(3, &a, "repository", "github.com/o/x", Some("../up")),
+        pointer(3, &a, "repository", "forge.example/q/r", Some("../up")),
         pointer(4, &b, "repository", "not a remote", None),
         pointer(5, &b, "slack", "/work/x", None),
         // No node of that id at all.
         pointer(6, &id(0xee), "folder", "/work/x", None),
     ]);
-    let r = remotes(&["https://github.com/o/x"]);
+    let r = remotes(&["https://forge.example/q/r"]);
     // The trailing slash of a stored folder address is read away; the unreadable ones and the others' types hold nothing.
     assert_eq!(owner(&store, &at("/work/x", "", &r)), Owner::Node(a.clone()));
     assert_eq!(owner(&store, &at("/elsewhere", "", &r)), Owner::None);
+}
+
+#[test]
+fn a_stored_path_is_read_as_a_remote_is_before_it_is_compared_and_a_tilde_in_a_name_is_a_name() {
+    let (a, b) = (id(0xc0), id(0xc1));
+    let (_dir, store) = store_of(vec![
+        record("node", &a, &[("type", "project"), ("name", "A")]),
+        record("node", &b, &[("type", "project"), ("name", "B")]),
+        // Another client's forms: a trailing slash and a doubled one in a path, and a folder with `~` inside a name.
+        pointer(1, &a, "repository", "forge.example/q/r", Some("src/")),
+        pointer(2, &a, "repository", "forge.example/q/r", Some("lib//deep")),
+        pointer(3, &b, "folder", "/work/run~2", None),
+    ]);
+    let r = remotes(&["https://forge.example/q/r"]);
+    assert_eq!(owner(&store, &at("/p/src/x", "src/x", &r)), Owner::Node(a.clone()));
+    assert_eq!(owner(&store, &at("/p/lib/deep", "lib/deep", &r)), Owner::Node(a.clone()));
+    assert_eq!(owner(&store, &at("/p", "", &r)), Owner::None, "a folder above the path is not held");
+    assert_eq!(owner(&store, &at("/work/run~2/sub", "", &[])), Owner::Node(b));
+}
+
+#[test]
+fn a_remote_matches_ignoring_the_case_of_its_path_on_either_side() {
+    let a = id(0xd0);
+    let (_dir, store) = store_of(vec![
+        record("node", &a, &[("type", "project"), ("name", "A")]),
+        pointer(1, &a, "repository", "https://Forge.Example/Acme/Widget.jl.git", None),
+    ]);
+    // The pointer is made of capitals and the remote of others, and the other way round.
+    assert_eq!(owner(&store, &at("/p", "", &remotes(&["git@forge.example:acme/widget.jl.git"]))), Owner::Node(a.clone()));
+    assert_eq!(owner(&store, &at("/p", "", &remotes(&["ssh://git@FORGE.EXAMPLE/ACME/WIDGET.JL"]))), Owner::Node(a.clone()));
+    assert_eq!(owner(&store, &at("/p", "", &remotes(&["git@forge.example:acme/widget.git"]))), Owner::None);
 }

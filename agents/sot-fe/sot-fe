@@ -266,8 +266,8 @@
 #              2 with `refused <code> <words>`. Use it to compare a name a person gave
 #              with what exists before a `chat pair` (the sot-chat-pair skill says how).
 #   shared   - a session reads and changes the shared workspace of the person whose computer runs it, with that person's
-#              rights. Only in a session ($SOT_WORKSPACE_ID and a comm handle; refused before an endpoint is found without
-#              them), and only for a workspace this computer's daemon has joined (`sotd shared join`). `shared read` is ONE
+#              rights. Only in a session ($SOT_WORKSPACE_ID, from whatever folder the session works in; refused before an endpoint is found without
+#              it; the daemon takes the handle from the row), and only for a workspace this computer's daemon has joined (`sotd shared join`). `shared read` is ONE
 #              `shared.row_read`, changing nothing: with no <project> it lists the nodes the person sees, with a node's name
 #              or id it reads that node and the goals, tasks, notes and pointers that name it, and with `.` the node whose pointers hold the
 #              current folder (a pointer to a repository this folder is a checkout of, or to a folder above it; the most specific wins, a tie or

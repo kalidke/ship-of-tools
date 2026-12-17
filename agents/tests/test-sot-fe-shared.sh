@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # test-sot-fe-shared.sh: hermetic suite for `sot-fe shared read` and `sot-fe shared change`, a session's access to the
 # shared workspace of the person whose computer runs it. Each verb works only for the row it runs in ($SOT_WORKSPACE_ID)
-# under that session's comm handle and is refused before an endpoint is found without either. `read` is ONE
+# from any folder the session works in, and is refused before an endpoint is found without it. `read` is ONE
 # `shared.row_read`; `change --stdin` is ONE `shared.row_change` of the sets on standard input and is never sent a second
 # time (a change that may be queued is not sent again, so no answer is one request, not two). The payload carries the row
-# and the handle as `by`, and no `via`: the daemon makes that from the row.
+# as `by`, and no handle and no `via`: the daemon makes both from the row.
 # Exit codes of change: 0 every set applied; 1 usage; 2 refused, nothing changed; 3 queued and not answered; 4 answered,
 # some sets held back. A read fails with 2 only.
 #
@@ -32,8 +32,10 @@ export SOTD_BIN="$(guard_bridge_stub "$WORK/bridge")"
 [ -x "$SOTD_BIN" ] || exit 2
 SOT_FE="$SCRIPTS_DIR/sot-fe"
 mkdir -p "$SOT_COMM_HOME"
-# The handle the session derives is the case's to set (STUB_NAME; empty is a session that has not joined).
-printf '%s\n' '#!/usr/bin/env bash' 'printf "NAME=%s\n" "${STUB_NAME:-}"' > "$SCRIPTS_DIR/comm-context.sh"
+# The handle comm-context derives is the case's to set (STUB_NAME; empty is a session that has not joined), and as the real
+# one does it names it only where the folder is the row's own root (STUB_ROOT, when a case sets it): a worktree, a data
+# folder or a subfolder of the row has none. The shared verbs must not depend on it.
+printf '%s\n' '#!/usr/bin/env bash' 'if [ -z "${STUB_ROOT:-}" ] || [ "$(pwd -P)" = "$STUB_ROOT" ]; then printf "NAME=%s\n" "${STUB_NAME:-}"; else printf "NAME=\n"; fi' > "$SCRIPTS_DIR/comm-context.sh"
 chmod +x "$SCRIPTS_DIR/comm-context.sh"
 
 # A jq on PATH that logs its argv (NUL-separated, to $JQ_ARGV_LOG when a case sets it) and runs the real one, so a case
@@ -142,7 +144,7 @@ run_shared() {
     local input="$1" envs=()
     shift
     while [ "$1" != "--" ]; do envs+=("$1"); shift; done; shift
-    SH_OUT="$(cd "${SH_DIR:-.}" && printf '%s' "$input" | env -u SOT_WORKSPACE_ID -u SOT_WORKSPACE_ROOT -u STUB_NAME JQ_ARGV_LOG="$WORK/jq-argv.log" "${envs[@]}" "$SOT_FE" shared "$@" --endpoint "unix:$SOCK" --timeout 3 2>&1)"
+    SH_OUT="$(cd "${SH_DIR:-.}" && printf '%s' "$input" | env -u SOT_WORKSPACE_ID -u SOT_WORKSPACE_ROOT -u STUB_NAME -u STUB_ROOT JQ_ARGV_LOG="$WORK/jq-argv.log" "${envs[@]}" "$SOT_FE" shared "$@" --endpoint "unix:$SOCK" --timeout 3 2>&1)"
     SH_RC=$?
 }
 sent() { grep -c "\"op\":\"$1\"" "$WORK/req-$STUBN.log"; }
@@ -164,9 +166,6 @@ case_outside_a_session_both_verbs_are_refused_before_an_endpoint() {
         # shellcheck disable=SC2086
         run_shared "$SETS" STUB_NAME=alpha-h -- $args
         { [ "$SH_RC" = 2 ] && contains "$SH_OUT" "SOT_WORKSPACE_ID is unset"; } || bad="$bad [$args no row: rc=$SH_RC out=$SH_OUT]"
-        # shellcheck disable=SC2086
-        run_shared "$SETS" SOT_WORKSPACE_ID=$ROW -- $args
-        { [ "$SH_RC" = 2 ] && contains "$SH_OUT" "no comm handle"; } || bad="$bad [$args no handle: rc=$SH_RC out=$SH_OUT]"
     done
     n="$(sent_any)"; stop_stub_daemon
     [ -z "$bad" ] && [ "$n" = 0 ] || { echo "$bad sent=$n"; return 1; }
@@ -176,13 +175,13 @@ case_a_read_is_one_request_with_the_row_and_handle_and_a_project_only_when_named
     stage_reply shared.row_read "$(reply shared.row_read '{"ok":true,"workspace":"w1","me":{"member":"m1","name":"Ann"},"connected":true,"records":[],"names":{},"waiting":[],"conflicts":[],"refused":[]}')"
     start_stub_daemon
     run_shared "" SOT_WORKSPACE_ID=$ROW STUB_NAME=alpha-h -- read
-    local n r h p; n="$(sent shared.row_read)"; r="$(req_field shared.row_read .payload.by.row)"; h="$(req_field shared.row_read .payload.by.name)"
+    local n r h p; n="$(sent shared.row_read)"; r="$(req_field shared.row_read .payload.by.row)"; h="$(req_field shared.row_read '.payload.by | keys | join(",")')"
     p="$(req_field shared.row_read '.payload | has("project")')"
     run_shared "" SOT_WORKSPACE_ID=$ROW STUB_NAME=alpha-h -- read "Drift project"
     local named; named="$(req_field shared.row_read .payload.project | tail -n 1)"
     stop_stub_daemon
-    [ "$n" = 1 ] && [ "$r" = "$ROW" ] && [ "$h" = alpha-h ] && [ "$p" = false ] && [ "$named" = "Drift project" ] && [ "$SH_RC" = 0 ] \
-        || { echo "n=$n row=$r name=$h has_project=$p named=$named rc=$SH_RC"; return 1; }
+    [ "$n" = 1 ] && [ "$r" = "$ROW" ] && [ "$h" = row ] && [ "$p" = false ] && [ "$named" = "Drift project" ] && [ "$SH_RC" = 0 ] \
+        || { echo "n=$n row=$r by_keys=$h has_project=$p named=$named rc=$SH_RC"; return 1; }
 }
 
 case_a_read_prints_the_header_then_one_line_for_each_record_and_each_own_change() {
@@ -228,13 +227,13 @@ case_a_change_is_one_request_with_the_sets_and_no_via() {
     stage_reply shared.row_change "$(reply shared.row_change "$APPLIED")"; start_stub_daemon
     local body='{"verb":"change","via":"someone else","sets":[{"kind":"goal","id":"e1e2e3e4e5e6e7e8e9eaebecedeeef01","field":"title","expected":null,"value":"Ship \"it\" $HOME"}]}'
     run_shared "$body" SOT_WORKSPACE_ID=$ROW STUB_NAME=alpha-h -- change --stdin
-    local n r h v s k; n="$(sent shared.row_change)"; r="$(req_field shared.row_change .payload.by.row)"; h="$(req_field shared.row_change .payload.by.name)"
+    local n r h v s k; n="$(sent shared.row_change)"; r="$(req_field shared.row_change .payload.by.row)"; h="$(req_field shared.row_change '.payload.by | keys | join(",")')"
     v="$(req_field shared.row_change '.payload | tostring | contains("someone else")')"; s="$(req_field shared.row_change '.payload.sets[0].value')"
     k="$(req_field shared.row_change '.payload | keys | join(",")')"
     stop_stub_daemon
     [ "$SH_RC" = 0 ] && [ "$SH_OUT" = "applied 1 of 1 sets in change c1c2c3c4c5c6c7c8c9cacbcccdcecf01" ] && [ "$n" = 1 ] && [ "$r" = "$ROW" ] \
-        && [ "$h" = alpha-h ] && [ "$v" = false ] && [ "$s" = 'Ship "it" $HOME' ] && [ "$k" = "by,sets" ] \
-        || { echo "rc=$SH_RC out=$SH_OUT n=$n row=$r name=$h via_sent=$v value=$s keys=$k"; return 1; }
+        && [ "$h" = row ] && [ "$v" = false ] && [ "$s" = 'Ship "it" $HOME' ] && [ "$k" = "by,sets" ] \
+        || { echo "rc=$SH_RC out=$SH_OUT n=$n row=$r by_keys=$h via_sent=$v value=$s keys=$k"; return 1; }
 }
 
 case_a_conflict_prints_a_line_and_exits_4() {
@@ -297,11 +296,32 @@ case_free_text_is_on_no_jq_command_line() {
     [ "$SH_RC" = 0 ] && [ "$calls" -gt 0 ] && [ "$hits" = 0 ] || { echo "rc=$SH_RC jq_args=$calls argv_lines_with_the_text=$hits"; return 1; }
 }
 
+case_a_session_works_from_any_folder_of_its_own_whatever_comm_context_names_there() {
+    local root="$WORK/rowroot" bad="" n where args
+    git init -q "$root" 2>/dev/null && mkdir -p "$root/plain/sub" "$WORK/data" || return 2
+    git -C "$root" -c user.name=t -c user.email=t@example.org commit -q --allow-empty -m x
+    git -C "$root" worktree add -q "$WORK/wt" 2>/dev/null || return 2
+    stage_reply shared.row_read "$(reply shared.row_read '{"ok":true}')"; stage_reply shared.row_change "$(reply shared.row_change "$APPLIED")"; start_stub_daemon
+    root="$(cd "$root" && pwd -P)"
+    # The row's root names a handle; a worktree of it, a folder of data and a subfolder that is no checkout do not.
+    for where in "$WORK/wt" "$WORK/data" "$root/plain/sub"; do
+        for args in "read ." "read Drift" "change --stdin"; do
+            SH_DIR="$where"
+            # shellcheck disable=SC2086
+            run_shared "$SETS" SOT_WORKSPACE_ID=$ROW STUB_NAME=alpha-h STUB_ROOT="$root" -- $args
+            [ "$SH_RC" = 0 ] || bad="$bad [$args in $(basename "$where"): rc=$SH_RC out=$SH_OUT]"
+        done
+    done
+    SH_DIR=""
+    n="$(sent shared.row_read)+$(sent shared.row_change)"; stop_stub_daemon
+    [ -z "$bad" ] && [ "$n" = 6+3 ] || { echo "$bad sent=$n"; return 1; }
+}
+
 case_a_dot_sends_where_the_session_is_and_no_project() {
     local repo="$WORK/checkout" top sub n p h f path remotes has_project
     git init -q "$repo" 2>/dev/null && mkdir -p "$repo/docs/guide" || return 2
-    git -C "$repo" remote add origin 'git@example.org:owner/tool.git'
-    git -C "$repo" remote add mirror 'https://mirror.example.net/owner/tool'
+    git -C "$repo" remote add origin 'git@example.org:acme/widget.git'
+    git -C "$repo" remote add mirror 'https://mirror.example.net/acme/widget'
     git -C "$repo" remote set-url --push mirror 'https://push.example.net/not-a-fetch-url'
     stage_reply shared.row_read "$(reply shared.row_read '{"ok":true}')"; start_stub_daemon
     top="$(cd "$repo" && pwd -P)"
@@ -318,7 +338,7 @@ case_a_dot_sends_where_the_session_is_and_no_project() {
     SH_DIR=""
     stop_stub_daemon
     [ "$n" = 1 ] && [ "$f" = "$top/docs/guide" ] && [ "$path" = docs/guide ] && [ "$has_project" = false ] \
-        && contains "$remotes" 'git@example.org:owner/tool.git' && contains "$remotes" 'https://mirror.example.net/owner/tool' \
+        && contains "$remotes" 'git@example.org:acme/widget.git' && contains "$remotes" 'https://mirror.example.net/acme/widget' \
         && ! contains "$remotes" push.example.net && [ -z "$p" ] && [ "$h" = "$(cd "$WORK" && pwd -P),,0" ] \
         || { echo "n=$n folder=$f path=$path project_sent=$has_project remotes=$remotes top_path=$p outside=$h"; return 1; }
 }
@@ -344,7 +364,7 @@ case_each_wait_is_past_the_daemons_own_bounds() {
         || { echo "store=$store within=$within change_wait=$change read_wait=$read"; return 1; }
 }
 
-check "outside a session, or with no handle, both verbs send nothing"                          case_outside_a_session_both_verbs_are_refused_before_an_endpoint
+check "outside a session both verbs send nothing"                                              case_outside_a_session_both_verbs_are_refused_before_an_endpoint
 check "a read is one shared.row_read with the row and the handle, and a project only when named" case_a_read_is_one_request_with_the_row_and_handle_and_a_project_only_when_named
 check "a read prints a header, each record and each own change on one ASCII line"             case_a_read_prints_the_header_then_one_line_for_each_record_and_each_own_change
 check "a read refusal prints its words with exit 2, and an older daemon is told so"           case_a_read_refusal_has_its_words_and_exit_2_and_an_older_daemon_is_told_so
@@ -355,6 +375,7 @@ check "each change refusal prints its words and exits with its code"            
 check "no answer to a change is one request, never two, and exit 3"                            case_no_answer_to_a_change_is_one_request_and_exit_3
 check "a usage error or input that is no sets sends nothing and exits 1"                       case_usage_errors_send_nothing_and_exit_1
 check "the free text is on no jq command line"                                                 case_free_text_is_on_no_jq_command_line
+check "a session works from a worktree, a data folder or a subfolder, whatever comm-context names there" case_a_session_works_from_any_folder_of_its_own_whatever_comm_context_names_there
 check "a dot sends the folder, its path in the checkout and every remote, and no project; outside git no remotes" case_a_dot_sends_where_the_session_is_and_no_project
 check "a dot with another argument, or outside a session, sends nothing" case_a_dot_with_a_stray_argument_or_no_session_sends_nothing
 check "each wait is past the daemon's own bounds, with a margin"                               case_each_wait_is_past_the_daemons_own_bounds

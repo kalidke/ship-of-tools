@@ -64,14 +64,15 @@ fn named(path: &str) -> Option<String> {
     (path.len() > 1 && path.starts_with('/')).then(|| path.to_string())
 }
 
-/// A folder pointer's address: absolute, with no `.` or `..` or empty part and no trailing `/`, and never `~`.
+/// A folder pointer's address: absolute, with no `.` or `..` or empty part and no trailing `/`. (The specification forbids a
+/// leading `~`, which an absolute address cannot have; a `~` inside a name is a name.)
 pub fn is_folder_address(address: &str) -> bool {
-    address.starts_with('/') && !address.contains('~') && parts_ok(&address[1..])
+    address.starts_with('/') && parts_ok(&address[1..])
 }
 
 /// A repository pointer's `path`: a folder of the repository from its top, so relative, under the same part rules.
 pub fn is_repo_path(path: &str) -> bool {
-    !path.starts_with('/') && !path.contains('~') && parts_ok(path)
+    !path.starts_with('/') && parts_ok(path)
 }
 
 fn parts_ok(parts: &str) -> bool {
@@ -131,7 +132,7 @@ pub fn owner(store: &Store, place: &Place) -> Owner {
                 let Some(wanted) = repository_address(&address).map(|a| a.to_lowercase()) else { continue };
                 let path = text(&pointer.fields, "path").unwrap_or_default();
                 let wanted_path: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
-                let held = remotes.contains(&wanted) && session_path.starts_with(&wanted_path) && (path.is_empty() || is_repo_path(&path));
+                let held = remotes.contains(&wanted) && session_path.starts_with(&wanted_path);
                 held.then(|| depth(place.folder).saturating_sub(session_path.len() - wanted_path.len()))
             }
             _ => None,

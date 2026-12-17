@@ -17,7 +17,8 @@ acts as that session.
 - **List the projects you see.** Ask "what projects are in Lodestar".
 - **Read one project.** Ask "what is open on this project". The session shows the goals and tasks that are open or
   waiting for a check, each task with its goal and who it is for.
-- **Find its own project.** A session in a folder that a project points at finds that project without being told: the
+- **Find its own project.** A session in a folder that a project points at, whatever folder of its work that is (a
+  second checkout of the repository, a data folder, a subfolder), finds that project without being told: the
   project has a pointer to a repository the folder is a checkout of (any remote of the checkout counts), or to a folder
   that holds it, and the most specific pointer wins. A pointer marked ended is not used. When no project points at the
   folder, or two point at it equally closely, the session says so and asks which project you mean. A project may point
@@ -36,20 +37,20 @@ sessions and in Codex sessions started by `ccx` on Linux and macOS.
 ## Pointers
 
 A pointer to a repository is written with the address made from a git remote: the scheme, the user and the port are left
-off, `git@host:owner/tool.git` becomes `host/owner/tool`, the host is in lowercase and a trailing `/` and then `.git`
+off, `git@host:acme/widget.git` becomes `host/acme/widget`, the host is in lowercase and a trailing `/` and then `.git`
 are dropped. Ship of Tools makes this address from the remote the session gives (`git remote get-url origin`), so the
 same repository gives the same address however it was cloned. A repository pointer may also name a folder inside the
-repository, by its path from the repository's top. A pointer to a folder is an absolute path on a file system the
-members share, with no `~`, `.` or `..`.
+repository, by its path from the repository's top (`docs/guide`, no leading or trailing `/`). A pointer to a folder is an
+absolute path on a file system the members share, with no `.` or `..` and no `~` at its start.
 
 ## When a command is refused
 
-- **The server is older than the change.** Goals, notes, a task's goal and result, the task state `ready` and a pointer's
-  folder and ended state need a server that has the workspace specification's revision 8. An older server refuses them,
+- **The server is older than the change.** Goals, notes, a task's `done_when`, `goal`, `by_person` and `result`, the task state `ready` and a pointer's
+  `path` and `state` need a server that has the workspace specification's revision 8. An older server refuses them,
   and the session says that the server is older than the change.
 - **The server holds a different value.** A change names the value it replaces. When the field changed in the meantime,
   that part of the change is held back and the session reads the project again and tells you what stands.
-- **No answer.** When the server does not answer within about 40 seconds, the change may be queued and is sent when the
+- **No answer.** When the server does not answer within 15 seconds, the change may be queued and is sent when the
   server answers. The session does not send it again; it reads the project to see whether it was applied.
 - **Not joined, or not a session.** The commands work only in a session, and only on a computer that has joined a
   workspace; their refusals say which.

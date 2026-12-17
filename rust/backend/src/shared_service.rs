@@ -20,7 +20,7 @@ use tokio::sync::Mutex as AsyncMutex;
 use tokio::time::timeout;
 
 use crate::lifecycle::retire::Participant;
-use crate::rows::handle::is_bound;
+use crate::rows::handle::bound_handle;
 use crate::rows::Workspaces;
 use crate::pages::site::verbs::{SharedAnswer, SharedCode, SharedOps, SharedRefusal};
 
@@ -662,17 +662,19 @@ pub(crate) async fn invite_op(req_id: u64, payload: Value, service: &SharedServi
     Ok(vec![(Frame::res(req_id, op::SHARED_INVITE, answered(made)), None)])
 }
 
-/// Who asks, for the two ops a session makes: `{"by": {"row", "name"}}`, a row of this daemon and its own comm handle (as
-/// a chat post is admitted: attribution among one account's programs, not a security boundary). The handle, or words.
+/// Who asks, for the two ops a session makes: `{"by": {"row"}}`, a row of this daemon (attribution among one account's
+/// programs, not a security boundary, as a chat post's). The handle is the row's own, `bound_handle`, never one the request
+/// names: a session works in any folder, and a handle named from a folder is known only at the row's root. Words when the
+/// row is not this daemon's or has no handle.
 fn asked_by(payload: &Value, rows: &Workspaces) -> Result<String, String> {
-    let by = |field: &str| payload.get("by").and_then(|b| b.get(field)).and_then(Value::as_str);
-    match (by("row"), by("name")) {
-        (Some(row), Some(name)) if !name.is_empty() && is_bound(name, row, rows) => Ok(name.to_string()),
-        _ => Err("only a session of this computer's daemon, under its own comm handle, can read or change the shared workspace this way".into()),
+    let handle = payload.get("by").and_then(|b| b.get("row")).and_then(Value::as_str).and_then(|row| rows.resolve(Some(row))).map(|ws| bound_handle(&ws, &rows.list()));
+    match handle {
+        Some(handle) if !handle.is_empty() => Ok(handle),
+        _ => Err("only a session of this computer's daemon, a row with a comm handle, can read or change the shared workspace this way".into()),
     }
 }
 
-/// `shared.row_read`: `{"by": {"row", "name"}, "project"?, "here"?}`; the reply is `service.row_read`'s or `{"error"}`.
+/// `shared.row_read`: `{"by": {"row"}, "project"?, "here"?}`; the reply is `service.row_read`'s or `{"error"}`.
 pub(crate) async fn row_read_op(req_id: u64, payload: Value, service: &SharedService, rows: &Workspaces) -> Result<HandlerOutput> {
     let which = match (payload.get("project"), payload.get("here")) {
         (None | Some(Value::Null), None | Some(Value::Null)) => Ok(Which::All),
@@ -689,7 +691,7 @@ pub(crate) async fn row_read_op(req_id: u64, payload: Value, service: &SharedSer
     Ok(vec![(Frame::res(req_id, op::SHARED_ROW_READ, answered(made)), None)])
 }
 
-/// `shared.row_change`: `{"by": {"row", "name"}, "sets": [...]}`, the sets as the page's `shared.change` takes them. The
+/// `shared.row_change`: `{"by": {"row"}, "sets": [...]}`, the sets as the page's `shared.change` takes them. The
 /// change's `via` is made here from the asking row's handle and is taken from no member of the payload.
 pub(crate) async fn row_change_op(req_id: u64, payload: Value, service: &SharedService, rows: &Workspaces) -> Result<HandlerOutput> {
     let made = match (asked_by(&payload, rows), payload.get("sets")) {

@@ -80,7 +80,7 @@ JSON as an argument.
 - Add a repository to a project's pointers: `type` `repository`, `address` the remote's url
   (`git remote get-url origin` in the checkout; the command writes the address in its one form), `path` the folder of
   the repository it is about from its top (`git rev-parse --show-prefix` without its last `/`), or null for the whole
-  repository. A folder on a file system members share is `type` `folder` with an absolute `address` (no `~`). To say a
+  repository. A folder on a file system members share is `type` `folder` with an absolute `address` (no `~` at its start). To say a
   pointer is no longer used, set its `state` to `ended`; a pointer cannot be removed.
 - The server decides by the person's rights. A refusal says so in its words; tell the person, and do not look for
   another way to make the change. A server older than this change says so in plain words (it does not know goals,

@@ -199,7 +199,7 @@ restart begins with no correction and no remembered address. The store has no ne
     refused with words that say to use the remote's url), a folder pointer's `address` must be absolute with no `.`, `..` or empty
     part and no trailing `/`, and a repository pointer's `path` must name a folder from the repository's top under the same
     part rules; the pointer's type is a set of the same change's, else the stored record's, and a pointer of another or an
-    unknown type is left as given since the server checks no form. `repository_address` is tested against the `repository_addresses`
+    unknown type is left as given since the server checks no form. `owner` reads a stored `path` leniently, as guarantee 7 reads an answer: empty parts are dropped, so a `src/` or `lib//deep` another client wrote holds its folder; one with a `.` or `..` part holds nothing, no session's path having one. `repository_address` is tested against the `repository_addresses`
     of the revision 8 vectors. `needs_revision_8(&Set)` says whether a set names something only revision 8 has (the kinds `goal` and `note`, a task's
     `done_when`, `goal`, `by_person` and `result`, a pointer's `path` and `state`, a task's state `ready`), so a caller can say that a
     server which refused such a change as `bad_request` is older than the change. Limits: a set's ids, times and values are checked only against the message bounds, so a value the server refuses
@@ -429,10 +429,11 @@ daemon's own.
 
 21. **A session reads and changes the workspace as the person, and the change says through which session.** `sot-fe shared
     read` and `sot-fe shared change --stdin` (`agents/sot-fe/sot-fe-shared.sh`) send `shared.row_read` (`{by, project?}`)
-    and `shared.row_change` (`{by, sets}`), each a job. `by` is `{row, name}`: the row's id and its comm handle, admitted
-    as a row's chat post is (`rows::handle::is_bound`, attribution among one account's programs and not a security
-    boundary), so a row id the daemon does not hold, or a handle that is not that row's, is refused with words and nothing
-    is read or queued. Nothing here is enforced by the daemon: the server decides by the person's rights, and a session has
+    and `shared.row_change` (`{by, sets}`), each a job. `by` is `{row}`, the row's id from `$SOT_WORKSPACE_ID`, and the
+    daemon takes the handle from that row (`rows::handle::bound_handle`; attribution among one account's programs and not a
+    security boundary): a handle the request names is not read, since a session works in any folder (a worktree, a data
+    folder, a subfolder) and the comm handle is derived from a folder only at the row's root. A row id the daemon does not
+    hold, or a row with no handle, is refused with words and nothing is read or queued. Nothing here is enforced by the daemon: the server decides by the person's rights, and a session has
     the rights of the person whose hub it runs on. A read with no `project` lists the active nodes of the copy; with a
     node's id or name (resolved as guarantee 20 resolves `<node>`, an id read from the copy) it holds that node and every
     goal, task, note and pointer whose `node` it is; with `here` (`{folder, path, remotes}`, which the command finds with git
@@ -457,7 +458,16 @@ daemon's own.
     conflict; exit 0, 1 usage, 2 refused with nothing changed, 3 queued and not answered, 4 some sets held back, and a
     daemon that does not know the op is told in words that it is older. It waits 15 s (a read) and 40 s (a change), more
     than the daemon's bounds. Anything started in a row (a subagent, `codex exec`) acts as the row, as `sot-fe chat post`
-    does. Limits: the handle check is attribution and not a boundary against another program of the same account; a
+    does. Limits: the row check is attribution and not a boundary: a program of the same account that sets `SOT_WORKSPACE_ID` to
+    another row acts as that row, and a window's connection is not refused either; a folder pointer written through a link
+    holds no session, whose folder is given with its links resolved; a stored pointer address is read as a remote is, but a
+    form it does not name stays as given (a `.GIT` in capitals, `/.git`, a port with no number, `../name`, a query, a
+    trailing dot in the host), so another client's different form of one repository may not match; a pointer of a type
+    written with other capitals (`Repository`) is queued unchecked, credentials in its address kept; a project named in a
+    read or a change that is an invitation's text is echoed in the refusal, not logged; no command dismisses a refused
+    change, so a session that is refused again and again can fill the outbox's 1 MiB; the 6 s wait for the queue that
+    ends the request says the change is queued when it may not be; `queued` in the reply is found by the words'
+    beginning (`UNCONFIRMED_CHANGE`), not a typed outcome; the list of a read holds the person's and the workspace's nodes as well as projects; a
     refused change stays in the outbox until a page dismisses it, as in guarantee 20; a read shows the copy, which can
     trail the server by the link's delay; a revision 7 server's refusal of a field it does not know is told as older only
     for the kinds, fields and values `needs_revision_8` names.
@@ -503,8 +513,8 @@ id the copy does not hold), `a_session_change_is_made_via_the_session_for_the_pe
 server's `bad_request` for a goal, a task's `done_when` and the state `ready`, and for a field it knows, the server's own
 words; the refused list of a read in the same words),
 `a_change_not_answered_in_time_is_queued_and_the_words_say_not_to_send_it_again`,
-`only_a_session_under_its_own_handle_reads_or_changes_and_its_via_is_the_daemons` (an unknown row, another's handle, an empty
-handle and no `by` refused with nothing sent; a `via` and a `for` in the payload ignored; the shapes) and
+`only_a_row_with_a_handle_reads_or_changes_and_its_via_is_the_daemons_whatever_handle_the_request_names` (an unknown row, a row with
+no handle and no `by` refused with nothing sent; a handle, a `via` and a `for` in the payload ignored; the shapes) and
 `a_session_in_a_folder_a_project_points_at_finds_it_with_here_and_a_tie_or_none_is_told` (a checkout of a pointed-at repository
 in its top and a folder, the folder pointer's folder and below it, none, two nodes equally close),
 `a_here_that_is_not_one_and_a_here_with_a_project_are_refused`,
@@ -638,7 +648,9 @@ itself), `what_names_no_repository_gives_none_and_the_other_forms_are_checked`,
 `the_most_specific_folder_wins_across_folder_and_repository_pointers` (a whole-repository pointer, a pointer with a `path`, a
 folder pointer; the same folder named by two nodes is `Several`; a retired node's pointer and an ended one, a second checkout, a path that is only
 a text prefix of another) and
-`a_pointer_that_cannot_be_read_holds_nothing_and_a_nodes_pointers_are_one_owner`. `src/store_tests.rs`, each on a folder in a temporary directory (a store is opened with a workspace id and a member id):
+`a_pointer_that_cannot_be_read_holds_nothing_and_a_nodes_pointers_are_one_owner`,
+`a_stored_path_is_read_as_a_remote_is_before_it_is_compared_and_a_tilde_in_a_name_is_a_name` (a `src/` and a `lib//deep` path; a folder `run~2`) and
+`a_remote_matches_ignoring_the_case_of_its_path_on_either_side` (a name with capitals and a dot in it, on either side). `src/store_tests.rs`, each on a folder in a temporary directory (a store is opened with a workspace id and a member id):
 `what_a_client_reads_as_settable_is_the_table_the_check_reads_and_every_field_in_it_passes_the_check` (`settable()` equals the table, and every kind and field in it is queued),
 `a_repository_pointers_address_is_made_from_the_remote_it_is_given_and_its_path_is_checked` and
 `a_folder_pointers_address_must_be_absolute_and_the_type_is_the_changes_or_the_stored_ones` (a refused change is not queued),

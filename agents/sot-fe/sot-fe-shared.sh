@@ -3,17 +3,13 @@
 # records each change as made through this session; nothing here holds a key or an invitation.
 # Sourced by sot-fe; defines functions only.
 
-# The row this session runs in ($SOT_WORKSPACE_ID) and its comm handle, into SHARED_ROW and SHARED_HANDLE; refused (exit 2)
-# with nothing sent when either is missing. Runs before any endpoint is found.
+# The row this session runs in ($SOT_WORKSPACE_ID), into SHARED_ROW; refused (exit 2) with nothing sent when it is missing.
+# Runs before any endpoint is found. The handle is the daemon's, from the row: a session's folder is any folder it works in
+# (a worktree, a data folder, a subfolder), and comm-context names a handle only at the row's own root.
 _shared_identity() {
     SHARED_ROW="${SOT_WORKSPACE_ID:-}"
     if [ -z "$SHARED_ROW" ]; then
         echo "refused: SOT_WORKSPACE_ID is unset, so this is not a Ship of Tools session and acts for no person. Nothing was sent." >&2
-        exit 2
-    fi
-    SHARED_HANDLE="$(_chat_handle)"
-    if [ -z "$SHARED_HANDLE" ]; then
-        echo "refused: this session has no comm handle (not joined, or its handle is another session's). Nothing was sent." >&2
         exit 2
     fi
 }
@@ -63,15 +59,15 @@ send_shared_read() {
     _shared_identity
     _need_endpoint
     if [ "$project" = . ]; then
-        req="$({ sot_json_escape "$SHARED_ROW"; sot_json_escape "$SHARED_HANDLE"; _shared_here; } \
-            | jq -cn 'input as $row | input as $name | input as $folder | input as $path | input as $remotes
+        req="$({ sot_json_escape "$SHARED_ROW"; _shared_here; } \
+            | jq -cn 'input as $row | input as $folder | input as $path | input as $remotes
                 | {v:1, id:3, kind:"req", op:"shared.row_read",
-                   payload: {by:{row:$row, name:$name}, here:{folder:$folder, path:$path, remotes:$remotes}}}')"
+                   payload: {by:{row:$row}, here:{folder:$folder, path:$path, remotes:$remotes}}}')"
     else
-        req="$({ sot_json_escape "$SHARED_ROW"; sot_json_escape "$SHARED_HANDLE"; sot_json_escape "$project"; } \
-            | jq -cn 'input as $row | input as $name | input as $project
+        req="$({ sot_json_escape "$SHARED_ROW"; sot_json_escape "$project"; } \
+            | jq -cn 'input as $row | input as $project
                 | {v:1, id:3, kind:"req", op:"shared.row_read",
-                   payload: ({by:{row:$row, name:$name}} + (if $project == "" then {} else {project:$project} end))}')"
+                   payload: ({by:{row:$row}} + (if $project == "" then {} else {project:$project} end))}')"
     fi
     # Past the daemon's own bound with a margin: the store's 6 s.
     export SEND_TIMEOUT="${TIMEOUT:-15}"
@@ -94,9 +90,9 @@ send_shared_change() {
     fi
     _shared_identity
     _need_endpoint
-    req="$({ printf '%s\n' "$sets"; sot_json_escape "$SHARED_ROW"; sot_json_escape "$SHARED_HANDLE"; } \
-        | jq -cn 'input as $sets | input as $row | input as $name
-            | {v:1, id:3, kind:"req", op:"shared.row_change", payload: {by:{row:$row, name:$name}, sets:$sets}}')"
+    req="$({ printf '%s\n' "$sets"; sot_json_escape "$SHARED_ROW"; } \
+        | jq -cn 'input as $sets | input as $row
+            | {v:1, id:3, kind:"req", op:"shared.row_change", payload: {by:{row:$row}, sets:$sets}}')"
     # Past the daemon's own bounds with a margin: the queue's 6 s, the answer's 15 s and the store's 6 s (ROW_WITHIN).
     export SEND_TIMEOUT="${TIMEOUT:-40}"
     resp="$(sot_send "$req" shared.row_change || true)"

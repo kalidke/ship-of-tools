@@ -856,7 +856,7 @@ fn projects() -> Vec<Json> {
         record("task", TASK_A, json!({ "node": NODE_A, "title": "Fit the drift data", "state": "open", "goal": GOAL })),
         record("task", TASK_B, json!({ "node": NODE_B, "title": "Not the first project's", "state": "open" })),
         record("note", NOTE, json!({ "node": NODE_A, "on": TASK_A, "text": "thanks" })),
-        record("pointer", POINTER, json!({ "node": NODE_A, "type": "repository", "address": "github.com/owner/tool" })),
+        record("pointer", POINTER, json!({ "node": NODE_A, "type": "repository", "address": "forge.example/acme/widget" })),
     ]
 }
 
@@ -992,29 +992,30 @@ fn session(handle: &str) -> (tempfile::TempDir, Workspaces, String) {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn only_a_session_under_its_own_handle_reads_or_changes_and_its_via_is_the_daemons() {
+async fn only_a_row_with_a_handle_reads_or_changes_and_its_via_is_the_daemons_whatever_handle_the_request_names() {
     let server = fake(recording(whole_with(projects()), Arc::new(AtomicBool::new(true)), None)).await;
     let (_dir, service) = ready(&server).await;
     let (_folder, rows, row) = session("alpha");
     let sets = json!([{ "kind": "goal", "id": GOAL, "field": "title", "expected": null, "value": "x" }]);
-    // Not a row of this daemon, another session's handle, no handle, and no `by` at all: refused, nothing sent.
+    // Not a row of this daemon, a row with no handle, and no `by` at all: refused, nothing sent.
+    let (_bare_folder, bare_rows, bare) = session("");
     let refused = [
-        json!({ "by": { "row": "ws-nothing-0", "name": "alpha" } }),
-        json!({ "by": { "row": row, "name": "beta" } }),
-        json!({ "by": { "row": row, "name": "" } }),
-        json!({}),
+        (json!({ "by": { "row": "ws-nothing-0" } }), &rows),
+        (json!({ "by": { "row": bare } }), &bare_rows),
+        (json!({}), &rows),
     ];
-    for by in refused {
+    for (by, rows) in refused {
         let mut change = by.clone();
         change["sets"] = sets.clone();
-        for answer in [row_read_op(1, by, &service, &rows).await.unwrap(), row_change_op(1, change, &service, &rows).await.unwrap()] {
+        for answer in [row_read_op(1, by, &service, rows).await.unwrap(), row_change_op(1, change, &service, rows).await.unwrap()] {
             let error = answer[0].0.payload["error"].as_str().expect("a refusal");
             assert!(error.contains("only a session of this computer's daemon"), "{error}");
         }
     }
     assert_eq!(server.count("/v1/change"), 0);
-    // The row's own handle reads, and a change it makes carries `via` from the row whatever the payload says of it.
-    let by = json!({ "row": row, "name": "alpha" });
+    // The row reads, and a change it makes carries `via` from the row's handle whatever the payload says of it, a handle
+    // it names included: a session's folder is any folder, and a handle named from one is known only at the row's root.
+    let by = json!({ "row": row, "name": "beta" });
     let read = row_read_op(1, json!({ "by": by, "project": "Drift" }), &service, &rows).await.unwrap();
     assert_eq!((read[0].0.payload["ok"].clone(), ids(&read[0].0.payload)), (json!(true), [NODE_A, GOAL, TASK_A, NOTE, POINTER].map(String::from).to_vec()));
     let made = row_change_op(1, json!({ "by": by, "sets": sets, "via": "someone else", "for": OTHER_MEMBER }), &service, &rows).await.unwrap();
@@ -1037,7 +1038,7 @@ async fn only_a_session_under_its_own_handle_reads_or_changes_and_its_via_is_the
 async fn before_a_join_the_session_ops_answer_with_the_page_verbs_words() {
     let service = SharedService::new(tempfile::tempdir().unwrap().path().join("shared"));
     let (_folder, rows, row) = session("alpha");
-    let by = json!({ "row": row, "name": "alpha" });
+    let by = json!({ "row": row });
     let read = row_read_op(1, json!({ "by": by }), &service, &rows).await.unwrap();
     let change = row_change_op(1, json!({ "by": by, "sets": [] }), &service, &rows).await.unwrap();
     for answer in [&read, &change] {
@@ -1064,7 +1065,7 @@ fn a_sessions_read_and_change_print_and_log_no_key_and_no_invitation_with_trace_
         let said = invite_op(1, json!({ "node": NODE_A, "level": "see", "name": "Ben" }), &service).await.unwrap();
         let string = said[0].0.payload["invitation"].as_str().expect("an invitation").to_string();
         let code = Invitation::decode(&string).unwrap().code;
-        let by = json!({ "row": row, "name": "alpha" });
+        let by = json!({ "row": row });
         let sets = json!([{ "kind": "goal", "id": GOAL, "field": "title", "expected": null, "value": "x" }]);
         let mut replies = String::new();
         for answer in [
@@ -1095,7 +1096,7 @@ fn here(folder: &str, path: &str, remotes: &[&str]) -> Json {
 }
 
 async fn read_here(service: &SharedService, rows: &Workspaces, row: &str, here: Json) -> Result<Json, String> {
-    let by = json!({ "row": row, "name": "alpha" });
+    let by = json!({ "row": row });
     let said = row_read_op(1, json!({ "by": by, "here": here }), service, rows).await.unwrap();
     let payload = said[0].0.payload.clone();
     match payload["error"].as_str() {
@@ -1111,9 +1112,9 @@ async fn a_session_in_a_folder_a_project_points_at_finds_it_with_here_and_a_tie_
     let server = fake(recording(whole_with(records), Arc::new(AtomicBool::new(true)), None)).await;
     let (_dir, service) = ready(&server).await;
     let (_folder, rows, row) = session("alpha");
-    let ssh = "git@GitHub.com:owner/tool.git";
+    let ssh = "git@Forge.Example:acme/widget.git";
     // A checkout of the pointed-at repository, anywhere, in a folder of it; and a folder a folder pointer names.
-    for (place, node) in [(here("/home/p/tool", "", &[ssh]), NODE_A), (here("/home/p/tool/src", "src", &[ssh, "https://example.org/mirror"]), NODE_A), (here("/work/other/deep/er", "", &[]), NODE_B)] {
+    for (place, node) in [(here("/home/p/tool", "", &[ssh]), NODE_A), (here("/home/p/tool/src", "src", &[ssh, "https://example.org/mirror"]), NODE_A), (here("/work/other/deep/er", "", &[]), NODE_B), (here("/work/other/run~2", "", &[]), NODE_B)] {
         let found = read_here(&service, &rows, &row, place.clone()).await.unwrap_or_else(|e| panic!("{place}: {e}"));
         assert_eq!(found["records"][0]["id"], json!(node), "{place}");
     }
@@ -1121,7 +1122,7 @@ async fn a_session_in_a_folder_a_project_points_at_finds_it_with_here_and_a_tie_
     let by_name = service.row_read(Which::Named("Drift")).await.unwrap();
     assert_eq!(ids(&read_here(&service, &rows, &row, here("/home/p/tool", "", &[ssh])).await.unwrap()), ids(&by_name));
     // No pointer holds it: words that say what was looked for and how to go on.
-    let said = read_here(&service, &rows, &row, here("/home/p/else", "", &["https://github.com/owner/else"])).await.unwrap_err();
+    let said = read_here(&service, &rows, &row, here("/home/p/else", "", &["https://forge.example/acme/other"])).await.unwrap_err();
     assert!(said.contains("no project in the shared workspace points at this folder (/home/p/else)") && said.contains("sot-fe shared read"), "{said}");
     // Two nodes naming equally specific folders: both ids and names, no choice made.
     let mut more = projects();
@@ -1137,7 +1138,7 @@ async fn a_here_that_is_not_one_and_a_here_with_a_project_are_refused() {
     let server = fake(recording(whole_with(projects()), Arc::new(AtomicBool::new(true)), None)).await;
     let (_dir, service) = ready(&server).await;
     let (_folder, rows, row) = session("alpha");
-    let by = json!({ "row": row, "name": "alpha" });
+    let by = json!({ "row": row });
     let long = "a".repeat(5000);
     let many: Vec<String> = (0..33).map(|n| format!("https://h/{n}")).collect();
     for (bad, part) in [
