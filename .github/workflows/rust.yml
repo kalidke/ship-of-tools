@@ -276,12 +276,12 @@ jobs:
         if: runner.os == 'Linux' && contains(matrix.shard, 'rest-0')
         timeout-minutes: 12
         shell: bash
-        run: cargo test -p sot-webview --features helper --test helper_x11 --locked --no-run
+        run: cargo test -p sot-webview --features helper --locked --no-run
       - name: Run the web view helper's tests (Linux)
         if: runner.os == 'Linux' && contains(matrix.shard, 'rest-0')
         timeout-minutes: 6
         shell: bash
-        run: dbus-run-session -- cargo test -p sot-webview --features helper --test helper_x11 --locked -- --test-threads 1
+        run: dbus-run-session -- cargo test -p sot-webview --features helper --locked -- --test-threads 1
 
   # The PowerShell scripts' suites, each in a scratch profile of its own (scripts/tests/scratch-guard.ps1); the launcher's
   # (the local daemon, the leases) and the heartbeat suite run in release-gate.yml.

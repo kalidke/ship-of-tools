@@ -5,21 +5,26 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use raw_window_handle::HasWindowHandle;
-use webview2_com::AcceleratorKeyPressedEventHandler;
 use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_KEY_EVENT_KIND, COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN, COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN,
+    COREWEBVIEW2_PHYSICAL_KEY_STATUS, COREWEBVIEW2_PROCESS_FAILED_KIND, COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED,
+    COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED, COREWEBVIEW2_WEB_ERROR_STATUS,
+    COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED,
 };
+use webview2_com::{
+    AcceleratorKeyPressedEventHandler, NavigationCompletedEventHandler, ProcessFailedEventHandler,
+    WindowCloseRequestedEventHandler,
+};
+use windows::core::{BOOL, HRESULT};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetKeyState, VIRTUAL_KEY, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
 };
 use wry::dpi::{PhysicalPosition, PhysicalSize};
-use wry::{
-    NewWindowResponse, PageLoadEvent, Rect, WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows,
-    WebViewExtWindows,
-};
+use wry::{NewWindowResponse, Rect, WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows, WebViewExtWindows};
 
 use crate::chord::from_virtual_key;
-use crate::{browser_args, data_folder, failed, keep_fragment, Bounds, Event, Origin, Spec, Unavailable, View};
+use crate::rules::{browser_args, data_folder, keep_fragment};
+use crate::{failed, Bounds, Event, Origin, Spec, Unavailable, View};
 
 pub(crate) struct WindowsView {
     view: WebView,
@@ -36,11 +41,23 @@ fn held(key: VIRTUAL_KEY) -> bool {
     unsafe { GetKeyState(i32::from(key.0)) < 0 }
 }
 
+/// The words for a build that failed: the one error a person can act on in plain terms, and the engine's own for the rest.
+fn build_failed(why: &wry::Error) -> Unavailable {
+    // ERROR_FILE_NOT_FOUND, which the engine answers when no runtime is installed
+    const NO_RUNTIME: HRESULT = HRESULT(0x8007_0002_u32 as i32);
+    match why {
+        wry::Error::WebView2Error(webview2_com::Error::WindowsError(e)) if e.code() == NO_RUNTIME => {
+            Unavailable("this computer has no WebView2 runtime".into())
+        }
+        _ => failed(why),
+    }
+}
+
 /// Builds the view hidden. wry pumps the window's messages while WebView2 starts (the first build takes about half a
-/// second), so the caller builds outside any callback that holds the window's state. The engine's handlers run on this
-/// thread inside that pump and touch nothing of the window: they queue an event and wake it.
+/// second), so the caller builds outside any callback that holds the window's state. The engine's handlers queue an event
+/// and wake the window, and touch nothing else of it.
 pub(crate) fn open(window: &dyn HasWindowHandle, spec: Spec) -> Result<WindowsView, Unavailable> {
-    let mut context = WebContext::new(Some(data_folder().map_err(|e| failed(&e))?));
+    let mut context = WebContext::new(Some(data_folder()));
     let origin = Origin::of(&spec.url).ok_or_else(|| failed(&"the page's address names no origin"))?;
     let origin = Rc::new(RefCell::new(origin));
     let events = spec.events;
@@ -56,14 +73,6 @@ pub(crate) fn open(window: &dyn HasWindowHandle, spec: Spec) -> Result<WindowsVi
         // are the ones this view reports.
         .with_browser_accelerator_keys(false)
         .with_additional_browser_args(browser_args())
-        .with_on_page_load_handler({
-            let events = events.clone();
-            move |event, _| {
-                if matches!(event, PageLoadEvent::Finished) {
-                    events.push(Event::Ready);
-                }
-            }
-        })
         // A navigation off the granted origin, a new window and a download are refused in the view and go to the
         // browser instead.
         .with_navigation_handler({
@@ -91,30 +100,84 @@ pub(crate) fn open(window: &dyn HasWindowHandle, spec: Spec) -> Result<WindowsVi
             }
         })
         .build_as_child(&window)
-        .map_err(|e| failed(&e))?;
+        .map_err(|e| build_failed(&e))?;
     // The chords of the window's own key table are taken before the page sees them (the controller's accelerator key
     // event comes ahead of the page's own key handling, and Handled keeps the key from it).
     let chords = spec.chords;
-    let on_key = AcceleratorKeyPressedEventHandler::create(Box::new(move |_, args| {
+    let on_key = AcceleratorKeyPressedEventHandler::create(Box::new({
+        let events = events.clone();
+        move |_, args| {
         let Some(args) = args else { return Ok(()) };
         let mut kind = COREWEBVIEW2_KEY_EVENT_KIND(0);
         let mut vk = 0u32;
+        let mut status = COREWEBVIEW2_PHYSICAL_KEY_STATUS::default();
         // SAFETY: reads the event's own arguments.
         unsafe {
             args.KeyEventKind(&mut kind)?;
             args.VirtualKey(&mut vk)?;
+            args.PhysicalKeyStatus(&mut status)?;
             let is_down = kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN || kind == COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN;
             let chord = from_virtual_key(vk, held(VK_CONTROL), held(VK_MENU), held(VK_SHIFT), held(VK_LWIN) || held(VK_RWIN));
             if let Some(index) = chord.filter(|_| is_down).and_then(|c| chords.iter().position(|taken| *taken == c)) {
+                // every repeat of a held key is Handled, and only its first press is told
                 args.SetHandled(true)?;
-                events.push(Event::Chord(index));
+                if !status.WasKeyDown.as_bool() {
+                    events.push(Event::Chord(index));
+                }
             }
         }
         Ok(())
+        }
     }));
-    let mut token = 0i64;
-    // SAFETY: the controller is the view's own, and the handler lives as long as it does.
-    unsafe { view.controller().add_AcceleratorKeyPressed(&on_key, &mut token) }.map_err(|e| failed(&e))?;
+    // A page that loaded is `Ready`; one the view refused (a cancelled navigation, already told as `Outside`) is nothing;
+    // any other failed load, the engine's processes ending and the page closing its own window end the view.
+    let on_loaded = NavigationCompletedEventHandler::create(Box::new({
+        let events = events.clone();
+        move |_, args| {
+            let Some(args) = args else { return Ok(()) };
+            let (mut loaded, mut status) = (BOOL(0), COREWEBVIEW2_WEB_ERROR_STATUS(0));
+            // SAFETY: reads the event's own arguments.
+            unsafe {
+                args.IsSuccess(&mut loaded)?;
+                args.WebErrorStatus(&mut status)?;
+            }
+            if loaded.as_bool() {
+                events.push(Event::Ready);
+            } else if status != COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED {
+                events.push(Event::Gone(format!("the page did not load (WebView2 error {})", status.0)));
+            }
+            Ok(())
+        }
+    }));
+    let on_process_failed = ProcessFailedEventHandler::create(Box::new({
+        let events = events.clone();
+        move |_, args| {
+            let Some(args) = args else { return Ok(()) };
+            let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND(0);
+            // SAFETY: reads the event's own arguments.
+            unsafe { args.ProcessFailedKind(&mut kind)? };
+            if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED
+                || kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED
+            {
+                events.push(Event::Gone("the web view's process ended".into()));
+            }
+            Ok(())
+        }
+    }));
+    let on_close = WindowCloseRequestedEventHandler::create(Box::new(move |_, _| {
+        events.push(Event::Gone("the page closed its window".into()));
+        Ok(())
+    }));
+    let (mut token, controller, core) = (0i64, view.controller(), view.webview());
+    // SAFETY: the controller and the view are this view's own, and the handlers live as long as they do.
+    let registered = unsafe {
+        controller
+            .add_AcceleratorKeyPressed(&on_key, &mut token)
+            .and_then(|()| core.add_NavigationCompleted(&on_loaded, &mut token))
+            .and_then(|()| core.add_ProcessFailed(&on_process_failed, &mut token))
+            .and_then(|()| core.add_WindowCloseRequested(&on_close, &mut token))
+    };
+    registered.map_err(|e| failed(&e))?;
     Ok(WindowsView { view, origin })
 }
 

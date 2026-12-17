@@ -1,6 +1,6 @@
 //! The Linux helper against a window of another process, on a private X server (Xvfb, no window manager); each test starts
 //! its own. Run on a computer with the WebKitGTK 4.1 libraries and Xvfb, under a session bus:
-//! `scripts/build-webview-helper.sh SYSROOT test -p sot-webview --features helper --test helper_x11 -- --test-threads 1`
+//! `scripts/build-webview-helper.sh SYSROOT test -p sot-webview --features helper -- --test-threads 1`
 //! (the hosted Linux job runs it under `xvfb-run`).
 #![cfg(target_os = "linux")]
 
@@ -248,9 +248,19 @@ fn helper_ends_at_stdin_eof() {
 // ---------------------------------------------------------------------------------------------------------------
 // The guards
 
-/// With nothing but the dead proxy and the exempt names, a page loaded from loopback reaches the server by `127.0.0.1` and
-/// by `localhost`, and its request to this computer's own non-loopback address never arrives, though the same request
-/// from outside the view does.
+/// Whether this computer has a connection waiting for an answer from the link-local address the `/linklocal` page asks
+/// (`/proc/net/tcp`: remote 169.254.1.1:80, state SYN_SENT).
+fn waiting_on_link_local() -> bool {
+    std::fs::read_to_string("/proc/net/tcp")
+        .unwrap_or_default()
+        .lines()
+        .any(|l| l.split_whitespace().nth(2) == Some("0101FEA9:0050") && l.split_whitespace().nth(3) == Some("02"))
+}
+
+/// With nothing but the dead proxy and `127.0.0.1` exempt, a page loaded from loopback reaches the server by `127.0.0.1`
+/// and not by `localhost`, and its request to this computer's own non-loopback address never arrives, though the same request
+/// from outside the view does. The page can reach no link-local address, and WebRTC sends no datagram to a STUN server
+/// at this computer's own address.
 #[test]
 fn helper_reaches_loopback_only() {
     let Some(lan) = lan_address() else {
@@ -261,12 +271,13 @@ fn helper_reaches_loopback_only() {
     let url = rig.page_url("/page5");
     rig.open_helper(&url);
     let end = Instant::now() + Duration::from_secs(20);
-    while !(rig.server.saw("/probe?via=loopback") && rig.server.saw("/probe?via=localhost")) {
-        assert!(Instant::now() < end, "the loopback names never reached the server: {:?}", rig.server.requests());
+    while !rig.server.saw("/probe?via=loopback") {
+        assert!(Instant::now() < end, "the loopback address never reached the server: {:?}", rig.server.requests());
         std::thread::sleep(Duration::from_millis(100));
     }
     std::thread::sleep(Duration::from_secs(3));
     assert!(!rig.server.saw("/probe?via=lan"), "a request to {lan} left the loopback: {:?}", rig.server.requests());
+    assert!(!rig.server.saw("/probe?via=localhost"), "a request to localhost reached the server: {:?}", rig.server.requests());
     // the control: the same request, made from outside the view, does arrive
     let mut control = std::net::TcpStream::connect((lan.as_str(), rig.server.port)).expect("the server on this computer's address");
     std::io::Write::write_all(&mut control, format!("GET /probe?via=control HTTP/1.1\r\nHost: {lan}\r\n\r\n").as_bytes()).unwrap();
@@ -275,6 +286,35 @@ fn helper_reaches_loopback_only() {
         assert!(Instant::now() < end, "the control request never arrived, so the test cannot tell");
         std::thread::sleep(Duration::from_millis(50));
     }
+
+    // WebRTC: a socket of the test's at the computer's own address, named as the page's STUN server, hears nothing
+    let stun = std::net::UdpSocket::bind((lan.as_str(), 0)).expect("a UDP socket");
+    stun.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    rig.tell(Tell::Navigate(rig.page_url(&format!("/stun?to={lan}:{}", stun.local_addr().unwrap().port()))));
+    let rtc = rig.server.wait_report("rtc", |_| true, 20.0);
+    println!("RTCPeerConnection in the page: {rtc}");
+    assert!(stun.recv_from(&mut [0u8; 512]).is_err(), "the page sent a datagram to {lan}");
+}
+
+/// The page can reach no link-local address: the request fails at once, where one sent direct waits (this computer
+/// shows it does, by a connection of the test's own to the same address).
+#[test]
+fn helper_reaches_no_link_local_address() {
+    let asked = std::thread::spawn(|| std::net::TcpStream::connect_timeout(&"169.254.1.1:80".parse().unwrap(), Duration::from_secs(2)));
+    std::thread::sleep(Duration::from_millis(500));
+    let routed = waiting_on_link_local();
+    let _ = asked.join();
+    if !routed {
+        println!("SKIPPED: this computer sends 169.254/16 nowhere, so the test cannot tell");
+        return;
+    }
+    let mut rig = Rig::start(None);
+    let url = rig.page_url("/linklocal");
+    rig.open_helper(&url);
+    ready(&mut rig);
+    // refused by the dead proxy at once; sent direct, it would wait for an answer from an address nothing answers at
+    let said = rig.server.wait_report("ll", |_| true, 5.0);
+    assert!(said.starts_with("failed"), "the page reached a link-local address: {said}");
 }
 
 /// The chords of the window are taken from the page: the helper says which one, in the order it was given, and the page
@@ -318,8 +358,10 @@ fn helper_sends_other_origins_outside() {
     ready(&mut rig);
     let port = rig.server.port;
 
-    rig.tell(Tell::Navigate(rig.page_url("/leave")));
-    let left = format!("http://localhost:{port}/elsewhere");
+    // another origin that the proxy would let through: the same address, another port
+    let second = Server::start();
+    rig.tell(Tell::Navigate(rig.page_url(&format!("/leave?to=http://127.0.0.1:{}/elsewhere", second.port))));
+    let left = format!("http://127.0.0.1:{}/elsewhere", second.port);
     rig.helper().wait_event(|e| *e == Event::Outside(left.clone()), 20.0);
 
     // a link that opens a window, clicked as a person would (a page cannot open one unasked)
@@ -334,14 +376,14 @@ fn helper_sends_other_origins_outside() {
     rig.helper().wait_event(|e| *e == Event::Outside(download.clone()), 20.0);
 
     std::thread::sleep(Duration::from_millis(500));
-    assert!(!rig.server.requests().iter().any(|r| r.host.starts_with("localhost")), "the refused navigation reached the network");
-    assert!(!rig.server.saw("/elsewhere"), "the refused navigation or window reached the network");
+    assert!(second.requests().is_empty(), "the refused navigation reached the network: {:?}", second.requests());
+    assert!(!rig.server.saw("/elsewhere"), "the refused window reached the network");
 
-    // a navigation the window asks for moves the origin: the page of `localhost` loads, and is not sent outside
-    let other = format!("http://localhost:{port}/other");
+    // a navigation the window asks for moves the origin: the second server's page loads, and is not sent outside
+    let other = format!("http://127.0.0.1:{}/other", second.port);
     rig.tell(Tell::Navigate(other.clone()));
     let end = Instant::now() + Duration::from_secs(20);
-    while !rig.server.saw("/other") {
+    while !second.saw("/other") {
         assert!(Instant::now() < end, "the window's own navigation to {other} was refused: {:?}", rig.helper().events);
         std::thread::sleep(Duration::from_millis(50));
     }

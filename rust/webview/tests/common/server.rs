@@ -1,0 +1,156 @@
+//! The page server the helper's tests and the Windows view's desktop tests share: one loopback-and-LAN listener that serves
+//! the test pages, keeps every request, and collects what the pages report back.
+
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+/// The page every view test loads: green, with a red 8 px square at its top left and a blue one at its bottom right, so
+/// the rectangle it fills can be read off the screen to the pixel. It reports to the server what the view lets it see:
+/// each key down, its layout size, its fragment and which host channels exist.
+pub const PAGE_HTML: &str = "<!doctype html><meta charset=utf-8><style>\
+html,body{margin:0;height:100%;background:#00aa00;overflow:hidden}\
+#a{position:fixed;left:0;top:0;width:8px;height:8px;background:#f00}\
+#b{position:fixed;right:0;bottom:0;width:8px;height:8px;background:#00f}</style>\
+<div id=a></div><div id=b></div>\
+<script>function rep(k,v){fetch('/rep/'+k+'?v='+encodeURIComponent(v),{cache:'no-store'})}\
+addEventListener('keydown',function(e){rep('key',(e.ctrlKey?'C':'')+(e.shiftKey?'S':'')+e.key)});\
+var last='';setInterval(function(){var s=innerWidth+'x'+innerHeight+' '+location.hash;if(s!=last){last=s;rep('size',innerWidth+'x'+innerHeight);rep('hash',location.hash)}},50);\
+rep('chan',[typeof window.ipc,typeof window.webkit,typeof window.chrome].join('|'));\
+rep('store',localStorage.getItem('k')+'|'+document.cookie);\
+localStorage.setItem('k','v');document.cookie='c=1; max-age=3600';</script>";
+
+// ---------------------------------------------------------------------------------------------------------------
+// The page server
+
+#[derive(Clone, Debug)]
+pub struct Req {
+    pub host: String,
+    pub path: String,
+}
+
+pub struct Server {
+    pub port: u16,
+    log: Arc<Mutex<Vec<Req>>>,
+}
+
+impl Server {
+    /// On every IPv4 address of this computer, so a request that left the loopback would arrive.
+    /// Serves `/page` (PAGE_HTML), the pages the guards tests load, `/download`, and `/rep/<name>?v=<value>` and
+    /// `/probe?via=<name>` for what pages report.
+    pub fn start() -> Server {
+        let listener = std::net::TcpListener::bind("0.0.0.0:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let kept = log.clone();
+        std::thread::spawn(move || {
+            let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+            runtime.block_on(async move {
+                let listener = tokio::net::TcpListener::from_std(listener).unwrap();
+                sot_platform::identity::peer_owner::serve_own(listener, "webview-helper-test", move |mut stream| {
+                    let kept = kept.clone();
+                    async move {
+                        let mut head = [0u8; 4096];
+                        let n = stream.read(&mut head).await.unwrap_or(0);
+                        let head = String::from_utf8_lossy(&head[..n]).to_string();
+                        let path = head.split(' ').nth(1).unwrap_or("/").to_string();
+                        let host = head.lines().find_map(|l| l.strip_prefix("Host: ")).unwrap_or("").trim().to_string();
+                        kept.lock().unwrap().push(Req { host, path: path.clone() });
+                        let reply = page_for(&path, lan_address().as_deref());
+                        let _ = stream.write_all(reply.as_bytes()).await;
+                        let _ = stream.shutdown().await;
+                    }
+                })
+                .await;
+            });
+        });
+        Server { port, log }
+    }
+
+    pub fn requests(&self) -> Vec<Req> {
+        self.log.lock().unwrap().clone()
+    }
+
+    /// What pages reported under `name`, oldest first.
+    pub fn reports(&self, name: &str) -> Vec<String> {
+        let prefix = format!("/rep/{name}?");
+        self.requests()
+            .iter()
+            .filter(|r| r.path.starts_with(&prefix))
+            .filter_map(|r| url::Url::parse(&format!("http://x{}", r.path)).ok())
+            .map(|u| u.query_pairs().find(|(k, _)| k == "v").map(|(_, v)| v.to_string()).unwrap_or_default())
+            .collect()
+    }
+
+    /// The latest report under `name`, waiting up to `secs` for one that satisfies `want`.
+    pub fn wait_report(&self, name: &str, want: impl Fn(&str) -> bool, secs: f64) -> String {
+        let end = Instant::now() + Duration::from_secs_f64(secs);
+        loop {
+            if let Some(v) = self.reports(name).iter().rev().find(|v| want(v)) {
+                return v.clone();
+            }
+            assert!(Instant::now() < end, "no report {name:?} that fits; the reports are {:?}", self.reports(name));
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    pub fn saw(&self, path_start: &str) -> bool {
+        self.requests().iter().any(|r| r.path.starts_with(path_start))
+    }
+}
+
+fn page_for(path: &str, lan: Option<&str>) -> String {
+    let (kind, extra, body) = if path.starts_with("/page5") {
+        // the same server by three names: loopback, localhost (not exempt from the proxy) and this computer's own address
+        let lan = lan.unwrap_or("127.0.0.1");
+        let body = format!(
+            "<!doctype html><script>var port=location.port;\
+             ['127.0.0.1','localhost','{lan}'].forEach(function(h,i){{\
+             fetch('http://'+h+':'+port+'/probe?via='+['loopback','localhost','lan'][i],{{mode:'no-cors',cache:'no-store'}}).catch(function(){{}})}})</script>"
+        );
+        ("text/html", "", body)
+    } else if path.starts_with("/linklocal") {
+        // a link-local address nothing answers at: a view that keeps its page on this computer fails at once, since the
+        // dead proxy refuses; one that sends it direct waits for a reply that does not come
+        let body = "<!doctype html><script>var t=Date.now();fetch('http://169.254.1.1:80/',{mode:'no-cors',cache:'no-store'}).then(\
+             function(){fetch('/rep/ll?v=ok')},function(){fetch('/rep/ll?v=failed+'+(Date.now()-t))})</script>";
+        ("text/html", "", body.to_string())
+    } else if path.starts_with("/stun") {
+        // an RTCPeerConnection that asks the STUN server at `?to=host:port` (a UDP socket of the test's) for its address
+        let body = "<!doctype html><script>fetch('/rep/rtc?v='+typeof RTCPeerConnection);\
+             if(typeof RTCPeerConnection=='function'){var to=new URLSearchParams(location.search).get('to');\
+             var pc=new RTCPeerConnection({iceServers:[{urls:'stun:'+to}]});pc.createDataChannel('x');\
+             pc.createOffer().then(function(o){return pc.setLocalDescription(o)})}</script>";
+        ("text/html", "", body.to_string())
+    } else if path.starts_with("/leave") {
+        ("text/html", "", "<!doctype html><script>location.href=new URLSearchParams(location.search).get('to')</script>".to_string())
+    } else if path.starts_with("/popup") {
+        ("text/html", "", "<!doctype html><a href='/elsewhere' target=_blank style='position:fixed;left:0;top:0;right:0;bottom:0'>x</a>".to_string())
+    } else if path.starts_with("/get") {
+        ("text/html", "", "<!doctype html><script>location.href='/download'</script>".to_string())
+    } else if path.starts_with("/download") {
+        ("application/octet-stream", "Content-Disposition: attachment; filename=x.bin\r\n", "x".to_string())
+    } else if path.starts_with("/page") {
+        ("text/html", "", PAGE_HTML.to_string())
+    } else if path.starts_with("/other") {
+        ("text/html", "", "<!doctype html><body style='background:#00aa00'>".to_string())
+    } else {
+        ("text/plain", "Access-Control-Allow-Origin: *\r\n", "ok".to_string())
+    };
+    format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: {kind}\r\n{extra}Content-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    )
+}
+
+/// This computer's address on its network, found by asking the kernel which one a route to an outside address would use
+/// (a UDP socket connected to it sends nothing).
+pub fn lan_address() -> Option<String> {
+    let s = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    s.connect("192.0.2.1:9").ok()?;
+    let a = s.local_addr().ok()?.ip().to_string();
+    (!a.starts_with("127.")).then_some(a)
+}
+

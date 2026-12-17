@@ -12,12 +12,15 @@ use std::rc::Rc;
 use gtk::glib;
 use gtk::prelude::{ObjectExt, WidgetExt};
 use raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle, WindowHandle, XlibWindowHandle};
-use webkit2gtk::{NetworkProxyMode, NetworkProxySettings, WebContextExt, WebViewExt, WebsiteDataManagerExt};
+use webkit2gtk::{
+    NetworkProxyMode, NetworkProxySettings, SettingsExt, WebContextExt, WebViewExt, WebsiteDataManagerExt,
+};
 use wry::WebViewExtUnix;
 
 use crate::chord::from_gdk_key;
 use crate::wire::{Command, Hello, PROTOCOL};
-use crate::{keep_fragment, Bounds, Chord, Event, Origin, DEAD_PROXY};
+use crate::rules::{keep_fragment, DEAD_PROXY};
+use crate::{Bounds, Chord, Event, Origin};
 
 use x11::X;
 
@@ -95,8 +98,10 @@ impl Live {
         // setting gives WebKit no exempt names, so loopback would go to the dead proxy too.
         let wk = view.webview();
         let manager = wk.context().and_then(|c| c.website_data_manager()).ok_or("the view has no data manager")?;
-        let exempt = ["127.0.0.1", "localhost", "::1"];
+        let exempt = ["127.0.0.1"];
         manager.set_network_proxy_settings(NetworkProxyMode::Custom, Some(&mut NetworkProxySettings::new(Some(DEAD_PROXY), &exempt)));
+        // The proxy carries http and https only; a page's WebRTC would send UDP to any address, so it is off.
+        WebViewExt::settings(&wk).ok_or("the view has no settings")?.set_enable_webrtc(false);
         // A chord of the window's is taken before the page: GTK runs this handler before the widget's own, and stopping
         // it keeps the key from the page.
         wk.connect_key_press_event(move |_, key| {

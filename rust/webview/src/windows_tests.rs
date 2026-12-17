@@ -1,12 +1,11 @@
 //! The Windows view on a real desktop. Every test here is `#[ignore]`d: it needs a logged-in Windows 11 session (an ssh
-//! session has no desktop) and the WebView2 runtime, and it opens a window. They have not been run yet; the run sheet
-//! `dev/output/briefs/home-base-windows-run.md` of the main checkout names the commands and what each result means.
+//! session has no desktop) and the WebView2 runtime, and it opens a window.
 
-use std::sync::{mpsc, Arc, Mutex};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{mpsc, Arc};
 use std::time::Duration;
 
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use winit::application::ApplicationHandler;
 use winit::dpi::PhysicalSize;
 use winit::event::WindowEvent;
@@ -14,9 +13,16 @@ use winit::event_loop::{ActiveEventLoop, EventLoop};
 use winit::platform::pump_events::EventLoopExtPumpEvents;
 use winit::platform::windows::EventLoopBuilderExtWindows;
 use winit::window::{Window, WindowId};
+use wry::WebViewExtWindows;
 
 use super::{open, WindowsView};
 use crate::{Bounds, Chord, ChordKey, Event, Events, Spec, View};
+
+// The page server of the helper's tests, which serves these tests' pages too.
+#[allow(dead_code, reason = "the helper's tests use what these do not")]
+#[path = "../tests/common/server.rs"]
+mod server;
+use server::{lan_address, Server};
 
 /// The window the view is built in, and what it has seen. `job` runs once at the first redraw, inside winit's callback,
 /// where the window builds the view in the product.
@@ -53,12 +59,14 @@ impl ApplicationHandler for App {
 struct Desk {
     event_loop: EventLoop<()>,
     app: App,
+    /// The events `wait_event` read past, for the failure's words.
+    seen: Vec<Event>,
 }
 
 impl Desk {
     fn new() -> Desk {
         let event_loop = EventLoop::builder().with_any_thread(true).build().expect("an event loop");
-        let mut desk = Desk { event_loop, app: App { window: None, log: Vec::new(), job: None } };
+        let mut desk = Desk { event_loop, app: App { window: None, log: Vec::new(), job: None }, seen: Vec::new() };
         desk.pump_until("a window", |app| app.window.is_some());
         desk
     }
@@ -103,12 +111,37 @@ impl Desk {
     /// The first queued event `is` accepts, within 10 s.
     fn wait_event(&mut self, events: &Events, is: impl Fn(&Event) -> bool) -> Event {
         for _ in 0..1000 {
-            if let Some(found) = events.take().into_iter().find(|e| is(e)) {
+            for event in events.take() {
+                if is(&event) {
+                    return event;
+                }
+                self.seen.push(event);
+            }
+            self.pump(10);
+        }
+        panic!("no such event in 10 s; the others were {:?} and the window's log is {:?}", self.seen, self.app.log);
+    }
+
+    /// Whether `is` accepts an event that comes within `ms`.
+    fn event_within(&mut self, events: &Events, ms: u64, is: impl Fn(&Event) -> bool) -> bool {
+        for _ in 0..ms / 10 {
+            self.pump(10);
+            if events.take().iter().any(&is) {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// The latest report `server` has under `name` that `want` accepts, within 10 s.
+    fn report(&mut self, server: &Server, name: &str, want: impl Fn(&str) -> bool) -> String {
+        for _ in 0..1000 {
+            if let Some(found) = server.reports(name).into_iter().rev().find(|v| want(v)) {
                 return found;
             }
             self.pump(10);
         }
-        panic!("no such event in 10 s");
+        panic!("no report {name:?} that fits in 10 s; the reports are {:?}", server.reports(name));
     }
 
     /// What `js` answers, as the engine writes it (a string comes with its quotes).
@@ -136,97 +169,88 @@ impl Desk {
     }
 }
 
-/// A page server on `bind`, `0` for its port: every path answers `page`, and each request's path is kept.
-struct Server {
-    port: u16,
-    hits: Arc<Mutex<Vec<String>>>,
+fn url(server: &Server, path: &str) -> String {
+    format!("http://127.0.0.1:{}{path}", server.port)
 }
 
-fn serve(bind: &str, page: &'static str) -> Server {
-    let listener = std::net::TcpListener::bind((bind, 0)).expect("a port");
-    listener.set_nonblocking(true).expect("non-blocking");
-    let port = listener.local_addr().expect("an address").port();
-    let hits = Arc::new(Mutex::new(Vec::new()));
-    let kept = hits.clone();
-    std::thread::spawn(move || {
-        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("a runtime");
-        runtime.block_on(async move {
-            let listener = tokio::net::TcpListener::from_std(listener).expect("a listener");
-            sot_platform::identity::peer_owner::serve_own(listener, "webview-desktop-test", move |mut stream| {
-                let kept = kept.clone();
-                async move {
-                    let mut head = [0u8; 2048];
-                    let n = stream.read(&mut head).await.unwrap_or(0);
-                    let path = String::from_utf8_lossy(&head[..n]).split(' ').nth(1).unwrap_or("").to_string();
-                    let download = path.starts_with("/download");
-                    kept.lock().expect("hits").push(path);
-                    let (kind, extra) = if download {
-                        ("application/octet-stream", "Content-Disposition: attachment; filename=x.bin\r\n")
-                    } else {
-                        ("text/html", "")
-                    };
-                    let body = if download { "x" } else { page };
-                    let reply = format!(
-                        "HTTP/1.1 200 OK\r\nContent-Type: {kind}\r\n{extra}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
-                        body.len()
-                    );
-                    let _ = stream.write_all(reply.as_bytes()).await;
-                    let _ = stream.shutdown().await;
-                }
-            })
-            .await;
-        });
-    });
-    Server { port, hits }
+#[test]
+fn no_runtime_is_said_in_words() {
+    let missing = wry::Error::WebView2Error(webview2_com::Error::WindowsError(windows::core::Error::from(
+        windows::core::HRESULT(0x8007_0002_u32 as i32),
+    )));
+    assert_eq!(super::build_failed(&missing).0, "this computer has no WebView2 runtime");
+    let other = wry::Error::WebView2Error(webview2_com::Error::TaskCanceled);
+    assert!(super::build_failed(&other).0.starts_with("the system web view could not start: "));
 }
-
-const PAGE: &str = "<!doctype html><title>desktop test</title><body>page";
 
 #[test]
 #[ignore = "needs a logged-in Windows desktop with the WebView2 runtime"]
 fn windows_view_shows_hides_and_keeps_its_page() {
     let mut desk = Desk::new();
-    let (mut view, _events) = desk.view(&format!("http://127.0.0.1:{}/", serve("127.0.0.1", PAGE).port));
+    let server = Server::start();
+    let (mut view, events) = desk.view(&url(&server, "/page"));
     assert_eq!(desk.eval(&view, "window.__kept = 41"), "41");
-    view.show();
-    desk.pump(300);
-    view.hide();
-    desk.pump(300);
-    view.show();
-    desk.pump(300);
+    assert_eq!(desk.eval(&view, "typeof window.ipc"), "\"undefined\"", "wry gave the page an ipc object");
+    for (show, state) in [(true, "visible"), (false, "hidden"), (true, "visible")] {
+        if show {
+            view.show();
+        } else {
+            view.hide();
+        }
+        desk.eval_until(&view, "document.visibilityState", &format!("\"{state}\""));
+    }
     assert_eq!(desk.eval(&view, "window.__kept"), "41", "the page kept its state across a hide and a show");
+
+    // the window's rectangle is the page's, in the window's own pixels
+    view.set_bounds(Bounds { x: 0, y: 0, width: 400, height: 300 });
+    desk.eval_until(&view, "Math.round(innerWidth * devicePixelRatio)", "400");
+    let ratio: f64 = desk.eval(&view, "devicePixelRatio").parse().expect("a number");
+    assert!((ratio - desk.window().scale_factor()).abs() < 0.01, "the page's scale {ratio} is not the window's");
+
+    // a page of another server keeps the place the first one was at
+    desk.eval(&view, "location.hash = '#/session/7'");
+    let second = Server::start();
+    view.navigate(&url(&second, "/page"));
+    desk.wait_event(&events, |e| *e == Event::Ready);
+    assert_eq!(desk.eval(&view, "location.href"), format!("\"{}#/session/7\"", url(&second, "/page")));
 }
 
 #[test]
 #[ignore = "needs a logged-in Windows desktop with the WebView2 runtime"]
 fn windows_view_reaches_loopback_only() {
     let mut desk = Desk::new();
-    let page = serve("127.0.0.1", PAGE);
-    // A listener on every address of this computer, so a request that left the loopback would arrive.
-    let elsewhere = serve("0.0.0.0", PAGE);
-    let lan = std::net::UdpSocket::bind("0.0.0.0:0")
-        .and_then(|s| s.connect("192.0.2.1:9").and_then(|()| s.local_addr()))
-        .map(|a| a.ip().to_string())
-        .expect("this computer has an address off the loopback; the test cannot tell without one");
-    let (view, _events) = desk.view(&format!("http://127.0.0.1:{}/", page.port));
-    let ask = |name: &str, host: &str, port: u16| {
-        format!("fetch('http://{host}:{port}/{name}', {{mode: 'no-cors'}}).then(() => window.__{name} = 'ok', () => window.__{name} = 'failed')")
+    let server = Server::start();
+    let lan = lan_address().expect("this computer has an address off the loopback; the test cannot tell without one");
+    let (view, _events) = desk.view(&url(&server, "/page"));
+    let ask = |name: &str, address: &str| {
+        format!("fetch('http://{address}/probe?via={name}', {{mode: 'no-cors'}}).then(() => window.__{name} = 'ok', () => window.__{name} = 'failed')")
     };
-    for js in [ask("loop", "127.0.0.1", page.port), ask("name", "localhost", page.port), ask("lan", &lan, elsewhere.port)] {
+    let port = server.port;
+    for js in [
+        ask("loop", &format!("127.0.0.1:{port}")),
+        ask("name", &format!("localhost:{port}")),
+        ask("lan", &format!("{lan}:{port}")),
+        // refused by the dead proxy at once; sent direct, it would wait out a connection that never completes
+        ask("linklocal", "169.254.1.1"),
+    ] {
         desk.eval(&view, &js);
     }
-    for (name, want) in [("loop", "\"ok\""), ("name", "\"ok\""), ("lan", "\"failed\"")] {
+    for (name, want) in [("loop", "\"ok\""), ("name", "\"failed\""), ("lan", "\"failed\""), ("linklocal", "\"failed\"")] {
         desk.eval_until(&view, &format!("window.__{name} || null"), want);
     }
-    assert!(elsewhere.hits.lock().expect("hits").is_empty(), "a request left the loopback");
-}
+    assert!(!server.saw("/probe?via=name") && !server.saw("/probe?via=lan"), "a request left the loopback: {:?}", server.requests());
 
-#[test]
-#[ignore = "needs a logged-in Windows desktop with the WebView2 runtime"]
-fn view_has_no_host_channel() {
-    let mut desk = Desk::new();
-    let (view, _events) = desk.view(&format!("http://127.0.0.1:{}/", serve("127.0.0.1", PAGE).port));
-    assert_eq!(desk.eval(&view, "typeof window.ipc"), "\"undefined\"", "wry gave the page an ipc object");
+    // WebRTC: a socket of the test's at this computer's own address, named as the page's STUN server, hears nothing
+    let stun = std::net::UdpSocket::bind((lan.as_str(), 0)).expect("a UDP socket");
+    stun.set_nonblocking(true).expect("non-blocking");
+    desk.eval(&view, &format!(
+        "var pc = new RTCPeerConnection({{iceServers: [{{urls: 'stun:{lan}:{}'}}]}}); pc.createDataChannel('x'); pc.createOffer().then(o => pc.setLocalDescription(o)); 0",
+        stun.local_addr().expect("an address").port()
+    ));
+    for _ in 0..500 {
+        desk.pump(10);
+        assert!(stun.recv_from(&mut [0u8; 512]).is_err(), "the page sent a datagram to {lan}");
+    }
 }
 
 #[test]
@@ -236,9 +260,10 @@ fn a_key_pressed_during_the_build_is_kept() {
     use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_KEYDOWN, WM_KEYUP};
 
     let mut desk = Desk::new();
-    let url = format!("http://127.0.0.1:{}/", serve("127.0.0.1", PAGE).port);
     let events = Events::new(Arc::new(|| {}));
-    let spec = desk.spec(&url, &events, Vec::new());
+    let spec = desk.spec(&url(&Server::start(), "/page"), &events, Vec::new());
+    let posted = Arc::new(AtomicBool::new(false));
+    let flag = posted.clone();
     desk.app.job = Some(Box::new(move |app| {
         let Ok(RawWindowHandle::Win32(handle)) = app.window.as_ref().expect("a window").window_handle().map(|h| h.as_raw())
         else {
@@ -254,9 +279,11 @@ fn a_key_pressed_during_the_build_is_kept() {
                 let _ = PostMessageW(Some(hwnd), WM_KEYDOWN, WPARAM(0x4B), LPARAM(0x0025_0001));
                 let _ = PostMessageW(Some(hwnd), WM_KEYUP, WPARAM(0x4B), LPARAM(0xC025_0001u32 as isize));
             }
+            flag.store(true, Ordering::SeqCst);
         });
         let window = app.window.as_ref().expect("a window");
         let _view = open(window, spec).expect("a view");
+        assert!(posted.load(Ordering::SeqCst), "the build ended before the key was posted");
         app.log.push("built".into());
     }));
     desk.window().request_redraw();
@@ -270,7 +297,7 @@ fn a_key_pressed_during_the_build_is_kept() {
 #[ignore = "needs a logged-in Windows desktop with the WebView2 runtime"]
 fn redraw_arrives_under_the_full_view() {
     let mut desk = Desk::new();
-    let (mut view, _events) = desk.view(&format!("http://127.0.0.1:{}/", serve("127.0.0.1", PAGE).port));
+    let (mut view, _events) = desk.view(&url(&Server::start(), "/page"));
     view.show();
     desk.pump(300);
     desk.app.log.clear();
@@ -280,9 +307,6 @@ fn redraw_arrives_under_the_full_view() {
     }
 }
 
-/// The page of the chord and origin tests: it records every key it is given.
-const KEYS_PAGE: &str = "<!doctype html><title>keys</title><script>window.__keys = []; addEventListener('keydown', e => __keys.push(e.key));</script><body>page";
-
 fn input(key: windows::Win32::UI::Input::KeyboardAndMouse::VIRTUAL_KEY, up: bool) -> windows::Win32::UI::Input::KeyboardAndMouse::INPUT {
     use windows::Win32::UI::Input::KeyboardAndMouse::{
         INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP,
@@ -291,17 +315,20 @@ fn input(key: windows::Win32::UI::Input::KeyboardAndMouse::VIRTUAL_KEY, up: bool
     INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: key, wScan: 0, dwFlags: flags, time: 0, dwExtraInfo: 0 } } }
 }
 
-/// Presses `keys` together and lets them go, as the keyboard does: the keyboard focus gets them.
-fn press(keys: &[u16]) {
+/// Sends `(key, is_up)` events as the keyboard does: the keyboard focus gets them.
+fn send(events: &[(u16, bool)]) {
     use windows::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, VIRTUAL_KEY};
-    let events: Vec<INPUT> = keys
-        .iter()
-        .map(|k| input(VIRTUAL_KEY(*k), false))
-        .chain(keys.iter().rev().map(|k| input(VIRTUAL_KEY(*k), true)))
-        .collect();
+    let events: Vec<INPUT> = events.iter().map(|(k, up)| input(VIRTUAL_KEY(*k), *up)).collect();
     // SAFETY: sends a keyboard event for each element, of the size the call is told.
     let sent = unsafe { SendInput(&events, std::mem::size_of::<INPUT>() as i32) };
     assert_eq!(sent as usize, events.len(), "the desktop took none of the keys");
+}
+
+/// Presses `keys` together and lets them go.
+fn press(keys: &[u16]) {
+    let down = keys.iter().map(|k| (*k, false));
+    let up = keys.iter().rev().map(|k| (*k, true));
+    send(&down.chain(up).collect::<Vec<_>>());
 }
 
 #[test]
@@ -311,65 +338,113 @@ fn windows_view_takes_its_chord_before_the_page() {
     use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
 
     let mut desk = Desk::new();
-    let url = format!("http://127.0.0.1:{}/", serve("127.0.0.1", KEYS_PAGE).port);
+    let server = Server::start();
     let home = Chord { ctrl: true, alt: false, shift: true, super_: false, key: ChordKey::Char('h') };
-    let (mut view, events) = desk.view_taking(&url, vec![home]);
+    let (mut view, events) = desk.view_taking(&url(&server, "/page"), vec![home]);
     view.show();
     // The keys go to the foreground window: the person clicks the test window's title bar once.
     let Ok(RawWindowHandle::Win32(handle)) = desk.window().window_handle().map(|h| h.as_raw()) else { panic!("not Win32") };
     let hwnd = HWND(handle.hwnd.get() as *mut std::ffi::c_void);
+    // SAFETY: reads which window is in front.
+    let in_front = || unsafe { GetForegroundWindow() } == hwnd;
     for _ in 0..6000 {
-        // SAFETY: reads which window is in front.
-        if unsafe { GetForegroundWindow() } == hwnd {
+        if in_front() {
             break;
         }
         desk.pump(10);
     }
+    assert!(in_front(), "the test window was not in front after 60 s, so the keys would go to another window");
     view.focus_view();
     desk.pump(300);
     press(&[0x11, 0x10, 0x48]);
     assert_eq!(desk.wait_event(&events, |e| matches!(e, Event::Chord(_))), Event::Chord(0));
-    assert_eq!(desk.eval(&view, "__keys.includes('H') || __keys.includes('h')"), "false", "the page saw the chord's key");
-    // The page does have the keys: a plain h reaches it.
+
+    // a plain h reaches the page, so the page does have the keys, and it is the only h it saw
     press(&[0x48]);
-    desk.eval_until(&view, "__keys.includes('h')", "true");
+    let h = |keys: &[String]| keys.iter().filter(|k| k.len() <= 3 && k.to_ascii_lowercase().ends_with('h')).count();
+    desk.report(&server, "key", |k| k.eq_ignore_ascii_case("h"));
+    assert_eq!(h(&server.reports("key")), 1, "the page saw the chord's key: {:?}", server.reports("key"));
+
+    // a held chord acts once: H goes down twice with no release between
+    let _ = events.take();
+    send(&[(0x11, false), (0x10, false), (0x48, false), (0x48, false), (0x48, true), (0x10, true), (0x11, true)]);
+    desk.wait_event(&events, |e| matches!(e, Event::Chord(_)));
+    assert!(!desk.event_within(&events, 500, |e| matches!(e, Event::Chord(_))), "a held chord acted twice");
+
+    // after the chord the window has the keys again
+    view.hide();
+    view.focus_parent();
+    desk.pump(300);
+    press(&[0x4B]);
+    desk.pump_until("the key in the window", |app| app.log.iter().any(|l| l.contains("KeyK")));
 }
 
 #[test]
 #[ignore = "needs a logged-in Windows desktop with the WebView2 runtime"]
 fn windows_view_sends_other_origins_outside() {
     let mut desk = Desk::new();
-    let server = serve("127.0.0.1", PAGE);
-    let (view, events) = desk.view(&format!("http://127.0.0.1:{}/", server.port));
-    // localhost is another origin than 127.0.0.1, though the proxy would let it through.
-    let other = format!("http://localhost:{}/other", server.port);
+    let (server, second) = (Server::start(), Server::start());
+    let (view, events) = desk.view(&url(&server, "/page"));
+    // another origin the proxy would let through: the same address, another port
+    let other = url(&second, "/other");
     desk.eval(&view, &format!("location.href = '{other}'"));
     assert_eq!(desk.wait_event(&events, |e| matches!(e, Event::Outside(_))), Event::Outside(other));
     desk.pump(500);
     assert_eq!(desk.eval(&view, "location.origin"), format!("\"http://127.0.0.1:{}\"", server.port));
-    assert!(!server.hits.lock().expect("hits").iter().any(|p| p == "/other"), "the view asked for the other page");
+    assert!(second.requests().is_empty(), "the view asked for the other page: {:?}", second.requests());
 }
 
 #[test]
 #[ignore = "needs a logged-in Windows desktop with the WebView2 runtime"]
 fn windows_new_window_goes_outside() {
     let mut desk = Desk::new();
-    let server = serve("127.0.0.1", PAGE);
-    let (view, events) = desk.view(&format!("http://127.0.0.1:{}/", server.port));
-    let page = format!("http://127.0.0.1:{}/new", server.port);
+    let server = Server::start();
+    let (view, events) = desk.view(&url(&server, "/page"));
+    let page = url(&server, "/new");
     desk.eval(&view, &format!("window.open('{page}'); 0"));
     assert_eq!(desk.wait_event(&events, |e| matches!(e, Event::Outside(_))), Event::Outside(page));
     desk.pump(500);
-    assert!(!server.hits.lock().expect("hits").iter().any(|p| p == "/new"), "a window of the engine's own opened");
+    assert!(!server.saw("/new"), "a window of the engine's own opened");
 }
 
+/// The sheet says no file is saved: a person looks in Downloads for `x.bin` if this passes and the sheet says otherwise.
 #[test]
 #[ignore = "needs a logged-in Windows desktop with the WebView2 runtime"]
 fn windows_download_goes_outside() {
     let mut desk = Desk::new();
-    let server = serve("127.0.0.1", PAGE);
-    let (view, events) = desk.view(&format!("http://127.0.0.1:{}/", server.port));
-    let file = format!("http://127.0.0.1:{}/download.bin", server.port);
-    desk.eval(&view, "{ const a = document.createElement('a'); a.href = '/download.bin'; a.download = 'x.bin'; document.body.appendChild(a); a.click(); }");
+    let server = Server::start();
+    let (view, events) = desk.view(&url(&server, "/page"));
+    let file = url(&server, "/download");
+    desk.eval(&view, "{ const a = document.createElement('a'); a.href = '/download'; a.download = 'x.bin'; document.body.appendChild(a); a.click(); }");
     assert_eq!(desk.wait_event(&events, |e| matches!(e, Event::Outside(_))), Event::Outside(file));
+    desk.pump(500);
+    let saved = std::env::var_os("USERPROFILE").map(|p| std::path::Path::new(&p).join("Downloads").join("x.bin"));
+    assert!(!saved.is_some_and(|p| p.exists()), "the engine saved the file");
+}
+
+/// A page that does not load ends the view, and is never `Ready`.
+#[test]
+#[ignore = "needs a logged-in Windows desktop with the WebView2 runtime"]
+fn windows_failed_load_is_gone_and_never_ready() {
+    let mut desk = Desk::new();
+    // a port nothing listens at
+    let port = std::net::TcpListener::bind("127.0.0.1:0").and_then(|l| l.local_addr()).expect("a port").port();
+    let events = Events::new(Arc::new(|| {}));
+    let _view = open(desk.window(), desk.spec(&format!("http://127.0.0.1:{port}/"), &events, Vec::new())).expect("a view");
+    assert!(matches!(desk.wait_event(&events, |e| matches!(e, Event::Gone(_) | Event::Ready)), Event::Gone(_)));
+    assert!(!desk.seen.contains(&Event::Ready), "a page that did not load was told as loaded");
+}
+
+/// The engine's browser process ended from outside ends the view.
+#[test]
+#[ignore = "needs a logged-in Windows desktop with the WebView2 runtime"]
+fn windows_browser_process_ended_is_gone() {
+    let mut desk = Desk::new();
+    let (view, events) = desk.view(&url(&Server::start(), "/page"));
+    let mut pid = 0u32;
+    // SAFETY: reads the view's own browser process id.
+    unsafe { view.view.webview().BrowserProcessId(&mut pid) }.expect("a process id");
+    let mut taskkill = std::process::Command::new("taskkill");
+    sot_platform::test_wait::run_within(taskkill.args(["/F", "/PID", &pid.to_string()]), Duration::from_secs(20)).ok();
+    assert!(matches!(desk.wait_event(&events, |e| matches!(e, Event::Gone(_))), Event::Gone(_)));
 }

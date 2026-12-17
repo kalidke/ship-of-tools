@@ -7,8 +7,6 @@ pub mod wire;
 #[cfg(windows)]
 mod windows;
 
-#[cfg(any(test, feature = "fake"))]
-pub mod fake;
 /// The Linux helper's code, for its binary; the window never calls it.
 #[cfg(all(target_os = "linux", feature = "helper"))]
 pub mod helper;
@@ -21,7 +19,7 @@ use raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle};
 use serde::{Deserialize, Serialize};
 
 pub use chord::{Arrow, Chord, ChordKey};
-pub use rules::{browser_args, data_folder, data_folder_in, keep_fragment, Origin, DEAD_PROXY};
+pub use rules::Origin;
 
 /// Said when the window is neither a Windows window nor an X11 one.
 pub const WHERE_VIEWS_WORK: &str =
@@ -94,7 +92,7 @@ pub trait View {
     fn set_bounds(&mut self, bounds: Bounds);
     /// The window's scale factor, sent again at each change.
     fn set_zoom(&mut self, scale: f64);
-    /// Loads `url`.
+    /// Loads `url`; one with no fragment keeps the current page's (`rules::keep_fragment`).
     fn navigate(&mut self, url: &str);
     /// Gives the view the keyboard.
     fn focus_view(&mut self);

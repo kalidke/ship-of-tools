@@ -1,9 +1,5 @@
 //! The rules every view keeps, whichever engine it runs on. Pure, so the window's gate checks them on any computer.
 
-use std::path::PathBuf;
-
-use sot_platform::host::env::Env;
-use sot_platform::host::state_dir::{daemon_state_dir_in, host_name_in};
 use url::Url;
 
 /// The scheme, host and port a page was granted. A view loads this origin and no other.
@@ -26,12 +22,14 @@ impl Origin {
     }
 }
 
-/// What to load for `new` while the view shows `current`: a URL with no fragment keeps the page's place.
-pub fn keep_fragment(current: &str, new: &str) -> String {
+/// What to load for `new` while the view shows `current`: a URL with no fragment keeps the page's place, when it is the
+/// same page of the same site (the paths are equal after their first segment, the grant's own).
+pub(crate) fn keep_fragment(current: &str, new: &str) -> String {
     let (Ok(current), Ok(mut target)) = (Url::parse(current), Url::parse(new)) else {
         return new.into();
     };
-    if target.fragment().is_none() {
+    let after_grant = |u: &Url| u.path().splitn(3, '/').nth(2).map(str::to_owned);
+    if target.fragment().is_none() && after_grant(&current) == after_grant(&target) {
         target.set_fragment(current.fragment());
     }
     target.into()
@@ -39,26 +37,25 @@ pub fn keep_fragment(current: &str, new: &str) -> String {
 
 /// A proxy that refuses every connection (nothing listens on port 9 of this computer). A view sets it with the names of
 /// this computer exempt, so a page of this computer loads and nothing leaves the computer.
-pub const DEAD_PROXY: &str = "http://127.0.0.1:9";
+pub(crate) const DEAD_PROXY: &str = "http://127.0.0.1:9";
 
-/// WebView2's browser arguments: wry 0.58.2's own defaults (a given set replaces them, so they are repeated here) and
-/// the [`DEAD_PROXY`] with `127.0.0.1` and `localhost` exempt.
-pub fn browser_args() -> String {
+/// WebView2's browser arguments: wry 0.58.2's own default (a given set replaces it, so it is repeated; its autoplay
+/// argument is left out on purpose, as in a browser), the [`DEAD_PROXY`] with `127.0.0.1` the one name exempt and the
+/// implicit bypass of link-local addresses taken away (`<-loopback>` subtracts Chromium's implicit rules, and a later
+/// rule wins), and WebRTC held to proxied UDP, which `--proxy-server` does not reach.
+#[cfg(any(windows, test))]
+pub(crate) fn browser_args() -> String {
     format!(
         "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
-         --proxy-server={DEAD_PROXY} --proxy-bypass-list=127.0.0.1;localhost"
+         --proxy-server={DEAD_PROXY} --proxy-bypass-list=<-loopback>;127.0.0.1 \
+         --webrtc-ip-handling-policy=disable_non_proxied_udp"
     )
 }
 
-/// Where WebView2 keeps its files: under the daemon's state folder and named for the computer, since the home folder
-/// can be shared by computers that would write one folder at once.
-pub fn data_folder() -> Result<PathBuf, String> {
-    data_folder_in(&Env::process())
-}
-
-/// [`data_folder`] reading `env`.
-pub fn data_folder_in(env: &Env) -> Result<PathBuf, String> {
-    Ok(daemon_state_dir_in(env).join("webview").join(host_name_in(env)?))
+/// Where WebView2 keeps its files: under the daemon's state folder, which is under `%LOCALAPPDATA%` and not shared.
+#[cfg(windows)]
+pub(crate) fn data_folder() -> std::path::PathBuf {
+    sot_platform::host::state_dir::daemon_state_dir().join("webview")
 }
 
 #[cfg(test)]

@@ -7,14 +7,13 @@ engine of ours: the surface the window drives, the events it drains, the rules e
 the window's tests. The Windows view is built (`windows`, in the window's own process); on every other platform `open`
 answers `Unavailable` with words naming where views work, until the Linux client lands. The Linux view is a helper process
 of its own, `sot-webview` (the `helper` feature, off by default, so no ordinary build links GTK or WebKit), built and
-tested here and not yet started by anything. The desktop tests
-of the Windows view have not been run yet (Tests, below).
+tested here and not yet started by anything.
 
 Owns: the `View` trait (`show`, `hide`, `set_bounds` in physical pixels, `set_zoom` with the window's scale, `navigate`,
 `focus_view`, `focus_parent`), the `Event` queue (`Ready`, `Chord(index)`, `Outside(url)`, `Gone(words)`; the window keeps
 a clone of `Events` and drains it in its frame upkeep, and every push calls the window's wake), `Spec` (what a view is built
-with, hidden), `open`, the origin rule and the fragment rule (`rules`), the dead proxy, WebView2's browser arguments and data folder
-(`rules`), the neutral chord's data (`chord`), the Windows view (`windows`), the fake (`fake`), the lines between the
+with, hidden), `open`, the origin rule and the fragment rule (`rules`), the dead proxy and WebView2's browser arguments and data folder
+(`rules`; only this crate calls them), the neutral chord's data (`chord`), the Windows view (`windows`), the fake (`fake`), the lines between the
 window and the helper (`wire`) and the helper (`helper`, `bin/sot-webview.rs`, `scripts/build-webview-helper.sh`).
 
 Rests on: `sot-platform` (the daemon's state folder and the computer's name), wry 0.58.2 on Windows (WebView2: the
@@ -29,39 +28,54 @@ URL (a URL carries a grant).
    `localhost` and `127.0.0.1` differ, a default port equals itself spelled out, and in `http://127.0.0.1:1236@elsewhere/`
    the host is `elsewhere`; a URL with no host-and-port origin (a file, a data URL) has none to grant. A view admits a URL
    only through `Origin::admits`. Test: `admits_only_the_granted_origin`.
-2. **A new URL keeps the page's place.** `keep_fragment(current, new)` adds the current URL's fragment to a new URL that
-   has none; a fragment the new URL carries is its own. Only the view knows the current URL, since the page moves its own
-   fragment, so every view and the fake call it in `navigate`. Test: `a_new_url_keeps_the_current_fragment`.
-3. **WebView2 reaches this computer only.** `browser_args()` repeats wry 0.58.2's default arguments, which a given set
-   replaces, and adds the `DEAD_PROXY` (a proxy that refuses every connection, which the helper sets too) with `127.0.0.1`
-   and `localhost` bypassing it, so a page of this computer loads and nothing leaves it. The default arguments are pinned by the test, which reads no wry source; a
-   change of wry's version rereads `src/webview2/mod.rs`. Test: `browser_args_keep_wry_defaults_and_add_the_dead_proxy`.
-4. **No folder two computers write at once.** `data_folder()` is `<daemon state folder>/webview/<computer's name>`, never
-   WebView2's default beside the program, and the name keeps two computers apart where the home folder is shared. Test:
-   `the_view_data_folder_is_per_computer`.
+2. **A new URL keeps the page's place only on the same page.** `keep_fragment(current, new)` adds the current URL's
+   fragment to a new URL that has none and whose path equals the current one's after its first segment (the grant's own, which
+   differs between two grants of one page); a fragment the new URL carries is its own. Only the view knows the current URL,
+   since the page moves its own fragment, so every view and the fake call it in `navigate`. Test:
+   `a_new_url_keeps_the_current_fragment`.
+3. **A page reaches this computer's own address only, and no other.** `browser_args()` repeats wry 0.58.2's default
+   arguments, which a given set replaces (its autoplay argument is left out on purpose), and adds the `DEAD_PROXY` (a proxy
+   that refuses every connection, which the helper sets too) with `127.0.0.1` the one name that bypasses it, `<-loopback>`
+   first so Chromium's own bypass of link-local addresses is gone, and `--webrtc-ip-handling-policy=disable_non_proxied_udp`,
+   since the proxy carries http and https and not the UDP of WebRTC. A page of this computer loads (every address the daemon
+   serves is `127.0.0.1`), and `localhost`, this computer's other addresses, link-local addresses and a STUN server's
+   address do not. A page reaches every service on this computer's loopback, not its own origin alone. The default
+   arguments are pinned by the test, which reads no wry source; a change of wry's version rereads `src/webview2/mod.rs`.
+   Measured (headless Chrome 134 on Linux, Chromium's flags being WebView2's): a link-local address went to the dead proxy
+   with `<-loopback>` first, and went direct without it; WebRTC sent 6 datagrams to a STUN server without the policy and
+   none with it, and the `--force-` spelling of the policy did nothing. Not measured: WebView2 itself. Tests:
+   `browser_args_keep_wry_default_and_keep_the_page_on_this_computer`; desktop, `windows_view_reaches_loopback_only`.
+4. **Nothing of the view is written beside a user's other files.** The Windows view's data folder is
+   `<daemon state folder>/webview` (Windows only, so under `%LOCALAPPDATA%` and not shared between computers), never
+   WebView2's default beside the program. The Linux view is incognito and keeps no file.
 5. **A window that cannot show a page says where one can.** `open` on a handle that is not Win32, Xlib or Xcb (AppKit,
    Wayland, anything else) answers `Unavailable(WHERE_VIEWS_WORK)`, whose words name Windows and Linux under X11. Test:
    `open_on_appkit_or_wayland_is_unavailable_with_words`.
-6. **A build that fails is a state, not a crash.** A Windows build that fails (no runtime, no data folder) answers
-   `Unavailable` with the engine's words (`the system web view could not start: ...`), and the window keeps running. Test:
-   `a_failed_build_is_unavailable_with_words`, which tests the words; the engine's error itself is not injected.
+6. **A build that fails is a state, not a crash.** A Windows build that fails answers `Unavailable` with words: the
+   engine's own (`the system web view could not start: ...`), or `this computer has no WebView2 runtime` for the error
+   the engine gives when none is installed, and the window keeps running. Test: `no_runtime_is_said_in_words`.
 7. **The Windows view is a hidden child of the window with no host channel.** `windows::open` builds it hidden, unfocused,
-   incognito, with developer tools and the engine's own accelerator keys off, wry's data folder from guarantee 4, the
-   arguments of guarantee 3, and no IPC handler, so the page has no `window.ipc`. It queues `Ready` when a page finishes
-   loading. A hide and a show keep the page's state, a redraw of the window still arrives while the view covers its client
-   area, and a key pressed while wry pumps the window's messages inside the build is delivered after it. `set_zoom` does
-   nothing: WebView2 follows the monitor's scale, and bounds are physical pixels. Tests (desktop, `#[ignore]`d, not run
-   yet): `windows_view_shows_hides_and_keeps_its_page`, `windows_view_reaches_loopback_only`, `view_has_no_host_channel`,
-   `redraw_arrives_under_the_full_view`, `a_key_pressed_during_the_build_is_kept`.
+   incognito, with developer tools and the engine's own accelerator keys off, the data folder of guarantee 4, the
+   arguments of guarantee 3, and no IPC handler, so the page has no `window.ipc`. It queues `Ready` when a page has
+   loaded (the engine's navigation completed with success), nothing for a navigation the view itself cancelled (a refusal
+   of guarantee 8, already told as `Outside`), and `Gone(words)` for any other failed load, when the engine's browser or
+   render process ends, and when the page closes its own window. A hide and a show keep the page's state, a redraw of the
+   window still arrives while the view covers its client area, and a key pressed while wry pumps the window's messages
+   inside the build is delivered after it. `set_zoom` does nothing: WebView2 follows the monitor's scale, and bounds are
+   physical pixels. Tests (desktop, `#[ignore]`d): `windows_view_shows_hides_and_keeps_its_page` (with `navigate`,
+   `set_bounds` and the page's scale), `a_key_pressed_during_the_build_is_kept`, `redraw_arrives_under_the_full_view`,
+   `windows_failed_load_is_gone_and_never_ready`, `windows_browser_process_ended_is_gone`.
 8. **The Windows view takes its chords from the page and sends everything else outside.** The controller's accelerator key
    event, which comes before the page's own key handling, converts a key down to a chord (the virtual key and the
    modifiers held) and, when it is one of `Spec::chords`, sets Handled, so the page does not see it, and queues
-   `Chord(index)`. A navigation off the granted origin (`Origin::admits`, moved by `navigate`), a new-window request and a
-   download are refused in the view and queued as `Outside(url)`. The engine's handlers run inside wry's message pump on
-   the window's thread and only queue an event and wake the window. Tests: `virtual_keys_convert_to_chords` (a virtual key
-   and the modifiers to a chord: letters, digits, F1 to F24, the arrows; anything else is `None`); desktop,
-   `#[ignore]`d, not run yet: `windows_view_takes_its_chord_before_the_page`, `windows_view_sends_other_origins_outside`,
-   `windows_new_window_goes_outside`, `windows_download_goes_outside`.
+   `Chord(index)` for its first press only: every repeat of a held key is Handled and told no more. A navigation off the
+   granted origin (`Origin::admits`, moved by `navigate`), a new-window request and a download are refused in the view and
+   queued as `Outside(url)`. The engine's handlers run in the window's own loop, after `open` has returned (wry pumps
+   messages only while it makes the engine's environment and controller), and only queue an event and wake the window.
+   Tests: `virtual_keys_convert_to_chords` (a virtual key and the modifiers to a chord: letters, digits, F1 to F24, the
+   arrows; anything else is `None`); desktop, `#[ignore]`d: `windows_view_takes_its_chord_before_the_page` (with a held
+   chord, and `focus_parent`), `windows_view_sends_other_origins_outside`, `windows_new_window_goes_outside`,
+   `windows_download_goes_outside`.
 
 9. **The helper speaks one small protocol.** `wire` has one JSON value to a line: `Command` for each call of `View`
    (`Open` first, with the window's X id, the address, the bounds and the chords; then `Show`, `Hide`, `Bounds`, `Zoom`,
@@ -88,11 +102,16 @@ URL (a URL carries a grant).
    4.1 from the installed libraries (the versions from the packages that own them) when pkg-config does not know them,
    installs nothing and runs cargo with them; where pkg-config knows them it writes nothing. Debian-family computers.
    Test: `scripts/tests/test-build-webview-helper.sh` (skips with its reason where the runtime is missing).
-12. **The helper reaches this computer only.** Before its first address the helper sets `DEAD_PROXY` on the view's data
-   manager through WebKitGTK's own API, with `127.0.0.1`, `localhost` and `::1` exempt, so a page of this computer loads
-   and a request to this computer's address on its network never leaves it. wry's own proxy setting gives WebKit no exempt
-   names and so breaks the page itself, which is why it is not used. A view that cannot be given the proxy is not built:
-   `Gone`. Test: `helper_reaches_loopback_only` (the same request from outside the view arrives, so it can tell).
+12. **The helper reaches this computer's own address only.** Before its first address the helper sets `DEAD_PROXY` on the
+   view's data manager through WebKitGTK's own API, with `127.0.0.1` the one name exempt, and turns WebRTC off in the
+   view's settings, so a page of this computer loads and a request to `localhost`, to this computer's address on its
+   network or to a link-local address never leaves it, and no datagram goes to a STUN server. wry's own proxy setting gives
+   WebKit no exempt names and so breaks the page itself, which is why it is not used. A view that cannot be given the proxy
+   is not built: `Gone`. Tests: `helper_reaches_loopback_only` (the same request from outside the view arrives, so it
+   can tell) and `helper_reaches_no_link_local_address` (a connection of the test's own to the address shows the computer
+   routes it, and the test is skipped, with its reason, where it does not). Not measured: WebRTC with the setting off,
+   since the WebKitGTK the tests ran on has no `RTCPeerConnection` with the setting on or off, so the check that no
+   datagram reaches a STUN server was not seen to fail without the setting.
 13. **The helper takes the window's chords from the page and sends everything else outside.** GTK's key-press handler on
    the WebKit widget, which runs before WebKit's own, converts a key (GDK's key value and the modifiers held, `from_gdk_key`:
    letters, digits, F1 to F24 and the arrows; GDK reports a letter held with Shift as its capital) and, when it is one of
@@ -119,22 +138,34 @@ or other symbol is not a chord on Linux (GDK reports its symbol). Not measured: 
 (focus under click-to-focus), the flush of GDK's display after a hide or a show (kept; no effect was measured), the window's own wgpu frame as the frame the cut shows, hardware GL, Wayland, a desktop's
 XSETTINGS, Ubuntu 22.04 and 24.04.
 
-Limits: a view takes only the chords of its `Spec`, and the Windows view converts only letters, digits, F1 to F24 and
-the arrows, so a chord on punctuation is not taken there. It reads Ctrl, Alt, Shift and the Windows key from the keyboard
-state when the event arrives, so a modifier pressed by another program's synthetic input is read as held.
+Limits of the Windows view:
+- Frames: the navigation handler sees the main frame only, so a frame's own navigation is not checked against the origin.
+- The build holds the window for about 0.4 s: wry pumps its messages in `wait_with_pump`, which has no bound, and it
+  converts them as ANSI.
+- A page's own downloads: a `blob:` address is refused, and Export in a page does nothing.
+- A popup of the engine's own (a menu, a picker) is placed after the window moves only if the view is told
+  (`NotifyParentWindowPositionChanged`), which it is not.
+- A chord is never seen when it has no Ctrl or Alt and no non-character key (Shift with a letter, the Windows key with a
+  letter); AltGr reads as Ctrl and Alt together; punctuation is not converted. The held modifiers are read from the keyboard
+  state when the event arrives, so a modifier from another program's synthetic input counts as held.
+- A second window of the same program with other browser arguments or another language on the same data folder is refused
+  by the engine (`ERROR_INVALID_STATE`).
+- A build that fails leaves wry's hidden container window.
 
 ## Tests
 `cargo test -p sot-webview --locked` on any computer: every rule is pure or runs on the fake, and on Linux the crate builds
 no GTK, WebKit or WebView2 code. The helper's tests (`tests/helper_x11.rs`) need the `helper` feature, Xvfb and a session
 bus, and each starts a private X server with no window manager and a stand-in window of another process
 (`examples/stand_in_window.rs`, a winit window painting flat frames); the page is a green one with a red and a blue square
-that reports back to a loopback server what the view lets it see. The hosted Linux job (`rust.yml`) installs
+that reports back to a loopback server what the view lets it see, the server of `tests/common/server.rs`, which the
+Windows view's desktop tests use too. The hosted Linux job (`rust.yml`) installs
 `libwebkit2gtk-4.1-dev` and runs them. On a computer without the development packages:
-`dbus-run-session -- scripts/build-webview-helper.sh SYSROOT test -p sot-webview --features helper --test helper_x11 -- --test-threads 1`. The fake (`fake::fake(&spec)`, behind the `fake` feature outside this crate's own tests) records
+`dbus-run-session -- scripts/build-webview-helper.sh SYSROOT test -p sot-webview --features helper -- --test-threads 1`. The fake (`fake::fake(&spec)`, behind the `fake` feature outside this crate's own tests) records
 each call in order in a `Probe` and loads as a view does, with `keep_fragment` applied; a test queues events through the
 `Events` it built the `Spec` with.
 
 The Windows view's desktop tests (`src/windows_tests.rs`) need a logged-in Windows 11 session, since an ssh session has no
-desktop, and open a window; each is `#[ignore]`d and run by name. They have not been run yet: until a session has run
-them on a Windows computer, the Windows view is checked only by `cargo check` and clippy for `x86_64-pc-windows-gnu` and
-`x86_64-pc-windows-msvc`, which the local gate's Windows lines run over this crate (`scripts/tests/rc-gate.sh`).
+desktop, and open a window; each is `#[ignore]`d and run by name, one process each. They have not been run yet: until a
+session has run them on a Windows computer, the Windows view is checked only by `cargo check` and clippy for
+`x86_64-pc-windows-gnu`, which the local gate's Windows lines run over this crate (`scripts/tests/rc-gate.sh`), and by
+`cargo check` for `x86_64-pc-windows-msvc`.
