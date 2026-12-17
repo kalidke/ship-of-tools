@@ -18,7 +18,7 @@ use sot_chat::http::HttpError;
 use sot_chat::mail::read_lines;
 use sot_protocol::ops::{
     op, ChatChannel, ChatCode, ChatDeleteReq, ChatDeleteRes, ChatKeptFile, ChatKeptWhy, ChatPostFiles, ChatFileReq, ChatFileRes, ChatFileVariant, ChatHistoryReq, ChatHistoryRes, ChatPostFileReq, ChatPostFileRes, ChatPostKind,
-    ChatPostReq, ChatPostRes, ChatReadReq, ChatReadRes, ChatResolveReq, ChatResolveRes, ChatTarget, ChatUnwatchReq, ChatUnwatchRes, ChatUpper,
+    ChatPostReq, ChatPostRes, ChatReadReq, ChatReadRes, ChatResolveReq, ChatResolveRes, ChatSeenReq, ChatSeenRes, ChatTarget, ChatUnwatchReq, ChatUnwatchRes, ChatUpper,
     ChatWatchReq, ChatWatchRes, MAX_CHAT_FILE, MAX_CHAT_READ,
 };
 use sot_protocol::chat::Ts;
@@ -433,6 +433,24 @@ const READ_AFTER: &str = "1.000000";
 /// `Api::scan` of the newest `MAX_CHAT_READ` messages before the request's `before` (the clock's now when absent), one
 /// name fill, no cursor and no write. A thread Slack does not find reads as no message; any other refusal is logged once
 /// with why (`log_read_refused`).
+/// A window's record of the newest post it showed in a channel: the channel's mark moves up to it, never back and never past
+/// the newest post the hub received. Admitted as every chat action, so a stale row or another channel changes nothing. A
+/// seen from a thread's view changes nothing yet: replies are not counted.
+pub(crate) async fn seen(req_id: u64, payload: serde_json::Value, chat: &Arc<Chat>, rows: &Workspaces) -> Result<HandlerOutput> {
+    const NAME: &str = op::CHAT_SEEN;
+    let req = match decode::<ChatSeenReq>(payload) {
+        Ok(r) => r,
+        Err(c) => return Ok(refuse(req_id, NAME, c)),
+    };
+    if let Err(c) = admitted(chat, rows, req.target.clone()).await {
+        return Ok(refuse(req_id, NAME, c));
+    }
+    if req.thread.is_none() {
+        chat.hub().seen(&req.target.workspace, req.target.channel.as_str(), &req.ts);
+    }
+    reply(req_id, NAME, &ChatSeenRes {})
+}
+
 pub(crate) async fn read(req_id: u64, payload: serde_json::Value, chat: &Arc<Chat>, rows: &Workspaces) -> Result<HandlerOutput> {
     const NAME: &str = op::CHAT_READ;
     let req = match decode::<ChatReadReq>(payload) {

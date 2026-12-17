@@ -248,7 +248,7 @@ impl Hub {
     /// A connection's side, subscribed before its first request is read.
     pub(crate) fn connect(self: &Arc<Hub>) -> Watcher {
         let conn = Conn { hub: self.clone(), id: self.conns.fetch_add(1, Ordering::Relaxed) };
-        Watcher { rx: self.events.subscribe(), conn }
+        Watcher { rx: self.events.subscribe(), conn, counts: None }
     }
 
     #[cfg(test)]
@@ -260,6 +260,15 @@ impl Hub {
     pub(super) fn counted(&self) -> Vec<(String, String, sot_chat::count::Count)> {
         let counters = lock(&self.counters);
         counters.iter().flat_map(|(w, c)| c.counted().into_iter().map(move |(ch, n)| (w.clone(), ch.to_string(), n))).collect()
+    }
+
+    /// A window's record that it showed `channel` of `workspace` as far as `ts`: the channel's mark moves, and every
+    /// reading connection is told when the count changed.
+    pub(super) fn seen(&self, workspace: &str, channel: &str, ts: &Ts) {
+        if let Some(counter) = lock(&self.counters).get_mut(workspace) {
+            counter.seen(channel, ts);
+            self.dirty.notify_one();
+        }
     }
 
     /// The state the windows are told, replaced only when it differs.
@@ -425,6 +434,32 @@ impl Conn {
 pub(crate) struct Watcher {
     pub(crate) rx: broadcast::Receiver<Evt>,
     pub(crate) conn: Conn,
+    /// Set for a connection whose hello says it reads the counts of new posts.
+    pub(crate) counts: Option<CountsReader>,
+}
+
+/// One connection's reader of the counts: the latest state, told once for any number of changes since it was last told.
+pub(crate) struct CountsReader(watch::Receiver<ChatCounts>);
+
+impl Watcher {
+    /// Begins this connection's reading of the counts and answers the state as the hub holds it now. The state and the
+    /// reader of each change after it are taken in one step, so no change falls between them and none is told twice.
+    pub(crate) fn read_counts(&mut self) -> ChatCounts {
+        let mut rx = self.conn.hub.counts.subscribe();
+        let now = rx.borrow_and_update().clone();
+        self.counts = Some(CountsReader(rx));
+        now
+    }
+}
+
+/// The next state of the counts for a reading connection; never for any other. Several changes while nobody waited are one
+/// answer, and a closed channel (the hub is gone) waits for ever.
+pub(crate) async fn counts_changed(reader: &mut Option<CountsReader>) -> ChatCounts {
+    let Some(CountsReader(rx)) = reader else { return std::future::pending().await };
+    if rx.changed().await.is_err() {
+        std::future::pending::<()>().await;
+    }
+    rx.borrow_and_update().clone()
 }
 
 impl Drop for Watcher {

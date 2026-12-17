@@ -5,7 +5,7 @@
 use super::dispatch::{dispatch, Shared};
 use super::events::{
     recv_or_pending, write_agent_message, write_chat_event, write_fe_command, write_monitor_tick,
-    write_preview_changed, write_repl_frame, write_topology_changed, write_update_state, write_workspace_changed,
+    write_preview_changed, write_repl_frame, write_topology_changed, write_chat_counts, write_update_state, write_workspace_changed,
 };
 use super::hello::{admit_hello, handle_hello, parse_first_frame, register_hello, Admitted, HelloRefusal};
 use super::reply::{finish_dispatch, write_reply, Jobs, OutTx, OFFLOOP_CONCURRENCY};
@@ -399,9 +399,14 @@ where
     // sequence. Both read memory only: no hello and no event waits on the disk.
     let (update, mut update_rx) = services.update.reader();
     let update = Some(update);
+    // A connection that reads the counts of new posts is given the state with the reader of each change after it, in one step.
+    let counts = hello.reads_chat_counts.then(|| chat_watch.read_counts());
     let hello_reply = handle_hello(hello_id, hello, &services.session, &services.files_mode, services.label.as_deref(), &services.clients, running, update).await;
     for (frame, blob) in finish_dispatch(op::HELLO, hello_id, std::time::Instant::now(), hello_reply) {
         write_reply(tx, frame, blob).await?;
+    }
+    if let Some(counts) = counts {
+        write_chat_counts(tx, counts).await?;
     }
     // A window's hello begins a reading of the armed update and does not wait for it: an update another program
     // armed since the last reading reaches this window as an event. Readings run one at a time (the owner's rule).
@@ -557,6 +562,10 @@ where
         }
         state = update_rx.changed() => {
             write_update_state(tx, state).await?;
+            Ok(Woke::Again)
+        }
+        counts = crate::chat::watch::counts_changed(&mut chat_watch.counts) => {
+            write_chat_counts(tx, counts).await?;
             Ok(Woke::Again)
         }
         Some(res) = jobs.join_next(), if !jobs.is_empty() => {

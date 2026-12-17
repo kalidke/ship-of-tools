@@ -43,7 +43,7 @@ const OPS: &[(&str, Answer)] = &[
     (op::CHAT_PAIR, Answer::Handled),
     (op::CHAT_ROW_PAIR, Answer::Handled),
     (op::CHAT_WORKSPACES, Answer::Handled),
-    (op::CHAT_SEEN, Answer::Unserved),
+    (op::CHAT_SEEN, Answer::Handled),
     (op::CHAT_COUNTS, Answer::Event),
 ];
 
@@ -213,7 +213,16 @@ pub(super) async fn connect_window(services: Services) -> Conn {
     connect_as(services, "fe", Some("fe@test")).await
 }
 
+/// A window that says it reads the counts of new posts.
+pub(super) async fn connect_counting(services: Services) -> Conn {
+    connect_with(services, "fe", Some("fe@test"), true).await
+}
+
 async fn connect_as(services: Services, role: &str, name: Option<&str>) -> Conn {
+    connect_with(services, role, name, false).await
+}
+
+async fn connect_with(services: Services, role: &str, name: Option<&str>, counts: bool) -> Conn {
     let (client, server) = tokio::io::duplex(1 << 16);
     let (srx, stx) = tokio::io::split(server);
     let task = tokio::spawn(handle_connection(srx, stx, services, None));
@@ -221,7 +230,7 @@ async fn connect_as(services: Services, role: &str, name: Option<&str>) -> Conn 
     let mut crx = codec::buffered(crx);
     let hello = json!({
         "client_id": "chat-test", "protocol": sot_protocol::PROTOCOL_VERSION, "app_version": sot_protocol::app_version(),
-        "host": "test-host", "os_user": "test-user", "role": role, "name": name,
+        "host": "test-host", "os_user": "test-user", "role": role, "name": name, "reads_chat_counts": counts,
     });
     codec::write_frame(&mut ctx, &Frame::req(1, op::HELLO, hello), None).await.unwrap();
     let (reply, _) = codec::read_frame(&mut crx).await.unwrap();

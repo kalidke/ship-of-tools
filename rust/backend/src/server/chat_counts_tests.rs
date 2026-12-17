@@ -1,14 +1,17 @@
 //! The counts of new posts through the daemon's own composition, against the exported fake Slack with a live socket: the
 //! hub counts what other members post in a paired channel, names the sessions that show it, and tells each window.
 
-use super::chat_ops_tests::{rig, Rig};
-use super::chat_watch_tests::{after_hello, live, message, until, Levers};
+use super::chat_ops_tests::{code, connect, connect_counting, rig, target, Conn, Rig};
+use super::chat_watch_tests::{after_hello, live, message, stamp, until, Levers};
 use crate::chat::tests::row;
 use crate::rows::WorkspaceChanged;
 use sot_chat::count::Count;
 use sot_chat::fake_slack::FakeSlack;
-use sot_protocol::ops::{ChatChannel, ChatTarget};
+use serde_json::{json, Value};
+use sot_protocol::ops::{op, ChatChannel, ChatCounts, ChatTarget};
+use sot_protocol::{codec, Kind};
 use std::sync::Arc;
+use std::time::Duration;
 
 /// The rig once its service's socket has said hello and the counts' task runs on the services' workspace bus.
 async fn counting(fake: &FakeSlack) -> Rig {
@@ -104,4 +107,149 @@ async fn a_stopped_service_takes_its_counts_with_it() {
     assert!(chat.wait_retired(std::time::Duration::from_secs(60)));
     until("the counts are gone", || rig.services.chat.hub().counts().channels.is_empty()).await;
     assert_eq!(rig.services.chat.hub().count_of("T0AAAA", "C0AAAA"), None, "the counter outlived its service");
+}
+
+/// The next counts a window is told that `want` accepts, within 5 s; states it passes over are earlier ones.
+async fn told(c: &mut Conn, want: impl Fn(&ChatCounts) -> bool) -> ChatCounts {
+    let read = async {
+        loop {
+            let (frame, _) = codec::read_frame(&mut c.crx).await.unwrap();
+            if frame.kind == Kind::Evt && frame.op == op::CHAT_COUNTS {
+                let counts: ChatCounts = serde_json::from_value(frame.payload).unwrap();
+                if want(&counts) {
+                    return counts;
+                }
+            }
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(5), read).await.expect("the counts a test waits for were never told")
+}
+
+/// What `c` is told before its answer to a ping: the ops of its events.
+async fn events_before_a_ping(c: &mut Conn) -> Vec<String> {
+    c.send(900, op::PING, json!({})).await;
+    let mut seen = Vec::new();
+    loop {
+        let (frame, _) = codec::read_frame(&mut c.crx).await.unwrap();
+        match frame.kind {
+            Kind::Res if frame.id == 900 => return seen,
+            Kind::Evt => seen.push(frame.op),
+            _ => {}
+        }
+    }
+}
+
+fn empty(c: &ChatCounts) -> bool {
+    c.channels.is_empty()
+}
+
+async fn seen(c: &mut Conn, id: u64, row: &str, channel: &str, ts: &str) -> Value {
+    c.ask(id, op::CHAT_SEEN, json!({"target": target(row, channel), "ts": ts})).await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_window_that_reads_counts_is_told_each_change_and_a_shell_client_nothing() {
+    let (fake, lv) = live().await;
+    let rig = counting(&fake).await;
+    let (mut shell, mut window) = (connect(rig.services.clone()).await, connect_counting(rig.services.clone()).await);
+    // Right after its hello the window is told the state, here nothing counted.
+    assert!(told(&mut window, empty).await.channels.is_empty());
+    post(&lv, "C0AAAA", 1);
+    let one = told(&mut window, |c| c.channels.len() == 1).await;
+    assert_eq!((one.channels[0].posts, one.channels[0].channel.as_str()), (1, "C0AAAA"));
+    post(&lv, "C0AAAA", 2);
+    assert_eq!(told(&mut window, |c| c.channels.first().is_some_and(|c| c.posts == 2)).await.channels.len(), 1);
+    // A window that connects later is told the latest at once, and a client that did not ask is told no counts at all.
+    let mut later = connect_counting(rig.services.clone()).await;
+    assert_eq!(told(&mut later, |_| true).await.channels[0].posts, 2);
+    assert!(!events_before_a_ping(&mut shell).await.iter().any(|o| o == op::CHAT_COUNTS));
+}
+
+/// Done-test case 1.
+#[tokio::test(flavor = "multi_thread")]
+async fn another_members_post_is_counted_on_every_session_of_its_folder() {
+    let (fake, lv) = live().await;
+    let rig = counting(&fake).await;
+    let second = rig.rows.insert(row("alpha2", &rig.folders[0])).workspace_id.clone();
+    let mut window = connect_counting(rig.services.clone()).await;
+    post(&lv, "C0AAAA", 1);
+    let counts = told(&mut window, |c| c.channels.iter().any(|c| c.rows.len() == 2)).await;
+    let mut named = counts.channels[0].rows.clone();
+    named.sort();
+    let mut want = vec![rig.alpha.clone(), second];
+    want.sort();
+    assert_eq!((named, counts.channels[0].posts), (want, 1));
+}
+
+/// Done-test case 2.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_seen_from_one_window_clears_the_count_in_every_window() {
+    let (fake, lv) = live().await;
+    let rig = counting(&fake).await;
+    let (mut a, mut b) = (connect_counting(rig.services.clone()).await, connect_counting(rig.services.clone()).await);
+    post(&lv, "C0AAAA", 1);
+    post(&lv, "C0AAAA", 2);
+    post(&lv, "C0BBBB", 3);
+    for w in [&mut a, &mut b] {
+        told(w, |c| c.channels.len() == 2 && c.channels.iter().any(|c| c.posts == 2)).await;
+    }
+    assert_eq!(code(&seen(&mut a, 7, &rig.alpha, "C0AAAA", &stamp(2)).await), "none");
+    // Both windows are told the channel is clear, the other channel kept.
+    for w in [&mut a, &mut b] {
+        let now = told(w, |c| c.channels.len() == 1).await;
+        assert_eq!(now.channels[0].channel.as_str(), "C0BBBB");
+    }
+    // A mark never moves back: an older seen, and one past the newest post, change nothing a later post does not.
+    assert_eq!(code(&seen(&mut a, 8, &rig.alpha, "C0AAAA", &stamp(1)).await), "none");
+    post(&lv, "C0AAAA", 4);
+    assert_eq!(told(&mut b, |c| c.channels.len() == 2).await.channels.iter().find(|c| c.channel.as_str() == "C0AAAA").unwrap().posts, 1);
+}
+
+/// Done-test case 3.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_persons_own_post_clears_what_came_before_it() {
+    let (fake, lv) = live().await;
+    let rig = counting(&fake).await;
+    let mut window = connect_counting(rig.services.clone()).await;
+    post(&lv, "C0AAAA", 1);
+    post(&lv, "C0AAAA", 2);
+    told(&mut window, |c| c.channels.first().is_some_and(|c| c.posts == 2)).await;
+    let mut own = message("C0AAAA", 3);
+    own["payload"]["event"]["user"] = json!("U0OWNER");
+    lv.feed.send(own).unwrap();
+    told(&mut window, empty).await;
+}
+
+/// Done-test case 4.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_sessions_post_and_another_apps_post_are_not_counted() {
+    let (fake, lv) = live().await;
+    let rig = counting(&fake).await;
+    let mut window = connect_counting(rig.services.clone()).await;
+    for (n, bot) in [(1, "B0BOT"), (2, "B0OTHER")] {
+        let mut app = message("C0AAAA", n);
+        app["payload"]["event"]["user"] = json!(null);
+        app["payload"]["event"]["bot_id"] = json!(bot);
+        app["payload"]["event"]["subtype"] = json!("bot_message");
+        lv.feed.send(app).unwrap();
+    }
+    post(&lv, "C0AAAA", 3);
+    // The member's post, sent after both, is counted and they are not: the count is one.
+    let counts = told(&mut window, |c| !c.channels.is_empty()).await;
+    assert_eq!(counts.channels[0].posts, 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_seen_for_a_stale_row_changes_nothing() {
+    let (fake, lv) = live().await;
+    let rig = counting(&fake).await;
+    let mut window = connect_counting(rig.services.clone()).await;
+    post(&lv, "C0AAAA", 1);
+    told(&mut window, |c| c.channels.len() == 1).await;
+    // A row that is gone, and a row of another folder named with this channel: each is refused and the count stands.
+    assert_eq!(code(&seen(&mut window, 7, "ws-gone-0000", "C0AAAA", &stamp(1)).await), "stale_row");
+    assert_eq!(code(&seen(&mut window, 8, &rig.beta, "C0AAAA", &stamp(1)).await), "stale_mapping");
+    assert_eq!(posts(&rig, "C0AAAA"), 1);
+    assert_eq!(code(&seen(&mut window, 9, &rig.alpha, "C0AAAA", &stamp(1)).await), "none");
+    told(&mut window, empty).await;
 }
