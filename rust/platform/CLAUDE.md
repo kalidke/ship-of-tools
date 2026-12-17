@@ -252,7 +252,7 @@ so a boot without it binds sockets at `/tmp/sot-<uid>`.
 The folders and host name above (`host/state_dir.rs`); durable publication and remove (`host/durable.rs`); a record's durable write and the write beneath a root with its folder twin (`host/beneath.rs`, its arms `beneath_unix.rs` and `beneath_windows.rs`);
 kernel locks and held folders (`host/lock.rs`, `host/held_dir.rs`); descriptor birth and the native process-birth
 launcher (`host/fd.rs`, `host/process_tree/`, one native C file); the directory pin (`host/pinned_dir.rs`); the volume
-preflight; storage recognition; `Redial`; the Windows descriptors and SIDs (`host/winsec.rs`, `host/winhandle.rs`) the anonymous kill-on-close job with its assignment (`host/winjob.rs`, guarantees 12 and 18) and the primitives of a process that bounds itself (`host/bound.rs`, `host/heap_cap.rs`, guarantee 18);
+preflight; storage recognition; `Redial`; the Windows descriptors and SIDs (`host/winsec.rs`, `host/winhandle.rs`) the anonymous kill-on-close job with its assignment (`host/winjob.rs`, guarantees 12 and 18) and the primitives of a process that bounds itself (`host/bound.rs`, `host/heap_cap.rs`, guarantee 18); the process table read in process on Windows (`host/process_table.rs`: one Toolhelp snapshot, and a process's creation time, executable path and command line from one handle, never a PowerShell or WMI child; test `host/process_table_tests.rs::the_table_reads_this_process_whole`, Windows);
 the private-dir and socket-dir checks; the local connection (`transport/`: `connect_own`, the owner-checked listener
 `listen_own`, the two clients, the accept policy, `Client` and `TransportError`) and the log masking (`secret.rs`); the test support every crate's tests share
 (`test_wait`, `test_isolated`, `test_exec`, `test_log`, `test_scan`, `test_copy`, `test_scratch`, `test_foreign`, `test_hold` and, under
@@ -279,7 +279,7 @@ Everything above; each name is a path under `sot_platform::`: `host::state_dir::
 runtime_sot_dir, host_name, kernel_host_name, state_dir_hash, is_private_dir}`, `host::{publish_noreplace,
 write_durable, write_durable_private, write_beneath, write_beneath_then, create_dir_beneath, open_regular, read_regular, remove_durable, lock_writer, lock_supervisor, try_lock_daemon, HeldDir,
 remove_ended, preflight_volume,
-storage_exhaustion, dir_identity, PinnedDir, inherit_none, harden_own_stdio}`, `host::fd::*`, `host::winjob::{AnonymousJob, JobError, in_no_job}` (Windows), `host::heap_cap::HeapCap`, `host::bound::{exit_now, close_inherited, exit_on_crash, limit_cpu, end_with_parent, take_stdout}`, `host::process_tree::*`,
+storage_exhaustion, dir_identity, PinnedDir, inherit_none, harden_own_stdio}`, `host::fd::*`, `host::winjob::{AnonymousJob, JobError, in_no_job}` (Windows), `host::heap_cap::HeapCap`, `host::bound::{exit_now, close_inherited, exit_on_crash, limit_cpu, end_with_parent, take_stdout}`, `host::process_tree::*`, `host::process_table::{snapshot, details}` (Windows),
 `host::redial::{Redial, STABLE}`, `host::env::Env`, `identity::challenge::*`, `identity::exchange::{IdentityExchange,
 ExchangeDecode}`, `identity::deadline::run_with_deadline`, `identity::os_account::own_account_id`,
 `identity::peer_owner::serve_own`, `transport::{Client, TransportError, CONNECT_BOUND, transport_error_to_io}`,

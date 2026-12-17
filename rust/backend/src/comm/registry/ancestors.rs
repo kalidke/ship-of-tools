@@ -118,80 +118,15 @@ pub(crate) use win::{info, snapshot};
 #[cfg(windows)]
 mod win {
     use super::{encode_command_line, line, step, Step};
-    use std::collections::HashMap;
-    use windows_sys::Wdk::System::Threading::{NtQueryInformationProcess, ProcessCommandLineInformation};
-    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, INVALID_HANDLE_VALUE, UNICODE_STRING};
-    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
-        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
-        TH32CS_SNAPPROCESS,
-    };
-    use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+    pub(crate) use sot_platform::host::process_table::snapshot;
+    use sot_platform::host::process_table::details;
 
-    /// pid -> (parent pid, executable file name), one snapshot.
-    pub(crate) fn snapshot() -> Option<HashMap<u32, (u32, String)>> {
-        // SAFETY: plain Win32 calls; `entry` is a stack-local out-param whose
-        // `dwSize` is set before the first call, and the snapshot handle is
-        // closed on every path out.
-        unsafe {
-            let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-            if snap == INVALID_HANDLE_VALUE {
-                return None;
-            }
-            let mut map = HashMap::new();
-            let mut entry: PROCESSENTRY32W = std::mem::zeroed();
-            entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
-            let mut more = Process32FirstW(snap, &mut entry) != 0;
-            while more {
-                let len = entry.szExeFile.iter().position(|&c| c == 0).unwrap_or(entry.szExeFile.len());
-                let exe = String::from_utf16_lossy(&entry.szExeFile[..len]);
-                map.insert(entry.th32ProcessID, (entry.th32ParentProcessID, exe));
-                more = Process32NextW(snap, &mut entry) != 0;
-            }
-            CloseHandle(snap);
-            Some(map)
-        }
-    }
-
-    /// A process's creation time and full command line, from one handle, or
-    /// `None` when its record cannot be opened or its creation time read (the
-    /// caller then treats it as the top). The command line is `None` when it
-    /// cannot be read.
+    /// A process's creation time and full command line, from one handle, or `None` when its record cannot be opened or
+    /// its creation time read (the caller then treats it as the top). The command line is `None` when it cannot be
+    /// read.
     pub(crate) fn info(pid: u32) -> Option<(u64, Option<String>)> {
-        // SAFETY: `OpenProcess` returns null on failure; a non-null handle is
-        // closed before returning. The buffer is `u64` words, so the
-        // `UNICODE_STRING` header at its start is aligned, and the query writes
-        // the string's characters into the same buffer, which outlives the
-        // slice read from it.
-        unsafe {
-            let handle: HANDLE = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
-            if handle.is_null() {
-                return None;
-            }
-            let created = sot_platform::identity::challenge_win::creation_filetime_bits(handle).ok();
-            let mut need: u32 = 0;
-            NtQueryInformationProcess(handle, ProcessCommandLineInformation, std::ptr::null_mut(), 0, &mut need);
-            let text = if need == 0 {
-                None
-            } else {
-                let mut buf = vec![0u64; (need as usize).div_ceil(8)];
-                let status = NtQueryInformationProcess(
-                    handle,
-                    ProcessCommandLineInformation,
-                    buf.as_mut_ptr().cast(),
-                    (buf.len() * 8) as u32,
-                    &mut need,
-                );
-                let us = &*(buf.as_ptr() as *const UNICODE_STRING);
-                if status < 0 || us.Buffer.is_null() {
-                    None
-                } else {
-                    let wide = std::slice::from_raw_parts(us.Buffer, (us.Length / 2) as usize);
-                    Some(String::from_utf16_lossy(wide))
-                }
-            };
-            CloseHandle(handle);
-            created.map(|c| (c, text.map(|t| encode_command_line(&t))))
-        }
+        let read = details(pid)?;
+        Some((read.created, read.command_line.map(|text| encode_command_line(&text))))
     }
 
     pub fn run(from: Option<u32>) -> i32 {

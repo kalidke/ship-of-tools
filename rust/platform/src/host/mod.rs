@@ -13,6 +13,8 @@ mod held_dir;
 mod lock;
 pub mod paths;
 mod pinned_dir;
+#[cfg(windows)]
+pub mod process_table;
 pub mod process_tree;
 pub mod redial;
 mod regular;

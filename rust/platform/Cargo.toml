@@ -38,7 +38,8 @@ interprocess = { workspace = true }
 # Raw Win32 for the durability arms (MoveFileExW, GetVolumeInformationByHandleW, FILE_FLAG_BACKUP_SEMANTICS), the
 # atomic-DACL-at-birth arm (SECURITY_ATTRIBUTES, TokenUser, the SDDL conversions), the process-birth and challenge
 # calls (Threading), the pipe challenge (Pipes, IO), GetExtendedTcpTable (identity/peer_owner, decision 0031) and the
-# process's own error mode (Diagnostics_Debug, `host::bound`).
+# process's own error mode (Diagnostics_Debug, `host::bound`) and the process table (ToolHelp, Wdk_System_Threading,
+# `host::process_table`).
 windows-sys = { version = "0.59", features = [
     "Win32_Foundation",
     "Win32_Storage_FileSystem",
@@ -47,6 +48,7 @@ windows-sys = { version = "0.59", features = [
     "Win32_System_Threading",
     "Win32_System_Console",
     "Win32_System_Diagnostics_Debug",
+    "Win32_System_Diagnostics_ToolHelp",
     "Win32_System_JobObjects",
     "Win32_System_Pipes",
     "Win32_System_IO",
@@ -54,6 +56,7 @@ windows-sys = { version = "0.59", features = [
     "Win32_NetworkManagement_IpHelper",
     "Wdk_Foundation",
     "Wdk_Storage_FileSystem",
+    "Wdk_System_Threading",
     "Win32_System_Kernel",
 ] }
 

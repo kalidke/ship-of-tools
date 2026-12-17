@@ -82,77 +82,44 @@ fn try_own_capsule_procs(state_root: &Path) -> Result<Vec<(bool, u32)>, String> 
     select_capsule_procs(&RealProcFs, &sot_capsule_exe(), state_root)
 }
 
-/// Windows: the pids of every `sot-capsule.exe` this test build's own
-/// executable started over `state_root`, each with whether it is the supervisor,
-/// supervisors first, then any other subcommand. One PowerShell call over stdin (no
-/// command-line quoting to get wrong); a path is embedded as a
-/// single-quoted literal with its quotes doubled, and matched with
-/// `.ToLower().Contains(...)`, never `-like`, since a path may hold `[`.
-/// `Err`, with PowerShell's account, whenever it could not answer (it did not start, did not end within `BOUND`, or
-/// exited non-zero): a listing that fails must never read as "no capsule is running". Never panics, so [`Env`]'s `Drop`
-/// can call it; [`own_capsule_pids`] is its panicking form. The script ends with an
-/// empty line: `-Command -` runs a multi-line statement read from stdin
-/// only once an empty line follows it.
+/// Windows: the pids of every `sot-capsule.exe` this test build's own executable started over `state_root`, each with
+/// whether it is the supervisor, supervisors first, then any other subcommand. Read in this process, from one Toolhelp
+/// snapshot and each candidate's own handle (`sot_platform::host::process_table`), with no PowerShell or WMI: that
+/// listing is a child whose first query can take longer than a test's deadline. A path is matched as given and as the
+/// filesystem names it (a TEMP in 8.3 short form, `RUNNER~1`, reaches a capsule's command line in long form), in lower
+/// case, by `contains` and never a pattern, since a path may hold `[`. A candidate whose handle cannot be opened (it
+/// ended after the snapshot, or is another account's) is not ours and is skipped; `Err` when the snapshot cannot be
+/// made, so a listing that fails never reads as "no capsule is running". Never panics, so [`Env`]'s `Drop` can call it;
+/// [`own_capsule_pids`] is its panicking form.
 #[cfg(windows)]
 fn try_own_capsule_procs(state_root: &Path) -> Result<Vec<(bool, u32)>, String> {
-    use std::io::Write;
-    // A path as given AND as the filesystem names it: a TEMP in 8.3 short
-    // form (`RUNNER~1`) reaches a capsule's command line in long form, and
-    // `canonicalize` gives that long form (its `\\?\` prefix stripped).
-    fn lits(p: &Path) -> String {
-        let mut forms = vec![p.to_string_lossy().into_owned()];
+    use sot_platform::host::process_table::{details, snapshot};
+    fn lits(p: &Path) -> Vec<String> {
+        let mut forms = vec![p.to_string_lossy().to_lowercase()];
         if let Ok(c) = std::fs::canonicalize(p) {
             let c = c.to_string_lossy().into_owned();
-            let c = c.strip_prefix(r"\\?\").map(str::to_owned).unwrap_or(c);
+            let c = c.strip_prefix(r"\\?\").map(str::to_owned).unwrap_or(c).to_lowercase();
             if !forms.contains(&c) {
                 forms.push(c);
             }
         }
-        let quoted: Vec<String> = forms.iter().map(|f| format!("'{}'", f.replace('\'', "''").to_lowercase())).collect();
-        format!("@({})", quoted.join(", "))
+        forms
     }
-    let script = format!(
-        "$exes = {exe}; $roots = {root};\n\
-         foreach ($p in @(Get-CimInstance Win32_Process -Filter \"Name='sot-capsule.exe'\")) {{\n\
-           if ($p.ExecutablePath -and $p.CommandLine) {{\n\
-             $cl = $p.CommandLine.ToLower();\n\
-             $inRoot = $false;\n\
-             foreach ($r in $roots) {{ if ($cl.Contains($r)) {{ $inRoot = $true }} }}\n\
-             if (($exes -contains $p.ExecutablePath.ToLower()) -and $inRoot) {{\n\
-               $kind = 'other';\n\
-               if ($cl.Contains(' supervise ')) {{ $kind = 'supervise' }}\n\
-               Write-Output ('{{0}} {{1}}' -f $p.ProcessId, $kind)\n\
-             }}\n\
-           }}\n\
-         }}\n\
-         \n",
-        exe = lits(&sot_capsule_exe()),
-        root = lits(state_root),
-    );
-    let mut child = Command::new("powershell")
-        .args(["-NoProfile", "-NonInteractive", "-Command", "-"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|error| format!("start powershell for the capsule process list: {error}"))?;
-    if let Some(mut stdin) = child.stdin.take() {
-        let _ = stdin.write_all(script.as_bytes());
+    let exes = lits(&sot_capsule_exe());
+    let roots = lits(state_root);
+    let table = snapshot().ok_or("the capsule process list: the Toolhelp snapshot failed")?;
+    let mut found: Vec<(bool, u32)> = Vec::new();
+    for (pid, (_, name)) in table {
+        if !name.eq_ignore_ascii_case("sot-capsule.exe") {
+            continue;
+        }
+        let Some(read) = details(pid) else { continue };
+        let (Some(image), Some(line)) = (read.image, read.command_line) else { continue };
+        let line = line.to_lowercase();
+        if exes.contains(&image.to_lowercase()) && roots.iter().any(|root| line.contains(root)) {
+            found.push((!line.contains(" supervise "), pid));
+        }
     }
-    // The script is the child's input, so this waits through `drain` rather than `run_within`.
-    let (status, stdout, stderr) = sot_platform::test_isolated::drain(child)
-        .try_wait_within(BOUND)
-        .map_err(|failure| format!("the capsule process list: {failure}"))?;
-    if !status.success() {
-        return Err(format!("the capsule process list failed: {status}\n--- stdout ---\n{stdout}\n--- stderr ---\n{stderr}"));
-    }
-    let mut found: Vec<(bool, u32)> = stdout
-        .lines()
-        .filter_map(|l| {
-            let (pid, kind) = l.trim().split_once(' ')?;
-            Some((kind != "supervise", pid.parse().ok()?))
-        })
-        .collect();
     found.sort();
     Ok(found)
 }
