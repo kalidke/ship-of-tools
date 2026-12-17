@@ -266,6 +266,7 @@ tree_cases=(
     "logo.png|"
     "logo.ico|"
     "docs/src/ref/config.md|tree docs-config;"
+    "docs/src/guide/chat-setup.md|tree docs-chat-setup;"
     "rust/shared/src/fixtures/a.pem|tree shared-fixtures;"
     "rust/shared/src/fixtures/vectors.json|tree shared-fixtures;"
     "docs/src/start/install.md|tree docs-install;"

@@ -211,14 +211,69 @@ fn unescaped(s: &str) -> String {
     String::from_utf8(out).unwrap()
 }
 
-/// The user scopes are exactly the two the person's own token needs; the bot scopes, events and settings are the ones
-/// the test below pins.
+/// The user scopes are exactly the four the person's own token needs (two to post and share files, two to read the
+/// channel's read marker); the bot scopes, events and settings are the ones the test below pins.
 #[test]
 fn the_manifest_asks_to_post_and_share_files_as_the_installer() {
     let m: serde_json::Value = serde_json::from_str(&slack_app_manifest("Ship of Tools (lab-user)")).unwrap();
     let user: Vec<&str> = m["oauth_config"]["scopes"]["user"].as_array().unwrap().iter().map(|s| s.as_str().unwrap()).collect();
-    assert_eq!(user, ["chat:write", "files:write"]);
+    assert_eq!(user, ["chat:write", "files:write", "channels:read", "groups:read"]);
     assert_eq!(m["oauth_config"]["scopes"].as_object().unwrap().len(), 2, "the bot and the user scopes, nothing else");
+}
+
+/// A scalar or a list of the manifest, by its path of keys: `oauth_config.scopes.user` is a list, `settings.socket_mode_enabled` one value.
+type Flat = std::collections::BTreeMap<String, Vec<String>>;
+
+/// The manifest's JSON in the form `flat_yaml` reads the manual's copy to.
+fn flat_json(v: &serde_json::Value, path: &str, out: &mut Flat) {
+    match v {
+        serde_json::Value::Object(m) => m.iter().for_each(|(k, v)| flat_json(v, &if path.is_empty() { k.clone() } else { format!("{path}.{k}") }, out)),
+        serde_json::Value::Array(a) => {
+            out.insert(path.into(), a.iter().map(|x| x.as_str().unwrap().to_string()).collect());
+        }
+        scalar => {
+            out.insert(path.into(), vec![scalar.as_str().map_or_else(|| scalar.to_string(), str::to_string)]);
+        }
+    }
+}
+
+/// The manual's copy of the manifest, the YAML subset it is written in (nested keys, `key: value`, `- item`), by path.
+fn flat_yaml(block: &str) -> Flat {
+    let (mut out, mut keys): (Flat, Vec<(usize, String)>) = (Flat::new(), Vec::new());
+    for line in block.lines().filter(|l| !l.trim().is_empty()) {
+        let indent = line.len() - line.trim_start().len();
+        let text = line.trim();
+        // A key closes the keys at its own indent and deeper; a list item, which sits under its key, only the deeper ones.
+        let item = text.starts_with("- ");
+        while keys.last().is_some_and(|(i, _)| if item { *i > indent } else { *i >= indent }) {
+            keys.pop();
+        }
+        let path = |k: &str| keys.iter().map(|(_, k)| k.as_str()).chain([k]).collect::<Vec<_>>().join(".");
+        if let Some(entry) = text.strip_prefix("- ") {
+            let at = keys.iter().map(|(_, k)| k.as_str()).collect::<Vec<_>>().join(".");
+            out.entry(at).or_default().push(entry.to_string());
+        } else if let Some((key, value)) = text.split_once(':') {
+            match value.trim() {
+                "" => keys.push((indent, key.to_string())),
+                value => {
+                    out.insert(path(key), vec![value.to_string()]);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The copy of the manifest the manual gives for making the app by hand is the manifest `slack_app_manifest` writes, every
+/// scope, event and setting, so a scope added in one and not the other is red.
+#[test]
+fn the_manuals_manifest_is_the_apps() {
+    let manual = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/src/guide/chat-setup.md")).replace("\r\n", "\n");
+    let block = manual.split_once("```yaml\n").expect("the manual's manifest").1.split_once("```").unwrap().0;
+    let made: serde_json::Value = serde_json::from_str(&slack_app_manifest("Ship of Tools (lab-user)")).unwrap();
+    let mut app = Flat::new();
+    flat_json(&made, "", &mut app);
+    assert_eq!(flat_yaml(block), app);
 }
 
 #[test]

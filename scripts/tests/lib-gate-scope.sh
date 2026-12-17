@@ -33,6 +33,7 @@ gate_tree_pieces() {
         rust/shared/src/fixtures/*) echo "tree shared-fixtures"; return ;;
         docs/src/ref/keybindings.md) echo "tree docs-keybindings"; return ;;
         docs/src/ref/config.md) echo "tree docs-config"; return ;;
+        docs/src/guide/chat-setup.md) echo "tree docs-chat-setup"; return ;;
         docs/src/start/install.md|docs/ENROLLING-A-HOST.md|docs/INSTALL-AGENT.md|docs/src/guide/troubleshooting.md)
             echo "tree docs-install"; return ;;
         *.md) return ;;
@@ -69,6 +70,7 @@ gate_tree_tests() {
     echo "docs-keybindings rust/frontend/src/ui/input/keybindings_tests.rs sot ui::input::keybindings::tests::"
     echo "logo rust/frontend/src/ui/render/surface_tests.rs sot ui::render::surface::tests::"
     echo "docs-config rust/chat/src/config_tests.rs sot_chat config_tests::"
+    echo "docs-chat-setup rust/protocol/src/chat_tests.rs sot_protocol chat::tests::the_manuals_manifest_is_the_apps"
     echo "shared-fixtures rust/backend/src/shared_service_tests.rs sotd shared_service::"
     echo "docs-install rust/backend/tests/unit_pin.rs unit_pin"
     echo "comm-lib rust/protocol/src/lib_client_wire_tests.rs sot_protocol client_wire_tests::"

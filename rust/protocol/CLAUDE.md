@@ -196,7 +196,7 @@ name is in this crate's one op table.
     JSON (the app and bot named `name`, which `chat::slack_app_name(login)` makes `Ship of Tools (<login>)`, the login cut
     so the whole is at most `MAX_APP_NAME` (35) characters, Slack's limit, or `Ship of Tools` for a blank login: each
     person makes their own app, since people sharing one app's tokens each miss messages; the bot scopes `channels:history`, `channels:read`, `channels:join`,
-    `groups:history`, `groups:read`, `users:read`, `chat:write`, `chat:write.customize`, `files:read` and `files:write`, and the user scopes `chat:write` and `files:write` (the installer's own token posts and shares files as them; an administrator who approves apps sees them);
+    `groups:history`, `groups:read`, `users:read`, `chat:write`, `chat:write.customize`, `files:read` and `files:write`, and the user scopes `chat:write`, `files:write`, `channels:read` and `groups:read` (the installer's own token posts and shares files as them, and reads the channels it is in and their read marker, for the window's count of new posts; an administrator who approves apps sees them; `chat_tests::the_manuals_manifest_is_the_apps` holds the manual's copy of the manifest to this one);
     the events `message.channels` and `message.groups`; Socket Mode on, token rotation and org deploy off), and
     `chat::slack_app_url(name)` is `https://api.slack.com/apps?new_app=1&manifest_json=` followed by that manifest with every
     byte outside the unreserved set percent-encoded; it holds no secret. Mechanism: three new ops, one new resolve state

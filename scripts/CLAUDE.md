@@ -55,7 +55,7 @@ Guarantees, each with the mechanism it rests on:
   installer-publish jobs when `scripts` or any crate is touched. A path that a Rust test reads from outside its own crate also adds a piece `tree <name>`
   (`gate_tree_pieces`), and the tests of `gate_tree_tests` for that piece run whatever crates were selected: a changed
   Rust source or crate manifest (`tree rust`: the platform's source scans, the capsule's isolation and dependency-graph
-  guards, which read every crate), and the non-Rust files the tests read (`docs-keybindings`, `docs-config`,
+  guards, which read every crate), and the non-Rust files the tests read (`docs-keybindings`, `docs-config`, `docs-chat-setup`,
   `docs-install` for the docs pages the window's, the chat's and the daemon's pins quote; `comm-lib` and `stage-bin`
   for the comm library and the folders `comm/tests/stage-bin.sh` lays out, which the protocol's and the daemon's comm
   tests run; `selection-hook`, `codex-hooks` for the installed Stop mail fixture, `ccx`, `julia-repl`, `local-daemon`, and `logo` for `logo-wordmark-dark.png`). Such a path,

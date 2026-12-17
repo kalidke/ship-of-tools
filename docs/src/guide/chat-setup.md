@@ -124,7 +124,7 @@ and with no login the name is `Ship of Tools`.
 4. Slack asks you to allow the app in your workspace. Click **Allow**.
 5. Press Enter in the panel: it shows step 2.
 
-![Slack's dialog Create from a manifest: the app's description, the Workspace menu and the Next button](../assets/chat-setup/slack-1-manifest.png)
+![Slack's dialog Create from a manifest: the app's description, the Workspace menu and the Next button. The picture was taken before the description added the user scopes channels:read and groups:read, so it lists two user scopes where the description now lists four](../assets/chat-setup/slack-1-manifest.png)
 
 *Item 1. The workspace's name is covered in this picture.*
 
@@ -178,7 +178,8 @@ shows step 3 once both are pasted. A paste that is not a Slack code is dropped, 
 
 If the page shows no User OAuth Token, your Slack app was made before Ship of Tools posted as you. Click
 **OAuth & Permissions** in the menu on the left, and under **User Token Scopes** click **Add an OAuth Scope** and
-choose `chat:write` (post as you), then again for `files:write` (post a file as you). Then click the reinstall button
+choose `chat:write` (post as you), then again for `files:write` (post a file as you), `channels:read` and `groups:read`
+(see which channels you are in and what you have read there; Ship of Tools uses them to count new posts). Then click the reinstall button
 (**Reinstall to** and your workspace's name) and **Allow**; the User OAuth Token then shows on the **Install App**
 page.
 
@@ -354,8 +355,8 @@ connected this workspace with before, whatever its name.
 
 Then, on the app's page:
 
-1. Under **User Token Scopes**, on its **OAuth & Permissions** page, add `chat:write` and `files:write`, as step 2
-   describes, if they are not there.
+1. Under **User Token Scopes**, on its **OAuth & Permissions** page, add `chat:write`, `files:write`, `channels:read`
+   and `groups:read`, as step 2 describes, if they are not there.
 2. Click the reinstall button (**Reinstall to** and your workspace's name), then **Allow**.
 3. Paste the User OAuth Token and the Bot User OAuth Token (step 2), then an App-Level Token of the same app (step 3).
 
@@ -474,6 +475,8 @@ These are the two files that connecting and picking from the panel write. To wri
        user:
          - chat:write
          - files:write
+         - channels:read
+         - groups:read
        bot:
          - channels:history
          - channels:read

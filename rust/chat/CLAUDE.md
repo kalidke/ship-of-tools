@@ -156,7 +156,12 @@ bot identity, workspace name, read-pacing instant, name cache, member list (guar
    Slack refuses a person's post with a code of `TOKEN_REFUSALS` or `missing_scope`, the API forgets the token before it
    answers (the next person's post is refused unsent, `NoPersonToken`; the answer is still `Refused(code)`; the file keeps the token, so a
    restart reads it again); any other refusal, `not_in_channel` included, keeps it, and a row's refusal never touches it (a row's refused with a code
-   of `TOKEN_REFUSALS` ends the service instead, guarantee 22).
+   of `TOKEN_REFUSALS` ends the service instead, guarantee 22). `Api::last_read(channel)` is the one call under the person's token
+   that is not a post: one `conversations.info`, answering `channel.last_read` as a `Ts` (none when the answer has none), with its own
+   rule for the codes, since `refused` would take `missing_scope` for a bad token: `missing_scope` (a login made before the two read
+   scopes `channels:read` and `groups:read` were asked for) leaves the token, so the person's posts still go out, and only a code of
+   `TOKEN_REFUSALS` forgets it (`api_tests::the_read_marker_is_asked_under_the_persons_token`,
+   `a_read_marker_refused_for_its_scope_keeps_the_persons_token`). Nothing calls it yet.
    At a service's start the held user token is checked once (`Api::check_person`, one `auth.test` under it): a
    `team_id` other than the service's workspace, or a code of `TOKEN_REFUSALS`, drops it from the service (a person's
    post is then `NoPersonToken`, unsent) with a fixed code, `Service::person_dropped` (`user_token_other_workspace`,
@@ -1529,7 +1534,7 @@ Paths are under `rust/chat/src/`.
 | 9 | one send, one request | `http_tests.rs`: `one_send_is_one_request_even_when_the_server_closes_mid_response` |
 | 10 | no secret in a formatted value | `http_tests.rs`: `chat_secrets_stay_inside_daemon_boundaries` |
 | 11 | exact history pages | `api_tests.rs`: `history_pages_exact_query_without_silent_completion`, `a_bound_without_exactly_six_fraction_digits_is_refused_before_sending`, `a_thread_continuation_under_a_lower_bound_alone_is_refused_unsent`, `a_scan_reads_999_and_its_bound_is_its_own`, `a_scan_page_names_its_raw_extremes_and_every_parents_latest_reply`, `a_limited_page_is_a_page_with_its_flag`, `a_replies_scan_at_999_may_hold_1000_with_its_parent`, `a_replies_page_holding_only_its_parent_with_no_more_is_an_end`, `a_scan_rechecks_its_bounds_and_refuses_a_limit_over_999`; `traverse_tests.rs`: `the_fake_history_refuses_a_zero_oldest_on_a_channel_and_not_on_a_thread` |
-| 12 | one post, origin kept; a person's own token, nothing of the app | `api_tests.rs`: `a_persons_post_goes_with_their_token_and_names_nothing_of_the_app`, `with_no_person_token_a_persons_post_is_refused_unsent_and_a_refused_token_is_forgotten`, `lost_post_answer_is_unknown_and_never_resent`, `a_post_carries_its_author_and_every_unconfirmed_answer_is_unknown`, `a_post_read_back_through_history_keeps_its_origin`, `a_message_text_is_sent_escaped_and_bounded_escaped`; `rust/backend/src/server/chat_ops_tests.rs`: `a_post_that_may_exist_is_logged_once_with_why_and_never_its_text` |
+| 12 | one post, origin kept; a person's own token, nothing of the app | `api_tests.rs`: `a_persons_post_goes_with_their_token_and_names_nothing_of_the_app`, `with_no_person_token_a_persons_post_is_refused_unsent_and_a_refused_token_is_forgotten`, `lost_post_answer_is_unknown_and_never_resent`, `a_post_carries_its_author_and_every_unconfirmed_answer_is_unknown`, `a_post_read_back_through_history_keeps_its_origin`, `a_message_text_is_sent_escaped_and_bounded_escaped`, `the_read_marker_is_asked_under_the_persons_token`, `a_read_marker_refused_for_its_scope_keeps_the_persons_token`; `rust/backend/src/server/chat_ops_tests.rs`: `a_post_that_may_exist_is_logged_once_with_why_and_never_its_text` |
 | 13 | retry header | `api_tests.rs`: `retry_header_paces_reads_and_preserves_mutation_draft` |
 | 14 | deadlines | `api_tests.rs`: `every_operation_ends_at_its_deadline`, `name_lookups_together_end_at_the_names_deadline` |
 | 15 | no raw Slack text | `api_tests.rs`: `slack_text_and_identity_failures_reach_no_caller_raw` |
