@@ -93,7 +93,7 @@
 //!
 //! The row ends a refused connection by shutting its stream down. The row's slot rule rests on two kernel behaviors:
 //! a peer's writes into a stream shut down but still open return Ok, and a write fails
-//! once the last descriptor on the row's end has closed. `shutdown.rs` is written to check both on a real accepted connection and has not yet run.
+//! once the last descriptor on the row's end has closed. `shutdown.rs` checks both on a real accepted connection.
 //!
 //! # A red result here is a decision, not a bug to silence
 //!

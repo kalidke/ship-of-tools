@@ -492,9 +492,9 @@ fn serve_io<R: BufRead, W: Write + Send + 'static>(
     }
     // The reader (the stream's last half the row holds) goes before the slot, whose drop ends the connection: it
     // closes the run's clone of the stream, gives the slot back and tells the management. A slot back then means the
-    // stream is closed on every side: one shut down but still open is not closed for its peer (read, for macOS, to
-    // take a peer's writes with no error until the last descriptor closes; `tests/macos_kernel_facts/shutdown.rs` is
-    // written to check it and has not yet run). The same holds on every early return, which drops its stream and slot.
+    // stream is closed on every side: one shut down but still open is not closed for its peer (macOS takes a peer's
+    // writes with no error until the last descriptor closes, which `tests/macos_kernel_facts/shutdown.rs` checks).
+    // The same holds on every early return, which drops its stream and slot.
     drop(reader);
     drop(slot);
 }
