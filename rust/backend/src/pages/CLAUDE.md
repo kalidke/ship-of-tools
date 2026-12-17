@@ -94,10 +94,14 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   listener, `Grant::serve_at` the one decision of a document's sandbox and rights): a grant with a reply scope or the shared
   right is found on the rights listener, one with neither on the plain listener, and an embed on either, since it is
   asked for at its caller's address. A grant asked for on the other listener does not exist there: 404 at the nonce
-  lookup, for every method. Both listeners answer a request only when its `Host` is literally `127.0.0.1:<port>`, at any
+  lookup, for every method. Every listener pages owns (the video listener, both prefix listeners, each pool port) answers
+  a request only when its `Host` is literally `127.0.0.1:<port>`, at any
   port (a window's proxy listens on a port the system assigns, and the Host a browser sends through it names that one),
-  and refuse any other Host, a missing or a repeated one included, with 421 and words of their own, for every method and
-  before the nonce lookup (`is_loopback_host`, `tests/page_channel.rs::a_page_listener_answers_only_a_host_that_is_a_literal_loopback_address`).
+  and refuses any other Host, a missing or a repeated one included, with 421 and words of their own, for every method and
+  before the nonce, secret or token is looked up (`http.rs` `is_loopback_host` and `refuse_other_host`, the one rule;
+  `tests/page_channel.rs::a_page_listener_answers_only_a_host_that_is_a_literal_loopback_address`,
+  `site/pool_auth_tests.rs::a_pool_port_answers_only_a_host_that_is_a_literal_loopback_address` and
+  `video_serve_own_tests.rs::the_video_listener_answers_only_a_host_that_is_a_literal_loopback_address`).
   The verb check then compares `Origin` with `http://` plus that Host, so a name that reaches the port (`localhost`,
   `[::1]`, another spelling of the address, a name a page's author rebinds to `127.0.0.1`) is no origin that posts with an
   entry's rights. `docs.open` and a page grant's redemption answer the URL with the
@@ -190,7 +194,7 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
 - A site's POST channel admits a live site capability first (prefix nonce or explicit pool secret), then requires
   `Origin` to equal `http://` plus the request's own `Host`. Missing, null, repeated or foreign origins are refused
   with 403 `forbidden`; a missing nonce is a file 404. No command runs before these checks. GET and HEAD remain files;
-  all other methods, OPTIONS included, answer 405 (after the Host rule above on a prefix listener). Remote proxies preserve the browser's Host and Origin, so a window's
+  all other methods, OPTIONS included, answer 405 (after the Host rule above). Remote proxies preserve the browser's Host and Origin, so a window's
   local proxy port needs no daemon-side mapping.
 - Pool POSTs require the per-open `?secret=` explicitly; cookies authorize only file GET/HEAD. A page posts to
   `location.pathname + location.search`, retaining the secret of its own open. Reassignment replaces the secret,

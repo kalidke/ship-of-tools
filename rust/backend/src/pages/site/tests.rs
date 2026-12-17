@@ -584,14 +584,14 @@ mod kept_connection_tests {
         let lport = listen(ServeMode::Pool(pport)).await;
         let mut s = TcpStream::connect(("127.0.0.1", lport)).await.unwrap();
         let name = pool_cookie_name(pool_cookie_host(), pport);
-        let a = one(&mut s, &format!("GET /a.txt?secret={s1} HTTP/1.1\r\n\r\n")).await;
-        let b = one(&mut s, &format!("GET /a.txt HTTP/1.1\r\nCookie: {name}={s1}\r\n\r\n")).await;
+        let a = one(&mut s, &format!("GET /a.txt?secret={s1} HTTP/1.1\r\nHost: 127.0.0.1:{lport}\r\n\r\n")).await;
+        let b = one(&mut s, &format!("GET /a.txt HTTP/1.1\r\nHost: 127.0.0.1:{lport}\r\nCookie: {name}={s1}\r\n\r\n")).await;
         let (_, s2) = assign_pool_port(POWNER, Site::plain(root.clone()), Vec::new).unwrap();
-        let c = one(&mut s, &format!("GET /a.txt HTTP/1.1\r\nCookie: {name}={s1}\r\n\r\n")).await;
-        let d = one(&mut s, &format!("GET /a.txt HTTP/1.1\r\nCookie: {name}={s2}\r\n\r\n")).await;
+        let c = one(&mut s, &format!("GET /a.txt HTTP/1.1\r\nHost: 127.0.0.1:{lport}\r\nCookie: {name}={s1}\r\n\r\n")).await;
+        let d = one(&mut s, &format!("GET /a.txt HTTP/1.1\r\nHost: 127.0.0.1:{lport}\r\nCookie: {name}={s2}\r\n\r\n")).await;
         assert_eq!((a, b, c, d), (200, 200, 403, 200));
         // And a request with neither secret nor cookie, after ones that carried them.
-        assert_eq!(one(&mut s, "GET /a.txt HTTP/1.1\r\n\r\n").await, 403);
+        assert_eq!(one(&mut s, &format!("GET /a.txt HTTP/1.1\r\nHost: 127.0.0.1:{lport}\r\n\r\n")).await, 403);
         remove_root(POWNER);
         drop(pool);
         // Video: the grant token is looked up on each request of a kept connection, so a wrong or missing one is
@@ -612,10 +612,11 @@ mod kept_connection_tests {
             port
         };
         let mut s = TcpStream::connect(("127.0.0.1", vport)).await.unwrap();
-        let a = one(&mut s, &format!("GET /{token} HTTP/1.1\r\n\r\n")).await;
-        let b = one(&mut s, "GET /not-a-grant HTTP/1.1\r\n\r\n").await;
-        let c = one(&mut s, "GET / HTTP/1.1\r\n\r\n").await;
-        let d = one(&mut s, &format!("GET /{token} HTTP/1.1\r\n\r\n")).await;
+        let host = format!("Host: 127.0.0.1:{vport}\r\n");
+        let a = one(&mut s, &format!("GET /{token} HTTP/1.1\r\n{host}\r\n")).await;
+        let b = one(&mut s, &format!("GET /not-a-grant HTTP/1.1\r\n{host}\r\n")).await;
+        let c = one(&mut s, &format!("GET / HTTP/1.1\r\n{host}\r\n")).await;
+        let d = one(&mut s, &format!("GET /{token} HTTP/1.1\r\n{host}\r\n")).await;
         assert_eq!((a, b, c, d), (200, 404, 404, 200));
         let _ = std::fs::remove_dir_all(&root);
     }

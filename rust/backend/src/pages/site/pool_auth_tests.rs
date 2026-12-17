@@ -8,7 +8,7 @@ use super::*;
 async fn get(port: u16, target: &str, cookie: Option<&str>) -> (u16, Option<String>) {
     let mut s = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
     let cookie = cookie.map(|c| format!("Cookie: {c}\r\n")).unwrap_or_default();
-    s.write_all(format!("GET {target} HTTP/1.1\r\n{cookie}Connection: close\r\n\r\n").as_bytes()).await.unwrap();
+    s.write_all(format!("GET {target} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n{cookie}Connection: close\r\n\r\n").as_bytes()).await.unwrap();
     let mut raw = Vec::new();
     tokio::time::timeout(std::time::Duration::from_secs(5), s.read_to_end(&mut raw))
         .await
@@ -73,6 +73,47 @@ async fn a_secret_parameter_decides_alone_and_the_cookie_only_without_one() {
         let got = get(lport, &target, cookie).await;
         assert_eq!(got, (status, set.map(str::to_string)), "{case}");
     }
+    remove_root(OWNER);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// A pool port answers a request only when its Host is the literal address `127.0.0.1:<port>` (any port): a request
+/// that carries the right secret under `localhost`, an IP of another form, or no Host at all is refused 421 before
+/// the secret is read, so a name that reaches the port cannot use what its page learned.
+#[tokio::test]
+async fn a_pool_port_answers_only_a_host_that_is_a_literal_loopback_address() {
+    let _env = crate::paths::EnvPinned::fresh();
+    let _pool = own_pool();
+    let root = std::env::temp_dir().join(format!("sot-site-host-test-{}", sot_updater::unique::suffix()));
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(root.join("a.txt"), b"one").unwrap();
+    const OWNER: u64 = 8_000_000_032;
+    let (port, secret) = assign_pool_port(OWNER, Site::plain(root.clone()), Vec::new).unwrap();
+    let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+    let lport = listener.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            tokio::spawn(async move {
+                let _ = handle_conn(stream, ServeMode::Pool(port), PageVerbs::empty()).await;
+            });
+        }
+    });
+    let status = |host: Option<String>| {
+        let secret = secret.clone();
+        async move {
+            let mut s = TcpStream::connect(("127.0.0.1", lport)).await.unwrap();
+            let host = host.map(|h| format!("Host: {h}\r\n")).unwrap_or_default();
+            s.write_all(format!("GET /a.txt?secret={secret} HTTP/1.1\r\n{host}Connection: close\r\n\r\n").as_bytes()).await.unwrap();
+            let mut raw = Vec::new();
+            tokio::time::timeout(std::time::Duration::from_secs(5), s.read_to_end(&mut raw)).await.expect("closed within 5s").unwrap();
+            String::from_utf8_lossy(&raw).split_whitespace().nth(1).unwrap().parse::<u16>().unwrap()
+        }
+    };
+    for host in [Some(format!("localhost:{lport}")), Some(format!("127.1:{lport}")), Some("127.0.0.1".into()), None] {
+        assert_eq!(status(host.clone()).await, 421, "Host {host:?}");
+    }
+    assert_eq!(status(Some(format!("127.0.0.1:{lport}"))).await, 200);
+    assert_eq!(status(Some("127.0.0.1:54321".into())).await, 200, "the port a window's proxy listens on");
     remove_root(OWNER);
     let _ = std::fs::remove_dir_all(&root);
 }

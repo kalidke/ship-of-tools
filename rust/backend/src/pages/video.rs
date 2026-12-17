@@ -33,7 +33,7 @@ use tokio::io::AsyncReadExt;
 use tokio::net::TcpListener;
 use tokio::net::TcpStream;
 
-use super::http::{content_type, read_request, serve_file, write_simple, Request};
+use super::http::{content_type, read_request, refuse_other_host, serve_file, write_simple, Request};
 use super::random_token;
 
 /// Live video grants: `token -> absolute path`, plus insertion order so the
@@ -163,6 +163,9 @@ pub(super) async fn handle_conn(mut stream: TcpStream) -> Result<()> {
 
 /// One request: the file its token grants, or a plain refusal. Returns whether the connection stays open.
 async fn serve_request(stream: &mut TcpStream, request: &Request) -> Result<bool> {
+    if let Some(keep) = refuse_other_host(stream, request).await? {
+        return Ok(keep);
+    }
     if request.method != "GET" && request.method != "HEAD" {
         return write_simple(
             stream,

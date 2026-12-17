@@ -34,7 +34,7 @@ async fn empty_file_sends_content_length_zero() {
         }
     });
     let mut s = TcpStream::connect(addr).await.unwrap();
-    s.write_all(format!("GET /{token} HTTP/1.1\r\nConnection: close\r\n\r\n").as_bytes())
+    s.write_all(format!("GET /{token} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n").as_bytes())
         .await
         .unwrap();
     let mut raw = Vec::new();
@@ -91,14 +91,14 @@ async fn a_refused_head_sends_no_body_before_the_next_reply() {
     let (r, mut w) = TcpStream::connect(addr).await.unwrap().into_split();
     let mut r = BufReader::new(r);
     // The token is not granted, so the HEAD is refused: 404 "no such grant", 13 bytes of body.
-    w.write_all(b"HEAD /no-such-grant HTTP/1.1\r\n\r\n")
+    w.write_all(format!("HEAD /no-such-grant HTTP/1.1\r\nHost: {addr}\r\n\r\n").as_bytes())
         .await
         .unwrap();
     let (head, body) = read_reply(&mut r, true).await;
     assert!(head.starts_with("HTTP/1.1 404 Not Found"), "got: {head}");
     assert!(head.contains("Content-Length: 13\r\n"), "got: {head}");
     assert!(body.is_empty());
-    w.write_all(format!("GET /{token} HTTP/1.1\r\n\r\n").as_bytes())
+    w.write_all(format!("GET /{token} HTTP/1.1\r\nHost: {addr}\r\n\r\n").as_bytes())
         .await
         .unwrap();
     let (head, body) = read_reply(&mut r, false).await;

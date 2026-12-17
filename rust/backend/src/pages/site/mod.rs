@@ -63,7 +63,7 @@ use tokio::net::TcpListener;
 use tokio::net::TcpStream;
 
 use super::random_token;
-use crate::pages::http::{content_type, read_request, serve_file, write_simple, Request};
+use crate::pages::http::{content_type, read_request, refuse_other_host, serve_file, write_simple, Request};
 use sot_protocol::{PageSlot, ReplyScope};
 
 mod grant;
@@ -634,20 +634,13 @@ async fn refuse_method(stream: &mut TcpStream, method: &str) -> Result<bool> {
 /// module script, a font), which it could read as a plain page anyway. Storage, cookies and workers stay lost.
 const SANDBOX_HEADERS: &str = "Content-Security-Policy: sandbox allow-scripts allow-downloads allow-popups allow-forms allow-modals\r\nAccess-Control-Allow-Origin: *\r\n";
 
-/// Whether a request's Host is the literal address `127.0.0.1` and a port, at any port: a window's proxy listens on a port
-/// the system gave it and a browser's Host names that one.
-fn is_loopback_host(host: &str) -> bool {
-    host.strip_prefix("127.0.0.1:").is_some_and(|port| !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit()) && port.parse::<u16>().is_ok())
-}
-
 /// One request, from its target to its reply. Returns whether the connection stays open.
 async fn serve_request(stream: &mut TcpStream, buf: &mut Vec<u8>, request: &Request, mode: ServeMode, verbs: &PageVerbs) -> Result<bool> {
     let (method, target, keep) = (request.method.as_str(), request.target.as_str(), request.keep);
-    // The prefix listeners answer a request whose Host is the literal loopback address and no other, before any nonce is
-    // looked up: every URL the daemon hands out has that form, and a name (`localhost`, one a page's author controls)
-    // that reaches the port gets no origin of its own to post from.
-    if !matches!(mode, ServeMode::Pool(_)) && !request.host.as_deref().is_some_and(is_loopback_host) {
-        return write_simple(stream, method, "421 Misdirected Request", "this page is served only at an address of the form 127.0.0.1:<port>", false).await;
+    // Every page listener answers a request whose Host is the literal loopback address and no other, before any nonce,
+    // secret or token is looked up (`refuse_other_host`).
+    if let Some(keep) = refuse_other_host(stream, request).await? {
+        return Ok(keep);
     }
     if method != "GET" && method != "HEAD" && method != "POST" {
         return refuse_method(stream, method).await;

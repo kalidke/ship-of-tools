@@ -15,7 +15,7 @@ async fn spawn_falls_back_to_ephemeral_when_preferred_taken() {
     let bound = bound_video_port().expect("actual port recorded");
     assert_ne!(bound, taken, "must not claim the squatted port");
     let mut s = TcpStream::connect(("127.0.0.1", bound)).await.unwrap();
-    s.write_all(b"GET /nosuchtoken HTTP/1.1\r\nHost: x\r\n\r\n")
+    s.write_all(format!("GET /nosuchtoken HTTP/1.1\r\nHost: 127.0.0.1:{bound}\r\n\r\n").as_bytes())
         .await
         .unwrap();
     let mut buf = [0u8; 128];

@@ -243,6 +243,22 @@ pub(crate) async fn write_simple<S: AsyncWrite + Unpin>(
     Ok(keep)
 }
 
+/// Whether a request's Host is the literal address `127.0.0.1` and a port, at any port: a window's proxy listens on a port
+/// the system gave it and a browser's Host names that one. Every URL the daemon hands out has this form, so a name that
+/// reaches a page listener (`localhost`, one a page's author rebinds to `127.0.0.1`) is no origin of a page it serves.
+pub(crate) fn is_loopback_host(host: &str) -> bool {
+    host.strip_prefix("127.0.0.1:").is_some_and(|port| !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit()) && port.parse::<u16>().is_ok())
+}
+
+/// The 421 for a request whose Host is not `is_loopback_host` (a missing or repeated one included), written and closing the
+/// connection: `Some(false)`; `None` when the Host is the literal address and the request goes on.
+pub(crate) async fn refuse_other_host<S: AsyncWrite + Unpin>(stream: &mut S, request: &Request) -> Result<Option<bool>> {
+    if request.host.as_deref().is_some_and(is_loopback_host) {
+        return Ok(None);
+    }
+    write_simple(stream, &request.method, "421 Misdirected Request", "this page is served only at an address of the form 127.0.0.1:<port>", false).await.map(Some)
+}
+
 /// A parsed single-range request against a body of known length.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum RangeReq {
