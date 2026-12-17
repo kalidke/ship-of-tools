@@ -307,7 +307,7 @@ fn run_state_fixtures(state: &mut State) -> Result<()> {
         ("a_resize_sets_the_bounds_shown_or_hidden_in_the_window", State::a_resize_sets_the_bounds_shown_or_hidden_in_the_window),
         ("an_unavailable_view_opens_the_home_page_in_the_browser", State::an_unavailable_view_opens_the_home_page_in_the_browser),
         ("no_frame_is_presented_while_the_home_base_shows", State::no_frame_is_presented_while_the_home_base_shows),
-        ("a_cut_back_drops_an_unfired_read_mark", State::a_cut_back_drops_an_unfired_read_mark),
+        ("the_home_key_drops_an_unfired_read_mark_and_arms_one_on_the_way_back", State::the_home_key_drops_an_unfired_read_mark_and_arms_one_on_the_way_back),
         ("the_shown_report_is_covered_under_the_home_base", State::the_shown_report_is_covered_under_the_home_base),
         ("a_native_key_under_the_home_base_goes_back_to_the_page", State::a_native_key_under_the_home_base_goes_back_to_the_page),
         ("where_no_view_can_be_made_the_press_asks_the_browser_and_nothing_before", State::where_no_view_can_be_made_the_press_asks_the_browser_and_nothing_before),

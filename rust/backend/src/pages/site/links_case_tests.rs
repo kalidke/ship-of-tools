@@ -207,3 +207,36 @@ async fn a_shared_grant_has_no_right_or_scope_on_a_document_reached_through_a_li
     }
     remove_root(OWNER);
 }
+
+/// A page a shared grant reaches outside its site folder (a share another person may write) is served on the grant's own
+/// address and sandboxed, so it has an opaque origin: it cannot read the framing page's address, and what it posts
+/// carries `Origin: null`, which the channel refuses. A document inside the folder is not sandboxed, and nothing under a
+/// shared grant exchanges.
+#[tokio::test]
+async fn a_document_outside_the_site_folder_is_served_sandboxed_under_a_shared_grant() {
+    let f = fixture();
+    write(&f.share.join("results/r1/page.html"), b"<p>linked</p>");
+    write(&f.repo.join("site/sub/index.html"), b"<p>sub</p>");
+    const OWNER: u64 = 8_000_000_093;
+    let nonce = set_root_scoped(OWNER, widened(&f).await, "site/index.html", ReplyScope::All, true).unwrap();
+    let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            tokio::spawn(async move { let _ = handle_conn(stream, ServeMode::Prefix, PageVerbs::empty()).await; });
+        }
+    });
+    for inside in ["site/index.html", "site/sub/", "site/sub/index.html"] {
+        let (status, head, _) = get(addr, &format!("/{nonce}/{inside}"), &[]).await;
+        assert!(status == 200 && !head.contains("Content-Security-Policy"), "{inside}: {head}");
+    }
+    for outside in ["site/lnk/results/r1/page.html", "data/results/r1/page.html"] {
+        let (status, head, body) = get(addr, &format!("/{nonce}/{outside}"), &[]).await;
+        assert_eq!(status, 200, "{outside}: a shared grant exchanges nothing: {head}");
+        assert!(head.contains("Content-Security-Policy: sandbox allow-scripts\r\n"), "{outside}: {head}");
+        assert_eq!(body_text(&body), "<p>linked</p>");
+    }
+    let (status, head, _) = get(addr, &format!("/{nonce}/site/nothing.html"), &[]).await;
+    assert_eq!(status, 404, "{head}");
+    remove_root(OWNER);
+}

@@ -122,20 +122,6 @@ fn the_home_page_has_the_same_rights_in_the_window_and_in_the_browser() {
 }
 
 #[test]
-fn focus_regained_gives_the_page_the_keys() {
-    let (mut view, made) = HomeView::recording(None);
-    let mut owner = HomeBase::new();
-    granted(&mut owner, &mut view);
-    let probe = made.borrow()[0].probe.clone();
-    let before = probe.calls().len();
-    view.run(&mut owner, Event::FocusRegained, &[]);
-    assert_eq!(probe.calls().len(), before, "hidden: the page is not given the keys");
-    view.run(&mut owner, Event::Toggle, &[]);
-    view.run(&mut owner, Event::FocusRegained, &[]);
-    assert_eq!(probe.calls()[before..], [Call::Show, Call::FocusView, Call::FocusView]);
-}
-
-#[test]
 fn a_gone_view_cuts_in_and_is_built_again() {
     let (mut view, made) = HomeView::recording(None);
     let mut owner = HomeBase::new();
@@ -152,19 +138,6 @@ fn a_gone_view_cuts_in_and_is_built_again() {
     assert_eq!(made.borrow()[0].probe.calls().len(), ended_calls, "the ended view is dropped, and hears nothing more");
     view.run(&mut owner, Event::Toggle, &[]);
     assert_eq!(made.borrow().len(), 2, "the next press builds a new view");
-}
-
-#[test]
-fn a_daemon_restart_reloads_the_page_in_place() {
-    let (mut view, made) = HomeView::recording(None);
-    let mut owner = HomeBase::new();
-    granted(&mut owner, &mut view);
-    view.run(&mut owner, Event::Toggle, &[]);
-    let probe = made.borrow()[0].probe.clone();
-    let moved = "http://127.0.0.1:1236/restarted/index.html";
-    view.run(&mut owner, Event::Granted(Ok(moved.into())), &[]);
-    assert_eq!(probe.calls().last(), Some(&Call::Navigate(moved.into())));
-    assert_eq!((made.borrow().len(), owner.shown()), (1, true), "the same view, still shown");
 }
 
 #[test]

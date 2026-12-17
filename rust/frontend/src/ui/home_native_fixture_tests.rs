@@ -204,9 +204,10 @@ impl State {
     }
 
     /// A mark armed before the page showed, and due while the person was away on it, is dropped at the press: the cut
-    /// back fires nothing, where a mark left standing would fire at the first frame after it.
+    /// back fires nothing, where a mark left standing would fire at the first frame after it. The press that brings the
+    /// window back arms a new one, so the session shown is marked read after the wait as after a switch.
     #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
-    pub(in crate::ui) fn a_cut_back_drops_an_unfired_read_mark(&mut self) -> Result<()> {
+    pub(in crate::ui) fn the_home_key_drops_an_unfired_read_mark_and_arms_one_on_the_way_back(&mut self) -> Result<()> {
         let (_sent, _made) = self.home_fixture(None);
         self.home_event(home::Event::Granted(Ok(URL.to_string())));
         let long_ago = std::time::Instant::now().checked_sub(std::time::Duration::from_secs(20)).unwrap_or_else(std::time::Instant::now);
@@ -217,6 +218,12 @@ impl State {
         anyhow::ensure!(
             self.selected.take_due_read_mark(std::time::Instant::now()).is_none(),
             "a mark armed before the page showed fired after the cut back"
+        );
+        let now = std::time::Instant::now();
+        anyhow::ensure!(self.selected.take_due_read_mark(now).is_none(), "the cut back's new mark was due at once");
+        anyhow::ensure!(
+            self.selected.take_due_read_mark(now + std::time::Duration::from_secs(11)).is_some(),
+            "the press that brought the window back armed no read mark"
         );
         Ok(())
     }
@@ -257,12 +264,23 @@ impl State {
     pub(in crate::ui) fn a_native_key_under_the_home_base_goes_back_to_the_page(&mut self) -> Result<()> {
         let (_sent, made) = self.home_fixture(None);
         self.home_event(home::Event::Granted(Ok(URL.to_string())));
-        anyhow::ensure!(!self.home_native_key(), "a key was taken with the page hidden");
+        anyhow::ensure!(!self.home_native_key(false), "a key was taken with the page hidden");
         self.home_event(home::Event::Toggle);
         let probe = made.borrow()[0].probe.clone();
         let before = probe.calls().len();
-        anyhow::ensure!(self.home_native_key() && self.home.shown(), "the key was not taken under the page");
+        anyhow::ensure!(self.home_native_key(false) && self.home.shown(), "the key was not taken under the page");
         anyhow::ensure!(probe.calls()[before..] == [Call::FocusView], "the keys did not go back to the page: {:?}", probe.calls());
+        // The home key is not the page's: it passes the guard, and its binding brings the window back.
+        let chord = crate::ui::input::keybindings::Modifiers {
+            ctrl: !cfg!(target_os = "macos"),
+            super_: cfg!(target_os = "macos"),
+            shift: true,
+            ..Default::default()
+        };
+        let key = winit::keyboard::Key::Character("h".into());
+        anyhow::ensure!(self.is_home_key(&key, None, chord), "the home key was not recognized");
+        anyhow::ensure!(!self.is_home_key(&winit::keyboard::Key::Character("j".into()), None, chord), "another key was taken for the home key");
+        anyhow::ensure!(!self.home_native_key(true) && self.home.shown(), "the home key did not pass the guard");
         self.home_event(home::Event::Toggle);
         Ok(())
     }

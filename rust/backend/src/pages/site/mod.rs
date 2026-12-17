@@ -728,10 +728,10 @@ async fn serve_request(stream: &mut TcpStream, buf: &mut Vec<u8>, request: &Requ
     let cookie_only = matches!(&capability, Capability::Pool { secret, .. } if secret.is_empty());
     // The shared right and, with it, the reply scope belong to every document inside the site folder, so the page
     // moves among them with no exchange; a document reached through a link out of the folder has neither.
-    let in_site = grant.is_shared() && in_site_folder(&grant.site, &decoded).await;
-    let scope = if ordinary || cookie_only { ReplyScope::None } else { grant.scope_at(&decoded, in_site) };
+    let scope_at = |in_site: bool| if ordinary || cookie_only { ReplyScope::None } else { grant.scope_at(&decoded, in_site) };
     if method == "POST" {
-        return verbs.serve(stream, buf, request, &capability, &scope, in_site, set_cookie.as_deref()).await;
+        let in_site = grant.is_shared() && in_site_folder(&grant.site, &decoded).await;
+        return verbs.serve(stream, buf, request, &capability, &scope_at(in_site), in_site, set_cookie.as_deref()).await;
     }
 
     // Percent-decode the per-root path and resolve it. `resolve_and_open` does
@@ -746,7 +746,11 @@ async fn serve_request(stream: &mut TcpStream, buf: &mut Vec<u8>, request: &Requ
         Err(r) => return write_simple(stream, method, r.status, &r.body, keep).await,
     };
 
-    if grant.is_direct() && scope == ReplyScope::None && !ordinary && content_type(&resolved).starts_with("text/html") {
+    let in_site = grant.is_shared() && resolved.starts_with(&grant.site.content_root);
+    let scope = scope_at(in_site);
+    // A grant with the shared right never exchanges: a document outside its folder is served on the grant's own address,
+    // sandboxed (below), so it can use no authority of the grant.
+    if grant.is_direct() && !grant.is_shared() && scope == ReplyScope::None && !ordinary && content_type(&resolved).starts_with("text/html") {
         let location = match mode {
             ServeMode::Prefix => {
                 let Some(nonce) = set_grant(capability.owner(), Grant::ordinary(grant.site.clone())) else {
@@ -762,7 +766,7 @@ async fn serve_request(stream: &mut TcpStream, buf: &mut Vec<u8>, request: &Requ
 
     // no-cache so a rebuilt site is picked up without a hard browser refresh.
     let mut extra = String::from("Cache-Control: no-cache\r\n");
-    if grant.is_embed() {
+    if grant.is_embed() || (grant.is_shared() && !in_site) {
         extra.push_str("Content-Security-Policy: sandbox allow-scripts\r\n");
     }
     if let Some(cookie) = &set_cookie {

@@ -109,12 +109,13 @@ it again shows the native window as you left it, and the page comes back as it w
 the page shows that session in the native window. Closing the window while the page shows returns to the native window
 first, then closes as it always does. Coming back to the window after another program had the keys (Alt+Tab) gives the
 page the keys again, and a session you were looking at for less than ten seconds before you opened the page is not marked
-read. A session you ask what you are looking at is told that the preview is covered while the page shows.
+read; the session shown when you come back is marked read after ten seconds, as after a switch. While the page shows, the
+home key always brings the native window back, even when the page has lost the keys. A session you ask what you are looking at is told that the preview is covered while the page shows.
 
 Limits: while the page has the keys the window sees none of your keys, mouse or wheel, so a session's command that picks
-the window you used last may pick another window. On Windows the window's last picture shows for a moment (30 to 50 ms)
-before the native window is drawn again. A session on another computer shown in the page is answered by the page, since
-the window can switch only to a session of the computer it shows. A link in the page to another address opens in your
+the window you used last may pick another window. On Windows the window's last picture shows for a moment (30 to 50 ms, measured once with a Windows web view at scale 2)
+before the native window is drawn again. A session on another computer than the one the window shows is refused when you
+choose it in the page: the computer that holds it names its daemon in the refusal. A link in the page to another address opens in your
 browser. A change to your key bindings reaches the page only when its view is built again, after the window restarts or
 the page's view ends.
 

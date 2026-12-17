@@ -22,7 +22,7 @@ fn the_same_url_again_changes_nothing() {
 }
 
 #[test]
-fn a_new_url_navigates_keeping_the_place() {
+fn a_new_url_navigates_the_view_that_stands() {
     let mut owner = HomeBase::new();
     granted(&mut owner, URL);
     let restarted = "http://127.0.0.1:1236/other/index.html";

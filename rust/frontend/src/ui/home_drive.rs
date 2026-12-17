@@ -288,13 +288,15 @@ impl State {
             }
         }
         let chords = self.bindings.view_chords(Action::HomeToggle);
+        let (pressed, was_shown) = (matches!(event, Event::Toggle), self.home.shown());
         let ran = self.home_view.run(&mut self.home, event, &chords);
         for words in ran.says {
             self.status.set(words);
         }
-        if ran.pressed && self.home.shown() {
-            // The window is not seen while the page shows, so a mark armed before it is not earned by the time spent there.
-            self.selected.arm_read_mark(false, std::time::Instant::now());
+        if pressed && was_shown != self.home.shown() {
+            // The window is not seen while the page shows, so a mark armed before it is not earned by the time spent
+            // there; the press that brings the window back starts a new wait, as a person's switch does.
+            self.selected.arm_read_mark(was_shown, std::time::Instant::now());
         }
         if let (true, Some(why)) = (ran.pressed, ran.unavailable) {
             self.home_in_browser(&why);
@@ -326,14 +328,19 @@ impl State {
         self.status.set(words);
     }
 
+    /// Whether a key is the home key (`home.toggle`, whatever the person bound it to).
+    pub(in crate::ui) fn is_home_key(&self, key: &winit::keyboard::Key, base: Option<&winit::keyboard::Key>, m: crate::ui::input::keybindings::Modifiers) -> bool {
+        self.bindings.resolve(key, base, m, false, |a| a == Action::HomeToggle) == Some(Action::HomeToggle)
+    }
+
     /// A key reached the window natively while the page shows: it goes to no pane, and the keys go back to the page.
-    /// True when the page took it.
-    pub(in crate::ui) fn home_native_key(&mut self) -> bool {
-        let shown = self.home.shown();
-        if shown {
+    /// True when the page took it. The home key is not the page's: it goes on to its binding, which brings the window back.
+    pub(in crate::ui) fn home_native_key(&mut self, is_home_key: bool) -> bool {
+        let taken = self.home.shown() && !is_home_key;
+        if taken {
             self.home_event(Event::FocusRegained);
         }
-        shown
+        taken
     }
 
     /// The frame's drain of what the view said: its chord is the home key pressed inside the page. The addresses the

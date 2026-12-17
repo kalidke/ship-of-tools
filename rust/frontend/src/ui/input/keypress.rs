@@ -22,15 +22,17 @@ pub(in crate::ui) struct KeyPress<'a> {
 }
 
 pub(in crate::ui) fn keyboard_input(state: &mut State, event_loop: &ActiveEventLoop, modifiers: ModifiersState, event: KeyEvent, is_synthetic: bool) {
-    if state.home_native_key() {
+    let mods = Modifiers { ctrl: modifiers.control_key(), alt: modifiers.alt_key(), shift: modifiers.shift_key(), super_: modifiers.super_key() };
+    // The home key is the one key the page does not keep: it brings the window back even when the page has lost the keys.
+    let home_key = state.is_home_key(&event.logical_key, Some(&event.key_without_modifiers()), mods);
+    if state.home_native_key(home_key) {
         return;
     }
     // What is drawn over the reply bar decides who gets this key, so the bar is told before any layer reads it.
     state.observe_reply_bar();
     let keep = state.focus_prompts.quit_choice();
     let quit_again = keep.is_some() && state.bindings.resolve(&event.logical_key, Some(&event.key_without_modifiers()),
-        Modifiers { ctrl: modifiers.control_key(), alt: modifiers.alt_key(), shift: modifiers.shift_key(),
-            super_: modifiers.super_key() }, false, |a| a == Action::Quit) == Some(Action::Quit);
+        mods, false, |a| a == Action::Quit) == Some(Action::Quit);
     input_continuation(state, &event.logical_key, event.repeat, is_synthetic, event.state == ElementState::Pressed,
         keep, quit_again, |state| prepare_keyboard_input(state, modifiers, &event),
         |state| state.reply_bar_key(bar_key_kind(&event.logical_key, event.repeat, modifiers), std::time::Instant::now()),

@@ -1262,7 +1262,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   `home_base` slot, the reply scope `all` and the shared right (the hello is the only ask, so a slot has one open in
   flight on a link; a link that drops during it tells the owner nothing, and the next hello asks again), and the hub's reply (`IncomingEvt::DocsSlotOpened`, through the page proxy
   for a remote hub) is the owner's `Granted`. The same URL again changes nothing (a reconnect reloads nothing); a new one
-  (a daemon restart ends every grant) is `Navigate` on the view that stands, which keeps the page's place; a refusal is
+  (a daemon restart ends every grant) is `Navigate` on the view that stands, which loads the new address (nothing on this branch keeps the page's place across it: a view that does has to bring that, and a person on a page of the site comes back to its top; unbuilt, with the views); a refusal is
   kept, with the hub's name, and is what the next press says. The owner returns effects for each event (`Toggle`,
   `GoTo`, `CloseRequest`, `FocusRegained`, `Gone`): build the view hidden, show it and give it the keys, cut in (the
   window has the keys and the view hides), give the page the keys, say words. `home_drive::HomeView` is the one holder of
@@ -1289,25 +1289,31 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   that open, with an address of its own. A keybindings change does not reach a view that stands: its chords are the ones
   resolved when it was built, until the view is built again. The edges: the window gaining the focus (`Focused(true)`)
   and any key that reaches the window natively while the page shows (`home_native_key`, the first line of
-  `keyboard_input`) give the page the keys again and go to no pane; the press that shows the page drops a read mark
-  not yet fired (a session seen under ten seconds before it stays unread, and a go-to from the page arms a new one);
+  `keyboard_input`) give the page the keys again and go to no pane, except the home key (`is_home_key`, the binding of `home.toggle` whatever
+  it is bound to), which passes the guard so that it always brings the window back, even when the page has lost the keys;
+  the press that shows the page drops a read mark not yet fired (a session seen under ten seconds before it stays unread,
+  and a go-to from the page arms a new one), and the press that brings the window back arms a new one, as a person's
+  switch does (`the_home_key_drops_an_unfired_read_mark_and_arms_one_on_the_way_back`);
   `fe.shown` reports the preview covered while the page shows (`shown_covered`). Limits: while the page has the keys
   the window gets no key, mouse or wheel event, so presence is not reported and a command that picks the window used
-  last may pick another; on Windows the window's last picture shows for 30 to 50 ms before the next frame; a session of
-  another computer is answered by the page, since the window switches only to a session of the computer it shows. The
+  last may pick another; on Windows the window's last picture shows for a moment before the next frame (30 to 50 ms, measured once with a
+  Windows web view at scale 2, which this build does not have yet); a go-to for a session of another computer than the
+  one the window shows is refused by the hub (`not_a_row`, naming that computer's daemon). The browser path, which every
+  platform takes today, returns before any read mark is touched, so a session left within ten seconds is marked read while
+  the person is in the browser, as after Alt+Tab. The
   `Focused(true)` line in `app/handler.rs` and the `keyboard_input` guard need a winit event no test can build, so
   only the functions they call are tested. Tests: `home::tests::{a_hello_of_the_hub_asks_for_the_home_grant, the_same_url_again_changes_nothing,
-  a_new_url_navigates_keeping_the_place, a_refused_grant_is_told_at_the_press, home_base_transitions}`;
+  a_new_url_navigates_the_view_that_stands, a_refused_grant_is_told_at_the_press, home_base_transitions}`;
   `home_drive::tests::{home_toggle_shows_the_view_then_gives_it_the_keys, a_cut_in_gives_the_window_the_keys_before_it_hides_the_view,
   a_resize_sets_the_bounds_shown_or_hidden, a_press_with_no_view_to_make_says_why_and_the_next_press_tries_again,
   a_view_that_ended_is_built_again_at_the_next_press, the_view_is_built_with_the_resolved_chords_and_the_windows_area,
   a_dropped_views_late_event_acts_on_nothing, a_window_where_no_view_can_be_made_says_so_before_any_grant,
   an_address_outside_the_page_is_heard_only_while_the_page_shows, the_home_page_has_the_same_rights_in_the_window_and_in_the_browser,
-  focus_regained_gives_the_page_the_keys, a_gone_view_cuts_in_and_is_built_again, a_daemon_restart_reloads_the_page_in_place}`;
+  a_gone_view_cuts_in_and_is_built_again}`;
   `input::keybindings::tests::{home_toggle_is_a_window_key, the_home_chord_converts_on_every_os}`; the State fixtures of
   `window_minimized` (`home_native_fixture_tests.rs`: `home_base_round_trip`, `a_resize_sets_the_bounds_shown_or_hidden_in_the_window`,
   `an_unavailable_view_opens_the_home_page_in_the_browser`, `no_frame_is_presented_while_the_home_base_shows` (which also
-  holds the page's own chord cutting in and a new grant navigating the view that stands), `a_cut_back_drops_an_unfired_read_mark`, `where_no_view_can_be_made_the_press_asks_the_browser_and_nothing_before`,
+  holds the page's own chord cutting in and a new grant navigating the view that stands), `the_home_key_drops_an_unfired_read_mark_and_arms_one_on_the_way_back`, `where_no_view_can_be_made_the_press_asks_the_browser_and_nothing_before`,
   `only_the_declared_hub_is_asked_for_the_home_page`, `an_address_outside_the_page_is_passed_on_only_while_the_page_shows`,
   `the_shown_report_is_covered_under_the_home_base`, `a_native_key_under_the_home_base_goes_back_to_the_page`, and
   `a_close_request_cuts_in_first` through the real event), on a recorder of the view; no real view has run in the window. The

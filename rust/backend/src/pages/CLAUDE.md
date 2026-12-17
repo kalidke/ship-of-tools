@@ -57,8 +57,10 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   rides the prefix server only (`root_relative_links` refuses a root-relative page: the pool mints its secret anew
   at each open), is confined as an ordinary open (`outside_workspace`) and is refused with a `sot-page:` path
   (`page_grant_in_slot`). An older daemon ignores the field and opens an ordinary grant, which eight later opens evict.
-  Limits: a page reached by a link from the home page has an ordinary grant, which eight later opens end (the page's
-  own Back returns to the home page), and it keeps the rights it was opened with until then. Tests: `site/tests.rs::slot_tests` (`a_replaced_slot_ends_the_page_it_framed`, and a change of reply scope alone ends the URL);
+  Limits: only the window's own slot opens are kept by later opens. An ordinary open, which is what the home page's
+  browser path makes today on every platform, is one of the eight and ends with the ninth later open; so does a page
+  the home page asks the window to open with the `open` verb. A page inside the slot's site folder is the same grant,
+  not another. Tests: `site/tests.rs::slot_tests` (`a_replaced_slot_ends_the_page_it_framed`, and a change of reply scope alone ends the URL);
   `tests/site_root.rs` (`a_slot_open_after_the_sites_root_moves_serves_what_an_ordinary_open_serves`,
   `a_slot_open_keeps_the_url_of_the_same_page_and_ends_it_for_another_site`); `tests/page_channel.rs`
   (`a_slot_open_asks_for_its_authority_as_any_open_does`, `a_page_grant_is_not_opened_in_a_slot`,
@@ -67,7 +69,8 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   workspace id, or `all`. A row request resolves an id or slug to the canonical workspace id and refuses a page outside
   that row's canonical project folder, or a row root holding the home folder, with a reason and no URL. The folder's
   index must also stay inside that row. An all-row grant retains ordinary docs confinement to a known workspace.
-  Scope belongs to the entry's URL path (a folder URL and its index are the same entry), never the site tree. A document
+  Scope belongs to the entry's URL path (a folder URL and its index are the same entry), never the site tree, except in a
+  grant that also has the shared right (below). A document
   or POST body cannot set or upgrade it. `states.reply_scope` reports `{scope: "none"}`, `{scope: "row", workspace_id}`
   or `{scope: "all"}` from the requesting capability and entry, even when an older frontend discarded the opener's field.
 - Navigation from a scoped entry that has no shared right to another HTML document exchanges its capability through a
@@ -97,15 +100,25 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   (`shared_needs_relative_urls`, the page must use relative URLs), since a pool port's cookie is held by every page the
   port served before. Unlike the reply scope, which belongs to one entry, the right belongs to the whole grant, so the
   page may navigate among its own files, and a grant opened with both `shared` and a reply scope carries the scope to every
-  document of the site folder as it carries the right, so moving among them exchanges nothing: one address, one
-  authority, and the window's later opens never end it (the home page's map and project pages, moved between with Enter and
-  Escape). Both cover the documents inside the site folder only: a document reached through a tracked link to a
-  share outside it (which other people may write) is served and has neither, decided at each request from the document's
-  resolved path (`in_site_folder`), and a scoped page with no right still exchanges on such a link. A document of any other grant, an embedded or an opened question page included,
+  document of the site folder as it carries the right, so moving among them exchanges nothing (the home page's map and
+  project pages, moved between with Enter and Escape), and the window's own later opens, which replace only the slot,
+  never end the grant. Both cover the documents inside the site folder only: a document reached through a tracked link to
+  a share outside it (which other people may write), or framed by a page of the folder, is served on the grant's own
+  address with `Content-Security-Policy: sandbox allow-scripts`, as an embed is, and has neither: its origin is opaque, so
+  it cannot read its framing page's address and what it posts carries `Origin: null`, which the channel refuses
+  (403 `forbidden`). Which side a document is on is decided at each request from its resolved path
+  (`resolved.starts_with(content_root)` for a GET, `in_site_folder` for a POST). Nothing under a grant with the shared right
+  exchanges; a scoped grant without it still exchanges on a link to another HTML document, as above. Measured in headless
+  Chrome 134 (a grant with reply scope `all` and the shared right, a share page reached by a link and one framed by a page
+  of the folder): without the sandbox the page read the grant's nonce from `document.referrer` or `parent.location` and its
+  `states` POST answered 200 with scope `all` and the right; with it `parent.location` throws, the referrer still shows the
+  nonce, and every `fetch` or `XMLHttpRequest` of the page, to its own files or to the channel, fails. `<script src>` and
+  images from the share still load. Cost: a results page on a share that `fetch`es its own data does not work under the
+  grant. A document of any other grant, an embedded or an opened question page included,
   never has it, and nothing a page sends (a body, a query) sets or raises it. `states.shared` reports it for the
   requesting document, and the page channel hands it to the verbs beside the reply scope as a plain bool (`site/mod.rs`
   to `PageVerbs::serve` and `dispatch`). Confinement is `docs.open`'s, unchanged: a page outside every known workspace is
-  refused whether or not it asks for the right. The three shared verbs below check it. Limits the home page keeps: every prefix page shares one origin (`http://127.0.0.1:<port>`), so a page
+  refused whether or not it asks for the right. The three shared verbs below check it. Limits the home page keeps: the map and the project page are one grant and share one nonce, so the frame one of them embeds (`EMBED_OF` is keyed by the calling nonce) is the other's too: a question page the project page frames ends the one the map framed. A scoped grant without the right has the same referrer route as above for a page its entry links to (it predates the right; `Referrer-Policy` is not sent). Every prefix page shares one origin (`http://127.0.0.1:<port>`), so a page
   holding the right opens other pages only through the `open` verb, never `window.open` (an opened page would hold
   `opener`), and keeps its own URL, which holds its nonce, out of storage that other prefix pages read.
 - Three verbs read and change the person's shared workspace records: `shared.read` (with an optional `after`, a
