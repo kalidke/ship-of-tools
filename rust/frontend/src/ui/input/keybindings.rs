@@ -105,7 +105,7 @@ actions! {
     ToggleWidePreview, "layout.wide_preview", ["Alt++"], "Wide preview", "Hide or show the agent column to give the preview more room.", "Window", Global;
     Selfie, "view.selfie", ["Primary+Shift+s"], "Screenshot", "Save a PNG of the whole frontend window.", "Window", Global;
     StripCycleOrder, "strip.cycle_order", ["Primary+Shift+o"], "Session order", "Cycle the session strip's order: by state, alphabetical, by recent activity.", "Window", Global;
-    HomeToggle, "home.toggle", ["Primary+Shift+h"], "Home page", "Show the home page in the window; Enter on a session in it shows that session here. Where the window cannot show a page (every platform for now) it opens in the browser.", "Window", Global;
+    HomeToggle, "home.toggle", ["Primary+Shift+h"], "Home page", "Show the home page in the window; Enter on a session in it shows that session here. Where the window cannot show a page (a Mac, a Wayland window, a Linux computer without sot-webview and its libraries) it opens in the browser.", "Window", Global;
     ToggleReplDrawer, "drawer.repl", ["Primary+j"], "Julia drawer", "Show the Julia REPL, again for full height, again to hide it. Changing drawer views keeps Julia running.", "Drawers", Global;
     ToggleTerminalDrawer, "drawer.terminal", ["Primary+t"], "Terminal drawer", "Show the frontend-local terminal, again for full height, again to hide it.", "Drawers", Global;
     ToggleMonitorDrawer, "drawer.monitor", ["Primary+m"], "Monitor drawer", "Show host resource charts, again for full height, again to hide them.", "Drawers", Global;
