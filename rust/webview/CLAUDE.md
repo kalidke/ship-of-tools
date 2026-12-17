@@ -3,19 +3,20 @@
 Crate `sot-webview`, a leaf the window (fe-ui's contract, `rust/frontend/src/ui/CLAUDE.md`) depends on; it depends
 on `sot-platform`, `raw-window-handle`, `url` and serde, and nothing of the frontend's. It holds what the window needs to show
 a page the daemon granted in the system's own web view (WebView2 on Windows, WebKitGTK on Linux under X11), with no web
-engine of ours: the surface the window drives, the events it drains, the rules every view keeps. The Windows view is built (`windows`, in the window's own process); on every other platform `open`
-answers `Unavailable` with words naming where views work, and `available` says the same before a view is asked for, until the
-Linux client lands. The Linux view is a helper process
-of its own, `sot-webview` (the `helper` feature, off by default, so no ordinary build links GTK or WebKit), built and
-tested here and not yet started by anything. The Linux release archive carries it beside `sot` (`scripts/CLAUDE.md`, the
-release's artifacts), optional everywhere an archive is read.
+engine of ours: the surface the window drives, the events it drains, the rules every view keeps. The Windows view is built (`windows`, in the window's own process). On Linux under X11 the view is a helper process
+of its own, `sot-webview` (the `helper` feature, off by default, so no ordinary build links GTK or WebKit, the window's
+included), which the window starts beside its own program and drives through `linux_client`; the Linux release archive
+carries it beside `sot` (`scripts/CLAUDE.md`, the release's artifacts), optional everywhere an archive is read. On every
+other platform, on a Wayland window and on a Linux window with no helper beside the program, `open` answers `Unavailable`
+with words, and `available` says the same before a view is asked for.
 
 Owns: the `View` trait (`show`, `hide`, `set_bounds` with the size of the window's client area in physical pixels, which a view fills from its top left corner, `set_zoom` with the window's scale, `navigate`,
 `focus_view`, `focus_parent`), the `Event` queue (`Chord(index)`, `Outside(url)`, `Gone(words)`; the window keeps
 a clone of `Events` and drains it in its frame upkeep, and every push calls the window's wake), `Spec` (what a view is built
 with, hidden), `available`, `open`, the origin rule and the fragment rule (`rules`), the dead proxy and WebView2's browser arguments and data folder
 (`rules`; only this crate calls them), the neutral chord's data (`chord`), the Windows view (`windows`), the lines between the
-window and the helper (`wire`) and the helper (`helper`, `bin/sot-webview.rs`, `scripts/build-webview-helper.sh`).
+window and the helper (`wire`), the Linux view, which is the window's end of the helper (`linux_client`), and the helper
+(`helper`, `bin/sot-webview.rs`, `scripts/build-webview-helper.sh`).
 
 Rests on: `sot-platform` (the daemon's state folder and the computer's name), wry 0.58.2 on Windows (WebView2: the
 runtime is Windows 11's, and a computer without it gets `Unavailable`), in the helper wry 0.58.2 on GTK 3 and WebKitGTK
@@ -27,7 +28,7 @@ URL (a URL carries a grant).
 ## Guarantees
 1. **A window that cannot show a page says so before one is asked for.** `available` answers `Unavailable` with words
    for the status line, or `Ok` where `open` can build a view, and `open` answers the same, so the window asks the
-   daemon for a page's grant only where a view can be made. Test: `open_on_appkit_or_wayland_is_unavailable_with_words_and_available_says_the_same`.
+   daemon for a page's grant only where a view can be made (on Linux, an X window with the helper beside the program). Test: `open_on_appkit_or_wayland_is_unavailable_with_words_and_available_says_the_same`.
 2. **Events keep their order and wake the loop.** `Events::push` queues and calls the window's wake; `take` returns the
    queued events oldest first. Test: `events_queue_in_order_and_each_push_wakes_the_loop`.
 3. **A view loads only its granted origin.** `Origin::of(url)` takes the scheme, host and port the URL parser reads, so
@@ -147,6 +148,26 @@ URL (a URL carries a grant).
    closes its window (WebKit's view is destroyed), when WebKit's web process ends and when a load fails other than by
    being cancelled; the window builds another view. A cancelled load (a refused redirect, one another replaced) says
    nothing. Test: `helper_says_gone_when_the_page_ends`.
+19. **The window's end of the helper starts it, drives it and ends it, each failure in words.** `open` on an Xlib or Xcb
+   window starts `sot-webview` from the folder of the running program, from the calling thread, with `GDK_BACKEND=x11` and
+   the rest of the window's environment, and returns once the helper's first line, its hello, has come within 10 s and
+   names this window's protocol, having sent `Open`. A helper that is not there, does not start (the last line it wrote to
+   its standard error, the loader's when a library is missing, is in the words), speaks another protocol or says nothing
+   in 10 s is `Unavailable` with those words and is killed and reaped. Each `View` call is one line to the helper's
+   standard input and returns at once; each event line it writes is queued on the window's `Events`; a line that is not of
+   the protocol is dropped and never said, since it can carry a grant's address, and nothing of the protocol is logged. A
+   helper that ends without having told `Gone` is told as `Gone` in its last line. The helper ends with its view: on
+   drop the window closes its input, kills the helper a second later if it has not ended, and reaps it; that end is not
+   told as a loss. A Wayland window gets no helper. Tests (`src/linux_client_tests.rs`, stand-in helpers that are shell
+   scripts): `a_missing_helper_is_unavailable_with_words`, `a_missing_library_reaches_the_person_as_the_loaders_line`,
+   `another_protocol_is_refused_with_words`, `a_silent_helper_is_ended_after_its_bound`,
+   `the_helper_ends_with_its_view`, `every_call_is_one_line_to_the_helper_in_order`,
+   `what_the_helper_says_reaches_the_events_and_an_unreadable_line_is_dropped_unsaid`,
+   `a_helper_that_ends_unasked_is_told_once_in_its_own_words`, `a_wayland_window_gets_no_helper`,
+   `an_x_window_is_available_where_the_helper_stands`; and with the real helper under Xvfb (`tests/linux_client.rs`)
+   `the_window_shows_hides_and_ends_a_page_through_the_client`: built hidden shows nothing, shown fills the window to its
+   corners, the window's redraws arrive while it does, a hide gives the window's frame back, and no helper outlives the view.
+
 
 The neutral chord (`Chord`) is a lowercase letter or another character, F1 to F24 or an arrow, with Ctrl, Alt, Shift and
 Super as flags. The window converts its resolved key table's chords to it (the table, and what `Primary` means, are the
@@ -154,10 +175,10 @@ window's); a chord the form cannot express is not taken from the page, a stated 
 `Spec::chords` matched. No test of this crate claims the window's conversion; the Windows view's own, from virtual keys,
 is guarantee 10, and the helper's, from GDK key values, guarantee 15.
 
-Limits of the helper: nothing starts it yet, so a page of the window reaches it only through the tests. A shifted digit
+Limits of the helper: a shifted digit
 or other symbol is not a chord on Linux (GDK reports its symbol). A link a person clicks inside a page's own frame, to another
 origin, is said as `Outside` like one in the page. Not measured: that WebKitGTK marks a touch or a keyboard activation of a link as started by a person, a window manager
-(focus under click-to-focus), the window's own wgpu frame as the frame the cut shows, hardware GL, Wayland, a desktop's
+(focus under click-to-focus), the window's own wgpu frame as the frame the cut shows (the client's test draws the window's frame with Xlib), the product's window with the real helper, hardware GL, Wayland, a desktop's
 XSETTINGS, Ubuntu 22.04 and 24.04.
 
 Limits of the Windows view:
@@ -175,14 +196,16 @@ Limits of the Windows view:
 - A build that fails leaves wry's hidden container window.
 
 ## Tests
-`cargo test -p sot-webview --locked` on any computer: every rule is pure, and on Linux the crate builds
+`cargo test -p sot-webview --locked` on any computer: every rule is pure (the Linux client's too, against stand-in helpers), and on Linux the crate builds
 no GTK, WebKit or WebView2 code. The helper's tests (`tests/helper_x11.rs`) need the `helper` feature, Xvfb and a session
 bus, and each starts a private X server with no window manager and a stand-in window of another process
 (`examples/stand_in_window.rs`, a winit window painting flat frames); the page is a green one with a red and a blue square
 that reports back to a loopback server what the view lets it see, the server of `tests/common/server.rs`, which the
 Windows view's desktop tests use too. The hosted Linux job (`rust.yml`) installs
 `libwebkit2gtk-4.1-dev` and runs them. On a computer without the development packages:
-`dbus-run-session -- scripts/build-webview-helper.sh test -p sot-webview --features helper -- --test-threads 1`. The
+`dbus-run-session -- scripts/build-webview-helper.sh test -p sot-webview --features helper -- --test-threads 1`, which also
+runs the client's test with the real helper (`tests/linux_client.rs`: a winit window of the test, the helper linked beside the
+test program for its length); the client's stand-in helpers are in `cargo test -p sot-webview` on any Linux computer. The
 window's own tests hold a recorder of the `View` trait (`ui/home_drive.rs`), since only the window needs one.
 
 The Windows view's desktop tests (`src/windows_tests.rs`) need a logged-in Windows 11 session, since an ssh session has no

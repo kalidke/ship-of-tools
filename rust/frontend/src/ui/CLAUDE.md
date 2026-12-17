@@ -1269,7 +1269,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   kept, with the hub's name, and is what the next press says. The owner returns effects for each event (`Toggle`,
   `GoTo`, `CloseRequest`, `FocusRegained`, `Gone`): build the view hidden, show it and give it the keys, cut in (the
   window has the keys and the view hides), give the page the keys, say words. `home_drive::HomeView` is the one holder of
-  the view (`sot_webview::View`, made by `sot_webview::open` on the window, hidden, with the chords the key table
+  the view (`sot_webview::View`, made by `sot_webview::open` on the window, hidden (on Linux under X11 a helper process beside `sot`, which the window starts and ends with the view and which keeps GTK and WebKit out of the window's own build), with the chords the key table
   resolved for `home.toggle`, so an override reaches it; the table's `view_chords` is the one conversion from a
   resolved chord to the view's neutral one) and applies the effects in order. The key `home.toggle` (`Primary+Shift+h`)
   shows the view and then gives it the keys; pressed again, or the view's own chord from inside the page, it cuts in.

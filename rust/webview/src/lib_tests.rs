@@ -7,6 +7,8 @@ use std::sync::Arc;
 use raw_window_handle::{
     AppKitWindowHandle, HandleError, HasWindowHandle, RawWindowHandle, WaylandWindowHandle, WindowHandle,
 };
+#[cfg(target_os = "linux")]
+use raw_window_handle::{XcbWindowHandle, XlibWindowHandle};
 
 use super::{available, open, Bounds, Event, Events, Spec, WHERE_VIEWS_WORK};
 
@@ -40,6 +42,26 @@ fn open_on_appkit_or_wayland_is_unavailable_with_words_and_available_says_the_sa
         assert_eq!(why.0, WHERE_VIEWS_WORK);
         assert!(why.0.contains("Windows") && why.0.contains("X11"), "the words say where views work: {}", why.0);
         assert_eq!(available(&Handle(raw)), Err(why), "one answer, before and at the open");
+    }
+}
+
+/// A Wayland window gets no helper (not even a look for one), and says where views work.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_wayland_window_gets_no_helper() {
+    let raw = RawWindowHandle::Wayland(WaylandWindowHandle::new(NonNull::<std::ffi::c_void>::dangling()));
+    let Err(why) = open(&Handle(raw), spec()) else { panic!("a view on Wayland") };
+    assert_eq!(why.0, WHERE_VIEWS_WORK);
+}
+
+/// An X window is available exactly where the helper stands beside the program, and `available` says what `open` will.
+#[cfg(target_os = "linux")]
+#[test]
+fn an_x_window_is_available_where_the_helper_stands() {
+    let xlib = RawWindowHandle::Xlib(XlibWindowHandle::new(0x40_0001));
+    let xcb = RawWindowHandle::Xcb(XcbWindowHandle::new(std::num::NonZeroU32::new(0x40_0001).unwrap()));
+    for raw in [xlib, xcb] {
+        assert_eq!(available(&Handle(raw)).err(), crate::linux_client::helper_beside_exe().err());
     }
 }
 

@@ -19,6 +19,10 @@ required-features = ["helper"]
 name = "helper_x11"
 required-features = ["helper"]
 
+[[test]]
+name = "linux_client"
+required-features = ["helper"]
+
 [[example]]
 name = "stand_in_window"
 required-features = ["helper"]

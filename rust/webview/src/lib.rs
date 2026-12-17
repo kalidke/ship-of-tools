@@ -6,6 +6,8 @@ mod rules;
 pub mod wire;
 #[cfg(windows)]
 mod windows;
+#[cfg(target_os = "linux")]
+mod linux_client;
 
 /// The Linux helper's code, for its binary; the window never calls it.
 #[cfg(all(target_os = "linux", feature = "helper"))]
@@ -15,7 +17,7 @@ use std::collections::VecDeque;
 use std::fmt::Display;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle};
+use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use serde::{Deserialize, Serialize};
 
 pub use chord::{Arrow, Chord, ChordKey};
@@ -104,36 +106,47 @@ fn failed(why: &dyn Display) -> Unavailable {
 }
 
 /// Why no view can be made for a window of this kind.
-fn no_view(raw: &Result<RawWindowHandle, HandleError>) -> Unavailable {
-    let words = match raw {
-        Ok(RawWindowHandle::Win32(_) | RawWindowHandle::Xlib(_) | RawWindowHandle::Xcb(_)) => {
-            "this build has no web view for this window yet"
-        }
-        _ => WHERE_VIEWS_WORK,
-    };
-    Unavailable(words.into())
+fn no_view() -> Unavailable {
+    Unavailable(WHERE_VIEWS_WORK.into())
 }
 
-/// Whether any view can be made for `window`, before one is asked for: the window asks a page's grant only if so.
+/// Whether any view can be made for `window`, before one is asked for: the window asks a page's grant only if so. On
+/// Linux that is an X11 window and the helper beside the program.
 pub fn available(window: &dyn HasWindowHandle) -> Result<(), Unavailable> {
     let raw = window.window_handle().map(|h| h.as_raw());
     #[cfg(windows)]
     if let Ok(RawWindowHandle::Win32(_)) = raw {
         return Ok(());
     }
-    Err(no_view(&raw))
+    #[cfg(target_os = "linux")]
+    if let Ok(RawWindowHandle::Xlib(_) | RawWindowHandle::Xcb(_)) = raw {
+        return linux_client::helper_beside_exe().map(drop);
+    }
+    let _ = raw;
+    Err(no_view())
 }
 
-/// Builds the view for `window`, or says why none can be made. Only Windows builds one so far.
+/// Builds the view for `window`, or says why none can be made: WebView2 on Windows, the helper on Linux under X11.
 pub fn open(window: &dyn HasWindowHandle, spec: Spec) -> Result<Box<dyn View>, Unavailable> {
     let raw = window.window_handle().map(|h| h.as_raw());
     #[cfg(windows)]
     if let Ok(RawWindowHandle::Win32(_)) = raw {
         return windows::open(window, spec).map(|view| Box::new(view) as Box<dyn View>);
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
+    {
+        let parent = match raw {
+            Ok(RawWindowHandle::Xlib(h)) => Some(h.window as u64),
+            Ok(RawWindowHandle::Xcb(h)) => Some(u64::from(h.window.get())),
+            _ => None,
+        };
+        if let Some(parent) = parent {
+            let helper = linux_client::helper_beside_exe()?;
+            return linux_client::open(parent, spec, &helper).map(|view| Box::new(view) as Box<dyn View>);
+        }
+    }
     let _ = spec;
-    Err(no_view(&raw))
+    Err(no_view())
 }
 
 #[cfg(test)]
