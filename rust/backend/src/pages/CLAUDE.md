@@ -63,7 +63,7 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   (`PageVerbs::with_direct`) types it at once or holds it, and the POST answers `200 {ok, receipt}`, the receipt being
   `{request_id, workspace_id, handle, outcome, detail}` with `outcome` `sent`, `held`, `refused` or `unknown`. The page
   may name its `request_id` (1 to 64 of `A-Za-z0-9-_`); a repeated id answers its receipt again and types nothing.
-  A scoped POST's deadline is 15 s; a page that misses it reads the outcome from `states.replies`, rows' newest
+  A scoped reply's deadline is 15 s (every other verb's is 5 s); a page that misses it reads the outcome from `states.replies`, rows' newest
   receipts (memory only: after a daemon restart a held reply has none, and its page shows unknown). Every `reply` POST
   logs one INFO line (target `page_reply`, "page reply answered": the handle, the entry's scope, the status and the
   answer), whether it was offered to the bar, given a receipt or refused, so an answer that never landed can be found
@@ -91,18 +91,26 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
 - Three verbs read and change the person's shared workspace records: `shared.read` (with an optional `after`, a
   revision), `shared.change` (`sets`, a list) and `shared.dismiss` (`change_id`). Pages does not hold the work: the
   server gives `PageVerbs`, by `with_shared`, one optional capability, `SharedOps`, of three operations, each taking the
-  request's decoded fields and returning the answer's JSON (`ok` included) or a `SharedRefusal` (a code and words),
-  and each may block, so it runs on a blocking thread that keeps the verb's slot until it ends, as `states` does. After
-  the capability, Origin and a live grant (the same checks every verb passes, the grant checked again before an answer
-  is sent), a shared verb from a document without the right answers 403 `no_shared_scope`, its words naming `sot-fe
-  docs --shared`, and calls nothing; with the right but no capability (a daemon that has joined no workspace, and every
-  daemon until the shared client is wired in) it answers 409 `not_joined`. A request pages can see is wrong calls
-  nothing: `shared.dismiss` without a non-empty `change_id` and a non-numeric `after` answer 400 `bad_request`, and a
-  `shared.change` whose `sets` is not a list 400 `bad_change`. An operation's refusal keeps its code and words, and its
-  status is `bad_change` and `bad_request` 400, `not_joined` and `outbox_full` 409, any other code 500. `shared.read`
-  takes a polling slot (the `states` class), `shared.change` and `shared.dismiss` action slots, so four stalled
-  changes leave reads answering and four stalled reads leave changes answering; a shared verb's deadline is the 5 s
-  `HANDLER_BOUND` even on a grant with a reply scope.
+  request's decoded fields and returning the answer's JSON (`ok` included) or a `SharedRefusal`: a `SharedCode`, the
+  closed set `bad_change` and `bad_request` (400) and `not_joined` and `outbox_full` (409), with words. A daemon
+  without the capability does not serve the shared workspace, and each verb from a document with the right answers 409
+  `not_joined` with words saying so (every daemon until the shared client is wired in); a daemon with it has the
+  operations answer `not_joined` themselves while nothing is joined, with words naming how to join. After the
+  checks every verb passes (the site's capability, Origin, a live grant), a shared verb from a document without the right
+  answers 403 `no_shared_scope`, its words naming the home page setting (`[home] page`) as the only page the verbs
+  answer, and calls nothing. A request pages can see is wrong calls nothing: `shared.dismiss` without a non-empty
+  `change_id` and a non-numeric `after` answer 400 `bad_request`, and a `shared.change` whose `sets` is not a list 400
+  `bad_change`; the sets' count and contents are the operation's to judge. An operation's refusal keeps its words.
+  Each operation may block, so it runs on a blocking thread that keeps the verb's slot until it ends, as `states` does,
+  and must bound its own waits: a stalled operation holds its slot until it returns. `shared.read` takes a polling
+  slot, shared with `states`, so four stalled reads also refuse `states` to every page of the daemon; `shared.change`
+  and `shared.dismiss` take action slots, so four stalled changes leave reads answering and four stalled reads leave
+  changes answering. As `reply` does, a change or a dismissal checks the grant before its operation and answers what the
+  operation made, even if the grant ended meanwhile, so a change made is never answered as refused; a read is checked
+  again before its answer, and a grant that ended is answered 403 `forbidden`. Every verb but `reply` has the 5 s
+  `HANDLER_BOUND`: a shared change or dismissal past it answers 503 `handler_timeout` with words saying it may still
+  be made, so the page must not send it again but read and look in `waiting` and `refused`; a read's words say to read
+  again. A JSON answer, a shared read's whole view included, is written in `READ_CHUNK` pieces, each under the 30 s write bound, as a file is.
 - A site's POST channel admits a live site capability first (prefix nonce or explicit pool secret), then requires
   `Origin` to equal `http://` plus the request's own `Host`. Missing, null, repeated or foreign origins are refused
   with 403 `forbidden`; a missing nonce is a file 404. No command runs before these checks. GET and HEAD remain files;
@@ -115,7 +123,9 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   POSTs never set a file cookie, so an earlier grant's slow verb cannot overwrite a newer document's cookie.
 - A POST body requires one valid `Content-Length`, at most 4 KiB (64 KiB when the document holds the shared right and
   `PageVerbs` has the shared operations: the verb is not known until the body is read, so the cap follows the right and
-  the capability, and the four body readers hold at most 256 KiB), read within 30 s (`IDLE_BOUND`). Missing or invalid
+  the capability, and the four body readers hold at most 256 KiB of raw bytes; a parsed body is larger, a JSON value
+  taking 32 bytes, so about 1 MiB for a 64 KiB body of numbers, held by each of the eight handler slots, `sets` moved
+  to the operation and kept until it returns), read within 30 s (`IDLE_BOUND`). Missing or invalid
   lengths and transfer encoding answer 411; oversize answers 413; an incomplete body answers 400, a timed-out body
   408. These refusals close the connection. A consumed body leaves the connection open unless requested closed,
   including after a bad JSON object or verb. Verb answers are JSON with `Cache-Control: no-store`: success has
@@ -276,6 +286,10 @@ Landing A's scope proofs in `tests/page_channel.rs`: `states_reports_the_entry_s
 `result_target_uses_host_and_listed_identity`. The shared verbs' proofs in
 `site/verbs_tests.rs`: `the_shared_verbs_need_the_right_and_the_operations_and_pass_their_fields`,
 `a_refusal_from_a_shared_operation_keeps_its_code_and_words_and_takes_its_status`,
-`a_shared_document_may_post_64_kib_and_any_other_only_4_kib` and
-`stalled_shared_changes_do_not_stop_reads_and_stalled_reads_do_not_stop_changes`. Direct delivery: `site/verbs_tests.rs::
+`a_shared_document_may_post_64_kib_and_any_other_only_4_kib`,
+`stalled_shared_changes_do_not_stop_reads_and_stalled_reads_do_not_stop_changes`,
+`a_grant_that_ends_during_a_shared_operation_hears_a_change_but_not_a_read`,
+`a_shared_change_past_its_deadline_says_it_may_still_be_made` and
+`only_a_reply_gets_the_longer_deadline_on_a_grant_with_a_reply_scope`, and in `http_keep_tests.rs`
+`a_large_json_answer_is_written_in_pieces_under_the_write_bound`. Direct delivery: `site/verbs_tests.rs::
 a_scoped_reply_is_delivered_directly_and_a_row_scope_answers_only_its_row`.

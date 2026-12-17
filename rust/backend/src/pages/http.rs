@@ -112,7 +112,8 @@ pub(crate) async fn read_request<S: AsyncRead + AsyncWrite + Unpin>(
 
 /// The page channel's body cap. No other page request consumes a body.
 pub(crate) const MAX_BODY: usize = 4 * 1024;
-/// The cap for a POST from a document holding the shared right, whose `shared.change` carries up to 32 values of 4 KiB.
+/// The cap for a POST from a document holding the shared right: about 15 values of 4 KiB in one `shared.change`. The
+/// cap follows the document, since the verb is not known until the body is read.
 pub(crate) const SHARED_BODY: usize = 64 * 1024;
 
 pub(crate) struct BodyRefusal {
@@ -166,7 +167,10 @@ pub(crate) async fn write_json<S: AsyncWrite + Unpin>(
         body.len(), connection_line(keep),
     );
     send(stream, head.as_bytes()).await?;
-    send(stream, &body).await?;
+    // In pieces, so `WRITE_BOUND` is per `READ_CHUNK` as for a file: a large answer to a slow client is not cut.
+    for piece in body.chunks(READ_CHUNK) {
+        send(stream, piece).await?;
+    }
     stream.flush().await?;
     Ok(keep)
 }

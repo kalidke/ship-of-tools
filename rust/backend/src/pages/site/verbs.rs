@@ -51,16 +51,47 @@ pub(crate) struct RowRef {
     pub page: String,
 }
 
-/// A refusal from one of the shared operations: one of the page verbs' codes and words a person can read.
+/// The codes a shared operation may refuse with, each with the status a page is promised for it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[allow(dead_code, reason = "the operations that refuse with these come with the shared client; only tests do now")]
+pub(crate) enum SharedCode {
+    BadChange,
+    NotJoined,
+    OutboxFull,
+    BadRequest,
+}
+
+impl SharedCode {
+    fn code(self) -> &'static str {
+        match self {
+            Self::BadChange => "bad_change",
+            Self::NotJoined => "not_joined",
+            Self::OutboxFull => "outbox_full",
+            Self::BadRequest => "bad_request",
+        }
+    }
+
+    fn status(self) -> &'static str {
+        match self {
+            Self::BadChange | Self::BadRequest => "400 Bad Request",
+            Self::NotJoined | Self::OutboxFull => "409 Conflict",
+        }
+    }
+}
+
+/// A refusal from one of the shared operations: a code and words a person can read.
 pub(crate) struct SharedRefusal {
-    pub code: &'static str,
+    pub code: SharedCode,
     pub words: String,
 }
 
 pub(crate) type SharedAnswer = std::result::Result<Value, SharedRefusal>;
 
 /// The shared workspace's three operations, each given the request's decoded fields and returning the answer's JSON
-/// (`ok` included) or a refusal. Pages knows nothing of what is behind them. Each may block: called on a blocking thread.
+/// (`ok` included) or a refusal. Pages knows nothing of what is behind them. Each may block, so it is called on a blocking
+/// thread that holds the verb's slot until the operation returns: each must bound its own waits. A daemon without these
+/// does not serve the shared workspace at all (every verb answers `not_joined`); a daemon with them answers `not_joined`
+/// from the operations while nothing is joined, with words naming how to join.
 pub(crate) struct SharedOps {
     /// `shared.read`, with the revision the page last read.
     pub read: Arc<dyn Fn(Option<u64>) -> SharedAnswer + Send + Sync>,
@@ -83,8 +114,8 @@ pub(crate) struct PageVerbs {
     direct: Arc<dyn Fn(String, String, String, String) -> DirectReply + Send + Sync>,
     /// Rows' receipts of direct replies, newest last.
     receipts: Arc<dyn Fn() -> Value + Send + Sync>,
-    /// The shared workspace's operations; none until the daemon has joined one.
-    shared: Option<Arc<SharedOps>>,
+    /// The shared workspace's operations; none in a daemon that does not serve the shared workspace.
+    shared: Option<SharedOps>,
     bodies: Arc<Semaphore>,
     states_in_flight: Arc<Semaphore>,
     actions_in_flight: Arc<Semaphore>,
@@ -126,7 +157,7 @@ impl PageVerbs {
     /// The shared workspace's operations, for pages whose grant carries the shared right.
     #[allow(dead_code, reason = "the daemon gives the operations once it joins a shared workspace; only tests do now")]
     pub(crate) fn with_shared(mut self, shared: SharedOps) -> Self {
-        self.shared = Some(Arc::new(shared));
+        self.shared = Some(shared);
         self
     }
 
@@ -162,11 +193,12 @@ impl PageVerbs {
         };
         drop(reader);
         let body = serde_json::from_slice::<Value>(&bytes).ok().filter(Value::is_object);
-        let Some(body) = body else {
+        let Some(mut body) = body else {
             return bad_request(stream, request.keep).await;
         };
         // A blocked action must not spend polling capacity.
-        let verb = body.get("verb").and_then(Value::as_str).unwrap_or("");
+        let verb = body.get("verb").and_then(Value::as_str).unwrap_or("").to_string();
+        let verb = verb.as_str();
         let budget = if matches!(verb, "states" | "shared.read") {
             &self.states_in_flight
         } else {
@@ -176,17 +208,23 @@ impl PageVerbs {
             return refuse(stream, "503 Service Unavailable", "server_busy", "all four handlers for this verb class are busy; try again", request.keep).await;
         };
         let permit = Arc::new(permit);
-        // A direct reply types under the wake's gate (a still-screen hold and bounded input steps): it gets longer, and a
-        // page that sees its deadline reads the outcome from `states`' receipts by its request id.
-        let bound = if *reply_scope == sot_protocol::ReplyScope::None || verb.starts_with("shared.") { HANDLER_BOUND } else { DIRECT_BOUND };
-        let (status, answer) = match tokio::time::timeout(bound, self.dispatch(capability, reply_scope, shared, &body, permit.clone())).await {
+        // Only a direct reply types under the wake's gate (a still-screen hold and bounded input steps): it gets longer, and
+        // a page that sees its deadline reads the outcome from `states`' receipts by its request id.
+        let bound = if verb == "reply" { DIRECT_BOUND } else { HANDLER_BOUND };
+        let (status, answer) = match tokio::time::timeout(bound, self.dispatch(capability, reply_scope, shared, verb, &mut body, permit.clone())).await {
             Ok(Ok(answer)) => answer,
             Ok(Err(cause)) => {
                 tracing::warn!(error = %cause, "page verb failed");
                 ("500 Internal Server Error", error("handler_error", "the page request could not be completed; check the daemon log"))
             }
-            Err(_) => ("503 Service Unavailable", error("handler_timeout", &format!(
-                "the page handler exceeded its {} s deadline; a direct reply's outcome is in states' replies", bound.as_secs())))
+            Err(_) => ("503 Service Unavailable", error("handler_timeout", &match verb {
+                // The operation goes on past the deadline, so a change may yet be made: its page reads to see.
+                "shared.change" | "shared.dismiss" => format!(
+                    "the shared workspace did not answer within {} s; the change may still be made: do not send it again, read and look for it in waiting or refused",
+                    bound.as_secs()),
+                "shared.read" => format!("the shared workspace did not answer within {} s; read again", bound.as_secs()),
+                _ => format!("the page handler exceeded its {} s deadline; a direct reply's outcome is in states' replies", bound.as_secs()),
+            }))
         };
         if verb == "reply" {
             // Every page reply leaves one line whatever became of it (offered to the window's bar, a direct receipt, or
@@ -197,9 +235,8 @@ impl PageVerbs {
         write_json(stream, status, &answer, set_cookie, request.keep).await
     }
 
-    async fn dispatch(&self, capability: &Capability, reply_scope: &sot_protocol::ReplyScope, shared: bool, body: &Value, permit: Arc<OwnedSemaphorePermit>) -> Result<(&'static str, Value)> {
+    async fn dispatch(&self, capability: &Capability, reply_scope: &sot_protocol::ReplyScope, shared: bool, verb: &str, body: &mut Value, permit: Arc<OwnedSemaphorePermit>) -> Result<(&'static str, Value)> {
         if !capability.live() { return Ok(grant_gone()); }
-        let verb = body.get("verb").and_then(Value::as_str).unwrap_or("");
         if verb == "states" {
             let states = self.states.clone();
             let rows = tokio::task::spawn_blocking(move || { let _permit = permit; states() }).await??;
@@ -307,50 +344,49 @@ impl PageVerbs {
 
 impl PageVerbs {
     /// A shared verb: the right first, then the operations' presence, then the request's fields; the operation runs on a
-    /// blocking thread that holds the verb's slot until it ends.
-    async fn shared_verb(&self, capability: &Capability, shared: bool, verb: &str, body: &Value, permit: Arc<OwnedSemaphorePermit>) -> Result<(&'static str, Value)> {
+    /// blocking thread that holds the verb's slot until it ends. As `reply` does, a change or a dismissal checks the grant
+    /// before the operation (in `dispatch`) and answers what it made after; a read is not answered to a grant that ended.
+    async fn shared_verb(&self, capability: &Capability, shared: bool, verb: &str, body: &mut Value, permit: Arc<OwnedSemaphorePermit>) -> Result<(&'static str, Value)> {
         if !shared {
             return Ok(("403 Forbidden", error("no_shared_scope",
-                "this page was opened without the shared right; open it with sot-fe docs --shared to use the shared workspace")));
+                "the shared verbs answer only the page set as the home page in the window's settings ([home] page)")));
         }
-        let Some(ops) = self.shared.clone() else {
-            return Ok(("409 Conflict", error("not_joined", "this computer has joined no shared workspace")));
+        let Some(ops) = &self.shared else {
+            return Ok(("409 Conflict", error("not_joined", "this daemon does not serve the shared workspace")));
         };
-        let bad = |code: &'static str, words: &str| Ok(("400 Bad Request", error(code, words)));
+        let bad = |code: SharedCode, words: &str| Ok((code.status(), error(code.code(), words)));
         let work: Box<dyn FnOnce() -> SharedAnswer + Send> = match verb {
             "shared.read" => {
                 let after = match body.get("after").filter(|v| !v.is_null()) {
                     None => None,
                     Some(v) => match v.as_u64() {
                         Some(revision) => Some(revision),
-                        None => return bad("bad_request", "after must be a revision number the last read gave"),
+                        None => return bad(SharedCode::BadRequest, "after must be a revision number the last read gave"),
                     },
                 };
-                Box::new(move || (ops.read)(after))
+                let read = ops.read.clone();
+                Box::new(move || read(after))
             }
             "shared.change" => {
-                let Some(sets) = body.get("sets").and_then(Value::as_array).cloned() else {
-                    return bad("bad_change", "sets must be a list of 1 to 32 sets");
+                let Some(Value::Array(sets)) = body.get_mut("sets").map(Value::take) else {
+                    return bad(SharedCode::BadChange, "sets must be a list");
                 };
-                Box::new(move || (ops.change)(sets))
+                let change = ops.change.clone();
+                Box::new(move || change(sets))
             }
             _ => {
                 let Some(id) = body.get("change_id").and_then(Value::as_str).filter(|s| !s.is_empty()) else {
-                    return bad("bad_request", "change_id is required");
+                    return bad(SharedCode::BadRequest, "change_id is required");
                 };
-                let id = id.to_string();
-                Box::new(move || (ops.dismiss)(id))
+                let (dismiss, id) = (ops.dismiss.clone(), id.to_string());
+                Box::new(move || dismiss(id))
             }
         };
         let answered = tokio::task::spawn_blocking(move || { let _permit = permit; work() }).await?;
-        if !capability.live() { return Ok(grant_gone()); }
+        if verb == "shared.read" && !capability.live() { return Ok(grant_gone()); }
         Ok(match answered {
             Ok(answer) => ("200 OK", answer),
-            Err(SharedRefusal { code, words }) => (match code {
-                "bad_change" | "bad_request" => "400 Bad Request",
-                "not_joined" | "outbox_full" => "409 Conflict",
-                _ => "500 Internal Server Error",
-            }, error(code, &words)),
+            Err(SharedRefusal { code, words }) => (code.status(), error(code.code(), &words)),
         })
     }
 }

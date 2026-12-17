@@ -172,3 +172,22 @@ async fn a_client_that_stops_reading_is_cut_at_the_write_bound() {
     }
     assert!(sent.await.unwrap(), "a slow client that keeps reading gets the whole reply");
 }
+
+/// A JSON answer of a megabyte goes out in pieces, each under the write bound: a client that takes a chunk every 20 s
+/// (a person's whole shared view over a slow link) gets it whole and keeps the connection.
+#[tokio::test(start_paused = true)]
+async fn a_large_json_answer_is_written_in_pieces_under_the_write_bound() {
+    let (mut client, mut server) = duplex(READ_CHUNK);
+    let answer = serde_json::json!({"ok": true, "records": "x".repeat(1 << 20)});
+    let sent = tokio::spawn(async move { write_json(&mut server, "200 OK", &answer, None, true).await.unwrap() });
+    read_head(&mut client).await;
+    let mut got = 0;
+    let mut buf = vec![0u8; READ_CHUNK];
+    while got < 1 << 20 {
+        tokio::time::sleep(Duration::from_secs(20)).await;
+        let n = client.read(&mut buf).await.unwrap();
+        assert!(n > 0, "the answer was cut after {got} bytes");
+        got += n;
+    }
+    assert!(sent.await.unwrap(), "a slow client that keeps reading gets the whole answer");
+}
