@@ -282,7 +282,9 @@ impl RowRun {
 
     /// A connection's two threads have ended and its queue is drained: the management hears of it.
     pub(super) fn released(&self, id: ConnId) {
-        self.lock().conns.remove(&id);
+        // The connection's entry, and the stream clone its closer holds, is dropped outside the lock.
+        let conn = self.lock().conns.remove(&id);
+        drop(conn);
         self.released.notify_all();
         if let Some(management) = self.management() {
             management.conn_gone(id);
