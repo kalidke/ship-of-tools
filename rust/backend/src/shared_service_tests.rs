@@ -1,0 +1,293 @@
+//! The shared workspace service's tests, against a fake server of the test's own over loopback TLS 1.3, shown under the
+//! test certificate of `sot-shared`. A request the fake holds (`None`) stays open until the client leaves, as a server's
+//! held read does. The operations are called as the page channel calls them, on a blocking thread.
+
+use std::sync::atomic::AtomicUsize;
+
+use rustls::pki_types::pem::PemObject;
+use rustls::pki_types::{CertificateDer, PrivateKeyDer};
+use serde_json::Value as Json;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpListener;
+use tokio_rustls::TlsAcceptor;
+
+use super::*;
+use crate::lifecycle::retire::{retire, Registry};
+
+const PEM: &str = include_str!("../../shared/src/fixtures/a.pem");
+const KEY: &str = include_str!("../../shared/src/fixtures/a.key");
+const WS: &str = "0f1e2d3c4b5a69788796a5b4c3d2e1f0";
+const OTHER_WS: &str = "1f1e2d3c4b5a69788796a5b4c3d2e1f0";
+const ME: &str = "a1a2a3a4a5a6a7a8a9aaabacadaeaf00";
+const TASK: &str = "11111111111111111111111111111111";
+const CODE: &str = "c0c1c2c3c4c5c6c7c8c9cacbcccdcecf";
+
+#[derive(Clone)]
+struct Seen {
+    path: String,
+    keyid: String,
+    body: Json,
+}
+
+struct Fake {
+    addr: String,
+    seen: Arc<Mutex<Vec<Seen>>>,
+    /// Connections whose client left while the request was held.
+    left: Arc<AtomicUsize>,
+}
+
+impl Fake {
+    fn count(&self, path: &str) -> usize {
+        lock(&self.seen).iter().filter(|s| s.path == path).count()
+    }
+
+    fn first(&self, path: &str) -> Seen {
+        lock(&self.seen).iter().find(|s| s.path == path).cloned().unwrap_or_else(|| panic!("the server saw no {path}"))
+    }
+}
+
+/// The records a first read answers with.
+fn whole() -> Json {
+    let by = json!({ "position": 1, "by": ME, "key": "k", "for": ME, "via": "page", "made_at": 1, "at": 1 });
+    json!({
+        "whole": true, "since": "s1", "names": { ME: "Ann" },
+        "records": [{ "kind": "task", "id": TASK, "fields": { "title": "Fit the drift data", "state": "open" }, "made": by, "changed": by }],
+    })
+}
+
+/// A server that joins anyone, answers a first read with `whole()`, and holds every later read and every change.
+fn normal(seen: &Seen) -> Option<(u16, Json)> {
+    match seen.path.as_str() {
+        "/v1/join" => Some((200, json!({ "member": ME, "key": seen.keyid }))),
+        "/v1/read" if seen.body["since"].is_null() => Some((200, whole())),
+        _ => None,
+    }
+}
+
+async fn fake(answer: impl Fn(&Seen) -> Option<(u16, Json)> + Send + Sync + 'static) -> Fake {
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let config = rustls::ServerConfig::builder_with_provider(provider)
+        .with_protocol_versions(&[&rustls::version::TLS13])
+        .unwrap()
+        .with_no_client_auth()
+        .with_single_cert(vec![CertificateDer::from_pem_slice(PEM.as_bytes()).unwrap()], PrivateKeyDer::from_pem_slice(KEY.as_bytes()).unwrap())
+        .unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap().to_string();
+    let (acceptor, answer) = (TlsAcceptor::from(Arc::new(config)), Arc::new(answer));
+    let (seen, left) = (Arc::new(Mutex::new(Vec::new())), Arc::new(AtomicUsize::new(0)));
+    let (seen_by, left_by) = (seen.clone(), left.clone());
+    tokio::spawn(async move {
+        while let Ok((tcp, _)) = listener.accept().await {
+            let (acceptor, answer, seen, left) = (acceptor.clone(), answer.clone(), seen_by.clone(), left_by.clone());
+            tokio::spawn(async move {
+                let Ok(mut tls) = acceptor.accept(tcp).await else { return };
+                let mut bytes = Vec::new();
+                let mut chunk = [0u8; 4096];
+                let (head, length) = loop {
+                    let Ok(n @ 1..) = tls.read(&mut chunk).await else { return };
+                    bytes.extend_from_slice(&chunk[..n]);
+                    if let Some(at) = bytes.windows(4).position(|w| w == b"\r\n\r\n") {
+                        let head = String::from_utf8_lossy(&bytes[..at]).to_string();
+                        let length = head.lines().find_map(|l| l.to_lowercase().strip_prefix("content-length: ").and_then(|n| n.trim().parse().ok())).unwrap_or(0usize);
+                        break (head, (at + 4, length));
+                    }
+                };
+                while bytes.len() < length.0 + length.1 {
+                    let Ok(n @ 1..) = tls.read(&mut chunk).await else { return };
+                    bytes.extend_from_slice(&chunk[..n]);
+                }
+                let keyid = head.split("keyid=\"").nth(1).map_or("", |t| t.split('"').next().unwrap_or("")).to_string();
+                let path = head.split_whitespace().nth(1).unwrap_or("").to_string();
+                let request = Seen { path, keyid, body: serde_json::from_slice(&bytes[length.0..length.0 + length.1]).unwrap() };
+                lock(&seen).push(request.clone());
+                match answer(&request) {
+                    Some((status, body)) => {
+                        let body = body.to_string();
+                        let _ = tls.write_all(format!("HTTP/1.1 {status} x\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).as_bytes()).await;
+                        let _ = tls.shutdown().await;
+                    }
+                    None => {
+                        let mut probe = [0u8; 1];
+                        let _ = tls.read(&mut probe).await;
+                        left.fetch_add(1, Ordering::SeqCst);
+                    }
+                }
+            });
+        }
+    });
+    Fake { addr, seen, left }
+}
+
+fn invitation(workspace: &str, addr: &str) -> String {
+    let certificate = Pin::of_certificate(CertificateDer::from_pem_slice(PEM.as_bytes()).unwrap().as_ref());
+    Invitation { workspace: workspace.into(), certificate, addresses: vec![addr.into()], code: CODE.into() }.encode().unwrap()
+}
+
+/// An operation on a blocking thread, as the page channel runs it.
+async fn on_a_thread<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
+    tokio::task::spawn_blocking(f).await.unwrap()
+}
+
+async fn read(service: &Arc<SharedService>, after: Option<u64>) -> Json {
+    let ops = service.ops();
+    on_a_thread(move || (ops.read)(after)).await.unwrap_or_else(|e| panic!("read refused: {}", e.words))
+}
+
+async fn until(what: &str, mut ready: impl AsyncFnMut() -> bool) {
+    let end = std::time::Instant::now() + Duration::from_secs(10);
+    while !ready().await {
+        assert!(std::time::Instant::now() < end, "{what}: not within 10 s");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+/// A service whose folder is in a temporary directory, joined to `server`.
+async fn joined(server: &Fake) -> (tempfile::TempDir, Arc<SharedService>) {
+    let dir = tempfile::tempdir().unwrap();
+    let service = SharedService::new(dir.path().join("shared"));
+    assert_eq!(service.join(&invitation(WS, &server.addr)).await, Ok((WS.to_string(), ME.to_string())));
+    (dir, service)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_join_writes_an_owner_only_folder_starts_the_link_and_a_read_shows_the_servers_records() {
+    let server = fake(normal).await;
+    let dir = tempfile::tempdir().unwrap();
+    let service = SharedService::new(dir.path().join("shared"));
+    assert_eq!(service.line(), "shared workspace: not joined");
+    assert_eq!(service.join(&invitation(WS, &server.addr)).await, Ok((WS.to_string(), ME.to_string())));
+    let sent = server.first("/v1/join");
+    assert_eq!((sent.body["workspace"].as_str(), sent.body["code"].as_str()), (Some(WS), Some(CODE)));
+    let folder = dir.path().join("shared").join(WS);
+    for file in ["key", "joined.json"] {
+        assert!(folder.join(file).is_file(), "{file}");
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+        assert_eq!((mode(&folder), mode(&folder.join("key")), mode(&folder.join("joined.json"))), (0o700, 0o600, 0o600));
+    }
+    until("the server's records", async || read(&service, None).await["records"].as_array().is_some_and(|r| !r.is_empty())).await;
+    let answer = read(&service, None).await;
+    assert_eq!((answer["workspace"].as_str(), answer["me"]["member"].as_str(), answer["me"]["name"].as_str()), (Some(WS), Some(ME), Some("Ann")));
+    assert_eq!((answer["records"][0]["id"].as_str(), answer["records"][0]["fields"]["title"].as_str()), (Some(TASK), Some("Fit the drift data")));
+    until("connected", async || read(&service, None).await["connected"] == json!(true)).await;
+    assert!(service.line().starts_with(&format!("shared workspace {WS}: connected")), "{}", service.line());
+    let revision = read(&service, None).await["revision"].as_u64().unwrap();
+    let short = read(&service, Some(revision)).await;
+    assert_eq!((short["unchanged"].clone(), short["revision"].as_u64(), short.get("records")), (json!(true), Some(revision), None));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_second_workspace_is_refused_and_the_first_stays_and_the_same_one_joins_again_with_its_key() {
+    let server = fake(normal).await;
+    let (dir, service) = joined(&server).await;
+    let refused = service.join(&invitation(OTHER_WS, &server.addr)).await.unwrap_err();
+    assert!(refused.contains(WS), "{refused}");
+    assert!(!dir.path().join("shared").join(OTHER_WS).exists(), "a refused join makes nothing");
+    assert_eq!(server.count("/v1/join"), 1, "and sends nothing");
+    assert!(service.line().contains(WS));
+    assert_eq!(service.join(&invitation(WS, &server.addr)).await, Ok((WS.to_string(), ME.to_string())));
+    let sent: Vec<Seen> = lock(&server.seen).iter().filter(|s| s.path == "/v1/join").cloned().collect();
+    assert_eq!((sent.len(), sent[0].keyid == sent[1].keyid), (2, true), "the same key");
+    until("the records after the second join", async || !read(&service, None).await["records"].as_array().unwrap().is_empty()).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_refused_join_writes_no_workspace_file_and_starts_nothing() {
+    let server = fake(|_| Some((403, json!({ "refused": "bad_code", "words": "the code was used" })))).await;
+    let dir = tempfile::tempdir().unwrap();
+    let service = SharedService::new(dir.path().join("shared"));
+    let refused = service.join(&invitation(WS, &server.addr)).await.unwrap_err();
+    assert!(refused.contains("the code was used"), "{refused}");
+    assert!(!dir.path().join("shared").join(WS).join("joined.json").exists());
+    assert_eq!(service.line(), "shared workspace: not joined");
+    assert!(service.join("sw1_nothing").await.unwrap_err().starts_with("this is not an invitation:"));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_restart_opens_the_joined_store_and_starts_its_link() {
+    let server = fake(normal).await;
+    let (dir, service) = joined(&server).await;
+    let key = server.first("/v1/join").keyid;
+    drop(service);
+    let restarted = SharedService::boot(dir.path().join("shared")).await;
+    assert!(restarted.line().starts_with(&format!("shared workspace {WS}:")), "{}", restarted.line());
+    until("the records after the restart", async || !read(&restarted, None).await["records"].as_array().unwrap().is_empty()).await;
+    assert_eq!(server.count("/v1/join"), 1, "a restart joins nothing");
+    let reads: Vec<Seen> = lock(&server.seen).iter().filter(|s| s.path == "/v1/read").cloned().collect();
+    assert!(reads.len() >= 2 && reads.iter().all(|r| r.keyid == key), "the restarted link signs with the joined key");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_folder_that_cannot_be_read_is_reported_and_left_as_it_is() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("shared").join(WS).join("joined.json");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, "not json").unwrap();
+    let service = SharedService::boot(dir.path().join("shared")).await;
+    assert!(service.line().starts_with("shared workspace: not running (the file ") && service.line().contains("joined.json"), "{}", service.line());
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "not json");
+    let refused = service.join(&invitation(OTHER_WS, "127.0.0.1:1")).await.unwrap_err();
+    assert!(refused.contains("joined.json"), "{refused}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn before_a_join_each_verb_answers_not_joined_naming_the_command() {
+    let service = SharedService::new(tempfile::tempdir().unwrap().path().join("shared"));
+    let ops = service.ops();
+    let answers = on_a_thread(move || [(ops.read)(None), (ops.change)(Vec::new()), (ops.dismiss)("x".into())]).await;
+    for answer in answers {
+        let Err(refused) = answer else { panic!("answered before a join") };
+        assert_eq!(refused.code, SharedCode::NotJoined);
+        assert!(refused.words.contains("sotd shared join"), "{}", refused.words);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_change_through_the_capability_shows_in_waiting_and_reaches_the_server() {
+    let server = fake(normal).await;
+    let (_dir, service) = joined(&server).await;
+    let ops = service.ops();
+    let sets = vec![json!({ "kind": "task", "id": TASK, "field": "state", "expected": "open", "value": "done" })];
+    let made = on_a_thread(move || (ops.change)(sets)).await.unwrap_or_else(|e| panic!("refused: {}", e.words));
+    let id = made["change_id"].as_str().unwrap().to_string();
+    assert_eq!(made["ok"], json!(true));
+    let waiting = read(&service, None).await["waiting"].clone();
+    assert_eq!((waiting[0]["change_id"].as_str(), waiting[0]["sets"][0]["value"].as_str()), (Some(id.as_str()), Some("done")));
+    until("the change at the server", async || server.count("/v1/change") > 0).await;
+    let sent = server.first("/v1/change").body;
+    assert_eq!((sent["change_id"].as_str(), sent["via"].as_str(), sent["for"].as_str(), sent["workspace"].as_str()), (Some(id.as_str()), Some("page"), Some(ME), Some(WS)));
+    let ops = service.ops();
+    let bad = on_a_thread(move || [(ops.change)(vec![json!("x")]), (ops.change)(vec![json!({ "kind": "nothing", "id": TASK, "field": "f", "expected": null, "value": "v" })])]).await;
+    for answer in bad {
+        let Err(refused) = answer else { panic!("a bad change was queued") };
+        assert_eq!(refused.code, SharedCode::BadChange, "{}", refused.words);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_dismiss_of_an_unknown_change_answers_ok() {
+    let server = fake(normal).await;
+    let (_dir, service) = joined(&server).await;
+    let ops = service.ops();
+    let answer = on_a_thread(move || (ops.dismiss)("f".repeat(32))).await.unwrap_or_else(|e| panic!("refused: {}", e.words));
+    assert_eq!(answer["ok"], json!(true));
+    assert!(answer["revision"].as_u64().is_some());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_daemons_end_stops_the_link_and_closes_admission() {
+    let server = fake(normal).await;
+    let (_dir, service) = joined(&server).await;
+    until("a read held", async || server.count("/v1/read") >= 2).await;
+    let registry = Arc::new(Registry::new());
+    assert!(registry.register(service.clone()));
+    let held = registry.clone();
+    let retirement = on_a_thread(move || retire(&held, Duration::from_secs(1))).await;
+    assert!(retirement.incomplete.is_empty(), "{retirement:?}");
+    until("the held read closed", async || server.left.load(Ordering::SeqCst) >= 1).await;
+    assert_eq!(service.join(&invitation(WS, &server.addr)).await, Err("the daemon is ending".to_string()));
+}

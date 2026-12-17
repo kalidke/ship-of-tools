@@ -25,6 +25,8 @@ mod paths;
 mod rows;
 mod server;
 mod session;
+mod shared_cli;
+mod shared_service;
 mod sidecars;
 mod topology;
 mod update;
@@ -98,6 +100,8 @@ Pure queries (no startup side effects, answered before any of the above):
   work-state <verb> --handle <h> [--origin user|machine] [--text]
                           one work-state write for a session's row, the
                           way comm-status.sh reaches it (text on stdin)
+  shared join             join a shared workspace: the invitation is read from
+                          standard input (`sotd shared join --help`)
   comm <verb> [args]      messaging: send, poll, join, the identity, the
                           shell wrappers' one command (`sotd comm --help`)
   topology <plan|status|relay-endpoint|sync|apply>
@@ -132,6 +136,7 @@ fn help_for(args: &[String]) -> Option<&'static str> {
         "ancestors" => comm::registry::ancestors::USAGE,
         "work-state" => rows::work_state::cli::USAGE,
         "comm" => comm::cli::USAGE,
+        "shared" => shared_cli::USAGE,
         "update" => update::USAGE,
         "install" => install::USAGE,
         _ => SOTD_HELP,
@@ -218,6 +223,8 @@ fn main() -> Result<()> {
                 apply_umask();
                 std::process::exit(comm::cli::run(&args[1..]));
             }
+            // `sotd shared join`: reads an invitation on standard input and asks this computer's daemon to join (shared's contract).
+            "shared" => std::process::exit(shared_cli::run(&args[1..])),
             // The REPL host (`rust/repl-host/`): one process per REPL child, which a daemon will start. Before any
             // thread, since on Linux its prologue forks its guard. Not a user command, so it is in no usage text. Its two
             // other forms, the lane this program speaks and the end of every host, are for a move to another program.

@@ -512,7 +512,7 @@ async fn a_refusal_from_a_shared_operation_keeps_its_code_and_words_and_takes_it
     const OWNER: u64 = 8_000_000_082;
     let shared = set_root_scoped(OWNER, Site::plain(root.path().to_path_buf()), "index.html", ReplyScope::None, true).unwrap();
     use verbs::SharedCode::*;
-    for (refusal, code, status) in [(BadChange, "bad_change", 400), (NotJoined, "not_joined", 409), (OutboxFull, "outbox_full", 409), (BadRequest, "bad_request", 400)] {
+    for (refusal, code, status) in [(BadChange, "bad_change", 400), (NotJoined, "not_joined", 409), (OutboxFull, "outbox_full", 409), (BadRequest, "bad_request", 400), (Fault, "handler_error", 500)] {
         let calls: Calls = Arc::default();
         let addr = serve_posts(Arc::new(plain_verbs().with_shared(stand_in(&calls, Some((refusal, "words of the operation")))))).await;
         for request in [json!({"verb": "shared.read"}), json!({"verb": "shared.change", "sets": []}), json!({"verb": "shared.dismiss", "change_id": "c"})] {

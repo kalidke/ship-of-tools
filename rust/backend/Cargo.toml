@@ -16,6 +16,8 @@ sot-topology = { path = "../topology" }
 sot-updater = { path = "../updater" }
 sot-platform = { path = "../platform" }
 sot-chat = { path = "../chat" }
+# The shared workspace's client (`shared_service.rs`): its key, store and link.
+sot-shared = { path = "../shared" }
 sot-containment = { path = "../containment" }
 # A Julia child's folder, display and stderr tail, and the Julia resolver (`sidecars::child`, `sidecars::julia`).
 sot-sidecar-child = { path = "../sidecar-child" }
@@ -94,6 +96,9 @@ sot-sidecar-child = { path = "../sidecar-child", features = ["test-support"] }
 # `start_paused` test runtime (pages::site's bind-fallback test collapses the
 # 10x300ms preferred-port retry loop instead of really sleeping through it).
 tokio = { workspace = true, features = ["test-util"] }
+# The fake shared-workspace server of `shared_service_tests.rs`: TLS 1.3 over the test certificates of `sot-shared`.
+rustls = { workspace = true }
+tokio-rustls = { workspace = true }
 
 # ADR 0043 decision 32: `tests/capsule_workspaces/main.rs`'s own Windows-only
 # breakaway-containment test stands up a real job object, assigns the

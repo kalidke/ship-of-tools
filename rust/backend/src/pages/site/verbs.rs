@@ -51,14 +51,15 @@ pub(crate) struct RowRef {
     pub page: String,
 }
 
-/// The codes a shared operation may refuse with, each with the status a page is promised for it.
+/// The codes a shared operation may refuse with, each with the status a page is promised for it. `Fault` is the hub's
+/// own failure (a store that cannot be written or does not answer): nothing is known of the change, so the page reads.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[allow(dead_code, reason = "the operations that refuse with these come with the shared client; only tests do now")]
 pub(crate) enum SharedCode {
     BadChange,
     NotJoined,
     OutboxFull,
     BadRequest,
+    Fault,
 }
 
 impl SharedCode {
@@ -68,6 +69,7 @@ impl SharedCode {
             Self::NotJoined => "not_joined",
             Self::OutboxFull => "outbox_full",
             Self::BadRequest => "bad_request",
+            Self::Fault => "handler_error",
         }
     }
 
@@ -75,6 +77,7 @@ impl SharedCode {
         match self {
             Self::BadChange | Self::BadRequest => "400 Bad Request",
             Self::NotJoined | Self::OutboxFull => "409 Conflict",
+            Self::Fault => "500 Internal Server Error",
         }
     }
 }
@@ -90,8 +93,8 @@ pub(crate) type SharedAnswer = std::result::Result<Value, SharedRefusal>;
 /// The shared workspace's three operations, each given the request's decoded fields and returning the answer's JSON
 /// (`ok` included) or a refusal. Pages knows nothing of what is behind them. Each may block, so it is called on a blocking
 /// thread that holds the verb's slot until the operation returns: each must bound its own waits. A daemon without these
-/// does not serve the shared workspace at all (every verb answers `not_joined`); a daemon with them answers `not_joined`
-/// from the operations while nothing is joined, with words naming how to join.
+/// does not serve the shared workspace at all (every verb answers `not_joined`); the daemon always has them and answers
+/// `not_joined` from the operations while nothing is joined, with words naming how to join.
 pub(crate) struct SharedOps {
     /// `shared.read`, with the revision the page last read.
     pub read: Arc<dyn Fn(Option<u64>) -> SharedAnswer + Send + Sync>,
@@ -155,7 +158,6 @@ impl PageVerbs {
     }
 
     /// The shared workspace's operations, for pages whose grant carries the shared right.
-    #[allow(dead_code, reason = "the daemon gives the operations once it joins a shared workspace; only tests do now")]
     pub(crate) fn with_shared(mut self, shared: SharedOps) -> Self {
         self.shared = Some(shared);
         self

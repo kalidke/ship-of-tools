@@ -229,7 +229,7 @@ where
 async fn serve(frame: Frame, shared: &Shared) -> Result<HandlerOutput> {
     let Services {
         session, mathjax, pluto, workspaces, ws_events_tx, clients, topology_store, topo_changed_tx, agent_events_tx,
-        links, fe_command_tx, leases, chat, update, state_root, ..
+        links, fe_command_tx, leases, chat, shared_ws, update, state_root, ..
     } = &shared.services;
     let (req_id, payload) = (frame.id, frame.payload);
     // Each arm evaluates to `Result<HandlerOutput>`; `finish_dispatch`
@@ -378,6 +378,9 @@ async fn serve(frame: Frame, shared: &Shared) -> Result<HandlerOutput> {
         op::CHAT_ROW_PAIR => crate::chat::setup::row_pair(req_id, payload, chat, workspaces).await,
         // A read of memory, any connection's, a job as the others are.
         op::CHAT_WORKSPACES => crate::chat::setup::workspaces(req_id, payload, chat).await,
+        // The shared workspace: a join waits on a server and the disk, so it is a job; the status reads memory.
+        op::SHARED_JOIN => crate::shared_service::join_op(req_id, payload, shared_ws).await,
+        op::SHARED_STATUS => crate::shared_service::status_op(req_id, shared_ws),
         other => {
             tracing::warn!(op = %other, "unknown op");
             let payload = serde_json::json!({ "error": format!("unknown op: {other}") });

@@ -227,6 +227,11 @@ pub async fn run(opts: Opts) -> Result<()> {
     let windows = clients.clone();
     crate::sidecars::repl::numbers::install_windows(move |host, instance| windows.window_numbers(host, instance));
 
+    // The shared workspace: its joined folder is started before the page verbs, which are always given its operations, and
+    // it retires with the daemon's other in-process services.
+    let shared_ws = crate::shared_service::SharedService::boot(sot_platform::host::state_dir::daemon_state_dir().join("shared")).await;
+    crate::lifecycle::retire::participants().register(shared_ws.clone());
+
     // Page verbs receive only the facts and command route they use, after the roster and bus exist.
     let states_rows = workspaces.clone();
     let handle_rows = workspaces.clone();
@@ -244,7 +249,7 @@ pub async fn run(opts: Opts) -> Result<()> {
         }),
         Arc::new(move |owner| page_windows.window_connection(owner)),
         fe_command_tx.clone(),
-    ).with_direct(
+    ).with_shared(shared_ws.ops()).with_direct(
         Arc::new(move |workspace_id: String, handle: String, line: String, request_id: String| -> crate::pages::site::verbs::DirectReply {
             let rows = reply_rows.clone();
             Box::pin(async move {
@@ -293,7 +298,7 @@ pub async fn run(opts: Opts) -> Result<()> {
     if let Some(path) = opts.socket {
         let services = Services {
             session, mathjax, pluto, files_mode, preview_changed_tx, label, workspaces, ws_events_tx, agent_events_tx,
-            links, fe_command_tx, repl_frame_tx, clients, topology_store, topo_changed_tx, leases, chat, update,
+            links, fe_command_tx, repl_frame_tx, clients, topology_store, topo_changed_tx, leases, chat, shared_ws, update,
             state_root: sot_platform::host::state_dir::sot_state_dir(),
         };
         tasks.push(tokio::spawn(run_local(path, services)));

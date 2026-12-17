@@ -26,6 +26,8 @@ pub(super) struct Services {
     pub(super) topo_changed_tx: broadcast::Sender<TopologyChanged>,
     pub(super) leases: Arc<Leases>,
     pub(super) chat: Arc<crate::chat::Chat>,
+    /// The daemon as a client of one shared workspace.
+    pub(super) shared_ws: Arc<crate::shared_service::SharedService>,
     /// The state of this daemon's update: the updater writes it, `version.query` and `update.check` read it.
     pub(super) update: crate::update::Status,
     /// The daemon's state folder (`sot_state_dir`), which holds each row's selection file; none on a computer with none.
@@ -54,6 +56,7 @@ impl Services {
             topo_changed_tx: broadcast::channel(8).0,
             leases: Arc::new(Leases::new(Some("boot".to_string()), None, None, false)),
             chat: crate::chat::Chat::off(),
+            shared_ws: crate::shared_service::SharedService::new(root.join("shared")),
             update: crate::update::Status::new(crate::update::Chase::Unchecked, false, || None),
             state_root: Some(root.join("state")),
         }

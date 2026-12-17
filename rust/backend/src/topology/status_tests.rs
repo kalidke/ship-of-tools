@@ -326,3 +326,18 @@ fn a_daemon_that_lists_a_codex_session_not_woken_by_mail_gets_a_line_naming_the_
     assert_eq!(slugs("hub-a"), serde_json::json!(["alpha", "be\nta\u{1b}[31m"]));
     assert_eq!(slugs("server-a"), serde_json::json!([]), "a host with no daemon answer");
 }
+
+/// One line for the shared workspace sits above the active-frontend line, the daemon's own words with control characters
+/// made spaces, and a daemon that cannot say is told as such; the JSON carries the same line.
+#[test]
+fn the_shared_workspace_has_one_line_from_this_computers_daemon() {
+    let mut rep = report(&example_topology(), &BTreeMap::new());
+    assert!(!render_text(&rep).contains("shared workspace"), "a report nobody asked says nothing");
+    let shared = |answer| shared_words(answer);
+    rep.shared = Some(shared(Ok(serde_json::json!({ "line": "shared workspace 0f1e: connecting (the server\nis down)" }))));
+    let text = render_text(&rep);
+    assert!(text.contains("shared workspace 0f1e: connecting (the server is down)\nactive frontend of the hub: "), "{text}");
+    assert!(render_json(&rep).contains("shared workspace 0f1e: connecting"), "{}", render_json(&rep));
+    assert!(shared(Err("no reply".into())).starts_with("shared workspace: this computer's daemon did not say (no reply"));
+    assert!(shared(Ok(serde_json::json!({ "error": "unknown op: shared.status" }))).contains("does not report one"));
+}

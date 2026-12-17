@@ -472,6 +472,27 @@ async fn a_post_cannot_set_the_shared_right_and_a_page_it_opens_or_embeds_has_no
     assert_eq!(shared_right(&caller).await, json!(true));
 }
 
+/// A daemon with nothing joined always has the shared operations: each verb answers `not_joined` from them, with words
+/// naming the command, and the daemon's own ops say so and refuse text that is no invitation.
+#[tokio::test]
+async fn a_daemon_that_has_joined_nothing_answers_the_shared_verbs_not_joined_naming_the_command() {
+    let _serial = SERIAL.lock().await;
+    let (env, mut a) = setup("page-shared-not-joined").await;
+    let page = queue_shared(&env, &mut a).await;
+    let sets = json!([{"kind": "task", "id": "a", "field": "title", "expected": null, "value": "Fit"}]);
+    for request in [json!({"verb": "shared.read"}), json!({"verb": "shared.change", "sets": sets}), json!({"verb": "shared.dismiss", "change_id": "c"})] {
+        let res = page.post(request.clone()).await;
+        let answer = res.json();
+        assert_eq!((res.status, answer["code"].as_str()), (409, Some("not_joined")), "{request}: {answer}");
+        assert!(answer["error"].as_str().unwrap().contains("sotd shared join"), "{answer}");
+    }
+    let status = call(&mut a, 30, op::SHARED_STATUS, json!({})).await;
+    assert_eq!(status.payload["line"], "shared workspace: not joined", "{status:?}");
+    let join = call(&mut a, 31, op::SHARED_JOIN, json!({"invitation": "not an invitation"})).await;
+    assert!(join.payload["error"].as_str().unwrap().starts_with("this is not an invitation:"), "{join:?}");
+    assert!(join.payload.get("workspace").is_none());
+}
+
 async fn queue_shared(env: &Env, conn: &mut Conn) -> SiteUrl {
     open_shared(conn, &env.daemon_project_root.join("queue/index.html"), json!({"scope": "none"})).await
 }

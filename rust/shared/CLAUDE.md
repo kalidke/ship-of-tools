@@ -4,21 +4,20 @@ The client of the workspace protocol: the people of a lab share a workspace (nod
 its own, with its own server in a separate repository, and Ship of Tools is its first client. A person's daemon (their
 hub) joins a workspace with an invitation, signs each request with its own Ed25519 key and talks to the server over
 HTTPS, trusting exactly the server certificate the invitation names. The crate (`sot-shared`) depends on `sot-platform`
-of ours, and on `ring`, `rustls`, `reqwest`, `sha2`, `base64`, `serde`, `serde_json` and `tokio`; no daemon or window
-code uses it yet. It holds seven parts: the key, the pinned connection, the protocol's text forms, the signature on a
+of ours, and on `ring`, `rustls`, `reqwest`, `sha2`, `base64`, `serde`, `serde_json` and `tokio`; the daemon uses it (the daemon's half, below) and no window code does yet. It holds seven parts: the key, the pinned connection, the protocol's text forms, the signature on a
 request, the messages of the join, the read and the change with the invitation, the store, and the link. The protocol is the specification's
 version 1, kept in its own repository, at its revision 7; `src/fixtures/vectors.json` is that revision's worked examples,
 copied unchanged (it carries `"revision": 7`; the file's SHA-256 is
 `5c87e32ef5764fb1eb7597ea15ed208ad7eedfb6c9bfab7ec4193de4258029db`). The log
 message (section 4.4) is not built: nothing the hub does yet reads the log.
 
-It owns three files on disk, in the folder its caller names (the daemon will pass `<state root>/shared/<workspace id>/`):
+It owns three files on disk, in the folder its caller names (the daemon passes `<state root>/shared/<workspace id>/`):
 `key`, `cache.json` (the copy of what reads gave: the records, the names and the read's `since`) and `outbox.json` (the
 person's own work: their changes not yet answered, the conflicts the server reported for them and the changes it
 refused). Its run-time state is the open store's revision and the reads applied and not yet written to the copy, and, while a
 link runs, the link's state, its clock correction and its address list, which the link holds in memory only: a
 restart begins with no correction and no remembered address. The store has no network: the link
-(`link.rs`) connects it to the server, and nothing outside the crate starts a link yet.
+(`link.rs`) connects it to the server, and the daemon starts it (the daemon's half, below).
 
 ## Guarantees
 1. **A key is made once, kept owner-only, and never replaced.** `Key::load_or_make(folder)` reads `<folder>/key` through
@@ -271,6 +270,86 @@ restart begins with no correction and no remembered address. The store has no ne
     Limits: a link that was dropped is not marked stopped (its status is no longer read); the state does not say which
     address answered; the words of a failure are the connection's fixed explanations (`Error`) and the server's own
     sentences, never an address.
+
+## The daemon's half
+`rust/backend/src/shared_service.rs` (the service, `SharedService`, one in the daemon's `Services`) and `shared_cli.rs`
+(`sotd shared join`) make the daemon a client of one shared workspace. They are part of `sotd`, not of the crate, and
+call the crate only through its public items. The crate's guarantees above hold as the daemon uses them; these are the
+daemon's own.
+15. **One workspace per daemon, in one owner-only folder, and the daemon is the one opener of its store.** The folder is
+    `<state>/shared/<workspace id>/`, made through `Key::load_or_make` and `Store::open` (`ensure_private_dir`), holding
+    the crate's `key`, `cache.json` and `outbox.json` and the daemon's `joined.json`: the workspace, the member id, the
+    certificate hash and the invitation's addresses, which the link tries after the `server` record's (guarantee 13),
+    written owner-only by platform's durable private write. A join of another workspace while one is joined, or while a
+    folder on disk is not running, is refused with words naming that workspace and creates nothing; a join of the
+    same workspace again uses the same key and the same open store, and replaces the link (so the certificate hash or
+    the addresses of a newer invitation take effect). Limits: a join waits on its one lock, one at a time; the old link
+    of a workspace joined again lives until an operation that holds it returns, at most 6 s, and then stops on its own
+    (a second `answered` of the same change is refused by the store); nothing deletes a workspace's folder, and
+    nothing leaves a workspace.
+16. **A join is one op, the invitation never travels as an argument, and the folder's files follow the server's
+    answer.** `sotd shared join` reads one invitation from standard input (at most 8 KiB; an argument is refused with
+    words that do not repeat it, exit 2, and nothing is sent), and sends it to the running daemon as `shared.join`
+    (`{"invitation"}`, a job; the reply is `{ok, workspace, member}` or `{error}`). The daemon decodes it
+    (guarantee 8), makes or loads the key, sends the join to the invitation's addresses in order, signing afresh for each
+    try and correcting the clock once on a `clock` refusal, within 30 s in all, and only after the server's answer
+    writes `joined.json`, opens the store and starts the link, with no restart. The key is the one file written before
+    the answer, and it is kept when the server refuses: a lost answer is joined again with it (section 4.1). A server's
+    refusal is read as `Refusal::read` reads it and its words are the reply; neither the log nor a reply holds the
+    invitation. Limits: the invitation's code is a one-time secret in the daemon's memory, on its private socket and in
+    the person's own input; a label is not sent.
+17. **A restart opens what was joined, and a folder that cannot be used is said and left as it is.** At its start the
+    daemon reads `joined.json` in the folder under `<state>/shared/`, checks it (version, both ids, the hash, the
+    addresses, the folder's name), loads the key (which must exist: a missing key file is not made again, since a new key
+    would end the membership), opens the store and starts the link. Any failure is one sentence in the daemon's log and
+    in the status line, `not running`, and the files are not touched; the daemon serves without the workspace and a
+    join is refused until the folder is put right. Limit: the first `joined.json` found is the workspace; two are not
+    expected and not checked for.
+18. **The page verbs always have their capability, and it answers from the store with the page's own deadlines.** The
+    server gives `PageVerbs` the three operations in every daemon (`SharedService::ops`). Nothing joined: each answers
+    `not_joined` with words naming `sotd shared join`. `shared.read` locks the store, and answers
+    `{ok, revision, unchanged, connected}` when `after` equals the store's revision, else the whole view
+    (`Store::view`) with `ok`, `revision`, `connected` and `connection_changed_at` from the link's status, `workspace`
+    and `me` (the member id and its name in the store's names, empty until a read brought it). `shared.change` takes each
+    set as the specification's object (a set that is not one is `bad_change`, its number in the words), queues it
+    through `Link::queue` with `via` `page` and the clock's time, and answers `{ok, change_id, revision}` once the
+    outbox is on disk; the store's refusals are `bad_change` and `outbox_full` with the store's words. `shared.dismiss`
+    answers `{ok, revision}` also for a change with nothing left. A store that cannot be written, or does not answer within
+    6 s (a little past the page's 5 s answer), is `Fault`, which the page answers 500 `handler_error`. Limit: a timed-out
+    `shared.change` may still have been queued, which the page's `handler_timeout` says.
+19. **The status is one line, and the daemon's end lets the link go.** `shared.status` answers `{line}`: `shared
+    workspace: not joined`, `shared workspace <id>: connecting|connected|stopped` with the link's words in parentheses
+    (and the words of a copy that cannot be written), or `shared workspace: not running (<why>)` for a folder that could
+    not be started; control characters are spaces. `sotd status` prints the line of its own computer's daemon above the
+    active-frontend line (and as `shared` in `--json`), or says that the daemon did not say. The service is a
+    retirement participant: at the daemon's end it closes admission (a join answers `the daemon is ending`), lets
+    the running workspace go, which drops the link and ends both its connections, and is retired when nothing holds the
+    workspace, within the terminal's 1 s. Limit: an operation still holding the workspace keeps it, and then the
+    retirement is reported incomplete, never extending the end.
+
+## Daemon tests
+`rust/backend/src/shared_service_tests.rs`, against a fake server of the test's own over loopback TLS 1.3 under the
+crate's test certificate (`src/fixtures/a.pem`, `a.key`, included by path), each operation called on a blocking thread as
+the page channel calls it: `a_join_writes_an_owner_only_folder_starts_the_link_and_a_read_shows_the_servers_records` (mode
+`0o700` and `0o600`, the join's body, the records, the member's name, the short answer),
+`a_second_workspace_is_refused_and_the_first_stays_and_the_same_one_joins_again_with_its_key`,
+`a_refused_join_writes_no_workspace_file_and_starts_nothing`,
+`a_restart_opens_the_joined_store_and_starts_its_link` (no second join, every read signed with the joined key),
+`a_folder_that_cannot_be_read_is_reported_and_left_as_it_is`,
+`before_a_join_each_verb_answers_not_joined_naming_the_command`,
+`a_change_through_the_capability_shows_in_waiting_and_reaches_the_server` (`via`, `for` and the change id at the server;
+a set that is not a set and an unknown kind are `bad_change`), `a_dismiss_of_an_unknown_change_answers_ok` and
+`the_daemons_end_stops_the_link_and_closes_admission` (the held read closes). `shared_cli_tests.rs`:
+`an_invitation_given_as_an_argument_is_refused_and_nothing_is_sent` and
+`the_invitation_is_read_from_standard_input_and_the_daemons_answer_is_printed`. The status line:
+`topology/status_tests.rs` `the_shared_workspace_has_one_line_from_this_computers_daemon`; through a real daemon,
+`tests/page_channel.rs` `a_daemon_that_has_joined_nothing_answers_the_shared_verbs_not_joined_naming_the_command`. Each was
+seen red by a mutant of the finished code (the joined file written without the private write, a join that does not start
+the link, an argument accepted, a second workspace allowed, a start that does not open the folder, a wrong refusal code,
+words without the command, another `via`, a refused dismiss, no short answer, an end that keeps the workspace, a refusal
+read as the answer, a join that ignores the end, a fault answered 400, a status line not printed, a help arm missing, and
+the capability not given). Not tested: a join of a workspace whose server answers `clock`; the real server, which is the
+next change's; the 6 s wait for a store a page holds.
 
 ## Tests
 `src/tests.rs`. The key: `a_key_is_made_once_owner_only_and_signs` (the second load returns the same public key, the id is

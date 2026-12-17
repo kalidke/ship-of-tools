@@ -92,10 +92,12 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   revision), `shared.change` (`sets`, a list) and `shared.dismiss` (`change_id`). Pages does not hold the work: the
   server gives `PageVerbs`, by `with_shared`, one optional capability, `SharedOps`, of three operations, each taking the
   request's decoded fields and returning the answer's JSON (`ok` included) or a `SharedRefusal`: a `SharedCode`, the
-  closed set `bad_change` and `bad_request` (400) and `not_joined` and `outbox_full` (409), with words. A daemon
-  without the capability does not serve the shared workspace, and each verb from a document with the right answers 409
-  `not_joined` with words saying so (every daemon until the shared client is wired in); a daemon with it has the
-  operations answer `not_joined` themselves while nothing is joined, with words naming how to join. After the
+  closed set `bad_change` and `bad_request` (400), `not_joined` and `outbox_full` (409) and `handler_error` (500, `Fault`:
+  the store could not be written or did not answer), with words. A page set without the capability (a test's) answers each
+  verb from a document with the right 409 `not_joined` with words saying so; the daemon always gives it, and its
+  operations answer `not_joined` themselves while nothing is joined, with words naming `sotd shared join`
+  (`rust/shared/CLAUDE.md`, guarantees 15 to 19, and `tests/page_channel.rs`
+  `a_daemon_that_has_joined_nothing_answers_the_shared_verbs_not_joined_naming_the_command`). After the
   checks every verb passes (the site's capability, Origin, a live grant), a shared verb from a document without the right
   answers 403 `no_shared_scope`, its words naming the home page setting (`[home] page`) as the only page the verbs
   answer, and calls nothing. A request pages can see is wrong calls nothing: `shared.dismiss` without a non-empty

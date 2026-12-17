@@ -16,6 +16,8 @@ fn help_for_table() {
         ("ancestors --help", comm::registry::ancestors::USAGE),
         ("ancestors --from 1 --help", comm::registry::ancestors::USAGE),
         ("work-state --help", rows::work_state::cli::USAGE),
+        ("shared --help", shared_cli::USAGE),
+        ("shared join --help", shared_cli::USAGE),
         ("work-state stop --handle h --help", rows::work_state::cli::USAGE),
         ("stdio-bridge --help", topology::stdio_bridge::USAGE),
         ("stdio-bridge --host a --help", topology::stdio_bridge::USAGE),

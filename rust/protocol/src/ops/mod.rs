@@ -558,6 +558,13 @@ pub mod op {
     /// [`crate::ops::FeShownReadRes`], or a refusal with a `shown_code`.
     pub const FE_SHOWN_READ: &str = "fe.shown.read";
 
+    /// Join the shared workspace an invitation names, from `sotd shared join`: payload `{"invitation": <text>}`, reply
+    /// `{"ok": true, "workspace", "member"}` or `{"error": <words>}`. The invitation's code is a one-time secret: it is
+    /// never logged.
+    pub const SHARED_JOIN: &str = "shared.join";
+    /// The state of this daemon's shared workspace, for `sotd status`: payload `{}`, reply `{"line": <one line>}`.
+    pub const SHARED_STATUS: &str = "shared.status";
+
     /// The frame behind a `handoff` hello on a dedicated lease connection: the window claims this
     /// daemon. Payload [`crate::ops::FeLeaseReq`]; reply [`crate::ops::FeLeaseRes`].
     pub const FE_LEASE: &str = "fe.lease";

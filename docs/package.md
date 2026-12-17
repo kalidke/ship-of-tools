@@ -70,7 +70,7 @@ over this page. The table above says what each guarantees to the rest.
   config folder. Does not: hold a credential at rest, resolve a row, lock a workspace or file mail.
 - **shared:** `rust/shared/CLAUDE.md`, crate `sot-shared`, on platform alone of ours. The client of the workspace protocol, with its own server in a
   separate repository, through which the people of a lab share a workspace. Owns: the key file per joined workspace and the
-  copy and the queue of changes (`cache.json`, `outbox.json`) in the folder its caller names (the daemon will pass the state folder); the protocol's text forms, the signature on a request, the join, read and change messages and the invitation; the link, which holds one read open against the server, applies what it sends, sends the person's changes in order, retries by the protocol's table and says in words why it stopped. Sends a signed request only through the pinned connection, once as signed. Does not: build the log message or presence, start a link (the daemon will), run in the daemon or the window yet.
+  copy and the queue of changes (`cache.json`, `outbox.json`) in the folder its caller names (the daemon passes `<state>/shared/<workspace id>/`); the protocol's text forms, the signature on a request, the join, read and change messages and the invitation; the link, which holds one read open against the server, applies what it sends, sends the person's changes in order, retries by the protocol's table and says in words why it stopped. Sends a signed request only through the pinned connection, once as signed. Does not: build the log message or presence, start a link (the daemon's shared service does, one workspace at a time, with `sotd shared join` and the page verbs' capability; its contract's guarantees 15 to 19), run in the window yet.
 - **topology:** `rust/topology/CLAUDE.md`, crate `sot-topology`; the daemon's half is in `sotd`. Owns: the hub's
   hosts.toml and the generated relay units. Does not: hold the window's or the daemon's connections.
 - **containment:** `rust/containment/CLAUDE.md`, crate `sot-containment`, on platform alone. Owns: the registry of
@@ -112,9 +112,9 @@ over this page. The table above says what each guarantees to the rest.
 ## Depends on
 
 Today (crates): platform <- {containment, protocol, capsule, updater}; protocol <- capsule (the row socket's frames,
-since 6c-1a1); protocol <- chat; platform <- chat; chat <- backend; platform <- shared (no caller yet); {protocol, capsule} <- topology;
+since 6c-1a1); protocol <- chat; platform <- chat; chat <- backend; platform <- shared <- backend; {protocol, capsule} <- topology;
 {platform, protocol, containment} <- sidecar-child <- backend; {sidecar-child, capsule, containment, platform,
-protocol} <- repl-host <- backend; the backend depends on protocol, topology, updater, containment, capsule, chat,
+protocol} <- repl-host <- backend; the backend depends on protocol, topology, updater, containment, capsule, chat, shared,
 sidecar-child, repl-host and platform, the frontend on all of those but containment, chat, sidecar-child and
 repl-host. Wire
 (protocol) depends on platform alone; topology on wire, platform and capsule (the capsule's `Endpoint`); containment
@@ -786,5 +786,5 @@ feeding it record lines in its tests; the mod host that would load it, the agent
 `sotd agent-record`, started by each hook event, appends to) and the window's Mods mode are unbuilt, so no person can
 see it in a window yet. Also in progress, since the maintainer decided on 2026-12-16 that the people of a lab share a
 workspace through a protocol of its own: the shared workspace's client (`rust/shared/`), on a branch, built from the
-specification of the workspace protocol and used by no one yet. Queued, not started: the installer-observation
+specification of the workspace protocol and used by no one yet: the daemon can join one shared workspace from an invitation given on standard input (`sotd shared join`), keeps its link across restarts, answers the page's three shared verbs from it and shows one status line, used by no person yet and not yet run against the real server. Queued, not started: the installer-observation
 pass (`pass/install-observe`), and each subsystem's findings in `docs/defects.md`, handled at its pass.

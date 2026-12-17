@@ -133,6 +133,8 @@ pub struct Report {
     /// print "none" — see [`render_text`]'s own doc for why that's honest).
     pub active_frontend_of_hub: Option<String>,
     pub hub_reachable: bool,
+    /// This computer's daemon's one line for its shared workspace (`shared.status`), set by `run`; `None` where none was asked.
+    pub shared: Option<String>,
 }
 
 /// Pure derivation: declared list + raw per-host probes -> the full,
@@ -173,7 +175,7 @@ pub fn report(topo: &Topology, probes: &BTreeMap<String, Probe>) -> Report {
             });
         }
     }
-    Report { rows, active_frontend_of_hub, hub_reachable }
+    Report { rows, active_frontend_of_hub, hub_reachable, shared: None }
 }
 
 fn host_row(topo: &Topology, h: &HostDecl, probe: Option<&Probe>, hub_clients: Option<&[ClientVersion]>) -> Row {
@@ -302,6 +304,9 @@ pub fn render_text(r: &Report) -> String {
             out.push_str(&format!("{host}: {slug} is not woken by mail: its Codex agent started without Ship of Tools' Codex hooks, so mail waits for its next turn; sot-fe restart {slug} on {host} starts it again in a new conversation\n"));
         }
     }
+    if let Some(shared) = &r.shared {
+        out.push_str(&format!("{shared}\n"));
+    }
     let active = match (&r.active_frontend_of_hub, r.hub_reachable) {
         (Some(fe), _) => fe.clone(),
         (None, true) => "none".to_string(),
@@ -371,6 +376,7 @@ pub fn render_json(r: &Report) -> String {
         "rows": rows,
         "active_frontend_of_hub": r.active_frontend_of_hub,
         "hub_reachable": r.hub_reachable,
+        "shared": r.shared,
     }))
     .expect("Report serializes")
 }
@@ -435,6 +441,17 @@ async fn gather(topo: &Topology, self_host: &str) -> BTreeMap<String, Probe> {
     out
 }
 
+/// The line `sotd status` prints for the shared workspace: this computer's daemon's own, or why there is none.
+fn shared_words(answer: Result<serde_json::Value, String>) -> String {
+    match answer {
+        Ok(v) => match v.get("line").and_then(serde_json::Value::as_str) {
+            Some(line) => line.replace(char::is_control, " "),
+            None => "shared workspace: this computer's daemon does not report one".to_string(),
+        },
+        Err(e) => format!("shared workspace: this computer's daemon did not say ({e})"),
+    }
+}
+
 /// `sotd status [--json]` — entry point. Async (unlike `topology::cli::run`)
 /// because `gather` needs the daemon's own tokio runtime for concurrency.
 pub async fn run(args: &[String]) -> i32 {
@@ -459,7 +476,14 @@ pub async fn run(args: &[String]) -> i32 {
         }
     };
     let probes = gather(&topo, &me).await;
-    let rep = report(&topo, &probes);
+    let mut rep = report(&topo, &probes);
+    let (endpoint, host) = (topology::endpoint::local_endpoint(), me.clone());
+    let answer = tokio::task::spawn_blocking(move || {
+        crate::topology::dial::dial_and_call(&endpoint, &host, sot_protocol::op::SHARED_STATUS, serde_json::json!({}), PROBE_TIMEOUT)
+    })
+    .await
+    .unwrap_or_else(|_| Err("the probe thread panicked".to_string()));
+    rep.shared = Some(shared_words(answer));
     if json {
         println!("{}", render_json(&rep));
     } else {
