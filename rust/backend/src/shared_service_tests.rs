@@ -133,8 +133,12 @@ async fn fake(answer: impl Fn(&Seen) -> Option<(u16, Json)> + Send + Sync + 'sta
 }
 
 fn invitation(workspace: &str, addr: &str) -> String {
+    invitation_of(workspace, &[addr])
+}
+
+fn invitation_of(workspace: &str, addresses: &[&str]) -> String {
     let certificate = Pin::of_certificate(CertificateDer::from_pem_slice(PEM.as_bytes()).unwrap().as_ref());
-    Invitation { workspace: workspace.into(), certificate, addresses: vec![addr.into()], code: CODE.into() }.encode().unwrap()
+    Invitation { workspace: workspace.into(), certificate, addresses: addresses.iter().map(|a| a.to_string()).collect(), code: CODE.into() }.encode().unwrap()
 }
 
 /// An operation on a blocking thread, as the page channel runs it.
@@ -472,6 +476,26 @@ fn whole_with(more: Vec<Json>) -> Json {
     first
 }
 
+/// A server whose first read carries a record of its addresses: its own first, as a real server's record names itself,
+/// then `after`. A request starts at the record's first address once the list changes, so an address nothing listens at
+/// must never come first: a system that is slow to refuse a connection (Windows takes about 2 s) would outlast the wait.
+async fn fake_naming_itself(after: &[&str]) -> Fake {
+    let own = Arc::new(std::sync::OnceLock::<String>::new());
+    let (cell, after) = (own.clone(), after.iter().map(|a| a.to_string()).collect::<Vec<_>>());
+    let inner = recording(whole(), Arc::new(AtomicBool::new(true)), None);
+    let server = fake(move |seen| {
+        if seen.path == "/v1/read" && seen.body["since"].is_null() {
+            let addresses: Vec<String> = cell.get().cloned().into_iter().chain(after.clone()).collect();
+            let record = json!({ "kind": "server", "id": WS, "fields": { "addresses": addresses } });
+            return Some((200, whole_with(vec![record])));
+        }
+        inner(seen)
+    })
+    .await;
+    own.set(server.addr.clone()).unwrap();
+    server
+}
+
 fn node(id: &str, kind: &str, name: &str, state: Option<&str>) -> Json {
     let mut fields = json!({ "type": kind, "name": name });
     if let Some(state) = state {
@@ -556,15 +580,14 @@ async fn a_node_is_made_with_its_two_sets_and_its_id_is_given_once_the_copy_hold
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_invitations_string_decodes_to_the_workspace_the_pin_and_the_links_addresses_in_order() {
-    let record = json!({ "kind": "server", "id": WS, "fields": { "addresses": ["127.0.0.1:9", "not an address/x"] } });
-    let server = fake(recording(whole_with(vec![record]), Arc::new(AtomicBool::new(true)), None)).await;
+    let server = fake_naming_itself(&["127.0.0.1:9", "not an address/x"]).await;
     let (_dir, service) = ready(&server).await;
     until("the record's address in the link's list", async || service.current().unwrap().link.addresses().len() == 2).await;
     let string = service.invite(NODE_A, "change", "Ben", 7, LONG).await.unwrap();
     let invitation = Invitation::decode(&string).unwrap();
     let pin = Pin::of_certificate(CertificateDer::from_pem_slice(PEM.as_bytes()).unwrap().as_ref());
     assert_eq!((invitation.workspace.as_str(), invitation.certificate), (WS, pin));
-    assert_eq!(invitation.addresses, vec!["127.0.0.1:9".to_string(), server.addr.clone()], "the record's usable address, then the invitation's");
+    assert_eq!(invitation.addresses, vec![server.addr.clone(), "127.0.0.1:9".to_string()], "the record's usable addresses in its order, the invitation's own once");
     let change = server.first("/v1/change").body;
     assert_eq!(change["sets"].as_array().unwrap().len(), 5);
     let (node, level, name) = (sent_set(&change, "node"), sent_set(&change, "level"), sent_set(&change, "name"));
@@ -785,13 +808,17 @@ async fn a_join_again_is_not_kept_waiting_by_an_invitation_that_waits() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn an_invitation_takes_the_first_32_addresses_of_the_links_list() {
-    let record: Vec<String> = (1..=32).map(|n| format!("127.0.0.1:{}", 1000 + n)).collect();
-    let more = json!({ "kind": "server", "id": WS, "fields": { "addresses": record } });
-    let server = fake(recording(whole_with(vec![more]), Arc::new(AtomicBool::new(true)), None)).await;
-    let (_dir, service) = ready(&server).await;
+    let dead: Vec<String> = (1..32).map(|n| format!("127.0.0.1:{}", 1000 + n)).collect();
+    let server = fake_naming_itself(&dead.iter().map(String::as_str).collect::<Vec<_>>()).await;
+    // The invitation's own second address is the 33rd of the list once the record's 32 come before it.
+    let dir = tempfile::tempdir().unwrap();
+    let service = SharedService::new(dir.path().join("shared"));
+    assert!(service.join(&invitation_of(WS, &[&server.addr, "127.0.0.1:2000"])).await.is_ok());
+    until("the first read", async || !read(&service, None).await["records"].as_array().unwrap().is_empty()).await;
     until("the record's addresses in the link's list", async || service.current().unwrap().link.addresses().len() == 33).await;
     let string = service.invite(NODE_A, "see", "Ben", 7, LONG).await.unwrap();
-    assert_eq!(Invitation::decode(&string).unwrap().addresses, record, "the record's 32, and not the invitation's own");
+    let record: Vec<String> = std::iter::once(server.addr.clone()).chain(dead).collect();
+    assert_eq!(Invitation::decode(&string).unwrap().addresses, record, "the record's 32, and not the invitation's own second address");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

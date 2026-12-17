@@ -280,7 +280,9 @@ restart begins with no correction and no remembered address. The store has no ne
     record never replaces the invitation's list, so a mistake in it does not cut the client off. The record is read at the start and after every read. `Link::addresses()` gives the list as it stands. Limits: the wait is not randomized; a link
     whose servers stop answering waits at 30 s for as long as it runs; a `clock` refusal sets the correction from one
     reading of the server's time, with no allowance for the round trip, and the correction is not kept across a start,
-    so a hub whose clock is off pays one refused round trip at each start; the stop words quote the server's own
+    so a hub whose clock is off pays one refused round trip at each start; after a record changes the list, the next
+    request starts at the record's first address, so each unreachable one costs a refused or timed-out connect before the
+    one that answers; the stop words quote the server's own
     sentence, which is the server's, not checked here.
 14. **The link's state can be read and watched, says why changes wait, and the store's revision moves with it.**
     `Link::status()` is a `Status`: `state`, `changed_at` and `copy`. The state is `Connecting(why)` (`None` before any
