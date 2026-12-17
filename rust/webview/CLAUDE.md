@@ -1,11 +1,11 @@
 # rust/webview: the system web view (part of fe-ui)
 
-Crate `sot-webview`, a leaf the window (fe-ui's contract, `rust/frontend/src/ui/CLAUDE.md`) will depend on; it depends
+Crate `sot-webview`, a leaf the window (fe-ui's contract, `rust/frontend/src/ui/CLAUDE.md`) depends on; it depends
 on `sot-platform`, `raw-window-handle`, `url` and serde, and nothing of the frontend's. It holds what the window needs to show
 a page the daemon granted in the system's own web view (WebView2 on Windows, WebKitGTK on Linux under X11), with no web
-engine of ours: the surface the window drives, the events it drains, the rules every view keeps, and a recording fake for
-the window's tests. The Windows view is built (`windows`, in the window's own process); on every other platform `open`
-answers `Unavailable` with words naming where views work, until the Linux client lands. The Linux view is a helper process
+engine of ours: the surface the window drives, the events it drains, the rules every view keeps. The Windows view is built (`windows`, in the window's own process); on every other platform `open`
+answers `Unavailable` with words naming where views work, and `available` says the same before a view is asked for, until the
+Linux client lands. The Linux view is a helper process
 of its own, `sot-webview` (the `helper` feature, off by default, so no ordinary build links GTK or WebKit), built and
 tested here and not yet started by anything. The Linux release archive carries it beside `sot` (`scripts/CLAUDE.md`, the
 release's artifacts), optional everywhere an archive is read.
@@ -13,8 +13,8 @@ release's artifacts), optional everywhere an archive is read.
 Owns: the `View` trait (`show`, `hide`, `set_bounds` in physical pixels, `set_zoom` with the window's scale, `navigate`,
 `focus_view`, `focus_parent`), the `Event` queue (`Ready`, `Chord(index)`, `Outside(url)`, `Gone(words)`; the window keeps
 a clone of `Events` and drains it in its frame upkeep, and every push calls the window's wake), `Spec` (what a view is built
-with, hidden), `open`, the origin rule and the fragment rule (`rules`), the dead proxy and WebView2's browser arguments and data folder
-(`rules`; only this crate calls them), the neutral chord's data (`chord`), the Windows view (`windows`), the fake (`fake`), the lines between the
+with, hidden), `available`, `open`, the origin rule and the fragment rule (`rules`), the dead proxy and WebView2's browser arguments and data folder
+(`rules`; only this crate calls them), the neutral chord's data (`chord`), the Windows view (`windows`), the lines between the
 window and the helper (`wire`) and the helper (`helper`, `bin/sot-webview.rs`, `scripts/build-webview-helper.sh`).
 
 Rests on: `sot-platform` (the daemon's state folder and the computer's name), wry 0.58.2 on Windows (WebView2: the
@@ -25,16 +25,21 @@ Does not: decide when a view shows or hides, hold a window's state, build a URL,
 URL (a URL carries a grant).
 
 ## Guarantees
-1. **A view loads only its granted origin.** `Origin::of(url)` takes the scheme, host and port the URL parser reads, so
+1. **A window that cannot show a page says so before one is asked for.** `available` answers `Unavailable` with words
+   for the status line, or `Ok` where `open` can build a view, and `open` answers the same, so the window asks the
+   daemon for a page's grant only where a view can be made. Test: `open_on_appkit_or_wayland_is_unavailable_with_words_and_available_says_the_same`.
+2. **Events keep their order and wake the loop.** `Events::push` queues and calls the window's wake; `take` returns the
+   queued events oldest first. Test: `events_queue_in_order_and_each_push_wakes_the_loop`.
+3. **A view loads only its granted origin.** `Origin::of(url)` takes the scheme, host and port the URL parser reads, so
    `localhost` and `127.0.0.1` differ, a default port equals itself spelled out, and in `http://127.0.0.1:1236@elsewhere/`
    the host is `elsewhere`; a URL with no host-and-port origin (a file, a data URL) has none to grant. A view admits a URL
    only through `Origin::admits`. Test: `admits_only_the_granted_origin`.
-2. **A new URL keeps the page's place only on the same page.** `keep_fragment(current, new)` adds the current URL's
+4. **A new URL keeps the page's place only on the same page.** `keep_fragment(current, new)` adds the current URL's
    fragment to a new URL that has none and whose path equals the current one's after its first segment (the grant's own, which
    differs between two grants of one page); a fragment the new URL carries is its own. Only the view knows the current URL,
-   since the page moves its own fragment, so every view and the fake call it in `navigate`. Test:
+   since the page moves its own fragment, so every view calls it in `navigate`. Test:
    `a_new_url_keeps_the_current_fragment`.
-3. **A page reaches this computer's own address only, and no other.** `browser_args()` repeats wry 0.58.2's default
+5. **A page reaches this computer's own address only, and no other.** `browser_args()` repeats wry 0.58.2's default
    arguments, which a given set replaces (its autoplay argument is left out on purpose), and adds the `DEAD_PROXY` (a proxy
    that refuses every connection, which the helper sets too) with `127.0.0.1` the one name that bypasses it, `<-loopback>`
    first so Chromium's own bypass of link-local addresses is gone, and `--webrtc-ip-handling-policy=disable_non_proxied_udp`,
@@ -46,27 +51,27 @@ URL (a URL carries a grant).
    with `<-loopback>` first, and went direct without it; WebRTC sent 6 datagrams to a STUN server without the policy and
    none with it, and the `--force-` spelling of the policy did nothing. Not measured: WebView2 itself. Tests:
    `browser_args_keep_wry_default_and_keep_the_page_on_this_computer`; desktop, `windows_view_reaches_loopback_only`.
-4. **Nothing of the view is written beside a user's other files.** The Windows view's data folder is
+6. **Nothing of the view is written beside a user's other files.** The Windows view's data folder is
    `<daemon state folder>/webview` (Windows only, so under `%LOCALAPPDATA%` and not shared between computers), never
    WebView2's default beside the program. The Linux view is incognito and keeps no file.
-5. **A window that cannot show a page says where one can.** `open` on a handle that is not Win32, Xlib or Xcb (AppKit,
+7. **A window that cannot show a page says where one can.** `open` on a handle that is not Win32, Xlib or Xcb (AppKit,
    Wayland, anything else) answers `Unavailable(WHERE_VIEWS_WORK)`, whose words name Windows and Linux under X11. Test:
-   `open_on_appkit_or_wayland_is_unavailable_with_words`.
-6. **A build that fails is a state, not a crash.** A Windows build that fails answers `Unavailable` with words: the
+   `open_on_appkit_or_wayland_is_unavailable_with_words_and_available_says_the_same`.
+8. **A build that fails is a state, not a crash.** A Windows build that fails answers `Unavailable` with words: the
    engine's own (`the system web view could not start: ...`), or `this computer has no WebView2 runtime` for the error
    the engine gives when none is installed, and the window keeps running. Test: `no_runtime_is_said_in_words`.
-7. **The Windows view is a hidden child of the window with no host channel.** `windows::open` builds it hidden, unfocused,
-   incognito, with developer tools and the engine's own accelerator keys off, the data folder of guarantee 4, the
-   arguments of guarantee 3, and no IPC handler, so the page has no `window.ipc`. It queues `Ready` when a page has
+9. **The Windows view is a hidden child of the window with no host channel.** `windows::open` builds it hidden, unfocused,
+   incognito, with developer tools and the engine's own accelerator keys off, the data folder of guarantee 6, the
+   arguments of guarantee 5, and no IPC handler, so the page has no `window.ipc`. It queues `Ready` when a page has
    loaded (the engine's navigation completed with success), nothing for a navigation the view itself cancelled (a refusal
-   of guarantee 8, already told as `Outside`), and `Gone(words)` for any other failed load, when the engine's browser or
+   of guarantee 10, already told as `Outside`), and `Gone(words)` for any other failed load, when the engine's browser or
    render process ends, and when the page closes its own window. A hide and a show keep the page's state, a redraw of the
    window still arrives while the view covers its client area, and a key pressed while wry pumps the window's messages
    inside the build is delivered after it. `set_zoom` does nothing: WebView2 follows the monitor's scale, and bounds are
    physical pixels. Tests (desktop, `#[ignore]`d): `windows_view_shows_hides_and_keeps_its_page` (with `navigate`,
    `set_bounds` and the page's scale), `a_key_pressed_during_the_build_is_kept`, `redraw_arrives_under_the_full_view`,
    `windows_failed_load_is_gone_and_never_ready`, `windows_browser_process_ended_is_gone`.
-8. **The Windows view takes its chords from the page and sends everything else outside.** The controller's accelerator key
+10. **The Windows view takes its chords from the page and sends everything else outside.** The controller's accelerator key
    event, which comes before the page's own key handling, converts a key down to a chord (the virtual key and the
    modifiers held) and, when it is one of `Spec::chords`, sets Handled, so the page does not see it, and queues
    `Chord(index)` for its first press only: every repeat of a held key is Handled and told no more. A navigation off the
@@ -78,7 +83,7 @@ URL (a URL carries a grant).
    chord, and `focus_parent`), `windows_view_sends_other_origins_outside`, `windows_new_window_goes_outside`,
    `windows_download_goes_outside`.
 
-9. **The helper speaks one small protocol.** `wire` has one JSON value to a line: `Command` for each call of `View`
+11. **The helper speaks one small protocol.** `wire` has one JSON value to a line: `Command` for each call of `View`
    (`Open` first, with the window's X id, the address, the bounds and the chords; then `Show`, `Hide`, `Bounds`, `Zoom`,
    `Navigate`, `FocusView`, `FocusParent`) on the helper's standard input, which only the window writes, and, on its
    standard output, a `Hello` (`protocol` and the linked WebKitGTK version) as the first line and then one `Event` a line.
@@ -86,7 +91,7 @@ URL (a URL carries a grant).
    grant's address), and skipped; a line that is not UTF-8 ends it. `sot-webview --probe` prints the hello and
    ends, opening no display. Tests: `every_command_and_event_is_one_json_line_that_reads_back`,
    `probe_prints_protocol_and_webkit_version`, `helper_logs_no_address_of_a_line_it_cannot_read`.
-10. **The helper's view fills the window's rectangle and is the window's again at any cut.** `Open` builds the view
+12. **The helper's view fills the window's rectangle and is the window's again at any cut.** `Open` builds the view
    hidden, with no page and no host channel (no IPC handler, so no `window.ipc`), as a child X window of the window's
    X window, in the bounds given in physical pixels, and then loads the address; `Ready` is the page's load finishing,
    which a failed or refused load does not. The two X windows the helper moves the keyboard between and sets the backgrounds
@@ -95,22 +100,22 @@ URL (a URL carries a grant).
    every cut back to the page shows a black frame. With the window presenting
    its frame and then the helper hiding the view, and the view then shown, 40 cuts read from the X screen show no black
    and no mixed frame (the other order, the view hidden and then the frame presented, shows the window's last picture for
-   the time between the two). `Bounds` moves the view; `Navigate` keeps the current page's fragment (guarantee 2);
+   the time between the two). `Bounds` moves the view; `Navigate` keeps the current page's fragment (guarantee 4);
    `FocusView` and `FocusParent` each give the X input focus to WebKit's window or to the window's own, so the keys go to
    the page or to the window. The helper ends when its standard input ends (the window's end is the end of its pipe) and
    the rectangle is the window's. Tests (under Xvfb, the Tests section): `helper_embeds_in_a_foreign_window`,
    `helper_built_hidden_shows_nothing_until_shown`, `helper_navigate_keeps_the_fragment`,
    `helper_focus_calls_move_the_keys`, `helper_ends_at_stdin_eof`.
-11. **A computer with the libraries and not their development packages builds the helper.**
+13. **A computer with the libraries and not their development packages builds the helper.**
    `scripts/build-webview-helper.sh [CARGO ARGS]` writes stand-in link flags and versions for GTK 3 and WebKitGTK
    4.1 from the installed libraries (the versions from the packages that own them) into `webview-sysroot` under cargo's
    target folder when pkg-config does not know them, replacing that one folder and no other, installs nothing and runs
    cargo with them; where pkg-config knows them it writes nothing. Debian-family computers. Test: `scripts/tests/test-build-webview-helper.sh` (skips with its reason where the runtime is missing).
-12. **The helper reaches this computer's own address only.** Before its first address the helper sets `DEAD_PROXY` on the
+14. **The helper reaches this computer's own address only.** Before its first address the helper sets `DEAD_PROXY` on the
    view's data manager through WebKitGTK's own API, with `127.0.0.1` the one name exempt, and turns WebRTC off in the
    view's settings, so a page of this computer loads and a request to `localhost`, to this computer's address on its
    network or to a link-local address never leaves it, and no datagram goes to a STUN server. A page reaches every
-   service on `127.0.0.1`, other ports and other people's among them, as guarantee 3 says for Windows; closing that is
+   service on `127.0.0.1`, other ports and other people's among them, as guarantee 5 says for Windows; closing that is
    the pages subsystem's (a `Content-Security-Policy` on the granted page). wry's own proxy setting gives
    WebKit no exempt names and so breaks the page itself, which is why it is not used. A view that cannot be given the proxy
    is not built: `Gone`. Tests: `helper_reaches_loopback_only` (the same request from outside the view arrives, so it
@@ -118,7 +123,7 @@ URL (a URL carries a grant).
    routes it, and the test is skipped, with its reason, where it does not). Not measured: WebRTC with the setting off,
    since the WebKitGTK the tests ran on has no `RTCPeerConnection` with the setting on or off, so the check that no
    datagram reaches a STUN server was not seen to fail without the setting.
-13. **The helper takes the window's chords from the page and sends outside only what a person started.** GTK's key-press
+15. **The helper takes the window's chords from the page and sends outside only what a person started.** GTK's key-press
    handler on the WebKit widget, which runs before WebKit's own, converts a key (GDK's key value and the modifiers held,
    `from_gdk_key`: letters, digits, F1 to F24 and the arrows; GDK reports a letter held with Shift as its capital) and, when
    it is one of the chords of `Open`, stops it, so the page does not see it, and says `Chord(index)` once while the key is
@@ -129,16 +134,16 @@ URL (a URL carries a grant).
    frame, a script or a redirect that goes elsewhere is refused and says nothing, and a download is said as `Outside`.
    Tests: `gdk_keys_convert_to_chords`, `helper_takes_its_chord_before_the_page`, `helper_tells_a_held_chord_once`,
    `helper_sends_other_origins_outside`, `helper_refuses_what_no_person_started_and_says_nothing`.
-14. **The page lays out at the window's scale.** WebKitGTK already lays a page out at the scale of the resource database's
+16. **The page lays out at the window's scale.** WebKitGTK already lays a page out at the scale of the resource database's
    `Xft.dpi`, so `Zoom(scale)` sets the view's zoom to the scale over `gtk-xft-dpi / 1024 / 96` (a zoom of the scale itself
    doubles the page at any Xft.dpi but 96). The helper holds GDK's window scale to 1 after GTK starts (a desktop's
    scale in its XSETTINGS, or `GDK_SCALE`, would lay the page out at twice the width the window gave it) and removes
    `GDK_DPI_SCALE` from its own environment before GTK starts, which scales the layout and which the window reads
    not. Test: `helper_zoom_follows_the_window_scale` (Xft.dpi 96, 144 and 192, and each variable set).
-15. **The helper's page has no host channel.** No IPC handler is set, so `window.ipc`, `window.webkit` and `window.chrome`
+17. **The helper's page has no host channel.** No IPC handler is set, so `window.ipc`, `window.webkit` and `window.chrome`
    do not exist, and the view is incognito: what a page stores does not outlive the helper and no file is written under
    the helper's home, data or cache folders. Test: `view_has_no_host_channel`.
-16. **The end of the page is told once, and the helper ends.** `Gone(words)` is said, and the helper ends, when the page
+18. **The end of the page is told once, and the helper ends.** `Gone(words)` is said, and the helper ends, when the page
    closes its window (WebKit's view is destroyed), when WebKit's web process ends and when a load fails other than by
    being cancelled; the window builds another view. A cancelled load (a refused redirect, one another replaced) says
    nothing. Test: `helper_says_gone_when_the_page_ends`.
@@ -147,7 +152,7 @@ The neutral chord (`Chord`) is a lowercase letter or another character, F1 to F2
 Super as flags. The window converts its resolved key table's chords to it (the table, and what `Primary` means, are the
 window's); a chord the form cannot express is not taken from the page, a stated limit. A view only reports which chord of
 `Spec::chords` matched. No test of this crate claims the window's conversion; the Windows view's own, from virtual keys,
-is guarantee 8, and the helper's, from GDK key values, guarantee 13.
+is guarantee 10, and the helper's, from GDK key values, guarantee 15.
 
 Limits of the helper: nothing starts it yet, so a page of the window reaches it only through the tests. A shifted digit
 or other symbol is not a chord on Linux (GDK reports its symbol). A link a person clicks inside a page's own frame, to another
@@ -170,16 +175,15 @@ Limits of the Windows view:
 - A build that fails leaves wry's hidden container window.
 
 ## Tests
-`cargo test -p sot-webview --locked` on any computer: every rule is pure or runs on the fake, and on Linux the crate builds
+`cargo test -p sot-webview --locked` on any computer: every rule is pure, and on Linux the crate builds
 no GTK, WebKit or WebView2 code. The helper's tests (`tests/helper_x11.rs`) need the `helper` feature, Xvfb and a session
 bus, and each starts a private X server with no window manager and a stand-in window of another process
 (`examples/stand_in_window.rs`, a winit window painting flat frames); the page is a green one with a red and a blue square
 that reports back to a loopback server what the view lets it see, the server of `tests/common/server.rs`, which the
 Windows view's desktop tests use too. The hosted Linux job (`rust.yml`) installs
 `libwebkit2gtk-4.1-dev` and runs them. On a computer without the development packages:
-`dbus-run-session -- scripts/build-webview-helper.sh test -p sot-webview --features helper -- --test-threads 1`. The fake (`fake::fake(&spec)`, behind the `fake` feature outside this crate's own tests) records
-each call in order in a `Probe` and loads as a view does, with `keep_fragment` applied; a test queues events through the
-`Events` it built the `Spec` with.
+`dbus-run-session -- scripts/build-webview-helper.sh test -p sot-webview --features helper -- --test-threads 1`. The
+window's own tests hold a recorder of the `View` trait (`ui/home_drive.rs`), since only the window needs one.
 
 The Windows view's desktop tests (`src/windows_tests.rs`) need a logged-in Windows 11 session, since an ssh session has no
 desktop, and open a window; each is `#[ignore]`d and run by name, one process each. They have not been run yet: until a

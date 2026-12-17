@@ -24,6 +24,7 @@ name = "stand_in_window"
 required-features = ["helper"]
 
 [dependencies]
+sot-platform = { path = "../platform" }
 # The window's own handle, as winit hands it out: `open` and `available` take it.
 raw-window-handle = "0.6"
 # The origin rule: the URL's own parser decides what a user-info form or a default port is.
