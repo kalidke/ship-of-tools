@@ -50,11 +50,13 @@ async fn a_refused_page_request_calls_no_capability_and_sends_no_command() {
             format!("Host: {addr}\r\n"),
             format!("Host: {addr}\r\nOrigin: null\r\n"),
             format!("Host: {addr}\r\nOrigin: http://127.0.0.1:{}\r\n", if addr.port() == 1 { 2 } else { 1 }),
-            format!("Origin: http://{addr}\r\n"),
             format!("{own}Origin: http://{addr}\r\n"),
-            format!("{own}Host: {addr}\r\n"),
         ] {
             assert_eq!(send(format!("/{nonce}/"), headers, body.clone()).await, 403);
+        }
+        // No Host, or two, is refused before the Origin is read.
+        for headers in [format!("Origin: http://{addr}\r\n"), format!("{own}Host: {addr}\r\n")] {
+            assert_eq!(send(format!("/{nonce}/"), headers, body.clone()).await, 421);
         }
     }
     assert_eq!(reads.load(SeqCst), 1);

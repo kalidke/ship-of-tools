@@ -239,9 +239,16 @@ pub fn bound_prefix_port(rights: bool) -> Option<u16> {
     }
 }
 
+/// What a page with a reply scope or the shared right is told when the rights listener is not running (`rights_server_down`).
+pub(crate) const RIGHTS_SERVER_DOWN: &str = "the page server for pages with a reply scope or the shared right is not running (its bind failed at startup) — check the daemon log; pages with neither still open";
+
 /// The rights listener's preferred port, the one after the pool's; 0 (the OS picks) when the site port is.
 pub fn rights_port() -> u16 {
-    match site_port() {
+    rights_port_after(site_port())
+}
+
+fn rights_port_after(site: u16) -> u16 {
+    match site {
         0 => 0,
         site => site.saturating_add(POOL_SIZE + 1),
     }
@@ -627,9 +634,21 @@ async fn refuse_method(stream: &mut TcpStream, method: &str) -> Result<bool> {
 /// module script, a font), which it could read as a plain page anyway. Storage, cookies and workers stay lost.
 const SANDBOX_HEADERS: &str = "Content-Security-Policy: sandbox allow-scripts allow-downloads allow-popups allow-forms allow-modals\r\nAccess-Control-Allow-Origin: *\r\n";
 
+/// Whether a request's Host is the literal address `127.0.0.1` and a port, at any port: a window's proxy listens on a port
+/// the system gave it and a browser's Host names that one.
+fn is_loopback_host(host: &str) -> bool {
+    host.strip_prefix("127.0.0.1:").is_some_and(|port| !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit()) && port.parse::<u16>().is_ok())
+}
+
 /// One request, from its target to its reply. Returns whether the connection stays open.
 async fn serve_request(stream: &mut TcpStream, buf: &mut Vec<u8>, request: &Request, mode: ServeMode, verbs: &PageVerbs) -> Result<bool> {
     let (method, target, keep) = (request.method.as_str(), request.target.as_str(), request.keep);
+    // The prefix listeners answer a request whose Host is the literal loopback address and no other, before any nonce is
+    // looked up: every URL the daemon hands out has that form, and a name (`localhost`, one a page's author controls)
+    // that reaches the port gets no origin of its own to post from.
+    if !matches!(mode, ServeMode::Pool(_)) && !request.host.as_deref().is_some_and(is_loopback_host) {
+        return write_simple(stream, method, "421 Misdirected Request", "this page is served only at an address of the form 127.0.0.1:<port>", false).await;
+    }
     if method != "GET" && method != "HEAD" && method != "POST" {
         return refuse_method(stream, method).await;
     }

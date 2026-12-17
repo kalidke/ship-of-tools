@@ -98,7 +98,7 @@ pub(super) async fn get(
     headers: &[&str],
 ) -> (u16, String, Vec<u8>) {
     let mut stream = TcpStream::connect(addr).await.unwrap();
-    let extra: String = headers.iter().map(|h| format!("{h}\r\n")).collect();
+    let extra: String = std::iter::once(format!("Host: {addr}\r\n")).chain(headers.iter().map(|h| format!("{h}\r\n"))).collect();
     stream
         .write_all(format!("GET {path} HTTP/1.1\r\n{extra}Connection: close\r\n\r\n").as_bytes())
         .await

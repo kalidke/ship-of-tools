@@ -396,10 +396,7 @@ pub async fn handle_docs_open(
         let rights = crate::pages::site::holds_right(&direct, req.shared);
         let Some(port) = crate::pages::site::bound_prefix_port(rights) else {
             return Ok(if rights {
-                err(
-                    "the page server for pages with a reply scope or the shared right is not running (its bind failed at startup) — check the daemon log; pages with neither still open".into(),
-                    "rights_server_down",
-                )
+                err(crate::pages::site::RIGHTS_SERVER_DOWN.into(), "rights_server_down")
             } else {
                 err(
                     "static-site server is not running (both preferred and ephemeral binds failed at startup) — check the daemon log".into(),

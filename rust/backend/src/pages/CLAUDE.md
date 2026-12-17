@@ -94,25 +94,39 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   listener, `Grant::serve_at` the one decision of a document's sandbox and rights): a grant with a reply scope or the shared
   right is found on the rights listener, one with neither on the plain listener, and an embed on either, since it is
   asked for at its caller's address. A grant asked for on the other listener does not exist there: 404 at the nonce
-  lookup, for every method, with no Host name compared. `docs.open` and a page grant's redemption answer the URL with the
+  lookup, for every method. Both listeners answer a request only when its `Host` is literally `127.0.0.1:<port>`, at any
+  port (a window's proxy listens on a port the system assigns, and the Host a browser sends through it names that one),
+  and refuse any other Host, a missing or a repeated one included, with 421 and words of their own, for every method and
+  before the nonce lookup (`is_loopback_host`, `tests/page_channel.rs::a_page_listener_answers_only_a_host_that_is_a_literal_loopback_address`).
+  The verb check then compares `Origin` with `http://` plus that Host, so a name that reaches the port (`localhost`,
+  `[::1]`, another spelling of the address, a name a page's author rebinds to `127.0.0.1`) is no origin that posts with an
+  entry's rights. `docs.open` and a page grant's redemption answer the URL with the
   owning listener's bound port (`bound_prefix_port`; the rights listener prefers the port after the pool's, then an
-  OS-assigned one, `rights_port`), asked before the grant is minted. Every URL stays a literal `127.0.0.1` address and
+  OS-assigned one, `rights_port`), asked before the grant is minted, and so does the `open` verb for a page grant.
+  Every URL stays a literal `127.0.0.1` address and
   nothing is resolved, so another account cannot answer a page's address: it cannot bind `127.0.0.1` at a port this
   daemon holds, and no URL names `localhost` or `[::1]`. Both listeners are bound non-inheritable and accept through
   `serve_own`, and `allowed_proxy_ports` holds both, so a remote window arms its own listener for either port with no
   window change (`tests/page_channel.rs::the_page_proxy_reaches_the_rights_listener`; the window keys its listeners by
   host and daemon port, and a window of v0.7.5 or v0.7.6 runs the same `proxy_arms.rs` and `page_proxy.rs`). A daemon
   that cannot bind the rights listener says so in its log and serves plain pages; `docs.open` of a page with a reply
-  scope or the shared right then answers `rights_server_down` with words, and a page grant's redemption fails with
-  words, and none is ever served on the plain port. A browser gives two ports two origins, so a plain page that
+  scope or the shared right, and the `open` verb, then answer `rights_server_down` with words and mint no grant, and
+  none is ever served on the plain port (a page grant's redemption fails with words should the listener be gone after
+  the grant was minted; no test reaches either path). A browser gives two ports two origins, so a plain page that
   learns an entry's address (a sandboxed document sees its own `location.href` and `document.referrer`) posts with the
   plain port's `Origin` against the rights listener's `Host`, which the channel's origin check refuses before it reads a
   body, and on the plain port the entry's path is no grant. Tests, each red on the single listener before the change:
   `tests/page_channel.rs::docs_open_answers_a_grant_with_a_right_on_a_port_of_its_own`,
   `a_grant_is_found_only_on_its_own_listener` and the done test
-  `a_plain_page_that_reads_the_entrys_address_cannot_post_with_its_rights`. Limits: entries that hold a right still
+  `a_plain_page_that_reads_the_entrys_address_cannot_post_with_its_rights`, and the Host rule's, red before it, named
+  above. Limits: entries that hold a right still
   share one origin with each other, and a plain page that holds an entry's nonce can do nothing at the plain port. A page
-  opened with a right is at a new port, so a page's saved browser data for the plain port is not seen there.
+  opened with a right is at a new port, so a page's saved browser data for the plain port is not seen there. A held
+  rights port delays the daemon's start by 2.7 s (ten binds 300 ms apart) before the OS-assigned fallback. A browser's
+  origin outlives its listener: after an OS-assigned fallback or a window's restart (its proxy ports are assigned by
+  the system), a port that served plain pages can serve entries, and a plain tab still open at it is then same-origin
+  with them. An entry carries no `frame-ancestors`, so a plain page that holds its nonce can frame it and draw over its
+  buttons.
   `/<nonce>/<entry>/` serves the entry's file sandboxed with no rights, and `/<nonce>` is the entry with both rights while
   its relative assets miss. A page on a pool port is given neither right: `docs.open` refuses a reply scope or the shared right for a page
   with root-relative links, code `rights_need_relative_urls`, in words that say to use relative paths such as
@@ -145,7 +159,9 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   refused whether or not it asks for the right. The three shared verbs below check it. Limits the home page keeps: every entry that holds a right shares one origin (the rights listener's) with
   every other, so a page holding the right opens other pages only through the `open` verb, never `window.open` (an
   opened page would hold `opener`), and keeps its own URL, which holds its nonce, out of storage that other entries
-  with a right read. A page the person opens plainly is at the plain port, another origin, and shares none of it.
+  with a right read. A page the person opens plainly is at the plain port, another origin, and shares none of its storage
+  or its scripts' reach, but cookies ignore ports: every page at `127.0.0.1` reads a cookie any other sets, so an entry
+  keeps neither its URL nor its nonce in a cookie.
 - Three verbs read and change the person's shared workspace records: `shared.read` (with an optional `after`, a
   revision), `shared.change` (`sets`, a list) and `shared.dismiss` (`change_id`). Pages does not hold the work: the
   server gives `PageVerbs`, by `with_shared`, one optional capability, `SharedOps`, of three operations, each taking the
@@ -174,7 +190,7 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
 - A site's POST channel admits a live site capability first (prefix nonce or explicit pool secret), then requires
   `Origin` to equal `http://` plus the request's own `Host`. Missing, null, repeated or foreign origins are refused
   with 403 `forbidden`; a missing nonce is a file 404. No command runs before these checks. GET and HEAD remain files;
-  all other methods, OPTIONS included, answer 405. Remote proxies preserve the browser's Host and Origin, so a window's
+  all other methods, OPTIONS included, answer 405 (after the Host rule above on a prefix listener). Remote proxies preserve the browser's Host and Origin, so a window's
   local proxy port needs no daemon-side mapping.
 - Pool POSTs require the per-open `?secret=` explicitly; cookies authorize only file GET/HEAD. A page posts to
   `location.pathname + location.search`, retaining the secret of its own open. Reassignment replaces the secret,

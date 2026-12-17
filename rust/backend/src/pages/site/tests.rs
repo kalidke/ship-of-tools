@@ -211,6 +211,15 @@ mod slot_tests {
 mod bind_fallback_tests {
     use super::*;
 
+    /// The rights listener prefers the port after the pool's (the site port 1236 gives 1241), and the OS picks both when
+    /// the site port is 0.
+    #[test]
+    fn the_rights_listener_prefers_the_port_after_the_pool() {
+        assert_eq!(rights_port_after(1236), 1236 + POOL_SIZE + 1);
+        assert_eq!(rights_port_after(0), 0);
+        assert_eq!(rights_port_after(u16::MAX), u16::MAX);
+    }
+
     /// Preferred port taken → `spawn` retries, then falls back to an
     /// OS-assigned port and records it for `bound_prefix_port`, the plain listener and the rights listener alike.
     /// `start_paused` collapses the 10×300ms retry loop's sleeps.
@@ -253,7 +262,7 @@ mod prefix_serve_tests {
     async fn get(addr: std::net::SocketAddr, path: &str) -> (u16, Option<String>, Vec<u8>) {
         let mut stream = TcpStream::connect(addr).await.unwrap();
         stream
-            .write_all(format!("GET {path} HTTP/1.1\r\nConnection: close\r\n\r\n").as_bytes())
+            .write_all(format!("GET {path} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n").as_bytes())
             .await
             .unwrap();
         let mut raw = Vec::new();
@@ -418,7 +427,7 @@ mod persistent_tests {
     /// GET `path` as a browser does: no `Connection: close`, the reply read to its length. The status, the body and
     /// whether the connection stays open, or `None` when it ends before the whole reply.
     async fn get(conn: &mut BufReader<DuplexStream>, path: &str) -> Option<(u16, Vec<u8>, bool)> {
-        let request = format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+        let request = format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1:54321\r\n\r\n");
         conn.get_mut().write_all(request.as_bytes()).await.ok()?;
         let (mut status, mut length, mut keep) = (0, 0, true);
         loop {
@@ -558,14 +567,14 @@ mod kept_connection_tests {
         let n1 = set_root(OWNER, Site::plain(root.clone())).unwrap();
         let port = listen(ServeMode::Prefix).await;
         let mut s = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
-        let a = one(&mut s, &format!("GET /{n1}/a.txt HTTP/1.1\r\n\r\n")).await;
+        let a = one(&mut s, &format!("GET /{n1}/a.txt HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n")).await;
         let n2 = set_root(OWNER, Site::plain(root.clone())).unwrap();
         // All retained nonces are checked anew; only the oldest past eight becomes stale.
         for _ in 0..SITES_PER_WINDOW - 1 {
             set_root(OWNER, Site::plain(root.clone())).unwrap();
         }
-        let b = one(&mut s, &format!("GET /{n1}/a.txt HTTP/1.1\r\n\r\n")).await;
-        let c = one(&mut s, &format!("GET /{n2}/a.txt HTTP/1.1\r\n\r\n")).await;
+        let b = one(&mut s, &format!("GET /{n1}/a.txt HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n")).await;
+        let c = one(&mut s, &format!("GET /{n2}/a.txt HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n")).await;
         assert_eq!((a, b, c), (200, 404, 200));
         remove_root(OWNER);
         // Pool: the old secret's cookie on the same kept connection is refused after a reopen.

@@ -327,6 +327,10 @@ impl PageVerbs {
             return Ok(window_gone());
         };
         if let Some((site, relative)) = page {
+            // The page grant holds a reply scope, so its page is on the rights listener: asked before the grant is minted.
+            if super::bound_prefix_port(true).is_none() {
+                return Ok(("503 Service Unavailable", error("rights_server_down", super::RIGHTS_SERVER_DOWN)));
+            }
             let workspace = args["workspace"].as_str().expect("resolved row").to_string();
             let Some(path) = super::page_grant_path(capability.owner(), site, &relative, workspace) else {
                 anyhow::bail!("could not mint a secure page grant");

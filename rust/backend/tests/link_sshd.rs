@@ -124,7 +124,7 @@ async fn a_window_link_through_a_real_sshd_carries_rows_and_a_page() {
     assert_eq!(proxied.payload["ok"], true, "proxy.connect over the link: {:?}", proxied.payload);
     {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
-        pw.write_all(format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n").as_bytes()).await.unwrap();
+        pw.write_all(format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n").as_bytes()).await.unwrap();
         pw.flush().await.unwrap();
         let mut answer = Vec::new();
         tokio::time::timeout(BOUND, pr.read_to_end(&mut answer)).await.expect("the page within the bound").expect("read the page");

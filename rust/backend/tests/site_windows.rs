@@ -64,7 +64,7 @@ async fn status(url: &str) -> u16 {
     let (port, path) = rest.split_once('/').expect("a path");
     let port: u16 = port.parse().expect("a port");
     let mut stream = tokio::net::TcpStream::connect(("127.0.0.1", port)).await.expect("the page server");
-    let request = format!("GET /{path} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
+    let request = format!("GET /{path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n");
     stream.write_all(request.as_bytes()).await.expect("a request");
     let mut reply = Vec::new();
     tokio::time::timeout(BOUND, stream.read_to_end(&mut reply)).await.expect("a reply within the bound").expect("read");

@@ -165,9 +165,12 @@ loses `localStorage`, `sessionStorage`, cookies and workers, and on a page serve
 start with `/`) a reply scope or this right is refused, so such a page has neither. The rights follow the entry document
 whatever markup it takes in, so an entry must not insert another document's HTML into itself (it would run with the
 entry's rights), nor act on what a sandboxed page sends it (a query, a fragment, a message). A page opened with a
-right is served on a port of its own and every other page on the plain one; a browser gives two ports two origins, so a
-plain page, even one that learns the entry's address, cannot post with the entry's rights (the daemon refuses its post),
-and the entry's address is no page at the plain port. Entries that hold a right still share one origin with each other.
+right is served on a port of its own and every other page on the plain one; a browser gives two ports two origins, and
+the daemon answers a page address only when it is written `127.0.0.1:<port>`, so a plain page, even one that learns the
+entry's address, cannot post with the entry's rights (the daemon refuses its post, and any address written with a name
+such as `localhost`), and the entry's address is no page at the plain port. Entries that hold a right still share one
+origin with each other, and every page at `127.0.0.1` shares cookies with the others, since a browser ignores the port
+for them.
 The window grants it only to the one page that `[home] page`
 names in its `settings.toml`, and only if that page uses relative URLs; any other page is not opened, and the daemon's refusal names relative paths. The shared-workspace verbs `shared.read`, `shared.change` and `shared.dismiss` answer a page without that right
 403 `no_shared_scope`, and one with it 409 `not_joined` until this computer's daemon has joined a shared workspace with `sotd shared join`; once it has, they read and change the workspace's records.

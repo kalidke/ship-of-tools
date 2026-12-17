@@ -21,10 +21,9 @@ fn allowlist_is_verified_bound_not_configured() {
     assert!(!ports.contains(&1234), "pluto only once READY-parsed");
     assert!(!ports.contains(&1235), "video only when verified-bound");
     assert!(!ports.contains(&1236), "docs only when verified-bound");
-    // WGL is no longer statically allowed either: a REPL child's served
-    // port is allowlisted only once its BrowserView frame announces it
-    // (and revoked when the child dies). Fully verified-bound now.
-    assert!(!ports.contains(&1241), "wgl only when announced by a live child");
+    // Nor is 1241, the rights listener's preferred port: it is allowed only once that listener is bound, and a REPL
+    // child's served port only once its BrowserView frame announces it (and revoked when the child dies).
+    assert!(!ports.contains(&1241), "the rights listener's port only when verified-bound");
     // A random unrelated port is NOT proxyable.
     assert!(!ports.contains(&8080));
     assert!(!ports.contains(&22));

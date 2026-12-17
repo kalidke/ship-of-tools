@@ -101,6 +101,15 @@ impl SiteUrl {
         self.raw("POST", Some(&format!("http://{}", self.host)), "", &body.to_string()).await
     }
 
+    /// A request with the Host the caller writes (none when `None`) and the Origin it writes, whatever the listener.
+    async fn raw_host(&self, method: &str, host: Option<&str>, origin: Option<&str>, body: &str) -> Reply {
+        let mut stream = self.connect().await;
+        let host = host.map(|h| format!("Host: {h}\r\n")).unwrap_or_default();
+        let origin = origin.map(|o| format!("Origin: {o}\r\n")).unwrap_or_default();
+        let head = format!("{method} {} HTTP/1.1\r\n{host}{origin}Content-Length: {}\r\nConnection: close\r\n\r\n{body}", self.target, body.len());
+        exchange(&mut stream, &head, method == "HEAD").await
+    }
+
     async fn raw(&self, method: &str, origin: Option<&str>, extra: &str, body: &str) -> Reply {
         let mut stream = self.connect().await;
         let origin = origin.map(|s| format!("Origin: {s}\r\n")).unwrap_or_default();
@@ -320,8 +329,7 @@ async fn docs_open_answers_a_grant_with_a_right_on_a_port_of_its_own() {
     assert!(pool.host.starts_with("127.0.0.1:") && ![plain.port(), all.port()].contains(&pool.port()), "{}", pool.host);
 }
 
-/// A grant exists only on the listener that owns it: asked on the other, any method is a 404 at the nonce lookup, with
-/// no Host name compared. An embed is asked at its caller's address, so it is served on either.
+/// A grant exists only on the listener that owns it: asked on the other, any method is a 404 at the nonce lookup. An embed is asked at its caller's address, so it is served on either.
 #[tokio::test]
 async fn a_grant_is_found_only_on_its_own_listener() {
     let _serial = SERIAL.lock().await;
@@ -367,6 +375,50 @@ async fn a_plain_page_that_reads_the_entrys_address_cannot_post_with_its_rights(
     assert_eq!(entry_on_plain.raw("POST", Some(&from_plain), "", &body).await.status, 404);
     assert_plain(&entry.raw("GET", None, "", "").await.headers);
     assert_eq!(shared_right(&entry).await, json!(true), "the entry keeps its rights at its own address");
+}
+
+/// A page listener answers a request only when its Host is literally `127.0.0.1:<port>`, whatever the port (a window's
+/// proxy listens on a port of its own and its browser's Host names that). Any other Host, and none, is refused for every
+/// method on both listeners before the nonce is looked up, so a name that reaches the listener (`localhost`, a rebinding
+/// name, another spelling of the address) never posts with an entry's rights, which the Origin check alone admitted for
+/// any name whose Origin matched its Host.
+#[tokio::test]
+async fn a_page_listener_answers_only_a_host_that_is_a_literal_loopback_address() {
+    let _serial = SERIAL.lock().await;
+    let (env, mut a) = setup("page-hosts").await;
+    let entry = open_shared(&mut a, &env.daemon_project_root.join("queue/index.html"), json!({"scope": "all"})).await;
+    let plain = open(&mut a, &env.workspace_project_root.join("decision.html")).await;
+    let body = json!({"verb": "states"}).to_string();
+    for site in [&entry, &plain] {
+        let port = site.port();
+        let names = [
+            format!("localhost:{port}"), format!("[::1]:{port}"), format!("evil.example:{port}"), format!("127.1:{port}"),
+            format!("2130706433:{port}"), format!("0x7f.0.0.1:{port}"), format!("127.0.0.1.evil.example:{port}"),
+            "127.0.0.1".to_string(), "127.0.0.1:".to_string(), "127.0.0.1:port".to_string(), format!("127.0.0.1:{port}x"),
+            format!(" 127.0.0.1:{port}, evil.example:{port}"),
+        ];
+        for host in names.iter().map(String::as_str).map(Some).chain([None]) {
+            for method in ["GET", "HEAD", "POST", "OPTIONS"] {
+                let origin = host.map(|h| format!("http://{h}"));
+                let reply = site.raw_host(method, host, origin.as_deref(), &body).await;
+                assert_eq!(reply.status, 421, "{method} with Host {host:?} on port {port}");
+                if method != "HEAD" {
+                    assert!(String::from_utf8_lossy(&reply.body).contains("127.0.0.1"), "words of its own: {}", String::from_utf8_lossy(&reply.body));
+                }
+            }
+        }
+        // Two Host headers are no Host.
+        let mut stream = site.connect().await;
+        let head = format!("GET {} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nHost: localhost:{port}\r\nConnection: close\r\n\r\n", site.target);
+        assert_eq!(exchange(&mut stream, &head, false).await.status, 421);
+        // The address at a port the system gave a window's proxy is answered, and a post from that origin is the window's own.
+        let proxied = format!("127.0.0.1:{}", if port == 54321 { 54322 } else { 54321 });
+        assert_eq!(site.raw_host("GET", Some(&proxied), None, "").await.status, 200);
+        assert_eq!(site.raw_host("GET", Some(&site.host), None, "").await.status, 200);
+    }
+    let proxied = "127.0.0.1:54321";
+    assert_eq!(entry.raw_host("POST", Some(proxied), Some(&format!("http://{proxied}")), &body).await.status, 200);
+    assert_eq!(shared_right(&entry).await, json!(true));
 }
 
 /// A scoped grant's reply scope belongs to its entry document alone. Every other document it serves is sandboxed and has

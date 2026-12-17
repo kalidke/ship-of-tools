@@ -73,7 +73,7 @@ async fn status(page: &str, link: &str) -> u16 {
         }
     }
     let mut stream = tokio::net::TcpStream::connect(("127.0.0.1", port)).await.expect("the page server");
-    let request = format!("GET /{}{secret} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n", parts.join("/"));
+    let request = format!("GET /{}{secret} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n", parts.join("/"));
     stream.write_all(request.as_bytes()).await.expect("a request");
     let mut reply = Vec::new();
     tokio::time::timeout(BOUND, stream.read_to_end(&mut reply)).await.expect("a reply within the bound").expect("read");
