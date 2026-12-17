@@ -5,11 +5,11 @@ its own, with its own server in a separate repository, and Ship of Tools is its 
 hub) joins a workspace with an invitation, signs each request with its own Ed25519 key and talks to the server over
 HTTPS, trusting exactly the server certificate the invitation names. The crate (`sot-shared`) depends on `sot-platform`
 of ours, and on `ring`, `rustls`, `reqwest`, `sha2`, `base64`, `serde`, `serde_json` and `tokio`; the daemon uses it (the daemon's half, below) and no window code does yet. It holds seven parts: the key, the pinned connection, the protocol's text forms, the signature on a
-request, the messages of the join, the read and the change with the invitation, the store, and the link. The protocol is the specification's
+request, the messages of the join, the read, the change and the log with the invitation, the store, and the link. The protocol is the specification's
 version 1, kept in its own repository, at its revision 7; `src/fixtures/vectors.json` is that revision's worked examples,
 copied unchanged (it carries `"revision": 7`; the file's SHA-256 is
 `5c87e32ef5764fb1eb7597ea15ed208ad7eedfb6c9bfab7ec4193de4258029db`). The log
-message (section 4.4) is not built: nothing the hub does yet reads the log.
+message (section 4.4) is built; nothing the hub does yet reads the log.
 
 It owns three files on disk, in the folder its caller names (the daemon passes `<state root>/shared/<workspace id>/`):
 `key`, `cache.json` (the copy of what reads gave: the records, the names and the read's `since`) and `outbox.json` (the
@@ -84,15 +84,16 @@ restart begins with no correction and no remembered address. The store has no ne
    caller holds from a `clock` refusal, which the link holds (guarantee 13). Limits: signing sends nothing (`Client::send` does); a nonce is not checked for uniqueness beyond its randomness.
 
 6. **A request carries exactly the members the specification names, and nothing past its bounds is signed.** `Join`,
-   `Read` and `Change` (`messages.rs`) are serde types whose JSON members are those of the specification's sections 4.1
-   to 4.3, in its order, and an optional member (`label`, `wait`, `here`, `for`) is left out when not given, since the
+   `Read`, `Change` and `Log` (`messages.rs`) are serde types whose JSON members are those of the specification's
+   sections 4.1 to 4.4, in its order, and an optional member (`label`, `wait`, `here`, `for`, a log's `from`, `to` and
+   `node`) is left out when not given, since the
    server refuses a member it does not know. A `Join` is made only by `Key::join(workspace, code, label)`, which fills
    `public_key` from the key that will sign it, so the two cannot differ. A `Value` is null, a bool, an integer, a string
    of at most 4,096 bytes or a list of at most 32 such strings; `Request::check` refuses, with words and before a
    signature, any other value (a `Value::Unknown`, which only an answer produces) in `value` or in `expected`, a join's
    `label` over 4,096 bytes (the bound of the key record's `label` field), a change of no set or more than 32, a change
    that sets the same field of the same record twice (the server refuses it as a whole, which would drop the person's
-   other sets), a `via` over 128 bytes, a read that waits over 25 seconds or names over 32 open nodes. A read's `since`
+   other sets), a `via` over 128 bytes, a read that waits over 25 seconds or names over 32 open nodes, a log position past 2^53 - 1. A read's `since`
    is `null` the first time and then the string of the last answer, held and sent back exactly (the specification fixes it as
    a string whose form is the server's own). Every integer lies within plus or minus 2^53 - 1 and a time is not negative:
    a `Value::Int` past the bound, a change's `made_at` and the `created` of a signature outside 0 to 2^53 - 1 are refused
@@ -117,8 +118,8 @@ restart begins with no correction and no remembered address. The store has no ne
    cannot be reached: the caller tries the next address and, with none left, waits as for `unavailable`. Limits: a status
    other than 200 is the caller's to read as a refusal (`Refusal::read`); an answer's members are all optional, so an
    answer with a required member missing reads as one with an empty one, and a member of the wrong type (`null` included)
-   fails the whole answer, so a caller checks that `sets` has one entry for each set it sent; the log message is not
-   built.
+   fails the whole answer, so a caller checks that `sets` has one entry for each set it sent. A log's answer (`Logged`) is
+   kept as the server sent it, as a JSON value, since nothing in the crate uses its parts.
 
 8. **An invitation is read with every part checked, and its contents are what count.** `Invitation::decode` takes the text
    `sw1_` and the base64url form, without padding, of a JSON object, and returns the workspace id (32 lowercase hex
@@ -134,8 +135,18 @@ restart begins with no correction and no remembered address. The store has no ne
    string over 4,096 bytes, so it never writes what `decode` would refuse. `Debug` shows every part but the code, a one-time secret until the
    join is answered. Limits: an address is not parsed (the connection refuses one it cannot use); the code is not
    checked against a server; the `Join` and `Signed` that carry the code print it in `Debug`, so a caller logs neither
-   before the join's answer; making an invitation (a code, its hash and the change that records it) is a later change's.
+   before the join's answer; the invitation a member makes is `Offer`'s, below.
 
+   `Offer::make(workspace, pin, addresses, Terms { node, level, name, days }, now)` is an invitation made by a member
+   (section 6, `invitation`; section 8, step 5): a new code (`new_id`) and the change's five sets on a new id, in the
+   specification's order (`node`, `level`, `name`, `code_hash`, `expires`, each expecting `null`), `expires` being
+   `now` plus `days` of 86,400 s. It refuses with words a node that is not an id, a level other than `see`, `change`
+   and `manage`, no name, days outside 1 to 30 and addresses an invitation cannot hold. The caller sends `Offer::sets`
+   as a change (the store's or the link's `queue`), and `Offer::finish(&Changed)` gives the string only when the answer
+   has one applied result for each of the five sets, so no string is given for an invitation the server does not hold.
+   The code is in that string and nowhere else: `Offer`'s `Debug` withholds it and no refusal's words hold it. Limits:
+   the code is in memory until the caller drops the `Offer`; a string given is only as good as the answer that
+   applied it (the server's own check of the inviter's right is the server's).
 9. **The copy is what reads gave, in one owner-only file written only by `flush`; a copy that cannot be read is set
    aside.** `Store::open(folder, workspace, member)` makes the folder (`ensure_private_dir`) and reads `outbox.json` and
    `cache.json` through platform's `read_regular`; each is written whole by `write_durable_private`, a JSON document
@@ -232,7 +243,7 @@ restart begins with no correction and no remembered address. The store has no ne
     that say only that the answer could not be used; the specification's revision 7 bounds an answer at 512 KiB of
     `records`, `removed` and `names` together, so a conforming server never sends one; an answer cut by `more` after a
     `whole` one shows the copy in parts until the last arrives, and the revision moves at each part; presence (`here`,
-    `present`) and the log message are not built.
+    `present`) is not built.
 13. **Every failure is met as the specification's table says, and what ends the link is said in words.** One function
     sends a request. It tries the addresses in order, starting at the one that last answered (so a silent first
     address costs one connect bound, not one for every request), and signs afresh for each try. A connection that
@@ -352,6 +363,23 @@ the capability not given). Not tested: a join of a workspace whose server answer
 next change's; the 6 s wait for a store a page holds.
 
 ## Tests
+`src/invite_tests.rs`: `the_log_request_carries_exactly_the_specifications_members` (each optional member left out, a
+position past 2^53 - 1 refused before signing, the answer kept with a member the crate does not know),
+`an_invitation_made_by_a_member_has_five_sets_and_its_string_round_trips` (the sets, their order, one id, `expires`, the
+store's `queue` takes them, and the string decodes to the workspace, the certificate, the addresses and a code whose
+hash is the set's),
+`an_invitation_is_not_given_unless_the_server_applied_every_set_and_is_not_made_past_its_bounds` and
+`the_code_is_in_no_debug_output_and_no_error_words`. Each was seen red by a mutant of the finished code (a log member
+always sent, no position bound, `expires` in a wrong unit, a conflict accepted, `Debug` showing the code, the hash of
+the id, days unbounded, a code in an error's words).
+
+`examples/done_test_client.rs` is the crate's test tool: the five commands (`join`, `read`, `change`, `invite`, `log`)
+the protocol's done test drives a client through, over `Key`, `Store`, `Client` and `Offer`, the folder first, one JSON
+value on standard output and a refusal as the server sent it with exit status 1. It is not product: no daemon, no
+link, nothing installed. It passes the protocol's done test, one member's invitation to another and a conflict of
+two sets of one field, at revision 7 of the specification, run by hand on lab computers against a server built from
+the protocol's own checkout; no gate runs it.
+
 `src/tests.rs`. The key: `a_key_is_made_once_owner_only_and_signs` (the second load returns the same public key, the id is
 the SHA-256 of it, a signature verifies with `ring`'s verifier, the file is mode `0o600` on Unix),
 `a_damaged_key_file_is_refused_with_words_and_left_as_it_is`, `debug_prints_no_private_byte`. The connection runs

@@ -7,14 +7,16 @@ use base64::Engine;
 use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
 
-use crate::text::{is_id, Words};
-use crate::Pin;
+use crate::text::{code_hash, is_id, new_id, Words};
+use crate::{Changed, Pin, Set, SetResult, Value};
 
 const PREFIX: &str = "sw1_";
 /// An invitation is one short line: the whole string is at most this many bytes, and it holds 1 to 32 addresses (the
 /// `server` record that replaces them holds the same).
 const MAX_TEXT: usize = 4096;
 const MAX_ADDRESSES: usize = 32;
+/// An invitation's `expires` is at most 30 days ahead (section 6).
+const MAX_DAYS: u32 = 30;
 
 /// What an invitation holds, the certificate and the code checked. Two invitations are the same when their contents
 /// are; the string is not canonical. The code is a one-time secret, so `Debug` does not show it.
@@ -102,5 +104,96 @@ impl fmt::Debug for Invitation {
             .field("addresses", &self.addresses)
             .field("code", &"<withheld>")
             .finish()
+    }
+}
+
+/// What an invitation made by a member gives the person: the node, the level of the right they get on it and their name,
+/// and how many days (1 to 30) it lasts.
+#[derive(Clone, Debug)]
+pub struct Terms {
+    pub node: String,
+    pub level: String,
+    pub name: String,
+    pub days: u32,
+}
+
+/// An invitation made by a member (section 6, `invitation`; section 8, step 5): a new code, the change that records its
+/// hash, and the string for the person, which is given only once the server has applied that change. The code is a
+/// one-time secret, so it is in the string and in nothing else this type shows.
+#[derive(Clone, Debug)]
+pub struct Offer {
+    sets: Vec<Set>,
+    invitation: Invitation,
+}
+
+impl Offer {
+    /// A new code and the change's five sets on a new id, in the specification's order, each expecting `null`, for the
+    /// inviting member's own `workspace`, certificate `pin` and `addresses`, at the time `now` (seconds since 1970).
+    /// Refused, with words, for a node that is not an id, a level other than `see`, `change` and `manage`, no name, days
+    /// outside 1 to 30, or addresses an invitation cannot hold.
+    pub fn make(
+        workspace: &str,
+        pin: Pin,
+        addresses: Vec<String>,
+        terms: Terms,
+        now: i64,
+    ) -> Result<Offer, Words> {
+        if !is_id(&terms.node) {
+            return Err(Words(
+                "an invitation's node is an id of 32 hex digits".into(),
+            ));
+        }
+        if !["see", "change", "manage"].contains(&terms.level.as_str()) {
+            return Err(Words(
+                "an invitation's level is see, change or manage".into(),
+            ));
+        }
+        if terms.name.is_empty() {
+            return Err(Words("an invitation needs the name of the person".into()));
+        }
+        if !(1..=MAX_DAYS).contains(&terms.days) {
+            return Err(Words(format!("an invitation lasts 1 to {MAX_DAYS} days")));
+        }
+        let invitation = Invitation {
+            workspace: workspace.into(),
+            certificate: pin,
+            addresses,
+            code: new_id()?,
+        };
+        invitation.encode()?;
+        let id = new_id()?;
+        let set = |field: &str, value: Value| Set {
+            kind: "invitation".into(),
+            id: id.clone(),
+            field: field.into(),
+            expected: Value::Null,
+            value,
+        };
+        let sets = vec![
+            set("node", Value::Text(terms.node)),
+            set("level", Value::Text(terms.level)),
+            set("name", Value::Text(terms.name)),
+            set("code_hash", Value::Text(code_hash(&invitation.code))),
+            set("expires", Value::Int(now + i64::from(terms.days) * 86_400)),
+        ];
+        Ok(Offer { sets, invitation })
+    }
+
+    /// The sets of the change that makes the invitation, for a store's `queue`.
+    pub fn sets(&self) -> Vec<Set> {
+        self.sets.clone()
+    }
+
+    /// The invitation string, once the server's `answer` to that change shows every set applied; otherwise refused with
+    /// words, since a string for an invitation the server does not hold is of no use to the person.
+    pub fn finish(&self, answer: &Changed) -> Result<String, Words> {
+        let applied = answer.sets.len() == self.sets.len()
+            && answer.sets.iter().all(|r| matches!(r, SetResult::Applied));
+        match applied {
+            true => self.invitation.encode(),
+            false => Err(Words(
+                "the server did not apply the invitation, so there is none to give".into(),
+            )),
+        }
     }
 }

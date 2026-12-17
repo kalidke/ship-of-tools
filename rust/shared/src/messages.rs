@@ -1,4 +1,4 @@
-//! The messages a hub needs to join a workspace, read it and change it (specification sections 4.1 to 4.3 and 5). A request carries exactly the members the
+//! The messages a hub needs to join a workspace, read it and change it (specification sections 4.1 to 4.4 and 5). A request carries exactly the members the
 //! specification names, since the server refuses others; an answer is read leniently, since a later version of the
 //! protocol adds members, kinds, fields, values and refusal codes inside version 1.
 
@@ -155,6 +155,25 @@ pub struct Change {
     pub sets: Vec<Set>,
 }
 
+/// The log (section 4.4): the changes from position `from` to `to`, newest first, optionally only those of records that
+/// name `node`. A member left out is left out of the body.
+#[derive(Clone, Debug, Serialize)]
+pub struct Log {
+    pub workspace: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub from: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub to: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub node: Option<String>,
+}
+
+/// What a log answers, as the server sent it: this client has no use for its parts, and a person reading the log wants
+/// them whole.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(transparent)]
+pub struct Logged(pub Json);
+
 impl Request for Join {
     const PATH: &'static str = "/v1/join";
     fn check(&self) -> Result<(), Words> {
@@ -175,6 +194,18 @@ impl Request for Read {
             (_, Some(h)) if h.len() > MAX_LIST => Err(Words(format!(
                 "a read may name at most {MAX_LIST} open nodes"
             ))),
+            _ => Ok(()),
+        }
+    }
+}
+
+impl Request for Log {
+    const PATH: &'static str = "/v1/log";
+    fn check(&self) -> Result<(), Words> {
+        match (self.from, self.to) {
+            (Some(p), _) | (_, Some(p)) if p > MAX_SAFE as u64 => {
+                Err(Words("a position is within 0 and 2^53 - 1".into()))
+            }
             _ => Ok(()),
         }
     }
@@ -248,7 +279,7 @@ pub struct Removed {
     pub id: String,
 }
 
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Present {
     pub member: String,

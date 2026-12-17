@@ -12,18 +12,20 @@ mod sign;
 mod store;
 mod text;
 
-pub use invitation::Invitation;
+pub use invitation::{Invitation, Offer, Terms};
 pub use key::{Key, KeyError};
 pub use link::{Link, LinkState, SharedStore, Status};
 pub use messages::{
-    Change, Changed, Code, Here, Join, Joined, Present, Provenance, Read, ReadAnswer, Record,
-    Refusal, Removed, Set, SetResult, Value,
+    Change, Changed, Code, Here, Join, Joined, Log, Logged, Present, Provenance, Read, ReadAnswer,
+    Record, Refusal, Removed, Set, SetResult, Value,
 };
 pub use pin::{Client, Error, Pin, MAX_ANSWER, REQUEST_WITHIN};
 pub use sign::{Request, Signed};
 pub use store::{Conflict, Refused, Store, StoreError, View};
 pub use text::{code_hash, is_id, new_id, right_id, Words};
 
+#[cfg(test)]
+mod invite_tests;
 #[cfg(test)]
 mod link_tests;
 #[cfg(test)]
