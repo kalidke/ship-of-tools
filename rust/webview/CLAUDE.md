@@ -50,13 +50,25 @@ URL (a URL carries a grant).
    nothing: WebView2 follows the monitor's scale, and bounds are physical pixels. Tests (desktop, `#[ignore]`d, not run
    yet): `windows_view_shows_hides_and_keeps_its_page`, `windows_view_reaches_loopback_only`, `view_has_no_host_channel`,
    `redraw_arrives_under_the_full_view`, `a_key_pressed_during_the_build_is_kept`.
+8. **The Windows view takes its chords from the page and sends everything else outside.** The controller's accelerator key
+   event, which comes before the page's own key handling, converts a key down to a chord (the virtual key and the
+   modifiers held) and, when it is one of `Spec::chords`, sets Handled, so the page does not see it, and queues
+   `Chord(index)`. A navigation off the granted origin (`Origin::admits`, moved by `navigate`), a new-window request and a
+   download are refused in the view and queued as `Outside(url)`. The engine's handlers run inside wry's message pump on
+   the window's thread and only queue an event and wake the window. Tests: `virtual_keys_convert_to_chords` (a virtual key
+   and the modifiers to a chord: letters, digits, F1 to F24, the arrows; anything else is `None`); desktop,
+   `#[ignore]`d, not run yet: `windows_view_takes_its_chord_before_the_page`, `windows_view_sends_other_origins_outside`,
+   `windows_new_window_goes_outside`, `windows_download_goes_outside`.
 
 The neutral chord (`Chord`) is a lowercase letter or another character, F1 to F24 or an arrow, with Ctrl, Alt, Shift and
 Super as flags. The window converts its resolved key table's chords to it (the table, and what `Primary` means, are the
 window's); a chord the form cannot express is not taken from the page, a stated limit. A view only reports which chord of
-`Spec::chords` matched. No test of this crate claims the conversion.
+`Spec::chords` matched. No test of this crate claims the window's conversion; the Windows view's own, from virtual keys,
+is guarantee 8.
 
-Limits: a view takes only the chords of its `Spec`. Punctuation chords depend on the keyboard layout on Windows.
+Limits: a view takes only the chords of its `Spec`, and the Windows view converts only letters, digits, F1 to F24 and
+the arrows, so a chord on punctuation is not taken there. It reads Ctrl, Alt, Shift and the Windows key from the keyboard
+state when the event arrives, so a modifier pressed by another program's synthetic input is read as held.
 
 ## Tests
 `cargo test -p sot-webview --locked` on any computer: every rule is pure or runs on the fake, and on Linux the crate builds

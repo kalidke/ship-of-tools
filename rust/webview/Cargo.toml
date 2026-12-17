@@ -15,6 +15,10 @@ url = "2"
 # The system web view on Windows (WebView2), as the window's own child. No default features: the Linux web view stack
 # is for a different target and a different process.
 wry = { version = "=0.58.2", default-features = false }
+# The controller's accelerator key event and the held modifiers, in the versions wry itself uses so the controller it
+# hands out is the same type.
+webview2-com = "=0.39.1"
+windows = { version = "=0.62.2", features = ["Win32_Foundation", "Win32_UI_Input_KeyboardAndMouse"] }
 
 [target.'cfg(windows)'.dev-dependencies]
 # The desktop tests: a winit window to build the view in, a page server on loopback, a posted key.

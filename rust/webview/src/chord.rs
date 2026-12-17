@@ -26,3 +26,23 @@ pub struct Chord {
     pub super_: bool,
     pub key: ChordKey,
 }
+
+/// A Windows virtual-key code and the modifiers held with it, as a chord; `None` for a key the form has no name for
+/// (letters, digits, F1 to F24 and the arrows only).
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(crate) fn from_virtual_key(vk: u32, ctrl: bool, alt: bool, shift: bool, super_: bool) -> Option<Chord> {
+    let key = match vk {
+        0x41..=0x5A | 0x30..=0x39 => ChordKey::Char((vk as u8).to_ascii_lowercase() as char),
+        0x70..=0x87 => ChordKey::Function((vk - 0x6F) as u8),
+        0x25 => ChordKey::Arrow(Arrow::Left),
+        0x26 => ChordKey::Arrow(Arrow::Up),
+        0x27 => ChordKey::Arrow(Arrow::Right),
+        0x28 => ChordKey::Arrow(Arrow::Down),
+        _ => return None,
+    };
+    Some(Chord { ctrl, alt, shift, super_, key })
+}
+
+#[cfg(test)]
+#[path = "chord_tests.rs"]
+mod tests;

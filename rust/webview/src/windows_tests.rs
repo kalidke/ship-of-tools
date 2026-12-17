@@ -16,7 +16,7 @@ use winit::platform::windows::EventLoopBuilderExtWindows;
 use winit::window::{Window, WindowId};
 
 use super::{open, WindowsView};
-use crate::{Bounds, Event, Events, Spec, View};
+use crate::{Bounds, Chord, ChordKey, Event, Events, Spec, View};
 
 /// The window the view is built in, and what it has seen. `job` runs once at the first redraw, inside winit's callback,
 /// where the window builds the view in the product.
@@ -81,16 +81,21 @@ impl Desk {
         self.app.window.as_ref().expect("a window")
     }
 
-    fn spec(&self, url: &str, events: &Events) -> Spec {
+    fn spec(&self, url: &str, events: &Events, chords: Vec<Chord>) -> Spec {
         let size = self.window().inner_size();
         let bounds = Bounds { x: 0, y: 0, width: size.width, height: size.height };
-        Spec { url: url.into(), bounds, chords: Vec::new(), events: events.clone() }
+        Spec { url: url.into(), bounds, chords, events: events.clone() }
     }
 
     /// A hidden view of `url`, built and loaded.
     fn view(&mut self, url: &str) -> (WindowsView, Events) {
+        self.view_taking(url, Vec::new())
+    }
+
+    /// The same, taking `chords` from the page.
+    fn view_taking(&mut self, url: &str, chords: Vec<Chord>) -> (WindowsView, Events) {
         let events = Events::new(Arc::new(|| {}));
-        let view = open(self.window(), self.spec(url, &events)).expect("a view");
+        let view = open(self.window(), self.spec(url, &events, chords)).expect("a view");
         self.wait_event(&events, |e| *e == Event::Ready);
         (view, events)
     }
@@ -233,7 +238,7 @@ fn a_key_pressed_during_the_build_is_kept() {
     let mut desk = Desk::new();
     let url = format!("http://127.0.0.1:{}/", serve("127.0.0.1", PAGE).port);
     let events = Events::new(Arc::new(|| {}));
-    let spec = desk.spec(&url, &events);
+    let spec = desk.spec(&url, &events, Vec::new());
     desk.app.job = Some(Box::new(move |app| {
         let Ok(RawWindowHandle::Win32(handle)) = app.window.as_ref().expect("a window").window_handle().map(|h| h.as_raw())
         else {
@@ -273,4 +278,98 @@ fn redraw_arrives_under_the_full_view() {
         desk.window().request_redraw();
         desk.pump_until("a redraw under the full view", |app| app.log.len() >= asked);
     }
+}
+
+/// The page of the chord and origin tests: it records every key it is given.
+const KEYS_PAGE: &str = "<!doctype html><title>keys</title><script>window.__keys = []; addEventListener('keydown', e => __keys.push(e.key));</script><body>page";
+
+fn input(key: windows::Win32::UI::Input::KeyboardAndMouse::VIRTUAL_KEY, up: bool) -> windows::Win32::UI::Input::KeyboardAndMouse::INPUT {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP,
+    };
+    let flags = if up { KEYEVENTF_KEYUP } else { KEYBD_EVENT_FLAGS(0) };
+    INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: key, wScan: 0, dwFlags: flags, time: 0, dwExtraInfo: 0 } } }
+}
+
+/// Presses `keys` together and lets them go, as the keyboard does: the keyboard focus gets them.
+fn press(keys: &[u16]) {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{SendInput, INPUT, VIRTUAL_KEY};
+    let events: Vec<INPUT> = keys
+        .iter()
+        .map(|k| input(VIRTUAL_KEY(*k), false))
+        .chain(keys.iter().rev().map(|k| input(VIRTUAL_KEY(*k), true)))
+        .collect();
+    // SAFETY: sends a keyboard event for each element, of the size the call is told.
+    let sent = unsafe { SendInput(&events, std::mem::size_of::<INPUT>() as i32) };
+    assert_eq!(sent as usize, events.len(), "the desktop took none of the keys");
+}
+
+#[test]
+#[ignore = "needs a logged-in Windows desktop with the WebView2 runtime, and a click on the test window"]
+fn windows_view_takes_its_chord_before_the_page() {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+
+    let mut desk = Desk::new();
+    let url = format!("http://127.0.0.1:{}/", serve("127.0.0.1", KEYS_PAGE).port);
+    let home = Chord { ctrl: true, alt: false, shift: true, super_: false, key: ChordKey::Char('h') };
+    let (mut view, events) = desk.view_taking(&url, vec![home]);
+    view.show();
+    // The keys go to the foreground window: the person clicks the test window's title bar once.
+    let Ok(RawWindowHandle::Win32(handle)) = desk.window().window_handle().map(|h| h.as_raw()) else { panic!("not Win32") };
+    let hwnd = HWND(handle.hwnd.get() as *mut std::ffi::c_void);
+    for _ in 0..6000 {
+        // SAFETY: reads which window is in front.
+        if unsafe { GetForegroundWindow() } == hwnd {
+            break;
+        }
+        desk.pump(10);
+    }
+    view.focus_view();
+    desk.pump(300);
+    press(&[0x11, 0x10, 0x48]);
+    assert_eq!(desk.wait_event(&events, |e| matches!(e, Event::Chord(_))), Event::Chord(0));
+    assert_eq!(desk.eval(&view, "__keys.includes('H') || __keys.includes('h')"), "false", "the page saw the chord's key");
+    // The page does have the keys: a plain h reaches it.
+    press(&[0x48]);
+    desk.eval_until(&view, "__keys.includes('h')", "true");
+}
+
+#[test]
+#[ignore = "needs a logged-in Windows desktop with the WebView2 runtime"]
+fn windows_view_sends_other_origins_outside() {
+    let mut desk = Desk::new();
+    let server = serve("127.0.0.1", PAGE);
+    let (view, events) = desk.view(&format!("http://127.0.0.1:{}/", server.port));
+    // localhost is another origin than 127.0.0.1, though the proxy would let it through.
+    let other = format!("http://localhost:{}/other", server.port);
+    desk.eval(&view, &format!("location.href = '{other}'"));
+    assert_eq!(desk.wait_event(&events, |e| matches!(e, Event::Outside(_))), Event::Outside(other));
+    desk.pump(500);
+    assert_eq!(desk.eval(&view, "location.origin"), format!("\"http://127.0.0.1:{}\"", server.port));
+    assert!(!server.hits.lock().expect("hits").iter().any(|p| p == "/other"), "the view asked for the other page");
+}
+
+#[test]
+#[ignore = "needs a logged-in Windows desktop with the WebView2 runtime"]
+fn windows_new_window_goes_outside() {
+    let mut desk = Desk::new();
+    let server = serve("127.0.0.1", PAGE);
+    let (view, events) = desk.view(&format!("http://127.0.0.1:{}/", server.port));
+    let page = format!("http://127.0.0.1:{}/new", server.port);
+    desk.eval(&view, &format!("window.open('{page}'); 0"));
+    assert_eq!(desk.wait_event(&events, |e| matches!(e, Event::Outside(_))), Event::Outside(page));
+    desk.pump(500);
+    assert!(!server.hits.lock().expect("hits").iter().any(|p| p == "/new"), "a window of the engine's own opened");
+}
+
+#[test]
+#[ignore = "needs a logged-in Windows desktop with the WebView2 runtime"]
+fn windows_download_goes_outside() {
+    let mut desk = Desk::new();
+    let server = serve("127.0.0.1", PAGE);
+    let (view, events) = desk.view(&format!("http://127.0.0.1:{}/", server.port));
+    let file = format!("http://127.0.0.1:{}/download.bin", server.port);
+    desk.eval(&view, "{ const a = document.createElement('a'); a.href = '/download.bin'; a.download = 'x.bin'; document.body.appendChild(a); a.click(); }");
+    assert_eq!(desk.wait_event(&events, |e| matches!(e, Event::Outside(_))), Event::Outside(file));
 }
