@@ -1292,6 +1292,11 @@ owned by `docs/CLAUDE.md`.
   `.github/workflows/rust.yml`) printing nothing, so the step failed before any test ran. A run that morning had
   installed the same package versions and printed the device; a second run of the job passed. Cause not found. When
   it is seen again: have the step print the checker's own output and exit code before the search.
+- **PANE-PAGE-WINDOW-KEYS-NOT-PASSED-ON** [note] A page shown in the preview (`preview/web_drive.rs`) takes only the
+  chord of `home.toggle` from its view; the window's other keys (the drawers, the focus moves, F1, F5, F11, the text
+  size, quit) are not passed on, and what a click on the page does to the keyboard focus has not been measured on
+  either engine. The fix is to give the view every default global and quit chord from the key table, to take the keys
+  back at a press on the window, and to test both through the table.
 
 ## distribution
 

@@ -39,7 +39,7 @@ impl State {
         let preview_rect = cells_to_px(preview_cells);
         // The pane is laid out and the edit buffer fitted to it before the pane decides what it shows: an edit that has
         // no shaped text yet (a row switched to under a full-height drawer) is shaped by now, so its first frame draws it.
-        let crate::ui::preview::layout::PreviewShows { fatal: show_fatal, png: show_png, edit: show_edit, md: show_md, canvas: show_canvas, .. } =
+        let crate::ui::preview::layout::PreviewShows { fatal: show_fatal, png: show_png, edit: show_edit, md: show_md, canvas: show_canvas, web: show_web } =
             self.frame_shows(preview_rect);
         let (caption_draw, image_rect, png_rect) = self.layout_figure(preview_rect, show_png);
         let md_rect = self.layout_markdown(preview_rect, cell_w, cell_h);
@@ -58,6 +58,7 @@ impl State {
         let (scalebar_draw, media_paint_targets) = self.prepare_preview_text(lines, media_paint_targets,
             preview_rect, image_rect, png_rect, md_rect, preview_scroll_px, show_md, show_edit, show_fatal, &caption_draw)?;
         let (help_overlay_rect, dialog_rect, overlay_lines) = self.prepare_overlays()?;
+        self.place_pane_page(show_web, preview_rect, dialog_rect.is_some(), help_overlay_rect);
         self.pdf_select.set_cover(help_overlay_rect);
         let covered = dialog_rect.is_some() || self.focus_prompts.prompt().is_some() || self.workspace_picker.is_some();
         self.check_returned_file(began, if covered { Default::default() } else { preview_cells });
@@ -134,7 +135,7 @@ impl State {
         layout_help::start_pending(requests, self);
 
         self.drain_events();
-        for url in self.drain_home_view() {
+        for url in self.drain_home_view().into_iter().chain(self.drain_pane_view()) {
             crate::ui::home_drive::open_outside(&url);
         }
         self.sync_pane_web();

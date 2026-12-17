@@ -167,7 +167,7 @@ fn a_close_request_cuts_in_first(
 }
 
 fn run_state_fixtures(state: &mut State) -> Result<()> {
-    let fixtures: [(&str, fn(&mut State) -> Result<()>); 76] = [
+    let fixtures: [(&str, fn(&mut State) -> Result<()>); 81] = [
         // First: the window's start-up picture is still the preview's.
         (
             "primary_u_over_the_start_picture_says_the_preview_shows_no_file",
@@ -326,6 +326,11 @@ fn run_state_fixtures(state: &mut State) -> Result<()> {
         ("a_new_html_file_asks_the_preview_grant_on_its_rows_host", State::a_new_html_file_asks_the_preview_grant_on_its_rows_host),
         ("a_refused_page_falls_back_to_the_text_preview_with_its_words", State::a_refused_page_falls_back_to_the_text_preview_with_its_words),
         ("no_view_keeps_todays_text_preview_in_the_window", State::no_view_keeps_todays_text_preview_in_the_window),
+        ("html_preview_shows_live", State::html_preview_shows_live),
+        ("a_row_switch_hides_the_pane_page", State::a_row_switch_hides_the_pane_page),
+        ("the_pane_page_hides_before_the_home_base_shows", State::the_pane_page_hides_before_the_home_base_shows),
+        ("preview_notices_go_to_the_status_line_over_a_page", State::preview_notices_go_to_the_status_line_over_a_page),
+        ("the_nav_spill_is_not_drawn_over_a_shown_page", State::the_nav_spill_is_not_drawn_over_a_shown_page),
     ];
     // Every fixture runs and reports; the child fails after the last if any failed.
     let mut failed = Vec::new();

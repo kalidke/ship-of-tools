@@ -19,12 +19,12 @@ fn goto(slug: &str) -> FeCommand {
 impl State {
     /// The window as a hub with two listed sessions, the first selected, a home page set, and a recording view.
     pub(in crate::ui) fn home_fixture(&mut self, unavailable: Option<&'static str>) -> (Sent, std::rc::Rc<std::cell::RefCell<Vec<home_drive::Made>>>) {
-        self.home_fixture_with(home_drive::HomeView::recording(unavailable))
+        self.home_fixture_with(home_drive::ViewHolder::recording(unavailable))
     }
 
     fn home_fixture_with(
         &mut self,
-        (view, made): (home_drive::HomeView, std::rc::Rc<std::cell::RefCell<Vec<home_drive::Made>>>),
+        (view, made): (home_drive::ViewHolder, std::rc::Rc<std::cell::RefCell<Vec<home_drive::Made>>>),
     ) -> (Sent, std::rc::Rc<std::cell::RefCell<Vec<home_drive::Made>>>) {
         let (tx, mut sent) = tokio::sync::mpsc::unbounded_channel();
         self.conns = vec![(HUB.to_string(), tx)];
@@ -123,7 +123,7 @@ impl State {
         self.home_event(home::Event::Granted(Ok(URL.to_string())));
         let probe = made.borrow()[0].probe.clone();
         let size = self.window.inner_size();
-        let bounds = sot_webview::Bounds { width: size.width, height: size.height };
+        let bounds = sot_webview::Bounds { x: 0, y: 0, width: size.width, height: size.height };
         let tail = |s: &Self| s.window.scale_factor();
         for shown in [false, true] {
             if shown {
@@ -291,7 +291,7 @@ impl State {
     /// while the hub is down says so and asks for nothing, and a declared hub this window does not dial is named.
     #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
     pub(in crate::ui) fn where_no_view_can_be_made_the_press_asks_the_browser_and_nothing_before(&mut self) -> Result<()> {
-        let (mut sent, made) = self.home_fixture_with(home_drive::HomeView::recording_where_none_can_be_made("no view anywhere"));
+        let (mut sent, made) = self.home_fixture_with(home_drive::ViewHolder::recording_where_none_can_be_made("no view anywhere"));
         self.ask_home_grant(&HUB.to_string());
         anyhow::ensure!(sent.try_recv().is_err() && made.borrow().is_empty(), "the hello asked for a grant no view can use");
         self.home_event(home::Event::Toggle);
@@ -460,7 +460,7 @@ impl State {
             };
 
             let (_sent, _made) = self.home_fixture(None);
-            self.home_view = home_drive::HomeView::of_window(&self.window, &self.wake);
+            self.home_view = home_drive::ViewHolder::of_window(&self.window, &self.wake);
             anyhow::ensure!(self.home_view.unavailable().is_none(), "the helper beside the program was not found: {:?}", self.home_view.unavailable());
             self.home_event(home::Event::Granted(Ok(format!("http://127.0.0.1:{port}/nonce/index.html"))));
             anyhow::ensure!(helpers().len() == 1, "the grant did not start one helper: {:?}", helpers());
@@ -482,7 +482,7 @@ impl State {
             anyhow::ensure!(self.home.shown(), "the press after the end built no view: {:?}", self.status.text());
             anyhow::ensure!(helpers().len() == 1 && helpers()[0] != first, "a second helper was not started: {:?}", helpers());
             self.home_event(home::Event::Toggle);
-            self.home_view = home_drive::HomeView::recording(None).0;
+            self.home_view = home_drive::ViewHolder::recording(None).0;
             anyhow::ensure!(helpers().is_empty(), "a helper outlived its view: {:?}", helpers());
             println!("home-base through the helper=true");
             Ok(())

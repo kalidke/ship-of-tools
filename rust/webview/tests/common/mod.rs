@@ -363,7 +363,7 @@ impl Drop for Screen {
 // ---------------------------------------------------------------------------------------------------------------
 // The rig
 
-pub const RECT: Bounds = Bounds { width: 800, height: 500 };
+pub const RECT: Bounds = Bounds { x: 0, y: 0, width: 800, height: 500 };
 
 /// Fields drop in order: the programs go before the X server they use.
 pub struct Rig {

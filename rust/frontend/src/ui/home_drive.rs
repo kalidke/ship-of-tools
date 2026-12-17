@@ -8,8 +8,9 @@ use sot_webview::{Bounds, Chord, Events, Spec, Unavailable, View};
 /// Makes the view for a spec: the window's own, or a test's.
 type Opener = Box<dyn Fn(Spec) -> Result<Box<dyn View>, Unavailable>>;
 
-/// The view of the home page and the queue it fills; nothing else touches either.
-pub(in crate::ui) struct HomeView {
+/// One web view of the window and the queue it fills; nothing else touches either. The home page has one and the preview's
+/// page another, each its own.
+pub(in crate::ui) struct ViewHolder {
     open: Opener,
     wake: sot_webview::Wake,
     /// The queue of the view that stands, or of the last one built: each view has its own, so a view that ended and
@@ -32,7 +33,7 @@ pub(in crate::ui) struct Ran {
     unavailable: Option<String>,
 }
 
-impl HomeView {
+impl ViewHolder {
     fn new(open: Opener, wake: sot_webview::Wake, bounds: Bounds, scale: f64, unavailable: Option<String>) -> Self {
         Self { open, events: Events::new(wake.clone()), wake, view: None, bounds, scale, unavailable }
     }
@@ -63,21 +64,13 @@ impl HomeView {
             match effect {
                 Effect::Say(words) => ran.says.push(words),
                 Effect::Build(url) => {
-                    self.events = Events::new(self.wake.clone());
-                    let spec = Spec { url, bounds: self.bounds, chords: chords.to_vec(), events: self.events.clone() };
-                    match (self.open)(spec) {
-                        Ok(mut view) => {
-                            view.set_zoom(self.scale);
-                            self.view = Some(view);
-                        }
-                        Err(Unavailable(words)) => {
-                            // The next press builds again; nothing is shown, so the owner's cut in has nothing to do.
-                            let _ = owner.on(Event::Gone(words.clone()));
-                            ran.unavailable = Some(words);
-                        }
+                    if let Err(words) = self.build(url, chords) {
+                        // The next press builds again; nothing is shown, so the owner's cut in has nothing to do.
+                        let _ = owner.on(Event::Gone(words.clone()));
+                        ran.unavailable = Some(words);
                     }
                 }
-                Effect::Navigate(url) => self.with_view(|v| v.navigate(&url)),
+                Effect::Navigate(url) => self.navigate(&url),
                 Effect::Show => {
                     ran.pressed = true;
                     self.with_view(|v| {
@@ -99,7 +92,22 @@ impl HomeView {
         ran
     }
 
-    fn with_view(&mut self, call: impl FnOnce(&mut dyn View)) {
+    /// Makes the view, hidden, on `url` with `chords`, in the place of any that stands, with an `Events` of its own; or says
+    /// why it could not.
+    pub(in crate::ui) fn build(&mut self, url: String, chords: &[Chord]) -> Result<(), String> {
+        self.events = Events::new(self.wake.clone());
+        let spec = Spec { url, bounds: self.bounds, chords: chords.to_vec(), events: self.events.clone() };
+        let mut view = (self.open)(spec).map_err(|Unavailable(words)| words)?;
+        view.set_zoom(self.scale);
+        self.view = Some(view);
+        Ok(())
+    }
+
+    pub(in crate::ui) fn navigate(&mut self, url: &str) {
+        self.with_view(|v| v.navigate(url));
+    }
+
+    pub(in crate::ui) fn with_view(&mut self, call: impl FnOnce(&mut dyn View)) {
         if let Some(view) = self.view.as_mut() {
             call(&mut **view);
         }
@@ -107,17 +115,26 @@ impl HomeView {
 
     /// The window's client area changed: the view fills it, shown or hidden.
     pub(in crate::ui) fn resized(&mut self, size: winit::dpi::PhysicalSize<u32>, scale: f64) {
-        (self.bounds, self.scale) = (fill(size), scale);
-        let (bounds, scale) = (self.bounds, self.scale);
-        self.with_view(|v| {
-            v.set_bounds(bounds);
-            v.set_zoom(scale);
-        });
+        self.bounds = fill(size);
+        let bounds = self.bounds;
+        self.with_view(|v| v.set_bounds(bounds));
+        self.rescaled(scale);
+    }
+
+    /// The view has ended: it is dropped (its events are heard no more), and the next build makes another.
+    pub(in crate::ui) fn end(&mut self) {
+        self.view = None;
+    }
+
+    /// The window's scale changed: the view lays its page out at it.
+    pub(in crate::ui) fn rescaled(&mut self, scale: f64) {
+        self.scale = scale;
+        self.with_view(|v| v.set_zoom(scale));
     }
 
     /// Everything the view said since the last frame. A page that does not show is not heard when it asks for an address
     /// outside its own: only the person looking at it can have followed a link.
-    fn take_events(&mut self, shown: bool) -> Vec<sot_webview::Event> {
+    pub(in crate::ui) fn take_events(&mut self, shown: bool) -> Vec<sot_webview::Event> {
         let mut events = self.events.take();
         events.retain(|e| shown || !matches!(e, sot_webview::Event::Outside(_)));
         events
@@ -141,12 +158,21 @@ pub(in crate::ui) mod recorder {
         FocusParent,
     }
 
+    /// The order calls were made in across every probe of the process.
+    static ORDER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
     #[derive(Clone, Default)]
-    pub(in crate::ui) struct Probe(Arc<Mutex<Vec<Call>>>);
+    pub(in crate::ui) struct Probe(Arc<Mutex<Vec<(u64, Call)>>>);
 
     impl Probe {
         pub(in crate::ui) fn calls(&self) -> Vec<Call> {
-            self.0.lock().unwrap().clone()
+            self.0.lock().unwrap().iter().map(|(_, call)| call.clone()).collect()
+        }
+
+        /// Where in the process's order the last `call` of this probe was made: two probes' stamps tell which view was
+        /// driven first.
+        pub(in crate::ui) fn stamp_of(&self, call: &Call) -> Option<u64> {
+            self.0.lock().unwrap().iter().rev().find(|(_, c)| c == call).map(|(stamp, _)| *stamp)
         }
     }
 
@@ -154,7 +180,8 @@ pub(in crate::ui) mod recorder {
 
     impl Recorder {
         fn record(&self, call: Call) {
-            (self.0).0.lock().unwrap().push(call);
+            let stamp = ORDER.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            (self.0).0.lock().unwrap().push((stamp, call));
         }
     }
 
@@ -193,7 +220,7 @@ pub(in crate::ui) struct Made {
 }
 
 #[cfg(test)]
-impl HomeView {
+impl ViewHolder {
     /// A view of the recorder on a 1000 by 600 area at scale 1, or one that says `unavailable`; `made` lists what it
     /// was asked to make.
     pub(in crate::ui) fn recording(unavailable: Option<&'static str>) -> (Self, std::rc::Rc<std::cell::RefCell<Vec<Made>>>) {
@@ -223,7 +250,7 @@ impl HomeView {
 
 /// The whole client area.
 fn fill(size: winit::dpi::PhysicalSize<u32>) -> Bounds {
-    Bounds { width: size.width, height: size.height }
+    Bounds { x: 0, y: 0, width: size.width, height: size.height }
 }
 
 /// The home page's `docs.open`, with the rights the page has wherever it opens: every session's replies and the shared
@@ -309,6 +336,11 @@ impl State {
             }
         }
         let chords = self.bindings.view_chords(Action::HomeToggle);
+        // The page in the preview is above the full view where the system stacks child views by their making (Windows):
+        // it hides first, and the next frame shows it again if the preview still decides on one.
+        if matches!(event, Event::Toggle) && self.home.press_shows() {
+            self.pane_page.place(None);
+        }
         let (pressed, was_shown) = (matches!(event, Event::Toggle), self.home.shown());
         let ran = self.home_view.run(&mut self.home, event, &chords);
         for words in ran.says {

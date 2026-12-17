@@ -247,9 +247,11 @@ The full table — every built-in type and its MIME — is on the
 <DemoLoop name="pin" caption="Pressing p pins the preview to src/DemoProject.jl while the cursor moves on; pressing p again unpins it; the cursor returns to the pinned file, and the preview then follows the cursor." />
 ```
 
-- **Opens in the browser, not the pane.** Interactive HTML, Pluto notebooks, and
-  Quarto documents pop out to the OS browser through the backend connection, local or remote, rather than
-  rendering in-pane; the source still previews as text. Same policy as video.
+- **HTML shows live, and `o` opens it in the browser.** An `.html` file shows as the
+  live page where the window can show web pages (see [Previews](previews.md)). Pluto
+  notebooks and Quarto documents pop out to the OS browser through the backend connection,
+  local or remote, rather than rendering in-pane; the source still previews as text.
+  Same policy as video.
 - **Capture a region for the LLM.** On a raster image you can crop a zoomed region
   and hand it straight to the agent — "what's the artifact here?". The crop
   is taken from the source image on the backend, so the agent sees exactly what

@@ -65,6 +65,11 @@ impl HomeBase {
         self.shown
     }
 
+    /// A press now would show the page: it is granted, not refused and not shown.
+    pub(in crate::ui) fn press_shows(&self) -> bool {
+        !self.shown && self.refusal.is_none() && self.url.is_some()
+    }
+
     #[must_use]
     pub(in crate::ui) fn on(&mut self, event: Event) -> Vec<Effect> {
         match event {

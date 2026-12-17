@@ -45,7 +45,7 @@ impl HasWindowHandle for Foreign {
 
 fn rect(b: Bounds) -> wry::Rect {
     wry::Rect {
-        position: wry::dpi::PhysicalPosition::new(0, 0).into(),
+        position: wry::dpi::PhysicalPosition::new(b.x, b.y).into(),
         size: wry::dpi::PhysicalSize::new(b.width, b.height).into(),
     }
 }

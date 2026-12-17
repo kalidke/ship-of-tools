@@ -33,7 +33,7 @@ pub(crate) struct WindowsView {
 }
 
 fn rect(b: Bounds) -> Rect {
-    Rect { position: PhysicalPosition::new(0, 0).into(), size: PhysicalSize::new(b.width, b.height).into() }
+    Rect { position: PhysicalPosition::new(b.x, b.y).into(), size: PhysicalSize::new(b.width, b.height).into() }
 }
 
 fn held(key: VIRTUAL_KEY) -> bool {

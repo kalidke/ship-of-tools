@@ -91,7 +91,7 @@ impl Desk {
 
     fn spec(&self, url: &str, events: &Events, chords: Vec<Chord>) -> Spec {
         let size = self.window().inner_size();
-        let bounds = Bounds { width: size.width, height: size.height };
+        let bounds = Bounds { x: 0, y: 0, width: size.width, height: size.height };
         Spec { url: url.into(), bounds, chords, events: events.clone() }
     }
 
@@ -202,7 +202,7 @@ fn windows_view_shows_hides_and_keeps_its_page() {
     assert_eq!(desk.eval(&view, "window.__kept"), "41", "the page kept its state across a hide and a show");
 
     // the window's rectangle is the page's, in the window's own pixels
-    view.set_bounds(Bounds { width: 400, height: 300 });
+    view.set_bounds(Bounds { x: 0, y: 0, width: 400, height: 300 });
     desk.eval_until(&view, "Math.round(innerWidth * devicePixelRatio)", "400");
     let ratio: f64 = desk.eval(&view, "devicePixelRatio").parse().expect("a number");
     assert!((ratio - desk.window().scale_factor()).abs() < 0.01, "the page's scale {ratio} is not the window's");

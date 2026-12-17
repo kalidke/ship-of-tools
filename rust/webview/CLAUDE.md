@@ -10,7 +10,7 @@ carries it beside `sot` (`scripts/CLAUDE.md`, the release's artifacts), optional
 other platform, on a Wayland window and on a Linux window with no helper beside the program, `open` answers `Unavailable`
 with words, and `available` says the same before a view is asked for.
 
-Owns: the `View` trait (`show`, `hide`, `set_bounds` with the size of the window's client area in physical pixels, which a view fills from its top left corner, `set_zoom` with the window's scale, `navigate`,
+Owns: the `View` trait (`show`, `hide`, `set_bounds` with a rectangle of the window's client area in physical pixels (`Bounds`: the view's top left corner and its size), `set_zoom` with the window's scale, `navigate`,
 `focus_view`, `focus_parent`), the `Event` queue (`Chord(index)`, `Outside(url)`, `Gone(words)`; the window keeps
 a clone of `Events` and drains it in its frame upkeep, and every push calls the window's wake), `Spec` (what a view is built
 with, hidden), `available`, `open`, the origin rule and the fragment rule (`rules`), the dead proxy and WebView2's browser arguments and data folder
@@ -95,7 +95,7 @@ URL (a URL carries a grant).
    `probe_prints_protocol_and_webkit_version`, `helper_logs_no_address_of_a_line_it_cannot_read`.
 12. **The helper's view fills the window's rectangle and is the window's again at any cut.** `Open` builds the view
    hidden, with no page and no host channel (no IPC handler, so no `window.ipc`), as a child X window of the window's
-   X window, filling the size given in physical pixels from its top left corner, and then loads the address. The two X windows the helper moves the keyboard between and sets the backgrounds
+   X window, filling the rectangle given in physical pixels (`Bounds`: offset and size, so a view of a pane can lie where the pane does), and then loads the address. The two X windows the helper moves the keyboard between and sets the backgrounds
    of, wry's container and WebKit's own, are read from GTK, so two helpers built in one window never take each other's.
    Their backgrounds are set to none right after the build: with them black,
    every cut back to the page shows a black frame. With the window presenting
@@ -104,7 +104,7 @@ URL (a URL carries a grant).
    the time between the two). `Bounds` moves the view; `Navigate` keeps the current page's fragment (guarantee 4);
    `FocusView` and `FocusParent` each give the X input focus to WebKit's window or to the window's own, so the keys go to
    the page or to the window. The helper ends when its standard input ends (the window's end is the end of its pipe) and
-   the rectangle is the window's. Tests (under Xvfb, the Tests section): `helper_embeds_in_a_foreign_window`,
+   the rectangle is the window's. Tests (under Xvfb, the Tests section): `helper_embeds_in_a_foreign_window` (which places it at an offset too),
    `helper_built_hidden_shows_nothing_until_shown`, `helper_navigate_keeps_the_fragment`,
    `helper_focus_calls_move_the_keys`, `helper_ends_at_stdin_eof`.
 13. **A computer with the libraries and not their development packages builds the helper.**

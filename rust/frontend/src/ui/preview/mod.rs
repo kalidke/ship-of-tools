@@ -23,5 +23,5 @@ pub(in crate::ui) mod shown;
 mod shown_view;
 pub(in crate::ui) mod source;
 pub(in crate::ui) mod web;
-mod web_drive;
+pub(in crate::ui) mod web_drive;
 

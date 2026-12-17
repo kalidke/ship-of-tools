@@ -3,13 +3,13 @@ use recorder::Call;
 
 const URL: &str = "http://127.0.0.1:1236/nonce/index.html";
 
-fn granted(owner: &mut HomeBase, view: &mut HomeView) -> Ran {
+fn granted(owner: &mut HomeBase, view: &mut ViewHolder) -> Ran {
     view.run(owner, Event::Granted(Ok(URL.into())), &[])
 }
 
 #[test]
 fn home_toggle_shows_the_view_then_gives_it_the_keys() {
-    let (mut view, made) = HomeView::recording(None);
+    let (mut view, made) = ViewHolder::recording(None);
     let mut owner = HomeBase::new();
     granted(&mut owner, &mut view);
     let probe = made.borrow()[0].probe.clone();
@@ -21,7 +21,7 @@ fn home_toggle_shows_the_view_then_gives_it_the_keys() {
 
 #[test]
 fn a_cut_in_gives_the_window_the_keys_before_it_hides_the_view() {
-    let (mut view, made) = HomeView::recording(None);
+    let (mut view, made) = ViewHolder::recording(None);
     let mut owner = HomeBase::new();
     granted(&mut owner, &mut view);
     let probe = made.borrow()[0].probe.clone();
@@ -38,18 +38,18 @@ fn a_cut_in_gives_the_window_the_keys_before_it_hides_the_view() {
 
 #[test]
 fn the_view_is_built_with_the_resolved_chords_and_the_windows_area() {
-    let (mut view, made) = HomeView::recording(None);
+    let (mut view, made) = ViewHolder::recording(None);
     let chord = Chord { ctrl: true, alt: false, shift: true, super_: false, key: sot_webview::ChordKey::Char('h') };
     view.run(&mut HomeBase::new(), Event::Granted(Ok(URL.into())), &[chord]);
     let made = made.borrow();
-    assert_eq!((made[0].chords.clone(), made[0].bounds), (vec![chord], Bounds { width: 1000, height: 600 }));
+    assert_eq!((made[0].chords.clone(), made[0].bounds), (vec![chord], Bounds { x: 0, y: 0, width: 1000, height: 600 }));
 }
 
 #[test]
 fn a_resize_sets_the_bounds_shown_or_hidden() {
-    let (mut view, made) = HomeView::recording(None);
+    let (mut view, made) = ViewHolder::recording(None);
     let mut owner = HomeBase::new();
-    let area = |w, h| Bounds { width: w, height: h };
+    let area = |w, h| Bounds { x: 0, y: 0, width: w, height: h };
     view.resized(winit::dpi::PhysicalSize::new(800, 500), 1.0);
     granted(&mut owner, &mut view);
     assert_eq!(made.borrow()[0].bounds, area(800, 500), "a resize before the view stands is the view's first bounds");
@@ -70,7 +70,7 @@ fn a_resize_sets_the_bounds_shown_or_hidden() {
 
 #[test]
 fn a_press_with_no_view_to_make_says_why_and_the_next_press_tries_again() {
-    let (mut view, made) = HomeView::recording(Some("no view here"));
+    let (mut view, made) = ViewHolder::recording(Some("no view here"));
     let mut owner = HomeBase::new();
     let ran = granted(&mut owner, &mut view);
     assert_eq!((ran.pressed, ran.unavailable.as_deref()), (false, Some("no view here")), "the grant says it, the window does not");
@@ -84,7 +84,7 @@ fn a_press_with_no_view_to_make_says_why_and_the_next_press_tries_again() {
 
 #[test]
 fn a_view_that_ended_is_built_again_at_the_next_press() {
-    let (mut view, made) = HomeView::recording(None);
+    let (mut view, made) = ViewHolder::recording(None);
     let mut owner = HomeBase::new();
     granted(&mut owner, &mut view);
     made.borrow()[0].events.push(sot_webview::Event::Gone("the engine ended".into()));
@@ -97,7 +97,7 @@ fn a_view_that_ended_is_built_again_at_the_next_press() {
 
 #[test]
 fn an_address_outside_the_page_is_heard_only_while_the_page_shows() {
-    let (mut view, made) = HomeView::recording(None);
+    let (mut view, made) = ViewHolder::recording(None);
     let mut owner = HomeBase::new();
     granted(&mut owner, &mut view);
     let events = made.borrow()[0].events.clone();
@@ -123,7 +123,7 @@ fn the_home_page_has_the_same_rights_in_the_window_and_in_the_browser() {
 
 #[test]
 fn a_gone_view_cuts_in_and_is_built_again() {
-    let (mut view, made) = HomeView::recording(None);
+    let (mut view, made) = ViewHolder::recording(None);
     let mut owner = HomeBase::new();
     granted(&mut owner, &mut view);
     view.run(&mut owner, Event::Toggle, &[]);
@@ -142,7 +142,7 @@ fn a_gone_view_cuts_in_and_is_built_again() {
 
 #[test]
 fn a_dropped_views_late_event_acts_on_nothing() {
-    let (mut view, made) = HomeView::recording(None);
+    let (mut view, made) = ViewHolder::recording(None);
     let mut owner = HomeBase::new();
     granted(&mut owner, &mut view);
     view.run(&mut owner, Event::Toggle, &[]);
@@ -157,8 +157,8 @@ fn a_dropped_views_late_event_acts_on_nothing() {
 
 #[test]
 fn a_window_where_no_view_can_be_made_says_so_before_any_grant() {
-    let (view, made) = HomeView::recording_where_none_can_be_made("nowhere");
+    let (view, made) = ViewHolder::recording_where_none_can_be_made("nowhere");
     assert_eq!(view.unavailable(), Some("nowhere"));
     assert!(made.borrow().is_empty());
-    assert_eq!(HomeView::recording(None).0.unavailable(), None);
+    assert_eq!(ViewHolder::recording(None).0.unavailable(), None);
 }

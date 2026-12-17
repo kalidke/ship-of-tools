@@ -50,7 +50,8 @@ impl State {
             highlight_service, preview_md, md_rect_px, concept_rect_px,
         } = content;
         let draws_wake = wake.clone();
-        let home_view = crate::ui::home_drive::HomeView::of_window(&window, &wake);
+        let home_view = crate::ui::home_drive::ViewHolder::of_window(&window, &wake);
+        let pane_page = crate::ui::preview::web_drive::PaneView::of_window(&window, &wake);
         Self {
             window,
             wake,
@@ -139,7 +140,8 @@ impl State {
             update_mark: UpdateMark::new(harness),
             home: crate::ui::home::HomeBase::new(),
             home_view,
-            pane_web: crate::ui::preview::web::PaneWeb::new(false),
+            pane_web: crate::ui::preview::web::PaneWeb::new(pane_page.available()),
+            pane_page,
             post_counts: Default::default(),
             home_slot_hosts: Default::default(),
             pacer: crate::ui::app::pacing::FramePacer::new(),

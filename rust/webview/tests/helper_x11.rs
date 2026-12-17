@@ -160,13 +160,22 @@ fn helper_embeds_in_a_foreign_window() {
     assert_eq!(shot.count(PAGE), (w * h) as usize - 2 * 64, "every pixel of the rectangle is page, bar the two squares");
 
     // new bounds resize it
-    rig.tell(Tell::Bounds(sot_webview::Bounds { width: 400, height: 300 }));
+    rig.tell(Tell::Bounds(sot_webview::Bounds { x: 0, y: 0, width: 400, height: 300 }));
     std::thread::sleep(Duration::from_millis(400));
     let resized = rig.screen.shot(0, 0, 401, 301);
     assert_eq!(resized.at(0, 0), RED);
     assert_eq!(resized.at(399, 299), BLUE);
     assert_eq!(resized.at(400, 300), FRAME_A);
     assert_eq!(resized.at(400, 0), FRAME_A);
+    // an offset moves its top left corner: the view fills the rectangle given and leaves the window's frame around it
+    rig.tell(Tell::Bounds(sot_webview::Bounds { x: 40, y: 30, width: 400, height: 300 }));
+    std::thread::sleep(Duration::from_millis(400));
+    let placed = rig.screen.shot(0, 0, 441, 331);
+    assert_eq!(placed.at(40, 30), RED, "top left corner of the rectangle at its offset");
+    assert_eq!(placed.at(439, 329), BLUE, "bottom right corner");
+    assert_eq!(placed.at(39, 30), FRAME_A, "the column left of it");
+    assert_eq!(placed.at(40, 29), FRAME_A, "the row above it");
+    assert_eq!(placed.at(440, 329), FRAME_A, "the column right of it");
     rig.tell(Tell::Bounds(RECT));
     std::thread::sleep(Duration::from_millis(400));
     rig.wait_page(RECT);

@@ -63,7 +63,7 @@ fn gone(pid: u32) -> bool {
 
 fn spec(events: &Events) -> Spec {
     let chord = Chord { ctrl: true, alt: false, shift: true, super_: false, key: ChordKey::Char('h') };
-    Spec { url: "http://127.0.0.1:1236/nonce/a.html#top".into(), bounds: Bounds { width: 800, height: 500 }, chords: vec![chord], events: events.clone() }
+    Spec { url: "http://127.0.0.1:1236/nonce/a.html#top".into(), bounds: Bounds { x: 0, y: 0, width: 800, height: 500 }, chords: vec![chord], events: events.clone() }
 }
 
 fn new_events() -> Events {
@@ -167,7 +167,7 @@ fn every_call_is_one_line_to_the_helper_in_order() {
     let helper = folder.helper(&format!("{HELLO}\ncat > $DIR/said"));
     let mut view = open_at(&helper, BOUND).expect("a view");
     view.show();
-    view.set_bounds(Bounds { width: 400, height: 300 });
+    view.set_bounds(Bounds { x: 0, y: 0, width: 400, height: 300 });
     view.set_zoom(1.5);
     view.navigate("http://127.0.0.1:1236/nonce/b.html");
     view.focus_view();
@@ -176,12 +176,12 @@ fn every_call_is_one_line_to_the_helper_in_order() {
     drop(view);
     let said = folder.read("said");
     let lines: Vec<&str> = said.lines().collect();
-    assert!(lines[0].starts_with(r#"{"Open":{"parent":4194305,"url":"http://127.0.0.1:1236/nonce/a.html#top","bounds":{"width":800,"height":500},"chords":[{"#), "{}", lines[0]);
+    assert!(lines[0].starts_with(r#"{"Open":{"parent":4194305,"url":"http://127.0.0.1:1236/nonce/a.html#top","bounds":{"x":0,"y":0,"width":800,"height":500},"chords":[{"#), "{}", lines[0]);
     assert_eq!(
         lines[1..],
         [
             r#""Show""#,
-            r#"{"Bounds":{"width":400,"height":300}}"#,
+            r#"{"Bounds":{"x":0,"y":0,"width":400,"height":300}}"#,
             r#"{"Zoom":1.5}"#,
             r#"{"Navigate":"http://127.0.0.1:1236/nonce/b.html"}"#,
             r#""FocusView""#,

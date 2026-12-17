@@ -90,16 +90,32 @@ A tool you install later is used from the next preview. When a page or poster ca
 made (the tool fails or takes longer than its bound of 8 seconds), the plugin returns a
 `text/markdown` note explaining why — never a silent blank pane.
 
+## HTML files show as a live page
+
+An `.html` or `.htm` file in the project shows in the preview as the live page, in the
+system's own web view, where the window can show web pages inside it: on Windows, and
+on Linux under X11 when the helper `sot-webview` stands beside `sot` and
+`libwebkit2gtk-4.1-0` is installed (see [The home base](interface.md)). The page is
+served by the daemon's page server, so the figure and movie beside it load and a
+missing one shows that the page dropped it; a page whose links start with `/` is
+refused there, and the preview then shows the file's text with the reason in its
+box. Nothing is kept for a page you leave: coming back to the file loads it again, and
+a change of the file on disk loads it again. The preview's other messages show on the
+status line while a page shows, a help box or the close question over the preview hides
+the page until it ends, and the navigation pane's long names are not drawn over it.
+Without a web view (macOS, a Wayland window, a daemon older than the window) the
+preview shows the file's text as before. `o` opens the file in the browser in every
+case. Not built yet: the window's own keys (the drawers, the focus moves, `F1`, `F5`, `F11`, the
+text size, quit) from a page in the preview. Only `Primary+Shift+h` is passed on to the
+window, and what a click on the page does to the keys has not been measured.
+
 ## Opens in the browser, not the pane
 
-Some formats are interactive HTML and belong in a real browser rather than a
+Some formats are interactive and belong in a real browser rather than a
 static pane. Consistent with the video policy, these are popped out to the OS
 browser through the backend connection, local or remote, rather than rendered
 in-pane:
 
-- **HTML** (`sample.html`) — opened in the browser, with the figure and movie
-  beside it served by the daemon's page server, so a missing one shows the page
-  path dropped it.
 - **Pluto notebooks** (`pluto_demo.jl`, `pluto_demo2.jl`) — opened as live Pluto
   sessions in the browser. As `.jl` files they still get a syntax-highlighted
   source preview in the pane.

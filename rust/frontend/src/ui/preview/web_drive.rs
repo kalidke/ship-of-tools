@@ -1,8 +1,66 @@
 //! The preview's web page's glue to the window: what the installed preview asks for, the ask for its `preview` grant on the
-//! row's computer and the reply. The owner is `web.rs`.
+//! row's computer and the reply, the view the owner's effects drive and where the frame places it. The owner is `web.rs`;
+//! the view is `sot-webview`'s, held as the home page's is (`home_drive::ViewHolder`).
 
+use crate::ui::home_drive::ViewHolder;
 use crate::ui::preview::web::{Effect, Event, Page};
 use crate::ui::*;
+use sot_webview::Bounds;
+
+/// The preview's page's view, and where it was last placed.
+pub(in crate::ui) struct PaneView {
+    holder: ViewHolder,
+    /// Where the view fills the window while it shows; `None` while it is hidden.
+    placed: Option<Bounds>,
+}
+
+impl PaneView {
+    pub(in crate::ui) fn of_window(window: &MainWindow, wake: &MainWake) -> Self {
+        Self { holder: ViewHolder::of_window(window, wake), placed: None }
+    }
+
+    /// A view can be made on this window.
+    pub(in crate::ui) fn available(&self) -> bool {
+        self.holder.unavailable().is_none()
+    }
+
+    /// The view fills `at`, or is hidden (`None`); it is told only what changed. It never takes the keys.
+    pub(in crate::ui) fn place(&mut self, at: Option<Bounds>) {
+        if self.placed == at {
+            return;
+        }
+        let was_shown = std::mem::replace(&mut self.placed, at).is_some();
+        self.holder.with_view(|v| match at {
+            Some(bounds) => {
+                v.set_bounds(bounds);
+                if !was_shown {
+                    v.show();
+                }
+            }
+            None => v.hide(),
+        });
+    }
+
+    pub(in crate::ui) fn rescaled(&mut self, scale: f64) {
+        self.holder.rescaled(scale);
+    }
+}
+
+/// Where the preview's page fills, or `None` where it is hidden: only while the pane decides on it, the pane has a
+/// rectangle, no dialog covers the panes, the help's peek does not lie over the preview and the home base does not show.
+/// The view is the system's, above everything the window draws, so what would draw over it hides it instead.
+pub(in crate::ui) fn pane_page_bounds(decided: bool, preview: ScreenRect, dialog: bool, help: Option<ScreenRect>, home: bool) -> Option<Bounds> {
+    let over = |a: ScreenRect, b: ScreenRect| a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+    let covered = dialog || home || help.is_some_and(|help| over(help, preview));
+    // inside the pane's rectangle on every side
+    let (left, top, right, bottom) = (preview.x.ceil(), preview.y.ceil(), (preview.x + preview.w).floor(), (preview.y + preview.h).floor());
+    (decided && !covered && right > left && bottom > top).then(|| Bounds {
+        x: left as i32,
+        y: top as i32,
+        width: (right - left) as u32,
+        height: (bottom - top) as u32,
+    })
+}
 
 impl State {
     /// The page the installed preview asks for: a `text/html` file of a project, on a computer whose daemon keeps a
@@ -50,12 +108,59 @@ impl State {
                     }
                 }
                 Effect::Say(words) => self.preview_says(words),
-                // The view's driver applies these; the owner returns them only where a view can be made.
-                Effect::Build(_) | Effect::Navigate(_) => {}
+                Effect::Build(url) => {
+                    self.pane_page.placed = None;
+                    let chords = self.bindings.view_chords(Action::HomeToggle);
+                    if let Err(words) = self.pane_page.holder.build(url, &chords) {
+                        self.pane_web_event(Event::Gone(words));
+                    }
+                }
+                Effect::Navigate(url) => self.pane_page.holder.navigate(&url),
             }
         }
     }
+
+    /// Run in the frame after the overlays are prepared, which are what can cover the preview: the page fills the
+    /// preview's rectangle or is hidden. A notice or the nav spill that would draw over a page is not drawn
+    /// (`prepare_overlays`).
+    pub(in crate::ui) fn place_pane_page(&mut self, decided: bool, preview: ScreenRect, dialog: bool, help: Option<ScreenRect>) {
+        let at = pane_page_bounds(decided, preview, dialog, help, self.home.shown());
+        self.pane_page.place(at);
+    }
+
+    /// The frame's drain of what the pane's view said: its chord is the home key pressed inside the page, its end falls
+    /// back to the text with its words, and the addresses it asked to leave for come back for the caller to open, none
+    /// from a page that does not show.
+    #[must_use]
+    pub(in crate::ui) fn drain_pane_view(&mut self) -> Vec<String> {
+        let mut outside = Vec::new();
+        for event in self.pane_page.holder.take_events(self.pane_page.placed.is_some()) {
+            match event {
+                sot_webview::Event::Chord(_) => self.home_event(crate::ui::home::Event::Toggle),
+                sot_webview::Event::Gone(words) => {
+                    self.pane_page.holder.end();
+                    self.pane_page.placed = None;
+                    self.pane_web_event(Event::Gone(words));
+                }
+                sot_webview::Event::Outside(url) => outside.push(url),
+            }
+        }
+        outside
+    }
 }
+
+#[cfg(test)]
+impl PaneView {
+    /// A view of the recorder (`ViewHolder::recording`); `made` lists what it was asked to make.
+    pub(in crate::ui) fn recording() -> (Self, std::rc::Rc<std::cell::RefCell<Vec<crate::ui::home_drive::Made>>>) {
+        let (holder, made) = ViewHolder::recording(None);
+        (Self { holder, placed: None }, made)
+    }
+}
+
+#[cfg(test)]
+#[path = "web_drive_tests.rs"]
+mod tests;
 
 /// The glue's State fixtures: a `State` exists only inside a native window, so they run in the window_minimized target's
 /// fixtures child (`ui/app/native_children.rs`).

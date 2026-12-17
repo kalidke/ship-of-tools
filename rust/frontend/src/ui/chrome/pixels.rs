@@ -101,7 +101,17 @@ impl State {
                 width: rect.width, height: rect.height, now })
         } else { None };
         let prepared = self.layout_help.prepare_peek(dialog.is_some(), inputs, &self.bindings);
-        if prepared.clear_spill { self.nav_spill.clear_segments(); }
+        // The system's view of a page is above everything this pass draws, so over a page the spill is not drawn and the
+        // preview's notice goes to the status line, where it can be read (`place_pane_page` hides the page where the peek
+        // or the dialog covers it).
+        let over_a_page = self.preview_shows().web;
+        if prepared.clear_spill || over_a_page { self.nav_spill.clear_segments(); }
+        if over_a_page {
+            if let Some(text) = self.preview_notice.text().map(str::to_owned) {
+                self.preview_notice.clear();
+                self.status.set(text);
+            }
+        }
         prepared.layout.apply(self, None);
         // The help peek's box, else (the peek is the person's latest ask, and no close dialog covers the panes) the
         // preview's notice, over the preview pane: both are drawn as this one backed box.

@@ -9,7 +9,7 @@ fn round_trip<T: Serialize + for<'a> Deserialize<'a> + PartialEq + std::fmt::Deb
 
 #[test]
 fn every_command_and_event_is_one_json_line_that_reads_back() {
-    let bounds = Bounds { width: 800, height: 500 };
+    let bounds = Bounds { x: -4, y: 60, width: 800, height: 500 };
     let chord = Chord { ctrl: true, alt: false, shift: true, super_: false, key: ChordKey::Char('h') };
     for command in [
         Command::Open { parent: 0x40_0001, url: "http://127.0.0.1:1236/#top\nx".into(), bounds, chords: vec![chord] },
