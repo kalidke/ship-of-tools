@@ -452,6 +452,17 @@ fn shared_words(answer: Result<serde_json::Value, String>) -> String {
     }
 }
 
+/// This computer's daemon's `shared.status` line, asked once.
+async fn shared_line(me: &str) -> String {
+    let (endpoint, host) = (topology::endpoint::local_endpoint(), me.to_string());
+    let answer = tokio::task::spawn_blocking(move || {
+        crate::topology::dial::dial_and_call(&endpoint, &host, sot_protocol::op::SHARED_STATUS, serde_json::json!({}), PROBE_TIMEOUT)
+    })
+    .await
+    .unwrap_or_else(|_| Err("the probe thread panicked".to_string()));
+    shared_words(answer)
+}
+
 /// `sotd status [--json]` — entry point. Async (unlike `topology::cli::run`)
 /// because `gather` needs the daemon's own tokio runtime for concurrency.
 pub async fn run(args: &[String]) -> i32 {
@@ -468,6 +479,9 @@ pub async fn run(args: &[String]) -> i32 {
         Ok(None) => {
             let looked = topology::locate().map(|p| p.display().to_string()).unwrap_or_default();
             eprintln!("sotd status: no hosts.toml at {looked} (run `sotd topology sync --hub <alias>`)");
+            // A computer with no hosts.toml is its own hub, and its daemon still has a shared workspace to tell of.
+            let line = shared_line(&me).await;
+            println!("{}", if json { serde_json::json!({ "shared": line }).to_string() } else { line });
             return 2;
         }
         Err(e) => {
@@ -477,13 +491,7 @@ pub async fn run(args: &[String]) -> i32 {
     };
     let probes = gather(&topo, &me).await;
     let mut rep = report(&topo, &probes);
-    let (endpoint, host) = (topology::endpoint::local_endpoint(), me.clone());
-    let answer = tokio::task::spawn_blocking(move || {
-        crate::topology::dial::dial_and_call(&endpoint, &host, sot_protocol::op::SHARED_STATUS, serde_json::json!({}), PROBE_TIMEOUT)
-    })
-    .await
-    .unwrap_or_else(|_| Err("the probe thread panicked".to_string()));
-    rep.shared = Some(shared_words(answer));
+    rep.shared = Some(shared_line(&me).await);
     if json {
         println!("{}", render_json(&rep));
     } else {

@@ -222,6 +222,11 @@ impl Store {
         &self.workspace
     }
 
+    /// The person's member id, as the store was opened with it: the one every change is queued `for`.
+    pub fn member(&self) -> &str {
+        &self.member
+    }
+
     /// The usable addresses (`is_address`) of the workspace's `server` record when the copy holds it, in its order; none
     /// when it holds none (specification section 6).
     pub fn addresses(&self) -> Option<Vec<String>> {

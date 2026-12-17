@@ -154,6 +154,16 @@ async fn sotd_status_reaches_a_real_daemon_and_lists_its_own_row_and_client() {
     );
     assert_eq!(v["active_frontend_of_hub"], format!("fe@{TEST_STATE_HOST}"), "{v:#}");
 
+    // A computer with no hosts.toml is its own hub: the command still says it has none (exit 2), and prints its own
+    // daemon's shared line, as text and as json.
+    let absent = env._tmp.path().join("absent-hosts.toml");
+    let ran = sot_platform::test_wait::run_within(client(&env, &absent, &label, &["status"]).as_std_mut(), BOUND);
+    assert_eq!(ran.status.code(), Some(2), "{ran}");
+    assert!(ran.stderr.contains("no hosts.toml") && ran.stdout.trim() == "shared workspace: not joined", "{ran}");
+    let ran = sot_platform::test_wait::run_within(client(&env, &absent, &label, &["status", "--json"]).as_std_mut(), BOUND);
+    let v: serde_json::Value = serde_json::from_str(&ran.stdout).unwrap_or_else(|e| panic!("not json: {e}\n{ran}"));
+    assert_eq!(v["shared"], "shared workspace: not joined", "{ran}");
+
     drop(conn);
     env.kill_daemon_bounded().await;
 }

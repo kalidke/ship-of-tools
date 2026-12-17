@@ -82,7 +82,7 @@ of each.
    and is logged; any other process that takes the terminal asks nothing; an end that does not take the terminal (a
    kill, a crash) ends no host, and the rollback's guard covers the move it makes (`scripts/CLAUDE.md`).
    Between the claim and the fire the terminal retires the in-process services registered with
-   `retire::participants()` (the project chat, `chat::Chat`, registers when the daemon is the hub at its boot, whatever its files gave, so a service a later reload starts retires too; a hub with no chat configured is a participant whose stop has nothing to end; nothing else is migrated): every participant's admission
+   `retire::participants()` (the project chat, `chat::Chat`, registers when the daemon is the hub at its boot, whatever its files gave, so a service a later reload starts retires too; a hub with no chat configured is a participant whose stop has nothing to end; the shared workspace service, `shared_service::SharedService`, registers at every boot, shared's guarantee 19, and its stop lets the running workspace's link go; nothing else is migrated): every participant's admission
    closes, then every stop is asked, then each is awaited, all by one bound, `RETIRE_WAIT` (1 s), on a thread of its
    own. The fire waits only what is left of `FIRE_WAIT`, so the terminal's total stays `FIRE_WAIT` + `FOLDERS_WAIT`.
    A participant not confirmed retired is named and logged as incomplete; the code is chosen before retirement and

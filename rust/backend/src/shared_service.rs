@@ -28,6 +28,8 @@ const MAX_JOINED: u64 = 64 << 10;
 const JOIN_WITHIN: Duration = Duration::from_secs(30);
 /// How long an operation waits for the store, a little past the page's own 5 s answer, so the page always answers first.
 const STORE_WAIT: Duration = Duration::from_secs(6);
+/// How long a join waits for the operations still holding the workspace it replaces: each holds it at most `STORE_WAIT`.
+const LET_GO_WITHIN: Duration = Duration::from_secs(10);
 const NOT_JOINED: &str = "this daemon has joined no shared workspace; join one with `sotd shared join`, giving the invitation on standard input";
 
 /// What a joined workspace needs at the next start: the workspace, the person's member id there, the server's certificate
@@ -41,10 +43,9 @@ struct Membership {
     addresses: Vec<String>,
 }
 
-/// A started workspace: its link, which owns the store.
+/// A started workspace: its link, which owns the store (and with it the member's id).
 struct Running {
     workspace: String,
-    member: String,
     link: Link,
 }
 
@@ -89,11 +90,17 @@ impl SharedService {
     /// logged and kept in `trouble`, and is never deleted.
     pub(crate) async fn boot(root: PathBuf) -> Arc<Self> {
         let service = Self::new(root);
-        if let Err(words) = service.reopen().await {
+        if let Err(words) = service.restore().await {
             tracing::warn!(%words, "shared workspace: not started");
-            *lock(&service.trouble) = Some(words);
         }
         service
+    }
+
+    /// Opens the joined folder again, when there is one, and sets or clears `trouble` from the result.
+    async fn restore(&self) -> Result<(), String> {
+        let opened = self.reopen().await;
+        *lock(&self.trouble) = opened.clone().err();
+        opened
     }
 
     async fn reopen(&self) -> Result<(), String> {
@@ -129,24 +136,21 @@ impl SharedService {
     }
 
     /// `sotd shared join`'s work: the workspace and the member joined, or words. The store of the same workspace joined
-    /// again is kept (one opener of its folder); another workspace is refused, as is a join while a folder on disk is not running.
+    /// again is kept (one opener of its folder) and its link replaced; another workspace is refused. A joined folder
+    /// that is not running is opened again first, so a folder put right since the start joins without a restart.
     pub(crate) async fn join(&self, text: &str) -> Result<(String, String), String> {
         let invitation = Invitation::decode(text).map_err(|w| w.0)?;
         if self.closed.load(Ordering::SeqCst) {
             return Err("the daemon is ending".into());
         }
         let _one = self.joining.lock().await;
+        if self.current().is_none() {
+            self.restore().await.map_err(|why| format!("this daemon has joined a shared workspace that is not running: {why}"))?;
+        }
         let again = match self.current() {
             Some(r) if r.workspace == invitation.workspace => Some(r.link.store().clone()),
             Some(r) => return Err(format!("this daemon has joined the shared workspace {} and joins one workspace only", r.workspace)),
-            None => {
-                let root = self.root.clone();
-                if let Some(m) = blocking(move || read_membership(&root)).await? {
-                    let why = lock(&self.trouble).clone().unwrap_or_else(|| "it was not started".into());
-                    return Err(format!("this daemon has joined the shared workspace {}, which is not running: {why}", m.workspace));
-                }
-                None
-            }
+            None => None,
         };
         let folder = self.root.join(&invitation.workspace);
         // The key is made before the server is asked, and kept if it refuses: a lost answer is joined again with it.
@@ -154,6 +158,12 @@ impl SharedService {
         let joined = timeout(JOIN_WITHIN, ask(&key, &invitation))
             .await
             .map_err(|_| format!("no server answered within {} seconds", JOIN_WITHIN.as_secs()))??;
+        if let Some(store) = &again {
+            let mine = timeout(STORE_WAIT, store.lock()).await.map_err(|_| "the store did not answer in time".to_string())?.member().to_string();
+            if joined.member != mine {
+                return Err(format!("the server answered the join with member {}, and this computer is member {mine} of the workspace; nothing was changed", joined.member));
+            }
+        }
         let m = Membership {
             version: 1,
             workspace: invitation.workspace.clone(),
@@ -171,7 +181,17 @@ impl SharedService {
         let file = folder.join(JOINED);
         let bytes = serde_json::to_vec(&m).map_err(|e| e.to_string())?;
         blocking(move || write_durable_private(&file, &bytes).map_err(|e| format!("the file {} cannot be written: {e}", file.display()))).await?;
-        self.install(launch(&m, key, store).await?)?;
+        // The new link starts only when nothing holds the old one: two links over one outbox would each send its first change.
+        let old = lock(&self.running).take();
+        if let Some(old) = old {
+            if !let_go(old).await {
+                let why = format!("the link of the workspace {} was still held by an operation after {} seconds and is stopped; join again to start it", m.workspace, LET_GO_WITHIN.as_secs());
+                *lock(&self.trouble) = Some(why.clone());
+                return Err(why);
+            }
+        }
+        let started = launch(&m, key, store).await?;
+        self.install(started).map_err(|_| format!("the shared workspace {} is joined, and the daemon is ending, so it starts with the daemon's next start", m.workspace))?;
         Ok((m.workspace, m.member))
     }
 
@@ -207,8 +227,13 @@ impl SharedService {
         }
     }
 
+    /// The running workspace, or `not_joined`: with the command to join when nothing is on disk, and with why it is not
+    /// running when a joined folder is there that could not be started.
     fn joined(&self) -> Result<Arc<Running>, SharedRefusal> {
-        self.current().ok_or_else(|| refusal(SharedCode::NotJoined, NOT_JOINED))
+        self.current().ok_or_else(|| match lock(&self.trouble).as_ref() {
+            Some(why) => refusal(SharedCode::NotJoined, &format!("the shared workspace on this computer is not running: {why}").replace(char::is_control, " ")),
+            None => refusal(SharedCode::NotJoined, NOT_JOINED),
+        })
     }
 
     fn read(&self, after: Option<u64>) -> SharedAnswer {
@@ -223,14 +248,15 @@ impl SharedService {
         let Ok(Value::Object(mut answer)) = serde_json::to_value(store.view()) else {
             return Err(refusal(SharedCode::Fault, "the records could not be written as an answer"));
         };
-        let name = answer.get("names").and_then(|n| n.get(&running.member)).cloned().unwrap_or_else(|| json!(""));
+        let member = store.member().to_string();
+        let name = answer.get("names").and_then(|n| n.get(&member)).cloned().unwrap_or_else(|| json!(""));
         answer.extend([
             ("ok".to_string(), json!(true)),
             ("revision".to_string(), json!(revision)),
             ("connected".to_string(), json!(connected)),
             ("connection_changed_at".to_string(), json!(status.changed_at)),
             ("workspace".to_string(), json!(running.workspace)),
-            ("me".to_string(), json!({ "member": running.member, "name": name })),
+            ("me".to_string(), json!({ "member": member, "name": name })),
         ]);
         Ok(Value::Object(answer))
     }
@@ -242,14 +268,13 @@ impl SharedService {
             .map(|(n, set)| serde_json::from_value::<Set>(set).map_err(|_| bad(format!("set {} is not an object with kind, id, field, expected and value", n + 1))))
             .collect::<Result<Vec<_>, _>>()?;
         let queued = Handle::current().block_on(timeout(STORE_WAIT, running.link.queue(sets, now(), "page")));
-        let change_id = match queued {
+        let (change_id, revision) = match queued {
             Err(_) => return Err(fault("the store did not answer in time")),
-            Ok(Ok(id)) => id,
+            Ok(Ok(queued)) => queued,
             Ok(Err(StoreError::Refused(w))) => return Err(bad(w.0)),
             Ok(Err(StoreError::Full(w))) => return Err(refusal(SharedCode::OutboxFull, &w.0)),
             Ok(Err(e)) => return Err(fault(&e.to_string())),
         };
-        let revision = hold(running.link.store())?.revision();
         Ok(json!({ "ok": true, "change_id": change_id, "revision": revision }))
     }
 
@@ -282,6 +307,10 @@ fn read_membership(root: &Path) -> Result<Option<Membership>, String> {
         Err(e) => return Err(format!("the folder {} cannot be read: {e}", root.display())),
     };
     for folder in folders.flatten() {
+        // Only a folder named as a workspace is one: a file put beside them (`.DS_Store`, a moved outbox) is not.
+        if !folder.file_name().to_str().is_some_and(is_id) || !folder.file_type().is_ok_and(|t| t.is_dir()) {
+            continue;
+        }
         let file = folder.path().join(JOINED);
         let text = match read_regular(&file, MAX_JOINED) {
             Ok(text) => text,
@@ -300,7 +329,21 @@ fn read_membership(root: &Path) -> Result<Option<Membership>, String> {
 async fn launch(m: &Membership, key: Key, store: SharedStore) -> Result<Arc<Running>, String> {
     let pin = Pin::from_hex(&m.pin).ok_or("the certificate hash is not one")?;
     let link = Link::start(pin, m.addresses.clone(), key, store).await.map_err(|e| e.to_string())?;
-    Ok(Arc::new(Running { workspace: m.workspace.clone(), member: m.member.clone(), link }))
+    Ok(Arc::new(Running { workspace: m.workspace.clone(), link }))
+}
+
+/// Lets go of `old` and waits, within `LET_GO_WITHIN`, until no operation holds it, so its link is dropped.
+async fn let_go(old: Arc<Running>) -> bool {
+    let gone = Arc::downgrade(&old);
+    drop(old);
+    let end = tokio::time::Instant::now() + LET_GO_WITHIN;
+    while gone.strong_count() > 0 {
+        if tokio::time::Instant::now() >= end {
+            return false;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    true
 }
 
 /// The join message to the invitation's addresses in order, each signed afresh; a `clock` refusal corrects the time once.

@@ -18,8 +18,8 @@ check() { if (eval "$2"); then echo "PASS: $1"; else echo "FAIL: $1"; fail=$((fa
 
 # ---- the path-to-piece table, over a checkout with two crates
 co=$work/co
-mkdir -p "$co/rust/platform" "$co/rust/backend" "$co/rust/updater" "$co/rust/frontend" "$co/rust/clippy-tests"
-: > "$co/rust/frontend/Cargo.toml"; : > "$co/rust/platform/Cargo.toml"; : > "$co/rust/backend/Cargo.toml"; : > "$co/rust/updater/Cargo.toml"
+mkdir -p "$co/rust/platform" "$co/rust/backend" "$co/rust/updater" "$co/rust/frontend" "$co/rust/shared" "$co/rust/clippy-tests"
+: > "$co/rust/shared/Cargo.toml"; : > "$co/rust/frontend/Cargo.toml"; : > "$co/rust/platform/Cargo.toml"; : > "$co/rust/backend/Cargo.toml"; : > "$co/rust/updater/Cargo.toml"
 table=(
     "rust/platform/src/lib.rs|rust platform;tree rust;gate scope-suite"
     "rust/backend/tests/x.rs|rust backend;tree rust;gate scope-suite"
@@ -266,6 +266,8 @@ tree_cases=(
     "logo.png|"
     "logo.ico|"
     "docs/src/ref/config.md|tree docs-config;"
+    "rust/shared/src/fixtures/a.pem|tree shared-fixtures;"
+    "rust/shared/src/fixtures/vectors.json|tree shared-fixtures;"
     "docs/src/start/install.md|tree docs-install;"
     "docs/ENROLLING-A-HOST.md|tree docs-install;"
     "docs/INSTALL-AGENT.md|tree docs-install;"

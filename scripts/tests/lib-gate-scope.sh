@@ -30,6 +30,7 @@ gate_scope_proved_by() {
 gate_tree_pieces() {
     case $1 in
         rust/*/*.rs|rust/*/Cargo.toml) echo "tree rust"; return ;;
+        rust/shared/src/fixtures/*) echo "tree shared-fixtures"; return ;;
         docs/src/ref/keybindings.md) echo "tree docs-keybindings"; return ;;
         docs/src/ref/config.md) echo "tree docs-config"; return ;;
         docs/src/start/install.md|docs/ENROLLING-A-HOST.md|docs/INSTALL-AGENT.md|docs/src/guide/troubleshooting.md)
@@ -68,6 +69,7 @@ gate_tree_tests() {
     echo "docs-keybindings rust/frontend/src/ui/input/keybindings_tests.rs sot ui::input::keybindings::tests::"
     echo "logo rust/frontend/src/ui/render/surface_tests.rs sot ui::render::surface::tests::"
     echo "docs-config rust/chat/src/config_tests.rs sot_chat config_tests::"
+    echo "shared-fixtures rust/backend/src/shared_service_tests.rs sotd shared_service::"
     echo "docs-install rust/backend/tests/unit_pin.rs unit_pin"
     echo "comm-lib rust/protocol/src/lib_client_wire_tests.rs sot_protocol client_wire_tests::"
     echo "comm-lib rust/backend/tests/shell_dial.rs shell_dial"

@@ -99,19 +99,23 @@ impl Link {
         })
     }
 
-    /// Queues a change in the store and has the link send it at once. Use this, not `Store::queue`, while a link runs.
+    /// Queues a change in the store and has the link send it at once; the answer is the change's id and the store's
+    /// revision once it is in. Use this, not `Store::queue`, while a link runs. The wake is given on the blocking
+    /// thread, once the outbox is written, so a caller that drops this future during the write cannot lose it.
     pub async fn queue(
         &self,
         sets: Vec<Set>,
         made_at: i64,
         via: &str,
-    ) -> Result<String, StoreError> {
-        let via = via.to_string();
-        let id = with_store(&self.store, move |s| s.queue(sets, made_at, &via))
-            .await
-            .map_err(StoreError::Refused)??;
-        self.queued.notify_one();
-        Ok(id)
+    ) -> Result<(String, u64), StoreError> {
+        let (via, wake) = (via.to_string(), self.queued.clone());
+        with_store(&self.store, move |s| {
+            let id = s.queue(sets, made_at, &via)?;
+            wake.notify_one();
+            Ok((id, s.revision()))
+        })
+        .await
+        .map_err(StoreError::Refused)?
     }
 
     pub fn store(&self) -> &SharedStore {

@@ -30,7 +30,7 @@ restart begins with no correction and no remembered address. The store has no ne
    winner's). A later load returns the same key. A file
    that exists and does not parse as an Ed25519 PKCS#8 key (or is over 4 KiB) is `KeyError::Damaged`, whose words name
    the file and say a new key would end this computer's membership; the file is left exactly as it is, because a new key
-   would silently end the person's membership. Any other failure to read or write is `KeyError::Io` with the file named.
+   would silently end the person's membership. Any other failure to read or write is `KeyError::Io` with the file named; a publication the file system refuses as an invalid or unsupported call (a network file system such as NFS cannot rename without replacing) says so and that the state folder must be on a local disk (`publish_error`).
    `Key` gives the 32-byte public key, its id (the SHA-256 of the public key, 32 bytes) and a signature of a byte
    string; its `Debug` prints a fixed mask and no byte of the private key. Limits: a key file is as private as its folder's
    parent (`ensure_private_dir` trusts a parent no hostile account can write into, as the state folder is); the
@@ -240,7 +240,7 @@ restart begins with no correction and no remembered address. The store has no ne
     when the 2 s are out while the reads go on; a write that fails leaves the link running, the status's `copy` holds
     the words of the failure, and the write is tried again 2 s later until it succeeds (the person's own work is in the
     outbox, which this does not touch). The change loop sends the store's `next()` the moment it is queued
-    (`Link::queue`, which queues in the store and wakes the loop; use it, not `Store::queue`, while a link runs) on a
+    (`Link::queue`, which queues in the store, wakes the loop and answers the change's id with the store's revision after the write; use it, not `Store::queue`, while a link runs; the wake is given on the blocking thread once the outbox is written, so a caller that drops the future during the write cannot lose it) on a
     connection of its own, so a held read never delays it; the next change is sent only after the answer to the one
     before is recorded (`answered`, or `refuse` for a code that drops a change). Every send of a change is its stored
     body, signed afresh (guarantee 5), so the server's once-only apply holds across resends and restarts. The loops end
@@ -302,13 +302,18 @@ daemon's own.
     `<state>/shared/<workspace id>/`, made through `Key::load_or_make` and `Store::open` (`ensure_private_dir`), holding
     the crate's `key`, `cache.json` and `outbox.json` and the daemon's `joined.json`: the workspace, the member id, the
     certificate hash and the invitation's addresses, which the link tries after the `server` record's (guarantee 13),
-    written owner-only by platform's durable private write. A join of another workspace while one is joined, or while a
-    folder on disk is not running, is refused with words naming that workspace and creates nothing; a join of the
-    same workspace again uses the same key and the same open store, and replaces the link (so the certificate hash or
-    the addresses of a newer invitation take effect). Limits: a join waits on its one lock, one at a time; the old link
-    of a workspace joined again lives until an operation that holds it returns, at most 6 s, and then stops on its own
-    (a second `answered` of the same change is refused by the store); nothing deletes a workspace's folder, and
-    nothing leaves a workspace.
+    written owner-only by platform's durable private write. A join of another workspace while one is joined is refused
+    with words naming that workspace and creates nothing; a join while a joined folder is not running opens the folder
+    again first (guarantee 17). A join of the same workspace again uses the same key and the same open store and
+    replaces the link, so the certificate hash or the addresses of a newer invitation take effect: the old workspace is
+    taken out of service, the join waits, within 10 s, until no operation holds it, which drops its link, and only then
+    starts the new link, so two links never run over one outbox and send its first change twice. A join whose answer
+    names another member than the store's is refused with words and changes nothing: the store's member is the one copy.
+    Limits: a join waits on its one lock, one at a time; an operation still holding the old workspace after 10 s ends
+    the join with words and a status of `not running`, and the next join opens the folder again, and for that time the
+    page verbs answer `not_joined`; a refused or failed join keeps the key and its folder (the specification's section
+    4.1: a join whose answer was lost is sent again with the same key), and nothing deletes a workspace's folder; nothing
+    leaves a workspace.
 16. **A join is one op, the invitation never travels as an argument, and the folder's files follow the server's
     answer.** `sotd shared join` reads one invitation from standard input (at most 8 KiB; an argument is refused with
     words that do not repeat it, exit 2, and nothing is sent), and sends it to the running daemon as `shared.join`
@@ -318,15 +323,26 @@ daemon's own.
     writes `joined.json`, opens the store and starts the link, with no restart. The key is the one file written before
     the answer, and it is kept when the server refuses: a lost answer is joined again with it (section 4.1). A server's
     refusal is read as `Refusal::read` reads it and its words are the reply; neither the log nor a reply holds the
-    invitation. Limits: the invitation's code is a one-time secret in the daemon's memory, on its private socket and in
-    the person's own input; a label is not sent.
+    invitation. When standard input is a terminal on Unix the command turns its echo off while it reads (and says so on
+    standard error), so neither the screen nor a session's bounded screen file keeps the invitation. Limits: the
+    invitation's code is a one-time secret in the daemon's memory, on its private socket and in the person's own input;
+    on Windows the console shows what is pasted and the command says so, and a command ended by a signal while echo is
+    off leaves the terminal without it until the shell or `stty echo` restores it; the usage tells the person to end the
+    input with Ctrl+D, or Ctrl+Z and Enter on Windows, and does not suggest a file; a label is not sent; the CLI waits
+    40 s, and a second join waits for the first (30 s and its disk work), so the CLI can print that the daemon did not
+    answer for a join that then succeeds; a join answered after the daemon's end began says the workspace is joined and
+    starts with the daemon's next start. A state folder on a file system that cannot rename without replacing (NFS)
+    cannot hold the key, and the words say that.
 17. **A restart opens what was joined, and a folder that cannot be used is said and left as it is.** At its start the
-    daemon reads `joined.json` in the folder under `<state>/shared/`, checks it (version, both ids, the hash, the
-    addresses, the folder's name), loads the key (which must exist: a missing key file is not made again, since a new key
-    would end the membership), opens the store and starts the link. Any failure is one sentence in the daemon's log and
-    in the status line, `not running`, and the files are not touched; the daemon serves without the workspace and a
-    join is refused until the folder is put right. Limit: the first `joined.json` found is the workspace; two are not
-    expected and not checked for.
+    daemon reads `joined.json` in the folder under `<state>/shared/` (only a directory whose name is an id is
+    considered, so a stray file beside it, such as `.DS_Store`, is not a workspace), checks it (version, both ids, the
+    hash, the addresses, the folder's name), loads the key (which must exist: a missing key file is not made again,
+    since a new key would end the membership), opens the store and starts the link. Any failure is one sentence in the
+    daemon's log and in the status line, `not running`, and the files are not touched; the daemon serves without the
+    workspace and the page verbs answer `not_joined` with "the shared workspace on this computer is not running:
+    <why>". A join opens the folder again and sets or clears that trouble from the result, so a folder put right while
+    the daemon runs joins without a restart, and one still not usable refuses the join with the words. Limit: the first
+    `joined.json` found is the workspace; two are not expected and not checked for.
 18. **The page verbs always have their capability, and it answers from the store with the page's own deadlines.** The
     server gives `PageVerbs` the three operations in every daemon (`SharedService::ops`). Nothing joined: each answers
     `not_joined` with words naming `sotd shared join`. `shared.read` locks the store, and answers
@@ -334,44 +350,71 @@ daemon's own.
     (`Store::view`) with `ok`, `revision`, `connected` and `connection_changed_at` from the link's status, `workspace`
     and `me` (the member id and its name in the store's names, empty until a read brought it). `shared.change` takes each
     set as the specification's object (a set that is not one is `bad_change`, its number in the words), queues it
-    through `Link::queue` with `via` `page` and the clock's time, and answers `{ok, change_id, revision}` once the
-    outbox is on disk; the store's refusals are `bad_change` and `outbox_full` with the store's words. `shared.dismiss`
+    through `Link::queue` with `via` `page` and the clock's time, and answers `{ok, change_id, revision}` (the revision
+    `Link::queue` read in the same lock) once the outbox is on disk; the store's refusals are `bad_change` and `outbox_full` with the store's words. `shared.dismiss`
     answers `{ok, revision}` also for a change with nothing left. A store that cannot be written, or does not answer within
-    6 s (a little past the page's 5 s answer), is `Fault`, which the page answers 500 `handler_error`. Limit: a timed-out
-    `shared.change` may still have been queued, which the page's `handler_timeout` says.
+    6 s (a little past the page's 5 s answer), is `Fault`, which the page answers 500 `handler_error`. Limits: a timed-out
+    `shared.change` may still have been queued, and is then still sent, which the page's `handler_timeout` says; a
+    `shared.change` holds one of the page's four action slots and a read one of the four it shares with `states` for
+    at most 6 s, so while the link holds the store the home page's `states` polls can get 503 `server_busy`.
 19. **The status is one line, and the daemon's end lets the link go.** `shared.status` answers `{line}`: `shared
     workspace: not joined`, `shared workspace <id>: connecting|connected|stopped` with the link's words in parentheses
     (and the words of a copy that cannot be written), or `shared workspace: not running (<why>)` for a folder that could
     not be started; control characters are spaces. `sotd status` prints the line of its own computer's daemon above the
-    active-frontend line (and as `shared` in `--json`), or says that the daemon did not say. The service is a
+    active-frontend line (and as `shared` in `--json`), or says that the daemon did not say; on a computer with no
+    `hosts.toml` it prints the line alone (`{"shared": ...}` with `--json`) after its error, and exits 2 as before. The service is a
     retirement participant: at the daemon's end it closes admission (a join answers `the daemon is ending`), lets
     the running workspace go, which drops the link and ends both its connections, and is retired when nothing holds the
-    workspace, within the terminal's 1 s. Limit: an operation still holding the workspace keeps it, and then the
-    retirement is reported incomplete, never extending the end.
+    workspace, within the terminal's 1 s. Limits: an operation still holding the workspace keeps it, and then the
+    retirement is reported incomplete, never extending the end; the line is asked after the other probes, so a computer
+    whose daemon does not answer adds up to 3 s to the command, and on one that runs no daemon the line holds the
+    socket's path.
 
 ## Daemon tests
 `rust/backend/src/shared_service_tests.rs`, against a fake server of the test's own over loopback TLS 1.3 under the
-crate's test certificate (`src/fixtures/a.pem`, `a.key`, included by path), each operation called on a blocking thread as
-the page channel calls it: `a_join_writes_an_owner_only_folder_starts_the_link_and_a_read_shows_the_servers_records` (mode
-`0o700` and `0o600`, the join's body, the records, the member's name, the short answer),
+crate's test certificate (`src/fixtures/a.pem`, `a.key`, included by path; the gate runs these tests when a fixture
+changes), each operation called on a blocking thread as the page channel calls it:
+`a_join_writes_an_owner_only_folder_starts_the_link_and_a_read_shows_the_servers_records` (mode `0o700` and `0o600`, the
+join's body, the records, the member's name, the short answer),
 `a_second_workspace_is_refused_and_the_first_stays_and_the_same_one_joins_again_with_its_key`,
-`a_refused_join_writes_no_workspace_file_and_starts_nothing`,
+`a_refused_join_writes_no_workspace_file_and_starts_nothing` (and keeps its key),
 `a_restart_opens_the_joined_store_and_starts_its_link` (no second join, every read signed with the joined key),
 `a_folder_that_cannot_be_read_is_reported_and_left_as_it_is`,
+`a_join_opens_a_folder_that_was_put_right_while_the_daemon_ran` (a damaged outbox at the start, the join refused with the
+words and asking the server nothing, then joined once the file is moved),
+`while_a_joined_folder_is_not_running_the_page_verbs_say_why`,
+`a_file_beside_the_workspace_folder_does_not_stop_the_start`,
+`a_joined_folder_whose_key_was_removed_is_not_running_names_the_key_and_makes_none` (at the start and at a join),
+`a_join_again_starts_the_new_link_only_when_no_operation_holds_the_old_one` (a change in flight, the old workspace held:
+the server sees no second read and no second send until it is let go, and the line never says stopped),
+`a_join_answered_with_another_member_is_refused_and_the_workspace_keeps_running`,
+`a_join_answered_after_the_daemons_end_began_says_it_is_joined_and_starts_next_time`,
+`a_join_answered_clock_is_corrected_once_and_then_joined` (the second send's `created` a server's 1,000 s ahead, the same
+key),
 `before_a_join_each_verb_answers_not_joined_naming_the_command`,
-`a_change_through_the_capability_shows_in_waiting_and_reaches_the_server` (`via`, `for` and the change id at the server;
-a set that is not a set and an unknown kind are `bad_change`), `a_dismiss_of_an_unknown_change_answers_ok` and
+`a_change_through_the_capability_shows_in_waiting_and_reaches_the_server` (`via`, `for`, the change id and `made_at` at the
+server and in `waiting`, the revision after the change; a set that is not a set and an unknown kind are `bad_change`),
+`a_dismiss_of_an_unknown_change_answers_ok` and
 `the_daemons_end_stops_the_link_and_closes_admission` (the held read closes). `shared_cli_tests.rs`:
-`an_invitation_given_as_an_argument_is_refused_and_nothing_is_sent` and
-`the_invitation_is_read_from_standard_input_and_the_daemons_answer_is_printed`. The status line:
+`an_invitation_given_as_an_argument_is_refused_and_nothing_is_sent`,
+`the_invitation_is_read_from_standard_input_and_the_daemons_answer_is_printed`,
+`echo_is_off_while_a_terminal_is_read_and_restored_after` (a pseudo-terminal, Unix) and
+`the_usage_keeps_the_invitation_out_of_files_and_names_the_end_of_input_on_both_systems`. The status line:
 `topology/status_tests.rs` `the_shared_workspace_has_one_line_from_this_computers_daemon`; through a real daemon,
-`tests/page_channel.rs` `a_daemon_that_has_joined_nothing_answers_the_shared_verbs_not_joined_naming_the_command`. Each was
-seen red by a mutant of the finished code (the joined file written without the private write, a join that does not start
+`tests/page_channel.rs` `a_daemon_that_has_joined_nothing_answers_the_shared_verbs_not_joined_naming_the_command`, and
+`tests/status_integration.rs` (the line on a computer with no `hosts.toml`, text and json). Each was seen red by a
+mutant of the finished code, among them: the joined file written without the private write, a join that does not start
 the link, an argument accepted, a second workspace allowed, a start that does not open the folder, a wrong refusal code,
 words without the command, another `via`, a refused dismiss, no short answer, an end that keeps the workspace, a refusal
-read as the answer, a join that ignores the end, a fault answered 400, a status line not printed, a help arm missing, and
-the capability not given). Not tested: a join of a workspace whose server answers `clock`; the real server, which is the
-next change's; the 6 s wait for a store a page holds.
+read as the answer, a join that ignores the end, a fault answered 400, a status line not printed, a help arm missing,
+the capability not given, a new link started at once on a join again, a wake given after the write's future instead of
+inside it, no filter on the folder's entries, no member check, no reopen at a join, the trouble's words not used, no
+check for the key at a start, a clock refusal not corrected, a key removed after a refusal, echo left on, a file
+unreadable read as no workspace, standard input not read and another printed answer, and no shared line on a computer
+with no `hosts.toml`. Not tested: the real server, which is the next change's; the 6 s wait for a store a page holds; a
+server that closes in the middle of a join's answer; an operation that holds the old workspace past the 10 s of a join
+again; the no-echo read on Windows, where it is not built; the key's words on a real network file system (the words are
+tested on the error kinds alone).
 
 ## Tests
 `src/invite_tests.rs`: `the_log_request_carries_exactly_the_specifications_members` (each optional member left out, a
@@ -402,7 +445,7 @@ status it keeps for a refused change is the server's, and no test reads it.
 
 `src/tests.rs`. The key: `a_key_is_made_once_owner_only_and_signs` (the second load returns the same public key, the id is
 the SHA-256 of it, a signature verifies with `ring`'s verifier, the file is mode `0o600` on Unix),
-`a_damaged_key_file_is_refused_with_words_and_left_as_it_is`, `debug_prints_no_private_byte`. The connection runs
+`a_damaged_key_file_is_refused_with_words_and_left_as_it_is`, `debug_prints_no_private_byte`, `a_file_system_that_cannot_rename_without_replacing_is_named_as_the_reason`. The connection runs
 against a loopback TLS server the tests write over `tokio-rustls`, with two self-signed test certificates and keys in
 `src/fixtures/` (made once with OpenSSL; the two `.key` files are test keys with no other use, and `.gitleaks.toml` allows
 exactly them): `the_pinned_certificates_server_answers_a_post`,
@@ -499,6 +542,7 @@ until 2 s have passed, and the read does not wait for it),
 while a held read is answered and the copy falls due: after the page lets go the link reads again and the store is
 free), `two_changes_go_out_in_order_the_second_after_the_first_is_answered_while_a_read_is_held` (the first goes out while
 a read is held; nothing more in 10 s; the second after the answer),
+`a_change_whose_caller_gave_up_during_its_write_is_still_sent` (the future of `Link::queue` polled once and dropped while the write runs; the change still reaches the server), `a_queued_change_answers_with_its_id_and_the_revision_it_made`,
 `unavailable_is_retried_after_1_2_4_to_30_seconds_and_the_wait_resets_after_an_answer` (the waits 1, 2, 4, 8, 16, 30, 30
 to the millisecond, then 1 s again after an answer), `a_failed_round_says_why_and_moves_the_revision` (`Connecting`
 with the server's words, and a higher revision), `a_read_answered_with_nothing_new_is_not_followed_at_once`,

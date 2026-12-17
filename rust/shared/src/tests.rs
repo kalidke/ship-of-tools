@@ -64,6 +64,29 @@ fn a_damaged_key_file_is_refused_with_words_and_left_as_it_is() {
     assert_eq!(std::fs::read(&path).unwrap(), b"not a key");
 }
 
+#[test]
+fn a_file_system_that_cannot_rename_without_replacing_is_named_as_the_reason() {
+    for kind in [
+        std::io::ErrorKind::InvalidInput,
+        std::io::ErrorKind::Unsupported,
+    ] {
+        let words = KeyError::Io(
+            "/state/key".into(),
+            crate::key::publish_error(std::io::Error::from(kind)),
+        )
+        .to_string();
+        assert!(
+            words.contains("cannot publish a file without replacing one")
+                && words.contains("local disk"),
+            "{words}"
+        );
+    }
+    let other =
+        crate::key::publish_error(std::io::Error::from(std::io::ErrorKind::PermissionDenied));
+    assert_eq!(other.kind(), std::io::ErrorKind::PermissionDenied);
+    assert!(!other.to_string().contains("file system"), "{other}");
+}
+
 #[cfg(unix)]
 #[test]
 fn a_first_use_never_replaces_what_is_at_the_keys_name() {

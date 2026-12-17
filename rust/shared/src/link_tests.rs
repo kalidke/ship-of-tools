@@ -302,7 +302,7 @@ impl Rig {
         let queued = self
             .link
             .queue(task_set(&id(n), "a title"), MADE_AT, "test");
-        unparked(queued).await.unwrap()
+        unparked(queued).await.unwrap().0
     }
 
     /// The store as a page is shown it.
@@ -439,6 +439,40 @@ async fn two_changes_go_out_in_order_the_second_after_the_first_is_answered_whil
     })
     .await;
     assert_eq!(rig.shown().await["waiting"], json!([]));
+}
+
+/// A caller whose bound runs out while the outbox is being written drops the future; the write still ends on the
+/// blocking pool, and the change must still be sent.
+#[tokio::test(start_paused = true)]
+async fn a_change_whose_caller_gave_up_during_its_write_is_still_sent() {
+    let mut server = fake(A_PEM, A_KEY).await;
+    let rig = Rig::start(&[&server.addr], A_PEM).await;
+    let _held = server.read().await;
+    settle().await;
+    let queued = rig.link.queue(task_set(&id(1), "a title"), MADE_AT, "test");
+    tokio::pin!(queued);
+    let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+    assert!(
+        std::future::Future::poll(queued.as_mut(), &mut cx).is_pending(),
+        "the write is in flight"
+    );
+    drop(queued);
+    let sent = server.change().await;
+    assert_eq!(sent.body["for"], ME);
+}
+
+/// The revision comes back with the id, read under the same lock as the write.
+#[tokio::test(start_paused = true)]
+async fn a_queued_change_answers_with_its_id_and_the_revision_it_made() {
+    let mut server = fake(A_PEM, A_KEY).await;
+    let rig = Rig::start(&[&server.addr], A_PEM).await;
+    let _held = server.read().await;
+    settle().await;
+    let before = revision(&rig).await;
+    let (_, made) = unparked(rig.link.queue(task_set(&id(1), "a title"), MADE_AT, "test"))
+        .await
+        .unwrap();
+    assert_eq!(made, before + 1);
 }
 
 #[tokio::test(start_paused = true)]

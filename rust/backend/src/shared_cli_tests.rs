@@ -40,3 +40,31 @@ fn the_invitation_is_read_from_standard_input_and_the_daemons_answer_is_printed(
     let (result, asked) = run_with(&["join"], "  \n", Ok(json!({})));
     assert!(matches!(result, Err((2, _))) && asked.is_none(), "an empty input asks nothing");
 }
+
+#[cfg(unix)]
+#[test]
+fn echo_is_off_while_a_terminal_is_read_and_restored_after() {
+    use std::os::fd::AsRawFd;
+    let size = libc::winsize { ws_row: 24, ws_col: 80, ws_xpixel: 0, ws_ypixel: 0 };
+    let (_master, slave) = sot_platform::host::fd::openpty_cloexec(&size).unwrap();
+    let echo = |fd: i32| {
+        // SAFETY: `tcgetattr` fills the zeroed `termios` for a terminal this test holds open.
+        let mut t: libc::termios = unsafe { std::mem::zeroed() };
+        assert_eq!(unsafe { libc::tcgetattr(fd, &mut t) }, 0);
+        t.c_lflag & libc::ECHO != 0
+    };
+    let fd = slave.as_raw_fd();
+    assert!(echo(fd), "a new terminal echoes");
+    let quiet = NoEcho::on(fd).expect("a terminal");
+    assert!(!echo(fd), "echo is off");
+    drop(quiet);
+    assert!(echo(fd), "echo is back");
+    let (read, _write) = sot_platform::host::fd::pipe_cloexec(["test read", "test write"], false).unwrap();
+    assert!(NoEcho::on(read.as_raw_fd()).is_none(), "a pipe is no terminal");
+}
+
+#[test]
+fn the_usage_keeps_the_invitation_out_of_files_and_names_the_end_of_input_on_both_systems() {
+    assert!(!USAGE.contains("invitation.txt") && !USAGE.contains("from a file"), "{USAGE}");
+    assert!(USAGE.contains("Ctrl+D") && USAGE.contains("Ctrl+Z"), "{USAGE}");
+}

@@ -138,7 +138,20 @@ fn make(folder: &Path, path: &Path) -> io::Result<Vec<u8>> {
                 ),
                 _ => e,
             }),
+        Err(sot_platform::Error::Io(e)) => Err(publish_error(e)),
         Err(e) => Err(io::Error::other(e.to_string())),
+    }
+}
+
+/// The error of a failed publication. A file system that cannot rename without replacing (a network file system such
+/// as NFS answers "invalid argument" or "not supported") is named as the reason, since the bare error does not say it.
+pub(crate) fn publish_error(e: io::Error) -> io::Error {
+    match e.kind() {
+        io::ErrorKind::InvalidInput | io::ErrorKind::Unsupported => io::Error::new(
+            e.kind(),
+            format!("{e}: this file system cannot publish a file without replacing one, which a key needs; the state folder must be on a local disk"),
+        ),
+        _ => e,
     }
 }
 
