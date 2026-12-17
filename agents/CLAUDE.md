@@ -723,6 +723,21 @@ of each.
   (`not_a_window` is the answer of the window's own report, which the verb never sends), with `refused unsupported: ...` for a daemon that answers the op as unknown, and with `refused: no answer
   within <n> s.`; 1 for usage (any argument, or a flag of another verb) with nothing sent. `tests/test-sot-fe-shown.sh`,
   against a stub daemon, is in the Windows agents job of `release-gate.yml`.
+- `sot-fe shared read [<project>]` and `sot-fe shared change --stdin` (`sot-fe/sot-fe-shared.sh`, `send_shared_read` and
+  `send_shared_change`) are a session's access to the shared workspace of the person whose computer runs it, with that
+  person's rights, through one `shared.row_read` or one `shared.row_change` (shared's contract, guarantee 21). Both work
+  only for the row they run in (`$SOT_WORKSPACE_ID`) under its comm handle, which they send as `by` and which the daemon
+  checks against the row; outside a session or with no handle they are refused (exit 2) before an endpoint is found. The
+  `via` of a change is the daemon's, made from the handle: a `via` in the input is not sent. A read waits 15 s and prints
+  JSON, one line a fact and ASCII only (`jq -a`): the answer's own fields, each record, and `{"waiting"}`, `{"conflict"}`
+  and `{"refused"}` lines for the person's own changes; it fails with 2 only. A change reads `{"sets": [...]}` from
+  standard input (the page's `shared.change` sets; anything else is usage, exit 1, with nothing sent), waits 40 s and is
+  never sent twice: exit 0 and `applied <n> of <m> sets in change <id>`, 4 with that line and a `conflict <kind> <id> <field>`
+  line for each set the server held back (the others applied), 2 with `refused: <words>` for a refusal (the server's, or
+  that it is older than the change) and for a daemon that does not know the op, 3 for a change queued and not answered: do
+  not send it again, read the project to see whether it was applied. Each wait is past the daemon's bounds, and
+  `case_each_wait_is_past_the_daemons_own_bounds` reads them from `shared_service.rs`. `tests/test-sot-fe-shared.sh`, against
+  a stub daemon, is in the Windows agents job of `release-gate.yml`; it runs under bash 3.2.
 - Still elsewhere, listed so a reader finds them: the shell daemon client `comm/lib/comm-lib-client.sh`
   (`sot_daemon_endpoint`, `sot_relay_endpoint`, `sot_oneshot_request`, `sot_pty_input`); the hooks' scripts, the Codex
   skills and plugin, and the two messaging skills (`sot-comm`, `sot-session-start`) in `comm/work_state/` and
@@ -778,7 +793,7 @@ One test per guarantee, named for it; `cargo test -p sot-backend agents::` runs 
 | 6 | `folder_trust::tests::*` (`two_preparations_never_share_a_temporary_name`, `the_restart_asks_the_scope_the_record_uses`), `trust_declaration::tests::*`, `env::trust_declaration_controls::*`, `env::trust_scope_controls::*` (`a_recorded_or_already_trusted_preparation_is_one_info_line_naming_the_file`, `a_claude_preparation_marks_its_trust_file_and_no_other_file`), `env::trust_config_controls::*`; the layer: `folder_trust::tests::the_layer_is_recorded_wherever_it_lies_once_a_prefix_is_declared`, `the_layer_is_recorded_beside_what_the_file_already_holds`, `no_declaration_or_a_relative_one_records_no_layer`, `env::trust_scope_controls::a_declared_box_records_the_ready_layer_beside_the_row_and_an_undeclared_one_neither`, `a_layer_that_is_not_ready_is_not_recorded`, `the_layer_is_recorded_under_the_spelling_its_add_dir_carries` (Unix); `tests/trust_declare.rs`, `tests/trust_premises.rs` |
 | 7 | `argv::tests::the_layer_rides_the_recipe_and_a_plain_claude_has_none`, `a_layer_without_the_bootstrap_skill_is_left_out_and_the_prompt_goes_with_it`, `the_layer_reaches_the_capsule_leg_the_reauth_leg_and_agent_exec`, `a_callers_settings_json_is_merged_with_the_recipes_hooks`, `layer::tests::*` (`the_selection_hook_rides_the_recipe`); `tests/agent_exec.rs::agent_exec_claude_carries_the_layer_when_installed`; `tests/test-hook-commands.sh` (all six Claude commands, including the selection command with its script present or missing, and the serialized Codex command draining a long prompt silently with the script or row path missing); `tests/test-selection-hook.sh` (the script's rows: unset, empty, missing, a directory, an empty file, the rendering byte for byte, a path with a space, unreadable, a 1 MiB input on stdin; laid flat and executable in the staged bin, and the serialized Codex command delivering the selection from the runtime comm home); `comm/tests/test-session-start-hook.sh` (the hook's output names the handle and the handoff, exits 0 with none, prints and joins nothing with hooks off); `a_recipe_hook_the_caller_already_has_is_not_added_twice`, `a_callers_settings_of_another_shape_is_passed_as_given`; `test/layer_tests.jl`, `test/protect_tests.jl` ("the mail check and the subagent guard stay in the user's settings"). A leg that carries the layer was proved at its argv, not by running Claude Code |
 | 8 | `test/protect_tests.jl` (a person's skill, a symlinked skills folder, every configuration folder, a person's hook), `test/claude_hooks_tests.jl` (the settings retirement), `test/install_tests.jl` and `test/publish_tests.jl` (shared command preflight, replacement and cleanup) |
-| 9 | `tests/test-tools-wire-only.sh`, `tests/test-spawn-remote-no-local-row.sh`, `tests/test-sot-fe-endpoint-once.sh`, `tests/test-sot-fe-chat.sh` (the chat ops), `tests/test-sot-fe-restart.sh` (`workspace.restart`), `tests/test-sot-fe-shown.sh` (`fe.shown.read`) |
+| 9 | `tests/test-tools-wire-only.sh`, `tests/test-spawn-remote-no-local-row.sh`, `tests/test-sot-fe-endpoint-once.sh`, `tests/test-sot-fe-chat.sh` (the chat ops), `tests/test-sot-fe-restart.sh` (`workspace.restart`), `tests/test-sot-fe-shown.sh` (`fe.shown.read`), `tests/test-sot-fe-shared.sh` (`shared.row_read`, `shared.row_change`) |
 | 10 | `tests/test-ccb-agent-exec.sh`, `tests/test-ccx-launch.sh`, `tests/test-ccx-resume-default.sh` |
 | 11 | the hosted run of `scripts/tests/under-bash.sh`; `test/skills_tests.jl` ("a launcher's Windows shim refuses at once and names Git Bash") |
 | 12 | `tests/test-crlf-gh-auth.sh` |

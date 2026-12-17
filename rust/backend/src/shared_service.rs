@@ -13,13 +13,15 @@ use serde_json::{json, Value};
 use sot_platform::host::{read_regular, write_durable_private};
 use sot_protocol::reply::HandlerOutput;
 use sot_protocol::{op, Frame};
-use sot_shared::{is_id, new_id, Client, Code, Invitation, Joined, Key, Link, LinkState, Offer, Pin, Record, Refusal, Set, SharedStore, Store, StoreError, Terms};
+use sot_shared::{is_id, needs_revision_8, new_id, Client, Code, Invitation, Joined, Key, Link, LinkState, Offer, Pin, Record, Refusal, Refused, Set, SharedStore, Store, StoreError, Terms};
 use sot_shared::Value as Field;
 use tokio::runtime::Handle;
 use tokio::sync::Mutex as AsyncMutex;
 use tokio::time::timeout;
 
 use crate::lifecycle::retire::Participant;
+use crate::rows::handle::is_bound;
+use crate::rows::Workspaces;
 use crate::pages::site::verbs::{SharedAnswer, SharedCode, SharedOps, SharedRefusal};
 
 /// The one small file of a joined workspace, beside its key and the store's two files.
@@ -37,6 +39,9 @@ const LET_GO_WITHIN: Duration = Duration::from_secs(10);
 pub(crate) const MAKE_WITHIN: Duration = Duration::from_secs(30);
 /// How often the copy is looked at while a change made from the command line waits to come back in a read.
 const POLL: Duration = Duration::from_millis(50);
+/// A change a session makes is settled or given up on within this once queued. With the 6 s of the queue before it and
+/// the 6 s of the store after it, the daemon answers within 27 s; the command waits for 40.
+pub(crate) const ROW_WITHIN: Duration = Duration::from_secs(15);
 /// An invitation lasts this many days when the command names none.
 const DAYS: u64 = 7;
 const NOT_JOINED: &str = "this daemon has joined no shared workspace; join one with `sotd shared join`, giving the invitation on standard input";
@@ -214,7 +219,7 @@ impl SharedService {
         let id = new_id().map_err(|w| w.0)?;
         let set = |field: &str, value: &str| Set { kind: "node".into(), id: id.clone(), field: field.into(), expected: Field::Null, value: Field::Text(value.into()) };
         let unconfirmed = format!("the server has not confirmed the node yet; it may still be made, with the id {id}, so look at `sotd status` before making it again");
-        settle(running, vec![set("type", kind), set("name", name)], within, &unconfirmed, |store| store.record("node", &id).map(|_| ())).await?;
+        settle(running, vec![set("type", kind), set("name", name)], "command line", within, &unconfirmed, |store, _| store.record("node", &id).map(|_| ())).await?;
         Ok(id)
     }
 
@@ -224,13 +229,13 @@ impl SharedService {
         let running = self.joined().map_err(|r| r.words)?;
         let node = {
             let store = timeout(STORE_WAIT, running.link.store().lock()).await.map_err(|_| "the store did not answer in time".to_string())?;
-            resolve(&store, node)?
+            resolve(&store, node, "give a node's id, or make one with `sotd shared node`")?
         };
         let terms = Terms { node, level: level.into(), name: name.into(), days };
         // An invitation holds at most 32 addresses; a list past 4 KiB is refused with the invitation's own words.
         let addresses = running.link.addresses().into_iter().take(32).collect();
         let offer = Offer::make(&running.workspace, running.pin, addresses, terms, now()).map_err(|w| w.0)?;
-        settle(running, offer.sets(), within, UNCONFIRMED_INVITATION, |store| offer.finish(store).ok()).await
+        settle(running, offer.sets(), "command line", within, UNCONFIRMED_INVITATION, |store, _| offer.finish(store).ok()).await
     }
 
     /// One line for `sotd status`: not joined, or the workspace with its link's state and words.
@@ -297,9 +302,7 @@ impl SharedService {
     fn change(&self, sets: Vec<Value>) -> SharedAnswer {
         let running = self.joined()?;
         let bad = |words: String| refusal(SharedCode::BadChange, &words);
-        let sets = (sets.into_iter().enumerate())
-            .map(|(n, set)| serde_json::from_value::<Set>(set).map_err(|_| bad(format!("set {} is not an object with kind, id, field, expected and value", n + 1))))
-            .collect::<Result<Vec<_>, _>>()?;
+        let sets = parse_sets(sets)?;
         let queued = Handle::current().block_on(timeout(STORE_WAIT, running.link.queue(sets, now(), "page")));
         let (change_id, revision) = match queued {
             Err(_) => return Err(fault("the store did not answer in time")),
@@ -311,12 +314,76 @@ impl SharedService {
         Ok(json!({ "ok": true, "change_id": change_id, "revision": revision }))
     }
 
+    /// `sot-fe shared read`'s work: with no `project`, the active nodes of the copy; with a node's id or name, that node
+    /// and every goal, task, note and pointer that names it. Either way, who the person is, whether the link is up, the
+    /// names of the members the records name, and the person's own waiting, conflicting and refused changes (a refused one
+    /// in the words of `refusal_words`), so a session sees what became of what it changed.
+    pub(crate) async fn row_read(&self, project: Option<&str>) -> Result<Value, String> {
+        let running = self.joined().map_err(|r| r.words)?;
+        let store = timeout(STORE_WAIT, running.link.store().lock()).await.map_err(|_| "the store did not answer in time".to_string())?;
+        let records: Vec<&Record> = match project {
+            None => store.records_of("node").filter(|r| r.fields.get("state") != Some(&Field::Text("retired".into()))).collect(),
+            Some(project) => {
+                let id = resolve(&store, project, "run `sot-fe shared read` with no project to list them")?;
+                let node = store.record("node", &id).ok_or_else(|| format!("no node {id} is in this computer's copy of the workspace; run `sot-fe shared read` with no project to list them"))?;
+                let held = |r: &&Record| r.fields.get("node") == Some(&Field::Text(id.clone()));
+                std::iter::once(node).chain(PROJECT_KINDS.iter().flat_map(|kind| store.records_of(kind)).filter(held)).collect()
+            }
+        };
+        let member = store.member().to_string();
+        let name = store.names().get(&member).cloned().unwrap_or_default();
+        let mut answer = json!({
+            "ok": true,
+            "workspace": running.workspace,
+            "me": { "member": member, "name": name },
+            "connected": running.link.status().state == LinkState::Connected,
+            "records": records,
+            "names": store.names(),
+        });
+        let (Some(answer_map), Ok(Value::Object(own))) = (answer.as_object_mut(), serde_json::to_value(store.own_work())) else {
+            return Err("the records could not be written as an answer".into());
+        };
+        answer_map.extend(own);
+        if let Some(Value::Array(refused)) = answer_map.get_mut("refused") {
+            for entry in refused {
+                if let Ok(r) = serde_json::from_value::<Refused>(entry.clone()) {
+                    entry["words"] = json!(refusal_words(&r));
+                }
+            }
+        }
+        Ok(answer)
+    }
+
+    /// `sot-fe shared change`'s work: `sets` as one change made `via` `session <handle>`, the handle being the asking row's,
+    /// and its outcome once the server has answered it: how many sets it applied and the conflicts the others met. Or
+    /// words: the server's refusal, the daemon's, or that the change is queued and not yet answered.
+    pub(crate) async fn row_change(&self, handle: &str, sets: Vec<Set>, within: Duration) -> Result<Value, String> {
+        let running = self.joined().map_err(|r| r.words)?;
+        let all = sets.len();
+        settle(running, sets, &format!("session {handle}"), within, UNCONFIRMED_CHANGE, |store, change| {
+            if store.is_waiting(change) || store.refused(change).is_some() {
+                return None;
+            }
+            let conflicts: Vec<Value> = store.conflicts_of(change).filter_map(|c| serde_json::to_value(c).ok()).collect();
+            Some(json!({ "ok": true, "change_id": change, "sets": all, "applied": all - conflicts.len(), "conflicts": conflicts }))
+        })
+        .await
+    }
+
     fn dismiss(&self, change_id: &str) -> SharedAnswer {
         let running = self.joined()?;
         let mut store = hold(running.link.store())?;
         store.dismiss(change_id).map_err(|e| fault(&e.to_string()))?;
         Ok(json!({ "ok": true, "revision": store.revision() }))
     }
+}
+
+/// A change's sets as the page's `shared.change` and a session's `shared.row_change` both take them: each an object with
+/// `kind`, `id`, `field`, `expected` and `value`, or `bad_change` naming the set. The one owner of that form.
+fn parse_sets(sets: Vec<Value>) -> Result<Vec<Set>, SharedRefusal> {
+    (sets.into_iter().enumerate())
+        .map(|(n, set)| serde_json::from_value::<Set>(set).map_err(|_| refusal(SharedCode::BadChange, &format!("set {} is not an object with kind, id, field, expected and value", n + 1))))
+        .collect()
 }
 
 fn refusal(code: SharedCode, words: &str) -> SharedRefusal {
@@ -327,8 +394,9 @@ fn fault(words: &str) -> SharedRefusal {
     refusal(SharedCode::Fault, words)
 }
 
-/// The id of the node `node` names: itself when it is an id, else the one active node of the copy with that name.
-fn resolve(store: &Store, node: &str) -> Result<String, String> {
+/// The id of the node `node` names: itself when it is an id, else the one active node of the copy with that name. `then`
+/// ends the words for a name that no active node has.
+fn resolve(store: &Store, node: &str, then: &str) -> Result<String, String> {
     if is_id(node) {
         return Ok(node.to_string());
     }
@@ -339,7 +407,7 @@ fn resolve(store: &Store, node: &str) -> Result<String, String> {
     let found: Vec<&Record> = store.records_of("node").filter(|r| text(r, "name") == node && text(r, "state") != "retired").collect();
     match found.as_slice() {
         [one] => Ok(one.id.clone()),
-        [] => Err(format!("no active node named {node:?} is in this computer's copy of the workspace; give a node's id, or make one with `sotd shared node`")),
+        [] => Err(format!("no active node named {node:?} is in this computer's copy of the workspace; {then}")),
         many => {
             let each: Vec<String> = many.iter().map(|r| format!("{} ({})", r.id, text(r, "type"))).collect();
             Err(format!("{} nodes are named {node:?}: {}; give the id of the one meant", many.len(), each.join(", ")))
@@ -351,6 +419,12 @@ fn resolve(store: &Store, node: &str) -> Result<String, String> {
 /// server answers: each one asked for while it does not is made when it comes back, and none of them can be used.
 pub(crate) const UNCONFIRMED_INVITATION: &str = "the server has not confirmed the invitation yet; it may still be made, but its code was never shown, so nobody can use it; when `sotd status` says connected, make another";
 
+/// The kinds whose records name a node in their `node` field and are read with it.
+const PROJECT_KINDS: [&str; 4] = ["goal", "task", "note", "pointer"];
+
+/// A change a session made that is not confirmed yet is queued, and is sent whether or not the command hears of it.
+pub(crate) const UNCONFIRMED_CHANGE: &str = "the server has not confirmed the change yet; it is queued and is sent when the server answers, so do not send it again; read the project later to see whether it was applied";
+
 /// The link's state in the words `sotd status` uses.
 fn state_words(state: &LinkState) -> String {
     match state {
@@ -361,17 +435,17 @@ fn state_words(state: &LinkState) -> String {
     }
 }
 
-/// Queues `sets` as one change from the command line and waits, within `within`, until `done` has its answer from the
-/// copy, the server has refused the change (its words), or the change is not confirmed (the queue's bound or the wait's
-/// passed): then `unconfirmed`, the command's sentence on what may exist and what to do, with the link's state added.
-/// It is refused, unqueued, when the link has stopped already. Only the store is held while waiting, so a join again, which waits for the workspace to be let go
-/// (`LET_GO_WITHIN`), is not kept by it.
-async fn settle<T>(running: Arc<Running>, sets: Vec<Set>, within: Duration, unconfirmed: &str, done: impl Fn(&Store) -> Option<T>) -> Result<T, String> {
+/// Queues `sets` as one change made `via` those words and waits, within `within`, until `done` has its answer from the copy
+/// (it is given the change's id), the server has refused the change (its words), or the change is not confirmed (the queue's
+/// bound or the wait's passed): then `unconfirmed`, the command's sentence on what may exist and what to do, with the link's
+/// state added. It is refused, unqueued, when the link has stopped already. Only the store is held while waiting, so a join
+/// again, which waits for the workspace to be let go (`LET_GO_WITHIN`), is not kept by it.
+async fn settle<T>(running: Arc<Running>, sets: Vec<Set>, via: &str, within: Duration, unconfirmed: &str, done: impl Fn(&Store, &str) -> Option<T>) -> Result<T, String> {
     let link = running.link.watch();
     if let LinkState::Stopped(why) = &link.borrow().state {
         return Err(format!("the link to the server has stopped, so nothing was queued: {why}"));
     }
-    let queued = timeout(STORE_WAIT, running.link.queue(sets, now(), "command line")).await;
+    let queued = timeout(STORE_WAIT, running.link.queue(sets, now(), via)).await;
     let not_confirmed = || format!("{unconfirmed} (the link is {})", state_words(&link.borrow().state));
     let Ok(queued) = queued else { return Err(not_confirmed()) };
     let (change, _) = queued.map_err(|e| e.to_string())?;
@@ -381,17 +455,28 @@ async fn settle<T>(running: Arc<Running>, sets: Vec<Set>, within: Duration, unco
         loop {
             {
                 let held = store.lock().await;
-                if let Some(answer) = done(&held) {
+                if let Some(answer) = done(&held, &change) {
                     return Ok(answer);
                 }
                 if let Some(refused) = held.refused(&change) {
-                    return Err(format!("the server refused it: {}", refused.words));
+                    return Err(format!("the server refused it: {}", refusal_words(refused)));
                 }
             }
             tokio::time::sleep(POLL).await;
         }
     };
     timeout(within, wait).await.unwrap_or_else(|_| Err(not_confirmed()))
+}
+
+/// What a refused change is told as, control characters replaced since the sentence is the server's: its own words, and
+/// for a `bad_request` to a change that names what only revision 8 of the protocol has, that the server is older than the
+/// change (a server of revision 7 refuses every kind, field and value it does not know the same way).
+fn refusal_words(refused: &Refused) -> String {
+    let words = refused.words.replace(char::is_control, " ");
+    if refused.code == Code::BadRequest && refused.sets.iter().any(needs_revision_8) {
+        return format!("the server is older than this change: it does not know what revision 8 of the protocol added (goals, notes, more fields of a task and of a pointer), and it refuses what it does not know; ask whoever runs the server to update it. Its own words: {words}");
+    }
+    words
 }
 
 /// The store's lock, waited for at most `STORE_WAIT`; the caller is on a blocking thread.
@@ -517,6 +602,47 @@ pub(crate) async fn invite_op(req_id: u64, payload: Value, service: &SharedServi
         _ => Err("shared.invite takes a `node`, a `level` and a `name`, each text, and `days`, a whole number".to_string()),
     };
     Ok(vec![(Frame::res(req_id, op::SHARED_INVITE, answered(made)), None)])
+}
+
+/// Who asks, for the two ops a session makes: `{"by": {"row", "name"}}`, a row of this daemon and its own comm handle (as
+/// a chat post is admitted: attribution among one account's programs, not a security boundary). The handle, or words.
+fn asked_by(payload: &Value, rows: &Workspaces) -> Result<String, String> {
+    let by = |field: &str| payload.get("by").and_then(|b| b.get(field)).and_then(Value::as_str);
+    match (by("row"), by("name")) {
+        (Some(row), Some(name)) if !name.is_empty() && is_bound(name, row, rows) => Ok(name.to_string()),
+        _ => Err("only a session of this computer's daemon, under its own comm handle, can read or change the shared workspace this way".into()),
+    }
+}
+
+/// `shared.row_read`: `{"by": {"row", "name"}, "project"?}`; the reply is `service.row_read`'s or `{"error"}`.
+pub(crate) async fn row_read_op(req_id: u64, payload: Value, service: &SharedService, rows: &Workspaces) -> Result<HandlerOutput> {
+    let made = match (asked_by(&payload, rows), payload.get("project")) {
+        (Err(words), _) => Err(words),
+        (Ok(_), None | Some(Value::Null)) => service.row_read(None).await,
+        (Ok(_), Some(Value::String(project))) => service.row_read(Some(project)).await,
+        (Ok(_), Some(_)) => Err("shared.row_read takes a `project` as text".to_string()),
+    };
+    Ok(vec![(Frame::res(req_id, op::SHARED_ROW_READ, answered(made)), None)])
+}
+
+/// `shared.row_change`: `{"by": {"row", "name"}, "sets": [...]}`, the sets as the page's `shared.change` takes them. The
+/// change's `via` is made here from the asking row's handle and is taken from no member of the payload.
+pub(crate) async fn row_change_op(req_id: u64, payload: Value, service: &SharedService, rows: &Workspaces) -> Result<HandlerOutput> {
+    let made = match (asked_by(&payload, rows), payload.get("sets")) {
+        (Err(words), _) => Err(words),
+        (Ok(handle), Some(Value::Array(sets))) => match parse_sets(sets.clone()) {
+            Ok(sets) => service.row_change(&handle, sets, ROW_WITHIN).await,
+            Err(refused) => Err(refused.words),
+        },
+        (Ok(_), _) => Err("shared.row_change takes `sets`, a list".to_string()),
+    };
+    // A change queued and not yet answered is the one refusal that is not "nothing was changed": the reply says so.
+    let queued = made.as_ref().is_err_and(|words| words.starts_with(UNCONFIRMED_CHANGE));
+    let mut reply = answered(made);
+    if queued {
+        reply["queued"] = json!(true);
+    }
+    Ok(vec![(Frame::res(req_id, op::SHARED_ROW_CHANGE, reply), None)])
 }
 
 /// `shared.status`: `{"line": <one line>}`.

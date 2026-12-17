@@ -17,7 +17,7 @@ fn the_lists_are_disjoint_and_reasoned() {
     assert_eq!(place(op::PREVIEW_GET), Place::Pooled);
     assert_eq!(place("no.such"), Place::Job);
     // A chat request waits on Slack (the setup ops also on a file's write and a reload): each is a job, never in the loop.
-    for name in [op::CHAT_POST, op::CHAT_POST_FILE, op::CHAT_DELETE_POST, op::CHAT_READ, op::CHAT_SEEN, op::CHAT_HISTORY, op::CHAT_RESOLVE, op::CHAT_CONNECT, op::CHAT_CHANNELS, op::CHAT_PAIR, op::CHAT_ROW_PAIR, op::CHAT_WORKSPACES, op::SHARED_JOIN, op::SHARED_STATUS, op::SHARED_NODE, op::SHARED_INVITE] {
+    for name in [op::CHAT_POST, op::CHAT_POST_FILE, op::CHAT_DELETE_POST, op::CHAT_READ, op::CHAT_SEEN, op::CHAT_HISTORY, op::CHAT_RESOLVE, op::CHAT_CONNECT, op::CHAT_CHANNELS, op::CHAT_PAIR, op::CHAT_ROW_PAIR, op::CHAT_WORKSPACES, op::SHARED_JOIN, op::SHARED_STATUS, op::SHARED_NODE, op::SHARED_INVITE, op::SHARED_ROW_READ, op::SHARED_ROW_CHANGE] {
         assert_eq!(place(name), Place::Job, "{name}");
     }
     // A watch runs in the loop: its reply is written before the loop reads another chat event, and its snapshot is the

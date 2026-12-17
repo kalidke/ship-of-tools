@@ -578,6 +578,14 @@ pub mod op {
     /// Invite someone to a node, from `sotd shared invite`: payload `{"node", "level", "name", "days"?}`, reply `{"ok":
     /// true, "invitation"}` or `{"error": <words>}`. The reply holds the invitation's one-time code: it is never logged.
     pub const SHARED_INVITE: &str = "shared.invite";
+    /// A session reads the shared workspace, from `sot-fe shared read`: payload `{"by": {"row", "name"}, "project"?}`, reply
+    /// `{"ok": true, "workspace", "me", "connected", "records", "names", "waiting", "conflicts", "refused"}` or `{"error":
+    /// <words>}`.
+    pub const SHARED_ROW_READ: &str = "shared.row_read";
+    /// A session changes the shared workspace, from `sot-fe shared change`: payload `{"by": {"row", "name"}, "sets"}`, reply
+    /// `{"ok": true, "change_id", "sets", "applied", "conflicts"}` or `{"error": <words>}`. The change's `via` is the
+    /// daemon's, made from the asking row's handle.
+    pub const SHARED_ROW_CHANGE: &str = "shared.row_change";
 
     /// The frame behind a `handoff` hello on a dedicated lease connection: the window claims this
     /// daemon. Payload [`crate::ops::FeLeaseReq`]; reply [`crate::ops::FeLeaseRes`].

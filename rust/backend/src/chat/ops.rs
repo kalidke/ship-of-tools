@@ -28,7 +28,7 @@ use sot_protocol::{BlobDescriptor, Frame};
 use super::setup::now;
 use super::watch::Conn;
 use super::Chat;
-use crate::rows::handle::bound_handle;
+use crate::rows::handle::is_bound;
 use crate::rows::{Workspace, Workspaces};
 
 /// A refusal: the standard error payload with the fixed text and the code, never Slack's or a library's words.
@@ -196,13 +196,6 @@ fn may_post(kind: ChatPostKind, name: &str, row: &str, rows: &Workspaces, window
         ChatPostKind::Person => window,
         ChatPostKind::Row => is_bound(name, row, rows),
     }
-}
-
-/// Whether `name` is the handle bound to `row` (an id or a slug), compared exactly: the check a row's post and a session's
-/// pairing make of who asks. A row with no handle is bound to the empty name, so a caller that must refuse one does so first.
-pub(super) fn is_bound(name: &str, row: &str, rows: &Workspaces) -> bool {
-    let all = rows.list();
-    rows.resolve(Some(row)).is_some_and(|ws| bound_handle(&ws, &all) == name)
 }
 
 /// The one `warn` line for a post or a file post that ended unknown: which request, which Slack step, why (the fixed code

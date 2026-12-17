@@ -830,3 +830,255 @@ async fn control_characters_in_a_records_words_do_not_reach_the_terminal() {
     let error = said[0].0.payload["error"].as_str().expect("a refusal");
     assert!(error.contains("pro [31mject") && !error.chars().any(char::is_control), "{error:?}");
 }
+
+// ---- a session's read and change ----
+
+const GOAL: &str = "e1e2e3e4e5e6e7e8e9eaebecedeeef01";
+const TASK_A: &str = "e1e2e3e4e5e6e7e8e9eaebecedeeef02";
+const TASK_B: &str = "e1e2e3e4e5e6e7e8e9eaebecedeeef03";
+const NOTE: &str = "e1e2e3e4e5e6e7e8e9eaebecedeeef04";
+const POINTER: &str = "e1e2e3e4e5e6e7e8e9eaebecedeeef05";
+
+fn record(kind: &str, id: &str, fields: Json) -> Json {
+    json!({ "kind": kind, "id": id, "fields": fields })
+}
+
+/// Two projects, a retired one, and the goal, task, note and pointer of the first, with a task of the second.
+fn projects() -> Vec<Json> {
+    vec![
+        node(NODE_A, "project", "Drift", None),
+        node(NODE_B, "project", "Other", None),
+        node(NODE_OLD, "project", "Old", Some("retired")),
+        record("goal", GOAL, json!({ "node": NODE_A, "title": "Resolve the drift", "state": "open" })),
+        record("task", TASK_A, json!({ "node": NODE_A, "title": "Fit the drift data", "state": "open", "goal": GOAL })),
+        record("task", TASK_B, json!({ "node": NODE_B, "title": "Not the first project's", "state": "open" })),
+        record("note", NOTE, json!({ "node": NODE_A, "on": TASK_A, "text": "thanks" })),
+        record("pointer", POINTER, json!({ "node": NODE_A, "type": "repository", "address": "github.com/owner/tool" })),
+    ]
+}
+
+fn ids(answer: &Json) -> Vec<String> {
+    answer["records"].as_array().unwrap().iter().map(|r| r["id"].as_str().unwrap().to_string()).collect()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_session_lists_the_active_nodes_and_reads_one_project_with_what_names_it() {
+    let server = fake(recording(whole_with(projects()), Arc::new(AtomicBool::new(true)), None)).await;
+    let (_dir, service) = ready(&server).await;
+    let all = service.row_read(None).await.unwrap();
+    assert_eq!(all["ok"], json!(true));
+    assert_eq!(ids(&all), vec![NODE_A, NODE_B], "the retired node is left out, and so is every record that is no node");
+    assert_eq!((all["workspace"].as_str(), all["me"]["member"].as_str(), all["me"]["name"].as_str()), (Some(WS), Some(ME), Some("Ann")));
+    until("connected", async || service.row_read(None).await.unwrap()["connected"] == json!(true)).await;
+    // By name and by id: the node, then its goal, task, note and pointer, and nothing that names another node.
+    for project in ["Drift", NODE_A] {
+        let one = service.row_read(Some(project)).await.unwrap();
+        assert_eq!(ids(&one), vec![NODE_A, GOAL, TASK_A, NOTE, POINTER], "{project}");
+        assert_eq!(one["records"][2]["fields"]["goal"], json!(GOAL));
+        assert_eq!(one["names"][ME], json!("Ann"));
+        for part in ["waiting", "conflicts", "refused"] {
+            assert_eq!(one[part], json!([]), "{part}");
+        }
+    }
+    let other = service.row_read(Some("Other")).await.unwrap();
+    assert_eq!(ids(&other), vec![NODE_B, TASK_B]);
+    // A name no active node has, a retired one's included, and an id the copy does not hold, are refused with words.
+    for (project, part) in [("Nothing", "no active node named"), ("Old", "no active node named"), (TASK, "is in this computer's copy")] {
+        let said = service.row_read(Some(project)).await.unwrap_err();
+        assert!(said.contains(part) && said.contains("sot-fe shared read"), "{project}: {said}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_session_change_is_made_via_the_session_for_the_person_and_reports_what_the_server_applied() {
+    let server = fake(recording(whole_with(projects()), Arc::new(AtomicBool::new(true)), None)).await;
+    let (_dir, service) = ready(&server).await;
+    let goal = "f1f2f3f4f5f6f7f8f9fafbfcfdfeff01";
+    let sets: Vec<Set> = [("node", json!(NODE_A)), ("title", json!("Ship it")), ("state", json!("open"))]
+        .into_iter()
+        .map(|(field, value)| serde_json::from_value(json!({ "kind": "goal", "id": goal, "field": field, "expected": null, "value": value })).unwrap())
+        .collect();
+    let made = service.row_change("alpha", sets, LONG).await.unwrap();
+    assert_eq!((made["ok"].clone(), made["sets"].as_u64(), made["applied"].as_u64(), made["conflicts"].clone()), (json!(true), Some(3), Some(3), json!([])));
+    let sent = server.first("/v1/change").body;
+    assert_eq!((sent["via"].as_str(), sent["for"].as_str(), sent["change_id"].as_str()), (Some("session alpha"), Some(ME), made["change_id"].as_str()));
+    assert_eq!(sent["sets"].as_array().unwrap().len(), 3);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_set_the_server_held_back_is_a_conflict_and_the_others_are_applied() {
+    let inner = recording(whole_with(projects()), Arc::new(AtomicBool::new(true)), None);
+    let server = fake(move |seen| match seen.path.as_str() {
+        "/v1/change" => {
+            let sets = [json!({ "result": "conflict", "stored": "done" }), json!({ "result": "applied" })];
+            Some((200, json!({ "change_id": seen.body["change_id"], "position": 7, "sets": sets })))
+        }
+        _ => inner(seen),
+    })
+    .await;
+    let (_dir, service) = ready(&server).await;
+    let sets: Vec<Set> = [("state", json!("open"), json!("done")), ("title", json!("Fit the drift data"), json!("Fit it"))]
+        .into_iter()
+        .map(|(field, expected, value)| serde_json::from_value(json!({ "kind": "task", "id": TASK_A, "field": field, "expected": expected, "value": value })).unwrap())
+        .collect();
+    let made = service.row_change("alpha", sets, LONG).await.unwrap();
+    assert_eq!((made["sets"].as_u64(), made["applied"].as_u64()), (Some(2), Some(1)));
+    let conflict = &made["conflicts"][0];
+    assert_eq!((conflict["field"].as_str(), conflict["mine"].as_str(), conflict["stored"].as_str()), (Some("state"), Some("done"), Some("done")));
+    assert_eq!(made["conflicts"].as_array().unwrap().len(), 1);
+}
+
+fn goal_sets(goal: &str) -> Vec<Set> {
+    [("node", json!(NODE_A)), ("title", json!("Ship it"))]
+        .into_iter()
+        .map(|(field, value)| serde_json::from_value(json!({ "kind": "goal", "id": goal, "field": field, "expected": null, "value": value })).unwrap())
+        .collect()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_change_the_server_refuses_gives_its_words_and_a_server_that_does_not_know_goals_says_it_is_older() {
+    // Not allowed: the server's own sentence, no code.
+    let refusal = (403, json!({ "refused": "not_allowed", "words": "you may not change that node" }));
+    let server = fake(recording(whole_with(projects()), Arc::new(AtomicBool::new(true)), Some(refusal))).await;
+    let (_dir, service) = ready(&server).await;
+    let said = service.row_change("alpha", goal_sets(GOAL), LONG).await.unwrap_err();
+    assert!(said.contains("you may not change that node") && !said.contains("older"), "{said}");
+    // A server of revision 7: `bad_request` for a goal, for a task's `done_when` and for the state `ready`.
+    let old = (400, json!({ "refused": "bad_request", "words": "the kind goal is not known" }));
+    let server = fake(recording(whole_with(projects()), Arc::new(AtomicBool::new(true)), Some(old.clone()))).await;
+    let (_dir, service) = ready(&server).await;
+    let task = |field: &str, value: Json| vec![serde_json::from_value::<Set>(json!({ "kind": "task", "id": TASK_A, "field": field, "expected": null, "value": value })).unwrap()];
+    for sets in [goal_sets(GOAL), task("done_when", json!("it fits")), task("state", json!("ready"))] {
+        let said = service.row_change("alpha", sets, LONG).await.unwrap_err();
+        for part in ["older than this change", "update it", "the kind goal is not known"] {
+            assert!(said.contains(part), "{part}: {said}");
+        }
+        assert!(!said.contains("bad_request"), "never a bare code: {said}");
+    }
+    // The same code for a change revision 7 knows is the server's own words: it is not what makes the server old.
+    let said = service.row_change("alpha", task("title", json!("x")), LONG).await.unwrap_err();
+    assert!(said.contains("the kind goal is not known") && !said.contains("older"), "{said}");
+    // The refused change is in a later read, in the same words, with its code.
+    let shown = service.row_read(Some("Drift")).await.unwrap();
+    let refused = shown["refused"].as_array().unwrap();
+    assert_eq!(refused.len(), 4);
+    assert!(refused[0]["words"].as_str().unwrap().contains("older than this change") && refused[0]["code"] == json!("bad_request"), "{}", refused[0]);
+    assert!(!refused[3]["words"].as_str().unwrap().contains("older"), "{}", refused[3]);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_change_not_answered_in_time_is_queued_and_the_words_say_not_to_send_it_again() {
+    let server = fake(normal).await;
+    let (_dir, service) = ready(&server).await;
+    let said = service.row_change("alpha", goal_sets(GOAL), SHORT).await.unwrap_err();
+    for part in ["queued", "do not send it again", "the link is"] {
+        assert!(said.contains(part), "{part}: {said}");
+    }
+    let waiting = service.row_read(None).await.unwrap()["waiting"].clone();
+    assert_eq!(waiting.as_array().unwrap().len(), 1, "the change is still queued");
+}
+
+/// A daemon's rows with one session of this handle.
+fn session(handle: &str) -> (tempfile::TempDir, Workspaces, String) {
+    let dir = tempfile::tempdir().unwrap();
+    let rows = Workspaces::new();
+    let row = crate::rows::Workspace::from_label("row", dir.path().to_path_buf(), false, "none".into(), handle.into(), String::new());
+    let id = rows.insert(row).workspace_id.clone();
+    (dir, rows, id)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn only_a_session_under_its_own_handle_reads_or_changes_and_its_via_is_the_daemons() {
+    let server = fake(recording(whole_with(projects()), Arc::new(AtomicBool::new(true)), None)).await;
+    let (_dir, service) = ready(&server).await;
+    let (_folder, rows, row) = session("alpha");
+    let sets = json!([{ "kind": "goal", "id": GOAL, "field": "title", "expected": null, "value": "x" }]);
+    // Not a row of this daemon, another session's handle, no handle, and no `by` at all: refused, nothing sent.
+    let refused = [
+        json!({ "by": { "row": "ws-nothing-0", "name": "alpha" } }),
+        json!({ "by": { "row": row, "name": "beta" } }),
+        json!({ "by": { "row": row, "name": "" } }),
+        json!({}),
+    ];
+    for by in refused {
+        let mut change = by.clone();
+        change["sets"] = sets.clone();
+        for answer in [row_read_op(1, by, &service, &rows).await.unwrap(), row_change_op(1, change, &service, &rows).await.unwrap()] {
+            let error = answer[0].0.payload["error"].as_str().expect("a refusal");
+            assert!(error.contains("only a session of this computer's daemon"), "{error}");
+        }
+    }
+    assert_eq!(server.count("/v1/change"), 0);
+    // The row's own handle reads, and a change it makes carries `via` from the row whatever the payload says of it.
+    let by = json!({ "row": row, "name": "alpha" });
+    let read = row_read_op(1, json!({ "by": by, "project": "Drift" }), &service, &rows).await.unwrap();
+    assert_eq!((read[0].0.payload["ok"].clone(), ids(&read[0].0.payload)), (json!(true), [NODE_A, GOAL, TASK_A, NOTE, POINTER].map(String::from).to_vec()));
+    let made = row_change_op(1, json!({ "by": by, "sets": sets, "via": "someone else", "for": OTHER_MEMBER }), &service, &rows).await.unwrap();
+    assert_eq!(made[0].0.payload["ok"], json!(true), "{}", made[0].0.payload);
+    let sent = server.first("/v1/change").body;
+    assert_eq!((sent["via"].as_str(), sent["for"].as_str()), (Some("session alpha"), Some(ME)));
+    // The shapes: a project that is not text, sets that are not a list or not sets.
+    for (payload, part) in [
+        (json!({ "by": by, "project": 3 }), "takes a `project` as text"),
+        (json!({ "by": by, "sets": "x" }), "takes `sets`, a list"),
+        (json!({ "by": by, "sets": ["x"] }), "set 1 is not an object"),
+    ] {
+        let op = if payload.get("project").is_some() { row_read_op(1, payload, &service, &rows).await } else { row_change_op(1, payload, &service, &rows).await };
+        let error = op.unwrap()[0].0.payload["error"].as_str().expect("a refusal").to_string();
+        assert!(error.contains(part), "{part}: {error}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn before_a_join_the_session_ops_answer_with_the_page_verbs_words() {
+    let service = SharedService::new(tempfile::tempdir().unwrap().path().join("shared"));
+    let (_folder, rows, row) = session("alpha");
+    let by = json!({ "row": row, "name": "alpha" });
+    let read = row_read_op(1, json!({ "by": by }), &service, &rows).await.unwrap();
+    let change = row_change_op(1, json!({ "by": by, "sets": [] }), &service, &rows).await.unwrap();
+    for answer in [&read, &change] {
+        assert!(answer[0].0.payload["error"].as_str().unwrap().contains("sotd shared join"), "{}", answer[0].0.payload);
+    }
+}
+
+#[test]
+fn a_sessions_read_and_change_print_and_log_no_key_and_no_invitation_with_trace_logging_on() {
+    let out = Arc::new(Mutex::new(Vec::new()));
+    let sink = out.clone();
+    let subscriber = tracing_subscriber::fmt().with_writer(move || Sink(sink.clone())).with_ansi(false).without_time().with_max_level(tracing::level_filters::LevelFilter::TRACE).finish();
+    let _here = sot_platform::test_log::install(subscriber);
+    let every = tracing::dispatcher::get_default(|d| d.clone());
+    let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().on_thread_start(move || std::mem::forget(tracing::dispatcher::set_default(&every))).build().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("shared");
+    let (_folder, rows, row) = session("alpha");
+    let (string, code, replies) = runtime.block_on(async {
+        let server = fake(recording(whole_with(projects()), Arc::new(AtomicBool::new(true)), None)).await;
+        let service = SharedService::new(root.clone());
+        assert_eq!(service.join(&invitation(WS, &server.addr)).await, Ok((WS.to_string(), ME.to_string())));
+        until("the first read", async || !read(&service, None).await["records"].as_array().unwrap().is_empty()).await;
+        let said = invite_op(1, json!({ "node": NODE_A, "level": "see", "name": "Ben" }), &service).await.unwrap();
+        let string = said[0].0.payload["invitation"].as_str().expect("an invitation").to_string();
+        let code = Invitation::decode(&string).unwrap().code;
+        let by = json!({ "row": row, "name": "alpha" });
+        let sets = json!([{ "kind": "goal", "id": GOAL, "field": "title", "expected": null, "value": "x" }]);
+        let mut replies = String::new();
+        for answer in [
+            row_read_op(2, json!({ "by": by }), &service, &rows).await.unwrap(),
+            row_read_op(3, json!({ "by": by, "project": "Drift" }), &service, &rows).await.unwrap(),
+            row_change_op(4, json!({ "by": by, "sets": sets }), &service, &rows).await.unwrap(),
+        ] {
+            assert!(answer[0].0.payload["error"].is_null(), "{}", answer[0].0.payload);
+            replies.push_str(&answer[0].0.payload.to_string());
+        }
+        (string, code, replies)
+    });
+    runtime.shutdown_timeout(Duration::from_secs(5));
+    let log = String::from_utf8_lossy(&lock(&out)).into_owned();
+    let key = std::fs::read(root.join(WS).join("key")).unwrap();
+    assert!(key.len() >= 16 && log.contains("shared workspace: started") && replies.contains("Resolve the drift"), "the capture saw the service and the replies are the reads'");
+    let held = |text: &str, secret: &[u8]| text.as_bytes().windows(secret.len()).any(|w| w == secret);
+    for secret in [code.as_bytes(), string.as_bytes(), key.as_slice()] {
+        assert!(!held(&log, secret) && !held(&replies, secret), "a reply or a log line holds the key or the invitation");
+    }
+}

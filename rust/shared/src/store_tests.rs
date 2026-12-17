@@ -913,3 +913,26 @@ fn what_only_revision_8_knows_is_told_from_what_revision_7_knew() {
         assert!(!crate::needs_revision_8(s), "{} {}", s.kind, s.field);
     }
 }
+
+#[test]
+fn a_change_is_waiting_until_answered_and_its_conflicts_are_told_by_its_id() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(dir.path());
+    let sets = vec![
+        set(TASK, "title", Value::Null, Value::Text("mine".into())),
+        set(TASK, "state", Value::Null, Value::Text("open".into())),
+    ];
+    let id = store.queue(sets, 100, "page").unwrap();
+    let other = store.queue(title(OTHER, "x"), 101, "page").unwrap();
+    assert!(store.is_waiting(&id) && store.is_waiting(&other));
+    assert!(!store.is_waiting("no such change"));
+    assert_eq!(store.conflicts_of(&id).count(), 0, "nothing answered yet");
+    let theirs = SetResult::Conflict { stored: Value::Text("theirs".into()) };
+    store.answered(&answer(&id, vec![theirs, SetResult::Applied])).unwrap();
+    assert!(!store.is_waiting(&id) && store.is_waiting(&other), "an answered change left the queue");
+    let held: Vec<_> = store.conflicts_of(&id).map(|c| (c.field.as_str(), c.stored.clone())).collect();
+    assert_eq!(held, vec![("title", Value::Text("theirs".into()))], "only the set that conflicted");
+    assert_eq!(store.conflicts_of(&other).count(), 0);
+    store.refuse(&other, &refusal(Code::NotAllowed)).unwrap();
+    assert!(!store.is_waiting(&other), "a refused change left the queue too");
+}

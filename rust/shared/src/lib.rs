@@ -21,7 +21,7 @@ pub use messages::{
 };
 pub use pin::{Client, Error, Pin, MAX_ANSWER, REQUEST_WITHIN};
 pub use sign::{Request, Signed};
-pub use store::{needs_revision_8, Conflict, Refused, Store, StoreError, View};
+pub use store::{needs_revision_8, Conflict, OwnWork, Refused, Store, StoreError, View};
 pub use text::{code_hash, is_id, new_id, right_id, Words};
 
 #[cfg(test)]

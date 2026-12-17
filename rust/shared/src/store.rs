@@ -160,6 +160,13 @@ struct Outbox {
 pub struct View<'a> {
     records: Vec<&'a Record>,
     names: &'a BTreeMap<String, String>,
+    #[serde(flatten)]
+    own: OwnWork<'a>,
+}
+
+/// The person's own work as a page is shown it: the changes waiting, the conflicts and the refused changes.
+#[derive(Serialize)]
+pub struct OwnWork<'a> {
     waiting: Vec<Pending<'a>>,
     conflicts: &'a [Conflict],
     refused: &'a [Refused],
@@ -285,6 +292,17 @@ impl Store {
     /// The server's refusal of the change with this id, while the person has not dismissed it.
     pub fn refused(&self, change_id: &str) -> Option<&Refused> {
         self.mine.refused.iter().find(|r| r.change_id == change_id)
+    }
+
+    /// Whether the change with this id is still in the queue: queued and not yet answered or refused by the server.
+    pub fn is_waiting(&self, change_id: &str) -> bool {
+        self.mine.changes.iter().any(|c| c.change_id == change_id)
+    }
+
+    /// The conflicts the server's answer to the change with this id left, until the person dismisses them or sets the
+    /// field again.
+    pub fn conflicts_of<'a>(&'a self, change_id: &'a str) -> impl Iterator<Item = &'a Conflict> {
+        self.mine.conflicts.iter().filter(move |c| c.change_id == change_id)
     }
 
     /// The `since` the next read sends, unchanged from the last answer; `None` asks for the whole view.
@@ -488,6 +506,13 @@ impl Store {
         View {
             records: self.records.values().collect(),
             names: &self.names,
+            own: self.own_work(),
+        }
+    }
+
+    /// The person's own work alone: the changes waiting, the conflicts and the refused changes.
+    pub fn own_work(&self) -> OwnWork<'_> {
+        OwnWork {
             waiting: (self.mine.changes.iter())
                 .map(|c| Pending {
                     change_id: &c.change_id,
@@ -498,6 +523,11 @@ impl Store {
             conflicts: &self.mine.conflicts,
             refused: &self.mine.refused,
         }
+    }
+
+    /// The names of the members the copy's records name, by member id.
+    pub fn names(&self) -> &BTreeMap<String, String> {
+        &self.names
     }
 }
 

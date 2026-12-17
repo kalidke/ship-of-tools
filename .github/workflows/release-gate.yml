@@ -477,6 +477,8 @@ jobs:
           bash test-sot-fe-shown.sh
           # chat post replies for the row it runs in: one resolve, one post, never a second send, free text on stdin.
           bash test-sot-fe-chat.sh
+          # shared read and change act for the row they run in: one request each, the row and handle as `by`, no `via` from the session, never a second send of a change.
+          bash test-sot-fe-shared.sh
           # goto switches the window and starts nothing: --boot is refused as an unknown flag.
           bash test-sot-fe-goto.sh
           # An absolute path is sent relative to its root in every spelling Windows gives one folder.

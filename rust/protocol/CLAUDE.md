@@ -444,12 +444,15 @@ name is in this crate's one op table.
     contract) has a word of its own: `HelloRes.keeps_page_slots`, defaulted and left out when false, since the candidate before
     the places answers `takes_shown` and drops the slot (`a_hello_reply_without_keeps_page_slots_reads_false`).
 
-19. **The shared workspace's four ops are in the one table, their payloads raw JSON.** `shared.join` (`{"invitation"}`, an
+19. **The shared workspace's six ops are in the one table, their payloads raw JSON.** `shared.join` (`{"invitation"}`, an
     invitation's text; the reply `{ok, workspace, member}` or `{error}` with words that never hold the invitation),
     `shared.status` (`{}`; the reply `{line}`), `shared.node` (`{type, name}`; the reply `{ok, node}` or `{error}`) and
     `shared.invite` (`{node, level, name, days?}`; the reply `{ok, invitation}`, which holds the invitation's one-time
-    code and is never logged, or `{error}`), declared in `ops/mod.rs` with no typed struct, as `agent.join` is;
-    their handlers are the daemon's shared service's (`rust/shared/CLAUDE.md`, guarantees 16, 19 and 20), and the table's
+    code and is never logged, or `{error}`), and a session's two, `shared.row_read` (`{by: {row, name}, project?}`; the reply
+    `{ok, workspace, me, connected, records, names, waiting, conflicts, refused}` or `{error}`) and `shared.row_change`
+    (`{by: {row, name}, sets}`; the reply `{ok, change_id, sets, applied, conflicts}`, or `{error}` with `queued: true` for
+    a change sent and not yet answered), declared in `ops/mod.rs` with no typed struct, as `agent.join` is;
+    their handlers are the daemon's shared service's (`rust/shared/CLAUDE.md`, guarantees 16, 19, 20 and 21), and the table's
     first-frame test covers them with every other op. Limit: no decoder here bounds the invitation; the CLI reads at most
     8 KiB and the service decodes it with the crate's grammar.
 

@@ -40,6 +40,8 @@
 #   sot-fe chat unpair <session> [--timeout <s>]
 #   sot-fe chat workspaces [--timeout <s>]
 #   sot-fe chat channels [--slack-workspace <id>] [<text>] [--timeout <s>]
+#   sot-fe shared read [<project>] [--timeout <s>]
+#   sot-fe shared change --stdin [--timeout <s>]
 #
 #   preview  — preview <path> and expand the file tree to it. If the FE is
 #              already on <workspace> it happens at once; otherwise it is
@@ -263,6 +265,21 @@
 #              line when Slack's list was cut, which says a channel not shown can still be paired by its ID. Exit 0; 1 for usage;
 #              2 with `refused <code> <words>`. Use it to compare a name a person gave
 #              with what exists before a `chat pair` (the sot-chat-pair skill says how).
+#   shared   - a session reads and changes the shared workspace of the person whose computer runs it, with that person's
+#              rights. Only in a session ($SOT_WORKSPACE_ID and a comm handle; refused before an endpoint is found without
+#              them), and only for a workspace this computer's daemon has joined (`sotd shared join`). `shared read` is ONE
+#              `shared.row_read`, changing nothing: with no <project> it lists the nodes the person sees, with a node's name
+#              or id it reads that node and the goals, tasks, notes and pointers that name it. It prints JSON, one line each:
+#              the answer's own fields (workspace, who the person is, whether the link is up, the members' names), then each
+#              record, then `{"waiting":...}`, `{"conflict":...}` and `{"refused":...}` for the person's own changes not
+#              answered, held back or refused. `shared change --stdin` is ONE `shared.row_change` of the sets in the JSON
+#              object on standard input (`{"sets":[...]}`, each set as the page's shared.change takes it), never sent twice,
+#              waiting 40 s; the daemon records it as made by the person through this session (`via` is the daemon's, from
+#              this row's handle; one in the input is ignored). It prints `applied <n> of <m> sets in change <id>`, and a
+#              `conflict` line for each set the server held back. Exit 0 applied; 1 usage; 2 `refused: <words>`, nothing
+#              changed (the server's words, or that it is older than the change); 3 queued and not answered: never send it
+#              again, read to see whether it was applied; 4 answered, some sets held back (the others are applied). A read
+#              fails with 2 only. agents/CLAUDE.md says the rules.
 #   version  — what build the daemon at --endpoint is, plus every attached
 #              frontend and every capsule row's own PHASE, verbatim (ADR
 #              0030 §8 decision 31, ADR 0043 decision 31). One
@@ -430,6 +447,7 @@ source "$SCRIPT_DIR/sot-fe-request.sh"
 source "$SCRIPT_DIR/sot-fe-repl.sh"
 source "$SCRIPT_DIR/sot-fe-row.sh"
 source "$SCRIPT_DIR/sot-fe-chat.sh"
+source "$SCRIPT_DIR/sot-fe-shared.sh"
 source "$SCRIPT_DIR/sot-fe-version.sh"
 source "$SCRIPT_DIR/sot-fe-shown.sh"
 
@@ -731,6 +749,23 @@ case "$CMD" in
         fi
         [ -n "$TEXT" ] || { echo "usage: sot-fe chat post [--thread <ts>] (<text> | --stdin) [--timeout <s>]  — nothing to post" >&2; exit 1; }
         send_chat_post "$TEXT" "$THREAD"
+        ;;
+    shared)
+        SHARED_USAGE="usage: sot-fe shared read [<project>] [--timeout <s>]  or  sot-fe shared change --stdin [--timeout <s>]"
+        if [ -n "$THREAD$BEFORE$FE$SLACK_WS" ] || [ "$FILE_SET" = true ]; then
+            echo "$SHARED_USAGE  -- no other flag" >&2; exit 1
+        fi
+        case "${POS[0]:-}" in
+            read)
+                [ "${#POS[@]}" -le 2 ] && [ "$READ_STDIN" != true ] || { echo "$SHARED_USAGE  -- read takes one project, by name or id, or none" >&2; exit 1; }
+                send_shared_read "${POS[1]:-}"
+                ;;
+            change)
+                [ "${#POS[@]}" -eq 1 ] && [ "$READ_STDIN" = true ] || { echo "$SHARED_USAGE  -- the change is the JSON object on standard input: {\"sets\": [...]}" >&2; exit 1; }
+                send_shared_change "$(cat)"
+                ;;
+            *) echo "$SHARED_USAGE" >&2; exit 1 ;;
+        esac
         ;;
     shown)
         # Nothing but --endpoint and --timeout: no argument, and none of the flags another verb takes.

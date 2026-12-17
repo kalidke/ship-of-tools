@@ -29,8 +29,9 @@ use sot_protocol::ops::{
 };
 use sot_protocol::reply::HandlerOutput;
 
-use super::ops::{code_of, decode, is_bound, refuse, refuse_with, reply};
+use super::ops::{code_of, decode, refuse, refuse_with, reply};
 use super::{canon_of, current_row, is_hub, Chat, Status};
+use crate::rows::handle::is_bound;
 use crate::rows::Workspaces;
 
 type Checked<T, E> = Pin<Box<dyn Future<Output = Result<T, E>> + Send>>;

@@ -417,6 +417,35 @@ daemon's own.
     the server's by the correction a signature takes after a `clock` refusal; a change the server refused stays in the outbox until a page dismisses it (no command
     does), up to the outbox's 1 MiB, so a person with no home page keeps every one.
 
+21. **A session reads and changes the workspace as the person, and the change says through which session.** `sot-fe shared
+    read` and `sot-fe shared change --stdin` (`agents/sot-fe/sot-fe-shared.sh`) send `shared.row_read` (`{by, project?}`)
+    and `shared.row_change` (`{by, sets}`), each a job. `by` is `{row, name}`: the row's id and its comm handle, admitted
+    as a row's chat post is (`rows::handle::is_bound`, attribution among one account's programs and not a security
+    boundary), so a row id the daemon does not hold, or a handle that is not that row's, is refused with words and nothing
+    is read or queued. Nothing here is enforced by the daemon: the server decides by the person's rights, and a session has
+    the rights of the person whose hub it runs on. A read with no `project` lists the active nodes of the copy; with a
+    node's id or name (resolved as guarantee 20 resolves `<node>`, an id read from the copy) it holds that node and every
+    goal, task, note and pointer whose `node` it is. The reply carries the workspace, who the person is, whether the
+    link is up, the records, the members' names and the person's own waiting, conflicting and refused changes, a refused
+    one in the words of the change below. A change is the page's sets (`parse_sets`, the one reading of a set's form, so
+    its refusal is the page's) queued through `Link::queue` with `via` `session <handle>`, made by the daemon from the
+    asking row's handle and taken from no member of the payload, and settled as guarantee 20 settles a node: the wait
+    ends with the change answered (`applied` counts the sets the server applied and `conflicts` holds the ones it held back,
+    each with what the person set and what the server holds), with the server's refusal in words, or at 15 s with the
+    words that it is queued, will be sent when the server answers and must not be sent again (the reply then also says
+    `queued`, which the command turns into exit 3). A `bad_request` for a change that names what only revision 8 added (a
+    `goal` or `note`, a field or a value revision 8 added: `needs_revision_8`) says the server is older than the change and
+    asks for whoever runs it to update it, followed by the server's own words, here and in the refused list of a read;
+    any other refusal is the server's words. The reply and the logs hold no key and no invitation, and a command prints
+    neither. The command prints one line a record and, for a change, `applied <n> of <m> sets in change <id>` and a line a
+    conflict; exit 0, 1 usage, 2 refused with nothing changed, 3 queued and not answered, 4 some sets held back, and a
+    daemon that does not know the op is told in words that it is older. It waits 15 s (a read) and 40 s (a change), more
+    than the daemon's bounds. Anything started in a row (a subagent, `codex exec`) acts as the row, as `sot-fe chat post`
+    does. Limits: the handle check is attribution and not a boundary against another program of the same account; a
+    refused change stays in the outbox until a page dismisses it, as in guarantee 20; a read shows the copy, which can
+    trail the server by the link's delay; a revision 7 server's refusal of a field it does not know is told as older only
+    for the kinds, fields and values `needs_revision_8` names.
+
 ## Daemon tests
 `rust/backend/src/shared_service_tests.rs`, against a fake server of the test's own over loopback TLS 1.3 under the
 crate's test certificate (`src/fixtures/a.pem`, `a.key`, included by path; the gate runs these tests when a fixture
@@ -450,6 +479,19 @@ address then the invitation's, the five sets, the hash and not the code at the s
 `the_string_is_not_given_before_the_copy_holds_the_record` (the change applied, no read showing it: the call stays open
 until it does), `a_refused_invitation_shows_the_servers_words_and_no_string` (and a refused node gives no id, both kept as
 refused), `when_the_bound_passes_first_the_words_say_nobody_can_use_the_invitation` (and the node's, with its id),
+`a_session_lists_the_active_nodes_and_reads_one_project_with_what_names_it` (by name and by id, a retired node, a name or
+id the copy does not hold), `a_session_change_is_made_via_the_session_for_the_person_and_reports_what_the_server_applied`
+(`via` `session alpha`, `for` the person, three sets),
+`a_set_the_server_held_back_is_a_conflict_and_the_others_are_applied`,
+`a_change_the_server_refuses_gives_its_words_and_a_server_that_does_not_know_goals_says_it_is_older` (a revision 7
+server's `bad_request` for a goal, a task's `done_when` and the state `ready`, and for a field it knows, the server's own
+words; the refused list of a read in the same words),
+`a_change_not_answered_in_time_is_queued_and_the_words_say_not_to_send_it_again`,
+`only_a_session_under_its_own_handle_reads_or_changes_and_its_via_is_the_daemons` (an unknown row, another's handle, an empty
+handle and no `by` refused with nothing sent; a `via` and a `for` in the payload ignored; the shapes) and
+`before_a_join_the_session_ops_answer_with_the_page_verbs_words` and
+`a_sessions_read_and_change_print_and_log_no_key_and_no_invitation_with_trace_logging_on` (the key file's bytes, the code and
+the string absent from every reply and every log line at TRACE),
 `a_name_is_one_active_node_and_a_name_held_by_two_is_refused_with_both_ids` (a retired node of the name set apart, none
 found, nothing sent for a refusal, an id used as given),
 `before_a_join_or_while_not_running_node_and_invite_answer_with_the_page_verbs_words` (both the commands and the op) and

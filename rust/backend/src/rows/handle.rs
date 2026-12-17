@@ -77,6 +77,14 @@ pub(crate) fn bound_handle(ws: &Workspace, rows: &[Arc<Workspace>]) -> String {
     }
 }
 
+/// Whether `name` is the handle bound to `row` (an id or a slug), compared exactly: the check a session's request makes of
+/// who asks (a chat post, a pairing, a change of the shared workspace). A row with no handle is bound to the empty name,
+/// so a caller that must refuse one does so first.
+pub(crate) fn is_bound(name: &str, row: &str, rows: &Workspaces) -> bool {
+    let all = rows.list();
+    rows.resolve(Some(row)).is_some_and(|ws| bound_handle(&ws, &all) == name)
+}
+
 /// Resolve a page's handle using the same binding and host rule as the window's work-state read.
 /// The registry is read fresh by the server on a blocking thread. A foreign entry names its daemon in the refusal.
 pub(crate) fn row_of_handle(
