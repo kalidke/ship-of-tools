@@ -79,12 +79,21 @@ impl SiteUrl {
         Self { host: host.into(), target: format!("/{path}") }
     }
 
+    fn port(&self) -> u16 {
+        self.host.rsplit_once(':').unwrap().1.parse().unwrap()
+    }
+
+    /// The same document asked on another listener of the daemon, as a browser would write the URL.
+    fn on_port(&self, port: u16) -> Self {
+        Self { host: format!("127.0.0.1:{port}"), target: self.target.clone() }
+    }
+
     async fn connect(&self) -> TcpStream {
         tokio::time::timeout(BOUND, TcpStream::connect(self.host.as_str())).await.unwrap().unwrap()
     }
 
     fn foreign_origin(&self) -> String {
-        let port: u16 = self.host.rsplit_once(':').unwrap().1.parse().unwrap();
+        let port = self.port();
         format!("http://127.0.0.1:{}", if port == 1 { 2 } else { 1 })
     }
 
@@ -281,6 +290,83 @@ async fn an_embedded_question_page_is_on_the_callers_origin_and_one_per_caller()
     assert_eq!(caller.post(json!({"verb": "states"})).await.status, 200, "the calling page keeps its grant");
     set_entry(&env, HANDLE, json!({"host": TEST_STATE_HOST, "workspace_id": ROW, "state": "blocked", "question": "Land it?"}));
     caller.post(json!({"verb": "open", "handle": HANDLE, "embed": true})).await.code(409, "no_page");
+}
+
+/// A grant with a reply scope or the shared right is served on a port of its own, and every other grant on the plain one:
+/// two ports are two origins. Every URL is a literal 127.0.0.1 address, as a root-relative page's pool URL is.
+#[tokio::test]
+async fn docs_open_answers_a_grant_with_a_right_on_a_port_of_its_own() {
+    let _serial = SERIAL.lock().await;
+    let (env, mut a) = setup("page-ports").await;
+    let page = env.daemon_project_root.join("queue/index.html");
+    let plain = open(&mut a, &page).await;
+    let none = open_scoped(&mut a, &page, json!({"scope": "none"})).await;
+    let all = open_scoped(&mut a, &page, json!({"scope": "all"})).await;
+    let row = open_scoped(&mut a, &env.workspace_project_root.join("decision.html"), json!({"scope": "row", "workspace_id": ROW})).await;
+    let shared = open_shared(&mut a, &page, json!({"scope": "none"})).await;
+    for site in [&plain, &none, &all, &row, &shared] {
+        assert!(site.host.starts_with("127.0.0.1:"), "{}", site.host);
+        assert_eq!(site.raw("GET", None, "", "").await.status, 200, "{}", site.host);
+    }
+    assert_eq!(plain.port(), none.port(), "plain grants share the plain port");
+    assert_eq!(all.port(), row.port());
+    assert_eq!(all.port(), shared.port(), "grants with a right share the rights port");
+    assert_ne!(plain.port(), all.port(), "two ports are two origins");
+    let folder = env.workspace_project_root.join("pool");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("index.html"), "<script src=\"/a.js\"></script>").unwrap();
+    std::fs::write(folder.join("a.js"), "").unwrap();
+    let pool = open(&mut a, &folder.join("index.html")).await;
+    assert!(pool.host.starts_with("127.0.0.1:") && ![plain.port(), all.port()].contains(&pool.port()), "{}", pool.host);
+}
+
+/// A grant exists only on the listener that owns it: asked on the other, any method is a 404 at the nonce lookup, with
+/// no Host name compared. An embed is asked at its caller's address, so it is served on either.
+#[tokio::test]
+async fn a_grant_is_found_only_on_its_own_listener() {
+    let _serial = SERIAL.lock().await;
+    let (env, mut a) = setup("page-listeners").await;
+    let entry = open_shared(&mut a, &env.daemon_project_root.join("queue/index.html"), json!({"scope": "all"})).await;
+    let plain = open(&mut a, &env.workspace_project_root.join("decision.html")).await;
+    let entry_on_plain = entry.on_port(plain.port());
+    let plain_on_entrys = plain.on_port(entry.port());
+    for (site, words) in [(&entry_on_plain, "the entry on the plain port"), (&plain_on_entrys, "the plain page on the rights port")] {
+        for method in ["GET", "HEAD"] {
+            assert_eq!(site.raw(method, None, "", "").await.status, 404, "{words}: {method}");
+        }
+        let posted = site.raw("POST", Some(&format!("http://{}", site.host)), "", &json!({"verb": "states"}).to_string()).await;
+        assert_eq!(posted.status, 404, "{words}: POST");
+    }
+    assert_eq!(entry.raw("GET", None, "", "").await.status, 200);
+    assert_eq!(plain.raw("GET", None, "", "").await.status, 200);
+    let page = env.workspace_project_root.join("decision.html");
+    set_entry(&env, HANDLE, json!({"host": TEST_STATE_HOST, "workspace_id": ROW, "state": "blocked",
+        "question": format!("Land it? Page: {}", page.display())}));
+    let framed = entry.post(json!({"verb": "open", "handle": HANDLE, "embed": true})).await;
+    assert_eq!(framed.status, 200, "{:?}", framed.json());
+    let framed = SiteUrl { target: framed.json()["url"].as_str().unwrap().to_string(), ..entry.clone() };
+    assert_sandboxed(&framed.raw("GET", None, "", "").await.headers);
+}
+
+/// The review's measurement. A plain page can read the entry's address (its nonce is in a sandboxed document's own
+/// `location` and `referrer`) and post to it with the Origin a browser gives the plain page, which is the plain port's.
+/// That is not the rights listener's, so the post is refused before a body is read; and on the plain port the entry's
+/// path is no grant at all.
+#[tokio::test]
+async fn a_plain_page_that_reads_the_entrys_address_cannot_post_with_its_rights() {
+    let _serial = SERIAL.lock().await;
+    let (env, mut a) = setup("page-origins").await;
+    let entry = open_shared(&mut a, &env.daemon_project_root.join("queue/index.html"), json!({"scope": "all"})).await;
+    let plain = open(&mut a, &env.workspace_project_root.join("decision.html")).await;
+    assert_eq!(shared_right(&entry).await, json!(true));
+    assert_eq!(reply_scope(&entry).await, json!({"scope": "all"}));
+    let from_plain = format!("http://{}", plain.host);
+    let body = json!({"verb": "states"}).to_string();
+    entry.raw("POST", Some(&from_plain), "", &body).await.code(403, "forbidden");
+    let entry_on_plain = entry.on_port(plain.port());
+    assert_eq!(entry_on_plain.raw("POST", Some(&from_plain), "", &body).await.status, 404);
+    assert_plain(&entry.raw("GET", None, "", "").await.headers);
+    assert_eq!(shared_right(&entry).await, json!(true), "the entry keeps its rights at its own address");
 }
 
 /// A scoped grant's reply scope belongs to its entry document alone. Every other document it serves is sandboxed and has
@@ -886,6 +972,24 @@ async fn page_verbs_work_through_the_page_proxy_with_the_windows_local_origin() 
         assert_eq!(reply.json()["ok"], true);
     }
     command(&mut a, "goto_workspace").await;
+}
+
+/// A window of any release reaches a page on the rights listener as it reaches every other served port: `proxy.connect`
+/// dials the port the page's URL names, and the daemon's allowlist holds the rights listener's as well as the plain one's.
+#[tokio::test]
+async fn the_page_proxy_reaches_the_rights_listener() {
+    let _serial = SERIAL.lock().await;
+    let (env, mut a) = setup("page-proxy-rights").await;
+    let entry = open_shared(&mut a, &env.daemon_project_root.join("queue/index.html"), json!({"scope": "all"})).await;
+    let mut proxy = support::handoff(&env.socket_path, &Frame::req(2, op::PROXY_CONNECT, json!({"port": entry.port()}))).await;
+    let (res, _) = tokio::time::timeout(BOUND, codec::read_frame(&mut proxy)).await.unwrap().unwrap();
+    assert_eq!(res.payload["ok"], true, "{res:?}");
+    let local = "127.0.0.1:54322";
+    let body = json!({"verb": "states"}).to_string();
+    let request = format!("POST {} HTTP/1.1\r\nHost: {local}\r\nOrigin: http://{local}\r\nContent-Length: {}\r\n\r\n{body}", entry.target, body.len());
+    let reply = exchange(&mut proxy, &request, false).await;
+    assert_eq!(reply.status, 200);
+    assert_eq!((reply.json()["reply_scope"].clone(), reply.json()["shared"].clone()), (json!({"scope": "all"}), json!(true)));
 }
 
 #[tokio::test]

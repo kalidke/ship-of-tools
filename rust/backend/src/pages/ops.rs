@@ -389,6 +389,24 @@ pub async fn handle_docs_open(
         // nonce `set_root` minted (security review — not the raw serial).
         // `None` means the CSPRNG read failed — fail closed rather than mint
         // a guessable nonce.
+        // The ACTUAL bound port of the listener the grant belongs to (a grant with a right has the rights listener, every
+        // other the plain one), never a preferred port, which may belong to another user's daemon on a shared host. It is
+        // asked before the grant is minted, so a listener that is down leaves no grant behind and a grant with a right is
+        // never answered at the plain port.
+        let rights = crate::pages::site::holds_right(&direct, req.shared);
+        let Some(port) = crate::pages::site::bound_prefix_port(rights) else {
+            return Ok(if rights {
+                err(
+                    "the page server for pages with a reply scope or the shared right is not running (its bind failed at startup) — check the daemon log; pages with neither still open".into(),
+                    "rights_server_down",
+                )
+            } else {
+                err(
+                    "static-site server is not running (both preferred and ephemeral binds failed at startup) — check the daemon log".into(),
+                    "site_server_down",
+                )
+            });
+        };
         let site = site.take().expect("site");
         let nonce = if req.slot == PageSlot::None {
             crate::pages::site::set_root_scoped(owner, site, &rel, direct, req.shared)
@@ -399,15 +417,6 @@ pub async fn handle_docs_open(
             return Ok(err(
                 "could not mint a secure site token (system RNG unavailable) — try again".into(),
                 "rng_unavailable",
-            ));
-        };
-        // ACTUAL bound port, never the preferred `site_port()` — same
-        // reasoning as `video.open` above: on a shared host the preferred
-        // port may belong to another user's daemon.
-        let Some(port) = crate::pages::site::bound_site_port() else {
-            return Ok(err(
-                "static-site server is not running (both preferred and ephemeral binds failed at startup) — check the daemon log".into(),
-                "site_server_down",
             ));
         };
         format!(

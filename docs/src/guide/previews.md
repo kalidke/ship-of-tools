@@ -164,9 +164,11 @@ new tab, submit a form, show a dialog and read what the page's server answers it
 loses `localStorage`, `sessionStorage`, cookies and workers, and on a page served from its own port (one whose links
 start with `/`) a reply scope or this right is refused, so such a page has neither. The rights follow the entry document
 whatever markup it takes in, so an entry must not insert another document's HTML into itself (it would run with the
-entry's rights), nor act on what a sandboxed page sends it (a query, a fragment, a message). A page that another route
-gives the entry's address, such as a plain page the sandboxed document opens, can use it; that is a known gap
-(`docs/defects.md`, GRANT-RIGHTS-SHARE-THE-PREFIX-ORIGIN). The window grants it only to the one page that `[home] page`
+entry's rights), nor act on what a sandboxed page sends it (a query, a fragment, a message). A page opened with a
+right is served on a port of its own and every other page on the plain one; a browser gives two ports two origins, so a
+plain page, even one that learns the entry's address, cannot post with the entry's rights (the daemon refuses its post),
+and the entry's address is no page at the plain port. Entries that hold a right still share one origin with each other.
+The window grants it only to the one page that `[home] page`
 names in its `settings.toml`, and only if that page uses relative URLs; any other page is not opened, and the daemon's refusal names relative paths. The shared-workspace verbs `shared.read`, `shared.change` and `shared.dismiss` answer a page without that right
 403 `no_shared_scope`, and one with it 409 `not_joined` until this computer's daemon has joined a shared workspace with `sotd shared join`; once it has, they read and change the workspace's records.
 

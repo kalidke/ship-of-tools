@@ -148,7 +148,7 @@ impl PortGrants for PagesGrants {
 /// pipe the user's browser (URL tokens included) to a stranger's server.
 ///
 /// - video: `bound_video_port()` (actual, ephemeral-fallback aware),
-/// - docs shared: `bound_site_port()` (same),
+/// - docs shared: `bound_prefix_port()`, the plain listener and the rights listener (same),
 /// - the docs pool's currently-ASSIGNED ports (`pool_assigned_ports()` —
 ///   actual bound ports, ephemeral-fallback aware) (codex),
 /// - Pluto: `bound_pluto_port()` — the port parsed from the sidecar's READY
@@ -170,8 +170,10 @@ pub fn allowed_proxy_ports() -> BTreeSet<u16> {
     if let Some(p) = crate::pages::video::bound_video_port() {
         ports.insert(p);
     }
-    if let Some(p) = crate::pages::site::bound_site_port() {
-        ports.insert(p);
+    for rights in [false, true] {
+        if let Some(p) = crate::pages::site::bound_prefix_port(rights) {
+            ports.insert(p);
+        }
     }
     ports.extend(crate::pages::site::pool_assigned_ports());
     {

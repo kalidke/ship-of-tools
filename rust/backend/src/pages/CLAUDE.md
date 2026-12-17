@@ -17,7 +17,7 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
 ## Promises
 
 - Every listener binds 127.0.0.1 and falls back to an ephemeral port when the preferred one is taken. URLs and the
-  allowlist read the bound port (`bound_video_port`, `bound_site_port`, `pool_assigned_ports`, `bound_pluto_port`),
+  allowlist read the bound port (`bound_video_port`, `bound_prefix_port`, `pool_assigned_ports`, `bound_pluto_port`),
   never the preferred one.
 - Pluto contributes only its current supervisor's READY grant to `allowed_proxy_ports`; after that owner releases the grant, a new proxy request cannot use it. Existing pipes and the lookup-to-connect race are not listener-identity proofs.
 - Nothing is served that an op did not grant: video by token (`register_video`), a prefix site by nonce (`set_root`),
@@ -78,7 +78,8 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   site folder or outside it, is served sandboxed, as an embed is, and has neither: every one of its responses carries
   `Content-Security-Policy: sandbox allow-scripts allow-downloads allow-popups allow-forms allow-modals` and
   `Access-Control-Allow-Origin: *` (`SANDBOX_HEADERS`; never `allow-same-origin`, `allow-top-navigation` or
-  `allow-popups-to-escape-sandbox`), and the entry carries neither header. A grant with neither right serves as before.
+  `allow-popups-to-escape-sandbox`), and the entry carries neither header. A grant with neither right has no entry and
+  serves each of its documents plainly.
   The sandbox gives the document an opaque origin, so what it posts carries `Origin: null`, which the channel refuses
   before it reads a body (403 `forbidden`; also a no-cors `text/plain` post, from a frame or a popup of it too). Nothing
   exchanges: a link from the entry is served in place on the grant's own address, and a link back to the entry is the
@@ -89,11 +90,31 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   an entry must not insert another document's HTML into itself (a `fetch` of one, then `innerHTML`): that markup runs
   with the entry's rights. The entry also receives whatever a sandboxed page sends it (`window.name` across a
   navigation, a query or fragment, a `postMessage` from a frame or popup with origin `null`) and must not act on it.
-  A page given the entry's address by another route can use it: a sandboxed document sees its own `location.href` and
-  `document.referrer`, so a plain page it navigates or opens, whose origin is the prefix server's, can read the nonce and
-  post to the entry's path (`docs/defects.md`, GRANT-RIGHTS-SHARE-THE-PREFIX-ORIGIN, open). `/<nonce>/<entry>/` serves
-  the entry's file sandboxed with no rights, and `/<nonce>` is the entry with both rights while its relative assets
-  miss. A page on a pool port is given neither right: `docs.open` refuses a reply scope or the shared right for a page
+  The prefix server holds two listeners, so a grant with a right is an origin of its own (`Grant::serves_on` picks the
+  listener, `Grant::serve_at` the one decision of a document's sandbox and rights): a grant with a reply scope or the shared
+  right is found on the rights listener, one with neither on the plain listener, and an embed on either, since it is
+  asked for at its caller's address. A grant asked for on the other listener does not exist there: 404 at the nonce
+  lookup, for every method, with no Host name compared. `docs.open` and a page grant's redemption answer the URL with the
+  owning listener's bound port (`bound_prefix_port`; the rights listener prefers the port after the pool's, then an
+  OS-assigned one, `rights_port`), asked before the grant is minted. Every URL stays a literal `127.0.0.1` address and
+  nothing is resolved, so another account cannot answer a page's address: it cannot bind `127.0.0.1` at a port this
+  daemon holds, and no URL names `localhost` or `[::1]`. Both listeners are bound non-inheritable and accept through
+  `serve_own`, and `allowed_proxy_ports` holds both, so a remote window arms its own listener for either port with no
+  window change (`tests/page_channel.rs::the_page_proxy_reaches_the_rights_listener`; the window keys its listeners by
+  host and daemon port, and a window of v0.7.5 or v0.7.6 runs the same `proxy_arms.rs` and `page_proxy.rs`). A daemon
+  that cannot bind the rights listener says so in its log and serves plain pages; `docs.open` of a page with a reply
+  scope or the shared right then answers `rights_server_down` with words, and a page grant's redemption fails with
+  words, and none is ever served on the plain port. A browser gives two ports two origins, so a plain page that
+  learns an entry's address (a sandboxed document sees its own `location.href` and `document.referrer`) posts with the
+  plain port's `Origin` against the rights listener's `Host`, which the channel's origin check refuses before it reads a
+  body, and on the plain port the entry's path is no grant. Tests, each red on the single listener before the change:
+  `tests/page_channel.rs::docs_open_answers_a_grant_with_a_right_on_a_port_of_its_own`,
+  `a_grant_is_found_only_on_its_own_listener` and the done test
+  `a_plain_page_that_reads_the_entrys_address_cannot_post_with_its_rights`. Limits: entries that hold a right still
+  share one origin with each other, and a plain page that holds an entry's nonce can do nothing at the plain port. A page
+  opened with a right is at a new port, so a page's saved browser data for the plain port is not seen there.
+  `/<nonce>/<entry>/` serves the entry's file sandboxed with no rights, and `/<nonce>` is the entry with both rights while
+  its relative assets miss. A page on a pool port is given neither right: `docs.open` refuses a reply scope or the shared right for a page
   with root-relative links, code `rights_need_relative_urls`, in words that say to use relative paths such as
   `assets/app.js`, because a pool port's cookie is held by every page the port served before.
   A reply from an entry with no scope is refused, 403 `no_reply_scope`, with words naming how to open the page with a
@@ -121,9 +142,10 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   never has it, and nothing a page sends (a body, a query) sets or raises it. `states.shared` reports it for the
   requesting document, and the page channel hands it to the verbs beside the reply scope as a plain bool (`site/mod.rs`
   to `PageVerbs::serve` and `dispatch`). Confinement is `docs.open`'s, unchanged: a page outside every known workspace is
-  refused whether or not it asks for the right. The three shared verbs below check it. Limits the home page keeps: Every prefix page shares one origin (`http://127.0.0.1:<port>`), so a page
-  holding the right opens other pages only through the `open` verb, never `window.open` (an opened page would hold
-  `opener`), and keeps its own URL, which holds its nonce, out of storage that other prefix pages read.
+  refused whether or not it asks for the right. The three shared verbs below check it. Limits the home page keeps: every entry that holds a right shares one origin (the rights listener's) with
+  every other, so a page holding the right opens other pages only through the `open` verb, never `window.open` (an
+  opened page would hold `opener`), and keeps its own URL, which holds its nonce, out of storage that other entries
+  with a right read. A page the person opens plainly is at the plain port, another origin, and shares none of it.
 - Three verbs read and change the person's shared workspace records: `shared.read` (with an optional `after`, a
   revision), `shared.change` (`sets`, a list) and `shared.dismiss` (`change_id`). Pages does not hold the work: the
   server gives `PageVerbs`, by `with_shared`, one optional capability, `SharedOps`, of three operations, each taking the

@@ -68,6 +68,7 @@ use sot_protocol::{PageSlot, ReplyScope};
 
 mod grant;
 use grant::Grant;
+pub(super) use grant::holds_right;
 
 /// Per-owner site roots, keyed by an unguessable per-open NONCE — not
 /// the owner. (Security review: the old scheme put the raw,
@@ -225,10 +226,24 @@ pub fn site_port() -> u16 {
 /// read this, never `site_port()`.
 static BOUND_SITE_PORT: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(0);
 
-pub fn bound_site_port() -> Option<u16> {
-    match BOUND_SITE_PORT.load(std::sync::atomic::Ordering::SeqCst) {
+/// The same for the prefix server's second listener, which serves the grants that hold a right.
+static BOUND_RIGHTS_PORT: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(0);
+
+/// The port the prefix server's plain listener (`rights` false) or its rights listener bound; `None` when it is not
+/// running.
+pub fn bound_prefix_port(rights: bool) -> Option<u16> {
+    let bound = if rights { &BOUND_RIGHTS_PORT } else { &BOUND_SITE_PORT };
+    match bound.load(std::sync::atomic::Ordering::SeqCst) {
         0 => None,
         p => Some(p),
+    }
+}
+
+/// The rights listener's preferred port, the one after the pool's; 0 (the OS picks) when the site port is.
+pub fn rights_port() -> u16 {
+    match site_port() {
+        0 => 0,
+        site => site.saturating_add(POOL_SIZE + 1),
     }
 }
 
@@ -340,10 +355,11 @@ pub fn encode_url_path(path: &str) -> String {
     out
 }
 
-/// Spawn the static-site server on `127.0.0.1:port`. Returns once the listener is
-/// bound; the accept loop runs for the life of the process. Spawn once at
+/// Spawn one of the prefix server's two listeners on `127.0.0.1:port`: the plain one, or (`rights`) the one that serves
+/// the grants that hold a reply scope or the shared right, which a browser gives an origin of its own. Returns once
+/// the listener is bound; the accept loop runs for the life of the process. Spawn each once at
 /// startup. No root is needed at spawn — `docs.open` sets it per open.
-pub(crate) async fn spawn(preferred: u16, verbs: Arc<PageVerbs>) -> Result<()> {
+pub(crate) async fn spawn(preferred: u16, verbs: Arc<PageVerbs>, rights: bool) -> Result<()> {
     // Bind with a brief retry (ADR 0029). A `sotd` restart can race the previous
     // process's hold on this port; the launcher now waits for the old process to
     // exit first, but a transient TIME_WAIT / handover can still lose a single
@@ -380,12 +396,13 @@ pub(crate) async fn spawn(preferred: u16, verbs: Arc<PageVerbs>) -> Result<()> {
     }
     let listener = bound.expect("bind loop breaks with Some or returns Err on the last attempt");
     let port = listener.local_addr().context("static-site server local_addr")?.port();
-    BOUND_SITE_PORT.store(port, std::sync::atomic::Ordering::SeqCst);
-    tracing::info!(port, "static-site server listening");
+    let (bound, mode) = if rights { (&BOUND_RIGHTS_PORT, ServeMode::Rights) } else { (&BOUND_SITE_PORT, ServeMode::Prefix) };
+    bound.store(port, std::sync::atomic::Ordering::SeqCst);
+    tracing::info!(port, rights, "static-site server listening");
     tokio::spawn(sot_platform::identity::peer_owner::serve_own(listener, "docs", move |stream| {
         let verbs = verbs.clone();
         async move {
-            if let Err(e) = handle_conn(stream, ServeMode::Prefix, verbs).await {
+            if let Err(e) = handle_conn(stream, mode, verbs).await {
                 tracing::debug!(error = %e, "static-site conn ended");
             }
         }
@@ -397,8 +414,11 @@ pub(crate) async fn spawn(preferred: u16, verbs: Arc<PageVerbs>) -> Result<()> {
 #[derive(Clone, Copy)]
 enum ServeMode {
     /// The shared `:1236` server: first path segment is the nonce `set_root`
-    /// minted, selecting its owner's root; page-relative links only.
+    /// minted, selecting its owner's root; page-relative links only. It serves the grants that hold no right.
     Prefix,
+    /// The same scheme on a second port, an origin of its own, which serves the grants that hold a reply scope or the
+    /// shared right and no other (`Grant::serves_on`).
+    Rights,
     /// A pool port dedicated to one root-relative site: the whole request path
     /// resolves under the port's assigned root (its own origin).
     Pool(u16),
@@ -458,14 +478,15 @@ pub(super) fn page_grant_path(owner: u64, site: Site, relative: &str, workspace_
     Some(format!("sot-page:{nonce}/{}", encode_url_path(relative)))
 }
 
-/// Redeem only this window's live grant. No filesystem path is reinterpreted by docs.open.
+/// Redeem only this window's live grant. No filesystem path is reinterpreted by docs.open. A page grant holds a reply
+/// scope, so its page is on the rights listener.
 pub(crate) fn granted_page_url(owner: u64, path: &str) -> std::result::Result<Option<String>, &'static str> {
     let Some(grant) = path.strip_prefix("sot-page:") else { return Ok(None) };
     let (nonce, relative) = grant.split_once('/').ok_or("invalid page grant")?;
     if !root_for(nonce).is_some_and(|(current, _)| current == owner) {
         return Err("this window's page grant has ended");
     }
-    let port = bound_site_port().ok_or("the page server is not running")?;
+    let port = bound_prefix_port(true).ok_or("the page server for a page with a reply scope or the shared right is not running")?;
     Ok(Some(format!("http://127.0.0.1:{port}/{nonce}/{relative}")))
 }
 
@@ -687,13 +708,14 @@ async fn serve_request(stream: &mut TcpStream, buf: &mut Vec<u8>, request: &Requ
             let presented = query_secret.unwrap_or("").to_string();
             (Capability::Pool { owner, port, secret: presented }, grant, raw_path.trim_start_matches('/').to_string(), set_cookie)
         }
-        ServeMode::Prefix => {
+        ServeMode::Prefix | ServeMode::Rights => {
             let trimmed = raw_path.trim_start_matches('/');
             let (token, rest) = match trimmed.split_once('/') {
                 Some((t, r)) => (t, r),
                 None => (trimmed, ""),
             };
-            let Some((owner, grant)) = root_for(token) else {
+            // A grant is found on its own listener alone, so a page on the other cannot reach it by its nonce.
+            let Some((owner, grant)) = root_for(token).filter(|(_, grant)| grant.serves_on(matches!(mode, ServeMode::Rights))) else {
                 // Either a stale/disconnected nonce, or a root-relative asset
                 // (`/assets/…`) that landed here — `docs.open` routes sites
                 // with root-relative links to the pool instead, so this is
@@ -714,8 +736,10 @@ async fn serve_request(stream: &mut TcpStream, buf: &mut Vec<u8>, request: &Requ
     };
 
     let decoded = percent_decode(&rest);
-    // Both rights belong to the entry document alone.
-    let (scope, shared) = grant.rights_at(&decoded);
+    // Both rights belong to the entry document alone; a document served sandboxed has neither.
+    let served = grant.serve_at(&decoded);
+    let sandboxed = served.is_none();
+    let (scope, shared) = served.unwrap_or((ReplyScope::None, false));
     if method == "POST" {
         return verbs.serve(stream, buf, request, &capability, &scope, shared, set_cookie.as_deref()).await;
     }
@@ -734,7 +758,7 @@ async fn serve_request(stream: &mut TcpStream, buf: &mut Vec<u8>, request: &Requ
 
     // no-cache so a rebuilt site is picked up without a hard browser refresh.
     let mut extra = String::from("Cache-Control: no-cache\r\n");
-    if grant.sandboxed_at(&decoded) {
+    if sandboxed {
         extra.push_str(SANDBOX_HEADERS);
     }
     if let Some(cookie) = &set_cookie {

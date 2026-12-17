@@ -190,7 +190,7 @@ async fn only_the_entry_of_a_shared_grant_has_its_rights_and_every_other_documen
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move {
         while let Ok((stream, _)) = listener.accept().await {
-            tokio::spawn(async move { let _ = handle_conn(stream, ServeMode::Prefix, PageVerbs::empty()).await; });
+            tokio::spawn(async move { let _ = handle_conn(stream, ServeMode::Rights, PageVerbs::empty()).await; });
         }
     });
     let states = |path: String| async move {

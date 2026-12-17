@@ -212,15 +212,18 @@ mod bind_fallback_tests {
     use super::*;
 
     /// Preferred port taken → `spawn` retries, then falls back to an
-    /// OS-assigned port and records it for `bound_site_port()`.
+    /// OS-assigned port and records it for `bound_prefix_port`, the plain listener and the rights listener alike.
     /// `start_paused` collapses the 10×300ms retry loop's sleeps.
     #[tokio::test(start_paused = true)]
     async fn spawn_falls_back_to_ephemeral_when_preferred_taken() {
-        let squatter = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
-        let taken = squatter.local_addr().unwrap().port();
-        spawn(taken, PageVerbs::empty()).await.expect("fallback bind should succeed");
-        let bound = bound_site_port().expect("actual port recorded");
-        assert_ne!(bound, taken, "must not claim the squatted port");
+        for rights in [false, true] {
+            let squatter = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+            let taken = squatter.local_addr().unwrap().port();
+            spawn(taken, PageVerbs::empty(), rights).await.expect("fallback bind should succeed");
+            let bound = bound_prefix_port(rights).expect("actual port recorded");
+            assert_ne!(bound, taken, "must not claim the squatted port");
+        }
+        assert_ne!(bound_prefix_port(false), bound_prefix_port(true), "two listeners, two ports");
     }
 }
 

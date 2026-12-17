@@ -358,7 +358,7 @@ async fn a_scoped_reply_is_delivered_directly_and_a_row_scope_answers_only_its_r
     let addr = listener.local_addr().unwrap();
     tokio::spawn(sot_platform::identity::peer_owner::serve_own(listener, "page-test", move |stream| {
         let verbs = verbs.clone();
-        async move { handle_conn(stream, ServeMode::Prefix, verbs).await.expect("page connection"); }
+        async move { handle_conn(stream, ServeMode::Rights, verbs).await.expect("page connection"); }
     }));
     let post = |nonce: String, body: serde_json::Value| async move {
         let body = body.to_string();
@@ -392,13 +392,22 @@ async fn a_scoped_reply_is_delivered_directly_and_a_row_scope_answers_only_its_r
     remove_root(OWNER);
 }
 
-/// A listener over `verbs` and a post of raw body bytes to one grant's page channel: the status and the JSON answer.
+/// The rights listener over `verbs`, where a grant with a right is found.
 async fn serve_posts(verbs: Arc<PageVerbs>) -> std::net::SocketAddr {
+    serve_posts_in(verbs, ServeMode::Rights).await
+}
+
+/// The plain listener over `verbs`, where a grant with neither right is found.
+async fn serve_plain_posts(verbs: Arc<PageVerbs>) -> std::net::SocketAddr {
+    serve_posts_in(verbs, ServeMode::Prefix).await
+}
+
+async fn serve_posts_in(verbs: Arc<PageVerbs>, mode: ServeMode) -> std::net::SocketAddr {
     let listener = crate::pages::bind_page_listener(0).unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(sot_platform::identity::peer_owner::serve_own(listener, "page-shared-test", move |stream| {
         let verbs = verbs.clone();
-        async move { handle_conn(stream, ServeMode::Prefix, verbs).await.expect("page connection"); }
+        async move { handle_conn(stream, mode, verbs).await.expect("page connection"); }
     }));
     addr
 }
@@ -463,19 +472,21 @@ async fn the_shared_verbs_need_the_right_and_the_operations_and_pass_their_field
         json!({"verb": "shared.dismiss", "change_id": "c1"}),
     ];
     let calls: Calls = Arc::default();
-    let addr = serve_posts(Arc::new(plain_verbs().with_shared(stand_in(&calls, None)))).await;
+    let verbs = Arc::new(plain_verbs().with_shared(stand_in(&calls, None)));
+    let (addr, plain) = (serve_posts(verbs.clone()).await, serve_plain_posts(verbs).await);
     for request in &requests {
-        let (status, answer) = post_json(addr, &ordinary, request.clone()).await;
+        let (status, answer) = post_json(plain, &ordinary, request.clone()).await;
         assert_eq!((status, answer["code"].as_str()), (403, Some("no_shared_scope")), "{request}: {answer}");
         assert!(answer["error"].as_str().unwrap().contains("home page") && answer["error"].as_str().unwrap().contains("[home] page"), "{answer}");
     }
     assert!(calls.lock().unwrap().is_empty(), "a document without the right reached an operation");
     // A daemon without the operations (one that does not serve the shared workspace) answers every verb 409 not_joined, and still 403 to a document without the right.
-    let addr_none = serve_posts(Arc::new(plain_verbs())).await;
+    let none = Arc::new(plain_verbs());
+    let (addr_none, plain_none) = (serve_posts(none.clone()).await, serve_plain_posts(none).await);
     for request in &requests {
         let (status, answer) = post_json(addr_none, &shared, request.clone()).await;
         assert_eq!((status, answer["code"].as_str()), (409, Some("not_joined")), "{request}: {answer}");
-        assert_eq!(post_json(addr_none, &ordinary, request.clone()).await.0, 403);
+        assert_eq!(post_json(plain_none, &ordinary, request.clone()).await.0, 403);
     }
     let (status, answer) = post_json(addr, &shared, json!({"verb": "shared.read"})).await;
     assert_eq!((status, answer["revision"].clone(), answer["after"].clone()), (200, json!(17), json!(null)), "{answer}");
@@ -533,7 +544,8 @@ async fn a_shared_document_may_post_64_kib_and_any_other_only_4_kib() {
     let ordinary = set_root(OWNER, site()).unwrap();
     let shared = set_root_scoped(OWNER, site(), "index.html", ReplyScope::None, true).unwrap();
     let calls: Calls = Arc::default();
-    let addr = serve_posts(Arc::new(plain_verbs().with_shared(stand_in(&calls, None)))).await;
+    let verbs = Arc::new(plain_verbs().with_shared(stand_in(&calls, None)));
+    let (addr, plain) = (serve_posts(verbs.clone()).await, serve_plain_posts(verbs).await);
     let padded = |verb: &str, total: usize| {
         let head = format!("{{\"verb\":\"{verb}\"}}");
         format!("{head}{}", " ".repeat(total - head.len()))
@@ -544,13 +556,13 @@ async fn a_shared_document_may_post_64_kib_and_any_other_only_4_kib() {
         let head = format!("{{\"verb\":\"shared.change\",\"sets\":[{{\"kind\":\"task\",\"value\":{}}}]}}", json!(value));
         format!("{head}{}", " ".repeat(total - head.len()))
     };
-    for nonce in [&ordinary, &shared] {
-        assert_eq!(post_raw(addr, nonce, &padded("states", 4096)).await.0, 200, "4 KiB passes both");
+    for (at, nonce) in [(plain, &ordinary), (addr, &shared)] {
+        assert_eq!(post_raw(at, nonce, &padded("states", 4096)).await.0, 200, "4 KiB passes both");
     }
     let (status, answer) = post_raw(addr, &shared, &sets(64 * 1024)).await;
     assert_eq!(status, 200, "a 64 KiB change from a shared document: {answer}");
     assert!(calls.lock().unwrap().last().is_some_and(|c| c.starts_with("change ")));
-    let (status, answer) = post_declared(addr, &ordinary, 64 * 1024, "").await;
+    let (status, answer) = post_declared(plain, &ordinary, 64 * 1024, "").await;
     assert_eq!((status, answer["code"].as_str()), (413, Some("body_too_large")), "{answer}");
     let (status, answer) = post_declared(addr, &shared, 64 * 1024 + 1, "").await;
     assert_eq!((status, answer["code"].as_str()), (413, Some("body_too_large")), "{answer}");

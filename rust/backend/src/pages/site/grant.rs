@@ -1,6 +1,7 @@
 //! A grant with a reply scope or the shared right gives both to its entry document alone: the path the open named (a
 //! folder URL and its index are one entry). Every other document served under it is sandboxed, as an embed is, so it has
-//! an opaque origin and none of the grant's authority.
+//! an opaque origin and none of the grant's authority. A grant with a right is served on the prefix server's rights
+//! listener and every other on its plain one: two ports are two origins, so no plain page shares an entry's.
 
 use super::*;
 use sot_protocol::{PageSlot, ReplyScope};
@@ -23,7 +24,7 @@ impl Grant {
     }
 
     pub fn new(site: Site, entry: &str, scope: ReplyScope, shared: bool) -> Self {
-        let entry = (scope != ReplyScope::None || shared).then(|| entry_path(entry));
+        let entry = holds_right(&scope, shared).then(|| entry_path(entry));
         Self { entry, scope, shared, ..Self::ordinary(Arc::new(site)) }
     }
 
@@ -40,16 +41,30 @@ impl Grant {
     /// The ordinary grant of a page another page shows in a frame.
     pub fn embedded(site: Site) -> Self { Self { embed: true, ..Self::ordinary(Arc::new(site)) } }
 
-    /// The reply scope and the shared right of the document at `path`: the grant's own at the entry, none anywhere else.
-    pub fn rights_at(&self, path: &str) -> (ReplyScope, bool) {
-        if self.entry.as_deref() == Some(entry_path(path).as_str()) { (self.scope.clone(), self.shared) } else { (ReplyScope::None, false) }
+    /// Whether the listener that asked for this grant may serve it: a grant with a right belongs to the rights listener,
+    /// one with neither to the plain one, and an embed to either, since it is asked for at its caller's address.
+    pub fn serves_on(&self, rights_listener: bool) -> bool {
+        self.embed || self.entry.is_some() == rights_listener
     }
 
-    /// Whether the document at `path` is served sandboxed: every document of an embed, and every document but the entry
-    /// of a grant with a right.
-    pub fn sandboxed_at(&self, path: &str) -> bool {
-        self.embed || self.entry.as_deref().is_some_and(|entry| entry != entry_path(path))
+    /// How the document at `path` is served: `Some` with its reply scope and shared right when it is served plainly (the
+    /// entry has the grant's own; any document of a grant with neither has none), and `None` when it is sandboxed with
+    /// neither right: every document of an embed, and every document but the entry of a grant with a right.
+    pub fn serve_at(&self, path: &str) -> Option<(ReplyScope, bool)> {
+        if self.embed {
+            return None;
+        }
+        match &self.entry {
+            None => Some((ReplyScope::None, false)),
+            Some(entry) if *entry == entry_path(path) => Some((self.scope.clone(), self.shared)),
+            Some(_) => None,
+        }
     }
+}
+
+/// Whether a grant with this reply scope and shared right holds a right at all, which decides its listener.
+pub fn holds_right(scope: &ReplyScope, shared: bool) -> bool {
+    *scope != ReplyScope::None || shared
 }
 
 fn entry_path(path: &str) -> String {

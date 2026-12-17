@@ -42,8 +42,13 @@ pub(crate) async fn start_page_servers(verbs: std::sync::Arc<site::verbs::PageVe
     // sub-paths) in the OS browser with full fidelity. Same preferred-then-
     // ephemeral bind story as the video server above. 127.0.0.1 only;
     // workspace-agnostic.
-    if let Err(e) = crate::pages::site::spawn(crate::pages::site::site_port(), verbs.clone()).await {
+    if let Err(e) = crate::pages::site::spawn(crate::pages::site::site_port(), verbs.clone(), false).await {
         tracing::warn!(error = %e, "static-site server failed to start; `W` won't work");
+    }
+    // Its second listener, an origin of its own, serves the pages opened with a reply scope or the shared right. Without
+    // it those pages are refused with words and plain pages open as before; one is never served on the plain port.
+    if let Err(e) = crate::pages::site::spawn(crate::pages::site::rights_port(), verbs.clone(), true).await {
+        tracing::warn!(error = %e, "the page server for pages with a reply scope or the shared right failed to start; such pages won't open");
     }
     // ADR 0029 Option B: the dedicated-port pool for root-relative sites
     // (an example project's __site etc.). Taken range ports fall back to
