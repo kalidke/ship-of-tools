@@ -42,3 +42,9 @@ fn events_queue_in_order_and_each_push_wakes_the_loop() {
     assert_eq!(events.take(), vec![Event::Ready, Event::Chord(0)]);
     assert!(events.take().is_empty());
 }
+
+#[test]
+fn a_failed_build_is_unavailable_with_words() {
+    let why = super::failed(&"WebView2 runtime is not installed");
+    assert_eq!(why.0, "the system web view could not start: WebView2 runtime is not installed");
+}

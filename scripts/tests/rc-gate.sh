@@ -5,7 +5,7 @@
 # covers what the old full gate covered: the Rust workspace tests (the four
 # slow binaries split per test), the doc tests, the windows-gnu and darwin
 # cross checks, the three clippy lines of rust.yml (lib-bins, all-targets with the test-children config, and the
-# all-targets line for x86_64-pc-windows-gnu over sot-capsule and sot-backend, which finds Windows-only test code from Linux),
+# all-targets line for x86_64-pc-windows-gnu over sot-capsule, sot-backend and sot-webview, which finds Windows-only test code from Linux),
 # every Julia suite, and the shell suites; not the tests release-gate.yml runs (the gate-* rows of .github/test-shards.txt:
 # the ones that sleep on the clock and the page test that needs a prepared depot), unless RCG_FULL is set; and, when the tree differs from `line` (a commit-ish; always when none is given)
 # under scripts/, comm/ or agents/, scripts/tests/under-bash.sh under a bash 3.2.57 that scripts/tests/bash32.sh builds
@@ -159,9 +159,9 @@ job_cargo_chain() {
   fi
   st win-check
   logged "$L/win-check.log" "$L/win-check.log" "${TO[@]}" "${CE[@]}" CC_x86_64_pc_windows_gnu=gcc AR_x86_64_pc_windows_gnu=ar \
-    cargo check --manifest-path "$M" --target x86_64-pc-windows-gnu -p sot-capsule -p sot-backend -p sot-frontend --locked &&
+    cargo check --manifest-path "$M" --target x86_64-pc-windows-gnu -p sot-capsule -p sot-backend -p sot-frontend -p sot-webview --locked &&
   logged "$L/win-check.log" "$L/win-check.log" "${TO[@]}" "${CE[@]}" CC_x86_64_pc_windows_gnu=gcc AR_x86_64_pc_windows_gnu=ar \
-    cargo check --manifest-path "$M" --target x86_64-pc-windows-gnu -p sot-backend -p sot-capsule --all-targets --locked
+    cargo check --manifest-path "$M" --target x86_64-pc-windows-gnu -p sot-backend -p sot-capsule -p sot-webview --all-targets --locked
   fin win-check $?
   st darwin-check
   # no Apple clang here and check links nothing: ring's build script gets a stand-in compiler that writes empty objects
@@ -192,7 +192,7 @@ job_lint() {
       cmd=("${LNT[@]}" "${CE[@]}" "$conf" cargo clippy --workspace --exclude vt100-ctt --all-targets --features "$feats" --locked -- "${deny[@]}") ;;
     windows-tests)
       cmd=("${LNT[@]}" "${CE[@]}" "$conf" CC_x86_64_pc_windows_gnu=gcc AR_x86_64_pc_windows_gnu=ar \
-        cargo clippy -p sot-capsule -p sot-backend --target x86_64-pc-windows-gnu --all-targets \
+        cargo clippy -p sot-capsule -p sot-backend -p sot-webview --target x86_64-pc-windows-gnu --all-targets \
         --features sot-backend/daemon-lifetime-faults --locked -- "${deny[@]}") ;;
     *) echo "rc-gate: no lint line $1" > "$L/lint-$1.log"; fin "lint-$1" 2; return ;;
   esac

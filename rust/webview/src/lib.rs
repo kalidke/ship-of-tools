@@ -2,8 +2,15 @@
 //! window links no GTK or WebKit through this crate.
 
 mod chord;
+mod rules;
+#[cfg(windows)]
+mod windows;
+
+#[cfg(any(test, feature = "fake"))]
+pub mod fake;
 
 use std::collections::VecDeque;
+use std::fmt::Display;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use raw_window_handle::HasWindowHandle;
@@ -85,17 +92,43 @@ pub trait View {
     fn focus_parent(&mut self);
 }
 
-const NO_ENGINE: &str = "this build has no web view yet";
-
-/// Whether any view can be made for `window`, before one is asked for: the window asks a page's grant only if so. No
-/// platform builds one yet.
-pub fn available(_window: &dyn HasWindowHandle) -> Result<(), Unavailable> {
-    Err(Unavailable(NO_ENGINE.into()))
+/// The engine's own words for a build that failed (no WebView2 runtime, say), for the status line.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn failed(why: &dyn Display) -> Unavailable {
+    Unavailable(format!("the system web view could not start: {why}"))
 }
 
-/// Builds the view for `window`, or says why none can be made. No platform builds one yet.
-pub fn open(_window: &dyn HasWindowHandle, _spec: Spec) -> Result<Box<dyn View>, Unavailable> {
-    Err(Unavailable(NO_ENGINE.into()))
+/// Why no view can be made for a window of this kind.
+fn no_view(raw: &Result<RawWindowHandle, HandleError>) -> Unavailable {
+    let words = match raw {
+        Ok(RawWindowHandle::Win32(_) | RawWindowHandle::Xlib(_) | RawWindowHandle::Xcb(_)) => {
+            "this build has no web view for this window yet"
+        }
+        _ => WHERE_VIEWS_WORK,
+    };
+    Unavailable(words.into())
+}
+
+/// Whether any view can be made for `window`, before one is asked for: the window asks a page's grant only if so.
+pub fn available(window: &dyn HasWindowHandle) -> Result<(), Unavailable> {
+    let raw = window.window_handle().map(|h| h.as_raw());
+    #[cfg(windows)]
+    if let Ok(RawWindowHandle::Win32(_)) = raw {
+        return Ok(());
+    }
+    Err(no_view(&raw))
+}
+
+/// Builds the view for `window`, or says why none can be made. Only Windows builds one so far.
+pub fn open(window: &dyn HasWindowHandle, spec: Spec) -> Result<Box<dyn View>, Unavailable> {
+    let raw = window.window_handle().map(|h| h.as_raw());
+    #[cfg(windows)]
+    if let Ok(RawWindowHandle::Win32(_)) = raw {
+        return windows::open(window, spec).map(|view| Box::new(view) as Box<dyn View>);
+    }
+    #[cfg(not(windows))]
+    let _ = spec;
+    Err(no_view(&raw))
 }
 
 #[cfg(test)]

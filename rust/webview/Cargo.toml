@@ -8,3 +8,16 @@ license.workspace = true
 [dependencies]
 # The window's own handle, as winit hands it out: `open` and `available` take it.
 raw-window-handle = "0.6"
+# The origin rule: the URL's own parser decides what a user-info form or a default port is.
+url = "2"
+
+[target.'cfg(windows)'.dependencies]
+# The system web view on Windows (WebView2), as the window's own child. No default features: the Linux web view stack
+# is for a different target and a different process.
+wry = { version = "=0.58.2", default-features = false }
+
+[target.'cfg(windows)'.dev-dependencies]
+# The desktop tests: a winit window to build the view in, a page server on loopback, a posted key.
+winit = { workspace = true }
+tokio = { workspace = true }
+windows = { version = "=0.62.2", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
