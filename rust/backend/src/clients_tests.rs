@@ -559,12 +559,15 @@ mod update_state_bound_tests {
     use std::time::{Duration, Instant};
 
     /// Ends a read that hangs on the FIFO at `0` when the test ends, however it ends: a held writer lets the reader's
-    /// open return, and its drop is the reader's end of file. A runtime waits for its blocking threads when it drops.
+    /// open return, and its drop is the reader's end of file. The FIFO's name is removed while the writer is held, so
+    /// the reading owed behind the hung one, which begins only after that end of file, finds no file at `0` and cannot
+    /// open the FIFO again with no writer left. A runtime waits for its blocking threads when it drops.
     struct Release(std::path::PathBuf);
     impl Drop for Release {
         fn drop(&mut self) {
-            drop(std::fs::OpenOptions::new().read(true).write(true).open(&self.0));
+            let writer = std::fs::OpenOptions::new().read(true).write(true).open(&self.0);
             let _ = std::fs::remove_file(&self.0);
+            drop(writer);
         }
     }
 
