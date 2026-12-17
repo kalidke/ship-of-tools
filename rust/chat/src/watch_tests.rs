@@ -635,3 +635,32 @@ fn a_delivering_channel_is_a_channel_id() {
     assert_eq!(w.deliver(""), Err(WatchError::Invalid));
     assert_eq!(w.deliver(C), Ok(()));
 }
+
+#[tokio::test]
+async fn a_counted_channels_records_and_deletes_are_handed_over() {
+    let other = "C0BBBB";
+    let service = Service::inert(test_api());
+    let mut w = service.watches().unwrap();
+    w.count(C).unwrap();
+    let mut reply = rec_in(C, "5.000000", "2.000000", "reply");
+    reply.origin = Origin::Row;
+    // Watched or not, root or reply, any origin; an edit, another channel's records and its delete are not handed over.
+    service.feed(new("9.000000", "late"));
+    service.feed(Normalized::New(reply));
+    service.feed(edited("9.000000", "edit"));
+    service.feed(Normalized::New(rec_in(other, "6.000000", "6.000000", "elsewhere")));
+    service.feed(Normalized::Deleted { workspace: "T0TEAM".into(), channel: other.into(), ts: ts("6.000000") });
+    service.feed(deleted("9.000000"));
+    let a = w.pump(&service);
+    assert_eq!(texts_of(&a), ["late", "reply"]);
+    assert_eq!(a.gone, [(C.to_string(), ts("9.000000"))], "the delete of a counted channel");
+    assert!(w.pump(&service).gone.is_empty(), "a delete handed over twice");
+    // A channel that only delivers hands over its records and no delete, and counting is no watch.
+    w.deliver(other).unwrap();
+    service.feed(Normalized::New(rec_in(other, "7.000000", "7.000000", "delivered")));
+    service.feed(Normalized::Deleted { workspace: "T0TEAM".into(), channel: other.into(), ts: ts("7.000000") });
+    let a = w.pump(&service);
+    assert_eq!((texts_of(&a), a.gone.len()), (vec!["delivered".to_string()], 0));
+    assert_eq!(w.state(C), None, "a counted channel became a watch");
+    assert_eq!(w.count("not a channel"), Err(WatchError::Invalid));
+}

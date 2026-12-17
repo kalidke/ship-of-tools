@@ -34,6 +34,12 @@ pub fn is_mail(r: &ChatRecord, mail_after: &Ts) -> bool {
     matches!(r.origin, Origin::Member | Origin::Drawer) && ts_key(&r.ts) > after && ts_key(&r.thread_ts) > after
 }
 
+/// Whether a member's post is by the Slack account `owner`, the one whose user token this chat holds: the one decision
+/// of a post's being the person's own, for the mail's first line and for the counts. No owner, or an empty one, is no post's.
+pub fn by_owner(r: &ChatRecord, owner: Option<&str>) -> bool {
+    r.origin == Origin::Member && owner.is_some_and(|o| !o.is_empty() && r.author.id == o)
+}
+
 /// The record as one mail body, at most `MAX_MAIL` bytes for a record within wire's bounds: the files that cannot fit
 /// beside the header become a count, then the text is cut once, after escaping, to the longest prefix that fits. The
 /// ts line ends ` cut` when anything is missing: text or a file dropped here, or the record says it cut its text, left
@@ -42,7 +48,7 @@ pub fn is_mail(r: &ChatRecord, mail_after: &Ts) -> bool {
 /// `filed_of` reads. The first line names the channel as `#<name> (<id>)` when the caller holds the channel's `name` (the
 /// service's name cache, so no call is made for it), else by its id alone.
 pub fn body(r: &ChatRecord, owner: Option<&str>, name: Option<&str>) -> String {
-    let mine = r.origin == Origin::Member && owner.is_some_and(|o| !o.is_empty() && r.author.id == o);
+    let mine = by_owner(r, owner);
     let text = decoded(r);
     let said = r.truncated || r.omitted || r.files_omitted > 0;
     let mut shown = r.files.len();

@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-use sot_protocol::chat::ChatRecord;
+use sot_protocol::chat::{ChatRecord, Ts};
 
 use crate::normalize::{ts_key, valid_id, Normalized};
 use crate::service::{Service, ENDED, FREE, HELD};
@@ -64,10 +64,14 @@ pub enum Loaded {
     Stale,
 }
 
-/// What one take of the socket gave the delivering channels, with the gap number the model knew.
+/// What one take of the socket gave the delivering and counted channels, with the gap number the model knew.
 pub struct Arrived {
-    /// Every new record taken, root or reply, any origin, in take order (not `ts` order).
+    /// Every new record taken of a delivering or a counted channel, root or reply, any origin, in take order (not `ts`
+    /// order). A caller of one kind skips the other's channels.
     pub records: Vec<ChatRecord>,
+    /// Each delete taken of a counted channel (channel and `ts`), in take order. No delete of a channel only delivering is
+    /// handed over.
+    pub gone: Vec<(String, Ts)>,
     /// The highest gap number seen; it only rises, and `reconcile` clearing the gap does not lower it.
     pub gap: u64,
 }
@@ -135,16 +139,18 @@ pub struct Watches {
     /// Channels whose every new record is handed over, apart from `channels`: none is a watch, so none keeps
     /// `reconcile` from clearing the gap.
     delivering: HashSet<String>,
+    /// Channels whose every new and deleted record is handed over, as `delivering`'s new ones are, for the counts.
+    counted: HashSet<String>,
 }
 
 impl Watches {
     pub(crate) fn claimed(claim: Arc<AtomicU8>) -> Watches {
-        Watches { claim: Some(claim), gap: None, seen: 0, tickets: 0, channels: HashMap::new(), delivering: HashSet::new() }
+        Watches { claim: Some(claim), gap: None, seen: 0, tickets: 0, channels: HashMap::new(), delivering: HashSet::new(), counted: HashSet::new() }
     }
 
     #[cfg(test)]
     pub(crate) fn new() -> Watches {
-        Watches { claim: None, gap: None, seen: 0, tickets: 0, channels: HashMap::new(), delivering: HashSet::new() }
+        Watches { claim: None, gap: None, seen: 0, tickets: 0, channels: HashMap::new(), delivering: HashSet::new(), counted: HashSet::new() }
     }
 
     pub(crate) fn claims(&self, claim: &Arc<AtomicU8>) -> bool {
@@ -174,6 +180,17 @@ impl Watches {
             return Err(WatchError::Invalid);
         }
         self.delivering.insert(channel.into());
+        Ok(())
+    }
+
+    /// Hand over every new and deleted record of a channel from here on, as `deliver` does for the new ones: the counts'
+    /// feed, whether or not anything watches or delivers the channel. It is refused as `deliver` refuses; its bound is the
+    /// configuration's.
+    pub fn count(&mut self, channel: &str) -> Result<(), WatchError> {
+        if !valid_id(channel) {
+            return Err(WatchError::Invalid);
+        }
+        self.counted.insert(channel.into());
         Ok(())
     }
 
@@ -225,7 +242,7 @@ impl Watches {
     #[must_use]
     pub fn begin(&mut self, channel: &str, service: &Service) -> (Option<u64>, Arrived) {
         if self.ended() {
-            return (None, Arrived { records: Vec::new(), gap: self.seen });
+            return (None, Arrived { records: Vec::new(), gone: Vec::new(), gap: self.seen });
         }
         let arrived = self.apply_taken(service.take(self));
         (self.start(channel), arrived)
@@ -260,16 +277,17 @@ impl Watches {
     pub(crate) fn apply_taken(&mut self, taken: Taken) -> Arrived {
         self.sync(taken.gap);
         let mut records = Vec::new();
+        let mut gone = Vec::new();
         for event in &taken.events {
             // Before `apply`'s top-level filter: a reply, a broadcast and a row's post are handed over too.
-            if let Normalized::New(r) = event {
-                if self.delivering.contains(&r.channel) {
-                    records.push(r.clone());
-                }
+            match event {
+                Normalized::New(r) if self.delivering.contains(&r.channel) || self.counted.contains(&r.channel) => records.push(r.clone()),
+                Normalized::Deleted { channel, ts, .. } if self.counted.contains(channel) => gone.push((channel.clone(), ts.clone())),
+                _ => {}
             }
             self.apply(event);
         }
-        Arrived { records, gap: self.seen }
+        Arrived { records, gone, gap: self.seen }
     }
 
     #[cfg(test)]
