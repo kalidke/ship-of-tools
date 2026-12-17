@@ -109,7 +109,10 @@ fn a_terminal_write_failure_latches_the_connection_closed() {
     if !run_isolated("client::a_terminal_write_failure_latches_the_connection_closed") {
         return;
     }
-    let (_dir, path, server) = bind_row();
+    let dir = private_tmp();
+    let path = row_path(dir.path());
+    let run = RowRun::new("run-one", "ready");
+    let server = RowServer::bind(&path, Arc::clone(&run)).expect("bind");
     let client = raw_client(&path);
 
     // A first line that is no frame: the row ends the connection.
@@ -117,6 +120,14 @@ fn a_terminal_write_failure_latches_the_connection_closed() {
     let c = Arc::clone(&client);
     let eof = sot_platform::test_wait::within(TIMEOUT, "the row's close", move || c.read(&mut [0u8; 16]));
     assert!(matches!(eof, Ok(0)), "the row ends the connection: {eof:?}");
+    // End of stream says the row shut its end down, not that it closed it: macOS takes a peer's writes into a stream
+    // shut down but still open and discards them with no error, so the write below waits until the row has let go.
+    let r = Arc::clone(&run);
+    sot_platform::test_wait::within(TIMEOUT, "the row to release the connection", move || {
+        while r.open_connections() != 0 {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    });
 
     let chunk = vec![0xABu8; 64 * 1024];
     let mut result = Ok(());

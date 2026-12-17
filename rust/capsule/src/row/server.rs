@@ -490,6 +490,10 @@ fn serve_io<R: BufRead, W: Write + Send + 'static>(
     // then ends the stream.
     run.close(id);
     let _ = writer.join();
+    // The reader's half is closed before the slot returns, so that a slot back means the stream is closed on every
+    // side: a stream shut down but still open is not a closed one for its peer (macOS takes a peer's writes into it and
+    // discards them with no error until the last descriptor closes).
+    drop(reader);
     run.released(id);
     drop(slot);
 }
@@ -597,3 +601,7 @@ fn requests<R: std::io::BufRead>(reader: &mut R, id: ConnId, run: &Arc<RowRun>) 
 fn answer(run: &RowRun, id: ConnId, req: &Frame, res: &impl serde::Serialize) {
     run.send(id, Frame::res(req.id, &req.op, serde_json::to_value(res).unwrap_or_default()), None);
 }
+
+#[cfg(test)]
+#[path = "server_tests.rs"]
+mod tests;
