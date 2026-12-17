@@ -52,6 +52,15 @@ through the channel types below.
   tells each daemon again at its next `Connected`. Tests: `a_shown_report_reaches_only_a_daemon_that_takes_it`,
   `the_accepted_hello_sets_whether_the_connection_takes_a_shown_report`, `a_shown_report_is_not_replayed` (`outbox_tests.rs`), and the golden's `fe.shown` row in
   `every_request_kind_and_its_error_reply_match_the_golden`.
+- The hub's counts of new chat posts are read only by a daemon told so, and a seen is written only to one that sends them: the
+  window's hello says `reads_chat_counts`, and each `chat.counts` evt is one `IncomingEvt::ChatCounts` (wire's `ChatCounts`),
+  tagged with its host; the evt is the latest state, never a change, and one that does not parse is a warning and no event.
+  `OutgoingReq::ChatSeen` (`chat.seen`) is written only on a connection that has been sent a `chat.counts` (the steady loop's
+  one flag, set by the first frame it reads); on any other it is dropped with nothing written and no event, since an older
+  daemon would answer it as an unknown op. It is fire-and-forget and replayable: a seen is idempotent and rechecked by the
+  daemon. Tests: `the_windows_hello_says_it_reads_chat_counts`, `a_chat_counts_evt_decodes_into_its_typed_event`,
+  `a_seen_goes_only_to_a_daemon_that_counts` (which also pins the line written; the golden's fake daemon sends no counts, so it
+  holds no `chat.seen` row).
 - A post sent only to a daemon whose door posts plain text: each connection keeps its own hello's
   `HelloRes::posts_plain_text` (`SessionState`), and a `chat.post`, on a connection whose hello did not say it, is answered
   `ChatEvt::PostNotSent` and never written (that daemon sends the text as given, so `<!channel>` would ping). Tests:
@@ -136,7 +145,7 @@ through the channel types below.
   `reply_tests::an_update_state_evt_decodes_into_its_typed_event`.
 - The project chat is typed edges on the host's one control connection, so a remote host's chat costs no login and no
   channel (M7; `a_remote_host_costs_one_login_for_control_pages_and_rows` sends a resolve, a watch and a post, and the
-  others share their path): `OutgoingReq::{ChatResolve, ChatWatch, ChatUnwatch, ChatHistory, ChatPost, ChatPostFile, ChatFile, ChatConnect, ChatWorkspaces, ChatChannels, ChatPair}`
+  others share their path): `OutgoingReq::{ChatResolve, ChatWatch, ChatUnwatch, ChatSeen, ChatHistory, ChatPost, ChatPostFile, ChatFile, ChatConnect, ChatWorkspaces, ChatChannels, ChatPair}`
   and `IncomingEvt::Chat(ChatEvt)` (transport/ops/chat.rs). A reply carries the request it answers (the row, target,
   history query or post), and is `Done`, `Unsupported` (an older daemon's exact unknown-op answer, which ends only that
   request: `old_daemon_chat_refusal_preserves_other_requests`) or `Refused(code)` (`Other` for a code the window does not
@@ -215,7 +224,7 @@ Each connection is one row of docs/integration.md, owned by its provider. Provid
 `file.write`, `file.delete`, `file.download`, `file.upload`, `dir.create`, `repl.eval`, `repl.run_file`,
 `repl.interrupt`, `repl.execute`, `kernel.request`, `math.render`, `pluto.open`, `monitor.subscribe`,
 `monitor.unsubscribe`, `monitor.history`, `repl.frame`, `monitor.tick`, `video.open`, `docs.open`, `quarto.open`,
-`page.reply`, `selection.set`, `chat.resolve`, `chat.watch`, `chat.unwatch`, `chat.history`, `chat.post`, `chat.file`, `chat.connect`, `chat.workspaces`, `chat.channels`, `chat.pair`, `chat.changed`, `chat.status`, `proxy.connect`, `ensure_proxy_for_url`, `pipe_one`.
+`page.reply`, `selection.set`, `chat.resolve`, `chat.watch`, `chat.unwatch`, `chat.seen`, `chat.history`, `chat.post`, `chat.file`, `chat.connect`, `chat.workspaces`, `chat.channels`, `chat.pair`, `chat.changed`, `chat.status`, `chat.counts`, `proxy.connect`, `ensure_proxy_for_url`, `pipe_one`.
 
 ## Folders
 - `transport/`: the per-host connection task: connect, hello, the steady loop, reply matching.

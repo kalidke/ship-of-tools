@@ -158,6 +158,8 @@ where
     ping_interval.tick().await; // first tick fires immediately; consume it
     let mut slot = WriteSlot::default();
     let (mut ping_due, mut closed) = (false, false);
+    // Whether this connection has been sent a `chat.counts`: only then does the daemon take a `chat.seen`.
+    let mut counted = false;
     loop {
         if ping_due && slot.is_idle() {
             ping_due = false;
@@ -200,6 +202,10 @@ where
                     // This daemon's hello did not say it serves words; it would answer with the page's picture.
                     answer_locally(evt_tx, &host, window, IncomingEvt::PageWords { node_id, workspace_id, page, serial, reply: PageWordsReply::Unsupported });
                 }
+                Some(OutgoingReq::ChatSeen { .. }) if !counted => {
+                    // This daemon has told this window no counts, so it would answer the request as an unknown op. Nothing
+                    // is written and no event follows.
+                }
                 Some(OutgoingReq::ChatPost { req }) if !session.posts_plain_text => {
                     // This daemon's door sends the text as given, so `<!channel>` would ping; the post is never written.
                     answer_locally(evt_tx, &host, window, IncomingEvt::Chat(ChatEvt::PostNotSent { req }));
@@ -220,6 +226,7 @@ where
                 let (rx_back, read) = done;
                 read_fut = Some(Box::pin(read_owned(rx_back)));
                 let (frame, blob) = read?;
+                counted |= frame.op == op::CHAT_COUNTS;
                 note_revision(frame.rev, &mut session.memory, &host, &mut session.gate);
                 handle_response_frame(frame, blob, pending, evt_tx, &host);
                 window.request_redraw();

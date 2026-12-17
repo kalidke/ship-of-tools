@@ -465,6 +465,13 @@ pub(super) fn handle_response_frame(
         }
         return;
     }
+    if frame.kind == sot_protocol::Kind::Evt && frame.op == op::CHAT_COUNTS {
+        match serde_json::from_value::<sot_protocol::ops::ChatCounts>(frame.payload) {
+            Ok(counts) => emit(IncomingEvt::ChatCounts(counts)),
+            Err(e) => tracing::warn!(error = %e, "chat.counts evt parse failed"),
+        }
+        return;
+    }
     if frame.kind == sot_protocol::Kind::Evt && (frame.op == op::CHAT_CHANGED || frame.op == op::CHAT_STATUS) {
         on_chat_event(frame, &emit);
         return;

@@ -55,3 +55,25 @@ async fn the_windows_hello_says_it_reads_terminal_color() {
     let frame = sot_protocol::codec::read_frame_blocking(&mut std::io::BufReader::new(&wire[..])).unwrap();
     assert_eq!(frame.payload["reads_terminal_color"], true, "{}", frame.payload);
 }
+
+/// The window's hello says it reads the hub's counts of new posts (the session strip's `#n`); the daemon sends
+/// `chat.counts` only to a window that says so.
+#[tokio::test]
+async fn the_windows_hello_says_it_reads_chat_counts() {
+    let _env = crate::net::state::test_env::set_test_env();
+    let session = super::SessionState {
+        host: "h".to_string(),
+        memory: crate::net::state::SessionMemory::fresh(),
+        gate: super::StateSaveGate::new(),
+        takes_drawing: false,
+        draws_pages: false,
+        posts_plain_text: false,
+        serves_page_words: false,
+        takes_page_words: false,
+        takes_shown: false,
+    };
+    let mut wire = Vec::new();
+    super::send_hello(&mut wire, 1, &session, None).await.unwrap();
+    let frame = sot_protocol::codec::read_frame_blocking(&mut std::io::BufReader::new(&wire[..])).unwrap();
+    assert_eq!(frame.payload["reads_chat_counts"], true, "{}", frame.payload);
+}

@@ -619,3 +619,35 @@ async fn a_shown_report_reaches_only_a_daemon_that_takes_it() {
         assert_eq!(rig.events.try_iter().count(), 0, "takes={takes}: no event follows a report");
     }
 }
+
+/// A seen goes only to a connection that has been sent a `chat.counts`; on any other it is never written and no event
+/// follows (an older daemon would answer it as an unknown op), and the request behind it still goes.
+#[tokio::test]
+async fn a_seen_goes_only_to_a_daemon_that_counts() {
+    let seen = || OutgoingReq::ChatSeen {
+        req: serde_json::from_value(serde_json::json!({ "target": { "row": "r", "workspace": "T1", "channel": "C1" }, "ts": "1700000000.000100" })).unwrap(),
+    };
+    for counts in [false, true] {
+        let mut rig = rig(1 << 16, NEVER, 1);
+        if counts {
+            put(&mut rig.far_wr, &Frame::evt(op::CHAT_COUNTS, serde_json::json!({ "channels": [] }))).await;
+            let t0 = std::time::Instant::now();
+            let told = loop {
+                match rig.events.try_recv() {
+                    Ok((_, told)) => break told,
+                    Err(_) if t0.elapsed() < WAIT => tokio::time::sleep(Duration::from_millis(5)).await,
+                    Err(_) => panic!("the counts did not reach the window"),
+                }
+            };
+            assert!(matches!(told, IncomingEvt::ChatCounts(_)), "{told:?}");
+        }
+        rig.out_tx.as_ref().unwrap().send(seen()).unwrap();
+        rig.out_tx.as_ref().unwrap().send(OutgoingReq::ChatResolve { row: "r".into() }).unwrap();
+        let (req, _) = tokio::time::timeout(WAIT, codec::read_frame(&mut rig.far_rd)).await.expect("a request reaches the daemon").unwrap();
+        assert_eq!(req.op == op::CHAT_SEEN, counts, "counts={counts}: the first frame written is {}", req.op);
+        if counts {
+            assert_eq!(req.payload, serde_json::json!({ "target": { "row": "r", "workspace": "T1", "channel": "C1" }, "ts": "1700000000.000100" }));
+        }
+        assert_eq!(rig.events.try_iter().count(), 0, "counts={counts}: no event follows a seen");
+    }
+}

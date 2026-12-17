@@ -723,3 +723,27 @@ async fn docs_open_reply_carries_its_slot() {
     let events: Vec<_> = evt_rx.try_iter().map(|(_, evt)| evt).collect();
     assert!(matches!(events.as_slice(), [IncomingEvt::DocsOpened { result: Ok(_) }]), "{events:?}");
 }
+
+/// A `chat.counts` evt is the one typed event with the hub's counts, tagged with its host; a payload that is no counts
+/// (one count more than the wire's bound included) is a warning and no event, never the generic one.
+#[test]
+fn a_chat_counts_evt_decodes_into_its_typed_event() {
+    let told = |payload: serde_json::Value| {
+        let (evt_tx, evt_rx) = std::sync::mpsc::channel();
+        let mut pending: HashMap<u64, PendingKind> = HashMap::new();
+        handle_response_frame(Frame::evt(op::CHAT_COUNTS, payload), None, &mut pending, &evt_tx, &"hub".to_string());
+        evt_rx.try_iter().collect::<Vec<(HostKey, IncomingEvt)>>()
+    };
+    let one = serde_json::json!({ "workspace": "T1", "channel": "C1", "posts": 3, "mentions": 1, "more": false, "rows": ["repo__box"], "marks": "slack" });
+    match told(serde_json::json!({ "channels": [one] })).as_slice() {
+        [(host, IncomingEvt::ChatCounts(counts))] => {
+            assert_eq!(host, "hub");
+            assert_eq!((counts.channels.len(), counts.channels[0].posts, counts.channels[0].mentions), (1, 3, 1));
+        }
+        other => panic!("{other:?}"),
+    }
+    let many = vec![one.clone(); sot_protocol::ops::MAX_COUNTED + 1];
+    for no_counts in [serde_json::json!({ "channels": many }), serde_json::json!({ "channels": 7 }), serde_json::json!({})] {
+        assert!(told(no_counts.clone()).is_empty(), "{no_counts}");
+    }
+}

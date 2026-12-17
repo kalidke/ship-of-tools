@@ -190,6 +190,8 @@ impl State {
                 }
                 crate::net::transport::IncomingEvt::Update { state } => self.update_mark.told(&event_host, state),
                 crate::net::transport::IncomingEvt::Chat(evt) => self.on_chat(&event_host, evt),
+                // No pane reads the hub's counts yet.
+                crate::net::transport::IncomingEvt::ChatCounts(_) => {}
                 crate::net::transport::IncomingEvt::Selection { req, reply } => {
                     self.on_selection_reply(&event_host, &req, reply)
                 }

@@ -373,6 +373,10 @@ pub enum OutgoingReq {
     ChatResolve { row: String },
     ChatWatch { target: sot_protocol::ops::ChatTarget },
     ChatUnwatch { target: sot_protocol::ops::ChatTarget },
+    /// A Chat drawer showed the person the channel's newest post, so its count clears (`chat.seen`). Fire-and-forget, never
+    /// answered here, and written only on a connection that has been sent a `chat.counts` (`steady`): an older daemon would
+    /// answer it as an unknown op. A seen is idempotent and rechecked by the daemon, so a replay is harmless.
+    ChatSeen { req: sot_protocol::ops::ChatSeenReq },
     ChatHistory { req: sot_protocol::ops::ChatHistoryReq },
     /// One post, written on one connection at most and never retried; posts on one connection are unordered, so the
     /// owner sends the next only after the last one's reply.
@@ -516,6 +520,7 @@ impl OutgoingReq {
             | OutgoingReq::ChatWorkspaces
             | OutgoingReq::ChatChannels { .. }
             | OutgoingReq::ChatUnwatch { .. }
+            | OutgoingReq::ChatSeen { .. }
             | OutgoingReq::FileDownload { .. }
             | OutgoingReq::FileUpload { .. }
             | OutgoingReq::MonitorSubscribe
@@ -589,6 +594,7 @@ pub(super) async fn send_request<W: AsyncWrite + Unpin>(
         OutgoingReq::ChatUnwatch { target } => {
             send_chat(&mut tx, pending, id, op::CHAT_UNWATCH, sot_protocol::ops::ChatUnwatchReq { target }, None).await?
         }
+        OutgoingReq::ChatSeen { req } => send_chat(&mut tx, pending, id, op::CHAT_SEEN, req, None).await?,
         OutgoingReq::ChatHistory { req } => {
             let kind = PendingKind::ChatHistory { req: req.clone() };
             send_chat(&mut tx, pending, id, op::CHAT_HISTORY, req, Some(kind)).await?

@@ -580,6 +580,9 @@ pub enum IncomingEvt {
     },
     /// The project chat's replies and pushed events (`ops/chat.rs`): typed, never bytes. No view reads them yet.
     Chat(ChatEvt),
+    /// A `chat.counts` evt: the hub's counts of new posts, the latest state of every channel that has any (never a
+    /// change), one per daemon, tagged with the host it came from. A daemon that predates it sends none.
+    ChatCounts(sot_protocol::ops::ChatCounts),
     /// A page's words, or why there are none, for the request that named this file, row and page (`OutgoingReq::PageWords`),
     /// with the `serial` that request carried: the window's owner of the page's selection takes the reply only if it is the
     /// serial it asked with.
