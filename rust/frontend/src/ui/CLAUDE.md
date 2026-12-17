@@ -1259,8 +1259,8 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   with none declared, `monitor_host`'s default; a declared hub this window does not dial is asked nothing and named at the
   press; another computer's hello asks nothing, `home::page_to_ask`), and only where a view can be made at all
   (`sot_webview::available`, asked once: where none can be, the hub holds no grant for the window) and only of a daemon that
-  keeps a window's page place (`IncomingEvt::Connected`'s `keeps_page_slots`, from the hello's `takes_shown`, which the
-  release before the places lacks: such a daemon drops the slot, so a grant asked at each hello would spend one of the
+  keeps a window's page place (`IncomingEvt::Connected`'s `keeps_page_slots`, the hello's own word of that name, which no daemon built before the places
+  says: such a daemon drops the slot, so a grant asked at each hello would spend one of the
   window's eight and the page would reload at each reconnect), the window sends `docs.open` with the
   `home_base` slot, the reply scope `all` and the shared right (the hello is the only ask, so a slot has one open in
   flight on a link; a link that drops during it tells the owner nothing, and the next hello asks again), and the hub's reply (`IncomingEvt::DocsSlotOpened`, through the page proxy

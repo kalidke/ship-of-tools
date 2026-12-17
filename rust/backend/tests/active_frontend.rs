@@ -563,6 +563,7 @@ async fn what_the_window_in_use_shows_is_read_by_any_client() {
     let body = async {
         let (mut reader, mut id_r, hello) = connect_reading_hello(&env.socket_path, "shown-reader", "cli", "shown-reader").await;
         assert_eq!(hello["takes_shown"], true, "the hello says the daemon takes a report: {hello}");
+        assert_eq!(hello["keeps_page_slots"], true, "the hello says the daemon keeps a window's page place: {hello}");
         let none = call(&mut reader, id_r, op::FE_SHOWN_READ, serde_json::json!({})).await;
         id_r += 1;
         assert_eq!(none["code"], "no_window", "{none}");

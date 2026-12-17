@@ -163,6 +163,19 @@ mod hello_version_tests {
         assert_eq!(serde_json::to_value(&res).unwrap()["takes_shown"], serde_json::json!(true));
     }
 
+    /// A hello reply says whether the daemon keeps a window's page place (`keeps_page_slots`), a word of its own: a reply
+    /// with `takes_shown` and no `keeps_page_slots` (the candidate before the places) reads as keeping none.
+    #[test]
+    fn a_hello_reply_without_keeps_page_slots_reads_false() {
+        let before = r#"{"session_id":"s1","revision":3,"snapshot_pending":false,"takes_shown":true}"#;
+        let res: HelloRes = serde_json::from_str(before).expect("a reply without the field");
+        assert!(res.takes_shown && !res.keeps_page_slots);
+        assert_eq!(serde_json::to_value(&res).unwrap().get("keeps_page_slots"), None, "false is not written");
+        let says = r#"{"session_id":"s1","revision":3,"snapshot_pending":false,"takes_shown":true,"keeps_page_slots":true}"#;
+        let res: HelloRes = serde_json::from_str(says).expect("a reply with the field");
+        assert_eq!(serde_json::to_value(&res).unwrap()["keeps_page_slots"], serde_json::json!(true));
+    }
+
     #[test]
     fn proxy_connect_req_round_trips_and_token_is_optional() {
         // ADR 0035 handshake shapes. `token` absent on the wire must parse

@@ -440,7 +440,9 @@ name is in this crate's one op table.
     `HelloRes.takes_shown` is defaulted and left out when false, so a window sends a report only where the hello said it; a daemon
     built before it answers the op as unknown. Mechanism: two ops and a defaulted field, so `PROTOCOL_VERSION` stays 4. Tests
     `ops/shown_tests.rs`: `the_shown_payloads_round_trip_and_refuse_what_is_out_of_bounds`, `the_refusal_codes_are_fixed`;
-    `ops/session_tests.rs`: `a_hello_reply_without_takes_shown_reads_false`.
+    `ops/session_tests.rs`: `a_hello_reply_without_takes_shown_reads_false`. A window's page place (`docs.open`'s `slot`, pages'
+    contract) has a word of its own: `HelloRes.keeps_page_slots`, defaulted and left out when false, since the candidate before
+    the places answers `takes_shown` and drops the slot (`a_hello_reply_without_keeps_page_slots_reads_false`).
 
 19. **The shared workspace's four ops are in the one table, their payloads raw JSON.** `shared.join` (`{"invitation"}`, an
     invitation's text; the reply `{ok, workspace, member}` or `{error}` with words that never hold the invitation),

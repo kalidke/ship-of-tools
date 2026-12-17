@@ -329,21 +329,23 @@ async fn a_hello_says_whether_the_daemon_posts_as_the_person_and_an_old_daemon_d
     assert_eq!(seen, [("posts-as-person", true), ("old-daemon-chat", false)]);
 }
 
-/// The hello's word that the daemon reads a window's report of what it shows (`takes_shown`, which no daemon of the release
-/// before the page places has and every daemon since has) is the window's word that the daemon keeps a page place: the
-/// `Connected` event says so, and a daemon that predates it reads as keeping none.
+/// The hello's word that the daemon keeps a page place (`keeps_page_slots`) is the window's word that it does: the
+/// `Connected` event says so, and a daemon that predates it reads as keeping none, one that answers `takes_shown` but not
+/// the new word (the candidate before the places) included.
 #[tokio::test]
 async fn a_hello_says_whether_the_daemon_keeps_page_places_and_an_old_daemon_does_not() {
     let _env = crate::net::state::test_env::set_test_env();
     let mut says = hello_ok();
-    says["takes_shown"] = serde_json::json!(true);
+    says["keeps_page_slots"] = serde_json::json!(true);
+    let mut before_places = hello_ok();
+    before_places["takes_shown"] = serde_json::json!(true);
     let mut seen = Vec::new();
-    for (host, reply) in [("keeps-places", says), ("old-daemon-places", hello_ok())] {
+    for (host, reply) in [("keeps-places", says), ("old-daemon-places", hello_ok()), ("takes-shown-only", before_places)] {
         let events = events_until_the_daemon_closes(host, reply, Vec::new()).await;
         let flagged = events.iter().any(|e| e.starts_with("Connected") && e.contains("keeps_page_slots: true"));
         seen.push((host, flagged));
     }
-    assert_eq!(seen, [("keeps-places", true), ("old-daemon-places", false)]);
+    assert_eq!(seen, [("keeps-places", true), ("old-daemon-places", false), ("takes-shown-only", false)]);
 }
 
 /// A hello that carries the state of the daemon's update gives it to the window as the one typed event, right after

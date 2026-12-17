@@ -76,8 +76,8 @@ pub enum IncomingEvt {
         /// daemon that predates it, which posts it as the app. The Chat drawer's hint says which.
         posts_as_person: bool,
         /// The daemon keeps a window's page place (`docs.open`'s `slot`): the home page's grant is asked of it at the hello
-        /// and a view is shown from it. Read from `HelloRes::takes_shown`, which no daemon of the release before the
-        /// places has and every daemon since has; an older one drops the slot and spends one of the window's eight
+        /// and a view is shown from it. Read from `HelloRes::keeps_page_slots`, which no daemon before the
+        /// places says; an older one drops the slot and spends one of the window's eight
         /// grants at each reconnect, so the window asks it nothing at the hello.
         keeps_page_slots: bool,
     },

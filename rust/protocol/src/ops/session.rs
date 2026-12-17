@@ -216,6 +216,11 @@ pub struct HelloRes {
     /// when false.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub takes_shown: bool,
+    /// True when this daemon keeps a window's page place, `docs.open`'s `slot`. A daemon built before the places drops the
+    /// slot and counts the open as an ordinary grant, so a window asks it for the home page's grant only when this is
+    /// true. Left out when false. (`takes_shown` is not it: the candidate before the places answers that too.)
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub keeps_page_slots: bool,
     /// The state of this daemon's update when it is the owner of one (wire guarantee 16), read from memory. Left out
     /// when none; absent from a daemon built before the field. A value that is not an update state reads as none and
     /// never refuses the reply.

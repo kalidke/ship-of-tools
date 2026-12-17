@@ -215,6 +215,8 @@ pub async fn handle_hello(
         takes_page_words: true,
         // It reads a window's `fe.shown` report and answers `fe.shown.read` (wire guarantee 18).
         takes_shown: true,
+        // It keeps a window's page place: `docs.open` with a `slot` replaces that slot's grant (the pages contract).
+        keeps_page_slots: true,
         // The state of this daemon's update, from memory (wire guarantee 16); each change after it is an
         // `update.state` event on this connection.
         update,
