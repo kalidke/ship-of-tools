@@ -1108,15 +1108,18 @@ impl State {
         anyhow::ensure!(before.1 > 0, "the Sessions list draws no count");
         anyhow::ensure!(before.2 > 0, "the bottom border draws no total");
         // A post that names the person: the first session's count becomes a filled badge in all three places, where the second
-        // session's stays plain. The fill is the strip's cream, so a few hundred more pixels of it appear in each.
+        // session's stays plain. The fill is the strip's cream under the badge's text, ` @1`: two cells of fill, less what the
+        // two glyphs drawn over it in dark ink cover, which depends on the font (one cell's area and more under a runner's
+        // font, where the development computer's covers less). Half a cell is the least rise asked for: a count with no fill
+        // moves the cream by the few pixels of the active name's glyph edges.
         let plain = self.ink_in("plain-fill", crate::ui::chrome::MENTION_FILL_RGB)?;
         send(mention_evt("ROW1", "CH1", 2, 1))?;
         self.drain_events();
         let filled = self.ink_in("filled", crate::ui::chrome::MENTION_FILL_RGB)?;
-        let cell = (self.canvas.cell_w() * self.canvas.cell_h()) as usize;
+        let half_cell = (self.canvas.cell_w() * self.canvas.cell_h() / 2.0) as usize;
         anyhow::ensure!(
-            filled.0 > plain.0 + cell && filled.1 > plain.1 + cell && filled.2 > plain.2 + cell,
-            "a mention's badge is not filled in the strip, the list and the border: {plain:?} then {filled:?}"
+            filled.0 > plain.0 + half_cell && filled.1 > plain.1 + half_cell && filled.2 > plain.2 + half_cell,
+            "a mention's badge is not filled in the strip, the list and the border: {plain:?} then {filled:?}, half a cell {half_cell}"
         );
         send(counts_evt(&[("ROW1", "CH1", 2), ("ROW2", "CH2", 12)]))?;
         self.drain_events();
