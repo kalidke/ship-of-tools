@@ -1342,7 +1342,8 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   asked. The reply (`DocsSlotOpened` with the `preview` slot, through the page proxy for a remote computer) is the owner's
   `Granted`: its URL builds the view, hidden, at the first grant, and is `Navigate` on the view that stands after it. The owner
   cannot tell a stale reply from a current one (a reply names no file); only the transport's rules above keep one from
-  arriving, and a delay in ending a link that outlasts the redial would reopen that path. Nothing is parked: a row with no
+  arriving, and a stall of the window's thread between its drain of events and its ask that outlasts the redial would
+  reopen that path (the one such stall known is the drop of a view that reported its own end, up to 1 s). Nothing is parked: a row with no
   html file in its preview (every row switch installs another source or none), another file, the home base showing
   (`pane_page_wanted` is none then), a refusal and a reconnect empty the view (`Blank`: hidden, then sent to `about:blank`),
   so the page stops (no fetch, script or sound goes on in a view that is only hidden: measured with the real helper, a hidden
@@ -1350,7 +1351,9 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   helper's end and a new one's start (measured under a virtual display: the window's thread blocked 51 to 53 ms, the page drawn
   270 to 277 ms after the grant, and the pane black for about 110 ms at each build). A return asks again and navigates the view
   that stands (through the client under a virtual display, two navigations returned in under a millisecond and the page was
-  reported 11 to 15 ms after them, where the first page of a built view took 355 ms); a new install of the same file (a change
+  reported 11 to 15 ms after them, where the first page of a built view took 355 ms; a review measured with the real
+  helper that the view, shown again, first draws for 12 to 17 ms the page the pane left, or white for 9 ms, before the
+  next page, about one frame: PANE-PAGE-SHOWS-THE-LAST-PAGE-FOR-A-FRAME); a new install of the same file (a change
   of the file, a reconnect's refetch) is `Navigate` on the URL held; a link that comes back empties the view of that
   computer's page, since a daemon that restarted keeps no URL it granted (`Reconnected`). The view ends only when the window
   does or when it reports its own end (`Gone`, which drops it). A refused page, and a view that ended, leave today's text with

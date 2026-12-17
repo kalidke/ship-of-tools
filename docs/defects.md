@@ -1307,6 +1307,7 @@ owned by `docs/CLAUDE.md`.
   the file navigates the Windows view to the same address with that fragment (`navigate` keeps the current one), which
   Chromium may treat as a same-document navigation with no reload; the Linux view reloaded (measured). Read from
   `rust/webview/src/windows.rs`, not run.
+- **PANE-PAGE-SHOWS-THE-LAST-PAGE-FOR-A-FRAME** [session] A review run on 2026-12-17 with the real helper under a virtual display: when the preview's standing page view is navigated to the next page and shown, it first draws the page the pane left for 12 to 17 ms (two rounds of three) or white for 9 ms (the third), about one frame, before the next page. The view had been sent to `about:blank` at the drop and kept hidden until the show; why it draws the old page is not found. Not measured on Windows.
 - **PANE-PAGE-BUILT-AT-START-UP-SIZE** [note] The preview's page view is built with the window's start-up rectangle and
   then moved to the pane's (`PaneView::place`), on Linux as on Windows (the helper builds at the rectangle it is given),
   so a page that sizes itself once at load lays out at the wrong size until it is loaded again. Read from
