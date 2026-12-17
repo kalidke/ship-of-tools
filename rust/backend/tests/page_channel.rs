@@ -981,3 +981,75 @@ async fn page_reply_rechecks_the_mark_the_handle_and_the_target_without_resuming
         .find(|r| r["workspace_id"] == "stopped-reply").expect("stopped row");
     assert_ne!(row["phase"], "ready");
 }
+
+async fn open_slot(conn: &mut Conn, id: u64, path: &Path, slot: &str, extra: Value) -> Value {
+    let mut request = json!({"path": path, "slot": slot});
+    request.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+    call(conn, id, op::DOCS_OPEN, request).await.payload
+}
+
+/// The home base answers as the browser's open does (every session's reply) whatever scope the window sent, and has the
+/// shared right only when the window asked; a preview page answers nothing and never has the shared right.
+#[tokio::test]
+async fn a_home_base_slot_grant_carries_the_all_scope() {
+    let _serial = SERIAL.lock().await;
+    let (env, mut a) = setup("slot-home-scope").await;
+    let page = env.daemon_project_root.join("queue/index.html");
+    for (id, extra) in [(10, json!({})), (11, json!({"direct": {"scope": "none"}})), (12, json!({"direct": {"scope": "row", "workspace_id": ROW}}))] {
+        let reply = open_slot(&mut a, id, &page, "home_base", extra).await;
+        let site = SiteUrl::parse(reply["url"].as_str().unwrap_or_else(|| panic!("{reply}")));
+        assert_eq!(reply_scope(&site).await, json!({"scope": "all"}), "the slot decides the scope");
+        assert_eq!(shared_right(&site).await, json!(false), "no shared right unless the window asked");
+    }
+    let reply = open_slot(&mut a, 13, &page, "home_base", json!({"shared": true})).await;
+    let site = SiteUrl::parse(reply["url"].as_str().unwrap());
+    assert_eq!(reply_scope(&site).await, json!({"scope": "all"}));
+    assert_eq!(shared_right(&site).await, json!(true), "the window asked for the right");
+    let (mut session, _) = support::connect_and_hello(&env.socket_path).await;
+    let refused = open_slot(&mut session, 14, &page, "home_base", json!({"shared": true})).await;
+    assert_eq!(refused["code"], "not_a_window", "{refused}");
+}
+
+#[tokio::test]
+async fn a_preview_slot_grant_carries_no_scope() {
+    let _serial = SERIAL.lock().await;
+    let (env, mut a) = setup("slot-preview-scope").await;
+    let page = env.daemon_project_root.join("queue/index.html");
+    let reply = open_slot(&mut a, 10, &page, "preview", json!({"direct": {"scope": "all"}, "shared": true})).await;
+    let site = SiteUrl::parse(reply["url"].as_str().unwrap_or_else(|| panic!("{reply}")));
+    assert_eq!(reply_scope(&site).await, json!({"scope": "none"}), "a preview page answers nothing");
+    assert_eq!(shared_right(&site).await, json!(false), "and never has the shared right");
+}
+
+/// A root-relative page cannot keep a slot's grant (the pool holds one site per window and mints its secret anew at each
+/// open), so a slot open of one is refused, and the pool port the window holds is left as it was.
+#[tokio::test]
+async fn a_slot_open_of_a_root_relative_site_is_refused() {
+    let _serial = SERIAL.lock().await;
+    let (env, mut a) = setup("slot-root-relative").await;
+    let folder = env.workspace_project_root.join("slot-pool");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("index.html"), "<script src=\"/a.js\"></script>").unwrap();
+    std::fs::write(folder.join("a.js"), "// asset").unwrap();
+    let held = open(&mut a, &folder.join("index.html")).await;
+    assert!(held.target.contains("?secret="), "an ordinary open rides a pool port");
+    for (id, slot) in [(20, "home_base"), (21, "preview")] {
+        let refused = open_slot(&mut a, id, &folder.join("index.html"), slot, json!({})).await;
+        assert_eq!(refused["code"], "root_relative_links", "{refused}");
+        assert!(refused.get("url").is_none());
+    }
+    assert_eq!(reply_scope(&held).await, json!({"scope": "none"}), "the refusals left the window's pool grant as it was");
+}
+
+#[tokio::test]
+async fn a_slot_open_outside_every_session_folder_is_refused() {
+    let _serial = SERIAL.lock().await;
+    let (env, mut a) = setup("slot-outside").await;
+    let outside = env._runtime_tmp.path().join("outside.html");
+    std::fs::write(&outside, "<p>outside</p>").unwrap();
+    for (id, slot) in [(10, "home_base"), (11, "preview")] {
+        let refused = open_slot(&mut a, id, &outside, slot, json!({})).await;
+        assert_eq!(refused["code"], "outside_workspace", "{refused}");
+        assert!(refused.get("url").is_none());
+    }
+}

@@ -35,7 +35,10 @@ name is in this crate's one op table.
    (`ops/lease_wire_tests.rs`) and docs opens (`ops/pages_tests.rs`). `DocsOpenReq.direct` is an additive field defaulting
    to `ReplyScope::None`; an older frontend's payload without it grants no direct scope. `DocsOpenReq.shared` is the same:
    a bool defaulting to false and left out of the frame when false, so an older payload grants no shared right
-   (`docs_open_grows_by_a_defaulted_shared_right_and_old_payloads_grant_none`). Adding authority must never
+   (`docs_open_grows_by_a_defaulted_shared_right_and_old_payloads_grant_none`). `DocsOpenReq.slot` is the same: `PageSlot`
+   (`none`, `home_base`, `preview`) defaulting to `none` and left out of the frame when `none`, both named variants from the
+   first release that has the field so a later step adds none an older daemon cannot decode
+   (`docs_open_slot_defaults_and_none_is_left_out`). Adding authority must never
    change that default; `CommFileReq.expected_row` is an additive optional field, left out of the frame when unset, so an
    ordinary filing is the one an older daemon reads (`the_expected_row_is_an_optional_wire_field`). An older daemon would
    drop the field and file as an ordinary request, so a request that names a row is never sent to another daemon: the daemon
@@ -478,7 +481,7 @@ Same on all three; the blocking codec is the one the ssh bridge and shell wrappe
 |---|---|---|
 | 1 | envelope cap | `codec_tests.rs`: `an_envelope_at_the_cap_is_written_and_read_by_both_pairs`, `oversize_envelope_is_typed_and_writes_nothing`, `an_envelope_with_no_newline_is_refused_at_the_cap` |
 | 2 | blob exact | `codec_tests.rs`: `file_chunk_blob_is_consumed_no_desync`, `a_blob_of_another_length_than_the_payload_declares_is_refused_before_any_byte_is_written`, `a_declared_blob_length_reserves_at_most_a_small_bound`, `a_truncated_frame_error_carries_no_frame_bytes` |
-| 3 | defaulted growth, protocol integer | `ops/session_tests.rs`: `legacy_hello_req_defaults_to_preversioning`, `legacy_hello_res_defaults_to_preversioning`, `this_process_declares_the_protocol_the_version_and_the_os_account`; `lib_client_wire_tests.rs`: `the_shell_hello_is_this_protocols_hello`; `ops/lease_wire_tests.rs`: `fe_lease_res_defaults`; `ops/pages_tests.rs`: `docs_open_grows_by_a_defaulted_scope_and_old_payloads_grant_none`; `ops/workspace_tests.rs`: `a_list_entry_grows_by_its_last_activity_and_stays_additive`; the integer's refusal at hello is `rust/backend/src/server/hello_protocol_gate_tests.rs` and `rust/backend/tests/admission.rs` (server's) |
+| 3 | defaulted growth, protocol integer | `ops/session_tests.rs`: `legacy_hello_req_defaults_to_preversioning`, `legacy_hello_res_defaults_to_preversioning`, `this_process_declares_the_protocol_the_version_and_the_os_account`; `lib_client_wire_tests.rs`: `the_shell_hello_is_this_protocols_hello`; `ops/lease_wire_tests.rs`: `fe_lease_res_defaults`; `ops/pages_tests.rs`: `docs_open_grows_by_a_defaulted_scope_and_old_payloads_grant_none`, `docs_open_slot_defaults_and_none_is_left_out`; `ops/workspace_tests.rs`: `a_list_entry_grows_by_its_last_activity_and_stays_additive`; the integer's refusal at hello is `rust/backend/src/server/hello_protocol_gate_tests.rs` and `rust/backend/tests/admission.rs` (server's) |
 | 4 | lossy lines | `child_lines_tests.rs`: `every_byte_a_child_writes_reads_as_a_line` |
 | 5 | release predicate | `version_app_version_tests.rs`: `the_bare_version_and_the_release_predicate_never_disagree`, `clean_on_tag_is_the_bare_version_only_from_ci` |
 | 6 | grammars | `annotation_tests.rs`, `physical_scale_tests.rs`, `page_url_tests.rs`, `video_path_tests.rs`, `page_reply_tests.rs::hostile_text_is_refused_and_plain_text_is_marked`, `chat_tests.rs::slack_text_decodes_entities_once_delimited_and_escape_inverts_it` |
@@ -514,7 +517,7 @@ Same on all three; the blocking codec is the one the ssh bridge and shell wrappe
   for the new `page.reply` op. Older daemons refuse the unknown op; older windows drop `page_reply` commands, so no
   protocol integer change is needed.
 - `src/ops/pages.rs` also holds `ReplyScope`, tagged by `scope`: `none`, `row` with `workspace_id`, or `all`.
-  `DocsOpenReq { path, direct, shared }` defaults its scope to `none` and `shared` to false; pages canonicalizes the requested row id or slug and
+  `DocsOpenReq { path, direct, shared, slot }` defaults its scope to `none`, `shared` to false and `slot` to `none`; pages canonicalizes the requested row id or slug and
   attaches authority to one entry. HTTP `states.reply_scope` uses this same representation. The opener's field
   survives the frontend encoder; a missing field means no authority, including with an older frontend that drops it.
   `PageReplyReq.hold` is an additive field defaulting to false (the bar's request): with it, a busy row holds the

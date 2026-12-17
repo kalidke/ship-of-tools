@@ -65,12 +65,35 @@ pub enum ReplyScope {
     All,
 }
 
+/// The place in a window a page fills, where an open belongs to one grant that lives as long as its window: `home_base`
+/// the page that fills the whole window, `preview` the page in the preview pane. Both variants exist from the first
+/// release that knows slots, since a variant an older daemon cannot decode would fail the whole request.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PageSlot {
+    #[default]
+    None,
+    HomeBase,
+    Preview,
+}
+
+impl PageSlot {
+    pub fn is_none(&self) -> bool {
+        *self == Self::None
+    }
+}
+
 /// Open a local page or a folder's index in the OS browser. Missing authority is always ordinary.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DocsOpenReq {
     pub path: String,
     #[serde(default)]
     pub direct: ReplyScope,
+    /// The slot the grant belongs to; `none` is an ordinary open and is left out of the frame. A slot decides the
+    /// grant's reply scope itself (`home_base` all, `preview` none) and `preview` never has the shared right, so
+    /// `direct` and, for `preview`, `shared` are ignored; an older daemon ignores the slot and opens an ordinary grant.
+    #[serde(default, skip_serializing_if = "PageSlot::is_none")]
+    pub slot: PageSlot,
     /// Admits the page to the shared-workspace page verbs. It belongs to the whole grant, not to one entry, and is
     /// independent of `direct`. Only a window may send it, for a page that uses relative URLs.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

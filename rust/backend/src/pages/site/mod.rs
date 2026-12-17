@@ -64,7 +64,7 @@ use tokio::net::TcpStream;
 
 use super::random_token;
 use crate::pages::http::{content_type, read_request, serve_file, write_simple, Request};
-use sot_protocol::ReplyScope;
+use sot_protocol::{PageSlot, ReplyScope};
 
 mod grant;
 use grant::Grant;
@@ -85,6 +85,19 @@ use grant::Grant;
 static SITE_ROOTS: RwLock<BTreeMap<String, (u64, Arc<Grant>)>> = RwLock::new(BTreeMap::new());
 static OWNER_NONCE: RwLock<BTreeMap<u64, std::collections::VecDeque<String>>> = RwLock::new(BTreeMap::new());
 pub(crate) const SITES_PER_WINDOW: usize = 8;
+
+/// What a slot's grant was made for: the canonical entry page, its reply scope and its shared right. An open of the same
+/// key is the grant already held.
+#[derive(PartialEq, Eq)]
+pub(super) struct SlotKey {
+    pub entry: PathBuf,
+    pub scope: ReplyScope,
+    pub shared: bool,
+}
+
+/// A window's slot grants: at most one for each owner and slot, outside `OWNER_NONCE`, so eight ordinary opens never
+/// evict one. The nonce serves from `SITE_ROOTS` like any prefix grant. Lock order: `OWNER_NONCE`, `SLOTS`, `SITE_ROOTS`.
+static SLOTS: RwLock<BTreeMap<(u64, PageSlot), (SlotKey, String)>> = RwLock::new(BTreeMap::new());
 
 pub(crate) mod verbs;
 use verbs::PageVerbs;
@@ -253,6 +266,24 @@ pub(super) fn set_root_scoped(owner: u64, site: Site, entry: &str, scope: ReplyS
     set_grant(owner, Grant::new(site, entry, scope, shared)?)
 }
 
+/// The nonce of `owner`'s grant for `slot`: the one it holds when made for the same `key`, else a new grant that ends
+/// the old one (its URL answers 404). `None` if the CSPRNG couldn't be read. Never enters the eviction queue.
+pub(super) fn set_slot_root(owner: u64, slot: PageSlot, key: SlotKey, site: Site, entry: &str, scope: ReplyScope) -> Option<String> {
+    let grant = Grant::new(site, entry, scope, key.shared)?;
+    let nonce = random_token()?;
+    let mut slots = SLOTS.write().unwrap_or_else(|p| p.into_inner());
+    let mut roots = SITE_ROOTS.write().unwrap_or_else(|p| p.into_inner());
+    if let Some((held, held_nonce)) = slots.get(&(owner, slot)) {
+        if *held == key && roots.contains_key(held_nonce) {
+            return Some(held_nonce.clone());
+        }
+        roots.remove(held_nonce);
+    }
+    roots.insert(nonce.clone(), (owner, Arc::new(grant)));
+    slots.insert((owner, slot), (key, nonce.clone()));
+    Some(nonce)
+}
+
 fn set_grant(owner: u64, grant: Grant) -> Option<String> {
     let nonce = random_token()?;
     let mut sn = OWNER_NONCE.write().unwrap_or_else(|p| p.into_inner());
@@ -281,7 +312,16 @@ pub fn remove_root(owner: u64) {
             embeds.remove(&nonce);
         }
     }
-    drop(sn);
+    let mut slots = SLOTS.write().unwrap_or_else(|p| p.into_inner());
+    let mut roots = SITE_ROOTS.write().unwrap_or_else(|p| p.into_inner());
+    slots.retain(|&(slot_owner, _), (_, nonce)| {
+        let ends = slot_owner == owner;
+        if ends {
+            roots.remove(nonce);
+        }
+        !ends
+    });
+    drop((roots, slots, sn));
     let mut p = POOL.write().unwrap_or_else(|p| p.into_inner());
     p.retain(|_, (s, _, _)| *s != owner);
 }

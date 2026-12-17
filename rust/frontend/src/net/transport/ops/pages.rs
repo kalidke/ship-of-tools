@@ -59,7 +59,7 @@ pub(crate) async fn send_docs_open<W: AsyncWrite + Unpin>(
         &Frame::req(
             id,
             op::DOCS_OPEN,
-            serde_json::to_value(DocsOpenReq { path, direct, shared })?,
+            serde_json::to_value(DocsOpenReq { path, direct, shared, slot: sot_protocol::PageSlot::None })?,
         ),
         None,
     )

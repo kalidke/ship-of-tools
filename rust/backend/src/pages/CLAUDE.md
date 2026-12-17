@@ -45,6 +45,20 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
 - A window keeps its last eight prefix sites (`SITES_PER_WINDOW`): opening a question's page leaves the queue page
   live. The ninth open evicts the oldest nonce; `remove_root` removes every nonce of the owner. The pool still keeps
   one site per owner, so opening a second pool site replaces the first.
+- A window may hold one more grant for each place a page fills in it, `DocsOpenReq.slot`: `home_base` (the page that
+  fills the window) and `preview` (the page in the preview pane); `none`, the default, is an ordinary open. A slot grant
+  is outside the eight: ordinary opens never evict it, and it lasts as long as its window (`remove_root`). A slot open
+  made for the key of the grant the window holds (the canonical entry page, its reply scope and its shared right)
+  answers that grant's URL; a different key ends the old URL (it answers 404) and mints a new one; the two slots are
+  held apart (`site::set_slot_root`, `SLOTS`). A slot decides its authority and the request's fields do not: `home_base`
+  carries the reply scope `all`, as the browser's open does, and the shared right when the window asked (`shared`,
+  with `not_a_window` for a connection that is no window); `preview` carries neither, whatever the request sent. A
+  slot rides the prefix server only: a page with root-relative links is refused, `root_relative_links`, and no pool port
+  moves, since the pool holds one site per window and mints its secret anew at each open. A slot open is confined as an
+  ordinary one (`outside_workspace`). An older daemon ignores the field and opens an ordinary grant, which the eight
+  later opens can evict. Tests: `site/tests.rs::slot_tests` and `tests/page_channel.rs` (`a_home_base_slot_grant_carries_the_all_scope`,
+  `a_preview_slot_grant_carries_no_scope`, `a_slot_open_of_a_root_relative_site_is_refused`,
+  `a_slot_open_outside_every_session_folder_is_refused`).
 - An authenticated opener sets one entry's reply scope with `DocsOpenReq.direct`: `none` (the default), `row` with a
   workspace id, or `all`. A row request resolves an id or slug to the canonical workspace id and refuses a page outside
   that row's canonical project folder, or a row root holding the home folder, with a reason and no URL. The folder's

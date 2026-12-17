@@ -31,3 +31,19 @@ fn docs_open_grows_by_a_defaulted_shared_right_and_old_payloads_grant_none() {
     struct OldDocsOpen { path: String }
     assert_eq!(serde_json::from_value::<OldDocsOpen>(encoded).unwrap().path, "/site/index.html");
 }
+
+#[test]
+fn docs_open_slot_defaults_and_none_is_left_out() {
+    let old: DocsOpenReq = serde_json::from_value(serde_json::json!({"path": "/site/index.html"})).unwrap();
+    assert_eq!(old.slot, PageSlot::None);
+    assert!(serde_json::to_value(&old).unwrap().get("slot").is_none(), "none is left out of the frame");
+    for (name, slot) in [("home_base", PageSlot::HomeBase), ("preview", PageSlot::Preview)] {
+        let request: DocsOpenReq = serde_json::from_value(serde_json::json!({"path": "/site/index.html", "slot": name})).unwrap();
+        assert_eq!(request.slot, slot);
+        let encoded = serde_json::to_value(&request).unwrap();
+        assert_eq!(encoded["slot"], name);
+        #[derive(serde::Deserialize)]
+        struct OldDocsOpen { path: String }
+        assert_eq!(serde_json::from_value::<OldDocsOpen>(encoded).unwrap().path, "/site/index.html");
+    }
+}

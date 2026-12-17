@@ -6,7 +6,7 @@ use anyhow::Result;
 use serde_json::json;
 use sot_protocol::op;
 use sot_protocol::BlobDescriptor;
-use sot_protocol::DocsOpenReq;
+use sot_protocol::{DocsOpenReq, PageSlot};
 use sot_protocol::DocsOpenRes;
 use sot_protocol::ReplyScope;
 use sot_protocol::Frame;
@@ -189,6 +189,14 @@ pub async fn handle_docs_open(
         return Ok(err("only a window opens a page with the shared right".into(), "not_a_window"));
     }
 
+    // A slot decides its grant's authority: the home base answers as the browser's open does, every session's reply, and
+    // may have the shared right when the window asked; the preview's page answers nothing and has no shared right.
+    let (scope, shared) = match req.slot {
+        PageSlot::None => (req.direct.clone(), req.shared),
+        PageSlot::HomeBase => (ReplyScope::All, req.shared),
+        PageSlot::Preview => (ReplyScope::None, false),
+    };
+
     // A page verb already granted a site confined to its target row. Keep that authority through the window's
     // normal docs.open reply and proxy path; never turn it back into a pathname admitted under any workspace.
     match crate::pages::site::granted_page_url(owner, &req.path) {
@@ -232,7 +240,7 @@ pub async fn handle_docs_open(
     // site-root walk below (v0.6.6) needs a bound it cannot climb past, and
     // this is the SAME confinement check's own root, not a second lookup
     // that could disagree with it.
-    let (canon_p, ws_root, direct) = if let ReplyScope::Row { workspace_id } = &req.direct {
+    let (canon_p, ws_root, direct) = if let ReplyScope::Row { workspace_id } = &scope {
         let Some(row) = workspaces.resolve(Some(workspace_id)).filter(|_| !workspace_id.is_empty()) else {
             return Ok(err("the direct-reply workspace is not registered".into(), "unknown_workspace"));
         };
@@ -247,7 +255,7 @@ pub async fn handle_docs_open(
         (page, root, ReplyScope::Row { workspace_id: row.workspace_id.clone() })
     } else {
         match canonicalize_and_workspace_root(p, workspaces) {
-            Some((page, root)) => (page, root, req.direct),
+            Some((page, root)) => (page, root, scope),
             None => {
                 return Ok(err(
                     format!("{} is outside every known workspace root", req.path),
@@ -310,8 +318,16 @@ pub async fn handle_docs_open(
     // link styles resolve. A project's `__site` / genhtml trees open via W again.
     let links = root_relative_links(&entry).await;
     let root_relative = !links.is_empty();
+    // A slot's grant lives on the prefix server alone: the pool holds one site per window and mints its secret anew at
+    // each open, so a root-relative page could not keep a slot's grant.
+    if req.slot != PageSlot::None && root_relative {
+        return Ok(err(
+            format!("{} uses root-relative links; a page in a slot must use relative URLs", req.path),
+            "root_relative_links",
+        ));
+    }
     // A root-relative page rides a pool port, whose cookie any earlier page on the port also holds.
-    if req.shared && root_relative {
+    if shared && root_relative {
         return Ok(err(
             format!("{} uses root-relative links; a page opened with the shared right must use relative URLs", req.path),
             "shared_needs_relative_urls",
@@ -373,7 +389,14 @@ pub async fn handle_docs_open(
         // nonce `set_root` minted (security review — not the raw serial).
         // `None` means the CSPRNG read failed — fail closed rather than mint
         // a guessable nonce.
-        let Some(nonce) = crate::pages::site::set_root_scoped(owner, site.take().expect("site"), &rel, direct, req.shared) else {
+        let site = site.take().expect("site");
+        let nonce = if req.slot == PageSlot::None {
+            crate::pages::site::set_root_scoped(owner, site, &rel, direct, shared)
+        } else {
+            let key = crate::pages::site::SlotKey { entry: entry.clone(), scope: direct.clone(), shared };
+            crate::pages::site::set_slot_root(owner, req.slot, key, site, &rel, direct)
+        };
+        let Some(nonce) = nonce else {
             return Ok(err(
                 "could not mint a secure site token (system RNG unavailable) — try again".into(),
                 "rng_unavailable",
