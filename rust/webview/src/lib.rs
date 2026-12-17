@@ -1,11 +1,8 @@
 //! The system web view the window shows a granted page in: the surface the window drives, the events it drains, the rules
-//! every view keeps and a recording fake for the window's tests. The window links no GTK or WebKit through this crate.
+//! every view keeps. The window links no GTK or WebKit through this crate.
 
 mod chord;
 mod rules;
-
-#[cfg(any(test, feature = "fake"))]
-pub mod fake;
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, PoisonError};

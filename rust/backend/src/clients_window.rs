@@ -10,8 +10,8 @@ use std::time::Instant;
 
 /// How many windows with no live connection the roster remembers; past this many, the one away longest is forgotten,
 /// its pages end, and if it comes back it starts afresh. Far more than the windows one person has away at once
-/// (asleep, redialing), and each is bounded (`CallerNumbers` keeps at most 256 runs; a window owns at most eight prefix
-/// sites and one pool site).
+/// (asleep, redialing), and each is bounded (`CallerNumbers` keeps at most 256 runs; a window owns at most ten prefix
+/// sites, the eight of its ordinary opens and one for each of two slots, and one pool site).
 const AWAY: usize = 64;
 
 /// A window: its hello's declared host and instance.

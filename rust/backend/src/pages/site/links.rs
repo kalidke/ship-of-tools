@@ -246,6 +246,11 @@ impl GitState {
 }
 
 impl Site {
+    /// Both roots are the same folders: what a URL path means is the same.
+    pub(super) fn same_roots(&self, other: &Site) -> bool {
+        (&self.content_root, &self.url_root) == (&other.content_root, &other.url_root)
+    }
+
     /// A plain site: served from `root` alone, no linked data. Today's behaviour.
     pub fn plain(root: PathBuf) -> Site {
         let root = root.canonicalize().unwrap_or(root);

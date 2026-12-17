@@ -189,13 +189,10 @@ pub async fn handle_docs_open(
         return Ok(err("only a window opens a page with the shared right".into(), "not_a_window"));
     }
 
-    // A slot decides its grant's authority: the home base answers as the browser's open does, every session's reply, and
-    // may have the shared right when the window asked; the preview's page answers nothing and has no shared right.
-    let (scope, shared) = match req.slot {
-        PageSlot::None => (req.direct.clone(), req.shared),
-        PageSlot::HomeBase => (ReplyScope::All, req.shared),
-        PageSlot::Preview => (ReplyScope::None, false),
-    };
+    // A page grant names its own authority and place; a slot's open asks for its own through `direct` and `shared`.
+    if req.slot != PageSlot::None && req.path.starts_with("sot-page:") {
+        return Ok(err("a page grant is not opened in a slot".into(), "page_grant_in_slot"));
+    }
 
     // A page verb already granted a site confined to its target row. Keep that authority through the window's
     // normal docs.open reply and proxy path; never turn it back into a pathname admitted under any workspace.
@@ -240,7 +237,7 @@ pub async fn handle_docs_open(
     // site-root walk below (v0.6.6) needs a bound it cannot climb past, and
     // this is the SAME confinement check's own root, not a second lookup
     // that could disagree with it.
-    let (canon_p, ws_root, direct) = if let ReplyScope::Row { workspace_id } = &scope {
+    let (canon_p, ws_root, direct) = if let ReplyScope::Row { workspace_id } = &req.direct {
         let Some(row) = workspaces.resolve(Some(workspace_id)).filter(|_| !workspace_id.is_empty()) else {
             return Ok(err("the direct-reply workspace is not registered".into(), "unknown_workspace"));
         };
@@ -255,7 +252,7 @@ pub async fn handle_docs_open(
         (page, root, ReplyScope::Row { workspace_id: row.workspace_id.clone() })
     } else {
         match canonicalize_and_workspace_root(p, workspaces) {
-            Some((page, root)) => (page, root, scope),
+            Some((page, root)) => (page, root, req.direct),
             None => {
                 return Ok(err(
                     format!("{} is outside every known workspace root", req.path),
@@ -327,7 +324,7 @@ pub async fn handle_docs_open(
         ));
     }
     // A root-relative page rides a pool port, whose cookie any earlier page on the port also holds.
-    if shared && root_relative {
+    if req.shared && root_relative {
         return Ok(err(
             format!("{} uses root-relative links; a page opened with the shared right must use relative URLs", req.path),
             "shared_needs_relative_urls",
@@ -391,10 +388,9 @@ pub async fn handle_docs_open(
         // a guessable nonce.
         let site = site.take().expect("site");
         let nonce = if req.slot == PageSlot::None {
-            crate::pages::site::set_root_scoped(owner, site, &rel, direct, shared)
+            crate::pages::site::set_root_scoped(owner, site, &rel, direct, req.shared)
         } else {
-            let key = crate::pages::site::SlotKey { entry: entry.clone(), scope: direct.clone(), shared };
-            crate::pages::site::set_slot_root(owner, req.slot, key, site, &rel, direct)
+            crate::pages::site::set_slot_root(owner, req.slot, site, &rel, direct, req.shared)
         };
         let Some(nonce) = nonce else {
             return Ok(err(

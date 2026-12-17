@@ -102,8 +102,6 @@ tree-sitter-toml-ng = "0.7"
 portable-pty = "0.9"
 
 [dev-dependencies]
-# The recording fake view the home base's tests drive (dev-only: resolver 2 keeps the feature out of builds).
-sot-webview = { path = "../webview", features = ["fake"] }
 # `test_log`, through which every subscriber a test installs goes, and `test_scan`, through which this crate's source scans read the source (dev-only: resolver 2 keeps the feature out of builds).
 sot-platform = { path = "../platform", features = ["test-support"] }
 # `start_paused` test runtimes: the connect-reply bound is tested at its real 30 s on a paused clock.

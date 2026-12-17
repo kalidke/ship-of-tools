@@ -1,5 +1,5 @@
 use super::*;
-use sot_webview::fake::Call;
+use recorder::Call;
 
 const URL: &str = "http://127.0.0.1:1236/nonce/index.html";
 
@@ -9,7 +9,7 @@ fn granted(owner: &mut HomeBase, view: &mut HomeView) -> Ran {
 
 #[test]
 fn home_toggle_shows_the_view_then_gives_it_the_keys() {
-    let (mut view, made) = HomeView::faked(None);
+    let (mut view, made) = HomeView::recording(None);
     let mut owner = HomeBase::new();
     granted(&mut owner, &mut view);
     let probe = made.borrow()[0].probe.clone();
@@ -21,7 +21,7 @@ fn home_toggle_shows_the_view_then_gives_it_the_keys() {
 
 #[test]
 fn a_cut_in_gives_the_window_the_keys_before_it_hides_the_view() {
-    let (mut view, made) = HomeView::faked(None);
+    let (mut view, made) = HomeView::recording(None);
     let mut owner = HomeBase::new();
     granted(&mut owner, &mut view);
     let probe = made.borrow()[0].probe.clone();
@@ -38,7 +38,7 @@ fn a_cut_in_gives_the_window_the_keys_before_it_hides_the_view() {
 
 #[test]
 fn the_view_is_built_with_the_resolved_chords_and_the_windows_area() {
-    let (mut view, made) = HomeView::faked(None);
+    let (mut view, made) = HomeView::recording(None);
     let chord = Chord { ctrl: true, alt: false, shift: true, super_: false, key: sot_webview::ChordKey::Char('h') };
     view.run(&mut HomeBase::new(), Event::Granted(Ok(URL.into())), &[chord]);
     let made = made.borrow();
@@ -47,7 +47,7 @@ fn the_view_is_built_with_the_resolved_chords_and_the_windows_area() {
 
 #[test]
 fn a_resize_sets_the_bounds_shown_or_hidden() {
-    let (mut view, made) = HomeView::faked(None);
+    let (mut view, made) = HomeView::recording(None);
     let mut owner = HomeBase::new();
     let area = |w, h| Bounds { x: 0, y: 0, width: w, height: h };
     view.resized(winit::dpi::PhysicalSize::new(800, 500), 1.0);
@@ -70,7 +70,7 @@ fn a_resize_sets_the_bounds_shown_or_hidden() {
 
 #[test]
 fn a_press_with_no_view_to_make_says_why_and_the_next_press_tries_again() {
-    let (mut view, made) = HomeView::faked(Some("no view here"));
+    let (mut view, made) = HomeView::recording(Some("no view here"));
     let mut owner = HomeBase::new();
     let ran = granted(&mut owner, &mut view);
     assert_eq!((ran.pressed, ran.unavailable.as_deref()), (false, Some("no view here")), "the grant says it, the window does not");
@@ -84,13 +84,39 @@ fn a_press_with_no_view_to_make_says_why_and_the_next_press_tries_again() {
 
 #[test]
 fn a_view_that_ended_is_built_again_at_the_next_press() {
-    let (mut view, made) = HomeView::faked(None);
+    let (mut view, made) = HomeView::recording(None);
     let mut owner = HomeBase::new();
     granted(&mut owner, &mut view);
     made.borrow()[0].events.push(sot_webview::Event::Gone("the engine ended".into()));
-    assert_eq!(view.take_events(), [sot_webview::Event::Gone("the engine ended".into())]);
+    assert_eq!(view.take_events(false), [sot_webview::Event::Gone("the engine ended".into())]);
     view.run(&mut owner, Event::Gone("the engine ended".into()), &[]);
     view.run(&mut owner, Event::Toggle, &[]);
     assert_eq!(made.borrow().len(), 2, "a new view");
     assert_eq!(made.borrow()[1].probe.calls()[1..], [Call::Show, Call::FocusView]);
+}
+
+#[test]
+fn an_address_outside_the_page_is_heard_only_while_the_page_shows() {
+    let (mut view, made) = HomeView::recording(None);
+    let mut owner = HomeBase::new();
+    granted(&mut owner, &mut view);
+    let events = made.borrow()[0].events.clone();
+    let outside = || sot_webview::Event::Outside("https://example.org/a".into());
+    events.push(outside());
+    events.push(sot_webview::Event::Ready);
+    assert_eq!(view.take_events(false), [sot_webview::Event::Ready], "hidden: dropped");
+    events.push(outside());
+    assert_eq!(view.take_events(true), [outside()], "shown: told");
+}
+
+#[test]
+fn the_home_page_has_the_same_rights_in_the_window_and_in_the_browser() {
+    use sot_protocol::{PageSlot, ReplyScope};
+    for slot in [PageSlot::HomeBase, PageSlot::None] {
+        let asked = home_request("/site/home.html".into(), slot);
+        assert!(
+            matches!(&asked, OutgoingReq::DocsOpen { path, direct: ReplyScope::All, shared: true, slot: got } if path == "/site/home.html" && *got == slot),
+            "{asked:?}"
+        );
+    }
 }

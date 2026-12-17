@@ -2,7 +2,7 @@
 //! whole grant, and only a prefix grant has it. An embed grant is served sandboxed.
 
 use super::*;
-use sot_protocol::ReplyScope;
+use sot_protocol::{PageSlot, ReplyScope};
 
 pub(super) struct Grant {
     pub site: Arc<Site>,
@@ -12,11 +12,13 @@ pub(super) struct Grant {
     /// Served with `Content-Security-Policy: sandbox allow-scripts`: the framed page has an opaque origin.
     embed: bool,
     navigation_secret: Option<String>,
+    /// The place in its window this grant is held for; a window holds one grant for each slot, outside the eviction queue.
+    slot: PageSlot,
 }
 
 impl Grant {
     pub fn ordinary(site: Arc<Site>) -> Self {
-        Self { site, entry: String::new(), scope: ReplyScope::None, shared: false, embed: false, navigation_secret: None }
+        Self { site, entry: String::new(), scope: ReplyScope::None, shared: false, embed: false, navigation_secret: None, slot: PageSlot::None }
     }
 
     pub fn new(site: Site, entry: &str, scope: ReplyScope, shared: bool) -> Option<Self> {
@@ -25,8 +27,18 @@ impl Grant {
         }
         Some(Self {
             site: Arc::new(site), entry: entry_path(entry), scope, shared, embed: false,
-            navigation_secret: Some(random_token()?),
+            navigation_secret: Some(random_token()?), slot: PageSlot::None,
         })
+    }
+
+    pub fn in_slot(self, slot: PageSlot) -> Self { Self { slot, ..self } }
+
+    pub fn slot(&self) -> PageSlot { self.slot }
+
+    /// Made for the same page, authority and files: what a slot open compares to keep the URL it already answered.
+    pub fn same_as(&self, other: &Self) -> bool {
+        (self.slot, &self.entry, &self.scope, self.shared) == (other.slot, &other.entry, &other.scope, other.shared)
+            && self.site.same_roots(&other.site)
     }
 
     /// The ordinary grant of a page another page shows in a frame.

@@ -111,18 +111,18 @@ mod nonce_tests {
 mod slot_tests {
     use super::*;
 
-    fn key(entry: &str) -> SlotKey {
-        SlotKey { entry: PathBuf::from(entry), scope: ReplyScope::All, shared: false }
+    fn open_at(owner: u64, slot: PageSlot, root: &str, entry: &str, scope: ReplyScope, shared: bool) -> String {
+        set_slot_root(owner, slot, Site::plain(PathBuf::from(root)), entry, scope, shared).expect("nonce")
     }
 
     fn open(owner: u64, slot: PageSlot, entry: &str) -> String {
-        set_slot_root(owner, slot, key(entry), Site::plain(PathBuf::from("/site")), entry, ReplyScope::All).expect("nonce")
+        open_at(owner, slot, "/site", entry, ReplyScope::All, false)
     }
 
     #[test]
     fn a_slot_grant_outlives_eight_ordinary_opens() {
         const OWNER: u64 = 8_000_000_201;
-        let slot = open(OWNER, PageSlot::HomeBase, "/site/index.html");
+        let slot = open(OWNER, PageSlot::HomeBase, "index.html");
         let ordinary: Vec<_> = (0..9).map(|_| set_root(OWNER, Site::plain(PathBuf::from("/site"))).unwrap()).collect();
         assert!(root_for(&ordinary[0]).is_none(), "the ordinary queue still evicts");
         assert!(root_for(&slot).is_some(), "the slot's grant is not in it");
@@ -130,50 +130,62 @@ mod slot_tests {
     }
 
     #[test]
-    fn a_slot_open_of_the_same_entry_keeps_its_url() {
+    fn a_slot_open_made_the_same_keeps_its_url_and_one_made_otherwise_ends_it() {
         const OWNER: u64 = 8_000_000_202;
-        let first = open(OWNER, PageSlot::HomeBase, "/site/index.html");
-        assert_eq!(open(OWNER, PageSlot::HomeBase, "/site/index.html"), first);
-        let shared = set_slot_root(OWNER, PageSlot::HomeBase, SlotKey { shared: true, ..key("/site/index.html") },
-            Site::plain(PathBuf::from("/site")), "index.html", ReplyScope::All).unwrap();
-        assert_ne!(shared, first, "the shared right is part of what the grant was made for");
-        assert!(root_for(&first).is_none());
+        let first = open(OWNER, PageSlot::HomeBase, "index.html");
+        assert_eq!(open(OWNER, PageSlot::HomeBase, "index.html"), first);
         remove_root(OWNER);
+        let changes: [(&str, fn(u64) -> String); 3] = [
+            ("the shared right", |o| open_at(o, PageSlot::HomeBase, "/site", "index.html", ReplyScope::All, true)),
+            ("the entry page", |o| open(o, PageSlot::HomeBase, "other.html")),
+            ("the content root", |o| open_at(o, PageSlot::HomeBase, "/elsewhere", "index.html", ReplyScope::All, false)),
+        ];
+        for (what, change) in changes {
+            let first = open(OWNER, PageSlot::HomeBase, "index.html");
+            let second = change(OWNER);
+            assert_ne!(second, first, "{what} is part of what the grant was made for");
+            assert!(root_for(&first).is_none(), "{what}: the old URL answers 404");
+            assert!(root_for(&second).is_some());
+            remove_root(OWNER);
+        }
     }
 
     #[test]
-    fn a_slot_open_of_another_entry_ends_the_old_url() {
+    fn a_page_with_no_authority_shares_its_slots_grant_with_the_site() {
         const OWNER: u64 = 8_000_000_203;
-        let first = open(OWNER, PageSlot::HomeBase, "/site/index.html");
-        let second = open(OWNER, PageSlot::HomeBase, "/site/other.html");
-        assert_ne!(first, second);
-        assert!(root_for(&first).is_none(), "the old URL answers 404");
-        assert!(root_for(&second).is_some());
+        let first = open_at(OWNER, PageSlot::Preview, "/site", "a.html", ReplyScope::None, false);
+        assert_eq!(open_at(OWNER, PageSlot::Preview, "/site", "b.html", ReplyScope::None, false), first, "pages of one site, one URL space");
+        assert_ne!(open_at(OWNER, PageSlot::Preview, "/other", "b.html", ReplyScope::None, false), first, "another site, another grant");
         remove_root(OWNER);
     }
 
     #[test]
     fn the_two_slots_are_held_apart() {
         const OWNER: u64 = 8_000_000_204;
-        let home = open(OWNER, PageSlot::HomeBase, "/site/index.html");
-        let preview = open(OWNER, PageSlot::Preview, "/site/page.html");
-        let again = open(OWNER, PageSlot::Preview, "/site/next.html");
+        let home = open(OWNER, PageSlot::HomeBase, "index.html");
+        let preview = open(OWNER, PageSlot::Preview, "page.html");
+        let again = open(OWNER, PageSlot::Preview, "next.html");
         assert!(root_for(&preview).is_none() && root_for(&again).is_some());
         assert!(root_for(&home).is_some(), "a preview open leaves the home base's URL served");
         remove_root(OWNER);
     }
 
     #[test]
-    fn a_slot_grant_ends_with_its_owner() {
+    fn a_slot_grant_and_the_embed_it_made_end_with_its_owner() {
         const OWNER: u64 = 8_000_000_205;
         const OTHER: u64 = 8_000_000_206;
-        let home = open(OWNER, PageSlot::HomeBase, "/site/index.html");
-        let preview = open(OWNER, PageSlot::Preview, "/site/page.html");
-        let other = open(OTHER, PageSlot::HomeBase, "/site/index.html");
+        let home = open(OWNER, PageSlot::HomeBase, "index.html");
+        let preview = open(OWNER, PageSlot::Preview, "page.html");
+        let other = open(OTHER, PageSlot::HomeBase, "index.html");
+        embed_grant_path(OWNER, &home, Site::plain(PathBuf::from("/site")), "frame.html").unwrap();
+        embed_grant_path(OTHER, &other, Site::plain(PathBuf::from("/site")), "frame.html").unwrap();
         remove_root(OWNER);
         assert!(root_for(&home).is_none() && root_for(&preview).is_none());
         assert!(root_for(&other).is_some(), "another owner's slot survives");
-        assert_ne!(open(OWNER, PageSlot::HomeBase, "/site/index.html"), home, "a window that returns gets a new grant");
+        let embeds = EMBED_OF.read().unwrap();
+        assert!(!embeds.contains_key(&home) && embeds.contains_key(&other), "a gone caller's embed entry goes with it");
+        drop(embeds);
+        assert_ne!(open(OWNER, PageSlot::HomeBase, "index.html"), home, "a window that returns gets a new grant");
         remove_root(OWNER);
         remove_root(OTHER);
     }

@@ -98,20 +98,81 @@ impl HomeView {
         });
     }
 
-    /// Everything the view said since the last frame; a view that ended is dropped.
-    fn take_events(&mut self) -> Vec<sot_webview::Event> {
-        let events = self.events.take();
+    /// Everything the view said since the last frame; a view that ended is dropped. A page that does not show is not
+    /// heard when it asks for an address outside its own: only the person looking at it can have followed a link.
+    fn take_events(&mut self, shown: bool) -> Vec<sot_webview::Event> {
+        let mut events = self.events.take();
         if events.iter().any(|e| matches!(e, sot_webview::Event::Gone(_))) {
             self.view = None;
         }
+        events.retain(|e| shown || !matches!(e, sot_webview::Event::Outside(_)));
         events
     }
 }
 
-/// What a fake opener was asked to make, and the test's hold on it.
+/// The tests' recorder of the `View` trait: each call in order, in place of an engine.
+#[cfg(test)]
+pub(in crate::ui) mod recorder {
+    use sot_webview::{Bounds, View};
+    use std::sync::{Arc, Mutex};
+
+    #[derive(Debug, Clone, PartialEq)]
+    pub(in crate::ui) enum Call {
+        Show,
+        Hide,
+        SetBounds(Bounds),
+        SetZoom(f64),
+        Navigate(String),
+        FocusView,
+        FocusParent,
+    }
+
+    #[derive(Clone, Default)]
+    pub(in crate::ui) struct Probe(Arc<Mutex<Vec<Call>>>);
+
+    impl Probe {
+        pub(in crate::ui) fn calls(&self) -> Vec<Call> {
+            self.0.lock().unwrap().clone()
+        }
+    }
+
+    pub(in crate::ui) struct Recorder(pub(in crate::ui) Probe);
+
+    impl Recorder {
+        fn record(&self, call: Call) {
+            (self.0).0.lock().unwrap().push(call);
+        }
+    }
+
+    impl View for Recorder {
+        fn show(&mut self) {
+            self.record(Call::Show);
+        }
+        fn hide(&mut self) {
+            self.record(Call::Hide);
+        }
+        fn set_bounds(&mut self, bounds: Bounds) {
+            self.record(Call::SetBounds(bounds));
+        }
+        fn set_zoom(&mut self, scale: f64) {
+            self.record(Call::SetZoom(scale));
+        }
+        fn navigate(&mut self, url: &str) {
+            self.record(Call::Navigate(url.into()));
+        }
+        fn focus_view(&mut self) {
+            self.record(Call::FocusView);
+        }
+        fn focus_parent(&mut self) {
+            self.record(Call::FocusParent);
+        }
+    }
+}
+
+/// What a recording opener was asked to make, and the test's hold on it.
 #[cfg(test)]
 pub(in crate::ui) struct Made {
-    pub(in crate::ui) probe: sot_webview::fake::Probe,
+    pub(in crate::ui) probe: recorder::Probe,
     pub(in crate::ui) bounds: Bounds,
     pub(in crate::ui) chords: Vec<Chord>,
     pub(in crate::ui) events: Events,
@@ -119,18 +180,18 @@ pub(in crate::ui) struct Made {
 
 #[cfg(test)]
 impl HomeView {
-    /// A view of the recording fake on a 1000 by 600 area at scale 1, or one that says `unavailable`; `made` lists what it
+    /// A view of the recorder on a 1000 by 600 area at scale 1, or one that says `unavailable`; `made` lists what it
     /// was asked to make.
-    pub(in crate::ui) fn faked(unavailable: Option<&'static str>) -> (Self, std::rc::Rc<std::cell::RefCell<Vec<Made>>>) {
+    pub(in crate::ui) fn recording(unavailable: Option<&'static str>) -> (Self, std::rc::Rc<std::cell::RefCell<Vec<Made>>>) {
         let made = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
         let record = std::rc::Rc::clone(&made);
         let open: Opener = Box::new(move |spec| {
             if let Some(words) = unavailable {
                 return Err(Unavailable(words.into()));
             }
-            let (view, probe) = sot_webview::fake::fake(&spec);
-            record.borrow_mut().push(Made { probe, bounds: spec.bounds, chords: spec.chords, events: spec.events });
-            Ok(Box::new(view))
+            let probe = recorder::Probe::default();
+            record.borrow_mut().push(Made { probe: probe.clone(), bounds: spec.bounds, chords: spec.chords, events: spec.events });
+            Ok(Box::new(recorder::Recorder(probe)))
         });
         let area = winit::dpi::PhysicalSize::new(1000, 600);
         (Self::new(open, std::sync::Arc::new(|| {}), fill(area), 1.0), made)
@@ -142,6 +203,12 @@ fn fill(size: winit::dpi::PhysicalSize<u32>) -> Bounds {
     Bounds { x: 0, y: 0, width: size.width, height: size.height }
 }
 
+/// The home page's `docs.open`, with the rights the page has wherever it opens: every session's replies and the shared
+/// right. Only the slot differs between the window's view and the browser.
+fn home_request(path: String, slot: sot_protocol::PageSlot) -> OutgoingReq {
+    OutgoingReq::DocsOpen { path, direct: sot_protocol::ReplyScope::All, shared: true, slot }
+}
+
 impl State {
     /// The hub's hello: ask it for the home page's grant (the same URL again changes nothing). The page is on the
     /// hub, and it is the one page that may have the shared right.
@@ -150,13 +217,7 @@ impl State {
         let Some(path) = page_to_ask(hello_host, &hub, self.settings.home_page.as_deref()).map(str::to_string) else {
             return;
         };
-        let request = OutgoingReq::DocsOpen {
-            path,
-            direct: sot_protocol::ReplyScope::None,
-            shared: true,
-            slot: sot_protocol::PageSlot::HomeBase,
-        };
-        if let Err(e) = self.send_to(hello_host, request) {
+        if let Err(e) = self.send_to(hello_host, home_request(path, sot_protocol::PageSlot::HomeBase)) {
             tracing::warn!(error = %e, "failed to dispatch the home page's docs.open");
         }
     }
@@ -189,21 +250,29 @@ impl State {
         self.window.request_redraw();
     }
 
-    /// The home page as an ordinary grant, which the reply opens in the OS browser.
+    /// The home page as an ordinary grant with the same rights, which the reply opens in the OS browser.
     fn home_in_browser(&mut self, why: &str) {
         let Some(path) = self.settings.home_page.clone() else { return };
         let hub = self.monitor_host();
-        self.docs_open_with_scope(&hub, path, sot_protocol::ReplyScope::None, false);
+        if let Err(e) = self.send_to(&hub, home_request(path, sot_protocol::PageSlot::None)) {
+            tracing::warn!(error = %e, "failed to dispatch the home page's docs.open");
+        }
         self.status.set(format!("home page \u{b7} opening it in the browser: {why}"));
     }
 
-    /// The frame's drain of what the view said: its chord is the home key pressed inside the page.
+    /// The frame's drain of what the view said: its chord is the home key pressed inside the page, and an address
+    /// outside it opens in the person's browser (`open_page` takes http and https only).
     pub(in crate::ui) fn drain_home_view(&mut self) {
-        for event in self.home_view.take_events() {
+        for event in self.home_view.take_events(self.home.shown()) {
             match event {
                 sot_webview::Event::Chord(_) => self.home_event(Event::Toggle),
                 sot_webview::Event::Gone(words) => self.home_event(Event::Gone(words)),
-                sot_webview::Event::Ready | sot_webview::Event::Outside(_) => {}
+                sot_webview::Event::Outside(url) => {
+                    if let Err(e) = crate::browser_open::open_page(&url) {
+                        tracing::warn!(origin = %crate::browser_open::origin_of(&url), error = %e, "the home page's link was not opened");
+                    }
+                }
+                sot_webview::Event::Ready => {}
             }
         }
     }

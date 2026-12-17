@@ -359,3 +359,66 @@ async fn a_page_of_many_missing_links_opens_within_a_bound() {
     drop(w);
     env.kill_daemon_bounded().await;
 }
+
+/// `docs.open` of `path` for the home base's slot, asking for every session's reply as the window does: the page's URL.
+async fn open_home(conn: &mut Conn, id: u64, path: &Path) -> String {
+    let reply = call(conn, id, op::DOCS_OPEN, json!({ "path": path, "slot": "home_base", "direct": { "scope": "all" } })).await.payload;
+    reply["url"].as_str().unwrap_or_else(|| panic!("docs.open {}: {reply}", path.display())).to_string()
+}
+
+/// A slot open of a page that was opened before answers what an ordinary open of it answers, after what decides the
+/// page's site moved: an index page appeared above it (with and without a repository), or a session was made on the
+/// page's own folder, which bounds the walk. The grant held for the old site answered a URL that no longer served.
+#[tokio::test]
+async fn a_slot_open_after_the_sites_root_moves_serves_what_an_ordinary_open_serves() {
+    let env = daemon("siteroot-slot-moves");
+    let mut w = window(&env).await;
+    let mut id = 2;
+    for (case, in_repository, change) in [("an index appears above", false, "index"), ("the same in a repository", true, "index"), ("a session on the page's folder", true, "session")] {
+        let site = env.daemon_project_root.join(format!("code/slot-{id}/site"));
+        if in_repository {
+            repo(site.parent().expect("a folder"));
+        }
+        // With no repository the page's own link would already widen its site; the page alone shows the move.
+        write(&site.join("pages/home.html"), if in_repository { "<link href=\"../style.css\">" } else { "<p>home</p>" });
+        write(&site.join("style.css"), "p {}");
+        if change == "session" {
+            write(&site.join("index.html"), "<p>front</p>");
+        }
+        let page = site.join("pages/home.html");
+        let held = open_home(&mut w, id, &page).await;
+        if change == "index" {
+            write(&site.join("index.html"), "<p>front</p>");
+        } else {
+            let create = json!({ "label": "slot-first", "project_root": site.join("pages"), "runtime": "capsule", "agent": "none" });
+            let made = call(&mut w, id + 1, op::WORKSPACE_CREATE, create).await.payload;
+            assert!(made.get("error").is_none(), "{case}: {made}");
+        }
+        let again = open_home(&mut w, id + 2, &page).await;
+        let ordinary = open(&mut w, id + 3, &page).await;
+        assert_eq!(status(&again, "home.html").await, 200, "{case}: the page itself, held {held}, again {again}");
+        assert_eq!(status(&again, "../style.css").await, status(&ordinary, "../style.css").await, "{case}: its stylesheet, again {again}, ordinary {ordinary}");
+        id += 10;
+    }
+    drop(w);
+    env.kill_daemon_bounded().await;
+}
+
+/// The page opened in a slot again keeps its URL; another page of another site ends it (the old URL answers 404).
+#[tokio::test]
+async fn a_slot_open_keeps_the_url_of_the_same_page_and_ends_it_for_another_site() {
+    let env = daemon("siteroot-slot-keeps");
+    let log = project_log(&env);
+    let other = env.daemon_project_root.join("code/other/page.html");
+    write(&other, "<p>other</p>");
+    let mut w = window(&env).await;
+    let first = open_home(&mut w, 2, &log.join("index.html")).await;
+    assert_eq!(open_home(&mut w, 3, &log.join("index.html")).await, first, "the same page again");
+    assert_eq!(status(&first, "index.html").await, 200);
+    let second = open_home(&mut w, 4, &other).await;
+    assert_ne!(second, first);
+    assert_eq!(status(&second, "page.html").await, 200, "the new page: {second}");
+    assert_eq!(status(&first, "index.html").await, 404, "the old URL ends: {first}");
+    drop(w);
+    env.kill_daemon_bounded().await;
+}

@@ -159,7 +159,7 @@ fn a_close_request_cuts_in_first(
     app.window_event(event_loop, id, winit::event::WindowEvent::CloseRequested);
     let state = app.state.as_mut().ok_or_else(|| anyhow::anyhow!("no State"))?;
     anyhow::ensure!(
-        probe.calls().ends_with(&[sot_webview::fake::Call::FocusParent, sot_webview::fake::Call::Hide]) && !state.home.shown(),
+        probe.calls().ends_with(&[crate::ui::home_drive::recorder::Call::FocusParent, crate::ui::home_drive::recorder::Call::Hide]) && !state.home.shown(),
         "a close request: {:?}",
         probe.calls()
     );

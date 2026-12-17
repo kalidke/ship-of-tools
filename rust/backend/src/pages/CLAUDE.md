@@ -46,19 +46,22 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   live. The ninth open evicts the oldest nonce; `remove_root` removes every nonce of the owner. The pool still keeps
   one site per owner, so opening a second pool site replaces the first.
 - A window may hold one more grant for each place a page fills in it, `DocsOpenReq.slot`: `home_base` (the page that
-  fills the window) and `preview` (the page in the preview pane); `none`, the default, is an ordinary open. A slot grant
-  is outside the eight: ordinary opens never evict it, and it lasts as long as its window (`remove_root`). A slot open
-  made for the key of the grant the window holds (the canonical entry page, its reply scope and its shared right)
-  answers that grant's URL; a different key ends the old URL (it answers 404) and mints a new one; the two slots are
-  held apart (`site::set_slot_root`, `SLOTS`). A slot decides its authority and the request's fields do not: `home_base`
-  carries the reply scope `all`, as the browser's open does, and the shared right when the window asked (`shared`,
-  with `not_a_window` for a connection that is no window); `preview` carries neither, whatever the request sent. A
-  slot rides the prefix server only: a page with root-relative links is refused, `root_relative_links`, and no pool port
-  moves, since the pool holds one site per window and mints its secret anew at each open. A slot open is confined as an
-  ordinary one (`outside_workspace`). An older daemon ignores the field and opens an ordinary grant, which the eight
-  later opens can evict. Tests: `site/tests.rs::slot_tests` and `tests/page_channel.rs` (`a_home_base_slot_grant_carries_the_all_scope`,
-  `a_preview_slot_grant_carries_no_scope`, `a_slot_open_of_a_root_relative_site_is_refused`,
-  `a_slot_open_outside_every_session_folder_is_refused`).
+  fills the window) and `preview` (the page in the preview pane); `none`, the default, is an ordinary open. The slot is
+  the grant's own (`Grant::slot`), outside the eight (ordinary opens never evict it), and lasts as long as its window
+  (`remove_root`). A slot open made for the same page, reply scope, shared right and site roots answers the grant held
+  (a page with no reply scope has no entry to compare, so another page of the same site answers it too); any other
+  ends the old URL (it answers 404) and mints a new one (`site::set_slot_root`). A slot's open takes its scope and
+  right from `direct` and `shared` and is refused as any open is (`not_a_window`); the window asks `all` and `shared`
+  for the home base and neither for the preview, which is also what lets an older daemon's home page answer. A slot
+  rides the prefix server only (`root_relative_links` refuses a root-relative page: the pool mints its secret anew
+  at each open), is confined as an ordinary open (`outside_workspace`) and is refused with a `sot-page:` path
+  (`page_grant_in_slot`). An older daemon ignores the field and opens an ordinary grant, which eight later opens evict.
+  Limits: a page reached by a link from the home page has an ordinary grant, which eight later opens end (the page's
+  own Back returns to the home page), and it keeps the rights it was opened with until then. Tests: `site/tests.rs::slot_tests`;
+  `tests/site_root.rs` (`a_slot_open_after_the_sites_root_moves_serves_what_an_ordinary_open_serves`,
+  `a_slot_open_keeps_the_url_of_the_same_page_and_ends_it_for_another_site`); `tests/page_channel.rs`
+  (`a_slot_open_asks_for_its_authority_as_any_open_does`, `a_page_grant_is_not_opened_in_a_slot`,
+  `a_slot_open_of_a_root_relative_site_is_refused`, `a_slot_open_outside_every_session_folder_is_refused`).
 - An authenticated opener sets one entry's reply scope with `DocsOpenReq.direct`: `none` (the default), `row` with a
   workspace id, or `all`. A row request resolves an id or slug to the canonical workspace id and refuses a page outside
   that row's canonical project folder, or a row root holding the home folder, with a reason and no URL. The folder's

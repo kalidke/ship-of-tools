@@ -717,25 +717,9 @@ async fn docs_open_reply_carries_its_slot() {
     driver.reply(Frame::res(4, op::DOCS_OPEN, serde_json::json!({"error": "no", "code": "root_relative_links"})));
     let events: Vec<_> = evt_rx.try_iter().map(|(_, evt)| evt).collect();
     assert!(matches!(events.as_slice(), [IncomingEvt::DocsSlotOpened { slot: PageSlot::HomeBase, result: Err(why) }] if why == "no"), "{events:?}");
-}
-
-/// The browser's open consumes `DocsOpened`; a slot's reply is another event, so it never reaches that open.
-#[tokio::test]
-async fn a_slotted_docs_reply_opens_no_browser() {
-    use sot_protocol::PageSlot;
-    let (evt_tx, evt_rx) = std::sync::mpsc::channel();
-    let mut driver = ResultTreeTestDriver::new("test-host".to_string(), &evt_tx);
-    for (id, slot) in [(1, PageSlot::HomeBase), (2, PageSlot::Preview)] {
-        written(id, docs_open(slot), &mut driver).await;
-        driver.reply(Frame::res(id, op::DOCS_OPEN, serde_json::json!({"url": "http://127.0.0.1:1/x/index.html"})));
-        written(id + 10, docs_open(slot), &mut driver).await;
-        driver.reply(Frame::res(id + 10, op::DOCS_OPEN, serde_json::json!({"error": "no"})));
-    }
-    let events: Vec<_> = evt_rx.try_iter().map(|(_, evt)| evt).collect();
-    assert_eq!(events.len(), 4);
-    assert!(!events.iter().any(|evt| matches!(evt, IncomingEvt::DocsOpened { .. })), "{events:?}");
+    // An ordinary open's reply is still the browser's.
     written(20, docs_open(PageSlot::None), &mut driver).await;
     driver.reply(Frame::res(20, op::DOCS_OPEN, serde_json::json!({"url": "http://127.0.0.1:1/x/index.html"})));
     let events: Vec<_> = evt_rx.try_iter().map(|(_, evt)| evt).collect();
-    assert!(matches!(events.as_slice(), [IncomingEvt::DocsOpened { result: Ok(_) }]), "an ordinary open still opens the browser: {events:?}");
+    assert!(matches!(events.as_slice(), [IncomingEvt::DocsOpened { result: Ok(_) }]), "{events:?}");
 }

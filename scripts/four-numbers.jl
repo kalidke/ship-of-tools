@@ -29,7 +29,7 @@ const PREFIXES = [
     "rust/backend/src/sidecars/" => "sidecars", "rust/sidecar-child/" => "sidecars", "rust/repl-host/" => "sidecars", "rust/backend/sidecars/" => "sidecars", "julia/" => "sidecars",
     "core/" => "sidecars",
     "rust/backend/src/pages/" => "pages", "rust/frontend/src/pages" => "pages",
-    "rust/frontend/src/ui/" => "fe-ui", "rust/frontend/src/main.rs" => "fe-ui", "rust/frontend/src/cli.rs" => "fe-ui",
+    "rust/frontend/src/ui/" => "fe-ui", "rust/webview/" => "fe-ui", "rust/frontend/src/main.rs" => "fe-ui", "rust/frontend/src/cli.rs" => "fe-ui",
     "rust/frontend/src/net/" => "fe-net",
     "scripts/" => "distribution", "rust/updater/" => "distribution", "rust/backend/src/update" => "distribution",
     "rust/backend/src/install/" => "distribution",

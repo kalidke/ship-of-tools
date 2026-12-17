@@ -988,37 +988,44 @@ async fn open_slot(conn: &mut Conn, id: u64, path: &Path, slot: &str, extra: Val
     call(conn, id, op::DOCS_OPEN, request).await.payload
 }
 
-/// The home base answers as the browser's open does (every session's reply) whatever scope the window sent, and has the
-/// shared right only when the window asked; a preview page answers nothing and never has the shared right.
+/// A slot's open takes its reply scope and shared right from the request, as any open does, and is refused as any is:
+/// the right only for a window.
 #[tokio::test]
-async fn a_home_base_slot_grant_carries_the_all_scope() {
+async fn a_slot_open_asks_for_its_authority_as_any_open_does() {
     let _serial = SERIAL.lock().await;
-    let (env, mut a) = setup("slot-home-scope").await;
+    let (env, mut a) = setup("slot-authority").await;
     let page = env.daemon_project_root.join("queue/index.html");
-    for (id, extra) in [(10, json!({})), (11, json!({"direct": {"scope": "none"}})), (12, json!({"direct": {"scope": "row", "workspace_id": ROW}}))] {
-        let reply = open_slot(&mut a, id, &page, "home_base", extra).await;
+    for (id, slot, extra, scope, shared) in [
+        (10, "home_base", json!({"direct": {"scope": "all"}, "shared": true}), json!({"scope": "all"}), json!(true)),
+        (11, "home_base", json!({}), json!({"scope": "none"}), json!(false)),
+        (12, "preview", json!({}), json!({"scope": "none"}), json!(false)),
+    ] {
+        let reply = open_slot(&mut a, id, &page, slot, extra).await;
         let site = SiteUrl::parse(reply["url"].as_str().unwrap_or_else(|| panic!("{reply}")));
-        assert_eq!(reply_scope(&site).await, json!({"scope": "all"}), "the slot decides the scope");
-        assert_eq!(shared_right(&site).await, json!(false), "no shared right unless the window asked");
+        assert_eq!((reply_scope(&site).await, shared_right(&site).await), (scope, shared), "{slot} {id}");
     }
-    let reply = open_slot(&mut a, 13, &page, "home_base", json!({"shared": true})).await;
-    let site = SiteUrl::parse(reply["url"].as_str().unwrap());
-    assert_eq!(reply_scope(&site).await, json!({"scope": "all"}));
-    assert_eq!(shared_right(&site).await, json!(true), "the window asked for the right");
     let (mut session, _) = support::connect_and_hello(&env.socket_path).await;
     let refused = open_slot(&mut session, 14, &page, "home_base", json!({"shared": true})).await;
     assert_eq!(refused["code"], "not_a_window", "{refused}");
 }
 
+/// A page grant is redeemed for an ordinary open only: in a slot it would carry its own authority into the slot, the home
+/// base's included.
 #[tokio::test]
-async fn a_preview_slot_grant_carries_no_scope() {
+async fn a_page_grant_is_not_opened_in_a_slot() {
     let _serial = SERIAL.lock().await;
-    let (env, mut a) = setup("slot-preview-scope").await;
+    let (env, mut a) = setup("slot-page-grant").await;
     let page = env.daemon_project_root.join("queue/index.html");
-    let reply = open_slot(&mut a, 10, &page, "preview", json!({"direct": {"scope": "all"}, "shared": true})).await;
-    let site = SiteUrl::parse(reply["url"].as_str().unwrap_or_else(|| panic!("{reply}")));
-    assert_eq!(reply_scope(&site).await, json!({"scope": "none"}), "a preview page answers nothing");
-    assert_eq!(shared_right(&site).await, json!(false), "and never has the shared right");
+    let reply = open_slot(&mut a, 10, &page, "home_base", json!({"direct": {"scope": "all"}, "shared": true})).await;
+    let nonce = reply["url"].as_str().unwrap().split('/').nth(3).unwrap().to_string();
+    let grant = format!("sot-page:{nonce}/index.html");
+    let ordinary = call(&mut a, 11, op::DOCS_OPEN, json!({"path": grant})).await.payload;
+    assert!(ordinary["url"].as_str().is_some_and(|url| url.contains(&nonce)), "an ordinary open redeems it: {ordinary}");
+    for (id, slot) in [(12, "preview"), (13, "home_base")] {
+        let refused = open_slot(&mut a, id, Path::new(&grant), slot, json!({})).await;
+        assert_eq!(refused["code"], "page_grant_in_slot", "{refused}");
+        assert!(refused.get("url").is_none());
+    }
 }
 
 /// A root-relative page cannot keep a slot's grant (the pool holds one site per window and mints its secret anew at each

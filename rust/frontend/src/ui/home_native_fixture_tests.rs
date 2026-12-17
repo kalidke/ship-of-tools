@@ -1,10 +1,10 @@
 //! The home base's State fixtures: the glue between the owner, the view and the window, driven on a native State with the
-//! recording fake for the view (a `State` exists only inside a native window; they run in the window_minimized target's
+//! recorder of the view (a `State` exists only inside a native window; they run in the window_minimized target's
 //! fixtures child, `ui/app/native_children.rs`).
 
 use super::*;
 use crate::net::transport::IncomingEvt;
-use sot_webview::fake::Call;
+use home_drive::recorder::Call;
 
 pub(in crate::ui) const HUB: &str = "<home-hub>";
 const PAGE: &str = "/site/home.html";
@@ -17,7 +17,7 @@ fn goto(slug: &str) -> FeCommand {
 }
 
 impl State {
-    /// The window as a hub with two listed sessions, the first selected, a home page set, and a fake view.
+    /// The window as a hub with two listed sessions, the first selected, a home page set, and a recording view.
     pub(in crate::ui) fn home_fixture(&mut self, unavailable: Option<&'static str>) -> (Sent, std::rc::Rc<std::cell::RefCell<Vec<home_drive::Made>>>) {
         let (tx, mut sent) = tokio::sync::mpsc::unbounded_channel();
         self.conns = vec![(HUB.to_string(), tx)];
@@ -31,7 +31,7 @@ impl State {
         self.on_workspaces(HUB.to_string(), rows.to_vec());
         self.switch_to_workspace(HUB.to_string(), Some("project".into()), None, false);
         self.home = home::HomeBase::new();
-        let (view, made) = home_drive::HomeView::faked(unavailable);
+        let (view, made) = home_drive::HomeView::recording(unavailable);
         self.home_view = view;
         while sent.try_recv().is_ok() {}
         (sent, made)
@@ -49,7 +49,7 @@ impl State {
         self.ask_home_grant(&HUB.to_string());
         let asked = sent.try_recv().map_err(|_| anyhow::anyhow!("the hub's hello asked for nothing"))?;
         anyhow::ensure!(
-            matches!(&asked, OutgoingReq::DocsOpen { path, shared: true, slot: sot_protocol::PageSlot::HomeBase, .. } if path == PAGE),
+            matches!(&asked, OutgoingReq::DocsOpen { path, direct: sot_protocol::ReplyScope::All, shared: true, slot: sot_protocol::PageSlot::HomeBase } if path == PAGE),
             "the ask was {asked:?}"
         );
         self.on_home_opened(HUB.to_string(), Err("the page is outside every session".into()));
@@ -142,7 +142,7 @@ impl State {
         self.home_event(home::Event::Toggle);
         let asked = sent.try_recv().map_err(|_| anyhow::anyhow!("the press asked for no page"))?;
         anyhow::ensure!(
-            matches!(&asked, OutgoingReq::DocsOpen { path, shared: false, slot: sot_protocol::PageSlot::None, .. } if path == PAGE),
+            matches!(&asked, OutgoingReq::DocsOpen { path, direct: sot_protocol::ReplyScope::All, shared: true, slot: sot_protocol::PageSlot::None } if path == PAGE),
             "the ask was {asked:?}"
         );
         anyhow::ensure!(
