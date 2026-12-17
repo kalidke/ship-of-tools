@@ -20,7 +20,7 @@ use wry::WebViewExtUnix;
 
 use crate::chord::from_gdk_key;
 use crate::wire::{Command, Hello, PROTOCOL};
-use crate::rules::{keep_fragment, DEAD_PROXY};
+use crate::rules::{keep_fragment, BLANK, DEAD_PROXY};
 use crate::{Bounds, Chord, Event, Origin};
 
 use x11::X;
@@ -112,6 +112,9 @@ impl Live {
         let page = Rc::new(Page::default());
         let view = wry::WebViewBuilder::new()
             .with_bounds(rect(bounds))
+            // Nothing is mapped before the first show: wry maps its container window, painted black, at the build
+            // unless it is told not to, and the build takes a while.
+            .with_visible(false)
             .with_incognito(true)
             // A download is refused and told to the window.
             .with_download_started_handler(|url, _| {
@@ -120,6 +123,9 @@ impl Live {
             })
             .build_as_child(&Foreign(parent))
             .map_err(|e| e.to_string())?;
+        // wry maps its container at the build whatever it was asked and can hide it only after the build returns: hidden
+        // before anything else is set up, so no black rectangle shows while the rest is.
+        let _ = view.set_visible(false);
         // The proxy is set before the first address, so nothing is asked of the network before it is in force. wry's own
         // setting gives WebKit no exempt names, so loopback would go to the dead proxy too.
         let wk = view.webview();
@@ -205,9 +211,8 @@ impl Live {
         x.background_none(container);
         x.background_none(inner);
         let keyed = [(container_window.events(), container_window), (inner_window.events(), inner_window)].map(|(mask, w)| (w, mask));
-        let mut live = Live { view, x, parent, inner, keyed, origin, page };
+        let live = Live { view, x, parent, inner, keyed, origin, page };
         live.keys(false);
-        live.set_visible(false); // wry shows the view whatever was asked
         Ok(live)
     }
 
@@ -216,6 +221,10 @@ impl Live {
     }
 
     fn navigate(&mut self, url: &str) {
+        if url == BLANK {
+            let _ = self.view.load_url(BLANK);
+            return;
+        }
         let Some(origin) = Origin::of(url) else { return };
         *self.origin.borrow_mut() = origin;
         let current = self.view.webview().uri().map(|u| u.to_string()).unwrap_or_default();

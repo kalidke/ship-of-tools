@@ -184,14 +184,18 @@ fn helper_embeds_in_a_foreign_window() {
     cut(&mut rig, 20, 20);
 }
 
-/// A view built hidden shows nothing until it is shown, and then shows the page it loaded meanwhile.
+/// A view built hidden shows nothing from its build until it is shown, and then shows the page it loaded meanwhile. The
+/// rectangle is read at short intervals from before the helper starts, so a frame of black while it builds is seen.
 #[test]
 fn helper_built_hidden_shows_nothing_until_shown() {
     let mut rig = Rig::start(None);
     let url = rig.page_url("/page");
+    let poller = Poller::start(rig.xvfb.name.clone());
     rig.open_helper(&url);
     loaded(&mut rig);
     std::thread::sleep(Duration::from_millis(1500));
+    let bad = poller.finish();
+    assert!(bad.is_empty(), "{} reads of something but the window's frame while the view was hidden: {:?}", bad.len(), &bad[..bad.len().min(8)]);
     let shot = rig.screen.shot(0, 0, RECT.width, RECT.height);
     assert_eq!(shot.class(), Class::A, "the rectangle still shows the window's frame after the page loaded");
     rig.tell(Tell::Show);
@@ -216,9 +220,11 @@ fn helper_navigate_keeps_the_fragment() {
     assert_eq!(rig.server.reports("hash").last().unwrap(), "#place", "the second page opened at the first one's fragment");
 }
 
-/// A page the window lets go of stops: its timers and fetches end with the view, where a hidden view would keep them going.
+/// A page the window lets go of stops, and the view stays for the next: sent to `about:blank` its timers and fetches end
+/// (a hidden view's page goes on, slowed), and the same helper loads the next page, which the grant's origin does not
+/// bar.
 #[test]
-fn a_page_the_window_ends_stops_fetching() {
+fn a_page_sent_to_about_blank_stops_fetching_and_the_view_loads_the_next() {
     let mut rig = Rig::start(None);
     let url = rig.page_url("/ticker");
     rig.open_helper(&url);
@@ -229,12 +235,19 @@ fn a_page_the_window_ends_stops_fetching() {
     std::thread::sleep(Duration::from_millis(500));
     let hidden = rig.server.reports("tick").len();
     std::thread::sleep(Duration::from_millis(3500));
-    assert!(rig.server.reports("tick").len() > hidden, "a hidden page stopped by itself: the view need not end for it");
-    // ended, it stops
-    assert!(rig.helper().end_by_eof(5.0), "the helper did not end when its stdin closed");
-    let ended = rig.server.reports("tick").len();
+    assert!(rig.server.reports("tick").len() > hidden, "a hidden page stopped by itself: the view need not be emptied for it");
+    // sent to about:blank, it stops
+    rig.tell(Tell::Navigate("about:blank".into()));
+    std::thread::sleep(Duration::from_millis(500));
+    let blank = rig.server.reports("tick").len();
     std::thread::sleep(Duration::from_millis(2500));
-    assert_eq!(rig.server.reports("tick").len(), ended, "the page fetched after its view ended");
+    assert_eq!(rig.server.reports("tick").len(), blank, "the page fetched after it was sent to about:blank");
+    // the view stands, and takes the next page
+    assert!(rig.helper().child.try_wait().unwrap().is_none(), "the helper ended with its page");
+    rig.tell(Tell::Navigate(rig.page_url("/page")));
+    rig.server.wait_report("chan", |_| true, 20.0);
+    let said = rig.helper().drain_for(0.3);
+    assert!(said.is_empty(), "the view said something for a page the window asked it to load: {said:?}");
 }
 
 // ---------------------------------------------------------------------------------------------------------------

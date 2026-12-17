@@ -23,7 +23,7 @@ use wry::dpi::{PhysicalPosition, PhysicalSize};
 use wry::{NewWindowResponse, Rect, WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows, WebViewExtWindows};
 
 use crate::chord::from_virtual_key;
-use crate::rules::{browser_args, data_folder, keep_fragment};
+use crate::rules::{browser_args, data_folder, keep_fragment, BLANK};
 use crate::{failed, Bounds, Event, Origin, Spec, Unavailable, View};
 
 pub(crate) struct WindowsView {
@@ -78,7 +78,7 @@ pub(crate) fn open(window: &dyn HasWindowHandle, spec: Spec) -> Result<WindowsVi
         .with_navigation_handler({
             let (events, origin) = (events.clone(), origin.clone());
             move |url| {
-                let admitted = origin.borrow().admits(&url);
+                let admitted = url == BLANK || origin.borrow().admits(&url);
                 if !admitted {
                     events.push(Event::Outside(url));
                 }
@@ -192,6 +192,10 @@ impl View for WindowsView {
     /// WebView2 follows the monitor's scale itself, and bounds are physical pixels here too.
     fn set_zoom(&mut self, _scale: f64) {}
     fn navigate(&mut self, url: &str) {
+        if url == BLANK {
+            let _ = self.view.load_url(BLANK);
+            return;
+        }
         let Some(origin) = Origin::of(url) else { return };
         *self.origin.borrow_mut() = origin;
         let target = keep_fragment(&self.view.url().unwrap_or_default(), url);

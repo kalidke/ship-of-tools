@@ -33,10 +33,10 @@ fn a_new_html_file_asks_the_preview_grant_on_its_rows_host() {
     assert!(!owner.shows(), "the text shows until the grant is back");
     assert_eq!(granted(&mut owner, HUB, URL), [Effect::Build(URL.into())], "its URL builds the view, hidden");
     assert!(owner.shows());
-    // another file of the same pane ends the page it leaves and asks again, and its grant builds a view of its own
-    assert_eq!(wants(&mut owner, "/p/b.html", 2), [Effect::End, Effect::Ask(page("/p/b.html"))]);
+    // another file of the same pane empties the view the page leaves and asks again, and its grant navigates that view
+    assert_eq!(wants(&mut owner, "/p/b.html", 2), [Effect::Blank, Effect::Ask(page("/p/b.html"))]);
     assert!(!owner.shows(), "the pane does not show a page for another file");
-    assert_eq!(granted(&mut owner, HUB, URL), [Effect::Build(URL.into())]);
+    assert_eq!(granted(&mut owner, HUB, URL), [Effect::Navigate(URL.into())], "no second view is built");
 }
 
 #[test]
@@ -102,13 +102,13 @@ fn a_change_of_the_file_reloads_the_page() {
 }
 
 #[test]
-fn leaving_the_file_ends_the_page_and_a_return_asks_again() {
+fn leaving_the_file_empties_the_view_and_a_return_asks_again() {
     let mut owner = shown("/p/a.html");
-    assert_eq!(owner.on(Event::Wants(None)), [Effect::End], "the page stops: no fetch, script or sound goes on");
+    assert_eq!(owner.on(Event::Wants(None)), [Effect::Blank], "the page stops: no fetch, script or sound goes on");
     assert!(!owner.shows(), "a row with no html file shows no page");
-    assert_eq!(owner.on(Event::Wants(None)), [], "the end is told once");
+    assert_eq!(owner.on(Event::Wants(None)), [], "the page is emptied once");
     assert_eq!(wants(&mut owner, "/p/a.html", 3), [Effect::Ask(page("/p/a.html"))], "nothing is parked: a return asks again");
-    assert_eq!(granted(&mut owner, HUB, URL), [Effect::Build(URL.into())], "and builds a view again");
+    assert_eq!(granted(&mut owner, HUB, URL), [Effect::Navigate(URL.into())], "into the view that stands");
 }
 
 #[test]
@@ -121,7 +121,11 @@ fn no_view_keeps_todays_text_preview() {
 #[test]
 fn a_view_that_ends_leaves_the_text_with_its_words_until_the_file_changes() {
     let mut owner = shown("/p/a.html");
-    assert_eq!(owner.on(Event::Gone("the page did not load".into())), [Effect::Say("the page did not load".into())]);
+    assert_eq!(
+        owner.on(Event::Gone("the page did not load".into())),
+        [Effect::End, Effect::Say("the page did not load".into())],
+        "the view that ended is dropped, and the words are the page's"
+    );
     assert!(!owner.shows());
     assert_eq!(wants(&mut owner, "/p/a.html", 1), [], "a view that ended is not started every frame");
     assert_eq!(wants(&mut owner, "/p/a.html", 2), [Effect::Ask(page("/p/a.html"))]);
@@ -129,10 +133,19 @@ fn a_view_that_ends_leaves_the_text_with_its_words_until_the_file_changes() {
 }
 
 #[test]
-fn a_reconnect_ends_a_page_a_restarted_daemon_forgot_and_asks_again() {
+fn a_reconnect_empties_a_page_a_restarted_daemon_forgot_and_asks_again() {
     let mut owner = shown("/p/a.html");
     assert_eq!(owner.on(Event::Reconnected("<other>".into())), [], "another computer's link changes nothing");
     assert!(owner.shows());
-    assert_eq!(owner.on(Event::Reconnected(HUB.into())), [Effect::End, Effect::Ask(page("/p/a.html"))], "a daemon that restarted keeps no URL");
+    assert_eq!(owner.on(Event::Reconnected(HUB.into())), [Effect::Blank, Effect::Ask(page("/p/a.html"))], "a daemon that restarted keeps no URL");
     assert!(!owner.shows());
+}
+
+#[test]
+fn a_view_that_ends_while_it_holds_no_page_is_dropped_and_the_next_page_builds_another() {
+    let mut owner = shown("/p/a.html");
+    assert_eq!(owner.on(Event::Wants(None)), [Effect::Blank]);
+    assert_eq!(owner.on(Event::Gone("the web process ended".into())), [Effect::End], "no page was held, so no words");
+    assert_eq!(wants(&mut owner, "/p/b.html", 4), [Effect::Ask(page("/p/b.html"))]);
+    assert_eq!(granted(&mut owner, HUB, URL), [Effect::Build(URL.into())]);
 }

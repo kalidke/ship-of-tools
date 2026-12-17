@@ -179,21 +179,46 @@ impl State {
         self.the_cut_back_hides_the_page_first(&probe, want)
     }
 
-    /// A row switch ends the page: it stops, where a hidden view would go on fetching and playing.
+    /// A row switch empties the view, hidden: the page stops, where a hidden page would go on fetching and playing, and the
+    /// view stays for the next.
     #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
-    pub(in crate::ui) fn a_row_switch_ends_the_pane_page(&mut self) -> Result<()> {
+    pub(in crate::ui) fn a_row_switch_empties_the_pane_page(&mut self) -> Result<()> {
         let (_sent, _made, probe) = self.pane_page_shown()?;
         anyhow::ensure!(probe.calls().last() == Some(&Call::Show), "the page was not shown: {:?}", probe.calls());
         self.switch_to_workspace(HUB.to_string(), Some("other".into()), None, false);
         self.redraw()?;
-        anyhow::ensure!(probe.calls().last() == Some(&Call::Ended), "a row switch left the page's view standing: {:?}", probe.calls());
+        let blank = Call::Navigate(sot_webview::BLANK.into());
+        anyhow::ensure!(probe.calls().ends_with(&[Call::Hide, blank]), "a row switch left the page running: {:?}", probe.calls());
         Ok(())
     }
 
-    /// The home base ends the page: it stops while the base shows, and the cut back asks for the page again and builds a new
-    /// view, which the frame places.
+    /// A move between two html files navigates the view that stands: no second view is built and none ends, so the window's
+    /// thread waits for no helper's end or hello, and the page is drawn when the grant is back.
     #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
-    pub(in crate::ui) fn the_home_base_ends_the_pane_page_and_the_cut_back_asks_again(&mut self) -> Result<()> {
+    pub(in crate::ui) fn a_move_between_two_html_files_navigates_the_standing_view(&mut self) -> Result<()> {
+        let (mut sent, made, probe) = self.pane_page_shown()?;
+        let _ = docs_asks(&mut sent);
+        self.preview_source.install("text/html".into(), b"<p>b".to_vec(), Some("files:site/b.html".into()), None, None);
+        self.redraw()?;
+        anyhow::ensure!(docs_asks(&mut sent).len() == 1, "the second file was not asked");
+        anyhow::ensure!(!self.preview_shows().web, "the pane showed a page for the file it was moving to");
+        let second = "http://127.0.0.1:1236/nonce/b.html";
+        self.on_pane_opened(HUB.to_string(), Ok(second.to_string()));
+        self.redraw()?;
+        let calls = probe.calls();
+        anyhow::ensure!(made.borrow().len() == 1, "a second view was built");
+        anyhow::ensure!(!calls.contains(&Call::Ended), "the view ended: {calls:?}");
+        anyhow::ensure!(
+            calls.len() > 3 && calls[calls.len() - 3] == Call::Navigate(second.into()) && calls.last() == Some(&Call::Show) && self.preview_shows().web,
+            "the second page was not navigated to and shown: {calls:?}"
+        );
+        Ok(())
+    }
+
+    /// The home base empties the page: it stops while the base shows, and the cut back asks for the page again and navigates
+    /// the view that stands, which the frame places.
+    #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
+    pub(in crate::ui) fn the_home_base_empties_the_pane_page_and_the_cut_back_asks_again(&mut self) -> Result<()> {
         let (mut sent, made, probe) = self.pane_page_shown()?;
         let _ = docs_asks(&mut sent);
         let (home, _home_made) = ViewHolder::recording(None);
@@ -201,14 +226,17 @@ impl State {
         self.home_event(home::Event::Granted(Ok("http://127.0.0.1:1236/nonce/index.html".into())));
         self.home_event(home::Event::Toggle);
         self.redraw()?;
-        anyhow::ensure!(probe.calls().last() == Some(&Call::Ended), "the home base left the page running: {:?}", probe.calls());
+        anyhow::ensure!(
+            probe.calls().last() == Some(&Call::Navigate(sot_webview::BLANK.into())),
+            "the home base left the page running: {:?}",
+            probe.calls()
+        );
         self.home_event(home::Event::Toggle);
         self.redraw()?;
         anyhow::ensure!(docs_asks(&mut sent).len() == 1, "the cut back did not ask for the page again");
         self.on_pane_opened(HUB.to_string(), Ok(URL.to_string()));
         self.redraw()?;
-        let (views, again) = (made.borrow().len(), made.borrow().last().map(|m| m.probe.calls()));
-        anyhow::ensure!(views == 2 && again.is_some_and(|calls| calls.last() == Some(&Call::Show)), "the cut back did not show a new view");
+        anyhow::ensure!(made.borrow().len() == 1 && probe.calls().last() == Some(&Call::Show), "the cut back did not show the page in the view that stood");
         Ok(())
     }
 

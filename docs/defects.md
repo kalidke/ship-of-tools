@@ -1308,8 +1308,9 @@ owned by `docs/CLAUDE.md`.
   Chromium may treat as a same-document navigation with no reload; the Linux view reloaded (measured). Read from
   `rust/webview/src/windows.rs`, not run.
 - **PANE-PAGE-BUILT-AT-START-UP-SIZE** [note] The preview's page view is built with the window's start-up rectangle and
-  then moved to the pane's (`PaneView::place`), so a page that sizes itself once at load lays out at the wrong size until
-  it is loaded again. Read from `preview/web_drive.rs`, not run; the fix is to build at the pane's rectangle.
+  then moved to the pane's (`PaneView::place`), on Linux as on Windows (the helper builds at the rectangle it is given),
+  so a page that sizes itself once at load lays out at the wrong size until it is loaded again. Read from
+  `preview/web_drive.rs`, not run; the fix is to build at the pane's rectangle.
 
 ## distribution
 

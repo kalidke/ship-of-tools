@@ -21,7 +21,7 @@ use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use serde::{Deserialize, Serialize};
 
 pub use chord::{Arrow, Chord, ChordKey};
-pub use rules::Origin;
+pub use rules::{Origin, BLANK};
 
 /// Said when the window is neither a Windows window nor an X11 one.
 pub const WHERE_VIEWS_WORK: &str =
@@ -93,7 +93,8 @@ pub trait View {
     fn set_bounds(&mut self, bounds: Bounds);
     /// The window's scale factor, sent again at each change.
     fn set_zoom(&mut self, scale: f64);
-    /// Loads `url`; one with no fragment keeps the current page's (`rules::keep_fragment`).
+    /// Loads `url`; one with no fragment keeps the current page's (`rules::keep_fragment`). `rules::BLANK` empties the view:
+    /// its page stops (no fetch, script or sound), and the view stays for the next.
     fn navigate(&mut self, url: &str);
     /// Gives the view the keyboard.
     fn focus_view(&mut self);

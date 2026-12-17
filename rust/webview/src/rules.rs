@@ -22,6 +22,10 @@ impl Origin {
     }
 }
 
+/// The address that empties a view: its page stops, and the view stays for the next. Every view admits it, and it names no
+/// origin, so a navigation to it leaves the granted origin as it was.
+pub const BLANK: &str = "about:blank";
+
 /// What to load for `new` while the view shows `current`: a URL with no fragment keeps the page's place, when it is the
 /// same page of the same site (the paths are equal after their first segment, the grant's own).
 pub(crate) fn keep_fragment(current: &str, new: &str) -> String {

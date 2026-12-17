@@ -40,7 +40,9 @@ URL (a URL carries a grant).
 4. **A new URL keeps the page's place only on the same page.** `keep_fragment(current, new)` adds the current URL's
    fragment to a new URL that has none and whose path equals the current one's after its first segment (the grant's own, which
    differs between two grants of one page); a fragment the new URL carries is its own. Only the view knows the current URL,
-   since the page moves its own fragment, so every view calls it in `navigate`. Test:
+   since the page moves its own fragment, so every view calls it in `navigate`. `navigate(BLANK)` (`about:blank`, which every view
+   admits and which names no origin, so the granted origin stays) empties the view: its page stops (no fetch, script or
+   sound), and the view stays for the next page, which the window's thread loads with no helper's end or start. Test:
    `a_new_url_keeps_the_current_fragment`.
 5. **A page reaches this computer's own address only, and no other.** `browser_args()` repeats wry 0.58.2's default
    arguments, which a given set replaces (its autoplay argument is left out on purpose), and adds the `DEAD_PROXY` (a proxy
@@ -94,7 +96,7 @@ URL (a URL carries a grant).
    ends, opening no display. Tests: `every_command_and_event_is_one_json_line_that_reads_back`,
    `probe_prints_protocol_and_webkit_version`, `helper_logs_no_address_of_a_line_it_cannot_read`.
 12. **The helper's view fills the window's rectangle and is the window's again at any cut.** `Open` builds the view
-   hidden, with no page and no host channel (no IPC handler, so no `window.ipc`), as a child X window of the window's
+   hidden, mapped at no moment before the first `Show` (it is built with `with_visible(false)` and hidden the moment the build returns, before anything else is set, because wry maps its container, painted black, at the build; read from the X screen at short intervals from before the helper starts, the rectangle shows nothing but the window's frame), with no page and no host channel (no IPC handler, so no `window.ipc`), as a child X window of the window's
    X window, filling the rectangle given in physical pixels (`Bounds`: offset and size, so a view of a pane can lie where the pane does), and then loads the address. The two X windows the helper moves the keyboard between and sets the backgrounds
    of, wry's container and WebKit's own, are read from GTK, so two helpers built in one window never take each other's.
    Their backgrounds are set to none right after the build: with them black,
@@ -110,8 +112,8 @@ URL (a URL carries a grant).
    the rectangle is the window's. Tests (under Xvfb, the Tests section): `helper_embeds_in_a_foreign_window` (which places it at an offset too),
    `helper_built_hidden_shows_nothing_until_shown`, `helper_navigate_keeps_the_fragment`,
    `helper_focus_calls_move_the_keys`, `a_view_without_the_keys_takes_none_under_the_pointer` (a view at an offset rectangle, the
-   pointer over it, the window's focus, a key, a click), `helper_ends_at_stdin_eof`, `a_page_the_window_ends_stops_fetching`
-   (a hidden page's timers go on, slowed; an ended one's stop).
+   pointer over it, the window's focus, a key, a click), `helper_ends_at_stdin_eof`, `a_page_sent_to_about_blank_stops_fetching_and_the_view_loads_the_next`
+   (a hidden page's timers go on, slowed; an emptied one's stop, and the same helper loads the next page).
 13. **A computer with the libraries and not their development packages builds the helper.**
    `scripts/build-webview-helper.sh [CARGO ARGS]` writes stand-in link flags and versions for GTK 3 and WebKitGTK
    4.1 from the installed libraries (the versions from the packages that own them) into `webview-sysroot` under cargo's
@@ -182,7 +184,9 @@ URL (a URL carries a grant).
    `the_helper_is_started_for_x11_and_keeps_the_rest_of_the_windows_environment`,
    `an_x_window_is_available_where_the_helper_stands`; and with the real helper under Xvfb (`tests/linux_client.rs`)
    `the_window_shows_hides_and_ends_a_page_through_the_client`: built hidden shows nothing, shown fills the window to its
-   corners, the window's redraws arrive while it does, a hide gives the window's frame back, and no helper outlives the view.
+   corners, the window's redraws arrive while it does, a hide gives the window's frame back, an emptied view takes the next
+   page in the same helper (two navigations returned in under a millisecond on the window's thread and the page was reported
+   11 to 15 ms after them), and no helper outlives the view.
 
 
 The neutral chord (`Chord`) is a lowercase letter or another character, F1 to F24 or an arrow, with Ctrl, Alt, Shift and

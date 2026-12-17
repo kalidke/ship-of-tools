@@ -38,8 +38,10 @@ pub(in crate::ui) enum Effect {
     Build(String),
     /// Send the view that stands to this URL; its fragment is kept where the page is the same.
     Navigate(String),
-    /// End the view: a page the pane left stops (no fetch, script or sound), and a view of a page costs a helper process
-    /// and an engine.
+    /// Empty the view and hide it: a page the pane left stops (no fetch, script or sound), and the view stays for the
+    /// next page, which a navigation loads where a new view would cost a helper's start and its hello.
+    Blank,
+    /// The view ended by itself: drop it.
     End,
     /// Words for the preview's box.
     Say(String),
@@ -60,11 +62,13 @@ pub(in crate::ui) struct PaneWeb {
     held: Option<(Page, String)>,
     /// The page the daemon refused, or whose view ended: its text shows until the file changes.
     refused: Option<Page>,
+    /// A view stands (it may be hidden, or empty).
+    built: bool,
 }
 
 impl PaneWeb {
     pub(in crate::ui) fn new(available: bool) -> Self {
-        Self { available, want: None, asked: Vec::new(), down: HashSet::new(), held: None, refused: None }
+        Self { available, want: None, asked: Vec::new(), down: HashSet::new(), held: None, refused: None, built: false }
     }
 
     /// The pane shows the web page: the page wanted is the one granted. Nothing is kept for a page the pane left, so a
@@ -73,7 +77,8 @@ impl PaneWeb {
         matches!((&self.held, &self.want), (Some((held, _)), Some((want, _))) if held == want)
     }
 
-    /// A view stands exactly while a page is held, so a grant builds one and every drop of the page ends it.
+    /// The view is built at the first grant and stands until it ends: a grant after that navigates it, and a page the pane
+    /// drops empties it.
     #[must_use]
     pub(in crate::ui) fn on(&mut self, event: Event) -> Vec<Effect> {
         match event {
@@ -87,7 +92,7 @@ impl PaneWeb {
                 match result {
                     Ok(url) if wanted => {
                         self.held = Some((page, url.clone()));
-                        vec![Effect::Build(url)]
+                        vec![if std::mem::replace(&mut self.built, true) { Effect::Navigate(url) } else { Effect::Build(url) }]
                     }
                     Err(words) if wanted => {
                         self.refused = Some(page);
@@ -97,13 +102,14 @@ impl PaneWeb {
                     _ => self.ask_wanted(),
                 }
             }
-            Event::Gone(words) => match self.held.take() {
-                Some((page, _)) => {
+            Event::Gone(words) => {
+                let mut effects: Vec<Effect> = std::mem::take(&mut self.built).then_some(Effect::End).into_iter().collect();
+                if let Some((page, _)) = self.held.take() {
                     self.refused = Some(page);
-                    vec![Effect::Say(words)]
+                    effects.push(Effect::Say(words));
                 }
-                None => Vec::new(),
-            },
+                effects
+            }
             Event::Lost(host) => {
                 self.asked.retain(|page| page.host != host);
                 self.down.insert(host);
@@ -115,7 +121,7 @@ impl PaneWeb {
                 let mut effects = Vec::new();
                 if self.held.as_ref().is_some_and(|(page, _)| page.host == host) {
                     self.held = None;
-                    effects.push(Effect::End);
+                    effects.push(Effect::Blank);
                 }
                 effects.extend(self.ask_wanted());
                 effects
@@ -150,10 +156,10 @@ impl PaneWeb {
         self.ask_wanted()
     }
 
-    /// The pane has no page to show: the one held and the one refused are let go, and its view ends.
+    /// The pane has no page to show: the one held and the one refused are let go, and its view is emptied.
     fn drop_page(&mut self) -> Vec<Effect> {
         self.refused = None;
-        self.held.take().map(|_| Effect::End).into_iter().collect()
+        self.held.take().map(|_| Effect::Blank).into_iter().collect()
     }
 
     fn ask_wanted(&mut self) -> Vec<Effect> {

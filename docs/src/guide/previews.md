@@ -111,8 +111,9 @@ case. The page takes no keys yet: on Linux a click into it leaves the keyboard w
 window, so a field in the page cannot be typed in, and the window's keys act as before (what a
 click does on Windows has not been measured). Only `Primary+Shift+h` is passed on from a
 page that has the keys. On Windows a page that moved its own place in the file (its `#`
-part) may not load again when the file changes, and the page is laid out at the window's
-size at start-up before it is moved to the pane.
+part) may not load again when the file changes. On both systems the view is made at the
+window's size at start-up and then moved to the pane, so a page that sizes itself once, as
+it loads, may be laid out at the wrong size.
 
 ## Opens in the browser, not the pane
 

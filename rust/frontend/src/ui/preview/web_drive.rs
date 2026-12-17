@@ -117,6 +117,11 @@ impl State {
                     }
                 }
                 Effect::Navigate(url) => self.pane_page.holder.navigate(&url),
+                Effect::Blank => {
+                    // hidden first, so nothing of the empty page shows
+                    self.pane_page.place(None);
+                    self.pane_page.holder.navigate(sot_webview::BLANK);
+                }
                 Effect::End => {
                     self.pane_page.holder.end();
                     self.pane_page.placed = None;
@@ -141,11 +146,7 @@ impl State {
         for event in self.pane_page.holder.take_events(false) {
             match event {
                 sot_webview::Event::Chord(_) => self.home_event(crate::ui::home::Event::Toggle),
-                sot_webview::Event::Gone(words) => {
-                    self.pane_page.holder.end();
-                    self.pane_page.placed = None;
-                    self.pane_web_event(Event::Gone(words));
-                }
+                sot_webview::Event::Gone(words) => self.pane_web_event(Event::Gone(words)),
                 sot_webview::Event::Outside(_) => {}
             }
         }

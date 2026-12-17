@@ -189,6 +189,20 @@ fn the_window_shows_hides_and_ends_a_page_through_the_client() {
     }
     let said = events.take();
     assert!(said.is_empty(), "the helper said something unasked: {said:?}");
+    // a page is emptied and the next loaded in the view that stands: one helper throughout, and the window's thread waits
+    // for neither the helper's end nor a new one's hello
+    let helper = helper_children();
+    let began = Instant::now();
+    view.navigate(sot_webview::BLANK);
+    view.navigate(&format!("http://127.0.0.1:{}/page?again", server.port));
+    assert!(began.elapsed() < Duration::from_millis(20), "navigating blocked the window's thread for {:?}", began.elapsed());
+    let end = Instant::now() + Duration::from_secs(20);
+    while server.reports("chan").len() < 2 {
+        assert!(Instant::now() < end, "the second page never loaded");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert_eq!(helper_children(), helper, "the helper was not the one that stood");
+    assert!(events.take().is_empty(), "the view said something for a page the window asked it to load");
     drop(view);
     assert!(helper_children().is_empty(), "the helper outlived its view: {:?}", helper_children());
     assert!(woken.load(Ordering::SeqCst) == 0, "the end the window asked for woke the loop");
