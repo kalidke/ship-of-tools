@@ -45,6 +45,23 @@ pub(crate) fn from_virtual_key(vk: u32, ctrl: bool, alt: bool, shift: bool, supe
     Some(Chord { ctrl, alt, shift, super_, key })
 }
 
+/// A GDK key value and the modifiers held with it, as a chord; `None` for a key the form has no name for (letters, digits,
+/// F1 to F24 and the arrows only). GDK reports a letter held with Shift as its capital, and a shifted digit as its symbol,
+/// which the form does not name.
+#[cfg_attr(not(all(target_os = "linux", feature = "helper")), allow(dead_code))]
+pub(crate) fn from_gdk_key(keyval: u32, ctrl: bool, alt: bool, shift: bool, super_: bool) -> Option<Chord> {
+    let key = match keyval {
+        0x41..=0x5A | 0x61..=0x7A | 0x30..=0x39 => ChordKey::Char((keyval as u8).to_ascii_lowercase() as char),
+        0xFFBE..=0xFFD5 => ChordKey::Function((keyval - 0xFFBD) as u8),
+        0xFF51 => ChordKey::Arrow(Arrow::Left),
+        0xFF52 => ChordKey::Arrow(Arrow::Up),
+        0xFF53 => ChordKey::Arrow(Arrow::Right),
+        0xFF54 => ChordKey::Arrow(Arrow::Down),
+        _ => return None,
+    };
+    Some(Chord { ctrl, alt, shift, super_, key })
+}
+
 #[cfg(test)]
 #[path = "chord_tests.rs"]
 mod tests;

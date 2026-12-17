@@ -330,6 +330,17 @@ impl Screen {
         }
     }
 
+    /// A left click at (`x`, `y`) of the screen.
+    pub fn click(&self, x: i32, y: i32) {
+        self.motion(x, y);
+        for down in [1, 0] {
+            unsafe {
+                (self.xtest.XTestFakeButtonEvent)(self.dpy, 1, down, 0);
+                (self.xlib.XSync)(self.dpy, 0);
+            }
+        }
+    }
+
     fn key_event(&self, name: &str, down: bool) {
         let n = CString::new(name).unwrap();
         unsafe {
@@ -451,7 +462,7 @@ fn page_for(path: &str, lan: Option<&str>) -> String {
     } else if path.starts_with("/leave") {
         ("text/html", "", "<!doctype html><script>location.href='http://localhost:'+location.port+'/elsewhere'</script>".to_string())
     } else if path.starts_with("/popup") {
-        ("text/html", "", "<!doctype html><a id=l href='/elsewhere' target=_blank>x</a><script>l.click()</script>".to_string())
+        ("text/html", "", "<!doctype html><a href='/elsewhere' target=_blank style='position:fixed;left:0;top:0;right:0;bottom:0'>x</a>".to_string())
     } else if path.starts_with("/get") {
         ("text/html", "", "<!doctype html><script>location.href='/download'</script>".to_string())
     } else if path.starts_with("/download") {

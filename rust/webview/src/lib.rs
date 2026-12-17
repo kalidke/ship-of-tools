@@ -21,6 +21,11 @@ use raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle};
 use serde::{Deserialize, Serialize};
 
 pub use chord::{Arrow, Chord, ChordKey};
+pub use rules::{browser_args, data_folder, data_folder_in, keep_fragment, Origin, DEAD_PROXY};
+
+/// Said when the window is neither a Windows window nor an X11 one.
+pub const WHERE_VIEWS_WORK: &str =
+    "this window shows web pages inside it only on Windows and on Linux under X11";
 
 /// A rectangle in physical pixels of the window's client area.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

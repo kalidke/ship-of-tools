@@ -7,13 +7,13 @@ engine of ours: the surface the window drives, the events it drains, the rules e
 the window's tests. The Windows view is built (`windows`, in the window's own process); on every other platform `open`
 answers `Unavailable` with words naming where views work, until the Linux client lands. The Linux view is a helper process
 of its own, `sot-webview` (the `helper` feature, off by default, so no ordinary build links GTK or WebKit), built and
-tested here and not yet started by anything; its guards, its chords and its zoom are not built (Limits). The desktop tests
+tested here and not yet started by anything. The desktop tests
 of the Windows view have not been run yet (Tests, below).
 
 Owns: the `View` trait (`show`, `hide`, `set_bounds` in physical pixels, `set_zoom` with the window's scale, `navigate`,
 `focus_view`, `focus_parent`), the `Event` queue (`Ready`, `Chord(index)`, `Outside(url)`, `Gone(words)`; the window keeps
 a clone of `Events` and drains it in its frame upkeep, and every push calls the window's wake), `Spec` (what a view is built
-with, hidden), `open`, the origin rule and the fragment rule (`rules`), WebView2's browser arguments and data folder
+with, hidden), `open`, the origin rule and the fragment rule (`rules`), the dead proxy, WebView2's browser arguments and data folder
 (`rules`), the neutral chord's data (`chord`), the Windows view (`windows`), the fake (`fake`), the lines between the
 window and the helper (`wire`) and the helper (`helper`, `bin/sot-webview.rs`, `scripts/build-webview-helper.sh`).
 
@@ -33,8 +33,8 @@ URL (a URL carries a grant).
    has none; a fragment the new URL carries is its own. Only the view knows the current URL, since the page moves its own
    fragment, so every view and the fake call it in `navigate`. Test: `a_new_url_keeps_the_current_fragment`.
 3. **WebView2 reaches this computer only.** `browser_args()` repeats wry 0.58.2's default arguments, which a given set
-   replaces, and adds a proxy that refuses every connection with `127.0.0.1` and `localhost` bypassing it, so a page of
-   this computer loads and nothing leaves it. The default arguments are pinned by the test, which reads no wry source; a
+   replaces, and adds the `DEAD_PROXY` (a proxy that refuses every connection, which the helper sets too) with `127.0.0.1`
+   and `localhost` bypassing it, so a page of this computer loads and nothing leaves it. The default arguments are pinned by the test, which reads no wry source; a
    change of wry's version rereads `src/webview2/mod.rs`. Test: `browser_args_keep_wry_defaults_and_add_the_dead_proxy`.
 4. **No folder two computers write at once.** `data_folder()` is `<daemon state folder>/webview/<computer's name>`, never
    WebView2's default beside the program, and the name keeps two computers apart where the home folder is shared. Test:
@@ -88,15 +88,34 @@ URL (a URL carries a grant).
    4.1 from the installed libraries (the versions from the packages that own them) when pkg-config does not know them,
    installs nothing and runs cargo with them; where pkg-config knows them it writes nothing. Debian-family computers.
    Test: `scripts/tests/test-build-webview-helper.sh` (skips with its reason where the runtime is missing).
+12. **The helper reaches this computer only.** Before its first address the helper sets `DEAD_PROXY` on the view's data
+   manager through WebKitGTK's own API, with `127.0.0.1`, `localhost` and `::1` exempt, so a page of this computer loads
+   and a request to this computer's address on its network never leaves it. wry's own proxy setting gives WebKit no exempt
+   names and so breaks the page itself, which is why it is not used. A view that cannot be given the proxy is not built:
+   `Gone`. Test: `helper_reaches_loopback_only` (the same request from outside the view arrives, so it can tell).
+13. **The helper takes the window's chords from the page and sends everything else outside.** GTK's key-press handler on
+   the WebKit widget, which runs before WebKit's own, converts a key (GDK's key value and the modifiers held, `from_gdk_key`:
+   letters, digits, F1 to F24 and the arrows; GDK reports a letter held with Shift as its capital) and, when it is one of
+   the chords of `Open`, stops it, so the page does not see it, and says `Chord(index)`. A navigation off the granted origin
+   (`Origin::admits`, moved by `Navigate`), a new window and a download are refused and said as `Outside(url)`. Tests:
+   `gdk_keys_convert_to_chords`, `helper_takes_its_chord_before_the_page`, `helper_sends_other_origins_outside`.
+14. **The page lays out at the window's scale.** WebKitGTK already lays a page out at the scale of the resource database's
+   `Xft.dpi`, so `Zoom(scale)` sets the view's zoom to the scale over `gtk-xft-dpi / 1024 / 96` (a zoom of the scale itself
+   doubles the page at any Xft.dpi but 96). The helper removes `GDK_SCALE` and `GDK_DPI_SCALE` from its own environment
+   before GTK starts, since both change the layout width and the window reads neither. Test:
+   `helper_zoom_follows_the_window_scale` (Xft.dpi 96, 144 and 192, and each variable set).
+15. **The helper's page has no host channel.** No IPC handler is set, so `window.ipc`, `window.webkit` and `window.chrome`
+   do not exist, and the view is incognito: what a page stores does not outlive the helper and no file is written under
+   the helper's home, data or cache folders. Test: `view_has_no_host_channel`.
 
 The neutral chord (`Chord`) is a lowercase letter or another character, F1 to F24 or an arrow, with Ctrl, Alt, Shift and
 Super as flags. The window converts its resolved key table's chords to it (the table, and what `Primary` means, are the
 window's); a chord the form cannot express is not taken from the page, a stated limit. A view only reports which chord of
 `Spec::chords` matched. No test of this crate claims the window's conversion; the Windows view's own, from virtual keys,
-is guarantee 8.
+is guarantee 8, and the helper's, from GDK key values, guarantee 13.
 
-Limits of the helper, until its guards land: it takes no chords from the page, sends no other address outside, sets no proxy (a
-page of the helper's reaches the network) and ignores `Zoom`, so nothing starts it yet. Not measured: a window manager
+Limits of the helper: nothing starts it yet, so a page of the window reaches it only through the tests. A shifted digit
+or other symbol is not a chord on Linux (GDK reports its symbol). Not measured: a window manager
 (focus under click-to-focus), the flush of GDK's display after a hide or a show (kept; no effect was measured), the window's own wgpu frame as the frame the cut shows, hardware GL, Wayland, a desktop's
 XSETTINGS, Ubuntu 22.04 and 24.04.
 
@@ -109,7 +128,8 @@ state when the event arrives, so a modifier pressed by another program's synthet
 no GTK, WebKit or WebView2 code. The helper's tests (`tests/helper_x11.rs`) need the `helper` feature, Xvfb and a session
 bus, and each starts a private X server with no window manager and a stand-in window of another process
 (`examples/stand_in_window.rs`, a winit window painting flat frames); the page is a green one with a red and a blue square
-that reports back to a loopback server what the view lets it see. On a computer without the development packages:
+that reports back to a loopback server what the view lets it see. The hosted Linux job (`rust.yml`) installs
+`libwebkit2gtk-4.1-dev` and runs them. On a computer without the development packages:
 `dbus-run-session -- scripts/build-webview-helper.sh SYSROOT test -p sot-webview --features helper --test helper_x11 -- --test-threads 1`. The fake (`fake::fake(&spec)`, behind the `fake` feature outside this crate's own tests) records
 each call in order in a `Probe` and loads as a view does, with `keep_fragment` applied; a test queues events through the
 `Events` it built the `Spec` with.

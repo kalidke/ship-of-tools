@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 
 use common::*;
 use sot_webview::wire::{self, Command as Tell};
-use sot_webview::Event;
+use sot_webview::{Arrow, Chord, ChordKey, Event};
 
 fn ready(rig: &mut Rig) {
     rig.helper().wait_event(|e| *e == Event::Ready, 30.0);
@@ -242,5 +242,157 @@ fn helper_ends_at_stdin_eof() {
     while rig.screen.shot(RECT.x, RECT.y + 100, RECT.width, 1).class() != Class::A {
         assert!(Instant::now() < end, "the rectangle never went back to the window's frame");
         std::thread::sleep(Duration::from_millis(30));
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The guards
+
+/// With nothing but the dead proxy and the exempt names, a page loaded from loopback reaches the server by `127.0.0.1` and
+/// by `localhost`, and its request to this computer's own non-loopback address never arrives, though the same request
+/// from outside the view does.
+#[test]
+fn helper_reaches_loopback_only() {
+    let Some(lan) = lan_address() else {
+        println!("SKIPPED: this computer has no address off the loopback, so the test cannot tell");
+        return;
+    };
+    let mut rig = Rig::start(None);
+    let url = rig.page_url("/page5");
+    rig.open_helper(&url);
+    let end = Instant::now() + Duration::from_secs(20);
+    while !(rig.server.saw("/probe?via=loopback") && rig.server.saw("/probe?via=localhost")) {
+        assert!(Instant::now() < end, "the loopback names never reached the server: {:?}", rig.server.requests());
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    std::thread::sleep(Duration::from_secs(3));
+    assert!(!rig.server.saw("/probe?via=lan"), "a request to {lan} left the loopback: {:?}", rig.server.requests());
+    // the control: the same request, made from outside the view, does arrive
+    let mut control = std::net::TcpStream::connect((lan.as_str(), rig.server.port)).expect("the server on this computer's address");
+    std::io::Write::write_all(&mut control, format!("GET /probe?via=control HTTP/1.1\r\nHost: {lan}\r\n\r\n").as_bytes()).unwrap();
+    let end = Instant::now() + Duration::from_secs(10);
+    while !rig.server.saw("/probe?via=control") {
+        assert!(Instant::now() < end, "the control request never arrived, so the test cannot tell");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// The chords of the window are taken from the page: the helper says which one, in the order it was given, and the page
+/// never sees the key; any other key goes to the page.
+#[test]
+fn helper_takes_its_chord_before_the_page() {
+    let mut rig = Rig::start(None);
+    let chord = |key, ctrl, alt, shift| Chord { ctrl, alt, shift, super_: false, key };
+    let chords = vec![chord(ChordKey::Arrow(Arrow::Left), false, true, false), chord(ChordKey::Char('h'), true, false, true)];
+    let url = rig.page_url("/page");
+    rig.open_helper_with(&[], RECT, &url, chords);
+    rig.tell(Tell::Show);
+    ready(&mut rig);
+    rig.wait_page(RECT);
+    rig.screen.motion(1500, 900);
+    rig.tell(Tell::FocusView);
+    std::thread::sleep(Duration::from_millis(150));
+
+    rig.screen.key("h", &["Control_L", "Shift_L"]);
+    rig.helper().wait_event(|e| *e == Event::Chord(1), 10.0);
+    rig.screen.key("Left", &["Alt_L"]);
+    rig.helper().wait_event(|e| *e == Event::Chord(0), 10.0);
+    // the modifiers alone reach the page, as they must; the keys of the chords do not
+    rig.screen.key("h", &[]);
+    rig.server.wait_report("key", |k| k == "h", 10.0);
+    let keys = rig.server.reports("key");
+    assert!(!keys.iter().any(|k| k == "CSH" || k == "CSh" || k == "ArrowLeft"), "the page saw a chord's key: {keys:?}");
+    let chords_said = rig.helper().drain_for(0.3).into_iter().chain(rig.helper().events.clone()).filter(|e| matches!(e, Event::Chord(_))).count();
+    assert_eq!(chords_said, 2, "a plain h was taken as a chord: {:?}", rig.helper().events);
+    assert!(host_keys(&mut rig).is_empty(), "winit saw keys that went to the view");
+}
+
+/// A navigation off the granted origin, a new window and a download are refused and told to the window with their
+/// addresses; none of them reaches the network, and none replaces the page.
+#[test]
+fn helper_sends_other_origins_outside() {
+    let mut rig = Rig::start(None);
+    let url = rig.page_url("/page");
+    rig.open_helper(&url);
+    rig.tell(Tell::Show);
+    ready(&mut rig);
+    let port = rig.server.port;
+
+    rig.tell(Tell::Navigate(rig.page_url("/leave")));
+    let left = format!("http://localhost:{port}/elsewhere");
+    rig.helper().wait_event(|e| *e == Event::Outside(left.clone()), 20.0);
+
+    // a link that opens a window, clicked as a person would (a page cannot open one unasked)
+    rig.tell(Tell::Navigate(rig.page_url("/popup")));
+    std::thread::sleep(Duration::from_secs(1));
+    rig.screen.click(RECT.x + 200, RECT.y + 200);
+    let popped = format!("http://127.0.0.1:{port}/elsewhere");
+    rig.helper().wait_event(|e| *e == Event::Outside(popped.clone()), 20.0);
+
+    rig.tell(Tell::Navigate(rig.page_url("/get")));
+    let download = format!("http://127.0.0.1:{port}/download");
+    rig.helper().wait_event(|e| *e == Event::Outside(download.clone()), 20.0);
+
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(!rig.server.requests().iter().any(|r| r.host.starts_with("localhost")), "the refused navigation reached the network");
+    assert!(!rig.server.saw("/elsewhere"), "the refused navigation or window reached the network");
+
+    // a navigation the window asks for moves the origin: the page of `localhost` loads, and is not sent outside
+    let other = format!("http://localhost:{port}/other");
+    rig.tell(Tell::Navigate(other.clone()));
+    let end = Instant::now() + Duration::from_secs(20);
+    while !rig.server.saw("/other") {
+        assert!(Instant::now() < end, "the window's own navigation to {other} was refused: {:?}", rig.helper().events);
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(!rig.helper().events.contains(&Event::Outside(other)));
+}
+
+/// The page lays out at the rectangle's width over the window's scale, at each Xft.dpi, and with a GDK scale in the
+/// environment the window started the helper in.
+#[test]
+fn helper_zoom_follows_the_window_scale() {
+    let width = |report: &str| report.split('x').next().and_then(|w| w.parse::<f64>().ok()).unwrap_or(0.0);
+    for (dpi, env) in [(96, vec![]), (144, vec![]), (192, vec![]), (96, vec![("GDK_SCALE", "2")]), (96, vec![("GDK_DPI_SCALE", "2")])] {
+        let mut rig = Rig::start(Some(&format!("Xft.dpi: {dpi}\n")));
+        let scale = rig.scale;
+        let url = rig.page_url("/page");
+        rig.open_helper_with(&env, RECT, &url, vec![]);
+        rig.tell(Tell::Show);
+        rig.tell(Tell::Zoom(scale));
+        let want = (RECT.width as f64 / scale).floor();
+        rig.server.wait_report("size", |s| (width(s) - want).abs() <= 1.0, 20.0);
+        rig.wait_page(RECT);
+        // the rectangle on the screen is the same, and the 8 CSS pixel square is 8 times the scale across
+        let (x, y, w, h) = (RECT.x, RECT.y, RECT.width, RECT.height);
+        let shot = rig.screen.shot(x - 1, y - 1, w + 2, h + 2);
+        assert_eq!((shot.at(1, 1), shot.at(w, h), shot.at(0, 0), shot.at(w + 1, h + 1)), (RED, BLUE, FRAME_A, FRAME_A), "Xft.dpi {dpi} {env:?}");
+        let red = (0..40u32).take_while(|k| shot.at(1 + k, 1) == RED).count();
+        assert_eq!(red as f64, 8.0 * scale, "Xft.dpi {dpi} {env:?}: the red square's width on the screen");
+    }
+}
+
+/// The page has no way to the host: no `window.ipc`, no `window.webkit`, no `window.chrome`, and nothing it stores outlives
+/// the helper.
+#[test]
+fn view_has_no_host_channel() {
+    let mut rig = Rig::start(None);
+    let url = rig.page_url("/page");
+    rig.open_helper(&url);
+    assert_eq!(rig.server.wait_report("chan", |_| true, 20.0), "undefined|undefined|undefined");
+    rig.server.wait_report("store", |s| s == "null|", 20.0);
+    std::thread::sleep(Duration::from_millis(500)); // the page stores after it reports
+    drop(rig.helper.take());
+    let before = rig.server.reports("store").len();
+    rig.open_helper(&url);
+    let end = Instant::now() + Duration::from_secs(20);
+    while rig.server.reports("store").len() == before {
+        assert!(Instant::now() < end, "the second view's page never reported");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert_eq!(rig.server.reports("store").last().unwrap(), "null|", "a second view read what the first one's page stored");
+    for folder in ["home", "data", "cache"] {
+        let files: Vec<_> = std::fs::read_dir(rig.xvfb.dir.join(folder)).unwrap().flatten().map(|e| e.path()).collect();
+        assert!(files.is_empty(), "the view left files under {folder}: {files:?}");
     }
 }
