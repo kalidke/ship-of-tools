@@ -402,6 +402,10 @@ and sessions of one project show the same number. The number is drawn in its own
 shows what the session's agent is doing. One total, the posts over all the channels, is on the window's bottom border after
 the version, as `#14`; a channel several sessions share is counted once in it.
 
+`Ctrl+Shift+n` (`Cmd+Shift+n` on a Mac) goes to the next session in the strip, after the one shown and wrapping round to it
+last, whose channel has a number, and shows that session's Chat panel at the height it already has. With no number anywhere it
+switches nothing and the status line says so.
+
 Opening the Chat panel on a session, with the panel showing the newest post (no older message scrolled to, no thread
 and no channel list open), clears the number for that channel in every window you have open, and keeps clearing it as
 new posts arrive while the panel stays there, in every window; a panel left open at the newest on another computer does

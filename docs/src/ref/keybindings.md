@@ -121,6 +121,7 @@ Normal text entry and terminal-application controls retain their own input handl
 | `workspace.cycle_prev` | `Shift+ArrowLeft` | Switch to the previous workspace. |
 | `workspace.first` | `Ctrl+Alt+ArrowLeft` | Switch to the first session of the shown session's computer in the session strip, in the order the strip shows. |
 | `workspace.last` | `Ctrl+Alt+ArrowRight` | Switch to the last session of the shown session's computer in the session strip, in the order the strip shows. |
+| `chat.next_posts` | `Primary+Shift+n` | Switch to the next session in the session strip whose Slack channel has new posts, wrapping round to the shown session last, and show its Chat drawer. |
 | `pane.maximize` | `Alt+=` | Fill the window with the focused pane. |
 | `pane.restore` | `Escape` | Undo maximization, then wide preview, one layer at a time. |
 | `layout.wide_preview` | `Alt++` | Hide or show the agent column to give the preview more room. |

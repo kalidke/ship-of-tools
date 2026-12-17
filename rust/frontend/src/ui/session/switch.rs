@@ -68,6 +68,26 @@ impl State {
         true
     }
 
+    /// The next-posts key: switch to the next session whose channel has new posts (`next_with_posts`), by the cycle's own
+    /// step, and show its Chat drawer where the key was pressed (the caller's). With no count anywhere nothing is switched and
+    /// the status line says so. Returns whether a session was named; the key's label is shown only then.
+    pub(in crate::ui) fn go_to_next_posts(&mut self, person_driven: bool) -> bool {
+        let posts = self.strip_posts();
+        let keys = self.row_presentation.keys();
+        let shown = self.row_presentation.selected_key(self.selected.host(), self.selected.workspace_id().as_deref())
+            .and_then(|key| keys.iter().position(|k| *k == key));
+        let Some(at) = crate::ui::drawer::chat::next_with_posts(&posts, shown) else {
+            self.status.set("no session has new Slack posts");
+            self.window.request_redraw();
+            return false;
+        };
+        if shown != Some(at) {
+            let (host, slug) = keys[at].clone();
+            self.step_to_strip_row(&host, &slug, 1, person_driven);
+        }
+        true
+    }
+
     /// The step both the cycle and the end keys take to a row of the strip: resolve it, flick the wheels toward it, and
     /// switch as every switch does.
     fn step_to_strip_row(&mut self, host: &HostKey, slug: &str, direction: i32, person_driven: bool) {

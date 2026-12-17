@@ -1076,8 +1076,8 @@ impl State {
     /// The count of new chat posts through the window's real frames and routes: it is drawn after a session's name in the
     /// strip and in the Sessions list and as one total on the bottom border, each read back by pixels in the count's ink in
     /// its own part of the frame; the Chat drawer, once it shows its channel at the newest post, tells the hub once; and
-    /// the hub's next state without that channel takes the count off all three; and none of the three draws the count of the channel
-    /// the drawer reads at its newest post.
+    /// the hub's next state without that channel takes the count off all three; none of the three draws the count of the channel
+    /// the drawer reads at its newest post; the next-posts key then goes to the one session still counted, and with none says so and stays.
     #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
     pub(in crate::ui) fn a_count_shows_on_the_strip_the_list_and_the_border_and_the_drawer_clears_it(&mut self) -> Result<()> {
         let mode = self.nav.mode();
@@ -1123,22 +1123,38 @@ impl State {
         self.redraw()?;
         self.witness_pump(events, sent, &mut daemon)?;
         anyhow::ensure!(daemon.seen.told == [ts(3).as_str().to_string()], "the hub was told {:?}", daemon.seen.told);
-        // The hub's answer: the first session's channel has none.
-        send(counts_evt(&[("ROW2", "CH2", 12)]))?;
-        self.drain_events();
-        let after = self.count_ink("cleared")?;
-        anyhow::ensure!(after.0 < before.0 && after.1 < before.1, "the strip and the list kept the cleared count: {before:?} then {after:?}");
-        anyhow::ensure!(daemon.seen.told.len() == 1, "the drawer told the hub again with nothing new: {:?}", daemon.seen.told);
-        send(counts_evt(&[]))?;
-        self.drain_events();
-        let none = self.count_ink("none")?;
-        anyhow::ensure!(none == (0, 0, 0), "a count is drawn with none left: {none:?}");
         // The hub still shows the first session's channel as new while the drawer reads it at the newest post: the strip, the
         // list and the border draw nothing for it, before any seen is answered.
         send(counts_evt(&[("ROW1", "CH1", 2)]))?;
         self.drain_events();
         let read = self.count_ink("read")?;
         anyhow::ensure!(read == (0, 0, 0), "a count is drawn for the channel the drawer reads: {read:?}");
+        // The hub's answer: the first session's channel has none.
+        send(counts_evt(&[("ROW2", "CH2", 12)]))?;
+        self.drain_events();
+        let after = self.count_ink("cleared")?;
+        anyhow::ensure!(after.0 < before.0 && after.1 < before.1, "the strip and the list kept the cleared count: {before:?} then {after:?}");
+        anyhow::ensure!(daemon.seen.told.len() == 1, "the drawer told the hub again with nothing new: {:?}", daemon.seen.told);
+        // The next-posts key: only the second session is counted now, so from the first it goes there, and shows the Chat drawer.
+        anyhow::ensure!(self.go_to_next_posts(true), "the key named no session with a count");
+        anyhow::ensure!(self.selected.workspace_id().as_deref() == Some("other"), "the key went to {:?}", self.selected.workspace_id());
+        send(counts_evt(&[]))?;
+        self.drain_events();
+        // With no count anywhere it switches nothing and says so.
+        anyhow::ensure!(!self.go_to_next_posts(true), "the key named a session with no count");
+        anyhow::ensure!(self.selected.workspace_id().as_deref() == Some("other"), "the key moved to {:?} with no count", self.selected.workspace_id());
+        anyhow::ensure!(self.status.text() == "no session has new Slack posts", "the status line says {:?}", self.status.text());
+        // Back on the first session, where the rest of the witness and the fixtures after it expect to be, with the strip's
+        // wheels at rest: the key's switch spun them as a cycle does, and a spinning wheel keeps asking for frames.
+        self.switch_to_workspace(host.clone(), Some("chat".into()), None, false);
+        self.strip_motion = Default::default();
+        let none = self.count_ink("none")?;
+        anyhow::ensure!(none == (0, 0, 0), "a count is drawn with none left: {none:?}");
+        // The key's switch parked the first session's view, drawer included; a fixture after this one lists the same
+        // slug afresh and must not meet that drawer.
+        for slug in ["chat", "other"] {
+            self.forget_destroyed_row_views(host, slug);
+        }
         Ok(())
     }
 

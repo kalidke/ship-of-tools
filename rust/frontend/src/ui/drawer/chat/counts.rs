@@ -5,6 +5,8 @@
 
 use std::collections::HashMap;
 
+use crate::ui::State;
+
 use crate::net::dial::HostKey;
 use sot_protocol::ops::{ChatCount, ChatCounts, ChatTarget};
 
@@ -65,6 +67,24 @@ impl PostCounts {
     /// How many states have been taken: it changes whenever a `chat.counts` comes.
     pub(in crate::ui) fn changes(&self) -> u64 {
         self.told
+    }
+}
+
+/// The session the next-posts key goes to, as an index into the strip's order: the first after the shown one, in that
+/// order, whose count is above 0, wrapping round to the shown one last (the shown session's own count is the last
+/// candidate, so a lone count on the shown session names it). With no session shown the search starts at the strip's
+/// first. `None` when no session has a count.
+pub(in crate::ui) fn next_with_posts(posts: &[u16], shown: Option<usize>) -> Option<usize> {
+    let start = shown.map_or(0, |at| at + 1);
+    (0..posts.len()).map(|step| (start + step) % posts.len()).find(|&at| posts[at] > 0)
+}
+
+impl State {
+    /// The count drawn for each session of the strip, in the strip's order: the hub's count for the session's channel, 0 for none
+    /// and for the channel the Chat drawer reads at its newest post (`PostCounts::drawn`).
+    pub(in crate::ui) fn strip_posts(&self) -> Vec<u16> {
+        let at_newest = self.chat.at_newest();
+        self.row_presentation.keys().iter().map(|(h, s)| self.post_counts.posts_of_slug(h, self.row_directory.rows(h), s, at_newest)).collect()
     }
 }
 

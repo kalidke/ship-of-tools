@@ -54,6 +54,27 @@ fn the_channel_a_drawer_reads_is_not_counted_in_the_strip() {
     assert_eq!(c.posts_of_slug(&hub, Some(&rows), "chat", None), 7, "the drawer reading nothing leaves the count");
 }
 
+/// The key goes to the first session after the shown one, in the strip's order, whose channel has a count; at the end of the
+/// strip it wraps, and the shown session's own count is the last it tries.
+#[test]
+fn the_next_session_with_posts_is_found_after_the_shown_one_wrapping_to_it_last() {
+    assert_eq!(next_with_posts(&[0, 4, 0, 2], Some(0)), Some(1), "the first counted after the shown");
+    assert_eq!(next_with_posts(&[0, 4, 0, 2], Some(1)), Some(3), "a count on the shown one is passed over for a later one");
+    assert_eq!(next_with_posts(&[0, 4, 0, 2], Some(3)), Some(1), "it wraps round the end of the strip");
+    assert_eq!(next_with_posts(&[0, 4, 0, 0], Some(1)), Some(1), "the shown session's own count is the last tried");
+    assert_eq!(next_with_posts(&[0, 4, 0, 2], None), Some(1), "with no session shown it starts at the strip's first");
+    assert_eq!(next_with_posts(&[3, 0, 0], None), Some(0));
+}
+
+/// With no count in the strip the key names no session, whatever is shown, and an empty strip names none.
+#[test]
+fn no_count_switches_nothing() {
+    for shown in [None, Some(0), Some(2)] {
+        assert_eq!(next_with_posts(&[0, 0, 0], shown), None, "{shown:?}");
+    }
+    assert_eq!(next_with_posts(&[], None), None);
+}
+
 /// The window's one total over the bottom border counts a channel once, however many sessions show it and however many hosts
 /// say so, and a full state of 64 channels is the most a host adds.
 #[test]

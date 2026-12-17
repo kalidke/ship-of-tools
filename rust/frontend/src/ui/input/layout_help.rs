@@ -219,6 +219,14 @@ impl LayoutHelp {
             else if focus == PaneFocus::Repl { Some(PaneFocus::NavTree) } else { None },
             monitor_sync: true, redraw: true }
     }
+    /// Show `tenant`'s drawer: closed opens it, another tenant's is swapped for it with the height kept, and `tenant`'s own is
+    /// left as it is, at the height it has. Focus goes into the drawer.
+    pub(in crate::ui) fn show_drawer(&mut self, tenant: DrawerContent) -> LayoutEffect {
+        assert!(matches!(tenant, DrawerContent::Repl | DrawerContent::Terminal | DrawerContent::Monitor | DrawerContent::Chat));
+        self.help_origin = None;
+        if self.drawer != tenant { self.set_drawer(tenant); }
+        LayoutEffect { focus: Some(PaneFocus::Repl), monitor_sync: true, redraw: true }
+    }
     /// A drawer's own key: closed opens it, open goes to full height, full closes it. Another tenant's key swaps and
     /// keeps the height. Callers that only close a drawer use `toggle_drawer`, one step whatever the height.
     /// A preset with no full height (`full_span` is `None`) goes from open to closed.

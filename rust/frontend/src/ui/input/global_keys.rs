@@ -298,6 +298,13 @@ pub(in crate::ui) fn navigation_chords(state: &mut State, key: KeyPress<'_>, lab
             }
             return Break(());
         }
+        if action == Some(Action::ChatNextPosts) {
+            if state.go_to_next_posts(true) {
+                let effect = state.layout_help.show_drawer(DrawerContent::Chat);
+                effect.apply(state, Some(label));
+            }
+            return Break(());
+        }
     }
     Continue(())
 }

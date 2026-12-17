@@ -99,6 +99,7 @@ actions! {
     WorkspaceCyclePrev, "workspace.cycle_prev", ["Shift+ArrowLeft"], "Previous session", "Switch to the previous workspace.", "Window", Workspace;
     WorkspaceFirst, "workspace.first", ["Ctrl+Alt+ArrowLeft"], "First session", "Switch to the first session of the shown session's computer in the session strip, in the order the strip shows.", "Window", Workspace;
     WorkspaceLast, "workspace.last", ["Ctrl+Alt+ArrowRight"], "Last session", "Switch to the last session of the shown session's computer in the session strip, in the order the strip shows.", "Window", Workspace;
+    ChatNextPosts, "chat.next_posts", ["Primary+Shift+n"], "Next session with new posts", "Switch to the next session in the session strip whose Slack channel has new posts, wrapping round to the shown session last, and show its Chat drawer.", "Window", Workspace;
     MaximizePane, "pane.maximize", ["Alt+="], "Maximize pane", "Fill the window with the focused pane.", "Window", Global;
     RestoreLayout, "pane.restore", ["Escape"], "Restore layout", "Undo maximization, then wide preview, one layer at a time.", "Window", Restore;
     ToggleWidePreview, "layout.wide_preview", ["Alt++"], "Wide preview", "Hide or show the agent column to give the preview more room.", "Window", Global;

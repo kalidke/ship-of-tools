@@ -576,6 +576,22 @@ fn focus_is_drawn(layout: &LayoutHelp, base: &LayoutPreset, focus: PaneFocus) ->
     at(false) == 0 || laid_out(layout, base, focus, 120, 40).rect_for(focus.slot()).area() > 0
 }
 
+/// Showing a drawer never closes it and never changes its height: closed it opens at its own height, another tenant's is
+/// swapped for it, and its own stays as it is, at full height too, with the focus in it.
+#[test]
+fn showing_the_chat_drawer_keeps_its_height() {
+    let mut h = Harness::new(DrawerContent::Closed, PaneFocus::NavTree, false);
+    let e = h.layout.show_drawer(DrawerContent::Chat);
+    assert_eq!((h.layout.drawer(), e.focus), (DrawerContent::Chat, Some(PaneFocus::Repl)), "closed opens");
+    h.cycle(DrawerContent::Chat);
+    assert!(h.layout.row_drawer().full, "the chat drawer is at full height");
+    h.layout.show_drawer(DrawerContent::Chat);
+    assert_eq!((h.layout.drawer(), h.layout.row_drawer().full), (DrawerContent::Chat, true), "its own stays, at its height");
+    h.layout.show_drawer(DrawerContent::Terminal);
+    h.layout.show_drawer(DrawerContent::Chat);
+    assert_eq!((h.layout.drawer(), h.layout.row_drawer().full), (DrawerContent::Chat, true), "another tenant's is swapped with the height kept");
+}
+
 /// A key on the drawer cycle, for each tenant: closed, open, full height, closed.
 #[test]
 fn a_drawers_own_key_cycles_closed_open_full_closed() {
