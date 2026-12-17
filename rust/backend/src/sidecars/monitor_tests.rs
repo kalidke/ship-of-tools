@@ -538,6 +538,15 @@
     /// logged for the death and how long the sampler took to be shown stale.
     #[cfg(unix)]
     async fn the_death_logged_of(name: &str, script: &str) -> (String, Duration) {
+        let (died, took, _) = the_death_logged_and_process_of(name, script, None).await;
+        (died, took)
+    }
+
+    /// [`the_death_logged_of`] that also reports whether `process`, the first start's, was gone within 3 s of the stale
+    /// tick: the supervisor ends the tree before it shows the host stale, and the daemon's signal, fired after, would end
+    /// it too, so only a look before the signal tells the two apart.
+    #[cfg(unix)]
+    async fn the_death_logged_and_process_of(name: &str, script: &str, process: Option<&sot_containment::leftover::Leftover>) -> (String, Duration, bool) {
         let log = sot_platform::test_log::capture();
         let dir = tempfile::tempdir().unwrap();
         let stub = dir.path().join("sampler");
@@ -559,12 +568,20 @@
         })
         .await;
         let took = began.elapsed();
+        let mut ended = true;
+        if let Some(process) = process {
+            let until = std::time::Instant::now() + Duration::from_secs(3);
+            while !process.gone() && std::time::Instant::now() < until {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            ended = process.gone();
+        }
         sig.fire().expect("fire");
         let _ = tokio::time::timeout(Duration::from_secs(2), task).await;
         assert_eq!(stale, Ok(true), "the ended sampler's host shows stale");
         let logged = log.text();
         let died = logged.lines().find(|line| line.contains(" WARN ") && line.contains("sampler died"));
-        (died.unwrap_or_else(|| panic!("the death is logged:\n{logged}")).to_string(), took)
+        (died.unwrap_or_else(|| panic!("the death is logged:\n{logged}")).to_string(), took, ended)
     }
 
     /// A sampler that ends says why on stderr, and the death's log line names it even when its stdout closed first:
@@ -598,13 +615,18 @@
     async fn a_stderr_that_never_ends_is_guarded_and_the_sampler_ended() {
         let dir = tempfile::tempdir().unwrap();
         let pid = dir.path().join("pid");
-        let script = format!("#!/bin/sh\nexec 1>&-\necho $$ > '{}'\necho 'sampler-held-words-red' >&2\nexec sleep 600\n", pid.display());
+        // The supervisor starts the stand-in again when the guard passes, so only the first start writes the file, whole
+        // (written aside and renamed): a second start would empty it, and a kill before it wrote would leave no pid.
+        let script = format!(
+            "#!/bin/sh\nexec 1>&-\nif [ ! -e '{0}' ]; then echo $$ > '{0}.tmp'; mv '{0}.tmp' '{0}'; fi\necho 'sampler-held-words-red' >&2\nexec sleep 600\n",
+            pid.display()
+        );
         let pidfile = sot_containment::leftover::Leftover::of_file(pid);
-        let (died, took) = the_death_logged_of("stub-held-stderr", &script).await;
+        let (died, took, ended) = the_death_logged_and_process_of("stub-held-stderr", &script, Some(&pidfile)).await;
         assert!(died.contains("sampler-held-words-red"), "the death names what it said: {died}");
         assert!(died.contains("its stderr did not end in 5s"), "the death says its stderr did not end: {died}");
         assert!(took >= STDERR_END_GUARD && took < STDERR_END_GUARD + Duration::from_secs(3), "the read ended at the guard: {took:?}");
-        assert!(pidfile.gone(), "the sampler holding stderr was ended");
+        assert!(ended, "the sampler holding stderr was ended when its death was shown, not later by the daemon's signal");
     }
 
 #[cfg(test)]
