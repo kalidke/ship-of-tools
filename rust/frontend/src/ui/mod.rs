@@ -242,6 +242,8 @@ struct State {
     update_mark: UpdateMark,
     /// The one web page that fills the window: its grant, its view's life, whether it shows.
     home: home::HomeBase,
+    /// The home page's view, and the queue it fills.
+    home_view: home_drive::HomeView,
     /// Window-wide focus, prompt editing and close notices; runtime state only.
     focus_prompts: FocusPrompts,
     /// The four pane content rects from the most recent redraw, cached

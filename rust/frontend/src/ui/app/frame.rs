@@ -10,6 +10,12 @@ impl State {
 
     pub(in crate::ui) fn redraw_at(&mut self, began: std::time::Instant) -> Result<()> {
         self.frame_upkeep();
+        // The page fills the window: nothing is drawn, so nothing is presented or acknowledged as shown. The frame still
+        // counts for the pacer, or its fast cadence would ask for frames without end.
+        if self.home.shown() {
+            self.pacer.drawn(std::time::Instant::now());
+            return Ok(());
+        }
         let (preview_cells, repl_cells, repl_scrollback_cells, repl_window, llm_selection, owed, owed_line,
             owed_drawn, leaving_drawn, presentation_candidate) = self.draw_chrome()?;
         let (lines, border_rects_by_color, strip_logo_rects, mut cell_backs) = self.project_chrome()?;
@@ -128,6 +134,7 @@ impl State {
         layout_help::start_pending(requests, self);
 
         self.drain_events();
+        self.drain_home_view();
         self.settle_svg_draws();
         self.reconcile_selection_share();
         self.report_shown(std::time::Instant::now());

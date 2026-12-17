@@ -80,6 +80,16 @@ A session on the hub whose project folder is mapped to a channel of the lab's Sl
 
 A session's agent may delete a post its project's Slack app made in its own project's channel (its own posts, and those of earlier sessions of the same project), with the files the app posted with it, and nothing in another project's channel, only when the session's owner has explicitly asked it to (asked by the maintainer on 2026-11-24 for the message, and on 2026-11-26 for its files). No delete reaches a channel other than the one mapped to the asking session's own project folder. *Status: built (`sot-fe chat delete <ts> [--thread <ts>]`): the daemon admits a delete only for the channel of the asking row's own project, from a connection that is not a window's and names that row and the handle bound to it (any program of the same account can read both, so this is attribution and accident-proofing among one account's programs, not a security boundary). It reads the message itself and deletes only a message the app posted, so a message a person typed or another app posted is refused by the daemon's own check, not by Slack's; then it judges each file the message names and deletes the app's own files that the app can see shared in that post alone, the files first and the message last, each step once, so a delete that stops partway is finished by asking again. A file a person uploaded, or one the app can see shared anywhere else, is kept and the command says so; a share the app cannot see (a direct message, or a channel it is not in) is not known to it, so such a file is deleted with the post. The owner's permission is a rule of the session's instructions, which the daemon cannot check; proved against a stand-in Slack that plays what Slack was measured to do on 2026-11-26, and not yet on a live hub (the checks are listed in `docs/defects.md`, CHAT-DELETE-UNMEASURED). Open: a grant the daemon enforces (a standing one the person sets and withdraws, or one per message).*
 
+### The home base
+
+On the maintainer's decision of 2026-12-15, a web page the person names (`[home] page`, a path on the hub) can fill
+the whole window, and one key (`Primary+Shift+h`) cuts between it and the native window as it was left. Enter on one of
+the person's own sessions in the page shows that session natively. The page belongs to the person, not to this
+repository: the window ships only the means to show it. A second step, decided the same day, shows a web file of the
+project in the preview pane where it shows text today. *Status: the key, the cut and the grant are built in the
+window against a recording stand-in for the view and the page opens in the browser everywhere for now, since no
+platform's view is built yet; the second step is not built.*
+
 ### Window and layout management
 
 - The layout system must accommodate both ultrawide displays and small laptop displays (16:10) without per-device reconfiguration by the user.

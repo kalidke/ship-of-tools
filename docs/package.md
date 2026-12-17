@@ -7,7 +7,8 @@ processes that serve them, and the window holds one connection to each daemon it
 
 ## How it runs
 - `sot`, the window (Rust, winit + wgpu). ratatui computes the chrome's cells only; one wgpu pass draws every pixel.
-  It is not a terminal program. It holds one connection to each daemon it dials.
+  It is not a terminal program: a web view's rectangle, which holds the home page where the platform has a view, is the
+  system's and nothing native is drawn over it while it shows. It holds one connection to each daemon it dials.
 - `sotd`, the daemon, one per OS account per computer. It owns that computer's rows, serves files, previews and pages,
   supervises the Julia children, and answers on one private socket (a named pipe on Windows).
 - `sot-capsule`, one supervisor per row, running the agent on its own terminal (a pty, ConPTY on Windows), keeping a

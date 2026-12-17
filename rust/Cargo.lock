@@ -4336,6 +4336,7 @@ dependencies = [
  "sot-protocol",
  "sot-topology",
  "sot-updater",
+ "sot-webview",
  "tiny-skia",
  "tokio",
  "toml",

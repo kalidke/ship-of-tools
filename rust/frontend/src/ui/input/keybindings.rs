@@ -104,6 +104,7 @@ actions! {
     ToggleWidePreview, "layout.wide_preview", ["Alt++"], "Wide preview", "Hide or show the agent column to give the preview more room.", "Window", Global;
     Selfie, "view.selfie", ["Primary+Shift+s"], "Screenshot", "Save a PNG of the whole frontend window.", "Window", Global;
     StripCycleOrder, "strip.cycle_order", ["Primary+Shift+o"], "Session order", "Cycle the session strip's order: by state, alphabetical, by recent activity.", "Window", Global;
+    HomeToggle, "home.toggle", ["Primary+Shift+h"], "Home page", "Show the home page in the window; Enter on a session in it shows that session here. Where the window cannot show a page (every platform for now) it opens in the browser.", "Window", Global;
     ToggleReplDrawer, "drawer.repl", ["Primary+j"], "Julia drawer", "Show the Julia REPL, again for full height, again to hide it. Changing drawer views keeps Julia running.", "Drawers", Global;
     ToggleTerminalDrawer, "drawer.terminal", ["Primary+t"], "Terminal drawer", "Show the frontend-local terminal, again for full height, again to hide it.", "Drawers", Global;
     ToggleMonitorDrawer, "drawer.monitor", ["Primary+m"], "Monitor drawer", "Show host resource charts, again for full height, again to hide them.", "Drawers", Global;
@@ -306,6 +307,20 @@ impl Chord {
             chord.shift = true;
         }
         Some(chord)
+    }
+    /// The chord in the web view's neutral form, or none where that form cannot say it (Enter, Tab, a symbol key) or the
+    /// chord is bare text, which a page must keep.
+    fn to_view(&self) -> Option<sot_webview::Chord> {
+        use sot_webview::{Arrow, ChordKey as ViewKey};
+        let key = match &self.key {
+            ChordKey::Char(s) => ViewKey::Char(s.chars().next()?.to_ascii_lowercase()),
+            ChordKey::Named(NamedKey::ArrowLeft) => ViewKey::Arrow(Arrow::Left),
+            ChordKey::Named(NamedKey::ArrowRight) => ViewKey::Arrow(Arrow::Right),
+            ChordKey::Named(NamedKey::ArrowUp) => ViewKey::Arrow(Arrow::Up),
+            ChordKey::Named(NamedKey::ArrowDown) => ViewKey::Arrow(Arrow::Down),
+            ChordKey::Named(named) => ViewKey::Function(function_number(*named)?),
+        };
+        (!self.is_bare_text()).then_some(sot_webview::Chord { ctrl: self.ctrl, alt: self.alt, shift: self.shift, super_: self.super_, key })
     }
     /// No Ctrl/Alt/Super and a printable key: pressing it TYPES a character.
     /// Such a chord (a user override like `help.toggle = "?"`) must never
@@ -562,6 +577,11 @@ impl KeyBindings {
             .collect::<Vec<_>>()
             .join(" / ")
     }
+    /// The chords of `action` a web view takes from its page, resolved as the window's own are: `Primary` is already Ctrl or
+    /// Command, and an override reaches the view.
+    pub fn view_chords(&self, action: Action) -> Vec<sot_webview::Chord> {
+        self.chords[&action].iter().filter_map(Chord::to_view).collect()
+    }
     pub fn first_label(&self, action: Action) -> String {
         self.chords[&action]
             .first()
@@ -574,6 +594,10 @@ impl KeyBindings {
             .iter()
             .any(|c| c.matches(key, ctrl, alt, shift))
     }
+}
+fn function_number(key: NamedKey) -> Option<u8> {
+    use NamedKey::*;
+    [F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12].iter().position(|f| *f == key).map(|i| i as u8 + 1)
 }
 fn named_key_from_str(s: &str) -> Option<NamedKey> {
     Some(match s {

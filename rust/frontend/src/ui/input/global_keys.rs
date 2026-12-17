@@ -215,6 +215,11 @@ pub(in crate::ui) fn window_chords(state: &mut State, key: KeyPress<'_>, label: 
             state.window.request_redraw();
             return Break(());
         }
+        if action == Some(Action::HomeToggle) {
+            state.home_event(crate::ui::home::Event::Toggle);
+            state.last_key = Some(label);
+            return Break(());
+        }
     }
     Continue(())
 }

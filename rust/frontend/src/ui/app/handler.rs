@@ -124,7 +124,11 @@ impl ApplicationHandler for App {
         // Cheap no-op when the queue is empty.
         state.drain_fe_commands();
         match event {
-            WindowEvent::CloseRequested => state.request_quit(event_loop, ExitReason::WindowClose),
+            WindowEvent::CloseRequested => {
+                // A close draws natively (the leave's notice, a question), so the window is given back before it begins.
+                state.home_event(crate::ui::home::Event::CloseRequest);
+                state.request_quit(event_loop, ExitReason::WindowClose)
+            }
             WindowEvent::Resized(size) => {
                 state.resize(size);
                 state.persist_resume_state();

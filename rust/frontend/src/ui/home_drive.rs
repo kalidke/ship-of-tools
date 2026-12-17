@@ -1,8 +1,146 @@
-//! The home base's glue to the window: the ask for its grant at the hub's hello and the grant's reply. The owner is
-//! `home.rs`.
+//! The home base's glue to the window: the ask for its grant at the hub's hello, the grant's reply, the view the owner's
+//! effects drive, the press, the cut in and the bounds. The owner is `home.rs`; the view is `sot-webview`'s.
 
-use crate::ui::home::{page_to_ask, Effect, Event};
+use crate::ui::home::{page_to_ask, Effect, Event, HomeBase};
 use crate::ui::*;
+use sot_webview::{Bounds, Chord, Events, Spec, Unavailable, View};
+
+/// Makes the view for a spec: the window's own, or a test's.
+type Opener = Box<dyn Fn(Spec) -> Result<Box<dyn View>, Unavailable>>;
+
+/// The view of the home page and the queue it fills; nothing else touches either.
+pub(in crate::ui) struct HomeView {
+    open: Opener,
+    events: Events,
+    view: Option<Box<dyn View>>,
+    bounds: Bounds,
+    scale: f64,
+}
+
+/// What one event did beyond the view: words for the status line, and whether a view could not be made.
+#[derive(Default)]
+pub(in crate::ui) struct Ran {
+    says: Vec<String>,
+    /// The press showed the page (the owner's `Show`).
+    pressed: bool,
+    /// Why the build made no view.
+    unavailable: Option<String>,
+}
+
+impl HomeView {
+    fn new(open: Opener, wake: sot_webview::Wake, bounds: Bounds, scale: f64) -> Self {
+        Self { open, events: Events::new(wake), view: None, bounds, scale }
+    }
+
+    /// The window's own: the view is made on `window`, and its events wake the loop.
+    pub(in crate::ui) fn of_window(window: &MainWindow, wake: &MainWake) -> Self {
+        let (made_on, wake) = (window.clone(), wake.clone());
+        let size = window.inner_size();
+        Self::new(
+            Box::new(move |spec| sot_webview::open(&*made_on, spec)),
+            std::sync::Arc::new(move || wake.wake()),
+            fill(size),
+            window.scale_factor(),
+        )
+    }
+
+    /// Gives `event` to the owner and applies its effects in order; the words and the failed build are the caller's.
+    pub(in crate::ui) fn run(&mut self, owner: &mut HomeBase, event: Event, chords: &[Chord]) -> Ran {
+        let mut ran = Ran::default();
+        for effect in owner.on(event) {
+            match effect {
+                Effect::Say(words) => ran.says.push(words),
+                Effect::Build(url) => {
+                    let spec = Spec { url, bounds: self.bounds, chords: chords.to_vec(), events: self.events.clone() };
+                    match (self.open)(spec) {
+                        Ok(mut view) => {
+                            view.set_zoom(self.scale);
+                            self.view = Some(view);
+                        }
+                        Err(Unavailable(words)) => {
+                            // The next press builds again; nothing is shown, so the owner's cut in has nothing to do.
+                            let _ = owner.on(Event::Gone(words.clone()));
+                            ran.unavailable = Some(words);
+                        }
+                    }
+                }
+                Effect::Navigate(url) => self.with_view(|v| v.navigate(&url)),
+                Effect::Show => {
+                    ran.pressed = true;
+                    self.with_view(|v| {
+                        v.show();
+                        v.focus_view();
+                    });
+                }
+                Effect::CutIn => self.with_view(|v| {
+                    v.focus_parent();
+                    v.hide();
+                }),
+                Effect::FocusView => self.with_view(|v| v.focus_view()),
+            }
+        }
+        ran
+    }
+
+    fn with_view(&mut self, call: impl FnOnce(&mut dyn View)) {
+        if let Some(view) = self.view.as_mut() {
+            call(&mut **view);
+        }
+    }
+
+    /// The window's client area changed: the view fills it, shown or hidden.
+    pub(in crate::ui) fn resized(&mut self, size: winit::dpi::PhysicalSize<u32>, scale: f64) {
+        (self.bounds, self.scale) = (fill(size), scale);
+        let (bounds, scale) = (self.bounds, self.scale);
+        self.with_view(|v| {
+            v.set_bounds(bounds);
+            v.set_zoom(scale);
+        });
+    }
+
+    /// Everything the view said since the last frame; a view that ended is dropped.
+    fn take_events(&mut self) -> Vec<sot_webview::Event> {
+        let events = self.events.take();
+        if events.iter().any(|e| matches!(e, sot_webview::Event::Gone(_))) {
+            self.view = None;
+        }
+        events
+    }
+}
+
+/// What a fake opener was asked to make, and the test's hold on it.
+#[cfg(test)]
+pub(in crate::ui) struct Made {
+    pub(in crate::ui) probe: sot_webview::fake::Probe,
+    pub(in crate::ui) bounds: Bounds,
+    pub(in crate::ui) chords: Vec<Chord>,
+    pub(in crate::ui) events: Events,
+}
+
+#[cfg(test)]
+impl HomeView {
+    /// A view of the recording fake on a 1000 by 600 area at scale 1, or one that says `unavailable`; `made` lists what it
+    /// was asked to make.
+    pub(in crate::ui) fn faked(unavailable: Option<&'static str>) -> (Self, std::rc::Rc<std::cell::RefCell<Vec<Made>>>) {
+        let made = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let record = std::rc::Rc::clone(&made);
+        let open: Opener = Box::new(move |spec| {
+            if let Some(words) = unavailable {
+                return Err(Unavailable(words.into()));
+            }
+            let (view, probe) = sot_webview::fake::fake(&spec);
+            record.borrow_mut().push(Made { probe, bounds: spec.bounds, chords: spec.chords, events: spec.events });
+            Ok(Box::new(view))
+        });
+        let area = winit::dpi::PhysicalSize::new(1000, 600);
+        (Self::new(open, std::sync::Arc::new(|| {}), fill(area), 1.0), made)
+    }
+}
+
+/// The whole client area.
+fn fill(size: winit::dpi::PhysicalSize<u32>) -> Bounds {
+    Bounds { x: 0, y: 0, width: size.width, height: size.height }
+}
 
 impl State {
     /// The hub's hello: ask it for the home page's grant (the same URL again changes nothing). The page is on the
@@ -34,11 +172,49 @@ impl State {
                 Err(format!("home page \u{b7} {hub} did not grant it: {words}"))
             }
         };
-        for effect in self.home.on(Event::Granted(result)) {
-            // The view and the key that use the other effects come with later changes.
-            if let Effect::Say(words) = effect {
-                self.status.set(words);
+        self.home_event(Event::Granted(result));
+    }
+
+    /// One event of the home base: the owner decides, the view and the status line carry it out. A press that finds no
+    /// view to make opens the page in the browser instead, and says why.
+    pub(in crate::ui) fn home_event(&mut self, event: Event) {
+        let chords = self.bindings.view_chords(Action::HomeToggle);
+        let ran = self.home_view.run(&mut self.home, event, &chords);
+        for words in ran.says {
+            self.status.set(words);
+        }
+        if let (true, Some(why)) = (ran.pressed, ran.unavailable) {
+            self.home_in_browser(&why);
+        }
+        self.window.request_redraw();
+    }
+
+    /// The home page as an ordinary grant, which the reply opens in the OS browser.
+    fn home_in_browser(&mut self, why: &str) {
+        let Some(path) = self.settings.home_page.clone() else { return };
+        let hub = self.monitor_host();
+        self.docs_open_with_scope(&hub, path, sot_protocol::ReplyScope::None, false);
+        self.status.set(format!("home page \u{b7} opening it in the browser: {why}"));
+    }
+
+    /// The frame's drain of what the view said: its chord is the home key pressed inside the page.
+    pub(in crate::ui) fn drain_home_view(&mut self) {
+        for event in self.home_view.take_events() {
+            match event {
+                sot_webview::Event::Chord(_) => self.home_event(Event::Toggle),
+                sot_webview::Event::Gone(words) => self.home_event(Event::Gone(words)),
+                sot_webview::Event::Ready | sot_webview::Event::Outside(_) => {}
             }
         }
     }
 }
+
+#[cfg(test)]
+#[path = "home_drive_tests.rs"]
+mod tests;
+
+/// The glue's State fixtures: a `State` exists only inside a native window, so they run in the window_minimized target's
+/// fixtures child (`ui/app/native_children.rs`).
+#[cfg(all(test, feature = "test-window-progress"))]
+#[path = "home_native_fixture_tests.rs"]
+pub(in crate::ui) mod native_fixture;

@@ -50,6 +50,7 @@ impl State {
             highlight_service, preview_md, md_rect_px, concept_rect_px,
         } = content;
         let draws_wake = wake.clone();
+        let home_view = crate::ui::home_drive::HomeView::of_window(&window, &wake);
         Self {
             window,
             wake,
@@ -137,6 +138,7 @@ impl State {
             battery: BatteryGauge::default(),
             update_mark: UpdateMark::new(harness),
             home: crate::ui::home::HomeBase::new(),
+            home_view,
             pacer: crate::ui::app::pacing::FramePacer::new(),
             strip_motion: Default::default(),
             focus_prompts: FocusPrompts::new(initial_focus(cli)),

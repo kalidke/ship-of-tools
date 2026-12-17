@@ -82,8 +82,12 @@ impl State {
         match cmd {
             FeCommand::Workspace { slug } => {
                 let host = from_host.unwrap_or(self.selected.host()).clone();
+                // A go-to while the home page fills the window gives the window back first, and a person chose the
+                // session there.
+                let from_home = self.home.shown();
+                self.home_event(crate::ui::home::Event::GoTo);
                 match self.result_route(&host, slug.as_deref().unwrap_or(""), true, true) {
-                    ResultRoute::Switch(target) => self.switch_to_resolved_workspace(target, false),
+                    ResultRoute::Switch(target) => self.switch_to_resolved_workspace(target, from_home),
                     ResultRoute::Refusal(reason) => self.refuse_result(&reason),
                     _ => unreachable!("goto always switches a resolved target"),
                 }

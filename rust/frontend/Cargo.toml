@@ -19,6 +19,8 @@ sot-updater = { path = "../updater" }
 # The per-machine state-dir resolution rule lives in platform (`state_dir::sot_state_dir`); this crate calls it directly.
 sot-platform = { path = "../platform" }
 sot-capsule = { path = "../capsule" }
+# The system web view the home base shows its page in; the window links no engine through it.
+sot-webview = { path = "../webview" }
 
 # Async + plumbing
 tokio = { workspace = true }
@@ -100,6 +102,8 @@ tree-sitter-toml-ng = "0.7"
 portable-pty = "0.9"
 
 [dev-dependencies]
+# The recording fake view the home base's tests drive (dev-only: resolver 2 keeps the feature out of builds).
+sot-webview = { path = "../webview", features = ["fake"] }
 # `test_log`, through which every subscriber a test installs goes, and `test_scan`, through which this crate's source scans read the source (dev-only: resolver 2 keeps the feature out of builds).
 sot-platform = { path = "../platform", features = ["test-support"] }
 # `start_paused` test runtimes: the connect-reply bound is tested at its real 30 s on a paused clock.

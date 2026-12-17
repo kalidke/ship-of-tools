@@ -119,6 +119,7 @@ impl State {
             return;
         }
         self.gpu.resize(new_size.width, new_size.height);
+        self.home_view.resized(new_size, self.window.scale_factor());
         self.canvas.resize(self.gpu.queue(), new_size.width, new_size.height);
     }
 }

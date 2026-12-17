@@ -2,7 +2,8 @@
 
 ## Idea
 One UI thread owns all view state and every other thread reaches it only by waking the window; ratatui computes cells
-and one wgpu pass draws every pixel. The window's `State` (mod.rs) is driven by one winit loop. `session/row_directory.rs`
+and one wgpu pass draws every pixel the window draws: a web view's rectangle is the system web view's, and no native
+draw is made over it while it shows. The window's `State` (mod.rs) is driven by one winit loop. `session/row_directory.rs`
 owns authoritative rows and identity; `session/row_presentation.rs` owns their presentation;
 `session/result_ledger.rs` owns owed results and their attempts; `agent_pane::AgentPane` owns the selected agent pane.
 `home::HomeBase` (`home.rs`) owns the home page's grant and whether it shows. `drawer/repl::ReplModel` owns REPL row state, submissions, history, routing and lifecycle;
@@ -214,7 +215,8 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   `on_<variant>` in its owner's `replies.rs`, and no wildcard arm, so a new variant does not compile until routed.
 - Other threads reach the window only through `MainWake::wake` (app/mod.rs): the transports, the relaunch and
   fe-command watchers, the drawer terminal's reader and the `FeAttachClient` wake closures (agent_pane/attach.rs), and the SVG worker
-  (preview/image/svg_draws.rs), which wakes after each outcome it queues. `State`'s window is a `MainWindow`, which is `!Send`, so no other thread holds it, and `create_window` returns it
+  (preview/image/svg_draws.rs), which wakes after each outcome it queues, and the home page's view (`sot-webview`'s
+  `Events`, whose every push wakes; `home_drive.rs` drains them in `frame_upkeep`). `State`'s window is a `MainWindow`, which is `!Send`, so no other thread holds it, and `create_window` returns it
   directly: no bare `Arc<Window>` exists outside it and wgpu's surface; on macOS a `Window` call from
   another thread waits for the frame being drawn.
 - An action resolves only if `help::Context::allows` it (input/keypress.rs passes it to the resolver), so help and
@@ -1260,12 +1262,32 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   (a daemon restart ends every grant) is `Navigate` on the view that stands, which keeps the page's place; a refusal is
   kept, with the hub's name, and is what the next press says. The owner returns effects for each event (`Toggle`,
   `GoTo`, `CloseRequest`, `FocusRegained`, `Gone`): build the view hidden, show it and give it the keys, cut in (the
-  window has the keys and the view hides), give the page the keys, say words. Built now: the ask, the grant and the owner's
-  transitions; the view, the key and the cut are not built, so nothing applies those effects and a person sees
-  nothing of it yet. Tests: `home::tests::{a_hello_of_the_hub_asks_for_the_home_grant, the_same_url_again_changes_nothing,
-  a_new_url_navigates_keeping_the_place, a_refused_grant_is_told_at_the_press, home_base_transitions}`; the setting is
-  `persist/settings_tests.rs::the_shared_right_goes_only_to_the_home_page_the_settings_name`. Not covered by a test: the
-  glue's use of the owner in `State` (`ask_home_grant`, `on_home_opened`), which needs a window.
+  window has the keys and the view hides), give the page the keys, say words. `home_drive::HomeView` is the one holder of
+  the view (`sot_webview::View`, made by `sot_webview::open` on the window, hidden, with the chords the key table
+  resolved for `home.toggle`, so an override reaches it; the table's `view_chords` is the one conversion from a
+  resolved chord to the view's neutral one) and applies the effects in order. The key `home.toggle` (`Primary+Shift+h`)
+  shows the view and then gives it the keys; pressed again, or the view's own chord from inside the page, it cuts in.
+  A go-to command, a close request and the view's end cut in first; a go-to while the page shows switches as the
+  person's switch, a refused one leaves the session shown before with the refusal on the status line, and a close
+  request cuts in before the close begins, which draws natively. The cut's order is the window's keys, the view hidden,
+  and then a frame. While the page shows the frame is the upkeep alone: `redraw_at` returns after `frame_upkeep` (the
+  daemon's events and the view's still drain) and before any draw, so nothing is presented, acknowledged or counted
+  as shown, and the pacer is told a frame was made. A resize or a scale change sets the view's bounds and zoom, shown
+  or hidden. Where no view can be made (`sot_webview::open` says why: no platform builds one yet, Wayland, macOS) the
+  press asks the hub for the home page as an ordinary grant, which the reply opens in the browser, and says why. Not
+  built: the keys back to the page after a focus change, the unfired read mark at a cut back, the preview's report
+  while the page covers it, the view's refused navigations (`Outside` is dropped), and a rebuilt chord set after a
+  keybindings reload. Tests: `home::tests::{a_hello_of_the_hub_asks_for_the_home_grant, the_same_url_again_changes_nothing,
+  a_new_url_navigates_keeping_the_place, a_refused_grant_is_told_at_the_press, home_base_transitions}`;
+  `home_drive::tests::{home_toggle_shows_the_view_then_gives_it_the_keys, a_cut_in_gives_the_window_the_keys_before_it_hides_the_view,
+  a_resize_sets_the_bounds_shown_or_hidden, a_press_with_no_view_to_make_says_why_and_the_next_press_tries_again,
+  a_view_that_ended_is_built_again_at_the_next_press, the_view_is_built_with_the_resolved_chords_and_the_windows_area}`;
+  `input::keybindings::tests::{home_toggle_is_a_window_key, the_home_chord_converts_on_every_os}`; the State fixtures of
+  `window_minimized` (`home_native_fixture_tests.rs`: `home_base_round_trip`, `a_resize_sets_the_bounds_shown_or_hidden_in_the_window`,
+  `an_unavailable_view_opens_the_home_page_in_the_browser`, `no_frame_is_presented_while_the_home_base_shows`, and
+  `a_close_request_cuts_in_first` through the real event), on the recording fake; no real view has run in the window. The
+  setting is `persist/settings_tests.rs::the_shared_right_goes_only_to_the_home_page_the_settings_name`. Not covered by a
+  test: the key's own dispatch in `input/global_keys.rs`, which needs a winit key event no test can build.
 - `UpdateMark` (`chrome/update_mark.rs`, a leaf module with no `impl State`) privately owns the standing mark of an
   update: the dial host whose connection is this computer's own daemon (`ResolvedDial::Local`) and the state that
   daemon has said on that connection (fe-net's `IncomingEvt::Update`). The mark is one computer's word, the local

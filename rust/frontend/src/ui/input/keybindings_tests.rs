@@ -203,7 +203,7 @@ fn primary_k_opens_the_chat_drawer_and_primary_shift_k_chooses_its_channel_in_th
 #[test]
 fn preview_reference_rows_match_catalog() {
     let manual = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/src/ref/keybindings.md"));
-    for name in ["agent.copy", "agent.copy_line", "preview.copy_selection", "preview.capture", "preview.capture_copy", "preview.draw", "preview.ink_undo", "preview.ink_clear", "drawer.chat", "chat.latest", "chat.mark_older", "chat.mark_newer", "chat.thread_open", "chat.thread_close", "chat.open_image", "chat.copy_selection", "chat.setup", "chat.send", "chat.newline", "workspace.first", "workspace.last"] {
+    for name in ["agent.copy", "agent.copy_line", "preview.copy_selection", "preview.capture", "preview.capture_copy", "preview.draw", "preview.ink_undo", "preview.ink_clear", "drawer.chat", "chat.latest", "chat.mark_older", "chat.mark_newer", "chat.thread_open", "chat.thread_close", "chat.open_image", "chat.copy_selection", "chat.setup", "chat.send", "chat.newline", "workspace.first", "workspace.last", "home.toggle"] {
         let spec = ACTIONS.iter().find(|s| s.name == name).expect("preview action");
         let row = manual.lines().find(|line| line.starts_with(&format!("| `{name}` |"))).expect("manual row");
         let shortcuts = spec.defaults.iter().map(|s| format!("`{s}`")).collect::<Vec<_>>().join(" / ");
@@ -903,4 +903,45 @@ fn no_key_name_in_the_window_has_a_capital_letter_key() {
         }
     }
     assert!(literals.is_empty(), "a capital letter key in a string a person reads:\n{}", literals.join("\n"));
+}
+
+/// The home key is a window key: one chord, the same in every pane (it is not bare text, so a pane that takes typed text
+/// still gives it up), listed with the window's keys.
+#[test]
+fn home_toggle_is_a_window_key() {
+    use crate::ui::input::help::{Context, Pane};
+    let spec = Action::HomeToggle.spec();
+    assert_eq!((spec.name, spec.defaults, spec.group, spec.scope), ("home.toggle", &["Primary+Shift+h"][..], "Window", Scope::Global));
+    let b = KeyBindings::defaults();
+    let m = Modifiers { shift: true, ..primary() };
+    for pane in [Pane::Nav, Pane::Agent, Pane::Repl, Pane::Terminal, Pane::Preview, Pane::Chat] {
+        let context = Context { pane, ..Context::default() };
+        let key = Key::Character("h".into());
+        assert_eq!(b.resolve(&key, None, m, context.consumes_text(), |a| context.allows(a)), Some(Action::HomeToggle), "{pane:?}");
+    }
+}
+
+/// The view takes the chords the window resolved, on every OS: Primary is Ctrl or Command as the window's table reads it, an
+/// override reaches the view, and a chord the view's form cannot say, or a bare key a page types, is not handed over.
+#[test]
+fn the_home_chord_converts_on_every_os() {
+    use sot_webview::{Arrow, Chord as View, ChordKey as Key};
+    let mut b = KeyBindings::defaults();
+    let (ctrl, super_) = (!cfg!(target_os = "macos"), cfg!(target_os = "macos"));
+    assert_eq!(
+        b.view_chords(Action::HomeToggle),
+        [View { ctrl, alt: false, shift: true, super_, key: Key::Char('h') }],
+        "the default, with Primary as this OS reads it"
+    );
+    b.merge_text("home.toggle = [\"Ctrl+Alt+ArrowLeft\", \"Cmd+Shift+H\", \"Alt+F5\", \"Ctrl+Enter\", \"j\", \"Ctrl+?\"]\n");
+    assert_eq!(
+        b.view_chords(Action::HomeToggle),
+        [
+            View { ctrl: true, alt: true, shift: false, super_: false, key: Key::Arrow(Arrow::Left) },
+            View { ctrl: false, alt: false, shift: true, super_: true, key: Key::Char('h') },
+            View { ctrl: false, alt: true, shift: false, super_: false, key: Key::Function(5) },
+            View { ctrl: true, alt: false, shift: false, super_: false, key: Key::Char('?') },
+        ],
+        "an override reaches the view; Enter has no form and a bare j is typed text"
+    );
 }

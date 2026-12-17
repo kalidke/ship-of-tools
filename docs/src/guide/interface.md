@@ -100,6 +100,18 @@ extends the selection, and in an image preview, where `Shift+Up` and
 [Keybindings](../ref/keybindings.md); when in doubt, `Ctrl+?` (or `F1`) is
 the source of truth.
 
+## The home base
+
+The home base is a web page of your own that fills the whole window, with the native window one key away. You name it
+with `[home] page` in `settings.toml` (the absolute path of the page on the computer that runs your sessions; see
+[Configuration](../ref/config.md)). `Primary+Shift+h` (`Ctrl+Shift+h`, `Cmd+Shift+h` on a Mac) shows the page; pressing
+it again shows the native window as you left it, and the page comes back as it was left. Enter on one of your sessions in
+the page shows that session in the native window. Closing the window while the page shows returns to the native window
+first, then closes as it always does.
+
+The page shows inside the window on no platform yet. Until the Windows view lands, `Primary+Shift+h` opens the page in
+your browser and the status line says why; with no page set, it says how to set one.
+
 ## The Navigation Pane
 
 *Left column.* The navigation pane is the **mode tree** — a single collapsible

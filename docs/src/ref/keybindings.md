@@ -126,6 +126,7 @@ Normal text entry and terminal-application controls retain their own input handl
 | `layout.wide_preview` | `Alt++` | Hide or show the agent column to give the preview more room. |
 | `view.selfie` | `Primary+Shift+s` | Save a PNG of the whole frontend window. |
 | `strip.cycle_order` | `Primary+Shift+o` | Cycle the session strip's order: by state, alphabetical, by recent activity. |
+| `home.toggle` | `Primary+Shift+h` | Show the home page in the window; Enter on a session in it shows that session here. Where the window cannot show a page (every platform for now) it opens in the browser. |
 | `drawer.repl` | `Primary+j` | Show the Julia REPL, again for full height, again to hide it. Changing drawer views keeps Julia running. |
 | `drawer.terminal` | `Primary+t` | Show the frontend-local terminal, again for full height, again to hide it. |
 | `drawer.monitor` | `Primary+m` | Show host resource charts, again for full height, again to hide them. |

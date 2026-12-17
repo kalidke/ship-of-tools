@@ -1,7 +1,6 @@
 //! The home base: the one web page that fills the window, from the grant the hub gave for it to the cut in and back.
 //! The owner holds what the window knows of the page (its URL, a refusal, whether a view stands and shows) and returns
 //! what to do for each event; it draws nothing and touches no view. No `impl State` lives here (`home_drive.rs`).
-#![allow(dead_code, reason = "the key and the view that send most of these events and apply their effects come with later changes")]
 
 use crate::net::dial::HostKey;
 
@@ -18,6 +17,7 @@ pub(in crate::ui) enum Event {
     /// A go-to command was handled, acted on or refused.
     GoTo,
     CloseRequest,
+    #[allow(dead_code, reason = "the window sends it when the page's keys are restored after a focus change; not built yet")]
     FocusRegained,
     /// The view ended, with the engine's words.
     Gone(String),
@@ -55,6 +55,11 @@ pub(in crate::ui) fn page_to_ask<'a>(hello_host: &HostKey, hub: &HostKey, page: 
 impl HomeBase {
     pub(in crate::ui) fn new() -> Self {
         Self { url: None, refusal: None, built: false, shown: false }
+    }
+
+    /// The page fills the window.
+    pub(in crate::ui) fn shown(&self) -> bool {
+        self.shown
     }
 
     #[must_use]

@@ -116,6 +116,12 @@ impl ApplicationHandler for FixturesDriver {
             println!("state-fixture name=a_loss_of_focus_ends_a_drag_over_a_pdf_page ok={}", result.is_ok());
             self.outcome = Some(result);
         }
+        // Last: the close it starts ends the loop.
+        if self.outcome.as_ref().is_some_and(|r| r.is_ok()) {
+            let result = a_close_request_cuts_in_first(&mut self.app, event_loop);
+            println!("state-fixture name=a_close_request_cuts_in_first ok={}", result.is_ok());
+            self.outcome = Some(result);
+        }
         event_loop.exit();
     }
 
@@ -137,8 +143,31 @@ fn a_loss_of_focus_ends_a_drag_over_a_pdf_page(app: &mut App, event_loop: &Activ
     Ok(())
 }
 
+/// A close request while the page fills the window cuts in first, then the close begins. Through the real
+/// event, as a person's close is; it runs on the State the other fixtures left, after them.
+fn a_close_request_cuts_in_first(
+    app: &mut App,
+    event_loop: &winit::event_loop::ActiveEventLoop,
+) -> Result<()> {
+    let state = app.state.as_mut().ok_or_else(|| anyhow::anyhow!("no State"))?;
+    let id = state.window.id();
+    let (_sent, made) = state.home_fixture(None);
+    state.home_event(crate::ui::home::Event::Granted(Ok(crate::ui::home_drive::native_fixture::URL.to_string())));
+    state.home_event(crate::ui::home::Event::Toggle);
+    let probe = made.borrow()[0].probe.clone();
+    anyhow::ensure!(state.home.shown(), "the page was not shown");
+    app.window_event(event_loop, id, winit::event::WindowEvent::CloseRequested);
+    let state = app.state.as_mut().ok_or_else(|| anyhow::anyhow!("no State"))?;
+    anyhow::ensure!(
+        probe.calls().ends_with(&[sot_webview::fake::Call::FocusParent, sot_webview::fake::Call::Hide]) && !state.home.shown(),
+        "a close request: {:?}",
+        probe.calls()
+    );
+    Ok(())
+}
+
 fn run_state_fixtures(state: &mut State) -> Result<()> {
-    let fixtures: [(&str, fn(&mut State) -> Result<()>); 59] = [
+    let fixtures: [(&str, fn(&mut State) -> Result<()>); 63] = [
         // First: the window's start-up picture is still the preview's.
         (
             "primary_u_over_the_start_picture_says_the_preview_shows_no_file",
@@ -274,6 +303,10 @@ fn run_state_fixtures(state: &mut State) -> Result<()> {
         ("a_close_dialog_covers_the_returned_preview", State::a_close_dialog_covers_the_returned_preview),
         ("a_pdf_pages_reply_and_notice_are_its_own", State::a_pdf_pages_reply_and_notice_are_its_own),
         ("a_departing_pdf_request_says_nothing_in_the_session_entered", State::a_departing_pdf_request_says_nothing_in_the_session_entered),
+        ("home_base_round_trip", State::home_base_round_trip),
+        ("a_resize_sets_the_bounds_shown_or_hidden_in_the_window", State::a_resize_sets_the_bounds_shown_or_hidden_in_the_window),
+        ("an_unavailable_view_opens_the_home_page_in_the_browser", State::an_unavailable_view_opens_the_home_page_in_the_browser),
+        ("no_frame_is_presented_while_the_home_base_shows", State::no_frame_is_presented_while_the_home_base_shows),
     ];
     // Every fixture runs and reports; the child fails after the last if any failed.
     let mut failed = Vec::new();
