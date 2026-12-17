@@ -43,6 +43,8 @@ const OPS: &[(&str, Answer)] = &[
     (op::CHAT_PAIR, Answer::Handled),
     (op::CHAT_ROW_PAIR, Answer::Handled),
     (op::CHAT_WORKSPACES, Answer::Handled),
+    (op::CHAT_SEEN, Answer::Unserved),
+    (op::CHAT_COUNTS, Answer::Event),
 ];
 
 /// What the fake answers a chat call with.

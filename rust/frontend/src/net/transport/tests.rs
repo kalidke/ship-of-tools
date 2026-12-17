@@ -943,6 +943,7 @@ async fn a_closed_local_connection_surfaces_as_an_error_not_a_silent_hang() {
                 name: None,
                 os_user: None,
                 reads_terminal_color: false,
+                reads_chat_counts: false,
             })
             .unwrap(),
         ),

@@ -74,6 +74,10 @@ pub struct HelloReq {
     /// ESC byte.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub reads_terminal_color: bool,
+    /// This client reads the counts of new posts in the project chat (`chat.counts`) and sends `chat.seen`. Absent
+    /// (`false`) for every client that does not, which is written no `chat.counts`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub reads_chat_counts: bool,
 }
 
 /// The hello role of a connection that is about to become a byte pipe or a lease: its next frame is
@@ -106,6 +110,7 @@ impl HelloReq {
             name: None,
             os_user: Some(os_user),
             reads_terminal_color: false,
+            reads_chat_counts: false,
         })
     }
 }

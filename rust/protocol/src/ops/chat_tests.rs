@@ -61,6 +61,8 @@ fn the_chat_ops_are_declared_in_the_one_table() {
         "chat.pair",
         "chat.row_pair",
         "chat.workspaces",
+        "chat.seen",
+        "chat.counts",
     ] {
         assert!(op::ALL.contains(&name), "{name} is not in op::ALL");
     }
@@ -236,6 +238,20 @@ fn every_request_reply_and_event_keeps_its_shape() {
         json!({"row": "ws-a-1", "workspace": "T2", "channel": "C1"}),
     );
     pinned(ChatPairRes {}, json!({}));
+    pinned(ChatSeenReq { target: target(), thread: None, ts: ts("3.000003") }, json!({"target": target_json(), "ts": "3.000003"}));
+    pinned(
+        ChatSeenReq { target: target(), thread: Some(ts("1.000001")), ts: ts("3.000003") },
+        json!({"target": target_json(), "thread": "1.000001", "ts": "3.000003"}),
+    );
+    pinned(ChatSeenRes {}, json!({}));
+    pinned(ChatCounts { channels: vec![] }, json!({"channels": []}));
+    pinned(
+        ChatCounts { channels: vec![count(3, 1, false, &["ws-a-1"], ChatMarks::Slack), count(100, 0, true, &[], ChatMarks::Unknown)] },
+        json!({"channels": [
+            {"workspace": "T1", "channel": "C1", "posts": 3, "mentions": 1, "rows": ["ws-a-1"], "marks": "slack"},
+            {"workspace": "T1", "channel": "C1", "posts": 100, "mentions": 0, "more": true, "rows": [], "marks": "unknown"},
+        ]}),
+    );
 }
 
 /// An absent channel unpairs as a null one does.
@@ -1085,4 +1101,49 @@ fn the_read_pair_keeps_its_shape_and_its_bounds() {
     let full = ChatReadRes { lines: vec!["\"".repeat(MAX_READ_LINE); MAX_CHAT_READ as usize + 1], more: Some(ts(t)), limited: true };
     let bytes = serde_json::to_vec(&full).unwrap().len();
     assert!(bytes < crate::codec::MAX_ENVELOPE_BYTES, "{bytes} bytes of a full read");
+}
+
+fn count(posts: u16, mentions: u16, more: bool, rows: &[&str], marks: ChatMarks) -> ChatCount {
+    ChatCount { workspace: "T1".into(), channel: target().channel, posts, mentions, more, rows: rows.iter().map(|r| r.to_string()).collect(), marks }
+}
+
+#[test]
+fn the_counts_stop_at_their_bounds() {
+    let one = |extra: Value| {
+        let mut v = json!({"workspace": "T1", "channel": "C1", "posts": 1});
+        v.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        v
+    };
+    let ok = |v: Value| serde_json::from_value::<ChatCount>(v).is_ok();
+    // A count older than its marks and mentions reads with their defaults.
+    let bare: ChatCount = serde_json::from_value(one(json!({}))).unwrap();
+    assert_eq!((bare.mentions, bare.more, bare.rows.len(), bare.marks), (0, false, 0, ChatMarks::Unknown));
+    assert!(ok(one(json!({"posts": 100, "mentions": 100}))));
+    assert!(!ok(one(json!({"posts": 101}))), "101 posts");
+    assert!(!ok(one(json!({"posts": 2, "mentions": 3}))), "more mentions than posts");
+    assert!(!ok(one(json!({"posts": -1}))), "a negative count");
+    assert!(ok(one(json!({"rows": vec!["r"; MAX_COUNT_ROWS]}))));
+    assert!(!ok(one(json!({"rows": vec!["r"; MAX_COUNT_ROWS + 1]}))), "17 sessions");
+    assert!(ok(one(json!({"rows": ["r".repeat(256)]}))));
+    assert!(!ok(one(json!({"rows": ["r".repeat(257)]}))), "a 257-byte row");
+    assert!(!ok(one(json!({"workspace": "T".repeat(65)}))), "a 65-byte workspace");
+    assert!(!ok(one(json!({"channel": "not a channel"}))));
+
+    let event = |n: usize| serde_json::from_value::<ChatCounts>(json!({"channels": vec![one(json!({})); n]})).is_ok();
+    assert!(event(MAX_COUNTED));
+    assert!(!event(MAX_COUNTED + 1), "65 channels");
+    // The worst event, every row at its bound and every byte a character JSON escapes twice, fits one frame.
+    let row = "\"".repeat(256);
+    let rows: Vec<&str> = vec![&row; MAX_COUNT_ROWS];
+    let full = ChatCounts { channels: vec![ChatCount { workspace: "T".repeat(64), ..count(100, 100, true, &rows, ChatMarks::NoScope) }; MAX_COUNTED] };
+    let bytes = serde_json::to_vec(&full).unwrap().len();
+    assert!(bytes < crate::codec::MAX_ENVELOPE_BYTES, "{bytes} bytes of a full counts event");
+}
+
+#[test]
+fn a_marks_state_added_later_reads_as_other() {
+    for (word, marks) in [("unknown", ChatMarks::Unknown), ("slack", ChatMarks::Slack), ("no_scope", ChatMarks::NoScope), ("no_marker", ChatMarks::NoMarker), ("polled", ChatMarks::Other)] {
+        let c: ChatCount = serde_json::from_value(json!({"workspace": "T1", "channel": "C1", "posts": 1, "marks": word})).unwrap();
+        assert_eq!(c.marks, marks, "{word}");
+    }
 }

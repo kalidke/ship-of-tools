@@ -33,6 +33,12 @@ pub const MAX_READ_LINE: usize = 4096;
 pub const MAX_NODE_ID: usize = 4096;
 /// The most channels a `several_channels` refusal names.
 pub const MAX_SEVERAL: usize = 4;
+/// The most channels one `chat.counts` event names: only those with a count.
+pub const MAX_COUNTED: usize = 64;
+/// The most new posts a channel's count says; more are `more`.
+pub const MAX_COUNT_POSTS: u16 = 100;
+/// The most sessions a channel's count names.
+pub const MAX_COUNT_ROWS: usize = 16;
 const MAX_ROW: usize = 256;
 
 /// A channel id: 1 to 64 ASCII letters, digits, `_` and `-`.
@@ -1036,6 +1042,95 @@ pub struct ChatStatusEvt {
     pub gap: bool,
     #[serde(deserialize_with = "at_most::<_, _, MAX_WATCHED>")]
     pub resync: Vec<ChatChannel>,
+}
+
+/// `chat.seen`: a Chat drawer showed the person this channel's newest post, `ts`, or, with `thread`, that thread's. The
+/// hub moves the read mark of the channel (or the thread) to the earlier of `ts` and the newest post it has received, and
+/// never back; the reply is empty.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChatSeenReq {
+    pub target: ChatTarget,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thread: Option<Ts>,
+    pub ts: Ts,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChatSeenRes {}
+
+/// Where the hub's read mark of a channel comes from: the later of the window's record (always) and Slack's own marker.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ChatMarks {
+    /// Not asked of Slack yet, or no workspace's user token to ask with.
+    #[default]
+    Unknown,
+    /// Slack's marker is read: reading in Slack's own apps clears the count.
+    Slack,
+    /// Slack refused the question for want of the two read permissions: only the window's record clears the count.
+    NoScope,
+    /// Slack gave no marker for this channel (a channel the person is not in).
+    NoMarker,
+    /// A source added later: a reader takes it as no better than the window's record.
+    #[serde(other)]
+    Other,
+}
+
+/// One channel's count of new posts: other people's posts after the person's read mark. `posts` is at most
+/// `MAX_COUNT_POSTS`, `more` says older ones were dropped, `mentions` (at most `posts`) are those naming the person, and
+/// `rows` are the hub's sessions whose project is this channel, at most `MAX_COUNT_ROWS` of 256 bytes. Decoding refuses a
+/// count past any of these.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "ChatCountWire")]
+pub struct ChatCount {
+    pub workspace: String,
+    pub channel: ChatChannel,
+    pub posts: u16,
+    pub mentions: u16,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub more: bool,
+    pub rows: Vec<String>,
+    pub marks: ChatMarks,
+}
+
+#[derive(Deserialize)]
+struct ChatCountWire {
+    #[serde(deserialize_with = "within::<_, MAX_ID>")]
+    workspace: String,
+    channel: ChatChannel,
+    posts: u16,
+    #[serde(default)]
+    mentions: u16,
+    #[serde(default)]
+    more: bool,
+    #[serde(default, deserialize_with = "count_rows")]
+    rows: Vec<String>,
+    #[serde(default)]
+    marks: ChatMarks,
+}
+
+impl TryFrom<ChatCountWire> for ChatCount {
+    type Error = String;
+    fn try_from(w: ChatCountWire) -> Result<Self, String> {
+        if w.posts > MAX_COUNT_POSTS || w.mentions > w.posts {
+            return Err(format!("a count of at most {MAX_COUNT_POSTS} posts, and no more mentions than posts"));
+        }
+        Ok(ChatCount { workspace: w.workspace, channel: w.channel, posts: w.posts, mentions: w.mentions, more: w.more, rows: w.rows, marks: w.marks })
+    }
+}
+
+fn count_rows<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    #[derive(Deserialize)]
+    struct Row(#[serde(deserialize_with = "within::<_, MAX_ROW>")] String);
+    Ok(at_most::<_, Row, MAX_COUNT_ROWS>(d)?.into_iter().map(|Row(r)| r).collect())
+}
+
+/// `chat.counts` evt: the channels that have new posts, at most `MAX_COUNTED`, each once. It is the latest state: a
+/// channel left out has none (or no session), and it replaces what the reader held.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChatCounts {
+    #[serde(deserialize_with = "at_most::<_, _, MAX_COUNTED>")]
+    pub channels: Vec<ChatCount>,
 }
 
 #[cfg(test)]

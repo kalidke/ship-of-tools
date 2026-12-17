@@ -223,11 +223,27 @@ mod hello_version_tests {
             name: None,
             os_user: None,
             reads_terminal_color: false,
+            reads_chat_counts: false,
         };
         let json = serde_json::to_string(&req).unwrap();
         let back: HelloReq = serde_json::from_str(&json).unwrap();
         assert_eq!(back.protocol, 2);
         assert_eq!(back.app_version, "0.2.0-dev+abc");
+    }
+
+    #[test]
+    fn a_hello_request_says_it_reads_chat_counts_and_stays_additive() {
+        // The last release's request has no such field: it reads false, and a request that is false leaves it out, so
+        // an older daemon is sent the shape it knows.
+        let old: HelloReq = serde_json::from_str(r#"{"client_id":"c","protocol":4,"role":"fe"}"#).unwrap();
+        assert!(!old.reads_chat_counts);
+        assert!(!serde_json::to_string(&old).unwrap().contains("reads_chat_counts"));
+        let says = HelloReq { reads_chat_counts: true, ..old };
+        let json = serde_json::to_string(&says).unwrap();
+        assert!(json.contains(r#""reads_chat_counts":true"#), "{json}");
+        assert!(serde_json::from_str::<HelloReq>(&json).unwrap().reads_chat_counts);
+        // A process's own hello says nothing of it until its caller does.
+        assert!(!HelloReq::this_process("c", "fe", None).unwrap().reads_chat_counts);
     }
 
     #[test]
@@ -261,6 +277,7 @@ mod hello_version_tests {
             name: Some("fe@host-a".into()),
             os_user: None,
             reads_terminal_color: false,
+            reads_chat_counts: false,
         };
         let json = serde_json::to_string(&req).unwrap();
         assert!(!json.contains("fe_handle"));
@@ -284,6 +301,7 @@ mod hello_version_tests {
             name: Some("test-host-agent".into()),
             os_user: None,
             reads_terminal_color: false,
+            reads_chat_counts: false,
         };
         let json = serde_json::to_string(&req).unwrap();
         assert!(json.contains("\"name\":\"test-host-agent\""));
