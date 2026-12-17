@@ -244,10 +244,31 @@ impl State {
         }
     }
 
+    /// A computer's hello: whether its daemon keeps a window's page place.
+    pub(in crate::ui) fn note_page_slots(&mut self, host: &HostKey, keeps: bool) {
+        if keeps {
+            self.home_slot_hosts.insert(host.clone());
+        } else {
+            self.home_slot_hosts.remove(host);
+        }
+    }
+
+    /// Why the home page cannot be a view, when it cannot: where no view can be made at all, or when the hub's daemon
+    /// is older than the window's and keeps no page place, so a grant asked of it at each hello would spend one of the
+    /// window's eight and its view would reload at each reconnect.
+    fn home_view_unavailable(&self) -> Option<String> {
+        if let Some(why) = self.home_view.unavailable() {
+            return Some(why.to_string());
+        }
+        let hub = self.home_hub().ok()?;
+        (!self.home_slot_hosts.contains(&hub)).then(|| "the hub's daemon is older than this window and keeps no place for the page".to_string())
+    }
+
     /// The hub's hello: ask it for the home page's grant (the same URL again changes nothing), where a view can be made
-    /// at all. The page is on the hub, and it is the one page that may have the shared right.
+    /// at all and its daemon keeps the page's place. The page is on the hub, and it is the one page that may have the
+    /// shared right.
     pub(in crate::ui) fn ask_home_grant(&mut self, hello_host: &HostKey) {
-        if self.home_view.unavailable().is_some() {
+        if self.home_view_unavailable().is_some() {
             return;
         }
         let Ok(hub) = self.home_hub() else { return };
@@ -282,7 +303,7 @@ impl State {
                 return self.window.request_redraw();
             }
             // Where no view can be made the page was never asked for, so the press asks for it in the browser.
-            if let Some(why) = self.home_view.unavailable().map(str::to_string) {
+            if let Some(why) = self.home_view_unavailable() {
                 self.home_in_browser(&why);
                 return self.window.request_redraw();
             }

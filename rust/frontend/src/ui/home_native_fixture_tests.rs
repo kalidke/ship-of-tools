@@ -29,6 +29,7 @@ impl State {
         let (tx, mut sent) = tokio::sync::mpsc::unbounded_channel();
         self.conns = vec![(HUB.to_string(), tx)];
         self.hosts.host_connected.insert(HUB.to_string(), true);
+        self.note_page_slots(&HUB.to_string(), true);
         self.settings.home_page = Some(PAGE.to_string());
         let mut rows = ["project", "other"].map(|slug| {
             let mut row = crate::ui::nav::ws_info(slug, &format!("{slug}-session"));
@@ -324,6 +325,33 @@ impl State {
         self.home_event(home::Event::Toggle);
         self.settings.home_page = page;
         anyhow::ensure!(sent.try_recv().is_err() && self.status.text() == home::NO_PAGE, "no page set: {:?}", self.status.text());
+        Ok(())
+    }
+
+    /// A hub whose daemon keeps no page place (its hello did not say so) is asked for no grant at its hello, which would
+    /// spend one of the window's eight at each reconnect, and the press asks it for the page as it is opened in the
+    /// browser and says why; the same hub after a hello that says so is asked for the home slot.
+    #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
+    pub(in crate::ui) fn a_hub_that_keeps_no_page_place_is_asked_nothing_and_the_press_takes_the_browser(&mut self) -> Result<()> {
+        let (mut sent, made) = self.home_fixture(None);
+        self.note_page_slots(&HUB.to_string(), false);
+        self.ask_home_grant(&HUB.to_string());
+        anyhow::ensure!(sent.try_recv().is_err() && made.borrow().is_empty(), "an older daemon's hello asked for a grant");
+        self.home_event(home::Event::Toggle);
+        let asked = sent.try_recv().map_err(|_| anyhow::anyhow!("the press asked for no page"))?;
+        anyhow::ensure!(
+            matches!(&asked, OutgoingReq::DocsOpen { slot: sot_protocol::PageSlot::None, .. }),
+            "the press asked for {asked:?}"
+        );
+        anyhow::ensure!(
+            self.status.text().contains("opening it in the browser") && self.status.text().contains("older") && !self.home.shown(),
+            "the words: {:?}",
+            self.status.text()
+        );
+        self.note_page_slots(&HUB.to_string(), true);
+        self.ask_home_grant(&HUB.to_string());
+        let asked = sent.try_recv().map_err(|_| anyhow::anyhow!("a daemon that keeps places was asked nothing"))?;
+        anyhow::ensure!(matches!(&asked, OutgoingReq::DocsOpen { slot: sot_protocol::PageSlot::HomeBase, .. }), "the ask was {asked:?}");
         Ok(())
     }
 

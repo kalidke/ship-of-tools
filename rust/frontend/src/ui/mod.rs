@@ -246,6 +246,8 @@ struct State {
     home_view: home_drive::HomeView,
     /// The hub's counts of new chat posts, which the strip draws and the Chat drawer clears.
     post_counts: drawer::chat::PostCounts,
+    /// The computers whose daemon keeps a window's page place (their hello said so); the home page is asked of none other.
+    home_slot_hosts: std::collections::HashSet<HostKey>,
     /// Window-wide focus, prompt editing and close notices; runtime state only.
     focus_prompts: FocusPrompts,
     /// The four pane content rects from the most recent redraw, cached

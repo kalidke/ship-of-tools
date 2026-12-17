@@ -136,6 +136,7 @@ impl State {
             repl_running: vec![active_id, parked_id, other_id, 99],
             repl_text: Vec::new(),
             posts_as_person: false,
+                keeps_page_slots: false,
         })?;
         self.drain_events();
         let pane = |state: &State, row: &WsKey| {

@@ -1258,7 +1258,10 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   window's `[home] page` setting is the page; at each hello of the hub (`State::home_hub`: the declared hub, and only it;
   with none declared, `monitor_host`'s default; a declared hub this window does not dial is asked nothing and named at the
   press; another computer's hello asks nothing, `home::page_to_ask`), and only where a view can be made at all
-  (`sot_webview::available`, asked once: where none can be, the hub holds no grant for the window), the window sends `docs.open` with the
+  (`sot_webview::available`, asked once: where none can be, the hub holds no grant for the window) and only of a daemon that
+  keeps a window's page place (`IncomingEvt::Connected`'s `keeps_page_slots`, from the hello's `takes_shown`, which the
+  release before the places lacks: such a daemon drops the slot, so a grant asked at each hello would spend one of the
+  window's eight and the page would reload at each reconnect), the window sends `docs.open` with the
   `home_base` slot, the reply scope `all` and the shared right (the hello is the only ask, so a slot has one open in
   flight on a link; a link that drops during it tells the owner nothing, and the next hello asks again), and the hub's reply (`IncomingEvt::DocsSlotOpened`, through the page proxy
   for a remote hub) is the owner's `Granted`. The same URL again changes nothing (a reconnect reloads nothing); a new one
@@ -1278,8 +1281,8 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   of its own, so a late event of a dropped view reaches no later one. While the page shows the frame is the upkeep alone: `redraw_at` returns after `frame_upkeep` (the
   daemon's events and the view's still drain) and before any draw, so nothing is presented, acknowledged or counted
   as shown, and the pacer is told a frame was made. A resize or a scale change sets the view's bounds and zoom, shown
-  or hidden. Where no view can be made (`sot_webview::available` says why: no platform builds one yet) the press
-  asks the hub for the home page as an ordinary grant with the same rights (`home_drive::home_request` builds both
+  or hidden. Where no view can be made (`sot_webview::available` says why) or the hub's daemon keeps no
+  page place (said so in the status line) the press asks the hub for the home page as an ordinary grant with the same rights (`home_drive::home_request` builds both
   requests, and only the slot differs), which the reply opens in the browser, and says why; it needs no grant first. A press
   with no page set says how to set it; one with a page set and no grant yet says the hub has not granted it; one while the
   hub is down says it is not connected and queues nothing, so no browser opens at a reconnect; one with a declared hub
@@ -1314,6 +1317,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   `window_minimized` (`home_native_fixture_tests.rs`: `home_base_round_trip`, `a_resize_sets_the_bounds_shown_or_hidden_in_the_window`,
   `an_unavailable_view_opens_the_home_page_in_the_browser`, `no_frame_is_presented_while_the_home_base_shows` (which also
   holds the page's own chord cutting in and a new grant navigating the view that stands), `the_home_key_drops_an_unfired_read_mark_and_arms_one_on_the_way_back`, `where_no_view_can_be_made_the_press_asks_the_browser_and_nothing_before`,
+  `a_hub_that_keeps_no_page_place_is_asked_nothing_and_the_press_takes_the_browser`,
   `only_the_declared_hub_is_asked_for_the_home_page`, `an_address_outside_the_page_is_passed_on_only_while_the_page_shows`,
   `the_shown_report_is_covered_under_the_home_base`, `a_native_key_under_the_home_base_goes_back_to_the_page`, and
   `a_close_request_cuts_in_first` through the real event), on a recorder of the view; no real view has run in the window. The

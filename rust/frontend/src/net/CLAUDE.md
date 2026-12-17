@@ -68,6 +68,10 @@ through the channel types below.
 - The hello's word on `HelloRes::posts_as_person` travels in `IncomingEvt::Connected`'s `posts_as_person` and nowhere else: the window
   never refuses a post for it (an older daemon posts it as the app), the Chat drawer's hint says which a post will be. Test:
   `a_hello_says_whether_the_daemon_posts_as_the_person_and_an_old_daemon_does_not`.
+- The hello's `takes_shown`, which the release before the window's page places lacks and every daemon since has, travels in
+  `IncomingEvt::Connected`'s `keeps_page_slots` and nowhere else: the window asks the home page's grant only of a daemon
+  that keeps a place for it (an older one drops the slot and spends one of the window's eight grants at each hello). Test:
+  `a_hello_says_whether_the_daemon_keeps_page_places_and_an_old_daemon_does_not`.
 - The reconnect memory, `session-<host>.json` (`state::state_path`, `load`, `save`), and the throttle that writes it
   (`StateSaveGate`, `SessionState`).
 - The only writes of each remote host's `sot_topology::link::LinkHandle`: up at an accepted hello (`run_session`), down

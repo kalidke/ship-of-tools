@@ -54,8 +54,10 @@ impl State {
                     repl_text,
                     // Read into the Chat drawer with the link's coming up, below.
                     posts_as_person: _,
+                    keeps_page_slots,
                 } => {
                     self.on_repl_running(&event_host, repl_running, &repl_text);
+                    self.note_page_slots(&event_host, keeps_page_slots);
                     self.on_connected(event_host, session_id, revision, project_root, proxy, resolved, backend_version)
                 }
                 crate::net::transport::IncomingEvt::Disconnected { reason, refused } => {

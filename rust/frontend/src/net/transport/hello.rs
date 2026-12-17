@@ -201,6 +201,7 @@ pub(super) fn accept_hello<Wn: Redraw>(
         repl_running: hello_res.repl_running.clone(),
         repl_text: hello_res.repl_text.clone(),
         posts_as_person: hello_res.posts_as_person,
+        keeps_page_slots: hello_res.takes_shown,
     });
     // After `Connected`, so the view knows the connection the state belongs to before it is told the state.
     if let Some(state) = hello_res.update.clone() {

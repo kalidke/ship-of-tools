@@ -2131,6 +2131,7 @@ impl State {
             session_id: "session".into(), revision: 0, host: None, project_root: None, proxy: false,
             resolved: crate::net::transport::ResolvedDial::Local, backend_version: "test".into(), repl_running: Vec::new(), repl_text: Vec::new(),
             posts_as_person: true,
+                keeps_page_slots: false,
         };
         let listing = |slug: &str| IncomingEvt::Workspaces { workspaces: vec![ws_info(slug, &format!("attach-{slug}"))] };
         // A switch's own words (if any) end with their hold, and the line is what the rebuild writes.
@@ -2208,6 +2209,7 @@ impl State {
             session_id: "session".into(), revision: 0, host: None, project_root: None, proxy: false,
             resolved: crate::net::transport::ResolvedDial::Local, backend_version: "test".into(), repl_running: Vec::new(), repl_text: Vec::new(),
             posts_as_person: true,
+                keeps_page_slots: false,
         };
         let listing = |slug: &str| IncomingEvt::Workspaces { workspaces: vec![ws_info(slug, &format!("attach-{slug}"))] };
         send(near, hello())?;
@@ -2283,6 +2285,7 @@ impl State {
             session_id: "session".into(), revision: 0, host: None, project_root: None, proxy: false,
             resolved: crate::net::transport::ResolvedDial::Local, backend_version: "test".into(), repl_running: Vec::new(), repl_text: Vec::new(),
             posts_as_person: true,
+                keeps_page_slots: false,
         };
         let mut default = ws_info("default", "attach-default");
         default.is_default = true;

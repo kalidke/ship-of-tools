@@ -140,6 +140,7 @@ impl State {
             home: crate::ui::home::HomeBase::new(),
             home_view,
             post_counts: Default::default(),
+            home_slot_hosts: Default::default(),
             pacer: crate::ui::app::pacing::FramePacer::new(),
             strip_motion: Default::default(),
             focus_prompts: FocusPrompts::new(initial_focus(cli)),
