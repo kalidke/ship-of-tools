@@ -157,6 +157,18 @@ pub(in crate::ui) fn capsule_row_is_foreign(kind: &str, phase: Option<&str>) -> 
     kind == "session" && phase == Some("foreign")
 }
 
+/// Where the session's name ends in `text`, the Sessions row `format_tree_row` made of `node` (pinned or not): the label the
+/// person gave it, or its slug when it has none. The row's label is that name, then the glance and the account after it
+/// (`build_session_row`), and the text ends with the label and the pin's mark, so the count goes at this byte offset, before
+/// the glance. `None` when the text does not hold the name where the label starts, so no count is drawn in a wrong place.
+pub(in crate::ui) fn session_name_end(node: &TreeNode, text: &str, pinned: bool) -> Option<usize> {
+    let payload = |key| node.payload.get(key).and_then(|v| v.as_str());
+    let name = payload("label").filter(|l| !l.is_empty()).or(payload("slug"))?;
+    let start = text.len().checked_sub(node.label.len() + if pinned { " *".len() } else { 0 })?;
+    let end = start + name.len();
+    (text.get(start..end) == Some(name)).then_some(end)
+}
+
 impl State {
     /// Build one `session`-kind `TreeNode` row for workspace `w` on `host` —
     /// the per-row payload/badges/glance-line logic, unchanged from

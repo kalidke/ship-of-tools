@@ -131,6 +131,7 @@ impl ChromeView<'_> {
             flash,
             is_pending,
             is_attention,
+            count,
         ) in
             &tree_lines
         {
@@ -143,27 +144,30 @@ impl ChromeView<'_> {
             // working / purple waiting / red blocked / etc.) and the
             // cyan pin, without adding another hue to the palette. The
             // view is never switched; only the colour/sigil changes.
+            const PENDING_ACCENT: Color = Color::Rgb(255, 255, 255);
             if *is_pending {
-                const PENDING_ACCENT: Color = Color::Rgb(255, 255, 255);
                 style = style.fg(PENDING_ACCENT).remove_modifier(Modifier::DIM);
                 if *is_selected {
                     style = style.add_modifier(Modifier::BOLD);
                 }
-                body_lines.push(RtLine::from(vec![
-                    Span::styled(
-                        "● ",
-                        Style::default()
-                            .fg(PENDING_ACCENT)
-                            .add_modifier(Modifier::BOLD),
-                    ),
-                    Span::styled(cell_row(text).into_owned(), style),
-                ]));
-            } else {
-                body_lines.push(RtLine::from(vec![Span::styled(
-                    cell_row(text).into_owned(),
-                    style,
-                )]));
             }
+            // The count of new chat posts, when the row has one, is its own span after the name, in its own ink
+            // (the strip's), so it never takes the row's color; the glance and the rest follow it.
+            let mut spans = Vec::new();
+            if *is_pending {
+                spans.push(Span::styled("● ", Style::default().fg(PENDING_ACCENT).add_modifier(Modifier::BOLD)));
+            }
+            match count {
+                Some((end, count)) => {
+                    let (name, rest) = text.split_at(*end);
+                    let (r, g, b) = crate::ui::chrome::STRIP_COUNT_RGB;
+                    spans.push(Span::styled(cell_row(name).into_owned(), style));
+                    spans.push(Span::styled(count.clone(), Style::default().fg(Color::Rgb(r, g, b))));
+                    spans.push(Span::styled(cell_row(rest).into_owned(), style));
+                }
+                None => spans.push(Span::styled(cell_row(text).into_owned(), style)),
+            }
+            body_lines.push(RtLine::from(spans));
         }
         let tree_rows_body_end = body_lines.len();
         body_lines.push(RtLine::from(""));

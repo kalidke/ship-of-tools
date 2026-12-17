@@ -1053,6 +1053,9 @@ impl State {
         anyhow::ensure!(daemon.seen.told == [ts(3).as_str().to_string()], "the hub was told {:?}", daemon.seen.told);
         let read = self.strip_count_ink("read")?;
         anyhow::ensure!(read == 0, "the strip draws a count for the channel the drawer reads: {read}");
+        // The hub's counts are the window's, not this fixture's: leave none behind for the next.
+        send(counts_evt(&[]))?;
+        self.drain_events();
         Ok(())
     }
 
@@ -1066,5 +1069,99 @@ impl State {
         let shot = shot?;
         let grid_bottom = self.canvas.origin_y() + self.canvas.chrome().rows() as f32 * self.canvas.cell_h();
         Ok(shot.enumerate_pixels().filter(|(_, y, p)| (*y as f32) >= grid_bottom && is_count_ink(p)).count())
+    }
+}
+
+impl State {
+    /// The count of new chat posts through the window's real frames and routes: it is drawn after a session's name in the
+    /// strip and in the Sessions list and as one total on the bottom border, each read back by pixels in the count's ink in
+    /// its own part of the frame; the Chat drawer, once it shows its channel at the newest post, tells the hub once; and
+    /// the hub's next state without that channel takes the count off all three; and none of the three draws the count of the channel
+    /// the drawer reads at its newest post.
+    #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
+    pub(in crate::ui) fn a_count_shows_on_the_strip_the_list_and_the_border_and_the_drawer_clears_it(&mut self) -> Result<()> {
+        let mode = self.nav.mode();
+        let result = self.witness_with(Self::counts_run);
+        self.enter_mode(mode);
+        result
+    }
+
+    fn counts_run(&mut self, host: &HostKey, events: &Sender<(HostKey, IncomingEvt)>, sent: &mut Requests) -> Result<()> {
+        let mut daemon = Daemon { host: host.clone(), top: 3, seen: Seen::default(), unconfigured: false, figures: false };
+        let send = |evt: IncomingEvt| events.send((host.clone(), evt)).map_err(|_| anyhow::anyhow!("the fixture's event channel closed"));
+        let rows: Vec<_> = [("chat", "ROW1"), ("other", "ROW2"), ("quiet", "ROW3")]
+            .into_iter()
+            .map(|(slug, id)| crate::net::transport::WorkspaceInfo { workspace_id: id.into(), ..crate::ui::nav::ws_info(slug, &format!("{slug}-session")) })
+            .collect();
+        self.on_workspaces(host.clone(), rows);
+        self.switch_to_workspace(host.clone(), Some("chat".into()), None, false);
+        self.enter_mode(Mode::Sessions);
+        send(connected())?;
+        self.drain_events();
+        // The list shows this host's sessions: the cursor goes to the host's row, which opens in place.
+        let at = self.nav.tree().rows().iter().position(|r| r.node.kind == "session_host").ok_or_else(|| anyhow::anyhow!("the Sessions list holds no host"))?;
+        self.nav.select(at);
+        anyhow::ensure!(self.try_expand_session_host_local(), "the host's sessions did not open");
+        self.nav.select(0);
+        let bare = self.count_ink("bare")?;
+        anyhow::ensure!(bare == (0, 0, 0), "count ink is drawn with no count: {bare:?}");
+        // The first session's channel has 2 new posts and the second's 12; the drawer is closed.
+        send(counts_evt(&[("ROW1", "CH1", 2), ("ROW2", "CH2", 12)]))?;
+        self.drain_events();
+        anyhow::ensure!(self.post_counts.total(None) == 14, "the total is {}", self.post_counts.total(None));
+        let before = self.count_ink("counted")?;
+        anyhow::ensure!(before.0 > 0, "the strip draws no count");
+        anyhow::ensure!(before.1 > 0, "the Sessions list draws no count");
+        anyhow::ensure!(before.2 > 0, "the bottom border draws no total");
+        // The drawer opens on the first session at its newest post: it tells the hub once, with that post's time.
+        self.layout_help.toggle_drawer(DrawerContent::Chat, self.focus_prompts.focus());
+        self.set_focus(PaneFocus::Repl);
+        send(connected())?;
+        self.drain_events();
+        std::thread::sleep(crate::ui::app::NAV_FIRE_DEBOUNCE + std::time::Duration::from_millis(100));
+        self.witness_pump(events, sent, &mut daemon)?;
+        self.redraw()?;
+        self.witness_pump(events, sent, &mut daemon)?;
+        anyhow::ensure!(daemon.seen.told == [ts(3).as_str().to_string()], "the hub was told {:?}", daemon.seen.told);
+        // The hub's answer: the first session's channel has none.
+        send(counts_evt(&[("ROW2", "CH2", 12)]))?;
+        self.drain_events();
+        let after = self.count_ink("cleared")?;
+        anyhow::ensure!(after.0 < before.0 && after.1 < before.1, "the strip and the list kept the cleared count: {before:?} then {after:?}");
+        anyhow::ensure!(daemon.seen.told.len() == 1, "the drawer told the hub again with nothing new: {:?}", daemon.seen.told);
+        send(counts_evt(&[]))?;
+        self.drain_events();
+        let none = self.count_ink("none")?;
+        anyhow::ensure!(none == (0, 0, 0), "a count is drawn with none left: {none:?}");
+        // The hub still shows the first session's channel as new while the drawer reads it at the newest post: the strip, the
+        // list and the border draw nothing for it, before any seen is answered.
+        send(counts_evt(&[("ROW1", "CH1", 2)]))?;
+        self.drain_events();
+        let read = self.count_ink("read")?;
+        anyhow::ensure!(read == (0, 0, 0), "a count is drawn for the channel the drawer reads: {read:?}");
+        Ok(())
+    }
+
+    /// One frame read back: the pixels in the count's ink in the strip's band below the chrome's grid, in the nav pane's list,
+    /// and on the bottom border row.
+    fn count_ink(&mut self, label: &str) -> Result<(usize, usize, usize)> {
+        let path = std::env::temp_dir().join(format!("sot-chat-counts-{label}-{}.png", std::process::id()));
+        self.capture.request_selfie(path.clone());
+        self.redraw()?;
+        let shot = image::open(&path).map_err(|e| anyhow::anyhow!("the frame was not read back: {e}")).map(|i| i.to_rgba8());
+        let _ = std::fs::remove_file(&path);
+        let shot = shot?;
+        let (cw, ch, ox, oy) = (self.canvas.cell_w(), self.canvas.cell_h(), self.canvas.origin_x(), self.canvas.origin_y());
+        let grid_bottom = oy + self.canvas.chrome().rows() as f32 * ch;
+        let nav = self.pane_rects.nav;
+        let inside = |x0: f32, y0: f32, x1: f32, y1: f32| {
+            shot.enumerate_pixels().filter(|(x, y, p)| (*x as f32) >= x0 && (*x as f32) < x1 && (*y as f32) >= y0 && (*y as f32) < y1 && is_count_ink(p)).count()
+        };
+        let width = shot.width() as f32;
+        Ok((
+            inside(0.0, grid_bottom, width, shot.height() as f32),
+            inside(ox + f32::from(nav.x) * cw, oy + f32::from(nav.y) * ch, ox + f32::from(nav.x + nav.width) * cw, oy + f32::from(nav.y + nav.height) * ch),
+            inside(0.0, grid_bottom - ch, width, grid_bottom),
+        ))
     }
 }

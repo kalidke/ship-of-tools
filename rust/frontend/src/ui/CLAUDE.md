@@ -2518,7 +2518,8 @@ methods are `pub(super)`, so no other ui code can drop the requests they return.
 - The hub's counts of new posts (`drawer/chat/counts.rs`, `PostCounts`, fields private; State holds one). It keeps each host's latest
   `chat.counts` state, replaced whole by that host's next one and dropped when its link goes down
   (`counts_tests::a_hosts_counts_go_with_its_link`). It is read for a session's count by its host and workspace id (0: none, no
-  channel, or a computer that sends no counts) and for how many states have come. The channel is at the newest (`ChatOwner::at_newest`, the one
+  channel, or a computer that sends no counts), for the total over every host's channels (`total`: each channel once however many
+  sessions show it, `counts_tests::a_channel_shared_by_two_sessions_counts_once_in_the_total`) and for how many states have come. The channel is at the newest (`ChatOwner::at_newest`, the one
   test of both uses below) while the drawer lays out the channel's own records (`shown`: no thread, no modal screen, not hidden, and a
   body with height) at the newest (no anchor) of a whole watch (`Complete`; a link that is down leaves a watch not whole, so no test
   of the link is made). The drawer then tells the hub the person has seen the channel with `chat.seen` of its newest held record
@@ -2528,9 +2529,10 @@ methods are `pub(super)`, so no other ui code can drop the requests they return.
   `a_reader_scrolled_up_tells_nothing`, `a_channel_is_read_only_at_the_newest_of_a_whole_watch_with_its_records_shown`,
   `thread_tests::the_hub_is_told_the_newest_only_while_the_channels_records_are_the_body`,
   `a_drawer_with_no_room_for_its_body_has_seen_nothing`). A seen of a thread is not sent, and a seen names only the time of a post
-  the window drew. The strip draws no count for the channel being read (`posts_of_slug`, given `at_newest` by `strip_labels`; any
-  session of that project on that computer, not only the shown one), since the hub counts a post before the drawer's seen of it comes
-  back and a person looking at a post is not told it is new (`counts_tests::the_channel_a_drawer_reads_is_not_counted_in_the_strip`).
+  the window drew. The strip, the Sessions list and the border's total draw no count for the channel being read (`PostCounts::drawn`, the one rule,
+  given `at_newest` by `strip_labels`, `nav_tree_rows` and the border's frame; any session of that project on that computer, not only the
+  shown one), since the hub counts a post before the drawer's seen of it comes
+  back and a person looking at a post is not told it is new (`counts_tests::the_channel_a_drawer_reads_is_not_counted_in_the_strip`, `the_list_and_the_total_leave_out_the_channel_a_drawer_reads`).
   The State's wiring of all this is held by the native fixture `a_count_is_drawn_apart_from_the_name_and_not_for_the_channel_a_drawer_reads`:
   the count's ink after the name in a frame read back (so a name drawn with the count in its work-state color fails it), no ink after
   a `Disconnected`, the drawer's one seen with the newest post's time, and no ink for the channel read before the hub answers.
@@ -2715,6 +2717,16 @@ under it, as it reaches a text preview's selection and the drawing
   (the hull, the cursor walk, the centring target) is measured from it. `session_strip_lines` draws the name without the count and the
   count as a line of its own in `STRIP_COUNT_RGB`, so no work-state or badge color ever reaches the count and the count never changes the
   name's (`items_tests::a_count_follows_the_name_inside_the_one_measured_string`, `band_tests::a_count_never_changes_the_names_color`, which holds `session_strip_lines` alone; that `strip_name_lines` passes it the counts is held by the native fixture named under the counts above).
+  The Sessions list and the bottom border carry the same count: a session row's `NavRow` holds the byte offset where its name ends
+  (`session_name_end`, the label the person gave or the slug, found in the row's text and refused when the text does not hold it
+  there, so a wrong place draws no count) and the count's text, and `nav_tree_rows` draws the count as its own span there in
+  `STRIP_COUNT_RGB`, before the glance, the account and the pin (`sessions_tree_tests::a_count_follows_the_session_name_and_nothing_after_it`,
+  `view_tests::a_sessions_row_shows_its_count_after_its_name`); `paint_version_stamp` draws the total (`PostCounts::total`, which `at_newest` also narrows, as
+  `strip_count` writes it) one border cell after the version stamp, in the same ink, only where it fits before the row's last two cells,
+  and the update mark follows it (`view_tests::the_total_follows_the_version_and_the_update_mark_follows_it`). A second witness,
+  `chat/native_fixture_tests::a_count_shows_on_the_strip_the_list_and_the_border_and_the_drawer_clears_it`, reads a frame back under a
+  virtual display: the count's ink is in the strip's band, in the list and on the border and in none of them before a count, the drawer
+  tells the hub once, and the hub's next state takes the count off, and none of the three draws the count of the channel the drawer reads before the hub answers.
 - `input/`: FocusPrompts, LayoutHelp, the action catalog, key and mouse routing, help and clipboard paste.
 - `nav/`: the navigation pane's trees: `Navigation` (active tree, mode, scroll, store), `TreeView`, `NavCursor`, the
   Modules, Sessions and Hosts trees.

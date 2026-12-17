@@ -146,6 +146,32 @@ fn build_session_row_marks_a_codex_session_mail_does_not_wake() {
     assert_eq!(State::build_session_row(&"local".to_string(), &w).label, "proj · [ready] [not woken by mail] idle");
 }
 
+/// The count of new chat posts goes right after the session's name, before its glance, its account and its pin: the name is
+/// the label the person gave or, with none, the slug, however deep the row sits and whatever follows it.
+#[test]
+fn a_count_follows_the_session_name_and_nothing_after_it() {
+    let host = "local".to_string();
+    let row = |w: &crate::net::transport::WorkspaceInfo, depth, pinned| {
+        let row = TreeRow { node: State::build_session_row(&host, w), depth, expanded: false };
+        let text = format_tree_row(&row, false, pinned);
+        let end = session_name_end(&row.node, &text, pinned).expect("the name is in the text");
+        format!("{}|{}", &text[..end], &text[end..])
+    };
+    let named = crate::net::transport::WorkspaceInfo {
+        label: "alpha".to_string(),
+        agent_state: "idle".to_string(),
+        account: "team".to_string(),
+        ..ws_info("proj", "sot-be-proj")
+    };
+    assert_eq!(row(&named, 1, false), "    . alpha| · idle · team");
+    assert_eq!(row(&named, 2, true), "      . alpha| · idle · team *", "a pin's mark and a deeper indent change neither the name nor its end");
+    let bare = ws_info("proj", "sot-be-proj");
+    assert_eq!(row(&bare, 1, false), "    . proj|", "no label: the slug is the name and nothing follows it");
+    assert_eq!(row(&ws_info_with_account("proj", "sot-be-proj", "team"), 1, false), "    . proj| · team");
+    let node = State::build_session_row(&host, &named);
+    assert_eq!(session_name_end(&node, "not the row of that node", false), None, "text that does not hold the name draws no count");
+}
+
 #[test]
 fn session_host_children_hides_the_default_capsule_row_when_it_has_no_agent() {
     // 2026-09-04 amendment: the default CAPSULE row with `agent ==

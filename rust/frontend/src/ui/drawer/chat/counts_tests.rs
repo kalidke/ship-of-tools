@@ -53,3 +53,33 @@ fn the_channel_a_drawer_reads_is_not_counted_in_the_strip() {
     assert_eq!((at(&hub, "chat"), at(&hub, "other"), at(&other, "chat")), (0, 4, 2));
     assert_eq!(c.posts_of_slug(&hub, Some(&rows), "chat", None), 7, "the drawer reading nothing leaves the count");
 }
+
+/// The window's one total over the bottom border counts a channel once, however many sessions show it and however many hosts
+/// say so, and a full state of 64 channels is the most a host adds.
+#[test]
+fn a_channel_shared_by_two_sessions_counts_once_in_the_total() {
+    let channel = |id: &str, posts: u16, rows: &[&str]| serde_json::json!({ "workspace": "T1", "channel": id, "posts": posts, "rows": rows });
+    let state = |channels: Vec<serde_json::Value>| -> ChatCounts { serde_json::from_value(serde_json::json!({ "channels": channels })).unwrap() };
+    let mut c = PostCounts::default();
+    assert_eq!(c.total(None), 0);
+    c.told(&"hub".to_string(), state(vec![channel("C1", 3, &["repo__a", "repo__b"]), channel("C2", 12, &["repo__c"])]));
+    assert_eq!(c.total(None), 15, "the shared channel's three are counted once");
+    c.told(&"other".to_string(), state(vec![channel("C9", 5, &["repo__d"])]));
+    assert_eq!(c.total(None), 20, "a second host's channels add");
+    c.gone(&"other".to_string());
+    assert_eq!(c.total(None), 15, "a host that is gone adds nothing");
+    c.told(&"hub".to_string(), state((0..64).map(|i| channel(&format!("C{i}"), 100, &["repo__a"])).collect()));
+    assert_eq!(c.total(None), 6400, "a full state of 64 channels of 100 posts");
+}
+
+/// The list's and the border's counts leave out the channel a drawer reads, as the strip's does, and no other.
+#[test]
+fn the_list_and_the_total_leave_out_the_channel_a_drawer_reads() {
+    let hub = "hub".to_string();
+    let mut c = PostCounts::default();
+    c.told(&hub, counts(&[("ws-chat-0000", "C1", 7), ("ws-other-0000", "C2", 4)]));
+    let reading = ChatTarget { row: "chat-session".into(), workspace: "T1".into(), channel: serde_json::from_value(serde_json::json!("C1")).unwrap() };
+    let at = Some((&hub, &reading));
+    assert_eq!((c.posts_drawn(&hub, "ws-chat-0000", at), c.posts_drawn(&hub, "ws-other-0000", at)), (0, 4));
+    assert_eq!((c.total(at), c.total(None)), (4, 11), "the border's total drops the channel read");
+}

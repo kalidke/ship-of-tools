@@ -31,6 +31,9 @@ use crate::ui::drawer::chat::Tone;
 // `is_pending` (ADR 0025 §1 badge floor) flags a Sessions row whose
 // workspace has a pending nav.preview result waiting — rendered as a
 // non-disruptive indicator distinct from the work-state colours.
+// The 9th is a Sessions row's count of new chat posts: the byte offset in the
+// row's text where the session's name ends, and the count's text (`strip_count`),
+// drawn as its own span there in `STRIP_COUNT_RGB`, so it never takes the row's color.
 pub(super) type NavRow = (
     String,
     bool,
@@ -40,6 +43,7 @@ pub(super) type NavRow = (
     f32,
     bool,
     bool,
+    Option<(usize, String)>,
 );
 
 /// What one frame's chrome draw reads and writes. The ratatui draw closure
@@ -90,6 +94,8 @@ pub(super) struct ChromeView<'a> {
     pub(super) version_skew: bool,
     /// The standing mark of this computer's update, drawn after the stamp when there is one.
     pub(super) update_mark: Option<&'a sot_protocol::Mark>,
+    /// The hub's count of new chat posts over every channel, drawn after the stamp when there is one.
+    pub(super) new_posts: u16,
     pub(super) pty_screen: &'a vt100::Screen,
     pub(super) pane_overlay: &'a Vec<String>,
     pub(super) term_screen: Option<&'a vt100::Screen>,
@@ -565,7 +571,7 @@ impl ChromeView<'_> {
         area: ratatui::layout::Rect,
         idle_title_style: Style,
     ) {
-        let ChromeView { version_stamp, version_skew, update_mark, .. } = *self;
+        let ChromeView { version_stamp, version_skew, update_mark, new_posts, .. } = *self;
         // FE/BE version stamp, left-aligned on the BOTTOM outer edge
         // — the mirror of the `nav · mode:` title on the top edge,
         // same `write_title` treatment and the same two-cell inset
@@ -596,12 +602,25 @@ impl ChromeView<'_> {
                         idle_title_style
                     },
                 );
-                // The update's mark, on the same row: one border cell after the stamp, a space either side of its
-                // words as the stamp has, and the row's last two cells (one border cell and the corner) left alone. It takes the words that
-                // fit that room whole (`update_mark_words`) and is not drawn where the stamp is not. Nothing else
-                // is laid out for it: it overwrites border cells only.
+                // The count of new chat posts, on the same row: one border cell after the stamp, a space either side,
+                // in the count's own ink, and drawn only where it fits before the row's last two cells.
+                let mut after = area.x + 2 + stamp_cells + 1;
+                let total = crate::ui::chrome::strip_count(new_posts);
+                if !total.is_empty() {
+                    let text = format!("{total} ");
+                    let cells = text.chars().count() as u16;
+                    if after + cells + 2 <= area.x + area.width {
+                        let (r, g, b) = crate::ui::chrome::STRIP_COUNT_RGB;
+                        write_title(buf, after, bot_y, &text, cells, Style::default().fg(Color::Rgb(r, g, b)));
+                        after += cells + 1;
+                    }
+                }
+                // The update's mark, on the same row: one border cell after the stamp (or after the count), a space either
+                // side of its words as the stamp has, and the row's last two cells (one border cell and the corner) left
+                // alone. It takes the words that fit that room whole (`update_mark_words`) and is not drawn where the
+                // stamp is not. Nothing else is laid out for it: it overwrites border cells only.
                 if let Some(mark) = update_mark {
-                    let x = area.x + 2 + stamp_cells + 1;
+                    let x = after;
                     let room = (area.x + area.width).saturating_sub(x + 2);
                     if let Some(words) = update_mark_words(mark, room.saturating_sub(2)) {
                         let style = match mark.kind {

@@ -131,6 +131,8 @@ struct NavFrame<'a> {
     keep: Option<&'a std::cell::RefCell<Option<ratatui::buffer::Buffer>>>,
     /// The update's mark, drawn after the version stamp.
     update: Option<&'a sot_protocol::Mark>,
+    /// The count of new chat posts, drawn after the version stamp and before the update's mark.
+    new_posts: u16,
 }
 
 /// `paint_chrome_chat` from `nav`, and the nav pane's rect, the spill's segments and the nav scroll the frame ends
@@ -203,6 +205,7 @@ fn paint_chrome_nav(
         version_stamp: &stamp,
         version_skew: false,
         update_mark: nav.update,
+        new_posts: nav.new_posts,
         pty_screen: &screen,
         pane_overlay: &overlay,
         term_screen: None,
@@ -368,7 +371,7 @@ fn untrusted_lines_stay_apart_in_the_chrome() {
     let rows = paint_chrome(
         (200, 60),
         status,
-        vec![(row, true, false, false, None, 0.0, false, false)],
+        vec![(row, true, false, false, None, 0.0, false, false, None)],
     );
     let mut failures: Vec<String> = rows
         .iter()
@@ -463,7 +466,7 @@ fn the_chat_drawer_draws_its_body_and_no_other_drawer_does() {
 fn the_channel_lists_rows_take_the_nav_trees_cursor_and_plain_styles() {
     use crate::ui::drawer::chat::Body;
     let body = Body::listing("these are the channels", &["> . #cursored", "  . #plainrow"], 0);
-    let nav = |text: &str, selected| (text.to_string(), selected, false, false, None, 0.0, false, false);
+    let nav = |text: &str, selected| (text.to_string(), selected, false, false, None, 0.0, false, false, None);
     let tree = vec![nav("> navcursor", true), nav("  navplain", false)];
     let kept = std::cell::RefCell::new(None);
     let frame = NavFrame { body: Some(&body), keep: Some(&kept), ..NavFrame::default() };
@@ -653,7 +656,7 @@ fn file_rows(n: usize, cursor: usize, pad: usize) -> Vec<NavRow> {
     (0..n)
         .map(|i| {
             let caret = if i == cursor { ">" } else { " " };
-            (format!("{caret} · file{i:03}{}.jl", "x".repeat(pad)), i == cursor, false, false, None, 0.0, false, false)
+            (format!("{caret} · file{i:03}{}.jl", "x".repeat(pad)), i == cursor, false, false, None, 0.0, false, false, None)
         })
         .collect()
 }
@@ -768,7 +771,7 @@ fn the_cursor_is_drawn_every_frame_and_the_scroll_settles() {
 /// one row up, frame to frame.
 #[test]
 fn the_pickers_cursor_is_drawn_under_its_own_header_rows() {
-    let row = |text: String, selected: bool, attention: bool| -> NavRow { (text, selected, false, false, None, 0.0, false, attention) };
+    let row = |text: String, selected: bool, attention: bool| -> NavRow { (text, selected, false, false, None, 0.0, false, attention, None) };
     let picker = |cursor: usize, account: bool| -> Vec<NavRow> {
         let mut rows = vec![
             row("workspace picker · /home/dir".into(), false, false),
@@ -850,4 +853,69 @@ fn the_mark_is_on_the_bottom_border_after_the_stamp_and_moves_no_pane() {
     // Too narrow for the stamp: neither is drawn.
     let narrow = frame(15, Some(&ready)).0;
     assert!(!narrow[29].contains("fe") && !narrow[29].contains("ready"), "{}", narrow[29]);
+}
+
+/// A Sessions row's count is its own span right after the session's name: the name keeps the row's color, the count has the
+/// strip's ink in every row (the cursor's too), and the glance follows it in the row's color again.
+#[test]
+fn a_sessions_row_shows_its_count_after_its_name() {
+    let row = |text: &str, selected: bool, count: Option<(usize, String)>| (text.to_string(), selected, false, false, None, 0.0, false, false, count);
+    let tree = vec![
+        row("  . alpha · idle", false, Some((9, " #3".to_string()))),
+        row("> . bravo · idle", true, Some((9, " #99+".to_string()))),
+        row("  . charlie · idle", false, None),
+    ];
+    let kept = std::cell::RefCell::new(None);
+    let frame = NavFrame { keep: Some(&kept), ..NavFrame::default() };
+    let (rows, ..) = paint_chrome_nav((120, 40), "ready", tree, (String::new(), Vec::new(), 0, DrawerContent::Repl), None, frame);
+    let buf = kept.borrow().clone().unwrap();
+    let find = |text: &str| {
+        let y = rows.iter().position(|r| r.contains(text)).unwrap_or_else(|| panic!("no {text:?} in {rows:?}"));
+        let x = rows[y].find(text).map(|byte| rows[y][..byte].chars().count()).unwrap() as u16;
+        (x, y as u16)
+    };
+    for text in ["  . alpha #3 · idle", "> . bravo #99+ · idle", "  . charlie · idle"] {
+        find(text);
+    }
+    let (r, g, b) = crate::ui::chrome::STRIP_COUNT_RGB;
+    let ink = Color::Rgb(r, g, b);
+    for (name, count, glance) in [("alpha", "#3", "idle"), ("bravo", "#99+", "idle")] {
+        let (x, y) = find(&format!("{name} {count}"));
+        let name_style = (buf[(x, y)].fg, buf[(x, y)].modifier);
+        let count_cell = &buf[(x + name.len() as u16 + 1, y)];
+        assert_eq!(count_cell.fg, ink, "{name}: the count has its own ink");
+        assert_ne!(name_style.0, ink, "{name}: the name keeps the row's color");
+        let (gx, gy) = find(&format!("{count} · {glance}"));
+        let glance_cell = &buf[(gx + count.len() as u16 + 3, gy)];
+        assert_eq!((glance_cell.fg, glance_cell.modifier), name_style, "{name}: what follows the count is the row's own style again");
+    }
+}
+
+/// The total is on the bottom border one cell after the stamp, in the strip's ink, and the update's mark follows it a border
+/// cell later; with no new posts the border is the bare one, and a total that does not fit before the corner is not drawn.
+#[test]
+fn the_total_follows_the_version_and_the_update_mark_follows_it() {
+    use sot_protocol::{Mark, MarkKind};
+    let kept = std::cell::RefCell::new(None);
+    let frame = |width: u16, new_posts: u16, update: Option<&Mark>| {
+        let repl = ("draft".to_string(), Vec::new(), 0, DrawerContent::Repl);
+        let (rows, ..) = paint_chrome_nav((width, 30), "pinned", file_rows(3, 0, 0), repl, None, NavFrame { new_posts, update, keep: Some(&kept), ..Default::default() });
+        rows
+    };
+    let ready = Mark { long: "update 0.7.4 ready".into(), short: "0.7.4 ready".into(), kind: MarkKind::Ready };
+    let stamp = " fe 0 · be 0 ";
+    let (bare, counted, both) = (frame(120, 0, None), frame(120, 7, None), frame(120, 7, Some(&ready)));
+    assert_eq!(bare[..29], counted[..29], "a row above the bottom border changed");
+    assert!(counted[29].chars().skip(2).collect::<String>().starts_with(&format!("{stamp}─ #7 ─")), "{}", counted[29]);
+    assert!(both[29].chars().skip(2).collect::<String>().starts_with(&format!("{stamp}─ #7 ─ update 0.7.4 ready ")), "{}", both[29]);
+    assert!(frame(120, 250, None)[29].contains(" #99+ "), "a total past 99 reads 99+");
+    assert_eq!(frame(120, 0, None)[29], bare[29]);
+    // The count's own ink, and the stamp keeps its own.
+    frame(120, 7, None);
+    let buf = kept.borrow_mut().take().expect("the painted buffer");
+    let first = 2 + stamp.chars().count() as u16 + 2;
+    assert_eq!((buf[(first, 29)].symbol(), buf[(first, 29)].fg), ("#", Color::Rgb(233, 178, 61)));
+    assert_eq!(buf[(3, 29)].fg, Color::DarkGray);
+    // 16 cells are the corner, the stamp and one border cell; the total needs 4 more and the row's last 2 cells stay alone.
+    assert!(frame(22, 7, None)[29].contains("#7") && !frame(21, 7, None)[29].contains("#7"), "{} / {}", frame(22, 7, None)[29], frame(21, 7, None)[29]);
 }

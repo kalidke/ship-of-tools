@@ -37,14 +37,29 @@ impl PostCounts {
         self.count(host, row).map_or(0, |c| c.posts)
     }
 
-    /// The new posts the strip draws for the session it calls `slug` on `host`: the hub names a session by its workspace id,
-    /// which `rows` (the host's listing) pairs with the slug; 0 for a slug the listing does not hold. Also 0 for the channel
-    /// `at_newest` names, the one whose newest post the Chat drawer shows: the hub counts a post before the drawer's `chat.seen`
-    /// of it comes back, and a person looking at a post is not told it is new.
-    pub(in crate::ui) fn posts_of_slug(&self, host: &HostKey, rows: Option<&[crate::net::transport::WorkspaceInfo]>, slug: &str, at_newest: Option<(&HostKey, &ChatTarget)>) -> u16 {
-        let Some(count) = rows.and_then(|rows| rows.iter().find(|r| r.slug == slug)).and_then(|r| self.count(host, &r.workspace_id)) else { return 0 };
+    /// What a window draws of `count` on `host`: its posts, and none for the channel `at_newest` names, the one whose newest post
+    /// the Chat drawer shows. The hub counts a post before the drawer's `chat.seen` of it comes back, and a person looking at a
+    /// post is not told it is new. Every place that draws a count asks through here.
+    fn drawn(host: &HostKey, count: &ChatCount, at_newest: Option<(&HostKey, &ChatTarget)>) -> u16 {
         let read = at_newest.is_some_and(|(h, t)| h == host && t.workspace == count.workspace && t.channel == count.channel);
         if read { 0 } else { count.posts }
+    }
+
+    /// The new posts drawn for session `row` of `host` (`drawn`), 0 when it has none or no channel.
+    pub(in crate::ui) fn posts_drawn(&self, host: &HostKey, row: &str, at_newest: Option<(&HostKey, &ChatTarget)>) -> u16 {
+        self.count(host, row).map_or(0, |c| Self::drawn(host, c, at_newest))
+    }
+
+    /// The new posts drawn for the session the strip calls `slug` on `host`: the hub names a session by its workspace id,
+    /// which `rows` (the host's listing) pairs with the slug; 0 for a slug the listing does not hold.
+    pub(in crate::ui) fn posts_of_slug(&self, host: &HostKey, rows: Option<&[crate::net::transport::WorkspaceInfo]>, slug: &str, at_newest: Option<(&HostKey, &ChatTarget)>) -> u16 {
+        rows.and_then(|rows| rows.iter().find(|r| r.slug == slug)).map_or(0, |r| self.posts_drawn(host, &r.workspace_id, at_newest))
+    }
+
+    /// The new posts drawn over every host's channels (`drawn`), each channel once however many sessions show it. A state holds at
+    /// most 64 channels of at most 100 posts (decoding refuses more), so a handful of hosts never reach `u16::MAX`.
+    pub(in crate::ui) fn total(&self, at_newest: Option<(&HostKey, &ChatTarget)>) -> u16 {
+        self.hosts.iter().flat_map(|(h, cs)| cs.iter().map(move |c| Self::drawn(h, c, at_newest))).fold(0, u16::saturating_add)
     }
 
     /// How many states have been taken: it changes whenever a `chat.counts` comes.

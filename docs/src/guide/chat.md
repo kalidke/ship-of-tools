@@ -395,11 +395,12 @@ defend this against another program running under your own account, which can na
 
 ## New posts in the session strip
 
-A session whose project has a Slack channel shows, after its name in the strip at the bottom of the window, `#` and the
-number of posts other members have made in that channel since you last looked at it: `#3`, and `#99+` past 99. A session
-with no channel, or on a computer other than the one that runs your sessions, shows no number, and sessions of one
-project show the same number. The number is drawn in its own color, so it never changes the color that shows what the
-session's agent is doing.
+A session whose project has a Slack channel shows, after its name in the strip at the bottom of the window and in the
+Sessions list, `#` and the number of posts other members have made in that channel since you last looked at it: `#3`, and
+`#99+` past 99. A session with no channel, or on a computer other than the one that runs your sessions, shows no number,
+and sessions of one project show the same number. The number is drawn in its own color, so it never changes the color that
+shows what the session's agent is doing. One total, the posts over all the channels, is on the window's bottom border after
+the version, as `#14`; a channel several sessions share is counted once in it.
 
 Opening the Chat panel on a session, with the panel showing the newest post (no older message scrolled to, no thread
 and no channel list open), clears the number for that channel in every window you have open, and keeps clearing it as

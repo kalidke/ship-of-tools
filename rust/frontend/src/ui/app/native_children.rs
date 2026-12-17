@@ -167,7 +167,7 @@ fn a_close_request_cuts_in_first(
 }
 
 fn run_state_fixtures(state: &mut State) -> Result<()> {
-    let fixtures: [(&str, fn(&mut State) -> Result<()>); 70] = [
+    let fixtures: [(&str, fn(&mut State) -> Result<()>); 71] = [
         // First: the window's start-up picture is still the preview's.
         (
             "primary_u_over_the_start_picture_says_the_preview_shows_no_file",
@@ -249,6 +249,10 @@ fn run_state_fixtures(state: &mut State) -> Result<()> {
         (
             "a_count_is_drawn_apart_from_the_name_and_not_for_the_channel_a_drawer_reads",
             State::a_count_is_drawn_apart_from_the_name_and_not_for_the_channel_a_drawer_reads,
+        ),
+        (
+            "a_count_shows_on_the_strip_the_list_and_the_border_and_the_drawer_clears_it",
+            State::a_count_shows_on_the_strip_the_list_and_the_border_and_the_drawer_clears_it,
         ),
         (
             "a_full_height_drawer_shrinks_only_for_an_answer_that_is_the_preview",

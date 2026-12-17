@@ -158,7 +158,7 @@ impl State {
             pinned_preview_node_id: self.nav_cursor.pinned(), drawer, chat_body: chat_body.as_ref(), chat_title: &chat_title, chat_compose: chat_compose.as_ref(), chat_foot: 0, chat_body_end: (0, 0), monitor_host_connected,
             monitor_host_label: &monitor_host_label, repl_input: &repl_input, repl_lines: &repl_lines,
             repl_pkg_mode, help_state, help_bindings, help_context: &help_context, clock_now,
-            battery: &battery, version_stamp: &version_stamp, version_skew, update_mark: update_mark.as_ref(), pty_screen,
+            battery: &battery, version_stamp: &version_stamp, version_skew, update_mark: update_mark.as_ref(), new_posts: self.post_counts.total(self.chat.at_newest()), pty_screen,
             pane_overlay: &pane_overlay, term_screen, owed_drawn, leaving_drawn, nav_scroll, preview_cells,
             repl_cells, new_pane_rects, new_repl_scroll, repl_scrollback_cells, repl_window,
             pty_size_observed, term_size_observed,
@@ -317,6 +317,7 @@ impl State {
             0.0,
             false,
             false,
+            None,
         ));
         // Two footer rows: NAVIGATION first (→ is how you descend into
         // a folder — Enter does NOT, it creates), then the create keys.
@@ -333,6 +334,7 @@ impl State {
             0.0,
             false,
             false,
+            None,
         ));
         rows.push((
             format!("  {} Claude · {} bare · {} Codex", self.bindings.first_label(Action::SessionCreate),
@@ -344,6 +346,7 @@ impl State {
             0.0,
             false,
             false,
+            None,
         ));
         // Per-session accounts:
         // hidden entirely when the daemon reports only "default" (or
@@ -369,6 +372,7 @@ impl State {
                 // immediately, so a dim hint here is one a user reads
                 // past — reported from the field, 2026-09-15.
                 true,
+                None,
             ));
         }
         for (i, e) in p.entries().iter().enumerate() {
@@ -384,6 +388,7 @@ impl State {
                 0.0,
                 false,
                 false,
+                None,
             ));
         }
         let empty = p.entries().is_empty();
@@ -423,7 +428,7 @@ impl State {
                 // (host, slug) — ADR 0042 L2a codex review item E: a
                 // slug-only check couldn't tell this host's row apart
                 // from another host's same-slug pending badge.
-                let (agent, flash, pending) = if r.node.kind == "session" {
+                let (agent, flash, pending, count) = if r.node.kind == "session" {
                     let slug = r.node.payload.get("slug").and_then(|v| v.as_str());
                     let host = r.node.payload.get("host").and_then(|v| v.as_str());
                     let flash = host
@@ -437,9 +442,15 @@ impl State {
                                 .has_badge(&(h.to_string(), s.to_string()))
                         })
                         .unwrap_or(false);
-                    (agent_tone_for(&r.node.payload, now), flash, pending)
+                    // The session's count of new chat posts, which the hub names by the session's workspace id.
+                    let count = host
+                        .zip(r.node.payload.get("workspace_id").and_then(|v| v.as_str()))
+                        .map(|(h, id)| strip_count(self.post_counts.posts_drawn(&h.to_string(), id, self.chat.at_newest())))
+                        .filter(|c| !c.is_empty())
+                        .and_then(|c| Some((session_name_end(&r.node, &format_tree_row(r, selected, pinned), pinned)?, c)));
+                    (agent_tone_for(&r.node.payload, now), flash, pending, count)
                 } else {
-                    (None, 0.0, false)
+                    (None, 0.0, false, None)
                 };
                 (
                     format_tree_row(r, selected, pinned),
@@ -452,6 +463,7 @@ impl State {
                     // No nav tree row is an attention row: the slot
                     // exists for picker affordances, not for content.
                     false,
+                    count,
                 )
             })
             .collect();
