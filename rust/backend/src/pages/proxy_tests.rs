@@ -323,11 +323,11 @@ async fn a_refused_port_is_logged_once_per_streak() {
 #[tokio::test]
 async fn allowed_but_dead_port_reports_dial_failed() {
     let _g = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    // Bind then drop to obtain a port with (almost certainly) no listener.
-    let dead = {
-        let l = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
-        l.local_addr().unwrap().port()
-    };
+    // A socket bound and never listening: a dial to it is refused, and no other test can take the port while it is held.
+    let held = tokio::net::TcpSocket::new_v4().unwrap();
+    held.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let dead = held.local_addr().unwrap().port();
+    assert!(TcpListener::bind(("127.0.0.1", dead)).await.is_err(), "a held port cannot be taken");
     std::env::set_var("SOT_PROXY_EXTRA_PORTS", dead.to_string());
     let (client, daemon) = tokio::io::duplex(4096);
     let (dr, dw) = tokio::io::split(daemon);
@@ -342,6 +342,7 @@ async fn allowed_but_dead_port_reports_dial_failed() {
         .expect("the dead port's dial failure within BOUND");
     dres.unwrap();
     std::env::remove_var("SOT_PROXY_EXTRA_PORTS");
+    drop(held);
 }
 
 /// The teardown regression (codex): upstream closes (EOF) while the CLIENT
