@@ -23,3 +23,8 @@ tokio = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
 tempfile = { workspace = true }
 tokio-rustls = { workspace = true }
+
+# The test tool of the protocol's done test; its own test runs with the crate's.
+[[example]]
+name = "done_test_client"
+test = true

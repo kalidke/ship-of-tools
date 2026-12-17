@@ -168,12 +168,6 @@ pub struct Log {
     pub node: Option<String>,
 }
 
-/// What a log answers, as the server sent it: this client has no use for its parts, and a person reading the log wants
-/// them whole.
-#[derive(Clone, Debug, Deserialize)]
-#[serde(transparent)]
-pub struct Logged(pub Json);
-
 impl Request for Join {
     const PATH: &'static str = "/v1/join";
     fn check(&self) -> Result<(), Words> {

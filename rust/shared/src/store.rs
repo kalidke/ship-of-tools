@@ -233,6 +233,11 @@ impl Store {
         (!usable.is_empty()).then_some(usable)
     }
 
+    /// The record of this kind and id in the copy, as the last read gave it.
+    pub fn record(&self, kind: &str, id: &str) -> Option<&Record> {
+        self.records.get(&(kind.to_string(), id.to_string()))
+    }
+
     /// The `since` the next read sends, unchanged from the last answer; `None` asks for the whole view.
     pub fn since(&self) -> Option<&str> {
         self.since.as_deref()

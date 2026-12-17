@@ -16,8 +16,8 @@ pub use invitation::{Invitation, Offer, Terms};
 pub use key::{Key, KeyError};
 pub use link::{Link, LinkState, SharedStore, Status};
 pub use messages::{
-    Change, Changed, Code, Here, Join, Joined, Log, Logged, Present, Provenance, Read, ReadAnswer,
-    Record, Refusal, Removed, Set, SetResult, Value,
+    Change, Changed, Code, Here, Join, Joined, Log, Present, Provenance, Read, ReadAnswer, Record,
+    Refusal, Removed, Set, SetResult, Value,
 };
 pub use pin::{Client, Error, Pin, MAX_ANSWER, REQUEST_WITHIN};
 pub use sign::{Request, Signed};

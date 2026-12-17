@@ -118,8 +118,7 @@ restart begins with no correction and no remembered address. The store has no ne
    cannot be reached: the caller tries the next address and, with none left, waits as for `unavailable`. Limits: a status
    other than 200 is the caller's to read as a refusal (`Refusal::read`); an answer's members are all optional, so an
    answer with a required member missing reads as one with an empty one, and a member of the wrong type (`null` included)
-   fails the whole answer, so a caller checks that `sets` has one entry for each set it sent. A log's answer (`Logged`) is
-   kept as the server sent it, as a JSON value, since nothing in the crate uses its parts.
+   fails the whole answer, so a caller checks that `sets` has one entry for each set it sent.
 
 8. **An invitation is read with every part checked, and its contents are what count.** `Invitation::decode` takes the text
    `sw1_` and the base64url form, without padding, of a JSON object, and returns the workspace id (32 lowercase hex
@@ -140,15 +139,27 @@ restart begins with no correction and no remembered address. The store has no ne
    `Offer::make(workspace, pin, addresses, Terms { node, level, name, days }, now)` is an invitation made by a member
    (section 6, `invitation`; section 8, step 5): a new code (`new_id`) and the change's five sets on a new id, in the
    specification's order (`node`, `level`, `name`, `code_hash`, `expires`, each expecting `null`), `expires` being
-   `now` plus `days` of 86,400 s. It refuses with words a node that is not an id, a level other than `see`, `change`
-   and `manage`, no name, days outside 1 to 30 and addresses an invitation cannot hold. The caller sends `Offer::sets`
-   as a change (the store's or the link's `queue`), and `Offer::finish(&Changed)` gives the string only when the answer
-   has one applied result for each of the five sets, so no string is given for an invitation the server does not hold.
-   The code is in that string and nowhere else: `Offer`'s `Debug` withholds it and no refusal's words hold it. Limits:
-   the code is in memory until the caller drops the `Offer`; a string given is only as good as the answer that
-   applied it (the server's own check of the inviter's right is the server's).
+   `now` plus `days` of 86,400 s and at most `now` plus 30 days less 300 s (the server's own bound on a request's time),
+   so a hub whose clock is a little ahead of the server's still has its 30-day invitation made, 300 s short. It
+   refuses with words a node that is not an id, a level other than `see`, `change` and `manage`, a name over 4,096
+   bytes or with no visible character, days outside 1 to 30, a `now` outside 0 to 2^53 - 1 less 30 days, a workspace
+   that is not an id (`Invitation::encode` refuses one too, so it never writes what `decode` would refuse) and
+   addresses an invitation cannot hold. The caller sends `Offer::sets` as a change, by the store's `queue` or the
+   link's, and then reads; `Offer::finish(&Store)` gives the string only when the store's copy holds the `invitation`
+   record of the offer's id (`Store::record`) with a `code_hash` equal to the hash of its code. So the string is given
+   for an invitation the server holds whichever way the change was sent, no other change's answer can stand for it, and
+   a refused change the person has dismissed (gone from the queue, as an applied one is) gives none. The daemon will call `finish` on the
+   locked `SharedStore` after the link has applied a read, and ask again after the next read until it gives the string.
+   The code is in that string and nowhere else: `Offer`'s `Debug` withholds it and no refusal's words hold it. Limits: the
+   code is in memory until the caller drops the `Offer`, and an answer lost between the change's send and the caller's
+   read leaves the change queued and the code gone with the process, so the server later holds an invitation nobody
+   can use, which the inviter's copy and the log show until it expires; `Offer` makes only an invitation for a new
+   member (`node`, `level`, `name`), not the invitation for a member's own new client (section 6's `member`) or the
+   withdrawal (`expires` 0); the addresses in the string are the caller's choice, and the daemon will pass the link's
+   list (the `server` record's usable addresses first, then the invitation's, guarantee 13) where the test tool passes
+   the invitation's own.
 9. **The copy is what reads gave, in one owner-only file written only by `flush`; a copy that cannot be read is set
-   aside.** `Store::open(folder, workspace, member)` makes the folder (`ensure_private_dir`) and reads `outbox.json` and
+   aside.** `Store::record(kind, id)` gives one record of the copy. `Store::open(folder, workspace, member)` makes the folder (`ensure_private_dir`) and reads `outbox.json` and
    `cache.json` through platform's `read_regular`; each is written whole by `write_durable_private`, a JSON document
    with a `version` (1) of its own. The copy holds the records the person may see by kind and id, each as the read gave
    it, the member names and the read's `since` unchanged (a string, `Store::since`, `None` until a read is applied).
@@ -364,21 +375,30 @@ next change's; the 6 s wait for a store a page holds.
 
 ## Tests
 `src/invite_tests.rs`: `the_log_request_carries_exactly_the_specifications_members` (each optional member left out, a
-position past 2^53 - 1 refused before signing, the answer kept with a member the crate does not know),
+`from` and a `to` past 2^53 - 1 each refused before signing),
 `an_invitation_made_by_a_member_has_five_sets_and_its_string_round_trips` (the sets, their order, one id, `expires`, the
 store's `queue` takes them, and the string decodes to the workspace, the certificate, the addresses and a code whose
 hash is the set's),
-`an_invitation_is_not_given_unless_the_server_applied_every_set_and_is_not_made_past_its_bounds` and
-`the_code_is_in_no_debug_output_and_no_error_words`. Each was seen red by a mutant of the finished code (a log member
-always sent, no position bound, `expires` in a wrong unit, a conflict accepted, `Debug` showing the code, the hash of
-the id, days unbounded, a code in an error's words).
+`an_invitation_is_given_only_when_the_copy_holds_its_record_with_the_hash_of_its_code` (no record, another offer's
+record, the id with another hash, no hash, another kind, and a record then removed: each refused),
+`an_invitation_is_not_made_past_its_bounds` (days, node, level, a name blank or over 4,096 bytes, addresses, the
+workspace, the time at and past its limits), `an_invitation_of_30_days_is_made_300_seconds_short_and_the_others_exactly`,
+`an_encoded_invitation_names_a_workspace_that_is_an_id` and `the_code_is_in_no_debug_output_and_no_error_words`. Each
+was seen red by a mutant of the finished code (a log member always sent, no bound on `from`, no bound on `to`, `expires`
+in a wrong unit, no 30-day cap, a hash not compared, `Debug` showing the code, the hash of the id, days unbounded, the
+time unbounded, a name length or visibility unchecked, a workspace unchecked by `encode`, a code in an error's words).
 
 `examples/done_test_client.rs` is the crate's test tool: the five commands (`join`, `read`, `change`, `invite`, `log`)
 the protocol's done test drives a client through, over `Key`, `Store`, `Client` and `Offer`, the folder first, one JSON
-value on standard output and a refusal as the server sent it with exit status 1. It is not product: no daemon, no
-link, nothing installed. It passes the protocol's done test, one member's invitation to another and a conflict of
-two sets of one field, at revision 7 of the specification, run by hand on lab computers against a server built from
-the protocol's own checkout; no gate runs it.
+value on standard output and a refusal as the server sent it with exit status 1. `invite` gives the string from
+`Offer::finish` after a read that follows its change. A `join` into a folder that has joined another workspace is
+refused with words before anything is written (its test, run with the crate's: `a_join_of_another_workspace_is_refused_with_words_and_touches_nothing`,
+seen red by a mutant that accepts it). It is not product: no daemon, no link, nothing installed. It passes the
+protocol's done test, one member's invitation to another and a conflict of two sets of one field, at revision 7 of the
+specification, run by hand on lab computers against a server built from the protocol's own checkout; no gate runs it.
+Limits: it corrects no clock and retries nothing, so a `clock`, `replay`, `unavailable` or `too_many_reads` refusal ends
+its command with exit 1, and a computer whose clock is more than 300 s from the server's fails the done test; the
+status it keeps for a refused change is the server's, and no test reads it.
 
 `src/tests.rs`. The key: `a_key_is_made_once_owner_only_and_signs` (the second load returns the same public key, the id is
 the SHA-256 of it, a signature verifies with `ring`'s verifier, the file is mode `0o600` on Unix),
