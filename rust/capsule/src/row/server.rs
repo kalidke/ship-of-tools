@@ -354,6 +354,7 @@ fn serve(stream: std::os::unix::net::UnixStream, id: ConnId, rx: Arc<OutQueue>, 
         Err(e) => {
             crate::supervisor::note(format_args!("row connection {id} refused: clone for writer: {e:?}"));
             run.close(id);
+            end_connection(stream, id, run, slot);
             return;
         }
     };
@@ -472,29 +473,32 @@ fn serve_io<R: BufRead, W: Write + Send + 'static>(
         }
         closer();
     });
-    let writer = match spawned {
-        Ok(writer) => writer,
+    match spawned {
+        Ok(writer) => {
+            if admit(&mut reader, id, run) {
+                after_admit();
+                requests(&mut reader, id, run);
+            }
+            // Closing the connection finishes its queue: the writer sends what is queued (a refused hello's reply
+            // included), then ends the stream.
+            run.close(id);
+            let _ = writer.join();
+        }
         Err(e) => {
             crate::supervisor::note(format_args!("row connection {id} refused: start writer thread: {e:?}"));
             run.close(id);
-            run.released(id);
-            drop(slot);
-            return;
         }
-    };
-    if admit(&mut reader, id, run) {
-        after_admit();
-        requests(&mut reader, id, run);
     }
-    // Closing the connection finishes its queue: the writer sends what is queued (a refused hello's reply included),
-    // then ends the stream.
-    run.close(id);
-    let _ = writer.join();
-    // The reader's half is closed before the slot returns, so that on this ordinary end a slot back means the stream is
-    // closed on every side: a stream shut down but still open is not a closed one for its peer (macOS takes a peer's
-    // writes into it and discards them with no error until the last descriptor closes, pinned by
-    // `tests/macos_kernel_facts/shutdown.rs` on the hosted macOS lanes and not yet run).
-    drop(reader);
+    end_connection(reader, id, run, slot);
+}
+
+/// The one ending of every connection, the failure returns included: the row's own half of the stream is closed, then
+/// the run's clone of it, then the slot goes back, so that a slot back means the stream is closed on every side. A
+/// stream shut down but still open is not a closed one for its peer (macOS takes a peer's writes into it and discards
+/// them with no error until the last descriptor closes, pinned by `tests/macos_kernel_facts/shutdown.rs` on the hosted
+/// macOS lanes and not yet run).
+fn end_connection<S>(stream: S, id: ConnId, run: &Arc<RowRun>, slot: Slot) {
+    drop(stream);
     run.released(id);
     drop(slot);
 }
