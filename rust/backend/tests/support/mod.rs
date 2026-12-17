@@ -20,7 +20,7 @@
 use std::cell::RefCell;
 use std::future::Future;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::time::{Duration, Instant};
 
 use interprocess::local_socket::tokio::{prelude::*, Stream as LocalStream};

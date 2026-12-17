@@ -1,6 +1,8 @@
 //! The isolated test environment: `Env`, its spawn helpers and its teardown.
 
 use super::*;
+#[cfg(target_os = "linux")]
+use std::process::Command;
 
 /// One isolated test environment. ADR 0042 L1a, Codex review finding 2:
 /// the DAEMON's own `--project-root` (`daemon_project_root`) and the

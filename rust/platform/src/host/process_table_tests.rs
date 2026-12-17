@@ -12,8 +12,8 @@ fn the_table_reads_this_process_whole() {
         exe.file_name().is_some_and(|file| file.to_string_lossy().eq_ignore_ascii_case(name)),
         "the snapshot names {name:?}, the executable is {exe:?}"
     );
+    let image = image(own).expect("this process's executable path reads");
     let read = details(own).expect("this process's own handle opens");
-    let image = read.image.expect("this process's executable path reads");
     assert!(
         std::fs::canonicalize(&image).ok() == std::fs::canonicalize(&exe).ok(),
         "the path read is {image:?}, the executable is {exe:?}"

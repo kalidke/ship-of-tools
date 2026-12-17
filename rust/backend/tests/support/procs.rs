@@ -1,6 +1,8 @@
 //! Process, cgroup-scope and user-service helpers the `Env` fixture and tests share.
 
 use super::*;
+#[cfg(target_os = "linux")]
+use std::process::Command;
 
 /// The reads a capsule listing makes of `/proc`, behind a trait so a test can make each of them answer or fail
 /// deterministically.
@@ -93,7 +95,7 @@ fn try_own_capsule_procs(state_root: &Path) -> Result<Vec<(bool, u32)>, String> 
 /// [`own_capsule_pids`] is its panicking form.
 #[cfg(windows)]
 fn try_own_capsule_procs(state_root: &Path) -> Result<Vec<(bool, u32)>, String> {
-    use sot_platform::host::process_table::{details, snapshot};
+    use sot_platform::host::process_table::{details, image, snapshot};
     fn lits(p: &Path) -> Vec<String> {
         let mut forms = vec![p.to_string_lossy().to_lowercase()];
         if let Ok(c) = std::fs::canonicalize(p) {
@@ -113,8 +115,8 @@ fn try_own_capsule_procs(state_root: &Path) -> Result<Vec<(bool, u32)>, String> 
         if !name.eq_ignore_ascii_case("sot-capsule.exe") {
             continue;
         }
-        let Some(read) = details(pid) else { continue };
-        let (Some(image), Some(line)) = (read.image, read.command_line) else { continue };
+        let (Some(image), Some(read)) = (image(pid), details(pid)) else { continue };
+        let Some(line) = read.command_line else { continue };
         let line = line.to_lowercase();
         if exes.contains(&image.to_lowercase()) && roots.iter().any(|root| line.contains(root)) {
             found.push((!line.contains(" supervise "), pid));

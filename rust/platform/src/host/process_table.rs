@@ -1,9 +1,8 @@
 //! The process table, read in this process (Windows): one Toolhelp snapshot of every process's parent and executable
-//! file name, and one process's creation time, executable path and command line from one handle. No PowerShell, WMI
-//! or other child, so no service whose first query can be cold and no wait to bound: the CIM listing that took this
-//! place ran past 30 s in hosted runs (`docs/defects.md`, WIN-CIM-LISTING-30S, WIN-CAPSULE-LISTING-CIM-BOUND).
-
-#![cfg(windows)]
+//! file name, one process's creation time and command line from one handle, and its executable path from another. No
+//! PowerShell, WMI or other child, so no service whose first query can be cold and no wait to bound: the CIM listing
+//! that took this place ran past 30 s in hosted runs (`docs/defects.md`,
+//! WIN-CIM-LISTING-30S, WIN-CAPSULE-LISTING-CIM-BOUND).
 
 use std::collections::HashMap;
 use windows_sys::Wdk::System::Threading::{NtQueryInformationProcess, ProcessCommandLineInformation};
@@ -16,12 +15,10 @@ use windows_sys::Win32::System::Threading::{
 };
 
 /// What one process handle tells of it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug)]
 pub struct Details {
     /// The creation time, FILETIME bits.
     pub created: u64,
-    /// The executable's full path, `None` when it cannot be read.
-    pub image: Option<String>,
     /// The full command line, `None` when it cannot be read.
     pub command_line: Option<String>,
 }
@@ -52,25 +49,18 @@ pub fn snapshot() -> Option<HashMap<u32, (u32, String)>> {
     }
 }
 
-/// A process's creation time, executable path and command line, from one handle, or `None` when its record cannot be
-/// opened (it has ended, or is not this account's) or its creation time read.
+/// A process's creation time and command line, from one handle, or `None` when its record cannot be opened (it has
+/// ended, or is not this account's) or its creation time read.
 pub fn details(pid: u32) -> Option<Details> {
     // SAFETY: `OpenProcess` returns null on failure; a non-null handle is closed before returning. The command line's
     // buffer is `u64` words, so the `UNICODE_STRING` header at its start is aligned, and the query writes the string's
-    // characters into the same buffer, which outlives the slice read from it. The path buffer is `size` wide
-    // characters, and the call writes at most that many and sets `size` to the count written.
+    // characters into the same buffer, which outlives the slice read from it.
     unsafe {
         let handle: HANDLE = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
         if handle.is_null() {
             return None;
         }
         let created = crate::identity::challenge_win::creation_filetime_bits(handle).ok();
-        let image = {
-            let mut buf = vec![0u16; 32768];
-            let mut size = buf.len() as u32;
-            (QueryFullProcessImageNameW(handle, PROCESS_NAME_WIN32, buf.as_mut_ptr(), &mut size) != 0)
-                .then(|| String::from_utf16_lossy(&buf[..size as usize]))
-        };
         let mut need: u32 = 0;
         NtQueryInformationProcess(handle, ProcessCommandLineInformation, std::ptr::null_mut(), 0, &mut need);
         let command_line = if need == 0 {
@@ -93,7 +83,25 @@ pub fn details(pid: u32) -> Option<Details> {
             }
         };
         CloseHandle(handle);
-        created.map(|created| Details { created, image, command_line })
+        created.map(|created| Details { created, command_line })
+    }
+}
+
+/// A process's executable's full path, or `None` when its record cannot be opened or the path cannot be read.
+pub fn image(pid: u32) -> Option<String> {
+    // SAFETY: `OpenProcess` returns null on failure; a non-null handle is closed before returning. The path buffer is
+    // `size` wide characters, and the call writes at most that many and sets `size` to the count written.
+    unsafe {
+        let handle: HANDLE = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if handle.is_null() {
+            return None;
+        }
+        let mut buf = vec![0u16; 32768];
+        let mut size = buf.len() as u32;
+        let path = (QueryFullProcessImageNameW(handle, PROCESS_NAME_WIN32, buf.as_mut_ptr(), &mut size) != 0)
+            .then(|| String::from_utf16_lossy(&buf[..size as usize]));
+        CloseHandle(handle);
+        path
     }
 }
 

@@ -21,6 +21,7 @@
 //! process a row's agent started outside its process group is not ended, as by `Drop`.
 
 use super::*;
+use std::process::Command;
 use std::ffi::{OsStr, OsString};
 use std::io::{Read, Write};
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
