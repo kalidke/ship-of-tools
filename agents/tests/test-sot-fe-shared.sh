@@ -297,6 +297,42 @@ case_free_text_is_on_no_jq_command_line() {
     [ "$SH_RC" = 0 ] && [ "$calls" -gt 0 ] && [ "$hits" = 0 ] || { echo "rc=$SH_RC jq_args=$calls argv_lines_with_the_text=$hits"; return 1; }
 }
 
+case_a_dot_sends_where_the_session_is_and_no_project() {
+    local repo="$WORK/checkout" top sub n p h f path remotes has_project
+    git init -q "$repo" 2>/dev/null && mkdir -p "$repo/docs/guide" || return 2
+    git -C "$repo" remote add origin 'git@example.org:owner/tool.git'
+    git -C "$repo" remote add mirror 'https://mirror.example.net/owner/tool'
+    git -C "$repo" remote set-url --push mirror 'https://push.example.net/not-a-fetch-url'
+    stage_reply shared.row_read "$(reply shared.row_read '{"ok":true}')"; start_stub_daemon
+    top="$(cd "$repo" && pwd -P)"
+    SH_DIR="$repo/docs/guide"
+    run_shared "" SOT_WORKSPACE_ID=$ROW STUB_NAME=alpha-h -- read .
+    n="$(sent shared.row_read)"
+    f="$(req_field shared.row_read .payload.here.folder)"; path="$(req_field shared.row_read .payload.here.path)"
+    remotes="$(req_field shared.row_read '.payload.here.remotes | join(" ")')"; has_project="$(req_field shared.row_read '.payload | has("project")')"
+    # The top of the checkout has an empty path; a folder outside git has none and no remotes.
+    SH_DIR="$repo"; run_shared "" SOT_WORKSPACE_ID=$ROW STUB_NAME=alpha-h -- read .
+    p="$(req_field shared.row_read .payload.here.path | tail -n 1)"
+    SH_DIR="$WORK"; run_shared "" SOT_WORKSPACE_ID=$ROW STUB_NAME=alpha-h -- read .
+    h="$(req_field shared.row_read '.payload.here | [.folder, .path, (.remotes | length)] | join(",")' | tail -n 1)"
+    SH_DIR=""
+    stop_stub_daemon
+    [ "$n" = 1 ] && [ "$f" = "$top/docs/guide" ] && [ "$path" = docs/guide ] && [ "$has_project" = false ] \
+        && contains "$remotes" 'git@example.org:owner/tool.git' && contains "$remotes" 'https://mirror.example.net/owner/tool' \
+        && ! contains "$remotes" push.example.net && [ -z "$p" ] && [ "$h" = "$(cd "$WORK" && pwd -P),,0" ] \
+        || { echo "n=$n folder=$f path=$path project_sent=$has_project remotes=$remotes top_path=$p outside=$h"; return 1; }
+}
+
+case_a_dot_with_a_stray_argument_or_no_session_sends_nothing() {
+    local n
+    stage_reply shared.row_read "$(reply shared.row_read '{"ok":true}')"; start_stub_daemon
+    run_shared "" SOT_WORKSPACE_ID=$ROW STUB_NAME=alpha-h -- read . x
+    local rc1=$SH_RC
+    run_shared "" STUB_NAME=alpha-h -- read .
+    n="$(sent_any)"; stop_stub_daemon
+    [ "$rc1" = 1 ] && [ "$SH_RC" = 2 ] && [ "$n" = 0 ] || { echo "rc1=$rc1 rc2=$SH_RC sent=$n"; return 1; }
+}
+
 case_each_wait_is_past_the_daemons_own_bounds() {
     local svc="$SCRIPT_DIR/../../rust/backend/src/shared_service.rs" shared="$SCRIPT_DIR/../sot-fe/sot-fe-shared.sh" store within change read
     secs() { sed -n "s/^\(pub(crate) \)\{0,1\}const $1: Duration = Duration::from_secs(\([0-9]*\));.*/\2/p" "$svc"; }
@@ -319,6 +355,8 @@ check "each change refusal prints its words and exits with its code"            
 check "no answer to a change is one request, never two, and exit 3"                            case_no_answer_to_a_change_is_one_request_and_exit_3
 check "a usage error or input that is no sets sends nothing and exits 1"                       case_usage_errors_send_nothing_and_exit_1
 check "the free text is on no jq command line"                                                 case_free_text_is_on_no_jq_command_line
+check "a dot sends the folder, its path in the checkout and every remote, and no project; outside git no remotes" case_a_dot_sends_where_the_session_is_and_no_project
+check "a dot with another argument, or outside a session, sends nothing" case_a_dot_with_a_stray_argument_or_no_session_sends_nothing
 check "each wait is past the daemon's own bounds, with a margin"                               case_each_wait_is_past_the_daemons_own_bounds
 
 echo ""

@@ -865,14 +865,14 @@ fn ids(answer: &Json) -> Vec<String> {
 async fn a_session_lists_the_active_nodes_and_reads_one_project_with_what_names_it() {
     let server = fake(recording(whole_with(projects()), Arc::new(AtomicBool::new(true)), None)).await;
     let (_dir, service) = ready(&server).await;
-    let all = service.row_read(None).await.unwrap();
+    let all = service.row_read(Which::All).await.unwrap();
     assert_eq!(all["ok"], json!(true));
     assert_eq!(ids(&all), vec![NODE_A, NODE_B], "the retired node is left out, and so is every record that is no node");
     assert_eq!((all["workspace"].as_str(), all["me"]["member"].as_str(), all["me"]["name"].as_str()), (Some(WS), Some(ME), Some("Ann")));
-    until("connected", async || service.row_read(None).await.unwrap()["connected"] == json!(true)).await;
+    until("connected", async || service.row_read(Which::All).await.unwrap()["connected"] == json!(true)).await;
     // By name and by id: the node, then its goal, task, note and pointer, and nothing that names another node.
     for project in ["Drift", NODE_A] {
-        let one = service.row_read(Some(project)).await.unwrap();
+        let one = service.row_read(Which::Named(project)).await.unwrap();
         assert_eq!(ids(&one), vec![NODE_A, GOAL, TASK_A, NOTE, POINTER], "{project}");
         assert_eq!(one["records"][2]["fields"]["goal"], json!(GOAL));
         assert_eq!(one["names"][ME], json!("Ann"));
@@ -880,11 +880,11 @@ async fn a_session_lists_the_active_nodes_and_reads_one_project_with_what_names_
             assert_eq!(one[part], json!([]), "{part}");
         }
     }
-    let other = service.row_read(Some("Other")).await.unwrap();
+    let other = service.row_read(Which::Named("Other")).await.unwrap();
     assert_eq!(ids(&other), vec![NODE_B, TASK_B]);
     // A name no active node has, a retired one's included, and an id the copy does not hold, are refused with words.
     for (project, part) in [("Nothing", "no active node named"), ("Old", "no active node named"), (TASK, "is in this computer's copy")] {
-        let said = service.row_read(Some(project)).await.unwrap_err();
+        let said = service.row_read(Which::Named(project)).await.unwrap_err();
         assert!(said.contains(part) && said.contains("sot-fe shared read"), "{project}: {said}");
     }
 }
@@ -959,7 +959,7 @@ async fn a_change_the_server_refuses_gives_its_words_and_a_server_that_does_not_
     let said = service.row_change("alpha", task("title", json!("x")), LONG).await.unwrap_err();
     assert!(said.contains("the kind goal is not known") && !said.contains("older"), "{said}");
     // The refused change is in a later read, in the same words, with its code.
-    let shown = service.row_read(Some("Drift")).await.unwrap();
+    let shown = service.row_read(Which::Named("Drift")).await.unwrap();
     let refused = shown["refused"].as_array().unwrap();
     assert_eq!(refused.len(), 4);
     assert!(refused[0]["words"].as_str().unwrap().contains("older than this change") && refused[0]["code"] == json!("bad_request"), "{}", refused[0]);
@@ -974,7 +974,7 @@ async fn a_change_not_answered_in_time_is_queued_and_the_words_say_not_to_send_i
     for part in ["queued", "do not send it again", "the link is"] {
         assert!(said.contains(part), "{part}: {said}");
     }
-    let waiting = service.row_read(None).await.unwrap()["waiting"].clone();
+    let waiting = service.row_read(Which::All).await.unwrap()["waiting"].clone();
     assert_eq!(waiting.as_array().unwrap().len(), 1, "the change is still queued");
 }
 
@@ -1081,4 +1081,76 @@ fn a_sessions_read_and_change_print_and_log_no_key_and_no_invitation_with_trace_
     for secret in [code.as_bytes(), string.as_bytes(), key.as_slice()] {
         assert!(!held(&log, secret) && !held(&replies, secret), "a reply or a log line holds the key or the invitation");
     }
+}
+
+const POINTER_B: &str = "e1e2e3e4e5e6e7e8e9eaebecedeeef06";
+const POINTER_C: &str = "e1e2e3e4e5e6e7e8e9eaebecedeeef07";
+
+fn here(folder: &str, path: &str, remotes: &[&str]) -> Json {
+    json!({ "folder": folder, "path": path, "remotes": remotes })
+}
+
+async fn read_here(service: &SharedService, rows: &Workspaces, row: &str, here: Json) -> Result<Json, String> {
+    let by = json!({ "row": row, "name": "alpha" });
+    let said = row_read_op(1, json!({ "by": by, "here": here }), service, rows).await.unwrap();
+    let payload = said[0].0.payload.clone();
+    match payload["error"].as_str() {
+        Some(words) => Err(words.to_string()),
+        None => Ok(payload),
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_session_in_a_folder_a_project_points_at_finds_it_with_here_and_a_tie_or_none_is_told() {
+    let mut records = projects();
+    records.push(record("pointer", POINTER_B, json!({ "node": NODE_B, "type": "folder", "address": "/work/other" })));
+    let server = fake(recording(whole_with(records), Arc::new(AtomicBool::new(true)), None)).await;
+    let (_dir, service) = ready(&server).await;
+    let (_folder, rows, row) = session("alpha");
+    let ssh = "git@GitHub.com:owner/tool.git";
+    // A checkout of the pointed-at repository, anywhere, in a folder of it; and a folder a folder pointer names.
+    for (place, node) in [(here("/home/p/tool", "", &[ssh]), NODE_A), (here("/home/p/tool/src", "src", &[ssh, "https://example.org/mirror"]), NODE_A), (here("/work/other/deep/er", "", &[]), NODE_B)] {
+        let found = read_here(&service, &rows, &row, place.clone()).await.unwrap_or_else(|e| panic!("{place}: {e}"));
+        assert_eq!(found["records"][0]["id"], json!(node), "{place}");
+    }
+    // The first record is the node, then what names it: the same answer as a read by name.
+    let by_name = service.row_read(Which::Named("Drift")).await.unwrap();
+    assert_eq!(ids(&read_here(&service, &rows, &row, here("/home/p/tool", "", &[ssh])).await.unwrap()), ids(&by_name));
+    // No pointer holds it: words that say what was looked for and how to go on.
+    let said = read_here(&service, &rows, &row, here("/home/p/else", "", &["https://github.com/owner/else"])).await.unwrap_err();
+    assert!(said.contains("no project in the shared workspace points at this folder (/home/p/else)") && said.contains("sot-fe shared read"), "{said}");
+    // Two nodes naming equally specific folders: both ids and names, no choice made.
+    let mut more = projects();
+    more.push(record("pointer", POINTER_C, json!({ "node": NODE_B, "type": "folder", "address": "/home/p/tool" })));
+    let server = fake(recording(whole_with(more), Arc::new(AtomicBool::new(true)), None)).await;
+    let (_dir, service) = ready(&server).await;
+    let said = read_here(&service, &rows, &row, here("/home/p/tool", "", &[ssh])).await.unwrap_err();
+    assert!(said.contains("2 projects point at this folder equally closely") && said.contains(&format!("{NODE_A} (Drift)")) && said.contains(&format!("{NODE_B} (Other)")), "{said}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_here_that_is_not_one_and_a_here_with_a_project_are_refused() {
+    let server = fake(recording(whole_with(projects()), Arc::new(AtomicBool::new(true)), None)).await;
+    let (_dir, service) = ready(&server).await;
+    let (_folder, rows, row) = session("alpha");
+    let by = json!({ "row": row, "name": "alpha" });
+    let long = "a".repeat(5000);
+    let many: Vec<String> = (0..33).map(|n| format!("https://h/{n}")).collect();
+    for (bad, part) in [
+        (here("relative", "", &[]), "not an absolute folder"),
+        (here("/a/../b", "", &[]), "not an absolute folder"),
+        (here("/a", "/abs", &[]), "not a path in a checkout"),
+        (here("/a", "x/../y", &[]), "not a path in a checkout"),
+        (json!({ "folder": "/a", "path": "", "remotes": "x" }), "`remotes` as a list"),
+        (json!({ "folder": "/a", "path": "", "remotes": [3] }), "`remotes` as a list"),
+        (json!({ "folder": "/a", "path": "" }), "`remotes` as a list"),
+        (json!({ "folder": long, "path": "", "remotes": [] }), "`folder` as text of at most 4096"),
+        (json!({ "folder": "/a", "path": "", "remotes": many }), "`remotes` as a list"),
+        (json!("/a"), "`folder` as text"),
+    ] {
+        let said = read_here(&service, &rows, &row, bad.clone()).await.unwrap_err();
+        assert!(said.contains(part), "{bad}: {said}");
+    }
+    let both = row_read_op(1, json!({ "by": by, "project": "Drift", "here": here("/a", "", &[]) }), &service, &rows).await.unwrap();
+    assert!(both[0].0.payload["error"].as_str().unwrap().contains("a `project` or a `here`, not both"));
 }

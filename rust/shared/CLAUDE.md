@@ -193,7 +193,14 @@ restart begins with no correction and no remembered address. The store has no ne
     change stays first, with its id, until `answered` or `refuse` removes it; `answered` and `refuse` refuse any other
     change id. An `outbox.json` that does not parse, has another version or is over 64 MiB is `StoreError::Damaged`,
     whose words name the file; it is left as it is, because it holds the person's unsent work, and the open fails.
-    `needs_revision_8(&Set)` says whether a set names something only revision 8 has (the kinds `goal` and `note`, a task's
+    A pointer's forms are made here too (`address.rs`, the one owner of them): in a change a repository pointer's `address` is
+    made from the git remote it is given (`repository_address`: scheme, user, credentials and port dropped, `user@host:path`
+    read as `host/path`, the host in lowercase, a trailing `/` and then `.git` dropped; a remote that names no repository is
+    refused with words that say to use the remote's url), a folder pointer's `address` must be absolute with no `.`, `..` or empty
+    part and no trailing `/`, and a repository pointer's `path` must name a folder from the repository's top under the same
+    part rules; the pointer's type is a set of the same change's, else the stored record's, and a pointer of another or an
+    unknown type is left as given since the server checks no form. `repository_address` is tested against the `repository_addresses`
+    of the revision 8 vectors. `needs_revision_8(&Set)` says whether a set names something only revision 8 has (the kinds `goal` and `note`, a task's
     `done_when`, `goal`, `by_person` and `result`, a pointer's `path` and `state`, a task's state `ready`), so a caller can say that a
     server which refused such a change as `bad_request` is older than the change. Limits: a set's ids, times and values are checked only against the message bounds, so a value the server refuses
     (a `state` or `level` outside its words, `revoked` other than true, a date not of the form, `addresses` empty or
@@ -425,7 +432,13 @@ daemon's own.
     is read or queued. Nothing here is enforced by the daemon: the server decides by the person's rights, and a session has
     the rights of the person whose hub it runs on. A read with no `project` lists the active nodes of the copy; with a
     node's id or name (resolved as guarantee 20 resolves `<node>`, an id read from the copy) it holds that node and every
-    goal, task, note and pointer whose `node` it is. The reply carries the workspace, who the person is, whether the
+    goal, task, note and pointer whose `node` it is; with `here` (`{folder, path, remotes}`, which the command finds with git
+    for the current folder, never together with a `project`) the node whose pointers hold that folder, by `owner` in
+    `address.rs`: a folder pointer holds a folder inside its address, a repository pointer a checkout of its repository (any
+    remote of the checkout matches, ignoring case, after the stored address is read as a remote is) whose path in the
+    checkout is its `path` or below it, the most specific folder named wins, a retired node's pointers and an ended pointer hold nothing, and a tie
+    between nodes is refused with each one's id and name and no choice made; no match is refused with words that say how to
+    go on. A `here` that is not an absolute folder, a path in a checkout and at most 32 remotes is refused. The reply carries the workspace, who the person is, whether the
     link is up, the records, the members' names and the person's own waiting, conflicting and refused changes, a refused
     one in the words of the change below. A change is the page's sets (`parse_sets`, the one reading of a set's form, so
     its refusal is the page's) queued through `Link::queue` with `via` `session <handle>`, made by the daemon from the
@@ -489,6 +502,9 @@ words; the refused list of a read in the same words),
 `a_change_not_answered_in_time_is_queued_and_the_words_say_not_to_send_it_again`,
 `only_a_session_under_its_own_handle_reads_or_changes_and_its_via_is_the_daemons` (an unknown row, another's handle, an empty
 handle and no `by` refused with nothing sent; a `via` and a `for` in the payload ignored; the shapes) and
+`a_session_in_a_folder_a_project_points_at_finds_it_with_here_and_a_tie_or_none_is_told` (a checkout of a pointed-at repository
+in its top and a folder, the folder pointer's folder and below it, none, two nodes equally close),
+`a_here_that_is_not_one_and_a_here_with_a_project_are_refused`,
 `before_a_join_the_session_ops_answer_with_the_page_verbs_words` and
 `a_sessions_read_and_change_print_and_log_no_key_and_no_invitation_with_trace_logging_on` (the key file's bytes, the code and
 the string absent from every reply and every log line at TRACE),
@@ -614,7 +630,14 @@ base64, missing members, an array, a certificate of 31 bytes or in uppercase, a 
 address, 33 addresses, a text of 4,100 bytes; 32 addresses are accepted). The
 specification's `refused_requests` are the server's to check and are not tested here.
 
-`src/store_tests.rs`, each on a folder in a temporary directory (a store is opened with a workspace id and a member id):
+`src/address_tests.rs`: `a_remote_becomes_the_vectors_address` (every pair of the vectors, and an address read as an https remote is
+itself), `what_names_no_repository_gives_none_and_the_other_forms_are_checked`,
+`the_most_specific_folder_wins_across_folder_and_repository_pointers` (a whole-repository pointer, a pointer with a `path`, a
+folder pointer; the same folder named by two nodes is `Several`; a retired node's pointer and an ended one, a second checkout, a path that is only
+a text prefix of another) and
+`a_pointer_that_cannot_be_read_holds_nothing_and_a_nodes_pointers_are_one_owner`. `src/store_tests.rs`, each on a folder in a temporary directory (a store is opened with a workspace id and a member id):
+`a_repository_pointers_address_is_made_from_the_remote_it_is_given_and_its_path_is_checked` and
+`a_folder_pointers_address_must_be_absolute_and_the_type_is_the_changes_or_the_stored_ones` (a refused change is not queued),
 `a_queued_change_survives_a_reopen_and_its_answer_removes_it` (the next change holds the workspace and `for`, and is the
 same one with the same id each time it is asked), `an_answer_that_is_not_the_next_changes_is_refused`,
 `a_change_is_queued_as_it_is_signed_and_one_past_the_body_bound_is_refused` (a body of 65,536 bytes is queued and

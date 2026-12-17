@@ -40,7 +40,7 @@
 #   sot-fe chat unpair <session> [--timeout <s>]
 #   sot-fe chat workspaces [--timeout <s>]
 #   sot-fe chat channels [--slack-workspace <id>] [<text>] [--timeout <s>]
-#   sot-fe shared read [<project>] [--timeout <s>]
+#   sot-fe shared read [<project> | .] [--timeout <s>]
 #   sot-fe shared change --stdin [--timeout <s>]
 #
 #   preview  — preview <path> and expand the file tree to it. If the FE is
@@ -269,7 +269,9 @@
 #              rights. Only in a session ($SOT_WORKSPACE_ID and a comm handle; refused before an endpoint is found without
 #              them), and only for a workspace this computer's daemon has joined (`sotd shared join`). `shared read` is ONE
 #              `shared.row_read`, changing nothing: with no <project> it lists the nodes the person sees, with a node's name
-#              or id it reads that node and the goals, tasks, notes and pointers that name it. It prints JSON, one line each:
+#              or id it reads that node and the goals, tasks, notes and pointers that name it, and with `.` the node whose pointers hold the
+#              current folder (a pointer to a repository this folder is a checkout of, or to a folder above it; the most specific wins, a tie or
+#              none is told in words and nothing is guessed). It prints JSON, one line each:
 #              the answer's own fields (workspace, who the person is, whether the link is up, the members' names), then each
 #              record, then `{"waiting":...}`, `{"conflict":...}` and `{"refused":...}` for the person's own changes not
 #              answered, held back or refused. `shared change --stdin` is ONE `shared.row_change` of the sets in the JSON
@@ -751,7 +753,7 @@ case "$CMD" in
         send_chat_post "$TEXT" "$THREAD"
         ;;
     shared)
-        SHARED_USAGE="usage: sot-fe shared read [<project>] [--timeout <s>]  or  sot-fe shared change --stdin [--timeout <s>]"
+        SHARED_USAGE="usage: sot-fe shared read [<project> | .] [--timeout <s>]  or  sot-fe shared change --stdin [--timeout <s>]"
         if [ -n "$THREAD$BEFORE$FE$SLACK_WS" ] || [ "$FILE_SET" = true ]; then
             echo "$SHARED_USAGE  -- no other flag" >&2; exit 1
         fi

@@ -13,7 +13,7 @@ use serde_json::{json, Value};
 use sot_platform::host::{read_regular, write_durable_private};
 use sot_protocol::reply::HandlerOutput;
 use sot_protocol::{op, Frame};
-use sot_shared::{is_id, needs_revision_8, new_id, Client, Code, Invitation, Joined, Key, Link, LinkState, Offer, Pin, Record, Refusal, Refused, Set, SharedStore, Store, StoreError, Terms};
+use sot_shared::{is_folder_address, is_id, is_repo_path, needs_revision_8, new_id, owner, Owner, Place, Client, Code, Invitation, Joined, Key, Link, LinkState, Offer, Pin, Record, Refusal, Refused, Set, SharedStore, Store, StoreError, Terms};
 use sot_shared::Value as Field;
 use tokio::runtime::Handle;
 use tokio::sync::Mutex as AsyncMutex;
@@ -318,13 +318,17 @@ impl SharedService {
     /// and every goal, task, note and pointer that names it. Either way, who the person is, whether the link is up, the
     /// names of the members the records name, and the person's own waiting, conflicting and refused changes (a refused one
     /// in the words of `refusal_words`), so a session sees what became of what it changed.
-    pub(crate) async fn row_read(&self, project: Option<&str>) -> Result<Value, String> {
+    pub(crate) async fn row_read(&self, which: Which<'_>) -> Result<Value, String> {
         let running = self.joined().map_err(|r| r.words)?;
         let store = timeout(STORE_WAIT, running.link.store().lock()).await.map_err(|_| "the store did not answer in time".to_string())?;
-        let records: Vec<&Record> = match project {
-            None => store.records_of("node").filter(|r| r.fields.get("state") != Some(&Field::Text("retired".into()))).collect(),
-            Some(project) => {
-                let id = resolve(&store, project, "run `sot-fe shared read` with no project to list them")?;
+        let records: Vec<&Record> = match which {
+            Which::All => store.records_of("node").filter(|r| r.fields.get("state") != Some(&Field::Text("retired".into()))).collect(),
+            Which::Named(_) | Which::Here(_) => {
+                let id = match which {
+                    Which::Here(here) => owning(&store, &here)?,
+                    Which::Named(project) => resolve(&store, project, "run `sot-fe shared read` with no project to list them")?,
+                    Which::All => unreachable!("matched above"),
+                };
                 let node = store.record("node", &id).ok_or_else(|| format!("no node {id} is in this computer's copy of the workspace; run `sot-fe shared read` with no project to list them"))?;
                 let held = |r: &&Record| r.fields.get("node") == Some(&Field::Text(id.clone()));
                 std::iter::once(node).chain(PROJECT_KINDS.iter().flat_map(|kind| store.records_of(kind)).filter(held)).collect()
@@ -418,6 +422,58 @@ fn resolve(store: &Store, node: &str, then: &str) -> Result<String, String> {
 /// An invitation not confirmed yet may still be made, and its string is never shown then. Another is advised only once the
 /// server answers: each one asked for while it does not is made when it comes back, and none of them can be used.
 pub(crate) const UNCONFIRMED_INVITATION: &str = "the server has not confirmed the invitation yet; it may still be made, but its code was never shown, so nobody can use it; when `sotd status` says connected, make another";
+
+/// What a session reads: every node it sees, one node by name or id, or the node whose pointers hold the session's folder.
+pub(crate) enum Which<'a> {
+    All,
+    Named(&'a str),
+    Here(Here),
+}
+
+/// Where the asking session is, as the command found it with git: its folder (absolute, links resolved), the folder's path from
+/// the top of its checkout (empty at the top and outside a checkout) and every remote's url of that checkout.
+pub(crate) struct Here {
+    folder: String,
+    path: String,
+    remotes: Vec<String>,
+}
+
+impl Here {
+    /// `{folder, path, remotes}` as the command sends it, or the words for what is wrong with it. Bounded: a folder and a path
+    /// of at most 4096 bytes, at most 32 remotes of 2048.
+    fn parse(value: &Value) -> Result<Here, String> {
+        let text = |name: &str| match value.get(name) {
+            Some(Value::String(t)) if t.len() <= 4096 => Ok(t.clone()),
+            _ => Err(format!("`here` needs `{name}` as text of at most 4096 bytes")),
+        };
+        let (folder, path) = (text("folder")?, text("path")?);
+        let remotes = match value.get("remotes") {
+            Some(Value::Array(list)) if list.len() <= 32 => list.iter().map(|r| r.as_str().filter(|r| r.len() <= 2048).map(String::from)).collect::<Option<Vec<_>>>(),
+            _ => None,
+        };
+        let remotes = remotes.ok_or("`here` needs `remotes` as a list of at most 32 texts of at most 2048 bytes")?;
+        if !is_folder_address(folder.trim_end_matches('/')) || !(path.is_empty() || is_repo_path(&path)) {
+            return Err("`here` names a folder that is not an absolute folder, or a path that is not a path in a checkout".into());
+        }
+        Ok(Here { folder: folder.trim_end_matches('/').to_string(), path, remotes })
+    }
+}
+
+/// The id of the node whose pointers hold `here`'s folder most closely, or words: none holds it, or several hold it equally.
+fn owning(store: &Store, here: &Here) -> Result<String, String> {
+    let name = |id: &str| match store.record("node", id).and_then(|r| r.fields.get("name")) {
+        Some(Field::Text(t)) => t.replace(char::is_control, " "),
+        _ => String::new(),
+    };
+    match owner(store, &Place { folder: &here.folder, path: &here.path, remotes: &here.remotes }) {
+        Owner::Node(id) => Ok(id),
+        Owner::None => Err(format!("no project in the shared workspace points at this folder ({}) or at a repository it is a checkout of; name a project, or run `sot-fe shared read` with no project to list them", here.folder)),
+        Owner::Several(ids) => {
+            let each: Vec<String> = ids.iter().map(|id| format!("{id} ({})", name(id))).collect();
+            Err(format!("{} projects point at this folder equally closely: {}; name the one meant", ids.len(), each.join(", ")))
+        }
+    }
+}
 
 /// The kinds whose records name a node in their `node` field and are read with it.
 const PROJECT_KINDS: [&str; 4] = ["goal", "task", "note", "pointer"];
@@ -614,13 +670,19 @@ fn asked_by(payload: &Value, rows: &Workspaces) -> Result<String, String> {
     }
 }
 
-/// `shared.row_read`: `{"by": {"row", "name"}, "project"?}`; the reply is `service.row_read`'s or `{"error"}`.
+/// `shared.row_read`: `{"by": {"row", "name"}, "project"?, "here"?}`; the reply is `service.row_read`'s or `{"error"}`.
 pub(crate) async fn row_read_op(req_id: u64, payload: Value, service: &SharedService, rows: &Workspaces) -> Result<HandlerOutput> {
-    let made = match (asked_by(&payload, rows), payload.get("project")) {
+    let which = match (payload.get("project"), payload.get("here")) {
+        (None | Some(Value::Null), None | Some(Value::Null)) => Ok(Which::All),
+        (Some(Value::String(project)), None | Some(Value::Null)) => Ok(Which::Named(project)),
+        (None | Some(Value::Null), Some(here)) => Here::parse(here).map(Which::Here),
+        (Some(Value::String(_)), Some(_)) => Err("shared.row_read takes a `project` or a `here`, not both".to_string()),
+        (Some(_), _) => Err("shared.row_read takes a `project` as text".to_string()),
+    };
+    let made = match (asked_by(&payload, rows), which) {
         (Err(words), _) => Err(words),
-        (Ok(_), None | Some(Value::Null)) => service.row_read(None).await,
-        (Ok(_), Some(Value::String(project))) => service.row_read(Some(project)).await,
-        (Ok(_), Some(_)) => Err("shared.row_read takes a `project` as text".to_string()),
+        (Ok(_), Err(words)) => Err(words),
+        (Ok(_), Ok(which)) => service.row_read(which).await,
     };
     Ok(vec![(Frame::res(req_id, op::SHARED_ROW_READ, answered(made)), None)])
 }

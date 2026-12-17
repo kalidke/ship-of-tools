@@ -40,19 +40,39 @@ _shared_failed() {
     _shared_refused "$err"
 }
 
-# `sot-fe shared read [<project>]`, $1=the project as typed or "". One `shared.row_read`, which changes nothing, so a failure
-# is exit 2 and there is no exit 3. Prints JSON, one line each, ASCII only (`jq -a`, so a record's text cannot move the
-# terminal): the answer without its lists (the workspace, who the person is, whether the link is up, the names of the
-# members the records name), then each record, then each of the person's own changes still waiting, each conflict and each
-# refused change, as `{"waiting": ...}`, `{"conflict": ...}` and `{"refused": ...}`.
+# Where this session is, as the daemon matches it to a project: the current folder (links resolved), its path from the top of its
+# git checkout ("" at the top and outside one) and the url of every remote of that checkout. Prints the three as JSON strings on
+# one line each, the remotes as one JSON list; nothing is read from the shared workspace here, and a folder outside git has no
+# remotes. The match is the daemon's (the crate's `owner`).
+_shared_here() {
+    local folder prefix path remotes
+    folder="$(pwd -P)"
+    prefix="$(git rev-parse --show-prefix 2>/dev/null || true)"
+    path="${prefix%/}"
+    remotes="$(git config --get-regexp '^remote\..*\.url$' 2>/dev/null | sed 's/^[^ ]* //' || true)"
+    { sot_json_escape "$folder"; sot_json_escape "$path"; printf '%s' "$remotes" | jq -Rs 'split("\n") | map(select(. != ""))'; }
+}
+
+# `sot-fe shared read [<project>]`, $1=the project as typed, "." for the project this session's folder belongs to, or "". One
+# `shared.row_read`, which changes nothing, so a failure is exit 2 and there is no exit 3. Prints JSON, one line each, ASCII only
+# (`jq -a`, so a record's text cannot move the terminal): the answer without its lists (the workspace, who the person is, whether
+# the link is up, the names of the members the records name), then each record, then each of the person's own changes still
+# waiting, each conflict and each refused change, as `{"waiting": ...}`, `{"conflict": ...}` and `{"refused": ...}`.
 send_shared_read() {
     local project="$1" req resp
     _shared_identity
     _need_endpoint
-    req="$({ sot_json_escape "$SHARED_ROW"; sot_json_escape "$SHARED_HANDLE"; sot_json_escape "$project"; } \
-        | jq -cn 'input as $row | input as $name | input as $project
-            | {v:1, id:3, kind:"req", op:"shared.row_read",
-               payload: ({by:{row:$row, name:$name}} + (if $project == "" then {} else {project:$project} end))}')"
+    if [ "$project" = . ]; then
+        req="$({ sot_json_escape "$SHARED_ROW"; sot_json_escape "$SHARED_HANDLE"; _shared_here; } \
+            | jq -cn 'input as $row | input as $name | input as $folder | input as $path | input as $remotes
+                | {v:1, id:3, kind:"req", op:"shared.row_read",
+                   payload: {by:{row:$row, name:$name}, here:{folder:$folder, path:$path, remotes:$remotes}}}')"
+    else
+        req="$({ sot_json_escape "$SHARED_ROW"; sot_json_escape "$SHARED_HANDLE"; sot_json_escape "$project"; } \
+            | jq -cn 'input as $row | input as $name | input as $project
+                | {v:1, id:3, kind:"req", op:"shared.row_read",
+                   payload: ({by:{row:$row, name:$name}} + (if $project == "" then {} else {project:$project} end))}')"
+    fi
     # Past the daemon's own bound with a margin: the store's 6 s.
     export SEND_TIMEOUT="${TIMEOUT:-15}"
     resp="$(sot_send "$req" shared.row_read || true)"

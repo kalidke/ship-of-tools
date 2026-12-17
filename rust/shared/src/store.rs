@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use sot_platform::host::paths::ensure_private_dir;
 use sot_platform::host::{read_regular, write_durable_private};
 
+use crate::address::{is_folder_address, is_repo_path, repository_address};
 use crate::sign::MAX_BODY;
 use crate::text::{is_address, new_id, Words};
 use crate::{Change, Changed, Code, ReadAnswer, Record, Refusal, Request, Set, SetResult, Value};
@@ -391,7 +392,8 @@ impl Store {
     /// Queues a change as it will be sent: `workspace` and `for` included, its sets checked, its id new, its body within
     /// what can be signed. The outbox is written before this returns; the conflicts of the fields it sets are cleared
     /// in the same write. Returns the change's id.
-    pub fn queue(&mut self, sets: Vec<Set>, made_at: i64, via: &str) -> Result<String, StoreError> {
+    pub fn queue(&mut self, mut sets: Vec<Set>, made_at: i64, via: &str) -> Result<String, StoreError> {
+        self.pointer_forms(&mut sets)?;
         let change = Change {
             workspace: self.workspace.clone(),
             change_id: new_id().map_err(StoreError::Refused)?,
@@ -422,6 +424,46 @@ impl Store {
         }
         self.commit(next, bytes)?;
         Ok(id)
+    }
+
+    /// The forms a pointer's address and `path` are written in, the one place a change's sets are made to have them (the page's
+    /// verb and a session's both queue through here): a repository pointer's `address` is made from the git remote it is
+    /// given, a folder pointer's must be an absolute folder address, a repository pointer's `path` a folder from the
+    /// repository's top. The pointer's type is the one a set of the same change gives it, else the stored record's; a pointer
+    /// of another or an unknown type is left as given, since the server checks no form and only these two are matched.
+    fn pointer_forms(&self, sets: &mut [Set]) -> Result<(), StoreError> {
+        let typed = |sets: &[Set], id: &str| -> Option<String> {
+            let given = sets.iter().find(|s| s.kind == "pointer" && s.id == id && s.field == "type");
+            match given.map(|s| &s.value) {
+                Some(Value::Text(t)) => Some(t.clone()),
+                Some(_) => None,
+                None => match self.record("pointer", id)?.fields.get("type") {
+                    Some(Value::Text(t)) => Some(t.clone()),
+                    _ => None,
+                },
+            }
+        };
+        let refuse = |what: String| Err(StoreError::Refused(Words(what)));
+        for n in 0..sets.len() {
+            let set = &sets[n];
+            let (true, Value::Text(text)) = (set.kind == "pointer" && (set.field == "address" || set.field == "path"), &set.value) else { continue };
+            let (text, id, field) = (text.clone(), set.id.clone(), set.field.clone());
+            let kind = typed(sets, &id);
+            match (kind.as_deref(), field.as_str()) {
+                (Some("repository"), "address") => match repository_address(&text) {
+                    Some(address) => sets[n].value = Value::Text(address),
+                    None => return refuse(format!("{text:?} is not a repository's address or a git remote; use the remote's url, such as the one `git remote get-url origin` prints")),
+                },
+                (Some("folder"), "address") if !is_folder_address(&text) => {
+                    return refuse(format!("{text:?} is not a folder's address: it must be absolute, with no `.`, `..` or empty part and no trailing `/`"));
+                }
+                (Some("repository"), "path") if !is_repo_path(&text) => {
+                    return refuse(format!("{text:?} is not a path in a repository: it must name a folder from the repository's top, with no leading or trailing `/`, no `.`, `..` or empty part"));
+                }
+                _ => {}
+            }
+        }
+        Ok(())
     }
 
     /// The oldest change not yet answered, exactly as it is signed and sent: the same bytes each time until the

@@ -3,6 +3,7 @@
 //! messages, the invitation, the store a hub keeps between connections, and the link that keeps the store in step with
 //! the server.
 
+mod address;
 mod invitation;
 mod key;
 mod link;
@@ -12,6 +13,7 @@ mod sign;
 mod store;
 mod text;
 
+pub use address::{is_folder_address, is_repo_path, owner, repository_address, Owner, Place};
 pub use invitation::{Invitation, Offer, Terms};
 pub use key::{Key, KeyError};
 pub use link::{Link, LinkState, SharedStore, Status};
@@ -24,6 +26,8 @@ pub use sign::{Request, Signed};
 pub use store::{needs_revision_8, Conflict, OwnWork, Refused, Store, StoreError, View};
 pub use text::{code_hash, is_id, new_id, right_id, Words};
 
+#[cfg(test)]
+mod address_tests;
 #[cfg(test)]
 mod invite_tests;
 #[cfg(test)]

@@ -939,3 +939,59 @@ fn a_change_is_waiting_until_answered_and_its_conflicts_are_told_by_its_id() {
     store.refuse(&other, &refusal(Code::NotAllowed)).unwrap();
     assert!(!store.is_waiting(&other), "a refused change left the queue too");
 }
+
+fn pointer_set(id: &str, field: &str, value: &str) -> Set {
+    of("pointer", id, field, Value::Text(value.into()))
+}
+
+/// The value of the `field` set of the change last queued.
+fn queued_value(store: &Store, field: &str) -> Value {
+    store.next().unwrap().sets.iter().find(|s| s.field == field).unwrap().value.clone()
+}
+
+#[test]
+fn a_repository_pointers_address_is_made_from_the_remote_it_is_given_and_its_path_is_checked() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(dir.path());
+    let id = "5151515151515151515151515151515a";
+    let sets = |address: &str, path: Option<&str>| {
+        let mut sets = vec![pointer_set(id, "type", "repository"), pointer_set(id, "address", address)];
+        sets.extend(path.map(|p| pointer_set(id, "path", p)));
+        sets
+    };
+    store.queue(sets("git@GitHub.com:Owner/Tool.git", Some("docs/guide")), 1, "page").unwrap();
+    assert_eq!(queued_value(&store, "address"), Value::Text("github.com/Owner/Tool".into()));
+    assert_eq!(queued_value(&store, "path"), Value::Text("docs/guide".into()));
+    // An address already in its form is the form; what names no repository is refused with words naming the way to get one.
+    store.queue(sets("https://github.com/o/t/", None), 2, "page").unwrap();
+    let said = words(store.queue(sets("not a remote", None), 3, "page").unwrap_err());
+    assert!(said.contains("not a repository's address") && said.contains("git remote get-url origin"), "{said}");
+    for path in ["/abs", "a/", "a/../b", "./a", "a//b"] {
+        let said = words(store.queue(sets("github.com/o/t", Some(path)), 4, "page").unwrap_err());
+        assert!(said.contains("not a path in a repository"), "{path}: {said}");
+    }
+    assert_eq!(store.shown()["waiting"].as_array().unwrap().len(), 2, "a refused change is not queued");
+}
+
+#[test]
+fn a_folder_pointers_address_must_be_absolute_and_the_type_is_the_changes_or_the_stored_ones() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(dir.path());
+    let id = "5151515151515151515151515151515b";
+    let said = words(store.queue(vec![pointer_set(id, "type", "folder"), pointer_set(id, "address", "work/tool")], 1, "page").unwrap_err());
+    assert!(said.contains("not a folder's address"), "{said}");
+    store.queue(vec![pointer_set(id, "type", "folder"), pointer_set(id, "address", "/work/tool")], 2, "page").unwrap();
+    // Another type, or none known, is left as given: the server checks no form and only these two are matched.
+    for (kind, address) in [("slack", "work/tool"), ("page", "x")] {
+        store.queue(vec![pointer_set(id, "type", kind), pointer_set(id, "address", address)], 3, "page").unwrap();
+    }
+    store.queue(vec![pointer_set("5151515151515151515151515151515c", "address", "anything")], 4, "page").unwrap();
+    // The stored record's type decides when the change gives none.
+    let mut record = Record { kind: "pointer".into(), id: id.into(), ..Record::default() };
+    record.fields.insert("type".into(), Value::Text("repository".into()));
+    store.apply_read(&read(true, vec![record], "1"));
+    store.queue(vec![pointer_set(id, "address", "ssh://git@host.example:2222/o/t.git")], 5, "page").unwrap();
+    let waiting = store.shown()["waiting"].clone();
+    let last = waiting.as_array().unwrap().last().unwrap()["sets"][0]["value"].clone();
+    assert_eq!(last, json!("host.example/o/t"));
+}

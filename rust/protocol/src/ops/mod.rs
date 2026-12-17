@@ -578,7 +578,7 @@ pub mod op {
     /// Invite someone to a node, from `sotd shared invite`: payload `{"node", "level", "name", "days"?}`, reply `{"ok":
     /// true, "invitation"}` or `{"error": <words>}`. The reply holds the invitation's one-time code: it is never logged.
     pub const SHARED_INVITE: &str = "shared.invite";
-    /// A session reads the shared workspace, from `sot-fe shared read`: payload `{"by": {"row", "name"}, "project"?}`, reply
+    /// A session reads the shared workspace, from `sot-fe shared read`: payload `{"by": {"row", "name"}, "project"?, "here"?}`, reply
     /// `{"ok": true, "workspace", "me", "connected", "records", "names", "waiting", "conflicts", "refused"}` or `{"error":
     /// <words>}`.
     pub const SHARED_ROW_READ: &str = "shared.row_read";

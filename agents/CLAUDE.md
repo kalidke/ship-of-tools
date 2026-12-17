@@ -723,12 +723,15 @@ of each.
   (`not_a_window` is the answer of the window's own report, which the verb never sends), with `refused unsupported: ...` for a daemon that answers the op as unknown, and with `refused: no answer
   within <n> s.`; 1 for usage (any argument, or a flag of another verb) with nothing sent. `tests/test-sot-fe-shown.sh`,
   against a stub daemon, is in the Windows agents job of `release-gate.yml`.
-- `sot-fe shared read [<project>]` and `sot-fe shared change --stdin` (`sot-fe/sot-fe-shared.sh`, `send_shared_read` and
+- `sot-fe shared read [<project> | .]` and `sot-fe shared change --stdin` (`sot-fe/sot-fe-shared.sh`, `send_shared_read` and
   `send_shared_change`) are a session's access to the shared workspace of the person whose computer runs it, with that
   person's rights, through one `shared.row_read` or one `shared.row_change` (shared's contract, guarantee 21). Both work
   only for the row they run in (`$SOT_WORKSPACE_ID`) under its comm handle, which they send as `by` and which the daemon
   checks against the row; outside a session or with no handle they are refused (exit 2) before an endpoint is found. The
-  `via` of a change is the daemon's, made from the handle: a `via` in the input is not sent. A read waits 15 s and prints
+  `via` of a change is the daemon's, made from the handle: a `via` in the input is not sent. `read .` sends where the session is, from
+  git in the current folder (`_shared_here`: the folder with links resolved, its path from the top of its checkout, every `remote.*.url`),
+  and the daemon finds the project whose pointers hold it (shared's guarantee 21); `tests/test-sot-fe-shared.sh` runs it in a real
+  checkout. A read waits 15 s and prints
   JSON, one line a fact and ASCII only (`jq -a`): the answer's own fields, each record, and `{"waiting"}`, `{"conflict"}`
   and `{"refused"}` lines for the person's own changes; it fails with 2 only. A change reads `{"sets": [...]}` from
   standard input (the page's `shared.change` sets; anything else is usage, exit 1, with nothing sent), waits 40 s and is

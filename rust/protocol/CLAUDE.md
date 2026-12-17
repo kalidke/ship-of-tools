@@ -448,7 +448,7 @@ name is in this crate's one op table.
     invitation's text; the reply `{ok, workspace, member}` or `{error}` with words that never hold the invitation),
     `shared.status` (`{}`; the reply `{line}`), `shared.node` (`{type, name}`; the reply `{ok, node}` or `{error}`) and
     `shared.invite` (`{node, level, name, days?}`; the reply `{ok, invitation}`, which holds the invitation's one-time
-    code and is never logged, or `{error}`), and a session's two, `shared.row_read` (`{by: {row, name}, project?}`; the reply
+    code and is never logged, or `{error}`), and a session's two, `shared.row_read` (`{by: {row, name}, project?, here?}`; the reply
     `{ok, workspace, me, connected, records, names, waiting, conflicts, refused}` or `{error}`) and `shared.row_change`
     (`{by: {row, name}, sets}`; the reply `{ok, change_id, sets, applied, conflicts}`, or `{error}` with `queued: true` for
     a change sent and not yet answered), declared in `ops/mod.rs` with no typed struct, as `agent.join` is;

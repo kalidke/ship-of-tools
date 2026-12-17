@@ -1,0 +1,139 @@
+//! The pointer address forms and the folder match. The remote-to-address pairs are the revision 8 vectors'
+//! (`fixtures/vectors.json`, `repository_addresses`); nothing is copied from them here.
+
+use serde_json::Value as Json;
+
+use crate::{is_folder_address, is_repo_path, owner, repository_address, Owner, Place, Record, Store, Value};
+
+const WS: &str = "0f1e2d3c4b5a69788796a5b4c3d2e1f0";
+const ME: &str = "a1a2a3a4a5a6a7a8a9aaabacadaeaf00";
+
+fn id(n: u8) -> String {
+    format!("{n:02x}").repeat(16)
+}
+
+#[test]
+fn a_remote_becomes_the_vectors_address() {
+    let v: Json = serde_json::from_str(include_str!("fixtures/vectors.json")).unwrap();
+    let pairs = v["repository_addresses"].as_array().expect("the revision 8 vectors have the pairs");
+    assert!(pairs.len() >= 8);
+    for pair in pairs {
+        let (remote, address) = (pair["remote"].as_str().unwrap(), pair["address"].as_str().unwrap());
+        assert_eq!(repository_address(remote).as_deref(), Some(address), "{remote}");
+        // An address is its own remote: read again it does not change.
+        if !address.starts_with('/') {
+            assert_eq!(repository_address(&format!("https://{address}")).as_deref(), Some(address), "{address} as an https remote");
+        }
+    }
+}
+
+#[test]
+fn what_names_no_repository_gives_none_and_the_other_forms_are_checked() {
+    for remote in ["", "  ", "git@:x", "https://", "https://host", "https://host/", "C:\\repos\\tool", "C:/repos/tool", "host", "ht tp://x/y", "https://host/a\nb"] {
+        assert_eq!(repository_address(remote), None, "{remote:?}");
+    }
+    for ok in ["/a", "/a/b", "/a b/c"] {
+        assert!(is_folder_address(ok), "{ok}");
+    }
+    for bad in ["", "/", "a/b", "/a/", "/a//b", "/a/./b", "/a/../b", "/~/a", "~/a", "/a\\b"] {
+        assert!(!is_folder_address(bad), "{bad}");
+    }
+    for ok in ["a", "a/b", "src/x y"] {
+        assert!(is_repo_path(ok), "{ok}");
+    }
+    for bad in ["", "/a", "a/", "a//b", "./a", "a/../b", "~", "a\\b"] {
+        assert!(!is_repo_path(bad), "{bad}");
+    }
+}
+
+fn record(kind: &str, id: &str, fields: &[(&str, &str)]) -> Record {
+    let mut r = Record { kind: kind.into(), id: id.into(), ..Record::default() };
+    for (name, value) in fields {
+        r.fields.insert((*name).into(), Value::Text((*value).into()));
+    }
+    r
+}
+
+/// A store holding the records, as a read gave them.
+fn store_of(records: Vec<Record>) -> (tempfile::TempDir, Store) {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(&dir.path().join("shared"), WS, ME).unwrap();
+    store.apply_read(&crate::ReadAnswer { whole: true, records, since: Some("1".into()), ..crate::ReadAnswer::default() });
+    (dir, store)
+}
+
+fn pointer(n: u8, node: &str, kind: &str, address: &str, path: Option<&str>) -> Record {
+    let mut fields = vec![("node", node), ("type", kind), ("address", address)];
+    fields.extend(path.map(|p| ("path", p)));
+    record("pointer", &id(n), &fields)
+}
+
+fn at<'a>(folder: &'a str, path: &'a str, remotes: &'a [String]) -> Place<'a> {
+    Place { folder, path, remotes }
+}
+
+fn remotes(of: &[&str]) -> Vec<String> {
+    of.iter().map(|s| s.to_string()).collect()
+}
+
+/// The pointer, ended.
+fn ended(mut pointer: Record) -> Record {
+    pointer.fields.insert("state".into(), Value::Text("ended".into()));
+    pointer
+}
+
+#[test]
+fn the_most_specific_folder_wins_across_folder_and_repository_pointers() {
+    let (a, b, c, gone) = (id(0xa0), id(0xa1), id(0xa2), id(0xa3));
+    let (_dir, store) = store_of(vec![
+        record("node", &a, &[("type", "project"), ("name", "Whole repo")]),
+        record("node", &b, &[("type", "project"), ("name", "A folder of it")]),
+        record("node", &c, &[("type", "project"), ("name", "A folder of the checkout")]),
+        record("node", &gone, &[("type", "project"), ("name", "Old"), ("state", "retired")]),
+        // The whole repository, and a deeper folder of it named by path, and the checkout's own folder above both.
+        pointer(1, &a, "repository", "github.com/owner/tool", None),
+        pointer(2, &b, "repository", "https://GitHub.com/Owner/Tool.git", Some("docs/guide")),
+        pointer(3, &c, "folder", "/work/tool", None),
+        pointer(4, &gone, "folder", "/work/tool/docs/guide/deep", None),
+        // A pointer that ended is where the content was, and holds nothing.
+        ended(pointer(5, &c, "repository", "github.com/owner/tool", Some("docs/guide/deep"))),
+        ended(pointer(6, &c, "folder", "/work/tool/src", None)),
+    ]);
+    let r = remotes(&["git@github.com:owner/tool.git"]);
+    // At the checkout's top: the folder pointer names /work/tool (depth 2), the repository pointer the same folder (a, depth 2): a tie.
+    assert_eq!(owner(&store, &at("/work/tool", "", &r)), Owner::Several(vec![a.clone(), c.clone()]));
+    // In docs/guide: the path pointer names the folder it is in, deeper than both.
+    assert_eq!(owner(&store, &at("/work/tool/docs/guide", "docs/guide", &r)), Owner::Node(b.clone()));
+    // Below it: still b; the retired node's pointer is left out.
+    assert_eq!(owner(&store, &at("/work/tool/docs/guide/deep", "docs/guide/deep", &r)), Owner::Node(b.clone()));
+    // The ended pointers of c name deeper folders and are no owner: a folder under them is still b's, and src is the tie as before.
+    // In another folder of the checkout, only the whole-repository and the checkout's folder pointers hold it, the same depth.
+    assert_eq!(owner(&store, &at("/work/tool/src", "src", &r)), Owner::Several(vec![a.clone(), c.clone()]));
+    // A second checkout of the same repository elsewhere: any remote matches, and the folder pointer does not.
+    assert_eq!(owner(&store, &at("/other/tool", "", &remotes(&["https://github.com/owner/tool", "https://example.org/mirror"]))), Owner::Node(a.clone()));
+    // A checkout of another repository, or no checkout, with no folder pointer above it: no one.
+    assert_eq!(owner(&store, &at("/other/else", "", &remotes(&["https://github.com/owner/else"]))), Owner::None);
+    assert_eq!(owner(&store, &at("/work/toolbox", "", &[])), Owner::None);
+    // A folder pointer holds only whole parts of a path: /work/tool does not hold /work/tool2.
+    assert_eq!(owner(&store, &at("/work/tool2", "", &[])), Owner::None);
+}
+
+#[test]
+fn a_pointer_that_cannot_be_read_holds_nothing_and_a_nodes_pointers_are_one_owner() {
+    let (a, b) = (id(0xb0), id(0xb1));
+    let (_dir, store) = store_of(vec![
+        record("node", &a, &[("type", "project"), ("name", "A")]),
+        record("node", &b, &[("type", "project"), ("name", "B")]),
+        pointer(1, &a, "folder", "relative/path", None),
+        pointer(2, &a, "folder", "/work/x/", None),
+        pointer(3, &a, "repository", "github.com/o/x", Some("../up")),
+        pointer(4, &b, "repository", "not a remote", None),
+        pointer(5, &b, "slack", "/work/x", None),
+        // No node of that id at all.
+        pointer(6, &id(0xee), "folder", "/work/x", None),
+    ]);
+    let r = remotes(&["https://github.com/o/x"]);
+    // The trailing slash of a stored folder address is read away; the unreadable ones and the others' types hold nothing.
+    assert_eq!(owner(&store, &at("/work/x", "", &r)), Owner::Node(a.clone()));
+    assert_eq!(owner(&store, &at("/elsewhere", "", &r)), Owner::None);
+}
