@@ -1,0 +1,33 @@
+# Throwaway: builds the web view crate's test program for Windows (msvc) and keeps it as an artifact, for one run of its
+# desktop tests on a person's computer. This branch is deleted after the run and never merged.
+name: tmp webview test program
+on:
+  push:
+    branches: [tmp/webview-test-exe]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build the test program, not run
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test -p sot-webview --lib --locked --no-run --message-format=json > build.json
+          exe="$(grep -o '"executable":"[^"]*sot_webview-[^"]*\.exe"' build.json | head -1 | sed 's/^"executable":"//; s/"$//; s/\\\\/\//g')"
+          test -n "$exe"
+          mkdir -p out
+          cp "$exe" out/sot-webview-desktop-tests.exe
+          ls -l out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sot-webview-desktop-tests
+          path: rust/out/sot-webview-desktop-tests.exe
+          retention-days: 7
