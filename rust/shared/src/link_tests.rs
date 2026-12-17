@@ -500,6 +500,25 @@ async fn unavailable_is_retried_after_1_2_4_to_30_seconds_and_the_wait_resets_af
     server.read().await;
 }
 
+/// Setting the state takes the store's lock, which a page or the copy's write may hold for a while: the wait is still
+/// counted from the refusal, so the clock is moved while the page holds the store.
+#[tokio::test(start_paused = true)]
+async fn the_wait_is_counted_from_the_refusal_while_a_page_holds_the_store() {
+    let mut server = fake(A_PEM, A_KEY).await;
+    let rig = Rig::start(&[&server.addr], A_PEM).await;
+    server.read().await.answer(200, json!({"since": "s1"}));
+    let held = server.read().await;
+    let page = spin_until(|| rig.link.store().try_lock().ok()).await;
+    held.answer(503, unavailable());
+    eventually(|| matches!(rig.link.status().state, LinkState::Connecting(Some(_)))).await;
+    pass(SECOND - MS).await;
+    drop(page);
+    settle().await;
+    assert!(server.reads.try_recv().is_err(), "not before 1 s");
+    advance(MS).await;
+    server.read().await;
+}
+
 #[tokio::test(start_paused = true)]
 async fn clock_corrects_created_and_sends_once_more_and_never_moves_made_at() {
     let mut server = fake(A_PEM, A_KEY).await;

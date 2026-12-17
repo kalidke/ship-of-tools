@@ -264,7 +264,9 @@ restart begins with no correction and no remembered address. The store has no ne
     read or is not usable, is passed over to the next address; when none answers the function waits and starts again.
     `unavailable`, `too_many_reads`, a refusal with no readable code and a code this client does not know
     (`Code::is_unavailable`) also wait; the wait starts at 1 s, doubles to 30 s and begins again at 1 s for each new
-    request (an answer, or a refusal the caller must handle, ends the request). `clock` sets one offset, the server's
+    request (an answer, or a refusal the caller must handle, ends the request). The wait is counted from the failure:
+    setting the state takes the store's lock (guarantee 14), which a page or the copy's write may hold, and that time
+    is part of the wait, not added to it. `clock` sets one offset, the server's
     `now` minus the hub's clock, added to every later `created` (never to `made_at`) for as long as the link runs, and
     sends the request again at once; each round (the tries before one wait) may correct once, so a server clock that
     moves on is followed, and a `clock` with no `now` is waited out. `replay` signs again at once, once, and then waits.
@@ -613,7 +615,10 @@ free), `two_changes_go_out_in_order_the_second_after_the_first_is_answered_while
 a read is held; nothing more in 10 s; the second after the answer),
 `a_change_whose_caller_gave_up_during_its_write_is_still_sent` (the future of `Link::queue` polled once and dropped while the write runs; the change still reaches the server), `a_queued_change_answers_with_its_id_and_the_revision_it_made`,
 `unavailable_is_retried_after_1_2_4_to_30_seconds_and_the_wait_resets_after_an_answer` (the waits 1, 2, 4, 8, 16, 30, 30
-to the millisecond, then 1 s again after an answer), `a_failed_round_says_why_and_moves_the_revision` (`Connecting`
+to the millisecond, then 1 s again after an answer),
+`the_wait_is_counted_from_the_refusal_while_a_page_holds_the_store` (a page holds the store while a read is refused and
+the clock passes 1 s less a millisecond; after the page lets go the next read comes at 1 s, not 1 s after the page let
+go), `a_failed_round_says_why_and_moves_the_revision` (`Connecting`
 with the server's words, and a higher revision), `a_read_answered_with_nothing_new_is_not_followed_at_once`,
 `an_answer_without_since_is_waited_out_and_the_old_since_kept` (nothing applied, the next read carries the old `since`),
 `an_answer_that_cannot_be_read_is_waited_out_and_does_not_stop_the_link`,
@@ -642,7 +647,8 @@ holds `Store::addresses` to the connection's own check (a port of 0 or 65536, a 
 address and no port are refused; `an_address_is_a_host_and_a_port_and_nothing_else` in `tests.rs` holds the connection to
 it, port 0 included). Each was seen red: those that run against the code before the
 fix (the store locked by a page, the first address, the unusable record, the second correction, the answer without
-`since`, the empty answer) failed against it; the others by a mutant of the finished code (the state change that does
+`since`, the empty answer, the wait counted from the refusal) failed against it; the others by a mutant of the
+finished code (the state change that does
 not move the revision, a failed round that never sets `Connecting`, a failed round with no words, the addresses tried
 last first, a `clock` with no `now` corrected, an answer with the wrong number of results recorded, a refusal that does
 not drop ignored, an unreadable answer that stops the link, a handled refusal that leaves the state, a failed write

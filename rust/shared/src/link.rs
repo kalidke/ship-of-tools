@@ -428,8 +428,11 @@ impl Inner {
                     }
                 }
             }
+            // The wait is counted from the failure: setting the state takes the store's lock, which a page or the
+            // copy's write may hold, and that time is part of the wait, not added to it.
+            let until = Instant::now() + wait;
             self.set(LinkState::Connecting(Some(why))).await;
-            sleep(wait).await;
+            sleep_until(until).await;
             wait = (wait * 2).min(MAX_WAIT);
             corrected = false;
         }
