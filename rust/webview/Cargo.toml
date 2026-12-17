@@ -8,7 +8,7 @@ license.workspace = true
 [features]
 # The Linux helper (`sot-webview`, GTK 3 and WebKitGTK 4.1 through wry): off by default, so no ordinary build or gate line
 # links GTK or WebKit. `scripts/build-webview-helper.sh` builds it, and the hosted Linux test job.
-helper = ["dep:wry", "dep:gtk", "dep:webkit2gtk", "dep:x11-dl"]
+helper = ["dep:wry", "dep:gtk", "dep:gdkx11", "dep:webkit2gtk", "dep:x11-dl"]
 
 [[bin]]
 name = "sot-webview"
@@ -43,9 +43,10 @@ windows = { version = "=0.62.2", features = ["Win32_Foundation", "Win32_UI_Input
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # The helper's web view: wry on WebKitGTK 4.1, with the `webkit2gtk` and `gtk` crates it is built on, for what wry has no
-# call for (the proxy, the key handler), and Xlib for the window's children, backgrounds and focus. All optional.
+# call for (the proxy, the policy and key handlers, GDK's window scale), and Xlib for backgrounds and focus. All optional.
 wry = { version = "=0.58.2", default-features = false, features = ["os-webview", "x11"], optional = true }
 gtk = { version = "0.19", optional = true }
+gdkx11 = { version = "0.19", optional = true }
 webkit2gtk = { version = "3", features = ["v2_40"], optional = true }
 x11-dl = { version = "2", optional = true }
 

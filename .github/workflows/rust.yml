@@ -272,6 +272,13 @@ jobs:
         timeout-minutes: 3
         shell: bash
         run: sudo timeout 150 apt-get -o Acquire::Retries=3 install -y -q --no-install-recommends libwebkit2gtk-4.1-dev dbus xvfb libxtst6
+      - name: Lint the web view helper, both forms (Linux)
+        if: runner.os == 'Linux' && contains(matrix.shard, 'rest-0')
+        timeout-minutes: 12
+        shell: bash
+        run: |
+          cargo clippy -p sot-webview --features helper --lib --bins --locked -- -A clippy::all -D clippy::disallowed_methods
+          CLIPPY_CONF_DIR="${{ github.workspace }}/rust/clippy-tests" cargo clippy -p sot-webview --features helper --all-targets --locked -- -A clippy::all -D clippy::disallowed_methods
       - name: Build the web view helper's tests (Linux)
         if: runner.os == 'Linux' && contains(matrix.shard, 'rest-0')
         timeout-minutes: 12

@@ -1,22 +1,22 @@
 #!/usr/bin/env bash
-# build-webview-helper.sh SYSROOT [CARGO ARGS...]: build the Linux web view helper (`sot-webview`, the sot-webview crate's
+# build-webview-helper.sh [CARGO ARGS...]: build the Linux web view helper (`sot-webview`, the sot-webview crate's
 # `helper` feature) on a computer that has the WebKitGTK 4.1 and GTK 3 libraries but not their development packages.
 #
 # The gtk-rs and WebKitGTK `-sys` crates ask pkg-config for a version to compare and for link flags, and read no header.
-# So when pkg-config does not know the libraries, this writes stand-ins in SYSROOT from the installed libraries: symlinks
-# named as the linker expects (libgtk-3.so -> libgtk-3.so.0) and `.pc` files carrying the version (the upstream version
-# of the package that owns each library) and the link flags. It installs nothing, needs no root and downloads nothing
-# but the crates. Where pkg-config already knows them (the development packages are installed) SYSROOT is not written.
+# So when pkg-config does not know the libraries, this writes stand-ins in `webview-sysroot` under cargo's target folder
+# (CARGO_TARGET_DIR, else rust/target), replacing that folder alone: symlinks named as the linker expects
+# (libgtk-3.so -> libgtk-3.so.0) and `.pc` files carrying the version (the upstream version of the package that owns each
+# library) and the link flags. It installs nothing, needs no root and downloads nothing but the crates. Where pkg-config
+# already knows them (the development packages are installed) nothing is written.
 # Without CARGO ARGS it builds the helper, release, locked; with them it runs `cargo CARGO ARGS` in the same environment
 # (how a test run of the feature gets its libraries). Debian-family only: it reads versions with dpkg.
 set -eu
-sysroot=${1:?usage: build-webview-helper.sh SYSROOT [CARGO ARGS...]}
-shift
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 libdir=${LIBDIR:-/usr/lib/$(uname -m)-linux-gnu}
 
 if ! pkg-config --exists webkit2gtk-4.1 gtk+-3.0 gdk-x11-3.0; then
-  sysroot=$(realpath -m "$sysroot")
-  rm -rf "$sysroot"
+  sysroot=$(realpath -m "${CARGO_TARGET_DIR:-$here/../rust/target}")/webview-sysroot
+  rm -rf "${sysroot:?}"
   mkdir -p "$sysroot/lib" "$sysroot/pkgconfig"
   # pc name | name the linker looks for | installed file
   table='
@@ -58,7 +58,7 @@ EOF
   echo "build-webview-helper: stand-in development files in $sysroot" >&2
 fi
 
-cd "$(dirname "${BASH_SOURCE[0]}")/../rust"
+cd "$here/../rust"
 if [ "$#" -eq 0 ]; then
   set -- build --release --locked -p sot-webview --features helper --bin sot-webview
 fi

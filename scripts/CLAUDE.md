@@ -49,7 +49,7 @@ Guarantees, each with the mechanism it rests on:
   less: `rust/Cargo.toml`, the lock, the clippy configs, a directory under `rust/` that is not a crate, the gate's own
   scripts (`tests/` outside the shell suites, `setup-publish-guard.sh`, `hooks/`, `lib/`), `.github/`, `.claude/`,
   `julia/pluto`, `examples/`, `dev/`, and an empty diff. Docs alone (`docs/`, markdown outside the pieces) select no test.
-  The workspace build, all three clippy lines and both cross checks run in every scope; only test jobs narrow: a touched
+  The workspace build, all three clippy lines, the web view helper's lint (its `helper` feature built through `build-webview-helper.sh`, both lint forms; skipped, saying so, where the WebKitGTK 4.1 runtime is not installed) and both cross checks run in every scope; only test jobs narrow: a touched
   crate's tests, and its doc tests when it has a library target (a binary-only crate has no doc job and no doc result) but not its dependents' tests, which the hosted run on main still runs; the Julia packages
   touched (`JULIA_PKGS` in rc-gate.sh: core, the kernel, the REPL, the two preview plugins and the AgentsView mod), the shell suites of the touched group, and the
   installer-publish jobs when `scripts` or any crate is touched. A path that a Rust test reads from outside its own crate also adds a piece `tree <name>`

@@ -4,16 +4,17 @@
 
 mod x11;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::io::{BufRead, Write};
 use std::process::ExitCode;
 use std::rc::Rc;
 
 use gtk::glib;
-use gtk::prelude::{ObjectExt, WidgetExt};
+use gtk::prelude::{Cast, ObjectExt, WidgetExt};
 use raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle, WindowHandle, XlibWindowHandle};
 use webkit2gtk::{
-    NetworkProxyMode, NetworkProxySettings, SettingsExt, WebContextExt, WebViewExt, WebsiteDataManagerExt,
+    LoadEvent, NavigationPolicyDecision, NavigationPolicyDecisionExt, NetworkError, NetworkProxyMode, NetworkProxySettings, PolicyDecisionExt,
+    PolicyDecisionType, PolicyError, SettingsExt, URIRequestExt, WebContextExt, WebViewExt, WebsiteDataManagerExt,
 };
 use wry::WebViewExtUnix;
 
@@ -49,15 +50,47 @@ fn rect(b: Bounds) -> wry::Rect {
     }
 }
 
+/// What the view's handlers share, all on the GTK thread.
+#[derive(Default)]
+struct Page {
+    /// The load in flight failed or was refused, so its end is no `Ready`.
+    failed: Cell<bool>,
+    /// `Gone` has been told and the helper is ending.
+    ended: Cell<bool>,
+    /// The hardware key of the chord last told, while it is held: its repeats are taken and not told again.
+    held: Cell<u16>,
+}
+
+impl Page {
+    /// The view is over: told once, and the helper ends, since the window builds a new one.
+    fn gone(&self, words: &str) {
+        if !self.ended.replace(true) {
+            say(&Event::Gone(words.into()));
+            gtk::main_quit();
+        }
+    }
+}
+
+/// A page's own frames with no address of their own reach no network, so they load whatever origin is granted.
+fn is_inline(url: &str) -> bool {
+    url == "about:blank" || url == "about:srcdoc"
+}
+
 /// The built view and the X windows the helper moves the keyboard between.
 struct Live {
     view: wry::WebView,
     x: X,
     parent: u64,
-    /// WebKit's own window, the first child of wry's container.
+    /// WebKit's own window, a child of wry's container.
     inner: u64,
     /// The origin the view admits; `Navigate` moves it before it loads, since the handler sees that load too.
     origin: Rc<RefCell<Origin>>,
+    page: Rc<Page>,
+}
+
+/// The X id of a GTK window.
+fn xid(window: Option<gtk::gdk::Window>) -> Option<u64> {
+    window.and_then(|w| w.downcast::<gdkx11::X11Window>().ok()).map(|w| w.xid())
 }
 
 impl Live {
@@ -65,32 +98,15 @@ impl Live {
     /// `origin` only, takes `chords` from the page, and reaches this computer only.
     fn build(parent: u64, bounds: Bounds, origin: Origin, chords: Vec<Chord>) -> Result<Live, String> {
         let x = X::open()?;
-        let before = x.children(parent);
         let origin = Rc::new(RefCell::new(origin));
-        let admit = origin.clone();
+        let page = Rc::new(Page::default());
         let view = wry::WebViewBuilder::new()
             .with_bounds(rect(bounds))
             .with_incognito(true)
-            // A navigation off the granted origin, a new window and a download are refused and told to the window.
-            .with_navigation_handler(move |url| {
-                let admitted = admit.borrow().admits(&url);
-                if !admitted {
-                    say(&Event::Outside(url));
-                }
-                admitted
-            })
-            .with_new_window_req_handler(|url, _| {
-                say(&Event::Outside(url));
-                wry::NewWindowResponse::Deny
-            })
+            // A download is refused and told to the window.
             .with_download_started_handler(|url, _| {
                 say(&Event::Outside(url));
                 false
-            })
-            .with_on_page_load_handler(|event, _| {
-                if matches!(event, wry::PageLoadEvent::Finished) {
-                    say(&Event::Ready);
-                }
             })
             .build_as_child(&Foreign(parent))
             .map_err(|e| e.to_string())?;
@@ -102,73 +118,114 @@ impl Live {
         manager.set_network_proxy_settings(NetworkProxyMode::Custom, Some(&mut NetworkProxySettings::new(Some(DEAD_PROXY), &exempt)));
         // The proxy carries http and https only; a page's WebRTC would send UDP to any address, so it is off.
         WebViewExt::settings(&wk).ok_or("the view has no settings")?.set_enable_webrtc(false);
+        // A navigation off the granted origin and a new window are refused; the window is told only of one a person
+        // started with a click, so a frame, a script or a redirect that goes elsewhere is refused and says nothing.
+        let admit = origin.clone();
+        wk.connect_decide_policy(move |_, decision, kind| {
+            let new_window = match kind {
+                PolicyDecisionType::NavigationAction => false,
+                PolicyDecisionType::NewWindowAction => true,
+                _ => return false,
+            };
+            let Some(action) = decision.dynamic_cast_ref::<NavigationPolicyDecision>().and_then(|d| d.navigation_action()) else {
+                decision.ignore();
+                return true;
+            };
+            let url = action.request().and_then(|r| r.uri()).map(|u| u.to_string()).unwrap_or_default();
+            if !new_window && (is_inline(&url) || admit.borrow().admits(&url)) {
+                decision.use_();
+            } else {
+                decision.ignore();
+                if action.is_user_gesture() {
+                    say(&Event::Outside(url));
+                }
+            }
+            true
+        });
+        let load = page.clone();
+        wk.connect_load_changed(move |_, event| match event {
+            LoadEvent::Started => load.failed.set(false),
+            LoadEvent::Finished if !load.failed.get() => say(&Event::Ready),
+            _ => {}
+        });
+        // A load that is cancelled (a refused redirect, one that another replaced) tells nothing; any other is the end.
+        let load = page.clone();
+        wk.connect_load_failed(move |_, _, _, why| {
+            load.failed.set(true);
+            if !(why.matches(NetworkError::Cancelled) || why.matches(PolicyError::FrameLoadInterruptedByPolicyChange)) {
+                load.gone("the page did not load");
+            }
+            false
+        });
+        let ended = page.clone();
+        wk.connect_web_process_terminated(move |_, _| ended.gone("the web process ended"));
+        // wry destroys the view when the page closes its window, and its handlers go with it: the destroy is what is seen.
+        let ended = page.clone();
+        wk.connect_destroy(move |_| ended.gone("the page closed its window"));
         // A chord of the window's is taken before the page: GTK runs this handler before the widget's own, and stopping
-        // it keeps the key from the page.
+        // it keeps the key from the page. A held chord is told once.
+        let held = page.clone();
         wk.connect_key_press_event(move |_, key| {
             use gtk::gdk::ModifierType as Held;
-            let held = key.state();
+            let state = key.state();
             let chord = from_gdk_key(
                 *key.keyval(),
-                held.contains(Held::CONTROL_MASK),
-                held.contains(Held::MOD1_MASK),
-                held.contains(Held::SHIFT_MASK),
-                held.contains(Held::SUPER_MASK),
+                state.contains(Held::CONTROL_MASK),
+                state.contains(Held::MOD1_MASK),
+                state.contains(Held::SHIFT_MASK),
+                state.contains(Held::SUPER_MASK),
             );
             match chord.and_then(|c| chords.iter().position(|taken| *taken == c)) {
                 Some(index) => {
-                    say(&Event::Chord(index));
+                    if held.held.replace(key.hardware_keycode()) != key.hardware_keycode() {
+                        say(&Event::Chord(index));
+                    }
                     glib::Propagation::Stop
                 }
                 None => glib::Propagation::Proceed,
             }
         });
+        // The release ends the hold; so does the keyboard moving between the view and the window, where it would not come.
+        let held = page.clone();
+        wk.connect_key_release_event(move |_, key| {
+            if held.held.get() == key.hardware_keycode() {
+                held.held.set(0);
+            }
+            glib::Propagation::Proceed
+        });
         // wry's container and WebKit's window both paint black when mapped; with no background the server keeps what is
         // on the screen, so a cut back to the page shows no black frame.
-        let container = x.children(parent).into_iter().find(|c| !before.contains(c)).ok_or("the view has no window")?;
-        let inner = x.children(container).first().copied().ok_or("the view has no inner window")?;
+        let container = xid(wk.toplevel().and_then(|t| t.window())).ok_or("the view has no window")?;
+        let inner = xid(wk.window()).ok_or("the view has no inner window")?;
         x.background_none(container);
         x.background_none(inner);
-        let mut live = Live { view, x, parent, inner, origin };
+        let mut live = Live { view, x, parent, inner, origin, page };
         live.set_visible(false); // wry shows the view whatever was asked
         Ok(live)
     }
 
     fn set_visible(&mut self, on: bool) {
         let _ = self.view.set_visible(on);
-        flush();
     }
 
-    fn apply(&mut self, command: Command) {
-        match command {
-            Command::Show => self.set_visible(true),
-            Command::Hide => self.set_visible(false),
-            Command::Bounds(b) => {
-                let _ = self.view.set_bounds(rect(b));
-                flush();
-            }
-            Command::Navigate(url) => {
-                let Some(origin) = Origin::of(&url) else { return };
-                *self.origin.borrow_mut() = origin;
-                let current = self.view.webview().uri().map(|u| u.to_string()).unwrap_or_default();
-                let _ = self.view.load_url(&keep_fragment(&current, &url));
-            }
-            Command::FocusView => self.x.focus(self.inner),
-            Command::FocusParent => self.x.focus(self.parent),
-            // WebKit lays a page out at the scale of the resource database's Xft.dpi by itself, so the zoom is what the
-            // window's scale has over that.
-            Command::Zoom(scale) => {
-                let dpi = gtk::Settings::default().map(|s| s.property::<i32>("gtk-xft-dpi")).filter(|d| *d > 0);
-                let _ = self.view.zoom(scale / (f64::from(dpi.unwrap_or(96 * 1024)) / 1024.0 / 96.0));
-            }
-            Command::Open { .. } => {}
-        }
+    fn navigate(&mut self, url: &str) {
+        let Some(origin) = Origin::of(url) else { return };
+        *self.origin.borrow_mut() = origin;
+        let current = self.view.webview().uri().map(|u| u.to_string()).unwrap_or_default();
+        let _ = self.view.load_url(&keep_fragment(&current, url));
     }
-}
 
-/// A hide or a show reaches the X server before the window's next frame does.
-fn flush() {
-    if let Some(display) = gtk::gdk::Display::default() {
-        display.flush();
+    /// The keyboard goes to `window`; a chord still held was begun elsewhere, and is a new press here.
+    fn focus(&mut self, window: u64) {
+        self.page.held.set(0);
+        self.x.focus(window);
+    }
+
+    /// WebKit lays a page out at the scale of the resource database's Xft.dpi by itself, so the zoom is what the window's
+    /// scale has over that.
+    fn zoom(&mut self, scale: f64) {
+        let dpi = gtk::Settings::default().map(|s| s.property::<i32>("gtk-xft-dpi")).filter(|d| *d > 0);
+        let _ = self.view.zoom(scale / (f64::from(dpi.unwrap_or(96 * 1024)) / 1024.0 / 96.0));
     }
 }
 
@@ -176,28 +233,41 @@ thread_local! {
     static LIVE: RefCell<Option<Live>> = const { RefCell::new(None) };
 }
 
+fn with_live(f: impl FnOnce(&mut Live)) {
+    LIVE.with(|live| {
+        if let Some(live) = live.borrow_mut().as_mut() {
+            f(live);
+        }
+    });
+}
+
 fn handle(command: Command) {
-    if let Command::Open { parent, url, bounds, chords } = command {
-        if LIVE.with(|live| live.borrow().is_some()) {
-            return;
+    match command {
+        Command::Open { parent, url, bounds, chords } => {
+            if LIVE.with(|live| live.borrow().is_some()) {
+                return;
+            }
+            let built = Origin::of(&url).ok_or("the page's address names no origin".to_string()).and_then(|o| Live::build(parent, bounds, o, chords));
+            match built {
+                Ok(live) => {
+                    let _ = live.view.load_url(&url);
+                    LIVE.with(|slot| *slot.borrow_mut() = Some(live));
+                }
+                Err(why) => {
+                    say(&Event::Gone(format!("the system web view could not start: {why}")));
+                    gtk::main_quit();
+                }
+            }
         }
-        let built = Origin::of(&url).ok_or("the page's address names no origin".to_string()).and_then(|o| Live::build(parent, bounds, o, chords));
-        match built {
-            Ok(live) => {
-                let _ = live.view.load_url(&url);
-                LIVE.with(|slot| *slot.borrow_mut() = Some(live));
-            }
-            Err(why) => {
-                say(&Event::Gone(format!("the system web view could not start: {why}")));
-                gtk::main_quit();
-            }
-        }
-    } else {
-        LIVE.with(|live| {
-            if let Some(live) = live.borrow_mut().as_mut() {
-                live.apply(command);
-            }
-        });
+        Command::Show => with_live(|l| l.set_visible(true)),
+        Command::Hide => with_live(|l| l.set_visible(false)),
+        Command::Bounds(b) => with_live(|l| {
+            let _ = l.view.set_bounds(rect(b));
+        }),
+        Command::Navigate(url) => with_live(|l| l.navigate(&url)),
+        Command::FocusView => with_live(|l| l.focus(l.inner)),
+        Command::FocusParent => with_live(|l| l.focus(l.parent)),
+        Command::Zoom(scale) => with_live(|l| l.zoom(scale)),
     }
 }
 
@@ -209,7 +279,8 @@ fn read_commands() {
     for line in lines.map_while(Result::ok) {
         match serde_json::from_str::<Command>(&line) {
             Ok(command) => glib::MainContext::default().invoke(move || handle(command)),
-            Err(why) => eprintln!("sot-webview: a line it cannot read ({why}): {line}"),
+            // A line carries a grant's address, as serde's own words would: say only where it went wrong.
+            Err(why) => eprintln!("sot-webview: a line it cannot read ({:?}, column {}, {} bytes)", why.classify(), why.column(), line.len()),
         }
     }
     glib::MainContext::default().invoke(gtk::main_quit);
@@ -222,16 +293,20 @@ pub fn main() -> ExitCode {
         say(&hello);
         return ExitCode::SUCCESS;
     }
-    // Either one scales the page's layout though winit reads neither, so the window's scale is the only one in force.
-    std::env::remove_var("GDK_SCALE");
+    // GDK_DPI_SCALE scales the page's layout though winit reads it not, so the window's scale is the only one in force.
     std::env::remove_var("GDK_DPI_SCALE");
     if let Err(why) = gtk::init() {
         eprintln!("sot-webview: no display for GTK: {why}");
         return ExitCode::FAILURE;
     }
+    // The desktop's own window scale (an XSETTINGS value) would double the page again, so GDK is held to 1.
+    if let Some(display) = gtk::gdk::Display::default().and_then(|d| d.downcast::<gdkx11::X11Display>().ok()) {
+        display.set_window_scale(1);
+    }
     say(&hello);
     std::thread::spawn(read_commands);
     gtk::main();
-    LIVE.with(|live| live.borrow_mut().take());
+    // The helper's own end destroys the view too, and nobody is listening for it.
+    LIVE.with(|live| live.borrow_mut().take().inspect(|l| l.page.ended.set(true)));
     ExitCode::SUCCESS
 }

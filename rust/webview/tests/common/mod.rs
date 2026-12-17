@@ -328,7 +328,8 @@ impl Screen {
         }
     }
 
-    fn key_event(&self, name: &str, down: bool) {
+    /// A press (`down`) or a release of `name`: a key held down is repeated by the X server as it is on a desktop.
+    pub fn key_event(&self, name: &str, down: bool) {
         let n = CString::new(name).unwrap();
         unsafe {
             let code = (self.xlib.XKeysymToKeycode)(self.dpy, (self.xlib.XStringToKeysym)(n.as_ptr()));

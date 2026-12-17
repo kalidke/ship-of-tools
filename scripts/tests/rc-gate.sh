@@ -178,7 +178,9 @@ job_cargo_chain() {
 
 # job_lint <line>: one of rust.yml's clippy lines, run from rust/ as the workflow runs it. The all-targets lines read
 # rust/clippy-tests (CLIPPY_CONF_DIR), the test-children rule; the windows line finds cfg(windows) test code from Linux (the
-# frontend's tree-sitter needs a cross C compiler, so it is left to the hosted leg).
+# frontend's tree-sitter needs a cross C compiler, so it is left to the hosted leg). The helper line builds and lints the
+# Linux web view helper (its `helper` feature, which no other line builds), in both forms, through the script that stands in
+# for missing development packages; it is skipped, saying so, where the WebKitGTK 4.1 runtime is not installed.
 job_lint() {
   local feats=sot-frontend/test-pane-timing,sot-frontend/test-window-close,sot-backend/daemon-lifetime-faults
   local deny=(-A clippy::all -D clippy::disallowed_methods)
@@ -194,6 +196,15 @@ job_lint() {
       cmd=("${LNT[@]}" "${CE[@]}" "$conf" CC_x86_64_pc_windows_gnu=gcc AR_x86_64_pc_windows_gnu=ar \
         cargo clippy -p sot-capsule -p sot-backend -p sot-webview --target x86_64-pc-windows-gnu --all-targets \
         --features sot-backend/daemon-lifetime-faults --locked -- "${deny[@]}") ;;
+    helper)
+      if [ "$(uname -s)" != Linux ] || { ! [ -e "/usr/lib/$(uname -m)-linux-gnu/libwebkit2gtk-4.1.so.0" ] && ! pkg-config --exists webkit2gtk-4.1; }; then
+        echo "skipped: no WebKitGTK 4.1 runtime on this computer" > "$L/lint-$1.log"
+        fin "lint-$1" 0
+        return
+      fi
+      cmd=("${LNT[@]}" "${CE[@]}" bash -c 'd=$1; shift
+        "$d/scripts/build-webview-helper.sh" clippy -p sot-webview --features helper --lib --bins --locked -- "$@" &&
+          CLIPPY_CONF_DIR=$d/rust/clippy-tests "$d/scripts/build-webview-helper.sh" clippy -p sot-webview --features helper --all-targets --locked -- "$@"' _ "$D" "${deny[@]}") ;;
     *) echo "rc-gate: no lint line $1" > "$L/lint-$1.log"; fin "lint-$1" 2; return ;;
   esac
   logged "$L/lint-$1.log" "$L/lint-$1.log" "${cmd[@]}"
@@ -378,7 +389,7 @@ producer() {
   # the suite that proves lib-gate-scope.sh's lists: every whole run, and a scoped one that yields `gate scope-suite`; its job is
   # a shell job like the rest (SE: env -i, so none of this run's RCG_ variables reach the suite's own runs of this script)
   want gate scope-suite && emit_shell "$D/scripts/tests/test-rc-gate-scope.sh"
-  for s in lib-bins all-targets windows-tests; do emit "lint:$s" "$(printf 'lint\t%s' "$s")" "$L/steps/lint-$s.rc"; done
+  for s in lib-bins all-targets windows-tests helper; do emit "lint:$s" "$(printf 'lint\t%s' "$s")" "$L/steps/lint-$s.rc"; done
   if [ -n "${RCG_BASH32:-}" ]; then
     [ "${RCG_UB_PARSE:-1}" = 0 ] || emit under-bash:parse "$(printf 'under-bash\tparse')" "$L/steps/under-bash-parse.rc"
     if [ "${RCG_UB_SUITES:-1}" != 0 ]; then

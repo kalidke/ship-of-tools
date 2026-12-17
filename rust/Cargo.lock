@@ -5177,6 +5177,7 @@ dependencies = [
 name = "sot-webview"
 version = "0.7.7-rc.2-dev"
 dependencies = [
+ "gdkx11",
  "gtk",
  "raw-window-handle",
  "serde",

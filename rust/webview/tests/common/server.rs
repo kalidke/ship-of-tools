@@ -37,8 +37,8 @@ pub struct Server {
 
 impl Server {
     /// On every IPv4 address of this computer, so a request that left the loopback would arrive.
-    /// Serves `/page` (PAGE_HTML), the pages the guards tests load, `/download`, and `/rep/<name>?v=<value>` and
-    /// `/probe?via=<name>` for what pages report.
+    /// Serves `/page` (PAGE_HTML), the pages the guards tests load, `/download`, `/redirect?to=`, `/link?to=` and
+    /// `/frames?to=`, `/close`, and `/rep/<name>?v=<value>` and `/probe?via=<name>` for what pages report.
     pub fn start() -> Server {
         let listener = std::net::TcpListener::bind("0.0.0.0:0").unwrap();
         listener.set_nonblocking(true).unwrap();
@@ -101,7 +101,16 @@ impl Server {
     }
 }
 
+/// The value of `name` in the query of `path`.
+fn query(path: &str, name: &str) -> String {
+    let parsed = url::Url::parse(&format!("http://x{path}"));
+    parsed.ok().and_then(|u| u.query_pairs().find(|(k, _)| k == name).map(|(_, v)| v.to_string())).unwrap_or_default()
+}
+
 fn page_for(path: &str, lan: Option<&str>) -> String {
+    if path.starts_with("/redirect") {
+        return format!("HTTP/1.1 302 Found\r\nLocation: {}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", query(path, "to"));
+    }
     let (kind, extra, body) = if path.starts_with("/page5") {
         // the same server by three names: loopback, localhost (not exempt from the proxy) and this computer's own address
         let lan = lan.unwrap_or("127.0.0.1");
@@ -126,6 +135,23 @@ fn page_for(path: &str, lan: Option<&str>) -> String {
         ("text/html", "", body.to_string())
     } else if path.starts_with("/leave") {
         ("text/html", "", "<!doctype html><script>location.href=new URLSearchParams(location.search).get('to')</script>".to_string())
+    } else if path.starts_with("/link") {
+        // a link over the whole page, to be clicked
+        let body = format!("<!doctype html><a href='{}' style='position:fixed;left:0;top:0;right:0;bottom:0'>x</a>", query(path, "to"));
+        ("text/html", "", body)
+    } else if path.starts_with("/frames") {
+        // a page's own frames: two with no address of their own (the second runs a script that reports), a data address, a
+        // frame of another origin (`?to=`) and one of its own; it reports when it has loaded
+        let body = format!(
+            "<!doctype html><iframe src='about:blank'></iframe>\
+             <iframe srcdoc=\"&lt;script&gt;fetch('/rep/srcdoc?v=1')&lt;/script&gt;\"></iframe>\
+             <iframe src='data:text/html,x'></iframe><iframe src='{}'></iframe><iframe src='/framed'></iframe>\
+             <script>addEventListener('load',function(){{fetch('/rep/frames?v=loaded')}})</script>",
+            query(path, "to")
+        );
+        ("text/html", "", body)
+    } else if path.starts_with("/close") {
+        ("text/html", "", "<!doctype html><script>window.close()</script>".to_string())
     } else if path.starts_with("/popup") {
         ("text/html", "", "<!doctype html><a href='/elsewhere' target=_blank style='position:fixed;left:0;top:0;right:0;bottom:0'>x</a>".to_string())
     } else if path.starts_with("/get") {

@@ -1,6 +1,6 @@
 //! The Linux helper against a window of another process, on a private X server (Xvfb, no window manager); each test starts
 //! its own. Run on a computer with the WebKitGTK 4.1 libraries and Xvfb, under a session bus:
-//! `scripts/build-webview-helper.sh SYSROOT test -p sot-webview --features helper -- --test-threads 1`
+//! `scripts/build-webview-helper.sh test -p sot-webview --features helper -- --test-threads 1`
 //! (the hosted Linux job runs it under `xvfb-run`).
 #![cfg(target_os = "linux")]
 
@@ -347,8 +347,63 @@ fn helper_takes_its_chord_before_the_page() {
     assert!(host_keys(&mut rig).is_empty(), "winit saw keys that went to the view");
 }
 
+/// The chords the held-key tests use: Ctrl+Shift+H, then Alt+Left.
+fn held_chords() -> Vec<Chord> {
+    let chord = |key, ctrl, alt, shift| Chord { ctrl, alt, shift, super_: false, key };
+    vec![chord(ChordKey::Char('h'), true, false, true), chord(ChordKey::Arrow(Arrow::Left), false, true, false)]
+}
+
+/// How many chords the helper has told so far, after what is still arriving.
+fn told(rig: &mut Rig) -> usize {
+    rig.helper().drain_for(0.4);
+    rig.helper().events.iter().filter(|e| matches!(e, Event::Chord(_))).count()
+}
+
+/// A chord held down is told once, though the X server repeats the key; pressed again after its release it is told again,
+/// and so it is after the keyboard left the view and came back with the key still down, where the release is not the
+/// view's to see.
+#[test]
+fn helper_tells_a_held_chord_once() {
+    let mut rig = Rig::start(None);
+    let url = rig.page_url("/page");
+    rig.open_helper_with(&[], RECT, &url, held_chords());
+    rig.tell(Tell::Show);
+    ready(&mut rig);
+    rig.wait_page(RECT);
+    rig.screen.motion(1500, 900);
+    rig.tell(Tell::FocusView);
+    std::thread::sleep(Duration::from_millis(150));
+
+    let hold = |rig: &mut Rig, down: bool| {
+        let keys = ["Control_L", "Shift_L", "h"];
+        if down {
+            keys.iter().for_each(|k| rig.screen.key_event(k, true));
+        } else {
+            keys.iter().rev().for_each(|k| rig.screen.key_event(k, false));
+        }
+    };
+    hold(&mut rig, true);
+    std::thread::sleep(Duration::from_millis(1800)); // the repeat starts after about 0.66 s and runs at 25 a second
+    hold(&mut rig, false);
+    assert_eq!(told(&mut rig), 1, "a held chord was told again at its repeats: {:?}", rig.helper().events);
+
+    rig.screen.key("h", &["Control_L", "Shift_L"]);
+    rig.helper().wait_event(|e| *e == Event::Chord(0), 5.0);
+    assert_eq!(told(&mut rig), 2, "a chord pressed after its release was not told");
+
+    // held while the keyboard goes to the window and back: the repeats that follow are one more press
+    hold(&mut rig, true);
+    std::thread::sleep(Duration::from_millis(100));
+    rig.tell(Tell::FocusParent);
+    std::thread::sleep(Duration::from_millis(150));
+    rig.tell(Tell::FocusView);
+    std::thread::sleep(Duration::from_millis(1800));
+    hold(&mut rig, false);
+    assert_eq!(told(&mut rig), 4, "the chord held across a move of the keyboard was told {:?}", rig.helper().events);
+}
+
 /// A navigation off the granted origin, a new window and a download are refused and told to the window with their
-/// addresses; none of them reaches the network, and none replaces the page.
+/// addresses when a person started them; none of them reaches the network, and none replaces the page.
 #[test]
 fn helper_sends_other_origins_outside() {
     let mut rig = Rig::start(None);
@@ -358,9 +413,11 @@ fn helper_sends_other_origins_outside() {
     ready(&mut rig);
     let port = rig.server.port;
 
-    // another origin that the proxy would let through: the same address, another port
+    // another origin that the proxy would let through: the same address, another port, by a link clicked
     let second = Server::start();
-    rig.tell(Tell::Navigate(rig.page_url(&format!("/leave?to=http://127.0.0.1:{}/elsewhere", second.port))));
+    rig.tell(Tell::Navigate(rig.page_url(&format!("/link?to=http://127.0.0.1:{}/elsewhere", second.port))));
+    std::thread::sleep(Duration::from_secs(1));
+    rig.screen.click(RECT.x + 200, RECT.y + 200);
     let left = format!("http://127.0.0.1:{}/elsewhere", second.port);
     rig.helper().wait_event(|e| *e == Event::Outside(left.clone()), 20.0);
 
@@ -388,6 +445,87 @@ fn helper_sends_other_origins_outside() {
         std::thread::sleep(Duration::from_millis(50));
     }
     assert!(!rig.helper().events.contains(&Event::Outside(other)));
+}
+
+/// What no person started is refused and told to no one: a page's frames (its own blank and `srcdoc` frames load, as does
+/// one of its own origin; a frame of another origin and a `data` frame do not), a script that sets the address, and a
+/// redirect to another origin, which ends no load as ready. Nothing of it reaches the network.
+#[test]
+fn helper_refuses_what_no_person_started_and_says_nothing() {
+    let mut rig = Rig::start(None);
+    let second = Server::start();
+    let url = rig.page_url(&format!("/frames?to=http://127.0.0.1:{}/in-frame", second.port));
+    rig.open_helper(&url);
+    rig.tell(Tell::Show);
+    ready(&mut rig);
+    rig.server.wait_report("frames", |v| v == "loaded", 20.0);
+    rig.server.wait_report("srcdoc", |v| v == "1", 20.0);
+    assert!(rig.server.saw("/framed"), "the page's own frame never loaded");
+    rig.tell(Tell::Navigate(rig.page_url(&format!("/leave?to=http://127.0.0.1:{}/scripted", second.port))));
+    rig.helper().drain_for(2.0);
+    let ready_before = rig.helper().events.iter().filter(|e| **e == Event::Ready).count();
+    rig.tell(Tell::Navigate(rig.page_url(&format!("/redirect?to=http://127.0.0.1:{}/redirected", second.port))));
+    std::thread::sleep(Duration::from_secs(2));
+    rig.helper().drain_for(0.5);
+    let events = rig.helper().events.clone();
+    assert!(!events.iter().any(|e| matches!(e, Event::Outside(_) | Event::Gone(_))), "a refusal nobody started was told: {events:?}");
+    let ready_after = events.iter().filter(|e| **e == Event::Ready).count();
+    assert_eq!(ready_after, ready_before, "the refused redirect ended as a ready page: {events:?}");
+    assert!(second.requests().is_empty(), "a refusal reached the network: {:?}", second.requests());
+}
+
+/// The end of the page is told once and the helper ends, so the window builds another: the page closes its window, the
+/// web process is killed, or the page does not load.
+#[test]
+fn helper_says_gone_when_the_page_ends() {
+    // the page closes its window
+    let mut rig = Rig::start(None);
+    let url = rig.page_url("/close");
+    rig.open_helper(&url);
+    rig.tell(Tell::Show);
+    rig.helper().wait_event(|e| matches!(e, Event::Gone(_)), 20.0);
+    assert!(rig.helper().end_by_eof(5.0));
+
+    // the web process is killed
+    let mut rig = Rig::start(None);
+    let url = rig.page_url("/page");
+    rig.open_helper(&url);
+    rig.tell(Tell::Show);
+    ready(&mut rig);
+    let me = rig.helper().child.id();
+    let stat = |pid: &str| std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
+    let kids: Vec<String> = std::fs::read_dir("/proc")
+        .unwrap()
+        .flatten()
+        .filter_map(|e| e.file_name().into_string().ok())
+        .filter(|pid| pid.chars().all(|c| c.is_ascii_digit()))
+        .filter(|pid| stat(pid).rsplit(") ").next().and_then(|s| s.split(' ').nth(1).map(|p| p == me.to_string())).unwrap_or(false))
+        .filter(|pid| std::fs::read_to_string(format!("/proc/{pid}/cmdline")).unwrap_or_default().contains("WebKitWebProcess"))
+        .collect();
+    assert_eq!(kids.len(), 1, "the helper's web process: {kids:?}");
+    Command::new("kill").args(["-9", &kids[0]]).spawn().unwrap().wait().unwrap();
+    rig.helper().wait_event(|e| matches!(e, Event::Gone(_)), 20.0);
+
+    // nothing listens at the address
+    let mut rig = Rig::start(None);
+    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    rig.open_helper(&format!("http://127.0.0.1:{port}/page"));
+    rig.tell(Tell::Show);
+    rig.helper().wait_event(|e| matches!(e, Event::Gone(_)), 20.0);
+    assert!(!rig.helper().events.contains(&Event::Ready), "a page that did not load was ready: {:?}", rig.helper().events);
+}
+
+/// A line the helper cannot read is said by where it went wrong, never by its text, which can hold a grant's address.
+#[test]
+fn helper_logs_no_address_of_a_line_it_cannot_read() {
+    let mut rig = Rig::start(None);
+    let url = rig.page_url("/page");
+    rig.open_helper(&url);
+    rig.helper().send(r#"{"Zoom":"http://127.0.0.1:1236/n1-grant-token/home.html"}"#);
+    std::thread::sleep(Duration::from_millis(800));
+    let said = rig.helper().stderr.lock().unwrap().clone();
+    assert!(said.contains("cannot read") && said.contains("column"), "the helper said nothing of the line: {said:?}");
+    assert!(!said.contains("grant-token") && !said.contains("1236"), "the helper logged the line's text: {said:?}");
 }
 
 /// The page lays out at the rectangle's width over the window's scale, at each Xft.dpi, and with a GDK scale in the

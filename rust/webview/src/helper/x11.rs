@@ -1,5 +1,5 @@
-//! What wry has no call for, on the helper's own Xlib connection: the children of a window, a window's background and the
-//! input focus.
+//! What wry has no call for, on the helper's own Xlib connection: a window's background and the input
+//! focus.
 
 use x11_dl::xlib::{Display, Xlib};
 
@@ -16,18 +16,6 @@ impl X {
             return Err("the X display cannot be opened".into());
         }
         Ok(X { xlib, dpy })
-    }
-
-    pub fn children(&self, parent: u64) -> Vec<u64> {
-        let (mut root, mut up, mut kids, mut n) = (0, 0, std::ptr::null_mut(), 0u32);
-        let mut out = Vec::new();
-        unsafe {
-            if (self.xlib.XQueryTree)(self.dpy, parent, &mut root, &mut up, &mut kids, &mut n) != 0 && !kids.is_null() {
-                out.extend((0..n as usize).map(|i| *kids.add(i)));
-                (self.xlib.XFree)(kids.cast());
-            }
-        }
-        out
     }
 
     /// Background none: the X server leaves what is on the screen when the window is mapped or exposed, where a

@@ -82,14 +82,17 @@ URL (a URL carries a grant).
    (`Open` first, with the window's X id, the address, the bounds and the chords; then `Show`, `Hide`, `Bounds`, `Zoom`,
    `Navigate`, `FocusView`, `FocusParent`) on the helper's standard input, which only the window writes, and, on its
    standard output, a `Hello` (`protocol` and the linked WebKitGTK version) as the first line and then one `Event` a line.
-   A line of JSON the helper cannot read is told on its standard error and skipped; a line that is not UTF-8 ends it. `sot-webview --probe` prints the hello and
+   A line of JSON the helper cannot read is told on its standard error by the kind of its fault, its column and its length, never by its text (a line can carry a
+   grant's address), and skipped; a line that is not UTF-8 ends it. `sot-webview --probe` prints the hello and
    ends, opening no display. Tests: `every_command_and_event_is_one_json_line_that_reads_back`,
-   `probe_prints_protocol_and_webkit_version`.
+   `probe_prints_protocol_and_webkit_version`, `helper_logs_no_address_of_a_line_it_cannot_read`.
 10. **The helper's view fills the window's rectangle and is the window's again at any cut.** `Open` builds the view
    hidden, with no page and no host channel (no IPC handler, so no `window.ipc`), as a child X window of the window's
-   X window, in the bounds given in physical pixels, and then loads the address; `Ready` is the page's load finishing.
-   The X backgrounds of wry's container and of WebKit's window are set to none right after the build: with them black,
-   every cut back to the page shows a black frame. A hide and a show flush GDK's display. With the window presenting
+   X window, in the bounds given in physical pixels, and then loads the address; `Ready` is the page's load finishing,
+   which a failed or refused load does not. The two X windows the helper moves the keyboard between and sets the backgrounds
+   of, wry's container and WebKit's own, are read from GTK, so two helpers built in one window never take each other's.
+   Their backgrounds are set to none right after the build: with them black,
+   every cut back to the page shows a black frame. With the window presenting
    its frame and then the helper hiding the view, and the view then shown, 40 cuts read from the X screen show no black
    and no mixed frame (the other order, the view hidden and then the frame presented, shows the window's last picture for
    the time between the two). `Bounds` moves the view; `Navigate` keeps the current page's fragment (guarantee 2);
@@ -99,34 +102,46 @@ URL (a URL carries a grant).
    `helper_built_hidden_shows_nothing_until_shown`, `helper_navigate_keeps_the_fragment`,
    `helper_focus_calls_move_the_keys`, `helper_ends_at_stdin_eof`.
 11. **A computer with the libraries and not their development packages builds the helper.**
-   `scripts/build-webview-helper.sh SYSROOT [CARGO ARGS]` writes stand-in link flags and versions for GTK 3 and WebKitGTK
-   4.1 from the installed libraries (the versions from the packages that own them) when pkg-config does not know them,
-   installs nothing and runs cargo with them; where pkg-config knows them it writes nothing. Debian-family computers.
-   Test: `scripts/tests/test-build-webview-helper.sh` (skips with its reason where the runtime is missing).
+   `scripts/build-webview-helper.sh [CARGO ARGS]` writes stand-in link flags and versions for GTK 3 and WebKitGTK
+   4.1 from the installed libraries (the versions from the packages that own them) into `webview-sysroot` under cargo's
+   target folder when pkg-config does not know them, replacing that one folder and no other, installs nothing and runs
+   cargo with them; where pkg-config knows them it writes nothing. Debian-family computers. Test: `scripts/tests/test-build-webview-helper.sh` (skips with its reason where the runtime is missing).
 12. **The helper reaches this computer's own address only.** Before its first address the helper sets `DEAD_PROXY` on the
    view's data manager through WebKitGTK's own API, with `127.0.0.1` the one name exempt, and turns WebRTC off in the
    view's settings, so a page of this computer loads and a request to `localhost`, to this computer's address on its
-   network or to a link-local address never leaves it, and no datagram goes to a STUN server. wry's own proxy setting gives
+   network or to a link-local address never leaves it, and no datagram goes to a STUN server. A page reaches every
+   service on `127.0.0.1`, other ports and other people's among them, as guarantee 3 says for Windows; closing that is
+   the pages subsystem's (a `Content-Security-Policy` on the granted page). wry's own proxy setting gives
    WebKit no exempt names and so breaks the page itself, which is why it is not used. A view that cannot be given the proxy
    is not built: `Gone`. Tests: `helper_reaches_loopback_only` (the same request from outside the view arrives, so it
    can tell) and `helper_reaches_no_link_local_address` (a connection of the test's own to the address shows the computer
    routes it, and the test is skipped, with its reason, where it does not). Not measured: WebRTC with the setting off,
    since the WebKitGTK the tests ran on has no `RTCPeerConnection` with the setting on or off, so the check that no
    datagram reaches a STUN server was not seen to fail without the setting.
-13. **The helper takes the window's chords from the page and sends everything else outside.** GTK's key-press handler on
-   the WebKit widget, which runs before WebKit's own, converts a key (GDK's key value and the modifiers held, `from_gdk_key`:
-   letters, digits, F1 to F24 and the arrows; GDK reports a letter held with Shift as its capital) and, when it is one of
-   the chords of `Open`, stops it, so the page does not see it, and says `Chord(index)`. A navigation off the granted origin
-   (`Origin::admits`, moved by `Navigate`), a new window and a download are refused and said as `Outside(url)`. Tests:
-   `gdk_keys_convert_to_chords`, `helper_takes_its_chord_before_the_page`, `helper_sends_other_origins_outside`.
+13. **The helper takes the window's chords from the page and sends outside only what a person started.** GTK's key-press
+   handler on the WebKit widget, which runs before WebKit's own, converts a key (GDK's key value and the modifiers held,
+   `from_gdk_key`: letters, digits, F1 to F24 and the arrows; GDK reports a letter held with Shift as its capital) and, when
+   it is one of the chords of `Open`, stops it, so the page does not see it, and says `Chord(index)` once while the key is
+   held (the X server's repeats are stopped and not said; the release, or a `FocusView` or `FocusParent`, ends the hold).
+   The helper's own `decide-policy` admits a navigation to the granted origin (`Origin::admits`, moved by `Navigate`)
+   and a page's own `about:blank` and `about:srcdoc`, which reach no network, and refuses every other navigation and every
+   new window; a refusal is said as `Outside(url)` only when WebKit marks it as started by the person (a click), so a
+   frame, a script or a redirect that goes elsewhere is refused and says nothing, and a download is said as `Outside`.
+   Tests: `gdk_keys_convert_to_chords`, `helper_takes_its_chord_before_the_page`, `helper_tells_a_held_chord_once`,
+   `helper_sends_other_origins_outside`, `helper_refuses_what_no_person_started_and_says_nothing`.
 14. **The page lays out at the window's scale.** WebKitGTK already lays a page out at the scale of the resource database's
    `Xft.dpi`, so `Zoom(scale)` sets the view's zoom to the scale over `gtk-xft-dpi / 1024 / 96` (a zoom of the scale itself
-   doubles the page at any Xft.dpi but 96). The helper removes `GDK_SCALE` and `GDK_DPI_SCALE` from its own environment
-   before GTK starts, since both change the layout width and the window reads neither. Test:
-   `helper_zoom_follows_the_window_scale` (Xft.dpi 96, 144 and 192, and each variable set).
+   doubles the page at any Xft.dpi but 96). The helper holds GDK's window scale to 1 after GTK starts (a desktop's
+   scale in its XSETTINGS, or `GDK_SCALE`, would lay the page out at twice the width the window gave it) and removes
+   `GDK_DPI_SCALE` from its own environment before GTK starts, which scales the layout and which the window reads
+   not. Test: `helper_zoom_follows_the_window_scale` (Xft.dpi 96, 144 and 192, and each variable set).
 15. **The helper's page has no host channel.** No IPC handler is set, so `window.ipc`, `window.webkit` and `window.chrome`
    do not exist, and the view is incognito: what a page stores does not outlive the helper and no file is written under
    the helper's home, data or cache folders. Test: `view_has_no_host_channel`.
+16. **The end of the page is told once, and the helper ends.** `Gone(words)` is said, and the helper ends, when the page
+   closes its window (WebKit's view is destroyed), when WebKit's web process ends and when a load fails other than by
+   being cancelled; the window builds another view. A cancelled load (a refused redirect, one another replaced) says
+   nothing. Test: `helper_says_gone_when_the_page_ends`.
 
 The neutral chord (`Chord`) is a lowercase letter or another character, F1 to F24 or an arrow, with Ctrl, Alt, Shift and
 Super as flags. The window converts its resolved key table's chords to it (the table, and what `Primary` means, are the
@@ -135,8 +150,9 @@ window's); a chord the form cannot express is not taken from the page, a stated 
 is guarantee 8, and the helper's, from GDK key values, guarantee 13.
 
 Limits of the helper: nothing starts it yet, so a page of the window reaches it only through the tests. A shifted digit
-or other symbol is not a chord on Linux (GDK reports its symbol). Not measured: a window manager
-(focus under click-to-focus), the flush of GDK's display after a hide or a show (kept; no effect was measured), the window's own wgpu frame as the frame the cut shows, hardware GL, Wayland, a desktop's
+or other symbol is not a chord on Linux (GDK reports its symbol). A link a person clicks inside a page's own frame, to another
+origin, is said as `Outside` like one in the page. Not measured: that WebKitGTK marks a touch or a keyboard activation of a link as started by a person, a window manager
+(focus under click-to-focus), the window's own wgpu frame as the frame the cut shows, hardware GL, Wayland, a desktop's
 XSETTINGS, Ubuntu 22.04 and 24.04.
 
 Limits of the Windows view:
@@ -161,7 +177,7 @@ bus, and each starts a private X server with no window manager and a stand-in wi
 that reports back to a loopback server what the view lets it see, the server of `tests/common/server.rs`, which the
 Windows view's desktop tests use too. The hosted Linux job (`rust.yml`) installs
 `libwebkit2gtk-4.1-dev` and runs them. On a computer without the development packages:
-`dbus-run-session -- scripts/build-webview-helper.sh SYSROOT test -p sot-webview --features helper -- --test-threads 1`. The fake (`fake::fake(&spec)`, behind the `fake` feature outside this crate's own tests) records
+`dbus-run-session -- scripts/build-webview-helper.sh test -p sot-webview --features helper -- --test-threads 1`. The fake (`fake::fake(&spec)`, behind the `fake` feature outside this crate's own tests) records
 each call in order in a `Probe` and loads as a view does, with `keep_fragment` applied; a test queues events through the
 `Events` it built the `Spec` with.
 
