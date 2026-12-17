@@ -7,7 +7,7 @@ HTTPS, trusting exactly the server certificate the invitation names. The crate (
 of ours, and on `ring`, `rustls`, `reqwest`, `sha2`, `base64`, `serde`, `serde_json` and `tokio`; the daemon uses it (the daemon's half, below) and no window code does yet. It holds seven parts: the key, the pinned connection, the protocol's text forms, the signature on a
 request, the messages of the join, the read, the change and the log with the invitation, the store, and the link. The protocol is the specification's
 version 1, kept in its own repository, at its revision 8, a draft that adds goals, notes, four fields of a task, its state
-`ready`, a pointer's `path` and one form for a pointer's address; `src/fixtures/vectors.json` is that revision's worked
+`ready`, a pointer's `path` and `state` and one form for a pointer's address; `src/fixtures/vectors.json` is that revision's worked
 examples, copied unchanged (it carries `"revision": 8`; the file's SHA-256 is
 `de0a3f509693dd5a41d25978ba2fa566e08df793d13697d1e58ccd1a1d7bcbf7`). A server of revision 7 refuses a kind, a field or a
 value it does not know as `bad_request`, so what revision 8 added works only against a server that has it. The log
@@ -194,7 +194,7 @@ restart begins with no correction and no remembered address. The store has no ne
     change id. An `outbox.json` that does not parse, has another version or is over 64 MiB is `StoreError::Damaged`,
     whose words name the file; it is left as it is, because it holds the person's unsent work, and the open fails.
     `needs_revision_8(&Set)` says whether a set names something only revision 8 has (the kinds `goal` and `note`, a task's
-    `done_when`, `goal`, `by_person` and `result`, a pointer's `path`, a task's state `ready`), so a caller can say that a
+    `done_when`, `goal`, `by_person` and `result`, a pointer's `path` and `state`, a task's state `ready`), so a caller can say that a
     server which refused such a change as `bad_request` is older than the change. Limits: a set's ids, times and values are checked only against the message bounds, so a value the server refuses
     (a `state` or `level` outside its words, `revoked` other than true, a date not of the form, `addresses` empty or
     past 32, an id not of its form, `made_at` below 0, a right the person lacks) is queued and comes back refused; a

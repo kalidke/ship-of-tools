@@ -881,6 +881,8 @@ fn goals_notes_and_a_tasks_new_fields_are_queued() {
     store.queue(task.collect(), 3, "page").unwrap();
     let path = of("pointer", OTHER, "path", text("julia/pkg"));
     store.queue(vec![path], 4, "page").unwrap();
+    let ended = of("pointer", OTHER, "state", text("ended"));
+    store.queue(vec![ended], 4, "page").unwrap();
     // A field no kind has is still refused, a goal's included.
     let e = store.queue(vec![of("goal", OTHER, "colour", Value::Null)], 5, "page").unwrap_err();
     assert!(words(e).contains("colour"));
@@ -898,6 +900,7 @@ fn what_only_revision_8_knows_is_told_from_what_revision_7_knew() {
         of("task", OTHER, "result", text("x")),
         of("task", OTHER, "state", text("ready")),
         of("pointer", OTHER, "path", Value::Null),
+        of("pointer", OTHER, "state", text("ended")),
     ];
     for s in &new {
         assert!(crate::needs_revision_8(s), "{} {}", s.kind, s.field);

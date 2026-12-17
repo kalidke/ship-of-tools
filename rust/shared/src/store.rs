@@ -31,7 +31,7 @@ pub(crate) const MAX_OUTBOX: u64 = 64 << 20;
 /// The fields a person's change may set, by kind (specification section 6, without the fields only the server sets).
 const SETTABLE: [(&str, &[&str]); 10] = [
     ("node", &["type", "name", "state"]),
-    ("pointer", &["node", "type", "address", "path", "role"]),
+    ("pointer", &["node", "type", "address", "path", "role", "state"]),
     ("right", &["node", "holder", "level"]),
     ("member", &["name"]),
     ("key", &["label", "revoked"]),
@@ -59,12 +59,13 @@ const SETTABLE: [(&str, &[&str]); 10] = [
 ];
 
 /// The fields that revision 8 of the specification added to kinds revision 7 had.
-const ADDED_IN_8: [(&str, &str); 5] = [
+const ADDED_IN_8: [(&str, &str); 6] = [
     ("task", "done_when"),
     ("task", "goal"),
     ("task", "by_person"),
     ("task", "result"),
     ("pointer", "path"),
+    ("pointer", "state"),
 ];
 
 /// Whether `set` names something a server of revision 7 does not know (a kind, a field or the task state `ready`), which
