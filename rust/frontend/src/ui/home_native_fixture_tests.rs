@@ -411,15 +411,17 @@ impl State {
     #[cfg(target_os = "linux")]
     fn home_page_through_the_helper(&mut self) -> Result<()> {
         use std::io::{Read, Write};
+        // A link a killed run left beside this program goes first; the helper built before the test is in the profile's
+        // folder, the nearest above this program that holds it, wherever Cargo puts the program itself.
         let exe = std::env::current_exe()?;
-        let built = exe.parent().and_then(std::path::Path::parent).map(|dir| dir.join("sot-webview")).filter(|p| p.is_file());
+        let beside = exe.with_file_name("sot-webview");
+        let _ = std::fs::remove_file(&beside);
+        let built = exe.ancestors().skip(1).map(|dir| dir.join("sot-webview")).find(|p| p.is_file());
         let Some(built) = built else {
             anyhow::ensure!(std::env::var_os("WEBVIEW_HELPER_REQUIRED").is_none(), "no sot-webview is built beside this test's target folder, and one is required");
             println!("SKIPPED: no sot-webview is built beside this test's target folder");
             return Ok(());
         };
-        let beside = exe.with_file_name("sot-webview");
-        let _ = std::fs::remove_file(&beside);
         std::os::unix::fs::symlink(&built, &beside)?;
         let result = (|| {
             // a page server: every request is kept, every answer is a small page

@@ -373,9 +373,9 @@ pub struct Rig {
     pub xvfb: Xvfb,
 }
 
+/// An example program of this crate: Cargo puts it in `examples`, beside the crate's own program.
 pub fn exe(name: &str) -> std::path::PathBuf {
-    let me = std::env::current_exe().unwrap();
-    me.parent().unwrap().parent().unwrap().join("examples").join(name)
+    std::path::Path::new(env!("CARGO_BIN_EXE_sot-webview")).with_file_name("examples").join(name)
 }
 
 impl Rig {

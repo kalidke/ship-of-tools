@@ -150,16 +150,19 @@ async fn a_host_end_on_the_lane_ends_the_host_and_its_child() {
     assert!(gone(pid), "the child is ended and reaped");
 }
 
-/// `host.interrupt` reaches the child: a stand-in that traps SIGINT says so, and keeps running.
+/// `host.interrupt` reaches the child: a stand-in that traps SIGINT says so, and keeps running. The host answers its
+/// endpoint as soon as it has started its child, so the stand-in says when its trap is set: an interrupt before that ends
+/// it, as any program that has not yet set one.
 #[tokio::test]
 async fn a_host_interrupt_reaches_the_child() {
     let root = tempfile::tempdir().expect("a temporary folder");
     let said = root.path().join("said");
-    let body = format!("trap 'echo interrupted > \"{}\"' INT; while :; do sleep 0.1; done", said.display());
+    let body = format!("trap 'echo interrupted > \"{0}\"' INT; echo ready > '{0}'; while :; do sleep 0.1; done", said.display());
     let launch = launch(root.path(), &body);
     let dir = launch.dir.clone();
     let host = tokio::spawn(serve(launch, signal(), std::future::pending()));
     let mut lane = connect(&dir).await;
+    holds(&said, "ready").await;
     send(&mut lane, wire::INTERRUPT).await;
     holds(&said, "interrupted").await;
     send(&mut lane, wire::END).await;
