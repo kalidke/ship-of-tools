@@ -226,3 +226,12 @@ fn a_helper_that_ends_unasked_is_told_once_in_its_own_words() {
     let seen = wait_for(&events, |e| matches!(e, Event::Gone(_)));
     assert_eq!(seen, [Event::Gone("the web view's helper ended: the display went away".into())]);
 }
+
+#[test]
+fn the_helper_is_started_for_x11_and_keeps_the_rest_of_the_windows_environment() {
+    let folder = Folder::new();
+    let helper = folder.helper(&format!("{HELLO}\necho \"$GDK_BACKEND $SOT_WEBVIEW_TEST_KEPT\" > $DIR/env\ncat > /dev/null"));
+    std::env::set_var("SOT_WEBVIEW_TEST_KEPT", "kept");
+    drop(open_at(&helper, BOUND).expect("a view"));
+    assert_eq!(folder.read("env").trim(), "x11 kept");
+}
