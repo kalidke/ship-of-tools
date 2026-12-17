@@ -65,6 +65,15 @@ async fn publish<L: Listener>(weak: Weak<Chat<L>>, hub: Arc<Hub>, rows: Workspac
     }
 }
 
+/// The channels a count's catch-up reads: each mapped channel once, but those that deliver mail (a floor is set), whose pass
+/// recovers what the socket missed.
+pub(super) fn catching<'a>(mappings: impl Iterator<Item = (&'a str, &'a str, Option<&'a sot_protocol::chat::Ts>)>) -> Vec<String> {
+    let mut channels: Vec<String> = mappings.filter(|(_, _, floor)| floor.is_none()).map(|(_, channel, _)| channel.to_string()).collect();
+    channels.sort();
+    channels.dedup();
+    channels
+}
+
 /// The channels with a count and a session, each with at most `MAX_COUNT_ROWS` sessions, and the first `MAX_COUNTED` of
 /// them in workspace and channel order: the event says nothing of the channels past them, and a window's total may be short.
 fn counts_of(counted: &[(String, String, sot_chat::count::Count)], sessions: &[(String, String, String)]) -> ChatCounts {

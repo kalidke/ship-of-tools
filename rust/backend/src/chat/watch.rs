@@ -337,7 +337,7 @@ impl Hub {
         desk.ending = Some(ask);
         let kick = desk.kick.clone();
         drop(desks);
-        let own = Own { hub: self.clone(), workspace, kick, service: service.clone(), chat: chat.clone(), rows: rows.clone(), known: BTreeSet::new(), told: BTreeSet::new(), mail: None };
+        let own = Own { hub: self.clone(), workspace, kick, service: service.clone(), chat: chat.clone(), rows: rows.clone(), known: BTreeSet::new(), told: BTreeSet::new(), mail: None, catch: None };
         tokio::spawn(own.run(watches, ending));
         Ok(())
     }
@@ -478,6 +478,24 @@ struct Own {
     told: BTreeSet<String>,
     /// The delivery, when the hub's `chat.toml` maps a delivering channel.
     mail: Option<Mail>,
+    /// The reads that catch the counts up after each socket hello but the first.
+    catch: Option<Catch>,
+}
+
+/// What an owner keeps to catch its counts up: the channels it reads (the mapped ones that do not deliver mail, whose pass
+/// recovers theirs), the highest gap number it has seen, the instant it started, and the read in flight.
+struct Catch {
+    channels: Vec<String>,
+    gap: u64,
+    started: Ts,
+    tx: mpsc::Sender<Caught>,
+    read: Option<AbortOnDrop>,
+}
+
+/// One channel's newest page, read after a gap.
+struct Caught {
+    channel: String,
+    page: Vec<ChatRecord>,
 }
 
 /// What a job of the delivery hands back to the owner.
@@ -663,7 +681,8 @@ impl Own {
     async fn run(mut self, mut watches: Watches, mut ending: mpsc::UnboundedReceiver<oneshot::Sender<()>>) {
         let (done_tx, mut done_rx) = mpsc::channel::<Fetched>(MAX_CHANNELS);
         let (mail_tx, mut mail_rx) = mpsc::channel::<Done>(8);
-        self.open_counts();
+        let (caught_tx, mut caught_rx) = mpsc::channel::<Caught>(MAX_CHANNELS);
+        self.open_counts(caught_tx);
         self.mail = self.open_mail(mail_tx);
         loop {
             let at = self.mail.as_ref().and_then(|m| m.wake);
@@ -671,6 +690,7 @@ impl Own {
                 _ = self.kick.notified() => self.sync(&mut watches, &done_tx),
                 Some(f) = done_rx.recv() => self.finish(&mut watches, f),
                 Some(d) = mail_rx.recv() => self.returned(d),
+                Some(c) = caught_rx.recv() => self.caught(c),
                 Some(done) = ending.recv() => self.end_mail(done).await,
                 _ = async { match at { Some(t) => tokio::time::sleep_until(t).await, None => std::future::pending().await } } => {}
                 wake = watches.wait(&self.service, LOOK) => match wake {
@@ -710,15 +730,56 @@ impl Own {
     /// The counter of this workspace's mapped channels, made before the socket is first taken, so no record of one falls
     /// before it: the person's id as the start's check read it, and each channel of the unit's plan counted. A plan that is
     /// no longer this service's gives none (the service was replaced), and nothing is counted.
-    fn open_counts(&self) {
+    fn open_counts(&mut self, tx: mpsc::Sender<Caught>) {
         let Some(plan) = self.chat.plan_of(&self.workspace, &self.service) else { return };
         let person = self.service.api().ok().and_then(|api| api.person_id());
         let counter = Counter::new(person.as_deref(), plan.mappings().map(|(_, channel, _)| channel));
         lock(&self.hub.counters).insert(self.workspace.clone(), counter);
+        let channels = super::counts::catching(plan.mappings());
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+        let started = Ts::parse(&format!("{}.{:06}", now.as_secs(), now.subsec_micros())).expect("seconds and six digits are a timestamp");
+        self.catch = Some(Catch { channels, gap: 0, started, tx, read: None });
+    }
+
+    /// A socket hello after the first owes the counts a read: the newest page of each channel the counts watch, one after
+    /// another through the workspace's one read pace, on a task of its own so no drawer's read waits behind it. A read
+    /// still going when the next hello comes is dropped for the new one. The first gap is the start's: with no mark known,
+    /// nothing before the start may count, so there is nothing to read.
+    fn catch_up(&mut self, gap: u64) {
+        let Some(catch) = &mut self.catch else { return };
+        let first = catch.gap == 0;
+        if gap <= catch.gap {
+            return;
+        }
+        catch.gap = gap;
+        if first || catch.channels.is_empty() {
+            return;
+        }
+        let (service, channels, tx) = (self.service.clone(), catch.channels.clone(), catch.tx.clone());
+        catch.read = Some(AbortOnDrop(
+            tokio::spawn(async move {
+                for channel in channels {
+                    let Ok(api) = service.api() else { return };
+                    let Ok(query) = Bounds::new(None, None, None).and_then(|b| HistoryQuery::new(&channel, None, b, MAX_PAGE)) else { continue };
+                    match api.history(&query, None).await {
+                        Ok(page) => drop(tx.send(Caught { channel, page: page.records }).await),
+                        Err(e) => tracing::debug!(channel, code = ?read_code(&e), "project chat: a count's catch-up read failed"),
+                    }
+                }
+            })
+            .abort_handle(),
+        ));
+    }
+
+    /// A channel's page, whole, to the counter.
+    fn caught(&mut self, c: Caught) {
+        let Some(started) = self.catch.as_ref().map(|c| c.started.clone()) else { return };
+        self.hub.count_with(&self.workspace, |counter| counter.catch_up(&c.channel, &c.page, &started));
     }
 
     /// One take of the socket: the counts see it before the delivery consumes it.
     fn hand_over(&mut self, arrived: Arrived) {
+        self.catch_up(arrived.gap);
         if !arrived.events.is_empty() {
             self.hub.count_with(&self.workspace, |c| arrived.events.iter().for_each(|e| c.event(e)));
         }

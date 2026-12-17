@@ -415,8 +415,11 @@ this too. A post you make yourself
 clears what came before it. Only top-level posts are counted; a reply in a thread is not.
 
 The count comes from the posts the computer that runs your sessions receives while it runs: it starts at zero when
-that computer's Ship of Tools daemon starts and again when any project's channel is paired or unpaired, a post made while the daemon was down or its connection to Slack was
-being made again is not counted, and reading a channel in Slack's own app does not clear it here.
+that computer's Ship of Tools daemon starts and again when any project's channel is paired or unpaired, and a post made while the daemon was down is not counted. When the
+connection to Slack is made again (Slack ends it from time to time), the newest 20 posts of each counted channel are read
+once, and the posts among them that were made since the daemon started and that the computer had not received are
+counted; a channel whose posts reach the session as mail is not read, since the mail's own read recovers them.
+Reading a channel in Slack's own app does not clear the count here.
 
 ## Mail to the session
 

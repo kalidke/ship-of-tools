@@ -350,3 +350,64 @@ fn a_mention_is_the_persons_id_in_a_mention_token_alone() {
     twice.record(&said(30, "no token"));
     assert_eq!(twice.count(C), Count { posts: 1, mentions: 1, more: false });
 }
+
+/// A read of a channel's newest page after a gap: a post of another member newer than the start and the mark that the page
+/// holds is counted, once however often the page is read; one the start did not precede, or one at or before the mark, is not.
+#[test]
+fn a_catch_up_counts_a_new_post_once_and_none_from_before_the_start() {
+    let mut c = counter();
+    let start = at(100);
+    let page = [post(150), post(120), post(90), post(50)];
+    c.catch_up(C, &page, &start);
+    assert_eq!(posts(&c), 2, "the two after the start, not the two before it");
+    c.catch_up(C, &page, &start);
+    assert_eq!(posts(&c), 2, "a page read again counts nothing twice");
+    c.record(&post(150));
+    assert_eq!(posts(&c), 2, "nor does the socket's own copy of one the page held");
+    c.record(&post(160));
+    c.catch_up(C, &[post(160), post(150), post(120)], &start);
+    assert_eq!(posts(&c), 3, "a post the socket gave and a later page holds counts once");
+    // A mark the person set holds against a page: what the mark covers is never counted.
+    let mut marked = counter();
+    marked.seen(C, &at(130));
+    marked.catch_up(C, &page, &start);
+    assert_eq!(posts(&marked), 1, "only the post after the mark");
+    // With no person known nothing counts.
+    let mut nobody = Counter::new(None, [C]);
+    nobody.catch_up(C, &page, &start);
+    assert_eq!(nobody.count(C), Count::default());
+    // A channel not counted is nobody's.
+    counter().catch_up("C0ZZZZ", &page, &start);
+}
+
+/// The page is handed over whole: a counted post inside its range that the page lacks was deleted where the socket never
+/// said so, and leaves; one older or newer than the page is not the page's to say, and stays.
+#[test]
+fn a_counted_post_the_page_lacks_leaves_the_count_and_the_ones_outside_it_stay() {
+    let mut c = counter();
+    for ts in [110, 120, 130, 140, 150, 160] {
+        c.record(&post(ts));
+    }
+    assert_eq!(posts(&c), 6);
+    c.catch_up(C, &[post(150), post(140), post(120)], &at(100));
+    assert_eq!(posts(&c), 5, "130 is inside the page's range and missing from it: gone; 110 and 160 are outside it and stay");
+    let mut kept = counter();
+    kept.record(&post(200));
+    kept.catch_up(C, &[post(150), post(140)], &at(100));
+    assert_eq!(kept.count(C).posts, 3, "a post newer than the page stays, and the page's two are counted");
+    // An empty page says nothing of the posts held.
+    c.catch_up(C, &[], &at(100));
+    assert_eq!(posts(&c), 5);
+}
+
+/// The person's own post in the page reads what came before it, whether or not it is before the start.
+#[test]
+fn the_persons_own_post_in_a_catch_up_page_reads_what_came_before_it() {
+    let mut c = counter();
+    c.record(&post(110));
+    c.record(&post(120));
+    c.catch_up(C, &[own(30), post(140), post(120), post(110)], &at(100));
+    assert_eq!(posts(&c), 3, "an own post before every counted post reads nothing of them");
+    c.catch_up(C, &[post(160), own(150), post(140)], &at(100));
+    assert_eq!(posts(&c), 1, "an own post at 150 reads the posts before it: only 160 is left");
+}

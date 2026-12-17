@@ -6,7 +6,7 @@ use super::chat_watch_tests::{after_hello, live, message, stamp, until, Levers};
 use crate::chat::tests::row;
 use crate::rows::WorkspaceChanged;
 use sot_chat::count::Count;
-use sot_chat::fake_slack::FakeSlack;
+use sot_chat::fake_slack::{FakeSlack, History};
 use serde_json::{json, Value};
 use sot_protocol::ops::{op, ChatChannel, ChatCounts, ChatTarget};
 use sot_protocol::{codec, Kind};
@@ -259,4 +259,55 @@ async fn a_seen_for_a_stale_row_changes_nothing() {
     assert_eq!(posts(&rig, "C0AAAA"), 1);
     assert_eq!(code(&seen(&mut window, 9, &rig.alpha, "C0AAAA", &stamp(1)).await), "none");
     told(&mut window, empty).await;
+}
+
+/// A Slack timestamp `seconds` from the clock the daemon starts its counts at.
+fn clock(seconds: i64) -> String {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() as i64;
+    format!("{}.000100", now + seconds)
+}
+
+/// Slack ends the socket as it routinely does, and the client takes another: a new hello.
+fn drop_socket(lv: &Levers) {
+    lv.feed.send(json!({"type": "disconnect", "reason": "refresh_requested"})).unwrap();
+}
+
+fn reads(lv: &Levers) -> usize {
+    lv.channel.lock().unwrap().as_ref().map_or(0, |h| h.asked().len())
+}
+
+/// A post made while the socket was down is counted when the socket is back, once however many times it is down; a post
+/// the page holds that was made before the daemon started is not, and the first socket's hello reads nothing.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_post_made_while_the_socket_was_down_is_counted_once() {
+    let (fake, lv) = live().await;
+    // The channel already holds a post made after the start, which no socket event brings: the start does not read it.
+    *lv.channel.lock().unwrap() = Some(Arc::new(History::new().post(&stamp(1)).post(&clock(5)).post(&clock(-3600))));
+    let rig = counting(&fake).await;
+    post(&lv, "C0AAAA", 1);
+    until("the live post is counted", || posts(&rig, "C0AAAA") == 1).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!((reads(&lv), posts(&rig, "C0AAAA")), (0, 1), "the start read nothing, and counted nothing it read");
+    drop_socket(&lv);
+    until("the post made while the socket was down is counted", || posts(&rig, "C0AAAA") == 2).await;
+    let first = reads(&lv);
+    assert!(first >= 1, "the hello after the first read the page");
+    drop_socket(&lv);
+    until("the next hello reads the page again", || reads(&lv) > first).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(posts(&rig, "C0AAAA"), 2, "a page read again counts nothing twice: the live post, the new one, and not the old one");
+}
+
+/// A deleted post the socket never told leaves the count when a page that spans it lacks it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_post_deleted_while_the_socket_was_down_leaves_the_count() {
+    let (fake, lv) = live().await;
+    let rig = counting(&fake).await;
+    for n in [1, 2, 3] {
+        post(&lv, "C0AAAA", n);
+    }
+    until("three live posts are counted", || posts(&rig, "C0AAAA") == 3).await;
+    *lv.channel.lock().unwrap() = Some(Arc::new(History::new().post(&stamp(1)).post(&stamp(3))));
+    drop_socket(&lv);
+    until("the deleted post leaves", || posts(&rig, "C0AAAA") == 2).await;
 }

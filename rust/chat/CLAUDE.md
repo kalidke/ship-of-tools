@@ -1435,13 +1435,35 @@ bot identity, workspace name, read-pacing instant, name cache, member list (guar
    work state, since only the bus tells that a session was made or removed (each event the socket hands over while any count
    stands resolves every session's folder again, a disk call each on the blocking pool; that is kept, since a session's folder
    can change under the task). Limits: replies are not counted and no read
-   marker of Slack's is used yet, `marks` is `unknown`; a post the hub did not receive (while its daemon was
-   down, or while the socket reconnected) is not counted unless its channel delivers mail, whose pass recovers it, and a
-   delete the hub is never told of (one lost in a reconnect, or of a post that has replies, which Slack may tell as a
-   change to a tombstone that normalization skips) leaves its post counted; a pairing or an unpairing of any project of
+   marker of Slack's is used yet, `marks` is `unknown`; a post made while the daemon was down, or since the
+   service started and before its first hello, is not counted unless its channel delivers mail, whose pass recovers it; a
+   post that has replies and was deleted, which Slack may tell as a change to a tombstone that normalization skips, leaves
+   its post counted; a pairing or an unpairing of any project of
    the workspace restarts its service and so every count and every `seen` of it, which a delivering channel's pass
    then partly recovers; a person the start's check did not learn is learned only at the service's next start, until
    which the workspace counts nothing; and a reply that was also sent to the channel is no top-level post and does not count.
+   **The catch-up read** (`Own::catch_up` and `Own::caught`, `Counter::catch_up`): each socket hello after the owner's first
+   take is a gap (guarantee 23), and the owner reads the newest page of top-level messages (`MAX_PAGE`, 20) of every mapped
+   channel that does not deliver mail (`counts::catching`, each channel once) one after another, on a task of its own, so
+   no drawer's read waits behind it, through the workspace's one read pace; a read still going when the next hello comes
+   is dropped for it, and a read that fails is dropped with one debug line, the next hello reading again. Each page goes
+   to the counter whole: another member's post newer than the instant the owner started and than the channel's mark joins
+   the count once however often it is read (so a post the socket already gave is not counted twice, and one from before
+   the start never is, since with no mark known nothing older than the start may count); a counted post inside the page's
+   range that the page lacks was deleted where no event told, and leaves; a post older or newer than the page is not the
+   page's to say; the person's own post in the page reads what came before it. The first take of an owner reads nothing:
+   with no mark known nothing before the start may count, so the start's read could count only the few seconds between
+   the owner's start and its first hello, a post of which is lost. Limits:
+   a gap that ends before the owner takes it is not read for, a page of 20 does not reach a post pushed past it by 20
+   newer ones while the socket was down, the instant the owner started is the daemon's clock set against Slack's `ts`
+   (a clock behind Slack's counts a post from just before the start, one ahead of it drops a post from just after it), and
+   a service a pairing restarts begins its counts and its start instant again. Tests: `count_tests.rs`:
+   `a_catch_up_counts_a_new_post_once_and_none_from_before_the_start`,
+   `a_counted_post_the_page_lacks_leaves_the_count_and_the_ones_outside_it_stay`,
+   `the_persons_own_post_in_a_catch_up_page_reads_what_came_before_it`; the daemon's `chat/counts_tests.rs`
+   `a_delivering_channel_is_not_read` and `server/chat_counts_tests.rs` `a_post_made_while_the_socket_was_down_is_counted_once`
+   (the first hello reads nothing; the page's old post is not counted; a second read counts nothing again) and
+   `a_post_deleted_while_the_socket_was_down_leaves_the_count`.
    **A window is told, and clears** (`rust/backend/src/server/`, guarantee 16 there): a connection whose hello says
    `reads_chat_counts` is written the state in one `chat.counts` frame right after its hello's reply and one frame with
    the latest state for each change after it, and no other connection any; `chat.seen {target, thread?, ts}` is admitted as every chat

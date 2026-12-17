@@ -3,7 +3,7 @@
 //! a delivering channel's pass hand over, and the window's record of what a drawer showed (`seen`), and reads the counts
 //! back. Nothing here is kept past the workspace's service.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use sot_protocol::chat::{text_segments, ChatRecord, Origin, TextSegment, Ts};
 
@@ -82,6 +82,24 @@ impl Counter {
             chan.read_to(at);
         } else if r.origin == Origin::Member && at > chan.mark {
             chan.put(at, mentions(&r.text, person));
+        }
+    }
+
+    /// A read of a channel's newest page of top-level messages after the socket was down or being made again, `page` whole:
+    /// a post of another member newer than `after` (the instant the service started, so a read never counts what was there
+    /// before it) and than the mark joins the count, once however often it is read; a counted post inside the page's range
+    /// that the page lacks is gone (a delete the socket never told) and leaves; the person's own post reads what came
+    /// before it, as `record` does. Posts older than the page are never touched.
+    pub fn catch_up(&mut self, channel: &str, page: &[ChatRecord], after: &Ts) {
+        let Some(person) = self.person.clone() else { return };
+        let Some(chan) = self.channels.get_mut(channel) else { return };
+        let held: BTreeSet<Key> = page.iter().filter(|r| r.channel == channel).map(|r| ts_key(&r.ts)).collect();
+        if let (Some(&oldest), Some(&newest)) = (held.first(), held.last()) {
+            chan.posts.retain(|at, _| *at < oldest || *at > newest || held.contains(at));
+        }
+        let floor = ts_key(after);
+        for r in page.iter().filter(|r| ts_key(&r.ts) > floor || by_owner(r, Some(&person))) {
+            self.record(r);
         }
     }
 
