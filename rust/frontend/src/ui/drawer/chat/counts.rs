@@ -1,11 +1,12 @@
 //! The hub's counts of new chat posts as the window last heard them: the latest state of each host, replaced whole by the
 //! host's next `chat.counts` and dropped with its link. The strip draws the number beside a session's name; the owner reads
-//! it to tell whether the hub still shows a count where the drawer has just shown the newest post.
+//! it to tell whether the hub still shows a count where the drawer has just shown the newest post, and the strip leaves out
+//! the count of the channel the drawer is showing at its newest.
 
 use std::collections::HashMap;
 
 use crate::net::dial::HostKey;
-use sot_protocol::ops::{ChatCount, ChatCounts};
+use sot_protocol::ops::{ChatCount, ChatCounts, ChatTarget};
 
 #[derive(Default)]
 pub(in crate::ui) struct PostCounts {
@@ -26,15 +27,24 @@ impl PostCounts {
         self.hosts.remove(host);
     }
 
-    /// The new posts counted for session `row` of `host`, 0 when it has none or no channel.
-    pub(in crate::ui) fn posts(&self, host: &HostKey, row: &str) -> u16 {
-        self.hosts.get(host).and_then(|cs| cs.iter().find(|c| c.rows.iter().any(|r| r == row))).map_or(0, |c| c.posts)
+    /// The count the hub states for session `row` of `host`: none when it has no channel.
+    fn count(&self, host: &HostKey, row: &str) -> Option<&ChatCount> {
+        self.hosts.get(host).and_then(|cs| cs.iter().find(|c| c.rows.iter().any(|r| r == row)))
     }
 
-    /// The new posts counted for the session the strip calls `slug` on `host`: the hub names a session by its workspace id,
-    /// which `rows` (the host's listing) pairs with the slug; 0 for a slug the listing does not hold.
-    pub(in crate::ui) fn posts_of_slug(&self, host: &HostKey, rows: Option<&[crate::net::transport::WorkspaceInfo]>, slug: &str) -> u16 {
-        rows.and_then(|rows| rows.iter().find(|r| r.slug == slug)).map_or(0, |r| self.posts(host, &r.workspace_id))
+    /// The new posts counted for session `row` of `host`, 0 when it has none or no channel.
+    pub(in crate::ui) fn posts(&self, host: &HostKey, row: &str) -> u16 {
+        self.count(host, row).map_or(0, |c| c.posts)
+    }
+
+    /// The new posts the strip draws for the session it calls `slug` on `host`: the hub names a session by its workspace id,
+    /// which `rows` (the host's listing) pairs with the slug; 0 for a slug the listing does not hold. Also 0 for the channel
+    /// `at_newest` names, the one whose newest post the Chat drawer shows: the hub counts a post before the drawer's `chat.seen`
+    /// of it comes back, and a person looking at a post is not told it is new.
+    pub(in crate::ui) fn posts_of_slug(&self, host: &HostKey, rows: Option<&[crate::net::transport::WorkspaceInfo]>, slug: &str, at_newest: Option<(&HostKey, &ChatTarget)>) -> u16 {
+        let Some(count) = rows.and_then(|rows| rows.iter().find(|r| r.slug == slug)).and_then(|r| self.count(host, &r.workspace_id)) else { return 0 };
+        let read = at_newest.is_some_and(|(h, t)| h == host && t.workspace == count.workspace && t.channel == count.channel);
+        if read { 0 } else { count.posts }
     }
 
     /// How many states have been taken: it changes whenever a `chat.counts` comes.

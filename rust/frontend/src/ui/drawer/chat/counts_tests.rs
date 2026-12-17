@@ -33,8 +33,23 @@ fn a_strips_session_is_counted_by_its_workspace_id() {
     let mut c = PostCounts::default();
     c.told(&hub, counts(&[("ws-chat-0000", "C1", 7)]));
     let rows = [crate::ui::nav::ws_info("chat", "chat-session"), crate::ui::nav::ws_info("other", "other-session")];
-    assert_eq!(c.posts_of_slug(&hub, Some(&rows), "chat"), 7);
-    assert_eq!(c.posts_of_slug(&hub, Some(&rows), "other"), 0, "a session of no counted channel");
-    assert_eq!(c.posts_of_slug(&hub, Some(&rows), "ws-chat-0000"), 0, "the id is not a slug");
-    assert_eq!(c.posts_of_slug(&hub, None, "chat"), 0, "a host with no listing");
+    assert_eq!(c.posts_of_slug(&hub, Some(&rows), "chat", None), 7);
+    assert_eq!(c.posts_of_slug(&hub, Some(&rows), "other", None), 0, "a session of no counted channel");
+    assert_eq!(c.posts_of_slug(&hub, Some(&rows), "ws-chat-0000", None), 0, "the id is not a slug");
+    assert_eq!(c.posts_of_slug(&hub, None, "chat", None), 0, "a host with no listing");
+}
+
+/// The strip draws no count for the channel the drawer reads at its newest, and the count of any other channel, or of the same
+/// channel's name on another computer, stays.
+#[test]
+fn the_channel_a_drawer_reads_is_not_counted_in_the_strip() {
+    let (hub, other) = ("hub".to_string(), "other".to_string());
+    let mut c = PostCounts::default();
+    c.told(&hub, counts(&[("ws-chat-0000", "C1", 7), ("ws-other-0000", "C2", 4)]));
+    c.told(&other, counts(&[("ws-chat-0000", "C1", 2)]));
+    let rows = [crate::ui::nav::ws_info("chat", "chat-session"), crate::ui::nav::ws_info("other", "other-session")];
+    let reading = ChatTarget { row: "chat-session".into(), workspace: "T1".into(), channel: serde_json::from_value(serde_json::json!("C1")).unwrap() };
+    let at = |host: &HostKey, slug: &str| c.posts_of_slug(host, Some(&rows), slug, Some((&hub, &reading)));
+    assert_eq!((at(&hub, "chat"), at(&hub, "other"), at(&other, "chat")), (0, 4, 2));
+    assert_eq!(c.posts_of_slug(&hub, Some(&rows), "chat", None), 7, "the drawer reading nothing leaves the count");
 }

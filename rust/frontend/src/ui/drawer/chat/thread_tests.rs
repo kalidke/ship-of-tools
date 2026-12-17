@@ -921,3 +921,18 @@ fn the_hub_is_told_the_newest_only_while_the_channels_records_are_the_body() {
     d.hide();
     assert_eq!(told(d.seen(&counts)), None, "a hidden drawer shows nothing");
 }
+
+/// A drawer with no height for its body places no text, so the person has seen none of the channel: it tells the hub nothing
+/// and the strip keeps the channel's count, until a body with height shows the newest.
+#[test]
+fn a_drawer_with_no_room_for_its_body_has_seen_nothing() {
+    let mut fonts = FontSystem::new();
+    let (mut d, _) = channel(&[top(1), top(2)]);
+    let counts = super::PostCounts::default();
+    d.layout(&mut fonts, ScreenRect { h: 0.0, ..body() }, 1.0, body());
+    assert!(d.seen(&counts).is_empty(), "a body with no height tells the hub nothing");
+    assert!(d.at_newest().is_none(), "and shows no channel");
+    d.layout(&mut fonts, body(), 1.0, body());
+    assert_eq!(d.seen(&counts).len(), 1, "a body with height shows the newest");
+    assert!(d.at_newest().is_some());
+}

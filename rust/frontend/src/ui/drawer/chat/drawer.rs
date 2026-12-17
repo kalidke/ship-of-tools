@@ -1025,7 +1025,8 @@ impl ChatDrawer {
             self.owner.anchored(self.view.anchor.as_ref().map(|a| a.0.clone()));
             self.owner.reaches(self.view.at_oldest);
         }
-        self.owner.shown(self.thread.is_none() && self.modal.is_none());
+        // A body with no height places no text, so nothing of the channel is on screen to have been read.
+        self.owner.shown(self.thread.is_none() && self.modal.is_none() && body.h > 0.0);
         self.view.backs(inside)
     }
 
@@ -1187,6 +1188,11 @@ impl ChatDrawer {
         self.cancel_name();
         self.owner.shown(false);
         self.view.hide();
+    }
+
+    /// The channel whose newest post the drawer shows (`ChatOwner::at_newest`): the strip draws no count for it.
+    pub(in crate::ui) fn at_newest(&self) -> Option<(&HostKey, &ChatTarget)> {
+        self.owner.at_newest()
     }
 
     /// What tells the hub the person has seen the channel's newest post (`ChatOwner::seen`), asked after each frame's layout.

@@ -2042,6 +2042,23 @@ fn the_drawer_tells_the_hub_once_when_the_newest_is_in_view() {
     assert!(o.seen(&counts).is_none(), "nothing while the link is down");
 }
 
+/// The channel is read, for the hub and for the strip, only while the drawer shows its records at the newest of a whole
+/// watch: the same test that `seen` asks, and the watched host and target are what it names.
+#[test]
+fn a_channel_is_read_only_at_the_newest_of_a_whole_watch_with_its_records_shown() {
+    let now = Instant::now();
+    let mut o = complete_with(now, &["1700000001.000100"]);
+    assert!(o.at_newest().is_none(), "records not shown");
+    o.shown(true);
+    assert_eq!(o.at_newest().map(|(h, t)| (h.clone(), t.clone())), Some((host(), target("C1"))));
+    o.anchored(Some(ts("1700000001.000100")));
+    assert!(o.at_newest().is_none(), "scrolled up");
+    o.anchored(None);
+    o.on_bus_lost(&host(), "chat.changed", now + PACE);
+    assert!(o.at_newest().is_none(), "the state is not whole");
+    assert!(ChatOwner::default().at_newest().is_none(), "no watch");
+}
+
 /// A reader scrolled up, a watch that is not whole, a thread or a modal screen over the records (`shown` false) or no
 /// channel have seen nothing of the newest: nothing is told.
 #[test]

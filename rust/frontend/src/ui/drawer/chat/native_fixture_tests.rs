@@ -23,6 +23,8 @@ struct Seen {
     lists: Vec<Option<String>>,
     /// The files whose original was asked for.
     originals: Vec<String>,
+    /// The times the window told the hub it had seen (`chat.seen`).
+    told: Vec<String>,
 }
 
 /// What the stand-in daemon holds: a channel of `top` messages, `ts(1)` the oldest, and what the connection carried.
@@ -120,6 +122,10 @@ impl Daemon {
                     page((top.saturating_sub(19)..=top).rev().map(figured).collect(), top > 20)
                 };
                 Some(ChatEvt::History { req, reply })
+            }
+            OutgoingReq::ChatSeen { req } => {
+                self.seen.told.push(req.ts.as_str().to_string());
+                None
             }
             OutgoingReq::ChatPost { req } => {
                 self.seen.posts.push((req.text.clone(), req.thread.as_ref().map(|t| t.as_str().to_string())));
@@ -987,5 +993,78 @@ impl State {
             p95(&frames)
         );
         Ok(())
+    }
+}
+
+/// Whether `pixel` is the count's ink, a few levels off where the glyph is blended.
+fn is_count_ink(pixel: &image::Rgba<u8>) -> bool {
+    let (r, g, b) = crate::ui::chrome::STRIP_COUNT_RGB;
+    pixel.0[..3].iter().zip([r, g, b]).all(|(a, b)| a.abs_diff(b) <= 12)
+}
+
+/// `counts` as the hub's `chat.counts` carries them: each is `(session id, channel, posts)`.
+fn counts_evt(counts: &[(&str, &str, u16)]) -> IncomingEvt {
+    let channels: Vec<_> = counts.iter().map(|(row, channel, posts)| serde_json::json!({ "workspace": "WS1", "channel": channel, "posts": posts, "rows": [row] })).collect();
+    IncomingEvt::ChatCounts(serde_json::from_value(serde_json::json!({ "channels": channels })).unwrap())
+}
+
+impl State {
+    /// The strip's count through the window's real frames and routes, read back by pixels in the count's ink: drawn after a
+    /// session's name, gone with its link, and, once the Chat drawer shows the session's channel at the newest post, not drawn
+    /// even though the hub has not yet answered the drawer's `chat.seen`, which the drawer sends once.
+    #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
+    pub(in crate::ui) fn a_count_is_drawn_apart_from_the_name_and_not_for_the_channel_a_drawer_reads(&mut self) -> Result<()> {
+        self.witness_with(Self::strip_count_run)
+    }
+
+    fn strip_count_run(&mut self, host: &HostKey, events: &Sender<(HostKey, IncomingEvt)>, sent: &mut Requests) -> Result<()> {
+        let mut daemon = Daemon { host: host.clone(), top: 3, seen: Seen::default(), unconfigured: false, figures: false };
+        let send = |evt: IncomingEvt| events.send((host.clone(), evt)).map_err(|_| anyhow::anyhow!("the fixture's event channel closed"));
+        let mut row = crate::ui::nav::ws_info("chat", "chat-session");
+        row.workspace_id = "ROW1".into();
+        self.on_workspaces(host.clone(), vec![row]);
+        self.switch_to_workspace(host.clone(), Some("chat".into()), None, false);
+        send(connected())?;
+        self.drain_events();
+        let bare = self.strip_count_ink("bare")?;
+        anyhow::ensure!(bare == 0, "count ink is drawn with no count: {bare}");
+        send(counts_evt(&[("ROW1", "CH1", 2)]))?;
+        self.drain_events();
+        let counted = self.strip_count_ink("counted")?;
+        anyhow::ensure!(counted > 0, "the strip draws no count");
+        send(IncomingEvt::Disconnected { reason: "eof".into(), refused: false })?;
+        self.drain_events();
+        let down = self.strip_count_ink("down")?;
+        anyhow::ensure!(down == 0, "a host's count outlives its link: {down}");
+        send(connected())?;
+        send(counts_evt(&[("ROW1", "CH1", 2)]))?;
+        self.drain_events();
+        anyhow::ensure!(self.strip_count_ink("again")? > 0, "the strip draws no count on the new link");
+        // The drawer shows the channel at its newest post: it tells the hub once, and the strip draws nothing for the channel
+        // before the hub's next state, which this daemon does not send.
+        self.layout_help.toggle_drawer(DrawerContent::Chat, self.focus_prompts.focus());
+        anyhow::ensure!(self.layout_help.chat_shown(), "the drawer did not show Chat");
+        self.set_focus(PaneFocus::Repl);
+        self.drain_events();
+        std::thread::sleep(crate::ui::app::NAV_FIRE_DEBOUNCE + std::time::Duration::from_millis(100));
+        self.witness_pump(events, sent, &mut daemon)?;
+        self.redraw()?;
+        self.witness_pump(events, sent, &mut daemon)?;
+        anyhow::ensure!(daemon.seen.told == [ts(3).as_str().to_string()], "the hub was told {:?}", daemon.seen.told);
+        let read = self.strip_count_ink("read")?;
+        anyhow::ensure!(read == 0, "the strip draws a count for the channel the drawer reads: {read}");
+        Ok(())
+    }
+
+    /// One frame read back: the pixels in the count's ink in the strip's band below the chrome's grid.
+    fn strip_count_ink(&mut self, label: &str) -> Result<usize> {
+        let path = std::env::temp_dir().join(format!("sot-chat-counts-{label}-{}.png", std::process::id()));
+        self.capture.request_selfie(path.clone());
+        self.redraw()?;
+        let shot = image::open(&path).map_err(|e| anyhow::anyhow!("the frame was not read back: {e}")).map(|i| i.to_rgba8());
+        let _ = std::fs::remove_file(&path);
+        let shot = shot?;
+        let grid_bottom = self.canvas.origin_y() + self.canvas.chrome().rows() as f32 * self.canvas.cell_h();
+        Ok(shot.enumerate_pixels().filter(|(_, y, p)| (*y as f32) >= grid_bottom && is_count_ink(p)).count())
     }
 }

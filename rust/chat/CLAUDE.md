@@ -1404,8 +1404,9 @@ bot identity, workspace name, read-pacing instant, name cache, member list (guar
    person's own included, moves no channel mark. A channel holds its counted posts in one set of `ts`, and a delete
    removes its post from it, so a delete never takes an unread post's place. Counting is idempotent by `ts` (a post
    received twice, by the socket and by a pass, counts once; one at or before the mark never counts), a later catch-up read
-   may hand over what is counted already, and the order of a post, its delete and a `seen` of it does not change the count
-   (all 120 orders of five events). A channel holds at most `MAX_POSTS` (the wire's 100) posts, the oldest leave first,
+   may hand over what is counted already, and a `seen` reads every post at or before its time whatever order the post, its
+   delete and the `seen` come in (all 120 orders of five events, a `seen` before a post it covers included); without a `seen`,
+   a delete handed over before its post leaves the post counted. A channel holds at most `MAX_POSTS` (the wire's 100) posts, the oldest leave first,
    and `Count.more` is true while a counted post dropped for it is after the mark. A
    workspace with no person (no user token, or the start's check unanswered) counts nothing and moves no mark, since
    its person's own posts cannot be told from another's. `Counter::counted` names the channels that have a count.
@@ -1435,10 +1436,11 @@ bot identity, workspace name, read-pacing instant, name cache, member list (guar
    the latest state for each change after it, and no other connection any; `chat.seen {target, thread?, ts}` is admitted as every chat
    action (`Chat::admit`: the service runs, the row is current, its folder maps to the target's channel; else the refusal
    is the usual `stale_row`, `stale_mapping` or `unmapped` and nothing changes) and moves that channel's mark to
-   `ts`, so every reading connection is told; a seen from a thread's view moves nothing yet, and nor does one whose `ts` is
-   more than 60 s past the daemon's clock (the reply is the same), since a mark that far ahead would end the channel's
-   counting until its service restarts. Limits: the first window to show a channel clears it for every window, and any
-   client admitted for the channel, not only a window, may clear its count; a post deleted while a pass held its record
+   `ts`, so every reading connection is told; a seen from a thread's view moves nothing yet. The hub reads no clock: a `seen` names a time and
+   the mark moves to it, so a client admitted for the channel that names a time ahead of every post, a future one
+   included, hides the posts made up to that time, and only the service's restart, which forgets every mark, undoes it. The window
+   sends only the time of a post it drew. Limits: the first window to show a channel clears it for every window, and any
+   client admitted for the channel, not only a window, may clear its count or hide later posts as told; a post deleted while a pass held its record
    counts until the person reads the channel; a post Slack lists before an older one reaches the hub can be marked read
    with it.
 

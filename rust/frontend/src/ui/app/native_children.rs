@@ -167,7 +167,7 @@ fn a_close_request_cuts_in_first(
 }
 
 fn run_state_fixtures(state: &mut State) -> Result<()> {
-    let fixtures: [(&str, fn(&mut State) -> Result<()>); 69] = [
+    let fixtures: [(&str, fn(&mut State) -> Result<()>); 70] = [
         // First: the window's start-up picture is still the preview's.
         (
             "primary_u_over_the_start_picture_says_the_preview_shows_no_file",
@@ -245,6 +245,10 @@ fn run_state_fixtures(state: &mut State) -> Result<()> {
         (
             "a_chats_pictures_show_and_one_opens_in_the_preview",
             State::a_chats_pictures_show_and_one_opens_in_the_preview,
+        ),
+        (
+            "a_count_is_drawn_apart_from_the_name_and_not_for_the_channel_a_drawer_reads",
+            State::a_count_is_drawn_apart_from_the_name_and_not_for_the_channel_a_drawer_reads,
         ),
         (
             "a_full_height_drawer_shrinks_only_for_an_answer_that_is_the_preview",

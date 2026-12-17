@@ -109,7 +109,8 @@ impl State {
             .collect();
         // The hub's count of new chat posts for each session (none: no channel, no post, or a computer that is not the hub);
         // part of the label for the same reason.
-        let posts: Vec<u16> = self.row_presentation.keys().iter().map(|(h, s)| self.post_counts.posts_of_slug(h, self.row_directory.rows(h), s)).collect();
+        let at_newest = self.chat.at_newest();
+        let posts: Vec<u16> = self.row_presentation.keys().iter().map(|(h, s)| self.post_counts.posts_of_slug(h, self.row_directory.rows(h), s, at_newest)).collect();
         let labels: Vec<String> = self
             .row_presentation.keys()
             .iter()

@@ -176,10 +176,9 @@ async fn a_seen_from_one_window_clears_the_count_in_every_window() {
     for w in [&mut a, &mut b] {
         told(w, |c| c.channels.len() == 2 && c.channels.iter().any(|c| c.posts == 2)).await;
     }
-    // A seen from a thread's view, and one a minute past the clock, change nothing, and are answered as any other.
+    // A seen from a thread's view changes nothing, and is answered as any other.
     let thread = a.ask(6, op::CHAT_SEEN, json!({"target": target(&rig.alpha, "C0AAAA"), "thread": stamp(1), "ts": stamp(2)})).await;
     assert_eq!(code(&thread), "none");
-    assert_eq!(code(&seen(&mut a, 5, &rig.alpha, "C0AAAA", "9999999999.000000").await), "none");
     assert_eq!(posts(&rig, "C0AAAA"), 2);
     assert_eq!(code(&seen(&mut a, 7, &rig.alpha, "C0AAAA", &stamp(2)).await), "none");
     // Both windows are told the channel is clear, the other channel kept.

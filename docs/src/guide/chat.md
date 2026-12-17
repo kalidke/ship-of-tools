@@ -402,11 +402,13 @@ project show the same number. The number is drawn in its own color, so it never 
 session's agent is doing.
 
 Opening the Chat panel on a session, with the panel showing the newest post (no older message scrolled to, no thread
-and no channel list open), clears the number for that channel in every window you have open. A post you make yourself
+and no channel list open), clears the number for that channel in every window you have open, and keeps clearing it as
+new posts arrive while the panel stays there, in every window; a panel left open at the newest on another computer does
+this too. A post you make yourself
 clears what came before it. Only top-level posts are counted; a reply in a thread is not.
 
 The count comes from the posts the computer that runs your sessions receives while it runs: it starts at zero when
-that computer's Ship of Tools daemon starts, a post made while the daemon was down or its connection to Slack was
+that computer's Ship of Tools daemon starts and again when any project's channel is paired or unpaired, a post made while the daemon was down or its connection to Slack was
 being made again is not counted, and reading a channel in Slack's own app does not clear it here.
 
 ## Mail to the session

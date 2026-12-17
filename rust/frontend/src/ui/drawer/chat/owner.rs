@@ -377,14 +377,19 @@ impl ChatOwner {
         }
     }
 
-    /// The `chat.seen` of the newest held record, only while the reader is at the newest of a whole state: once for each
-    /// new newest, and again at each state of the hub's counts that still shows a count for this row (a post may reach the hub
-    /// after the window's read of it, and the hub moves a mark only forward).
+    /// The channel the drawer shows at the newest of a whole watch, if it does: the records are the drawer's body, the reader is
+    /// not scrolled away from the newest and the state is whole. The one test of both what is told the hub (`seen`) and what the
+    /// strip leaves uncounted (`PostCounts::posts_of_slug`), so a post the person is looking at is never drawn as new.
+    pub(super) fn at_newest(&self) -> Option<(&HostKey, &ChatTarget)> {
+        self.watch.as_ref().filter(|w| w.shown && w.anchor.is_none() && w.fill == Fill::Complete).map(|w| (&w.host, &w.target))
+    }
+
+    /// The `chat.seen` of the newest held record, only while the drawer is `at_newest`: once for each new newest, and again at
+    /// each state of the hub's counts that still shows a count for this row (the hub drops a seen that reaches it before its
+    /// first `chat.counts` on a connection, and one sent on a link that then fell is lost).
     pub(super) fn seen(&mut self, counts: &PostCounts) -> Option<Out> {
+        self.at_newest()?;
         let w = self.watch.as_mut()?;
-        if !(w.shown && w.anchor.is_none() && w.fill == Fill::Complete && self.connected.contains(&w.host)) {
-            return None;
-        }
         let newest = w.newest()?;
         let (changes, counted) = (counts.changes(), counts.posts(&w.host, &w.target.row) > 0);
         if w.told.as_ref().is_some_and(|(ts, at)| *ts == newest && (*at == changes || !counted)) {

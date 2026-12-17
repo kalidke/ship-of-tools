@@ -424,13 +424,9 @@ pub(crate) async fn delete_post(req_id: u64, payload: serde_json::Value, chat: &
     reply(req_id, NAME, &res)
 }
 
-/// How far past the daemon's clock a `seen` may name, in seconds: a mark in the far future would end the channel's counting
-/// until the service restarts, so a broken client's `seen` that far ahead changes nothing.
-const SEEN_AHEAD: u64 = 60;
-
 /// A window's record of the newest post it showed in a channel: the channel's mark moves up to it, never back. Admitted as
 /// every chat action, so a stale row or another channel changes nothing. A seen from a thread's view changes nothing yet:
-/// replies are not counted. Nor does a time more than `SEEN_AHEAD` past the clock; the reply is the same.
+/// replies are not counted. A time no post holds moves the mark all the same, as any admitted client's seen does.
 pub(crate) async fn seen(req_id: u64, payload: serde_json::Value, chat: &Arc<Chat>, rows: &Workspaces) -> Result<HandlerOutput> {
     const NAME: &str = op::CHAT_SEEN;
     let req = match decode::<ChatSeenReq>(payload) {
@@ -440,9 +436,7 @@ pub(crate) async fn seen(req_id: u64, payload: serde_json::Value, chat: &Arc<Cha
     if let Err(c) = admitted(chat, rows, req.target.clone()).await {
         return Ok(refuse(req_id, NAME, c));
     }
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-    let ahead = req.ts.as_str().split_once('.').and_then(|(secs, _)| secs.parse::<u128>().ok()).is_none_or(|secs| secs > u128::from(now + SEEN_AHEAD));
-    if req.thread.is_none() && !ahead {
+    if req.thread.is_none() {
         chat.hub().count_with(&req.target.workspace, |c| c.seen(req.target.channel.as_str(), &req.ts));
     }
     reply(req_id, NAME, &ChatSeenRes {})

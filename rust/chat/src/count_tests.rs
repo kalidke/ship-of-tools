@@ -117,6 +117,20 @@ fn a_seen_moves_the_mark_forward_and_never_back() {
     assert_eq!(posts(&c), 1);
 }
 
+/// A seen names a time and the hub trusts it: one ahead of every post received moves the mark there, so the posts at or
+/// before that time are read when they come; only the counter holds the mark, so a restart forgets it. The contract states it.
+#[test]
+fn a_seen_ahead_of_every_post_moves_the_mark_to_it() {
+    let mut c = counter();
+    c.record(&post(3));
+    c.seen(C, &at(1_000));
+    assert_eq!(posts(&c), 0);
+    c.record(&post(500));
+    assert_eq!(posts(&c), 0, "a post before the seen's time never counts");
+    c.record(&post(1_001));
+    assert_eq!(posts(&c), 1);
+}
+
 #[test]
 fn a_deleted_post_leaves_the_count() {
     let mut c = counter();
