@@ -313,7 +313,8 @@ async fn a_flood_of_connections_runs_a_bounded_number_of_lookups() {
 /// bounded, not as accepted streams each holding a descriptor of the daemon (a flood must not reach EMFILE). Linux,
 /// measured on the property itself: the server-side rows of `/proc/net/tcp` on the listener's port, ESTABLISHED
 /// with an inode, are the accepted streams (a connection still in the backlog has inode 0), whatever else this
-/// process is doing meanwhile.
+/// process is doing meanwhile. They are counted by inode: a read of the table while other sockets come and go can list a
+/// row twice.
 #[cfg(target_os = "linux")]
 #[tokio::test]
 async fn a_flood_waits_in_the_backlog_not_in_open_streams() {
@@ -334,9 +335,10 @@ async fn a_flood_waits_in_the_backlog_not_in_open_streams() {
             .filter_map(|line| {
                 let f: Vec<&str> = line.split_whitespace().collect();
                 let local = parse_endpoint(f.get(1)?)?;
-                (local.port() == port && *f.get(3)? == "01" && *f.get(9)? != "0").then_some(())
+                (local.port() == port && *f.get(3)? == "01" && *f.get(9)? != "0").then(|| f[9].to_string())
             })
-            .count()
+            .collect::<std::collections::HashSet<_>>()
+            .len()
     }
     const FLOOD: usize = 64;
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
