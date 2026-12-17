@@ -365,7 +365,10 @@ daemon's own.
     `not_joined` with words naming `sotd shared join`. `shared.read` locks the store, and answers
     `{ok, revision, unchanged, connected}` when `after` equals the store's revision, else the whole view
     (`Store::view`) with `ok`, `revision`, `connected` and `connection_changed_at` from the link's status, `workspace`
-    and `me` (the member id and its name in the store's names, empty until a read brought it). `shared.change` takes each
+    and `me` (the member id and its name in the store's names, empty until a read brought it) and `settable`, the kinds of
+    record each with the fields a change may set, written by `settable()` from `SETTABLE`, the one table `queue` checks
+    against (no second list, no number of a revision; the short answer has none; a hub whose answer has none is older than
+    revision 8; it says what this hub's check takes, and an older server may still refuse a field). `shared.change` takes each
     set as the specification's object (a set that is not one is `bad_change`, its number in the words), queues it
     through `Link::queue` with `via` `page` and the clock's time, and answers `{ok, change_id, revision}` (the revision
     `Link::queue` read in the same lock) once the outbox is on disk; the store's refusals are `bad_change` and `outbox_full` with the store's words. `shared.dismiss`
@@ -439,7 +442,7 @@ daemon's own.
     checkout is its `path` or below it, the most specific folder named wins, a retired node's pointers and an ended pointer hold nothing, and a tie
     between nodes is refused with each one's id and name and no choice made; no match is refused with words that say how to
     go on. A `here` that is not an absolute folder, a path in a checkout and at most 32 remotes is refused. The reply carries the workspace, who the person is, whether the
-    link is up, the records, the members' names and the person's own waiting, conflicting and refused changes, a refused
+    link is up, `settable` as the page's read has it, the records, the members' names and the person's own waiting, conflicting and refused changes, a refused
     one in the words of the change below. A change is the page's sets (`parse_sets`, the one reading of a set's form, so
     its refusal is the page's) queued through `Link::queue` with `via` `session <handle>`, made by the daemon from the
     asking row's handle and taken from no member of the payload, and settled as guarantee 20 settles a node: the wait
@@ -464,7 +467,7 @@ daemon's own.
 crate's test certificate (`src/fixtures/a.pem`, `a.key`, included by path; the gate runs these tests when a fixture
 changes), each operation called on a blocking thread as the page channel calls it:
 `a_join_writes_an_owner_only_folder_starts_the_link_and_a_read_shows_the_servers_records` (mode `0o700` and `0o600`, the
-join's body, the records, the member's name, the short answer),
+join's body, the records, the member's name, `settable` in the whole answer and not in the short one, the short answer),
 `a_second_workspace_is_refused_and_the_first_stays_and_the_same_one_joins_again_with_its_key`,
 `a_refused_join_writes_no_workspace_file_and_starts_nothing` (and keeps its key),
 `a_restart_opens_the_joined_store_and_starts_its_link` (no second join, every read signed with the joined key),
@@ -492,7 +495,7 @@ address then the invitation's, the five sets, the hash and not the code at the s
 `the_string_is_not_given_before_the_copy_holds_the_record` (the change applied, no read showing it: the call stays open
 until it does), `a_refused_invitation_shows_the_servers_words_and_no_string` (and a refused node gives no id, both kept as
 refused), `when_the_bound_passes_first_the_words_say_nobody_can_use_the_invitation` (and the node's, with its id),
-`a_session_lists_the_active_nodes_and_reads_one_project_with_what_names_it` (by name and by id, a retired node, a name or
+`a_session_lists_the_active_nodes_and_reads_one_project_with_what_names_it` (`settable` in a session's read; by name and by id, a retired node, a name or
 id the copy does not hold), `a_session_change_is_made_via_the_session_for_the_person_and_reports_what_the_server_applied`
 (`via` `session alpha`, `for` the person, three sets),
 `a_set_the_server_held_back_is_a_conflict_and_the_others_are_applied`,
@@ -636,6 +639,7 @@ itself), `what_names_no_repository_gives_none_and_the_other_forms_are_checked`,
 folder pointer; the same folder named by two nodes is `Several`; a retired node's pointer and an ended one, a second checkout, a path that is only
 a text prefix of another) and
 `a_pointer_that_cannot_be_read_holds_nothing_and_a_nodes_pointers_are_one_owner`. `src/store_tests.rs`, each on a folder in a temporary directory (a store is opened with a workspace id and a member id):
+`what_a_client_reads_as_settable_is_the_table_the_check_reads_and_every_field_in_it_passes_the_check` (`settable()` equals the table, and every kind and field in it is queued),
 `a_repository_pointers_address_is_made_from_the_remote_it_is_given_and_its_path_is_checked` and
 `a_folder_pointers_address_must_be_absolute_and_the_type_is_the_changes_or_the_stored_ones` (a refused change is not queued),
 `a_queued_change_survives_a_reopen_and_its_answer_removes_it` (the next change holds the workspace and `for`, and is the

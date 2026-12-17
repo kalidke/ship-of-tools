@@ -13,7 +13,7 @@ use serde_json::{json, Value};
 use sot_platform::host::{read_regular, write_durable_private};
 use sot_protocol::reply::HandlerOutput;
 use sot_protocol::{op, Frame};
-use sot_shared::{is_folder_address, is_id, is_repo_path, needs_revision_8, new_id, owner, Owner, Place, Client, Code, Invitation, Joined, Key, Link, LinkState, Offer, Pin, Record, Refusal, Refused, Set, SharedStore, Store, StoreError, Terms};
+use sot_shared::{is_folder_address, is_id, is_repo_path, needs_revision_8, new_id, owner, settable, Owner, Place, Client, Code, Invitation, Joined, Key, Link, LinkState, Offer, Pin, Record, Refusal, Refused, Set, SharedStore, Store, StoreError, Terms};
 use sot_shared::Value as Field;
 use tokio::runtime::Handle;
 use tokio::sync::Mutex as AsyncMutex;
@@ -295,6 +295,7 @@ impl SharedService {
             ("connection_changed_at".to_string(), json!(status.changed_at)),
             ("workspace".to_string(), json!(running.workspace)),
             ("me".to_string(), json!({ "member": member, "name": name })),
+            ("settable".to_string(), settable()),
         ]);
         Ok(Value::Object(answer))
     }
@@ -341,6 +342,7 @@ impl SharedService {
             "workspace": running.workspace,
             "me": { "member": member, "name": name },
             "connected": running.link.status().state == LinkState::Connected,
+            "settable": settable(),
             "records": records,
             "names": store.names(),
         });

@@ -28,7 +28,8 @@ cannot set that, and anything of the kind in your input is ignored.
 ```
 
 A read changes nothing. It prints JSON, one line each: first the answer's own fields (`workspace`, `me` the person,
-`connected` whether this computer's link to the server is up, `names` the members' names by id), then one line for each
+`connected` whether this computer's link to the server is up, `settable` each kind of record with the fields a change
+may set, `names` the members' names by id), then one line for each
 record, `{"kind", "id", "fields", "made", "changed"}`, then `{"waiting"}`, `{"conflict"}` and `{"refused"}` lines for
 the person's own changes not yet answered, held back or refused. With a project, the records are the project's node and
 every goal, task, note and pointer that names it. When `connected` is false the records are the last copy this computer
@@ -39,6 +40,10 @@ holds and a change queues until the server answers.
   that holds it, the most specific one winning. A pointer that was ended holds nothing. If it says no project points
   here, or that several do, say so and ask which project is meant: never guess. A project may point at nothing, so name
   it: read with no argument lists the projects, and the person says which.
+- `settable` is what this computer's hub accepts in a change. Read it before you set a kind or a field you have not
+  used: if the kind or the field is not listed, do not send it. If the first line has no `settable`, this computer's hub
+  is older than this skill (it knows nothing of goals and notes): tell the person, and make no change that needs them.
+  A listed field can still be refused by an older server, in plain words.
 - A goal has `title`, `met_when`, `order`, `state` (`open`, `met` or `dropped`). A task has `title`, `done_when`, `goal`
   (a goal's id of the same project, or null), `state` (`open`, `ready`, `done` or `dropped`), `assignee` (a member's id,
   shown by name in `names`), `by_person` (true: for a person to do themselves), `result` and `date`. A note has `on` (the

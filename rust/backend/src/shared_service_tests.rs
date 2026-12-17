@@ -195,6 +195,9 @@ async fn a_join_writes_an_owner_only_folder_starts_the_link_and_a_read_shows_the
     let revision = read(&service, None).await["revision"].as_u64().unwrap();
     let short = read(&service, Some(revision)).await;
     assert_eq!((short["unchanged"].clone(), short["revision"].as_u64(), short.get("records")), (json!(true), Some(revision), None));
+    // The whole answer says what the check takes, from the crate's one table; the short one does not.
+    assert_eq!(answer["settable"], sot_shared::settable());
+    assert!(short.get("settable").is_none(), "{short}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -867,6 +870,7 @@ async fn a_session_lists_the_active_nodes_and_reads_one_project_with_what_names_
     let (_dir, service) = ready(&server).await;
     let all = service.row_read(Which::All).await.unwrap();
     assert_eq!(all["ok"], json!(true));
+    assert_eq!(all["settable"], sot_shared::settable(), "a session's read says what the check takes, as the page's does");
     assert_eq!(ids(&all), vec![NODE_A, NODE_B], "the retired node is left out, and so is every record that is no node");
     assert_eq!((all["workspace"].as_str(), all["me"]["member"].as_str(), all["me"]["name"].as_str()), (Some(WS), Some(ME), Some("Ann")));
     until("connected", async || service.row_read(Which::All).await.unwrap()["connected"] == json!(true)).await;

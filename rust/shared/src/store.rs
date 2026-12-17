@@ -30,7 +30,7 @@ const MAX_QUEUE: usize = 1 << 20;
 pub(crate) const MAX_OUTBOX: u64 = 64 << 20;
 
 /// The fields a person's change may set, by kind (specification section 6, without the fields only the server sets).
-const SETTABLE: [(&str, &[&str]); 10] = [
+pub(crate) const SETTABLE: [(&str, &[&str]); 10] = [
     ("node", &["type", "name", "state"]),
     ("pointer", &["node", "type", "address", "path", "role", "state"]),
     ("right", &["node", "holder", "level"]),
@@ -58,6 +58,12 @@ const SETTABLE: [(&str, &[&str]); 10] = [
     ("note", &["node", "on", "text"]),
     ("server", &["addresses"]),
 ];
+
+/// Each kind of record to the fields a change may set on it, written from `SETTABLE`, the one table `queue` checks against:
+/// what a client reads to learn what this hub's check takes.
+pub fn settable() -> serde_json::Value {
+    SETTABLE.iter().map(|(kind, fields)| ((*kind).to_string(), serde_json::json!(fields))).collect::<serde_json::Map<_, _>>().into()
+}
 
 /// The fields that revision 8 of the specification added to kinds revision 7 had.
 const ADDED_IN_8: [(&str, &str); 6] = [
@@ -403,7 +409,7 @@ impl Store {
             sets,
         };
         change.check().map_err(StoreError::Refused)?;
-        change.sets.iter().try_for_each(settable)?;
+        change.sets.iter().try_for_each(check_settable)?;
         let size = serde_json::to_vec(&change).expect("a change writes").len();
         if size > MAX_BODY {
             return Err(StoreError::Refused(Words(format!(
@@ -586,7 +592,7 @@ fn is_of(conflict: &Conflict, set: &Set) -> bool {
 
 /// A set naming a kind or field the specification does not know, or only the server sets, would be refused by the
 /// server as `bad_request` after the person's change was queued; it is refused here instead.
-fn settable(set: &Set) -> Result<(), StoreError> {
+fn check_settable(set: &Set) -> Result<(), StoreError> {
     let fields = SETTABLE.iter().find(|(kind, _)| *kind == set.kind);
     let refuse = |what: String| Err(StoreError::Refused(Words(what)));
     match fields {

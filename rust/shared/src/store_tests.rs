@@ -995,3 +995,21 @@ fn a_folder_pointers_address_must_be_absolute_and_the_type_is_the_changes_or_the
     let last = waiting.as_array().unwrap().last().unwrap()["sets"][0]["value"].clone();
     assert_eq!(last, json!("host.example/o/t"));
 }
+
+#[test]
+fn what_a_client_reads_as_settable_is_the_table_the_check_reads_and_every_field_in_it_passes_the_check() {
+    let table = crate::settable();
+    let listed = table.as_object().unwrap();
+    assert_eq!(listed.len(), crate::store::SETTABLE.len(), "every kind of the table, no other");
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(dir.path());
+    for (kind, fields) in crate::store::SETTABLE {
+        assert_eq!(listed[kind], serde_json::json!(fields), "{kind}");
+        // One change of every field of the kind, null each (a value is not what the check is asked here).
+        let sets: Vec<Set> = fields.iter().map(|f| of(kind, OTHER, f, Value::Null)).collect();
+        store.queue(sets, 1, "page").unwrap_or_else(|e| panic!("{kind}: {}", words(e)));
+    }
+    // And a field the table does not list is refused, for a kind it does.
+    let e = store.queue(vec![of("goal", OTHER, "colour", Value::Null)], 2, "page").unwrap_err();
+    assert!(words(e).contains("colour"));
+}

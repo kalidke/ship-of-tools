@@ -26,6 +26,9 @@ acts as that session.
   the drift task done", or "point this project at this repository". To say a pointer is no longer used, the session
   marks it ended; a pointer is never removed.
 
+A read also says which kinds of record and which fields of each this computer accepts in a change, so a session does not
+learn it from a refusal. A computer whose Ship of Tools is older than this does not say, and the session tells you.
+
 The commands, which the session runs and you need not, are in `sot-fe`: `sot-fe shared read [<project> | .]` and
 `sot-fe shared change --stdin`. The skill `sot-shared` tells every session how to use them; it is loaded in Claude Code
 sessions and in Codex sessions started by `ccx` on Linux and macOS.
