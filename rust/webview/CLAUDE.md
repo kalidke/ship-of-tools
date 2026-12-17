@@ -119,8 +119,10 @@ URL (a URL carries a grant).
    is not built: `Gone`. Tests: `helper_reaches_loopback_only` (the same request from outside the view arrives, so it
    can tell) and `helper_reaches_no_link_local_address` (a connection of the test's own to the address shows the computer
    routes it, and the test is skipped, with its reason, where it does not). Not measured: WebRTC with the setting off,
-   since the WebKitGTK the tests ran on has no `RTCPeerConnection` with the setting on or off, so the check that no
-   datagram reaches a STUN server was not seen to fail without the setting.
+   since the WebKitGTK the tests ran on has no `RTCPeerConnection` with the setting on or off. Where the page reports
+   no `RTCPeerConnection`, the STUN part of `helper_reaches_loopback_only` prints `SKIPPED` with the reason and ends, so it
+   never passes without the setting's rule; the check that no datagram reaches a STUN server was not seen to fail without
+   the setting.
 15. **The helper takes the window's chords from the page and sends outside only what a person started.** GTK's key-press
    handler on the WebKit widget, which runs before WebKit's own, converts a key (GDK's key value and the modifiers held,
    `from_gdk_key`: letters, digits, F1 to F24 and the arrows; GDK reports a letter held with Shift as its capital) and, when

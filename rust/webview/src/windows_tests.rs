@@ -188,7 +188,7 @@ fn no_runtime_is_said_in_words() {
 fn windows_view_shows_hides_and_keeps_its_page() {
     let mut desk = Desk::new();
     let server = Server::start();
-    let (mut view, events) = desk.view(&url(&server, "/page"));
+    let (mut view, _events) = desk.view(&url(&server, "/page"));
     assert_eq!(desk.eval(&view, "window.__kept = 41"), "41");
     assert_eq!(desk.eval(&view, "typeof window.ipc"), "\"undefined\"", "wry gave the page an ipc object");
     for (show, state) in [(true, "visible"), (false, "hidden"), (true, "visible")] {
@@ -241,6 +241,11 @@ fn windows_view_reaches_loopback_only() {
     assert!(!server.saw("/probe?via=name") && !server.saw("/probe?via=lan"), "a request left the loopback: {:?}", server.requests());
 
     // WebRTC: a socket of the test's at this computer's own address, named as the page's STUN server, hears nothing
+    if desk.eval(&view, "typeof RTCPeerConnection") != "\"function\"" {
+        // with no RTCPeerConnection the page sends nothing whatever the setting is, so a pass here would show nothing
+        println!("SKIPPED the STUN part: the engine's pages have no RTCPeerConnection");
+        return;
+    }
     let stun = std::net::UdpSocket::bind((lan.as_str(), 0)).expect("a UDP socket");
     stun.set_nonblocking(true).expect("non-blocking");
     desk.eval(&view, &format!(

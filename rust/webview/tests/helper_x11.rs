@@ -291,7 +291,11 @@ fn helper_reaches_loopback_only() {
     stun.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
     rig.tell(Tell::Navigate(rig.page_url(&format!("/stun?to={lan}:{}", stun.local_addr().unwrap().port()))));
     let rtc = rig.server.wait_report("rtc", |_| true, 20.0);
-    println!("RTCPeerConnection in the page: {rtc}");
+    if rtc != "function" {
+        // with no RTCPeerConnection the page sends nothing whatever the setting is, so a pass here would show nothing
+        println!("SKIPPED the STUN part: the engine's pages have no RTCPeerConnection ({rtc})");
+        return;
+    }
     assert!(stun.recv_from(&mut [0u8; 512]).is_err(), "the page sent a datagram to {lan}");
 }
 
