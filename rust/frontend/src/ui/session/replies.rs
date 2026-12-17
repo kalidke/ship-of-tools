@@ -98,6 +98,7 @@ impl State {
         let _ = self.send_to(&event_host, crate::net::transport::OutgoingReq::WorkspaceList);
         self.resubscribe_monitor(&event_host);
         self.ask_home_grant(&event_host);
+        self.pane_web_event(crate::ui::preview::web::Event::Reconnected(event_host.clone()));
         self.resume_view_if_active(event_host);
     }
 

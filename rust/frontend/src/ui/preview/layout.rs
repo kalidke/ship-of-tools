@@ -7,11 +7,13 @@ use crate::ui::*;
 /// hard block: it takes the pane over everything until a clean reconnect clears it. Edit mode owns the pane after it, so
 /// the editable annotation body has the whole rect. `canvas` arrives decided (`InkLayer::shown_base`, which yields it
 /// only outside both); it takes the pane from the image and the text, and the installed preview stays installed under it.
-pub(in crate::ui) fn shows(refused: bool, raster: bool, edit: bool, canvas: bool) -> PreviewShows {
+/// `web` arrives decided (`PaneWeb::shows`: the page of the shown `text/html` file is granted); it takes the text's place
+/// and loses to all of those.
+pub(in crate::ui) fn shows(refused: bool, raster: bool, edit: bool, canvas: bool, web: bool) -> PreviewShows {
     let show_edit = !refused && edit;
     let show_png = raster && !refused && !canvas;
-    let show_md = !refused && !show_png && !show_edit && !canvas;
-    PreviewShows { fatal: refused, png: show_png, edit: show_edit, md: show_md, canvas }
+    let quiet = !refused && !show_png && !show_edit && !canvas;
+    PreviewShows { fatal: refused, png: show_png, edit: show_edit, md: quiet && !web, canvas, web: quiet && web }
 }
 
 /// The pane's decision for a frame, one flag per source; every reader names the one it asks.
@@ -22,6 +24,8 @@ pub(in crate::ui) struct PreviewShows {
     pub(in crate::ui) edit: bool,
     pub(in crate::ui) md: bool,
     pub(in crate::ui) canvas: bool,
+    /// The web page of a `text/html` file, in the place of its text.
+    pub(in crate::ui) web: bool,
 }
 
 impl State {
@@ -29,7 +33,7 @@ impl State {
         let show_fatal = self.hello_refused.refused(self.selected.host());
         let edit = self.editor.is_editing() && self.editor.shaped().is_some();
         let canvas = self.shown_ink_base() == Some(sot_protocol::ops::InkBase::Canvas);
-        shows(show_fatal, self.raster.is_shown(), edit, canvas)
+        shows(show_fatal, self.raster.is_shown(), edit, canvas, self.pane_web.shows())
     }
 
     pub(in crate::ui) fn layout_figure(

@@ -244,6 +244,8 @@ struct State {
     home: home::HomeBase,
     /// The home page's view, and the queue it fills.
     home_view: home_drive::HomeView,
+    /// The preview's web page of a `text/html` file: its grant and whether the pane shows it.
+    pane_web: preview::web::PaneWeb,
     /// The hub's counts of new chat posts, which the strip draws and the Chat drawer clears.
     post_counts: drawer::chat::PostCounts,
     /// The computers whose daemon keeps a window's page place (their hello said so); the home page is asked of none other.

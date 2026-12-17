@@ -258,10 +258,12 @@ impl State {
                 crate::net::transport::IncomingEvt::DocsOpened { result } => {
                     self.on_docs_opened(event_host, result)
                 }
-                // A slot's reply belongs to the slot's owner and never reaches the browser's open; the preview's slot has
-                // no owner yet.
+                // A slot's reply belongs to the slot's owner and never reaches the browser's open.
                 crate::net::transport::IncomingEvt::DocsSlotOpened { slot: sot_protocol::PageSlot::HomeBase, result } => {
                     self.on_home_opened(event_host, result)
+                }
+                crate::net::transport::IncomingEvt::DocsSlotOpened { slot: sot_protocol::PageSlot::Preview, result } => {
+                    self.on_pane_opened(event_host, result)
                 }
                 crate::net::transport::IncomingEvt::DocsSlotOpened { .. } => {}
                 crate::net::transport::IncomingEvt::PageReplied { handle, outcome, detail } => {

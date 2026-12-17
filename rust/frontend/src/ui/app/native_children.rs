@@ -167,7 +167,7 @@ fn a_close_request_cuts_in_first(
 }
 
 fn run_state_fixtures(state: &mut State) -> Result<()> {
-    let fixtures: [(&str, fn(&mut State) -> Result<()>); 73] = [
+    let fixtures: [(&str, fn(&mut State) -> Result<()>); 76] = [
         // First: the window's start-up picture is still the preview's.
         (
             "primary_u_over_the_start_picture_says_the_preview_shows_no_file",
@@ -323,6 +323,9 @@ fn run_state_fixtures(state: &mut State) -> Result<()> {
         ("a_hub_that_keeps_no_page_place_is_asked_nothing_and_the_press_takes_the_browser", State::a_hub_that_keeps_no_page_place_is_asked_nothing_and_the_press_takes_the_browser),
         ("only_the_declared_hub_is_asked_for_the_home_page", State::only_the_declared_hub_is_asked_for_the_home_page),
         ("an_address_outside_the_page_is_passed_on_only_while_the_page_shows", State::an_address_outside_the_page_is_passed_on_only_while_the_page_shows),
+        ("a_new_html_file_asks_the_preview_grant_on_its_rows_host", State::a_new_html_file_asks_the_preview_grant_on_its_rows_host),
+        ("a_refused_page_falls_back_to_the_text_preview_with_its_words", State::a_refused_page_falls_back_to_the_text_preview_with_its_words),
+        ("no_view_keeps_todays_text_preview_in_the_window", State::no_view_keeps_todays_text_preview_in_the_window),
     ];
     // Every fixture runs and reports; the child fails after the last if any failed.
     let mut failed = Vec::new();

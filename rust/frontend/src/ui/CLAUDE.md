@@ -6,7 +6,7 @@ and one wgpu pass draws every pixel the window draws: a web view's rectangle is 
 draw is made over it while it shows. The window's `State` (mod.rs) is driven by one winit loop. `session/row_directory.rs`
 owns authoritative rows and identity; `session/row_presentation.rs` owns their presentation;
 `session/result_ledger.rs` owns owed results and their attempts; `agent_pane::AgentPane` owns the selected agent pane.
-`home::HomeBase` (`home.rs`) owns the home page's grant and whether it shows. `drawer/repl::ReplModel` owns REPL row state, submissions, history, routing and lifecycle;
+`home::HomeBase` (`home.rs`) owns the home page's grant and whether it shows; `preview::web::PaneWeb` (`preview/web.rs`) owns the grant of the preview pane's page for a `text/html` file. `drawer/repl::ReplModel` owns REPL row state, submissions, history, routing and lifecycle;
 `drawer/repl/presentation::ReplPresentation` owns window-wide REPL images, layout and scroll anchoring.
 `drawer/repl/colors` owns every color the REPL drawer chooses; where Julia's REPL has a counterpart it is Julia's (Julia 1.13,
 read from `Base/client.jl`, `Base/stacktraces.jl`, `REPL/src/REPL.jl` and `REPL/src/LineEdit.jl`, the source of truth, never
@@ -1325,6 +1325,36 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   `a_close_request_cuts_in_first` through the real event), on a recorder of the view; the one fixture that runs the real helper is named above. The
   setting is `persist/settings_tests.rs::the_shared_right_goes_only_to_the_home_page_the_settings_name`. Not covered by a
   test: the key's own dispatch in `input/global_keys.rs`, which needs a winit key event no test can build.
+- `PaneWeb` (`preview/web.rs`, private fields, no `impl State`; its glue is `preview/web_drive.rs`) owns what the window
+  knows of the web page that can take the preview pane's text for a file typed `text/html` (the daemon's tree types an
+  `.html` or `.htm` file so, and `preview_route` sends that mime to `Other`, the text, which stays the fallback): the file
+  wanted (a computer and an absolute path, with the generation of the install that asks), the one grant in flight, the
+  URL held and the page refused. Each frame's upkeep (`State::sync_pane_web`) tells it what the installed preview asks
+  for: the shown `text/html` file of a project, on a computer whose daemon keeps a window's page place (the same hello
+  word as the home page's, so an older daemon is asked nothing and spends none of the window's eight grants). A file not
+  asked for before sends `docs.open` with the `preview` slot, no reply scope and no shared right, to the row's computer,
+  confined and served as any open is; a slot's reply carries no file, so the owner keeps at most one open in flight, and
+  a reply for a file the pane has left is dropped and the file now wanted is asked. The reply (`DocsSlotOpened` with the
+  `preview` slot, through the page proxy for a remote computer) is the owner's `Granted`: its URL builds the view, hidden,
+  the first time and is `Navigate` on the view that stands after. Nothing is parked: a row with no html file in its
+  preview (every row switch installs another source or none) drops the grant, so a return asks again and loads the page
+  again; a new install of the same file (a change of the file, a reconnect's refetch) is `Navigate` on the URL held; a link
+  that comes back drops the asks of that computer's link and the URL it granted, since a daemon that restarted keeps none
+  (`Reconnected`). A refused page, and a view that ended, leave today's text with the words in the preview's box, and are
+  not asked again until the file is installed again. `PaneWeb::shows` is true when the page granted is the page wanted;
+  it reaches the pane only through `preview::layout::shows`' `web`, which `State::preview_shows` calls and nothing else
+  decides: the page takes the text's place and loses to the refused-hello overlay, edit mode, the canvas and a shown
+  raster, so everything that gates on `preview_shows().md` (selection, the text's shaping, the wheel) is off while it
+  holds. `available` is false until the pane's view exists (the owner asks nothing and the pane stays the text).
+  Tests: `layout::layout_tests::{an_html_file_shows_as_a_web_page_where_a_view_exists, fatal_edit_and_canvas_win_over_the_web_page}`;
+  `web::tests::{a_new_html_file_asks_the_preview_grant_on_its_rows_host, a_slot_has_at_most_one_open_in_flight,
+  a_refused_page_falls_back_to_the_text_preview_with_its_words, a_change_of_the_file_reloads_the_page,
+  leaving_the_file_hides_the_page_and_a_return_reloads_it, no_view_keeps_todays_text_preview,
+  a_view_that_ends_leaves_the_text_with_its_words_until_the_file_changes,
+  a_reconnect_asks_again_what_the_old_link_lost_and_what_a_restarted_daemon_forgot}`; `pane::tests::a_preview_is_routed_by_its_mime_an_svg_to_the_picture_not_the_raster_decoder_or_the_text`
+  (`text/html` is `Other`); the State fixtures of `window_minimized` (`web_native_fixture_tests.rs`:
+  `a_new_html_file_asks_the_preview_grant_on_its_rows_host`, `a_refused_page_falls_back_to_the_text_preview_with_its_words`,
+  `no_view_keeps_todays_text_preview_in_the_window`).
 - `UpdateMark` (`chrome/update_mark.rs`, a leaf module with no `impl State`) privately owns the standing mark of an
   update: the dial host whose connection is this computer's own daemon (`ResolvedDial::Local`) and the state that
   daemon has said on that connection (fe-net's `IncomingEvt::Update`). The mark is one computer's word, the local

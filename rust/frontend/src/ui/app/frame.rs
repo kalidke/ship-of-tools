@@ -39,7 +39,7 @@ impl State {
         let preview_rect = cells_to_px(preview_cells);
         // The pane is laid out and the edit buffer fitted to it before the pane decides what it shows: an edit that has
         // no shaped text yet (a row switched to under a full-height drawer) is shaped by now, so its first frame draws it.
-        let crate::ui::preview::layout::PreviewShows { fatal: show_fatal, png: show_png, edit: show_edit, md: show_md, canvas: show_canvas } =
+        let crate::ui::preview::layout::PreviewShows { fatal: show_fatal, png: show_png, edit: show_edit, md: show_md, canvas: show_canvas, .. } =
             self.frame_shows(preview_rect);
         let (caption_draw, image_rect, png_rect) = self.layout_figure(preview_rect, show_png);
         let md_rect = self.layout_markdown(preview_rect, cell_w, cell_h);
@@ -137,6 +137,7 @@ impl State {
         for url in self.drain_home_view() {
             crate::ui::home_drive::open_outside(&url);
         }
+        self.sync_pane_web();
         self.settle_svg_draws();
         self.reconcile_selection_share();
         self.report_shown(std::time::Instant::now());

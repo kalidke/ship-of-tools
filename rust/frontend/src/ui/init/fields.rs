@@ -139,6 +139,7 @@ impl State {
             update_mark: UpdateMark::new(harness),
             home: crate::ui::home::HomeBase::new(),
             home_view,
+            pane_web: crate::ui::preview::web::PaneWeb::new(false),
             post_counts: Default::default(),
             home_slot_hosts: Default::default(),
             pacer: crate::ui::app::pacing::FramePacer::new(),
