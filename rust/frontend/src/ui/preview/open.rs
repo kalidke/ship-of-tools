@@ -73,7 +73,7 @@ impl State {
     }
 
     pub(in crate::ui) fn docs_open_with_scope(&mut self, host: &HostKey, path: String, direct: sot_protocol::ReplyScope, shared: bool) {
-        if let Err(e) = self.send_to(host, crate::net::transport::OutgoingReq::DocsOpen { path, direct, shared }) {
+        if let Err(e) = self.send_to(host, crate::net::transport::OutgoingReq::DocsOpen { path, direct, shared, slot: sot_protocol::PageSlot::None }) {
             tracing::warn!(error = %e, "failed to dispatch docs.open");
         } else {
             self.status.set("docs · opening…".to_string());

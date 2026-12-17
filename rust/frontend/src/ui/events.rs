@@ -255,6 +255,8 @@ impl State {
                 crate::net::transport::IncomingEvt::DocsOpened { result } => {
                     self.on_docs_opened(event_host, result)
                 }
+                // A slot's reply belongs to the slot's owner; none takes one yet, and it never reaches the browser's open.
+                crate::net::transport::IncomingEvt::DocsSlotOpened { .. } => {}
                 crate::net::transport::IncomingEvt::PageReplied { handle, outcome, detail } => {
                     self.on_page_replied(handle, outcome, detail)
                 }

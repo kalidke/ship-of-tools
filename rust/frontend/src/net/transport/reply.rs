@@ -120,7 +120,10 @@ pub(super) enum PendingKind {
     WorkspaceDestroy,
     PlutoOpen,
     VideoOpen,
-    DocsOpen,
+    /// A `docs.open`: the reply frame does not echo the slot, so the pending entry keeps the one the request named.
+    DocsOpen {
+        slot: sot_protocol::PageSlot,
+    },
     /// A `page.reply`: the reply is about THIS handle, whatever the window shows by the time it lands.
     PageReply {
         handle: String,
@@ -404,7 +407,7 @@ pub(super) fn handle_response_frame(
             PendingKind::WorkspaceDestroy => on_workspace_destroy(frame, &emit),
             PendingKind::PlutoOpen => on_pluto_open(frame, &emit),
             PendingKind::VideoOpen => on_video_open(frame, &emit),
-            PendingKind::DocsOpen => on_docs_open(frame, &emit),
+            PendingKind::DocsOpen { slot } => on_docs_open(frame, &emit, slot),
             PendingKind::PageReply { handle } => on_page_reply(frame, &emit, handle),
             PendingKind::QuartoOpen => on_quarto_open(frame, blob, &emit),
             PendingKind::SelectionSet { req } => on_selection_set(frame, &emit, req),

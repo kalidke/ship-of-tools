@@ -52,6 +52,7 @@ pub(crate) async fn send_docs_open<W: AsyncWrite + Unpin>(
     path: String,
     direct: sot_protocol::ReplyScope,
     shared: bool,
+    slot: sot_protocol::PageSlot,
 ) -> Result<()> {
     tracing::info!(%path, id, "→ docs.open");
     codec::write_frame(
@@ -59,12 +60,12 @@ pub(crate) async fn send_docs_open<W: AsyncWrite + Unpin>(
         &Frame::req(
             id,
             op::DOCS_OPEN,
-            serde_json::to_value(DocsOpenReq { path, direct, shared, slot: sot_protocol::PageSlot::None })?,
+            serde_json::to_value(DocsOpenReq { path, direct, shared, slot })?,
         ),
         None,
     )
     .await?;
-    pending.insert(id, PendingKind::DocsOpen);
+    pending.insert(id, PendingKind::DocsOpen { slot });
     Ok(())
 }
 
@@ -160,9 +161,12 @@ pub(crate) fn on_video_open(
     emit(IncomingEvt::VideoOpened { result });
 }
 
+/// The reply is about the slot its request named: an ordinary open's goes to the browser's open (`DocsOpened`), a
+/// slot's to its owner (`DocsSlotOpened`).
 pub(crate) fn on_docs_open(
     frame: Frame,
     emit: &impl Fn(IncomingEvt),
+    slot: sot_protocol::PageSlot,
 ) {
     let payload = frame.payload;
     let result = if payload.get("url").is_some() {
@@ -178,7 +182,11 @@ pub(crate) fn on_docs_open(
             .to_string();
         Err(msg)
     };
-    emit(IncomingEvt::DocsOpened { result });
+    if slot.is_none() {
+        emit(IncomingEvt::DocsOpened { result });
+    } else {
+        emit(IncomingEvt::DocsSlotOpened { slot, result });
+    }
 }
 
 pub(crate) fn on_page_reply(

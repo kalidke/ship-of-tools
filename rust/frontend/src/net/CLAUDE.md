@@ -96,6 +96,12 @@ through the channel types below.
   `ops::pages::tests::only_the_real_unknown_op_answer_is_unsupported`, `tests::an_unknown_op_reply_ends_only_that_request_as_unsupported`,
   `reply_wait_end_tests::a_page_reply_without_its_answer_is_unknown_when_the_connection_ends` and the golden
   `every_request_kind_and_its_error_reply_match_the_golden`.
+- A `docs.open` reply is about the slot its request named, whatever the window shows by the time it lands (the reply
+  frame does not echo it): `send_docs_open` records `PendingKind::DocsOpen { slot }` before it writes. A request with slot
+  `none` encodes as it always has, so the golden frames do not change, and its reply is `IncomingEvt::DocsOpened`, which
+  the browser's open consumes; a request with a slot has its reply, a URL or the daemon's refusal, as
+  `IncomingEvt::DocsSlotOpened { slot, result }`, an event the browser's open never sees. No owner takes it yet (fe-ui
+  drops it). Tests `reply::tests::docs_open_reply_carries_its_slot` and `a_slotted_docs_reply_opens_no_browser`.
 - A request that must not run twice is written on one connection at most. Each `OutgoingReq` kind says whether it is
   replayable (`OutgoingReq::replayable`, one arm per kind); the requests wait in an `Outbox`, and `Outbox::retire` ends
   every waiting one that is not replayable when a connection ends (`run_protocol`) and when the next is about to send its

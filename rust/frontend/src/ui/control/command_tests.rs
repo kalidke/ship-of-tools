@@ -146,7 +146,7 @@ async fn docs_scopes_reach_the_encoded_request_and_an_old_frontend_grants_none()
         let (tx, _rx) = std::sync::mpsc::channel();
         let mut driver = ResultTreeTestDriver::new("host-a".into(), &tx);
         let mut bytes = Vec::new();
-        driver.send(&mut bytes, 42, OutgoingReq::DocsOpen { path, direct, shared: routed }).await.unwrap();
+        driver.send(&mut bytes, 42, OutgoingReq::DocsOpen { path, direct, shared: routed, slot: sot_protocol::PageSlot::None }).await.unwrap();
         let frame: sot_protocol::Frame = serde_json::from_slice(&bytes).unwrap();
         assert_eq!(frame.op, sot_protocol::op::DOCS_OPEN);
         let request: DocsOpenReq = serde_json::from_value(frame.payload.clone()).unwrap();
