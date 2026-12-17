@@ -2,5 +2,6 @@ julia-repl
 project-log
 show-result
 sitrep
+sot-shared
 sot-status
 worktree

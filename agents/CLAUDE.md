@@ -493,7 +493,7 @@ of each.
   `a_words_selection_is_the_kernels_own_words_or_refused`, `the_rendering_names_the_page_and_stays_under_the_context_cap`.
 - The layer: `<comm home>/claude-layer/` (written by the installer from `agents/claude/` and `comm/adapters/claude/`,
   read by the recipe) and the table of hooks in `layer.rs`.
-- The non-messaging Claude skills (the four onboarding ones global, the rest the layer's; `julia-repl`, `project-log`, `reauth`, `show-result`, `sitrep`, `sot-chat-pair`, `sot-chat-post`, `sot-gh-auth`,
+- The non-messaging Claude skills (the four onboarding ones global, the rest the layer's; `julia-repl`, `project-log`, `reauth`, `show-result`, `sitrep`, `sot-chat-pair`, `sot-chat-post`, `sot-gh-auth`, `sot-shared`,
   `sot-install`, `sot-setup`, `sot-status`, `sot-statusline-setup`, `worktree`) and the Claude launcher `ccb` live in
   `claude/`. The shared install stage takes its three PATH wrappers from `claude/bin/`. The Codex launcher `ccx` lives in `codex/`.
 - The row CLIs `spawn/`, the /worktree scripts `worktree/`, the frontend CLI and nav broadcast `sot-fe/`,
@@ -731,7 +731,8 @@ of each.
   `via` of a change is the daemon's, made from the handle: a `via` in the input is not sent. `read .` sends where the session is, from
   git in the current folder (`_shared_here`: the folder with links resolved, its path from the top of its checkout, every `remote.*.url`),
   and the daemon finds the project whose pointers hold it (shared's guarantee 21); `tests/test-sot-fe-shared.sh` runs it in a real
-  checkout. A read waits 15 s and prints
+  checkout. The skill `sot-shared` (`claude/sot-shared/`, and the row plugin's list `codex/shared-skills.txt`) tells a session
+  how to read, to find its project, and to make a change; the manual's page is `docs/src/guide/shared-workspace.md`. A read waits 15 s and prints
   JSON, one line a fact and ASCII only (`jq -a`): the answer's own fields, each record, and `{"waiting"}`, `{"conflict"}`
   and `{"refused"}` lines for the person's own changes; it fails with 2 only. A change reads `{"sets": [...]}` from
   standard input (the page's `shared.change` sets; anything else is usage, exit 1, with nothing sent), waits 40 s and is

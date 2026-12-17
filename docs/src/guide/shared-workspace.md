@@ -1,0 +1,54 @@
+# A session and the shared workspace
+
+A shared workspace holds a lab's projects, and for each project its goals, its tasks, notes on them, and pointers to
+where its content is: a repository, a folder, a Slack channel or a web page. The lab runs one server for it, and a
+computer joins it with an invitation (`sotd shared join`). The name Lodestar is given, for now, to the shared projects,
+goals and tasks. This page is about a session, a coding agent running in one project's folder, reading and changing them
+for you. Nothing here needs the window: you can say in a session what a project's goals and tasks are and have the
+session add them.
+
+A session acts as you. It has your rights in the workspace and no others: what you could not do at the workspace's page
+the server refuses to the session too, and the session says so. Each change is recorded as made by you through that
+session, and the session cannot record it otherwise. An agent a session starts itself (a subagent, `codex exec`)
+acts as that session.
+
+## What a session can do
+
+- **List the projects you see.** Ask "what projects are in Lodestar".
+- **Read one project.** Ask "what is open on this project". The session shows the goals and tasks that are open or
+  waiting for a check, each task with its goal and who it is for.
+- **Find its own project.** A session in a folder that a project points at finds that project without being told: the
+  project has a pointer to a repository the folder is a checkout of (any remote of the checkout counts), or to a folder
+  that holds it, and the most specific pointer wins. A pointer marked ended is not used. When no project points at the
+  folder, or two point at it equally closely, the session says so and asks which project you mean. A project may point
+  at nothing, and then you name it.
+- **Add and change goals, tasks, notes and pointers.** Ask "add these two goals and five tasks to this project", "mark
+  the drift task done", or "point this project at this repository". To say a pointer is no longer used, the session
+  marks it ended; a pointer is never removed.
+
+The commands, which the session runs and you need not, are in `sot-fe`: `sot-fe shared read [<project> | .]` and
+`sot-fe shared change --stdin`. The skill `sot-shared` tells every session how to use them; it is loaded in Claude Code
+sessions and in Codex sessions started by `ccx` on Linux and macOS.
+
+## Pointers
+
+A pointer to a repository is written with the address made from a git remote: the scheme, the user and the port are left
+off, `git@host:owner/tool.git` becomes `host/owner/tool`, the host is in lowercase and a trailing `/` and then `.git`
+are dropped. Ship of Tools makes this address from the remote the session gives (`git remote get-url origin`), so the
+same repository gives the same address however it was cloned. A repository pointer may also name a folder inside the
+repository, by its path from the repository's top. A pointer to a folder is an absolute path on a file system the
+members share, with no `~`, `.` or `..`.
+
+## When a command is refused
+
+- **The server is older than the change.** Goals, notes, a task's goal and result, the task state `ready` and a pointer's
+  folder and ended state need a server that has the workspace specification's revision 8. An older server refuses them,
+  and the session says that the server is older than the change.
+- **The server holds a different value.** A change names the value it replaces. When the field changed in the meantime,
+  that part of the change is held back and the session reads the project again and tells you what stands.
+- **No answer.** When the server does not answer within about 40 seconds, the change may be queued and is sent when the
+  server answers. The session does not send it again; it reads the project to see whether it was applied.
+- **Not joined, or not a session.** The commands work only in a session, and only on a computer that has joined a
+  workspace; their refusals say which.
+
+The commands print no key and no invitation, and neither appears in the daemon's log.

@@ -65,6 +65,7 @@ makedocs(;
             "Agents messaging each other" => "guide/messaging.md",
             "Setting up Slack" => "guide/chat-setup.md",
             "The project chat" => "guide/chat.md",
+            "A session and the shared workspace" => "guide/shared-workspace.md",
             "Figures" => "guide/figures.md",
             "Drawing and selecting for the agent" => "guide/drawing.md",
             "The REPL" => "guide/repl.md",
