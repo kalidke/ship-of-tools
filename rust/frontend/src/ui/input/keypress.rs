@@ -22,6 +22,9 @@ pub(in crate::ui) struct KeyPress<'a> {
 }
 
 pub(in crate::ui) fn keyboard_input(state: &mut State, event_loop: &ActiveEventLoop, modifiers: ModifiersState, event: KeyEvent, is_synthetic: bool) {
+    if state.home_native_key() {
+        return;
+    }
     // What is drawn over the reply bar decides who gets this key, so the bar is told before any layer reads it.
     state.observe_reply_bar();
     let keep = state.focus_prompts.quit_choice();

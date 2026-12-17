@@ -151,7 +151,12 @@ impl State {
     /// The signature of what the shown session's preview holds now, for the native fixture.
     #[cfg(test)]
     pub(in crate::ui) fn shown_signature_now(&self, row: &str) -> u64 {
-        self.shown_signature(row, self.preview_covered(), &self.shown_seen())
+        self.shown_signature(row, self.shown_covered(), &self.shown_seen())
+    }
+
+    /// The preview is not what the person sees: another pane covers it, or the home page fills the window.
+    fn shown_covered(&self) -> bool {
+        self.preview_covered() || self.home.shown()
     }
 
     /// The pane's report for the wire. Asks for the lines of a text in view here, and nowhere else.
@@ -205,7 +210,7 @@ impl State {
             .workspace_id()
             .clone()
             .filter(|id| id.len() <= MAX_SHOWN_WORKSPACE);
-        let covered = self.preview_covered();
+        let covered = self.shown_covered();
         let seen = row.as_ref().map(|_| self.shown_seen());
         let signature = match (&row, &seen) {
             (Some(id), Some(seen)) => self.shown_signature(id, covered, seen),

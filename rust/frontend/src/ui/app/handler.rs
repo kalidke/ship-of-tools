@@ -156,7 +156,10 @@ impl ApplicationHandler for App {
                 // "nav broken". Clear the modifier cache on every
                 // focus transition so we re-learn from the next
                 // ModifiersChanged event.
-                if !focused {
+                if focused {
+                    // While the page shows, the keys go back to it.
+                    state.home_event(crate::ui::home::Event::FocusRegained);
+                } else {
                     self.modifiers = winit::keyboard::ModifiersState::empty();
                     state.ink_focus_lost();
                     state.words_released();

@@ -244,6 +244,10 @@ impl State {
         for words in ran.says {
             self.status.set(words);
         }
+        if ran.pressed && self.home.shown() {
+            // The window is not seen while the page shows, so a mark armed before it is not earned by the time spent there.
+            self.selected.arm_read_mark(false, std::time::Instant::now());
+        }
         if let (true, Some(why)) = (ran.pressed, ran.unavailable) {
             self.home_in_browser(&why);
         }
@@ -258,6 +262,16 @@ impl State {
             tracing::warn!(error = %e, "failed to dispatch the home page's docs.open");
         }
         self.status.set(format!("home page \u{b7} opening it in the browser: {why}"));
+    }
+
+    /// A key reached the window natively while the page shows: it goes to no pane, and the keys go back to the page.
+    /// True when the page took it.
+    pub(in crate::ui) fn home_native_key(&mut self) -> bool {
+        let shown = self.home.shown();
+        if shown {
+            self.home_event(Event::FocusRegained);
+        }
+        shown
     }
 
     /// The frame's drain of what the view said: its chord is the home key pressed inside the page, and an address

@@ -107,7 +107,16 @@ with `[home] page` in `settings.toml` (the absolute path of the page on the comp
 [Configuration](../ref/config.md)). `Primary+Shift+h` (`Ctrl+Shift+h`, `Cmd+Shift+h` on a Mac) shows the page; pressing
 it again shows the native window as you left it, and the page comes back as it was left. Enter on one of your sessions in
 the page shows that session in the native window. Closing the window while the page shows returns to the native window
-first, then closes as it always does.
+first, then closes as it always does. Coming back to the window after another program had the keys (Alt+Tab) gives the
+page the keys again, and a session you were looking at for less than ten seconds before you opened the page is not marked
+read. A session you ask what you are looking at is told that the preview is covered while the page shows.
+
+Limits: while the page has the keys the window sees none of your keys, mouse or wheel, so a session's command that picks
+the window you used last may pick another window. On Windows the window's last picture shows for a moment (30 to 50 ms)
+before the native window is drawn again. A session on another computer shown in the page is answered by the page, since
+the window can switch only to a session of the computer it shows. A link in the page to another address opens in your
+browser. A change to your key bindings reaches the page only when its view is built again, after the window restarts or
+the page's view ends.
 
 The page shows inside the window on no platform yet. Until the Windows view lands, `Primary+Shift+h` opens the page in
 your browser and the status line says why; with no page set, it says how to set one.

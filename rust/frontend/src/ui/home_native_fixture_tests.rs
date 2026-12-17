@@ -195,4 +195,68 @@ impl State {
         );
         Ok(())
     }
+
+    /// A mark armed before the page showed, and due while the person was away on it, is dropped at the press: the cut
+    /// back fires nothing, where a mark left standing would fire at the first frame after it.
+    #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
+    pub(in crate::ui) fn a_cut_back_drops_an_unfired_read_mark(&mut self) -> Result<()> {
+        let (_sent, _made) = self.home_fixture(None);
+        self.home_event(home::Event::Granted(Ok(URL.to_string())));
+        let long_ago = std::time::Instant::now().checked_sub(std::time::Duration::from_secs(20)).unwrap_or_else(std::time::Instant::now);
+        self.selected.arm_read_mark(true, long_ago);
+        self.home_event(home::Event::Toggle);
+        self.home_event(home::Event::Toggle);
+        anyhow::ensure!(!self.home.shown(), "the page did not cut in");
+        anyhow::ensure!(
+            self.selected.take_due_read_mark(std::time::Instant::now()).is_none(),
+            "a mark armed before the page showed fired after the cut back"
+        );
+        Ok(())
+    }
+
+    /// While the page fills the window the preview is not seen: the report to the daemon says it is covered, and the
+    /// signature changes with it, so the change is reported.
+    #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
+    pub(in crate::ui) fn the_shown_report_is_covered_under_the_home_base(&mut self) -> Result<()> {
+        let (mut sent, _made) = self.home_fixture(None);
+        self.shown.connection(&HUB.to_string(), true);
+        self.home_event(home::Event::Granted(Ok(URL.to_string())));
+        let row = "id-project";
+        let before = self.shown_signature_now(row);
+        let covered = |state: &mut State, sent: &mut Sent| -> Result<bool> {
+            let now = std::time::Instant::now();
+            state.report_shown(now);
+            state.report_shown(now + std::time::Duration::from_millis(600));
+            let mut last = None;
+            while let Ok(req) = sent.try_recv() {
+                if let OutgoingReq::FeShown(req) = req {
+                    last = Some(req);
+                }
+            }
+            Ok(last.and_then(|r| r.row).ok_or_else(|| anyhow::anyhow!("nothing was reported"))?.covered)
+        };
+        let was_ephemeral = std::mem::replace(&mut self.ephemeral, false);
+        self.home_event(home::Event::Toggle);
+        anyhow::ensure!(self.shown_signature_now(row) != before, "the signature does not follow the page");
+        anyhow::ensure!(covered(self, &mut sent)?, "the preview was reported as seen under the page");
+        self.home_event(home::Event::Toggle);
+        anyhow::ensure!(!covered(self, &mut sent)?, "the preview was reported covered after the cut back");
+        self.ephemeral = was_ephemeral;
+        Ok(())
+    }
+
+    /// A key that reaches the window natively while the page shows is the page's, not any pane's: the keys go back to it.
+    #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
+    pub(in crate::ui) fn a_native_key_under_the_home_base_goes_back_to_the_page(&mut self) -> Result<()> {
+        let (_sent, made) = self.home_fixture(None);
+        self.home_event(home::Event::Granted(Ok(URL.to_string())));
+        anyhow::ensure!(!self.home_native_key(), "a key was taken with the page hidden");
+        self.home_event(home::Event::Toggle);
+        let probe = made.borrow()[0].probe.clone();
+        let before = probe.calls().len();
+        anyhow::ensure!(self.home_native_key() && self.home.shown(), "the key was not taken under the page");
+        anyhow::ensure!(probe.calls()[before..] == [Call::FocusView], "the keys did not go back to the page: {:?}", probe.calls());
+        self.home_event(home::Event::Toggle);
+        Ok(())
+    }
 }

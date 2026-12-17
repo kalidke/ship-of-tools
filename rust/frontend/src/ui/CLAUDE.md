@@ -1280,16 +1280,27 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   asks to leave for (`Outside`) opens in the person's browser through `browser_open::open_page`, which takes http and
   https only, and only while the page shows; from a hidden page it is dropped. Limit: any script in the page can cause
   that open, with an address of its own. A keybindings change does not reach a view that stands: its chords are the ones
-  resolved when it was built, until the view is built again. Not built: the keys back to the page after a focus change,
-  the unfired read mark at a cut back, and the preview's report while the page covers it. Tests: `home::tests::{a_hello_of_the_hub_asks_for_the_home_grant, the_same_url_again_changes_nothing,
+  resolved when it was built, until the view is built again. The edges: the window gaining the focus (`Focused(true)`)
+  and any key that reaches the window natively while the page shows (`home_native_key`, the first line of
+  `keyboard_input`) give the page the keys again and go to no pane; the press that shows the page drops a read mark
+  not yet fired (a session seen under ten seconds before it stays unread, and a go-to from the page arms a new one);
+  `fe.shown` reports the preview covered while the page shows (`shown_covered`). Limits: while the page has the keys
+  the window gets no key, mouse or wheel event, so presence is not reported and a command that picks the window used
+  last may pick another; on Windows the window's last picture shows for 30 to 50 ms before the next frame; a session of
+  another computer is answered by the page, since the window switches only to a session of the computer it shows. The
+  `Focused(true)` line in `app/handler.rs` and the `keyboard_input` guard need a winit event no test can build, so
+  only the functions they call are tested. Tests: `home::tests::{a_hello_of_the_hub_asks_for_the_home_grant, the_same_url_again_changes_nothing,
   a_new_url_navigates_keeping_the_place, a_refused_grant_is_told_at_the_press, home_base_transitions}`;
   `home_drive::tests::{home_toggle_shows_the_view_then_gives_it_the_keys, a_cut_in_gives_the_window_the_keys_before_it_hides_the_view,
   a_resize_sets_the_bounds_shown_or_hidden, a_press_with_no_view_to_make_says_why_and_the_next_press_tries_again,
   a_view_that_ended_is_built_again_at_the_next_press, the_view_is_built_with_the_resolved_chords_and_the_windows_area,
-  an_address_outside_the_page_is_heard_only_while_the_page_shows, the_home_page_has_the_same_rights_in_the_window_and_in_the_browser}`;
+  an_address_outside_the_page_is_heard_only_while_the_page_shows, the_home_page_has_the_same_rights_in_the_window_and_in_the_browser,
+  focus_regained_gives_the_page_the_keys, a_gone_view_cuts_in_and_is_built_again, a_daemon_restart_reloads_the_page_in_place}`;
   `input::keybindings::tests::{home_toggle_is_a_window_key, the_home_chord_converts_on_every_os}`; the State fixtures of
   `window_minimized` (`home_native_fixture_tests.rs`: `home_base_round_trip`, `a_resize_sets_the_bounds_shown_or_hidden_in_the_window`,
-  `an_unavailable_view_opens_the_home_page_in_the_browser`, `no_frame_is_presented_while_the_home_base_shows`, and
+  `an_unavailable_view_opens_the_home_page_in_the_browser`, `no_frame_is_presented_while_the_home_base_shows` (which also
+  holds the page's own chord cutting in and a new grant navigating the view that stands), `a_cut_back_drops_an_unfired_read_mark`,
+  `the_shown_report_is_covered_under_the_home_base`, `a_native_key_under_the_home_base_goes_back_to_the_page`, and
   `a_close_request_cuts_in_first` through the real event), on a recorder of the view; no real view has run in the window. The
   setting is `persist/settings_tests.rs::the_shared_right_goes_only_to_the_home_page_the_settings_name`. Not covered by a
   test: the key's own dispatch in `input/global_keys.rs`, which needs a winit key event no test can build.

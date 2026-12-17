@@ -167,7 +167,7 @@ fn a_close_request_cuts_in_first(
 }
 
 fn run_state_fixtures(state: &mut State) -> Result<()> {
-    let fixtures: [(&str, fn(&mut State) -> Result<()>); 63] = [
+    let fixtures: [(&str, fn(&mut State) -> Result<()>); 66] = [
         // First: the window's start-up picture is still the preview's.
         (
             "primary_u_over_the_start_picture_says_the_preview_shows_no_file",
@@ -307,6 +307,9 @@ fn run_state_fixtures(state: &mut State) -> Result<()> {
         ("a_resize_sets_the_bounds_shown_or_hidden_in_the_window", State::a_resize_sets_the_bounds_shown_or_hidden_in_the_window),
         ("an_unavailable_view_opens_the_home_page_in_the_browser", State::an_unavailable_view_opens_the_home_page_in_the_browser),
         ("no_frame_is_presented_while_the_home_base_shows", State::no_frame_is_presented_while_the_home_base_shows),
+        ("a_cut_back_drops_an_unfired_read_mark", State::a_cut_back_drops_an_unfired_read_mark),
+        ("the_shown_report_is_covered_under_the_home_base", State::the_shown_report_is_covered_under_the_home_base),
+        ("a_native_key_under_the_home_base_goes_back_to_the_page", State::a_native_key_under_the_home_base_goes_back_to_the_page),
     ];
     // Every fixture runs and reports; the child fails after the last if any failed.
     let mut failed = Vec::new();

@@ -17,7 +17,7 @@ pub(in crate::ui) enum Event {
     /// A go-to command was handled, acted on or refused.
     GoTo,
     CloseRequest,
-    #[allow(dead_code, reason = "the window sends it when the page's keys are restored after a focus change; not built yet")]
+    /// The window has the keys again (a focus change) or a key reached it natively while the page shows.
     FocusRegained,
     /// The view ended, with the engine's words.
     Gone(String),
