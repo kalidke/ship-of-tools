@@ -86,7 +86,7 @@ URL (a URL carries a grant).
 11. **The helper speaks one small protocol.** `wire` has one JSON value to a line: `Command` for each call of `View`
    (`Open` first, with the window's X id, the address, the bounds and the chords; then `Show`, `Hide`, `Bounds`, `Zoom`,
    `Navigate`, `FocusView`, `FocusParent`) on the helper's standard input, which only the window writes, and, on its
-   standard output, a `Hello` (`protocol` and the linked WebKitGTK version) as the first line and then one `Event` a line.
+   standard output, a `Hello` (`protocol` and the linked WebKitGTK version) as the first line, before GTK starts, and then one `Event` a line.
    A line of JSON the helper cannot read is told on its standard error by the kind of its fault, its column and its length, never by its text (a line can carry a
    grant's address), and skipped; a line that is not UTF-8 ends it. `sot-webview --probe` prints the hello and
    ends, opening no display. Tests: `every_command_and_event_is_one_json_line_that_reads_back`,
@@ -151,9 +151,12 @@ URL (a URL carries a grant).
 19. **The window's end of the helper starts it, drives it and ends it, each failure in words.** `open` on an Xlib or Xcb
    window starts `sot-webview` from the folder of the running program, from the calling thread, with `GDK_BACKEND=x11` and
    the rest of the window's environment, and returns once the helper's first line, its hello, has come within 10 s and
-   names this window's protocol, having sent `Open`. A helper that is not there, does not start (the last line it wrote to
-   its standard error, the loader's when a library is missing, is in the words), speaks another protocol or says nothing
-   in 10 s is `Unavailable` with those words and is killed and reaped. Each `View` call is one line to the helper's
+   names this window's protocol, having sent `Open`. The helper says its hello before `gtk::init`, so the hello proves that
+   the libraries loaded and the protocol matches and arrives in milliseconds, and a display that is slow to answer delays
+   the page and never the window; a GTK that fails to start is told as `Gone` after the hello (`the system web view could
+   not start: no display for GTK: ...`), and the helper ends. A helper that is not there, does not start (the last line it
+   wrote to its standard error, the loader's when a library is missing, is in the words), speaks another protocol or says
+   nothing in 10 s is `Unavailable` with those words and is killed and reaped. Each `View` call is one line to the helper's
    standard input and returns at once; each event line it writes is queued on the window's `Events`; a line that is not of
    the protocol is dropped and never said, since it can carry a grant's address, and nothing of the protocol is logged. A
    helper that ends without having told `Gone` is told as `Gone` in its last line. The helper ends with its view: on
@@ -163,7 +166,8 @@ URL (a URL carries a grant).
    `another_protocol_is_refused_with_words`, `a_silent_helper_is_ended_after_its_bound`,
    `the_helper_ends_with_its_view`, `every_call_is_one_line_to_the_helper_in_order`,
    `what_the_helper_says_reaches_the_events_and_an_unreadable_line_is_dropped_unsaid`,
-   `a_helper_that_ends_unasked_is_told_once_in_its_own_words`, `a_wayland_window_gets_no_helper`,
+   `a_helper_that_ends_unasked_is_told_once_in_its_own_words`, `a_wayland_window_gets_no_helper`, and
+   `helper_says_hello_before_gtk_starts` (the real helper, a display that never answers and one that refuses),
    `an_x_window_is_available_where_the_helper_stands`; and with the real helper under Xvfb (`tests/linux_client.rs`)
    `the_window_shows_hides_and_ends_a_page_through_the_client`: built hidden shows nothing, shown fills the window to its
    corners, the window's redraws arrive while it does, a hide gives the window's frame back, and no helper outlives the view.

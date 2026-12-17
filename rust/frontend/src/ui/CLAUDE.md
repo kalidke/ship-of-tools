@@ -1264,7 +1264,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   window's eight and the page would reload at each reconnect), the window sends `docs.open` with the
   `home_base` slot, the reply scope `all` and the shared right (the hello is the only ask, so a slot has one open in
   flight on a link; a link that drops during it tells the owner nothing, and the next hello asks again), and the hub's reply (`IncomingEvt::DocsSlotOpened`, through the page proxy
-  for a remote hub) is the owner's `Granted`. The same URL again changes nothing (a reconnect reloads nothing); a new one
+  for a remote hub) is the owner's `Granted`. The view is built at the grant, hidden, so on Linux under X11 each window with `[home] page` set holds the helper and WebKit's two processes from the hub's grant on, whether or not the key is ever pressed (measured on a one-line page: 171 MB resident for the helper, 172 MB for the web process and 58 MB for the network process, shared pages counted in each, so the sum overstates it). The same URL again changes nothing (a reconnect reloads nothing); a new one
   (a daemon restart ends every grant) is `Navigate` on the view that stands, which loads the new address (nothing on this branch keeps the page's place across it: a view that does has to bring that, and a person on a page of the site comes back to its top; unbuilt, with the views); a refusal is
   kept, with the hub's name, and is what the next press says. The owner returns effects for each event (`Toggle`,
   `GoTo`, `CloseRequest`, `FocusRegained`, `Gone`): build the view hidden, show it and give it the keys, cut in (the

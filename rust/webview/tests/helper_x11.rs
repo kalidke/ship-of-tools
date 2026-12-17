@@ -12,7 +12,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use common::*;
-use sot_webview::wire::{self, Command as Tell};
+use sot_webview::wire::{self, Command as Tell, Hello};
 use sot_webview::{Arrow, Chord, ChordKey, Event};
 
 /// The granted page has loaded: it has reported to the server what it sees of the view.
@@ -34,6 +34,37 @@ fn probe_prints_protocol_and_webkit_version() {
     let parts: Vec<&str> = hello.webkit.split('.').collect();
     assert!(parts.len() == 3 && parts.iter().all(|p| p.parse::<u32>().is_ok()), "a WebKitGTK version: {:?}", hello.webkit);
     assert!(probe.end_by_eof(10.0), "--probe ends by itself");
+}
+
+/// The hello comes before GTK starts. A display that takes the connection and never answers (where GTK would wait) delays
+/// no hello, and one that refuses the connection is told as `Gone` after the hello, with words, and the helper ends.
+#[test]
+fn helper_says_hello_before_gtk_starts() {
+    let on = |display: &str| {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_sot-webview"));
+        cmd.env_clear().env("PATH", "/usr/bin:/bin").env("DISPLAY", display).env("GDK_BACKEND", "x11").env("NO_AT_BRIDGE", "1");
+        Proc::spawn(cmd)
+    };
+    let display_of = |listener: &std::net::TcpListener| {
+        let port = listener.local_addr().unwrap().port();
+        assert!(port >= 6000, "an X display number needs a port from 6000");
+        format!("127.0.0.1:{}", port - 6000)
+    };
+    // never answers
+    let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let mut helper = on(&display_of(&silent));
+    let hello = helper.line(5.0).expect("no hello in 5 s from a helper whose display never answered");
+    assert_eq!(serde_json::from_str::<Hello>(&hello).unwrap().protocol, wire::PROTOCOL);
+    drop(helper);
+    // refuses
+    let refusing = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let display = display_of(&refusing);
+    drop(refusing);
+    let mut helper = on(&display);
+    helper.hello();
+    let Event::Gone(words) = helper.wait_event(|e| matches!(e, Event::Gone(_)), 20.0) else { unreachable!() };
+    assert!(words.contains("no display for GTK"), "{words}");
+    assert!(helper.end_by_eof(5.0), "the helper did not end after it said Gone");
 }
 
 // ---------------------------------------------------------------------------------------------------------------

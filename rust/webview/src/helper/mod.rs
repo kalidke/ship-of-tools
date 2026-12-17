@@ -284,17 +284,19 @@ pub fn main() -> ExitCode {
         say(&hello);
         return ExitCode::SUCCESS;
     }
+    // The hello comes before GTK starts: it says the libraries loaded and the protocol matches, which is all the window
+    // waits for, so a display that is slow to answer delays the page and never the window.
+    say(&hello);
     // GDK_DPI_SCALE scales the page's layout though winit reads it not, so the window's scale is the only one in force.
     std::env::remove_var("GDK_DPI_SCALE");
     if let Err(why) = gtk::init() {
-        eprintln!("sot-webview: no display for GTK: {why}");
+        say(&Event::Gone(format!("the system web view could not start: no display for GTK: {why}")));
         return ExitCode::FAILURE;
     }
     // The desktop's own window scale (an XSETTINGS value) would double the page again, so GDK is held to 1.
     if let Some(display) = gtk::gdk::Display::default().and_then(|d| d.downcast::<gdkx11::X11Display>().ok()) {
         display.set_window_scale(1);
     }
-    say(&hello);
     std::thread::spawn(read_commands);
     gtk::main();
     // The helper's own end destroys the view too, and nobody is listening for it.
