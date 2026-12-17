@@ -11,6 +11,7 @@ members = [
     "topology",
     "backend",
     "frontend",
+    "webview",
     "updater",
     "capsule",
     "vt100",

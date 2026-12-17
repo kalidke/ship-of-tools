@@ -1,0 +1,18 @@
+[package]
+name = "sot-webview"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[features]
+# The recording surface (`fake`) for the window's tests. Never in an installed build: the frontend names it in its
+# dev-dependencies only, and this crate's own tests have it without the feature.
+fake = []
+
+[dependencies]
+sot-platform = { path = "../platform" }
+# The window's own handle, as winit hands it out: `open` reads which windowing system it belongs to.
+raw-window-handle = "0.6"
+# The origin rule: the URL's own parser decides what a user-info form or a default port is.
+url = "2"

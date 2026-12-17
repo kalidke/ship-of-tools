@@ -102,7 +102,9 @@ over this page. The table above says what each guarantees to the rest.
   grant tables (memory only). Does not: render documents itself.
 - **fe-net, fe-ui:** `rust/frontend/src/net/CLAUDE.md` and `rust/frontend/src/ui/CLAUDE.md`. fe-net rests on wire, topology, platform, lifecycle's window lease; owns
   the connection set and `session-<host>.json`; does not touch view state. fe-ui rests on fe-net, the capsule's attach
-  client, winit and wgpu; owns all view state and UI persistence (D4).
+  client, winit and wgpu; owns all view state and UI persistence (D4). The crate `sot-webview` (`rust/webview/CLAUDE.md`)
+  is fe-ui's too, a leaf on platform: the surface the window will drive a system web view through, the rules every view
+  keeps and a recording fake. It builds no view yet, and nothing depends on it yet.
 - **distribution:** `scripts/CLAUDE.md`: the release path, the installers, the publish guard. Rests on: the release
   tag, `sotd` subcommands, GitHub releases. Owns: `$PREFIX`, the units, the comm install. Proven only at the release
   gate: the Windows converge and an old prelude's handoff on a glibc 2.31 host.
@@ -112,7 +114,7 @@ over this page. The table above says what each guarantees to the rest.
 ## Depends on
 
 Today (crates): platform <- {containment, protocol, capsule, updater}; protocol <- capsule (the row socket's frames,
-since 6c-1a1); protocol <- chat; platform <- chat; chat <- backend; platform <- shared <- backend; {protocol, capsule} <- topology;
+since 6c-1a1); protocol <- chat; platform <- chat; chat <- backend; platform <- shared <- backend; platform <- webview (nothing depends on it yet); {protocol, capsule} <- topology;
 {platform, protocol, containment} <- sidecar-child <- backend; {sidecar-child, capsule, containment, platform,
 protocol} <- repl-host <- backend; the backend depends on protocol, topology, updater, containment, capsule, chat, shared,
 sidecar-child, repl-host and platform, the frontend on all of those but containment, chat, sidecar-child and
@@ -139,7 +141,8 @@ Target (one crate per subsystem, acyclic; a call the contract does not name does
 - messaging -> wire, topology, platform, containment
 - rows -> capsule, agents, sidecars, files, messaging (handle binding), containment, platform
 - sotd (binary): server, lifecycle, the op table, the wake (needs rows and messaging), update ops -> all of the above
-- fe-net -> wire, topology, platform; fe-ui crates -> fe-net, capsule (attach client); sot (binary) -> fe-*
+- fe-net -> wire, topology, platform; fe-ui crates -> fe-net, capsule (attach client), webview; sot (binary) -> fe-*
+- webview -> platform
 - distribution: scripts, the updater (-> platform), and `sotd` subcommands
 
 The cuts this needs, each a named change in a pass: the op table moves into the binary and every service exports
@@ -154,7 +157,9 @@ Same on all three except: containment (Linux: guard subreaper; macOS: only contr
 lock; Windows: jobs and console groups); server (Unix: peer uid at accept; Windows: the pipe's owner-only descriptor
 and inbound buffer); capsule (pty on Unix, ConPTY on Windows); sidecars (Linux only: the per-child X display, the REPL
 host's guard and the local monitor sampler; a REPL outlives its daemon on all three, on Windows only where every job
-above the daemon allows its host to break away);
+above the daemon allows its host to break away); web views (the system's own: planned for WebView2 on Windows and a
+WebKitGTK helper on Linux under X11, none on macOS or Wayland; `sot-webview` builds none yet and answers unavailable
+everywhere);
 distribution (sh and systemd on Linux, sh on macOS, PowerShell 5.1 and a launch supervisor on
 Windows).
 
