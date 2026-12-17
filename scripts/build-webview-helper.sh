@@ -36,11 +36,11 @@ javascriptcoregtk-4.1|javascriptcoregtk-4.1|libjavascriptcoregtk-4.1.so.0
 webkit2gtk-4.1|webkit2gtk-4.1|libwebkit2gtk-4.1.so.0
 x11|X11|libX11.so.6
 '
-  echo "$table" | while IFS='|' read -r pc lname soname; do
+  while IFS='|' read -r pc lname soname; do
     [ -n "$pc" ] || continue
     [ -e "$libdir/$soname" ] || { echo "no run-time library $libdir/$soname: install the WebKitGTK 4.1 runtime" >&2; exit 1; }
     ln -sf "$libdir/$soname" "$sysroot/lib/lib$lname.so"
-    pkg=$(dpkg -S "$(realpath "$libdir/$soname")" 2>/dev/null | head -1 | cut -d: -f1)
+    pkg=$(dpkg -S "$(realpath "$libdir/$soname")" 2>/dev/null | sed -n '1s/:.*//p')
     [ -n "$pkg" ] || { echo "no package owns $libdir/$soname" >&2; exit 1; }
     # the Debian version without its epoch and without anything from the first '-', '+' or '~'
     ver=$(dpkg-query -W -f='${Version}' "$pkg" | sed -e 's/^[0-9]*://' -e 's/[-+~].*$//')
@@ -50,7 +50,9 @@ x11|X11|libX11.so.6
       printf 'Name: %s\nDescription: stand-in for the development package (link flags and version only)\n' "$pc"
       printf 'Version: %s\nLibs: -L${libdir} -l%s\nCflags:\n' "$ver" "$lname"
     } > "$sysroot/pkgconfig/$pc.pc"
-  done
+  done <<EOF
+$table
+EOF
   PKG_CONFIG_PATH=$sysroot/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}
   export PKG_CONFIG_PATH
   echo "build-webview-helper: stand-in development files in $sysroot" >&2

@@ -71,6 +71,7 @@ check "the applied tag is recorded" "1" "$(grep -c '"tag": "v9.9.9"' "$d/prefix/
 check "a foreign unit is byte-identical" "same" "$(cmp -s "$d/unit.orig" "$d/home/.config/systemd/user/sotd.service" && echo same || echo differ)"
 check "no daemon-reload" "0" "$(reloads "$d")"
 check "no unit backup" "no" "$([ -e "$d/prefix/updates/sotd.service.prev-$TGT" ] && echo yes || echo no)"
+check "an archive without the web view helper leaves none" "no" "$([ -e "$d/prefix/bin/sot-webview" ] && echo yes || echo no)"
 
 # ---------------------------------------------------------------------------
 case_start "apply_rerenders_owned_wrapper"
@@ -91,12 +92,14 @@ check "a foreign wrapper is byte-identical" "same" "$(cmp -s "$d/wrap.orig" "$d/
 # ---------------------------------------------------------------------------
 case_start "apply_failure_restores_unit_and_wrapper"
 d="$WORK/ap5"; mk_apply_fixture "$d" 1 1; seed_link "$d"
+printf 'old-helper\n' > "$d/prefix/bin/sot-webview"; printf 'new-helper\n' > "$d/prefix/updates/v9.9.9-$TGT/sot-v9.9.9-$TGT/sot-webview"
 chmod 0555 "$d/home/.local/bin"
 run_apply "$d"
 chmod 0755 "$d/home/.local/bin"
 check "the unit is byte-equal to the original" "same" "$(cmp -s "$d/unit.orig" "$d/home/.config/systemd/user/sotd.service" && echo same || echo differ)"
 linux_check "two daemon-reloads (re-render, restore)" "2" "$(reloads "$d")"
 check "sotd is back to its pre-apply content" "old-sotd" "$(cat "$d/prefix/bin/sotd")"
+check "the web view helper is back to its pre-apply content" "old-helper" "$(cat "$d/prefix/bin/sot-webview")"
 check "repo/current points at the previous checkout" "$d/prev-co" "$(readlink "$d/prefix/repo/current")"
 check "the pending pointer is still armed" "yes" "$([ -f "$d/prefix/updates/pending-$TGT.json" ] && echo yes || echo no)"
 check "the wrapper is byte-equal to the original" "same" "$(cmp -s "$d/wrap.orig" "$d/home/.local/bin/sot-launch" && echo same || echo differ)"
@@ -114,6 +117,24 @@ check "the wrapper is byte-equal to the original" "same" "$(cmp -s "$d/wrap.orig
 check "the wrapper is executable" "yes" "$([ -x "$d/home/.local/bin/sot-launch" ] && echo yes || echo no)"
 linux_check "a daemon-reload followed the restore" "2" "$(reloads "$d")"
 check "the checkout flipped back" "$d/prev-co" "$(readlink "$d/prefix/repo/current")"
+
+# ---------------------------------------------------------------------------
+case_start "apply_installs_the_web_view_helper_beside_sot"
+d="$WORK/ap6h"; mk_apply_fixture "$d" 0 0
+printf 'old-helper\n' > "$d/prefix/bin/sot-webview"; chmod 0755 "$d/prefix/bin/sot-webview"
+printf 'new-helper\n' > "$d/prefix/updates/v9.9.9-$TGT/sot-v9.9.9-$TGT/sot-webview"
+run_apply "$d"
+check "the helper is the release's" "new-helper" "$(cat "$d/prefix/bin/sot-webview")"
+check "the helper is executable" "yes" "$([ -x "$d/prefix/bin/sot-webview" ] && echo yes || echo no)"
+check "the old helper is kept as the rollback" "old-helper" "$(cat "$d/prefix/bin/sot-webview.prev")"
+run_apply "$d" --rollback
+check "a rollback restores the old helper" "old-helper" "$(cat "$d/prefix/bin/sot-webview")"
+
+case_start "apply_drops_a_helper_backup_an_interrupted_apply_left"
+d="$WORK/ap6s"; mk_apply_fixture "$d" 0 0
+printf 'stale\n' > "$d/prefix/bin/sot-webview.prev.new"
+run_apply "$d"
+check "no helper backup is taken for this apply's" "no" "$([ -e "$d/prefix/bin/sot-webview.prev" ] || [ -e "$d/prefix/bin/sot-webview.prev.new" ] && echo yes || echo no)"
 
 # ---------------------------------------------------------------------------
 case_start "rollback_ends_the_repls_before_a_program_that_cannot_reach_them"

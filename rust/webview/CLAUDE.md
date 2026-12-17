@@ -7,7 +7,8 @@ engine of ours: the surface the window drives, the events it drains, the rules e
 the window's tests. The Windows view is built (`windows`, in the window's own process); on every other platform `open`
 answers `Unavailable` with words naming where views work, until the Linux client lands. The Linux view is a helper process
 of its own, `sot-webview` (the `helper` feature, off by default, so no ordinary build links GTK or WebKit), built and
-tested here and not yet started by anything.
+tested here and not yet started by anything. The Linux release archive carries it beside `sot` (`scripts/CLAUDE.md`, the
+release's artifacts), optional everywhere an archive is read.
 
 Owns: the `View` trait (`show`, `hide`, `set_bounds` in physical pixels, `set_zoom` with the window's scale, `navigate`,
 `focus_view`, `focus_parent`), the `Event` queue (`Ready`, `Chord(index)`, `Outside(url)`, `Gone(words)`; the window keeps

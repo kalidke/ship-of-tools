@@ -112,3 +112,24 @@ async fn tar_roundtrip_extracts_and_validates() {
 
     tokio::fs::remove_dir_all(&base).await.unwrap();
 }
+
+/// The web view helper rides in the Linux archive and is optional: an archive with it and one without both stage (the
+/// required files are `sot`, `sotd` and `sot-capsule`).
+#[cfg(unix)]
+#[tokio::test]
+async fn an_archive_with_or_without_sot_webview_stages() {
+    let base = std::env::temp_dir().join(format!("sot-updater-helper-{}", std::process::id()));
+    let _ = tokio::fs::remove_dir_all(&base).await;
+    let tree = base.join(TOP);
+    tokio::fs::create_dir_all(&tree).await.unwrap();
+    for name in ["sot", "sotd", "sot-capsule"] {
+        tokio::fs::write(tree.join(name), name).await.unwrap();
+    }
+    validate_tree(&tree, TOP).await.unwrap();
+    tokio::fs::write(tree.join("sot-webview"), b"helper").await.unwrap();
+    validate_tree(&tree, TOP).await.unwrap();
+    // An empty helper is a partial extraction, as an empty `sot` is.
+    tokio::fs::write(tree.join("sot-webview"), b"").await.unwrap();
+    assert!(validate_tree(&tree, TOP).await.unwrap_err().to_string().contains("empty"));
+    tokio::fs::remove_dir_all(&base).await.unwrap();
+}

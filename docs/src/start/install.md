@@ -158,7 +158,7 @@ Roles: *all* is every install; *backend* is `--local` and `--be-only`;
 
 | Path | What |
 |------|------|
-| `~/.local/share/sot/bin/` | *all* · `sot` (frontend), `sotd` (backend daemon), `sot-capsule` (session supervisor), `sot-apply` (update applier) |
+| `~/.local/share/sot/bin/` | *all* · `sot` (frontend), `sotd` (backend daemon), `sot-capsule` (session supervisor), `sot-apply` (update applier), and on Linux `sot-webview` (the helper that shows web pages in the window) |
 | `~/.local/share/sot/repo/` | *all* · the release checkout, one directory per version under `repo/versions/` (the current and previous one are kept); `repo/current` links to the installed one |
 | `~/.local/share/sot/julia/current` | *all* · a link to the same checkout |
 | `~/.local/share/sot/updates/` | *all* · staging area for downloaded updates |
@@ -330,7 +330,10 @@ check, pinning a version, and rolling back are in
 
 ### [Platforms](@id platforms)
 
-- **Linux x86_64**: all roles.
+- **Linux x86_64**: all roles. The release carries `sot-webview`, the helper that will show web pages in the window
+  under X11 (the window does not start it yet). It needs `libwebkit2gtk-4.1-0` (Ubuntu 22.04 and newer have the
+  package, which brings GTK 3). The installer does not install it and does not need it: an install without it is
+  whole, and the helper then ends with the loader's message naming a missing library.
 - **Windows**: frontend only, against a Linux backend.
 - **macOS (Apple Silicon)**: experimental; the tested use is a frontend
   against a Linux backend (`--backend`) — the other roles install but agent

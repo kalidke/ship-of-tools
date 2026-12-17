@@ -132,6 +132,18 @@ jobs:
         # glibc-2.35 workspace build and every row died at spawn on the
         # glibc-2.31 fleet hosts (`GLIBC_2.34 not found`).
         run: cd rust && cargo build --release -p sot-backend -p sot-capsule --bin sotd --bin sot-capsule --target x86_64-unknown-linux-musl --locked
+      - name: Build the web view helper (linux)
+        if: matrix.target == 'linux-x86_64'
+        shell: bash
+        # `sot-webview`, the process that shows the home page and the preview's web pages in the window: GTK 3 and
+        # WebKitGTK 4.1 through wry, built here against the runner's development packages and linked to the runtime
+        # library only. It ships beside `sot` and is optional on the other end: a computer without
+        # `libwebkit2gtk-4.1-0` still installs and runs, and the window opens the page in the browser. It keeps this
+        # runner's glibc floor (2.35), like `sot`. The probe prints its hello without opening a display.
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libwebkit2gtk-4.1-dev
+          cd rust && cargo build --release -p sot-webview --features helper --bin sot-webview --locked
+          ./target/release/sot-webview --probe | grep -q '"protocol"' || { echo "sot-webview --probe printed no hello"; exit 1; }
       - name: Package (unix)
         if: runner.os != 'Windows'
         shell: bash
@@ -142,7 +154,7 @@ jobs:
           if [ "${{ matrix.target }}" = "linux-x86_64" ]; then
             # sotd AND sot-capsule ship MUSL STATIC (run on any distro, incl.
             # the 20.04 canary); the FE keeps the runner's glibc floor (2.35).
-            cp rust/target/release/sot rust/target/x86_64-unknown-linux-musl/release/sotd rust/target/x86_64-unknown-linux-musl/release/sot-capsule "$stage/"
+            cp rust/target/release/sot rust/target/release/sot-webview rust/target/x86_64-unknown-linux-musl/release/sotd rust/target/x86_64-unknown-linux-musl/release/sot-capsule "$stage/"
           else
             cp rust/target/release/sot rust/target/release/sotd rust/target/release/sot-capsule "$stage/"
           fi

@@ -174,6 +174,17 @@ state_is_new() {  # <label>
     case "$("$PREFIX/bin/sotd" --version)" in "sotd $VER ($SHORT "*) ;; *) die "$1: bin/sotd is not $VER at $SHORT" ;; esac
     expect_eq "$1: the comm stamp" "$(sed -e 's/-dirty$//' -e 1q "$HOME/.sot-comm/VERSION")" "$SHORT"
     cmp -s "$PREFIX/bin/sot-apply" "$SMOKE/x/$NAME/sot-apply" || die "$1: bin/sot-apply is not the release's own"
+    # The Linux archive carries the web view helper; macOS's has none. A bare ubuntu:22.04 has no WebKitGTK 4.1, so the helper
+    # ends at the loader (127, the loader's line) and the install, which checks sotd just above, is whole: it never needs the runtime.
+    if [ -f "$SMOKE/x/$NAME/sot-webview" ]; then
+        cmp -s "$PREFIX/bin/sot-webview" "$SMOKE/x/$NAME/sot-webview" || die "$1: bin/sot-webview is not the release's own"
+        rc=0; out="$("$PREFIX/bin/sot-webview" --probe 2>&1)" || rc=$?
+        case "$rc:$out" in
+            0:*'"protocol"'*) ;;
+            127:*'error while loading shared libraries: lib'*) ;;
+            *) die "$1: sot-webview --probe ended $rc: $out" ;;
+        esac
+    fi
     [ "$fe" = true ] || return 0
     ( . "$PREFIX/repo/current/scripts/lib/sot-daemon.sh" && render_sot_launch "$PREFIX" "$TARGET" "$want" ) \
         || die "$1: render_sot_launch of the installed checkout failed"

@@ -601,21 +601,7 @@ fn lay_out(plan: &Plan) -> Result<(), Stop> {
         std::fs::create_dir_all(plan.prefix.join(d)).map_err(|e| Stop::new(1, format!("creating {}: {e}", plan.prefix.join(d).display())))?;
     }
     let bin = plan.prefix.join("bin");
-    for b in ["sot", "sotd", "sot-capsule"] {
-        let src = plan.pack.exe(b);
-        if b == "sot-capsule" && !src.is_file() {
-            continue;
-        }
-        let dst = bin.join(b);
-        // The .prev copy is the rollback: a binary already equal to the target's (a repeat) is not the previous one.
-        if dst.is_file() && std::fs::read(&dst).ok() != std::fs::read(&src).ok() {
-            copy_whole(&dst, &bin.join(format!("{b}.prev")), None).map_err(|e| Stop::new(1, format!("backing up {} failed: {e}", dst.display())))?;
-        }
-        copy_whole(&src, &dst, Some(0o755)).map_err(|e| Stop::new(1, format!("installing {} failed: {e}", dst.display())))?;
-        if plan.macos {
-            let _ = cmd::output(Command::new("xattr").args(["-d", "com.apple.quarantine"]).arg(&dst));
-        }
-    }
+    place_binaries(&plan.pack, &bin, plan.macos)?;
     let packed_apply = plan.pack.bin.join("sot-apply");
     if packed_apply.is_file() {
         copy_whole(&packed_apply, &bin.join("sot-apply"), Some(0o755)).map_err(|e| Stop::new(1, format!("installing {}/sot-apply failed: {e}", bin.display())))?;
@@ -654,6 +640,27 @@ fn lay_out(plan: &Plan) -> Result<(), Stop> {
         let _ = copy_whole(&checkout.join("scripts/sot-apply.sh"), &bin.join("sot-apply"), Some(0o755));
     }
     prune_versions(&repo, &base, &tag, prev.as_deref());
+    Ok(())
+}
+
+/// The pack's binaries into `bin`, each with its `.prev` rollback copy. The capsule and the web view helper are optional:
+/// the helper is in a Linux pack only, and a pack with no capsule is an older one.
+fn place_binaries(pack: &Pack, bin: &Path, macos: bool) -> Result<(), Stop> {
+    for b in ["sot", "sotd", "sot-capsule", "sot-webview"] {
+        let src = pack.exe(b);
+        if matches!(b, "sot-capsule" | "sot-webview") && !src.is_file() {
+            continue;
+        }
+        let dst = bin.join(b);
+        // The .prev copy is the rollback: a binary already equal to the target's (a repeat) is not the previous one.
+        if dst.is_file() && std::fs::read(&dst).ok() != std::fs::read(&src).ok() {
+            copy_whole(&dst, &bin.join(format!("{b}.prev")), None).map_err(|e| Stop::new(1, format!("backing up {} failed: {e}", dst.display())))?;
+        }
+        copy_whole(&src, &dst, Some(0o755)).map_err(|e| Stop::new(1, format!("installing {} failed: {e}", dst.display())))?;
+        if macos {
+            let _ = cmd::output(Command::new("xattr").args(["-d", "com.apple.quarantine"]).arg(&dst));
+        }
+    }
     Ok(())
 }
 

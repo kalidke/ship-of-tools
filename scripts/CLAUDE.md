@@ -171,6 +171,18 @@ Guarantees, each with the mechanism it rests on:
   so only a tag run's binaries carry the bare version (`is_release_build`); a branch dispatch's and a local pack's carry
   a `+`. The smokes check that each updater-bearing binary says the run's version, that the Linux `sotd` and `sot-capsule`
   (musl static) boot on glibc 2.31, and that `sotd` answers a hello.
+- The Linux archive carries `sot-webview`, the window's web view helper (`rust/webview/CLAUDE.md`), beside `sot`: the
+  Linux leg installs `libwebkit2gtk-4.1-dev`, builds it on the runner (glibc 2.35, as `sot`) and runs `sot-webview
+  --probe` there, and `pack-build.sh` builds it where the development files are installed and packs without it
+  elsewhere. The helper is optional at every other step, in the one list of binaries each of six places keeps (the
+  release's packaging, `pack-build.sh`, `sotd install`'s layout, `sot-apply.sh`'s backup, flip and rollback loops):
+  an archive without it stages, installs and applies, and one with it puts it beside `sot` with a `.prev` copy. The
+  updater's required files stay `sot`, `sotd` and `sot-capsule`. Install nothing of the helper's runtime: a computer
+  without `libwebkit2gtk-4.1-0` still installs and runs, and the helper ends at the loader. The install smokes check the
+  installed helper is the archive's own and that `--probe` either prints its hello or ends 127 with the loader's line (a
+  bare ubuntu:22.04 has no WebKitGTK 4.1; the loader names the first library it misses, `libgdk-3.so.0` there, not
+  WebKitGTK's). Tests: `a_pack_with_sot_webview_installs_it_beside_sot_and_one_without_still_installs`,
+  `an_archive_with_or_without_sot_webview_stages`, `installer-apply.sh`'s `apply_installs_the_web_view_helper_beside_sot`.
 - A draft exists only after every artifact smoke, `julia-check` and every install smoke of its run passed (`draft` needs
   them all): a release is installed before it is published. It carries the three archives, `COMMIT` (the tag's commit)
   and `SHA256SUMS` over all of them, the names the updater and the installers read.

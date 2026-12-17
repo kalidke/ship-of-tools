@@ -215,7 +215,7 @@ if [ "${1:-}" = "--rollback" ]; then
     fi
     # A binary that cannot be restored fails the rollback before the links
     # or the record move, so they never name last-good beside a bad binary.
-    for b in sot sotd sot-capsule sot-apply; do
+    for b in sot sotd sot-capsule sot-webview sot-apply; do
         [ -f "$PREFIX/bin/$b.prev" ] || continue
         sot_install_copy "$PREFIX/bin/$b.prev" "$PREFIX/bin/$b" || {
             log "ERROR: rollback could not restore $PREFIX/bin/$b from $PREFIX/bin/$b.prev; install.json and repo/current are unchanged"
@@ -349,7 +349,7 @@ if [ -r "$CHECKOUT/scripts/lib/sot-daemon.sh" ]; then
 fi
 drop_new_backups() {
     rm -f "${PREFIX:?}/bin/sot.prev.new" "${PREFIX:?}/bin/sotd.prev.new" "${PREFIX:?}/bin/sot-capsule.prev.new" \
-        "$PREFIX/bin/sot-apply.prev.new" "${UNIT_BAK:?}.new" "${WRAP_BAK:?}.new"
+        "$PREFIX/bin/sot-webview.prev.new" "$PREFIX/bin/sot-apply.prev.new" "${UNIT_BAK:?}.new" "${WRAP_BAK:?}.new"
 }
 backup_failed() {
     drop_new_backups
@@ -358,7 +358,7 @@ backup_failed() {
 }
 # A .new left by an interrupted apply must not be taken for this one's.
 drop_new_backups || backup_failed "clearing an old backup's .new failed"
-for b in sot sotd sot-capsule sot-apply; do
+for b in sot sotd sot-capsule sot-webview sot-apply; do
     [ -f "$STAGED/$b" ] && [ -f "$PREFIX/bin/$b" ] || continue
     sot_install_copy "$PREFIX/bin/$b" "$PREFIX/bin/$b.prev.new" || backup_failed "backing up $b failed"
 done
@@ -376,7 +376,7 @@ PREV_CHECKOUT="$(readlink "$PREFIX/repo/current" 2>/dev/null || echo "")"
 publish_backup() {  # <backup>
     if [ -f "$1.new" ]; then mv -f "$1.new" "$1"; else rm -f "${1:?}"; fi
 }
-for b in sot sotd sot-capsule sot-apply; do
+for b in sot sotd sot-capsule sot-webview sot-apply; do
     publish_backup "$PREFIX/bin/$b.prev" || backup_failed "publishing $PREFIX/bin/$b.prev failed"
 done
 publish_backup "$UNIT_BAK" || backup_failed "publishing $UNIT_BAK failed"
@@ -385,7 +385,7 @@ publish_backup "$WRAP_BAK" || backup_failed "publishing $WRAP_BAK failed"
 # ---- the flip: binaries, then pointers — all-or-restore ----------------------
 restore_previous() {
     log "$1 — restoring previous binaries and pointers"
-    for r in sot sotd sot-capsule sot-apply; do
+    for r in sot sotd sot-capsule sot-webview sot-apply; do
         [ -f "$PREFIX/bin/$r.prev" ] || continue
         sot_install_copy "$PREFIX/bin/$r.prev" "$PREFIX/bin/$r" \
             || log "could not restore $PREFIX/bin/$r (backup kept at $PREFIX/bin/$r.prev)"
@@ -402,7 +402,7 @@ restore_previous() {
 
 # sot-apply itself is in the list: the new-inode mv is safe against the
 # RUNNING copy of this script (sh keeps its fd on the old inode).
-for b in sot sotd sot-capsule sot-apply; do
+for b in sot sotd sot-capsule sot-webview sot-apply; do
     [ -f "$STAGED/$b" ] || continue
     if ! install -m 0755 "$STAGED/$b" "$PREFIX/bin/$b.new" 2>/dev/null \
        || ! mv -f "$PREFIX/bin/$b.new" "$PREFIX/bin/$b"; then

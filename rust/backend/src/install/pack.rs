@@ -31,7 +31,7 @@ impl Pack {
         &self.commit[..9]
     }
 
-    /// A binary of the pack by its name (`sotd`, `sot`, `sot-capsule`), `.exe` on Windows.
+    /// A binary of the pack by its name (`sotd`, `sot`, `sot-capsule`, `sot-webview`), `.exe` on Windows.
     pub fn exe(&self, name: &str) -> PathBuf {
         self.bin.join(exe_name(name))
     }

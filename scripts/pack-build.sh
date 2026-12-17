@@ -3,7 +3,8 @@
 #
 #   scripts/pack-build.sh <out-dir>
 #
-# Builds the frontend (glibc) and sotd + sot-capsule from this checkout, and writes into <out-dir>
+# Builds the frontend (glibc), sotd + sot-capsule and, where the WebKitGTK 4.1 development files are installed, the web
+# view helper sot-webview, from this checkout, and writes into <out-dir>
 # sot-<version>-linux-x86_64.tar.gz, COMMIT (this checkout's HEAD), LIBC (the libc the daemon binaries target) and
 # SHA256SUMS (the tarball, COMMIT and LIBC). <version> is the built sotd's own, so a build of the line packs as
 # `0.6.6-rc9.14-dev+<sha>`. sotd and sot-capsule are musl static when a musl C compiler is on PATH, as release.yml's
@@ -51,12 +52,21 @@ mkdir -p "$target"
 target="$(cd "$target" && pwd)"
 commit="$(git rev-parse HEAD)"
 
-# The same commands as release.yml's "Build release binaries" and "Build sotd + sot-capsule (musl static, linux)", with
-# the gnu target when no musl compiler is present.
+# The helper is built where its development files are, as release.yml builds it; a pack without it installs and runs.
+helper=""
+if pkg-config --exists webkit2gtk-4.1 gtk+-3.0 gdk-x11-3.0 2>/dev/null; then
+    helper=1
+else
+    echo "pack-build: no WebKitGTK 4.1 development files; packing with no web view helper" >&2
+fi
+
+# The same commands as release.yml's "Build release binaries", "Build the web view helper (linux)" and "Build sotd +
+# sot-capsule (musl static, linux)", with the gnu target when no musl compiler is present.
 (
     cd rust
     export CARGO_TARGET_DIR="$target"
     cargo build --release -p sot-frontend --locked
+    [ -z "$helper" ] || cargo build --release -p sot-webview --features helper --bin sot-webview --locked
     cargo build --release -p sot-backend -p sot-capsule --bin sotd --bin sot-capsule --target "$triple" --locked
 )
 
@@ -68,6 +78,7 @@ work="$(mktemp -d "${TMPDIR:-/tmp}/sot-pack.XXXXXX")"
 trap 'rm -rf "${work:?}"' EXIT
 mkdir "$work/$stage"
 cp "$target/release/sot" "$be/sotd" "$be/sot-capsule" "$work/$stage/"
+[ -z "$helper" ] || cp "$target/release/sot-webview" "$work/$stage/"
 got="$("$work/$stage/sot" --version)"
 case "$got" in "sot $v ("*) ;; *) echo "pack-build: VERSION MISMATCH for sot: $got (sotd says $v)" >&2; exit 1 ;; esac
 cp deploy/sotd.service "$work/$stage/"

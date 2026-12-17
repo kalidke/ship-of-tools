@@ -94,7 +94,7 @@ grep -F 'pre-push: branch update' "$PG_PACK_WITNESS" >/dev/null || exit 92
 printf 'enrolled\n' >> "$PG_PACK_ORDER"
 for t in release x86_64-unknown-linux-gnu/release; do
     mkdir -p "$CARGO_TARGET_DIR/$t"
-    for b in sot sotd sot-capsule; do
+    for b in sot sotd sot-capsule sot-webview; do
         printf '#!/bin/sh\necho "%s 1.2.3 (fixture)"\n' "$b" > "$CARGO_TARGET_DIR/$t/$b"; chmod +x "$CARGO_TARGET_DIR/$t/$b"
     done
 done
@@ -111,6 +111,16 @@ CG
         "$(pack_git -C "$d/origin.git" show-ref --verify --quiet refs/heads/glimmerdeny && echo present || echo absent)"
     check "the archive lists sot-apply executable" "-rwx" \
         "$(tar -tvzf "$d/out"/sot-*-linux-x86_64.tar.gz 2>/dev/null | awk '/\/sot-apply$/ { print substr($1, 1, 4) }')"
+    check "a computer with no WebKitGTK 4.1 development files packs no web view helper, and says so" "0 1" \
+        "$(tar -tzf "$d/out"/sot-*-linux-x86_64.tar.gz | grep -c '/sot-webview$' || true) $(printf '%s\n' "$PK_OUT" | grep -c 'no web view helper' || true)"
+    printf '#!/bin/sh\nexit 0\n' > "$d/bin/pkg-config"; chmod +x "$d/bin/pkg-config"
+    PK_RC=0
+    PK_OUT="$(cd "$d/tree" && env -i HOME="$d/home" PATH="$d/bin" CARGO_TARGET_DIR="$d/target" \
+        GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_ALLOW_PROTOCOL=file \
+        PG_PACK_TREE="$d/tree" PG_PACK_WITNESS="$d/push2.err" PG_PACK_ORDER="$d/build-order2" \
+        /bin/bash scripts/pack-build.sh "$d/out2" 2>&1)" || PK_RC=$?
+    check "the pack with the development files succeeds" "0" "$PK_RC"; [ "$PK_RC" = 0 ] || printf '%s\n' "$PK_OUT"
+    check "it packs the web view helper beside sot" "1" "$(tar -tzf "$d/out2"/sot-*-linux-x86_64.tar.gz 2>/dev/null | grep -c '/sot-webview$' || true)"
 fi
 
 case_start "an_apply_brings_comm_to_the_applied_commit"

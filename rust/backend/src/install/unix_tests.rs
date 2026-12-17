@@ -538,3 +538,35 @@ fn an_icon_started_by_macos_leaves_the_windows_output_in_the_log_file() {
     opened.ok();
     assert_eq!(read(&state.join("frontend.log")), "window out\nwindow err\n", "an icon start leaves its log beside the daemon's");
 }
+
+/// The web view helper is in a Linux pack only: a pack that has it puts it beside `sot` (and keeps the one it replaces as
+/// `.prev`), and a pack without it installs the rest and leaves no helper.
+#[test]
+fn a_pack_with_sot_webview_installs_it_beside_sot_and_one_without_still_installs() {
+    let dir = tempfile::tempdir().unwrap();
+    let write = |folder: &Path, names: &[&str], body: &str| {
+        std::fs::create_dir_all(folder).unwrap();
+        for n in names {
+            std::fs::write(folder.join(n), format!("{n} {body}")).unwrap();
+        }
+    };
+    let pack = |name: &str, names: &[&str], body: &str| {
+        let bin = dir.path().join(name);
+        write(&bin, names, body);
+        Pack { dir: dir.path().to_path_buf(), version: "9.9.9".into(), commit: "c".repeat(40), bin, libc: None }
+    };
+    let bin = dir.path().join("prefix-bin");
+    std::fs::create_dir_all(&bin).unwrap();
+
+    place_binaries(&pack("without", &["sot", "sotd", "sot-capsule"], "one"), &bin, false).unwrap();
+    assert!(!bin.join("sot-webview").exists(), "a helper from nowhere");
+    assert_eq!(std::fs::read_to_string(bin.join("sot")).unwrap(), "sot one");
+
+    place_binaries(&pack("with", &["sot", "sotd", "sot-capsule", "sot-webview"], "two"), &bin, false).unwrap();
+    assert_eq!(std::fs::read_to_string(bin.join("sot-webview")).unwrap(), "sot-webview two");
+    assert!(!bin.join("sot-webview.prev").exists(), "nothing before it to roll back to");
+
+    place_binaries(&pack("again", &["sot", "sotd", "sot-capsule", "sot-webview"], "three"), &bin, false).unwrap();
+    assert_eq!(std::fs::read_to_string(bin.join("sot-webview.prev")).unwrap(), "sot-webview two");
+    assert_eq!(std::fs::read_to_string(bin.join("sot-webview")).unwrap(), "sot-webview three");
+}
