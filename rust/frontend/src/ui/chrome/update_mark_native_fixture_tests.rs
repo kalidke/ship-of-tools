@@ -59,16 +59,26 @@ impl State {
         send(here, says(UpdatePhase::Ready, "9.9.9"))?;
         let ready = frame(self)?;
         let (stamp, mark) = (ready.find("fe "), ready.find("9.9.9 ready"));
-        // The same state at two text sizes: the long words in the room a small text leaves, the short ones in less.
+        // The same state at two text sizes: the long words in the room a small text leaves, the short ones in less. The
+        // border's room depends on the version stamp's length (a checkout with local edits adds `-dirty`), so the
+        // larger text is the first size, growing from the small one, at which the short words are drawn and the long
+        // ones are not.
         let mult = self.canvas.text_scale_mult();
         self.apply_text_scale(0.5);
         let roomy = frame(self)?;
-        self.apply_text_scale(1.2);
-        let tight = frame(self)?;
+        let mut tight = String::new();
+        for step in 0..=60u8 {
+            self.apply_text_scale(0.5 + f32::from(step) * 0.05);
+            let drawn = frame(self)?;
+            if drawn.contains("9.9.9 ready") && !drawn.contains("quit keeping") {
+                tight = drawn;
+                break;
+            }
+        }
         self.apply_text_scale(mult);
         println!("update-mark preparing={preparing:?} ready={ready:?} roomy={roomy:?} tight={tight:?}");
         anyhow::ensure!(roomy.contains("update 9.9.9 ready: quit keeping sessions, then start again"), "a border with room drew {roomy:?}");
-        anyhow::ensure!(tight.contains("9.9.9 ready") && !tight.contains("applies"), "a border without room drew {tight:?}");
+        anyhow::ensure!(tight.contains("9.9.9 ready") && !tight.contains("quit keeping"), "no text size drew the short words without the long ones, last {tight:?}");
         anyhow::ensure!(preparing.contains("9.9.9 preparing") && !preparing.contains("9.9.7"), "the frame after preparing drew {preparing:?}");
         anyhow::ensure!(matches!((stamp, mark), (Some(stamp), Some(mark)) if stamp < mark), "the mark is not after the stamp: {ready:?}");
 
