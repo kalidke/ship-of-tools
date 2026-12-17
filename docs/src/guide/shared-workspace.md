@@ -2,8 +2,7 @@
 
 A shared workspace holds a lab's projects, and for each project its goals, its tasks, notes on them, and pointers to
 where its content is: a repository, a folder, a Slack channel or a web page. The lab runs one server for it, and a
-computer joins it with an invitation (`sotd shared join`). The name Lodestar is given, for now, to the shared projects,
-goals and tasks. This page is about a session, a coding agent running in one project's folder, reading and changing them
+computer joins it with an invitation (`sotd shared join`). This page is about a session, a coding agent running in one project's folder, reading and changing them
 for you. Nothing here needs the window: you can say in a session what a project's goals and tasks are and have the
 session add them.
 
@@ -14,7 +13,7 @@ acts as that session.
 
 ## What a session can do
 
-- **List the projects you see.** Ask "what projects are in Lodestar".
+- **List the projects you see.** Ask "what projects are there".
 - **Read one project.** Ask "what is open on this project". The session shows the goals and tasks that are open or
   waiting for a check, each task with its goal and who it is for.
 - **Find its own project.** A session in a folder that a project points at, whatever folder of its work that is (a

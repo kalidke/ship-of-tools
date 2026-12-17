@@ -6,8 +6,7 @@ description: "Read and change the shared workspace (Lodestar: the shared project
 # sot-shared
 
 The shared workspace holds the lab's projects (nodes), each with goals, tasks, notes and pointers to where its content
-is (a repository, a folder, a Slack channel, a page). The maintainer calls the projects, goals and tasks Lodestar for
-now. `sot-fe shared read` shows them and `sot-fe shared change` changes them, for the person whose computer runs your
+is (a repository, a folder, a Slack channel, a page). `sot-fe shared read` shows them and `sot-fe shared change` changes them, for the person whose computer runs your
 session and with that person's rights: nothing is allowed that they could not do at the workspace's page, and the server
 refuses what their rights do not cover. The daemon records each change as made by the person through this session; you
 cannot set that, and anything of the kind in your input is ignored.
