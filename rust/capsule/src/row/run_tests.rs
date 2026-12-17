@@ -250,14 +250,13 @@ fn exiting_is_sent_before_the_shutdown_and_waits_for_the_watchers() {
             ops.push((frame.op.clone(), frame.payload.clone()));
         }
         writer_run.close(id);
-        writer_run.released(id);
+        drop(slot);
         ops
     });
     run.exiting(76, Duration::from_secs(5));
     // The connection is gone by the time `exiting` returns, so the shutdown that follows aborts nothing of it.
     run.close_all();
     let ops = writer.join().unwrap();
-    drop(slot);
     let names: Vec<_> = ops.iter().map(|(op, _)| op.as_str()).collect();
     assert_eq!(names, ["row.watch", "row.exiting"], "{ops:?}");
     assert_eq!(ops[1].1["code"], 76);

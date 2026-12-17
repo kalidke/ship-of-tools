@@ -155,13 +155,25 @@ struct Conn {
     watching: bool,
 }
 
-/// A connection's slot. It is released when both of the connection's threads have ended, never earlier, so at most
-/// `MAX_CONNECTIONS` connections exist, whatever has been evicted.
-pub(super) struct Slot(Arc<RowRun>);
+/// A connection's slot, and its one ending: dropping it removes the connection's entry (and with it the run's clone of the
+/// stream, dropped outside the lock), gives the slot back, wakes `exiting`, and tells the management. It is dropped when
+/// both of the connection's threads have ended, never earlier, so at most `MAX_CONNECTIONS` connections exist, whatever
+/// has been evicted, and a slot back means the run holds no clone of the stream. The caller drops its own half of the
+/// stream before the slot (`serve_io` drops the reader first).
+pub(super) struct Slot {
+    run: Arc<RowRun>,
+    id: ConnId,
+}
 
 impl Drop for Slot {
     fn drop(&mut self) {
-        self.0.lock().slots -= 1;
+        let conn = self.run.lock().conns.remove(&self.id);
+        drop(conn);
+        self.run.lock().slots -= 1;
+        self.run.released.notify_all();
+        if let Some(management) = self.run.management() {
+            management.conn_gone(self.id);
+        }
     }
 }
 
@@ -278,17 +290,6 @@ impl RowRun {
 
     pub(super) fn management(&self) -> Option<Arc<dyn Management>> {
         self.lock().management.clone()
-    }
-
-    /// A connection's two threads have ended and its queue is drained: the management hears of it.
-    pub(super) fn released(&self, id: ConnId) {
-        // The connection's entry, and the stream clone its closer holds, is dropped outside the lock.
-        let conn = self.lock().conns.remove(&id);
-        drop(conn);
-        self.released.notify_all();
-        if let Some(management) = self.management() {
-            management.conn_gone(id);
-        }
     }
 
     pub fn set_phase(&self, phase: &str) {
@@ -482,11 +483,11 @@ impl RowRun {
         inner.next_conn += 1;
         let queue = OutQueue::new();
         inner.conns.insert(id, Conn { queue: Arc::clone(&queue), live: false, closer, watching: false });
-        Some((id, queue, Slot(Arc::clone(self))))
+        Some((id, queue, Slot { run: Arc::clone(self), id }))
     }
 
     /// The connection's reader has ended: what is queued is still sent, and nothing more is queued for it. It stays
-    /// registered until [`Self::released`], so a shutdown's `close_all` still reaches a writer a peer that does not
+    /// registered until its [`Slot`] drops, so a shutdown's `close_all` still reaches a writer a peer that does not
     /// read has stuck in a flush.
     pub(super) fn close(&self, id: ConnId) {
         let mut inner = self.lock();

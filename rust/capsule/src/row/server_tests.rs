@@ -41,7 +41,8 @@ fn a_connections_reader_is_closed_before_its_slot_returns() {
     assert_eq!(run.open_connections(), 0);
 }
 
-/// Records how many connections the row counted open at the moment it is dropped.
+/// Records how many connections the row counted open at the moment it is dropped. `open_connections` takes the row's
+/// lock, so a drop of this guard under that lock hangs the test instead of failing it.
 struct CloserGuard {
     run: Arc<RowRun>,
     open_at_drop: Arc<AtomicUsize>,

@@ -237,7 +237,7 @@ fn accept_loop(
                     .spawn(move || serve(stream, id, rx, slot, hello_bound, &conn_run));
                 match spawned {
                     Ok(handle) => keep(&threads, handle),
-                    // The closure, and with it the slot, is gone; the registration is not.
+                    // The closure, and with it the stream and the slot, is gone: dropping the slot ended the connection.
                     Err(e) => {
                         crate::supervisor::note(format_args!("row connection {id} refused: start reader thread: {e:?}"));
                         run.close(id);
@@ -354,7 +354,8 @@ fn serve(stream: std::os::unix::net::UnixStream, id: ConnId, rx: Arc<OutQueue>, 
         Err(e) => {
             crate::supervisor::note(format_args!("row connection {id} refused: clone for writer: {e:?}"));
             run.close(id);
-            end_connection(stream, id, run, slot);
+            drop(stream);
+            drop(slot);
             return;
         }
     };
@@ -489,17 +490,12 @@ fn serve_io<R: BufRead, W: Write + Send + 'static>(
             run.close(id);
         }
     }
-    end_connection(reader, id, run, slot);
-}
-
-/// The one ending of every connection, the failure returns included: the row's own half of the stream is closed, then
-/// the run's clone of it, then the slot goes back, so that a slot back means the stream is closed on every side. A
-/// stream shut down but still open is not a closed one for its peer (macOS takes a peer's writes into it and discards
-/// them with no error until the last descriptor closes, pinned by `tests/macos_kernel_facts/shutdown.rs` on the hosted
-/// macOS lanes and not yet run).
-fn end_connection<S>(stream: S, id: ConnId, run: &Arc<RowRun>, slot: Slot) {
-    drop(stream);
-    run.released(id);
+    // The reader (the stream's last half the row holds) goes before the slot, whose drop ends the connection: it
+    // closes the run's clone of the stream, gives the slot back and tells the management. A slot back then means the
+    // stream is closed on every side: one shut down but still open is not closed for its peer (read, for macOS, to
+    // take a peer's writes with no error until the last descriptor closes; `tests/macos_kernel_facts/shutdown.rs` is
+    // written to check it and has not yet run). The same holds on every early return, which drops its stream and slot.
+    drop(reader);
     drop(slot);
 }
 
