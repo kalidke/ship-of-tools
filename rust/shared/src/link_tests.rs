@@ -4,7 +4,9 @@
 //!
 //! The clock moves only when a test advances it. A test never parks the runtime while the link or a server has real
 //! network or disk work in flight: tokio moves a paused clock to the next timer whenever the runtime parks, which would
-//! fire the connection's own 3 s and 40 s bounds at once. So a test waits by yielding (`spin_until`, `settle`).
+//! fire the connection's own 3 s and 40 s bounds at once. So a test waits by yielding (`spin_until`, `settle`), awaits
+//! the link or the store only through `unparked`, and reads a file the link writes only after `eventually` has seen
+//! the write: the copy is written by a loop of its own, at no fixed time after an answer.
 
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -94,6 +96,18 @@ async fn spin_until<T>(mut found: impl FnMut() -> Option<T>) -> T {
         }
         assert!(std::time::Instant::now() < end, "nothing happened in 10 s");
         tokio::task::yield_now().await;
+    }
+}
+
+/// Awaits `work` without parking the runtime, so the clock stays where it is while the link or the store does real work.
+async fn unparked<F: std::future::Future>(work: F) -> F::Output {
+    tokio::pin!(work);
+    loop {
+        tokio::select! {
+            biased;
+            out = &mut work => return out,
+            () = tokio::task::yield_now() => {}
+        }
     }
 }
 
@@ -279,22 +293,27 @@ impl Rig {
         before(&mut store);
         let store = Arc::new(tokio::sync::Mutex::new(store));
         let addresses = addresses.iter().map(|a| a.to_string()).collect();
-        let link = Link::start(pin_of(cert), addresses, Key::from_seed(&[7; 32]), store)
-            .await
-            .unwrap();
+        let started = Link::start(pin_of(cert), addresses, Key::from_seed(&[7; 32]), store);
+        let link = unparked(started).await.unwrap();
         Rig { dir, link }
     }
 
     async fn queue(&self, n: u8) -> String {
-        self.link
-            .queue(task_set(&id(n), "a title"), MADE_AT, "test")
-            .await
-            .unwrap()
+        let queued = self
+            .link
+            .queue(task_set(&id(n), "a title"), MADE_AT, "test");
+        unparked(queued).await.unwrap()
     }
 
     /// The store as a page is shown it.
     async fn shown(&self) -> Json {
-        serde_json::to_value(self.link.store().lock().await.view()).unwrap()
+        let store = unparked(self.link.store().lock()).await;
+        serde_json::to_value(store.view()).unwrap()
+    }
+
+    /// Whether a change is still queued.
+    async fn waiting(&self) -> bool {
+        unparked(self.link.store().lock()).await.next().is_some()
     }
 }
 
@@ -342,6 +361,8 @@ async fn a_reads_records_reach_the_store_and_survive_a_reopen() {
         "the next read follows at once, from the answer's since"
     );
     let Rig { dir, link } = rig;
+    // The copy is written by a loop of its own: the next read does not wait for it, so the test does.
+    eventually(|| open(dir.path()).since() == Some("s1")).await;
     drop(link);
     let reopened = open(dir.path());
     assert_eq!(reopened.since(), Some("s1"));
@@ -372,6 +393,7 @@ async fn the_copy_is_written_at_most_every_two_seconds() {
     let mut server = fake(A_PEM, A_KEY).await;
     let rig = Rig::start(&[&server.addr], A_PEM).await;
     server.read().await.answer(200, json!({"since": "s1"}));
+    eventually(|| open(rig.dir.path()).since() == Some("s1")).await;
     server
         .read()
         .await
@@ -514,10 +536,7 @@ async fn revoked_stops_with_words_and_the_change_stays_queued() {
         .answer(401, json!({"refused": "revoked", "words": "gone"}));
     let words = stopped(&rig.link).await;
     assert!(words.contains("revoked"), "{words}");
-    assert!(
-        rig.link.store().lock().await.next().is_some(),
-        "the change stays queued"
-    );
+    assert!(rig.waiting().await, "the change stays queued");
     pass(Duration::from_secs(90)).await;
     assert!(server.reads.try_recv().is_err(), "no read after the stop");
 }
@@ -695,8 +714,8 @@ async fn silent_address() -> String {
     addr
 }
 
-fn revision(rig: &Rig) -> u64 {
-    rig.link.store().try_lock().unwrap().revision()
+async fn revision(rig: &Rig) -> u64 {
+    spin_until(|| rig.link.store().try_lock().ok().map(|s| s.revision())).await
 }
 
 #[tokio::test(start_paused = true)]
@@ -884,7 +903,7 @@ async fn a_failed_round_says_why_and_moves_the_revision() {
     server.read().await.answer(200, json!({"since": "s1"}));
     let held = server.read().await;
     settle().await;
-    let (connected, before) = (rig.link.status(), revision(&rig));
+    let (connected, before) = (rig.link.status(), revision(&rig).await);
     assert_eq!(connected.state, LinkState::Connected);
     held.answer(503, json!({"refused": "unavailable", "words": "slow down"}));
     settle().await;
@@ -892,7 +911,10 @@ async fn a_failed_round_says_why_and_moves_the_revision() {
         panic!("a failed round is Connecting, with words")
     };
     assert!(why.contains("slow down"), "{why}");
-    assert!(revision(&rig) > before, "a page sees the state change");
+    assert!(
+        revision(&rig).await > before,
+        "a page sees the state change"
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -921,7 +943,7 @@ async fn a_change_refused_bad_code_stops_the_link_and_stays_queued() {
         .await
         .answer(403, json!({"refused": "bad_code", "words": "no"}));
     assert!(stopped(&rig.link).await.contains("fault"));
-    assert!(rig.link.store().lock().await.next().is_some());
+    assert!(rig.waiting().await);
 }
 
 #[tokio::test(start_paused = true)]
@@ -933,7 +955,7 @@ async fn an_answer_with_the_wrong_number_of_results_stops_the_link_and_stays_que
     let wrong = json!({"change_id": change, "position": 5, "sets": []});
     server.change().await.answer(200, wrong);
     assert!(stopped(&rig.link).await.contains("did not match"));
-    assert!(rig.link.store().lock().await.next().is_some());
+    assert!(rig.waiting().await);
 }
 
 #[test]
