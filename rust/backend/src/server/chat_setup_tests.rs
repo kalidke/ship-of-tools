@@ -2148,6 +2148,9 @@ async fn a_connect_is_asked_about_while_a_chat_runs_untold_and_never_once_it_has
     let chat = w.services.chat.clone();
     w.home.rekey(SECRETS_FILE, "cccc");
     chat.reload_for(&chat.setup().await, &w.rows, "T0AAAA").await;
+    // The reload answers when the service runs; its owner is started on a task of its own, and a service that ends before
+    // the owner takes its `Watches` is turned off by `ensure_owner` with no owner ever to reach the hold below.
+    until("the new service's owner", || chat.hub().running_in("T0AAAA")).await;
     assert_eq!(code(&conn.ask(3, op::CHAT_CONNECT, other.clone()).await), "other_app", "the control: a known app is asked about");
     // Slack refuses the bot token while the chat runs: it ends, and the same connect goes through, though the owner has not
     // yet turned the unit off.
