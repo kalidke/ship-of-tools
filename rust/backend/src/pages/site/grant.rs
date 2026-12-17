@@ -1,5 +1,5 @@
-//! Reply authority belongs to one entry, independently of the site's file roots. The shared right belongs to the
-//! whole grant, and only a prefix grant has it. An embed grant is served sandboxed.
+//! Reply authority belongs to one entry, independently of the site's file roots, unless the grant has the shared right:
+//! that belongs to the whole grant, and carries the scope to every document of the site folder. Only a prefix grant has it. An embed grant is served sandboxed.
 
 use super::*;
 use sot_protocol::{PageSlot, ReplyScope};
@@ -46,13 +46,13 @@ impl Grant {
 
     pub fn is_embed(&self) -> bool { self.embed }
 
-    /// The grant a prefix navigation from a scoped entry exchanges to: no reply scope, the same right to shared verbs.
-    pub fn navigated(&self) -> Self { Self { shared: self.shared, ..Self::ordinary(self.site.clone()) } }
-
     pub fn is_shared(&self) -> bool { self.shared }
 
-    pub fn scope_at(&self, path: &str) -> ReplyScope {
-        if entry_path(path) == self.entry { self.scope.clone() } else { ReplyScope::None }
+    /// The reply scope at `path`: the entry's own, and every document of the site folder when the grant has the shared
+    /// right (`in_site`, which the caller decides from the resolved path), so a page of the home page's site keeps it
+    /// where it moves among its documents.
+    pub fn scope_at(&self, path: &str, in_site: bool) -> ReplyScope {
+        if in_site || entry_path(path) == self.entry { self.scope.clone() } else { ReplyScope::None }
     }
 
     pub fn is_direct(&self) -> bool { self.scope != ReplyScope::None }

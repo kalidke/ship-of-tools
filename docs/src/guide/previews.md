@@ -156,7 +156,9 @@ is typed at once at the session's free prompt, or held until the prompt frees, a
 `sent`, `held`, `refused` with the reason, or `unknown`. A page opened without a scope is refused, 403
 `no_reply_scope`, and nothing is typed or offered anywhere. Every reply leaves one line in the daemon's log, whatever
 became of it. `sot-fe docs --shared` also admits the page to the shared-workspace verbs for the documents inside its
-site folder, and `states` answers `shared: true` or `false`. The window grants it only to the one page that `[home] page`
+site folder, and `states` answers `shared: true` or `false`. A page opened with both a reply scope and this right has the
+scope on every document inside its site folder too, so the page moves among its documents at one address and its replies
+keep working; a document reached through a link out of the folder has neither. The window grants it only to the one page that `[home] page`
 names in its `settings.toml`, and only if that page uses relative URLs; any other page is not opened, and the window says
 why. The shared-workspace verbs `shared.read`, `shared.change` and `shared.dismiss` answer a page without that right
 403 `no_shared_scope`, and one with it 409 `not_joined` until this computer's daemon has joined a shared workspace with `sotd shared join`; once it has, they read and change the workspace's records.

@@ -719,10 +719,12 @@ async fn serve_request(stream: &mut TcpStream, buf: &mut Vec<u8>, request: &Requ
 
     let decoded = percent_decode(&rest);
     let cookie_only = matches!(&capability, Capability::Pool { secret, .. } if secret.is_empty());
-    let scope = if ordinary || cookie_only { ReplyScope::None } else { grant.scope_at(&decoded) };
+    // The shared right and, with it, the reply scope belong to every document inside the site folder, so the page
+    // moves among them with no exchange; a document reached through a link out of the folder has neither.
+    let in_site = grant.is_shared() && in_site_folder(&grant.site, &decoded).await;
+    let scope = if ordinary || cookie_only { ReplyScope::None } else { grant.scope_at(&decoded, in_site) };
     if method == "POST" {
-        let shared = grant.is_shared() && in_site_folder(&grant.site, &decoded).await;
-        return verbs.serve(stream, buf, request, &capability, &scope, shared, set_cookie.as_deref()).await;
+        return verbs.serve(stream, buf, request, &capability, &scope, in_site, set_cookie.as_deref()).await;
     }
 
     // Percent-decode the per-root path and resolve it. `resolve_and_open` does
@@ -740,7 +742,7 @@ async fn serve_request(stream: &mut TcpStream, buf: &mut Vec<u8>, request: &Requ
     if grant.is_direct() && scope == ReplyScope::None && !ordinary && content_type(&resolved).starts_with("text/html") {
         let location = match mode {
             ServeMode::Prefix => {
-                let Some(nonce) = set_grant(capability.owner(), grant.navigated()) else {
+                let Some(nonce) = set_grant(capability.owner(), Grant::ordinary(grant.site.clone())) else {
                     return write_simple(stream, method, "503 Service Unavailable", "could not mint a navigation grant", keep).await;
                 };
                 let suffix = target.strip_prefix(raw_path).unwrap_or("");

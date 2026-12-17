@@ -379,39 +379,64 @@ async fn states_reports_the_shared_right_of_the_grant_and_an_ordinary_open_has_n
 }
 
 #[tokio::test]
-async fn navigation_within_a_shared_grant_keeps_the_right() {
+async fn navigation_within_a_shared_grant_keeps_the_right_and_the_scope() {
     let _serial = SERIAL.lock().await;
     let (env, mut a) = setup("page-shared-navigation").await;
     let folder = env.workspace_project_root.join("shared-prefix");
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(folder.join("index.html"), "<p>Entry</p>").unwrap();
     std::fs::write(folder.join("other page.html"), "<p>Other document</p>").unwrap();
-    for scope in [json!({"scope": "none"}), json!({"scope": "row", "workspace_id": ROW})] {
-        let scoped = scope != json!({"scope": "none"});
+    for scope in [json!({"scope": "none"}), json!({"scope": "row", "workspace_id": ROW}), json!({"scope": "all"})] {
         let entry = open_shared(&mut a, &folder.join("index.html"), scope.clone()).await;
         assert_eq!(shared_right(&entry).await, json!(true));
         assert_eq!(entry.raw("GET", None, "", "").await.status, 200);
         // A link in the page, `<a href="other page.html">`, is what a browser sends: the page's own nonce path.
         let parent = entry.target.rsplit_once('/').unwrap().0;
         let other = SiteUrl { target: format!("{parent}/other%20page.html"), ..entry.clone() };
-        let reached = if scoped {
-            let redirected = other.raw("GET", None, "", "").await;
-            assert_eq!(redirected.status, 302, "a reply scope still exchanges on navigation");
-            let target = redirected.headers.lines().find_map(|l| l.strip_prefix("Location: ")).unwrap().to_string();
-            SiteUrl { target, ..entry.clone() }
-        } else {
-            other.clone()
-        };
-        let file = reached.raw("GET", None, "", "").await;
-        assert_eq!(file.status, 200, "a shared-only grant needs no exchange");
+        let file = other.raw("GET", None, "", "").await;
+        assert_eq!(file.status, 200, "a shared grant exchanges nothing, scoped or not");
         assert_eq!(file.body, b"<p>Other document</p>");
-        assert_eq!(shared_right(&reached).await, json!(true), "the right belongs to the whole grant");
-        assert_eq!(reply_scope(&reached).await, json!({"scope": "none"}));
-        let back = SiteUrl { target: reached.target.replace("other%20page.html", "index.html"), ..reached.clone() };
-        assert_eq!(shared_right(&back).await, json!(true));
-        assert_eq!(reply_scope(&back).await, json!({"scope": "none"}));
-        assert_eq!(shared_right(&entry).await, json!(true));
+        assert_eq!(shared_right(&other).await, json!(true), "the right belongs to the whole grant");
+        assert_eq!(reply_scope(&other).await, scope, "and so does the reply scope");
+        let back = SiteUrl { target: other.target.replace("other%20page.html", "index.html"), ..other.clone() };
+        assert_eq!((shared_right(&back).await, reply_scope(&back).await), (json!(true), scope.clone()));
+        assert_eq!(back.host, entry.host);
+        assert_eq!(back.target, entry.target, "the same address on the way back");
     }
+}
+
+/// The home page's site: the window's slot grant, with the reply scope `all` and the shared right, moves between two
+/// documents of its folder and back with the same address and the same authority, and the window's later opens do not end
+/// it.
+#[tokio::test]
+async fn the_home_pages_grant_keeps_its_address_and_authority_across_its_site() {
+    let _serial = SERIAL.lock().await;
+    let (env, mut a) = setup("page-home-site").await;
+    let folder = env.workspace_project_root.join("home-site");
+    std::fs::create_dir_all(folder.join("space")).unwrap();
+    std::fs::create_dir_all(folder.join("home")).unwrap();
+    // The site's top is the outermost folder holding an index, so both documents are inside it.
+    std::fs::write(folder.join("index.html"), "<p>Front</p>").unwrap();
+    std::fs::write(folder.join("space/index.html"), "<p>Map</p>").unwrap();
+    std::fs::write(folder.join("home/index.html"), "<p>Project</p>").unwrap();
+    let map = open_slot(&mut a, 10, &folder.join("space/index.html"), "home_base", json!({"direct": {"scope": "all"}, "shared": true})).await;
+    let map = SiteUrl::parse(map["url"].as_str().unwrap_or_else(|| panic!("{map}")));
+    let prefix = map.target.split('/').nth(1).unwrap().to_string();
+    let project = SiteUrl { target: format!("/{prefix}/home/index.html"), ..map.clone() };
+    let all = json!({"scope": "all"});
+    for (page, name) in [(&project, "project"), (&map, "map"), (&project, "project again")] {
+        assert_eq!(page.raw("GET", None, "", "").await.status, 200, "{name}");
+        assert_eq!((reply_scope(page).await, shared_right(page).await), (all.clone(), json!(true)), "{name}");
+    }
+    // Nine ordinary opens by the same window (the eight-site limit is passed) leave the page's address alive.
+    for i in 0..9 {
+        let page = env.workspace_project_root.join(format!("later-{i}.html"));
+        std::fs::write(&page, "<p>later</p>").unwrap();
+        let reply = call(&mut a, 20 + i, op::DOCS_OPEN, json!({"path": page})).await.payload;
+        assert!(reply["url"].is_string(), "{reply}");
+    }
+    assert_eq!(reply_scope(&map).await, all, "eight later opens did not end the home page");
+    assert_eq!(reply_scope(&project).await, all);
 }
 
 /// The right is the window's to give, and only to a page that rides the prefix server: a connection of no window is

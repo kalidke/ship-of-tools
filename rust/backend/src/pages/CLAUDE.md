@@ -69,7 +69,8 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   Scope belongs to the entry's URL path (a folder URL and its index are the same entry), never the site tree. A document
   or POST body cannot set or upgrade it. `states.reply_scope` reports `{scope: "none"}`, `{scope: "row", workspace_id}`
   or `{scope: "all"}` from the requesting capability and entry, even when an older frontend discarded the opener's field.
-- Navigation from a scoped entry to another HTML document exchanges its capability through a noncached redirect:
+- Navigation from a scoped entry that has no shared right to another HTML document exchanges its capability through a
+  noncached redirect (a scoped entry with the right exchanges nothing; see the right, below):
   a prefix document gets an ordinary nonce (counted in the eight-site limit); a pool document gets an ordinary secret
   on the same origin, keeping root-relative assets working. That secret and the entry secret expire together on
   reassignment. A cookie still authorizes files only. An ordinary capability stays ordinary on navigation back to the
@@ -94,11 +95,12 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   stated below). Only the prefix server serves it: a page whose root-relative links put it on a pool port is refused
   (`shared_needs_relative_urls`, the page must use relative URLs), since a pool port's cookie is held by every page the
   port served before. Unlike the reply scope, which belongs to one entry, the right belongs to the whole grant, so the
-  page may navigate among its own files; a navigation that exchanges a scoped entry's capability keeps the right and
-  loses only the reply scope (`Grant::navigated`), and a grant opened with `shared` and no reply scope needs no
-  exchange. The right covers the documents inside the site folder only: a document reached through a tracked link to a
-  share outside it (which other people may write) is served and has no right, decided at each POST from the document's
-  resolved path (`in_site_folder`). A document of any other grant, an embedded or an opened question page included,
+  page may navigate among its own files, and a grant opened with both `shared` and a reply scope carries the scope to every
+  document of the site folder as it carries the right, so moving among them exchanges nothing: one address, one
+  authority, and the window's later opens never end it (the home page's map and project pages, moved between with Enter and
+  Escape). Both cover the documents inside the site folder only: a document reached through a tracked link to a
+  share outside it (which other people may write) is served and has neither, decided at each request from the document's
+  resolved path (`in_site_folder`), and a scoped page with no right still exchanges on such a link. A document of any other grant, an embedded or an opened question page included,
   never has it, and nothing a page sends (a body, a query) sets or raises it. `states.shared` reports it for the
   requesting document, and the page channel hands it to the verbs beside the reply scope as a plain bool (`site/mod.rs`
   to `PageVerbs::serve` and `dispatch`). Confinement is `docs.open`'s, unchanged: a page outside every known workspace is
@@ -297,10 +299,11 @@ Landing A's scope proofs in `tests/page_channel.rs`: `states_reports_the_entry_s
 `navigation_from_a_direct_entry_gets_an_ordinary_grant_in_both_servers`, and
 `a_post_cannot_change_scope_and_an_unscoped_reply_is_refused`. The shared right's proofs in the same file:
 `states_reports_the_shared_right_of_the_grant_and_an_ordinary_open_has_none`,
-`navigation_within_a_shared_grant_keeps_the_right`,
+`navigation_within_a_shared_grant_keeps_the_right_and_the_scope`,
+`the_home_pages_grant_keeps_its_address_and_authority_across_its_site`,
 `the_shared_right_is_refused_to_a_connection_of_no_window_and_to_a_pool_page` and
 `a_post_cannot_set_the_shared_right_and_a_page_it_opens_or_embeds_has_none`, and in `site/links_case_tests.rs`
-`a_shared_grant_has_no_right_on_a_document_reached_through_a_link_out_of_the_site_folder`; the window's side is
+`a_shared_grant_has_no_right_or_scope_on_a_document_reached_through_a_link_out_of_the_site_folder`; the window's side is
 `persist/settings_tests.rs::the_shared_right_goes_only_to_the_home_page_the_settings_name` and the native fixture
 `result_target_uses_host_and_listed_identity`. The shared verbs' proofs in
 `site/verbs_tests.rs`: `the_shared_verbs_need_the_right_and_the_operations_and_pass_their_fields`,

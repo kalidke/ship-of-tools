@@ -170,16 +170,16 @@ async fn a_target_through_a_symlinked_folder_under_a_mount_folder_names_that_fol
 }
 
 /// A shared grant's right covers the documents inside the site folder only: a page reached through a tracked link to a
-/// share (which other people may write) is served, and its POST has no right. A document inside the site folder has it,
+/// share (which other people may write) is served, and its POST has neither the right nor the reply scope. A document inside the site folder has it,
 /// through a folder index too.
 #[tokio::test]
-async fn a_shared_grant_has_no_right_on_a_document_reached_through_a_link_out_of_the_site_folder() {
+async fn a_shared_grant_has_no_right_or_scope_on_a_document_reached_through_a_link_out_of_the_site_folder() {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let f = fixture();
     write(&f.share.join("results/r1/page.html"), b"<p>linked</p>");
     write(&f.repo.join("site/sub/index.html"), b"<p>sub</p>");
     const OWNER: u64 = 8_000_000_092;
-    let nonce = set_root_scoped(OWNER, widened(&f).await, "site/index.html", ReplyScope::None, true).unwrap();
+    let nonce = set_root_scoped(OWNER, widened(&f).await, "site/index.html", ReplyScope::All, true).unwrap();
     let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move {
@@ -195,13 +195,15 @@ async fn a_shared_grant_has_no_right_on_a_document_reached_through_a_link_out_of
         let mut raw = Vec::new();
         tokio::time::timeout(Duration::from_secs(5), stream.read_to_end(&mut raw)).await.unwrap().unwrap();
         let text = String::from_utf8(raw).unwrap();
-        serde_json::from_str::<serde_json::Value>(text.split("\r\n\r\n").nth(1).unwrap()).unwrap()["shared"].clone()
+        let json = serde_json::from_str::<serde_json::Value>(text.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+        (json["shared"].clone(), json["reply_scope"].clone())
     };
+    let (all, none) = (serde_json::json!({"scope": "all"}), serde_json::json!({"scope": "none"}));
     for inside in ["site/index.html", "site/sub/", "site/sub/index.html"] {
-        assert_eq!(states(format!("/{nonce}/{inside}")).await, serde_json::json!(true), "{inside}");
+        assert_eq!(states(format!("/{nonce}/{inside}")).await, (serde_json::json!(true), all.clone()), "{inside}");
     }
     for outside in ["site/lnk/results/r1/page.html", "data/results/r1/page.html", "site/nothing.html"] {
-        assert_eq!(states(format!("/{nonce}/{outside}")).await, serde_json::json!(false), "{outside}");
+        assert_eq!(states(format!("/{nonce}/{outside}")).await, (serde_json::json!(false), none.clone()), "{outside}");
     }
     remove_root(OWNER);
 }
