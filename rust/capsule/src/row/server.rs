@@ -490,9 +490,10 @@ fn serve_io<R: BufRead, W: Write + Send + 'static>(
     // then ends the stream.
     run.close(id);
     let _ = writer.join();
-    // The reader's half is closed before the slot returns, so that a slot back means the stream is closed on every
-    // side: a stream shut down but still open is not a closed one for its peer (macOS takes a peer's writes into it and
-    // discards them with no error until the last descriptor closes).
+    // The reader's half is closed before the slot returns, so that on this ordinary end a slot back means the stream is
+    // closed on every side: a stream shut down but still open is not a closed one for its peer (by the kernel's rule,
+    // read and not measured here, macOS takes a peer's writes into it and discards them with no error until the last
+    // descriptor closes).
     drop(reader);
     run.released(id);
     drop(slot);

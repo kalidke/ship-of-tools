@@ -111,8 +111,11 @@ A test of a Windows or macOS arm runs on the hosted runner for its OS;
    a watcher's is refused by name and writes nothing; a second driver (an attach as driver, or `row.take`) demotes the
    first with `row.demoted`; a reattach as a watcher gives up the pen; a resize is accepted from 2x2 to 512x256. At
    most `MAX_CONNECTIONS` (8) connections are served and the ninth gets no slot; a connection has a reader and a writer
-   thread, its slot returns only when both have ended and its stream is closed on every side (a stream shut down but still
-   open is not closed for its peer: macOS takes the peer's writes into it and discards them with no error), and `RowServer::shutdown` stops the acceptor, ends every
+   thread, and at a connection's ordinary end its slot returns only when both have ended and its stream is closed on
+   every side (a stream shut down but still open is not closed for its peer: by the kernel's rule, read and not measured
+   here, macOS takes the peer's writes into it and discards them with no error); two failure returns, a writer half that
+   cannot be cloned and a writer thread that cannot start, release the slot before the stream closes, and
+   `RowServer::shutdown` stops the acceptor, ends every
    connection's stream and joins every connection thread. The daemon's own calls share the eight with the viewers.
    A refused ninth connection names occupied slots and the limit in the supervisor's stderr diagnostic (the row
    prefix comes from `supervisor::note`); descriptor-clone and reader/writer-thread-start failures name the operation
