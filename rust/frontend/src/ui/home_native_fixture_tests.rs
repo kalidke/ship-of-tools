@@ -396,4 +396,94 @@ impl State {
         self.home_event(home::Event::Toggle);
         Ok(())
     }
+
+    /// On Linux under X11 with the helper built beside this program's target folder, the home base runs through the real
+    /// helper: a press starts it and loads the granted page, the cut hides it, the view's end (the helper killed) is told and
+    /// the next press starts another, and dropping the view ends the helper. Skipped, saying so, where no helper is built.
+    #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
+    pub(in crate::ui) fn the_home_page_shows_through_the_helper_under_x11(&mut self) -> Result<()> {
+        #[cfg(target_os = "linux")]
+        return self.home_page_through_the_helper();
+        #[cfg(not(target_os = "linux"))]
+        Ok(())
+    }
+
+    #[cfg(target_os = "linux")]
+    fn home_page_through_the_helper(&mut self) -> Result<()> {
+        use std::io::{Read, Write};
+        let exe = std::env::current_exe()?;
+        let built = exe.parent().and_then(std::path::Path::parent).map(|dir| dir.join("sot-webview")).filter(|p| p.is_file());
+        let Some(built) = built else {
+            println!("SKIPPED: no sot-webview is built beside this test's target folder");
+            return Ok(());
+        };
+        let beside = exe.with_file_name("sot-webview");
+        let _ = std::fs::remove_file(&beside);
+        std::os::unix::fs::symlink(&built, &beside)?;
+        let result = (|| {
+            // a page server: every request is kept, every answer is a small page
+            let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
+            let port = listener.local_addr()?.port();
+            let asked = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+            let counted = asked.clone();
+            std::thread::spawn(move || {
+                for mut stream in listener.incoming().flatten() {
+                    let mut head = [0u8; 2048];
+                    let _ = stream.read(&mut head);
+                    counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    let body = "<!doctype html><title>home</title><body style=\"background:#0a0\">home";
+                    let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+                }
+            });
+            let helpers = || -> Vec<u32> {
+                let me = std::process::id();
+                let Ok(dir) = std::fs::read_dir("/proc") else { return Vec::new() };
+                dir.filter_map(|e| e.ok()?.file_name().to_str()?.parse::<u32>().ok())
+                    .filter(|pid| {
+                        let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
+                        let after = stat.rsplit_once(") ").map(|(_, rest)| rest.to_string()).unwrap_or_default();
+                        stat.contains("(sot-webview)") && after.split(' ').nth(1).and_then(|p| p.parse::<u32>().ok()) == Some(me)
+                    })
+                    .collect()
+            };
+            let wait = |what: &str, done: &mut dyn FnMut(&mut Self) -> bool, this: &mut Self| -> Result<()> {
+                let end = std::time::Instant::now() + std::time::Duration::from_secs(30);
+                while !done(this) {
+                    anyhow::ensure!(std::time::Instant::now() < end, "{what} did not come in 30 s");
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                    this.redraw()?;
+                }
+                Ok(())
+            };
+
+            let (_sent, _made) = self.home_fixture(None);
+            self.home_view = home_drive::HomeView::of_window(&self.window, &self.wake);
+            anyhow::ensure!(self.home_view.unavailable().is_none(), "the helper beside the program was not found: {:?}", self.home_view.unavailable());
+            self.home_event(home::Event::Granted(Ok(format!("http://127.0.0.1:{port}/nonce/index.html"))));
+            anyhow::ensure!(helpers().len() == 1, "the grant did not start one helper: {:?}", helpers());
+            self.home_event(home::Event::Toggle);
+            anyhow::ensure!(self.home.shown(), "the press did not show the page: {:?}", self.status.text());
+            wait("the page's request", &mut |_| asked.load(std::sync::atomic::Ordering::SeqCst) > 0, self)?;
+            self.home_event(home::Event::Toggle);
+            anyhow::ensure!(!self.home.shown(), "the second press did not cut in");
+            self.home_event(home::Event::Toggle);
+            anyhow::ensure!(self.home.shown(), "the third press did not show the page again");
+
+            // the helper killed while the page shows: the end is told at the next frame, with its words, and cuts in; the
+            // press after it starts another helper
+            let first = helpers()[0];
+            std::process::Command::new("kill").args(["-9", &first.to_string()]).status()?;
+            wait("the view's end", &mut |s| !s.home.shown() && s.status.text().contains("ended"), self)?;
+            self.home_event(home::Event::Toggle);
+            anyhow::ensure!(self.home.shown(), "the press after the end built no view: {:?}", self.status.text());
+            anyhow::ensure!(helpers().len() == 1 && helpers()[0] != first, "a second helper was not started: {:?}", helpers());
+            self.home_event(home::Event::Toggle);
+            self.home_view = home_drive::HomeView::recording(None).0;
+            anyhow::ensure!(helpers().is_empty(), "a helper outlived its view: {:?}", helpers());
+            println!("home-base through the helper=true");
+            Ok(())
+        })();
+        let _ = std::fs::remove_file(&beside);
+        result
+    }
 }

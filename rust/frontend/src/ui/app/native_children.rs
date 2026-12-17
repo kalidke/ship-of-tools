@@ -167,7 +167,7 @@ fn a_close_request_cuts_in_first(
 }
 
 fn run_state_fixtures(state: &mut State) -> Result<()> {
-    let fixtures: [(&str, fn(&mut State) -> Result<()>); 72] = [
+    let fixtures: [(&str, fn(&mut State) -> Result<()>); 73] = [
         // First: the window's start-up picture is still the preview's.
         (
             "primary_u_over_the_start_picture_says_the_preview_shows_no_file",
@@ -314,6 +314,7 @@ fn run_state_fixtures(state: &mut State) -> Result<()> {
         ("home_base_round_trip", State::home_base_round_trip),
         ("a_resize_sets_the_bounds_shown_or_hidden_in_the_window", State::a_resize_sets_the_bounds_shown_or_hidden_in_the_window),
         ("an_unavailable_view_opens_the_home_page_in_the_browser", State::an_unavailable_view_opens_the_home_page_in_the_browser),
+        ("the_home_page_shows_through_the_helper_under_x11", State::the_home_page_shows_through_the_helper_under_x11),
         ("no_frame_is_presented_while_the_home_base_shows", State::no_frame_is_presented_while_the_home_base_shows),
         ("the_home_key_drops_an_unfired_read_mark_and_arms_one_on_the_way_back", State::the_home_key_drops_an_unfired_read_mark_and_arms_one_on_the_way_back),
         ("the_shown_report_is_covered_under_the_home_base", State::the_shown_report_is_covered_under_the_home_base),
