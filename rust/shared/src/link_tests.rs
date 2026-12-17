@@ -935,3 +935,26 @@ async fn an_answer_with_the_wrong_number_of_results_stops_the_link_and_stays_que
     assert!(stopped(&rig.link).await.contains("did not match"));
     assert!(rig.link.store().lock().await.next().is_some());
 }
+
+#[test]
+fn the_list_is_the_records_usable_addresses_then_the_invitations_with_no_duplicates() {
+    let list = |v: &[&str]| v.iter().map(|a| a.to_string()).collect::<Vec<_>>();
+    let mut held = crate::link::Addresses::new(list(&["a:1", "b:2", "a:1"]));
+    assert_eq!(
+        held.list,
+        list(&["a:1", "b:2"]),
+        "the invitation's list, each address once, until a record is read"
+    );
+    held.use_record(Some(list(&["c:3", "b:2", "c:3"])));
+    assert_eq!(
+        held.list,
+        list(&["c:3", "b:2", "a:1"]),
+        "the record's first, each address once"
+    );
+    held.use_record(None);
+    assert_eq!(
+        held.list,
+        list(&["a:1", "b:2"]),
+        "no record: the invitation's, each once"
+    );
+}

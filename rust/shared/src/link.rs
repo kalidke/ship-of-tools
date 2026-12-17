@@ -169,16 +169,28 @@ enum Done<T> {
     Stop(Words),
 }
 
+/// `list` without a repeated address, in its order.
+fn once_each(list: impl IntoIterator<Item = String>) -> Vec<String> {
+    let mut once = Vec::new();
+    for address in list {
+        if !once.contains(&address) {
+            once.push(address);
+        }
+    }
+    once
+}
+
 /// The addresses to try: the `server` record's first, then the invitation's (section 2), and where to start.
-struct Addresses {
+pub(crate) struct Addresses {
     invitation: Vec<String>,
-    list: Vec<String>,
+    pub(crate) list: Vec<String>,
     /// The index of the address that last answered: each request starts there and goes on in order.
     first: usize,
 }
 
 impl Addresses {
-    fn new(invitation: Vec<String>) -> Addresses {
+    pub(crate) fn new(invitation: Vec<String>) -> Addresses {
+        let invitation = once_each(invitation);
         Addresses {
             list: invitation.clone(),
             invitation,
@@ -186,14 +198,9 @@ impl Addresses {
         }
     }
 
-    /// The record's usable addresses first, then the invitation's that are not among them.
-    fn use_record(&mut self, record: Option<Vec<String>>) {
-        let mut list = record.unwrap_or_default();
-        let rest: Vec<String> = (self.invitation.iter())
-            .filter(|a| !list.contains(a))
-            .cloned()
-            .collect();
-        list.extend(rest);
+    /// The record's usable addresses first, then the invitation's, each address once.
+    pub(crate) fn use_record(&mut self, record: Option<Vec<String>>) {
+        let list = once_each(record.into_iter().flatten().chain(self.invitation.clone()));
         if list != self.list {
             (self.list, self.first) = (list, 0);
         }

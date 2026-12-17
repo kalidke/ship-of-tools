@@ -424,6 +424,7 @@ async fn an_address_is_a_host_and_a_port_and_nothing_else() {
         format!("{}?x=1", server.addr),
         format!("member:secret@{}", server.addr),
         "127.0.0.1".to_string(),
+        "127.0.0.1:0".to_string(),
         "".to_string(),
     ] {
         let error = client

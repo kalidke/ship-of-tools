@@ -806,7 +806,14 @@ fn a_server_record_gives_only_its_usable_addresses() {
         read(false, vec![r], "s")
     };
     // An IPv6 address without its brackets, a path, a user and no port are not addresses the connection accepts.
-    let bad = ["2001:db8::7:7443", "host:7443/x", "me@host:7443", "host"];
+    let bad = [
+        "2001:db8::7:7443",
+        "host:7443/x",
+        "me@host:7443",
+        "host",
+        "host:0",
+        "host:65536",
+    ];
     store.apply_read(&record(bad.to_vec()));
     assert_eq!(store.addresses(), None, "nothing usable");
     let mixed = [

@@ -56,10 +56,11 @@ restart begins with no correction and no remembered address. The store has no ne
    returns the answer's status, headers and body. The connection is made within `CONNECT_WITHIN` (3 s); the whole call, connect to the
    last body byte, within `REQUEST_WITHIN` (40 s), of which the server may hold a read up to 25 s; an answer's body is at
    most `MAX_ANSWER` (1 MiB), counted as it streams whatever its `Content-Length` claims, and one byte over is
-   `Error::TooLarge` with the bytes read so far dropped. `addr` is exactly a host (a name or an IP address) and a port:
-   an address holding `/`, `?`, `#`, `@` or `\`, or with no numeric port, is `Error::Invalid` before anything is sent,
-   so the path sent is the path the caller signed. That check is `is_address` in `text.rs`, the one function that says
-   whether an address is usable, and the `server` record's list is read through it too (guarantee 12). The server name sent in the handshake is the host as given when it
+   `Error::TooLarge` with the bytes read so far dropped. `addr` is exactly a host (a name, an IPv4 address or an IPv6 address in
+   brackets) and a port from 1 to 65535: an address holding `/`, `?`, `#`, `@` or `\`, or with no such port, is
+   `Error::Invalid` before anything is sent, so the path sent is the path the caller signed. That check is
+   `is_address` in `text.rs`, the one function that says whether an address is usable, and the `server` record's list
+   is read through it too (guarantee 13). The server name sent in the handshake is the host as given when it
    is a name; for an IP address TLS allows no name, so none is sent (the pin is what identifies the server either way).
    A TLS error is `Error::Tls` only while the connection is made, where the pin, the handshake's signature and the
    version are settled; after that, a damaged record is `Error::Protocol`. `Error` is a code (`tls`, `connect`, `timeout`, `too_large`, `protocol`, `invalid`)
@@ -229,8 +230,8 @@ restart begins with no correction and no remembered address. The store has no ne
     the next read from the older `since` brings it again; every request opens a new connection and makes a full TLS
     handshake (guarantee 2), so a change costs three round trips and an offline queue of N changes takes 3N of them;
     a read answer past 1 MiB (`MAX_ANSWER`) is refused as too large and read again with the same `since`, with words
-    that say only that the answer could not be used, so a member who loses sight of tens of thousands of records in one
-    read is not served until the specification bounds `removed` or the bound grows; an answer cut by `more` after a
+    that say only that the answer could not be used; the specification's revision 7 bounds an answer at 512 KiB of
+    `records`, `removed` and `names` together, so a conforming server never sends one; an answer cut by `more` after a
     `whole` one shows the copy in parts until the last arrives, and the revision moves at each part; presence (`here`,
     `present`) and the log message are not built.
 13. **Every failure is met as the specification's table says, and what ends the link is said in words.** One function
@@ -252,8 +253,8 @@ restart begins with no correction and no remembered address. The store has no ne
     results than its sets, stops the link, and so does a store that cannot record an answer (the change is sent again
     at the next start, and the server applies it once). The addresses are the `server` record's usable addresses
     (`Store::addresses`: those `is_address` accepts, in the record's order; none when none is usable) and then the
-    invitation's that are not among them, as the specification's section 2 says: a mistake in the record does not cut
-    the client off. The record is read at the start and after every read. Limits: the wait is not randomized; a link
+    invitation's (the addresses `Link::start` is given), each address once, as the specification's section 2 says: a
+    record never replaces the invitation's list, so a mistake in it does not cut the client off. The record is read at the start and after every read. Limits: the wait is not randomized; a link
     whose servers stop answering waits at 30 s for as long as it runs; a `clock` refusal sets the correction from one
     reading of the server's time, with no allowance for the round trip, and the correction is not kept across a start,
     so a hub whose clock is off pays one refused round trip at each start; the stop words quote the server's own
@@ -389,6 +390,7 @@ before the start stays queued and nothing is sent after the stop), `each_refusal
 `each_request_starts_at_the_address_that_last_answered` (a silent first address costs the first read its 3 s and no
 later request), `an_address_showing_another_certificate_is_passed_over` (the first address's server reads nothing),
 `a_server_records_addresses_are_tried_before_the_invitations`, `the_stores_server_record_is_used_from_the_start`,
+`the_list_is_the_records_usable_addresses_then_the_invitations_with_no_duplicates`,
 `a_server_record_with_no_usable_address_leaves_the_list_as_it_was` (an address without its brackets, and an address that
 is refused, and then a record of nothing usable: the invitation's address still answers),
 `a_copy_that_cannot_be_written_leaves_the_link_running_and_says_so` (Unix, an account that honors permissions: the
@@ -396,7 +398,9 @@ folder read-only, `copy` holds the words and names the file, the link is still `
 writable the copy is written and `copy` clears), `a_connection_closed_mid_answer_is_retried` (after 1 s), and
 `stopping_the_link_ends_both_connections_within_a_second` (a read and a change held, the link dropped, both connections
 closed within 1 s of real time). The store's `a_server_record_gives_only_its_usable_addresses` (in `store_tests.rs`)
-holds `Store::addresses` to the connection's own check. Each was seen red: those that run against the code before the
+holds `Store::addresses` to the connection's own check (a port of 0 or 65536, a path, a user, an unbracketed IPv6
+address and no port are refused; `an_address_is_a_host_and_a_port_and_nothing_else` in `tests.rs` holds the connection to
+it, port 0 included). Each was seen red: those that run against the code before the
 fix (the store locked by a page, the first address, the unusable record, the second correction, the answer without
 `since`, the empty answer) failed against it; the others by a mutant of the finished code (the state change that does
 not move the revision, a failed round that never sets `Connecting`, a failed round with no words, the addresses tried
