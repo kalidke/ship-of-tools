@@ -6,8 +6,5 @@ authors.workspace = true
 license.workspace = true
 
 [dependencies]
-sot-platform = { path = "../platform" }
-# The window's own handle, as winit hands it out: `open` reads which windowing system it belongs to.
+# The window's own handle, as winit hands it out: `open` and `available` take it.
 raw-window-handle = "0.6"
-# The origin rule: the URL's own parser decides what a user-info form or a default port is.
-url = "2"

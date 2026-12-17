@@ -1,44 +1,32 @@
 //! `open` and the event queue.
 
-use std::ptr::NonNull;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
-use raw_window_handle::{
-    AppKitWindowHandle, HandleError, HasWindowHandle, RawWindowHandle, WaylandWindowHandle, WindowHandle,
-};
+use raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle, WindowHandle, XlibWindowHandle};
 
-use super::{open, Bounds, Event, Events, Spec, WHERE_VIEWS_WORK};
+use super::{available, open, Bounds, Event, Events, Spec};
 
 struct Handle(RawWindowHandle);
 
 impl HasWindowHandle for Handle {
     fn window_handle(&self) -> Result<WindowHandle<'_>, HandleError> {
-        // SAFETY: the handle is never dereferenced; `open` reads which windowing system it names.
+        // SAFETY: the handle is never dereferenced.
         Ok(unsafe { WindowHandle::borrow_raw(self.0) })
     }
 }
 
-fn spec() -> Spec {
-    Spec {
+#[test]
+fn no_platform_builds_a_view_yet_and_says_so_before_and_at_the_open() {
+    let handle = Handle(RawWindowHandle::Xlib(XlibWindowHandle::new(1)));
+    let spec = Spec {
         url: "http://127.0.0.1:1/".into(),
         bounds: Bounds { x: 0, y: 0, width: 10, height: 10 },
         chords: Vec::new(),
         events: Events::new(Arc::new(|| {})),
-    }
-}
-
-#[test]
-fn open_on_appkit_or_wayland_is_unavailable_with_words() {
-    let dangling = NonNull::<std::ffi::c_void>::dangling();
-    for raw in [
-        RawWindowHandle::AppKit(AppKitWindowHandle::new(dangling)),
-        RawWindowHandle::Wayland(WaylandWindowHandle::new(dangling)),
-    ] {
-        let Err(why) = open(&Handle(raw), spec()) else { panic!("no view on {raw:?}") };
-        assert_eq!(why.0, WHERE_VIEWS_WORK);
-        assert!(why.0.contains("Windows") && why.0.contains("X11"), "the words say where views work: {}", why.0);
-    }
+    };
+    let (Err(before), Err(at)) = (available(&handle), open(&handle, spec)) else { panic!("a view was made") };
+    assert_eq!(before, at, "one answer, before and at the open");
 }
 
 #[test]

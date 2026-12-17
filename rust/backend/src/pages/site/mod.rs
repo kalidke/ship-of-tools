@@ -254,17 +254,24 @@ pub(super) fn set_root_scoped(owner: u64, site: Site, entry: &str, scope: ReplyS
 }
 
 /// The nonce of `owner`'s grant for `slot`: the one it holds when it was made for the same page, authority and site
-/// roots, else a new grant that ends the old one (its URL answers 404). A grant for a slot is never in the eviction queue,
-/// so eight ordinary opens never end it. `None` if the CSPRNG couldn't be read.
+/// roots, else a new grant that ends the old one (its URL answers 404) and the page it framed. A grant for a slot is never in
+/// the eviction queue, so eight ordinary opens never end it. `None` if the CSPRNG couldn't be read.
 pub(super) fn set_slot_root(owner: u64, slot: PageSlot, site: Site, entry: &str, scope: ReplyScope, shared: bool) -> Option<String> {
     let grant = Grant::new(site, entry, scope, shared)?.in_slot(slot);
     let nonce = random_token()?;
+    let mut queue = OWNER_NONCE.write().unwrap_or_else(|p| p.into_inner());
     let mut roots = SITE_ROOTS.write().unwrap_or_else(|p| p.into_inner());
     let held = roots.iter().find(|(_, (held_owner, g))| *held_owner == owner && g.slot() == slot).map(|(n, (_, g))| (n.clone(), g.same_as(&grant)));
     match held {
         Some((held, true)) => return Some(held),
         Some((held, false)) => {
             roots.remove(&held);
+            if let Some(framed) = EMBED_OF.write().unwrap_or_else(|p| p.into_inner()).remove(&held) {
+                roots.remove(&framed);
+                if let Some(nonces) = queue.get_mut(&owner) {
+                    nonces.retain(|n| *n != framed);
+                }
+            }
         }
         None => {}
     }

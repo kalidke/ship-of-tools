@@ -119,7 +119,7 @@ browser. A change to your key bindings reaches the page only when its view is bu
 the page's view ends.
 
 The page shows inside the window on no platform yet. Until the Windows view lands, `Primary+Shift+h` opens the page in
-your browser and the status line says why; with no page set, it says how to set one.
+your browser and the status line says why; with no page set, it says how to set one, and while the computer that holds the page is not connected, it says so and opens nothing.
 
 ## The Navigation Pane
 

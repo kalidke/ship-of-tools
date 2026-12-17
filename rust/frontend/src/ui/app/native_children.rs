@@ -167,7 +167,7 @@ fn a_close_request_cuts_in_first(
 }
 
 fn run_state_fixtures(state: &mut State) -> Result<()> {
-    let fixtures: [(&str, fn(&mut State) -> Result<()>); 66] = [
+    let fixtures: [(&str, fn(&mut State) -> Result<()>); 69] = [
         // First: the window's start-up picture is still the preview's.
         (
             "primary_u_over_the_start_picture_says_the_preview_shows_no_file",
@@ -310,6 +310,9 @@ fn run_state_fixtures(state: &mut State) -> Result<()> {
         ("a_cut_back_drops_an_unfired_read_mark", State::a_cut_back_drops_an_unfired_read_mark),
         ("the_shown_report_is_covered_under_the_home_base", State::the_shown_report_is_covered_under_the_home_base),
         ("a_native_key_under_the_home_base_goes_back_to_the_page", State::a_native_key_under_the_home_base_goes_back_to_the_page),
+        ("where_no_view_can_be_made_the_press_asks_the_browser_and_nothing_before", State::where_no_view_can_be_made_the_press_asks_the_browser_and_nothing_before),
+        ("only_the_declared_hub_is_asked_for_the_home_page", State::only_the_declared_hub_is_asked_for_the_home_page),
+        ("an_address_outside_the_page_is_passed_on_only_while_the_page_shows", State::an_address_outside_the_page_is_passed_on_only_while_the_page_shows),
     ];
     // Every fixture runs and reports; the child fails after the last if any failed.
     let mut failed = Vec::new();

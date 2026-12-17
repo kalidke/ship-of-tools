@@ -46,7 +46,7 @@ fn home_base_transitions() {
     use Effect::*;
     let gone = || "the view ended".to_string();
     let rows: Vec<(&str, Vec<Event>, Event, Vec<Effect>)> = vec![
-        ("a press with no grant says how to set a page", vec![], Event::Toggle, vec![Say(NO_PAGE.into())]),
+        ("a press with no grant says the hub has not answered", vec![], Event::Toggle, vec![Say(NOT_GRANTED_YET.into())]),
         ("a press shows the built view", vec![Event::Granted(Ok(URL.into()))], Event::Toggle, vec![Show]),
         ("a press while shown cuts in", vec![Event::Granted(Ok(URL.into())), Event::Toggle], Event::Toggle, vec![CutIn]),
         ("a go-to while shown cuts in", vec![Event::Granted(Ok(URL.into())), Event::Toggle], Event::GoTo, vec![CutIn]),

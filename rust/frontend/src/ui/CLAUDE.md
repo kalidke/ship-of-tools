@@ -1255,8 +1255,10 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   no battery or on an error (never a fake reading), and every frame between queries reuses it.
 - `HomeBase` (`home.rs`, private fields, no `impl State`; its glue is `home_drive.rs`) owns what the window knows of the one web
   page that fills it: the URL the hub granted, why a grant was refused, whether a view stands and whether it shows. The
-  window's `[home] page` setting is the page; at each hello of the hub (`State::monitor_host`, the one answer to which
-  computer is the hub; another computer's hello asks nothing, `home::page_to_ask`) the window sends `docs.open` with the
+  window's `[home] page` setting is the page; at each hello of the hub (`State::home_hub`: the declared hub, and only it;
+  with none declared, `monitor_host`'s default; a declared hub this window does not dial is asked nothing and named at the
+  press; another computer's hello asks nothing, `home::page_to_ask`), and only where a view can be made at all
+  (`sot_webview::available`, asked once: where none can be, the hub holds no grant for the window), the window sends `docs.open` with the
   `home_base` slot, the reply scope `all` and the shared right (the hello is the only ask, so a slot has one open in
   flight on a link; a link that drops during it tells the owner nothing, and the next hello asks again), and the hub's reply (`IncomingEvt::DocsSlotOpened`, through the page proxy
   for a remote hub) is the owner's `Granted`. The same URL again changes nothing (a reconnect reloads nothing); a new one
@@ -1270,13 +1272,18 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   shows the view and then gives it the keys; pressed again, or the view's own chord from inside the page, it cuts in.
   A go-to command, a close request and the view's end cut in first; a go-to while the page shows switches as the
   person's switch, a refused one leaves the session shown before with the refusal on the status line, and a close
-  request cuts in before the close begins, which draws natively. The cut's order is the window's keys, the view hidden,
-  and then a frame. While the page shows the frame is the upkeep alone: `redraw_at` returns after `frame_upkeep` (the
+  request cuts in before the close's first frame, which draws natively (the order of the cut and the close's start is
+  not observable, so no test holds it). The cut's order is the window's keys, the view hidden, and then a frame; a view
+  that ended is dropped after the cut, which gives the window the keys through it, and each view built has an `Events`
+  of its own, so a late event of a dropped view reaches no later one. While the page shows the frame is the upkeep alone: `redraw_at` returns after `frame_upkeep` (the
   daemon's events and the view's still drain) and before any draw, so nothing is presented, acknowledged or counted
   as shown, and the pacer is told a frame was made. A resize or a scale change sets the view's bounds and zoom, shown
-  or hidden. Where no view can be made (`sot_webview::open` says why: no platform builds one yet, Wayland, macOS) the
-  press asks the hub for the home page as an ordinary grant with the same rights (`home_drive::home_request` builds both
-  requests, and only the slot differs), which the reply opens in the browser, and says why. An address the page
+  or hidden. Where no view can be made (`sot_webview::available` says why: no platform builds one yet) the press
+  asks the hub for the home page as an ordinary grant with the same rights (`home_drive::home_request` builds both
+  requests, and only the slot differs), which the reply opens in the browser, and says why; it needs no grant first. A press
+  with no page set says how to set it; one with a page set and no grant yet says the hub has not granted it; one while the
+  hub is down says it is not connected and queues nothing, so no browser opens at a reconnect; one with a declared hub
+  that is not dialed names it and asks nothing. An address the page
   asks to leave for (`Outside`) opens in the person's browser through `browser_open::open_page`, which takes http and
   https only, and only while the page shows; from a hidden page it is dropped. Limit: any script in the page can cause
   that open, with an address of its own. A keybindings change does not reach a view that stands: its chords are the ones
@@ -1294,12 +1301,14 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   `home_drive::tests::{home_toggle_shows_the_view_then_gives_it_the_keys, a_cut_in_gives_the_window_the_keys_before_it_hides_the_view,
   a_resize_sets_the_bounds_shown_or_hidden, a_press_with_no_view_to_make_says_why_and_the_next_press_tries_again,
   a_view_that_ended_is_built_again_at_the_next_press, the_view_is_built_with_the_resolved_chords_and_the_windows_area,
+  a_dropped_views_late_event_acts_on_nothing, a_window_where_no_view_can_be_made_says_so_before_any_grant,
   an_address_outside_the_page_is_heard_only_while_the_page_shows, the_home_page_has_the_same_rights_in_the_window_and_in_the_browser,
   focus_regained_gives_the_page_the_keys, a_gone_view_cuts_in_and_is_built_again, a_daemon_restart_reloads_the_page_in_place}`;
   `input::keybindings::tests::{home_toggle_is_a_window_key, the_home_chord_converts_on_every_os}`; the State fixtures of
   `window_minimized` (`home_native_fixture_tests.rs`: `home_base_round_trip`, `a_resize_sets_the_bounds_shown_or_hidden_in_the_window`,
   `an_unavailable_view_opens_the_home_page_in_the_browser`, `no_frame_is_presented_while_the_home_base_shows` (which also
-  holds the page's own chord cutting in and a new grant navigating the view that stands), `a_cut_back_drops_an_unfired_read_mark`,
+  holds the page's own chord cutting in and a new grant navigating the view that stands), `a_cut_back_drops_an_unfired_read_mark`, `where_no_view_can_be_made_the_press_asks_the_browser_and_nothing_before`,
+  `only_the_declared_hub_is_asked_for_the_home_page`, `an_address_outside_the_page_is_passed_on_only_while_the_page_shows`,
   `the_shown_report_is_covered_under_the_home_base`, `a_native_key_under_the_home_base_goes_back_to_the_page`, and
   `a_close_request_cuts_in_first` through the real event), on a recorder of the view; no real view has run in the window. The
   setting is `persist/settings_tests.rs::the_shared_right_goes_only_to_the_home_page_the_settings_name`. Not covered by a

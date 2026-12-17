@@ -19,8 +19,16 @@ fn goto(slug: &str) -> FeCommand {
 impl State {
     /// The window as a hub with two listed sessions, the first selected, a home page set, and a recording view.
     pub(in crate::ui) fn home_fixture(&mut self, unavailable: Option<&'static str>) -> (Sent, std::rc::Rc<std::cell::RefCell<Vec<home_drive::Made>>>) {
+        self.home_fixture_with(home_drive::HomeView::recording(unavailable))
+    }
+
+    fn home_fixture_with(
+        &mut self,
+        (view, made): (home_drive::HomeView, std::rc::Rc<std::cell::RefCell<Vec<home_drive::Made>>>),
+    ) -> (Sent, std::rc::Rc<std::cell::RefCell<Vec<home_drive::Made>>>) {
         let (tx, mut sent) = tokio::sync::mpsc::unbounded_channel();
         self.conns = vec![(HUB.to_string(), tx)];
+        self.hosts.host_connected.insert(HUB.to_string(), true);
         self.settings.home_page = Some(PAGE.to_string());
         let mut rows = ["project", "other"].map(|slug| {
             let mut row = crate::ui::nav::ws_info(slug, &format!("{slug}-session"));
@@ -31,7 +39,6 @@ impl State {
         self.on_workspaces(HUB.to_string(), rows.to_vec());
         self.switch_to_workspace(HUB.to_string(), Some("project".into()), None, false);
         self.home = home::HomeBase::new();
-        let (view, made) = home_drive::HomeView::recording(unavailable);
         self.home_view = view;
         while sent.try_recv().is_ok() {}
         (sent, made)
@@ -256,6 +263,90 @@ impl State {
         let before = probe.calls().len();
         anyhow::ensure!(self.home_native_key() && self.home.shown(), "the key was not taken under the page");
         anyhow::ensure!(probe.calls()[before..] == [Call::FocusView], "the keys did not go back to the page: {:?}", probe.calls());
+        self.home_event(home::Event::Toggle);
+        Ok(())
+    }
+
+    /// Where no view can be made at all the hello asks for no grant, and the press asks the hub for the page as it is
+    /// opened in the browser, with no grant first, and says why. A press with no page set says how to set one, one
+    /// while the hub is down says so and asks for nothing, and a declared hub this window does not dial is named.
+    #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
+    pub(in crate::ui) fn where_no_view_can_be_made_the_press_asks_the_browser_and_nothing_before(&mut self) -> Result<()> {
+        let (mut sent, made) = self.home_fixture_with(home_drive::HomeView::recording_where_none_can_be_made("no view anywhere"));
+        self.ask_home_grant(&HUB.to_string());
+        anyhow::ensure!(sent.try_recv().is_err() && made.borrow().is_empty(), "the hello asked for a grant no view can use");
+        self.home_event(home::Event::Toggle);
+        let asked = sent.try_recv().map_err(|_| anyhow::anyhow!("the press asked for no page"))?;
+        anyhow::ensure!(
+            matches!(&asked, OutgoingReq::DocsOpen { path, direct: sot_protocol::ReplyScope::All, shared: true, slot: sot_protocol::PageSlot::None } if path == PAGE),
+            "the ask was {asked:?}"
+        );
+        anyhow::ensure!(
+            self.status.text().contains("opening it in the browser") && self.status.text().contains("no view anywhere") && !self.home.shown(),
+            "the words: {:?}",
+            self.status.text()
+        );
+        self.hosts.host_connected.insert(HUB.to_string(), false);
+        self.home_event(home::Event::Toggle);
+        anyhow::ensure!(
+            sent.try_recv().is_err() && self.status.text().contains("not connected"),
+            "a press while the hub is down queued a page or said nothing: {:?}",
+            self.status.text()
+        );
+        self.hosts.host_connected.insert(HUB.to_string(), true);
+        let held = std::mem::replace(&mut self.monitor, crate::ui::drawer::monitor::MonitorPane::new(Some("elsewhere-hub".into())));
+        self.home_event(home::Event::Toggle);
+        self.monitor = held;
+        anyhow::ensure!(
+            sent.try_recv().is_err() && self.status.text().contains("elsewhere-hub") && self.status.text().contains("not connected"),
+            "a declared hub this window does not dial: {:?}",
+            self.status.text()
+        );
+        let page = self.settings.home_page.take();
+        self.home_event(home::Event::Toggle);
+        self.settings.home_page = page;
+        anyhow::ensure!(sent.try_recv().is_err() && self.status.text() == home::NO_PAGE, "no page set: {:?}", self.status.text());
+        Ok(())
+    }
+
+    /// Only the declared hub is asked, at its hello; a declared hub this window does not dial leaves every computer
+    /// unasked. A press before the hub has answered says so, and one with no page set says how to set it.
+    #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
+    pub(in crate::ui) fn only_the_declared_hub_is_asked_for_the_home_page(&mut self) -> Result<()> {
+        let (mut sent, _made) = self.home_fixture(None);
+        let held = std::mem::replace(&mut self.monitor, crate::ui::drawer::monitor::MonitorPane::new(Some("elsewhere-hub".into())));
+        self.ask_home_grant(&HUB.to_string());
+        let asked_elsewhere = sent.try_recv().is_ok();
+        self.monitor = crate::ui::drawer::monitor::MonitorPane::new(Some(HUB.to_string()));
+        self.ask_home_grant(&"<elsewhere>".to_string());
+        let asked_other = sent.try_recv().is_ok();
+        self.ask_home_grant(&HUB.to_string());
+        let asked_hub = sent.try_recv().is_ok();
+        self.monitor = held;
+        anyhow::ensure!(!asked_elsewhere, "a computer was asked while the declared hub is not dialed");
+        anyhow::ensure!(!asked_other && asked_hub, "the declared hub's hello alone asks (other {asked_other}, hub {asked_hub})");
+        self.home_event(home::Event::Toggle);
+        anyhow::ensure!(self.status.text().contains("has not granted it yet") && !self.home.shown(), "a press before the grant: {:?}", self.status.text());
+        let page = self.settings.home_page.take();
+        self.home_event(home::Event::Toggle);
+        self.settings.home_page = page;
+        anyhow::ensure!(self.status.text() == home::NO_PAGE, "no page set: {:?}", self.status.text());
+        Ok(())
+    }
+
+    /// An address the page asks to leave for is passed on while the page shows and dropped while it does not, through the
+    /// frame's own drain.
+    #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
+    pub(in crate::ui) fn an_address_outside_the_page_is_passed_on_only_while_the_page_shows(&mut self) -> Result<()> {
+        let (_sent, made) = self.home_fixture(None);
+        self.home_event(home::Event::Granted(Ok(URL.to_string())));
+        let events = made.borrow()[0].events.clone();
+        let outside = || sot_webview::Event::Outside("https://example.org/a".into());
+        events.push(outside());
+        anyhow::ensure!(self.drain_home_view().is_empty(), "a hidden page's address was passed on");
+        self.home_event(home::Event::Toggle);
+        events.push(outside());
+        anyhow::ensure!(self.drain_home_view() == ["https://example.org/a"], "a shown page's address was not passed on");
         self.home_event(home::Event::Toggle);
         Ok(())
     }

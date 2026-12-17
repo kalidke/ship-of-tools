@@ -135,7 +135,8 @@ mod slot_tests {
         let first = open(OWNER, PageSlot::HomeBase, "index.html");
         assert_eq!(open(OWNER, PageSlot::HomeBase, "index.html"), first);
         remove_root(OWNER);
-        let changes: [(&str, fn(u64) -> String); 3] = [
+        let changes: [(&str, fn(u64) -> String); 4] = [
+            ("the reply scope", |o| open_at(o, PageSlot::HomeBase, "/site", "index.html", ReplyScope::Row { workspace_id: "w".into() }, false)),
             ("the shared right", |o| open_at(o, PageSlot::HomeBase, "/site", "index.html", ReplyScope::All, true)),
             ("the entry page", |o| open(o, PageSlot::HomeBase, "other.html")),
             ("the content root", |o| open_at(o, PageSlot::HomeBase, "/elsewhere", "index.html", ReplyScope::All, false)),
@@ -167,6 +168,21 @@ mod slot_tests {
         let again = open(OWNER, PageSlot::Preview, "next.html");
         assert!(root_for(&preview).is_none() && root_for(&again).is_some());
         assert!(root_for(&home).is_some(), "a preview open leaves the home base's URL served");
+        remove_root(OWNER);
+    }
+
+    #[test]
+    fn a_replaced_slot_ends_the_page_it_framed() {
+        const OWNER: u64 = 8_000_000_207;
+        let first = open(OWNER, PageSlot::HomeBase, "index.html");
+        let framed = embed_grant_path(OWNER, &first, Site::plain(PathBuf::from("/site")), "frame.html").unwrap();
+        let framed = framed.trim_start_matches('/').split('/').next().unwrap().to_string();
+        assert!(root_for(&framed).is_some());
+        let second = open(OWNER, PageSlot::HomeBase, "other.html");
+        assert!(root_for(&first).is_none() && root_for(&framed).is_none(), "the old page and its frame answer 404");
+        assert!(!EMBED_OF.read().unwrap().contains_key(&first));
+        assert!(OWNER_NONCE.read().unwrap().get(&OWNER).is_none_or(|q| !q.contains(&framed)), "its place in the eight is free");
+        assert!(root_for(&second).is_some());
         remove_root(OWNER);
     }
 

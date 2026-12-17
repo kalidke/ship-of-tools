@@ -50,14 +50,15 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   the grant's own (`Grant::slot`), outside the eight (ordinary opens never evict it), and lasts as long as its window
   (`remove_root`). A slot open made for the same page, reply scope, shared right and site roots answers the grant held
   (a page with no reply scope has no entry to compare, so another page of the same site answers it too); any other
-  ends the old URL (it answers 404) and mints a new one (`site::set_slot_root`). A slot's open takes its scope and
+  ends the old URL (it answers 404) and the page that grant framed (its embed grant, its place in the eight), and mints a new one
+  (`site::set_slot_root`). A slot's open takes its scope and
   right from `direct` and `shared` and is refused as any open is (`not_a_window`); the window asks `all` and `shared`
   for the home base and neither for the preview, which is also what lets an older daemon's home page answer. A slot
   rides the prefix server only (`root_relative_links` refuses a root-relative page: the pool mints its secret anew
   at each open), is confined as an ordinary open (`outside_workspace`) and is refused with a `sot-page:` path
   (`page_grant_in_slot`). An older daemon ignores the field and opens an ordinary grant, which eight later opens evict.
   Limits: a page reached by a link from the home page has an ordinary grant, which eight later opens end (the page's
-  own Back returns to the home page), and it keeps the rights it was opened with until then. Tests: `site/tests.rs::slot_tests`;
+  own Back returns to the home page), and it keeps the rights it was opened with until then. Tests: `site/tests.rs::slot_tests` (`a_replaced_slot_ends_the_page_it_framed`, and a change of reply scope alone ends the URL);
   `tests/site_root.rs` (`a_slot_open_after_the_sites_root_moves_serves_what_an_ordinary_open_serves`,
   `a_slot_open_keeps_the_url_of_the_same_page_and_ends_it_for_another_site`); `tests/page_channel.rs`
   (`a_slot_open_asks_for_its_authority_as_any_open_does`, `a_page_grant_is_not_opened_in_a_slot`,

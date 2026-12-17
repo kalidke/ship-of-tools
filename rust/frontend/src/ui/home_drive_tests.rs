@@ -146,6 +146,10 @@ fn a_gone_view_cuts_in_and_is_built_again() {
     let ran = view.run(&mut owner, Event::Gone("the engine ended".into()), &[]);
     assert_eq!(ran.says, ["the engine ended"], "its words are told");
     assert!(!owner.shown(), "the window has the keys again");
+    assert!(made.borrow()[0].probe.calls().ends_with(&[Call::FocusParent, Call::Hide]), "the cut gave the window the keys first");
+    let ended_calls = made.borrow()[0].probe.calls().len();
+    view.resized(winit::dpi::PhysicalSize::new(10, 10), 1.0);
+    assert_eq!(made.borrow()[0].probe.calls().len(), ended_calls, "the ended view is dropped, and hears nothing more");
     view.run(&mut owner, Event::Toggle, &[]);
     assert_eq!(made.borrow().len(), 2, "the next press builds a new view");
 }
@@ -161,4 +165,27 @@ fn a_daemon_restart_reloads_the_page_in_place() {
     view.run(&mut owner, Event::Granted(Ok(moved.into())), &[]);
     assert_eq!(probe.calls().last(), Some(&Call::Navigate(moved.into())));
     assert_eq!((made.borrow().len(), owner.shown()), (1, true), "the same view, still shown");
+}
+
+#[test]
+fn a_dropped_views_late_event_acts_on_nothing() {
+    let (mut view, made) = HomeView::recording(None);
+    let mut owner = HomeBase::new();
+    granted(&mut owner, &mut view);
+    view.run(&mut owner, Event::Toggle, &[]);
+    view.run(&mut owner, Event::Gone("the engine ended".into()), &[]);
+    view.run(&mut owner, Event::Toggle, &[]);
+    assert_eq!(made.borrow().len(), 2);
+    made.borrow()[0].events.push(sot_webview::Event::Gone("late".into()));
+    assert!(view.take_events(true).is_empty(), "the first view's queue is nobody's now");
+    made.borrow()[1].events.push(sot_webview::Event::Chord(0));
+    assert_eq!(view.take_events(true), [sot_webview::Event::Chord(0)]);
+}
+
+#[test]
+fn a_window_where_no_view_can_be_made_says_so_before_any_grant() {
+    let (view, made) = HomeView::recording_where_none_can_be_made("nowhere");
+    assert_eq!(view.unavailable(), Some("nowhere"));
+    assert!(made.borrow().is_empty());
+    assert_eq!(HomeView::recording(None).0.unavailable(), None);
 }

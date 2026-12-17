@@ -11,10 +11,15 @@ type Opener = Box<dyn Fn(Spec) -> Result<Box<dyn View>, Unavailable>>;
 /// The view of the home page and the queue it fills; nothing else touches either.
 pub(in crate::ui) struct HomeView {
     open: Opener,
+    wake: sot_webview::Wake,
+    /// The queue of the view that stands, or of the last one built: each view has its own, so a view that ended and
+    /// still pushes reaches no later view.
     events: Events,
     view: Option<Box<dyn View>>,
     bounds: Bounds,
     scale: f64,
+    /// Why no view can be made on this window at all (the platform's answer, asked once): the window then asks for no grant.
+    unavailable: Option<String>,
 }
 
 /// What one event did beyond the view: words for the status line, and whether a view could not be made.
@@ -28,8 +33,13 @@ pub(in crate::ui) struct Ran {
 }
 
 impl HomeView {
-    fn new(open: Opener, wake: sot_webview::Wake, bounds: Bounds, scale: f64) -> Self {
-        Self { open, events: Events::new(wake), view: None, bounds, scale }
+    fn new(open: Opener, wake: sot_webview::Wake, bounds: Bounds, scale: f64, unavailable: Option<String>) -> Self {
+        Self { open, events: Events::new(wake.clone()), wake, view: None, bounds, scale, unavailable }
+    }
+
+    /// Why no view can be made here, when none can.
+    pub(in crate::ui) fn unavailable(&self) -> Option<&str> {
+        self.unavailable.as_deref()
     }
 
     /// The window's own: the view is made on `window`, and its events wake the loop.
@@ -41,16 +51,19 @@ impl HomeView {
             std::sync::Arc::new(move || wake.wake()),
             fill(size),
             window.scale_factor(),
+            sot_webview::available(&**window).err().map(|Unavailable(words)| words),
         )
     }
 
     /// Gives `event` to the owner and applies its effects in order; the words and the failed build are the caller's.
     pub(in crate::ui) fn run(&mut self, owner: &mut HomeBase, event: Event, chords: &[Chord]) -> Ran {
         let mut ran = Ran::default();
+        let ended = matches!(event, Event::Gone(_));
         for effect in owner.on(event) {
             match effect {
                 Effect::Say(words) => ran.says.push(words),
                 Effect::Build(url) => {
+                    self.events = Events::new(self.wake.clone());
                     let spec = Spec { url, bounds: self.bounds, chords: chords.to_vec(), events: self.events.clone() };
                     match (self.open)(spec) {
                         Ok(mut view) => {
@@ -79,6 +92,10 @@ impl HomeView {
                 Effect::FocusView => self.with_view(|v| v.focus_view()),
             }
         }
+        if ended {
+            // Dropped after the cut, which gives the window the keys through the view.
+            self.view = None;
+        }
         ran
     }
 
@@ -98,13 +115,10 @@ impl HomeView {
         });
     }
 
-    /// Everything the view said since the last frame; a view that ended is dropped. A page that does not show is not
-    /// heard when it asks for an address outside its own: only the person looking at it can have followed a link.
+    /// Everything the view said since the last frame. A page that does not show is not heard when it asks for an address
+    /// outside its own: only the person looking at it can have followed a link.
     fn take_events(&mut self, shown: bool) -> Vec<sot_webview::Event> {
         let mut events = self.events.take();
-        if events.iter().any(|e| matches!(e, sot_webview::Event::Gone(_))) {
-            self.view = None;
-        }
         events.retain(|e| shown || !matches!(e, sot_webview::Event::Outside(_)));
         events
     }
@@ -183,6 +197,15 @@ impl HomeView {
     /// A view of the recorder on a 1000 by 600 area at scale 1, or one that says `unavailable`; `made` lists what it
     /// was asked to make.
     pub(in crate::ui) fn recording(unavailable: Option<&'static str>) -> (Self, std::rc::Rc<std::cell::RefCell<Vec<Made>>>) {
+        Self::recording_with(unavailable, None)
+    }
+
+    /// One on a window where no view can be made at all, as every platform is for now.
+    pub(in crate::ui) fn recording_where_none_can_be_made(words: &'static str) -> (Self, std::rc::Rc<std::cell::RefCell<Vec<Made>>>) {
+        Self::recording_with(Some(words), Some(words.to_string()))
+    }
+
+    fn recording_with(unavailable: Option<&'static str>, never: Option<String>) -> (Self, std::rc::Rc<std::cell::RefCell<Vec<Made>>>) {
         let made = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
         let record = std::rc::Rc::clone(&made);
         let open: Opener = Box::new(move |spec| {
@@ -194,7 +217,7 @@ impl HomeView {
             Ok(Box::new(recorder::Recorder(probe)))
         });
         let area = winit::dpi::PhysicalSize::new(1000, 600);
-        (Self::new(open, std::sync::Arc::new(|| {}), fill(area), 1.0), made)
+        (Self::new(open, std::sync::Arc::new(|| {}), fill(area), 1.0, never), made)
     }
 }
 
@@ -210,10 +233,24 @@ fn home_request(path: String, slot: sot_protocol::PageSlot) -> OutgoingReq {
 }
 
 impl State {
-    /// The hub's hello: ask it for the home page's grant (the same URL again changes nothing). The page is on the
-    /// hub, and it is the one page that may have the shared right.
+    /// The computer the home page is asked of: the declared hub, and only it; with none declared, the window's default
+    /// computer. A declared hub this window does not dial is said in words.
+    fn home_hub(&self) -> Result<HostKey, String> {
+        match self.monitor.hub() {
+            Some(hub) if !self.conns.iter().any(|(host, _)| host == hub) => {
+                Err(format!("home page \u{b7} the hub {hub} is not connected from this window"))
+            }
+            _ => Ok(self.monitor_host()),
+        }
+    }
+
+    /// The hub's hello: ask it for the home page's grant (the same URL again changes nothing), where a view can be made
+    /// at all. The page is on the hub, and it is the one page that may have the shared right.
     pub(in crate::ui) fn ask_home_grant(&mut self, hello_host: &HostKey) {
-        let hub = self.monitor_host();
+        if self.home_view.unavailable().is_some() {
+            return;
+        }
+        let Ok(hub) = self.home_hub() else { return };
         let Some(path) = page_to_ask(hello_host, &hub, self.settings.home_page.as_deref()).map(str::to_string) else {
             return;
         };
@@ -239,6 +276,17 @@ impl State {
     /// One event of the home base: the owner decides, the view and the status line carry it out. A press that finds no
     /// view to make opens the page in the browser instead, and says why.
     pub(in crate::ui) fn home_event(&mut self, event: Event) {
+        if matches!(event, Event::Toggle) && !self.home.shown() {
+            if self.settings.home_page.is_none() {
+                self.status.set(crate::ui::home::NO_PAGE.to_string());
+                return self.window.request_redraw();
+            }
+            // Where no view can be made the page was never asked for, so the press asks for it in the browser.
+            if let Some(why) = self.home_view.unavailable().map(str::to_string) {
+                self.home_in_browser(&why);
+                return self.window.request_redraw();
+            }
+        }
         let chords = self.bindings.view_chords(Action::HomeToggle);
         let ran = self.home_view.run(&mut self.home, event, &chords);
         for words in ran.says {
@@ -256,12 +304,26 @@ impl State {
 
     /// The home page as an ordinary grant with the same rights, which the reply opens in the OS browser.
     fn home_in_browser(&mut self, why: &str) {
-        let Some(path) = self.settings.home_page.clone() else { return };
-        let hub = self.monitor_host();
-        if let Err(e) = self.send_to(&hub, home_request(path, sot_protocol::PageSlot::None)) {
-            tracing::warn!(error = %e, "failed to dispatch the home page's docs.open");
+        let Some(path) = self.settings.home_page.clone() else {
+            return self.status.set(crate::ui::home::NO_PAGE.to_string());
+        };
+        let hub = match self.home_hub() {
+            Ok(hub) => hub,
+            Err(words) => return self.status.set(words),
+        };
+        // A press while the hub is down queues nothing: a browser opening at the next reconnect would be a surprise.
+        if self.hosts.host_connected.get(&hub) != Some(&true) {
+            let label = host_label(&self.hosts.declared_host, &hub);
+            return self.status.set(format!("home page \u{b7} {label} is not connected; press again when it is"));
         }
-        self.status.set(format!("home page \u{b7} opening it in the browser: {why}"));
+        let words = match self.send_to(&hub, home_request(path, sot_protocol::PageSlot::None)) {
+            Ok(()) => format!("home page \u{b7} opening it in the browser: {why}"),
+            Err(e) => {
+                tracing::warn!(error = %e, "failed to dispatch the home page's docs.open");
+                "home page \u{b7} could not ask the hub for it".to_string()
+            }
+        };
+        self.status.set(words);
     }
 
     /// A key reached the window natively while the page shows: it goes to no pane, and the keys go back to the page.
@@ -274,21 +336,27 @@ impl State {
         shown
     }
 
-    /// The frame's drain of what the view said: its chord is the home key pressed inside the page, and an address
-    /// outside it opens in the person's browser (`open_page` takes http and https only).
-    pub(in crate::ui) fn drain_home_view(&mut self) {
+    /// The frame's drain of what the view said: its chord is the home key pressed inside the page. The addresses the
+    /// page asked to leave for come back for the caller to open (`open_outside`), none from a page that does not show.
+    #[must_use]
+    pub(in crate::ui) fn drain_home_view(&mut self) -> Vec<String> {
+        let mut outside = Vec::new();
         for event in self.home_view.take_events(self.home.shown()) {
             match event {
                 sot_webview::Event::Chord(_) => self.home_event(Event::Toggle),
                 sot_webview::Event::Gone(words) => self.home_event(Event::Gone(words)),
-                sot_webview::Event::Outside(url) => {
-                    if let Err(e) = crate::browser_open::open_page(&url) {
-                        tracing::warn!(origin = %crate::browser_open::origin_of(&url), error = %e, "the home page's link was not opened");
-                    }
-                }
+                sot_webview::Event::Outside(url) => outside.push(url),
                 sot_webview::Event::Ready => {}
             }
         }
+        outside
+    }
+}
+
+/// An address the home page asked to leave for, in the person's browser (`open_page` takes http and https only).
+pub(in crate::ui) fn open_outside(url: &str) {
+    if let Err(e) = crate::browser_open::open_page(url) {
+        tracing::warn!(origin = %crate::browser_open::origin_of(url), error = %e, "the home page's link was not opened");
     }
 }
 

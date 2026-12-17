@@ -4,9 +4,12 @@
 
 use crate::net::dial::HostKey;
 
-/// The words of a press with no grant: either no page is set, or the hub has not yet answered for it.
+/// The words of a press with no page set.
 pub(in crate::ui) const NO_PAGE: &str =
     "home page \u{b7} none yet: set [home] page in settings.toml to an absolute path on the computer that runs your sessions";
+
+/// The words of a press with a page set and no grant yet: the hub has not answered for it.
+const NOT_GRANTED_YET: &str = "home page \u{b7} the hub has not granted it yet";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(in crate::ui) enum Event {
@@ -85,7 +88,7 @@ impl HomeBase {
             Event::Toggle if self.shown => self.cut_in(),
             Event::Toggle => match (&self.refusal, &self.url) {
                 (Some(words), _) => vec![Effect::Say(words.clone())],
-                (None, None) => vec![Effect::Say(NO_PAGE.into())],
+                (None, None) => vec![Effect::Say(NOT_GRANTED_YET.into())],
                 (None, Some(url)) => {
                     self.shown = true;
                     if self.built {

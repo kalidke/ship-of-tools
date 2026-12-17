@@ -134,7 +134,9 @@ impl State {
         layout_help::start_pending(requests, self);
 
         self.drain_events();
-        self.drain_home_view();
+        for url in self.drain_home_view() {
+            crate::ui::home_drive::open_outside(&url);
+        }
         self.settle_svg_draws();
         self.reconcile_selection_share();
         self.report_shown(std::time::Instant::now());

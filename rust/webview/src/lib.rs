@@ -1,20 +1,14 @@
-//! The system web view the window shows a granted page in: the surface the window drives, the events it drains, the rules
-//! every view keeps. The window links no GTK or WebKit through this crate.
+//! The system web view the window shows a granted page in: the surface the window drives and the events it drains. The
+//! window links no GTK or WebKit through this crate.
 
 mod chord;
-mod rules;
 
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use raw_window_handle::HasWindowHandle;
 
 pub use chord::{Arrow, Chord, ChordKey};
-pub use rules::{browser_args, data_folder, data_folder_in, keep_fragment, Origin};
-
-/// Said when the window is neither a Windows window nor an X11 one.
-pub const WHERE_VIEWS_WORK: &str =
-    "this window shows web pages inside it only on Windows and on Linux under X11";
 
 /// A rectangle in physical pixels of the window's client area.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -83,7 +77,7 @@ pub trait View {
     fn set_bounds(&mut self, bounds: Bounds);
     /// The window's scale factor, sent again at each change.
     fn set_zoom(&mut self, scale: f64);
-    /// Loads `url`; one with no fragment keeps the current page's ([`keep_fragment`]).
+    /// Loads `url`.
     fn navigate(&mut self, url: &str);
     /// Gives the view the keyboard.
     fn focus_view(&mut self);
@@ -91,15 +85,17 @@ pub trait View {
     fn focus_parent(&mut self);
 }
 
+const NO_ENGINE: &str = "this build has no web view yet";
+
+/// Whether any view can be made for `window`, before one is asked for: the window asks a page's grant only if so. No
+/// platform builds one yet.
+pub fn available(_window: &dyn HasWindowHandle) -> Result<(), Unavailable> {
+    Err(Unavailable(NO_ENGINE.into()))
+}
+
 /// Builds the view for `window`, or says why none can be made. No platform builds one yet.
-pub fn open(window: &dyn HasWindowHandle, _spec: Spec) -> Result<Box<dyn View>, Unavailable> {
-    let words = match window.window_handle().map(|h| h.as_raw()) {
-        Ok(RawWindowHandle::Win32(_) | RawWindowHandle::Xlib(_) | RawWindowHandle::Xcb(_)) => {
-            "this build has no web view for this window yet"
-        }
-        _ => WHERE_VIEWS_WORK,
-    };
-    Err(Unavailable(words.into()))
+pub fn open(_window: &dyn HasWindowHandle, _spec: Spec) -> Result<Box<dyn View>, Unavailable> {
+    Err(Unavailable(NO_ENGINE.into()))
 }
 
 #[cfg(test)]
