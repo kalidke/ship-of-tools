@@ -10,8 +10,8 @@ of its own, `sot-webview` (the `helper` feature, off by default, so no ordinary 
 tested here and not yet started by anything. The Linux release archive carries it beside `sot` (`scripts/CLAUDE.md`, the
 release's artifacts), optional everywhere an archive is read.
 
-Owns: the `View` trait (`show`, `hide`, `set_bounds` in physical pixels, `set_zoom` with the window's scale, `navigate`,
-`focus_view`, `focus_parent`), the `Event` queue (`Ready`, `Chord(index)`, `Outside(url)`, `Gone(words)`; the window keeps
+Owns: the `View` trait (`show`, `hide`, `set_bounds` with the size of the window's client area in physical pixels, which a view fills from its top left corner, `set_zoom` with the window's scale, `navigate`,
+`focus_view`, `focus_parent`), the `Event` queue (`Chord(index)`, `Outside(url)`, `Gone(words)`; the window keeps
 a clone of `Events` and drains it in its frame upkeep, and every push calls the window's wake), `Spec` (what a view is built
 with, hidden), `available`, `open`, the origin rule and the fragment rule (`rules`), the dead proxy and WebView2's browser arguments and data folder
 (`rules`; only this crate calls them), the neutral chord's data (`chord`), the Windows view (`windows`), the lines between the
@@ -62,15 +62,14 @@ URL (a URL carries a grant).
    the engine gives when none is installed, and the window keeps running. Test: `no_runtime_is_said_in_words`.
 9. **The Windows view is a hidden child of the window with no host channel.** `windows::open` builds it hidden, unfocused,
    incognito, with developer tools and the engine's own accelerator keys off, the data folder of guarantee 6, the
-   arguments of guarantee 5, and no IPC handler, so the page has no `window.ipc`. It queues `Ready` when a page has
-   loaded (the engine's navigation completed with success), nothing for a navigation the view itself cancelled (a refusal
-   of guarantee 10, already told as `Outside`), and `Gone(words)` for any other failed load, when the engine's browser or
-   render process ends, and when the page closes its own window. A hide and a show keep the page's state, a redraw of the
+   arguments of guarantee 5, and no IPC handler, so the page has no `window.ipc`. It queues nothing for a page
+   that loaded or for a navigation the view itself cancelled (a refusal of guarantee 10, already told as `Outside`), and
+   `Gone(words)` for any other failed load, when the engine's browser or render process ends, and when the page closes its own window. A hide and a show keep the page's state, a redraw of the
    window still arrives while the view covers its client area, and a key pressed while wry pumps the window's messages
    inside the build is delivered after it. `set_zoom` does nothing: WebView2 follows the monitor's scale, and bounds are
    physical pixels. Tests (desktop, `#[ignore]`d): `windows_view_shows_hides_and_keeps_its_page` (with `navigate`,
    `set_bounds` and the page's scale), `a_key_pressed_during_the_build_is_kept`, `redraw_arrives_under_the_full_view`,
-   `windows_failed_load_is_gone_and_never_ready`, `windows_browser_process_ended_is_gone`.
+   `windows_failed_load_is_gone`, `windows_browser_process_ended_is_gone`.
 10. **The Windows view takes its chords from the page and sends everything else outside.** The controller's accelerator key
    event, which comes before the page's own key handling, converts a key down to a chord (the virtual key and the
    modifiers held) and, when it is one of `Spec::chords`, sets Handled, so the page does not see it, and queues
@@ -93,8 +92,7 @@ URL (a URL carries a grant).
    `probe_prints_protocol_and_webkit_version`, `helper_logs_no_address_of_a_line_it_cannot_read`.
 12. **The helper's view fills the window's rectangle and is the window's again at any cut.** `Open` builds the view
    hidden, with no page and no host channel (no IPC handler, so no `window.ipc`), as a child X window of the window's
-   X window, in the bounds given in physical pixels, and then loads the address; `Ready` is the page's load finishing,
-   which a failed or refused load does not. The two X windows the helper moves the keyboard between and sets the backgrounds
+   X window, filling the size given in physical pixels from its top left corner, and then loads the address. The two X windows the helper moves the keyboard between and sets the backgrounds
    of, wry's container and WebKit's own, are read from GTK, so two helpers built in one window never take each other's.
    Their backgrounds are set to none right after the build: with them black,
    every cut back to the page shows a black frame. With the window presenting

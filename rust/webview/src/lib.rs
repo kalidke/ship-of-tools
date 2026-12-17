@@ -25,11 +25,9 @@ pub use rules::Origin;
 pub const WHERE_VIEWS_WORK: &str =
     "this window shows web pages inside it only on Windows and on Linux under X11";
 
-/// A rectangle in physical pixels of the window's client area.
+/// The size in physical pixels of the window's client area, which a view fills from its top left corner.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Bounds {
-    pub x: i32,
-    pub y: i32,
     pub width: u32,
     pub height: u32,
 }
@@ -37,7 +35,6 @@ pub struct Bounds {
 /// What a view tells the window. `Chord` is the index into [`Spec::chords`] of the chord the view took from the page.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Event {
-    Ready,
     Chord(usize),
     /// A navigation off the granted origin, a new window or a download, refused in the view: its URL, for the browser.
     Outside(String),

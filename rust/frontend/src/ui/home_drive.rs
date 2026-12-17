@@ -223,7 +223,7 @@ impl HomeView {
 
 /// The whole client area.
 fn fill(size: winit::dpi::PhysicalSize<u32>) -> Bounds {
-    Bounds { x: 0, y: 0, width: size.width, height: size.height }
+    Bounds { width: size.width, height: size.height }
 }
 
 /// The home page's `docs.open`, with the rights the page has wherever it opens: every session's replies and the shared
@@ -374,7 +374,6 @@ impl State {
                 sot_webview::Event::Chord(_) => self.home_event(Event::Toggle),
                 sot_webview::Event::Gone(words) => self.home_event(Event::Gone(words)),
                 sot_webview::Event::Outside(url) => outside.push(url),
-                sot_webview::Event::Ready => {}
             }
         }
         outside

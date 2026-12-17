@@ -123,7 +123,7 @@ impl State {
         self.home_event(home::Event::Granted(Ok(URL.to_string())));
         let probe = made.borrow()[0].probe.clone();
         let size = self.window.inner_size();
-        let bounds = sot_webview::Bounds { x: 0, y: 0, width: size.width, height: size.height };
+        let bounds = sot_webview::Bounds { width: size.width, height: size.height };
         let tail = |s: &Self| s.window.scale_factor();
         for shown in [false, true] {
             if shown {

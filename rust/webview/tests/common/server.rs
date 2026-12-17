@@ -123,7 +123,7 @@ fn page_for(path: &str, lan: Option<&str>) -> String {
     } else if path.starts_with("/linklocal") {
         // a link-local address nothing answers at: a view that keeps its page on this computer fails at once, since the
         // dead proxy refuses; one that sends it direct waits for a reply that does not come
-        let body = "<!doctype html><script>var t=Date.now();fetch('http://169.254.1.1:80/',{mode:'no-cors',cache:'no-store'}).then(\
+        let body = "<!doctype html><script>fetch('/rep/llstart?v=1');var t=Date.now();fetch('http://169.254.1.1:80/',{mode:'no-cors',cache:'no-store'}).then(\
              function(){fetch('/rep/ll?v=ok')},function(){fetch('/rep/ll?v=failed+'+(Date.now()-t))})</script>";
         ("text/html", "", body.to_string())
     } else if path.starts_with("/stun") {

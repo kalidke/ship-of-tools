@@ -360,7 +360,7 @@ impl Drop for Screen {
 // ---------------------------------------------------------------------------------------------------------------
 // The rig
 
-pub const RECT: Bounds = Bounds { x: 100, y: 60, width: 800, height: 500 };
+pub const RECT: Bounds = Bounds { width: 800, height: 500 };
 
 /// Fields drop in order: the programs go before the X server they use.
 pub struct Rig {
@@ -437,7 +437,7 @@ impl Rig {
     pub fn wait_page(&mut self, b: Bounds) {
         let end = Instant::now() + Duration::from_secs(20);
         loop {
-            let row = self.screen.shot(b.x + 20, b.y + b.height as i32 / 2, b.width - 40, 1);
+            let row = self.screen.shot(20, b.height as i32 / 2, b.width - 40, 1);
             if row.class() == Class::Page {
                 return;
             }

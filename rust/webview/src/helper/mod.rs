@@ -13,7 +13,7 @@ use gtk::glib;
 use gtk::prelude::{Cast, ObjectExt, WidgetExt};
 use raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle, WindowHandle, XlibWindowHandle};
 use webkit2gtk::{
-    LoadEvent, NavigationPolicyDecision, NavigationPolicyDecisionExt, NetworkError, NetworkProxyMode, NetworkProxySettings, PolicyDecisionExt,
+    NavigationPolicyDecision, NavigationPolicyDecisionExt, NetworkError, NetworkProxyMode, NetworkProxySettings, PolicyDecisionExt,
     PolicyDecisionType, PolicyError, SettingsExt, URIRequestExt, WebContextExt, WebViewExt, WebsiteDataManagerExt,
 };
 use wry::WebViewExtUnix;
@@ -45,7 +45,7 @@ impl HasWindowHandle for Foreign {
 
 fn rect(b: Bounds) -> wry::Rect {
     wry::Rect {
-        position: wry::dpi::PhysicalPosition::new(b.x, b.y).into(),
+        position: wry::dpi::PhysicalPosition::new(0, 0).into(),
         size: wry::dpi::PhysicalSize::new(b.width, b.height).into(),
     }
 }
@@ -53,8 +53,6 @@ fn rect(b: Bounds) -> wry::Rect {
 /// What the view's handlers share, all on the GTK thread.
 #[derive(Default)]
 struct Page {
-    /// The load in flight failed or was refused, so its end is no `Ready`.
-    failed: Cell<bool>,
     /// `Gone` has been told and the helper is ending.
     ended: Cell<bool>,
     /// The hardware key of the chord last told, while it is held: its repeats are taken and not told again.
@@ -142,16 +140,9 @@ impl Live {
             }
             true
         });
-        let load = page.clone();
-        wk.connect_load_changed(move |_, event| match event {
-            LoadEvent::Started => load.failed.set(false),
-            LoadEvent::Finished if !load.failed.get() => say(&Event::Ready),
-            _ => {}
-        });
         // A load that is cancelled (a refused redirect, one that another replaced) tells nothing; any other is the end.
         let load = page.clone();
         wk.connect_load_failed(move |_, _, _, why| {
-            load.failed.set(true);
             if !(why.matches(NetworkError::Cancelled) || why.matches(PolicyError::FrameLoadInterruptedByPolicyChange)) {
                 load.gone("the page did not load");
             }

@@ -15,8 +15,9 @@ use common::*;
 use sot_webview::wire::{self, Command as Tell};
 use sot_webview::{Arrow, Chord, ChordKey, Event};
 
-fn ready(rig: &mut Rig) {
-    rig.helper().wait_event(|e| *e == Event::Ready, 30.0);
+/// The granted page has loaded: it has reported to the server what it sees of the view.
+fn loaded(rig: &mut Rig) {
+    rig.server.wait_report("chan", |_| true, 30.0);
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -51,14 +52,14 @@ impl Poller {
         let quit = stop.clone();
         let handle = std::thread::spawn(move || {
             let screen = Screen::open(&display);
-            let (x, y, w, h) = (RECT.x, RECT.y, RECT.width, RECT.height);
+            let (w, h) = (RECT.width, RECT.height);
             let mut bad = Vec::new();
             let begun = Instant::now();
             while !quit.load(Ordering::SeqCst) {
                 let reads = [
-                    ("row", screen.shot(x, y + h as i32 / 2, w, 1).class()),
-                    ("column", screen.shot(x + w as i32 / 2, y, 1, h).class()),
-                    ("margin", screen.shot(x, 10, w, 1).class()),
+                    ("row", screen.shot(0, h as i32 / 2, w, 1).class()),
+                    ("column", screen.shot(w as i32 / 2, 0, 1, h).class()),
+                    ("margin", screen.shot(0, h as i32 + 10, w, 1).class()),
                 ];
                 for (name, class) in reads {
                     if matches!(class, Class::Black | Class::Mixed | Class::Other) {
@@ -91,7 +92,7 @@ fn cut(rig: &mut Rig, delay_ms: u64, n: usize) {
         rig.tell(Tell::Hide);
         std::thread::sleep(Duration::from_millis(250));
         let want = if frame == 'A' { Class::A } else { Class::B };
-        let row = rig.screen.shot(RECT.x, RECT.y + 100, RECT.width, 1).class();
+        let row = rig.screen.shot(0, 100, RECT.width, 1).class();
         assert_eq!(row, want, "cut {i}: the hidden view left the window's frame {frame}");
         rig.tell(Tell::Show);
         std::thread::sleep(Duration::from_millis(300));
@@ -106,37 +107,35 @@ fn helper_embeds_in_a_foreign_window() {
     let url = rig.page_url("/page");
     rig.open_helper(&url);
     rig.tell(Tell::Show);
-    ready(&mut rig);
+    loaded(&mut rig);
     rig.wait_page(RECT);
     std::thread::sleep(Duration::from_millis(300));
 
-    // the rectangle, pixel by pixel, and the one-pixel ring around it that stays the window's
-    let (x, y, w, h) = (RECT.x, RECT.y, RECT.width, RECT.height);
-    let shot = rig.screen.shot(x - 1, y - 1, w + 2, h + 2);
-    let inner = |dx: u32, dy: u32| shot.at(dx + 1, dy + 1);
-    assert_eq!(inner(0, 0), RED, "top left corner of the rectangle");
-    assert_eq!(inner(7, 7), RED);
-    assert_eq!(inner(8, 8), PAGE);
-    assert_eq!(inner(w - 1, h - 1), BLUE, "bottom right corner of the rectangle");
-    assert_eq!(inner(w - 9, h - 9), PAGE);
-    for k in 0..w + 2 {
-        assert_eq!(shot.at(k, 0), FRAME_A, "the row above the rectangle at {k}");
-        assert_eq!(shot.at(k, h + 1), FRAME_A, "the row below the rectangle at {k}");
+    // the rectangle, pixel by pixel, from the window's top left corner, and the one-pixel ring right of it and below it
+    // that stays the window's
+    let (w, h) = (RECT.width, RECT.height);
+    let shot = rig.screen.shot(0, 0, w + 1, h + 1);
+    assert_eq!(shot.at(0, 0), RED, "top left corner of the rectangle");
+    assert_eq!(shot.at(7, 7), RED);
+    assert_eq!(shot.at(8, 8), PAGE);
+    assert_eq!(shot.at(w - 1, h - 1), BLUE, "bottom right corner of the rectangle");
+    assert_eq!(shot.at(w - 9, h - 9), PAGE);
+    for k in 0..w + 1 {
+        assert_eq!(shot.at(k, h), FRAME_A, "the row below the rectangle at {k}");
     }
-    for k in 0..h + 2 {
-        assert_eq!(shot.at(0, k), FRAME_A, "the column left of the rectangle at {k}");
-        assert_eq!(shot.at(w + 1, k), FRAME_A, "the column right of the rectangle at {k}");
+    for k in 0..h + 1 {
+        assert_eq!(shot.at(w, k), FRAME_A, "the column right of the rectangle at {k}");
     }
     assert_eq!(shot.count(PAGE), (w * h) as usize - 2 * 64, "every pixel of the rectangle is page, bar the two squares");
 
-    // new bounds move it
-    rig.tell(Tell::Bounds(sot_webview::Bounds { x: 50, y: 30, width: 400, height: 300 }));
+    // new bounds resize it
+    rig.tell(Tell::Bounds(sot_webview::Bounds { width: 400, height: 300 }));
     std::thread::sleep(Duration::from_millis(400));
-    let moved = rig.screen.shot(49, 29, 402, 302);
-    assert_eq!(moved.at(1, 1), RED);
-    assert_eq!(moved.at(400, 300), BLUE);
-    assert_eq!(moved.at(0, 0), FRAME_A);
-    assert_eq!(moved.at(401, 301), FRAME_A);
+    let resized = rig.screen.shot(0, 0, 401, 301);
+    assert_eq!(resized.at(0, 0), RED);
+    assert_eq!(resized.at(399, 299), BLUE);
+    assert_eq!(resized.at(400, 300), FRAME_A);
+    assert_eq!(resized.at(400, 0), FRAME_A);
     rig.tell(Tell::Bounds(RECT));
     std::thread::sleep(Duration::from_millis(400));
     rig.wait_page(RECT);
@@ -151,9 +150,9 @@ fn helper_built_hidden_shows_nothing_until_shown() {
     let mut rig = Rig::start(None);
     let url = rig.page_url("/page");
     rig.open_helper(&url);
-    ready(&mut rig);
+    loaded(&mut rig);
     std::thread::sleep(Duration::from_millis(1500));
-    let shot = rig.screen.shot(RECT.x, RECT.y, RECT.width, RECT.height);
+    let shot = rig.screen.shot(0, 0, RECT.width, RECT.height);
     assert_eq!(shot.class(), Class::A, "the rectangle still shows the window's frame after the page loaded");
     rig.tell(Tell::Show);
     rig.wait_page(RECT);
@@ -197,7 +196,7 @@ fn helper_focus_calls_move_the_keys() {
     let url = rig.page_url("/page");
     rig.open_helper(&url);
     rig.tell(Tell::Show);
-    ready(&mut rig);
+    loaded(&mut rig);
     rig.wait_page(RECT);
     let container = rig.screen.children(rig.xid)[0];
     let inner = rig.screen.children(container)[0];
@@ -239,7 +238,7 @@ fn helper_ends_at_stdin_eof() {
     rig.wait_page(RECT);
     assert!(rig.helper().end_by_eof(5.0), "the helper did not end when its stdin closed");
     let end = Instant::now() + Duration::from_secs(5);
-    while rig.screen.shot(RECT.x, RECT.y + 100, RECT.width, 1).class() != Class::A {
+    while rig.screen.shot(0, 100, RECT.width, 1).class() != Class::A {
         assert!(Instant::now() < end, "the rectangle never went back to the window's frame");
         std::thread::sleep(Duration::from_millis(30));
     }
@@ -311,7 +310,7 @@ fn helper_reaches_no_link_local_address() {
     let mut rig = Rig::start(None);
     let url = rig.page_url("/linklocal");
     rig.open_helper(&url);
-    ready(&mut rig);
+    rig.server.wait_report("llstart", |_| true, 30.0);
     // refused by the dead proxy at once; sent direct, it would wait for an answer from an address nothing answers at
     let said = rig.server.wait_report("ll", |_| true, 5.0);
     assert!(said.starts_with("failed"), "the page reached a link-local address: {said}");
@@ -327,7 +326,7 @@ fn helper_takes_its_chord_before_the_page() {
     let url = rig.page_url("/page");
     rig.open_helper_with(&[], RECT, &url, chords);
     rig.tell(Tell::Show);
-    ready(&mut rig);
+    loaded(&mut rig);
     rig.wait_page(RECT);
     rig.screen.motion(1500, 900);
     rig.tell(Tell::FocusView);
@@ -368,7 +367,7 @@ fn helper_tells_a_held_chord_once() {
     let url = rig.page_url("/page");
     rig.open_helper_with(&[], RECT, &url, held_chords());
     rig.tell(Tell::Show);
-    ready(&mut rig);
+    loaded(&mut rig);
     rig.wait_page(RECT);
     rig.screen.motion(1500, 900);
     rig.tell(Tell::FocusView);
@@ -410,21 +409,21 @@ fn helper_sends_other_origins_outside() {
     let url = rig.page_url("/page");
     rig.open_helper(&url);
     rig.tell(Tell::Show);
-    ready(&mut rig);
+    loaded(&mut rig);
     let port = rig.server.port;
 
     // another origin that the proxy would let through: the same address, another port, by a link clicked
     let second = Server::start();
     rig.tell(Tell::Navigate(rig.page_url(&format!("/link?to=http://127.0.0.1:{}/elsewhere", second.port))));
     std::thread::sleep(Duration::from_secs(1));
-    rig.screen.click(RECT.x + 200, RECT.y + 200);
+    rig.screen.click(200, 200);
     let left = format!("http://127.0.0.1:{}/elsewhere", second.port);
     rig.helper().wait_event(|e| *e == Event::Outside(left.clone()), 20.0);
 
     // a link that opens a window, clicked as a person would (a page cannot open one unasked)
     rig.tell(Tell::Navigate(rig.page_url("/popup")));
     std::thread::sleep(Duration::from_secs(1));
-    rig.screen.click(RECT.x + 200, RECT.y + 200);
+    rig.screen.click(200, 200);
     let popped = format!("http://127.0.0.1:{port}/elsewhere");
     rig.helper().wait_event(|e| *e == Event::Outside(popped.clone()), 20.0);
 
@@ -449,7 +448,7 @@ fn helper_sends_other_origins_outside() {
 
 /// What no person started is refused and told to no one: a page's frames (its own blank and `srcdoc` frames load, as does
 /// one of its own origin; a frame of another origin and a `data` frame do not), a script that sets the address, and a
-/// redirect to another origin, which ends no load as ready. Nothing of it reaches the network.
+/// redirect to another origin. Nothing of it reaches the network.
 #[test]
 fn helper_refuses_what_no_person_started_and_says_nothing() {
     let mut rig = Rig::start(None);
@@ -457,20 +456,16 @@ fn helper_refuses_what_no_person_started_and_says_nothing() {
     let url = rig.page_url(&format!("/frames?to=http://127.0.0.1:{}/in-frame", second.port));
     rig.open_helper(&url);
     rig.tell(Tell::Show);
-    ready(&mut rig);
     rig.server.wait_report("frames", |v| v == "loaded", 20.0);
     rig.server.wait_report("srcdoc", |v| v == "1", 20.0);
     assert!(rig.server.saw("/framed"), "the page's own frame never loaded");
     rig.tell(Tell::Navigate(rig.page_url(&format!("/leave?to=http://127.0.0.1:{}/scripted", second.port))));
     rig.helper().drain_for(2.0);
-    let ready_before = rig.helper().events.iter().filter(|e| **e == Event::Ready).count();
     rig.tell(Tell::Navigate(rig.page_url(&format!("/redirect?to=http://127.0.0.1:{}/redirected", second.port))));
     std::thread::sleep(Duration::from_secs(2));
     rig.helper().drain_for(0.5);
     let events = rig.helper().events.clone();
     assert!(!events.iter().any(|e| matches!(e, Event::Outside(_) | Event::Gone(_))), "a refusal nobody started was told: {events:?}");
-    let ready_after = events.iter().filter(|e| **e == Event::Ready).count();
-    assert_eq!(ready_after, ready_before, "the refused redirect ended as a ready page: {events:?}");
     assert!(second.requests().is_empty(), "a refusal reached the network: {:?}", second.requests());
 }
 
@@ -491,7 +486,7 @@ fn helper_says_gone_when_the_page_ends() {
     let url = rig.page_url("/page");
     rig.open_helper(&url);
     rig.tell(Tell::Show);
-    ready(&mut rig);
+    loaded(&mut rig);
     let me = rig.helper().child.id();
     let stat = |pid: &str| std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap_or_default();
     let kids: Vec<String> = std::fs::read_dir("/proc")
@@ -512,7 +507,6 @@ fn helper_says_gone_when_the_page_ends() {
     rig.open_helper(&format!("http://127.0.0.1:{port}/page"));
     rig.tell(Tell::Show);
     rig.helper().wait_event(|e| matches!(e, Event::Gone(_)), 20.0);
-    assert!(!rig.helper().events.contains(&Event::Ready), "a page that did not load was ready: {:?}", rig.helper().events);
 }
 
 /// A line the helper cannot read is said by where it went wrong, never by its text, which can hold a grant's address.
@@ -544,10 +538,10 @@ fn helper_zoom_follows_the_window_scale() {
         rig.server.wait_report("size", |s| (width(s) - want).abs() <= 1.0, 20.0);
         rig.wait_page(RECT);
         // the rectangle on the screen is the same, and the 8 CSS pixel square is 8 times the scale across
-        let (x, y, w, h) = (RECT.x, RECT.y, RECT.width, RECT.height);
-        let shot = rig.screen.shot(x - 1, y - 1, w + 2, h + 2);
-        assert_eq!((shot.at(1, 1), shot.at(w, h), shot.at(0, 0), shot.at(w + 1, h + 1)), (RED, BLUE, FRAME_A, FRAME_A), "Xft.dpi {dpi} {env:?}");
-        let red = (0..40u32).take_while(|k| shot.at(1 + k, 1) == RED).count();
+        let (w, h) = (RECT.width, RECT.height);
+        let shot = rig.screen.shot(0, 0, w + 1, h + 1);
+        assert_eq!((shot.at(0, 0), shot.at(w - 1, h - 1), shot.at(w, 0), shot.at(w, h)), (RED, BLUE, FRAME_A, FRAME_A), "Xft.dpi {dpi} {env:?}");
+        let red = (0..40u32).take_while(|k| shot.at(*k, 0) == RED).count();
         assert_eq!(red as f64, 8.0 * scale, "Xft.dpi {dpi} {env:?}: the red square's width on the screen");
     }
 }

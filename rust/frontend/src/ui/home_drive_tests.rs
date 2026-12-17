@@ -42,14 +42,14 @@ fn the_view_is_built_with_the_resolved_chords_and_the_windows_area() {
     let chord = Chord { ctrl: true, alt: false, shift: true, super_: false, key: sot_webview::ChordKey::Char('h') };
     view.run(&mut HomeBase::new(), Event::Granted(Ok(URL.into())), &[chord]);
     let made = made.borrow();
-    assert_eq!((made[0].chords.clone(), made[0].bounds), (vec![chord], Bounds { x: 0, y: 0, width: 1000, height: 600 }));
+    assert_eq!((made[0].chords.clone(), made[0].bounds), (vec![chord], Bounds { width: 1000, height: 600 }));
 }
 
 #[test]
 fn a_resize_sets_the_bounds_shown_or_hidden() {
     let (mut view, made) = HomeView::recording(None);
     let mut owner = HomeBase::new();
-    let area = |w, h| Bounds { x: 0, y: 0, width: w, height: h };
+    let area = |w, h| Bounds { width: w, height: h };
     view.resized(winit::dpi::PhysicalSize::new(800, 500), 1.0);
     granted(&mut owner, &mut view);
     assert_eq!(made.borrow()[0].bounds, area(800, 500), "a resize before the view stands is the view's first bounds");
@@ -103,8 +103,8 @@ fn an_address_outside_the_page_is_heard_only_while_the_page_shows() {
     let events = made.borrow()[0].events.clone();
     let outside = || sot_webview::Event::Outside("https://example.org/a".into());
     events.push(outside());
-    events.push(sot_webview::Event::Ready);
-    assert_eq!(view.take_events(false), [sot_webview::Event::Ready], "hidden: dropped");
+    events.push(sot_webview::Event::Chord(0));
+    assert_eq!(view.take_events(false), [sot_webview::Event::Chord(0)], "hidden: dropped");
     events.push(outside());
     assert_eq!(view.take_events(true), [outside()], "shown: told");
 }

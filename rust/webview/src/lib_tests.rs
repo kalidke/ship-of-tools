@@ -22,7 +22,7 @@ impl HasWindowHandle for Handle {
 fn spec() -> Spec {
     Spec {
         url: "http://127.0.0.1:1/".into(),
-        bounds: Bounds { x: 0, y: 0, width: 10, height: 10 },
+        bounds: Bounds { width: 10, height: 10 },
         chords: Vec::new(),
         events: Events::new(Arc::new(|| {})),
     }
@@ -50,9 +50,9 @@ fn events_queue_in_order_and_each_push_wakes_the_loop() {
     let events = Events::new(Arc::new(move || {
         counter.fetch_add(1, Ordering::SeqCst);
     }));
-    events.clone().push(Event::Ready);
-    events.push(Event::Chord(0));
+    events.clone().push(Event::Chord(0));
+    events.push(Event::Gone("it ended".into()));
     assert_eq!(woken.load(Ordering::SeqCst), 2);
-    assert_eq!(events.take(), vec![Event::Ready, Event::Chord(0)]);
+    assert_eq!(events.take(), vec![Event::Chord(0), Event::Gone("it ended".into())]);
     assert!(events.take().is_empty());
 }

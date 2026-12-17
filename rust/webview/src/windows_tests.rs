@@ -91,7 +91,7 @@ impl Desk {
 
     fn spec(&self, url: &str, events: &Events, chords: Vec<Chord>) -> Spec {
         let size = self.window().inner_size();
-        let bounds = Bounds { x: 0, y: 0, width: size.width, height: size.height };
+        let bounds = Bounds { width: size.width, height: size.height };
         Spec { url: url.into(), bounds, chords, events: events.clone() }
     }
 
@@ -104,7 +104,7 @@ impl Desk {
     fn view_taking(&mut self, url: &str, chords: Vec<Chord>) -> (WindowsView, Events) {
         let events = Events::new(Arc::new(|| {}));
         let view = open(self.window(), self.spec(url, &events, chords)).expect("a view");
-        self.wait_event(&events, |e| *e == Event::Ready);
+        self.eval_until(&view, "document.readyState", "\"complete\"");
         (view, events)
     }
 
@@ -202,7 +202,7 @@ fn windows_view_shows_hides_and_keeps_its_page() {
     assert_eq!(desk.eval(&view, "window.__kept"), "41", "the page kept its state across a hide and a show");
 
     // the window's rectangle is the page's, in the window's own pixels
-    view.set_bounds(Bounds { x: 0, y: 0, width: 400, height: 300 });
+    view.set_bounds(Bounds { width: 400, height: 300 });
     desk.eval_until(&view, "Math.round(innerWidth * devicePixelRatio)", "400");
     let ratio: f64 = desk.eval(&view, "devicePixelRatio").parse().expect("a number");
     assert!((ratio - desk.window().scale_factor()).abs() < 0.01, "the page's scale {ratio} is not the window's");
@@ -211,7 +211,7 @@ fn windows_view_shows_hides_and_keeps_its_page() {
     desk.eval(&view, "location.hash = '#/session/7'");
     let second = Server::start();
     view.navigate(&url(&second, "/page"));
-    desk.wait_event(&events, |e| *e == Event::Ready);
+    desk.eval_until(&view, "location.origin", &format!("\"http://127.0.0.1:{}\"", second.port));
     assert_eq!(desk.eval(&view, "location.href"), format!("\"{}#/session/7\"", url(&second, "/page")));
 }
 
@@ -422,17 +422,16 @@ fn windows_download_goes_outside() {
     assert!(!saved.is_some_and(|p| p.exists()), "the engine saved the file");
 }
 
-/// A page that does not load ends the view, and is never `Ready`.
+/// A page that does not load ends the view.
 #[test]
 #[ignore = "needs a logged-in Windows desktop with the WebView2 runtime"]
-fn windows_failed_load_is_gone_and_never_ready() {
+fn windows_failed_load_is_gone() {
     let mut desk = Desk::new();
     // a port nothing listens at
     let port = std::net::TcpListener::bind("127.0.0.1:0").and_then(|l| l.local_addr()).expect("a port").port();
     let events = Events::new(Arc::new(|| {}));
     let _view = open(desk.window(), desk.spec(&format!("http://127.0.0.1:{port}/"), &events, Vec::new())).expect("a view");
-    assert!(matches!(desk.wait_event(&events, |e| matches!(e, Event::Gone(_) | Event::Ready)), Event::Gone(_)));
-    assert!(!desk.seen.contains(&Event::Ready), "a page that did not load was told as loaded");
+    desk.wait_event(&events, |e| matches!(e, Event::Gone(_)));
 }
 
 /// The engine's browser process ended from outside ends the view.

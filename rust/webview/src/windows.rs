@@ -33,7 +33,7 @@ pub(crate) struct WindowsView {
 }
 
 fn rect(b: Bounds) -> Rect {
-    Rect { position: PhysicalPosition::new(b.x, b.y).into(), size: PhysicalSize::new(b.width, b.height).into() }
+    Rect { position: PhysicalPosition::new(0, 0).into(), size: PhysicalSize::new(b.width, b.height).into() }
 }
 
 fn held(key: VIRTUAL_KEY) -> bool {
@@ -129,7 +129,7 @@ pub(crate) fn open(window: &dyn HasWindowHandle, spec: Spec) -> Result<WindowsVi
         Ok(())
         }
     }));
-    // A page that loaded is `Ready`; one the view refused (a cancelled navigation, already told as `Outside`) is nothing;
+    // A page that loaded is nothing, and so is one the view refused (a cancelled navigation, already told as `Outside`);
     // any other failed load, the engine's processes ending and the page closing its own window end the view.
     let on_loaded = NavigationCompletedEventHandler::create(Box::new({
         let events = events.clone();
@@ -141,9 +141,7 @@ pub(crate) fn open(window: &dyn HasWindowHandle, spec: Spec) -> Result<WindowsVi
                 args.IsSuccess(&mut loaded)?;
                 args.WebErrorStatus(&mut status)?;
             }
-            if loaded.as_bool() {
-                events.push(Event::Ready);
-            } else if status != COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED {
+            if !loaded.as_bool() && status != COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED {
                 events.push(Event::Gone(format!("the page did not load (WebView2 error {})", status.0)));
             }
             Ok(())
