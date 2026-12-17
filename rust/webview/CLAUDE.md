@@ -144,8 +144,10 @@ URL (a URL carries a grant).
    `GDK_DPI_SCALE` from its own environment before GTK starts, which scales the layout and which the window reads
    not. Test: `helper_zoom_follows_the_window_scale` (Xft.dpi 96, 144 and 192, and each variable set).
 17. **The helper's page has no host channel.** No IPC handler is set, so `window.ipc`, `window.webkit` and `window.chrome`
-   do not exist, and the view is incognito: what a page stores does not outlive the helper and no file is written under
-   the helper's home, data or cache folders. Test: `view_has_no_host_channel`.
+   do not exist, and the view is incognito: what a page stores does not outlive the helper, and WebKit writes no file
+   under the helper's home, data or cache folders. Limit: the system's GL driver keeps its own cache of compiled shaders
+   where it keeps it for every program (Mesa's under the cache folder, which the test turns off; seen on the hosted Linux
+   runner). Test: `view_has_no_host_channel`.
 18. **The end of the page is told once, and the helper ends.** `Gone(words)` is said, and the helper ends, when the page
    closes its window (WebKit's view is destroyed), when WebKit's web process ends and when a load fails other than by
    being cancelled; the window builds another view. A cancelled load (a refused redirect, one another replaced) says

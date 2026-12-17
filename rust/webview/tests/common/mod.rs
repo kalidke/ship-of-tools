@@ -190,7 +190,10 @@ impl Xvfb {
             .env("TMPDIR", &self.dir)
             .env("NO_AT_BRIDGE", "1")
             .env("GSETTINGS_BACKEND", "memory")
-            .env("LIBGL_ALWAYS_SOFTWARE", "1");
+            .env("LIBGL_ALWAYS_SOFTWARE", "1")
+            // The GL driver keeps compiled shaders in its own cache under the cache folder, as it does for every program;
+            // the test is of what WebKit keeps, so the driver's cache is off.
+            .env("MESA_SHADER_CACHE_DISABLE", "true");
         if let Some(v) = std::env::var_os("DBUS_SESSION_BUS_ADDRESS") {
             cmd.env("DBUS_SESSION_BUS_ADDRESS", v);
         }
