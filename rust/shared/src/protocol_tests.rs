@@ -79,6 +79,12 @@ impl Request for Probe {
     }
 }
 
+/// The copy of the specification's worked examples is of the revision this client implements.
+#[test]
+fn the_vectors_are_of_revision_8() {
+    assert_eq!(vectors()["revision"], 8);
+}
+
 #[test]
 fn the_specifications_requests_sign_byte_for_byte() {
     let v = vectors();

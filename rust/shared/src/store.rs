@@ -29,9 +29,9 @@ const MAX_QUEUE: usize = 1 << 20;
 pub(crate) const MAX_OUTBOX: u64 = 64 << 20;
 
 /// The fields a person's change may set, by kind (specification section 6, without the fields only the server sets).
-const SETTABLE: [(&str, &[&str]); 8] = [
+const SETTABLE: [(&str, &[&str]); 10] = [
     ("node", &["type", "name", "state"]),
-    ("pointer", &["node", "type", "address", "role"]),
+    ("pointer", &["node", "type", "address", "path", "role"]),
     ("right", &["node", "holder", "level"]),
     ("member", &["name"]),
     ("key", &["label", "revoked"]),
@@ -39,9 +39,43 @@ const SETTABLE: [(&str, &[&str]); 8] = [
         "invitation",
         &["code_hash", "expires", "node", "level", "name", "member"],
     ),
-    ("task", &["node", "title", "state", "assignee", "date"]),
+    ("goal", &["node", "title", "met_when", "order", "state"]),
+    (
+        "task",
+        &[
+            "node",
+            "title",
+            "done_when",
+            "goal",
+            "state",
+            "assignee",
+            "by_person",
+            "result",
+            "date",
+        ],
+    ),
+    ("note", &["node", "on", "text"]),
     ("server", &["addresses"]),
 ];
+
+/// The fields that revision 8 of the specification added to kinds revision 7 had.
+const ADDED_IN_8: [(&str, &str); 5] = [
+    ("task", "done_when"),
+    ("task", "goal"),
+    ("task", "by_person"),
+    ("task", "result"),
+    ("pointer", "path"),
+];
+
+/// Whether `set` names something a server of revision 7 does not know (a kind, a field or the task state `ready`), which
+/// it refuses as `bad_request`, as it refuses everything it does not know.
+pub fn needs_revision_8(set: &Set) -> bool {
+    matches!(set.kind.as_str(), "goal" | "note")
+        || ADDED_IN_8.contains(&(set.kind.as_str(), set.field.as_str()))
+        || (set.kind == "task"
+            && set.field == "state"
+            && set.value == Value::Text("ready".into()))
+}
 
 /// Why the store could not be opened or written, or a change not queued.
 #[derive(Debug)]

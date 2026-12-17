@@ -1,6 +1,6 @@
 {
  "about": "Worked examples for protocol.md, version 1. A private key is its 32-byte seed, and for tests only.",
- "revision": 7,
+ "revision": 8,
  "reads": [
   {
    "name": "the whole view, cut at its bound: read again at once",
@@ -467,6 +467,40 @@
     "present": [],
     "since": "five"
    }
+  }
+ ],
+ "repository_addresses": [
+  {
+   "remote": "https://github.com/owner/tool.git",
+   "address": "github.com/owner/tool"
+  },
+  {
+   "remote": "git@github.com:owner/tool.git",
+   "address": "github.com/owner/tool"
+  },
+  {
+   "remote": "ssh://git@github.com:22/owner/tool/",
+   "address": "github.com/owner/tool"
+  },
+  {
+   "remote": "https://user:secret@GitHub.com/Owner/Tool.jl",
+   "address": "github.com/Owner/Tool.jl"
+  },
+  {
+   "remote": "github.com:Owner/Tool.jl.git",
+   "address": "github.com/Owner/Tool.jl"
+  },
+  {
+   "remote": "https://git.example.org/group/part/tool.git/",
+   "address": "git.example.org/group/part/tool"
+  },
+  {
+   "remote": "file:///srv/git/tool.git",
+   "address": "/srv/git/tool"
+  },
+  {
+   "remote": "/srv/git/tool.git",
+   "address": "/srv/git/tool"
   }
  ],
  "keys": [

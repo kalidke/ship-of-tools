@@ -6,9 +6,11 @@ hub) joins a workspace with an invitation, signs each request with its own Ed255
 HTTPS, trusting exactly the server certificate the invitation names. The crate (`sot-shared`) depends on `sot-platform`
 of ours, and on `ring`, `rustls`, `reqwest`, `sha2`, `base64`, `serde`, `serde_json` and `tokio`; the daemon uses it (the daemon's half, below) and no window code does yet. It holds seven parts: the key, the pinned connection, the protocol's text forms, the signature on a
 request, the messages of the join, the read, the change and the log with the invitation, the store, and the link. The protocol is the specification's
-version 1, kept in its own repository, at its revision 7; `src/fixtures/vectors.json` is that revision's worked examples,
-copied unchanged (it carries `"revision": 7`; the file's SHA-256 is
-`5c87e32ef5764fb1eb7597ea15ed208ad7eedfb6c9bfab7ec4193de4258029db`). The log
+version 1, kept in its own repository, at its revision 8, a draft that adds goals, notes, four fields of a task, its state
+`ready`, a pointer's `path` and one form for a pointer's address; `src/fixtures/vectors.json` is that revision's worked
+examples, copied unchanged (it carries `"revision": 8`; the file's SHA-256 is
+`de0a3f509693dd5a41d25978ba2fa566e08df793d13697d1e58ccd1a1d7bcbf7`). A server of revision 7 refuses a kind, a field or a
+value it does not know as `bad_request`, so what revision 8 added works only against a server that has it. The log
 message (section 4.4) is built; nothing the hub does yet reads the log.
 
 It owns three files on disk, in the folder its caller names (the daemon passes `<state root>/shared/<workspace id>/`):
@@ -181,8 +183,8 @@ restart begins with no correction and no remembered address. The store has no ne
     `next` returns that `Change`, exactly what `sign_request` signs and the connection sends, so a resend is the first
     send's bytes again (the server refuses a resend whose body differs as `bad_request`). `queue` checks the change with
     `Change::check` (1 to 32 sets, none setting a field of a record twice, values within their bounds, `via` within 128
-    bytes), refuses a set whose kind is not one of the specification's section 6 or whose field a change may not set (a
-    field only the server sets, such as `joined_through`, included), and refuses a change whose body is past the
+    bytes), refuses a set whose kind is not one of the specification's section 6 (`goal` and `note` are, since revision 8) or whose field a
+    change may not set (a field only the server sets, such as `joined_through`, included), and refuses a change whose body is past the
     signer's 64 KiB (`sign.rs`'s `MAX_BODY`, the one owner of the bound), each as `StoreError::Refused` with words for
     the person and before anything is written. The outbox is then written, and only then is the change held in memory
     and the id returned, so the caller answers its page after the write. When the queue holds 256 changes already, or
@@ -191,7 +193,9 @@ restart begins with no correction and no remembered address. The store has no ne
     change stays first, with its id, until `answered` or `refuse` removes it; `answered` and `refuse` refuse any other
     change id. An `outbox.json` that does not parse, has another version or is over 64 MiB is `StoreError::Damaged`,
     whose words name the file; it is left as it is, because it holds the person's unsent work, and the open fails.
-    Limits: a set's ids, times and values are checked only against the message bounds, so a value the server refuses
+    `needs_revision_8(&Set)` says whether a set names something only revision 8 has (the kinds `goal` and `note`, a task's
+    `done_when`, `goal`, `by_person` and `result`, a pointer's `path`, a task's state `ready`), so a caller can say that a
+    server which refused such a change as `bad_request` is older than the change. Limits: a set's ids, times and values are checked only against the message bounds, so a value the server refuses
     (a `state` or `level` outside its words, `revoked` other than true, a date not of the form, `addresses` empty or
     past 32, an id not of its form, `made_at` below 0, a right the person lacks) is queued and comes back refused; a
     whole number past plus or minus 2^53 - 1 is refused with words and no field the specification defines needs one;
@@ -253,7 +257,7 @@ restart begins with no correction and no remembered address. The store has no ne
     the next read from the older `since` brings it again; every request opens a new connection and makes a full TLS
     handshake (guarantee 2), so a change costs three round trips and an offline queue of N changes takes 3N of them;
     a read answer past 1 MiB (`MAX_ANSWER`) is refused as too large and read again with the same `since`, with words
-    that say only that the answer could not be used; the specification's revision 7 bounds an answer at 512 KiB of
+    that say only that the answer could not be used; the specification (revisions 7 and 8) bounds an answer at 512 KiB of
     `records`, `removed` and `names` together, so a conforming server never sends one; an answer cut by `more` after a
     `whole` one shows the copy in parts until the last arrives, and the revision moves at each part; presence (`here`,
     `present`) is not built.
@@ -555,6 +559,7 @@ line feed, an empty one, one that reads `null`; and the first read's `null`),
 `created` at and past the bound; in an answer, a value past it reading as unknown and a position or time past it or below 0
 refusing the answer, and a refusal's `now` past it reading as absent),
 `an_invitation_past_the_specifications_size_is_not_written` (no address, 33, and a string over 4,096 bytes),
+`the_vectors_are_of_revision_8` (the copied file's revision),
 `a_refusal_is_read_whatever_the_body_and_a_code_that_cannot_be_read_is_retried` (a body of HTML, empty, an array, a `refused`
 missing, null, a number or an object; a `words` null, a `now` float and a `versions` number beside a real code; which codes
 `is_unavailable`), `an_answer_with_what_it_does_not_know_reads_without_error` (an unknown member, kind, field, value, set
@@ -597,7 +602,8 @@ set aside), `a_damaged_queue_refuses_the_open_and_its_bytes_are_unchanged` (a tr
 are not text), `an_outbox_one_byte_past_the_read_bound_is_damaged_and_one_at_it_is_read`,
 `the_revision_moves_for_a_change_and_not_for_a_read_that_changed_nothing`, `the_revision_never_repeats_across_opens`,
 `both_files_are_owner_only` (mode `0o600` on Unix), `a_set_with_an_unknown_kind_or_field_is_refused_before_it_is_queued` (a
-field of a record set twice included). Not tested: the Windows owner-only descriptor of the files, which is platform's
+field of a record set twice included), `goals_notes_and_a_tasks_new_fields_are_queued` and
+`what_only_revision_8_knows_is_told_from_what_revision_7_knew`. Not tested: the Windows owner-only descriptor of the files, which is platform's
 guarantee, and a crash inside `write_durable_private`, which is platform's.
 
 `src/link_tests.rs`, each against fake servers of the test's own over loopback TLS (the certificates of `tests.rs`; a

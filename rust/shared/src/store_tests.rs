@@ -840,3 +840,76 @@ fn a_server_record_gives_only_its_usable_addresses() {
         "the usable ones, in order"
     );
 }
+
+/// A set of any kind, for the kinds the task helper does not make.
+fn of(kind: &str, id: &str, field: &str, value: Value) -> Set {
+    Set {
+        kind: kind.into(),
+        id: id.into(),
+        field: field.into(),
+        expected: Value::Null,
+        value,
+    }
+}
+
+#[test]
+fn goals_notes_and_a_tasks_new_fields_are_queued() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(dir.path());
+    let text = |t: &str| Value::Text(t.into());
+    let goal = [
+        of("goal", OTHER, "node", text(WS)),
+        of("goal", OTHER, "title", text("Resolve the drift")),
+        of("goal", OTHER, "met_when", text("the residual is under 5 nm")),
+        of("goal", OTHER, "order", Value::Int(1)),
+        of("goal", OTHER, "state", text("open")),
+    ];
+    store.queue(goal.to_vec(), 1, "page").unwrap();
+    let note = [
+        of("note", TASK, "node", text(WS)),
+        of("note", TASK, "on", text(OTHER)),
+        of("note", TASK, "text", text("thanks")),
+    ];
+    store.queue(note.to_vec(), 2, "page").unwrap();
+    let task = ["done_when", "goal", "result"]
+        .map(|f| of("task", TASK, f, text("x")))
+        .into_iter()
+        .chain([
+            of("task", TASK, "by_person", Value::Bool(true)),
+            of("task", TASK, "state", text("ready")),
+        ]);
+    store.queue(task.collect(), 3, "page").unwrap();
+    let path = of("pointer", OTHER, "path", text("julia/pkg"));
+    store.queue(vec![path], 4, "page").unwrap();
+    // A field no kind has is still refused, a goal's included.
+    let e = store.queue(vec![of("goal", OTHER, "colour", Value::Null)], 5, "page").unwrap_err();
+    assert!(words(e).contains("colour"));
+}
+
+#[test]
+fn what_only_revision_8_knows_is_told_from_what_revision_7_knew() {
+    let text = |t: &str| Value::Text(t.into());
+    let new = [
+        of("goal", OTHER, "title", text("x")),
+        of("note", OTHER, "text", text("x")),
+        of("task", OTHER, "done_when", text("x")),
+        of("task", OTHER, "goal", text("x")),
+        of("task", OTHER, "by_person", Value::Bool(true)),
+        of("task", OTHER, "result", text("x")),
+        of("task", OTHER, "state", text("ready")),
+        of("pointer", OTHER, "path", Value::Null),
+    ];
+    for s in &new {
+        assert!(crate::needs_revision_8(s), "{} {}", s.kind, s.field);
+    }
+    let old = [
+        of("task", OTHER, "title", text("x")),
+        of("task", OTHER, "state", text("done")),
+        of("task", OTHER, "assignee", text("x")),
+        of("pointer", OTHER, "address", text("x")),
+        of("node", OTHER, "name", text("x")),
+    ];
+    for s in &old {
+        assert!(!crate::needs_revision_8(s), "{} {}", s.kind, s.field);
+    }
+}
