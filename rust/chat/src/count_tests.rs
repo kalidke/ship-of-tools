@@ -37,9 +37,7 @@ fn own(ts: u64) -> ChatRecord {
 }
 
 fn counter() -> Counter {
-    let mut c = Counter::new(Some(PERSON));
-    c.track(C);
-    c
+    Counter::new(Some(PERSON), [C])
 }
 
 fn posts(c: &Counter) -> usize {
@@ -69,7 +67,7 @@ fn only_another_members_top_level_post_counts() {
         assert_eq!(posts(&c), usize::from(counts), "{origin:?} by {author} at {ts} in thread {thread}");
     }
     // A channel nobody counts counts nothing.
-    let mut c = Counter::new(Some(PERSON));
+    let mut c = Counter::new(Some(PERSON), []);
     c.record(&post(20));
     assert_eq!(c.count(C), Count::default());
 }
@@ -98,30 +96,25 @@ fn the_persons_own_post_clears_what_came_before_it() {
 }
 
 #[test]
-fn a_seen_is_clamped_to_the_newest_record_received_and_never_lowers_the_mark() {
+fn a_seen_moves_the_mark_forward_and_never_back() {
     let mut c = counter();
     c.record(&post(3));
     c.record(&post(7));
     // A seen between the posts reads the first only.
     c.seen(C, &at(5));
     assert_eq!(posts(&c), 1);
-    // A seen of a post not yet made reads what was received, no more: the post that arrives next still counts.
+    // A lower seen leaves the mark: a post before it, handed over late, is still read.
+    c.seen(C, &at(1));
+    c.record(&post(4));
+    assert_eq!(posts(&c), 1, "the mark moved back");
+    // A seen reads everything at or before it, and the next post counts.
     c.seen(C, &at(50));
     assert_eq!(posts(&c), 0);
-    c.record(&post(20));
-    assert_eq!(posts(&c), 1, "a seen of the future cleared a post made after it");
-    // The newest record of any origin and of a reply bounds a seen.
-    c.record(&rec(Origin::Row, OTHER, 30, 30));
-    c.record(&post(25));
-    c.seen(C, &at(30));
-    assert_eq!(posts(&c), 0);
-    c.record(&post(31));
-    // A lower seen leaves the mark; one for a channel not counted changes nothing.
-    c.seen(C, &at(1));
+    c.record(&post(51));
     assert_eq!(posts(&c), 1);
-    c.record(&post(26));
-    assert_eq!(posts(&c), 1, "the mark moved back");
+    // A channel not counted is nothing.
     c.seen("C0ZZZZ", &at(99));
+    assert_eq!(posts(&c), 1);
 }
 
 #[test]
@@ -137,91 +130,84 @@ fn a_deleted_post_leaves_the_count() {
     assert_eq!(posts(&c), 1);
 }
 
-/// What the socket and a pass hand over in either order: the post 7 is deleted, and the person's next `seen` is of 5.
+/// A post deleted while a pass held its record is handed over again after the delete and counts until the person reads
+/// the channel; a delete never takes the place of an unread post.
 #[test]
-fn a_deleted_post_handed_over_in_either_order_never_counts() {
-    let steps: [&[(&str, u64)]; 2] = [
-        // Received, deleted live, then handed over again by a pass that read it before the delete.
-        &[("post", 5), ("post", 7), ("delete", 7), ("post", 7)],
-        // Deleted before the pass that read it first hands it over.
-        &[("post", 5), ("delete", 7), ("post", 7)],
-    ];
-    for steps in steps {
-        let mut c = counter();
-        for (what, n) in steps {
-            match *what {
-                "post" => c.record(&post(*n)),
-                _ => c.deleted(C, &at(*n)),
-            }
+fn a_post_deleted_while_a_pass_held_its_record_counts_until_it_is_read() {
+    let mut c = counter();
+    for (what, n) in [("post", 5), ("post", 7), ("delete", 7), ("post", 7)] {
+        match what {
+            "post" => c.record(&post(n)),
+            _ => c.deleted(C, &at(n)),
         }
-        assert_eq!(posts(&c), 1, "{steps:?}: the deleted post counted");
-        // The drawer's newest post is 5, older than the deleted one: that reads everything that is left.
-        c.seen(C, &at(5));
-        assert_eq!(posts(&c), 0, "{steps:?}: a deleted post held the count");
     }
-}
-
-/// A deleted post that was never counted, or dropped at the bound, is not "more": only a counted post's loss is.
-#[test]
-fn deletes_are_bounded_and_say_nothing_of_more() {
-    let mut c = counter();
-    for n in 1..=MAX_POSTS as u64 + 5 {
-        c.deleted(C, &at(n));
-    }
-    c.record(&post(500));
-    assert_eq!(c.count(C), Count { posts: 1, more: false });
-}
-
-/// A `seen` of a post the hub has not received reads it when it arrives, in whatever order a batch comes.
-#[test]
-fn a_seen_ahead_of_its_post_reads_it_when_it_arrives_in_any_order() {
-    let orders: [Vec<u64>; 3] = [(1..=20).collect(), (1..=20).rev().collect(), vec![3, 20, 1, 19, 2, 4, 18, 5, 17, 6, 16, 7, 15, 8, 14, 9, 13, 10, 12, 11]];
-    for order in orders {
-        let mut c = counter();
-        c.seen(C, &at(20));
-        assert_eq!(posts(&c), 0);
-        for n in &order {
-            c.record(&post(*n));
-        }
-        assert_eq!(posts(&c), 0, "{order:?}: posts the drawer showed were counted");
-        c.record(&post(21));
-        assert_eq!(posts(&c), 1, "{order:?}: the next post did not count");
-    }
-    // A `ts` no post ever has clears nothing, whatever arrives.
-    let mut c = counter();
-    c.seen(C, &at(99));
-    for n in 1..=20 {
-        c.record(&post(n));
-    }
-    assert_eq!(posts(&c), 20);
-    // One beside a post that was received: 5 is received, 7 is not, and 5 is read by the seen of 7 at once.
-    let mut c = counter();
-    c.record(&post(5));
+    assert_eq!(posts(&c), 2);
+    c.seen(C, &at(5));
+    assert_eq!(posts(&c), 1);
     c.seen(C, &at(7));
     assert_eq!(posts(&c), 0);
-    c.record(&post(7));
-    c.record(&post(6));
-    assert_eq!(posts(&c), 0, "the post at the seen, or one before it, counted");
 }
 
-/// A reply is the newest record too, so a `seen` of it reads the posts before it.
+/// Deletes take only the post they name: the unread posts stay however many deletes come, and a post deleted before
+/// the bound is reached leaves room for another.
 #[test]
-fn a_reply_bounds_a_seen() {
+fn deletes_never_take_the_place_of_an_unread_post() {
     let mut c = counter();
-    c.record(&post(25));
-    c.record(&rec(Origin::Member, OTHER, 30, 3));
-    c.seen(C, &at(30));
-    assert_eq!(posts(&c), 0);
-    c.record(&post(27));
-    assert_eq!(posts(&c), 0, "a seen was held below the reply's ts");
+    for n in 1..=5 {
+        c.record(&post(n));
+    }
+    for n in 100..100 + MAX_POSTS as u64 + 1 {
+        c.record(&post(n));
+        c.deleted(C, &at(n));
+    }
+    assert_eq!(c.count(C), Count { posts: 5, more: false });
+    let mut c = counter();
+    for n in 1..=MAX_POSTS as u64 {
+        c.record(&post(n));
+    }
+    for n in MAX_POSTS as u64 / 2 + 1..=MAX_POSTS as u64 {
+        c.deleted(C, &at(n));
+    }
+    for n in 201..201 + MAX_POSTS as u64 / 2 {
+        c.record(&post(n));
+    }
+    assert_eq!(c.count(C), Count { posts: MAX_POSTS, more: false });
 }
 
+/// Whatever order a post, its delete and a `seen` of it come in, the posts at or before the `seen` are read: all 120
+/// orders of five events give no count.
 #[test]
-fn counting_a_channel_again_keeps_its_count() {
-    let mut c = counter();
-    c.record(&post(3));
-    c.track(C);
-    assert_eq!(posts(&c), 1);
+fn a_seen_reads_what_it_covers_in_any_order() {
+    fn orders(rest: Vec<u8>, now: Vec<u8>, all: &mut Vec<Vec<u8>>) {
+        if rest.is_empty() {
+            all.push(now);
+            return;
+        }
+        for i in 0..rest.len() {
+            let mut left = rest.clone();
+            let mut next = now.clone();
+            next.push(left.remove(i));
+            orders(left, next, all);
+        }
+    }
+    let mut all = Vec::new();
+    orders((0..5).collect(), Vec::new(), &mut all);
+    assert_eq!(all.len(), 120);
+    for order in all {
+        let mut c = counter();
+        for event in &order {
+            match event {
+                0 => c.record(&post(5)),
+                1 => c.record(&post(6)),
+                2 => c.record(&post(7)),
+                3 => c.deleted(C, &at(7)),
+                _ => c.seen(C, &at(7)),
+            }
+        }
+        assert_eq!(posts(&c), 0, "{order:?}");
+        c.record(&post(8));
+        assert_eq!(posts(&c), 1, "{order:?}: the next post did not count");
+    }
 }
 
 #[test]
@@ -261,13 +247,11 @@ fn past_a_hundred_the_oldest_leave_and_the_count_says_more() {
 #[test]
 fn a_workspace_with_no_person_counts_nothing() {
     for person in [None, Some("")] {
-        let mut c = Counter::new(person);
-        c.track(C);
+        let mut c = Counter::new(person, [C]);
         c.record(&post(3));
         c.record(&own(4));
         c.record(&rec(Origin::Member, "", 5, 5));
         assert_eq!(c.count(C), Count::default(), "{person:?} counted");
-        // Nothing was received as far as a seen is concerned.
         c.seen(C, &at(9));
         assert_eq!(c.count(C), Count::default());
     }
@@ -293,10 +277,7 @@ fn a_post_received_twice_is_counted_once() {
 
 #[test]
 fn counted_names_only_the_channels_that_have_a_count() {
-    let mut c = Counter::new(Some(PERSON));
-    for ch in ["C0BBBB", "C0AAAA", "C0CCCC"] {
-        c.track(ch);
-    }
+    let mut c = Counter::new(Some(PERSON), ["C0BBBB", "C0AAAA", "C0CCCC"]);
     let mut elsewhere = post(5);
     elsewhere.channel = "C0CCCC".into();
     let mut quiet = post(6);

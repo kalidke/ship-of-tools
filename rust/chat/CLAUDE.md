@@ -4,7 +4,7 @@ The project chat's policy. This stage holds normalization (Slack's raw message J
 `sot_protocol::chat::ChatRecord`), `http`, the one way out of the crate to the network, `api`, the Slack Web API calls
 the first stage needs (`auth.test`, `bots.info` for the bot's app, and `identify`, the setup's `auth.test` before a workspace is configured, history and replies, `chat.postMessage`, a file's share (`files.getUploadURLExternal`, the upload, `files.completeUploadExternal`), the fetch of a picture of a channel (`files.info`, one GET of the file's URL), a delete of a post with its own files (`delete_post`: the message's read, a `files.info` and a `files.delete` for each file, then `chat.delete`), `users.info`, `users.list` for a post's mentions, `conversations.info`, the picker's `conversations.list` and `conversations.join`), and `mention`, a post's `@` names made Slack's mentions, and `socket`, the Socket Mode
 listener, and `config`, the two configuration files, and `service`, the running listener of one workspace, and `watch`, the model of the watched channels, and `mail`, one record as the body of one mail message and a session's read of its channel as one line a message, and `state`, a delivering channel's boundary file and filed set, and `traverse`, the recovery walk of one channel and its threads, and `delivery`, the filing queue, the schedule of passes and the commit of the boundary, and `count`, the counts of new posts. The crate (`sot-chat`) depends on `sot-protocol`, `sot-platform` (the config folder), `toml`, `serde_json` and the web stack recorded below. `sot-backend` depends on it, and `sotd`'s `rust/backend/src/chat.rs` is the only code that names it (the caller paragraph is guarantee 21's). It owns no runtime state beyond `Http`'s client and admission count, `Api`'s
-bot identity, workspace name, read-pacing instant, name cache, member list (guarantee 35), closed flag and the transfer permits it draws on (`Transfers`, `MAX_TRANSFERS`, shared by the services given one, guarantees 32 and 33), a `Socket`'s one task, queue and gap, a `Service`'s workspace lock, phase, the claim that makes `Service::watches` give one `Watches` (three states: free, held until its `Watches` is dropped, and ended by a stop or an end for good) and its end (the first code it ended with on its own, guarantee 22) and the name Slack gave its bot at the start (guarantee 22), and a `Watches`' channels (bounded, guarantee 23), and a `Counter`'s counted channels (guarantee 38, bounded by the configuration's mapped channels, which is no bound at all when no channel delivers: the feeder cuts what it tells a window, below), and a `Delivery`'s filing queue (at most `MAX_QUEUED` records), the one filing in flight and each delivering channel's `State` (guarantee 27). `traverse::pass` holds nothing between calls. Its file calls are `config`'s two reads (guarantee 21), the one lock file `service` takes through platform (guarantee 22) and `state`'s one file a channel (guarantee 25); it reads no token from the environment.
+bot identity, workspace name, read-pacing instant, name cache, member list (guarantee 35), closed flag and the transfer permits it draws on (`Transfers`, `MAX_TRANSFERS`, shared by the services given one, guarantees 32 and 33), a `Socket`'s one task, queue and gap, a `Service`'s workspace lock, phase, the claim that makes `Service::watches` give one `Watches` (three states: free, held until its `Watches` is dropped, and ended by a stop or an end for good) and its end (the first code it ended with on its own, guarantee 22) and the name Slack gave its bot at the start (guarantee 22), and a `Watches`' channels (bounded, guarantee 23), and a `Counter`'s counted channels (guarantee 38, one for each mapped channel), and a `Delivery`'s filing queue (at most `MAX_QUEUED` records), the one filing in flight and each delivering channel's `State` (guarantee 27). `traverse::pass` holds nothing between calls. Its file calls are `config`'s two reads (guarantee 21), the one lock file `service` takes through platform (guarantee 22) and `state`'s one file a channel (guarantee 25); it reads no token from the environment.
 
 ## Guarantees
 1. **Every message shape gives a result, never a panic or a silent drop.** `normalize(ctx, channel, raw)` returns
@@ -1399,25 +1399,20 @@ bot identity, workspace name, read-pacing instant, name cache, member list (guar
    newest post a drawer showed (`seen`). A record counts when its origin is `Member`, its author is not
    the person, it is top level and it is after its channel's mark; a `Row`, `Bot`, `Drawer` or other record, and a reply,
    never counts here. Whether a post is the person's own is `mail::by_owner`, the one function the mail's first line
-   uses too. A channel's mark moves only forward: by the person's own top-level post to that post's `ts`, and by a `seen`
-   to the earlier of its `ts` and the newest record the model has received in the channel (of any origin, reply or not),
-   so a window cannot clear a post not yet made; a reply, the person's own included, moves no channel mark. What a channel
-   knows of each `ts` after its mark is one of three things, in one bounded map: a counted post, a post that was deleted,
-   and a `ts` a `seen` named before its record arrived. So counting is idempotent by `ts` in every order of the events (a post
-   received twice, by the socket and by a pass, counts once; one at or before the mark, or deleted, whether the delete
-   came before the record or after, never counts), a later catch-up read may hand over what is counted already, and a
-   `seen` of a post the hub does not have yet reads it when it arrives, clearing the posts before it, while a `ts` no
-   post ever has clears nothing. A channel holds at most `MAX_POSTS` (the wire's 100) entries of the map, the oldest leave first,
-   and `Count.more` is true while a counted post dropped for it is after the mark; a deleted or named `ts` that leaves
-   it is forgotten, so a very late handover of that post counts it. A
+   uses too. A channel's mark moves only forward: by the person's own top-level post to that post's `ts`, and by a `seen` to
+   its `ts`, since every post at or before the newest one a drawer shows is one it showed or an older one; a reply, the
+   person's own included, moves no channel mark. A channel holds its counted posts in one set of `ts`, and a delete
+   removes its post from it, so a delete never takes an unread post's place. Counting is idempotent by `ts` (a post
+   received twice, by the socket and by a pass, counts once; one at or before the mark never counts), a later catch-up read
+   may hand over what is counted already, and the order of a post, its delete and a `seen` of it does not change the count
+   (all 120 orders of five events). A channel holds at most `MAX_POSTS` (the wire's 100) posts, the oldest leave first,
+   and `Count.more` is true while a counted post dropped for it is after the mark. A
    workspace with no person (no user token, or the start's check unanswered) counts nothing and moves no mark, since
-   its person's own posts cannot be told from another's. Nothing is written: a model lives as long as its workspace's
-   service and starts at zero. `Counter::counted` names the channels that have a count.
+   its person's own posts cannot be told from another's. `Counter::counted` names the channels that have a count.
    **The daemon's half** (`rust/backend/src/chat/watch.rs`, `chat/counts.rs`): each workspace's owner makes its counter
    when it starts, before the socket is first taken, from the person's id as the start's check read it and the channels of
    its unit's plan (so every new and deleted record of those channels is counted whether or not any connection watches or
-   the channel delivers); it feeds the counter from each take of the socket (`Own::hand_over`, by reference before the
-   delivery consumes it) and from the records a delivering channel's pass recovers, and drops it when it ends,
+   the channel delivers); it feeds the counter from each take of the socket (`Own::hand_over`) and from the records a delivering channel's pass recovers, and drops it when it ends,
    so a stopped service takes its counts with it and a reload that changes the plan starts them from zero. One task
    (`Chat::start_counts`, started by the daemon's boot with the workspace bus) makes the latest state, `ChatCounts`, from
    every counter and the sessions whose folder maps to each counted channel now (`Chat::resolve` on the blocking pool, which
@@ -1425,7 +1420,9 @@ bot identity, workspace name, read-pacing instant, name cache, member list (guar
    when it differs: a channel with no session is left out, so the total a window draws is the sum of what some session
    shows; at most 64 channels (the first 64 of the workspaces' counted channels in workspace and channel order; the event
    says nothing of the others, so a window's total may be short) and 16 sessions each, in the registry's order; again at each change of a counter and at each bus event but a row's
-   work state, since only the bus tells that a session was made or removed. Limits: replies are not counted and no read
+   work state, since only the bus tells that a session was made or removed (each event the socket hands over while any count
+   stands resolves every session's folder again, a disk call each on the blocking pool; that is kept, since a session's folder
+   can change under the task). Limits: replies are not counted and no read
    marker of Slack's is used yet, `mentions` is 0 and `marks` is `unknown`; a post the hub did not receive (while its daemon was
    down, or while the socket reconnected) is not counted unless its channel delivers mail, whose pass recovers it, and a
    delete the hub is never told of (one lost in a reconnect, or of a post that has replies, which Slack may tell as a
@@ -1437,11 +1434,13 @@ bot identity, workspace name, read-pacing instant, name cache, member list (guar
    `reads_chat_counts` is written the state in one `chat.counts` frame right after its hello's reply and one frame with
    the latest state for each change after it, and no other connection any; `chat.seen {target, thread?, ts}` is admitted as every chat
    action (`Chat::admit`: the service runs, the row is current, its folder maps to the target's channel; else the refusal
-   is the usual `stale_row`, `stale_mapping` or `unmapped` and nothing changes) and moves that channel's mark to the
-   earlier of `ts` and the newest record received, so every reading connection is told; a seen from a thread's view
-   moves nothing yet. Limits: the first window to show a channel clears it for every window; a seen can race its own
-   post (a drawer that showed a post from its snapshot before the socket's event reached the counter leaves it counted
-   until the window sends its record again).
+   is the usual `stale_row`, `stale_mapping` or `unmapped` and nothing changes) and moves that channel's mark to
+   `ts`, so every reading connection is told; a seen from a thread's view moves nothing yet, and nor does one whose `ts` is
+   more than 60 s past the daemon's clock (the reply is the same), since a mark that far ahead would end the channel's
+   counting until its service restarts. Limits: the first window to show a channel clears it for every window, and any
+   client admitted for the channel, not only a window, may clear its count; a post deleted while a pass held its record
+   counts until the person reads the channel; a post Slack lists before an older one reaches the hub can be marked read
+   with it.
 
 The timestamp rule (exactly `<seconds>.<six digits>`) is wire's `Ts`; this crate builds only `Ts` values, so a record
 never holds another form.

@@ -18,7 +18,7 @@ async fn counting(fake: &FakeSlack) -> Rig {
     let rig = rig(fake).await;
     let target = ChatTarget { row: rig.alpha.clone(), workspace: "T0AAAA".into(), channel: ChatChannel::try_from("C0AAAA".to_string()).unwrap() };
     after_hello(&rig.services.chat, &rig.rows, &target).await;
-    drop(rig.services.chat.start_counts(rig.rows.clone(), rig.services.ws_events_tx.subscribe()));
+    rig.services.chat.start_counts(rig.rows.clone(), rig.services.ws_events_tx.subscribe());
     rig
 }
 
@@ -165,23 +165,6 @@ async fn a_window_that_reads_counts_is_told_each_change_and_a_shell_client_nothi
     assert!(!events_before_a_ping(&mut shell).await.iter().any(|o| o == op::CHAT_COUNTS));
 }
 
-/// Done-test case 1.
-#[tokio::test(flavor = "multi_thread")]
-async fn another_members_post_is_counted_on_every_session_of_its_folder() {
-    let (fake, lv) = live().await;
-    let rig = counting(&fake).await;
-    let second = rig.rows.insert(row("alpha2", &rig.folders[0])).workspace_id.clone();
-    let mut window = connect_counting(rig.services.clone()).await;
-    post(&lv, "C0AAAA", 1);
-    let counts = told(&mut window, |c| c.channels.iter().any(|c| c.rows.len() == 2)).await;
-    let mut named = counts.channels[0].rows.clone();
-    named.sort();
-    let mut want = vec![rig.alpha.clone(), second];
-    want.sort();
-    assert_eq!((named, counts.channels[0].posts), (want, 1));
-}
-
-/// Done-test case 2.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_seen_from_one_window_clears_the_count_in_every_window() {
     let (fake, lv) = live().await;
@@ -193,19 +176,23 @@ async fn a_seen_from_one_window_clears_the_count_in_every_window() {
     for w in [&mut a, &mut b] {
         told(w, |c| c.channels.len() == 2 && c.channels.iter().any(|c| c.posts == 2)).await;
     }
+    // A seen from a thread's view, and one a minute past the clock, change nothing, and are answered as any other.
+    let thread = a.ask(6, op::CHAT_SEEN, json!({"target": target(&rig.alpha, "C0AAAA"), "thread": stamp(1), "ts": stamp(2)})).await;
+    assert_eq!(code(&thread), "none");
+    assert_eq!(code(&seen(&mut a, 5, &rig.alpha, "C0AAAA", "9999999999.000000").await), "none");
+    assert_eq!(posts(&rig, "C0AAAA"), 2);
     assert_eq!(code(&seen(&mut a, 7, &rig.alpha, "C0AAAA", &stamp(2)).await), "none");
     // Both windows are told the channel is clear, the other channel kept.
     for w in [&mut a, &mut b] {
         let now = told(w, |c| c.channels.len() == 1).await;
         assert_eq!(now.channels[0].channel.as_str(), "C0BBBB");
     }
-    // A mark never moves back: an older seen, and one past the newest post, change nothing a later post does not.
+    // A mark never moves back: an older seen changes nothing a later post does not.
     assert_eq!(code(&seen(&mut a, 8, &rig.alpha, "C0AAAA", &stamp(1)).await), "none");
     post(&lv, "C0AAAA", 4);
     assert_eq!(told(&mut b, |c| c.channels.len() == 2).await.channels.iter().find(|c| c.channel.as_str() == "C0AAAA").unwrap().posts, 1);
 }
 
-/// Done-test case 3.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_persons_own_post_clears_what_came_before_it() {
     let (fake, lv) = live().await;
@@ -220,7 +207,6 @@ async fn the_persons_own_post_clears_what_came_before_it() {
     told(&mut window, empty).await;
 }
 
-/// Done-test case 4.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_sessions_post_and_another_apps_post_are_not_counted() {
     let (fake, lv) = live().await;

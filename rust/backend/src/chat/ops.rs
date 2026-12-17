@@ -424,18 +424,13 @@ pub(crate) async fn delete_post(req_id: u64, payload: serde_json::Value, chat: &
     reply(req_id, NAME, &res)
 }
 
-/// The lower bound of a session's read: Slack's history refuses a zero `oldest` written with six fraction digits
-/// (`invalid_ts_oldest`, measured), and a read asks for the newest messages whatever it is, so this is the first second.
-const READ_AFTER: &str = "1.000000";
+/// How far past the daemon's clock a `seen` may name, in seconds: a mark in the far future would end the channel's counting
+/// until the service restarts, so a broken client's `seen` that far ahead changes nothing.
+const SEEN_AHEAD: u64 = 60;
 
-/// `chat.read`: a session's read of its own channel, or of one thread of it, as the daemon's words (`read_lines`). After
-/// admission, as a delete's, and before any Slack call: the name must be the row's bound handle (`bad_request`). One
-/// `Api::scan` of the newest `MAX_CHAT_READ` messages before the request's `before` (the clock's now when absent), one
-/// name fill, no cursor and no write. A thread Slack does not find reads as no message; any other refusal is logged once
-/// with why (`log_read_refused`).
-/// A window's record of the newest post it showed in a channel: the channel's mark moves up to it, never back and never past
-/// the newest post the hub received. Admitted as every chat action, so a stale row or another channel changes nothing. A
-/// seen from a thread's view changes nothing yet: replies are not counted.
+/// A window's record of the newest post it showed in a channel: the channel's mark moves up to it, never back. Admitted as
+/// every chat action, so a stale row or another channel changes nothing. A seen from a thread's view changes nothing yet:
+/// replies are not counted. Nor does a time more than `SEEN_AHEAD` past the clock; the reply is the same.
 pub(crate) async fn seen(req_id: u64, payload: serde_json::Value, chat: &Arc<Chat>, rows: &Workspaces) -> Result<HandlerOutput> {
     const NAME: &str = op::CHAT_SEEN;
     let req = match decode::<ChatSeenReq>(payload) {
@@ -445,12 +440,23 @@ pub(crate) async fn seen(req_id: u64, payload: serde_json::Value, chat: &Arc<Cha
     if let Err(c) = admitted(chat, rows, req.target.clone()).await {
         return Ok(refuse(req_id, NAME, c));
     }
-    if req.thread.is_none() {
-        chat.hub().seen(&req.target.workspace, req.target.channel.as_str(), &req.ts);
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let ahead = req.ts.as_str().split_once('.').and_then(|(secs, _)| secs.parse::<u128>().ok()).is_none_or(|secs| secs > u128::from(now + SEEN_AHEAD));
+    if req.thread.is_none() && !ahead {
+        chat.hub().count_with(&req.target.workspace, |c| c.seen(req.target.channel.as_str(), &req.ts));
     }
     reply(req_id, NAME, &ChatSeenRes {})
 }
 
+/// The lower bound of a session's read: Slack's history refuses a zero `oldest` written with six fraction digits
+/// (`invalid_ts_oldest`, measured), and a read asks for the newest messages whatever it is, so this is the first second.
+const READ_AFTER: &str = "1.000000";
+
+/// `chat.read`: a session's read of its own channel, or of one thread of it, as the daemon's words (`read_lines`). After
+/// admission, as a delete's, and before any Slack call: the name must be the row's bound handle (`bad_request`). One
+/// `Api::scan` of the newest `MAX_CHAT_READ` messages before the request's `before` (the clock's now when absent), one
+/// name fill, no cursor and no write. A thread Slack does not find reads as no message; any other refusal is logged once
+/// with why (`log_read_refused`).
 pub(crate) async fn read(req_id: u64, payload: serde_json::Value, chat: &Arc<Chat>, rows: &Workspaces) -> Result<HandlerOutput> {
     const NAME: &str = op::CHAT_READ;
     let req = match decode::<ChatReadReq>(payload) {

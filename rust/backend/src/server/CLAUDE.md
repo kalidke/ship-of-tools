@@ -232,12 +232,6 @@ of each.
     closed bus writes nothing. Limit: the signal is all there is. Nothing resends a dropped event and only the window's chat
     recovers from `bus.lost`, no other pane: a window refetches on its next change or reconnect (guarantee
     4's replay covers only the revision ring's events). A monitor lag while unsubscribed is consumed unreported.
-    A second event is a latest state too: `chat.counts`, the counts of new posts in the project chat (wire guarantee 12, chat's
-    guarantee 38). A control connection whose hello says `reads_chat_counts` takes the state the hub holds and a reader
-    of every change after it in one step (`Watcher::read_counts`, a `watch` value of the hub's, as the update's reader is),
-    is written the state in one `chat.counts` frame right after its hello's reply (`serve_control`), and then one frame
-    carrying the latest state for each change, so several changes between two passes of the loop are one frame, nothing is
-    told twice and the event needs no `bus.lost`; no other connection is written one, and a hub with no chat writes none.
     One event is not a bus item and cannot be lost: `update.state`, the state of this daemon's update (wire guarantee
     16, owned by distribution's `update::Status`). A control connection asks that owner once, on the
     line that builds its hello's reply, for the state it holds and a reader of every change after it
@@ -255,6 +249,11 @@ of each.
     age of the last check (`checked_s`) is counted when a frame is written and no event follows its growing; an event
     written to a peer that has just closed ends that connection's handler with an error, as for every event (a
     reading's end that changes the state while a client closes; `docs/defects.md` item EVENT-TO-A-CLOSED-PEER-IS-AN-ERROR-END).
+    A second event is a latest state of the same kind: `chat.counts`, the counts of new posts in the project chat (wire guarantee
+    12, chat's guarantee 38). A control connection whose hello says `reads_chat_counts` takes the state the hub holds and a
+    reader of every change after it in one step (`Watcher::read_counts`, a `watch` value of the hub's), is written the state in
+    one `chat.counts` frame right after its hello's reply (`serve_control`), and then one frame for each change; no other
+    connection is written one. A daemon whose chat is off writes the one empty state.
 17. **A window's report of what it shows lives on its connection and ends with it; the read answers for the window in use.**
     `clients_shown.rs`: `fe.shown` (wire guarantee 18) stores the request on the connection's roster entry
     (`ClientInfo.shown`, set by `Clients::declare_shown` under the roster's lock, with its arrival instant), replacing the

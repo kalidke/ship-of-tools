@@ -9,7 +9,6 @@ use std::sync::{Arc, Weak};
 use sot_chat::config::Resolution;
 use sot_protocol::ops::{ChatChannel, ChatCount, ChatCounts, ChatMarks, MAX_COUNTED, MAX_COUNT_ROWS};
 use tokio::sync::broadcast;
-use tokio::task::JoinHandle;
 
 use super::watch::Hub;
 use super::{Chat, Listener};
@@ -21,8 +20,8 @@ const WORK_STATE: &str = "agent_state";
 impl<L: Listener> Chat<L> {
     /// Start the task that publishes the counts, from the hub's counters and `rows`, again at each change of a counter and
     /// at each session made or removed (`bus`, the workspace bus). It ends when the chat is gone or the bus is.
-    pub(crate) fn start_counts(self: &Arc<Self>, rows: Workspaces, bus: broadcast::Receiver<WorkspaceChanged>) -> JoinHandle<()> {
-        tokio::spawn(publish(Arc::downgrade(self), self.hub.clone(), rows, bus))
+    pub(crate) fn start_counts(self: &Arc<Self>, rows: Workspaces, bus: broadcast::Receiver<WorkspaceChanged>) {
+        tokio::spawn(publish(Arc::downgrade(self), self.hub.clone(), rows, bus));
     }
 
     /// The (session, workspace, channel) of every session whose folder maps to a channel now, the inert anchor never.
@@ -81,3 +80,7 @@ fn counts_of(counted: &[(String, String, sot_chat::count::Count)], sessions: &[(
         .collect();
     ChatCounts { channels }
 }
+
+#[cfg(test)]
+#[path = "counts_tests.rs"]
+mod tests;

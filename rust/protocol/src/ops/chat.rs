@@ -1046,8 +1046,7 @@ pub struct ChatStatusEvt {
 }
 
 /// `chat.seen`: a Chat drawer showed the person this channel's newest post, `ts`, or, with `thread`, that thread's. The
-/// hub moves the read mark of the channel (or the thread) to the earlier of `ts` and the newest post it has received, and
-/// never back; the reply is empty.
+/// hub moves the read mark of the channel (or the thread) to `ts`, and never back; the reply is empty.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ChatSeenReq {
     pub target: ChatTarget,
