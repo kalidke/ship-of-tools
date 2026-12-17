@@ -66,7 +66,7 @@ impl State {
         let mult = self.canvas.text_scale_mult();
         self.apply_text_scale(0.5);
         let roomy = frame(self)?;
-        let mut tight = String::new();
+        let (mut tight, mut last) = (String::new(), String::new());
         for step in 0..=60u8 {
             self.apply_text_scale(0.5 + f32::from(step) * 0.05);
             let drawn = frame(self)?;
@@ -74,11 +74,12 @@ impl State {
                 tight = drawn;
                 break;
             }
+            last = drawn;
         }
         self.apply_text_scale(mult);
         println!("update-mark preparing={preparing:?} ready={ready:?} roomy={roomy:?} tight={tight:?}");
         anyhow::ensure!(roomy.contains("update 9.9.9 ready: quit keeping sessions, then start again"), "a border with room drew {roomy:?}");
-        anyhow::ensure!(tight.contains("9.9.9 ready") && !tight.contains("quit keeping"), "no text size drew the short words without the long ones, last {tight:?}");
+        anyhow::ensure!(tight.contains("9.9.9 ready") && !tight.contains("quit keeping"), "no text size drew the short words without the long ones, the last frame drew {last:?}");
         anyhow::ensure!(preparing.contains("9.9.9 preparing") && !preparing.contains("9.9.7"), "the frame after preparing drew {preparing:?}");
         anyhow::ensure!(matches!((stamp, mark), (Some(stamp), Some(mark)) if stamp < mark), "the mark is not after the stamp: {ready:?}");
 
