@@ -284,8 +284,8 @@ pub(crate) fn complete(bytes: &[u8]) -> &[u8] {
 /// inbox read at a time as a poll reads it (the shared lock where this box appends itself). It moves no cursor and
 /// creates no inbox (each one's lock sidecar is, as in a poll). A held lock or any read error (a stray directory named
 /// `x.jsonl` included, and an inbox listed and gone by its read) fails the whole read with that inbox's name, never a
-/// skip: a skipped inbox could let a line be filed twice. Only an absent `inbox/` folder reads as empty. Any other lock fault is logged and that inbox is read unlocked.
-#[allow(dead_code, reason = "the chat's rebuild is its caller, not yet built")]
+/// skip: a skipped inbox could let a line be filed twice. Only an absent `inbox/` folder reads as empty, and an inbox
+/// not there at the listing is not read. Any other lock fault is logged and that inbox is read unlocked.
 pub fn lines_from(comm_home: &Path, from: &str, env: &sot_platform::host::env::Env) -> Result<Vec<String>, String> {
     let dir = comm_home.join("inbox");
     let entries = match std::fs::read_dir(&dir) {

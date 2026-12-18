@@ -151,11 +151,13 @@ Reading:
   "try again" (poll exits 75 and moves nothing); any other lock fault is named and the read runs unlocked, covered by
   the cursor's hash.
 - One more reader, `mail::inbox::lines_from(comm_home, from, env)`, returns the `msg` of every complete line from one
-  sender across every `inbox/*.jsonl`, in each file's order, the inboxes in file-name order, one inbox read at a time under the same shared lock. It moves
-  no cursor, writes no registry entry, creates no inbox and names no handle (it creates each inbox's lock sidecar, as a
-  poll does); a held lock or any read error (a stray directory named `x.jsonl` included, and an inbox listed and gone by its
-  read, since a skipped inbox could let a line be filed twice) fails the whole read; only an absent `inbox/` folder
-  reads as empty, any other lock fault is logged and that inbox is read
+  sender across every `inbox/*.jsonl`, in each file's order, the inboxes in file-name order, one inbox read at a time
+  under the same shared lock. It moves no cursor, writes no registry entry, creates no inbox and names no handle (it
+  creates each inbox's lock sidecar, as a poll does). It reads the inboxes the folder's listing names: one not there
+  at the listing is not read, and an absent `inbox/` folder reads as empty. A held lock or any read error of a listed
+  inbox (a stray directory named `x.jsonl` included, and an inbox listed and gone by its read, since a skipped inbox
+  could let a line be filed twice) fails the whole read
+  (`an_inbox_listed_and_gone_at_its_read_fails_the_whole_read`); any other lock fault is logged and that inbox is read
   unlocked. It is a blocking read (up to 3 s on a held lock), so an async caller runs it on a blocking thread.
 - Unread mail is a line past the cursor that is a JSON object whose `to` is the handle and whose `from` is not; a
   broadcast copy (`to` empty) is shown at the next poll and never counted. One rule counts (`mail::cursor::counts`), for
