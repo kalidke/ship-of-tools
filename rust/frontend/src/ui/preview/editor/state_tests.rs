@@ -1380,6 +1380,18 @@ fn escape_on_an_edited_buffer_draws_the_discard_prompt_and_any_other_key_takes_i
 }
 
 #[test]
+fn the_edit_chord_stops_the_edit_as_escape_does() {
+    let mut h = Harness::new("alpha\nbeta", 40);
+    assert!(matches!(h.press_key(Some(Action::EditExit), None), Some(EditorKey::Closed)), "a clean buffer closes");
+    assert!(!h.editor.is_editing());
+    let mut h = Harness::new("alpha\nbeta", 40);
+    h.press_key(None, Some("x"));
+    assert!(matches!(h.press_key(Some(Action::EditExit), None), Some(EditorKey::ConfirmDiscard)));
+    assert!(h.footer().contains("DISCARD UNSAVED EDITS?"), "{}", h.footer());
+    assert!(h.editor.is_editing());
+}
+
+#[test]
 fn a_pane_with_no_width_is_not_shaped_for_and_is_when_it_returns() {
     let mut h = Harness::new("alpha", 40);
     h.press_key(None, Some("x"));

@@ -443,7 +443,7 @@ impl State {
         anyhow::ensure!(self.raster.roi().is_none(), "the picture's region is recorded as {:?}", self.raster.roi().map(|r| r.node_id.clone()));
         anyhow::ensure!(self.preview_pane_name().is_none(), "the pane is titled {:?} over the picture", self.preview_pane_name());
         anyhow::ensure!(!self.begin_scale_entry(), "the scale prompt opened for the fired file over the picture");
-        // Nor the fired file's caption under the picture, nor `e`'s edit of the fired file.
+        // Nor the fired file's caption under the picture, nor the edit chord's edit of the fired file.
         let row_key = self.active_result_row_key().ok_or_else(|| anyhow::anyhow!("no row key for the caption"))?;
         self.overlays.set_caption(row_key.clone(), "files:fig.png".into(), "the fired file's caption".into());
         let pane = crate::ui::render::quad::ScreenRect { x: 0.0, y: 0.0, w: 400.0, h: 300.0 };

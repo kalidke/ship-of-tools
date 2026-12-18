@@ -188,7 +188,7 @@ These remove the highlight of a selection, and so stop sharing it; select again 
 
 - showing another file, or switching to another session;
 - on a PDF, turning the page or showing the canvas;
-- opening the editor (`e`);
+- opening the editor (`Ctrl+e`);
 - a change to the file, which refreshes its preview, or to the text size;
 - in a markdown preview, an equation, a figure or a code block's colors appearing, each of which lays the document
   out again. They appear a moment after the file is shown, so select once the document has settled.
@@ -197,7 +197,7 @@ These hide a drawing, and so stop sharing it until its image, its page or the ca
 when it is shared again by itself:
 
 - showing another file, another page of the PDF, or the canvas over the image;
-- opening the editor (`e`);
+- opening the editor (`Ctrl+e`);
 - switching to another session.
 
 A file written again while its drawing is on screen does not stop the sharing, and does not renew it: the ink stays

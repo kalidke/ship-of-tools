@@ -971,3 +971,31 @@ fn the_home_chord_converts_on_every_os() {
         "an override reaches the view, a symbol as its unshifted key with Shift and Escape as itself; Enter has no form and a bare j is typed text"
     );
 }
+
+/// Editing starts with `Primary+e` in the preview pane alone: a bare `e` does nothing there, and the chord means nothing in a
+/// prompt, the navigation pane or a drawer. In the editor the same chord is the exit, which Escape's `input.cancel` stays.
+#[test]
+fn primary_e_starts_the_edit_in_the_preview_and_stops_it_in_the_editor_and_a_bare_e_does_neither() {
+    use crate::ui::input::help::{Context, Pane};
+    let b = KeyBindings::defaults();
+    let resolve = |context: &Context, key: &str, modifiers| {
+        b.resolve(&Key::Character(key.into()), None, modifiers, context.consumes_text(), |a| context.allows(a))
+            .map(|a| a.spec().name)
+    };
+    let preview = Context { pane: Pane::Preview, file: Some("example.txt".into()), editable: true, ..Context::default() };
+    assert_eq!(resolve(&preview, "e", primary()), Some("preview.edit"));
+    assert_eq!(resolve(&preview, "e", Modifiers::default()), None);
+    let editor = Context { editing: true, ..preview.clone() };
+    assert_eq!(resolve(&editor, "e", primary()), Some("edit.exit"));
+    for other in [
+        Context { pane: Pane::Nav, prompt: true, ..preview.clone() },
+        Context { pane: Pane::Nav, ..preview.clone() },
+        Context { pane: Pane::Agent, ..preview.clone() },
+        Context { pane: Pane::Repl, ..preview.clone() },
+        Context { pane: Pane::Chat, ..preview.clone() },
+        Context { picker: true, pane: Pane::Nav, ..preview.clone() },
+    ] {
+        assert_eq!(resolve(&other, "e", primary()), None, "{other:?}");
+    }
+    assert_eq!(resolve(&editor, "Escape", Modifiers::default()), None, "Escape is a named key, not a character");
+}

@@ -199,11 +199,11 @@ elsewhere; it still updates as it changes on disk.
 
 ### Edit a file yourself
 
-With the preview focused (`Ctrl+Right`), `e` opens the displayed file in the
-built-in editor in the preview pane; `Ctrl+s` saves and `Escape` closes it,
+With the preview focused (`Ctrl+Right`), `Ctrl+e` (`Cmd+e` on macOS) opens the displayed file in the
+built-in editor in the preview pane; `Ctrl+s` saves and `Escape` or `Ctrl+e` closes it,
 asking first if there are unsaved edits. When the entry has a concept
 annotation (a note about it, written by you or the agent and kept under
-`.concept/`), `e` edits the annotation instead; see
+`.concept/`), `Ctrl+e` edits the annotation instead; see
 [The concept layer](guide/concept-layer.md).
 
 In the editor, `ArrowUp` and `ArrowDown` move by the row shown on screen, so in

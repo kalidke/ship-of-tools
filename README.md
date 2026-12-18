@@ -40,7 +40,7 @@ Compared with Claude Code next to a REPL in tmux, or with VS Code, its Julia ext
 - Claude Code sessions run Julia in the session's persistent REPL, and each run appears in your REPL drawer.
 - Sessions message each other over a built-in relay and can start sessions for worktrees and other repos.
 - An agent can open a file or figure in your preview pane to show you what it produced, and you can hand it a file path or a cropped region of an image.
-- There is no diff view of its own: you review the agent's edits in the preview pane, which follows a file as it changes on disk, in the REPL drawer, which shows every run the agent made, and with `git` in a shell session. To change a file yourself, focus the preview and press `e` for the built-in editor; `Ctrl+s` saves.
+- There is no diff view of its own: you review the agent's edits in the preview pane, which follows a file as it changes on disk, in the REPL drawer, which shows every run the agent made, and with `git` in a shell session. To change a file yourself, focus the preview and press `Ctrl+e` (`Cmd+e` on macOS) for the built-in editor; `Ctrl+s` saves.
 
 **Julia live loop**
 - A persistent REPL per session. `r` on a `.jl` file runs it in a fresh REPL, restarting the session's REPL and dropping whatever the agent had built in `Main`; `Shift+r` includes it in the current one. The drawer is Ship of Tools' own input line, with pkg mode (`]`) and history, but no `?` help, `;` shell or Tab completion. See [Dispatching code](https://kalidke.github.io/ship-of-tools/stable/guide/repl#Dispatching-code).

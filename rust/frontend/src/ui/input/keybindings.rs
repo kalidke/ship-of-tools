@@ -165,7 +165,7 @@ actions! {
     PreviewCopySelection, "preview.copy_selection", ["Primary+c", "Primary+Shift+c"], "Copy selection", "Copy selected preview text, or the words selected on a PDF page, to the clipboard.", "Text", CopyText;
     CaptureRegion, "preview.capture", ["c"], "Send visible region", "Crop the visible image region and attach it to the agent input.", "Image", Image;
     CopyRegion, "preview.capture_copy", ["Primary+c"], "Copy the region's line", "Crop the visible image region and copy a line of text that names the cropped picture (a file on the computer that runs the session) to the clipboard; nothing is sent to the agent.", "Image", Image;
-    EditFile, "preview.edit", ["e"], "Edit", "Edit the displayed file or its concept annotation.", "Text", PreviewFile;
+    EditFile, "preview.edit", ["Primary+e"], "Edit", "Edit the displayed file or its concept annotation.", "Text", PreviewFile;
     ScrollPageUp, "view.page_up", ["PageUp"], "Scroll up", "Scroll back through this pane.", "Scroll", PageScroll;
     ScrollPageDown, "view.page_down", ["PageDown"], "Scroll down", "Scroll forward through this pane.", "Scroll", PageScroll;
     PreviewUp, "preview.up", ["ArrowUp"], "Scroll up one line", "Move up through the displayed text.", "Text", Text;
@@ -215,6 +215,7 @@ actions! {
     EditPageDown, "edit.page_down", ["PageDown", "Shift+PageDown"], "Page down", "Move the editor cursor down a third of the pane's rows, by rows as shown on screen. Hold Shift to extend the selection.", "Editor", Edit;
     EditStart, "edit.start", ["Ctrl+Home", "Shift+Ctrl+Home"], "Document start", "Move the editor cursor. Hold Shift to extend the selection.", "Editor", Edit;
     EditFinish, "edit.finish", ["Ctrl+End", "Shift+Ctrl+End"], "Document end", "Move the editor cursor. Hold Shift to extend the selection.", "Editor", Edit;
+    EditExit, "edit.exit", ["Primary+e"], "Stop editing", "Stop editing as Escape does: the editor closes, or asks first when there are unsaved edits.", "Editor", Edit;
     EditSave, "edit.save", ["Ctrl+s", "Super+s"], "Save edits", "Save the current file or concept annotation.", "Editor", Edit;
     Cancel, "input.cancel", ["Escape"], "Cancel or close", "Cancel the current input. Unsaved edits require confirmation.", "Input", Modal;
     Confirm, "input.confirm", ["Enter"], "Confirm input", "Submit the entered filename or value.", "Input", Prompt;

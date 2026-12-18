@@ -71,9 +71,9 @@ selected file: markdown rendered, images shown, `.jl` files
 syntax-highlighted, PDF pages rasterized, and a poster frame for video.
 
 To edit a file yourself, move focus to the preview (`Ctrl+Right`) and press
-`e`: the file opens in the built-in editor in the preview pane. `Ctrl+s`
-saves; `Escape` closes it, and asks first if there are unsaved edits. When the
-entry has a concept annotation, `e` edits the annotation instead.
+`Ctrl+e` (`Cmd+e` on macOS): the file opens in the built-in editor in the preview pane. `Ctrl+s`
+saves; `Escape` or the same `Ctrl+e` closes it, and asks first if there are unsaved edits. When the
+entry has a concept annotation, `Ctrl+e` edits the annotation instead.
 
 ```@raw html
 <DemoShot name="nav-files" caption="Files mode with src/DemoProject.jl selected; its source in the preview." />

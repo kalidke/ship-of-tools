@@ -40,6 +40,8 @@ quit key and Escape. Each does what it does when typed in the preview pane, and 
 takes the keyboard from the page. Every other key is the page's. A key you rebind to one of these actions moves with it,
 unless it is one a page view cannot name (Enter, Tab, Space, Home and the like): that one is not passed on.
 
+`Primary+e`, which starts editing in the preview pane, is not among them: it goes to the page.
+
 Limits, which a page loses to the window: Ctrl+Arrow (so it does not move the cursor by word in the page's text fields),
 F5, and Ctrl+`=`, Ctrl+`-` and Ctrl+`0` (the window's text size, not the page's zoom).
 - Escape inside a page is the window's, not the page's: it does what it does typed in the preview pane, undoing the
@@ -236,7 +238,7 @@ Normal text entry and terminal-application controls retain their own input handl
 | `preview.copy_selection` | `Primary+c` / `Primary+Shift+c` | Copy selected preview text, or the words selected on a PDF page, to the clipboard. |
 | `preview.capture` | `c` | Crop the visible image region and attach it to the agent input. |
 | `preview.capture_copy` | `Primary+c` | Crop the visible image region and copy a line of text that names the cropped picture (a file on the computer that runs the session) to the clipboard; nothing is sent to the agent. |
-| `preview.edit` | `e` | Edit the displayed file or its concept annotation. |
+| `preview.edit` | `Primary+e` | Edit the displayed file or its concept annotation. |
 | `view.page_up` | `PageUp` | Scroll back through this pane. |
 | `view.page_down` | `PageDown` | Scroll forward through this pane. |
 | `preview.up` | `ArrowUp` | Move up through the displayed text. |
@@ -286,6 +288,7 @@ Normal text entry and terminal-application controls retain their own input handl
 | `edit.page_down` | `PageDown` / `Shift+PageDown` | Move the editor cursor down a third of the pane's rows, by rows as shown on screen. Hold Shift to extend the selection. |
 | `edit.start` | `Ctrl+Home` / `Shift+Ctrl+Home` | Move the editor cursor. Hold Shift to extend the selection. |
 | `edit.finish` | `Ctrl+End` / `Shift+Ctrl+End` | Move the editor cursor. Hold Shift to extend the selection. |
+| `edit.exit` | `Primary+e` | Stop editing as Escape does: the editor closes, or asks first when there are unsaved edits. |
 | `edit.save` | `Ctrl+s` / `Super+s` | Save the current file or concept annotation. |
 | `input.cancel` | `Escape` | Cancel the current input. Unsaved edits require confirmation. |
 | `input.confirm` | `Enter` | Submit the entered filename or value. |

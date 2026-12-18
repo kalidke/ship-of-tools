@@ -11,7 +11,7 @@ use crate::ui::preview::shaped::ShapedPreview;
 use std::time::{Duration, Instant};
 
 /// Active concept-annotation edit. `None` when the preview pane is in
-/// read-only view mode (the default); `Some` when the user pressed `e`
+/// read-only view mode (the default); `Some` when the user pressed `Primary+e`
 /// on a cursored annotation. Carries enough context to fire a
 /// well-formed `concept.write` and to discriminate a stale-write
 /// refusal from a fresh-edit refusal.
@@ -543,7 +543,7 @@ impl Editor {
             // Any other key: ignored. Banner stays up until the user picks r or k.
             return Some(EditorKey::StaleAnswered);
         }
-        if action == Some(Action::Cancel) && !repeat {
+        if matches!(action, Some(Action::Cancel | Action::EditExit)) && !repeat {
             // Dirty buffer → confirm modal.
             // Clean buffer → discard right
             // away (no value in asking when

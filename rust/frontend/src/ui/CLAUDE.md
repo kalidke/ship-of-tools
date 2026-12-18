@@ -492,7 +492,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
 - `Editor` privately owns the preview pane's editor: the active `EditState` (its fields private: target, expected hash,
   header, baseline, buffer, discard prompt, stale banner, file node and version), the file edit whose `file.read` it
   armed, and the shaped buffer with the index of its rows and what it was shaped from, rebuilt from the edit and absent
-  without one. A key in edit mode returns one `EditorKey`; the discard prompt and the stale banner take only their
+  without one. Editing starts with `preview.edit` (`Primary+e`, in the preview pane only; a bare `e` does nothing there) and ends with Escape or `edit.exit`, the same chord, which is bound in the editor's scope alone and which the editor treats as `input.cancel`, so no prompt takes it; from a page in the preview it is the page's (a page's chords are the window's `Global`, `Quit`, `Restore` and `Reading` actions only). The maintainer asked on 2026-12-18 that a letter typed by mistake not open the editor. A key in edit mode returns one `EditorKey`; the discard prompt and the stale banner take only their
   answers, and a stale file reload arms its `file.read` before it is sent. A `file.read` opens an edit only for the
   armed node. A landed save snaps the baseline; a stale refusal raises the banner. A row parks the edit, never the
   shaped buffer or the armed read; a first visit closes it. State sends, re-shapes (`rebuild_edit_preview`) and

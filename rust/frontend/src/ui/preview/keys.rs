@@ -53,7 +53,7 @@ pub(in crate::ui) fn preview_action_key(state: &mut State, action: Option<Action
         Some(action @ (Action::CaptureRegion | Action::CopyRegion)) if !repeat => {
             state.capture_roi(crop_purpose(action));
         }
-        // `e` enters edit mode for the cursored
+        // `Primary+e` enters edit mode for the cursored
         // annotation, if there is one. Per the
         // 2026-05-15T21:32Z spec: modal text input,
         // minimal scope, no auto-clobber on save.

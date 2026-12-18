@@ -401,7 +401,7 @@ struct State {
     /// one-shot parse latch and failed parses' backoff (2026-07-02: a fast-failing kernel once drew ~4.7k
     /// file.parse/s). Lazy, per file, on view; a `preview.changed` for the file, a row change and a reconnect drop it.
     drift: DriftCheck,
-    /// The preview pane's editor: the active annotation or file edit (`e` enters, `Esc` discards; a save carries
+    /// The preview pane's editor: the active annotation or file edit (`Primary+e` enters; `Esc` or `Primary+e` ends it, asking first when edits are unsaved; a save carries
     /// its `expected_ast_hash` or file version so the backend's stale gate engages), the file edit awaiting its
     /// `file.read`, and the shaped buffer drawn in place of the file preview.
     editor: Editor,
