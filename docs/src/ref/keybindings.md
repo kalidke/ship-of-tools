@@ -37,10 +37,8 @@ into it gives it the keyboard too (measured on Linux; on Windows the code is wri
 window's own keys still act from inside the page: the Help keys, F5 and F11, the text size keys, the focus moves between
 panes, `Alt+=` and `Alt++` for the layout, the screenshot, the session order, the home page key, the four drawers, the
 quit key and Escape. Each does what it does when typed in the preview pane, and a key that moves the focus (a drawer, a focus move)
-takes the keyboard from the page. Every other key is the page's. A key you rebind to one of these actions moves with it,
+takes the keyboard from the page. Every other key is the page's, `Primary+e` too, so an `.html` file shown in the preview cannot be edited from the window while its page shows. A key you rebind to one of these actions moves with it,
 unless it is one a page view cannot name (Enter, Tab, Space, Home and the like): that one is not passed on.
-
-`Primary+e`, which starts editing in the preview pane, is not among them: it goes to the page.
 
 Limits, which a page loses to the window: Ctrl+Arrow (so it does not move the cursor by word in the page's text fields),
 F5, and Ctrl+`=`, Ctrl+`-` and Ctrl+`0` (the window's text size, not the page's zoom).
@@ -210,7 +208,7 @@ Normal text entry and terminal-application controls retain their own input handl
 | `session.destroy` | `Primary+Shift+x` | Press twice to destroy the selected session. Any other command cancels confirmation. Destroying the session in view moves the view to the next session in the Sessions list, which runs across computers: the one below it, else the one above, or the empty default view when no session remains. |
 | `file.open` | `Primary+o` | Open HTML, video or an interactive document in the browser; Julia files open in Pluto. |
 | `file.docs` | `Primary+Shift+w` | Open the built documentation site for this file in the browser. |
-| `file.execute` | `Primary+Shift+e` | Render a Quarto document and execute its code chunks. |
+| `file.execute` | `Primary+Shift+g` | Render a Quarto document and execute its code chunks. |
 | `files.download` | `Primary+Shift+d` | Download the selected file to the frontend machine. |
 | `files.upload` | `Primary+u` | Choose local files to upload into the selected directory. |
 | `files.run_fresh` | `Primary+r` | Restart Julia in this project and run the selected Julia file. Existing REPL variables are cleared. |
@@ -267,7 +265,7 @@ Normal text entry and terminal-application controls retain their own input handl
 | `help.cheatsheet` | `Primary+p` | Write a printable page of every listed action and its loaded shortcuts, and open it in the browser (print or save as PDF there). |
 | `help.close` | `Escape` | Return to work in the Help drawer. |
 | `files.confirm_delete` | `y` / `Shift+y` | Delete the file named in the confirmation prompt. Any other key cancels. |
-| `edit.confirm_discard` | `y` / `Shift+y` / `Escape` | Discard unsaved edits and close the editor. Another key returns to editing. |
+| `edit.confirm_discard` | `y` / `Shift+y` / `Escape` / `Primary+e` | Discard unsaved edits and close the editor. Another key returns to editing. |
 | `edit.reload` | `r` / `Shift+r` | Discard this edit buffer and reload the externally changed file. |
 | `edit.keep` | `k` / `Shift+k` | Dismiss the external-change warning and continue editing. |
 | `edit.undo` | `Ctrl+z` / `Super+z` | Undo in the editor. |

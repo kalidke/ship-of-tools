@@ -372,7 +372,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   fired target. No stronger transaction identity is claimed. The native result fixture reaches the fired target and
   the aim through the owner's operations; its ROI assertions stay intact.
 - `InstalledPreviewSource` privately owns what the last admitted preview reply installed: its mime and bytes, the node
-  it answered (what `Primary+o`, `Primary+Shift+w` and `Primary+Shift+e` act on, never the fired target), its physical scale and, for a markdown reply with a
+  it answered (what `Primary+o`, `Primary+Shift+w` and `Primary+Shift+g` act on, never the fired target), its physical scale and, for a markdown reply with a
   node, the document's node and workspace. It is one Clone value: a row's snapshot carries it whole and restores it
   before the repaint, and a first visit clears it whole, so the bytes, node and calibration are always the latest
   reply's. It also holds whether the last install was the chat's picture (`chat_picture`, set only after `install_chat_picture`'s own install,
@@ -492,20 +492,11 @@ The remaining concepts below still reach shared fields through `impl State` bloc
 - `Editor` privately owns the preview pane's editor: the active `EditState` (its fields private: target, expected hash,
   header, baseline, buffer, discard prompt, stale banner, file node and version), the file edit whose `file.read` it
   armed, and the shaped buffer with the index of its rows and what it was shaped from, rebuilt from the edit and absent
-  without one. Editing starts with `preview.edit` (`Primary+e`, in the preview pane only; a bare `e` does nothing there) and ends with Escape or `edit.exit`, the same chord, which is bound in the editor's scope alone and which the editor treats as `input.cancel`, so no prompt takes it; from a page in the preview it is the page's (a page's chords are the window's `Global`, `Quit`, `Restore` and `Reading` actions only). The maintainer asked on 2026-12-18 that a letter typed by mistake not open the editor. A key in edit mode returns one `EditorKey`; the discard prompt and the stale banner take only their
+  without one. Editing starts with `preview.edit` (`Primary+e`, in the preview pane only; a bare `e` does nothing there) and ends with Escape or `edit.exit`, the same chord, which is bound in the editor's scope alone and which the editor treats as `input.cancel`, so no prompt takes it, and at the discard question it is `edit.confirm_discard`'s chord too; from a page in the preview it is the page's (a page's chords are the window's `Global`, `Quit`, `Restore` and `Reading` actions only). A key in edit mode returns one `EditorKey`; the discard prompt and the stale banner take only their
   answers, and a stale file reload arms its `file.read` before it is sent. A `file.read` opens an edit only for the
   armed node. A landed save snaps the baseline; a stale refusal raises the banner. A row parks the edit, never the
   shaped buffer or the armed read; a first visit closes it. State sends, re-shapes (`rebuild_edit_preview`) and
   repaints.
-- A default binding that acts outside the window's own view (a run, an upload, a download, a browser, the clipboard, the
-  agent's input, ending a session) is a `Primary` chord in the panes that take no text, so fast typing there runs none
-  of them: `files.run_fresh` `Primary+r`, `files.run_current` `Primary+Shift+r`, `files.download` `Primary+Shift+d`
-  (`Primary+d` deletes), `files.upload` `Primary+u`, `file.open` `Primary+o`, `file.execute` `Primary+Shift+e`,
-  `file.docs` `Primary+Shift+w`, `files.copy_path` `Primary+c` (its bare `c` is gone), `session.destroy`
-  `Primary+Shift+x`, `preview.capture` `Primary+Shift+a` (`Primary+c` is the region copy, `Primary+Shift+c` the
-  selection copy) and `preview.copy_code` `Primary+y`. Bindings that change only the window's view keep bare keys, and
-  so do the confirmation prompts. The maintainer asked on 2026-12-18 that `r`, `d`, `u` and `o` move to Ctrl chords.
-  `keybindings_tests.rs` pins the table.
   - The bar. The cursor is not a character of the shaped text (`EditState::spans` is the header, the body and the
     footer alone): the render pass draws it as a bar at `Editor::cursor_place` (`State::edit_cursor_rect`, in
     `paint_text_selections`, over the selection's bands and under the glyphs), so it cannot move a wrap. The bar is
@@ -2111,6 +2102,16 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   binding and no "press ?" wording in hints; a bare-text chord never fires where the pane consumes typed text
   (`Chord::is_bare_text`). A `keybindings.toml` entry replaces that action's default chords. If Ctrl+? fails on a
   layout, fix the chord normalization, never add a bare-key fallback.
+- A default binding that acts outside the window's own view (a run, an upload, a download, a browser, the clipboard, the
+  agent's input, ending a session) is a `Primary` chord in the panes that take no text, so fast typing there runs none
+  of them: `files.run_fresh` `Primary+r`, `files.run_current` `Primary+Shift+r`, `files.download` `Primary+Shift+d`
+  (`Primary+d` deletes), `files.upload` `Primary+u`, `file.open` `Primary+o`, `file.execute` `Primary+Shift+g` (not `Primary+Shift+e`, one Shift from the edit key),
+  `file.docs` `Primary+Shift+w`, `files.copy_path` `Primary+c` (its bare `c` is gone), `session.destroy`
+  `Primary+Shift+x`, `preview.capture` `Primary+Shift+a` (`Primary+c` is the region copy, `Primary+Shift+c` the
+  selection copy) and `preview.copy_code` `Primary+y`. Bindings that change only the window's view keep bare keys, and
+  so do the confirmation prompts.
+  `keybindings_tests.rs` pins the table.
+  A test also pins that no two actions with one default chord are allowed in one context.
 - `[display] fullscreen_vsync_pin` defaults false and is a per-box choice (persist/settings.rs; applied in
   `about_to_wait`, app/handler.rs, and announced in input/global_keys.rs). Never add an always-redraw path that ignores it.
 
@@ -2593,7 +2594,7 @@ methods are `pub(super)`, so no other ui code can drop the requests they return.
   `a_chats_pictures_show_and_one_opens_in_the_preview` runs it through the window: `Primary+o` on the marked message asks
   one original while a preview of the cursored file is in flight, whose late reply comes while the child works and is
   dropped; the child's PNG is then the preview's source and raster, with no node and the fired target as it was (it prints
-  `chat-open child_ms=…`); no region, no title, no scale prompt, no caption of the fired file and no `e` read of it follow; an open cut by a link change is said, not asked
+  `chat-open child_ms=…`); no region, no title, no scale prompt, no caption of the fired file and no edit read of it follow; an open cut by a link change is said, not asked
   again after the link's return, and the next `Primary+o` asks one (red when the link change keeps the original in flight);
   and with the worker's draw replaced by a stand-in child that exits, outlasts a 1 s wall, or answers a PNG reply that is no
   PNG, each open is a status-line refusal while frames present and the shown picture stays (red when the header check is

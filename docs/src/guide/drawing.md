@@ -18,9 +18,7 @@ selection. Sharing text replaces the drawing.
   `Ctrl+ArrowRight` reaches the preview and a second reaches the agent pane. A mouse press on text in the preview
   gives it the keys too.
 - **The drawing keys belong to the preview.** `d`, `u`, `Delete` and `Shift+d` do what this page says only while the
-  preview has the keys. In the navigation tree `Ctrl+Shift+d` downloads the selected file, `Ctrl+u` uploads files, and `Ctrl+Shift+x`
-  pressed twice on a session in Sessions mode ends that session. Look at the preview's title bar before you press
-  them.
+  preview has the keys.
 - **Words in the window's messages.** The messages quoted on this page say `row` for a session, and `daemon` and
   `host` for Ship of Tools' service (`sotd`, the background program that runs the sessions) and the computer it runs
   on.

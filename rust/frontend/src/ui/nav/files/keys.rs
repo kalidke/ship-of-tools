@@ -102,7 +102,7 @@ pub(in crate::ui) fn nav_file_key(state: &mut State, key: KeyPress<'_>) -> Contr
             let path = state.cursored_files_path().unwrap_or_default();
             state.docs_open_external(&state.selected.host().clone(), path);
         }
-        // `Primary+Shift+e`: full render WITH code execution
+        // `Primary+Shift+g`: full render WITH code execution
         // for a cursored `.qmd`, then open in the browser.
         // Slower + needs the language kernels on the backend
         // host; `Primary+o` is the fast no-execute path.

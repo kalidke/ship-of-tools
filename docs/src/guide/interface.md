@@ -313,7 +313,7 @@ In Files mode, `Ctrl+c` copies the selected file's path to the clipboard for
 pasting into the agent's prompt.
 
 ```@raw html
-<DemoLoop name="copy" caption="Pressing c in Files mode copies the selected file's path; Ctrl+v pastes it into the Claude Code session in the agent pane; asked what the script does, it answers in one sentence." />
+<DemoLoop name="copy" caption="Pressing Ctrl+c in Files mode copies the selected file's path; Ctrl+v pastes it into the Claude Code session in the agent pane; asked what the script does, it answers in one sentence." />
 ```
 
 With the preview focused (`Ctrl+Right`), `Ctrl+Shift+a` on a zoomed image crops the
@@ -322,7 +322,7 @@ ready-to-send line into the agent pane's input, naming the source file, the
 region, and the crop saved under `.sot/captures/`.
 
 ```@raw html
-<DemoLoop name="crop" caption="With the preview focused, pressing c on a zoomed figure sends the visible region to the Claude Code session in the agent pane; asked which leg in it is the shortest, the agent reads the answer off the crop." />
+<DemoLoop name="crop" caption="With the preview focused, pressing Ctrl+Shift+a on a zoomed figure sends the visible region to the Claude Code session in the agent pane; asked which leg in it is the shortest, the agent reads the answer off the crop." />
 ```
 
 ## The REPL Pane

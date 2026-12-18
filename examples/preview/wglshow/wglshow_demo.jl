@@ -7,7 +7,7 @@
 # carries it to a remote frontend; a local frontend hits 127.0.0.1 directly.
 # Same URL either way.
 #
-# HOW TO RUN (inside a Ship of Tools REPL): just run it — `r` (fresh) / `R`
+# HOW TO RUN (inside a Ship of Tools REPL): just run it — `Ctrl+r` (fresh) / `Ctrl+Shift+r`
 #   (include) this file in the nav, or paste it into the REPL drawer. The
 #   script SELF-BOOTSTRAPS: it activates + instantiates its OWN project (the
 #   Project.toml here, which declares WGLMakie as a PER-PROJECT dependency —

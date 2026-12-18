@@ -47,13 +47,13 @@ ConceptExplorerCore.preview(::Type{VideoFile}, path::AbstractString) = _poster(p
 
 function _poster(path::AbstractString, bound::Real)
     tools = ConceptExplorerCore.find_tools(FFMPEG_TOOLS)
-    tools isa AbstractString && return _note("$tools Playback opens in the browser with `o`.")
+    tools isa AbstractString && return _note("$tools Playback can be opened in the browser from the window.")
     poster = try
         ConceptExplorerCore.read_within(`$(tools["ffmpeg"]) -loglevel error -ss 0 -i $path -frames:v 1 -f image2pipe -vcodec png -`, bound)
     catch e
-        return _note("Couldn't extract a poster frame: $(ConceptExplorerCore.error_words(e))\n\nPlayback still opens in the browser with `o`.")
+        return _note("Couldn't extract a poster frame: $(ConceptExplorerCore.error_words(e))\n\nPlayback can still be opened in the browser from the window.")
     end
-    isempty(poster) && return _note("Poster extraction produced no frame. Playback opens in the browser with `o`.")
+    isempty(poster) && return _note("Poster extraction produced no frame. Playback can be opened in the browser from the window.")
     ConceptExplorerCore.PreviewPayload("image/png", poster)
 end
 

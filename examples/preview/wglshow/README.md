@@ -9,7 +9,7 @@ and rotate — not the static PNG that the preview pane shows for a saved plot.
 This directory **is its own project** — the [`Project.toml`](./Project.toml)
 here declares `WGLMakie` as a **per-project dependency** (never global).
 
-Just run [`wglshow_demo.jl`](./wglshow_demo.jl): `r` (fresh) / `R` (include) from
+Just run [`wglshow_demo.jl`](./wglshow_demo.jl): `Ctrl+r` (fresh) / `Ctrl+Shift+r` (include) from
 the nav, or paste it in. **The script self-bootstraps** — it
 `Pkg.activate(@__DIR__)` + `Pkg.instantiate()`s its own project before
 `using WGLMakie`, so no manual `] activate/instantiate` is needed. The **last

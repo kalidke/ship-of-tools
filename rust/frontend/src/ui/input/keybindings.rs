@@ -137,7 +137,7 @@ actions! {
     SessionDestroy, "session.destroy", ["Primary+Shift+x"], "Destroy session", "Press twice to destroy the selected session. Any other command cancels confirmation.", "Sessions", Session;
     OpenExternal, "file.open", ["Primary+o"], "Open externally", "Open HTML, video or an interactive document in the browser; Julia files open in Pluto.", "Files", File;
     OpenDocs, "file.docs", ["Primary+Shift+w"], "Open built docs", "Open the built documentation site for this file in the browser.", "Files", File;
-    OpenExecute, "file.execute", ["Primary+Shift+e"], "Render and execute", "Render a Quarto document and execute its code chunks.", "Files", Quarto;
+    OpenExecute, "file.execute", ["Primary+Shift+g"], "Render and execute", "Render a Quarto document and execute its code chunks.", "Files", Quarto;
     Download, "files.download", ["Primary+Shift+d"], "Download file", "Download the selected file to the frontend machine.", "Files", FileNav;
     Upload, "files.upload", ["Primary+u"], "Upload files", "Choose local files to upload into the selected directory.", "Files", Files;
     RunFresh, "files.run_fresh", ["Primary+r"], "Run in fresh REPL", "Restart Julia in this project and run the selected Julia file. Existing REPL variables are cleared.", "Julia", Julia;
@@ -194,7 +194,7 @@ actions! {
     HelpCheatSheet, "help.cheatsheet", ["Primary+p"], "Print cheat sheet", "Write a printable page of every listed action and its loaded shortcuts, and open it in the browser (print or save as PDF there).", "Help", Help;
     HelpClose, "help.close", ["Escape"], "Return to work", "Return to work in the Help drawer.", "Help", Help;
     DeleteConfirm, "files.confirm_delete", ["y", "Shift+y"], "Confirm deletion", "Delete the file named in the confirmation prompt. Any other key cancels.", "Input", DeleteConfirm;
-    DiscardConfirm, "edit.confirm_discard", ["y", "Shift+y", "Escape"], "Discard edits", "Discard unsaved edits and close the editor. Another key returns to editing.", "Editor", DiscardConfirm;
+    DiscardConfirm, "edit.confirm_discard", ["y", "Shift+y", "Escape", "Primary+e"], "Discard edits", "Discard unsaved edits and close the editor. Another key returns to editing.", "Editor", DiscardConfirm;
     StaleReload, "edit.reload", ["r", "Shift+r"], "Reload from disk", "Discard this edit buffer and reload the externally changed file.", "Editor", StaleEdit;
     StaleKeep, "edit.keep", ["k", "Shift+k"], "Keep editing", "Dismiss the external-change warning and continue editing.", "Editor", StaleEdit;
     EditUndo, "edit.undo", ["Ctrl+z", "Super+z"], "Undo", "Undo in the editor.", "Editor", Edit;

@@ -522,15 +522,15 @@ clip_agent() {     # -> $AGENT_RAW/{hero,navigate,repl,crop,copy}.mkv, layout.pn
     ask repl "$REPL_PROMPT" "$REPL_PROMPT"
     # crop: the drawer closed, the route figure zoomed twice on its middle
     # and panned right once (the short Black Mesa - Santa Fe leg, no axis
-    # in view), c sends the visible region to the agent's input, and
+    # in view), Ctrl+Shift+a sends the visible region to the agent's input, and
     # the agent answers. The figure is put in the preview with the product's
     # own `sot-fe preview` (what show-result sends), not a tree walk.
     keys "key Escape;sleep 0.5;key ctrl+j;sleep 1"
     "${DEMO_ENV[@]}" "$HOME/.local/bin/sot-fe" preview "${ROW_SLUG[DemoProject]}" data/track.png >>"$WORK/rows.log" 2>&1 || true
     sleep 3
-    ASK_KEYS="sleep 1.5;key ctrl+Right;sleep 1;key =;sleep 1.5;key =;sleep 1.5;key Right;sleep 2;key c;sleep 2" \
+    ASK_KEYS="sleep 1.5;key ctrl+Right;sleep 1;key =;sleep 1.5;key =;sleep 1.5;key Right;sleep 2;key ctrl+shift+a;sleep 2" \
         ask crop "$CROP_PROMPT" "part of the figure is the shortest"
-    # copy: c copies route.jl's path in the Files pane, Ctrl+V pastes it in
+    # copy: Ctrl+c copies route.jl's path in the Files pane, Ctrl+V pastes it in
     # the agent pane, the agent answers about it. Focus still steps
     # nav -> preview -> llm with no preview column, so Ctrl+Right twice.
     stop_fe
@@ -538,7 +538,7 @@ clip_agent() {     # -> $AGENT_RAW/{hero,navigate,repl,crop,copy}.mkv, layout.pn
     start_fe --start-mode files
     sleep 10; attach_row
     keys "$COPY_WALK;$DRAWER_OPEN;sleep 2"
-    ASK_KEYS="sleep 1.5;key c;sleep 1.5;key ctrl+Right;sleep 0.3;key ctrl+Right;sleep 1;key ctrl+v;sleep 1.5" \
+    ASK_KEYS="sleep 1.5;key ctrl+c;sleep 1.5;key ctrl+Right;sleep 0.3;key ctrl+Right;sleep 1;key ctrl+v;sleep 1.5" \
         ask copy "$COPY_PROMPT" "What does this script do"
     row_raw DemoProject $'\x03'; sleep 1; row_raw DemoProject $'\x03'; sleep 2
     stop_fe

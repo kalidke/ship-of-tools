@@ -121,7 +121,7 @@ const PNG_MAGIC = UInt8[0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]
                 @test pp.mime == "text/markdown"
                 @test occursin("being downloaded", note) && occursin("ffmpeg", note) && occursin(ShipToolsVideoFile.FFMPEG_TOOLS.size, note)
                 @test occursin("once for this computer", note) && occursin("Select the file again", note)
-                @test occursin("Playback opens in the browser with `o`", note)
+                @test occursin("Playback can be opened in the browser from the window", note)
                 @test starts[] == 1
                 # The stand-in fetch ends having failed (the child removes the start stamp and writes the words): the fixed
                 # words are the next note's, and no new fetch starts inside the pace.

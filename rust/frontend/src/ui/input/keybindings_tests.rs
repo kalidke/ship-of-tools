@@ -989,6 +989,9 @@ fn primary_e_starts_the_edit_in_the_preview_and_stops_it_in_the_editor_and_a_bar
     assert_eq!(resolve(&preview, "e", Modifiers::default()), None);
     let editor = Context { editing: true, ..preview.clone() };
     assert_eq!(resolve(&editor, "e", primary()), Some("edit.exit"));
+    // At the discard question the chord answers as Escape does: discard and close.
+    let asking = Context { confirmation: crate::ui::input::help::Confirmation::Discard, ..editor.clone() };
+    assert_eq!(resolve(&asking, "e", primary()), Some("edit.confirm_discard"));
     for other in [
         Context { pane: Pane::Nav, prompt: true, ..preview.clone() },
         Context { pane: Pane::Nav, ..preview.clone() },
@@ -1029,7 +1032,7 @@ fn the_keys_that_act_outside_the_window_are_primary_chords_and_their_bare_keys_r
         (&jl, "files.download", "D", true),
         (&jl, "files.upload", "u", false),
         (&jl, "file.open", "o", false),
-        (&qmd, "file.execute", "E", true),
+        (&qmd, "file.execute", "G", true),
         (&jl, "file.docs", "W", true),
         (&sessions, "session.destroy", "X", true),
         (&png, "preview.capture", "A", true),
@@ -1042,9 +1045,64 @@ fn the_keys_that_act_outside_the_window_are_primary_chords_and_their_bare_keys_r
         let spec = ACTIONS.iter().find(|s| s.name == name).unwrap();
         assert!(spec.defaults.iter().all(|d| d.starts_with("Primary+")), "{name}: {:?}", spec.defaults);
     }
+    // The capture belongs to the image scope: a text preview has no such chord.
+    assert_eq!(resolve(&text, "A", primary_shift), None);
     for (c, key, m) in [(&jl, "r", none), (&jl, "R", shift), (&jl, "d", none), (&jl, "u", none), (&jl, "o", none),
                         (&jl, "W", shift), (&jl, "c", none), (&qmd, "O", shift), (&png, "c", none), (&text, "y", none),
                         (&sessions, "D", shift)] {
         assert_eq!(resolve(c, key, m), None, "bare {key} in {c:?}");
     }
+}
+
+/// No two actions that share a default chord are allowed in one context, so the catalog's order never decides between
+/// them, except three older pairs that are named here. Contexts are every pane, nav mode, file kind and confirmation with
+/// the flags that gate scopes.
+#[test]
+fn no_default_chord_is_shadowed_by_another_action_in_an_overlapping_scope() {
+    use crate::ui::input::help::{Confirmation, Context, Pane};
+    use crate::ui::nav::Mode;
+    use std::collections::BTreeMap;
+    let mut by_chord: BTreeMap<&str, Vec<Action>> = BTreeMap::new();
+    for spec in ACTIONS {
+        for chord in spec.defaults {
+            by_chord.entry(chord).or_default().push(spec.action);
+        }
+    }
+    by_chord.retain(|_, actions| actions.len() > 1);
+    let mut seen: BTreeMap<String, ()> = BTreeMap::new();
+    for pane in [Pane::Nav, Pane::Preview, Pane::Repl, Pane::Terminal, Pane::Monitor, Pane::Chat, Pane::Agent, Pane::Help] {
+        for mode in [Mode::Files, Mode::Modules, Mode::Sessions, Mode::Hosts] {
+            for file in [None, Some("a.jl"), Some("a.qmd")] {
+                for confirmation in [Confirmation::None, Confirmation::Delete, Confirmation::Discard, Confirmation::Stale] {
+                    for bits in 0u32..512 {
+                        let on = |i: u32| bits & (1 << i) != 0;
+                        // A flag only holds in the pane it belongs to: the preview's, the navigation pane's.
+                        let preview_flags = on(0) || on(1) || on(2) || on(3) || on(6) || on(7);
+                        let nav_flags = on(4) || on(5) || on(8);
+                        if (preview_flags && pane != Pane::Preview) || (nav_flags && pane != Pane::Nav)
+                            || (on(6) && (on(0) || on(1) || on(2) || on(3) || on(4) || on(5)))
+                            || (on(1) && !on(0) && !on(2)) || (on(2) && on(0)) || (on(4) && on(5))
+                            || (confirmation != Confirmation::None && bits != 0)
+                            || (pane != Pane::Nav && mode != Mode::Files)
+                        {
+                            continue;
+                        }
+                        let c = Context {
+                            pane, mode, file: file.map(Into::into), confirmation,
+                            image: on(0), drawing: on(1), canvas: on(2), pages: on(3), picker: on(4), prompt: on(5),
+                            editing: on(6), editable: on(7), session: on(8), ..Context::default()
+                        };
+                        for (chord, actions) in &by_chord {
+                            let allowed: Vec<&str> = actions.iter().filter(|a| c.allows(**a)).map(|a| a.spec().name).collect();
+                            if allowed.len() > 1 {
+                                seen.insert(format!("{chord}: {}", allowed.join(" / ")), ());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let found: Vec<String> = seen.into_keys().collect();
+    assert!(found.is_empty(), "shadowed chords: {found:#?}");
 }

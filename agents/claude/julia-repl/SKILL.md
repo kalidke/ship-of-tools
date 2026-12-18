@@ -151,7 +151,7 @@ output — the exit code does not tell you: 0 only for `ok`, 2 for `busy`,
 `error`, `timeout`, `restarted` and `repl_died` alike. `outcome: busy` means **nothing
 ran**; your code is fine and someone else's run is in flight. `repl status`
 has no busy bit, so a rejected run is the only way to learn it. `outcome:
-restarted` means a restart (`--fresh`, or `r` in a window) retired your run
+restarted` means a restart (`--fresh`, or a fresh run from a window) retired your run
 before it ended: it did not finish, and the kernel's `Main` is a new one.
 
 **Timeouts.** `--timeout <s>`, default 120 s, clamped to [1 s, 30 min]. A

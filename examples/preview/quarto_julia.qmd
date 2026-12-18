@@ -9,8 +9,8 @@ format: html
 A Quarto (`.qmd`) fixture for Ship of Tools's preview pipeline. In the file
 navigator it renders **as markdown in-pane** — this prose, the headings,
 the fenced chunks, and the math below — with the YAML header above
-skipped. Press **`o`** to render the full document *without* running code
-(fast) in the browser, or **`O`** to execute the Julia chunks and open the
+skipped. Press **`Ctrl+o`** to render the full document *without* running code
+(fast) in the browser, or **`Ctrl+Shift+g`** to execute the Julia chunks and open the
 computed result.
 
 ## Prose, math, and a list
@@ -24,11 +24,11 @@ $$
 
 - Quarto markdown is a superset of CommonMark.
 - Code chunks are `` ```{julia} `` fences with `#|` cell options.
-- `o` shows the chunks as source; `O` runs them and embeds the output.
+- `Ctrl+o` shows the chunks as source; `Ctrl+Shift+g` runs them and embeds the output.
 
-## Executable Julia (base only — runs under `O`)
+## Executable Julia (base only — runs under `Ctrl+Shift+g`)
 
-These use only base Julia, so `O` executes cleanly with just the Quarto
+These use only base Julia, so `Ctrl+Shift+g` executes cleanly with just the Quarto
 `julia` engine — no extra packages required.
 
 ```{julia}
@@ -50,7 +50,7 @@ f(x) = sin(x) + cos(x)
 ## A plot (CairoMakie — Ship of Tools's plotting convention)
 
 Shown for reference and marked `eval: false`, so the fixture still renders
-under `O` even when CairoMakie isn't installed in the Quarto Julia env.
+under `Ctrl+Shift+g` even when CairoMakie isn't installed in the Quarto Julia env.
 Remove the `eval: false` option to actually produce the figure.
 
 ```{julia}

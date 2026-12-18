@@ -1,12 +1,12 @@
-# Ship of Tools `r` demo — run this one FIRST, with `r` in NavTree.
+# Ship of Tools `Ctrl+r` demo — run this one FIRST, with `Ctrl+r` in NavTree.
 #
-# `r` resets the workspace REPL to a fresh `julia --project=<closest Project.toml>`
+# `Ctrl+r` resets the workspace REPL to a fresh `julia --project=<closest Project.toml>`
 # and then include()s this file. It is fully self-contained: it defines some
 # globals and helpers in Main and prints a confirmation, so it works from a
 # clean REPL with no prior state.
 #
 # After this runs, the REPL holds `GREETING`, `samples`, and `summarize` —
-# which is exactly what 02_use_setup.jl reaches for when you run it with `R`.
+# which is exactly what 02_use_setup.jl reaches for when you run it with `Ctrl+Shift+r`.
 
 const GREETING = "set up by 01_setup.jl"
 
@@ -17,7 +17,7 @@ samples = collect(1:10)
     summarize(xs)
 
 Return a NamedTuple of basic stats. Defined here so a follow-up file
-run with `R` can call it against the existing REPL session.
+run with `Ctrl+Shift+r` can call it against the existing REPL session.
 """
 function summarize(xs)
     n = length(xs)

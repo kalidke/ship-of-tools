@@ -46,7 +46,7 @@ In Files mode, `Ctrl+c` copies the selected file's path to the clipboard for
 pasting into the agent's prompt.
 
 ```@raw html
-<DemoLoop name="copy" caption="Pressing c in Files mode copies the selected file's path; Ctrl+v pastes it into the Claude Code session in the agent pane; asked what the script does, it answers in one sentence." />
+<DemoLoop name="copy" caption="Pressing Ctrl+c in Files mode copies the selected file's path; Ctrl+v pastes it into the Claude Code session in the agent pane; asked what the script does, it answers in one sentence." />
 ```
 
 ### Crop an image for the agent
@@ -56,7 +56,7 @@ the visible region and drops a ready-to-send line into the agent pane, naming
 the source file and the region, with the crop attached.
 
 ```@raw html
-<DemoLoop name="crop" caption="With the preview focused, pressing c on a zoomed figure puts the visible region into the agent's input, and the question is sent: asked which leg in it is the shortest, the agent reads the answer off the crop." />
+<DemoLoop name="crop" caption="With the preview focused, pressing Ctrl+Shift+a on a zoomed figure puts the visible region into the agent's input, and the question is sent: asked which leg in it is the shortest, the agent reads the answer off the crop." />
 ```
 
 ### Selected text for the agent

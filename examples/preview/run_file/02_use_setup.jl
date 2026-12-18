@@ -1,14 +1,14 @@
-# Ship of Tools `R` demo — run this one SECOND, with `R` in NavTree.
+# Ship of Tools `Ctrl+Shift+r` demo — run this one SECOND, with `Ctrl+Shift+r` in NavTree.
 #
-# `R` include()s this file into the EXISTING REPL without resetting it. This
+# `Ctrl+Shift+r` include()s this file into the EXISTING REPL without resetting it. This
 # file deliberately depends on state established by 01_setup.jl — `GREETING`,
-# `samples`, and `summarize`. Run it with `R` after running 01_setup.jl with
-# `r` and it picks up right where that left off.
+# `samples`, and `summarize`. Run it with `Ctrl+Shift+r` after running 01_setup.jl with
+# `Ctrl+r` and it picks up right where that left off.
 #
-# Run it with `r` (or `R` on a fresh REPL) and it throws UndefVarError on
+# Run it with `Ctrl+r` (or `Ctrl+Shift+r` on a fresh REPL) and it throws UndefVarError on
 # `GREETING` — proof that it is consuming live session state, not re-deriving it.
 
-@assert isdefined(Main, :GREETING) "run 01_setup.jl with `r` first, then this with `R`"
+@assert isdefined(Main, :GREETING) "run 01_setup.jl with `Ctrl+r` first, then this with `Ctrl+Shift+r`"
 
 println("[02_use] inherited GREETING = ", GREETING)
 

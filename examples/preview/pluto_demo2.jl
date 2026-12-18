@@ -8,12 +8,12 @@ using InteractiveUtils
 md"""
 # Pluto demo · second notebook
 
-Second fixture used by Ship of Tools's `o` keybind to verify that a Pluto
+Second fixture used by Ship of Tools's `Ctrl+o` keybind to verify that a Pluto
 sidecar already running for one notebook accepts an `OPEN` for a
 *different* notebook without re-spawning — i.e. one server, many
 notebooks.
 
-After pressing `o` on the first demo (`pluto_demo.jl`) and `o` on this
+After pressing `Ctrl+o` on the first demo (`pluto_demo.jl`) and `Ctrl+o` on this
 one, both should be reachable in the browser at distinct
 `http://127.0.0.1:1234/edit?id=…` URLs, sharing the same Pluto
 process.

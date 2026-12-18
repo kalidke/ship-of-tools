@@ -1,6 +1,6 @@
 # Ship of Tools REPL-streaming demo (ADR 0009 phase-2). Two things to watch:
 #
-#   1. LIVE STREAMING — run with `r` (fresh) or `R` (include), or paste into the
+#   1. LIVE STREAMING — run with `Ctrl+r` (fresh) or `Ctrl+Shift+r` (include), or paste into the
 #      REPL drawer. Each "tick" line should appear ONE AT A TIME, ~1s apart, as
 #      the eval runs — NOT all at once at the end. That proves frames stream as
 #      `repl.frame` evts while the eval is still in flight.

@@ -407,7 +407,7 @@ impl Repl {
                     "the REPL did not answer {op} within {REPL_INTERRUPT_WAIT:?}: it was not reading (no eval was running for the \
                      daemon to signal, the interrupt named another, or another interrupt's signal was already in \
                      progress), and a restart ends it now (`sot-fe repl run \
-                     <ws> <file> --fresh`, or `r` on a .jl file in the window)"
+                     <ws> <file> --fresh`, or run the file fresh from the window)"
                 )
             })?
             .map_err(|_| anyhow!("repl supervisor dropped reply channel"))?

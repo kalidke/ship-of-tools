@@ -8,8 +8,8 @@ using InteractiveUtils
 md"""
 # Pluto demo notebook
 
-Fixture used by Ship of Tools's `o` keybind to verify the `pluto.open` flow
-end-to-end: NavTree `o` on this file should spawn the Pluto sidecar
+Fixture used by Ship of Tools's `Ctrl+o` keybind to verify the `pluto.open` flow
+end-to-end: NavTree `Ctrl+o` on this file should spawn the Pluto sidecar
 on the backend and open this notebook in the OS browser.
 
 - Markdown renders inline

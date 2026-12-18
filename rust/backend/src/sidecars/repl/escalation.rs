@@ -131,7 +131,7 @@ impl Escalation {
     }
 }
 
-const RESTART: &str = "`--fresh` restarts it (`sot-fe repl run <ws> <file> --fresh`, or `r` on a .jl file in the window)";
+const RESTART: &str = "`--fresh` restarts it (`sot-fe repl run <ws> <file> --fresh`, or run the file fresh from the window)";
 
 /// The answer when the signals are sent and the eval has not stopped.
 pub(super) fn unanswered(force: bool) -> String {
