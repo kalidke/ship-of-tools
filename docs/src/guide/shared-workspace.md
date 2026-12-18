@@ -28,7 +28,7 @@ acts as that session.
 - **Say how projects stand to each other.** Ask "say that this project is part of that one" or "say that this project depends
   on that one". The session makes a link from the project to the other node, with a word for how they stand, such as
   `part_of` or `depends_on`. A link's two nodes and its word are fixed when it is made; to drop it, the session marks it
-  ended. A link is read with the project it starts from, and you see it only when you may see both nodes.
+  ended. A project's read lists the links that start or end at it, and you see a link only when you may see both of its nodes.
 
 A read also says which kinds of record and which fields of each this computer accepts in a change, so a session does not
 learn it from a refusal. A computer whose Ship of Tools is older than this does not say, and the session tells you.

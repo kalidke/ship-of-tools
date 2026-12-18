@@ -954,7 +954,7 @@ async fn a_change_the_server_refuses_gives_its_words_and_a_server_that_does_not_
     let task = |field: &str, value: Json| vec![serde_json::from_value::<Set>(json!({ "kind": "task", "id": TASK_A, "field": field, "expected": null, "value": value })).unwrap()];
     for sets in [goal_sets(GOAL), task("done_when", json!("it fits")), task("state", json!("ready"))] {
         let said = service.row_change("alpha", sets, LONG).await.unwrap_err();
-        for part in ["older than this change", "update it", "the kind goal is not known"] {
+        for part in ["may be older than revision 8", "update it", "the kind goal is not known"] {
             assert!(said.contains(part), "{part}: {said}");
         }
         assert!(!said.contains("bad_request"), "never a bare code: {said}");
@@ -966,11 +966,12 @@ async fn a_change_the_server_refuses_gives_its_words_and_a_server_that_does_not_
     let shown = service.row_read(Which::Named("Drift")).await.unwrap();
     let refused = shown["refused"].as_array().unwrap();
     assert_eq!(refused.len(), 4);
-    assert!(refused[0]["words"].as_str().unwrap().contains("older than this change") && refused[0]["code"] == json!("bad_request"), "{}", refused[0]);
+    assert!(refused[0]["words"].as_str().unwrap().contains("may be older than revision 8") && refused[0]["code"] == json!("bad_request"), "{}", refused[0]);
     assert!(!refused[3]["words"].as_str().unwrap().contains("older"), "{}", refused[3]);
 }
 
-const LINK_A: &str = "e1e2e3e4e5e6e7e8e9eaebecedeeef03";
+const LINK_A: &str = "e1e2e3e4e5e6e7e8e9eaebecedeeef0a";
+const LINK_PART: &str = "e1e2e3e4e5e6e7e8e9eaebecedeeef0b";
 
 fn link_sets(link: &str) -> Vec<Set> {
     [("node", json!(NODE_A)), ("to", json!(NODE_B)), ("type", json!("depends_on"))]
@@ -983,13 +984,14 @@ fn link_sets(link: &str) -> Vec<Set> {
 async fn a_session_reads_a_projects_links_and_the_page_read_holds_them_too() {
     let mut records = projects();
     records.push(record("link", LINK_A, json!({ "node": NODE_A, "to": NODE_B, "type": "depends_on" })));
+    records.push(record("link", LINK_PART, json!({ "node": NODE_B, "to": NODE_A, "type": "part_of" })));
     let server = fake(recording(whole_with(records), Arc::new(AtomicBool::new(true)), None)).await;
     let (_dir, service) = ready(&server).await;
     let one = service.row_read(Which::Named("Drift")).await.unwrap();
-    assert_eq!(ids(&one), vec![NODE_A, GOAL, TASK_A, NOTE, POINTER, LINK_A]);
+    assert_eq!(ids(&one), vec![NODE_A, GOAL, TASK_A, NOTE, POINTER, LINK_A, LINK_PART], "a link that starts at the project and one that ends at it");
     assert_eq!(one["records"][5]["fields"]["type"], json!("depends_on"));
     let page = read(&service, None).await;
-    assert!(ids(&page).contains(&LINK_A.to_string()), "{page}");
+    assert!(ids(&page).contains(&LINK_A.to_string()) && ids(&page).contains(&LINK_PART.to_string()), "{page}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -998,10 +1000,15 @@ async fn a_server_that_does_not_know_links_is_told_as_older_than_the_change() {
     let server = fake(recording(whole_with(projects()), Arc::new(AtomicBool::new(true)), Some(old))).await;
     let (_dir, service) = ready(&server).await;
     let said = service.row_change("alpha", link_sets(LINK_A), LONG).await.unwrap_err();
-    for part in ["older than this change", "revision 9", "update it", "the kind link is not known"] {
+    for part in ["may be older than revision 9", "the link record", "update it", "the kind link is not known"] {
         assert!(said.contains(part), "{part}: {said}");
     }
     assert!(!said.contains("bad_request"), "never a bare code: {said}");
+    // A change that names what revisions 8 and 9 added is told as the newer.
+    let mut both = link_sets(LINK_A);
+    both.extend(goal_sets(GOAL));
+    let said = service.row_change("alpha", both, LONG).await.unwrap_err();
+    assert!(said.contains("revision 9") && !said.contains("revision 8"), "{said}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

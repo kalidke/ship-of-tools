@@ -1049,8 +1049,8 @@ fn a_link_is_made_with_its_node_to_and_type_and_the_check_says_which_is_missing(
         let said = words(store.queue(sets, 2, "page").unwrap_err());
         assert!(said.contains(&format!("no {missing}")), "{missing}: {said}");
     }
-    // A state alone on a link not held is a make without its fields too.
-    let said = words(store.queue(vec![of("link", "44444444444444444444444444444444", "state", Value::Null)], 3, "page").unwrap_err());
+    // A change that gives only one of the three sets all three, so a later change to one of them alone is refused too.
+    let said = words(store.queue(vec![link_set("type", Value::Text("feeds".into()))], 3, "page").unwrap_err());
     assert!(said.contains("no node"), "{said}");
 }
 
@@ -1065,7 +1065,7 @@ fn a_links_node_and_to_are_ids_and_its_type_is_a_word_of_at_most_32() {
     }
     for bad in [word(33), String::new(), "Part".into(), "1up".into(), "_x".into(), "part-of".into(), "part of".into(), "pärt".into()] {
         let said = words(store.queue(link_make(OTHER, &bad), 2, "page").unwrap_err());
-        assert!(said.contains("a link's type is one word of at most 32"), "{bad:?}: {said}");
+        assert!(said.contains("a link's type is a single lowercase word of 1 to 32"), "{bad:?}: {said}");
     }
     let non_text = link_make(OTHER, "x").into_iter().map(|s| if s.field == "type" { link_set("type", Value::Int(1)) } else { s }).collect();
     assert!(words(store.queue(non_text, 2, "page").unwrap_err()).contains("a link's type"));
@@ -1091,25 +1091,13 @@ fn a_links_state_is_active_ended_or_null() {
 }
 
 #[test]
-fn a_links_node_to_and_type_are_never_set_again_once_it_is_made() {
+fn a_links_state_is_set_alone_on_a_link_the_copy_does_not_hold_yet() {
     let dir = tempfile::tempdir().unwrap();
     let mut store = open(dir.path());
-    // Held in the copy.
-    store.apply_read(&read(true, vec![link_record()], "1"));
-    for field in ["node", "to", "type"] {
-        let value = if field == "type" { "feeds" } else { WS };
-        let said = words(store.queue(vec![link_set(field, Value::Text(value.into()))], 1, "page").unwrap_err());
-        assert!(said.contains("never changed"), "{field}: {said}");
-    }
-    // Waiting in the queue, not yet read back: a second change to its fixed fields is refused, its state is not.
-    let other = "55555555555555555555555555555555";
-    let make: Vec<Set> = link_make(WS, "feeds").into_iter().map(|mut s| { s.id = other.into(); s }).collect();
-    store.queue(make, 2, "page").unwrap();
-    let said = words(store.queue(vec![of("link", other, "type", Value::Text("part_of".into()))], 3, "page").unwrap_err());
-    assert!(said.contains("never changed"), "{said}");
-    store.queue(vec![of("link", other, "state", Value::Text("ended".into()))], 3, "page").unwrap();
-    // The state of the held link is changed.
-    store.queue(vec![link_set("state", Value::Text("ended".into()))], 4, "page").unwrap();
+    // Made and answered, not yet read back: ending it is not a make, so it needs none of the three.
+    let id = store.queue(link_make(WS, "feeds"), 1, "page").unwrap();
+    store.answered(&answer(&id, vec![SetResult::Applied; 3])).unwrap();
+    store.queue(vec![link_set("state", Value::Text("ended".into()))], 2, "page").unwrap();
 }
 
 #[test]

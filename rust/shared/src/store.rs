@@ -477,10 +477,10 @@ impl Store {
         Ok(())
     }
 
-    /// A link's fields (specification section 6): `node`, `to` and `type` are given when it is made and never again, a
-    /// link is made when neither the copy nor a change waiting in the queue has it, `node` and `to` are ids, `type` is a
-    /// word of at most 32 lowercase letters, digits and `_` that starts with a letter, and `state` is `active`, `ended`
-    /// or null. Whether `to` is a node its maker may see only the server knows.
+    /// The forms of a link's fields: `node` and `to` are ids, `type` is one word of 1 to 32 lowercase letters, digits and
+    /// `_` that starts with a letter, and `state` is `active`, `ended` or null. A change that gives any of `node`, `to`
+    /// and `type` for a link gives all three, as a link's make does; the server refuses a later change to one of them, as
+    /// it does for any fixed field, and whether `to` is a node the maker may see only it knows.
     fn check_links(&self, sets: &[Set]) -> Result<(), StoreError> {
         let refuse = |what: String| Err(StoreError::Refused(Words(what)));
         let mut seen: Vec<&str> = Vec::new();
@@ -495,26 +495,18 @@ impl Store {
             if !ok {
                 return refuse(match set.field.as_str() {
                     "node" | "to" => format!("a link's {} is the id of a node (32 lowercase hex digits)", set.field),
-                    "type" => "a link's type is one word of at most 32 lowercase letters, digits and `_`, starting with a letter, such as part_of or depends_on".to_string(),
+                    "type" => "a link's type is a single lowercase word of 1 to 32 characters (letters, digits, `_`) that begins with a letter, such as part_of or depends_on".to_string(),
                     _ => "a link's state is active or ended".to_string(),
                 });
             }
-            if seen.contains(&set.id.as_str()) {
+            let fixed = |s: &Set| matches!(s.field.as_str(), "node" | "to" | "type");
+            if !fixed(set) || seen.contains(&set.id.as_str()) {
                 continue;
             }
             seen.push(&set.id);
-            let held = self.record("link", &set.id).is_some()
-                || self.mine.changes.iter().any(|c| c.sets.iter().any(|s| s.kind == "link" && s.id == set.id));
-            let fixed = |s: &&Set| matches!(s.field.as_str(), "node" | "to" | "type");
-            let of_this = || sets.iter().filter(|s| s.kind == "link" && s.id == set.id);
-            if held && of_this().any(|s| fixed(&s)) {
-                return refuse(format!("the link {} is made already, and its node, to and type are never changed; end it with state ended and make another", set.id));
-            }
-            if !held {
-                for field in ["node", "to", "type"] {
-                    if !of_this().any(|s| s.field == field) {
-                        return refuse(format!("a link is made with its node, to and type; the change gives no {field} for the link {}", set.id));
-                    }
+            for field in ["node", "to", "type"] {
+                if !sets.iter().any(|s| s.kind == "link" && s.id == set.id && s.field == field) {
+                    return refuse(format!("a change that sets a link's node, to or type sets all three; it gives no {field} for the link {}", set.id));
                 }
             }
         }
@@ -629,7 +621,7 @@ impl Store {
     }
 }
 
-/// One word of 1 to 32 lowercase letters, digits and `_`, starting with a letter.
+/// A link's `type`: a single word, 1 to 32 characters, of lowercase letters, digits and `_`, beginning with a letter.
 fn is_link_type(text: &str) -> bool {
     (1..=32).contains(&text.len())
         && text.starts_with(|c: char| c.is_ascii_lowercase())

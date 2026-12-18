@@ -7,11 +7,10 @@ HTTPS, trusting exactly the server certificate the invitation names. The crate (
 of ours, and on `ring`, `rustls`, `reqwest`, `sha2`, `base64`, `serde`, `serde_json` and `tokio`; the daemon uses it (the daemon's half, below) and no window code does yet. It holds seven parts: the key, the pinned connection, the protocol's text forms, the signature on a
 request, the messages of the join, the read, the change and the log with the invitation, the store, and the link. The protocol is the specification's
 version 1, kept in its own repository, at its revision 9, a draft that adds the record `link`, which joins two nodes, to revision 8's goals, notes, four fields of a task, its state
-`ready`, a pointer's `path` and `state` and one form for a pointer's address, and that tells a member who is present on a node only while
-the member has that node open too; `src/fixtures/vectors.json` is that revision's worked
+`ready`, the `path` and `state` fields of a pointer and one form for a pointer's address, and that changes who a member is told is present (the hub sends no list of open nodes, so it is unaffected); `src/fixtures/vectors.json` is that revision's worked
 examples, copied unchanged (it carries `"revision": 9`; the file's SHA-256 is
 `a4c0b5390c07534d43fe33269a5e4f472f775940c3a8c6169bcb2d4acf53eb59`). A server of an older revision refuses a kind, a field or a
-value it does not know as `bad_request`, so what revision 8 or 9 added works only against a server that has it; the protocol gives a client no way to learn a server's revision (the `server` record holds its addresses alone). The hub never sends `here`, so the presence change of revision 9 alters nothing it sends, reads or keeps. The log
+value it does not know as `bad_request`, so what revision 8 or 9 added works only against a server that has it; the protocol gives a client no way to learn a server's revision (the `server` record holds its addresses alone). The hub never sends `here`, so the presence change alters nothing it sends, reads or keeps. The log
 message (section 4.4) is built; nothing the hub does yet reads the log.
 
 It owns three files on disk, in the folder its caller names (the daemon passes `<state root>/shared/<workspace id>/`):
@@ -202,8 +201,8 @@ restart begins with no correction and no remembered address. The store has no ne
     part rules; the pointer's type is a set of the same change's, else the stored record's, and a pointer of another or an
     unknown type is left as given since the server checks no form. `owner` reads a stored `path` leniently, as guarantee 7 reads an answer: empty parts are dropped, so a `src/` or `lib//deep` another client wrote holds its folder; one with a `.` or `..` part holds nothing, no session's path having one. `repository_address` is tested against the `repository_addresses`
     of the revision 9 vectors. `needs_revision(&Set)` says which revision added what a set names: 9 for the kind `link`, 8 for the kinds `goal` and `note`, a task's
-    `done_when`, `goal`, `by_person` and `result`, a pointer's `path` and `state` and a task's state `ready`, else none, so a caller can say that a
-    server which refused such a change as `bad_request` is older than the change. A link's fields are checked in `queue` by section 6's rules: `node`, `to` and `type` are given when a link is made (a link is made when neither the copy nor a change waiting in the queue holds its id) and never again, `node` and `to` are ids, `type` is one word of 1 to 32 lowercase letters, digits and `_` that starts with a letter, and `state` is `active`, `ended` or null; whether `to` is a node the maker may see only the server knows. Limits: a set's ids, times and values are checked only against the message bounds, so a value the server refuses
+    `done_when`, `goal`, `by_person` and `result`, the `path` and `state` fields of a pointer, and a task's state `ready`, else none, so a caller can say that a
+    server which refused such a change as `bad_request` is older than the change. `queue` checks a link's forms: `node` and `to` are ids, `type` is a single word of 1 to 32 lowercase letters, digits and `_` that begins with a letter, and `state` is `active`, `ended` or null. A change that gives one of `node`, `to` and `type` gives all three; the store looks nothing up, as for every other kind's fixed fields, which the server alone refuses to change. Whether `to` is a node the maker may see only the server knows. Limits: a set's ids, times and values are checked only against the message bounds, so a value the server refuses
     (a `state` or `level` outside its words, `revoked` other than true, a date not of the form, `addresses` empty or
     past 32, an id not of its form, `made_at` below 0, a right the person lacks) is queued and comes back refused; a
     whole number past plus or minus 2^53 - 1 is refused with words and no field the specification defines needs one;
@@ -323,7 +322,7 @@ daemon's own.
     written owner-only by platform's durable private write. A join of another workspace while one is joined is refused
     with words naming that workspace and creates nothing; a join while a joined folder is not running opens the folder
     again first (guarantee 17). A join of the same workspace again, with an invitation to a further node of the member, uses the same key and the same open store and
-    replaces the link (the done test client's join does the same with the folder's key, and its test `a_second_join_of_the_same_workspace_keeps_the_folders_key` holds it), so the certificate hash or the addresses of a newer invitation take effect: the old workspace is
+    replaces the link (the done test client's join keeps the folder's key file too; its test `a_second_join_of_the_same_workspace_keeps_the_folders_key` shows only that the key file is unchanged, and the protocol's done test pins that the second join is signed with it), so the certificate hash or the addresses of a newer invitation take effect: the old workspace is
     taken out of service, the join waits, within 10 s, until no operation holds it, which drops its link, and only then
     starts the new link, so two links never run over one outbox and send its first change twice. A join whose answer
     names another member than the store's is refused with words and changes nothing: the store's member is the one copy.
@@ -437,7 +436,7 @@ daemon's own.
     hold, or a row with no handle, is refused with words and nothing is read or queued. Nothing here is enforced by the daemon: the server decides by the person's rights, and a session has
     the rights of the person whose hub it runs on. A read with no `project` lists the active nodes of the copy; with a
     node's id or name (resolved as guarantee 20 resolves `<node>`, an id read from the copy) it holds that node and every
-    goal, task, note and pointer whose `node` it is; with `here` (`{folder, path, remotes}`, which the command finds with git
+    goal, task, note and pointer whose `node` it is, and each link whose `node` or `to` it is; with `here` (`{folder, path, remotes}`, which the command finds with git
     for the current folder, never together with a `project`) the node whose pointers hold that folder, by `owner` in
     `address.rs`: a folder pointer holds a folder inside its address, a repository pointer a checkout of its repository (any
     remote of the checkout matches, ignoring case, after the stored address is read as a remote is) whose path in the
@@ -451,9 +450,9 @@ daemon's own.
     ends with the change answered (`applied` counts the sets the server applied and `conflicts` holds the ones it held back,
     each with what the person set and what the server holds), with the server's refusal in words, or at 15 s with the
     words that it is queued, will be sent when the server answers and must not be sent again (the reply then also says
-    `queued`, which the command turns into exit 3). A `bad_request` for a change that names what only revision 8 added (a
-    `goal` or `note`, a field or a value revision 8 added, or the kind `link` of revision 9: `needs_revision`) says the server is older than the change, naming the later revision, and
-    asks for whoever runs it to update it, followed by the server's own words, here and in the refused list of a read;
+    `queued`, which the command turns into exit 3). A `bad_request` for a change that names what a later revision added (a
+    `goal` or `note`, a field or a value revision 8 added, or the kind `link` of revision 9: `needs_revision`) says in one sentence for every revision that the server may be older than the newest revision the change names, what that revision added, that the server's own words are the cause where they name another, and
+    otherwise asks whoever runs it to update it, followed by the server's own words, here and in the refused list of a read;
     any other refusal is the server's words. The reply and the logs hold no key and no invitation, and a command prints
     neither. The command prints one line a record and, for a change, `applied <n> of <m> sets in change <id>` and a line a
     conflict; exit 0, 1 usage, 2 refused with nothing changed, 3 queued and not answered, 4 some sets held back, and a
@@ -584,8 +583,8 @@ value on standard output and a refusal as the server sent it with exit status 1.
 `Offer::finish` after a read that follows its change. A `join` into a folder that has joined another workspace is
 refused with words before anything is written (its test, run with the crate's: `a_join_of_another_workspace_is_refused_with_words_and_touches_nothing`,
 seen red by a mutant that accepts it). It is not product: no daemon, no link, nothing installed. It passes the
-protocol's done test, one member's invitation to another and a conflict of two sets of one field, at revision 7 of the
-specification, run by hand on lab computers against a server built from the protocol's own checkout; no gate runs it.
+protocol's done test, one member's invitation to another and a conflict of two sets of one field, at revision 9 of the
+specification, run by hand on a lab computer against a server from the specification's copy; no gate runs it.
 Limits: it corrects no clock and retries nothing, so a `clock`, `replay`, `unavailable` or `too_many_reads` refusal ends
 its command with exit 1, and a computer whose clock is more than 300 s from the server's fails the done test; the
 status it keeps for a refused change is the server's, and no test reads it.
@@ -653,7 +652,7 @@ a text prefix of another) and
 `a_stored_path_is_read_as_a_remote_is_before_it_is_compared_and_a_tilde_in_a_name_is_a_name` (a `src/` and a `lib//deep` path; a folder `run~2`) and
 `a_remote_matches_ignoring_the_case_of_its_path_on_either_side` (a name with capitals and a dot in it, on either side). `src/store_tests.rs`, each on a folder in a temporary directory (a store is opened with a workspace id and a member id):
 `what_a_client_reads_as_settable_is_the_table_the_check_reads_and_every_field_in_it_passes_the_check` (`settable()` equals the table, and every kind and field in it is queued),
-`a_link_is_made_with_its_node_to_and_type_and_the_check_says_which_is_missing`, `a_links_node_and_to_are_ids_and_its_type_is_a_word_of_at_most_32` (32 characters queue, 33, none, an uppercase letter, a leading digit or `_`, `-`, a space and a non-ASCII letter are refused), `a_links_state_is_active_ended_or_null`, `a_links_node_to_and_type_are_never_set_again_once_it_is_made` (held in the copy and waiting in the queue), `a_link_is_only_in_revision_9_and_a_server_older_than_it_is_told_from_the_set` (`needs_revision` and `settable()` listing `link`),
+`a_link_is_made_with_its_node_to_and_type_and_the_check_says_which_is_missing`, `a_links_node_and_to_are_ids_and_its_type_is_a_word_of_at_most_32` (32 characters queue, 33, none, an uppercase letter, a leading digit or `_`, `-`, a space and a non-ASCII letter are refused), `a_links_state_is_active_ended_or_null`, `a_links_state_is_set_alone_on_a_link_the_copy_does_not_hold_yet` (a link answered and not yet read back), `a_link_is_only_in_revision_9_and_a_server_older_than_it_is_told_from_the_set` (`needs_revision` and `settable()` listing `link`),
 `a_repository_pointers_address_is_made_from_the_remote_it_is_given_and_its_path_is_checked` and
 `a_folder_pointers_address_must_be_absolute_and_the_type_is_the_changes_or_the_stored_ones` (a refused change is not queued),
 `a_queued_change_survives_a_reopen_and_its_answer_removes_it` (the next change holds the workspace and `for`, and is the

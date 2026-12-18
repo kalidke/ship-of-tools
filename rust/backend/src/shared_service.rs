@@ -316,7 +316,7 @@ impl SharedService {
     }
 
     /// `sot-fe shared read`'s work: with no `project`, the active nodes of the copy; with a node's id or name, that node
-    /// and every goal, task, note, pointer and link that names it. Either way, who the person is, whether the link is up, the
+    /// and every goal, task, note and pointer that names it, and every link that starts or ends at it. Either way, who the person is, whether the link is up, the
     /// names of the members the records name, and the person's own waiting, conflicting and refused changes (a refused one
     /// in the words of `refusal_words`), so a session sees what became of what it changed.
     pub(crate) async fn row_read(&self, which: Which<'_>) -> Result<Value, String> {
@@ -331,7 +331,9 @@ impl SharedService {
                     Which::All => unreachable!("matched above"),
                 };
                 let node = store.record("node", &id).ok_or_else(|| format!("no node {id} is in this computer's copy of the workspace; run `sot-fe shared read` with no project to list them"))?;
-                let held = |r: &&Record| r.fields.get("node") == Some(&Field::Text(id.clone()));
+                let is_id = |r: &Record, field: &str| r.fields.get(field) == Some(&Field::Text(id.clone()));
+                // A link is the project's whether it starts at the project or ends at it, so a read shows a project's parts.
+                let held = |r: &&Record| is_id(r, "node") || (r.kind == "link" && is_id(r, "to"));
                 std::iter::once(node).chain(PROJECT_KINDS.iter().flat_map(|kind| store.records_of(kind)).filter(held)).collect()
             }
         };
@@ -526,20 +528,21 @@ async fn settle<T>(running: Arc<Running>, sets: Vec<Set>, via: &str, within: Dur
     timeout(within, wait).await.unwrap_or_else(|_| Err(not_confirmed()))
 }
 
+/// What each revision of the protocol added that a change can name, in words for a person.
+const REVISION_ADDED: [(u8, &str); 2] = [(8, "goals, notes and more fields of a task and of a pointer"), (9, "the link record")];
+
 /// What a refused change is told as, control characters replaced since the sentence is the server's: its own words, and
-/// for a `bad_request` to a change that names what only a later revision of the protocol has, that the server is older
-/// than the change (a server of an older revision refuses every kind, field and value it does not know the same way).
+/// for a `bad_request` to a change that names what a later revision of the protocol added, that the server may be older
+/// than that revision. A server of any revision refuses a value it dislikes the same way, so the server's words, where
+/// they name another cause, are the cause.
 fn refusal_words(refused: &Refused) -> String {
     let words = refused.words.replace(char::is_control, " ");
-    if refused.code == Code::BadRequest {
-        let added = match refused.sets.iter().filter_map(needs_revision).max() {
-            Some(9) => "revision 9 of the protocol added (the link record)",
-            Some(_) => "revision 8 of the protocol added (goals, notes, more fields of a task and of a pointer)",
-            None => return words,
-        };
-        return format!("the server is older than this change: it does not know what {added}, and it refuses what it does not know; ask whoever runs the server to update it. Its own words: {words}");
+    if refused.code != Code::BadRequest {
+        return words;
     }
-    words
+    let Some(revision) = refused.sets.iter().filter_map(needs_revision).max() else { return words };
+    let added = REVISION_ADDED.iter().find(|(n, _)| *n == revision).map_or("kinds and fields it lists", |(_, what)| what);
+    format!("the server may be older than revision {revision} of the protocol, which added {added}, and refuses what it does not know; if its own words name another cause, that is the cause, and if not, ask whoever runs the server to update it. Its own words: {words}")
 }
 
 /// The store's lock, waited for at most `STORE_WAIT`; the caller is on a blocking thread.

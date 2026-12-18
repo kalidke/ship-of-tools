@@ -31,7 +31,7 @@ A read changes nothing. It prints JSON, one line each: first the answer's own fi
 may set, `names` the members' names by id), then one line for each
 record, `{"kind", "id", "fields", "made", "changed"}`, then `{"waiting"}`, `{"conflict"}` and `{"refused"}` lines for
 the person's own changes not yet answered, held back or refused. With a project, the records are the project's node and
-every goal, task, note, pointer and link that names it. When `connected` is false the records are the last copy this computer
+every goal, task, note and pointer that names it, and every link that starts or ends at it. When `connected` is false the records are the last copy this computer
 holds and a change queues until the server answers.
 
 - Find your own project with `read .`, first and without being asked. It finds the project whose pointers hold this
@@ -47,11 +47,13 @@ holds and a change queues until the server answers.
   (a goal's id of the same project, or null), `state` (`open`, `ready`, `done` or `dropped`), `assignee` (a member's id,
   shown by name in `names`), `by_person` (true: for a person to do themselves), `result` and `date`. A note has `on` (the
   goal or task it is on) and `text`. A pointer has `type` (`repository`, `folder`, `slack`, `page`), `address`, `path`,
-  `role` and `state` (`active` or `ended`). A link says how one node stands to another: `node` (the node it starts from,
-  which is the project when you read one), `to` (the node it is part of or depends on), `type` (one lowercase word of at
-  most 32 characters, such as `part_of` or `depends_on`) and `state` (`active` or `ended`). A link's `node`, `to` and `type`
-  are set when it is made and never again; to drop it, set its `state` to `ended`. Use an active link with the same
-  `node`, `to` and `type` in place of making another. Make no link when `settable` has no `link`.
+  `role` and `state` (`active` or `ended`). A link records how one node relates to another. `node` is the node the link leaves
+  from (the part, or the one that depends), `to` is the node it points at (the whole, or what is needed), `type` is a
+  single lowercase word of up to 32 characters, such as `part_of` or `depends_on`, and `state` is `active` or `ended`.
+  Give `node`, `to` and `type` together when you make a link and never change them afterward; end a link by setting its
+  `state` to `ended`. Before making one, look for an active link that has identical `node`, `to` and `type`, and use that
+  one if it exists. A read of a project lists the links on either end, so its parts are the `part_of` links that point at it. Make
+  no link when `settable` has no `link`.
 - To answer "what is open on this project", read it and list the goals and tasks whose `state` is `open` or `ready`,
   by title, with each task's goal and assignee by name. Read it again before you change anything, since the value a
   change replaces must be the current one.
