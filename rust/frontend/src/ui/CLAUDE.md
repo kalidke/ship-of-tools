@@ -220,7 +220,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   directly: no bare `Arc<Window>` exists outside it and wgpu's surface; on macOS a `Window` call from
   another thread waits for the frame being drawn.
 - Four keys that type text, not all alike and not all bindings, within one second in a pane that takes none
-  (`Context::consumes_text` false) go to the shown session's agent pane, the nav pane's mode put back (`input/typing_burst.rs`; `input/CLAUDE.md`
+  (`Context::consumes_text` false) go to the shown session's agent pane, the nav pane's mode put back, the first keys having changed only the window's view since every action that leaves it takes a `Primary` chord (`input/typing_burst.rs`; `input/CLAUDE.md`
   has the rule and its limits).
 - An action resolves only if `help::Context::allows` it (input/keypress.rs passes it to the resolver), so help and
   dispatch cannot disagree.

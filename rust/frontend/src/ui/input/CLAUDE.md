@@ -27,8 +27,9 @@ session shown nothing counts. Limits: slower typing than four keys in a second k
 `star wars` ran the `s` and typed the rest into the agent pane); keys are timed when the window processes them, so a stalled
 UI thread can clump slow keys into a burst; a workspace picker or the Monitor drawer open before the burst stays open; the
 burst ends the wide preview; only the nav pane's mode is put back, and what a bare key did elsewhere stays (a pin, hidden
-files, a run started, a download, an upload, a browser page, a copy, a capture, a preview's zoom, page, drawing, canvas or
-table position); the first three keys have already run when the fourth arrives, so a person sees them act first. Tests:
+files, a preview's zoom, page, drawing, canvas or table position), which is all a bare key can do: every action that
+leaves the window's view (a run, a download, an upload, a browser page, a copy, a capture, an execute, ending a session)
+takes a `Primary` chord and no bare key, so no first key of a burst starts one; the first three keys have already run when the fourth arrives, so a person sees them act first. Tests:
 `typing_burst_tests.rs` (the count, on explicit instants) and `typing_burst_native_fixture_tests.rs`, State fixtures that
 send keys through `page_chord` (the window's key path) in the window_minimized target's `child fixtures`.
 

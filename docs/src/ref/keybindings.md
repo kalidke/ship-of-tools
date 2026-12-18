@@ -95,8 +95,9 @@ switch of the shown session or a pane that takes text between the keys starts th
 repeats; four of one character, such as four `n` to turn PDF pages, and four keys that are all bindings, such as `f`, `m`,
 `s`, `h`, are four bindings. Typing slower than four keys in a second keeps today's behavior. With no session shown, keys
 act as they do without this rule. It has no setting. Only the navigation pane's mode and the focus are put back; whatever
-the first three keys did stays, a pin, hidden files, a Julia run, a download or upload, a browser page, a copy, a capture,
-or a preview's zoom, page, drawing, canvas or table position.
+the first three keys did stays: a pin, hidden files, or a preview's zoom, page, drawing, canvas or table position. A bare key
+never runs a Julia file, downloads, uploads, opens a browser page, copies, captures or ends a session: those actions take a
+`Primary` chord (see the table below), so the first keys of a burst can only change the window's view.
 
 ## Modifiers and keyboard layouts
 
