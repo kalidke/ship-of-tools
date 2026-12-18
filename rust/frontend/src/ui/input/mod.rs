@@ -11,6 +11,8 @@ pub(in crate::ui) mod pointer;
 pub(in crate::ui) mod keypress;
 pub(in crate::ui) mod global_keys;
 pub(in crate::ui) mod typing_burst;
+#[cfg(all(test, feature = "test-window-progress"))]
+mod typing_burst_native_fixture_tests;
 
 pub(in crate::ui) use paste::*;
 

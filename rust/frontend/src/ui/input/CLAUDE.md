@@ -9,21 +9,28 @@ drawing press calls it with none. The pointer never shares a chat selection with
 The preview uses ShapedPreview's buffer positions and rect, and is selectable only while flowed text is shown.
 
 Typing in a pane that takes no text goes to the agent pane (`typing_burst.rs`; the maintainer asked on 2026-12-18, after a
-sentence begun in the navigation pane ran `s` and the letters after it as bindings). `route_key_layers` hands every key
-to `burst_key` before any binding runs. A key counts only when `burst_key_of` reads it as text: `Context::consumes_text`
-(the one decider of where a bare key is typed instead of bound) is false, no web page holds the keys, the key is not a
-repeat, it is a character or Space with no Ctrl, Alt or Super (Shift counts), and `key_to_pty_bytes` gives its bytes; any
-other key and any mouse press (`mouse_input`) clear the count. The window keeps the last four counted keys, each with the
-memo (`NavMemo`: the nav pane's mode and cursor row) taken before its binding ran. At the fourth, if the last is within
-`BURST_WINDOW` (1 s) of the first and the four bytes are not all alike, the memo of the first is put back (`enter_mode`,
-`select_clamped`), `reveal_agent` and `set_focus` move the focus to the agent pane, the four characters go through
-`send_pane_input` (so a session still attaching holds them as it holds typed keys), and the fourth key is `Break`: no
-binding. Otherwise the oldest key leaves and the count slides. The numbers are constants; there is no setting, and no new
-word on screen. With no session shown (`agent_pane.target()` is none) nothing counts. Limits: only the nav pane's mode and
-cursor row are put back; what a bare key did elsewhere stays (a run started, a download, an upload, a browser page, a copy,
-a capture, a pin, hidden files, a preview's zoom, page, drawing or table position); the first three keys of a burst have
-already run when the fourth arrives, so a person sees them act first. Tests (`typing_burst_tests.rs`) drive `burst_key`
-through a recording `BurstView` on explicit instants, since the real `State` needs a window.
+sentence begun in the navigation pane ran `s` and the letters after it as bindings). `route_key_layers` calls
+`State::burst_key` before any binding runs, for each key that reaches it; a key the quit question, the reply bar, the home
+key or the modifier filter takes earlier neither counts nor clears the count. A key counts only when `burst_key_of` reads it
+as text: `Context::consumes_text` (the one decider of where a bare key is typed instead of bound; nothing else is asked) is
+false, the key is a character or Space with no Ctrl, Alt or Super (Shift counts), it is not a held key's repeat, and
+`key_to_pty_bytes` gives its bytes; any other key, a mouse press (`mouse_input`), a pane that takes text and a change of
+the shown session clear the count. With a session shown the window keeps the last four counted keys with the time each was
+processed, whether it ran no action in its context (`KeyPress::action` is none) and the nav pane's mode before its binding
+ran. At the fourth, if it is within `BURST_WINDOW` (1 s) of the first, the four are not all alike, and at least one ran no
+action (so fast use of real bindings, `fmsh` or `nnnp`, is not a sentence), the first key's mode is put back
+(`enter_mode`, which keeps each mode's own cursor row; no bare key moves a row), `reveal_agent` ends the wide preview and
+`set_focus` moves the focus to the agent pane, each key's bytes go through `send_pane_input` in its own call (so a session
+still attaching holds one entry per key, as typed keys are held), and the fourth key is `Break`: no binding. Otherwise the
+oldest key leaves and the count slides. The numbers are constants; there is no setting and no new word on screen. With no
+session shown nothing counts. Limits: slower typing than four keys in a second keeps today's behavior (at 400 ms a key,
+`star wars` ran the `s` and typed the rest into the agent pane); keys are timed when the window processes them, so a stalled
+UI thread can clump slow keys into a burst; a workspace picker or the Monitor drawer open before the burst stays open; the
+burst ends the wide preview; only the nav pane's mode is put back, and what a bare key did elsewhere stays (a pin, hidden
+files, a run started, a download, an upload, a browser page, a copy, a capture, a preview's zoom, page, drawing, canvas or
+table position); the first three keys have already run when the fourth arrives, so a person sees them act first. Tests:
+`typing_burst_tests.rs` (the count, on explicit instants) and `typing_burst_native_fixture_tests.rs`, State fixtures that
+send keys through `page_chord` (the window's key path) in the window_minimized target's `child fixtures`.
 
 Whether a chord that resolved to no action types its character is `chord_types_text` (`input/mod.rs`), the window's one
 rule: AltGr (Ctrl with Alt) types, a Ctrl chord and a macOS Command chord do not. The editor and the chat draft call it; the REPL's draft

@@ -86,15 +86,17 @@ work there; Help shows them as unavailable in those panes.
 
 Typing in a pane that takes no text (the navigation pane, the preview pane outside the editor, the Monitor drawer) is
 almost always meant for the session's agent. When four keys that each type text, with no `Ctrl`, `Alt` or `Super`
-(`Shift` and Space count), are pressed in such a pane within one second from the first to the fourth, and are not all the
-same character, the window puts the navigation pane back to its mode and cursor row from before the first of them, moves
-the focus to the shown session's agent pane, and types the four characters there in order; the fourth key runs no
-binding, and the keys after it follow the focus. An arrow, Enter, Escape, Backspace, a chord, a mouse press, or a pane
-that takes text between the keys starts the count over, and so do a held key's repeats; four of one character, such as
-four `n` to turn PDF pages, are four bindings. With no session shown, keys act as they do without this rule. It has no
-setting. What the first three keys did outside the window's own view stays done: a Julia run started, a download or
-upload, a browser page opened, a copy, a capture attached, a pin, a toggle of hidden files, a preview's zoom, page,
-drawing or table position.
+(`Shift` and Space count), are pressed in such a pane within one second from the first to the fourth, are not all the same
+character, and at least one of them is bound to nothing there, the window puts the navigation pane back to the mode it was
+in before the first of them, moves the focus to the shown session's agent pane (ending the wide preview if it was on), and
+types the four characters there in order; the fourth key runs no binding, and the keys after it follow the focus. The count
+slides, so any four keys within a second can be the burst. An arrow, Enter, Escape, Backspace, a chord, a mouse press, a
+switch of the shown session or a pane that takes text between the keys starts the count over, and so do a held key's
+repeats; four of one character, such as four `n` to turn PDF pages, and four keys that are all bindings, such as `f`, `m`,
+`s`, `h`, are four bindings. Typing slower than four keys in a second keeps today's behavior. With no session shown, keys
+act as they do without this rule. It has no setting. Only the navigation pane's mode and the focus are put back; whatever
+the first three keys did stays, a pin, hidden files, a Julia run, a download or upload, a browser page, a copy, a capture,
+or a preview's zoom, page, drawing, canvas or table position.
 
 ## Modifiers and keyboard layouts
 

@@ -149,6 +149,23 @@ impl ApplicationHandler for FixturesDriver {
             }
             self.outcome = Some(result);
         }
+        // Four keys typed in a pane that takes no text, through the window's key path, need the loop's handle.
+        for (name, fixture) in [
+            ("four_keys_in_a_pane_that_takes_no_text_go_to_the_agent_pane", State::four_keys_in_a_pane_that_takes_no_text_go_to_the_agent_pane as fn(&mut State, &ActiveEventLoop) -> Result<()>),
+            ("four_keys_that_are_not_a_sentence_run_their_bindings", State::four_keys_that_are_not_a_sentence_run_their_bindings),
+        ] {
+            if self.outcome.as_ref().is_some_and(|r| r.is_ok()) {
+                let result = match self.app.state.as_mut() {
+                    Some(state) => fixture(state, event_loop),
+                    None => Err(anyhow::anyhow!("no State")),
+                };
+                println!("state-fixture name={name} ok={}", result.is_ok());
+                if let Err(e) = &result {
+                    println!("state-fixture name={name}: {e}");
+                }
+                self.outcome = Some(result);
+            }
+        }
         // Last: the close it starts ends the loop.
         if self.outcome.as_ref().is_some_and(|r| r.is_ok()) {
             let result = a_close_request_cuts_in_first(&mut self.app, event_loop);

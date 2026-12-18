@@ -225,11 +225,7 @@ fn route_key_layers(state: &mut State, event_loop: &ActiveEventLoop, key: KeyPre
     context: help::Context, was_destroy_pending: Option<WsKey>) -> ControlFlow<()> {
     let KeyPress { event, ctrl, alt, shift, super_, .. } = key;
     // Before any binding runs: four keys typed in a pane that takes no text go to the agent pane instead.
-    let burst_key = typing_burst::burst_key_of(&context, &event.logical_key, event.repeat, ctrl, alt, shift, super_);
-    let mut burst = std::mem::take(&mut state.typing_burst);
-    let diverted = typing_burst::burst_key(state, &mut burst, burst_key, std::time::Instant::now());
-    state.typing_burst = burst;
-    if diverted.is_break() {
+    if state.burst_key(key, &context).is_break() {
         state.last_key = Some(label);
         state.window.request_redraw();
         return Break(());
