@@ -164,6 +164,11 @@ owned by `docs/CLAUDE.md`.
 
 ## topology
 
+- **STATUS-NO-DAEMON-READS-AS-EOF** [session] Seen by a session on 2026-12-18: for a Windows computer where no daemon
+  had run since 2026-12-04 (it had restarted and nothing started one), the hub's `sotd status` said only `hello reply: eof
+  after 0 byte(s)`, which a reader takes for a fault of the connection. The eof itself is by design (the bridge's reason
+  line goes to the hub's journal; RELAY-SOCKET-HANG). Fix at topology's pass: the status line says in words that no
+  daemon answers on that computer, with the reason the bridge gave.
 - **RELAY-SOCKET-HANG** [person] On one user's hub the relay to a daemon-less host showed eof,
   `systemctl --user is-active sot-host-relay-<host>.socket` hung twice for over two minutes, and the user's session
   restarted its `sotd.service` 36 times and killed a "duplicate" daemon while debugging. Open: the hang is not
@@ -557,6 +562,16 @@ owned by `docs/CLAUDE.md`.
 
 ## messaging
 
+- **HUB-LINK-FAILURE-TOLD-NOWHERE** [session] Seen by a session on 2026-12-18: a Windows computer's daemon had failed to
+  open its link to the hub every 30 s for ten days (its ssh refused the account's own configuration file, whose access
+  list another account had come to hold), and each failure was only a line in that computer's daemon log. The hub's
+  `sotd status` showed that computer's daemon up, since the window reaches it by its own connection; the sessions there
+  were told nothing and received no mail from the hub for those ten days; and each send to them from the hub answered
+  `FAILED ... no linked box knows that handle ...; not linked: <computer>`, which says that the computer has no link but
+  not since when or why, and the sending session learned no more. Fix at messaging's pass: the
+  computer whose link fails says so where its sessions and its person look (`sotd status` there and the window's
+  status for that computer), and the hub's status and a send's failure say since when a computer that should hold a
+  link has held none.
 - **WAKE-WITHHELD-BY-TEXT-IN-THE-BOX-UNSHOWN** [session] Seen by a session on 2026-12-13 on the hub: an idle Claude
   session's input box held one unsent character, so no wake was typed for eleven minutes, while a post of the
   maintainer's in its paired Slack channel waited as mail; once the character was deleted (by another session's
@@ -1332,6 +1347,13 @@ owned by `docs/CLAUDE.md`.
 
 ## distribution
 
+- **MAC-ICON-LOG-TEST-OPEN-WAIT-RACE** [note] A red once in a hosted run on 2026-12-18, on a macOS 27 runner, with no
+  use behind it and no change to the code it tests:
+  `install::unix::tests::an_icon_started_by_macos_leaves_the_windows_output_in_the_log_file` failed because `open -n
+  -W` exited 1 with `Unable to block on applications (initial call to kevent() failed: No such process)`. Read as a
+  race in the test, not in the launch wrapper: the test's app ends at once, and `open -W` can register its wait on a
+  process that has already ended. Fix at distribution's pass: the test waits on the log file's line, not on `open -W`'s
+  exit.
 - **RELEASE-STAMPS-NO-MOD** [note] `scripts/release.sh` stamps the product version into the Julia projects its
   `JULIA_TOMLS` lists, and `julia/mods/*/Project.toml` is not among them (the agents view's has no version). Nothing
   ships a mod yet; the landing that ships the mod host adds the mods' projects to the list and gives each the version.

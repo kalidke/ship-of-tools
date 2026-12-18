@@ -247,8 +247,18 @@ the window (PANE-PAGE-ESCAPE-DID-NOT-UNDO-THE-PANE, Closed), and that the home p
 hard to press for something meant to be opened often. On `main` since 2026-12-18, used by no person yet: the home
 page's key is `Ctrl+h` on every system, and Escape from a page in the preview pane is the window's, undoing the pane's
 fill of the window and then the wide preview (a page's own dialog or menu no longer gets Escape, and a program in a
-terminal no longer gets `Ctrl+h`). A session that uses the shared workspace reported on 2026-12-17 a fault of it that
-the second candidate carries, not fixed yet (SHARED-ANSWERED-CHANGE-ABSENT-UNTIL-THE-NEXT-READ, open).
+terminal no longer gets `Ctrl+h`). Also on `main` since 2026-12-18, asked by the maintainer that day and used by no
+person yet: the preview pane's edit mode is entered with `Primary+e`, and `Primary+e` or Escape leaves it; every key
+whose effect leaves the window's own view (a run, a download, an upload, opening a file or its docs, an execute, a
+capture, a copy of a path or of code, ending a session) is a `Primary` chord where it was a bare key; and four keys
+typed within a second in a pane that takes no text, not all alike and at least one of them bound to nothing there, go
+to the shown session's agent pane, which takes the focus, with the navigation pane's mode put back (input's contract
+has the limits). Also on `main` since that day: a daemon started over ssh on a Windows computer, where Windows refuses
+to follow the release junction a non-administrator made, finds the release's files by the junction's target, where it
+had fallen back to the build machine's path and its sessions' REPLs never started, as a session operating the product
+there saw (RESOURCE-LOOKUP-FOLLOWED-THE-RELEASE-JUNCTION, Closed; its Windows test of that refusal is run by hand and
+has not run). A session that uses the shared workspace reported on 2026-12-17 a fault of it that the second candidate
+carries, not fixed yet (SHARED-ANSWERED-CHANGE-ABSENT-UNTIL-THE-NEXT-READ, open).
 v0.7.5 was published 2026-12-01. Its cut, its publish and what it carries are told below,
 where this page speaks of v0.7.5. v0.7.4 was published 2026-11-28; its cut, its installs and what it carries are
 told below, where this page speaks of the 0.7.4 candidates and of what `main` holds past 0.7.3. v0.7.3 was published

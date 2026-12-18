@@ -3854,3 +3854,37 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       20, the first gate and the review 21, the fixes 27, the second gate and the hosted run 25).
     - Left open: a held window key's repeats reach the terminal (HELD-WINDOW-CHORD-REPEATS-REACH-THE-TERMINAL), and
       the Windows desktop test of the keys is built and not run.
+- The edit key, the outside-effect chords and typing sent to the agent pane, 2026-12-18, seven commits from three
+    written briefs: two builders at once, one per brief, the second brief (the chords, asked by the maintainer minutes
+    after the first) given to the edit key's builder; one reviewer for each branch; one round of fixes each, not
+    reviewed again; then the two branches stacked and the records reconciled in one commit.
+    - The maintainer asked at about 11:15. The briefs were written at 11:18, 11:19 and 11:22, and the first commits made
+      at 11:23 (the edit key), 11:26 (the typing) and 11:29 (the chords).
+    - The typing review came at 11:45 with one blocker (a page in the preview stopped every burst) and three findings to
+      fix (a burst of real bindings read as a sentence, the keys sent as one write, the count kept across a session
+      switch); the keys' review at 11:54, with no blocker and findings in the records, the daemon's and a plugin's
+      words, and two actions that shared a default chord. The fixes were made from 12:00 to 12:05, and the stacked
+      branch's reconciling commit at 12:14.
+    - The scoped local gate on the stacked tip was green at 12:23 and its hosted Rust run green, every job, and `main`
+      took the seven commits by fast-forward at 12:55. From the first brief to `main`: 97 minutes (the builds 5 to 11,
+      the reviews 23, the fixes 20, the stacking and the gate 18, the wait for the hosted run 32).
+    - An earlier hosted run on the typing branch alone had one red macOS job, in a test of the launch wrapper that the
+      change does not touch (MAC-ICON-LOG-TEST-OPEN-WAIT-RACE).
+- The resource lookup that reads the release junction's target, 2026-12-18, two commits: one builder from a written
+    brief, one reviewer, one round of fixes that was not reviewed again; built while the key changes were in review,
+    and stacked on them.
+    - A session operating the product on a Windows computer reported at about 11:30 that a session's REPL never started
+      there (RESOURCE-LOOKUP-FOLLOWED-THE-RELEASE-JUNCTION). The brief was written at 11:40 and the first commit made at
+      11:50.
+    - The review came at 12:12 with two blockers, both from its hosted run: the scoped gate's list of tests that read
+      files outside their crate lacked the new test file, and four Windows tests failed, three comparing path text in
+      two forms and one that cannot pass on a runner whose account is an administrator. The fixes were made at 12:22:
+      the list, the paths compared in one form, the administrator's test kept to a run by hand, the lookup keeping the
+      link's own path where it can be followed, and the lookup of the older `julia/current` link, which no installer
+      makes, deleted.
+    - The scoped local gate on the stacked tip was green at 12:31 and the fixed branch's hosted Rust run green, every
+      job, and `main` took both commits by fast-forward at 13:08, after the hosted run and a refusal of connections by
+      the code host for about four minutes. From the brief to `main`: 88 minutes (the build 10, the review 22, the
+      fixes 10, the gate 9, the wait for the hosted run and the code host 37).
+    - Left open: the Windows test of redirection trust has not run anywhere; it waits for a Windows computer that
+      enforces it.
