@@ -51,7 +51,7 @@ F5, and Ctrl+`=`, Ctrl+`-` and Ctrl+`0` (the window's text size, not the page's 
   input method there. With nothing to undo the keys go to the navigation pane, so the next arrow key moves the selected
   file. The Windows conversion of Escape has not run on a Windows desktop, and nothing of this was run on macOS.
 - The keys that act on workspaces (`Shift+ArrowLeft` and `Shift+ArrowRight`, `Ctrl+Alt+ArrowLeft` and
-  `Ctrl+Alt+ArrowRight`, `Primary+Shift+n`) and `o` are not passed from a page, and do not run while the preview is
+  `Ctrl+Alt+ArrowRight`, `Primary+Shift+n`) and `Primary+o` are not passed from a page, and do not run while the preview is
   focused with a page shown: click the navigation pane first.
 - Symbol keys (`?`, `=`, `+`, `-`, `_`) are read as the US keyboard layout has them, on Windows and on Linux. On another
   layout a key that is one of those symbols there is taken as a window key and withheld from the page, and a symbol key
@@ -122,7 +122,7 @@ connects to a Linux backend: Control is `⌃`, Command is `⌘`, Option is `⌥`
 Shift is `⇧`. Explicit Control bindings remain Control; they do not silently
 become Command bindings. A Command binding must match the Command modifier.
 
-Letter and named-key bindings match Shift explicitly: `r` and `Shift+r` are
+Letter and named-key bindings match Shift explicitly: `Primary+r` and `Primary+Shift+r` are
 different actions, and Shift+ArrowUp does not also pan an image. A bare uppercase
 letter is shorthand for its shifted binding. Modified letter spelling is case
 insensitive (`Ctrl+s` and `Ctrl+S` mean the same chord).
@@ -193,7 +193,7 @@ Normal text entry and terminal-application controls retain their own input handl
 | `session.create` | `Enter` | Create a workspace in the selected folder with a Claude Code agent. |
 | `session.account_next` | `Tab` | Cycle which login account the new session will use. Hidden when only one account is discovered. |
 | `quit` | `Primary+q` | Close the window from any pane but the agent and the Terminal drawer, whose programs keep Ctrl+q, asking whether to keep the daemon and sessions running. |
-| `files.copy_path` | `Primary+c` / `c` | Copy the selected file's backend path to the clipboard. |
+| `files.copy_path` | `Primary+c` | Copy the selected file's backend path to the clipboard. |
 | `files.new` | `Primary+n` | Create a file, or a folder when the name ends with /, in the selected directory. |
 | `files.delete` | `Primary+d` | Delete the selected file after confirmation. Directories are refused. |
 | `nav.down` | `ArrowDown` | Select the next row. |
@@ -207,14 +207,14 @@ Normal text entry and terminal-application controls retain their own input handl
 | `files.pin` | `p` | Keep the selected file in preview while browsing. Unpin returns to the pinned file. |
 | `mode.hosts` | `h` | Browse backend hosts. |
 | `files.toggle_hidden` | `.` | Show or hide dotfiles. |
-| `session.destroy` | `Shift+d` | Press twice to destroy the selected session. Any other command cancels confirmation. Destroying the session in view moves the view to the next session in the Sessions list, which runs across computers: the one below it, else the one above, or the empty default view when no session remains. |
-| `file.open` | `o` | Open HTML, video or an interactive document in the browser; Julia files open in Pluto. |
-| `file.docs` | `Shift+w` | Open the built documentation site for this file in the browser. |
-| `file.execute` | `Shift+o` | Render a Quarto document and execute its code chunks. |
-| `files.download` | `d` | Download the selected file to the frontend machine. |
-| `files.upload` | `u` | Choose local files to upload into the selected directory. |
-| `files.run_fresh` | `r` | Restart Julia in this project and run the selected Julia file. Existing REPL variables are cleared. |
-| `files.run_current` | `Shift+r` | Run the selected Julia file using the current Julia session and its variables. |
+| `session.destroy` | `Primary+Shift+x` | Press twice to destroy the selected session. Any other command cancels confirmation. Destroying the session in view moves the view to the next session in the Sessions list, which runs across computers: the one below it, else the one above, or the empty default view when no session remains. |
+| `file.open` | `Primary+o` | Open HTML, video or an interactive document in the browser; Julia files open in Pluto. |
+| `file.docs` | `Primary+Shift+w` | Open the built documentation site for this file in the browser. |
+| `file.execute` | `Primary+Shift+e` | Render a Quarto document and execute its code chunks. |
+| `files.download` | `Primary+Shift+d` | Download the selected file to the frontend machine. |
+| `files.upload` | `Primary+u` | Choose local files to upload into the selected directory. |
+| `files.run_fresh` | `Primary+r` | Restart Julia in this project and run the selected Julia file. Existing REPL variables are cleared. |
+| `files.run_current` | `Primary+Shift+r` | Run the selected Julia file using the current Julia session and its variables. |
 | `repl.clear` | `Ctrl+l` | Clear the displayed REPL output; Julia's variables remain. |
 | `input.paste` | `Ctrl+v` / `Super+v` / `Shift+Insert` | Paste the clipboard into this pane. |
 | `agent.copy` | `Primary+Shift+c` | Copy selected agent output to the clipboard. |
@@ -234,9 +234,9 @@ Normal text entry and terminal-application controls retain their own input handl
 | `preview.ink_undo` | `u` / `Primary+z` | While drawing is on over the shown image or the canvas is shown: remove the last stroke; right after a clear, bring the cleared strokes back. |
 | `preview.ink_clear` | `Delete` | While drawing is on over the shown image or the canvas is shown: clear the drawing. |
 | `view.return_nav` | `Escape` | Move focus back to the navigation tree. |
-| `preview.copy_code` | `y` | Copy the displayed markdown code blocks to the clipboard. |
+| `preview.copy_code` | `Primary+y` | Copy the displayed markdown code blocks to the clipboard. |
 | `preview.copy_selection` | `Primary+c` / `Primary+Shift+c` | Copy selected preview text, or the words selected on a PDF page, to the clipboard. |
-| `preview.capture` | `c` | Crop the visible image region and attach it to the agent input. |
+| `preview.capture` | `Primary+Shift+a` | Crop the visible image region and attach it to the agent input. |
 | `preview.capture_copy` | `Primary+c` | Crop the visible image region and copy a line of text that names the cropped picture (a file on the computer that runs the session) to the clipboard; nothing is sent to the agent. |
 | `preview.edit` | `Primary+e` | Edit the displayed file or its concept annotation. |
 | `view.page_up` | `PageUp` | Scroll back through this pane. |

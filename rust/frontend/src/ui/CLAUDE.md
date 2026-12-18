@@ -356,7 +356,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   Crop still takes its host pin before comparing, so a wrong host consumes it and two
   same-host crops are indistinguishable: whichever reply lands first takes the pin and the other is dropped. What a
   crop is for stays in the window's table of requests in flight, keyed by request id, and is given to that request's
-  reply; the frame sent to the daemon is unchanged (`CropFor`: `c`, `preview.capture`, sends the line to the
+  reply; the frame sent to the daemon is unchanged (`CropFor`: `Primary+Shift+a`, `preview.capture`, sends the line to the
   agent pane and moves focus there; `Primary+c`, `preview.capture_copy`, puts the same line on the clipboard through
   the window's one writer and types nothing into the pane or moves focus), so a reply is applied as its own request
   asked and a second capture before the first reply cannot lend its purpose to the first one's crop; a failed crop
@@ -372,7 +372,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   fired target. No stronger transaction identity is claimed. The native result fixture reaches the fired target and
   the aim through the owner's operations; its ROI assertions stay intact.
 - `InstalledPreviewSource` privately owns what the last admitted preview reply installed: its mime and bytes, the node
-  it answered (what `o`/`W`/`O` act on, never the fired target), its physical scale and, for a markdown reply with a
+  it answered (what `Primary+o`, `Primary+Shift+w` and `Primary+Shift+e` act on, never the fired target), its physical scale and, for a markdown reply with a
   node, the document's node and workspace. It is one Clone value: a row's snapshot carries it whole and restores it
   before the repaint, and a first visit clears it whole, so the bytes, node and calibration are always the latest
   reply's. It also holds whether the last install was the chat's picture (`chat_picture`, set only after `install_chat_picture`'s own install,
@@ -497,6 +497,15 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   armed node. A landed save snaps the baseline; a stale refusal raises the banner. A row parks the edit, never the
   shaped buffer or the armed read; a first visit closes it. State sends, re-shapes (`rebuild_edit_preview`) and
   repaints.
+- A default binding that acts outside the window's own view (a run, an upload, a download, a browser, the clipboard, the
+  agent's input, ending a session) is a `Primary` chord in the panes that take no text, so fast typing there runs none
+  of them: `files.run_fresh` `Primary+r`, `files.run_current` `Primary+Shift+r`, `files.download` `Primary+Shift+d`
+  (`Primary+d` deletes), `files.upload` `Primary+u`, `file.open` `Primary+o`, `file.execute` `Primary+Shift+e`,
+  `file.docs` `Primary+Shift+w`, `files.copy_path` `Primary+c` (its bare `c` is gone), `session.destroy`
+  `Primary+Shift+x`, `preview.capture` `Primary+Shift+a` (`Primary+c` is the region copy, `Primary+Shift+c` the
+  selection copy) and `preview.copy_code` `Primary+y`. Bindings that change only the window's view keep bare keys, and
+  so do the confirmation prompts. The maintainer asked on 2026-12-18 that `r`, `d`, `u` and `o` move to Ctrl chords.
+  `keybindings_tests.rs` pins the table.
   - The bar. The cursor is not a character of the shaped text (`EditState::spans` is the header, the body and the
     footer alone): the render pass draws it as a bar at `Editor::cursor_place` (`State::edit_cursor_rect`, in
     `paint_text_selections`, over the selection's bands and under the glyphs), so it cannot move a wrap. The bar is
@@ -733,7 +742,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   and the clip's foot, from the same origin and clip as the selection's rectangles: a plain or token buffer's lines, rendered markdown's source lines
   through `SourceLines::lines_of`, a wrapped line once, and nothing for a buffer with no map or no row drawn whole; it walks the layout, so it is asked only when a
   report is sent. Test: `the_lines_in_view_are_the_rows_the_pane_draws`. The text scope's `preview.copy_selection` copies rendered text on
-  Primary+c or Primary+Shift+c; `y` still copies fenced code sources. Selection does not cover MarkdownMedia's wide
+  Primary+c or Primary+Shift+c; `Primary+y` still copies fenced code sources. Selection does not cover MarkdownMedia's wide
   table buffers, math images, image previews, the concept pane or double-click word selection. A
   sent `preview.get` arms its anchor; the reply consumes it and scrolls to the definition only for a code reply to the
   request that armed it; a cursor move within the shown file re-anchors only on a real change of line. Scrolling is
@@ -818,7 +827,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   shows one line saying so, never an earlier file's text or picture: `render_preview_source` checks UTF-8 once, before
   markdown and plain text take their text, so every mime reaches it (a `tokens+json` that fails to decode installs
   nothing, as before). An SVG is not an image node
-  (`is_image_node_id`): it has no ROI, crop (`c` says an SVG cannot be cropped), scale bar, caption or drawing, since
+  (`is_image_node_id`): it has no ROI, crop (`Primary+Shift+a` says an SVG cannot be cropped), scale bar, caption or drawing, since
   the daemon can decode none of them (drawing over an SVG is not built: `d` over any shown picture that is not an image file says the words
   `preview::image::ink_input` names, on the status line and in the box, `drawing_over_a_picture_that_is_not_an_image_file_names_the_two_ways_to_draw`; over the SVG's text `d` resolves to
   no action, as over any text file, so it says nothing there: the route that would say it is about 10 lines, left because the state is
@@ -1384,7 +1393,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   and is not sent back to the page, as the home page's is. Limits: a page never sees Escape while it is in the preview pane (a page's own use of it, to leave a full-screen video, is lost); on Windows the symbol keys are the US layout's (`from_virtual_key`); a click into the
   page on Windows is not measured; a page that holds the keys by a click is not known to the window until a press on the window or a chord of its own that moves
   the focus (`run_page_chords` marks the page as holding them, so the next frame takes them back); a page hidden loses the keys and is given them again where the
-  pane stays focused; the workspace-scope keys and `o` do not pass from a page and do not run while the preview is focused with a page
+  pane stays focused; the workspace-scope keys and `Primary+o` do not pass from a page and do not run while the preview is focused with a page
   shown (`allows`, `web_page`); symbols are the US layout's on both systems; a keybindings change does not reach a view that stands. A system web view is above every pixel the window draws, so over a shown page `prepare_overlays` draws no
   nav spill and moves the preview's message to the status line, where it is not covered; `render/pass/panes.rs` says the same where
   it lists what draws above the text. A row switch drops the page with the source, so the owner empties its view. Every press of the home key hides the page first
@@ -1392,7 +1401,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   the home base, so a press the owner refuses leaves the page hidden for one frame, which the next places again; the home
   base showing then empties the view at the next upkeep, and the cut back navigates it again. A view that ends (`Gone`) is
   dropped, and the owner leaves the text with the words. A page in the preview sends nothing to the browser: what the view says of an
-  address off its origin, a new window or a download is not heard (`drain_pane_view`), and `o` opens the file in the browser.
+  address off its origin, a new window or a download is not heard (`drain_pane_view`), and `Primary+o` opens the file in the browser.
   `sot-fe shown` while a page shows is told the file and no lines (`Seen::Page`: the page has no source lines in view).
   Limits: on Windows a page that moved its own fragment may not reload at a change of the file, since the new address then
   differs by a fragment alone and Chromium may treat it as a same-document navigation (on Linux WebKit reloaded: measured);

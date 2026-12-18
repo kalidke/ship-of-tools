@@ -85,9 +85,9 @@ which goes with its process; other content on disk always does.)
 
 You drive the REPL two ways, without retyping code:
 
-- **Run a whole `.jl` file** from Files mode. `Shift+r` `include`s the cursored file
+- **Run a whole `.jl` file** from Files mode. `Ctrl+Shift+r` `include`s the cursored file
   into the current persistent session, so its definitions land in your
-  interactive state. `r` first resets the REPL into the file's own project —
+  interactive state. `Ctrl+r` first resets the REPL into the file's own project —
   walking up to the nearest `Project.toml` — then runs it there.
 - **Type at the prompt** in the REPL drawer. `Enter` submits the input;
   `Shift+Enter` inserts a newline, so you can build a multi-line entry before
@@ -126,7 +126,7 @@ a Ctrl+Break to the REPL's console process group, which reaches every process in
 a server an earlier evaluation left running with `run(cmd; wait = false)` included,
 and a console program's default Ctrl+Break handler ends it. Code that catches the
 `InterruptException` and goes on still holds the REPL (`sot-fe repl interrupt` says
-so after 10 s); a restart ends it at once: `r` on a `.jl` file in Files mode, or
+so after 10 s); a restart ends it at once: `Ctrl+r` on a `.jl` file in Files mode, or
 `sot-fe repl run <ws> <path> --fresh`, whose run every window's drawer shows. On Julia 1.12, 1 of 20 interrupts of a loop that ends on its own at that very moment was answered with an error (`InterruptException`, code `repl_exception`) while the REPL kept running and kept its state; a signal that arrives as the REPL idles between evaluations can end it on 1.12, which only a synthetic signal has produced. `Ctrl+c` in the drawer names, by number, the
 evaluations the drawer shows as running, and stops the running evaluation only if
 its number is one of them (an interrupt that names other evaluations sends no

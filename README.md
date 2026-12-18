@@ -43,7 +43,7 @@ Compared with Claude Code next to a REPL in tmux, or with VS Code, its Julia ext
 - There is no diff view of its own: you review the agent's edits in the preview pane, which follows a file as it changes on disk, in the REPL drawer, which shows every run the agent made, and with `git` in a shell session. To change a file yourself, focus the preview and press `Ctrl+e` (`Cmd+e` on macOS) for the built-in editor; `Ctrl+s` saves.
 
 **Julia live loop**
-- A persistent REPL per session. `r` on a `.jl` file runs it in a fresh REPL, restarting the session's REPL and dropping whatever the agent had built in `Main`; `Shift+r` includes it in the current one. The drawer is Ship of Tools' own input line, with pkg mode (`]`) and history, but no `?` help, `;` shell or Tab completion. See [Dispatching code](https://kalidke.github.io/ship-of-tools/stable/guide/repl#Dispatching-code).
+- A persistent REPL per session. `Ctrl+r` on a `.jl` file runs it in a fresh REPL, restarting the session's REPL and dropping whatever the agent had built in `Main`; `Ctrl+Shift+r` includes it in the current one. The drawer is Ship of Tools' own input line, with pkg mode (`]`) and history, but no `?` help, `;` shell or Tab completion. See [Dispatching code](https://kalidke.github.io/ship-of-tools/stable/guide/repl#Dispatching-code).
 - CairoMakie figures render in the window. `wglshow(fig)` opens an interactive WGLMakie figure in your browser; Pluto notebooks run on the backend host.
 
 **Previews**

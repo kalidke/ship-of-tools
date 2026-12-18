@@ -79,7 +79,7 @@ pub(in crate::ui) fn nav_prompt_key(state: &mut State, key: KeyPress<'_>) -> Con
 pub(in crate::ui) fn nav_file_key(state: &mut State, key: KeyPress<'_>) -> ControlFlow<()> {
     let KeyPress { event, action, .. } = key;
     match action {
-        // `o` opens the cursored row in an external
+        // `Primary+o` opens the cursored row in an external
         // tool: text/html previews → temp file + OS
         // browser; .jl files → backend `pluto.open`
         // (header-checked on the backend, returns
@@ -91,44 +91,44 @@ pub(in crate::ui) fn nav_file_key(state: &mut State, key: KeyPress<'_>) -> Contr
             let cursored = state.cursored_files_path();
             state.open_path_external(cursored);
         }
-        // `W` (Shift+W): open the project's built Documenter
+        // `Primary+Shift+w`: open the project's built Documenter
         // site in the OS browser with full CSS/JS/sub-page
         // fidelity (ADR 0024). Backend serves `docs/build`
         // over a forwarded loopback port. Sends the cursored
         // path so a built docs page deep-links; otherwise the
-        // backend opens the index. `W` works from any mode.
+        // backend opens the index. It works from any mode.
         Some(Action::OpenDocs) if !event.repeat =>
         {
             let path = state.cursored_files_path().unwrap_or_default();
             state.docs_open_external(&state.selected.host().clone(), path);
         }
-        // `O` (Shift+O): full render WITH code execution
+        // `Primary+Shift+e`: full render WITH code execution
         // for a cursored `.qmd`, then open in the browser.
         // Slower + needs the language kernels on the backend
-        // host; `o` is the fast no-execute path.
+        // host; `Primary+o` is the fast no-execute path.
         Some(Action::OpenExecute) if !event.repeat =>
         {
             let cursored = state.cursored_files_path();
             state.quarto_open_execute(cursored);
         }
-        // `d`: download the cursored file row to the local
+        // `Primary+Shift+d`: download the cursored file row to the local
         // OS downloads dir (OS-independent), non-clobbering.
         // Transport streams chunks; dir rows are a no-op.
         Some(Action::Download) if !event.repeat =>
         {
             state.start_download();
         }
-        // `u`: pick a local file via the native OS dialog
+        // `Primary+u`: pick a local file via the native OS dialog
         // and upload it to the cursored nav folder (the dir
         // itself for a dir row, else the file's parent).
         Some(Action::Upload) if !event.repeat =>
         {
             state.start_upload();
         }
-        // Priority J: `r` resets the workspace's
+        // Priority J: `Primary+r` resets the workspace's
         // persistent REPL into the file's closest-
         // ancestor Project.toml then include()s the
-        // file. `R` (Shift+r) just include()s in the
+        // file. `Primary+Shift+r` just include()s in the
         // existing REPL — no env change. Both gate
         // on a `.jl` cursored row; non-.jl rows are
         // a no-op. Output flows back through the
@@ -151,7 +151,7 @@ fn run_file_key(state: &mut State, key: KeyPress<'_>) -> ControlFlow<()> {
     };
     if !abs.ends_with(".jl") {
         tracing::debug!(path = %abs,
-            "`r`/`R` ignored — not a .jl file");
+            "`Primary+r`/`Primary+Shift+r` ignored — not a .jl file");
         return Break(());
     }
     let fresh = action == Some(Action::RunFresh);
@@ -170,7 +170,7 @@ fn auto_open_repl_drawer(state: &mut State) {
     // the run's output is visible (settings-gated,
     // default on). If the Terminal drawer is up we
     // swap it for the REPL since that's where the
-    // output lands. Keep NavTree focus so `r`/`R`
+    // output lands. Keep NavTree focus so the run keys
     // stay usable — unlike Ctrl+J this does not
     // steal focus.
     state.layout_help.show_repl_automatically(state.settings.repl_auto_open_drawer_on_run,

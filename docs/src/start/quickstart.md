@@ -136,7 +136,7 @@ See [How agents use the REPL](@ref agents-repl).
 
 ## 6. End a session, close the window
 
-- In Sessions mode, `Shift+d` pressed twice on a session's row ends that
+- In Sessions mode, `Ctrl+Shift+x` pressed twice on a session's row ends that
   session; any other command in between cancels.
 - Closing the last window on the computer that runs the backend ends that backend and every session it runs; the next
   window starts with none. A window on another computer never ends them: they keep running, and the next window

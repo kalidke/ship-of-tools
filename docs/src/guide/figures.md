@@ -33,7 +33,7 @@ you cursor over it in Files mode. Zoom into any image preview and pan around;
 same-size figures in one directory **share** the zoom and pan, so stepping
 through a run's plots keeps your framing instead of resetting it each time.
 
-To point the agent at what you are looking at, zoom in and press **`c`**: the
+To point the agent at what you are looking at, zoom in and press **`Ctrl+Shift+a`**: the
 visible region is cropped from the source image and handed to the agent in
 your session. To mark the figure itself, press `d` and draw on it: the agent
 is given the figure with your marks at its next prompt. See

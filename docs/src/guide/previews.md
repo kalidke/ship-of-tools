@@ -11,7 +11,7 @@ Julia-only change — see [The Dispatch ABI](../extend/abi.md) and
 [Writing a FileType Plugin](../extend/filetype.md).
 
 Drag with the left mouse button to select text in a rendered markdown, source or plain text preview, then press
-Ctrl+c (Cmd+c on macOS) to copy it. Ctrl+Shift+c (Cmd+Shift+c on macOS) also copies the selection; `y` copies all
+Ctrl+c (Cmd+c on macOS) to copy it. Ctrl+Shift+c (Cmd+Shift+c on macOS) also copies the selection; `Ctrl+y` copies all
 fenced code blocks in a markdown preview.
 
 On a page of a PDF the same drag selects whole words, in the order the PDF's text runs, and marks them; Ctrl+c
@@ -48,7 +48,7 @@ would.
 | `.json` | raw UTF-8 bytes | plain text today (pretty-print / colour planned) |
 | `.txt` | raw UTF-8 bytes | plain text renderer |
 | `.pdf` | one rasterized page (poppler) | paged; `n`/`p` turn pages with the preview focused, rasterized backend-side to fit the pane |
-| `.mp4`, `.webm`, `.mov`, `.mkv`, `.m4v` | a single poster frame (ffmpeg) | still poster in the pane; `o` opens playback in the browser |
+| `.mp4`, `.webm`, `.mov`, `.mkv`, `.m4v` | a single poster frame (ffmpeg) | still poster in the pane; `Ctrl+o` opens playback in the browser |
 
 The plugin module and MIME type behind each row are listed under
 [Built-in preview plugins](@ref builtin-preview-plugins).
@@ -76,7 +76,7 @@ A few notes on the table:
   backend-side-decode model.
 - **Video** deliberately does *not* play in the pane. A native player (HTML5
   `<video>` with hardware decode) beats streaming decoded frames over a socket, so
-  the pane shows a poster and `o` pops the real file out to the browser.
+  the pane shows a poster and `Ctrl+o` pops the real file out to the browser.
 
 The previews use the computer's own poppler and ffmpeg when it has them on its search
 path. Where it has none, the first preview that needs one downloads Julia's copy, once
@@ -102,11 +102,11 @@ refused there, and the preview then shows the file's text with the reason in its
 box. A page you leave stops (no fetch, script or sound goes on) and nothing of it is kept:
 coming back to the file, or back from the home base, loads it again, and a change of the
 file on disk loads it again. A link off the page does nothing in the preview, as a new
-window and a download do not; `o` opens the file in the browser. The preview's other messages show on the
+window and a download do not; `Ctrl+o` opens the file in the browser. The preview's other messages show on the
 status line while a page shows, a help box or the close question over the preview hides
 the page until it ends, and the navigation pane's long names are not drawn over it.
 Without a web view (macOS, a Wayland window, a daemon older than the window) the
-preview shows the file's text as before. `o` opens the file in the browser from the
+preview shows the file's text as before. `Ctrl+o` opens the file in the browser from the
 navigation pane, and in every case where the preview shows text; while a page holds the
 preview's keys it is the page's, so click the navigation pane first. A click into the page
 gives it the keyboard (measured on Linux; on Windows written and not yet run), so a field in
@@ -136,7 +136,7 @@ These all follow the same "rich/interactive content lives in the browser" policy
 
 ## A page that acts
 
-A page opened by `W` or `sot-fe docs` can read session states and act on rows of the daemon serving it. Its script
+A page opened by `Ctrl+Shift+w` or `sot-fe docs` can read session states and act on rows of the daemon serving it. Its script
 posts JSON to its own URL:
 
 ```javascript
@@ -286,7 +286,7 @@ What the preview says about something you just did in it, such as an SVG it coul
 ## Capturing a preview region for the LLM
 
 For raster image previews you can zoom in, then, with the preview focused
-(`Ctrl+Right`), press `c` to crop the visible
+(`Ctrl+Right`), press `Ctrl+Shift+a` to crop the visible
 region and hand it to the session's agent in the agent pane, with a question
 such as "what's the artifact here?". The crop is taken from
 the source image on the backend and delivered to the agent, so it

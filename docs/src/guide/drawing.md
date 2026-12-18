@@ -18,7 +18,7 @@ selection. Sharing text replaces the drawing.
   `Ctrl+ArrowRight` reaches the preview and a second reaches the agent pane. A mouse press on text in the preview
   gives it the keys too.
 - **The drawing keys belong to the preview.** `d`, `u`, `Delete` and `Shift+d` do what this page says only while the
-  preview has the keys. In the navigation tree `d` downloads the selected file, `u` uploads files, and `Shift+d`
+  preview has the keys. In the navigation tree `Ctrl+Shift+d` downloads the selected file, `Ctrl+u` uploads files, and `Ctrl+Shift+x`
   pressed twice on a session in Sessions mode ends that session. Look at the preview's title bar before you press
   them.
 - **Words in the window's messages.** The messages quoted on this page say `row` for a session, and `daemon` and
@@ -220,7 +220,7 @@ for a drawing, mean the session's agent was started without the part of Ship of 
 drawing. Every session started on 0.7.0 stays in this state after the update to 0.7.1. On an updated service,
 a Codex session launched without the selection hook answers `held` for either text or a drawing.
 
-End the session (`Shift+d` twice on it in Sessions mode) and start a new one in the same folder, then select or draw
+End the session (`Ctrl+Shift+x` twice on it in Sessions mode) and start a new one in the same folder, then select or draw
 again. For a Codex session marked `[not woken by mail]`, `sot-fe restart <session>` on the computer that runs it does the same
 without a new session (see [Messaging](messaging.md)). Use `/resume` in the new session to return to an earlier conversation. If a new session still says `held`,
 run the installer on the computer running the session, then restart the session and share the text or drawing again.

@@ -112,7 +112,8 @@ fn preview_copy_selection_wins_only_its_two_chords_in_text_context() {
             assert_ne!(resolve(&other, "c", Modifiers { shift, ..primary() }), Some("preview.copy_selection"));
         }
     }
-    assert_eq!(resolve(&context, "y", Modifiers::default()), Some("preview.copy_code"));
+    assert_eq!(resolve(&context, "y", primary()), Some("preview.copy_code"));
+    assert_eq!(resolve(&context, "y", Modifiers::default()), None);
 }
 
 /// On a PDF page (the preview is in the image context) the copy chords copy the selected words: with words selected both
@@ -139,14 +140,15 @@ fn a_pdf_page_with_words_selected_copies_them_with_the_copy_chords() {
 /// is the other's, so the copy chord never types into the agent pane and `c` never writes the clipboard. On a text file
 /// the same chord is the selection's copy, and the region actions are not there at all.
 #[test]
-fn on_a_picture_c_sends_the_region_and_the_copy_chord_copies_it_and_a_text_file_keeps_its_copy() {
+fn on_a_picture_the_capture_chord_sends_the_region_and_the_copy_chord_copies_it_and_a_text_file_keeps_its_copy() {
     use crate::ui::input::help::{Context, Pane};
     let b = KeyBindings::defaults();
     let resolve = |context: &Context, key: &str, m: Modifiers| {
         b.resolve(&Key::Character(key.into()), None, m, context.consumes_text(), |a| context.allows(a)).map(|a| a.spec().name)
     };
     let picture = Context { pane: Pane::Preview, file: Some("a.png".into()), image: true, ..Context::default() };
-    assert_eq!(resolve(&picture, "c", Modifiers::default()), Some("preview.capture"));
+    assert_eq!(resolve(&picture, "A", Modifiers { shift: true, ..primary() }), Some("preview.capture"));
+    assert_eq!(resolve(&picture, "c", Modifiers::default()), None);
     assert_eq!(resolve(&picture, "c", primary()), Some("preview.capture_copy"));
     let text = Context { pane: Pane::Preview, file: Some("a.txt".into()), ..Context::default() };
     assert_eq!(resolve(&text, "c", primary()), Some("preview.copy_selection"));
@@ -462,7 +464,7 @@ fn control_command_shift_and_text_case_are_distinct() {
         b.resolve(
             &Key::Character("r".into()),
             None,
-            Modifiers::default(),
+            primary(),
             false,
             |a| c.allows(a)
         ),
@@ -474,7 +476,7 @@ fn control_command_shift_and_text_case_are_distinct() {
             None,
             Modifiers {
                 shift: true,
-                ..Modifiers::default()
+                ..primary()
             },
             false,
             |a| c.allows(a)
@@ -998,4 +1000,51 @@ fn primary_e_starts_the_edit_in_the_preview_and_stops_it_in_the_editor_and_a_bar
         assert_eq!(resolve(&other, "e", primary()), None, "{other:?}");
     }
     assert_eq!(resolve(&editor, "Escape", Modifiers::default()), None, "Escape is a named key, not a character");
+}
+
+/// A key that acts outside the window's own view (it runs, uploads, downloads, opens a browser, writes the clipboard or
+/// the agent's input, or destroys a session) is a `Primary` chord in the panes that take no text, so fast typing there
+/// runs none of them. Each such action's default is its chord, its chord resolves in its pane (the files view's
+/// `Primary+r` starts the fresh run the bare `r` started), and the old bare keys run no binding there.
+#[test]
+fn the_keys_that_act_outside_the_window_are_primary_chords_and_their_bare_keys_run_nothing() {
+    use crate::ui::input::help::{Context, Pane};
+    use crate::ui::nav::Mode;
+    let b = KeyBindings::defaults();
+    let shift = Modifiers { shift: true, ..Modifiers::default() };
+    let primary_shift = Modifiers { shift: true, ..primary() };
+    let none = Modifiers::default();
+    let jl = Context { pane: Pane::Nav, mode: Mode::Files, file: Some("fit.jl".into()), ..Context::default() };
+    let qmd = Context { file: Some("a.qmd".into()), ..jl.clone() };
+    let sessions = Context { mode: Mode::Sessions, session: true, file: None, ..jl.clone() };
+    let png = Context { pane: Pane::Preview, file: Some("a.png".into()), image: true, ..Context::default() };
+    let text = Context { pane: Pane::Preview, file: Some("a.md".into()), ..Context::default() };
+    let resolve = |c: &Context, key: &str, m: Modifiers| {
+        b.resolve(&Key::Character(key.into()), None, m, c.consumes_text(), |a| c.allows(a)).map(|a| a.spec().name)
+    };
+    // (context, action, its chord's key, with Shift)
+    let table: [(&Context, &str, &str, bool); 11] = [
+        (&jl, "files.run_fresh", "r", false),
+        (&jl, "files.run_current", "R", true),
+        (&jl, "files.download", "D", true),
+        (&jl, "files.upload", "u", false),
+        (&jl, "file.open", "o", false),
+        (&qmd, "file.execute", "E", true),
+        (&jl, "file.docs", "W", true),
+        (&sessions, "session.destroy", "X", true),
+        (&png, "preview.capture", "A", true),
+        (&text, "preview.copy_code", "y", false),
+        (&jl, "files.copy_path", "c", false),
+    ];
+    for (c, name, key, with_shift) in table {
+        let m = if with_shift { primary_shift } else { primary() };
+        assert_eq!(resolve(c, key, m), Some(name), "{name}: its chord");
+        let spec = ACTIONS.iter().find(|s| s.name == name).unwrap();
+        assert!(spec.defaults.iter().all(|d| d.starts_with("Primary+")), "{name}: {:?}", spec.defaults);
+    }
+    for (c, key, m) in [(&jl, "r", none), (&jl, "R", shift), (&jl, "d", none), (&jl, "u", none), (&jl, "o", none),
+                        (&jl, "W", shift), (&jl, "c", none), (&qmd, "O", shift), (&png, "c", none), (&text, "y", none),
+                        (&sessions, "D", shift)] {
+        assert_eq!(resolve(c, key, m), None, "bare {key} in {c:?}");
+    }
 }

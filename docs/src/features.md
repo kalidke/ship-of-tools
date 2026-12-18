@@ -42,7 +42,7 @@ session needs you without opening each one; the colours are listed in
 
 ### Hand the agent a file path
 
-In Files mode, `c` copies the selected file's path to the clipboard for
+In Files mode, `Ctrl+c` copies the selected file's path to the clipboard for
 pasting into the agent's prompt.
 
 ```@raw html
@@ -51,7 +51,7 @@ pasting into the agent's prompt.
 
 ### Crop an image for the agent
 
-With the preview focused (`Ctrl+Right`), zoom into an image, then `c` crops
+With the preview focused (`Ctrl+Right`), zoom into an image, then `Ctrl+Shift+a` crops
 the visible region and drops a ready-to-send line into the agent pane, naming
 the source file and the region, with the crop attached.
 
@@ -243,7 +243,7 @@ shows every run the agent made, and with `git` in a shell session.
   without poppler or ffmpeg, the first such preview downloads a copy. See
   [Built-in file types](guide/previews.md#Built-in-file-types).
 - **Video and interactive documents open in the browser.** Video shows a
-  poster frame in the pane; `o` opens playback in your browser. Pluto
+  poster frame in the pane; `Ctrl+o` opens playback in your browser. Pluto
   notebooks, Quarto documents and HTML pages follow the same policy, served
   through the backend connection, local or remote, with no SSH setup.
 
@@ -251,8 +251,8 @@ shows every run the agent made, and with `git` in a shell session.
 
 ### Run code, see figures inline
 
-A persistent Julia REPL per session. Run a whole `.jl` file (`r` into a
-fresh REPL — this also clears what the agent built in `Main` — `Shift+r`
+A persistent Julia REPL per session. Run a whole `.jl` file (`Ctrl+r` into a
+fresh REPL — this also clears what the agent built in `Main` — `Ctrl+Shift+r`
 into the current session) or type at the prompt.
 CairoMakie figures render inline in the drawer as images, not through a
 terminal graphics protocol. See [The REPL](guide/repl.md).

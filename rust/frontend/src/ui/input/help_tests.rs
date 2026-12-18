@@ -181,8 +181,9 @@ fn the_drawing_keys_resolve_only_where_drawing_is() {
         assert_ne!(press(&editing, &chars(key), m), Some(Action::PreviewInkUndo));
     }
     assert_ne!(press(&editing, &Key::Named(winit::keyboard::NamedKey::Delete), plain), Some(Action::PreviewInkClear));
-    assert_eq!(press(&nav, &chars("d"), plain), Some(Action::Download));
-    assert_eq!(press(&nav, &chars("u"), plain), Some(Action::Upload));
+    let primary_shift = crate::ui::Modifiers { shift: true, ..primary };
+    assert_eq!(press(&nav, &chars("D"), primary_shift), Some(Action::Download));
+    assert_eq!(press(&nav, &chars("u"), primary), Some(Action::Upload));
     assert!(!nav.allows(Action::PreviewInkUndo) && !nav.allows(Action::PreviewInkClear) && !nav.allows(Action::PreviewDraw));
 }
 

@@ -166,7 +166,7 @@ modes. Details of each built-in mode are on the [Modes](modes.md) page.
 | Back up a level | `←` |
 | Switch nav mode | `f` / `m` / `s` / `h` |
 | Focus this pane from elsewhere | `Ctrl+Arrow` (spatial) |
-| Copy the cursored file's path to the clipboard | `c` |
+| Copy the cursored file's path to the clipboard | `Ctrl+c` |
 
 ### The lines around the tree
 
@@ -236,7 +236,7 @@ use; the bytes are opaque to Rust, so adding a format is a **Julia-only** change
 | `.json` / `.toml` / `.txt` | plain text (JSON/TOML pretty-print / colour planned) |
 | `.svg` | its picture, fitted to the pane; zoom and pan as on a PNG (zoom past fit enlarges the picture's pixels, it is not drawn again); its text (a summary line for a file over 512 KiB) shows until the picture is drawn, and a file that will not draw (too large, too slow, or not valid SVG) stays as text, with the reason on the status line and in a box over the pane; no crop, scale bar, caption or drawing |
 | `.pdf` | one rasterized page; with the preview focused (`Ctrl+Right`) `n` / `p` turn pages |
-| video (`.mp4`, `.webm`, …) | a poster frame; `o` opens playback in the browser |
+| video (`.mp4`, `.webm`, …) | a poster frame; `Ctrl+o` opens playback in the browser |
 
 The full table — every built-in type and its MIME — is on the
 [Previews](previews.md) page.
@@ -251,7 +251,7 @@ The full table — every built-in type and its MIME — is on the
 <DemoLoop name="pin" caption="Pressing p pins the preview to src/DemoProject.jl while the cursor moves on; pressing p again unpins it; the cursor returns to the pinned file, and the preview then follows the cursor." />
 ```
 
-- **HTML shows live, and `o` opens it in the browser.** An `.html` file shows as the
+- **HTML shows live, and `Ctrl+o` opens it in the browser.** An `.html` file shows as the
   live page where the window can show web pages (see [Previews](previews.md)). Pluto
   notebooks and Quarto documents pop out to the OS browser through the backend connection,
   local or remote, rather than rendering in-pane; the source still previews as text.
@@ -309,14 +309,14 @@ tasks → timeline → step-detail view).
 
 ### Hand it a file, or a crop of an image
 
-In Files mode, `c` copies the selected file's path to the clipboard for
+In Files mode, `Ctrl+c` copies the selected file's path to the clipboard for
 pasting into the agent's prompt.
 
 ```@raw html
 <DemoLoop name="copy" caption="Pressing c in Files mode copies the selected file's path; Ctrl+v pastes it into the Claude Code session in the agent pane; asked what the script does, it answers in one sentence." />
 ```
 
-With the preview focused (`Ctrl+Right`), `c` on a zoomed image crops the
+With the preview focused (`Ctrl+Right`), `Ctrl+Shift+a` on a zoomed image crops the
 visible region instead and drops a
 ready-to-send line into the agent pane's input, naming the source file, the
 region, and the crop saved under `.sot/captures/`.
@@ -355,8 +355,8 @@ recover from a wedged computation without losing the project view.
 
 Two ways to drive it, without retyping:
 
-- **Run a `.jl` file** from Files mode — `Shift+r` `include`s it into the current
-  session; `r` first resets the REPL into the file's own project, then runs it.
+- **Run a `.jl` file** from Files mode — `Ctrl+Shift+r` `include`s it into the current
+  session; `Ctrl+r` first resets the REPL into the file's own project, then runs it.
 - **Type at the prompt** — `Enter` submits, `Shift+Enter` inserts a newline.
 
 Per-line and per-block dispatch (the line at the cursor, or the surrounding
@@ -367,7 +367,7 @@ whenever it yields (`sleep`, I/O that waits, `yield()`) — a real `InterruptExc
 the same as `Ctrl-C` in the stock REPL. One that never yields but allocates or calls (a `sin` loop)
 is stopped by the one interrupt signal the daemon sends, as in the stock REPL; code with no
 safepoint (an integer loop) ignores it, and a second `Ctrl+c` forces it, which can crash or hang the REPL inside C
-code, compiling or garbage collection, and under heavy CPU load may not stop it (`r` on a `.jl` file restarts the REPL
+code, compiling or garbage collection, and under heavy CPU load may not stop it (`Ctrl+r` on a `.jl` file restarts the REPL
 and ends it).
 
 ### Structured output

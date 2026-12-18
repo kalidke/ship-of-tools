@@ -40,7 +40,7 @@ pub(in crate::ui) fn preview_action_key(state: &mut State, action: Option<Action
         Some(Action::ReturnNav) if !repeat => {
             state.set_focus(PaneFocus::NavTree);
         }
-        // ADR 0022: `c` captures the visible image ROI and
+        // ADR 0022: `Primary+Shift+a` captures the visible image ROI and
         // sends it to the LLM pane, moving focus there once
         // the crop lands (the move lives in the ImageCropped
         // arm, because the crop is async and may fail).
@@ -57,7 +57,7 @@ pub(in crate::ui) fn preview_action_key(state: &mut State, action: Option<Action
         // annotation, if there is one. Per the
         // 2026-05-15T21:32Z spec: modal text input,
         // minimal scope, no auto-clobber on save.
-        // `y` (vim "yank") copies fenced code blocks in
+        // `Primary+y` copies fenced code blocks in
         // the current markdown preview to the system
         // clipboard. Multiple blocks are joined with a
         // blank line so a "copy everything" call still
@@ -122,7 +122,7 @@ pub(in crate::ui) fn preview_action_key(state: &mut State, action: Option<Action
     }
 }
 
-/// What a region action's crop is for: `c` sends it to the agent pane, the copy chord puts its line on the clipboard.
+/// What a region action's crop is for: `Primary+Shift+a` sends it to the agent pane, the copy chord puts its line on the clipboard.
 fn crop_purpose(action: Action) -> CropFor {
     match action {
         Action::CopyRegion => CropFor::Clipboard,

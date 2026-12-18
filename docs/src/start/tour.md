@@ -102,8 +102,8 @@ The full set of modes and their column shapes is in [Modes](../guide/modes.md).
 
 Press `Ctrl+j` to open the **REPL** in the bottom drawer: a persistent Julia
 session that persists across drawer switches and frontend restarts. From Files mode you can run a whole
-`.jl` file in it without retyping — `r` runs it in a fresh REPL (this also
-clears what the agent built in `Main`), `Shift+r` includes it in the current one. At the prompt, type an expression and press Enter to run
+`.jl` file in it without retyping — `Ctrl+r` runs it in a fresh REPL (this also
+clears what the agent built in `Main`), `Ctrl+Shift+r` includes it in the current one. At the prompt, type an expression and press Enter to run
 it (Shift+Enter inserts a newline); values, printed output, errors and images
 appear below it as they arrive.
 
