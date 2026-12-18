@@ -380,7 +380,7 @@ async fn run_one_generation(
         Err(reason) => return (None, reason),
     };
     if !kernel_project.exists() {
-        return (None, format!("kernel project missing at {}", kernel_project.display()));
+        return (None, format!("kernel project missing at {} ({})", kernel_project.display(), sot_platform::host::paths::missing_reason(kernel_project)));
     }
     let project_root_str = match project_root.to_str() {
         Some(s) => s,

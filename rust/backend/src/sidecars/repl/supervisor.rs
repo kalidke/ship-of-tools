@@ -78,8 +78,9 @@ pub(super) async fn spawn_supervisor(
     let (julia_bin, _) = crate::sidecars::julia::resolve_bin().map_err(|e| anyhow!(e))?;
     if !repl_project.exists() {
         return Err(anyhow!(
-            "repl project missing at {}",
-            repl_project.display()
+            "repl project missing at {} ({})",
+            repl_project.display(),
+            sot_platform::host::paths::missing_reason(&repl_project)
         ));
     }
     // Why the last child was ended when nobody asked for it, which the shim says at this child's first eval.

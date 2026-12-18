@@ -36,7 +36,7 @@ pub(super) fn check(plan: &Plan, restarted: bool, state: Option<state::Choice>, 
         found.item(Mark::Ok, format!("install record {}/install.json", prefix.display()));
     }
     let current = prefix.join("repo/current");
-    let resolves = std::fs::read_link(&current).ok() == Some(checkout.clone())
+    let resolves = sot_platform::host::paths::current_release(&current).as_ref() == Some(&checkout)
         && cmd::output(cmd::git_in(&current).args(["rev-parse", "HEAD"])).first_line() == commit;
     if !resolves {
         found.fail("checkout", format!("{} does not resolve to {} at {short}", current.display(), checkout.display()));

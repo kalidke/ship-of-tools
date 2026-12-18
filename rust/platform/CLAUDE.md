@@ -256,12 +256,22 @@ preflight; storage recognition; `Redial`; the Windows descriptors and SIDs (`hos
 the private-dir and socket-dir checks; the local connection (`transport/`: `connect_own`, the owner-checked listener
 `listen_own`, the two clients, the accept policy, `Client` and `TransportError`) and the log masking (`secret.rs`); the test support every crate's tests share
 (`test_wait`, `test_isolated`, `test_exec`, `test_log`, `test_scan`, `test_copy`, `test_scratch`, `test_foreign`, `test_hold` and, under
-`native-barrier`, `test_barrier`); the resource folder (`resource_dir`, `SOT_RESOURCE_ROOT`) and the verbatim-path
+`native-barrier`, `test_barrier`); the resource folder (`resource_dir`, `SOT_RESOURCE_ROOT`), the one reader of an install's `current` link (`current_release`, `missing_reason`) and the verbatim-path
 strip; the peer challenge's OS steps, `PeerIdentity` and `PeerProcess`, the exchange trait and the deadline
 (`identity/`); the account (`os_account`) and loopback owner (`peer_owner`). The crate's `Error` is `Io`, `Path` (an OS error with what was being done) or `State`; the
 backend matches `State` for a held lock (`rows/run/end_run.rs`) and `Io` for an existing target (`agents/trust_declaration.rs`),
 and upper crates otherwise convert it. The resource folder and the native launcher are owned APIs without a guarantee
-of their own: `resource_dir` has no test (a gap), the launcher is proved by the backend's `native_premises` tests.
+of their own: the launcher is proved by the backend's `native_premises` tests. The resource folder's rules, tested in
+`host/paths_resource_tests.rs`: an installed binary (`PREFIX/bin/<name>` beside a `repo` or `julia` folder) finds a
+release's resource under the folder `PREFIX/repo/current` names, then `PREFIX/julia/current`, read from the link
+(`current_release`, `read_link`; a relative target against the link's folder, a junction's target de-verbatimed) and
+never traversed, because a process under sshd on Windows may not follow a junction a non-administrator made (error
+448) though it can read its target; it never answers with the build machine's compile-time path, and when the
+resource is missing it returns the path under the first release, so the caller's error names the install path with
+`missing_reason`'s OS words. Only a binary outside an install (a development build) gets the compile-time folder. The
+installer's check and the updater's read of the link use `current_release` too. Limits: a link that cannot be read
+at all leaves the path `PREFIX/repo/current/<rel>`; the scripts that start the daemon and the launcher still address
+files through `repo\current` (`docs/defects.md`, RESOURCE-LOOKUP-FOLLOWED-THE-RELEASE-JUNCTION).
 
 ## One TOML parser (stated, not yet built)
 The `toml` crate is the one parser. Four hand-written readers disagree today: hosts.toml (topology), the rows

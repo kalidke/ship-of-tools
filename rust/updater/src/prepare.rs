@@ -372,7 +372,8 @@ async fn ensure_base(spawner: &dyn Spawner, spec: &PrepareSpec, base: &Path) -> 
     let origin = match &spec.origin_url {
         Some(u) => u.clone(),
         None => {
-            let current = spec.repo_dir.join("current");
+            let link = spec.repo_dir.join("current");
+            let current = sot_platform::host::paths::current_release(&link).unwrap_or(link);
             rev_origin(spawner, &current).await.context(
                 "deriving origin URL from the live checkout (pass origin_url explicitly?)",
             )?

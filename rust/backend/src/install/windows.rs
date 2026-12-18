@@ -640,7 +640,7 @@ fn end_state(ctx: &Ctx, found: &mut Found) {
         found.fail("record", format!("{} does not name {v} at {short}", ctx.record_path().display()));
     }
     let current = ctx.prefix.join("repo\\current");
-    let same = std::fs::read_link(&current).ok().and_then(|t| std::fs::canonicalize(t).ok()).zip(std::fs::canonicalize(&ctx.version_dir).ok()).is_some_and(|(a, b)| a == b);
+    let same = sot_platform::host::paths::current_release(&current).and_then(|t| std::fs::canonicalize(t).ok()).zip(std::fs::canonicalize(&ctx.version_dir).ok()).is_some_and(|(a, b)| a == b);
     if !same {
         found.fail("checkout", format!("{} does not point at {}", current.display(), ctx.version_dir.display()));
     } else if !ctx.version_dir.join("scripts\\launch-sot.ps1").is_file() {

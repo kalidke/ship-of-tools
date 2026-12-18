@@ -10,16 +10,19 @@ fn context(source: std::io::Error, what: String) -> crate::Error {
 
 /// Resolve a REPO-ROOT-RELATIVE resource path (e.g. `julia/kernel`,
 /// `rust/backend/sidecars/mathjax/render.mjs`) for both deployment layouts
-/// (ADR 0030 §4). Resolution order, first EXISTING path wins:
+/// (ADR 0030 §4). Resolution order:
 ///
-///   1. `$SOT_RESOURCE_ROOT/<rel>` — explicit override (tests, exotic setups);
-///   2. install layout: `<exe-dir>/../julia/current/<rel>` — a release
-///      install is `PREFIX/bin/sotd` with `PREFIX/julia/current` a symlink to
-///      the unpacked julia bundle, which is REPO-SHAPED inside (the release
-///      workflow packs with `cp --parents`), so the same rel strings work;
-///   3. dev checkout: `CARGO_MANIFEST_DIR/../../<rel>` — compile-time repo
-///      path, also the fallback when nothing exists so error messages point
-///      at the path a developer expects.
+///   1. `$SOT_RESOURCE_ROOT/<rel>`, the explicit override (tests, exotic
+///      setups), when that path exists;
+///   2. install layout: an installed binary is `PREFIX/bin/sotd`, and the
+///      release's folder is where `PREFIX/repo/current` points (the legacy
+///      `PREFIX/julia/current` the same way), read by its target and never
+///      traversed (`current_release`). The first of the two that holds `rel`
+///      wins; when neither does, the path under the first release is returned
+///      anyway, so the caller's error names the install path it tried. An
+///      installed binary never answers with its build machine's path;
+///   3. dev checkout, a binary that is not in an install: the compile-time
+///      `CARGO_MANIFEST_DIR/../../<rel>`.
 pub fn resource_dir(rel: &str) -> PathBuf {
     if let Ok(root) = std::env::var("SOT_RESOURCE_ROOT") {
         let p = PathBuf::from(root).join(rel);
@@ -28,28 +31,54 @@ pub fn resource_dir(rel: &str) -> PathBuf {
         }
         tracing::warn!(rel, root = %p.display(), "SOT_RESOURCE_ROOT set but path missing; falling through");
     }
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(prefix) = exe.parent().and_then(|bin| bin.parent()) {
-            // Clone-based install (ADR 0030 addendum): the repo checkout at
-            // the release tag is the whole resource tree — repo-shaped by
-            // definition, so the same rel strings resolve directly.
-            let p = prefix.join("repo").join("current").join(rel);
-            if p.exists() {
-                tracing::debug!(rel, path = %p.display(), "resource resolved via repo checkout");
-                return p;
-            }
-            // Legacy bundle layout (pre-clone installs, <= v0.2.3).
-            let p = prefix.join("julia").join("current").join(rel);
-            if p.exists() {
-                tracing::debug!(rel, path = %p.display(), "resource resolved via install layout");
-                return p;
-            }
-        }
+    if let Some(p) = std::env::current_exe().ok().and_then(|exe| installed_resource(&exe, rel)) {
+        return p;
     }
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("..")
         .join("..")
         .join(rel)
+}
+
+/// `rel` in the install that `exe` (`PREFIX/bin/<name>`) belongs to; `None` for a binary outside an install, which is
+/// one whose folder is not `bin` or whose prefix holds neither `repo` nor `julia`.
+fn installed_resource(exe: &Path, rel: &str) -> Option<PathBuf> {
+    let bin = exe.parent()?;
+    let prefix = bin.parent().filter(|_| bin.file_name().is_some_and(|n| n == "bin"))?;
+    if !["repo", "julia"].iter().any(|d| prefix.join(d).symlink_metadata().is_ok()) {
+        return None;
+    }
+    let mut tried = None;
+    for dir in ["repo", "julia"] {
+        let Some(release) = current_release(&prefix.join(dir).join("current")) else { continue };
+        let p = release.join(rel);
+        if p.exists() {
+            tracing::debug!(rel, path = %p.display(), "resource resolved in the install");
+            return Some(p);
+        }
+        tried.get_or_insert(p);
+    }
+    Some(tried.unwrap_or_else(|| prefix.join("repo").join("current").join(rel)))
+}
+
+/// The folder an install's `current` link names, read from the link and never by traversing it: a process under sshd
+/// on Windows may not follow a junction a non-administrator made (error 448, redirection trust), though it can read
+/// where the junction points. A relative target is taken against the link's folder. `current` that is a plain folder
+/// (a clone laid out before versions) is its own release. A junction's target comes back de-verbatimed. The one reader of this link, for the resource lookup, the
+/// installer's check and the updater.
+pub fn current_release(current: &Path) -> Option<PathBuf> {
+    match std::fs::read_link(current) {
+        Ok(target) => Some(simplify_verbatim(current.parent().map_or(target.clone(), |dir| dir.join(&target)))),
+        Err(_) => current.symlink_metadata().ok().filter(|m| m.is_dir()).map(|_| current.to_path_buf()),
+    }
+}
+
+/// Why `path` cannot be used, in the OS's words, for the error of a caller whose resource is missing.
+pub fn missing_reason(path: &Path) -> String {
+    match std::fs::metadata(path) {
+        Ok(_) => "it exists now".to_string(),
+        Err(e) => e.to_string(),
+    }
 }
 
 /// De-verbatim a canonicalized path on Windows. `std::fs::canonicalize`
@@ -219,6 +248,10 @@ pub fn secure_socket_dir(dir: &Path) -> crate::Result<()> {
     }
     secure_private_dir(dir)
 }
+
+#[cfg(test)]
+#[path = "paths_resource_tests.rs"]
+mod resource_tests;
 
 #[cfg(all(test, windows))]
 #[path = "paths_verbatim_tests.rs"]

@@ -359,7 +359,7 @@ Guarantees, each with the mechanism it rests on. Install:
   and locate every package's source entry file. It uses Julia Base alone, including on a cold start, and allows
   120 s per project. It does not load, download or precompile packages.
 - What it left is checked. The verdict reads the disk and the processes: the binaries' versions, the record,
-  `repo/current`, no pointer armed again, the comm stamp, the Julia package sources of a daemon role, the state folder,
+  `repo/current` (read by its target through platform's `current_release`, never traversed, so a session over ssh on Windows, which may not follow the junction, reads it too), no pointer armed again, the comm stamp, the Julia package sources of a daemon role, the state folder,
   Claude Code through agents' executable resolver with the installer's PATH and home, and the daemon's answer;
   missing Claude Code gives ONE STEP LEFT to install it on this computer;
   a step only a person takes (a window on the old version, a daemon a window holds) is ONE STEP LEFT.
