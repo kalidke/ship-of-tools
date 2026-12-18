@@ -3888,3 +3888,18 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       fixes 10, the gate 9, the wait for the hosted run and the code host 37).
     - Left open: the Windows test of redirection trust has not run anywhere; it waits for a Windows computer that
       enforces it.
+- The start's read of every inbox failing whole when a listed inbox is gone, 2026-12-18, one commit from a written
+    brief: one builder, one reviewer, and one records commit for the review's findings, not reviewed again; stacked
+    with the day's records commit.
+    - The hosted Rust run of the resource lookup's branch, read at about 12:12, had one red Windows job, in a test of
+      the chat's mail start that the lookup does not touch (INBOX-READ-SKIPPED-A-VANISHED-INBOX). The cause was read by
+      13:08: the read skipped a listed inbox that was gone when it was read. The brief was written at 13:16 and the
+      commit made at 13:32.
+    - The hosted test, run 20 times on Linux with a pause forced in its restore's gap, passed every time before the
+      change and after; the rule's own test, through a platform hold point, is red before the change and green after.
+    - The review came at 13:39 with no blocker and two findings in the records (the contract did not say that an inbox
+      absent at the listing is not read, and the entry of 2026-11-19 called the skip right), fixed in a records commit
+      at 13:40.
+    - The scoped local gate on the tip was green at 13:48 and the branch's hosted Rust run green, every job, and `main`
+      took the three commits (the fix, the day's records, the records' fix) by fast-forward at 14:02. From the brief to
+      `main`: 46 minutes (the build 16, the review 7, the records' fix 1, the gate 8, the wait for the hosted run 14).
