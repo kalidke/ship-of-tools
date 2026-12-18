@@ -1,6 +1,6 @@
 {
  "about": "Worked examples for protocol.md, version 1. A private key is its 32-byte seed, and for tests only.",
- "revision": 8,
+ "revision": 9,
  "reads": [
   {
    "name": "the whole view, cut at its bound: read again at once",

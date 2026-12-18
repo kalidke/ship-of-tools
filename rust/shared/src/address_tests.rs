@@ -1,4 +1,4 @@
-//! The pointer address forms and the folder match. The remote-to-address pairs are the revision 8 vectors'
+//! The pointer address forms and the folder match. The remote-to-address pairs are the revision 9 vectors'
 //! (`fixtures/vectors.json`, `repository_addresses`); nothing is copied from them here.
 
 use serde_json::Value as Json;
@@ -15,7 +15,7 @@ fn id(n: u8) -> String {
 #[test]
 fn a_remote_becomes_the_vectors_address() {
     let v: Json = serde_json::from_str(include_str!("fixtures/vectors.json")).unwrap();
-    let pairs = v["repository_addresses"].as_array().expect("the revision 8 vectors have the pairs");
+    let pairs = v["repository_addresses"].as_array().expect("the revision 9 vectors have the pairs");
     assert!(pairs.len() >= 8);
     for pair in pairs {
         let (remote, address) = (pair["remote"].as_str().unwrap(), pair["address"].as_str().unwrap());

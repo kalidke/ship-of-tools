@@ -25,6 +25,10 @@ acts as that session.
 - **Add and change goals, tasks, notes and pointers.** Ask "add these two goals and five tasks to this project", "mark
   the drift task done", or "point this project at this repository". To say a pointer is no longer used, the session
   marks it ended; a pointer is never removed.
+- **Say how projects stand to each other.** Ask "say that this project is part of that one" or "say that this project depends
+  on that one". The session makes a link from the project to the other node, with a word for how they stand, such as
+  `part_of` or `depends_on`. A link's two nodes and its word are fixed when it is made; to drop it, the session marks it
+  ended. A link is read with the project it starts from, and you see it only when you may see both nodes.
 
 A read also says which kinds of record and which fields of each this computer accepts in a change, so a session does not
 learn it from a refusal. A computer whose Ship of Tools is older than this does not say, and the session tells you.
@@ -45,7 +49,7 @@ absolute path on a file system the members share, with no `.` or `..` and no `~`
 ## When a command is refused
 
 - **The server is older than the change.** Goals, notes, a task's `done_when`, `goal`, `by_person` and `result`, the task state `ready` and a pointer's
-  `path` and `state` need a server that has the workspace specification's revision 8. An older server refuses them,
+  `path` and `state` need a server that has the workspace specification's revision 8, and links between nodes need revision 9. An older server refuses them,
   and the session says that the server is older than the change.
 - **The server holds a different value.** A change names the value it replaces. When the field changed in the meantime,
   that part of the change is held back and the session reads the project again and tells you what stands.

@@ -81,8 +81,8 @@ impl Request for Probe {
 
 /// The copy of the specification's worked examples is of the revision this client implements.
 #[test]
-fn the_vectors_are_of_revision_8() {
-    assert_eq!(vectors()["revision"], 8);
+fn the_vectors_are_of_revision_9() {
+    assert_eq!(vectors()["revision"], 9);
 }
 
 #[test]

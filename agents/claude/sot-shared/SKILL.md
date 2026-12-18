@@ -31,7 +31,7 @@ A read changes nothing. It prints JSON, one line each: first the answer's own fi
 may set, `names` the members' names by id), then one line for each
 record, `{"kind", "id", "fields", "made", "changed"}`, then `{"waiting"}`, `{"conflict"}` and `{"refused"}` lines for
 the person's own changes not yet answered, held back or refused. With a project, the records are the project's node and
-every goal, task, note and pointer that names it. When `connected` is false the records are the last copy this computer
+every goal, task, note, pointer and link that names it. When `connected` is false the records are the last copy this computer
 holds and a change queues until the server answers.
 
 - Find your own project with `read .`, first and without being asked. It finds the project whose pointers hold this
@@ -47,7 +47,11 @@ holds and a change queues until the server answers.
   (a goal's id of the same project, or null), `state` (`open`, `ready`, `done` or `dropped`), `assignee` (a member's id,
   shown by name in `names`), `by_person` (true: for a person to do themselves), `result` and `date`. A note has `on` (the
   goal or task it is on) and `text`. A pointer has `type` (`repository`, `folder`, `slack`, `page`), `address`, `path`,
-  `role` and `state` (`active` or `ended`).
+  `role` and `state` (`active` or `ended`). A link says how one node stands to another: `node` (the node it starts from,
+  which is the project when you read one), `to` (the node it is part of or depends on), `type` (one lowercase word of at
+  most 32 characters, such as `part_of` or `depends_on`) and `state` (`active` or `ended`). A link's `node`, `to` and `type`
+  are set when it is made and never again; to drop it, set its `state` to `ended`. Use an active link with the same
+  `node`, `to` and `type` in place of making another. Make no link when `settable` has no `link`.
 - To answer "what is open on this project", read it and list the goals and tasks whose `state` is `open` or `ready`,
   by title, with each task's goal and assignee by name. Read it again before you change anything, since the value a
   change replaces must be the current one.
@@ -69,7 +73,7 @@ JSON as an argument.
 - A new record's `id` is 32 lowercase hex digits from 16 random bytes, such as
   `head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n'`. Make one for each new record. Every new record sets `node` (the
   project's id) and its required fields: a goal `title` and `state`, a task `title` and `state`, a note `on` and `text`,
-  a pointer `type` and `address`. Put the goal's id in a task's `goal` to say what the task serves.
+  a pointer `type` and `address`, a link `to` and `type`. Put the goal's id in a task's `goal` to say what the task serves.
 - Several records fit one change, up to 32 sets, and the whole file is checked first: a set that is wrong refuses the
   change before anything is queued, naming the set. To add two goals and five tasks, make one change if the sets fit, or
   split it by record, never inside one.
@@ -83,7 +87,7 @@ JSON as an argument.
   pointer is no longer used, set its `state` to `ended`; a pointer cannot be removed.
 - The server decides by the person's rights. A refusal says so in its words; tell the person, and do not look for
   another way to make the change. A server older than this change says so in plain words (it does not know goals,
-  notes or some fields yet): tell the person.
+  notes, links or some fields yet): tell the person.
 
 ## Exit codes
 

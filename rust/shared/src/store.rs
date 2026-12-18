@@ -14,7 +14,7 @@ use sot_platform::host::{read_regular, write_durable_private};
 
 use crate::address::{is_folder_address, is_repo_path, repository_address};
 use crate::sign::MAX_BODY;
-use crate::text::{is_address, new_id, Words};
+use crate::text::{is_address, is_id, new_id, Words};
 use crate::{Change, Changed, Code, ReadAnswer, Record, Refusal, Request, Set, SetResult, Value};
 
 const CACHE: &str = "cache.json";
@@ -30,7 +30,7 @@ const MAX_QUEUE: usize = 1 << 20;
 pub(crate) const MAX_OUTBOX: u64 = 64 << 20;
 
 /// The fields a person's change may set, by kind (specification section 6, without the fields only the server sets).
-pub(crate) const SETTABLE: [(&str, &[&str]); 10] = [
+pub(crate) const SETTABLE: [(&str, &[&str]); 11] = [
     ("node", &["type", "name", "state"]),
     ("pointer", &["node", "type", "address", "path", "role", "state"]),
     ("right", &["node", "holder", "level"]),
@@ -56,6 +56,7 @@ pub(crate) const SETTABLE: [(&str, &[&str]); 10] = [
         ],
     ),
     ("note", &["node", "on", "text"]),
+    ("link", &["node", "to", "type", "state"]),
     ("server", &["addresses"]),
 ];
 
@@ -75,14 +76,17 @@ const ADDED_IN_8: [(&str, &str); 6] = [
     ("pointer", "state"),
 ];
 
-/// Whether `set` names something a server of revision 7 does not know (a kind, a field or the task state `ready`), which
-/// it refuses as `bad_request`, as it refuses everything it does not know.
-pub fn needs_revision_8(set: &Set) -> bool {
-    matches!(set.kind.as_str(), "goal" | "note")
+/// The revision of the specification that added what `set` names (a kind, a field or the task state `ready`), 8 or 9, or
+/// none when the set is of revision 7 or earlier. A server older than that revision refuses it as `bad_request`, as it
+/// refuses everything it does not know.
+pub fn needs_revision(set: &Set) -> Option<u8> {
+    if set.kind == "link" {
+        return Some(9);
+    }
+    let in_8 = matches!(set.kind.as_str(), "goal" | "note")
         || ADDED_IN_8.contains(&(set.kind.as_str(), set.field.as_str()))
-        || (set.kind == "task"
-            && set.field == "state"
-            && set.value == Value::Text("ready".into()))
+        || (set.kind == "task" && set.field == "state" && set.value == Value::Text("ready".into()));
+    in_8.then_some(8)
 }
 
 /// Why the store could not be opened or written, or a change not queued.
@@ -410,6 +414,7 @@ impl Store {
         };
         change.check().map_err(StoreError::Refused)?;
         change.sets.iter().try_for_each(check_settable)?;
+        self.check_links(&change.sets)?;
         let size = serde_json::to_vec(&change).expect("a change writes").len();
         if size > MAX_BODY {
             return Err(StoreError::Refused(Words(format!(
@@ -467,6 +472,50 @@ impl Store {
                     return refuse(format!("{text:?} is not a path in a repository: it must name a folder from the repository's top, with no leading or trailing `/`, no `.`, `..` or empty part"));
                 }
                 _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    /// A link's fields (specification section 6): `node`, `to` and `type` are given when it is made and never again, a
+    /// link is made when neither the copy nor a change waiting in the queue has it, `node` and `to` are ids, `type` is a
+    /// word of at most 32 lowercase letters, digits and `_` that starts with a letter, and `state` is `active`, `ended`
+    /// or null. Whether `to` is a node its maker may see only the server knows.
+    fn check_links(&self, sets: &[Set]) -> Result<(), StoreError> {
+        let refuse = |what: String| Err(StoreError::Refused(Words(what)));
+        let mut seen: Vec<&str> = Vec::new();
+        for set in sets.iter().filter(|s| s.kind == "link") {
+            let ok = match (set.field.as_str(), &set.value) {
+                ("node" | "to", Value::Text(t)) => is_id(t),
+                ("type", Value::Text(t)) => is_link_type(t),
+                ("state", Value::Null) => true,
+                ("state", Value::Text(t)) => t == "active" || t == "ended",
+                _ => false,
+            };
+            if !ok {
+                return refuse(match set.field.as_str() {
+                    "node" | "to" => format!("a link's {} is the id of a node (32 lowercase hex digits)", set.field),
+                    "type" => "a link's type is one word of at most 32 lowercase letters, digits and `_`, starting with a letter, such as part_of or depends_on".to_string(),
+                    _ => "a link's state is active or ended".to_string(),
+                });
+            }
+            if seen.contains(&set.id.as_str()) {
+                continue;
+            }
+            seen.push(&set.id);
+            let held = self.record("link", &set.id).is_some()
+                || self.mine.changes.iter().any(|c| c.sets.iter().any(|s| s.kind == "link" && s.id == set.id));
+            let fixed = |s: &&Set| matches!(s.field.as_str(), "node" | "to" | "type");
+            let of_this = || sets.iter().filter(|s| s.kind == "link" && s.id == set.id);
+            if held && of_this().any(|s| fixed(&s)) {
+                return refuse(format!("the link {} is made already, and its node, to and type are never changed; end it with state ended and make another", set.id));
+            }
+            if !held {
+                for field in ["node", "to", "type"] {
+                    if !of_this().any(|s| s.field == field) {
+                        return refuse(format!("a link is made with its node, to and type; the change gives no {field} for the link {}", set.id));
+                    }
+                }
             }
         }
         Ok(())
@@ -578,6 +627,13 @@ impl Store {
     pub fn names(&self) -> &BTreeMap<String, String> {
         &self.names
     }
+}
+
+/// One word of 1 to 32 lowercase letters, digits and `_`, starting with a letter.
+fn is_link_type(text: &str) -> bool {
+    (1..=32).contains(&text.len())
+        && text.starts_with(|c: char| c.is_ascii_lowercase())
+        && text.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
 }
 
 fn not_next() -> StoreError {

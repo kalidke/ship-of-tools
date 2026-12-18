@@ -286,4 +286,29 @@ mod tests {
         assert_eq!(left.len(), 1, "no key or other file was made");
         assert_eq!(std::fs::read(&file).unwrap(), before);
     }
+
+    #[tokio::test]
+    async fn a_second_join_of_the_same_workspace_keeps_the_folders_key() {
+        let folder = tempfile::tempdir().unwrap();
+        let home = Home {
+            workspace: "a".repeat(32),
+            member: "1".repeat(32),
+            certificate: "0".repeat(64),
+            addresses: vec!["127.0.0.1:1".into()],
+        };
+        write_durable_private(&folder.path().join("joined.json"), &serde_json::to_vec(&home).unwrap()).unwrap();
+        let key = Key::load_or_make(folder.path()).unwrap().public_key();
+        let invitation = Invitation {
+            workspace: home.workspace.clone(),
+            certificate: Pin([7; 32]),
+            addresses: vec!["127.0.0.1:1".into()],
+            code: "c".repeat(32),
+        };
+        // Nothing listens at the address, so the join fails on the network: it was not refused for the workspace.
+        match join(folder.path(), &invitation.encode().unwrap()).await {
+            Err(Stop::Failed(words)) => assert!(!words.to_string().contains("has joined the workspace"), "{words}"),
+            _ => panic!("a join with no server answering succeeded or was refused by the server"),
+        }
+        assert_eq!(Key::load_or_make(folder.path()).unwrap().public_key(), key, "the folder's key is the one it held");
+    }
 }

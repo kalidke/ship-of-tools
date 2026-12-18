@@ -889,7 +889,7 @@ fn goals_notes_and_a_tasks_new_fields_are_queued() {
 }
 
 #[test]
-fn what_only_revision_8_knows_is_told_from_what_revision_7_knew() {
+fn what_only_a_later_revision_knows_is_told_from_what_revision_7_knew() {
     let text = |t: &str| Value::Text(t.into());
     let new = [
         of("goal", OTHER, "title", text("x")),
@@ -903,7 +903,7 @@ fn what_only_revision_8_knows_is_told_from_what_revision_7_knew() {
         of("pointer", OTHER, "state", text("ended")),
     ];
     for s in &new {
-        assert!(crate::needs_revision_8(s), "{} {}", s.kind, s.field);
+        assert_eq!(crate::needs_revision(s), Some(8), "{} {}", s.kind, s.field);
     }
     let old = [
         of("task", OTHER, "title", text("x")),
@@ -913,7 +913,7 @@ fn what_only_revision_8_knows_is_told_from_what_revision_7_knew() {
         of("node", OTHER, "name", text("x")),
     ];
     for s in &old {
-        assert!(!crate::needs_revision_8(s), "{} {}", s.kind, s.field);
+        assert_eq!(crate::needs_revision(s), None, "{} {}", s.kind, s.field);
     }
 }
 
@@ -1005,11 +1005,120 @@ fn what_a_client_reads_as_settable_is_the_table_the_check_reads_and_every_field_
     let mut store = open(dir.path());
     for (kind, fields) in crate::store::SETTABLE {
         assert_eq!(listed[kind], serde_json::json!(fields), "{kind}");
-        // One change of every field of the kind, null each (a value is not what the check is asked here).
-        let sets: Vec<Set> = fields.iter().map(|f| of(kind, OTHER, f, Value::Null)).collect();
+        // One change of every field of the kind, null each (a value is not what the check is asked here), a link's
+        // fields in the forms the check holds them to.
+        let value = |f: &str| match (kind, f) {
+            ("link", "node" | "to") => Value::Text(WS.into()),
+            ("link", "type") => Value::Text("part_of".into()),
+            _ => Value::Null,
+        };
+        let sets: Vec<Set> = fields.iter().map(|f| of(kind, OTHER, f, value(f))).collect();
         store.queue(sets, 1, "page").unwrap_or_else(|e| panic!("{kind}: {}", words(e)));
     }
     // And a field the table does not list is refused, for a kind it does.
     let e = store.queue(vec![of("goal", OTHER, "colour", Value::Null)], 2, "page").unwrap_err();
     assert!(words(e).contains("colour"));
+}
+
+const LINK: &str = "33333333333333333333333333333333";
+
+fn link_set(field: &str, value: Value) -> Set {
+    of("link", LINK, field, value)
+}
+
+fn link_make(to: &str, kind: &str) -> Vec<Set> {
+    let text = |t: &str| Value::Text(t.into());
+    vec![link_set("node", text(TASK)), link_set("to", text(to)), link_set("type", text(kind))]
+}
+
+fn link_record() -> Record {
+    let mut record = Record { kind: "link".into(), id: LINK.into(), ..Record::default() };
+    for set in link_make(OTHER, "depends_on") {
+        record.fields.insert(set.field, set.value);
+    }
+    record
+}
+
+#[test]
+fn a_link_is_made_with_its_node_to_and_type_and_the_check_says_which_is_missing() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(dir.path());
+    store.queue(link_make(WS, "part_of"), 1, "page").unwrap();
+    for missing in ["node", "to", "type"] {
+        let sets: Vec<Set> = link_make(OTHER, "feeds").into_iter().filter(|s| s.field != missing).map(|mut s| { s.id = "44444444444444444444444444444444".into(); s }).collect();
+        let said = words(store.queue(sets, 2, "page").unwrap_err());
+        assert!(said.contains(&format!("no {missing}")), "{missing}: {said}");
+    }
+    // A state alone on a link not held is a make without its fields too.
+    let said = words(store.queue(vec![of("link", "44444444444444444444444444444444", "state", Value::Null)], 3, "page").unwrap_err());
+    assert!(said.contains("no node"), "{said}");
+}
+
+#[test]
+fn a_links_node_and_to_are_ids_and_its_type_is_a_word_of_at_most_32() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(dir.path());
+    let word = |n: usize| format!("a{}", "b".repeat(n - 1));
+    for (n, good) in [word(32), "part_of".into(), "a1_b2".into(), "a".into()].into_iter().enumerate() {
+        let sets = link_make(OTHER, &good).into_iter().map(|mut s| { s.id = format!("{:032x}", n + 1); s }).collect();
+        store.queue(sets, 1, "page").unwrap_or_else(|e| panic!("{good}: {}", words(e)));
+    }
+    for bad in [word(33), String::new(), "Part".into(), "1up".into(), "_x".into(), "part-of".into(), "part of".into(), "pärt".into()] {
+        let said = words(store.queue(link_make(OTHER, &bad), 2, "page").unwrap_err());
+        assert!(said.contains("a link's type is one word of at most 32"), "{bad:?}: {said}");
+    }
+    let non_text = link_make(OTHER, "x").into_iter().map(|s| if s.field == "type" { link_set("type", Value::Int(1)) } else { s }).collect();
+    assert!(words(store.queue(non_text, 2, "page").unwrap_err()).contains("a link's type"));
+    for (field, bad) in [("node", "short"), ("to", "ABCDEFABCDEFABCDEFABCDEFABCDEFAB"), ("to", "")] {
+        let sets = link_make(OTHER, "x").into_iter().map(|s| if s.field == field { link_set(field, Value::Text(bad.into())) } else { s }).collect();
+        let said = words(store.queue(sets, 2, "page").unwrap_err());
+        assert!(said.contains(&format!("a link's {field} is the id of a node")), "{field} {bad:?}: {said}");
+    }
+}
+
+#[test]
+fn a_links_state_is_active_ended_or_null() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(dir.path());
+    store.apply_read(&read(true, vec![link_record()], "1"));
+    for good in [Value::Null, Value::Text("active".into()), Value::Text("ended".into())] {
+        store.queue(vec![link_set("state", good)], 1, "page").unwrap();
+    }
+    for bad in [Value::Text("done".into()), Value::Text("Ended".into()), Value::Int(1), Value::Bool(true)] {
+        let said = words(store.queue(vec![link_set("state", bad)], 2, "page").unwrap_err());
+        assert!(said.contains("a link's state is active or ended"), "{said}");
+    }
+}
+
+#[test]
+fn a_links_node_to_and_type_are_never_set_again_once_it_is_made() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(dir.path());
+    // Held in the copy.
+    store.apply_read(&read(true, vec![link_record()], "1"));
+    for field in ["node", "to", "type"] {
+        let value = if field == "type" { "feeds" } else { WS };
+        let said = words(store.queue(vec![link_set(field, Value::Text(value.into()))], 1, "page").unwrap_err());
+        assert!(said.contains("never changed"), "{field}: {said}");
+    }
+    // Waiting in the queue, not yet read back: a second change to its fixed fields is refused, its state is not.
+    let other = "55555555555555555555555555555555";
+    let make: Vec<Set> = link_make(WS, "feeds").into_iter().map(|mut s| { s.id = other.into(); s }).collect();
+    store.queue(make, 2, "page").unwrap();
+    let said = words(store.queue(vec![of("link", other, "type", Value::Text("part_of".into()))], 3, "page").unwrap_err());
+    assert!(said.contains("never changed"), "{said}");
+    store.queue(vec![of("link", other, "state", Value::Text("ended".into()))], 3, "page").unwrap();
+    // The state of the held link is changed.
+    store.queue(vec![link_set("state", Value::Text("ended".into()))], 4, "page").unwrap();
+}
+
+#[test]
+fn a_link_is_only_in_revision_9_and_a_server_older_than_it_is_told_from_the_set() {
+    let text = |t: &str| Value::Text(t.into());
+    for field in ["node", "to", "type", "state"] {
+        assert_eq!(crate::needs_revision(&link_set(field, text("x"))), Some(9), "{field}");
+    }
+    assert_eq!(crate::needs_revision(&of("goal", OTHER, "title", text("x"))), Some(8));
+    assert_eq!(crate::needs_revision(&of("task", OTHER, "title", text("x"))), None);
+    assert!(crate::settable()["link"] == serde_json::json!(["node", "to", "type", "state"]));
 }

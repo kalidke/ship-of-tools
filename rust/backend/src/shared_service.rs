@@ -13,7 +13,7 @@ use serde_json::{json, Value};
 use sot_platform::host::{read_regular, write_durable_private};
 use sot_protocol::reply::HandlerOutput;
 use sot_protocol::{op, Frame};
-use sot_shared::{is_folder_address, is_id, is_repo_path, needs_revision_8, new_id, owner, settable, Owner, Place, Client, Code, Invitation, Joined, Key, Link, LinkState, Offer, Pin, Record, Refusal, Refused, Set, SharedStore, Store, StoreError, Terms};
+use sot_shared::{is_folder_address, is_id, is_repo_path, needs_revision, new_id, owner, settable, Owner, Place, Client, Code, Invitation, Joined, Key, Link, LinkState, Offer, Pin, Record, Refusal, Refused, Set, SharedStore, Store, StoreError, Terms};
 use sot_shared::Value as Field;
 use tokio::runtime::Handle;
 use tokio::sync::Mutex as AsyncMutex;
@@ -316,7 +316,7 @@ impl SharedService {
     }
 
     /// `sot-fe shared read`'s work: with no `project`, the active nodes of the copy; with a node's id or name, that node
-    /// and every goal, task, note and pointer that names it. Either way, who the person is, whether the link is up, the
+    /// and every goal, task, note, pointer and link that names it. Either way, who the person is, whether the link is up, the
     /// names of the members the records name, and the person's own waiting, conflicting and refused changes (a refused one
     /// in the words of `refusal_words`), so a session sees what became of what it changed.
     pub(crate) async fn row_read(&self, which: Which<'_>) -> Result<Value, String> {
@@ -478,7 +478,7 @@ fn owning(store: &Store, here: &Here) -> Result<String, String> {
 }
 
 /// The kinds whose records name a node in their `node` field and are read with it.
-const PROJECT_KINDS: [&str; 4] = ["goal", "task", "note", "pointer"];
+const PROJECT_KINDS: [&str; 5] = ["goal", "task", "note", "pointer", "link"];
 
 /// A change a session made that is not confirmed yet is queued, and is sent whether or not the command hears of it.
 pub(crate) const UNCONFIRMED_CHANGE: &str = "the server has not confirmed the change yet; it is queued and is sent when the server answers, so do not send it again; read the project later to see whether it was applied";
@@ -527,12 +527,17 @@ async fn settle<T>(running: Arc<Running>, sets: Vec<Set>, via: &str, within: Dur
 }
 
 /// What a refused change is told as, control characters replaced since the sentence is the server's: its own words, and
-/// for a `bad_request` to a change that names what only revision 8 of the protocol has, that the server is older than the
-/// change (a server of revision 7 refuses every kind, field and value it does not know the same way).
+/// for a `bad_request` to a change that names what only a later revision of the protocol has, that the server is older
+/// than the change (a server of an older revision refuses every kind, field and value it does not know the same way).
 fn refusal_words(refused: &Refused) -> String {
     let words = refused.words.replace(char::is_control, " ");
-    if refused.code == Code::BadRequest && refused.sets.iter().any(needs_revision_8) {
-        return format!("the server is older than this change: it does not know what revision 8 of the protocol added (goals, notes, more fields of a task and of a pointer), and it refuses what it does not know; ask whoever runs the server to update it. Its own words: {words}");
+    if refused.code == Code::BadRequest {
+        let added = match refused.sets.iter().filter_map(needs_revision).max() {
+            Some(9) => "revision 9 of the protocol added (the link record)",
+            Some(_) => "revision 8 of the protocol added (goals, notes, more fields of a task and of a pointer)",
+            None => return words,
+        };
+        return format!("the server is older than this change: it does not know what {added}, and it refuses what it does not know; ask whoever runs the server to update it. Its own words: {words}");
     }
     words
 }

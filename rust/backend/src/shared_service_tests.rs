@@ -970,6 +970,40 @@ async fn a_change_the_server_refuses_gives_its_words_and_a_server_that_does_not_
     assert!(!refused[3]["words"].as_str().unwrap().contains("older"), "{}", refused[3]);
 }
 
+const LINK_A: &str = "e1e2e3e4e5e6e7e8e9eaebecedeeef03";
+
+fn link_sets(link: &str) -> Vec<Set> {
+    [("node", json!(NODE_A)), ("to", json!(NODE_B)), ("type", json!("depends_on"))]
+        .into_iter()
+        .map(|(field, value)| serde_json::from_value(json!({ "kind": "link", "id": link, "field": field, "expected": null, "value": value })).unwrap())
+        .collect()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_session_reads_a_projects_links_and_the_page_read_holds_them_too() {
+    let mut records = projects();
+    records.push(record("link", LINK_A, json!({ "node": NODE_A, "to": NODE_B, "type": "depends_on" })));
+    let server = fake(recording(whole_with(records), Arc::new(AtomicBool::new(true)), None)).await;
+    let (_dir, service) = ready(&server).await;
+    let one = service.row_read(Which::Named("Drift")).await.unwrap();
+    assert_eq!(ids(&one), vec![NODE_A, GOAL, TASK_A, NOTE, POINTER, LINK_A]);
+    assert_eq!(one["records"][5]["fields"]["type"], json!("depends_on"));
+    let page = read(&service, None).await;
+    assert!(ids(&page).contains(&LINK_A.to_string()), "{page}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_server_that_does_not_know_links_is_told_as_older_than_the_change() {
+    let old = (400, json!({ "refused": "bad_request", "words": "the kind link is not known" }));
+    let server = fake(recording(whole_with(projects()), Arc::new(AtomicBool::new(true)), Some(old))).await;
+    let (_dir, service) = ready(&server).await;
+    let said = service.row_change("alpha", link_sets(LINK_A), LONG).await.unwrap_err();
+    for part in ["older than this change", "revision 9", "update it", "the kind link is not known"] {
+        assert!(said.contains(part), "{part}: {said}");
+    }
+    assert!(!said.contains("bad_request"), "never a bare code: {said}");
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_change_not_answered_in_time_is_queued_and_the_words_say_not_to_send_it_again() {
     let server = fake(normal).await;
