@@ -633,6 +633,20 @@ fn an_inbox_that_cannot_be_read_fails_the_whole_read() {
 }
 
 #[test]
+fn an_inbox_listed_and_gone_at_its_read_fails_the_whole_read() {
+    use sot_platform::test_hold::Holds;
+    let (d, _) = lines_home(&[("a", &line("#chat", "a1")), ("b", &line("#chat", "b1"))]);
+    let home = d.path().to_path_buf();
+    let arm = Holds::here().arm("comm.inbox.lines_from.read").key(home.display()).hold(1);
+    let reader = std::thread::spawn(move || lines_from(&home, "#chat", &sot_platform::host::env::Env::empty()));
+    arm.reached(0); // listed, a's lock taken, not yet read
+    std::fs::remove_file(d.path().join("inbox/a.jsonl")).unwrap();
+    arm.release(0);
+    let err = reader.join().unwrap().unwrap_err();
+    assert!(err.contains("@a"), "{err}");
+}
+
+#[test]
 fn a_lock_fault_reads_that_inbox_unlocked() {
     let (d, _) = lines_home(&[("a", &line("#chat", "a1")), ("b", &line("#chat", "b1"))]);
     std::fs::create_dir(d.path().join("inbox/b.lock")).unwrap();

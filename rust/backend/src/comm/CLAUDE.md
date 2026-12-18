@@ -153,8 +153,9 @@ Reading:
 - One more reader, `mail::inbox::lines_from(comm_home, from, env)`, returns the `msg` of every complete line from one
   sender across every `inbox/*.jsonl`, in each file's order, the inboxes in file-name order, one inbox read at a time under the same shared lock. It moves
   no cursor, writes no registry entry, creates no inbox and names no handle (it creates each inbox's lock sidecar, as a
-  poll does); a held lock or any read error but a missing path (a stray directory named `x.jsonl` included) fails the
-  whole read (a skipped inbox could let a line be filed twice), any other lock fault is logged and that inbox is read
+  poll does); a held lock or any read error (a stray directory named `x.jsonl` included, and an inbox listed and gone by its
+  read, since a skipped inbox could let a line be filed twice) fails the whole read; only an absent `inbox/` folder
+  reads as empty, any other lock fault is logged and that inbox is read
   unlocked. It is a blocking read (up to 3 s on a held lock), so an async caller runs it on a blocking thread.
 - Unread mail is a line past the cursor that is a JSON object whose `to` is the handle and whose `from` is not; a
   broadcast copy (`to` empty) is shown at the next poll and never counted. One rule counts (`mail::cursor::counts`), for
