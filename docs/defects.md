@@ -585,10 +585,12 @@ owned by `docs/CLAUDE.md`.
   commit: `a_marker_this_process_abandoned_is_adopted_by_its_next_writer` (`comm/registry/lock_tests.rs:181`, the
   reclaim marker not found, so the dead holder's lock was not reclaimed) and then
   `a_zero_wait_whose_retake_fails_makes_one_step` (`:431`, the error said the record changed during the reclaim). The
-  same test process logged that the daemon's terminal child had no thread to run on (os error 11). Inferred, not
-  shown: the first test's dead holder was not judged dead under a resource the test does not own (threads or process
-  ids at that moment), and the second failed only because the first panicked with its `FAIL_REREAD` seam still set
-  (a seam a panic leaves set reaches the next test that takes the turn; that part is read from the code).
+  cause of the first failure is not known. The line in that job's error output saying the daemon's terminal child had
+  no thread to run on (os error 11) is no sign of one: `a_terminal_with_no_thread_to_fire_on_exits_without_the_fire`
+  (`lifecycle/shutdown_tests.rs`) lowers an isolated child's own thread limit to print it, in every Linux run of the
+  daemon's unit tests (corrected 2026-12-18; this entry had read the line as a shortage of threads or process ids).
+  The second failed only because the first panicked with its `FAIL_REREAD` seam still set (a seam a panic leaves set
+  reaches the next test that takes the turn; that part is read from the code).
 - **WAKE-MISSED-FULLSCREEN-ROWS** [session] Three Claude rows still on Claude Code's alternate screen, their panes blank
   after the person switched his renderer setting, took no turn on mail filed to them (2026-11-15): their transcripts
   showed no `comm-poll` for over 40 minutes, while a line typed into each pane by a session (`[sot-comm] you have mail:
@@ -1583,6 +1585,10 @@ owned by `docs/CLAUDE.md`.
 - **GATE-SCOPE-SHELL-READER-OF-RUST-FILE** [note] From reading code: `agents/tests/test-sot-fe-chat.sh` reads `rust/protocol/src/ops/told_words_cases.tsv`, and a scoped gate run of a change to that file alone selects the protocol crate and not the agents shell suite, so `sot-fe`'s words could drift from the file unseen until a whole run. The gate's stated limit (a shell test that reads another folder is added by hand); the fix is a row for it.
 - **HOSTED-ONLY-GATE-SUITES** [note] From a review, the class LOCAL-GATE-OMITS-ITS-SCOPE-SUITE was one case of: eleven suites for the gate's own scripts run only in the hosted checks job (`test-rc-gate-basename.sh`, `test-rc-gate-logs.sh`, `test-rc-gate-installer.sh`, `test-rc-gate-target.sh`, `test-gate-target-lock.py` among them), so a change to `rc-gate.sh` can pass the local gate and turn the hosted run red. Not seen red. The fix for the class is one check in the scope suite: every hosted `scripts/tests/test-*` step is either run by the local gate or exempted with its reason.
 - **SCRIPT-TESTS-LIST-PROCESSES-THROUGH-CIM** [note] From a review on 2026-12-17, not seen in use: the Rust tests' capsule listing left PowerShell and CIM (WIN-CAPSULE-LISTING-CIM-BOUND), and five script suites still list processes through `Get-CimInstance Win32_Process`: `scripts/tests/test-local-daemon-support.ps1`, `scripts/tests/in-job.ps1`, `scripts/tests/test-sot-within.ps1` (the whole table) and `scripts/tests/test-local-daemon-own.ps1` with no bound of their own, and `scripts/tests/installer_process.py` (the whole table, bounded to 5 s). A cold WMI service, the cause of WIN-CIM-LISTING-30S and WIN-CAPSULE-LISTING-CIM-BOUND, can hold any of them past its job's bound. The product's own PowerShell listings are WIN-INSTALL-LISTS-WHOLE-PROCESS-TABLE's.
+- **HOSTED-WEBKITGTK-INSTALL-MET-ITS-BOUND** [note] The hosted Linux job that tests the web view helper installs the
+  WebKitGTK development files with `apt-get` under a 150 s bound (`rust.yml`, the step named for that install). On
+  2026-12-17 one run's first attempt ended red at that step, read then as the bound met, and its second attempt passed
+  with nothing changed, so the bound rests on the runner's package mirror being fast. No fix is decided.
 
 ## chat
 
