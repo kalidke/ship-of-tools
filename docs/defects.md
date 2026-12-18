@@ -132,6 +132,17 @@ owned by `docs/CLAUDE.md`.
   first's `renameat` by name in `beneath_unix.rs` `publish` then publishes the second's unfinished file and answers
   `Ok`; on Windows the second fails at once on the first's share-read-alone handle. Guarantee 2 promises nothing for two
   writers of one record, so each caller rests on one writer per record at a time.
+- **CHALLENGE-WIN-RAW-HANDLE-FUNCTIONS-NOT-UNSAFE** [note] clippy with its default lints, for the target
+  `x86_64-pc-windows-gnu`, refuses four public functions of `identity/challenge_win.rs` that take a raw handle and are
+  not `unsafe` (`wait_handle`, `terminate_handle`, `creation_filetime_bits`, `authenticate_steps_1_to_3`). No lint line
+  of the hosted runs or of the local gate shows it, since each runs clippy with `-A clippy::all`. Seen in a session's
+  own clippy run in December 2026; no fix is decided.
+- **PEER-OWNER-LINUX-LOOKUP-READS-THE-TABLE-ONCE** [note] The Linux owner lookup (`identity/peer_owner/mod.rs`,
+  `imp::lookup`) reads `/proc/net/tcp` once and answers unknown when the peer's row is not in what it read. The kernel
+  resumes each page of that file by position, so a row removed before the position while the table is being read could
+  make the read skip the peer's row, and a real connection would be refused. Not seen: a probe on 2026-12-17 saw no
+  skip of 8 held rows in 7,000 reads under churn, which does not rule it out. A way that reads no table: one
+  `sock_diag` query for the connection's own two addresses and two ports.
 
 ## wire
 
@@ -952,6 +963,13 @@ owned by `docs/CLAUDE.md`.
   under `sotd` with no REPL rows, spawned hours apart and then twice within five seconds, the third right after a
   `markdown.tokenize` for the workspace `<default>`: a kernel kept past its row, or a second spawn for one request. Seen by
   a session operating the product there; not yet reproduced; not seen under rc.2's first run.
+- **EXAMPLE-NOTEBOOK-REWRITTEN-AT-OPEN** [session] Pluto saves a notebook it opens, so an open of an example notebook
+  in a source checkout can change a tracked file: the maintaining checkout's `examples/preview/pluto_demo.jl`, committed
+  as Pluto 0.20.27 had saved it, was found modified, saved by the pinned 0.20.28 with its version line changed and
+  Pluto's two package cells added. Since 2026-12-18 that notebook is committed as the pinned Pluto saved it under
+  Julia 1.13.0. `pluto_demo2.jl` is still as 0.20.27 saved it and is rewritten at its next open, and both are
+  rewritten when the pin in `julia/pluto/Project.toml` moves. The fix at each move of the pin: open both and commit
+  what Pluto saved.
 
 ## pages
 
@@ -1302,6 +1320,13 @@ owned by `docs/CLAUDE.md`.
   so a page that sizes itself once at load lays out at the wrong size until it is loaded again. Read from
   `preview/web_drive.rs`, not run; the fix is to build at the pane's rectangle.
 - **HELD-WINDOW-CHORD-REPEATS-REACH-THE-TERMINAL** [session] A window chord held past the key repeat delay sends its repeats to the agent pane or the Terminal drawer as the program's own key where no view takes the keys: the branches of the window's chords that act sit under `!event.repeat` (`input/global_keys.rs`), so only the first press is the window's and the repeats fall through to the pane. A person who holds `Ctrl+h` with no home page set, on a Mac or under Wayland (no view is made there), or with the helper missing, sees the agent pane or the Terminal receive a Backspace byte (0x08) once the repeat starts, and any other window chord held there reaches the program as its own key the same way. Seen by a reviewer operating the window, not by a person at a window; not fixed.
+- **PREVIEW-EXAMPLE-PAGE-MATH-BLANK** [person] The maintainer reported on 2026-12-17, using 0.7.7-rc.2, that the math
+  of the example page `examples/preview/sample.html` is not rendered when the page is shown live in the preview pane,
+  where its figures and its video work. The page loads MathJax from an internet address, and a page in a web view
+  reaches this computer's own address only (`rust/webview/CLAUDE.md`, guarantees 5 and 14), so the script never
+  loads. No fix is decided. Two were named to the maintainer that day: the example carries its math library beside
+  it, or a page in the preview pane may reach the internet while the home page stays local, which he asked a session
+  to look into.
 
 ## distribution
 
@@ -1904,6 +1929,25 @@ owned by `docs/CLAUDE.md`.
   post beside it does not. The limits are the contract's, guarantee 24. Seen on 2026-11-24 on a hub running the first
   candidate that carries it: a post in a thread by the account whose user token the hub holds was filed with the marked
   first line. Not seen yet: another member's post on that candidate, filed without the mark.
+- **CHAT-RETIREMENT-TEST-BOUND-UNDER-LOAD** [note] A red in a whole local gate, 2026-12-17, on a shared Linux server
+  whose load peaked at 78 from other jobs: `retirement_stops_every_workspace_within_its_bound` (`chat_tests.rs`)
+  failed alone among 108 jobs, the retirement reported incomplete after its 1 s bound. The test lets each of two stops
+  go 0.6 of the bound after that stop began, so both stops must begin within 0.4 s of the retirement's start, which a
+  loaded computer does not promise. The gate's second run on the same commit passed at a peak load of 44, and the
+  hosted run of that commit passed. No product fault is shown by it. No fix is decided; one with no share of a
+  wall-clock bound holds both stops on a gate the test opens and asserts that both began before either was let go.
+
+## shared
+
+- **SHARED-ANSWERED-CHANGE-ABSENT-UNTIL-THE-NEXT-READ** [session] Between the server's answer to a person's change and
+  the next read's answer, the hub's copy holds that change nowhere: `Store::answered` (`rust/shared/src/store.rs`)
+  removes the change from the queue and moves the revision, and the values it set reach the records only when
+  `apply_read` applies a later answer. A read in between shows the old value at a newer revision: the page can show
+  the old value once, a second edit of the same field made then conflicts with the person's own value, and a
+  session's `sot-fe shared read` straight after its `change` can miss the change. Reported on 2026-12-17 by a session
+  that uses the shared workspace, which saw it in 1 of 600 rounds of a change and a read on a loaded computer; it is
+  in 0.7.7-rc.2. The rule a fix keeps: every answer at or past the revision at which a change was answered holds that
+  change, in the records or still waiting. No fix is built.
 
 ## records
 

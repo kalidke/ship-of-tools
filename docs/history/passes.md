@@ -3817,3 +3817,40 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       requested through GitHub's API at 19:01, built in seconds, and the site's stable and dev pages showed
       the release's section when read at 19:03. A green docs run does not prove a deploy: the site is read
       after it, and a failed Pages build with nothing changed is built again once before anything else.
+- The first two 0.7.7 candidates, 2026-12-14 and 17. The first, v0.7.7-rc.1, was cut and pushed at 20:48 on
+    2026-12-14; its release workflow's run was green by 21:02, and the hub was installed by archive at 21:03. A
+    window computer's session installed it, and the comm matrix between the two passed at 19:53 the next evening, six
+    lines of six. No person's use of it was reported before the second.
+    - The second candidate's cut: the maintainer said at about 20:58 on 2026-12-17 to cut it and install it, on the
+      hub and then on two window computers. The first launch of the whole local gate was given a commit id typed
+      from memory, which named no commit, and was stopped: the session's own miss, and the gate takes the id as git
+      prints it. Its first run ended at 21:17, 107 of 108 jobs passed and one test red
+      (CHAT-RETIREMENT-TEST-BOUND-UNDER-LOAD), with the gate's computer at a peak load of 78 from other jobs; the
+      second run on the same commit passed at 21:25, in 426 seconds at a peak load of 44. The cut was pushed at
+      21:26, and the release workflow ran from then to about 21:50, every job green, its builds 11 to 14.5 minutes.
+    - The installs: the hub by archive at 21:55, its daemon restarted, 53 sessions listed before and after; the
+      maintaining session's REPL answered after the restart with the value a variable had held since the first
+      candidate, the first REPL seen to outlive a daemon restart on the hub. The two window computers' sessions
+      installed by archive and reported the installer's pass at about 22:01 and 22:05. The comm matrix's first run
+      failed four lines of six because the probe sessions it sends to had not been started on either computer, the
+      session's own miss; with them started it passed with each computer, six lines of six, at 22:03 and 22:05.
+      From the maintainer's word to the candidate on three computers: 67 minutes, of which the gate, with its failed
+      run, took about 20 and the release workflow about 24.
+    - Its first evening of use: the maintainer used it at a window and reported what the package page names (the
+      example page's figures and video working in the preview pane, its math blank,
+      PREVIEW-EXAMPLE-PAGE-MATH-BLANK; Escape not undoing the preview pane's fill of the window; the home page's key
+      too hard to press).
+- The home page's key and Escape from a page, 2026-12-17 and 18, two commits: one builder from a written brief, one
+    reviewer, one round of fixes that was not reviewed again. The maintainer's choice of the key changed while the
+    builder worked: first one key, then a doubt that it was free, then the rule (two keys, no function key, usable on
+    a laptop with no mouse); the builder was told each time, and the first commit carries `Ctrl+h`.
+    - The brief was written at 22:39 and the first commit made at 22:59; its scoped local gate was green at 23:08
+      and its hosted Rust run green, 46 jobs of 46. The review came at 23:20 with no blocker, four findings to fix
+      and ten notes: a rebound key brought the Escape fault back, since the page's view took Escape only as one
+      action's chord; no test showed the home page keeping Escape; the test for clashing defaults compared spellings;
+      and the manual was wrong about which Ctrl keys a terminal loses on a Mac.
+    - The fix commit was made at 23:47, its scoped gate was green at 23:55 and its hosted run green at 00:12, 46 of
+      46, and `main` took both commits by fast-forward that minute. From the brief to `main`: 93 minutes (the build
+      20, the first gate and the review 21, the fixes 27, the second gate and the hosted run 25).
+    - Left open: a held window key's repeats reach the terminal (HELD-WINDOW-CHORD-REPEATS-REACH-THE-TERMINAL), and
+      the Windows desktop test of the keys is built and not run.

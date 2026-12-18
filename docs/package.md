@@ -228,6 +228,27 @@ the same computer, shows what it printed while the daemon was away (its last 64 
 prints from the reconnect, and can be interrupted; and a REPL of another version than the daemon's, or one that ended
 while no daemon ran, says so at the next run, one that a reboot or a logout ended as ended with the computer or its
 session (REPL-SURVIVES-DAEMON).
+v0.7.7-rc.1 (2026-12-14) is an unpublished draft, cut from `main` that evening; its release workflow's run passed. It
+was installed by archive that evening on the hub and by its own session on one window computer, and the comm matrix
+passed between the two the next evening, six lines of six. No person's use of it is recorded. v0.7.7-rc.2 (2026-12-17)
+is an unpublished draft, cut from `main` that evening on the maintainer's word in a session's pane, after the whole
+local gate had passed at the commit before the release's on its second run (the first run failed one test of the chat's
+retirement while other jobs loaded the gate's computer; `docs/defects.md`, CHAT-RETIREMENT-TEST-BOUND-UNDER-LOAD); its
+release workflow's builds, smokes and install smokes passed. It carries everything this page says is on `main` up to
+that day, the daemon's half of the shared workspace, a session's read and change of it, the Slack counts, the window's
+home page and a live page in the preview pane among them. It was installed by archive within the hour by the
+maintaining session on the hub (the daemon restarted on the maintainer's word, every session was there after it, and
+that session's own REPL kept its process and a variable set before the restart, the first REPL seen to outlive a daemon
+restart on the hub) and by their own sessions on two window computers, and the comm matrix then passed between the hub
+and each, six lines of six. The maintainer used it that evening at a window, with the example page
+`examples/preview/sample.html` shown live in the preview pane, and reported that its figures and its video work, that
+its math is not rendered (PREVIEW-EXAMPLE-PAGE-MATH-BLANK, open), that Escape did not undo the preview pane's fill of
+the window (PANE-PAGE-ESCAPE-DID-NOT-UNDO-THE-PANE, Closed), and that the home page's key, three keys at once, is too
+hard to press for something meant to be opened often. On `main` since 2026-12-18, used by no person yet: the home
+page's key is `Ctrl+h` on every system, and Escape from a page in the preview pane is the window's, undoing the pane's
+fill of the window and then the wide preview (a page's own dialog or menu no longer gets Escape, and a program in a
+terminal no longer gets `Ctrl+h`). A session that uses the shared workspace reported on 2026-12-17 a fault of it that
+the second candidate carries, not fixed yet (SHARED-ANSWERED-CHANGE-ABSENT-UNTIL-THE-NEXT-READ, open).
 v0.7.5 was published 2026-12-01. Its cut, its publish and what it carries are told below,
 where this page speaks of v0.7.5. v0.7.4 was published 2026-11-28; its cut, its installs and what it carries are
 told below, where this page speaks of the 0.7.4 candidates and of what `main` holds past 0.7.3. v0.7.3 was published
@@ -367,7 +388,7 @@ channel's invite stays a drawing); the screens after the codes are sent stay in 
 that for now it serves only sessions on the hub, which the chat page also says. Taking the pictures showed
 that the panel's top line, by which the manual tells its screens apart, is not drawn while the panel has the keys
 (CHAT-TITLE-COVERED-WHILE-THE-PANEL-HAS-THE-KEYS, open).
-`main` carries 0.7.7-dev, and past 0.7.3 it holds, as the release does, the fix for the preview fault named above, which the maintainer used on the candidate
+`main` carries 0.7.7-rc.3-dev, and past 0.7.3 it holds, as the release does, the fix for the preview fault named above, which the maintainer used on the candidate
 and reported as passing (a page of twelve large tables, a switch away and back): built table sets are
 kept within a budget so a return to such a session draws them at once, no table is built in the frame that first
 draws an arriving session or uncovers the preview, and a covered preview builds nothing and keeps what it holds;

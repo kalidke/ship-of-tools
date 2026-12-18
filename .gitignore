@@ -83,6 +83,9 @@
 # Session output artifacts (reviews, reports — see user conventions)
 /dev/output/
 
+# Files a person hands a session (pasted screenshots and the like); they can hold private names.
+/dev/temp_input/
+
 # Selfie screenshots (selfie skill — local screen grabs; never committed,
 # they can capture sensitive on-screen content)
 /selfies/
