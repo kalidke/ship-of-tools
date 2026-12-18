@@ -18,6 +18,8 @@ pub enum ChordKey {
     Char(char),
     Function(u8),
     Arrow(Arrow),
+    /// Bare Escape only: the window's, where the page is the preview pane's.
+    Escape,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -43,7 +45,7 @@ pub fn unshifted(c: char) -> char {
 }
 
 /// A Windows virtual-key code and the modifiers held with it, as a chord; `None` for a key the form has no name for
-/// (letters, digits, the US layout's punctuation keys, F1 to F24 and the arrows only).
+/// (letters, digits, the US layout's punctuation keys, F1 to F24, the arrows and Escape only).
 #[cfg_attr(not(windows), allow(dead_code))]
 pub(crate) fn from_virtual_key(vk: u32, ctrl: bool, alt: bool, shift: bool, super_: bool) -> Option<Chord> {
     let key = match vk {
@@ -52,6 +54,7 @@ pub(crate) fn from_virtual_key(vk: u32, ctrl: bool, alt: bool, shift: bool, supe
             0xBA => ';', 0xBB => '=', 0xBC => ',', 0xBD => '-', 0xBE => '.', 0xBF => '/', 0xC0 => '`', 0xDB => '[', 0xDC => '\\', 0xDD => ']', _ => '\'',
         }),
         0x70..=0x87 => ChordKey::Function((vk - 0x6F) as u8),
+        0x1B => ChordKey::Escape,
         0x25 => ChordKey::Arrow(Arrow::Left),
         0x26 => ChordKey::Arrow(Arrow::Up),
         0x27 => ChordKey::Arrow(Arrow::Right),
@@ -62,13 +65,14 @@ pub(crate) fn from_virtual_key(vk: u32, ctrl: bool, alt: bool, shift: bool, supe
 }
 
 /// A GDK key value and the modifiers held with it, as a chord; `None` for a key the form has no name for (letters, digits,
-/// the US layout's punctuation, F1 to F24 and the arrows only). GDK reports a letter held with Shift as its capital and
+/// the US layout's punctuation, F1 to F24, the arrows and Escape only). GDK reports a letter held with Shift as its capital and
 /// a shifted key as its symbol, which the form names by the unshifted key.
 #[cfg_attr(not(all(target_os = "linux", feature = "helper")), allow(dead_code))]
 pub(crate) fn from_gdk_key(keyval: u32, ctrl: bool, alt: bool, shift: bool, super_: bool) -> Option<Chord> {
     let key = match keyval {
         0x21..=0x7E => ChordKey::Char(unshifted((keyval as u8).to_ascii_lowercase() as char)),
         0xFFBE..=0xFFD5 => ChordKey::Function((keyval - 0xFFBD) as u8),
+        0xFF1B => ChordKey::Escape,
         0xFF51 => ChordKey::Arrow(Arrow::Left),
         0xFF52 => ChordKey::Arrow(Arrow::Up),
         0xFF53 => ChordKey::Arrow(Arrow::Right),

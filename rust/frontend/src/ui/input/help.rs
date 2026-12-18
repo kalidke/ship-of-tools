@@ -56,7 +56,8 @@ pub struct Context {
     /// The Chat drawer shows a modal screen (the channel picker or the Connect step), whose own words name its keys.
     pub chat_picking: bool,
     /// A web page fills the preview and holds the keys while it is focused: of its keys only the window's own (Global and
-    /// Quit) run, which is also what the view takes from the page (`web_chords`).
+    /// Quit) and the preview pane's Escape (Restore, then Reading) run, which is also what the view takes from the page
+    /// (`web_chords`).
     pub web_page: bool,
 }
 /// Who the drawer's keys, paste, wheel and line scroll reach: the one decision every handler matches, with no
@@ -105,7 +106,7 @@ impl Context {
                 _ => false,
             };
         }
-        if self.web_page && self.pane == Pane::Preview && !matches!(action.spec().scope, Global | Quit) {
+        if self.web_page && self.pane == Pane::Preview && !matches!(action.spec().scope, Global | Quit | Restore | Reading) {
             return false;
         }
         let nav = self.pane == Pane::Nav && !self.picker && !self.prompt;

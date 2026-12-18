@@ -272,12 +272,7 @@ impl State {
         anyhow::ensure!(self.home_native_key(false) && self.home.shown(), "the key was not taken under the page");
         anyhow::ensure!(probe.calls()[before..] == [Call::FocusView], "the keys did not go back to the page: {:?}", probe.calls());
         // The home key is not the page's: it passes the guard, and its binding brings the window back.
-        let chord = crate::ui::input::keybindings::Modifiers {
-            ctrl: !cfg!(target_os = "macos"),
-            super_: cfg!(target_os = "macos"),
-            shift: true,
-            ..Default::default()
-        };
+        let chord = crate::ui::input::keybindings::Modifiers { ctrl: true, ..Default::default() };
         let key = winit::keyboard::Key::Character("h".into());
         anyhow::ensure!(self.is_home_key(&key, None, chord), "the home key was not recognized");
         anyhow::ensure!(!self.is_home_key(&winit::keyboard::Key::Character("j".into()), None, chord), "another key was taken for the home key");

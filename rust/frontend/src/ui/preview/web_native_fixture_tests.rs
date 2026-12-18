@@ -385,6 +385,34 @@ impl State {
         Ok(())
     }
 
+    /// Escape told by a page in the preview does what Escape does typed in the preview pane: it undoes the maximized pane, then
+    /// the wide preview, one layer at a time, and with nothing to undo it leaves the pane for the navigation tree. Run where the
+    /// loop's handle is, as the frame's end runs it.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn an_escape_from_the_page_undoes_the_maximized_pane_then_the_wide_preview(&mut self, event_loop: &winit::event_loop::ActiveEventLoop) -> Result<()> {
+        let (_sent, made, _probe) = self.pane_page_shown()?;
+        let told = |s: &mut Self, index: Option<usize>| -> Result<()> {
+            made.borrow()[0].events.push(sot_webview::Event::Chord(index.ok_or_else(|| anyhow::anyhow!("the view was not given the chord"))?));
+            s.drain_pane_view();
+            s.run_page_chords(event_loop);
+            Ok(())
+        };
+        let escape = self.pane_page.chords.iter().position(|c| c.key == sot_webview::ChordKey::Escape);
+        let (maximize, wide) = (self.pane_chord_of(Action::MaximizePane), self.pane_chord_of(Action::ToggleWidePreview));
+        self.focus_prompts.set_focus(PaneFocus::Preview);
+        told(self, maximize)?;
+        told(self, wide)?;
+        anyhow::ensure!(self.layout_help.maximized() && self.layout_help.wide_preview(), "the layout keys told from the page did nothing");
+        told(self, escape)?;
+        anyhow::ensure!(!self.layout_help.maximized() && self.layout_help.wide_preview(), "Escape from the page did not undo the maximized pane alone");
+        anyhow::ensure!(self.focus_prompts.focus() == PaneFocus::Preview, "Escape that undid a layer left the pane");
+        told(self, escape)?;
+        anyhow::ensure!(!self.layout_help.wide_preview(), "Escape from the page did not undo the wide preview");
+        told(self, escape)?;
+        anyhow::ensure!(self.focus_prompts.focus() == PaneFocus::NavTree, "Escape with nothing to undo did not leave the preview pane");
+        Ok(())
+    }
+
     /// `sot-fe shown` while a page shows: the file and no lines, since the page has no source lines in view.
     #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
     pub(in crate::ui) fn a_shown_page_reports_its_file_and_no_lines(&mut self) -> Result<()> {

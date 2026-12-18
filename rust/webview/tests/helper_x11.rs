@@ -365,7 +365,7 @@ fn a_click_into_the_page_gives_it_the_keys() {
 
 /// Every key the window's own table takes from a page, in the forms the window sends them (a symbol is its unshifted key with
 /// Shift held), is told from the page as its chord and never reaches it: the text size, the help, the function keys, the
-/// focus moves and the drawers, on the US layout.
+/// focus moves, the drawers and the preview pane's Escape, on the US layout.
 #[test]
 fn helper_passes_every_window_chord() {
     let mut rig = Rig::start(None);
@@ -384,9 +384,11 @@ fn helper_passes_every_window_chord() {
         (chord(ChordKey::Function(1), false, false, false), "F1", vec![]),
         (chord(ChordKey::Function(5), false, false, false), "F5", vec![]),
         (chord(ChordKey::Function(11), false, false, false), "F11", vec![]),
+        (chord(ChordKey::Escape, false, false, false), "Escape", vec![]),
         (chord(a(Arrow::Left), true, false, false), "Left", vec!["Control_L"]),
         (chord(c('j'), true, false, false), "j", vec!["Control_L"]),
         (chord(c('q'), true, false, false), "q", vec!["Control_L"]),
+        (chord(c('h'), true, false, false), "h", vec!["Control_L"]),
         (chord(c('h'), true, false, true), "h", vec!["Control_L", "Shift_L"]),
     ];
     let url = rig.page_url("/page");

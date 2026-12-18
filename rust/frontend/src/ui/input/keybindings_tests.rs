@@ -906,18 +906,37 @@ fn no_key_name_in_the_window_has_a_capital_letter_key() {
 }
 
 /// The home key is a window key: one chord, the same in every pane (it is not bare text, so a pane that takes typed text
-/// still gives it up), listed with the window's keys.
+/// still gives it up, the agent pane and the Terminal drawer included), listed with the window's keys. It is Ctrl+H on every
+/// system, Ctrl and not Primary, since Cmd+H hides the app on a Mac.
 #[test]
 fn home_toggle_is_a_window_key() {
     use crate::ui::input::help::{Context, Pane};
     let spec = Action::HomeToggle.spec();
-    assert_eq!((spec.name, spec.defaults, spec.group, spec.scope), ("home.toggle", &["Primary+Shift+h"][..], "Window", Scope::Global));
+    assert_eq!((spec.name, spec.defaults, spec.group, spec.scope), ("home.toggle", &["Ctrl+h"][..], "Window", Scope::Global));
     let b = KeyBindings::defaults();
-    let m = Modifiers { shift: true, ..primary() };
-    for pane in [Pane::Nav, Pane::Agent, Pane::Repl, Pane::Terminal, Pane::Preview, Pane::Chat] {
+    let ctrl = Modifiers { ctrl: true, ..Modifiers::default() };
+    for pane in [Pane::Nav, Pane::Agent, Pane::Repl, Pane::Terminal, Pane::Preview, Pane::Chat, Pane::Monitor, Pane::Help] {
         let context = Context { pane, ..Context::default() };
         let key = Key::Character("h".into());
-        assert_eq!(b.resolve(&key, None, m, context.consumes_text(), |a| context.allows(a)), Some(Action::HomeToggle), "{pane:?}");
+        assert_eq!(b.resolve(&key, Some(&key), ctrl, context.consumes_text(), |a| context.allows(a)), Some(Action::HomeToggle), "{pane:?}");
+    }
+    // the old chord is the home key no more, and Cmd+H stays the system's
+    let (old, command) = (Modifiers { shift: true, ..primary() }, Modifiers { super_: true, ..Modifiers::default() });
+    for m in [old, command] {
+        assert_ne!(b.resolve(&Key::Character("h".into()), None, m, false, |a| Context::default().allows(a)), Some(Action::HomeToggle));
+    }
+}
+
+/// A window key (Global scope) shadows every other action on its chord, because catalog order decides: no default of another
+/// action may repeat one, whatever its scope, so none is dead.
+#[test]
+fn no_default_repeats_the_chord_of_a_window_key() {
+    for window in ACTIONS.iter().filter(|s| s.scope == Scope::Global) {
+        for chord in window.defaults {
+            for other in ACTIONS.iter().filter(|o| o.action != window.action && o.defaults.contains(chord)) {
+                panic!("{} repeats {chord}, the chord of the window key {}", other.name, window.name);
+            }
+        }
     }
 }
 
@@ -927,13 +946,12 @@ fn home_toggle_is_a_window_key() {
 fn the_home_chord_converts_on_every_os() {
     use sot_webview::{Arrow, Chord as View, ChordKey as Key};
     let mut b = KeyBindings::defaults();
-    let (ctrl, super_) = (!cfg!(target_os = "macos"), cfg!(target_os = "macos"));
     assert_eq!(
         b.view_chords(Action::HomeToggle),
-        [View { ctrl, alt: false, shift: true, super_, key: Key::Char('h') }],
-        "the default, with Primary as this OS reads it"
+        [View { ctrl: true, alt: false, shift: false, super_: false, key: Key::Char('h') }],
+        "the default, Ctrl on every OS"
     );
-    b.merge_text("home.toggle = [\"Ctrl+Alt+ArrowLeft\", \"Cmd+Shift+H\", \"Alt+F5\", \"Ctrl+Enter\", \"j\", \"Ctrl+?\"]\n");
+    b.merge_text("home.toggle = [\"Ctrl+Alt+ArrowLeft\", \"Cmd+Shift+H\", \"Alt+F5\", \"Ctrl+Enter\", \"j\", \"Ctrl+?\", \"Escape\"]\n");
     assert_eq!(
         b.view_chords(Action::HomeToggle),
         [
@@ -941,7 +959,8 @@ fn the_home_chord_converts_on_every_os() {
             View { ctrl: false, alt: false, shift: true, super_: true, key: Key::Char('h') },
             View { ctrl: false, alt: true, shift: false, super_: false, key: Key::Function(5) },
             View { ctrl: true, alt: false, shift: true, super_: false, key: Key::Char('/') },
+            View { ctrl: false, alt: false, shift: false, super_: false, key: Key::Escape },
         ],
-        "an override reaches the view, a symbol as its unshifted key with Shift; Enter has no form and a bare j is typed text"
+        "an override reaches the view, a symbol as its unshifted key with Shift and Escape as itself; Enter has no form and a bare j is typed text"
     );
 }

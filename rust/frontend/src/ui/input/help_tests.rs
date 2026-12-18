@@ -250,14 +250,17 @@ fn enter_on_the_chat_setup_action_opens_the_setup_page() {
     }
 }
 
-/// Under a page in the preview, of the actions only the window's own keys run: Global and Quit, in the same context that
-/// decides everywhere else.
+/// Under a page in the preview, of the actions only the window's own keys run (Global and Quit) and the preview pane's
+/// Escape (Restore, then Reading), in the same context that decides everywhere else.
 #[test]
 fn a_web_page_pane_allows_only_the_window_keys() {
     let (page, text) = (Context::web_chords(), Context { pane: Pane::Preview, ..Context::default() });
     for spec in ACTIONS {
-        let window_key = matches!(spec.scope, Scope::Global | Scope::Quit);
+        let window_key = matches!(spec.scope, Scope::Global | Scope::Quit | Scope::Restore | Scope::Reading);
         assert_eq!(page.allows(spec.action), window_key && text.allows(spec.action), "{}", spec.name);
     }
     assert!(text.allows(Action::ScrollLineDown) && !page.allows(Action::ScrollLineDown), "the text preview scrolls, the page does not");
+    // Escape restores where there is something to restore, as in the text preview, and otherwise leaves the pane
+    assert!(page.allows(Action::ReturnNav) && !page.allows(Action::RestoreLayout));
+    assert!(Context { restore: true, ..Context::web_chords() }.allows(Action::RestoreLayout));
 }

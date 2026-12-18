@@ -83,7 +83,7 @@ A session's agent may delete a post its project's Slack app made in its own proj
 ### The home base
 
 On the maintainer's decision of 2026-12-15, a web page the person names (`[home] page`, a path on the hub) can fill
-the whole window, and one key (`Primary+Shift+h`) cuts between it and the native window as it was left. Enter on one of
+the whole window, and one key (`Ctrl+h`) cuts between it and the native window as it was left. Enter on one of
 the person's own sessions in the page shows that session natively. The page belongs to the person, not to this
 repository: the window ships only the means to show it. A second step, decided the same day, shows a web file of the
 project in the preview pane where it shows text today. *Status: the key, the cut and the grant are built in the

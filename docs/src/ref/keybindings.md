@@ -18,7 +18,10 @@ In the Help drawer, type to search action names, descriptions or shortcuts;
 use arrows to select, Tab to switch between this pane and all panes, and Enter
 to open the selected action's manual section. A shadowed shortcut is identified
 instead of being advertised as working. Embedded terminal applications own
-their own shortcuts; the catalog describes SoT controls around them.
+their own shortcuts, except the keys of the window's own that they lose to it: in the agent pane and the Terminal drawer
+`Ctrl+j`, `Ctrl+t`, `Ctrl+m`, `Ctrl+k` and `Ctrl+h` open the drawers and the home page and do not reach the program (a
+terminal reads `Ctrl+h` as a second Backspace; the Backspace key still deletes). The catalog describes SoT controls
+around them.
 **Primary+p** (`Ctrl+p` on Windows/Linux, `⌘p` on macOS) in the Help drawer
 writes a printable cheat sheet of the loaded bindings and opens it in the
 browser; print it or save it as PDF there.
@@ -35,8 +38,10 @@ unless it is one a page view cannot name (Enter, Tab, Space, Home and the like):
 
 Limits, which a page loses to the window: Ctrl+Arrow (so it does not move the cursor by word in the page's text fields),
 F5, and Ctrl+`=`, Ctrl+`-` and Ctrl+`0` (the window's text size, not the page's zoom).
-- Escape inside a page is the page's, so it does not undo a maximized pane there: click outside the page, or move the
-  focus to another pane, first.
+- Escape inside a page is the window's, not the page's: it does what it does typed in the preview pane, undoing the
+  maximized pane, then the wide preview, one layer at a time, and with nothing to undo it moves the focus to the
+  navigation tree. A page therefore never sees Escape (a page that uses it, to leave a full-screen video for example, does
+  not get it while it is in the preview pane). The home page, which fills the window, keeps Escape.
 - The keys that act on workspaces (`Shift+ArrowLeft` and `Shift+ArrowRight`, `Ctrl+Alt+ArrowLeft` and
   `Ctrl+Alt+ArrowRight`, `Primary+Shift+n`) and `o` are not passed from a page, and do not run while the preview is
   focused with a page shown: click the navigation pane first.
@@ -84,7 +89,8 @@ stay distinct. Other layouts see the symbol they actually deliver.
 Supported modifier names are `Ctrl`/`Control`, `Alt`/`Option`, `Shift`, and
 `Super`/`Cmd`/`Command`/`Win`. The legacy `Meta` alias continues to mean `Alt`.
 `Primary` means Command on macOS and Control on Windows/Linux; most defaults
-that are app-level chords (not terminal control codes) are spelled with it.
+that are app-level chords (not terminal control codes) are spelled with it. The home page key is spelled `Ctrl+h` and
+not with it, because `⌘h` hides the application on a Mac and never reaches SoT.
 Help and the printable cheat sheet always show the resolved form for the
 frontend's own OS (`Ctrl+?` on Windows/Linux, `⌘?` on macOS), never the word
 `Primary` itself.
@@ -150,7 +156,7 @@ Normal text entry and terminal-application controls retain their own input handl
 | `layout.wide_preview` | `Alt++` | Hide or show the agent column to give the preview more room. |
 | `view.selfie` | `Primary+Shift+s` | Save a PNG of the whole frontend window. |
 | `strip.cycle_order` | `Primary+Shift+o` | Cycle the session strip's order: by state, alphabetical, by recent activity. |
-| `home.toggle` | `Primary+Shift+h` | Show the home page in the window; Enter on a session in it shows that session here. Where the window cannot show a page it opens in the browser, and the status line says why. |
+| `home.toggle` | `Ctrl+h` | Show the home page in the window; Enter on a session in it shows that session here. Where the window cannot show a page it opens in the browser, and the status line says why. |
 | `drawer.repl` | `Primary+j` | Show the Julia REPL, again for full height, again to hide it. Changing drawer views keeps Julia running. |
 | `drawer.terminal` | `Primary+t` | Show the frontend-local terminal, again for full height, again to hide it. |
 | `drawer.monitor` | `Primary+m` | Show host resource charts, again for full height, again to hide them. |

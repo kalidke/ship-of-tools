@@ -7,6 +7,8 @@ fn virtual_keys_convert_to_chords() {
     let chord = |key, ctrl, alt, shift| Some(Chord { ctrl, alt, shift, super_: false, key });
     // Ctrl+Shift+H arrives as the virtual key of H (0x48) with Control and Shift held; a letter is its lowercase form.
     assert_eq!(from_virtual_key(0x48, true, false, true, false), chord(ChordKey::Char('h'), true, false, true));
+    // Ctrl+H, the home key, is the virtual key of H with Control alone held.
+    assert_eq!(from_virtual_key(0x48, true, false, false, false), chord(ChordKey::Char('h'), true, false, false));
     assert_eq!(from_virtual_key(0x41, false, false, false, false), chord(ChordKey::Char('a'), false, false, false));
     assert_eq!(from_virtual_key(0x5A, false, true, false, false), chord(ChordKey::Char('z'), false, true, false));
     assert_eq!(from_virtual_key(0x30, true, false, false, false), chord(ChordKey::Char('0'), true, false, false));
@@ -18,8 +20,11 @@ fn virtual_keys_convert_to_chords() {
         assert_eq!(from_virtual_key(vk, true, false, false, false), chord(ChordKey::Arrow(arrow), true, false, false));
     }
     assert_eq!(from_virtual_key(0x48, false, false, false, true).map(|c| c.super_), Some(true));
-    // Enter, Escape and the keys just outside each range have no name in the form.
-    for vk in [0x0D, 0x1B, 0xB9, 0xC1, 0xDA, 0xDF, 0x40, 0x5B, 0x2F, 0x3A, 0x6F, 0x88, 0x29] {
+    // Escape is the one key outside the ranges that has a name; bare, with or without the modifiers held.
+    assert_eq!(from_virtual_key(0x1B, false, false, false, false), chord(ChordKey::Escape, false, false, false));
+    assert_eq!(from_virtual_key(0x1B, true, false, true, false), chord(ChordKey::Escape, true, false, true));
+    // Enter and the keys just outside each range have no name in the form.
+    for vk in [0x0D, 0x1C, 0xB9, 0xC1, 0xDA, 0xDF, 0x40, 0x5B, 0x2F, 0x3A, 0x6F, 0x88, 0x29] {
         assert_eq!(from_virtual_key(vk, true, false, false, false), None, "{vk:#x}");
     }
 }
@@ -29,7 +34,7 @@ fn gdk_keys_convert_to_chords() {
     let chord = |key, ctrl, alt, shift| Some(Chord { ctrl, alt, shift, super_: false, key });
     // GDK reports Ctrl+Shift+H as the capital H (0x48), and the same keys without Shift as h (0x68).
     assert_eq!(from_gdk_key(0x48, true, false, true, false), chord(ChordKey::Char('h'), true, false, true));
-    assert_eq!(from_gdk_key(0x68, true, false, false, false), chord(ChordKey::Char('h'), true, false, false));
+    assert_eq!(from_gdk_key(0x68, true, false, false, false), chord(ChordKey::Char('h'), true, false, false)); // Ctrl+H, the home key
     assert_eq!(from_gdk_key(0x7A, false, true, false, false), chord(ChordKey::Char('z'), false, true, false));
     assert_eq!(from_gdk_key(0x30, false, false, false, false), chord(ChordKey::Char('0'), false, false, false));
     assert_eq!(from_gdk_key(0xFFBE, false, false, false, false), chord(ChordKey::Function(1), false, false, false));
@@ -38,8 +43,11 @@ fn gdk_keys_convert_to_chords() {
         assert_eq!(from_gdk_key(keyval, false, true, false, false), chord(ChordKey::Arrow(arrow), false, true, false));
     }
     assert_eq!(from_gdk_key(0x68, false, false, false, true).map(|c| c.super_), Some(true));
-    // Enter, Escape, Delete and the keys just outside each range have no name in the form.
-    for keyval in [0xFF0D, 0xFF1B, 0x7F, 0x20, 0xFFBD, 0xFFD6, 0xFF50, 0xFF55] {
+    // Escape is the one key outside the ranges that has a name.
+    assert_eq!(from_gdk_key(0xFF1B, false, false, false, false), chord(ChordKey::Escape, false, false, false));
+    assert_eq!(from_gdk_key(0xFF1B, true, false, true, false), chord(ChordKey::Escape, true, false, true));
+    // Enter, Delete and the keys just outside each range have no name in the form.
+    for keyval in [0xFF0D, 0xFF1C, 0x7F, 0x20, 0xFFBD, 0xFFD6, 0xFF50, 0xFF55] {
         assert_eq!(from_gdk_key(keyval, true, false, false, false), None, "{keyval:#x}");
     }
 }

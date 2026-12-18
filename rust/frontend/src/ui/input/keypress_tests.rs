@@ -244,20 +244,41 @@ fn a_lock_key_leaves_no_line_and_no_cell() {
 }
 
 /// The chords a page in the preview takes are the defaults of the actions the one decider lets run there (the window's own
-/// keys, Global and Quit), and every one of them converts to the view's form: none of those actions is left out. The
-/// defaults are the bindings' own, so a platform's extra default (macOS's second fullscreen chord) is counted too.
+/// keys, Global and Quit, and the preview pane's Escape), and every one of them converts to the view's form: none of those
+/// actions is left out. The defaults are the bindings' own, so a platform's extra default (macOS's second fullscreen chord)
+/// is counted too.
 #[test]
 fn every_default_window_chord_maps_to_a_view_chord() {
     let (bindings, context) = (KeyBindings::defaults(), help::Context::web_chords());
     let mut actions = 0;
     for spec in ACTIONS.iter().filter(|s| context.allows(s.action)) {
-        assert!(matches!(spec.scope, Scope::Global | Scope::Quit), "{} is not a window key", spec.name);
+        assert!(matches!(spec.scope, Scope::Global | Scope::Quit | Scope::Reading), "{} is not a window key", spec.name);
         assert!(bindings.chord_count(spec.action) >= spec.defaults.len(), "{} lost a catalog default", spec.name);
         assert_eq!(bindings.view_chords(spec.action).len(), bindings.chord_count(spec.action), "{} has a default the page cannot take", spec.name);
         actions += 1;
     }
     assert!(actions >= 20, "only {actions} actions are window keys");
     assert_eq!(bindings.view_chords_where(|a| context.allows(a)).len(), ACTIONS.iter().filter(|s| context.allows(s.action)).map(|s| bindings.chord_count(s.action)).sum::<usize>());
+}
+
+/// A page in the preview pane takes Escape from its view, as the preview pane's own, and runs it as the pane's Escape (it
+/// undoes the maximized pane, then the wide preview, and with nothing to undo leaves the pane); the home page's view takes
+/// only the home key, so its page keeps Escape.
+#[test]
+fn the_preview_pages_view_takes_escape_and_the_home_pages_does_not() {
+    use sot_webview::{Chord, ChordKey};
+    let (bindings, context) = (KeyBindings::defaults(), help::Context::web_chords());
+    let escape = Chord { ctrl: false, alt: false, shift: false, super_: false, key: ChordKey::Escape };
+    let preview = bindings.view_chords_where(|a| context.allows(a));
+    assert_eq!(preview.iter().filter(|c| **c == escape).count(), 1, "the preview page's view takes Escape once");
+    assert!(!bindings.view_chords(Action::HomeToggle).contains(&escape), "the home page's view takes Escape");
+    let (pressed, mods) = Pressed::of_chord(escape).expect("Escape is a key the table names");
+    let resolve = |restore| {
+        let context = help::Context { restore, ..help::Context::web_chords() };
+        bindings.resolve(&pressed.logical_key, Some(&pressed.key_without_modifiers()), mods, false, |a| context.allows(a))
+    };
+    assert_eq!(resolve(true), Some(Action::RestoreLayout), "with a layer to undo, Escape undoes it");
+    assert_eq!(resolve(false), Some(Action::ReturnNav), "with none, Escape leaves the pane as in the text preview");
 }
 
 /// A chord the page tells is the key the table resolves to its own action in the page's pane, for every default: the

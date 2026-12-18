@@ -398,7 +398,7 @@ fn windows_view_passes_every_window_chord() {
     let chord = |key, ctrl, alt, shift| Chord { ctrl, alt, shift, super_: false, key };
     let c = ChordKey::Char;
     // (the chord, the virtual keys that press it)
-    let table: [(Chord, &[u16]); 15] = [
+    let table: [(Chord, &[u16]); 17] = [
         (chord(c('/'), true, false, true), &[0x11, 0x10, 0xBF]),
         (chord(c('='), true, false, false), &[0x11, 0xBB]),
         (chord(c('='), true, false, true), &[0x11, 0x10, 0xBB]),
@@ -410,9 +410,11 @@ fn windows_view_passes_every_window_chord() {
         (chord(ChordKey::Function(1), false, false, false), &[0x70]),
         (chord(ChordKey::Function(5), false, false, false), &[0x74]),
         (chord(ChordKey::Function(11), false, false, false), &[0x7A]),
+        (chord(ChordKey::Escape, false, false, false), &[0x1B]),
         (chord(ChordKey::Arrow(Arrow::Left), true, false, false), &[0x11, 0x25]),
         (chord(c('j'), true, false, false), &[0x11, 0x4A]),
         (chord(c('q'), true, false, false), &[0x11, 0x51]),
+        (chord(c('h'), true, false, false), &[0x11, 0x48]),
         (chord(c('h'), true, false, true), &[0x11, 0x10, 0x48]),
     ];
     let (mut view, events) = desk.view_taking(&url(&server, "/page"), table.iter().map(|(chord, _)| *chord).collect());

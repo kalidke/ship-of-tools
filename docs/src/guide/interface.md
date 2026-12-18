@@ -68,7 +68,7 @@ than stacking:
 
 Each session keeps its own drawer: whether it is open, which content it shows and whether it stands at full height come back as you left them when you switch back to the session. A session left at full height comes back at full height. If the keys were on a pane that full height covers (the navigation pane or the preview in the default layouts) and you stepped to the session yourself (the next and previous session keys, or Enter on it in the Sessions list) with no pane maximized, the keys go to the drawer; otherwise they stay where they are, and a drawer that arrives while the keys are on a covered pane shows at its own height, a session shown by a request other than your own step forgets its full height, and so does one you step to with a pane maximized. In a layout that has no full height the drawer comes back open. A session you have not visited yet starts with the drawer closed; the session the window opened on keeps the drawer the window opened with. The Terminal is one shell for the window, so two sessions that show it show the same shell. The drawer's configured height, maximize and the wide preview belong to the window, not to a session, and a switch closes the Help drawer. The sessions' drawers are not kept across a window restart.
 
-Drawer toggles are **global** — they fire even when another pane holds focus. The drawer keys take their chords from the panes: while one is held, `Ctrl+k` (like `Ctrl+j`, `Ctrl+t` and `Ctrl+m`) opens its drawer and does not reach the agent pane, the REPL or the Terminal.
+Drawer toggles are **global** — they fire even when another pane holds focus. The drawer keys take their chords from the panes: while one is held, `Ctrl+k` (like `Ctrl+j`, `Ctrl+t` and `Ctrl+m`) opens its drawer and does not reach the agent pane, the REPL or the Terminal. `Ctrl+h`, the home page key, is taken from them the same way: a terminal reads it as a second Backspace, and the Backspace key still deletes.
 
 ## Help drawer
 
@@ -104,7 +104,7 @@ the source of truth.
 
 The home base is a web page of your own that fills the whole window, with the native window one key away. You name it
 with `[home] page` in `settings.toml` (the absolute path of the page on the computer that runs your sessions; see
-[Configuration](../ref/config.md)). `Primary+Shift+h` (`Ctrl+Shift+h`, `Cmd+Shift+h` on a Mac) shows the page; pressing
+[Configuration](../ref/config.md)). `Ctrl+h` (Control on a Mac too, since `Cmd+h` hides the application) shows the page; pressing
 it again shows the native window as you left it, and the page comes back as it was left. Enter on one of your sessions in
 the page shows that session in the native window. Closing the window while the page shows returns to the native window
 first, then closes as it always does. Coming back to the window after another program had the keys (Alt+Tab) gives the
@@ -122,7 +122,7 @@ whatever markup it takes in, so that page must not insert another document's HTM
 browser. A change to your key bindings reaches the page only when its view is built again, after the window restarts or
 the page's view ends.
 
-With no page set, `Primary+Shift+h` says how to set one, and while the computer that holds the page is not connected, it says so and opens nothing.
+With no page set, `Ctrl+h` says how to set one, and while the computer that holds the page is not connected, it says so and opens nothing.
 
 ## The Navigation Pane
 

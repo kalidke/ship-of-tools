@@ -83,7 +83,7 @@ URL (a URL carries a grant).
    queued as `Outside(url)`. The engine's handlers run in the window's own loop, after `open` has returned (wry pumps
    messages only while it makes the engine's environment and controller), and only queue an event and wake the window.
    Tests: `virtual_keys_convert_to_chords` (a virtual key and the modifiers to a chord: letters, digits, F1 to F24, the
-   arrows; anything else is `None`); desktop, `#[ignore]`d: `windows_view_takes_its_chord_before_the_page` (with a held
+   arrows, Escape; anything else is `None`); desktop, `#[ignore]`d: `windows_view_takes_its_chord_before_the_page` (with a held
    chord, and `focus_parent`), `windows_view_passes_every_window_chord` (a table of the window's own keys, symbols included, on a US layout; a layout whose symbol keys sit elsewhere tells other chords), `windows_view_sends_other_origins_outside`, `windows_new_window_goes_outside`,
    `windows_download_goes_outside`.
 
@@ -133,7 +133,7 @@ URL (a URL carries a grant).
    of it can fail, and none is kept.
 15. **The helper takes the window's chords from the page and sends outside only what a person started.** GTK's key-press
    handler on the WebKit widget, which runs before WebKit's own, converts a key (GDK's key value and the modifiers held,
-   `from_gdk_key`: letters, digits, the US layout's punctuation, F1 to F24 and the arrows; GDK reports a letter held with Shift as its capital and a shifted key as its symbol, which the form names by the unshifted key with Shift held, as the Windows view does) and, when
+   `from_gdk_key`: letters, digits, the US layout's punctuation, F1 to F24, the arrows and Escape; GDK reports a letter held with Shift as its capital and a shifted key as its symbol, which the form names by the unshifted key with Shift held, as the Windows view does) and, when
    it is one of the chords of `Open`, stops it, so the page does not see it, and says `Chord(index)` once while the key is
    held (the X server's repeats are stopped and not said; the release, or a `FocusView` or `FocusParent`, ends the hold).
    The helper's own `decide-policy` admits a navigation to the granted origin (`Origin::admits`, moved by `Navigate`)
@@ -189,11 +189,11 @@ URL (a URL carries a grant).
    11 to 15 ms after them), and no helper outlives the view.
 
 
-The neutral chord (`Chord`) is a lowercase letter or another character, F1 to F24 or an arrow, with Ctrl, Alt, Shift and
+The neutral chord (`Chord`) is a lowercase letter or another character, F1 to F24, an arrow or Escape, with Ctrl, Alt, Shift and
 Super as flags. The window converts its resolved key table's chords to it (the table, and what `Primary` means, are the
 window's); a chord the form cannot express is not taken from the page, a stated limit. A view only reports which chord of
 `Spec::chords` matched. No test of this crate claims the window's conversion; the Windows view's own, from virtual keys,
-is guarantee 10, and the helper's, from GDK key values, guarantee 15.
+is guarantee 10, and the helper's, from GDK key values, guarantee 15. Escape is a chord like the others (the window gives it to the view of the preview pane's page only, not to the home page's, which keeps it); WebView2 treats it as an accelerator key, so the Windows view's handler sees it.
 
 Limits of the helper: a shifted digit
 or other symbol is not a chord on Linux (GDK reports its symbol). A link a person clicks inside a page's own frame, to another

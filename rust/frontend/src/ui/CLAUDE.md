@@ -1271,7 +1271,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   window has the keys and the view hides), give the page the keys, say words. `home_drive::ViewHolder` is the one holder of
   a view (the preview's page has a second, `preview/web_drive.rs`'s `PaneView`; `sot_webview::View`, made by `sot_webview::open` on the window, hidden (on Linux under X11 a helper process beside `sot`, which the window starts and ends with the view and which keeps GTK and WebKit out of the window's own build), with the chords the key table
   resolved for `home.toggle`, so an override reaches it; the table's `view_chords` is the one conversion from a
-  resolved chord to the view's neutral one) and applies the effects in order. The key `home.toggle` (`Primary+Shift+h`)
+  resolved chord to the view's neutral one) and applies the effects in order. The key `home.toggle` (`Ctrl+h`, Ctrl on every system and not Primary, since Cmd+H hides the app on a Mac; the agent pane and the Terminal drawer lose it to the window, as they lose Ctrl+J and Ctrl+T, and a terminal's Backspace key still deletes; no default of another action repeats it or any window key's chord, `no_default_repeats_the_chord_of_a_window_key`)
   shows the view and then gives it the keys; pressed again, or the view's own chord from inside the page, it cuts in.
   A go-to command, a close request and the view's end cut in first; a go-to while the page shows switches as the
   person's switch, a refused one leaves the session shown before with the refusal on the status line, and a close
@@ -1313,7 +1313,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   a_dropped_views_late_event_acts_on_nothing, a_window_where_no_view_can_be_made_says_so_before_any_grant,
   an_address_outside_the_page_is_heard_only_while_the_page_shows, the_home_page_has_the_same_rights_in_the_window_and_in_the_browser,
   a_gone_view_cuts_in_and_is_built_again}`;
-  `input::keybindings::tests::{home_toggle_is_a_window_key, the_home_chord_converts_on_every_os}`; the State fixtures of
+  `input::keybindings::tests::{home_toggle_is_a_window_key, no_default_repeats_the_chord_of_a_window_key, the_home_chord_converts_on_every_os}`; the State fixtures of
   `window_minimized` (`home_native_fixture_tests.rs`: `home_base_round_trip`, `a_resize_sets_the_bounds_shown_or_hidden_in_the_window`,
   `an_unavailable_view_opens_the_home_page_in_the_browser`, `no_frame_is_presented_while_the_home_base_shows` (which also
   holds the page's own chord cutting in and a new grant navigating the view that stands), `the_home_key_drops_an_unfired_read_mark_and_arms_one_on_the_way_back`, `where_no_view_can_be_made_the_press_asks_the_browser_and_nothing_before`,
@@ -1367,8 +1367,8 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   (`State::place_pane_page`, after `prepare_overlays`) by `pane_page_bounds`: the preview's rectangle in physical pixels, rounded to
   lie inside it, when the page is decided and nothing covers it, else hidden: the close dialog, a help box overlapping the preview
   and a preview with no area (a full-height drawer, another pane maximized) hide it; only changes reach the view. The keys rule: the view is built with every chord the key table lets run in the page's pane, which
-  is `Context::web_chords()` (`web_page` set: of its keys only Global and Quit run, `Context::allows` the one decider, and
-  `view_chords_where` the one conversion), so an override reaches it and an action added to those scopes does too. A chord the
+  is `Context::web_chords()` (`web_page` set: of its keys only Global and Quit run, and the preview pane's Escape, Restore and Reading scope, `Context::allows` the one decider, and
+  `view_chords_where` the one conversion), so an override reaches it and an action added to those scopes does too. Escape is the one bare named key a view takes (`sot_webview::ChordKey::Escape`, converted by `from_virtual_key` and `from_gdk_key`): it reaches only the preview's view, since the home page's view is built with the chords of `home.toggle` alone and keeps Escape as its page's. Told from the page, it resolves as typed in the preview pane: `pane.restore` while a layer is there to undo (maximized pane, then wide preview), else `view.return_nav`, which moves the focus to the navigation tree. A chord the
   page tells waits in `PaneView::told` until the frame has been drawn (`drain_pane_view`), then `run_page_chords` focuses
   the preview pane and runs it through `keypress::page_chord`, which builds the key the table reads (`Pressed::of_chord`) and goes
   down the layers of a typed key from the top; the home key, the drawers, F5, F11, the text size, the focus moves and quit act as
@@ -1378,8 +1378,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   press in it, so a click into the page is typing there, and a press on the window (`mouse_input`, `PaneView::took_back`) gives
   the keyboard to the window, which the page keeps until the focus has moved and returned; the window regaining the OS focus gives the
   page the keys again only where the window had given them (`focus_regained`), and a key that reaches the window natively is the window's
-  and is not sent back to the page, as the home page's is. Limits: Escape inside a page is the page's (`pane.restore` is Restore
-  scope), so a person leaves the page first; on Windows the symbol keys are the US layout's (`from_virtual_key`); a click into the
+  and is not sent back to the page, as the home page's is. Limits: a page never sees Escape while it is in the preview pane (a page's own use of it, to leave a full-screen video, is lost); on Windows the symbol keys are the US layout's (`from_virtual_key`); a click into the
   page on Windows is not measured; a page that holds the keys by a click is not known to the window until a press on the window or a chord of its own that moves
   the focus (`run_page_chords` marks the page as holding them, so the next frame takes them back); a page hidden loses the keys and is given them again where the
   pane stays focused; the workspace-scope keys and `o` do not pass from a page and do not run while the preview is focused with a page
@@ -1414,7 +1413,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   `a_link_that_ended_loses_its_ask_and_the_return_asks_the_file_now_wanted`,
   `the_pane_view_tells_the_window_its_key_and_its_end`, `a_window_chord_from_the_page_runs_its_action` (in `native_children.rs`, which holds the loop's handle), `focus_onto_a_page_pane_gives_the_page_the_keys`, `a_click_on_the_window_takes_the_keys_back`, `a_page_hidden_and_shown_again_gets_the_keys_back`, `a_page_key_runs_through_the_windows_own_wiring` (in `native_children.rs`: a press through `mouse_input`, frames through `redraw_requested`, the focus event), `a_shown_page_reports_its_file_and_no_lines`,
   `preview_notices_go_to_the_status_line_over_a_page`, `the_nav_spill_is_not_drawn_over_a_shown_page`);
-  `web_drive::tests::the_pane_page_shows_only_when_nothing_covers_it`; `keypress::tests::{every_default_window_chord_maps_to_a_view_chord, a_page_chord_resolves_to_the_action_it_came_from}`, `help::tests::a_web_page_pane_allows_only_the_window_keys`. Not covered by a test: the web view of either engine
+  `web_drive::tests::the_pane_page_shows_only_when_nothing_covers_it`; `keypress::tests::{every_default_window_chord_maps_to_a_view_chord, a_page_chord_resolves_to_the_action_it_came_from, the_preview_pages_view_takes_escape_and_the_home_pages_does_not}`, `help::tests::a_web_page_pane_allows_only_the_window_keys`, and the State fixture `an_escape_from_the_page_undoes_the_maximized_pane_then_the_wide_preview` (in `native_children.rs`, which holds the loop's handle). Not covered by a test: the web view of either engine
   in the window (`sot-webview`'s own tests cover the offset rectangle under X11; the Windows view builds in the gate's cross-check and its
   desktop tests have not run).
 - `UpdateMark` (`chrome/update_mark.rs`, a leaf module with no `impl State`) privately owns the standing mark of an

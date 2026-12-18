@@ -137,6 +137,18 @@ impl ApplicationHandler for FixturesDriver {
             }
             self.outcome = Some(result);
         }
+        // Escape told by a page in the preview needs the loop's handle too.
+        if self.outcome.as_ref().is_some_and(|r| r.is_ok()) {
+            let result = match self.app.state.as_mut() {
+                Some(state) => state.an_escape_from_the_page_undoes_the_maximized_pane_then_the_wide_preview(event_loop),
+                None => Err(anyhow::anyhow!("no State")),
+            };
+            println!("state-fixture name=an_escape_from_the_page_undoes_the_maximized_pane_then_the_wide_preview ok={}", result.is_ok());
+            if let Err(e) = &result {
+                println!("state-fixture name=an_escape_from_the_page_undoes_the_maximized_pane_then_the_wide_preview: {e}");
+            }
+            self.outcome = Some(result);
+        }
         // Last: the close it starts ends the loop.
         if self.outcome.as_ref().is_some_and(|r| r.is_ok()) {
             let result = a_close_request_cuts_in_first(&mut self.app, event_loop);

@@ -42,6 +42,7 @@ impl Pressed {
             C::Char(c) => Key::Character(c.to_string().into()),
             C::Arrow(a) => Key::Named(named_key_from_str(&format!("Arrow{a:?}"))?),
             C::Function(n) => Key::Named(named_key_from_str(&format!("F{n}"))?),
+            C::Escape => Key::Named(NamedKey::Escape),
         };
         Some((Self { logical_key: key.clone(), base: key, repeat: false }, Modifiers { ctrl: chord.ctrl, alt: chord.alt, shift: chord.shift, super_: chord.super_ }))
     }
