@@ -147,6 +147,7 @@ impl State {
             pacer: crate::ui::app::pacing::FramePacer::new(),
             strip_motion: Default::default(),
             focus_prompts: FocusPrompts::new(initial_focus(cli)),
+            typing_burst: Default::default(),
             md_media: MarkdownMedia::default(),
             pane_rects: PaneRects::default(),
             pointer: Default::default(),

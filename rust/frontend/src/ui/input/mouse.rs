@@ -21,6 +21,7 @@ pub(in crate::ui) fn cursor_moved(state: &mut State, position: PhysicalPosition<
 pub(in crate::ui) fn mouse_input(state: &mut State, event_loop: &ActiveEventLoop, btn_state: ElementState, button: MouseButton) {
     // a press the window got is not in the page: the keys are the window's again
     if btn_state == ElementState::Pressed {
+        state.typing_burst.reset();
         state.pane_page.took_back();
     }
     pointer_continuation(state, btn_state == ElementState::Pressed, button,

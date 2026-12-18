@@ -8,6 +8,23 @@ drawing press calls it with none. The pointer never shares a chat selection with
 `Chat`-scope action, so `Primary+c` resolves to it only in the Chat tenant (`drawer::chat::chat_key` takes it before the draft).
 The preview uses ShapedPreview's buffer positions and rect, and is selectable only while flowed text is shown.
 
+Typing in a pane that takes no text goes to the agent pane (`typing_burst.rs`; the maintainer asked on 2026-12-18, after a
+sentence begun in the navigation pane ran `s` and the letters after it as bindings). `route_key_layers` hands every key
+to `burst_key` before any binding runs. A key counts only when `burst_key_of` reads it as text: `Context::consumes_text`
+(the one decider of where a bare key is typed instead of bound) is false, no web page holds the keys, the key is not a
+repeat, it is a character or Space with no Ctrl, Alt or Super (Shift counts), and `key_to_pty_bytes` gives its bytes; any
+other key and any mouse press (`mouse_input`) clear the count. The window keeps the last four counted keys, each with the
+memo (`NavMemo`: the nav pane's mode and cursor row) taken before its binding ran. At the fourth, if the last is within
+`BURST_WINDOW` (1 s) of the first and the four bytes are not all alike, the memo of the first is put back (`enter_mode`,
+`select_clamped`), `reveal_agent` and `set_focus` move the focus to the agent pane, the four characters go through
+`send_pane_input` (so a session still attaching holds them as it holds typed keys), and the fourth key is `Break`: no
+binding. Otherwise the oldest key leaves and the count slides. The numbers are constants; there is no setting, and no new
+word on screen. With no session shown (`agent_pane.target()` is none) nothing counts. Limits: only the nav pane's mode and
+cursor row are put back; what a bare key did elsewhere stays (a run started, a download, an upload, a browser page, a copy,
+a capture, a pin, hidden files, a preview's zoom, page, drawing or table position); the first three keys of a burst have
+already run when the fourth arrives, so a person sees them act first. Tests (`typing_burst_tests.rs`) drive `burst_key`
+through a recording `BurstView` on explicit instants, since the real `State` needs a window.
+
 Whether a chord that resolved to no action types its character is `chord_types_text` (`input/mod.rs`), the window's one
 rule: AltGr (Ctrl with Alt) types, a Ctrl chord and a macOS Command chord do not. The editor and the chat draft call it; the REPL's draft
 keeps its own narrower rule (docs/defects.md: REPL-CTRL-CHORD-TYPES). Pinned by `typing_tests`.

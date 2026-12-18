@@ -10,6 +10,7 @@ pub(in crate::ui) mod mouse;
 pub(in crate::ui) mod pointer;
 pub(in crate::ui) mod keypress;
 pub(in crate::ui) mod global_keys;
+pub(in crate::ui) mod typing_burst;
 
 pub(in crate::ui) use paste::*;
 

@@ -219,6 +219,9 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   `Events`, whose every push wakes; `home_drive.rs` drains them in `frame_upkeep`). `State`'s window is a `MainWindow`, which is `!Send`, so no other thread holds it, and `create_window` returns it
   directly: no bare `Arc<Window>` exists outside it and wgpu's surface; on macOS a `Window` call from
   another thread waits for the frame being drawn.
+- Four keys that type text, not all alike, within one second in a pane that takes none (`Context::consumes_text` false) go
+  to the shown session's agent pane, the nav pane's mode and cursor row put back (`input/typing_burst.rs`; `input/CLAUDE.md`
+  has the rule and its limits).
 - An action resolves only if `help::Context::allows` it (input/keypress.rs passes it to the resolver), so help and
   dispatch cannot disagree.
 - Preview and concept replies require the current generation, host and workspace. Result-owned tree replies also require the currently listed canonical row and issuing result/attempt before active or parked tree installation and reveal effects; ordinary nav replies retain their tree-key routing.

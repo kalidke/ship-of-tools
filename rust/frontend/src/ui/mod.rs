@@ -254,6 +254,8 @@ struct State {
     home_slot_hosts: std::collections::HashSet<HostKey>,
     /// Window-wide focus, prompt editing and close notices; runtime state only.
     focus_prompts: FocusPrompts,
+    /// The last keys typed in a pane that takes no text, for the fast-typing redirect to the agent pane.
+    typing_burst: input::typing_burst::TypingBurst<input::typing_burst::NavMemo>,
     /// The four pane content rects from the most recent redraw, cached
     /// so keyboard handlers can size scroll steps to a real viewport
     /// (`PgUp/PgDn`, `Ctrl+u/d`). Updated at the end of every redraw.

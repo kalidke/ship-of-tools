@@ -84,6 +84,18 @@ prompts, Help's search), a binding with no `Ctrl`, `Alt` or `Super` never
 fires: the character is typed. Bind such actions with a modifier if they must
 work there; Help shows them as unavailable in those panes.
 
+Typing in a pane that takes no text (the navigation pane, the preview pane outside the editor, the Monitor drawer) is
+almost always meant for the session's agent. When four keys that each type text, with no `Ctrl`, `Alt` or `Super`
+(`Shift` and Space count), are pressed in such a pane within one second from the first to the fourth, and are not all the
+same character, the window puts the navigation pane back to its mode and cursor row from before the first of them, moves
+the focus to the shown session's agent pane, and types the four characters there in order; the fourth key runs no
+binding, and the keys after it follow the focus. An arrow, Enter, Escape, Backspace, a chord, a mouse press, or a pane
+that takes text between the keys starts the count over, and so do a held key's repeats; four of one character, such as
+four `n` to turn PDF pages, are four bindings. With no session shown, keys act as they do without this rule. It has no
+setting. What the first three keys did outside the window's own view stays done: a Julia run started, a download or
+upload, a browser page opened, a copy, a capture attached, a pin, a toggle of hidden files, a preview's zoom, page,
+drawing or table position.
+
 ## Modifiers and keyboard layouts
 
 On Windows the operating system hands the frontend the *unshifted* key while
