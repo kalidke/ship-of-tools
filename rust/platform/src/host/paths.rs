@@ -15,23 +15,31 @@ fn context(source: std::io::Error, what: String) -> crate::Error {
 ///   1. `$SOT_RESOURCE_ROOT/<rel>`, the explicit override (tests, exotic
 ///      setups), when that path exists;
 ///   2. install layout: an installed binary is `PREFIX/bin/sotd`, and the
-///      release's folder is where `PREFIX/repo/current` points (the legacy
-///      `PREFIX/julia/current` the same way), read by its target and never
-///      traversed (`current_release`). The first of the two that holds `rel`
-///      wins; when neither does, the path under the first release is returned
-///      anyway, so the caller's error names the install path it tried. An
-///      installed binary never answers with its build machine's path;
+///      release is `PREFIX/repo/current`. `current/<rel>` is the answer when
+///      it exists, the stable path a long-lived session keeps across updates.
+///      When it cannot be followed (a process under sshd on Windows may not
+///      traverse a junction a non-administrator made), the answer is `<rel>`
+///      under the folder the link names, read from the link
+///      (`current_release`). When neither exists the path under the target
+///      is returned anyway, so the caller's error names the install path it
+///      tried. An installed binary never answers with its build machine's
+///      path;
 ///   3. dev checkout, a binary that is not in an install: the compile-time
 ///      `CARGO_MANIFEST_DIR/../../<rel>`.
 pub fn resource_dir(rel: &str) -> PathBuf {
-    if let Ok(root) = std::env::var("SOT_RESOURCE_ROOT") {
+    resolve(std::env::var_os("SOT_RESOURCE_ROOT").as_deref(), std::env::current_exe().ok().as_deref(), rel)
+}
+
+/// `resource_dir`'s order over the override and the executable it is given.
+fn resolve(root: Option<&std::ffi::OsStr>, exe: Option<&Path>, rel: &str) -> PathBuf {
+    if let Some(root) = root {
         let p = PathBuf::from(root).join(rel);
         if p.exists() {
             return p;
         }
         tracing::warn!(rel, root = %p.display(), "SOT_RESOURCE_ROOT set but path missing; falling through");
     }
-    if let Some(p) = std::env::current_exe().ok().and_then(|exe| installed_resource(&exe, rel)) {
+    if let Some(p) = exe.and_then(|exe| installed_resource(exe, rel)) {
         return p;
     }
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -41,24 +49,21 @@ pub fn resource_dir(rel: &str) -> PathBuf {
 }
 
 /// `rel` in the install that `exe` (`PREFIX/bin/<name>`) belongs to; `None` for a binary outside an install, which is
-/// one whose folder is not `bin` or whose prefix holds neither `repo` nor `julia`.
+/// one whose folder is not `bin` or whose prefix has what an install makes: neither a `repo/current` link nor a
+/// `repo/versions` folder.
 fn installed_resource(exe: &Path, rel: &str) -> Option<PathBuf> {
     let bin = exe.parent()?;
     let prefix = bin.parent().filter(|_| bin.file_name().is_some_and(|n| n == "bin"))?;
-    if !["repo", "julia"].iter().any(|d| prefix.join(d).symlink_metadata().is_ok()) {
+    let repo = prefix.join("repo");
+    let current = repo.join("current");
+    if current.symlink_metadata().is_err() && !repo.join("versions").is_dir() {
         return None;
     }
-    let mut tried = None;
-    for dir in ["repo", "julia"] {
-        let Some(release) = current_release(&prefix.join(dir).join("current")) else { continue };
-        let p = release.join(rel);
-        if p.exists() {
-            tracing::debug!(rel, path = %p.display(), "resource resolved in the install");
-            return Some(p);
-        }
-        tried.get_or_insert(p);
+    let stable = current.join(rel);
+    if stable.exists() {
+        return Some(stable);
     }
-    Some(tried.unwrap_or_else(|| prefix.join("repo").join("current").join(rel)))
+    Some(current_release(&current).map_or(stable, |release| release.join(rel)))
 }
 
 /// The folder an install's `current` link names, read from the link and never by traversing it: a process under sshd

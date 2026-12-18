@@ -192,8 +192,9 @@ fn spawn_supervisor(
 ) -> Result<Running> {
     if !script_path.exists() {
         return Err(anyhow!(
-            "mathjax render script missing at {}",
-            script_path.display()
+            "mathjax render script missing at {} ({})",
+            script_path.display(),
+            sot_platform::host::paths::missing_reason(script_path)
         ));
     }
     let mut cmd = Command::new(node_bin);

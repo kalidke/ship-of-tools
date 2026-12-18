@@ -1,4 +1,4 @@
-use super::{current_release, installed_resource, missing_reason};
+use super::{current_release, installed_resource, missing_reason, resolve, simplify_verbatim};
 #[cfg(windows)]
 use crate::test_wait::run_within;
 use std::path::{Path, PathBuf};
@@ -13,15 +13,13 @@ fn link(target: &Path, link: &Path) {
     #[cfg(unix)]
     std::os::unix::fs::symlink(target, link).unwrap();
     #[cfg(windows)]
-    {
-        run_within(std::process::Command::new("cmd").arg("/C").arg("mklink").arg("/J").arg(link).arg(target), BOUND).ok();
-    }
+    run_within(std::process::Command::new("cmd").arg("/C").arg("mklink").arg("/J").arg(link).arg(target), BOUND).ok();
 }
 
 /// `prefix/bin/sotd` beside `prefix/repo/versions/v1/<files>`, `prefix/repo/current` linked to the version.
 fn install(files: &[&str]) -> (tempfile::TempDir, PathBuf, PathBuf) {
     let root = tempfile::tempdir().unwrap();
-    let prefix = root.path().canonicalize().unwrap();
+    let prefix = simplify_verbatim(root.path().canonicalize().unwrap());
     let version = prefix.join("repo").join("versions").join("v1");
     for f in files {
         let p = version.join(f);
@@ -36,15 +34,14 @@ fn install(files: &[&str]) -> (tempfile::TempDir, PathBuf, PathBuf) {
 }
 
 #[test]
-fn an_installed_binary_finds_a_resource_under_the_links_target_not_under_the_link() {
-    let (_root, exe, version) = install(&["julia/repl/Project.toml"]);
+fn a_link_that_can_be_followed_keeps_the_stable_path() {
+    let (_root, exe, _version) = install(&["julia/repl/Project.toml"]);
     let found = installed_resource(&exe, "julia/repl").unwrap();
-    assert!(found.starts_with(&version), "{} is not under {}", found.display(), version.display());
-    assert!(found.exists());
+    assert_eq!(found, exe.parent().unwrap().parent().unwrap().join("repo").join("current").join("julia/repl"));
 }
 
 #[test]
-fn an_installed_layout_without_the_resource_names_the_install_path_never_the_build_machines() {
+fn a_resource_missing_from_an_installed_layout_names_the_path_under_the_links_target_never_the_build_machines() {
     let (_root, exe, version) = install(&[]);
     let found = installed_resource(&exe, "julia/repl").unwrap();
     assert_eq!(found, version.join("julia/repl"));
@@ -53,25 +50,38 @@ fn an_installed_layout_without_the_resource_names_the_install_path_never_the_bui
 }
 
 #[test]
-fn the_legacy_julia_link_serves_when_the_repo_link_lacks_the_resource() {
-    let (_root, exe, _version) = install(&[]);
-    let prefix = exe.parent().unwrap().parent().unwrap();
-    let legacy = prefix.join("legacy");
-    std::fs::create_dir_all(legacy.join("julia/repl")).unwrap();
-    std::fs::create_dir_all(prefix.join("julia")).unwrap();
-    link(&legacy, &prefix.join("julia").join("current"));
-    assert_eq!(installed_resource(&exe, "julia/repl").unwrap(), legacy.join("julia/repl"));
-}
-
-#[test]
-fn a_binary_outside_an_install_is_not_answered_for() {
+fn only_what_an_install_makes_marks_an_install() {
     let root = tempfile::tempdir().unwrap();
     let dev = root.path().join("target").join("debug");
     std::fs::create_dir_all(&dev).unwrap();
     assert_eq!(installed_resource(&dev.join("sotd"), "julia/repl"), None);
-    let bare = root.path().join("bin");
-    std::fs::create_dir_all(&bare).unwrap();
-    assert_eq!(installed_resource(&bare.join("sotd"), "julia/repl"), None);
+    // A binary copied into a folder named bin, beside folders that are not an install's.
+    let bare = root.path().join("home");
+    std::fs::create_dir_all(bare.join("bin")).unwrap();
+    std::fs::create_dir_all(bare.join("julia")).unwrap();
+    std::fs::create_dir_all(bare.join("repo")).unwrap();
+    assert_eq!(installed_resource(&bare.join("bin").join("sotd"), "julia/repl"), None);
+    // The same folders with an install's versions folder are an install, and one in a folder not named bin is not.
+    std::fs::create_dir_all(bare.join("repo").join("versions")).unwrap();
+    assert!(installed_resource(&bare.join("bin").join("sotd"), "julia/repl").is_some());
+    std::fs::create_dir_all(bare.join("sbin")).unwrap();
+    assert_eq!(installed_resource(&bare.join("sbin").join("sotd"), "julia/repl"), None);
+}
+
+#[test]
+fn the_order_is_the_override_then_the_install_then_the_compile_time_folder_outside_an_install() {
+    let (_root, exe, _version) = install(&["julia/repl/Project.toml"]);
+    let over = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(over.path().join("julia/repl")).unwrap();
+    let stable = installed_resource(&exe, "julia/repl").unwrap();
+    assert_eq!(resolve(Some(over.path().as_os_str()), Some(&exe), "julia/repl"), over.path().join("julia/repl"));
+    let missing = over.path().join("absent");
+    assert_eq!(resolve(Some(missing.as_os_str()), Some(&exe), "julia/repl"), stable);
+    assert_eq!(resolve(None, Some(&exe), "julia/repl"), stable);
+    let outside = over.path().join("target").join("debug").join("sotd");
+    let compiled = resolve(None, Some(&outside), "julia/repl");
+    assert!(compiled.starts_with(env!("CARGO_MANIFEST_DIR")));
+    assert_eq!(resolve(None, None, "julia/repl"), compiled);
 }
 
 #[test]
@@ -90,13 +100,19 @@ fn a_relative_link_target_is_taken_against_the_links_folder_and_a_plain_folder_i
     assert_eq!(current_release(&root.path().join("absent")), None);
 }
 
-/// Redirection trust, which a process under sshd has and a desktop process lacks (error 448 on a junction a
-/// non-administrator made). The policy is the process's for good, so the check runs in a child of this test binary:
-/// the parent builds the install and starts the child on it; the child enforces the policy, shows that the junction
-/// cannot be listed, and asks for the resource.
+/// Redirection trust, which a process under sshd has on a computer that enforces it and a desktop process lacks (error
+/// 448 on a junction a non-administrator made). The policy is the process's for good, so the check runs in a child of
+/// this test binary: the parent builds the install and starts the child on it; the child enforces the policy, shows
+/// that the junction cannot be listed, and asks for the resource, which must be answered under the junction's target.
+///
+/// Ignored: an administrator's junctions are trusted, so on a hosted runner (an administrator) the junction is still
+/// followed and the child's precondition fails; no run has passed it yet. Run it by hand under a non-administrator
+/// account: `cargo test -p sot-platform --features test-support --lib -- --ignored --exact
+/// host::paths::resource_tests::under_enforced_redirection_trust_the_resource_is_found_under_the_links_target`.
 #[cfg(windows)]
 #[test]
-fn under_enforced_redirection_trust_the_resource_is_still_found_through_the_links_target() {
+#[ignore = "needs a non-administrator account, whose junctions redirection trust refuses"]
+fn under_enforced_redirection_trust_the_resource_is_found_under_the_links_target() {
     const CHILD: &str = "SOT_TEST_REDIRECTION_TRUST_EXE";
     if let Some(exe) = std::env::var_os(CHILD) {
         let exe = PathBuf::from(exe);
@@ -113,13 +129,13 @@ fn under_enforced_redirection_trust_the_resource_is_still_found_through_the_link
         let through = std::fs::read_dir(current.join("julia")).unwrap_err();
         assert_eq!(through.raw_os_error(), Some(448), "the junction was traversed: {through}");
         let found = installed_resource(&exe, "julia/repl").unwrap();
-        assert!(found.exists(), "{} is not reachable", found.display());
+        assert!(!found.starts_with(&current) && found.exists(), "{} is not under the target", found.display());
         return;
     }
     let (_root, exe, _version) = install(&["julia/repl/Project.toml"]);
     run_within(
         std::process::Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", "host::paths::resource_tests::under_enforced_redirection_trust_the_resource_is_still_found_through_the_links_target", "--nocapture"])
+            .args(["--ignored", "--exact", "host::paths::resource_tests::under_enforced_redirection_trust_the_resource_is_found_under_the_links_target", "--nocapture"])
             .env(CHILD, &exe),
         BOUND,
     )

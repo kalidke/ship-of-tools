@@ -62,7 +62,8 @@ pub(crate) fn awareness_env(
 /// the product's own checkout — the repo IS the manual, and docs/USING.md is
 /// its entry point for a help+extend persona. Resolved through the same chain
 /// as every other resource (dev checkouts get the dev tree, installs get
-/// $PREFIX/repo/current); `None` when absent. Cached: the answer can't change
+/// $PREFIX/repo/current, or the folder it names where the link cannot be
+/// followed); `None` when absent, with the path and the OS's reason in the log. Cached: the answer can't change
 /// under a running daemon, and `awareness_env` is called per session spawn +
 /// per workspace in the boot sweep.
 fn manual_root() -> Option<&'static Path> {
@@ -72,6 +73,7 @@ fn manual_root() -> Option<&'static Path> {
         if manual.exists() {
             manual.parent().map(Path::to_path_buf)
         } else {
+            tracing::warn!(path = %manual.display(), reason = %sot_platform::host::paths::missing_reason(&manual), "the manual folder is missing");
             None
         }
     })

@@ -144,9 +144,10 @@ function Get-SotLauncherCodeId {
 # release binaries into <prefix>\bin and clones the repo for the launcher +
 # config -- but NOTHING creates <prefix>\repo\current, and that junction is
 # how the local daemon finds its Julia resources: resource_dir
-# (rust/backend/src/paths.rs) tries $SOT_RESOURCE_ROOT, then
-# <exe>\..\repo\current\<rel>, then <exe>\..\julia\current\<rel>, then the
-# COMPILE-TIME CARGO_MANIFEST_DIR. With the junction absent, a release sotd
+# (rust/platform/src/host/paths.rs) tries $SOT_RESOURCE_ROOT, then
+# <exe>\..\repo\current\<rel>, or the folder the junction names where it
+# cannot be followed, and the COMPILE-TIME CARGO_MANIFEST_DIR only for a binary
+# outside an install. With the junction absent, a release sotd
 # fell all the way through to the CI runner's build path and every REPL verb
 # died with "repl project missing". sot-apply.ps1 is the only other creator of
 # that junction and it only runs on a staged update -- whose prepare step
@@ -162,7 +163,7 @@ function Get-SotLauncherCodeId {
 # Same paths the installer and the updater use, so sot-apply.ps1's flip and
 # its prune of old version dirs keep working unchanged. julia\current is
 # deliberately NOT created: it is the retired bundle's mount point, read only
-# by pre-clone binaries, and resource_dir reaches repo\current first.
+# by pre-clone binaries; resource_dir no longer reads it.
 #
 # The checkout is only SOURCE until its Julia environments are instantiated,
 # so this step does that too (install.sh's own instantiate); see the second

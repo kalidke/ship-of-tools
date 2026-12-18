@@ -329,3 +329,30 @@ async fn restore_refuses_dirt_it_cannot_repair() {
     assert!(err.contains("v9.9.9"), "must name the tag: {err}");
     assert!(err.contains("will not be armed"), "{err}");
 }
+
+/// With no origin given, the origin is read from the folder the live `repo/current` link names, not through the
+/// link (a daemon over ssh on Windows may not follow a junction), and the base clone is made from it.
+#[cfg(unix)]
+#[tokio::test]
+async fn the_origin_is_read_from_the_folder_the_live_link_names() {
+    let fixture = Fixture::new("none");
+    let mut spec = fixture.spec.clone();
+    spec.origin_url = None;
+    let live = fixture.root.join("elsewhere/v1");
+    std::fs::create_dir_all(&live).unwrap();
+    std::fs::create_dir_all(&spec.repo_dir).unwrap();
+    std::os::unix::fs::symlink(&live, spec.repo_dir.join("current")).unwrap();
+    let asked = Mutex::new(Vec::<Vec<String>>::new());
+    let spawner = RecordingSpawner(|cmd: &tokio::process::Command| {
+        let args: Vec<String> = cmd.as_std().get_args().map(|s| s.to_string_lossy().into_owned()).collect();
+        asked.lock().unwrap().push(args.clone());
+        if args.contains(&"get-url".to_string()) {
+            return Ok(output(0, b"https://example.invalid/live\n".to_vec()));
+        }
+        fixture.respond(cmd)
+    });
+    ensure_base(&spawner, &spec, &spec.repo_dir.join("base")).await.unwrap();
+    let asked = asked.lock().unwrap();
+    assert_eq!(asked[0][..2], ["-C".to_string(), live.display().to_string()]);
+    assert!(asked.iter().any(|a| a.contains(&"https://example.invalid/live".to_string())));
+}

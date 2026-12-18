@@ -212,8 +212,9 @@ async fn spawn_supervisor(
 ) -> Result<Running> {
     if !start_script.exists() {
         return Err(anyhow!(
-            "pluto start script missing at {}",
-            start_script.display()
+            "pluto start script missing at {} ({})",
+            start_script.display(),
+            sot_platform::host::paths::missing_reason(start_script)
         ));
     }
     let tmp = crate::sidecars::child::ChildTmp::for_user_code(sig).await.context("pluto child temporary folder")?;

@@ -262,16 +262,21 @@ strip; the peer challenge's OS steps, `PeerIdentity` and `PeerProcess`, the exch
 backend matches `State` for a held lock (`rows/run/end_run.rs`) and `Io` for an existing target (`agents/trust_declaration.rs`),
 and upper crates otherwise convert it. The resource folder and the native launcher are owned APIs without a guarantee
 of their own: the launcher is proved by the backend's `native_premises` tests. The resource folder's rules, tested in
-`host/paths_resource_tests.rs`: an installed binary (`PREFIX/bin/<name>` beside a `repo` or `julia` folder) finds a
-release's resource under the folder `PREFIX/repo/current` names, then `PREFIX/julia/current`, read from the link
-(`current_release`, `read_link`; a relative target against the link's folder, a junction's target de-verbatimed) and
-never traversed, because a process under sshd on Windows may not follow a junction a non-administrator made (error
-448) though it can read its target; it never answers with the build machine's compile-time path, and when the
-resource is missing it returns the path under the first release, so the caller's error names the install path with
-`missing_reason`'s OS words. Only a binary outside an install (a development build) gets the compile-time folder. The
-installer's check and the updater's read of the link use `current_release` too. Limits: a link that cannot be read
-at all leaves the path `PREFIX/repo/current/<rel>`; the scripts that start the daemon and the launcher still address
-files through `repo\current` (`docs/defects.md`, RESOURCE-LOOKUP-FOLLOWED-THE-RELEASE-JUNCTION).
+`host/paths_resource_tests.rs` (the lookup's order, `SOT_RESOURCE_ROOT` first, then the install, then the compile-time
+folder only outside an install, through `resolve`): a binary is installed when it is `PREFIX/bin/<name>` and `PREFIX/repo`
+holds a `current` link or a `versions` folder; it finds a release's resource at `PREFIX/repo/current/<rel>` when that
+path exists, the stable path a long-lived session's environment keeps across updates, and otherwise under the folder
+the link names, read from the link (`current_release`, `read_link`; a relative target against the link's folder, a
+junction's target de-verbatimed), because a process under sshd on a Windows computer that enforces redirection trust
+may not follow a junction a non-administrator made (error 448) though it can read its target. It never answers with the
+build machine's compile-time path, and a resource missing from an install returns the path under the target, so the
+caller's error names the install path with `missing_reason`'s OS words. The legacy `julia/current` is no longer read:
+every installer that can put a 0.7 binary in place makes `repo/current`. The installer's check and the updater's read
+of the link use `current_release` too. Limits: the branch for a link that cannot be followed is proved on Unix only by
+the missing-resource case; the test that enforces redirection trust is ignored, since a hosted runner's account is an
+administrator and its junctions are trusted, and has not run anywhere (`docs/defects.md`,
+RESOURCE-LOOKUP-FOLLOWED-THE-RELEASE-JUNCTION); the scripts that start the daemon and the launcher, and the
+installer's shortcut step (`install/windows.rs`, on purpose), still address files through `repo\current`.
 
 ## One TOML parser (stated, not yet built)
 The `toml` crate is the one parser. Four hand-written readers disagree today: hosts.toml (topology), the rows

@@ -338,6 +338,7 @@ IFS= read -r -d '' tree_exempt <<'EXEMPT'
 rust/platform/src/test_scan.rs the walker's own definition
 rust/backend/tests/daemon_boot.rs scans the backend's own tests alone
 rust/platform/src/host/paths.rs the resource lookup of a running daemon, not a test
+rust/platform/src/host/paths_resource_tests.rs names the compile-time folder only to assert that an installed lookup never answers with it, and reads nothing outside the crate
 rust/frontend/build.rs the window's icon at build time, and the workspace build runs in every scope
 rust/frontend/src/ui/render/surface.rs compiles the logo files in, which the workspace build covers in every scope; the decoding test is surface_tests.rs, listed
 rust/frontend/src/ui/init/mod.rs compiles logo.png in at build time, as above; no test decodes it
