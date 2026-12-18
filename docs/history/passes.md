@@ -3903,3 +3903,17 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
     - The scoped local gate on the tip was green at 13:48 and the branch's hosted Rust run green, every job, and `main`
       took the three commits (the fix, the day's records, the records' fix) by fast-forward at 14:02. From the brief to
       `main`: 46 minutes (the build 16, the review 7, the records' fix 1, the gate 8, the wait for the hosted run 14).
+- The hub's take of the link record of the protocol's draft revision 9, 2026-12-18, two commits from a written brief:
+    one builder, one reviewer, one round of fixes that was not reviewed again, and a records commit.
+    - A session building the shared workspace's pages asked at 14:19 for the hub's part of a record kind the draft
+      revision 9 adds, a link between two nodes; the maintainer chose at about 15:30 to build it before the next
+      candidate. The brief was written at 15:32 and the commit made at 15:39. The revision's done test passed with the
+      crate's test client against a server built from the draft, which the builder ran on loopback.
+    - The review came at 15:52 with one blocker (a session's read of a project listed only the links that start at it,
+      so a parent project showed none of its parts) and three findings to fix (one refusal sentence for every revision,
+      a test that could not see the link it named, and the check's lookup in the copy, which refused a state change to
+      a link the server had taken and the copy did not yet hold, deleted), and a few added lines whose wording followed
+      the specification's, reworded. The fixes were made at 16:00 and the records commit at 16:01.
+    - The scoped local gate on the tip was green at 16:09 and the branch's hosted Rust run green, every job, and `main`
+      took the three commits by fast-forward at 16:30. From the brief to `main`: 58 minutes (the build 7, the review
+      13, the fixes 8, the records 1, the gate 8, the wait for the hosted run 21).
