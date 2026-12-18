@@ -252,13 +252,18 @@ fn every_default_window_chord_maps_to_a_view_chord() {
     let (bindings, context) = (KeyBindings::defaults(), help::Context::web_chords());
     let mut actions = 0;
     for spec in ACTIONS.iter().filter(|s| context.allows(s.action)) {
-        assert!(matches!(spec.scope, Scope::Global | Scope::Quit | Scope::Reading), "{} is not a window key", spec.name);
+        assert!(matches!(spec.scope, Scope::Global | Scope::Quit | Scope::Restore | Scope::Reading), "{} is not a window key", spec.name);
         assert!(bindings.chord_count(spec.action) >= spec.defaults.len(), "{} lost a catalog default", spec.name);
         assert_eq!(bindings.view_chords(spec.action).len(), bindings.chord_count(spec.action), "{} has a default the page cannot take", spec.name);
         actions += 1;
     }
     assert!(actions >= 20, "only {actions} actions are window keys");
-    assert_eq!(bindings.view_chords_where(|a| context.allows(a)).len(), ACTIONS.iter().filter(|s| context.allows(s.action)).map(|s| bindings.chord_count(s.action)).sum::<usize>());
+    // a chord two actions share (Escape) is one chord of the view
+    let mut each: Vec<sot_webview::Chord> = Vec::new();
+    for chord in ACTIONS.iter().filter(|s| context.allows(s.action)).flat_map(|s| bindings.view_chords(s.action)) {
+        if !each.contains(&chord) { each.push(chord); }
+    }
+    assert_eq!(bindings.view_chords_where(|a| context.allows(a)), each);
 }
 
 /// A page in the preview pane takes Escape from its view, as the preview pane's own, and runs it as the pane's Escape (it
@@ -281,8 +286,30 @@ fn the_preview_pages_view_takes_escape_and_the_home_pages_does_not() {
     assert_eq!(resolve(false), Some(Action::ReturnNav), "with none, Escape leaves the pane as in the text preview");
 }
 
+/// The preview page's view takes `pane.restore`'s own chords, whatever the two Escape actions are bound to: with
+/// `view.return_nav` rebound Escape still reaches the view (the maximized pane is still undone from a page), and a chord
+/// `pane.restore` is rebound to reaches it too.
+#[test]
+fn the_preview_pages_view_takes_pane_restores_chords_whatever_is_bound() {
+    use sot_webview::{Chord, ChordKey};
+    let context = help::Context::web_chords();
+    let key = |ctrl, alt, key| Chord { ctrl, alt, shift: false, super_: false, key };
+    let mut missing = Vec::new();
+    for (text, wanted) in [
+        ("view.return_nav = \"Ctrl+e\"", [key(false, false, ChordKey::Escape), key(true, false, ChordKey::Char('e'))]),
+        ("pane.restore = \"Alt+r\"", [key(false, true, ChordKey::Char('r')), key(false, false, ChordKey::Escape)]),
+    ] {
+        let mut bindings = KeyBindings::defaults();
+        bindings.merge_text(text);
+        let chords = bindings.view_chords_where(|a| context.allows(a));
+        missing.extend(wanted.into_iter().filter(|c| !chords.contains(c)).map(|c| format!("{text}: {c:?}")));
+    }
+    assert!(missing.is_empty(), "chords that did not reach the view: {missing:?}");
+}
+
 /// A chord the page tells is the key the table resolves to its own action in the page's pane, for every default: the
-/// symbols (`Ctrl+?`, `Ctrl++`) and the arrows included.
+/// symbols (`Ctrl+?`, `Ctrl++`) and the arrows included. Escape is two actions' chord, and the first of them in the
+/// catalog is the one it resolves to.
 #[test]
 fn a_page_chord_resolves_to_the_action_it_came_from() {
     let (bindings, context) = (KeyBindings::defaults(), help::Context::web_chords());
@@ -290,7 +317,8 @@ fn a_page_chord_resolves_to_the_action_it_came_from() {
         for chord in bindings.view_chords(spec.action) {
             let (pressed, mods) = Pressed::of_chord(chord).expect("a key the table names");
             let got = bindings.resolve(&pressed.logical_key, Some(&pressed.key_without_modifiers()), mods, false, |a| context.allows(a));
-            assert_eq!(got, Some(spec.action), "{} as {chord:?}", spec.name);
+            let first = ACTIONS.iter().find(|s| context.allows(s.action) && bindings.view_chords(s.action).contains(&chord)).map(|s| s.action);
+            assert_eq!(got, first, "{} as {chord:?}", spec.name);
         }
     }
 }

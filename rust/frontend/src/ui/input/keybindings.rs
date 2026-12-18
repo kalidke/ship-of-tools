@@ -581,9 +581,16 @@ impl KeyBindings {
         self.view_chords_where(|a| a == action)
     }
     /// The chords of every action `allowed` takes, in the catalog's order, so a view takes only what the one decider
-    /// (`Context::allows`) lets a key run.
+    /// (`Context::allows`) lets a key run. A chord two actions share (Escape: undo a layer, leave the pane) is one chord of
+    /// the view, at its first place.
     pub fn view_chords_where(&self, allowed: impl Fn(Action) -> bool) -> Vec<sot_webview::Chord> {
-        ACTIONS.iter().filter(|s| allowed(s.action)).flat_map(|s| self.chords[&s.action].iter().filter_map(Chord::to_view)).collect()
+        let mut chords: Vec<sot_webview::Chord> = Vec::new();
+        for chord in ACTIONS.iter().filter(|s| allowed(s.action)).flat_map(|s| self.chords[&s.action].iter().filter_map(Chord::to_view)) {
+            if !chords.contains(&chord) {
+                chords.push(chord);
+            }
+        }
+        chords
     }
     pub fn first_label(&self, action: Action) -> String {
         self.chords[&action]

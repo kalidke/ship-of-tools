@@ -18,7 +18,8 @@ pub enum ChordKey {
     Char(char),
     Function(u8),
     Arrow(Arrow),
-    /// Bare Escape only: the window's, where the page is the preview pane's.
+    /// Escape, with the modifiers held as for any key; the window's key table names it bare, and the window gives it to the
+    /// preview pane's page alone.
     Escape,
 }
 

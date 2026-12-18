@@ -18,10 +18,14 @@ In the Help drawer, type to search action names, descriptions or shortcuts;
 use arrows to select, Tab to switch between this pane and all panes, and Enter
 to open the selected action's manual section. A shadowed shortcut is identified
 instead of being advertised as working. Embedded terminal applications own
-their own shortcuts, except the keys of the window's own that they lose to it: in the agent pane and the Terminal drawer
-`Ctrl+j`, `Ctrl+t`, `Ctrl+m`, `Ctrl+k` and `Ctrl+h` open the drawers and the home page and do not reach the program (a
-terminal reads `Ctrl+h` as a second Backspace; the Backspace key still deletes). The catalog describes SoT controls
-around them.
+their own shortcuts, except the window's own keys, which the agent pane and the Terminal drawer lose to the window:
+`F1`, `F5`, `F11`, `Alt+=`, `Alt++`, `Shift+ArrowLeft` and `Shift+ArrowRight`, `Ctrl+Alt+ArrowLeft` and
+`Ctrl+Alt+ArrowRight`, and the chords spelled `Primary` (Ctrl on Windows and Linux, Cmd on a Mac) for the help, the text
+size, the focus moves, the drawers (`Ctrl+j`, `Ctrl+t`, `Ctrl+m`, `Ctrl+k`), the screenshot, the session order and the next
+session with new posts. On a Mac those Ctrl forms still reach the program. `Ctrl+h`, the home page key, is Ctrl on all
+three systems, so the program loses it on a Mac too (a terminal reads it as a second Backspace; the Backspace key still
+deletes). `Escape` is the window's while a maximized pane or the wide preview can be undone. A program keeps `Ctrl+q`.
+The catalog describes SoT controls around them.
 **Primary+p** (`Ctrl+p` on Windows/Linux, `⌘p` on macOS) in the Help drawer
 writes a printable cheat sheet of the loaded bindings and opens it in the
 browser; print it or save it as PDF there.
@@ -31,8 +35,8 @@ browser; print it or save it as PDF there.
 When the preview shows a web page (an `.html` file), the page has the keys while the preview pane is focused, and a click
 into it gives it the keyboard too (measured on Linux; on Windows the code is written and its test has not yet run). The
 window's own keys still act from inside the page: the Help keys, F5 and F11, the text size keys, the focus moves between
-panes, `Alt+=` and `Alt++` for the layout, the screenshot, the session order, the home page key, the four drawers and the
-quit key. Each does what it does when typed in the preview pane, and a key that moves the focus (a drawer, a focus move)
+panes, `Alt+=` and `Alt++` for the layout, the screenshot, the session order, the home page key, the four drawers, the
+quit key and Escape. Each does what it does when typed in the preview pane, and a key that moves the focus (a drawer, a focus move)
 takes the keyboard from the page. Every other key is the page's. A key you rebind to one of these actions moves with it,
 unless it is one a page view cannot name (Enter, Tab, Space, Home and the like): that one is not passed on.
 
@@ -40,8 +44,10 @@ Limits, which a page loses to the window: Ctrl+Arrow (so it does not move the cu
 F5, and Ctrl+`=`, Ctrl+`-` and Ctrl+`0` (the window's text size, not the page's zoom).
 - Escape inside a page is the window's, not the page's: it does what it does typed in the preview pane, undoing the
   maximized pane, then the wide preview, one layer at a time, and with nothing to undo it moves the focus to the
-  navigation tree. A page therefore never sees Escape (a page that uses it, to leave a full-screen video for example, does
-  not get it while it is in the preview pane). The home page, which fills the window, keeps Escape.
+  navigation tree. The home page, which fills the window, keeps Escape. A page therefore never sees Escape while it is in
+  the preview pane: it no longer closes the page's own dialog, menu or full-screen video, and no longer cancels typing in an
+  input method there. With nothing to undo the keys go to the navigation pane, so the next arrow key moves the selected
+  file. The Windows conversion of Escape has not run on a Windows desktop, and nothing of this was run on macOS.
 - The keys that act on workspaces (`Shift+ArrowLeft` and `Shift+ArrowRight`, `Ctrl+Alt+ArrowLeft` and
   `Ctrl+Alt+ArrowRight`, `Primary+Shift+n`) and `o` are not passed from a page, and do not run while the preview is
   focused with a page shown: click the navigation pane first.

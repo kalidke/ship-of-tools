@@ -928,13 +928,20 @@ fn home_toggle_is_a_window_key() {
 }
 
 /// A window key (Global scope) shadows every other action on its chord, because catalog order decides: no default of another
-/// action may repeat one, whatever its scope, so none is dead.
+/// action may be the same chord, whatever its scope or its spelling (`Control+h` is `Ctrl+h`), with `Primary` read as Control
+/// and as Command, so none is dead on either system.
 #[test]
 fn no_default_repeats_the_chord_of_a_window_key() {
-    for window in ACTIONS.iter().filter(|s| s.scope == Scope::Global) {
-        for chord in window.defaults {
-            for other in ACTIONS.iter().filter(|o| o.action != window.action && o.defaults.contains(chord)) {
-                panic!("{} repeats {chord}, the chord of the window key {}", other.name, window.name);
+    for primary in ["Ctrl", "Cmd"] {
+        let parsed = |text: &str| Chord::parse(&text.replace("Primary", primary)).expect("a default parses");
+        for window in ACTIONS.iter().filter(|s| s.scope == Scope::Global) {
+            for chord in window.defaults {
+                let window_chord = parsed(chord);
+                for other in ACTIONS.iter().filter(|o| o.action != window.action) {
+                    if let Some(same) = other.defaults.iter().find(|d| parsed(d) == window_chord) {
+                        panic!("{} repeats {chord} as {same}, the chord of the window key {}, with Primary as {primary}", other.name, window.name);
+                    }
+                }
             }
         }
     }

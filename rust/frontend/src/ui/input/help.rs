@@ -89,9 +89,10 @@ impl Pane {
     }
 }
 impl Context {
-    /// The page's context: the preview focused with a page in it.
+    /// The page's context, which the view's chords are built from: the preview focused with a page in it and a layer to
+    /// undo, so `pane.restore`'s own chords, whatever they are bound to, are taken with the window's other keys.
     pub fn web_chords() -> Self {
-        Self { pane: Pane::Preview, web_page: true, ..Self::default() }
+        Self { pane: Pane::Preview, web_page: true, restore: true, ..Self::default() }
     }
     pub fn allows(&self, action: Action) -> bool {
         use Scope::*;

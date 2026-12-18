@@ -1301,6 +1301,7 @@ owned by `docs/CLAUDE.md`.
   then moved to the pane's (`PaneView::place`), on Linux as on Windows (the helper builds at the rectangle it is given),
   so a page that sizes itself once at load lays out at the wrong size until it is loaded again. Read from
   `preview/web_drive.rs`, not run; the fix is to build at the pane's rectangle.
+- **HELD-WINDOW-CHORD-REPEATS-REACH-THE-TERMINAL** [session] A window chord held past the key repeat delay sends its repeats to the agent pane or the Terminal drawer as the program's own key where no view takes the keys: the branches of the window's chords that act sit under `!event.repeat` (`input/global_keys.rs`), so only the first press is the window's and the repeats fall through to the pane. A person who holds `Ctrl+h` with no home page set, on a Mac or under Wayland (no view is made there), or with the helper missing, sees the agent pane or the Terminal receive a Backspace byte (0x08) once the repeat starts, and any other window chord held there reaches the program as its own key the same way. Seen by a reviewer operating the window, not by a person at a window; not fixed.
 
 ## distribution
 

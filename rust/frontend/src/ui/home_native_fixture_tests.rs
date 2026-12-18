@@ -70,6 +70,9 @@ impl State {
         self.on_home_opened(HUB.to_string(), Ok(URL.to_string()));
         let probe = made.borrow().first().map(|m| m.probe.clone()).ok_or_else(|| anyhow::anyhow!("the grant built no view"))?;
         anyhow::ensure!(probe.calls() == [Call::SetZoom(self.window.scale_factor())], "the grant did more than build: {:?}", probe.calls());
+        // The home page's view takes the home key alone: any other chord told from it would cut back, and its Escape is the page's.
+        let built = made.borrow()[0].chords.clone();
+        anyhow::ensure!(built == self.bindings.view_chords(Action::HomeToggle), "the home view was built with {built:?}, not the home key's chords alone");
         self.home_event(home::Event::Toggle);
         anyhow::ensure!(self.home.shown() && probe.calls()[1..] == [Call::Show, Call::FocusView], "the press: {:?}", probe.calls());
 

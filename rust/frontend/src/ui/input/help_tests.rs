@@ -254,13 +254,13 @@ fn enter_on_the_chat_setup_action_opens_the_setup_page() {
 /// Escape (Restore, then Reading), in the same context that decides everywhere else.
 #[test]
 fn a_web_page_pane_allows_only_the_window_keys() {
-    let (page, text) = (Context::web_chords(), Context { pane: Pane::Preview, ..Context::default() });
+    let (page, text) = (Context::web_chords(), Context { pane: Pane::Preview, restore: true, ..Context::default() });
     for spec in ACTIONS {
         let window_key = matches!(spec.scope, Scope::Global | Scope::Quit | Scope::Restore | Scope::Reading);
         assert_eq!(page.allows(spec.action), window_key && text.allows(spec.action), "{}", spec.name);
     }
     assert!(text.allows(Action::ScrollLineDown) && !page.allows(Action::ScrollLineDown), "the text preview scrolls, the page does not");
     // Escape restores where there is something to restore, as in the text preview, and otherwise leaves the pane
-    assert!(page.allows(Action::ReturnNav) && !page.allows(Action::RestoreLayout));
-    assert!(Context { restore: true, ..Context::web_chords() }.allows(Action::RestoreLayout));
+    assert!(page.allows(Action::ReturnNav) && page.allows(Action::RestoreLayout));
+    assert!(!Context { restore: false, ..Context::web_chords() }.allows(Action::RestoreLayout), "no layer to undo, nothing to restore");
 }
