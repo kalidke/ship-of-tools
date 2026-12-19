@@ -1,6 +1,6 @@
 {
  "about": "Worked examples for protocol.md, version 1. A private key is its 32-byte seed, and for tests only.",
- "revision": 9,
+ "revision": 10,
  "reads": [
   {
    "name": "the whole view, cut at its bound: read again at once",
@@ -40,7 +40,8 @@
     },
     "present": [],
     "since": "one",
-    "more": true
+    "more": true,
+    "revision": 10
    },
    "copy": {
     "records": [
@@ -124,7 +125,8 @@
      }
     ],
     "since": "two",
-    "more": false
+    "more": false,
+    "revision": 10
    },
    "copy": {
     "records": [
@@ -240,7 +242,8 @@
     },
     "present": [],
     "since": "three",
-    "more": false
+    "more": false,
+    "revision": 10
    },
    "copy": {
     "records": [
@@ -353,7 +356,8 @@
     },
     "present": [],
     "since": "four",
-    "more": false
+    "more": false,
+    "revision": 10
    },
    "copy": {
     "records": [
@@ -393,6 +397,272 @@
    }
   },
   {
+   "name": "links whose two ends the member sees: Q is part of the workspace itself, and no longer depends on S",
+   "answer": {
+    "whole": false,
+    "records": [
+     {
+      "kind": "node",
+      "id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+      "fields": {
+       "type": "workspace",
+       "name": "Lab"
+      },
+      "made": {
+       "position": 6,
+       "by": "22222222222222222222222222222222",
+       "key": "56475aa75463474c0285df5dbf2bcab73da651358839e9b77481b2eab107708c",
+       "for": "22222222222222222222222222222222",
+       "via": "page",
+       "made_at": 1800000006,
+       "at": 1800000006
+      },
+      "changed": {
+       "position": 6,
+       "by": "22222222222222222222222222222222",
+       "key": "56475aa75463474c0285df5dbf2bcab73da651358839e9b77481b2eab107708c",
+       "for": "22222222222222222222222222222222",
+       "via": "page",
+       "made_at": 1800000006,
+       "at": 1800000006
+      }
+     },
+     {
+      "kind": "node",
+      "id": "22222222222222222222222222222222",
+      "fields": {
+       "type": "package",
+       "name": "S"
+      },
+      "made": {
+       "position": 7,
+       "by": "22222222222222222222222222222222",
+       "key": "56475aa75463474c0285df5dbf2bcab73da651358839e9b77481b2eab107708c",
+       "for": "22222222222222222222222222222222",
+       "via": "page",
+       "made_at": 1800000007,
+       "at": 1800000007
+      },
+      "changed": {
+       "position": 7,
+       "by": "22222222222222222222222222222222",
+       "key": "56475aa75463474c0285df5dbf2bcab73da651358839e9b77481b2eab107708c",
+       "for": "22222222222222222222222222222222",
+       "via": "page",
+       "made_at": 1800000007,
+       "at": 1800000007
+      }
+     },
+     {
+      "kind": "link",
+      "id": "33333333333333333333333333333333",
+      "fields": {
+       "node": "66666666666666666666666666666666",
+       "to": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+       "type": "part_of"
+      },
+      "made": {
+       "position": 8,
+       "by": "22222222222222222222222222222222",
+       "key": "56475aa75463474c0285df5dbf2bcab73da651358839e9b77481b2eab107708c",
+       "for": "22222222222222222222222222222222",
+       "via": "page",
+       "made_at": 1800000008,
+       "at": 1800000008
+      },
+      "changed": {
+       "position": 8,
+       "by": "22222222222222222222222222222222",
+       "key": "56475aa75463474c0285df5dbf2bcab73da651358839e9b77481b2eab107708c",
+       "for": "22222222222222222222222222222222",
+       "via": "page",
+       "made_at": 1800000008,
+       "at": 1800000008
+      }
+     },
+     {
+      "kind": "link",
+      "id": "44444444444444444444444444444444",
+      "fields": {
+       "node": "66666666666666666666666666666666",
+       "to": "22222222222222222222222222222222",
+       "type": "depends_on",
+       "state": "ended"
+      },
+      "made": {
+       "position": 9,
+       "by": "22222222222222222222222222222222",
+       "key": "56475aa75463474c0285df5dbf2bcab73da651358839e9b77481b2eab107708c",
+       "for": "22222222222222222222222222222222",
+       "via": "page",
+       "made_at": 1800000009,
+       "at": 1800000009
+      },
+      "changed": {
+       "position": 9,
+       "by": "22222222222222222222222222222222",
+       "key": "56475aa75463474c0285df5dbf2bcab73da651358839e9b77481b2eab107708c",
+       "for": "22222222222222222222222222222222",
+       "via": "page",
+       "made_at": 1800000009,
+       "at": 1800000009
+      }
+     }
+    ],
+    "removed": [],
+    "names": {
+     "22222222222222222222222222222222": "Ada"
+    },
+    "present": [],
+    "since": "five",
+    "more": false,
+    "revision": 10
+   },
+   "copy": {
+    "records": [
+     {
+      "kind": "node",
+      "id": "66666666666666666666666666666666",
+      "fields": {
+       "type": "paper",
+       "name": "Q"
+      },
+      "made": {
+       "position": 5,
+       "by": "22222222222222222222222222222222",
+       "key": "56475aa75463474c0285df5dbf2bcab73da651358839e9b77481b2eab107708c",
+       "for": "22222222222222222222222222222222",
+       "via": "page",
+       "made_at": 1800000005,
+       "at": 1800000005
+      },
+      "changed": {
+       "position": 5,
+       "by": "22222222222222222222222222222222",
+       "key": "56475aa75463474c0285df5dbf2bcab73da651358839e9b77481b2eab107708c",
+       "for": "22222222222222222222222222222222",
+       "via": "page",
+       "made_at": 1800000005,
+       "at": 1800000005
+      }
+     },
+     {
+      "kind": "node",
+      "id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+      "fields": {
+       "type": "workspace",
+       "name": "Lab"
+      },
+      "made": {
+       "position": 6,
+       "by": "22222222222222222222222222222222",
+       "key": "56475aa75463474c0285df5dbf2bcab73da651358839e9b77481b2eab107708c",
+       "for": "22222222222222222222222222222222",
+       "via": "page",
+       "made_at": 1800000006,
+       "at": 1800000006
+      },
+      "changed": {
+       "position": 6,
+       "by": "22222222222222222222222222222222",
+       "key": "56475aa75463474c0285df5dbf2bcab73da651358839e9b77481b2eab107708c",
+       "for": "22222222222222222222222222222222",
+       "via": "page",
+       "made_at": 1800000006,
+       "at": 1800000006
+      }
+     },
+     {
+      "kind": "node",
+      "id": "22222222222222222222222222222222",
+      "fields": {
+       "type": "package",
+       "name": "S"
+      },
+      "made": {
+       "position": 7,
+       "by": "22222222222222222222222222222222",
+       "key": "56475aa75463474c0285df5dbf2bcab73da651358839e9b77481b2eab107708c",
+       "for": "22222222222222222222222222222222",
+       "via": "page",
+       "made_at": 1800000007,
+       "at": 1800000007
+      },
+      "changed": {
+       "position": 7,
+       "by": "22222222222222222222222222222222",
+       "key": "56475aa75463474c0285df5dbf2bcab73da651358839e9b77481b2eab107708c",
+       "for": "22222222222222222222222222222222",
+       "via": "page",
+       "made_at": 1800000007,
+       "at": 1800000007
+      }
+     },
+     {
+      "kind": "link",
+      "id": "33333333333333333333333333333333",
+      "fields": {
+       "node": "66666666666666666666666666666666",
+       "to": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+       "type": "part_of"
+      },
+      "made": {
+       "position": 8,
+       "by": "22222222222222222222222222222222",
+       "key": "56475aa75463474c0285df5dbf2bcab73da651358839e9b77481b2eab107708c",
+       "for": "22222222222222222222222222222222",
+       "via": "page",
+       "made_at": 1800000008,
+       "at": 1800000008
+      },
+      "changed": {
+       "position": 8,
+       "by": "22222222222222222222222222222222",
+       "key": "56475aa75463474c0285df5dbf2bcab73da651358839e9b77481b2eab107708c",
+       "for": "22222222222222222222222222222222",
+       "via": "page",
+       "made_at": 1800000008,
+       "at": 1800000008
+      }
+     },
+     {
+      "kind": "link",
+      "id": "44444444444444444444444444444444",
+      "fields": {
+       "node": "66666666666666666666666666666666",
+       "to": "22222222222222222222222222222222",
+       "type": "depends_on",
+       "state": "ended"
+      },
+      "made": {
+       "position": 9,
+       "by": "22222222222222222222222222222222",
+       "key": "56475aa75463474c0285df5dbf2bcab73da651358839e9b77481b2eab107708c",
+       "for": "22222222222222222222222222222222",
+       "via": "page",
+       "made_at": 1800000009,
+       "at": 1800000009
+      },
+      "changed": {
+       "position": 9,
+       "by": "22222222222222222222222222222222",
+       "key": "56475aa75463474c0285df5dbf2bcab73da651358839e9b77481b2eab107708c",
+       "for": "22222222222222222222222222222222",
+       "via": "page",
+       "made_at": 1800000009,
+       "at": 1800000009
+      }
+     }
+    ],
+    "names": {
+     "22222222222222222222222222222222": "Ada",
+     "88888888888888888888888888888888": "Ben"
+    },
+    "present": [],
+    "since": "five"
+   }
+  },
+  {
    "name": "the whole view again, after the server was restored from an older copy",
    "answer": {
     "whole": true,
@@ -429,8 +699,9 @@
      "22222222222222222222222222222222": "Ada"
     },
     "present": [],
-    "since": "five",
-    "more": false
+    "since": "six",
+    "more": false,
+    "revision": 10
    },
    "copy": {
     "records": [
@@ -465,7 +736,7 @@
      "22222222222222222222222222222222": "Ada"
     },
     "present": [],
-    "since": "five"
+    "since": "six"
    }
   }
  ],

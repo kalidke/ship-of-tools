@@ -60,10 +60,21 @@ pub(crate) const SETTABLE: [(&str, &[&str]); 11] = [
     ("server", &["addresses"]),
 ];
 
-/// Each kind of record to the fields a change may set on it, written from `SETTABLE`, the one table `queue` checks against:
-/// what a client reads to learn what this hub's check takes.
-pub fn settable() -> serde_json::Value {
-    SETTABLE.iter().map(|(kind, fields)| ((*kind).to_string(), serde_json::json!(fields))).collect::<serde_json::Map<_, _>>().into()
+/// Each kind of record to the fields a change may set, written from `SETTABLE`, the one table `queue` checks against:
+/// what a client reads to learn what this hub's check takes. With the server's revision known, a kind and a field that
+/// `needs_revision` says a later revision added are left out, and a kind with no field left; unknown, the whole table.
+pub fn settable(server: Option<u64>) -> serde_json::Value {
+    let known = |kind: &str, field: &str| match (added_in(kind, field), server) {
+        (Some(n), Some(revision)) => revision >= u64::from(n),
+        _ => true,
+    };
+    SETTABLE
+        .iter()
+        .map(|(kind, fields)| (*kind, fields.iter().filter(|f| known(kind, f)).collect::<Vec<_>>()))
+        .filter(|(_, fields)| !fields.is_empty())
+        .map(|(kind, fields)| (kind.to_string(), serde_json::json!(fields)))
+        .collect::<serde_json::Map<_, _>>()
+        .into()
 }
 
 /// The fields that revision 8 of the specification added to kinds revision 7 had.
@@ -76,17 +87,21 @@ const ADDED_IN_8: [(&str, &str); 6] = [
     ("pointer", "state"),
 ];
 
+/// The revision of the specification that added a kind or a field, 8 or 9, or none when it is of revision 7 or earlier.
+fn added_in(kind: &str, field: &str) -> Option<u8> {
+    if kind == "link" {
+        return Some(9);
+    }
+    (matches!(kind, "goal" | "note") || ADDED_IN_8.contains(&(kind, field))).then_some(8)
+}
+
 /// The revision of the specification that added what `set` names (a kind, a field or the task state `ready`), 8 or 9, or
 /// none when the set is of revision 7 or earlier. A server older than that revision refuses it as `bad_request`, as it
 /// refuses everything it does not know.
 pub fn needs_revision(set: &Set) -> Option<u8> {
-    if set.kind == "link" {
-        return Some(9);
-    }
-    let in_8 = matches!(set.kind.as_str(), "goal" | "note")
-        || ADDED_IN_8.contains(&(set.kind.as_str(), set.field.as_str()))
-        || (set.kind == "task" && set.field == "state" && set.value == Value::Text("ready".into()));
-    in_8.then_some(8)
+    added_in(&set.kind, &set.field).or_else(|| {
+        (set.kind == "task" && set.field == "state" && set.value == Value::Text("ready".into())).then_some(8)
+    })
 }
 
 /// Why the store could not be opened or written, or a change not queued.
@@ -202,6 +217,9 @@ pub struct Store {
     mine: Outbox,
     dirty: bool,
     revision: u64,
+    /// The revision of the specification the last read said the server follows, in memory only: the next read, which
+    /// a link makes at once, gives it again, and a copy written by an older hub has no place for it.
+    server: Option<u64>,
 }
 
 impl Store {
@@ -227,6 +245,7 @@ impl Store {
             },
             dirty: false,
             revision: now.map_or(1, |d| d.as_millis() as u64),
+            server: None,
         };
         let path = folder.join(OUTBOX);
         match read_regular(&path, MAX_OUTBOX) {
@@ -326,6 +345,11 @@ impl Store {
         self.revision
     }
 
+    /// The revision of the specification the server's last read said it follows; none while unknown.
+    pub fn server_revision(&self) -> Option<u64> {
+        self.server
+    }
+
     /// Moves the revision for something the store cannot see: a connect or a disconnect.
     pub fn moved(&mut self) {
         self.revision += 1;
@@ -359,6 +383,8 @@ impl Store {
         if let Some((records, names)) = before {
             changed = records != self.records || names != self.names;
         }
+        // The server's revision is whatever the last answer said, an absent one included.
+        changed |= std::mem::replace(&mut self.server, answer.revision) != answer.revision;
         self.dirty |= changed || self.since != answer.since;
         self.since = answer.since.clone();
         self.revision += u64::from(changed);
@@ -414,6 +440,7 @@ impl Store {
         };
         change.check().map_err(StoreError::Refused)?;
         change.sets.iter().try_for_each(check_settable)?;
+        self.check_revision(&change.sets)?;
         self.check_links(&change.sets)?;
         let size = serde_json::to_vec(&change).expect("a change writes").len();
         if size > MAX_BODY {
@@ -435,6 +462,21 @@ impl Store {
         }
         self.commit(next, bytes)?;
         Ok(id)
+    }
+
+    /// A set naming what the server's revision lacks is refused here, with words naming both revisions: the server would
+    /// refuse it as `bad_request`. Unknown, nothing is refused. A change queued before the revision was known stays in
+    /// the queue and the server's own refusal reaches the person.
+    fn check_revision(&self, sets: &[Set]) -> Result<(), StoreError> {
+        let Some(server) = self.server else { return Ok(()) };
+        for set in sets {
+            let Some(needs) = needs_revision(set).filter(|n| u64::from(*n) > server) else { continue };
+            return Err(StoreError::Refused(Words(format!(
+                "this change sets the field {} of a {}, which came with revision {needs} of the protocol; the server follows revision {server}, so it would refuse it. Ask whoever runs the server to update it",
+                set.field, set.kind
+            ))));
+        }
+        Ok(())
     }
 
     /// The forms a pointer's address and `path` are written in, the one place a change's sets are made to have them (the page's

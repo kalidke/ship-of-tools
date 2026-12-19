@@ -31,7 +31,8 @@ acts as that session.
   ended. A project's read lists the links that start or end at it, and you see a link only when you may see both of its nodes.
 
 A read also says which kinds of record and which fields of each this computer accepts in a change, so a session does not
-learn it from a refusal. A computer whose Ship of Tools is older than this does not say, and the session tells you.
+learn it from a refusal, and the revision of the workspace specification the server follows when the server says it
+(`server_revision`; with a number there, what that revision lacks is left out). A computer whose Ship of Tools is older than this does not say, and the session tells you.
 
 The commands, which the session runs and you need not, are in `sot-fe`: `sot-fe shared read [<project> | .]` and
 `sot-fe shared change --stdin`. The skill `sot-shared` tells every session how to use them; it is loaded in Claude Code
@@ -49,8 +50,10 @@ absolute path on a file system the members share, with no `.` or `..` and no `~`
 ## When a command is refused
 
 - **The server is older than the change.** Goals, notes, a task's `done_when`, `goal`, `by_person` and `result`, the task state `ready` and a pointer's
-  `path` and `state` need a server that has the workspace specification's revision 8, and links between nodes need revision 9. An older server refuses them,
-  and the session says that the server is older than the change.
+  `path` and `state` need a server that has the workspace specification's revision 8, and links between nodes need revision 9. A server that says its revision
+  has what it follows and nothing newer: the session cannot queue a change that needs a later revision, and the words
+  name both. A server that does not say it (revision 9 or earlier) refuses what it lacks, and the session says that the
+  server may be older than the change.
 - **The server holds a different value.** A change names the value it replaces. When the field changed in the meantime,
   that part of the change is held back and the session reads the project again and tells you what stands.
 - **No answer.** When the server does not answer within 15 seconds, the change may be queued and is sent when the

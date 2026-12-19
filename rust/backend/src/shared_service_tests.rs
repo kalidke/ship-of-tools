@@ -196,7 +196,7 @@ async fn a_join_writes_an_owner_only_folder_starts_the_link_and_a_read_shows_the
     let short = read(&service, Some(revision)).await;
     assert_eq!((short["unchanged"].clone(), short["revision"].as_u64(), short.get("records")), (json!(true), Some(revision), None));
     // The whole answer says what the check takes, from the crate's one table; the short one does not.
-    assert_eq!(answer["settable"], sot_shared::settable());
+    assert_eq!(answer["settable"], sot_shared::settable(None));
     assert!(short.get("settable").is_none(), "{short}");
 }
 
@@ -870,7 +870,7 @@ async fn a_session_lists_the_active_nodes_and_reads_one_project_with_what_names_
     let (_dir, service) = ready(&server).await;
     let all = service.row_read(Which::All).await.unwrap();
     assert_eq!(all["ok"], json!(true));
-    assert_eq!(all["settable"], sot_shared::settable(), "a session's read says what the check takes, as the page's does");
+    assert_eq!(all["settable"], sot_shared::settable(None), "a session's read says what the check takes, as the page's does");
     assert_eq!(ids(&all), vec![NODE_A, NODE_B], "the retired node is left out, and so is every record that is no node");
     assert_eq!((all["workspace"].as_str(), all["me"]["member"].as_str(), all["me"]["name"].as_str()), (Some(WS), Some(ME), Some("Ann")));
     until("connected", async || service.row_read(Which::All).await.unwrap()["connected"] == json!(true)).await;
@@ -1199,4 +1199,46 @@ async fn a_here_that_is_not_one_and_a_here_with_a_project_are_refused() {
     }
     let both = row_read_op(1, json!({ "by": by, "project": "Drift", "here": here("/a", "", &[]) }), &service, &rows).await.unwrap();
     assert!(both[0].0.payload["error"].as_str().unwrap().contains("a `project` or a `here`, not both"));
+}
+
+/// The first read's answer with the revision a server of that revision gives, as `projects()` hold it.
+fn whole_at(revision: u64) -> Json {
+    let mut first = whole_with(projects());
+    first["revision"] = json!(revision);
+    first
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_page_and_a_session_read_say_the_servers_revision_and_what_the_check_takes_at_it() {
+    // A server that does not say its revision: unknown, and the whole table.
+    let server = fake(recording(whole_with(projects()), Arc::new(AtomicBool::new(true)), None)).await;
+    let (_dir, service) = ready(&server).await;
+    let page = read(&service, None).await;
+    assert!(page["server_revision"].is_null(), "{page}");
+    assert_eq!(page["settable"], sot_shared::settable(None));
+    assert!(service.row_read(Which::All).await.unwrap()["server_revision"].is_null());
+    // One that says revision 8: the page's read and a session's carry it, and no link is settable.
+    let server = fake(recording(whole_at(8), Arc::new(AtomicBool::new(true)), None)).await;
+    let (_dir, service) = ready(&server).await;
+    let page = read(&service, None).await;
+    assert_eq!(page["server_revision"], json!(8), "{page}");
+    assert_eq!(page["settable"], sot_shared::settable(Some(8)));
+    assert!(page["settable"].get("link").is_none() && page["settable"]["goal"].is_array());
+    let session = service.row_read(Which::All).await.unwrap();
+    assert_eq!((session["server_revision"].clone(), session["settable"].clone()), (json!(8), page["settable"].clone()));
+    // A change the revision lacks is refused when queued, never sent.
+    let said = service.row_change("alpha", link_sets(LINK_A), LONG).await.unwrap_err();
+    assert!(said.contains("revision 9") && said.contains("revision 8"), "{said}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_older_server_words_are_told_only_while_the_servers_revision_is_unknown() {
+    let refusal = || (400, json!({ "refused": "bad_request", "words": "the field title is not known" }));
+    let server = fake(recording(whole_at(9), Arc::new(AtomicBool::new(true)), Some(refusal()))).await;
+    let (_dir, service) = ready(&server).await;
+    let said = service.row_change("alpha", goal_sets(GOAL), LONG).await.unwrap_err();
+    assert!(said.contains("the field title is not known") && !said.contains("older"), "{said}");
+    let shown = service.row_read(Which::All).await.unwrap();
+    let words = shown["refused"][0]["words"].as_str().unwrap();
+    assert!(!words.contains("older") && words.contains("the field title is not known"), "{words}");
 }

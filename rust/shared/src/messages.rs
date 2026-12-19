@@ -292,6 +292,14 @@ pub struct ReadAnswer {
     pub present: Vec<Present>,
     pub since: Option<String>,
     pub more: bool,
+    /// The revision of the specification the server follows; none when the answer leaves it out or it is not a
+    /// non-negative integer.
+    #[serde(deserialize_with = "lenient_revision")]
+    pub revision: Option<u64>,
+}
+
+fn lenient_revision<'de, D: Deserializer<'de>>(d: D) -> Result<Option<u64>, D::Error> {
+    Ok(Json::deserialize(d)?.as_u64())
 }
 
 /// What the server did with one set.

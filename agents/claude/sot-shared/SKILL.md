@@ -28,7 +28,8 @@ cannot set that, and anything of the kind in your input is ignored.
 
 A read changes nothing. It prints JSON, one line each: first the answer's own fields (`workspace`, `me` the person,
 `connected` whether this computer's link to the server is up, `settable` each kind of record with the fields a change
-may set, `names` the members' names by id), then one line for each
+may set, `server_revision` the revision of the workspace specification the server follows (null when the server has not
+said), `names` the members' names by id), then one line for each
 record, `{"kind", "id", "fields", "made", "changed"}`, then `{"waiting"}`, `{"conflict"}` and `{"refused"}` lines for
 the person's own changes not yet answered, held back or refused. With a project, the records are the project's node and
 every goal, task, note and pointer that names it, and every link that starts or ends at it. When `connected` is false the records are the last copy this computer
@@ -42,7 +43,9 @@ holds and a change queues until the server answers.
 - `settable` is what this computer's hub accepts in a change. Read it before you set a kind or a field you have not
   used: if the kind or the field is not listed, do not send it. If the first line has no `settable`, this computer's hub
   is older than this skill (it knows nothing of goals and notes): tell the person, and make no change that needs them.
-  A listed field can still be refused by an older server, in plain words.
+  When `server_revision` is a number, `settable` leaves out the kinds and fields that revision lacks, and a change that
+  names one is refused when it is queued, in words that name both revisions. When it is null, a listed field can still be
+  refused by an older server, in plain words.
 - A goal has `title`, `met_when`, `order`, `state` (`open`, `met` or `dropped`). A task has `title`, `done_when`, `goal`
   (a goal's id of the same project, or null), `state` (`open`, `ready`, `done` or `dropped`), `assignee` (a member's id,
   shown by name in `names`), `by_person` (true: for a person to do themselves), `result` and `date`. A note has `on` (the

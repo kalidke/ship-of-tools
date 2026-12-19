@@ -449,7 +449,7 @@ name is in this crate's one op table.
     `shared.status` (`{}`; the reply `{line}`), `shared.node` (`{type, name}`; the reply `{ok, node}` or `{error}`) and
     `shared.invite` (`{node, level, name, days?}`; the reply `{ok, invitation}`, which holds the invitation's one-time
     code and is never logged, or `{error}`), and a session's two, `shared.row_read` (`{by: {row}, project?, here?}`; the reply
-    `{ok, workspace, me, connected, settable, records, names, waiting, conflicts, refused}` or `{error}`) and `shared.row_change`
+    `{ok, workspace, me, connected, settable, server_revision, records, names, waiting, conflicts, refused}` or `{error}`) and `shared.row_change`
     (`{by: {row}, sets}`; the reply `{ok, change_id, sets, applied, conflicts}`, or `{error}` with `queued: true` for
     a change sent and not yet answered), declared in `ops/mod.rs` with no typed struct, as `agent.join` is;
     their handlers are the daemon's shared service's (`rust/shared/CLAUDE.md`, guarantees 16, 19, 20 and 21), and the table's

@@ -558,6 +558,7 @@ fn the_copy_the_specification_gives_after_each_read_is_the_copy_the_store_holds(
     for r in v["reads"].as_array().unwrap() {
         let answer: ReadAnswer = serde_json::from_str(&r["answer"].to_string()).unwrap();
         store.apply_read(&answer);
+        assert_eq!(store.server_revision(), v["revision"].as_u64(), "every read's answer says the revision");
         store.flush().unwrap();
         // The copy as held, and as read back from its file.
         for store in [&store, &open(dir.path())] {
@@ -998,7 +999,7 @@ fn a_folder_pointers_address_must_be_absolute_and_the_type_is_the_changes_or_the
 
 #[test]
 fn what_a_client_reads_as_settable_is_the_table_the_check_reads_and_every_field_in_it_passes_the_check() {
-    let table = crate::settable();
+    let table = crate::settable(None);
     let listed = table.as_object().unwrap();
     assert_eq!(listed.len(), crate::store::SETTABLE.len(), "every kind of the table, no other");
     let dir = tempfile::tempdir().unwrap();
@@ -1108,5 +1109,91 @@ fn a_link_is_only_in_revision_9_and_a_server_older_than_it_is_told_from_the_set(
     }
     assert_eq!(crate::needs_revision(&of("goal", OTHER, "title", text("x"))), Some(8));
     assert_eq!(crate::needs_revision(&of("task", OTHER, "title", text("x"))), None);
-    assert!(crate::settable()["link"] == serde_json::json!(["node", "to", "type", "state"]));
+    assert!(crate::settable(None)["link"] == serde_json::json!(["node", "to", "type", "state"]));
+}
+
+fn said(revision: Json) -> ReadAnswer {
+    serde_json::from_value(json!({ "since": "1", "revision": revision })).unwrap()
+}
+
+#[test]
+fn the_servers_revision_is_what_the_last_read_said_and_unknown_when_it_said_none_or_a_malformed_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(dir.path());
+    assert_eq!(store.server_revision(), None);
+    store.apply_read(&said(json!(10)));
+    assert_eq!(store.server_revision(), Some(10));
+    // An answer without it after one with it makes it unknown again.
+    store.apply_read(&serde_json::from_value(json!({ "since": "2" })).unwrap());
+    assert_eq!(store.server_revision(), None);
+    for malformed in [json!("10"), json!(-1), json!(9.5), json!(null), json!([10]), json!({})] {
+        store.apply_read(&said(json!(9)));
+        store.apply_read(&said(malformed.clone()));
+        assert_eq!(store.server_revision(), None, "{malformed}");
+    }
+    // It is not in the copy's file: a reopened store does not know it, and a copy without it opens.
+    store.apply_read(&said(json!(9)));
+    store.flush().unwrap();
+    assert_eq!(open(dir.path()).server_revision(), None);
+}
+
+#[test]
+fn a_change_of_the_servers_revision_moves_the_revision_a_page_asks_after() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(dir.path());
+    store.apply_read(&said(json!(9)));
+    let before = store.revision();
+    assert!(!store.apply_read(&said(json!(9))) && store.revision() == before);
+    assert!(store.apply_read(&said(json!(10))) && store.revision() > before);
+}
+
+#[test]
+fn settable_leaves_out_what_the_known_revision_lacks_and_is_the_whole_table_unknown() {
+    let at = |r| crate::settable(Some(r));
+    assert_eq!(crate::settable(None), at(10));
+    assert_eq!(at(9), at(10));
+    assert!(at(9)["link"].is_array() && at(9)["goal"].is_array() && at(9)["task"].as_array().unwrap().contains(&json!("result")));
+    let eight = at(8);
+    assert!(eight.get("link").is_none() && eight["goal"].is_array() && eight["note"].is_array());
+    let seven = at(7);
+    assert!(seven.get("link").is_none() && seven.get("goal").is_none() && seven.get("note").is_none());
+    assert_eq!(seven["task"], json!(["node", "title", "state", "assignee", "date"]));
+    assert_eq!(seven["pointer"], json!(["node", "type", "address", "role"]));
+    assert_eq!(seven["node"], crate::settable(None)["node"]);
+}
+
+#[test]
+fn a_change_the_known_revision_lacks_is_refused_when_queued_with_words_naming_the_revision() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(dir.path());
+    let ready = || vec![of("task", OTHER, "state", Value::Text("ready".into()))];
+    // Unknown, all of it is queued, as before the revision was read.
+    store.queue(link_make(WS, "feeds"), 1, "page").unwrap();
+    store.queue(ready(), 1, "page").unwrap();
+    let waiting = store.shown()["waiting"].as_array().unwrap().len();
+    store.apply_read(&said(json!(8)));
+    let e = words(store.queue(link_make(WS, "feeds"), 2, "page").unwrap_err());
+    assert!(e.contains("revision 9") && e.contains("revision 8") && e.contains("link"), "{e}");
+    store.apply_read(&said(json!(7)));
+    let e = words(store.queue(ready(), 2, "page").unwrap_err());
+    assert!(e.contains("revision 8") && e.contains("revision 7"), "{e}");
+    let e = words(store.queue(vec![of("goal", OTHER, "title", Value::Null)], 2, "page").unwrap_err());
+    assert!(e.contains("revision 7"), "{e}");
+    // Nothing was queued by a refusal, and what was queued before stays for the server to answer.
+    assert_eq!(store.shown()["waiting"].as_array().unwrap().len(), waiting);
+    // What the revision has is queued.
+    store.queue(title(TASK, "ok"), 3, "page").unwrap();
+    store.apply_read(&said(json!(9)));
+    store.queue(link_make(WS, "feeds"), 4, "page").unwrap();
+}
+
+#[test]
+fn an_ended_link_is_made_active_again_by_a_change() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(dir.path());
+    store.apply_read(&said(json!(10)));
+    let ended = |state: &str| vec![link_set("state", Value::Text(state.into()))];
+    store.queue(ended("ended"), 1, "page").unwrap();
+    let id = store.queue(ended("active"), 2, "page").unwrap();
+    assert!(store.is_waiting(&id));
 }

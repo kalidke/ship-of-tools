@@ -1,7 +1,7 @@
 //! The forms of a pointer's address and the one match of a folder against the pointers: the single owner of both.
 //!
 //! The server checks no form; the client writes the form (`repository_address`, `is_folder_address`, `is_repo_path`) and
-//! normalizes what it reads before comparing (`owner`). `src/fixtures/vectors.json` (revision 9, `repository_addresses`)
+//! normalizes what it reads before comparing (`owner`). `src/fixtures/vectors.json` (revision 10, `repository_addresses`)
 //! holds the remote-to-address pairs the first is tested against.
 
 use crate::{Store, Value};

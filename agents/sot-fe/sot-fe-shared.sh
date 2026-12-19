@@ -52,7 +52,7 @@ _shared_here() {
 # `sot-fe shared read [<project>]`, $1=the project as typed, "." for the project this session's folder belongs to, or "". One
 # `shared.row_read`, which changes nothing, so a failure is exit 2 and there is no exit 3. Prints JSON, one line each, ASCII only
 # (`jq -a`, so a record's text cannot move the terminal): the answer without its lists (the workspace, who the person is, whether
-# the link is up, the names of the members the records name), then each record, then each of the person's own changes still
+# the link is up, the revision the server follows or null, the names of the members the records name), then each record, then each of the person's own changes still
 # waiting, each conflict and each refused change, as `{"waiting": ...}`, `{"conflict": ...}` and `{"refused": ...}`.
 send_shared_read() {
     local project="$1" req resp

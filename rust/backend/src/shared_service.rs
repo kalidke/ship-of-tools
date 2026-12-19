@@ -295,7 +295,8 @@ impl SharedService {
             ("connection_changed_at".to_string(), json!(status.changed_at)),
             ("workspace".to_string(), json!(running.workspace)),
             ("me".to_string(), json!({ "member": member, "name": name })),
-            ("settable".to_string(), settable()),
+            ("settable".to_string(), settable(store.server_revision())),
+            ("server_revision".to_string(), json!(store.server_revision())),
         ]);
         Ok(Value::Object(answer))
     }
@@ -344,7 +345,8 @@ impl SharedService {
             "workspace": running.workspace,
             "me": { "member": member, "name": name },
             "connected": running.link.status().state == LinkState::Connected,
-            "settable": settable(),
+            "settable": settable(store.server_revision()),
+            "server_revision": store.server_revision(),
             "records": records,
             "names": store.names(),
         });
@@ -355,7 +357,7 @@ impl SharedService {
         if let Some(Value::Array(refused)) = answer_map.get_mut("refused") {
             for entry in refused {
                 if let Ok(r) = serde_json::from_value::<Refused>(entry.clone()) {
-                    entry["words"] = json!(refusal_words(&r));
+                    entry["words"] = json!(refusal_words(&r, store.server_revision()));
                 }
             }
         }
@@ -519,7 +521,7 @@ async fn settle<T>(running: Arc<Running>, sets: Vec<Set>, via: &str, within: Dur
                     return Ok(answer);
                 }
                 if let Some(refused) = held.refused(&change) {
-                    return Err(format!("the server refused it: {}", refusal_words(refused)));
+                    return Err(format!("the server refused it: {}", refusal_words(refused, held.server_revision())));
                 }
             }
             tokio::time::sleep(POLL).await;
@@ -532,12 +534,12 @@ async fn settle<T>(running: Arc<Running>, sets: Vec<Set>, via: &str, within: Dur
 const REVISION_ADDED: [(u8, &str); 2] = [(8, "goals, notes and more fields of a task and of a pointer"), (9, "the link record")];
 
 /// What a refused change is told as, control characters replaced since the sentence is the server's: its own words, and
-/// for a `bad_request` to a change that names what a later revision of the protocol added, that the server may be older
-/// than that revision. A server of any revision refuses a value it dislikes the same way, so the server's words, where
-/// they name another cause, are the cause.
-fn refusal_words(refused: &Refused) -> String {
+/// for a `bad_request` to a change that names what a later revision of the protocol added, while the server's revision
+/// is unknown, that the server may be older than that revision. A server of any revision refuses a value it dislikes the
+/// same way, so the server's words, where they name another cause, are the cause; with the revision known they are all.
+fn refusal_words(refused: &Refused, server: Option<u64>) -> String {
     let words = refused.words.replace(char::is_control, " ");
-    if refused.code != Code::BadRequest {
+    if refused.code != Code::BadRequest || server.is_some() {
         return words;
     }
     let Some(revision) = refused.sets.iter().filter_map(needs_revision).max() else { return words };
