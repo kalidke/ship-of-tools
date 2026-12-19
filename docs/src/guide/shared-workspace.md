@@ -32,7 +32,7 @@ acts as that session.
 
 A read also says which kinds of record and which fields of each this computer accepts in a change, so a session does not
 learn it from a refusal, and the revision of the workspace specification the server follows when the server says it
-(`server_revision`; with a number there, what that revision lacks is left out). A computer whose Ship of Tools is older than this does not say, and the session tells you.
+(`server_revision`; with a number there, what that revision lacks is left out). Until the first read reaches the server that is not known, so a change the server lacks may be queued and is then refused in the server's own words. A computer whose Ship of Tools is older than this does not say, and the session tells you.
 
 The commands, which the session runs and you need not, are in `sot-fe`: `sot-fe shared read [<project> | .]` and
 `sot-fe shared change --stdin`. The skill `sot-shared` tells every session how to use them; it is loaded in Claude Code

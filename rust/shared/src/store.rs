@@ -383,10 +383,11 @@ impl Store {
         if let Some((records, names)) = before {
             changed = records != self.records || names != self.names;
         }
-        // The server's revision is whatever the last answer said, an absent one included.
-        changed |= std::mem::replace(&mut self.server, answer.revision) != answer.revision;
         self.dirty |= changed || self.since != answer.since;
         self.since = answer.since.clone();
+        // The server's revision is whatever the last answer said, an absent one included. It is not in the copy's file,
+        // so it moves the page's count and writes nothing.
+        changed |= std::mem::replace(&mut self.server, answer.revision) != answer.revision;
         self.revision += u64::from(changed);
         changed
     }
@@ -472,8 +473,8 @@ impl Store {
         for set in sets {
             let Some(needs) = needs_revision(set).filter(|n| u64::from(*n) > server) else { continue };
             return Err(StoreError::Refused(Words(format!(
-                "this change sets the field {} of a {}, which came with revision {needs} of the protocol; the server follows revision {server}, so it would refuse it. Ask whoever runs the server to update it",
-                set.field, set.kind
+                "this change sets {}, which came with revision {needs} of the protocol; the server follows revision {server}, so it would refuse it. Ask whoever runs the server to update it",
+                what_came(set)
             ))));
         }
         Ok(())
@@ -660,6 +661,15 @@ impl Store {
     /// The names of the members the copy's records name, by member id.
     pub fn names(&self) -> &BTreeMap<String, String> {
         &self.names
+    }
+}
+
+/// What a set names that a later revision added, in words: the kind, the value `ready`, or the field.
+fn what_came(set: &Set) -> String {
+    match (set.kind.as_str(), set.field.as_str()) {
+        ("link" | "goal" | "note", _) => format!("a {} record", set.kind),
+        ("task", "state") => "the task state ready".to_string(),
+        _ => format!("the field {} of a {}", set.field, set.kind),
     }
 }
 

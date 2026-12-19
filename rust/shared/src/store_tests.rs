@@ -1148,6 +1148,21 @@ fn a_change_of_the_servers_revision_moves_the_revision_a_page_asks_after() {
 }
 
 #[test]
+fn an_answer_that_differs_only_in_the_servers_revision_writes_nothing_and_moves_the_count() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(dir.path());
+    store.apply_read(&said(json!(9)));
+    store.flush().unwrap();
+    let file = dir.path().join("shared").join("cache.json");
+    std::fs::remove_file(&file).unwrap();
+    let before = store.revision();
+    assert!(store.apply_read(&said(json!(10))));
+    store.flush().unwrap();
+    assert!(!file.exists(), "a revision alone is not a change of the copy");
+    assert!(store.revision() > before);
+}
+
+#[test]
 fn settable_leaves_out_what_the_known_revision_lacks_and_is_the_whole_table_unknown() {
     let at = |r| crate::settable(Some(r));
     assert_eq!(crate::settable(None), at(10));
@@ -1173,10 +1188,10 @@ fn a_change_the_known_revision_lacks_is_refused_when_queued_with_words_naming_th
     let waiting = store.shown()["waiting"].as_array().unwrap().len();
     store.apply_read(&said(json!(8)));
     let e = words(store.queue(link_make(WS, "feeds"), 2, "page").unwrap_err());
-    assert!(e.contains("revision 9") && e.contains("revision 8") && e.contains("link"), "{e}");
+    assert!(e.contains("revision 9") && e.contains("revision 8") && e.contains("a link record"), "{e}");
     store.apply_read(&said(json!(7)));
     let e = words(store.queue(ready(), 2, "page").unwrap_err());
-    assert!(e.contains("revision 8") && e.contains("revision 7"), "{e}");
+    assert!(e.contains("revision 8") && e.contains("revision 7") && e.contains("state ready"), "{e}");
     let e = words(store.queue(vec![of("goal", OTHER, "title", Value::Null)], 2, "page").unwrap_err());
     assert!(e.contains("revision 7"), "{e}");
     // Nothing was queued by a refusal, and what was queued before stays for the server to answer.
