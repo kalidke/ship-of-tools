@@ -3917,3 +3917,19 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
     - The scoped local gate on the tip was green at 16:09 and the branch's hosted Rust run green, every job, and `main`
       took the three commits by fast-forward at 16:30. From the brief to `main`: 58 minutes (the build 7, the review
       13, the fixes 8, the records 1, the gate 8, the wait for the hosted run 21).
+- The hub's read of the revision a server follows, the protocol's draft revision 10, 2026-12-19, two commits from a
+    written brief: one builder, one reviewer, one round of fixes that was not reviewed again, and a records commit.
+    - A session building the shared workspace's pages asked on 2026-12-18 at 18:01 for the hub's part of the draft
+      revision 10, in which each read's answer says which revision the server follows; the maintainer chose on
+      2026-12-19 to build it before the next candidate. The brief was done at 15:17 and the commit made at 15:27.
+      The revision's done test passed with the crate's test client against a server built from the draft, which the
+      builder ran on loopback.
+    - The review came at 15:41 with no blocker and two findings to fix (a change of the server's revision alone marked
+      the copy changed, so every start rewrote its file with the same bytes; the contract gave revision 9's presence
+      change to revision 10 and named a renamed test), and three limits to state (no server yet sends a revision the
+      filtering acts on, the start before the first read, a revision too large for a number). The fixes were made at
+      15:45, with a test of the first seen red, and the records commit the same minute.
+    - The scoped local gate on the tip was green at 15:52 and the branch's hosted Rust run green, every job, and `main`
+      took the three commits by fast-forward at 16:10. From the brief to `main`: 53 minutes (the build 10, the review
+      11, the fixes 3, the records 1, the gate 7, the wait for the hosted run 18, and 3 between steps; a first hosted
+      run on the first commit was cancelled when the review's fixes changed the tip).
