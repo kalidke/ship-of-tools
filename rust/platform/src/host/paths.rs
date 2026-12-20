@@ -3,20 +3,41 @@
 
 use std::path::{Path, PathBuf};
 
-/// Git for Windows owns the shell. Search absolute directories for git.exe, never for bash.exe
-/// (Windows supplies a WSL launcher by that name). Only inspect files, even during row creation.
+/// Use the Git installation, never an arbitrary bash.exe (Windows supplies a WSL launcher).
+/// Only inspect files, even during row creation.
 pub fn git_bash(path: &std::ffi::OsStr) -> Option<PathBuf> {
-    let git = std::env::split_paths(path).filter(|p| p.is_absolute())
-        .map(|p| p.join("git.exe")).find(|p| p.is_file())?;
-    let git = simplify_verbatim(git.canonicalize().ok()?);
-    let dir = git.parent()?;
-    let root = dir.parent()?;
-    let root = if root.ends_with("mingw64") || root.ends_with("mingw32") || root.ends_with("usr") {
-        root.parent()?
-    } else {
-        root
+    git_bash_in(path, std::env::var_os("ProgramFiles").as_deref().map(Path::new))
+}
+
+fn git_bash_in(path: &std::ffi::OsStr, program_files: Option<&Path>) -> Option<PathBuf> {
+    let shell = |root: &Path| {
+        [root.join("bin"), root.join("usr/bin")].into_iter().map(|d| d.join("bash.exe")).find(|p| p.is_file())
     };
-    [root.join("bin/bash.exe"), root.join("usr/bin/bash.exe")].into_iter().find(|p| p.is_file())
+    let installed = |root: &Path| {
+        ["git-bash.exe", "cmd/git.exe", "mingw64/bin/git.exe", "mingw32/bin/git.exe"].iter().any(|p| root.join(p).is_file())
+    };
+    // A shim or a partial installation must not hide another Git later on PATH. Git's bin or
+    // usr/bin can itself be on PATH even when the cmd directory isn't.
+    for dir in std::env::split_paths(path).filter(|p| p.is_absolute()) {
+        for exe in ["git.exe", "bash.exe"] {
+            let candidate = dir.join(exe);
+            if !candidate.is_file() { continue; }
+            let Ok(file) = candidate.canonicalize().map(simplify_verbatim) else { continue };
+            let Some(bin) = file.parent() else { continue };
+            let Some(mut root) = bin.parent() else { continue };
+            let named = |p: &Path, name: &str| p.file_name().is_some_and(|s| s.eq_ignore_ascii_case(name));
+            if ["mingw64", "mingw32", "usr"].iter().any(|s| named(root, s)) {
+                let Some(parent) = root.parent() else { continue };
+                root = parent;
+            }
+            if !named(bin, "bin") && !named(bin, "cmd") { continue; }
+            if exe == "bash.exe" && !installed(root) { continue; }
+            if let Some(bash) = shell(root) { return Some(bash); }
+        }
+    }
+    // A service may inherit neither directory. Check the standard system installation last.
+    let root = program_files.filter(|p| p.is_absolute())?.join("Git");
+    if installed(&root) { shell(&root) } else { None }
 }
 
 /// An OS error with what was being done; the error itself stays as the source.

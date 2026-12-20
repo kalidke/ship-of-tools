@@ -43,7 +43,13 @@ fn agent_argv_in(env: &AgentEnv, agent_kind: &str, memory_cwd: Option<&Path>) ->
         #[cfg(unix)]
         "codex" => codex_argv(env),
         #[cfg(windows)]
-        "codex" => super::codex::argv(env.path.as_deref()),
+        "codex" => {
+            let argv = super::codex::argv(env.path.as_deref())?;
+            if env.path.as_deref().and_then(sot_platform::host::paths::git_bash).is_none() {
+                return Err("Codex needs Git for Windows Bash. Install Git for Windows or add its cmd folder to the daemon's PATH.".into());
+            }
+            Ok(argv)
+        }
         other => Err(format!(
             "agent {other:?} has no capsule launcher yet (only \"claude\", \"codex\", and \"none\" are supported on this host)"
         )),

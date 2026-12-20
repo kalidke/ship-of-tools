@@ -27,7 +27,8 @@ appended to that handle's inbox directly only when this host provably shares
 the hub's lock on `~/.sot-comm/`. Otherwise the frame goes to a daemon as
 `comm.file`, and a daemon that is not the folder's hub hands it to the hub,
 which files it. A successful send answers `filed -> @handle` when the
-message has reached the inbox.
+message has reached the inbox. **The file is the ack.** The sender does
+not have to wait for the recipient to read it.
 
 [Codex on Windows](../guide/codex-windows.md) checks mail at startup, at turn end and on request.
 
@@ -39,7 +40,7 @@ The daemon asks an idle Codex session on Linux or macOS to poll through
 Codex's own queue. For an idle Claude Code session it types the fixed line
 `[sot-comm] you have mail: run comm-poll.sh` into an empty prompt that
 holds still. A dialog, a menu, a busy session or an unsent draft prevents
-typing. Mail stays filed whether or not a wake reaches the session.
+typing. A wake is a shortcut. The mail stays filed even if the wake fails.
 
 **The wire: the daemon.** For a handle this host cannot name — one on another
 box — the frame rides the Ship of Tools daemon, the same connection the

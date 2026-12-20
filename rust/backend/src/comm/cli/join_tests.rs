@@ -9,6 +9,45 @@ fn tier1(t: &TestHome) -> String {
     tier(1, &t.root(), "box1", Default::default()).1
 }
 
+fn manual_join(t: &TestHome) -> Out {
+    let mut ctx = context(&t.env, true, &mut Vec::new()).unwrap();
+    ctx.row_id = "test-row".into();
+    joined(&t.env, Out::default(), &ctx, Ask::default(), command_lock_wait(&t.env), true)
+}
+
+#[test]
+fn a_failed_manual_declaration_leaves_no_new_identity_and_restores_an_old_one() {
+    let t = TestHome::new();
+    let h = tier1(&t);
+    let inbox = t.home.join("inbox").join(format!("{h}.jsonl"));
+    for pinned in [false, true] {
+        if pinned {
+            t.put(&h, old_entry("box1", &t.root()));
+            self_file::write(&t.nopane(), &h, &t.repo(), &t.root()).unwrap();
+        }
+        let before = t.agents();
+        let slot = std::fs::read(t.nopane()).ok();
+        let o = manual_join(&t);
+        assert_eq!(o.code, 1, "{}", o.stderr);
+        assert!(o.stderr.contains("daemon") && !o.stdout.contains("Joined"), "{}", o.stderr);
+        assert_eq!(t.agents(), before);
+        assert_eq!(std::fs::read(t.nopane()).ok(), slot);
+        assert!(!inbox.exists());
+    }
+}
+
+#[test]
+fn a_live_bare_handle_refuses_a_manual_join_before_declaration() {
+    let t = TestHome::new();
+    t.put(&tier1(&t), json!({"root":"/other/root", "last_seen":iso8601_utc_now()}));
+    let before = t.agents();
+    let o = manual_join(&t);
+    assert_eq!(o.code, MISMATCH, "{}", o.stderr);
+    assert!(o.stderr.contains("still being heartbeated") && !o.stderr.contains("daemon"), "{}", o.stderr);
+    assert_eq!(t.agents(), before);
+    assert!(!t.nopane().exists());
+}
+
 /// A plain join derives `<folder>-<host>`, writes the entry, the self file and the inbox, and says so.
 #[test]
 fn a_plain_join_takes_the_derived_handle_and_writes_entry_self_file_and_inbox() {

@@ -1,7 +1,7 @@
 //! `sotd comm join` (comm-join.sh): take this session's handle. The handle is the one the session's self file already
 //! names (for a row, the one the row was created with), else derived (`identity::derive`), the derivation and its
 //! registry write one step under the registry lock; no argument or variable chooses it (decision 0031). Then the self file, the inbox, and for a row the declaration to its daemon
-//! (`agent.join`).
+//! (`agent.join`). Windows Codex confirms the declaration before writing the self file or opening the inbox.
 
 use crate::comm::Env;
 use serde_json::{json, Value};
@@ -162,11 +162,20 @@ pub(crate) fn join_within(env: &Env, args: &[String], wait: std::time::Duration)
     };
     o.errs(&notes);
     o.errs(&crate::comm::home::ensure(&ctx.comm_home, env));
-    joined(env, o, &ctx, ask, wait)
+    joined(env, o, &ctx, ask, wait, super::start::manual_mail(env))
 }
 
-/// The join once the identity is known: the name, the registry write, the self file, the inbox, the declaration.
-fn joined(env: &Env, mut o: Out, ctx: &Context, ask: Ask, wait: std::time::Duration) -> Out {
+/// A manual start uses the exact slot the start already validated, including a pin moving from an older row.
+pub(super) fn manual_start(env: &Env, ctx: &Context, wait: std::time::Duration) -> Out {
+    let mut o = Out::default();
+    o.errs(&crate::comm::home::ensure(&ctx.comm_home, env));
+    joined(env, o, ctx, Ask::default(), wait, true)
+}
+
+pub(super) const MISMATCH: i32 = 4;
+
+/// A manual join needs a confirmed declaration before publishing a self file or stamping a turn.
+fn joined(env: &Env, mut o: Out, ctx: &Context, ask: Ask, wait: std::time::Duration, manual: bool) -> Out {
     let mut name = ctx.name.clone();
     let expertise = if ask.expertise.is_empty() { env.text("SOT_COMM_EXPERTISE") } else { ask.expertise.clone() };
     if !ask.repin {
@@ -209,35 +218,52 @@ fn joined(env: &Env, mut o: Out, ctx: &Context, ask: Ask, wait: std::time::Durat
         }
     }
     let obj = entry_for(ctx, &expertise);
-    let derived = name.is_empty();
+    let mut derivation = None;
+    let mut lines = Vec::new();
     let claim = update(env, &ctx.registry(), wait, |agents| {
-        if derived {
-            let mut lines = Vec::new();
+        if name.is_empty() {
             let d = derive(Mode::Reclaim, &ctx.project_root, &ctx.handle_host, ctx.kind, agents, outside.then_some(&cleared[..]), &mut lines)?;
-            let entry = carried(agents.get(&d.name), obj.clone());
-            agents.insert(d.name.clone(), entry);
-            Ok(((Some(d), lines), true))
-        } else {
-            if outside && !still_cleared(agents, &name, &cleared) {
-                return Err(format!("comm-join.sh: REFUSING to join: @{name} was taken by a row while this join ran; nothing was written"));
+            if manual && live_bare_handle(&d, agents) {
+                o.err(format!("comm-join.sh: REFUSED: @{} is still being heartbeated. No handle was claimed.", d.tier1));
+                return Ok((None, false));
             }
-            let entry = carried(agents.get(&name), obj.clone());
-            agents.insert(name.clone(), entry);
-            Ok(((None, Vec::new()), true))
+            name = d.name.clone();
+            derivation = Some(d);
+        } else if outside && !still_cleared(agents, &name, &cleared) {
+            return Err(format!("comm-join.sh: REFUSING to join: @{name} was taken by a row while this join ran; nothing was written"));
         }
+        let entry = carried(agents.get(&name), obj.clone());
+        let previous = agents.insert(name.clone(), entry);
+        Ok((Some(previous), true))
     });
-    let derivation: Option<Derived> = match claim {
-        Ok((d, lines)) => {
-            o.errs(&lines);
-            d
-        }
+    let previous = match claim {
+        Ok(Some(old)) => old,
+        Ok(None) => return o.exit(MISMATCH),
         Err(e) => {
             o.err(if e.starts_with("comm") { e } else { format!("FAILED: {e}") });
             return o.exit(1);
         }
     };
-    if let Some(d) = &derivation {
-        name = d.name.clone();
+    o.errs(&lines);
+    if manual {
+        // No daemon call under the registry lock. A refusal undoes only this claim, never a newer owner's.
+        if !declare(env, &mut o, ctx, &name) {
+            let restored = update(env, &ctx.registry(), wait, |agents| {
+                if !agents.get(&name).is_some_and(|e| ["host", "root", "workspace_id", "joined"].iter().all(|k| e[*k] == obj[*k])) {
+                    return Ok(((), false));
+                }
+                match previous {
+                    Some(old) => { agents.insert(name.clone(), old); }
+                    None => { agents.remove(&name); }
+                }
+                Ok(((), true))
+            });
+            if let Err(e) = restored {
+                o.err(format!("comm-join.sh: FAILED to undo the registry claim for @{name}: {e}"));
+            }
+            return o.exit(1);
+        }
+    } else if let Some(d) = &derivation {
         stranding_warning(env, &mut o, ctx, d, outside, &cleared);
     }
     // The self file, under the registry lock (the lock every join's writes take). This is the join's second take: it
@@ -272,10 +298,9 @@ fn joined(env: &Env, mut o: Out, ctx: &Context, ask: Ask, wait: std::time::Durat
         }
     }
     let _ = std::fs::OpenOptions::new().create(true).append(true).open(ctx.inbox_dir().join(format!("{name}.jsonl")));
-    let manual = super::start::manual_mail(env);
     status_join(env);
-    if !declare(env, &mut o, ctx, &name) && manual {
-        return o.exit(1);
+    if !manual {
+        declare(env, &mut o, ctx, &name);
     }
     let others = read_doc(&ctx.registry()).ok().map(|doc| {
         let have = doc.get("protocol_version").and_then(Value::as_u64).unwrap_or(0);
@@ -297,6 +322,13 @@ fn joined(env: &Env, mut o: Out, ctx: &Context, ask: Ask, wait: std::time::Durat
     o
 }
 
+fn live_bare_handle(d: &Derived, agents: &serde_json::Map<String, Value>) -> bool {
+    !d.qualifier.is_empty() && d.tier1 != d.name && agents.get(&d.tier1)
+        .and_then(|e| e.get("last_seen"))
+        .and_then(Value::as_str)
+        .is_some_and(|s| crate::comm::mail::filer::heartbeat_fresh(Some(s), unix_now_secs()))
+}
+
 /// A derived join that stepped away from tier 1 while tier 1 is still live: often the session's own earlier handle,
 /// evicted as stale. Said loudly; never reclaimed (a fresh `last_seen` does not prove ownership).
 fn stranding_warning(env: &Env, o: &mut Out, ctx: &Context, d: &Derived, outside: bool, cleared: &[(String, String)]) {
@@ -308,12 +340,7 @@ fn stranding_warning(env: &Env, o: &mut Out, ctx: &Context, d: &Derived, outside
     if outside && !agents.is_some_and(|a| still_cleared(a, &d.tier1, cleared)) {
         return;
     }
-    let live = agents
-        .and_then(|a| a.get(&d.tier1))
-        .and_then(|e| e.get("last_seen"))
-        .and_then(Value::as_str)
-        .is_some_and(|s| crate::comm::mail::filer::heartbeat_fresh(Some(s), unix_now_secs()));
-    if !live {
+    if !agents.is_some_and(|a| live_bare_handle(d, a)) {
         return;
     }
     let (n, t1, bin) = (shell_quote(&d.name), shell_quote(&d.tier1), shell_quote(&bin_dir(env)));

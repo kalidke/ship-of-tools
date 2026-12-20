@@ -696,10 +696,12 @@ owned by `docs/CLAUDE.md`.
   to open a native and an npm session, confirm the selected folder and login, see consent outside the
   declared prefix and no prompt for a prepared folder, type and interrupt, scroll past a screenful, resize,
   detach, reattach and close. `rust/backend/tests/codex_windows.rs` uses stand-ins. Unknown layouts,
-  an absent program and a missing Node must leave no new row. A present but unusable executable or an old
+  a missing program, missing Node or missing Git Bash must leave no new row. The hosted Windows tests had
+  Git Bash but the first `git.exe` lookup missed it. Check both the standard installation
+  and a custom installation with only Git's shell directory on the path. A present but unusable executable or an old
   CLI can still exit in the pane. Confirm that the installed agent discovers the session-start skill,
-  keeps its supplied handle across a reset, reads a distinctive handoff before one waiting letter and
-  can reply. Check a refused join in the pane and verify `[No handle]` or `[Manual mail]` from
+  keeps its supplied handle across a reset, reads a UTF-8 handoff before one waiting letter and
+  can reply. Measure a full first turn through PowerShell against the command timeout. Check a refused join in the pane and verify `[No handle]` or `[Manual mail]` from
   another computer too. Confirm that `/hooks` shows one active command for each of the five events.
   Check green on a prompt, red with a permission reason, green on return and release at Stop or
   Escape. Send mail while busy, see one hold and one poll, then send at rest and expect no wake.

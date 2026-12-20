@@ -222,6 +222,11 @@ fn decide(s: &Scan, woken: Option<&Woken>, now: Instant) -> Decision {
     }
 }
 
+/// Windows Codex can have a declared handle but has no queue binding.
+fn can_wake(agent: &str, codex_terminal_only: bool) -> bool {
+    if agent == "codex" { !codex_terminal_only } else { !prompt_glyphs(agent, cfg!(windows)).is_empty() }
+}
+
 /// The tick. Runs forever; started once from `server::run`.
 pub async fn run(comm_home: PathBuf, state_root: PathBuf, workspaces: Workspaces, period: Duration) {
     let mut woken: HashMap<String, Woken> = HashMap::new();
@@ -242,14 +247,13 @@ pub async fn run(comm_home: PathBuf, state_root: PathBuf, workspaces: Workspaces
                 continue;
             }
             let agent = ws.agent();
-            let state_dir = crate::rows::spawn::state_root::state_dir_for(&state_root, &ws.workspace_id);
-            if agent == "codex" {
-                if crate::agents::CODEX_TERMINAL_ONLY { continue; }
-                // Never typed into: its wake is a request through Codex's own queue, off the tick ([`codex`]).
-                codex.tick(&comm_home, &handle, state_dir, ws.project_root.clone()).await;
+            if !can_wake(&agent, crate::agents::CODEX_TERMINAL_ONLY) {
                 continue;
             }
-            if prompt_glyphs(&agent, cfg!(windows)).is_empty() {
+            let state_dir = crate::rows::spawn::state_root::state_dir_for(&state_root, &ws.workspace_id);
+            if agent == "codex" {
+                // Never typed into: its wake is a request through Codex's own queue, off the tick ([`codex`]).
+                codex.tick(&comm_home, &handle, state_dir, ws.project_root.clone()).await;
                 continue;
             }
             if ws.shown_phase() != crate::rows::workspace::Phase::Ready.as_wire_str() {

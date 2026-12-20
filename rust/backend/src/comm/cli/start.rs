@@ -68,7 +68,8 @@ pub(crate) fn session_start(env: &Env, args: &[String]) -> Out {
         return fail(o);
     }
     let mut notes = Vec::new();
-    let ctx = match context_with(env, false, !again, &mut notes) {
+    let manual = manual_mail(env);
+    let ctx = match context_with(env, manual && !again, !again, &mut notes) {
         Ok(c) => c,
         Err(e) => {
             o.errs(&notes);
@@ -77,7 +78,7 @@ pub(crate) fn session_start(env: &Env, args: &[String]) -> Out {
         }
     };
     o.errs(&notes);
-    if manual_mail(env) && (ctx.row_id != ctx.workspace_id || env.get_nonempty("SOT_COMM_SELF_FILE").is_none()
+    if manual && (ctx.row_id != ctx.workspace_id || env.get_nonempty("SOT_COMM_SELF_FILE").is_none()
         || !env.text("SOT_SOCKET").starts_with(r"\\.\pipe\"))
     {
         o.err("REFUSED: this Codex row lacks its own pinned identity slot or daemon pipe.");
@@ -101,10 +102,18 @@ pub(crate) fn session_start(env: &Env, args: &[String]) -> Out {
     if again {
         return start_again(env, o, &ctx);
     }
-    let joined = join::join_within(env, &[], start_wait(env));
+    let joined = if manual {
+        join::manual_start(env, &ctx, start_wait(env))
+    } else {
+        join::join_within(env, &[], start_wait(env))
+    };
     let mut text = joined.stderr.clone();
     text.push_str(&joined.stdout);
     o.stdout.push_str(&text);
+    if manual && joined.code == join::MISMATCH {
+        o.out("BOOTSTRAP-ARM handle=none identity=MISMATCH WAKE: n/a");
+        return o;
+    }
     let handle = joined
         .stdout
         .lines()
@@ -115,14 +124,10 @@ pub(crate) fn session_start(env: &Env, args: &[String]) -> Out {
     if handle.is_empty() {
         return fail(o);
     }
-    let identity = if text.contains("still being heartbeated") { "MISMATCH" } else { "ok" };
-    if manual_mail(env) {
-        if identity != "ok" || (!ctx.name.is_empty() && handle != ctx.name) {
-            o.out("BOOTSTRAP-ARM handle=none identity=MISMATCH WAKE: n/a");
-            return o;
-        }
+    if manual {
         o.out(format!("BOOTSTRAP-ARM handle={handle} identity=ok WAKE: n/a"));
     } else {
+        let identity = if text.contains("still being heartbeated") { "MISMATCH" } else { "ok" };
         o.out(format!("BOOTSTRAP-ARM handle={handle} identity={identity} WAKE: daemon"));
     }
     start_lines(env, &ctx, &handle, &mut o);

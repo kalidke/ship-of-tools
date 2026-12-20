@@ -1,6 +1,13 @@
 use super::*;
 
 #[test]
+fn a_declared_windows_codex_handle_still_has_no_mail_wake() {
+    assert!(!can_wake("codex", true));
+    assert!(can_wake("codex", false));
+    assert!(!can_wake("none", false));
+}
+
+#[test]
 fn batches() {
     let t0 = Instant::now();
     let later = t0 + Duration::from_secs(601);

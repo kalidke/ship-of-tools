@@ -45,7 +45,8 @@ of each.
    with its name and bin mapping in `package.json` and its `bin/codex.js` present. Run that file with
    `node.exe` beside the shim or on the same absolute search path. An unknown shim layout stops the
    search, as the first shim would in a shell. Node runs Codex's npm launcher and stays as the native
-   program's parent on Windows. The checks inspect the entry file and manifest only. The launcher reports
+   program's parent on Windows. Creation also requires the system Windows PowerShell and Git for Windows
+   Bash (guarantee 10). These checks inspect files without starting a process. The launcher reports
    a missing optional platform package in the pane. No Ship of Tools launcher process stays between the
    supervisor and Codex. The checks cannot prove the executable runs or the CLI accepts the flags.
    Windows Claude keeps its literal program name. On Unix the check is `access`
@@ -54,6 +55,8 @@ of each.
    `SOT_SOCKET` (the daemon's own socket on Unix, its bare pipe for Windows Codex), `SOT_WORKSPACE`, `SOT_WORKSPACE_ID`,
    `SOT_WORKSPACE_ROOT`, `SOT_MANUAL` (when the manual's checkout is found), `SOT_AGENT_KIND`, `SOT_COMM_HOME` and
    `SOT_COMM_SELF_FILE` (the row's pinned self file, so a capsule never falls to the shared no-pane slot),
+   on a Windows Codex leg `SOT_GIT_BASH` and `CODEX_POWERSHELL_PATH` (the absolute paths to Git Bash
+   and the system Windows PowerShell 5.1),
    `SOT_SELECTION_FILE` (the row's `selection.json` in its state folder, on Windows with forward slashes and no verbatim `\\?\` prefix, except on a Windows Codex leg, which receives neither a selection nor a binding path; the hook that reads it is `agents/sot-selection-hook.sh`, guarantee 7),
    `SOTD_BIN` (this daemon's own start path, made absolute; it is checked to be a regular file, executable on Unix, and is not run; a bare name is looked up on `PATH` the same way), `CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY=1` and
    `CLAUDE_CODE_DISABLE_AGENT_VIEW=1`, for a Claude leg alone `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1` (Claude Code's
@@ -278,7 +281,7 @@ of each.
     skill. The first turn joins through messaging's existing bootstrap. Only a confirmed handle permits a
     handoff read and then one poll. The prompt includes no path or handle. A reset replays it. Nothing
     types into the pane or starts a shell on the create loop. Windows PowerShell invokes the absolute
-    `SOT_GIT_BASH` from platform's `host::paths::git_bash`, or reports its absence. The installed
+    `SOT_GIT_BASH` from platform's `host::paths::git_bash`. A missing Git Bash prevents launch. The installed
     `comm-windows.sh` adds Git's tools only to the child shell's path and passes arguments separately.
     The row sets `CODEX_POWERSHELL_PATH` to the system Windows PowerShell. Absence refuses launch,
     another override or pwsh on the path is logged, and the bootstrap says which shell runs. Each

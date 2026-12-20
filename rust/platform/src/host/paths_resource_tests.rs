@@ -19,9 +19,55 @@ fn git_bash_comes_from_git_even_with_an_earlier_bash_on_path() {
     let path = std::env::join_paths([&decoy, &cmd]).unwrap();
     std::fs::write(decoy.join("bash.exe"), "").unwrap();
     std::fs::write(cmd.join("git.exe"), "").unwrap();
-    assert_eq!(super::git_bash(&path), None);
+    assert_eq!(super::git_bash_in(&path, None), None);
     std::fs::write(bin.join("bash.exe"), "").unwrap();
-    assert_eq!(super::git_bash(&path), Some(bin.join("bash.exe")));
+    assert_eq!(super::git_bash_in(&path, None), Some(bin.join("bash.exe")));
+}
+
+#[test]
+fn git_bash_on_path_without_git_on_path_skips_launchers_and_incomplete_installs() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = simplify_verbatim(tmp.path().canonicalize().unwrap());
+    let shim = root.join("shim");
+    let decoy = root.join("System32");
+    let git = root.join("Git");
+    let usr = git.join("usr/bin");
+    for d in [&shim, &decoy, &usr] { std::fs::create_dir_all(d).unwrap(); }
+    std::fs::write(shim.join("git.exe"), "").unwrap();
+    std::fs::write(decoy.join("bash.exe"), "").unwrap();
+    std::fs::write(usr.join("bash.exe"), "").unwrap();
+    let path = std::env::join_paths([&shim, &decoy, &usr]).unwrap();
+    // A bash.exe by itself is not evidence of a Git installation.
+    assert_eq!(super::git_bash_in(&path, None), None);
+    std::fs::write(git.join("git-bash.exe"), "").unwrap();
+    assert_eq!(super::git_bash_in(&path, None), Some(usr.join("bash.exe")));
+    let empty = std::ffi::OsStr::new("");
+    assert_eq!(super::git_bash_in(empty, Some(&root)), Some(usr.join("bash.exe")));
+    assert_eq!(super::git_bash_in(empty, None), None);
+    let bin = git.join("bin");
+    std::fs::create_dir(&bin).unwrap();
+    std::fs::write(bin.join("bash.exe"), "").unwrap();
+    assert_eq!(super::git_bash_in(&std::env::join_paths([&decoy, &bin]).unwrap(), None), Some(bin.join("bash.exe")));
+}
+
+#[test]
+fn git_bash_checks_later_git_installations_and_nested_tool_folders() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = simplify_verbatim(tmp.path().canonicalize().unwrap());
+    let shim = root.join("shim");
+    std::fs::create_dir(&shim).unwrap();
+    std::fs::write(shim.join("git.exe"), "").unwrap();
+    for tool in ["mingw64", "mingw32", "usr"] {
+        let git = root.join(tool);
+        let dir = git.join(tool).join("bin");
+        let bash = git.join("bin/bash.exe");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::create_dir(git.join("bin")).unwrap();
+        std::fs::write(dir.join("git.exe"), "").unwrap();
+        std::fs::write(&bash, "").unwrap();
+        let path = std::env::join_paths([&shim, &dir]).unwrap();
+        assert_eq!(super::git_bash_in(&path, None), Some(bash));
+    }
 }
 
 /// A link at `link` to `target`: a symlink on Unix, a junction on Windows (what the installer makes).

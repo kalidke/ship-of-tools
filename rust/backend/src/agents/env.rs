@@ -192,6 +192,9 @@ pub fn capsule_supervisor_env(
     #[cfg(windows)]
     if agent_kind == "codex" {
         let bash = std::env::var_os("PATH").as_deref().and_then(sot_platform::host::paths::git_bash);
+        if bash.is_none() {
+            tracing::warn!("Git for Windows Bash disappeared after Codex launch validation. The row cannot join.");
+        }
         env.push(("SOT_GIT_BASH".into(), bash.unwrap_or_default().to_string_lossy().into_owned()));
         env.push(("SOT_SOCKET".into(), super::awareness::own_pipe().unwrap_or_default().into()));
         // argv rejects a missing system shell. Keep the override local to this capsule.

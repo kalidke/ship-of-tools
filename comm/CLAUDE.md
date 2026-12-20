@@ -26,8 +26,12 @@ Messaging itself is `sotd comm`; what lives here is the shell every installed sc
   A bare named pipe in `SOT_SOCKET` takes the `pipe:` route.
 - `mail/`, `registry/`: the commands sessions type, thin wrappers over `sotd comm`.
   Windows PowerShell runs `registry/comm-windows.sh` with the absolute Git Bash path supplied to Codex.
-  It keeps the project folder, uses Git's own tools in this child and forwards the remaining arguments
-  unchanged.
+  It keeps the project folder, puts Git's tools first in the child and clears inherited `SOT_FE_ENDPOINT`,
+  `SOT_SPAWN_ENDPOINT` and the retired `SOT_COMM_ROW_HANDLE`. A command name cannot contain a path
+  separator. `show-result` runs from `~/.local/bin` with the comm folder first on the path. Other commands
+  run from the comm folder. Arguments pass through unchanged. A leading `--stdin-file` redirects input
+  from a file and `--text-file` appends a text file's contents as the last argument. The Windows wrapper
+  case in `rust/backend/tests/comm_cli.rs` checks both on Linux and Windows.
 - `tests/`: the shell-side checks and the suites' shared harness (the home guard, the stager, the waits).
 - `work_state/`: rows' work-state scripts and hooks (rust/backend/src/rows/CLAUDE.md); its subagent guard is
   messaging's.

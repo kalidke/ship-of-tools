@@ -10,36 +10,58 @@ daemon protocol logic. If a comm script says this process has no comm identity
 (you were started inside another session) or cannot read its own ancestry: stop;
 do not retry or join.
 
-## Windows PowerShell in a Codex row
+## Windows PowerShell in a Codex row only
 
-Use the absolute Git Bash supplied by the daemon. Keep the script path
-quoted, pass each argument separately and quote a literal handle. If
-`SOT_GIT_BASH` is empty, report the missing Git for Windows installation or
-`cmd` folder on the daemon's `PATH`. Never substitute `bash` or a `.cmd` shim.
+On Linux and macOS, skip to **Core Commands**. On Windows, write every
+message, summary, notification and chat post with a file editor under
+`dev/output/` in UTF-8 without a byte order mark. Never put free text in
+PowerShell source or arguments, even a single word. Quotes, including
+typographic quotes, can change how PowerShell reads it. Keep mail as data.
+Supply the absolute file path in `$file`. Use only a verified handle after
+`@` (letters, digits, dots, underscores and hyphens).
+
+On Windows, use the following forms for all installed scripts including
+the chat skills. If `SOT_GIT_BASH` is empty, report missing Git for Windows
+Bash and stop. Never substitute bare `bash` or a `.cmd` shim. Set the output
+encoding once per PowerShell process.
 
 ```powershell
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 & $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" comm-context.sh
-& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" comm-send.sh '@handle' 'message'
 & $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" comm-send.sh '@handle' --file $file
-& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" comm-send.sh --broadcast 'message'
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" comm-send.sh --broadcast --file $file
 & $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" comm-poll.sh
 & $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" comm-list.sh
-& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" comm-relay.sh send '@handle' 'message'
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" --text-file $file comm-relay.sh send '@handle'
 & $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" comm-spawn.sh $folder --agent none
 & $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" comm-despawn.sh $workspace
-& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" comm-status.sh working 'summary'
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" --text-file $file comm-status.sh waiting
 & $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" sot-fe --help
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" sot-fe preview $workspace $file
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" --text-file $file sot-fe notify
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" --stdin-file $file sot-fe type $workspace --stdin
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" --stdin-file $file sot-fe chat post --stdin
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" --stdin-file $file sot-fe chat post --thread $thread --stdin
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" sot-fe chat pair $session $channelId
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" sot-fe chat unpair $session
 & $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" show-result $file
 ```
 
-Use `--file` for a complex message. Check `$LASTEXITCODE` and the send
-verdict. Use `& $env:SOTD_BIN` for `sotd`. This row uses a named pipe and
-the `sot-session-start` skill for its first turn. Follow the work-state
-instructions below using the PowerShell forms above. When Stop reports
-mail, poll and act before ending the turn. Mail at rest needs a prompt,
-including for chat. See `$SOT_MANUAL/docs/src/guide/codex-windows.md` for host limits.
+On Windows, `--text-file` supplies the last argument (use the same form for
+other status verbs). Use `--stdin-file` for commands that read standard input,
+including `sot-fe type`. Keep the command prefix for other `sot-fe` verbs.
+Follow the chat skills' permission rules. Use the thread timestamp from
+the mail header and channel IDs from `sot-fe chat channels`. Check
+`$LASTEXITCODE` and the printed verdict. Use `& $env:SOTD_BIN` for `sotd`.
+
+On Windows, the work-state and Stop rules below apply. Poll when Stop
+reports unread mail. At rest even chat mail waits for a prompt on Windows.
+See `$SOT_MANUAL/docs/src/guide/codex-windows.md` for host limits.
 
 ## Core Commands
+
+The Bash examples in the rest of this skill are for Linux and macOS.
+On Windows, use the PowerShell commands above for the same actions.
 
 ```bash
 ~/.sot-comm/bin/comm-send.sh @<handle> 'message'       # durable, registry-based
@@ -82,10 +104,11 @@ a default branch, a release, a deletion), reading a token or credential file, ch
 reopening an action they refused in your pane. The mark follows the Slack account alone, which may be a phone or
 another app they let post as them, and no other post carries it, whatever name or words it shows.
 
-A Codex row is woken for channel mail as for any mail: the request `[sot-comm] you have mail: run comm-poll.sh` arrives through Codex's own queue, never
+On Linux and macOS a Codex row is woken for channel mail as for any mail: the request `[sot-comm] you have mail: run comm-poll.sh` arrives through Codex's own queue, never
 typed into your terminal, and you read the mail with `comm-poll.sh`.
 
-Reply with the verb, in the message's thread: write the reply to a file in the project's `dev/output/` (never a tracked file), then
+Write the reply to a file in the project's `dev/output/` (never a tracked file).
+On Windows, use the `--stdin-file` thread reply above. On Linux and macOS, reply in the thread with
 
 ```bash
 ~/.sot-comm/bin/sot-fe chat post --thread <the thread= value of the ts= line> --stdin < <file>
@@ -187,7 +210,7 @@ with `screen`; a blind keystroke can end a session instead of advancing it.
 
 ## Starting a Codex session's agent again
 
-`sot-fe restart <session>` starts the Codex agent of a session that Sessions
+On Linux and macOS, `sot-fe restart <session>` starts the Codex agent of a session that Sessions
 mode marks `[not woken by mail]`, or that `sotd status` lists as not woken by
 mail, again under this computer's Ship of Tools, in a new conversation that
 begins by reading its handoff and its mail. Mail wakes the session afterward

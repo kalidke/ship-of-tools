@@ -21,6 +21,8 @@ fn codex_uses_only_absolute_path_entries_even_in_the_project() {
         let project = tmp.path().join("a b's & %PATH% é");
         fs::create_dir(&project).unwrap();
         fs::write(project.join("codex.exe"), "decoy").unwrap();
+        fs::create_dir(project.join("bin")).unwrap();
+        for exe in ["git.exe", "bash.exe"] { fs::write(project.join("bin").join(exe), "decoy").unwrap(); }
         let mut child = std::process::Command::new(std::env::current_exe().unwrap());
         child.current_dir(project).env(CHILD, "1").args(["--exact", "agents::codex::tests::codex_uses_only_absolute_path_entries_even_in_the_project"]);
         let result = sot_platform::test_wait::run_within(&mut child, std::time::Duration::from_secs(30)).ok();
@@ -29,6 +31,9 @@ fn codex_uses_only_absolute_path_entries_even_in_the_project() {
     }
     let cwd = std::env::current_dir().unwrap();
     assert!(Path::new("codex.exe").is_file());
+    // A relative entry cannot select the project's shell, even with both Git executables.
+    let bash = sot_platform::host::paths::git_bash(std::ffi::OsStr::new("bin"));
+    assert_ne!(bash, Some(cwd.join("bin/bash.exe")));
     assert!(launch(&[Path::new("."), Path::new("")]).unwrap_err().contains("Codex not found"));
     let got = launch(&[&cwd]).unwrap();
     assert_eq!(Path::new(&got[0]), cwd.join("codex.exe"));

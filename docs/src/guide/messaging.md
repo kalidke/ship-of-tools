@@ -8,12 +8,16 @@ bundled skills, and you can use the same scripts from any shell.
 
 [Codex on Windows](codex-windows.md) explains `[Manual mail]` and how to check a row that still says `[No handle]`.
 
-From the row's Windows PowerShell, use the Git Bash path the daemon supplies.
+In the row's Windows PowerShell, use the Git Bash path the daemon supplies.
+Save all message text in a UTF-8 file without a byte order mark, even a short
+message. Put its full path in `$file`. Pasting text into a PowerShell command
+can change the message or run commands embedded in it.
 
 ```powershell
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 & $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" comm-context.sh
 & $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" comm-poll.sh
-& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" comm-send.sh '@handle' 'message'
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" comm-send.sh '@handle' --file $file
 ```
 
 ## Every session joins at start
@@ -66,7 +70,7 @@ line means the link is up, is being made, the daemon is not running or not answe
 hub's list stops at 64 computers, its since is when it noticed the link end (up to 90 s late), a link that comes and
 goes shows its latest end only, and the window marks only a computer it is connected to, up to a minute late.
 
-## When a message wakes the recipient
+## A message wakes the recipient
 
 These wake and restart instructions apply to Claude Code and to Codex on Linux and macOS.
 On Windows, ask Codex to poll for messages received at rest, including chat posts.

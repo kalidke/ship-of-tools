@@ -22,6 +22,32 @@ fn bash() -> Command {
     Command::new(program)
 }
 
+/// Exercise the installed Windows entry point on Linux too. Stand in for the chat and status
+/// commands so no daemon receives a request. Quotes and newlines must survive both routes.
+#[cfg(any(target_os = "linux", windows))]
+#[test]
+fn windows_wrapper_takes_text_and_stdin_from_files_and_ignores_outer_endpoints() {
+    let b = Scratch::new();
+    let file = b.root.join("letter with spaces");
+    let body = "it’s 'quoted' \"text\" & $(no command) µ\nsecond line\n";
+    std::fs::write(&file, body).unwrap();
+    std::fs::write(b.bin.join("record"), r#"
+[ -z "$SOT_FE_ENDPOINT$SOT_SPAWN_ENDPOINT" ] || exit 13
+case "$1" in
+    post) [ "$2" = --stdin ] && cat ;;
+    working) [ "$#" = 2 ] && printf '%s' "$2" ;;
+    *) exit 2 ;;
+esac
+"#.replace("\r\n", "\n")).unwrap();
+    for (mode, args) in [("--stdin-file", &["post", "--stdin"][..]), ("--text-file", &["working"][..])] {
+        let mut cmd = bash();
+        cmd.env("SOT_COMM_HOME", fwd(&b.root)).env("SOT_FE_ENDPOINT", "outer").env("SOT_SPAWN_ENDPOINT", "outer")
+            .arg(fwd(&b.bin.join("comm-windows.sh"))).arg(mode).arg(fwd(&file)).arg("record").args(args);
+        let ran = run_within(&mut cmd, BOUND).ok();
+        assert_eq!(ran.stdout, body);
+    }
+}
+
 /// `p` with `/` for its separators, as a Git Bash script reads a path.
 fn fwd(p: &Path) -> String {
     // Git Bash refuses a verbatim `//?/C:/...` path; the plain drive path is the same folder.

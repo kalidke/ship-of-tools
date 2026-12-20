@@ -40,7 +40,7 @@ setTimeout(() => {}, 120000);
 }
 
 #[tokio::test]
-async fn missing_codex_unknown_layout_and_missing_node_create_no_session() {
+async fn missing_codex_unknown_layout_missing_node_or_git_bash_create_no_session() {
     let _serial = SERIAL.lock().await;
     let env = Env::new("cxrefuse");
     let bin = env._tmp.path().join("bin");
@@ -49,13 +49,14 @@ async fn missing_codex_unknown_layout_and_missing_node_create_no_session() {
     fs::write(project.join("codex.exe"), "decoy").unwrap();
     fs::write(project.join("node.exe"), "decoy").unwrap();
     let path = format!(".;{}", bin.display());
-    env.spawn_sotd_with_env(&[("PATH", &path)]);
+    env.spawn_sotd_with_env(&[("PATH", &path), ("ProgramFiles", bin.to_str().unwrap())]);
     let (mut conn, mut id) = connect_and_hello(&env.socket_path).await;
     let before = call(&mut conn, id, op::WORKSPACE_LIST, json!({})).await.payload;
     let ids = |v: &Value| v["workspaces"].as_array().unwrap().iter().map(|r| r["workspace_id"].clone()).collect::<Vec<_>>();
-    for why in ["Codex not found", "unknown Codex layout", "node.exe"] {
+    for why in ["Codex not found", "unknown Codex layout", "node.exe", "Git for Windows Bash"] {
         if why == "unknown Codex layout" { fs::write(bin.join("codex.cmd"), "exit /b 1").unwrap(); }
         if why == "node.exe" { npm(&bin); }
+        if why == "Git for Windows Bash" { fs::write(bin.join("codex.exe"), "stub").unwrap(); }
         let refused = call(&mut conn, id + 1, op::WORKSPACE_CREATE, request(project)).await.payload;
         assert_eq!(refused["code"], "unsupported_agent_on_this_host", "{refused}");
         assert!(refused["error"].as_str().unwrap().contains(why), "{refused}");
@@ -119,6 +120,7 @@ async fn launch(from_npm: bool) {
     fs::write(settings.join("settings.toml"), declaration).unwrap();
     let home = env.home_root.join("codex home");
     fs::create_dir(&home).unwrap();
+    path.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap()));
     let path = std::env::join_paths(path).unwrap();
     env.spawn_sotd_with_env(&[("PATH", path.to_str().unwrap()), ("CODEX_HOME", home.to_str().unwrap())]);
     let (mut conn, mut id) = connect_and_hello(&env.socket_path).await;
@@ -159,6 +161,7 @@ async fn npm_codex_receives_the_exact_arguments_in_conpty() { launch(true).await
 // commands, so the real ancestry check must reach the correct capsule through PowerShell and Git Bash.
 const START: &str = r#"
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+if (!$env:SOT_GIT_BASH) { throw 'Git for Windows Bash is missing' }
 if ($env:Path.Split(';')[0] -ne $env:DECOY) { throw 'agent PATH changed' }
 if ($env:SOT_SOCKET -ne $env:TEST_PIPE) { throw 'wrong daemon pipe' }
 if ($env:SOT_COMM_SELF_FILE -notlike ("*__" + $env:SOT_WORKSPACE_ID + ".txt")) { throw 'wrong slot' }
@@ -170,7 +173,7 @@ if ($LASTEXITCODE -ne 0 -or !($boot -cmatch '^BOOTSTRAP-ARM handle=[A-Za-z0-9._-
     exit 0
 }
 foreach ($line in $boot) {
-    if ($line -cmatch '^HANDOFF: read (.*) before other work;') { Get-Content -LiteralPath $Matches[1] }
+    if ($line -cmatch '^HANDOFF: read (.*) before other work;') { Get-Content -LiteralPath $Matches[1] -Raw -Encoding UTF8 -ErrorAction Stop }
 }
 'first poll'
 & $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" comm-poll.sh
@@ -213,6 +216,7 @@ fn mail_daemon(tag: &str) -> Env {
         ("PATH", path.to_str().unwrap()), ("DECOY", decoy.to_str().unwrap()),
         ("SOT_SOCKET", r"\\.\pipe\unused-outer"), ("TEST_PIPE", env.socket_path.to_str().unwrap()),
         ("SOT_WORKSPACE_ID", "other"), ("SOT_COMM_SELF_FILE", outer.to_str().unwrap()),
+        ("SOT_FE_ENDPOINT", "outer"), ("SOT_SPAWN_ENDPOINT", "outer"),
         ("SOT_COMM_NAME", "outer"), ("SOT_GIT_BASH", "bash.exe"), ("CODEX_HOME", home.to_str().unwrap()),
     ]);
     env
@@ -259,11 +263,11 @@ async fn pinned_mail_and_handoff_in_two_projects_survive_reset_with_an_outer_ide
         fs::write(inbox.join(format!("{name}.jsonl")), format!("{letter}\n")).unwrap();
         let project = env.workspace_project_root.join(format!("folder {name} & Co"));
         fs::create_dir_all(project.join("dev/output")).unwrap();
-        fs::write(project.join(format!("dev/output/handoff-{name}.md")), format!("recover {name}")).unwrap();
+        fs::write(project.join(format!("dev/output/handoff-{name}.md")), format!("recover café µ × → {name}")).unwrap();
         let (row, project) = exercise(&env, name, START).await;
         let result = transcript(&project).await;
         assert!(result.contains(&format!("BOOTSTRAP-ARM handle={name} identity=ok WAKE: n/a\nHANDOFF:")), "{result}");
-        assert!(result.contains(&format!("recover {name}\nfirst poll\n[now] [peer:repo] {name}\nsecond poll\nNo new messages.")), "{result}");
+        assert!(result.contains(&format!("recover café µ × → {name}\nfirst poll\n[now] [peer:repo] {name}\nsecond poll\nNo new messages.")), "{result}");
         assert!(result.contains("Work-state ("), "{result}");
         assert_eq!(entry(&env, &row).await["agent_handle"], name);
         rows.push((row, project));
@@ -278,7 +282,7 @@ async fn pinned_mail_and_handoff_in_two_projects_survive_reset_with_an_outer_ide
     for file in ["received", "result"] { fs::remove_file(project.join(file)).unwrap(); }
     assert_eq!(lane.call("row.reset", json!({}), BOUND).unwrap().payload["outcome"], "reset");
     let again = transcript(project).await;
-    assert!(again.contains("handle=first identity=ok") && again.contains("recover first\nfirst poll\nNo new messages."), "{again}");
+    assert!(again.contains("handle=first identity=ok") && again.contains("recover café µ × → first\nfirst poll\nNo new messages."), "{again}");
     assert_eq!(entry(&env, &rows[1].0).await["agent_handle"], "second");
     drop(lane);
     env.kill_daemon_bounded().await;
@@ -295,6 +299,19 @@ async fn wrong_project_reports_refusal_even_on_exit_zero_and_does_not_poll() {
     assert!(result.contains("REFUSED:") && result.contains("handle=none identity=FAIL") && result.contains("exit=0\nNo handle."), "{result}");
     assert!(!result.contains("first poll") && !result.contains("Joined sot-comm"), "{result}");
     assert_eq!(entry(&env, &row).await["agent_handle"], "");
+
+    // A cold slot gets as far as declaration. A missing pipe must leave no routable address.
+    let missing = r#"Remove-Item -LiteralPath $env:SOT_COMM_SELF_FILE -ErrorAction Stop
+$env:SOT_SOCKET = '\\.\pipe\' + [guid]::NewGuid().ToString()
+$env:TEST_PIPE = $env:SOT_SOCKET
+"#;
+    let (row, project) = exercise(&env, "cold", &format!("{missing}{START}")).await;
+    let result = transcript(&project).await;
+    assert!(result.contains("daemon") && result.contains("handle=none identity=FAIL"), "{result}");
+    assert!(!result.contains("first poll") && !result.contains("Joined sot-comm"), "{result}");
+    let registry: Value = serde_json::from_slice(&fs::read(env.comm_root.join("registry.json")).unwrap()).unwrap();
+    assert!(!registry["agents"].as_object().unwrap().values().any(|v| v["workspace_id"] == row), "{registry}");
+    assert_eq!(entry(&env, &row).await["agent_handle"], "");
     env.kill_daemon_bounded().await;
 }
 
@@ -305,22 +322,27 @@ async fn installed_commands_run_from_windows_powershell_with_a_decoy_bash_and_sp
     let (_, peer) = exercise(&env, "recipient", START).await;
     let joined = transcript(&peer).await;
     assert!(joined.contains("handle=recipient identity=ok"), "{joined}");
+    let folder = env.workspace_project_root.join("folder sender & Co");
+    fs::create_dir_all(&folder).unwrap();
+    let message = r#"one & two, it's “quoted” and it’s "literal" $(no command) ` µ"#;
+    fs::write(folder.join("letter with spaces"), message).unwrap();
+    fs::write(folder.join("summary"), "check spaces").unwrap();
     let commands = r#"
+$file = Join-Path $PWD 'letter with spaces'
+$summary = Join-Path $PWD 'summary'
 & $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" comm-context.sh
 if ($LASTEXITCODE) { throw 'context failed' }
 & $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" comm-list.sh
 if ($LASTEXITCODE) { throw 'list failed' }
-& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" comm-status.sh working 'check spaces'
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" --text-file $summary comm-status.sh working
 if ($LASTEXITCODE) { throw 'status failed' }
-& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" comm-send.sh '@sender' 'one & two'
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" comm-send.sh '@sender' --file $file
 if ($LASTEXITCODE) { throw 'send failed' }
-& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" comm-relay.sh send '@sender' 'three'
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" --text-file $file comm-relay.sh send '@sender'
 if ($LASTEXITCODE) { throw 'relay failed' }
-$file = Join-Path $env:USERPROFILE 'letter with spaces'
-[IO.File]::WriteAllText($file, 'literal $(no command)')
 & $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" comm-send.sh '@recipient' --file $file
 if ($LASTEXITCODE) { throw 'file send failed' }
-& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" comm-send.sh --broadcast 'hello'
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" comm-send.sh --broadcast --file $file
 if ($LASTEXITCODE) { throw 'broadcast failed' }
 & $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" comm-poll.sh
 if ($LASTEXITCODE) { throw 'readback failed' }
@@ -340,10 +362,11 @@ if ($LASTEXITCODE) { throw 'despawn failed' }
     let output = transcript(&project).await;
     assert!(output.contains("NAME=sender") && output.contains("<- me"), "{output}");
     assert_eq!(output.matches("filed -> @sender").count(), 2, "{output}");
-    assert!(output.contains("] one & two\n") && output.contains("] three\n"), "{output}");
+    assert_eq!(output.matches(&format!("] {message}\n")).count(), 2, "{output}");
     assert!(output.contains("Destroyed workspace:"), "{output}");
     let letters = fs::read_to_string(env.comm_root.join("inbox/recipient.jsonl")).unwrap();
-    assert!(letters.contains("literal $(no command)") && letters.contains("hello"), "{letters}");
+    let quoted = serde_json::to_string(message).unwrap();
+    assert_eq!(letters.matches(&quoted).count(), 2, "{letters}");
     let state = entry(&env, &row).await;
     assert_eq!(state["agent_handle"], "sender");
     assert_eq!(state["agent_state"], "idle");

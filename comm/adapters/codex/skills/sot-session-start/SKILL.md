@@ -5,34 +5,43 @@ description: Declare a backend Codex session's sot-comm handle and check its unr
 
 # sot-session-start
 
-## Windows Codex rows
+## Windows Codex rows only
 
-Run once in the first turn, from the project folder. Use Windows PowerShell.
-If `SOT_GIT_BASH` is empty, report that Git for Windows is missing or its
-`cmd` folder is absent from the daemon's `PATH`. Stop without a handle.
-Never try bare `bash.exe` or change the identity variables.
+On Linux and macOS, skip this section entirely. On Windows, run once
+in the first turn from the project folder with Windows PowerShell.
+If `SOT_GIT_BASH` is empty, report missing Git for Windows Bash and stop
+without a handle. Never try bare `bash.exe` or change the identity variables.
 
 ```powershell
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 & $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" comm-session-start.sh
 ```
 
-Check the output even on exit 0. Require a single `BOOTSTRAP-ARM` line with a
-handle, `identity=ok` and `WAKE: n/a`. The pinned self file decides the
-handle. An unnamed row can receive its first derived handle from this call.
-On `FAIL`, `MISMATCH`, a missing confirmation or any error, show the reason in
-the pane and stop. Claim no handle, never retry with a different slot and
-do not poll. On success read the file on any `HANDOFF:` line first, using
-`Get-Content -LiteralPath $file` with that exact path. Then poll once and
-handle what it prints.
+On Windows, check the output even on exit 0. Require one `BOOTSTRAP-ARM`
+line with a handle, `identity=ok` and `WAKE: n/a`. The pinned file decides
+the handle. An unnamed row can receive its first derived handle here.
+On `FAIL`, `MISMATCH`, a missing confirmation or any error, show the reason
+in the pane and stop without claiming a handle, switching slots or polling.
+
+On Windows, after confirmation, read any `HANDOFF:` file before other work.
+Use the exact path as `$file` and run the following in Windows PowerShell.
+Skip the read only if there is no handoff line. Stop on a read error.
 
 ```powershell
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+Get-Content -LiteralPath $file -Raw -Encoding UTF8 -ErrorAction Stop
+```
+
+On Windows, then poll once and handle what it prints.
+
+```powershell
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 & $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" comm-poll.sh
 ```
 
-Use `sot-comm` for the work-state rules, sends and polls. If Stop reports
-unread mail, poll and handle it before ending the turn. Mail at rest
-needs a prompt. See `$SOT_MANUAL/docs/src/guide/codex-windows.md` for host limits.
-The rest applies to Unix.
+On Windows, use `sot-comm` for work-state rules, sends and polls. Poll and
+handle any mail Stop reports before ending the turn. Mail at rest needs a
+prompt on Windows. See `$SOT_MANUAL/docs/src/guide/codex-windows.md` for host limits.
 
 ## Linux and macOS
 

@@ -20,7 +20,9 @@ continuing. A test with a prepared trust entry showed neither screen.
 ## What the row does
 
 Codex opens in the agent pane with scrollback. Its first turn joins the mail network, reads
-any handoff and checks mail. Sessions shows `[No handle]` until the agent confirms its name.
+any UTF-8 handoff and checks mail once. The first poll can leave mail unread
+if the inbox is busy or too much arrived for one poll. Ask Codex to poll again.
+Sessions shows `[No handle]` until the agent confirms its name.
 If that mark persists, read the error in the pane. Check the installed `sot-session-start`
 and `sot-comm` skills, Git for Windows and jq.
 
@@ -49,7 +51,10 @@ the pane. Reinstall with optional dependencies enabled. Use a CLI that accepts `
 and the [launch flags](../start/install.md#How-agent-sessions-are-launched). The flags were
 checked with Codex 0.179.0.
 
-Keep Git for Windows' `cmd` folder and `jq.exe` on the daemon's `PATH`. The row selects
+Install Git for Windows and put `jq.exe` on the daemon's `PATH`. The daemon looks for
+Git Bash through Git's `cmd`, `bin` or `usr/bin` folders on that path, then in
+`%ProgramFiles%\Git`. If the daemon cannot find Git Bash, it refuses to create the row.
+Add Git's `cmd` folder to the daemon's `PATH` if it is installed elsewhere. The row selects
 Windows PowerShell 5.1 even if pwsh is installed or you set `CODEX_POWERSHELL_PATH`.
 A missing system shell prevents launch. In `/hooks` look for one active command each for
 `UserPromptSubmit`, `PermissionRequest`, `PostToolUse`, `Stop` and `Interrupt`.

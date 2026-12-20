@@ -31,8 +31,13 @@ Address:
   script's `<repo>-wt-<short>`, the probe rows' `probe-<box>`), which is agents'.
 - On a Windows Codex row the first prompt runs the installed `sot-session-start` skill. The full
   `comm-session-start.sh` uses the row's self file and declares the handle to the owning daemon over
-  its named pipe. A missing pin, a slot inconsistent with the project or the row, or a failed declaration
-  cannot confirm an identity. Only `BOOTSTRAP-ARM handle=<handle> identity=ok WAKE: n/a` confirms it.
+  its named pipe. `SOT_COMM_SELF_FILE` must name this row's slot. An absent file there is a cold start.
+  A conflicting slot is refused. A live bare handle that would force a qualified name stops this join
+  under the registry lock before any claim or declaration. The daemon call holds no registry lock.
+  If it fails, the join restores the previous registry entry or removes its new claim, leaving a newer
+  owner's claim alone. A failed restoration is reported. Only after confirmation does the join write
+  the self file, open the inbox and stamp the turn (`cli/join_tests.rs`). Only
+  `BOOTSTRAP-ARM handle=<handle> identity=ok WAKE: n/a` confirms the identity.
   The session reports failure or mismatch in the pane even on exit zero. On success it reads any named
   handoff before one poll. The join sends `comm-status.sh join` to the row's absolute Git Bash and
   prints the work-state rule. Stop holds for unread mail as on Unix. The hosted Windows cases in
@@ -298,7 +303,8 @@ Waking:
   every exit. A boot look refused by contention stays pending until it can read the box. `attempt_tests.rs::a_typing_attempt_owns_the_row_until_it_ends` and
   `tests/comm_wake.rs::a_page_reply_and_a_wake_never_type_at_once` prove the guard; the latter suite also observes two
   concurrent replies and an unsent reply left untouched by later wakes. Unreadable Stop-mark bytes refuse a reply.
-- Windows Codex sessions poll at startup, on a Stop request and on demand. The wake skips them even after they join.
+- Windows Codex sessions poll at startup, on a Stop request and on demand. The wake skips them even after they join
+  (`wake::tests::a_declared_windows_codex_handle_still_has_no_mail_wake`).
   `not_woken_by_mail` is false there because a restart cannot enable the service. The queue rules below
   apply to Unix Codex rows.
 - A Codex row is never typed into for mail (`wake/codex.rs`): a composer that reads empty on the served screen can

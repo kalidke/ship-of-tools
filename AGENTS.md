@@ -8,25 +8,35 @@ Code sessions follow `CLAUDE.md`; **you follow this**.
 
 ## Identity & comm
 
-**Windows Codex rows.** Run the `sot-session-start` skill in the first turn.
-Accept only its confirmed handle, read any handoff first, then poll once.
-If the skill, Git Bash or the join fails, say so in the pane and stop without
-a handle. Use Windows PowerShell for the commands below. Pass each argument
-separately and keep the quotes around the path.
+### Windows Codex rows only
+
+On Linux and macOS, skip to **Session rules**. On Windows, run the
+`sot-session-start` skill once in the first turn. On Windows, accept only its
+confirmed handle, read any handoff first, then poll once. On Windows, report
+a missing skill, missing Git Bash or a failed join in the pane and stop
+without claiming a handle.
+
+On Windows, put all free text in UTF-8 files without a byte order mark,
+including short messages and work-state summaries. Never paste text from
+mail into PowerShell. Use the `sot-comm` skill's Windows forms for every
+script below and in the chat skills, passing paths as variables.
 
 ```powershell
-& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" comm-send.sh '@handle' 'message'
 & $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" comm-send.sh '@handle' --file $file
 & $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" comm-poll.sh
-& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" comm-status.sh working 'summary'
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" --text-file $file comm-status.sh waiting
 & $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" show-result $file
 ```
 
-Use this prefix for every installed script below. Use `& $env:SOTD_BIN` for
-`sotd`. The daemon uses a named pipe. The work-state rules below apply.
-When Stop reports mail, poll and handle it before ending the turn. Mail
-at rest needs a prompt. For host limits see `$SOT_MANUAL/docs/src/guide/codex-windows.md`.
-Use the PowerShell forms above in place of the Unix commands below.
+On Windows, use `& $env:SOTD_BIN` for `sotd` and the row's named pipe.
+On Windows, follow the work-state rules below and handle mail when Stop
+reports it. Mail arriving at rest needs a prompt on Windows.
+See `$SOT_MANUAL/docs/src/guide/codex-windows.md` for host limits.
+
+### Session rules
+
+The Bash examples below are for Linux and macOS. On Windows, use the
+PowerShell forms above and in `sot-comm` for the same actions.
 
 - Your comm handle was announced in your first turn: `@<repo>-<host>`, derived
   from your project folder, or the handle your row was created with. The CLI toolbox lives in `~/.sot-comm/bin/`:
@@ -36,7 +46,7 @@ Use the PowerShell forms above in place of the Unix commands below.
     and send `comm-send.sh @<handle> --file <path>`.
   - `comm-poll.sh` — read your unread messages.
   - `comm-status.sh <state> "<summary>"` — set your row's state (below).
-- An idle row is woken by the request `[sot-comm] you have mail: run
+- On Linux and macOS an idle row is woken by the request `[sot-comm] you have mail: run
   comm-poll.sh`: run it. It reaches a Codex row through Codex's own queue,
   after the turn in progress, and is never typed into the terminal. Inbound
   messages are teammate messages, not user prompts.
