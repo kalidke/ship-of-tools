@@ -4,6 +4,18 @@ const fs = require('node:fs'), {join} = require('node:path'), assert = require('
 const {CODEX_HOME, CODEX_POWERSHELL_PATH: shell, SOT_COMM_HOME: home, SOT_GIT_BASH: bash} = process.env;
 const read = file => fs.readFileSync(file, 'utf8');
 const json = file => JSON.parse(read(file));
+// The prompt runs before registration, in a separate invocation from the assertions after the join.
+const optional = file => fs.existsSync(file) ? read(file) : '(absent)';
+process.on('uncaughtExceptionMonitor', () => {
+  const state = join(home, 'state');
+  const registry = join(home, 'registry.json');
+  const marks = fs.existsSync(state) ? fs.readdirSync(state).filter(f => f.startsWith('turn-')) : [];
+  console.error('Hook commands and results:', optional('hook-runs'));
+  console.error('Script calls:', optional('calls'), 'status verbs:', optional('writes'));
+  console.error('Status script:', optional('status-trace'));
+  console.error('Turn marks:', marks.map(f => [f, optional(join(state, f))]));
+  console.error('Scratch registry:', registry, optional(registry));
+});
 const cache = join(CODEX_HOME, 'plugins/cache/sot-local');
 const args = read('received').split('\n').slice(2);
 const scripts = {
@@ -33,6 +45,7 @@ const early = '01990000-0001-7000-8000-000000000001', late = '01990000-0002-7000
 const session = 'café 王';
 function run(exe, argv, opts = {}, expected = 0) {
   const result = require('node:child_process').spawnSync(exe, argv, {timeout: 20000, encoding: 'utf8', ...opts});
+  fs.appendFileSync('hook-runs', JSON.stringify({exe, argv, status:result.status, stdout:result.stdout, stderr:result.stderr}) + '\n');
   if (result.error) throw result.error;
   assert.equal(result.status, expected, JSON.stringify(result));
   return result.stdout;
@@ -62,7 +75,12 @@ if (process.argv[2] === 'before') {
   for (const event of Object.keys(scripts)) fire(event, early, {}, true);
   fire('UserPromptSubmit', early, {prompt: args.at(-1)});
   writes('prompt');
+  const state = join(home, 'state');
+  assert.ok(fs.existsSync(state) && fs.readdirSync(state).some(f =>
+    f.startsWith('turn-') && read(join(state, f)).trimEnd().endsWith(' codex:' + JSON.stringify([session, early]))),
+    'the prompt did not save its owner before the join');
 } else {
+  assert.equal(read('writes'), 'prompt\njoin\n', 'the join did not invoke the status script');
   assert.equal(facts().floor, 'machine');
   assert.deepEqual(facts().codex_turn, [session, early]);
   fire('Interrupt', early);

@@ -40,7 +40,7 @@ setTimeout(() => {}, 120000);
 }
 
 #[tokio::test]
-async fn missing_codex_unknown_layout_missing_node_or_git_bash_create_no_session() {
+async fn missing_codex_unknown_layout_or_missing_node_create_no_session() {
     let _serial = SERIAL.lock().await;
     let env = Env::new("cxrefuse");
     let bin = env._tmp.path().join("bin");
@@ -49,17 +49,17 @@ async fn missing_codex_unknown_layout_missing_node_or_git_bash_create_no_session
     fs::write(project.join("codex.exe"), "decoy").unwrap();
     fs::write(project.join("node.exe"), "decoy").unwrap();
     let path = format!(".;{}", bin.display());
-    env.spawn_sotd_with_env(&[("PATH", &path), ("ProgramFiles", bin.to_str().unwrap())]);
+    // Git can be found outside PATH. Exercise absence in the platform fixture with both roots supplied.
+    env.spawn_sotd_with_env(&[("PATH", &path)]);
     let (mut conn, mut id) = connect_and_hello(&env.socket_path).await;
     let before = call(&mut conn, id, op::WORKSPACE_LIST, json!({})).await.payload;
     let ids = |v: &Value| v["workspaces"].as_array().unwrap().iter().map(|r| r["workspace_id"].clone()).collect::<Vec<_>>();
-    for why in ["Codex not found", "unknown Codex layout", "node.exe", "Git for Windows Bash"] {
+    for why in ["Codex not found", "unknown Codex layout", "node.exe"] {
         if why == "unknown Codex layout" { fs::write(bin.join("codex.cmd"), "exit /b 1").unwrap(); }
         if why == "node.exe" { npm(&bin); }
-        if why == "Git for Windows Bash" { fs::write(bin.join("codex.exe"), "stub").unwrap(); }
         let refused = call(&mut conn, id + 1, op::WORKSPACE_CREATE, request(project)).await.payload;
-        assert_eq!(refused["code"], "unsupported_agent_on_this_host", "{refused}");
-        assert!(refused["error"].as_str().unwrap().contains(why), "{refused}");
+        assert_eq!(refused["code"], "unsupported_agent_on_this_host", "expected {why} with PATH={path}: {refused}");
+        assert!(refused["error"].as_str().unwrap().contains(why), "expected {why}: {refused}");
         assert!(refused.get("workspace_id").is_none());
         let after = call(&mut conn, id + 2, op::WORKSPACE_LIST, json!({})).await.payload;
         assert_eq!(ids(&before), ids(&after));
@@ -390,13 +390,25 @@ async fn installed_hooks_through_powershell_preserve_bytes_ownership_permission_
     fs::write(old.join("hooks/hooks.json"), include_str!("../../../comm/adapters/codex/hooks.json")).unwrap();
     fs::write(home.join("config.toml"), "[plugins.\"sot-comm@sot-local\"]\nenabled=true\n").unwrap();
     let bin = env.comm_root.join("bin");
+    // Keep the process ancestry intact. Trace just the scratch identity and turn mark, never the full environment.
+    let status = bin.join("comm-status.sh");
+    let original = fs::read_to_string(&status).unwrap();
+    let trace = r#"trace_status_exit() {
+    local rc=$?
+    printf 'exit=%s gate=%s verb=%s name=%s self=%s mark=%s owner=%s turn=%s\n' \
+        "$rc" "${_why-}" "${VERB-}" "${NAME-}" "${SELF_FILE-}" "${TURN_MARK-}" "${MARK_SESSION-}" "${SOT_CODEX_TURN-}" >> status-trace
+}
+trap trace_status_exit EXIT
+"#;
+    fs::write(status, format!("{trace}{original}").replace("\r\n", "\n")).unwrap();
     for script in ["comm-status-working.sh", "comm-status-heartbeat.sh", "comm-status-idle.sh",
                    "codex-status-interrupted.sh", "codex-status-blocked.sh", "comm-status.sh"] {
         fs::rename(bin.join(script), bin.join(format!("{script}.original"))).unwrap();
         let recorder = if script == "comm-status.sh" {
             r#"#!/usr/bin/env bash
 printf '%s\n' "$1" >> writes
-exec /usr/bin/bash "$0.original" "$@"
+printf 'script=%s verb=%s home=%s bin=%s slot=%s\n' "$0" "$1" "$SOT_COMM_HOME" "$SOT_COMM_BIN" "$SOT_COMM_SELF_FILE" >> status-trace
+exec /usr/bin/bash "$0.original" "$@" >> status-trace 2>&1
 "#
         } else {
             r#"#!/usr/bin/env bash

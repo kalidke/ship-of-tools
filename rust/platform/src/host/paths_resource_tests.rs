@@ -9,6 +9,26 @@ use std::time::Duration;
 const BOUND: Duration = Duration::from_secs(60);
 
 #[test]
+fn codex_without_git_bash_checks_both_the_search_path_and_the_system_installation() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = simplify_verbatim(tmp.path().canonicalize().unwrap());
+    let bin = root.join("bin");
+    let programs = root.join("Program Files");
+    std::fs::create_dir(&bin).unwrap();
+    std::fs::write(bin.join("codex.exe"), "stub").unwrap();
+    let path = std::env::join_paths([Path::new("."), &bin]).unwrap();
+    let lookup = || super::git_bash_in(&path, Some(&programs));
+    assert_eq!(lookup(), None);
+    let git = programs.join("Git");
+    std::fs::create_dir_all(git.join("bin")).unwrap();
+    std::fs::write(git.join("git-bash.exe"), "").unwrap();
+    assert_eq!(lookup(), None);
+    let bash = git.join("bin/bash.exe");
+    std::fs::write(&bash, "").unwrap();
+    assert_eq!(lookup(), Some(bash));
+}
+
+#[test]
 fn git_bash_comes_from_git_even_with_an_earlier_bash_on_path() {
     let tmp = tempfile::tempdir().unwrap();
     let root = simplify_verbatim(tmp.path().canonicalize().unwrap()).join("Git Tools");
