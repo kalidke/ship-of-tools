@@ -121,7 +121,11 @@ Each connection is one row of docs/integration.md, owned by its provider. Provid
 `is_servable_video`, `Signal::spawn_std`, `ContainedStd`, `ContainedStd::wait_within`, `sot_containment::process`, sot_protocol::annotation::split_frontmatter, sot_protocol::annotation::synced_against, sot_protocol::physical_scale::PhysicalScale, sot_protocol::physical_scale::parse_physical_scale.
 
 ## Folders
-- `examples/preview/` (repo root): sample files that previews are tried on.
+- `examples/preview/` (repo root): sample files that previews are tried on. An `.html` page there loads nothing from
+  an internet address, since a page in the preview pane reaches none, and every file it loads is tracked
+  (`pages/example_pages_tests.rs`, the gate's piece `tree examples`); `katex/` is the math library `sample.html`
+  loads, a copy of the project log's (`agents/claude/project-log/resources/assets/katex/`; each copy's `VERSION`
+  says which release it is, and no check holds the two the same).
 
 ## Files
 - `mod.rs`: the folder's module list.

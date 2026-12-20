@@ -242,7 +242,7 @@ that session's own REPL kept its process and a variable set before the restart, 
 restart on the hub) and by their own sessions on two window computers, and the comm matrix then passed between the hub
 and each, six lines of six. The maintainer used it that evening at a window, with the example page
 `examples/preview/sample.html` shown live in the preview pane, and reported that its figures and its video work, that
-its math is not rendered (PREVIEW-EXAMPLE-PAGE-MATH-BLANK, open), that Escape did not undo the preview pane's fill of
+its math is not rendered (PREVIEW-EXAMPLE-PAGE-MATH-BLANK, Closed), that Escape did not undo the preview pane's fill of
 the window (PANE-PAGE-ESCAPE-DID-NOT-UNDO-THE-PANE, Closed), and that the home page's key, three keys at once, is too
 hard to press for something meant to be opened often. On `main` since 2026-12-18, used by no person yet: the home
 page's key is `Ctrl+h` on every system, and Escape from a page in the preview pane is the window's, undoing the pane's
@@ -257,7 +257,12 @@ has the limits). Also on `main` since that day: a daemon started over ssh on a W
 to follow the release junction a non-administrator made, finds the release's files by the junction's target, where it
 had fallen back to the build machine's path and its sessions' REPLs never started, as a session operating the product
 there saw (RESOURCE-LOOKUP-FOLLOWED-THE-RELEASE-JUNCTION, Closed; its Windows test of that refusal is run by hand and
-has not run). A session that uses the shared workspace reported on 2026-12-17 a fault of it that the second candidate
+has not run). On `main` since 2026-12-20, seen by no person in a window yet: the example page draws its math with a
+copy of KaTeX kept in a folder beside it, written as the project log's pages write theirs, where it had loaded
+MathJax from an internet address, which a page in the preview pane never reaches; a test fails when an example page
+loads anything from an internet address or names a file that is not tracked. A page of a person's own that loads
+from the internet still gets nothing from it in the pane.
+A session that uses the shared workspace reported on 2026-12-17 a fault of it that the second candidate
 carries, not fixed yet (SHARED-ANSWERED-CHANGE-ABSENT-UNTIL-THE-NEXT-READ, open).
 v0.7.5 was published 2026-12-01. Its cut, its publish and what it carries are told below,
 where this page speaks of v0.7.5. v0.7.4 was published 2026-11-28; its cut, its installs and what it carries are
