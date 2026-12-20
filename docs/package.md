@@ -49,7 +49,7 @@ and tests whole; Order of passes says how a load is counted.
 | fe-ui | one UI thread owns all view state; one wgpu pass draws every pixel | 391 | 194 | 66 | 29 | no (3x) |
 | distribution | a box runs exactly one tagged release; install verifies before it writes; launch fails open | 211 | 308 | 30 | 18 | no (2.5x) |
 | chat | Slack's message JSON becomes one bounded wire record: identity, origin and bounds kept, edits and deletes told from new messages, no forged own post; the Slack calls (history paged and bound to its query, one post submitted once, reads paced by the retry header, names through a bounded cache) all leave through one HTTPS door that verifies the server, sends the bot authorization only to Slack hosts, and bounds time, admission and size; the Socket Mode listener acknowledges each envelope of its own app before any work and ends on another app's, keeps one socket at a time, and latches a gap for anything it loses | 24 | 27 | 45 | 1 | yes |
-| shared | a person's hub holds one key per joined workspace, owner-only, trusts only the server certificate its invitation pins, signs each request as the protocol says, reads every answer leniently, and keeps the copy of what the person may see and the queue of their unanswered changes and the changes the server refused on disk, owner-only, and keeps that copy in step with the server through one held read and the queue sent in order, retrying as the protocol says and saying in words why it waits or stopped; in the daemon, one workspace joined from an invitation given on standard input, its link started with no restart and kept across restarts, the page's three shared verbs answered from it, a session's read and change of it recorded as made through that session, and one status line | 41 | 65 | n/m | n/m | yes |
+| shared | a person's hub holds one key per joined workspace, owner-only, trusts only the server certificate its invitation pins, signs each request as the protocol says, reads every answer leniently, and keeps the copy of what the person may see and the queue of their unanswered changes and the changes the server refused on disk, owner-only, a change the server answered staying in its answers until a read has brought it into the copy, and keeps that copy in step with the server through one held read and the queue sent in order, retrying as the protocol says and saying in words why it waits or stopped; in the daemon, one workspace joined from an invitation given on standard input, its link started with no restart and kept across restarts, the page's three shared verbs answered from it, a session's read and change of it recorded as made through that session, and one status line | 43 | 69 | n/m | n/m | yes |
 | records | the manual says what is true now | 20 | 1 | 10 | 0 | yes |
 | total | | 1,959 | 2,087 | 305 | 404 | |
 
@@ -263,7 +263,12 @@ MathJax from an internet address, which a page in the preview pane never reaches
 loads anything from an internet address or names a file that is not tracked. A page of a person's own that loads
 from the internet still gets nothing from it in the pane.
 A session that uses the shared workspace reported on 2026-12-17 a fault of it that the second candidate
-carries, not fixed yet (SHARED-ANSWERED-CHANGE-ABSENT-UNTIL-THE-NEXT-READ, open).
+carries: between the server's answer to a person's change and the next read, the hub's answers held the change
+nowhere (SHARED-ANSWERED-CHANGE-ABSENT-UNTIL-THE-NEXT-READ, Closed). On `main` since 2026-12-20, used by no person
+yet: what the server applied of a change stays listed as waiting, marked `answered`, until a read has brought it into
+the copy, across a restart too, and is never sent again; it is released when the copy's records show it, and at the
+latest by the first complete read sent after the server's answer, which rests on a server answering a read from its
+state when it receives it (the protocol's own server does; its specification does not say so).
 v0.7.5 was published 2026-12-01. Its cut, its publish and what it carries are told below,
 where this page speaks of v0.7.5. v0.7.4 was published 2026-11-28; its cut, its installs and what it carries are
 told below, where this page speaks of the 0.7.4 candidates and of what `main` holds past 0.7.3. v0.7.3 was published

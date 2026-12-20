@@ -3933,3 +3933,20 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       took the three commits by fast-forward at 16:10. From the brief to `main`: 53 minutes (the build 10, the review
       11, the fixes 3, the records 1, the gate 7, the wait for the hosted run 18, and 3 between steps; a first hosted
       run on the first commit was cancelled when the review's fixes changed the tip).
+- The example page's math drawn by a library kept beside the page, 2026-12-20, three commits from a written brief and
+    a records commit: one builder and no reviewer; the maintaining session read the diff.
+    - The maintainer had reported on 2026-12-17, using 0.7.7-rc.2, that the example page's math is not rendered in the
+      preview pane (PREVIEW-EXAMPLE-PAGE-MATH-BLANK): the page loaded its math library from an internet address, which
+      a page in the pane never reaches. The brief was written at 07:40 and the commit made at 07:52: a copy of KaTeX
+      beside the page, the page's text rewritten, the rule's test (red on the page as it was, naming the address), the
+      gate's piece for it, and a helper test under a virtual display that finds KaTeX's output in the page.
+    - The maintaining session read the diff and asked for two fixes, made at 07:55 and 07:59. The page writes its math
+      with the project log's delimiters alone (the brief had asked both for those and for the dollar forms) and names
+      no key and no behavior of the window in its text. And the test resolves a loaded file's name as text: it had
+      joined the parts with the platform's separator and looked the result up in git's list of names, which would
+      have failed on Windows. A picture of the page drawn by a headless browser from disk showed both formulas
+      typeset. The records commit was made at 08:02.
+    - The scoped local gate was green on the third commit at 08:06 and on the tip at 08:12, and the branch's hosted
+      Rust run, started at 08:00 on the third commit, was green, all 46 jobs, at 08:23; `main` took the four commits
+      by fast-forward at 08:24. From the brief to `main`: 44 minutes (the build 12, the fixes 7, the records 3, the
+      wait for the hosted run 21, in which the gate ran twice, and 1 to land).
