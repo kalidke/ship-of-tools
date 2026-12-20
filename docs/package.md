@@ -262,6 +262,14 @@ copy of KaTeX kept in a folder beside it, written as the project log's pages wri
 MathJax from an internet address, which a page in the preview pane never reaches; a test fails when an example page
 loads anything from an internet address or names a file that is not tracked. A page of a person's own that loads
 from the internet still gets nothing from it in the pane.
+Also on `main` since that day, used by no person yet: a window chord held past the key repeat delay no longer sends
+its repeats to the program in a pane, where a held `Ctrl+h` with no home page set had sent Backspace to the agent
+pane, as a reviewer operating the window saw. A repeat belongs to whoever took its press, so a chord that acts once
+does nothing on its repeats whatever the first press changed (Escape held after it restored a maximized pane no
+longer reaches the agent), while moves, scrolls, page turns and the REPL's interrupt repeat as before; and the Linux
+web view helper no longer tells a chord again when a held key moves the keyboard onto a page
+(HELD-WINDOW-CHORD-REPEATS-REACH-THE-TERMINAL and HELD-CHORD-TOLD-AGAIN-BY-THE-LINUX-HELPER, Closed; input's
+contract has the limits).
 A session that uses the shared workspace reported on 2026-12-17 a fault of it that the second candidate
 carries: between the server's answer to a person's change and the next read, the hub's answers held the change
 nowhere (SHARED-ANSWERED-CHANGE-ABSENT-UNTIL-THE-NEXT-READ, Closed). On `main` since 2026-12-20, used by no person
