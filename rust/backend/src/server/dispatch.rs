@@ -327,7 +327,7 @@ async fn serve(frame: Frame, shared: &Shared) -> Result<HandlerOutput> {
         op::UPDATE_CHECK => crate::update::handle_update_check(req_id, update).await,
         op::UPDATE_APPLY => crate::update::handle_update_apply(req_id, fe_command_tx, leases).await,
         op::VERSION_QUERY => {
-            crate::clients::handle_version_query(req_id, clients, topology_store, topo_changed_tx, update).await
+            crate::clients::handle_version_query(req_id, clients, topology_store, topo_changed_tx, update, links).await
         }
         op::TOPOLOGY_SET => {
             crate::topology::set::handle_topology_set(

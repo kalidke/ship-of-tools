@@ -27,7 +27,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use sot_protocol::ops::{ClientVersion, UpdateState, WorkspaceListEntry};
+use sot_protocol::ops::{HubLink, Unlinked, ClientVersion, UpdateState, WorkspaceListEntry};
 use sot_topology::{self as topology, HostDecl, Topology};
 
 /// Hard per-host bound (item 4): one dead host must never hang the whole
@@ -70,7 +70,9 @@ pub enum Probe {
     Unreachable(String),
     /// Answered both `version.query` and `workspace.list`. `update` is the state of its update as it told it, `None`
     /// from a daemon built before it told one.
-    Up { build: String, reported_host: String, clients: Vec<ClientVersion>, rows: Vec<WorkspaceListEntry>, update: Option<UpdateState> },
+    /// `hub_link` is the link state it told on `version.query` (`DaemonVersion.hub_link`); on the hub, the computers that
+    /// hold no link.
+    Up { build: String, reported_host: String, clients: Vec<ClientVersion>, rows: Vec<WorkspaceListEntry>, update: Option<UpdateState>, hub_link: Option<HubLink> },
 }
 
 /// One attached client, grouped by (role, host) with a count — the CLIENTS
@@ -120,6 +122,9 @@ pub struct Row {
     /// The slugs of the Codex sessions this host's daemon listed as not woken by mail (`not_woken_by_mail`), in its list's
     /// order; empty where no daemon answered, and from a daemon built before the field.
     pub not_woken_by_mail: Vec<String>,
+    /// On the hub's row for a computer that should hold a link to it and holds none: since when, as the hub's daemon
+    /// told it (`Unlinked::words`). `None` everywhere else, and for a hub that told nothing.
+    pub hub_link: Option<String>,
 }
 
 /// The whole answer: every declared row (hosts, then monitor-only labels,
@@ -135,6 +140,9 @@ pub struct Report {
     pub hub_reachable: bool,
     /// This computer's daemon's one line for its shared workspace (`shared.status`), set by `run`; `None` where none was asked.
     pub shared: Option<String>,
+    /// This computer's own link to the hub, as its own daemon says it is down (`LinkDown::line`), whatever this computer
+    /// is declared; `None` when up, when this computer holds none and from a daemon that says nothing. Set by `run`.
+    pub hub_link: Option<String>,
 }
 
 /// Pure derivation: declared list + raw per-host probes -> the full,
@@ -153,6 +161,10 @@ pub fn report(topo: &Topology, probes: &BTreeMap<String, Probe>) -> Report {
         Some(Probe::Up { clients, .. }) => Some(clients.as_slice()),
         _ => None,
     };
+    let hub_unlinked: &[Unlinked] = match hub_probe {
+        Some(Probe::Up { hub_link: Some(l), .. }) => l.unlinked.as_slice(),
+        _ => &[],
+    };
     let hub_reachable = hub_clients.is_some();
     let active_frontend_of_hub = hub_clients.and_then(|clients| {
         clients.iter().find(|c| c.role == "fe" && c.active).map(|c| format!("fe@{}", c.host.clone().unwrap_or_else(|| "?".to_string())))
@@ -160,7 +172,7 @@ pub fn report(topo: &Topology, probes: &BTreeMap<String, Probe>) -> Report {
 
     let mut rows = Vec::new();
     for h in &topo.hosts {
-        rows.push(host_row(topo, h, probes.get(&h.name), hub_clients));
+        rows.push(host_row(topo, h, probes.get(&h.name), hub_clients, hub_unlinked));
     }
     for (label, target) in topo.monitor_targets() {
         if topo.host(&label).is_none() && topo.host(&target).is_none() {
@@ -172,20 +184,21 @@ pub fn report(topo: &Topology, probes: &BTreeMap<String, Probe>) -> Report {
                 clients: Vec::new(),
                 update: None,
                 not_woken_by_mail: Vec::new(),
+                hub_link: None,
             });
         }
     }
-    Report { rows, active_frontend_of_hub, hub_reachable, shared: None }
+    Report { rows, active_frontend_of_hub, hub_reachable, shared: None, hub_link: None }
 }
 
-fn host_row(topo: &Topology, h: &HostDecl, probe: Option<&Probe>, hub_clients: Option<&[ClientVersion]>) -> Row {
+fn host_row(topo: &Topology, h: &HostDecl, probe: Option<&Probe>, hub_clients: Option<&[ClientVersion]>, hub_unlinked: &[Unlinked]) -> Row {
     let declared = topology::declared_words(topo, h).join(",");
     let (daemon, rows, own_clients, update) = match (h.daemon, probe) {
         (false, _) if h.frontend => (DaemonCell::OwnNotDialed, None, None, None),
         (false, _) => (DaemonCell::NotDeclared, None, None, None),
         (true, None) => (DaemonCell::NotDialable, None, None, None),
         (true, Some(Probe::Unreachable(reason))) => (DaemonCell::Unreachable(unreachable_words(&h.name, reason)), None, None, None),
-        (true, Some(Probe::Up { build, reported_host, clients, rows, update })) => (
+        (true, Some(Probe::Up { build, reported_host, clients, rows, update, .. })) => (
             DaemonCell::Up { build: build.clone(), reported_host: reported_host.clone() },
             Some(phase_counts(rows)),
             Some(clients.as_slice()),
@@ -206,7 +219,8 @@ fn host_row(topo: &Topology, h: &HostDecl, probe: Option<&Probe>, hub_clients: O
         Some(Probe::Up { rows, .. }) => rows.iter().filter(|r| r.not_woken_by_mail).map(|r| r.slug.clone()).collect(),
         _ => Vec::new(),
     };
-    Row { host: h.name.clone(), declared, daemon, rows, clients, update, not_woken_by_mail }
+    let hub_link = hub_unlinked.iter().find(|u| u.host == h.name).map(Unlinked::words);
+    Row { host: h.name.clone(), declared, daemon, rows, clients, update, not_woken_by_mail, hub_link }
 }
 
 /// What a dial's error says when the connection ended before the first byte of the daemon's hello (`dial`'s
@@ -278,6 +292,11 @@ pub fn render_text(r: &Report) -> String {
             DaemonCell::Unreachable(reason) => format!("unreachable: {reason}"),
             DaemonCell::Up { build, reported_host } => format!("{build} up (host: {reported_host})"),
         };
+        // The hub's word for a computer that should hold a link to it and holds none, in that computer's own row.
+        let daemon = match &row.hub_link {
+            Some(words) => format!("{daemon}; hub link: {words}"),
+            None => daemon,
+        };
         let rows = match &row.rows {
             None => "-".to_string(),
             Some((total, by_phase, by_account)) => {
@@ -325,6 +344,9 @@ pub fn render_text(r: &Report) -> String {
             out.push_str(&format!("{host}: {slug} is not woken by mail: its Codex agent started without Ship of Tools' Codex hooks, so mail waits for its next turn; sot-fe restart {slug} on {host} starts it again in a new conversation\n"));
         }
     }
+    if let Some(line) = &r.hub_link {
+        out.push_str(&format!("{line}\n"));
+    }
     if let Some(shared) = &r.shared {
         out.push_str(&format!("{shared}\n"));
     }
@@ -357,6 +379,8 @@ pub fn render_json(r: &Report) -> String {
         rows_by_account: &'a [(String, usize)],
         /// The slugs of the Codex sessions the daemon listed as not woken by mail; empty where there are none.
         not_woken_by_mail: &'a [String],
+        /// The hub's words for a computer that holds no link to it, since when; null elsewhere.
+        hub_link: Option<&'a str>,
         clients: Vec<serde_json::Value>,
     }
     let empty: Vec<(String, usize)> = Vec::new();
@@ -385,6 +409,7 @@ pub fn render_json(r: &Report) -> String {
                 rows_by_phase: by_phase,
                 rows_by_account: by_account,
                 not_woken_by_mail: &row.not_woken_by_mail,
+                hub_link: row.hub_link.as_deref(),
                 clients: row
                     .clients
                     .iter()
@@ -398,6 +423,7 @@ pub fn render_json(r: &Report) -> String {
         "active_frontend_of_hub": r.active_frontend_of_hub,
         "hub_reachable": r.hub_reachable,
         "shared": r.shared,
+        "hub_link": r.hub_link,
     }))
     .expect("Report serializes")
 }
@@ -437,7 +463,7 @@ fn probe_blocking(endpoint: &str, self_host: &str) -> Probe {
         .and_then(|v| serde_json::from_value::<sot_protocol::ops::WorkspaceListRes>(v).ok())
         .map(|r| r.workspaces)
         .unwrap_or_default();
-    Probe::Up { build: res.daemon.app_version, reported_host: res.daemon.host, clients: res.clients, rows, update: res.daemon.update }
+    Probe::Up { build: res.daemon.app_version, reported_host: res.daemon.host, clients: res.clients, rows, update: res.daemon.update, hub_link: res.daemon.hub_link }
 }
 
 /// Every [`topology::dialable_hosts`] entry, probed concurrently (item 4:
@@ -460,6 +486,24 @@ async fn gather(topo: &Topology, self_host: &str) -> BTreeMap<String, Probe> {
         }
     }
     out
+}
+
+/// This computer's own link to the hub as its daemon says it, the line `sotd status` prints, or `None`. It asks the daemon
+/// of this computer whatever the computer is declared: a computer declared a window's computer alone holds a link too,
+/// and is not among the daemons `gather` probes.
+fn own_link_line(answer: Result<serde_json::Value, String>) -> Option<String> {
+    let res: sot_protocol::ops::VersionQueryRes = serde_json::from_value(answer.ok()?).ok()?;
+    res.daemon.hub_link?.down.map(|d| d.line())
+}
+
+async fn own_link(me: &str) -> Option<String> {
+    let (endpoint, host) = (topology::endpoint::local_endpoint(), me.to_string());
+    let answer = tokio::task::spawn_blocking(move || {
+        crate::topology::dial::dial_and_call(&endpoint, &host, sot_protocol::op::VERSION_QUERY, serde_json::json!({}), PROBE_TIMEOUT)
+    })
+    .await
+    .unwrap_or_else(|_| Err("the probe thread panicked".to_string()));
+    own_link_line(answer)
 }
 
 /// The line `sotd status` prints for the shared workspace: this computer's daemon's own, or why there is none.
@@ -513,6 +557,7 @@ pub async fn run(args: &[String]) -> i32 {
     let probes = gather(&topo, &me).await;
     let mut rep = report(&topo, &probes);
     rep.shared = Some(shared_line(&me).await);
+    rep.hub_link = own_link(&me).await;
     if json {
         println!("{}", render_json(&rep));
     } else {

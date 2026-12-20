@@ -567,6 +567,10 @@ owned by `docs/CLAUDE.md`.
   computer whose link fails says so where its sessions and its person look (`sotd status` there and the window's
   status for that computer), and the hub's status and a send's failure say since when a computer that should hold a
   link has held none.
+  Built on `main` since 2026-12-20, used by no person: the link's state is told on `version.query` (messaging's
+  contract), so the computer's own `sotd status` says the link is down since when and how many tries failed (the reason
+  is in that computer's daemon log), the hub's `sotd status` row and a send's reason say since when the hub has held no
+  link. Left open: the window's mark for that computer.
 - **WAKE-WITHHELD-BY-TEXT-IN-THE-BOX-UNSHOWN** [session] Seen by a session on 2026-12-13 on the hub: an idle Claude
   session's input box held one unsent character, so no wake was typed for eleven minutes, while a post of the
   maintainer's in its paired Slack channel waited as mail; once the character was deleted (by another session's

@@ -114,6 +114,9 @@ of each.
     `sotd status` names a host declared only `frontend` as `own, not dialed` in its daemon column
     (`own_not_dialed` in JSON): its own daemon is part of the role, while the status probes still follow
     `dial_endpoints`. This describes the declaration, without claiming a liveness probe of that daemon.
+    `sotd status` adds `; hub link: no link since ...` to the DAEMON cell of a computer that the hub's `version.query`
+    lists as holding no link, and prints below the table this computer's own `hub link: down since ...` line from its
+    own daemon; messaging's contract (`rust/backend/src/comm/CLAUDE.md`) has the words and the limits.
     A probe whose connection ended before the first byte of the daemon's hello reads `nothing answered on that computer
     (the connection closed before any reply)`. Behind the hub's relay socket that is every way the far end can fail to
     answer: the bridge finding no daemon, which is by design and the usual cause, but also a changed host key, no

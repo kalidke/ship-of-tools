@@ -561,6 +561,7 @@ pub async fn handle_version_query(
     topology: &crate::topology::store::TopologyStore,
     topo_tx: &broadcast::Sender<crate::topology::store::TopologyChanged>,
     update: &crate::update::Status,
+    links: &crate::comm::mail::links::Links,
 ) -> Result<HandlerOutput> {
     let read = update.reconcile().await;
     let state = sot_protocol::UpdateState { unread: !read, ..update.state() };
@@ -579,6 +580,9 @@ pub async fn handle_version_query(
         uptime_s: clients.uptime().as_secs(),
         update_line: state.line(),
         update: Some(state),
+        // On the hub, the computers `hosts.toml` declares that should hold a link and hold none; anywhere, this
+        // daemon's own link when it is down.
+        hub_link: links.state(&crate::comm::mail::hub_link::unlinked(&crate::comm::Env::process(), &links.hosts())),
     };
     let snap = clients.snapshot_with_active();
     let client_rows = snap

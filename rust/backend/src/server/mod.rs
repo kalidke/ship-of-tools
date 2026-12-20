@@ -110,8 +110,10 @@ pub async fn run(opts: Opts) -> Result<()> {
         .context("scanning the workspace registry")?;
     tracing::info!(count = n, "workspaces scanned from disk");
     // The daemon holds the link to the hub and files for its own comm folder
-    // (0031 Part 3); a box with no such link returns at once.
-    tokio::spawn(crate::comm::mail::hub_link::run());
+    // (0031 Part 3); a box with no such link returns at once. The same table holds the daemons linked to this one
+    // (`link`-role connections): `comm.file` offers them what this folder does not list.
+    let links = crate::comm::mail::links::Links::default();
+    tokio::spawn(crate::comm::mail::hub_link::run(links.clone()));
     // The registry alone holds the row: a same-slug create that replaces it frees this one's watcher and children.
     seed_default_row(&opts, &files_mode, &workspaces);
 
@@ -197,9 +199,6 @@ pub async fn run(opts: Opts) -> Result<()> {
     // UI notification bus: `agent.send` publishes an empty-target notification here (the nav envelope, the ROI
     // echo); each connection subscribes and writes it as an `agent.message` evt frame. It never carries mail.
     let (agent_events_tx, _agent_events_rx) = broadcast::channel::<AgentMessage>(256);
-
-    // The daemons linked to this one (`link`-role connections): `comm.file` offers them what this folder does not list.
-    let links = crate::comm::mail::links::Links::default();
 
     // FE-command bus (ADR 0025): parallel to the agent-relay bus, typed
     // `FeCommandEvt`. `fe.command.send` publishes here; each connection

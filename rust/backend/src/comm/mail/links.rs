@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use futures_util::stream::{FuturesUnordered, StreamExt};
-use sot_protocol::{op, CommFileReq, Frame};
+use sot_protocol::{op, CommFileReq, Frame, HubLink, LinkDown, Unlinked};
 use tokio::sync::{mpsc, oneshot};
 
 /// The code of a refusal that rests on a link that never answered: the handle may still have been filed.
@@ -19,13 +19,31 @@ pub struct Offer {
 }
 
 /// Every attached link: its declared host and the channel its connection reads offers from.
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct Links(Arc<Mutex<Attached>>);
 
+impl Default for Links {
+    fn default() -> Self {
+        Self(Arc::new(Mutex::new(Attached { started: unix_now(), ..Attached::default() })))
+    }
+}
+
+/// The links, and the state of this daemon's own link to the hub, held in memory and told on `version.query`
+/// (`sot_protocol::HubLink`); a restart of this daemon forgets both.
 #[derive(Default)]
 struct Attached {
     next_key: u64,
     by_key: BTreeMap<u64, (String, mpsc::Sender<Offer>)>,
+    /// When this daemon started, in unix seconds.
+    started: u64,
+    /// When each computer's link last ended: the hub's words for a computer with no link read it.
+    ended: BTreeMap<String, u64>,
+    /// This daemon's own link to the hub while it is down (`hub_link::hold_link` is its one writer).
+    own: Option<LinkDown>,
+}
+
+pub(crate) fn unix_now() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
 
 /// A link connection's side of `Links`: the offers its connection writes, the answers still owed to them, and its
@@ -38,7 +56,35 @@ pub struct LinkEnd {
     next_id: u64,
 }
 
+impl Attached {
+    fn unlinked(&self, host: &str) -> Unlinked {
+        match self.ended.get(host) {
+            Some(t) => Unlinked { host: host.to_string(), since: *t, daemon_start: false },
+            None => Unlinked { host: host.to_string(), since: self.started, daemon_start: true },
+        }
+    }
+}
+
 impl Links {
+    /// Sets or clears this daemon's own link's down state; `None` is up.
+    pub fn set_own(&self, down: Option<LinkDown>) {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).own = down;
+    }
+
+    /// What this daemon says of the link to the hub: its own when down, and for each of `missing` (the computers that
+    /// should hold a link and hold none, `hub_link::unlinked`) since when. `None` when nothing is down.
+    pub fn state(&self, missing: &[String]) -> Option<HubLink> {
+        let attached = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let unlinked = missing.iter().map(|h| attached.unlinked(h)).collect::<Vec<_>>();
+        let link = HubLink { down: attached.own.clone(), unlinked };
+        (link.down.is_some() || !link.unlinked.is_empty()).then_some(link)
+    }
+
+    /// `host`'s missing link, as a send's reason and the hub's status tell it.
+    pub fn unlinked(&self, host: &str) -> Unlinked {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).unlinked(host)
+    }
+
     /// Enters a `link`-role connection that declared `host`. A computer holds one link, its newest: a box that slept
     /// and came back must not leave a dead link answering for it. The older connection gets no more offers, and ends
     /// by its own close or silence.
@@ -48,6 +94,7 @@ impl Links {
         attached.by_key.retain(|_, (held, _)| *held != host);
         let key = attached.next_key;
         attached.next_key += 1;
+        attached.ended.remove(&host);
         attached.by_key.insert(key, (host, tx));
         LinkEnd { links: self.clone(), key, offers, owed: HashMap::new(), next_id: 1 }
     }
@@ -130,7 +177,11 @@ impl LinkEnd {
 
 impl Drop for LinkEnd {
     fn drop(&mut self) {
-        self.links.0.lock().unwrap_or_else(PoisonError::into_inner).by_key.remove(&self.key);
+        let mut attached = self.links.0.lock().unwrap_or_else(PoisonError::into_inner);
+        // An entry a newer link of the same computer replaced is gone already, and that computer holds a link.
+        if let Some((host, _)) = attached.by_key.remove(&self.key) {
+            attached.ended.insert(host, unix_now());
+        }
     }
 }
 

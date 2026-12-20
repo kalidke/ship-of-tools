@@ -15,7 +15,9 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use sot_protocol::{codec, op, CommFileReq, Frame, HelloReq, Kind};
+use sot_protocol::{codec, op, CommFileReq, Frame, HelloReq, Kind, LinkDown};
+
+use crate::comm::mail::links::Links;
 
 
 const BACKOFF_FLOOR: Duration = Duration::from_secs(1);
@@ -30,7 +32,7 @@ const PING_EVERY: Duration = Duration::from_secs(30);
 /// the codec's 1 MiB cap.
 const SILENT_PINGS: u32 = 3;
 
-pub async fn run() {
+pub async fn run(links: Links) {
     // The daemon's entry for the link: everything below reads this value, not the process.
     let env = crate::comm::Env::process();
     // Before the first connection: a failed move leaves the old inbox where it was.
@@ -49,7 +51,7 @@ pub async fn run() {
     };
     let name = format!("sotd-{self_host}");
     tracing::info!(%recipe, %name, "hub link starting");
-    hold_link(&env, &recipe, &self_host, &name, sot_containment::process()).await;
+    hold_link(&env, &recipe, &self_host, &name, sot_containment::process(), &links).await;
 }
 
 /// Keep the link up until `sig` fires; it never reconnects after.
@@ -59,24 +61,47 @@ async fn hold_link(
     self_host: &str,
     name: &str,
     sig: &'static sot_containment::Signal,
+    links: &Links,
 ) {
     // One rule with the window's control transport and the attach worker: the wait starts over only after a link
     // that lasted `STABLE`.
     let mut redial = sot_platform::host::redial::Redial::new(BACKOFF_FLOOR, BACKOFF_CAP);
+    // This daemon's one record of its link's failures, told on `version.query` through `links`: the first failure of
+    // the current run, and how many tries have failed since. A link whose hello was answered ends the run.
+    let mut run: Option<LinkDown> = None;
     loop {
         if sig.is_fired() {
             return;
         }
         let began = Instant::now();
-        match link_once(env, recipe, self_host, name, sig).await {
+        let up = std::sync::atomic::AtomicBool::new(false);
+        let on_up = || {
+            up.store(true, std::sync::atomic::Ordering::SeqCst);
+            links.set_own(None);
+        };
+        let ended = link_once(env, recipe, self_host, name, sig, &on_up).await;
+        match &ended {
             Ok(()) => tracing::info!("hub link closed"),
             Err(e) => tracing::warn!("hub link dropped: {e}"),
         }
+        run = after_attempt(run, up.load(std::sync::atomic::Ordering::SeqCst), ended.is_err(), crate::comm::mail::links::unix_now());
+        links.set_own(run.clone());
         let wait = redial.after(began.elapsed());
         tokio::select! {
             _ = tokio::time::sleep(wait) => {}
             _ = sig.fired() => return,
         }
+    }
+}
+
+/// The run of failures after one attempt ended: a link that was up starts a new run, and a failure counts in the run it
+/// ends in. `None` is no run, which is up or not yet tried.
+fn after_attempt(run: Option<LinkDown>, was_up: bool, failed: bool, now: u64) -> Option<LinkDown> {
+    let run = if was_up { None } else { run };
+    match (run, failed) {
+        (Some(down), true) => Some(LinkDown { tries: down.tries.saturating_add(1), ..down }),
+        (None, true) => Some(LinkDown { since: now, tries: 1 }),
+        (run, false) => run,
     }
 }
 
@@ -137,6 +162,7 @@ async fn link_once(
     self_host: &str,
     name: &str,
     sig: &'static sot_containment::Signal,
+    on_up: &(dyn Fn() + Sync),
 ) -> Result<(), String> {
     let mut cmd = spawn_link(recipe)?;
     let mut contained = sig.spawn(&mut cmd).map_err(|e| format!("spawn {recipe}: {e}"))?;
@@ -159,7 +185,7 @@ async fn link_once(
         });
     }
     let result = tokio::select! {
-        result = converse(env, &mut tx, &mut rx, self_host, name) => result,
+        result = converse(env, &mut tx, &mut rx, self_host, name, on_up) => result,
         // The daemon is shutting down: the signal has already killed the
         // child's tree.
         _ = sig.fired() => return Ok(()),
@@ -185,7 +211,7 @@ async fn read_owned<R: tokio::io::AsyncBufRead + Unpin>(rx: &mut R) -> (&mut R, 
     (rx, read)
 }
 
-async fn converse<W, R>(env: &crate::comm::Env, tx: &mut W, rx: &mut R, self_host: &str, name: &str) -> Result<(), String>
+async fn converse<W, R>(env: &crate::comm::Env, tx: &mut W, rx: &mut R, self_host: &str, name: &str, on_up: &(dyn Fn() + Sync)) -> Result<(), String>
 where
     W: tokio::io::AsyncWrite + Unpin,
     R: tokio::io::AsyncBufRead + Unpin,
@@ -238,6 +264,7 @@ where
                     return Err(format!("hello refused: {err}"));
                 }
                 answered = true;
+                on_up();
             }
             continue;
         }

@@ -74,7 +74,7 @@ async fn file_request(env: Env, req: &CommFileReq, links: &crate::comm::mail::li
                 .await
                 .context("comm.file topology join")?;
             if !unlinked.is_empty() {
-                let unlinked = unlinked.join(", ");
+                let unlinked = unlinked.iter().map(|host| format!("{host} ({})", links.unlinked(host).words())).collect::<Vec<_>>().join(", ");
                 verdict = verdict.map_err(|(code, error)| if code == no_answer {
                     (code, format!("{error}; not linked: {unlinked}"))
                 } else {

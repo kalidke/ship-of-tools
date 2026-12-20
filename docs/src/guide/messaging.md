@@ -44,6 +44,16 @@ If directed mail is waiting when a Codex turn tries to finish, its Stop hook ask
 After the mail is read, the turn can finish. If a writer holds the inbox lock past the read timeout,
 the hook lets the turn finish and checks again at the next turn end.
 
+A computer that you reach the hub from with a window, declared `frontend = true` in `hosts.toml` and not the hub
+itself, runs a daemon that holds a link to the hub, which is how mail from the others reaches its sessions with the
+window closed. Computers that reach the hub through a reverse tunnel hold none. When a send's reason says
+`not linked: <computer> (no link since ...)`, the hub has held no link from that computer since the time shown (UTC)
+or, as the words say, since the hub's daemon started; a restart of the hub's daemon turns an older outage into that.
+On the hub, `sotd status` adds `hub link: no link since ...` to that computer's row. On the computer, `sotd status`
+prints `hub link: down since ...; <n> tries have failed; ...` while its own link is down, and the window marks the
+computer's sessions. The reason for a failure is in that computer's daemon log (`sotd log-path` prints where). No
+line means the link is up, is being made, or the daemon is too old to say.
+
 ## A message wakes the recipient
 
 An idle session does not have to be polling. A message that lands for a session

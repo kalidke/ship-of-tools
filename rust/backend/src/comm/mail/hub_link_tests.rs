@@ -1,5 +1,6 @@
 use super::*;
 use crate::comm::Env;
+use sot_protocol::LinkDown;
 use std::path::PathBuf;
 
 thread_local! {
@@ -28,7 +29,7 @@ async fn shutdown_kills_the_link_child_and_never_reconnects() {
     STUB_PROGRAM.set(Some(stub.to_string_lossy().into_owned()));
     let sig: &'static sot_containment::Signal = Box::leak(Box::new(sot_containment::Signal::new()));
     let recipe = sot_topology::ssh_bridge::SshRecipe::new("hub", None).unwrap();
-    let task = tokio::spawn(async move { hold_link(&Env::empty(), &recipe, "self", "sotd-self", sig).await });
+    let task = tokio::spawn(async move { hold_link(&Env::empty(), &recipe, "self", "sotd-self", sig, &Links::default()).await });
     let began = Instant::now();
     // Spawn completes before the stub's first line has run; fire only once
     // that line has written the counter, so the one-spawn precondition is true.
@@ -182,7 +183,7 @@ async fn answers_to_offers(env: &Env, self_host: &str, handles: &[&str]) -> Vec<
     let (host, env) = (self_host.to_string(), env.clone());
     let link = tokio::spawn(async move {
         let (mut tx, mut rx) = (link_tx, codec::buffered(link_rx));
-        converse(&env, &mut tx, &mut rx, &host, "sotd-test").await
+        converse(&env, &mut tx, &mut rx, &host, "sotd-test", &|| {}).await
     });
     let mut hub_rx = codec::buffered(hub_rx);
     let (hello, _) = codec::read_frame(&mut hub_rx).await.expect("the link's hello");
@@ -282,7 +283,7 @@ async fn a_hub_silent_for_three_ping_intervals_ends_the_link() {
         let hub = tokio::spawn(fake_hub(hub_rx, hub_tx, hello, pings, events));
         let (mut tx, mut rx) = (link_tx, codec::buffered(link_rx));
         let began = tokio::time::Instant::now();
-        let ended = tokio::time::timeout(Duration::from_secs(1200), converse(&Env::empty(), &mut tx, &mut rx, "self", "sotd-self")).await;
+        let ended = tokio::time::timeout(Duration::from_secs(1200), converse(&Env::empty(), &mut tx, &mut rx, "self", "sotd-self", &|| {})).await;
         let took = began.elapsed();
         drop((tx, rx));
         let answered = hub.await.unwrap();
@@ -331,7 +332,7 @@ async fn a_failed_link_names_an_ssh_line_that_is_not_utf8() {
     STUB_PROGRAM.set(Some(stub.to_string_lossy().into_owned()));
     let sig: &'static sot_containment::Signal = Box::leak(Box::new(sot_containment::Signal::new()));
     let recipe = sot_topology::ssh_bridge::SshRecipe::new("hub", None).unwrap();
-    let ended = tokio::time::timeout(Duration::from_secs(30), link_once(&Env::empty(), &recipe, "self", "sotd-self", sig)).await;
+    let ended = tokio::time::timeout(Duration::from_secs(30), link_once(&Env::empty(), &recipe, "self", "sotd-self", sig, &|| {})).await;
     STUB_PROGRAM.set(None);
     let why = ended.expect("the link ends when its ssh exits").expect_err("a stub that exits fails the link");
     assert!(why.ends_with(": Permission denied \u{fffd} (publickey)."), "{why}");
@@ -346,7 +347,7 @@ async fn a_silent_hub_ends_the_link_without_a_stale_ssh_line() {
     STUB_PROGRAM.set(Some(silent_hub_ssh(dir.path())));
     let sig: &'static sot_containment::Signal = Box::leak(Box::new(sot_containment::Signal::new()));
     let recipe = sot_topology::ssh_bridge::SshRecipe::new("hub", None).unwrap();
-    let link = tokio::spawn(async move { link_once(&Env::empty(), &recipe, "self", "sotd-self", sig).await });
+    let link = tokio::spawn(async move { link_once(&Env::empty(), &recipe, "self", "sotd-self", sig, &|| {}).await });
     // A running blocking task holds the paused clock, so the link has the stub's warning and reply before it waits.
     let said = dir.path().join("said");
     tokio::task::spawn_blocking(move || {
@@ -371,7 +372,7 @@ async fn a_link_cut_for_silence_is_dialled_again() {
     STUB_PROGRAM.set(Some(silent_hub_ssh(dir.path())));
     let sig: &'static sot_containment::Signal = Box::leak(Box::new(sot_containment::Signal::new()));
     let recipe = sot_topology::ssh_bridge::SshRecipe::new("hub", None).unwrap();
-    let task = tokio::spawn(async move { hold_link(&Env::empty(), &recipe, "self", "sotd-self", sig).await });
+    let task = tokio::spawn(async move { hold_link(&Env::empty(), &recipe, "self", "sotd-self", sig, &Links::default()).await });
     // Each link is one process group. The paused clock runs the 90 s cut and the redial in a moment of real time.
     let (began, mut seen) = (Instant::now(), Vec::new());
     while seen.len() < 2 {
@@ -392,4 +393,71 @@ fn a_cursor_past_the_end_reads_from_the_start() {
     std::fs::write(home.join("read/a.fe.cursor"), "99").unwrap();
     assert_eq!(move_fe_inbox_in(&Env::empty(), &dir, &home), Ok(3));
     assert_eq!(msgs(&home, "a"), ["a-read", "a-unread"]);
+}
+
+fn down(since: u64, tries: u32) -> Option<LinkDown> {
+    Some(LinkDown { since, tries })
+}
+
+/// A link that has failed twice is told since the first failure with two tries, a link whose hello was answered ends
+/// the run, and a failure after an up link starts a new one.
+#[test]
+fn a_run_of_failures_counts_from_its_first_and_a_link_that_came_up_ends_it() {
+    let run = after_attempt(None, false, true, 100);
+    assert_eq!(run, down(100, 1));
+    let run = after_attempt(run, false, true, 130);
+    assert_eq!(run, down(100, 2), "since is the first failure's, tries are counted");
+    assert_eq!(after_attempt(run.clone(), true, false, 160), None, "a link that came up ends the run");
+    assert_eq!(after_attempt(run, true, true, 160), down(160, 1), "a failure after an up link starts a new run");
+    assert_eq!(after_attempt(None, false, false, 5), None, "a closed link that never failed tells nothing");
+}
+
+/// The hello's answer is what ends the run: `converse` calls `on_up` once the hub answered the hello and not before.
+#[tokio::test]
+async fn the_link_is_up_when_the_hello_is_answered() {
+    for (hello, expected) in [(true, 1usize), (false, 0)] {
+        let (client_tx, hub_rx) = tokio::io::duplex(4096);
+        let (hub_tx, client_rx) = tokio::io::duplex(4096);
+        let hub = tokio::spawn(fake_hub(hub_rx, hub_tx, hello, false, vec![]));
+        let (mut tx, mut rx) = (client_tx, tokio::io::BufReader::new(client_rx));
+        let calls = std::sync::atomic::AtomicUsize::new(0);
+        let on_up = || {
+            calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        };
+        let _ = tokio::time::timeout(Duration::from_millis(500), converse(&Env::empty(), &mut tx, &mut rx, "self", "sotd-self", &on_up)).await;
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), expected, "hello answered: {hello}");
+        hub.abort();
+    }
+}
+
+/// The holder clears its own state when the hello is answered: a down state set before the link is up is gone once
+/// the hub has answered, while the link is still held.
+#[cfg(unix)]
+#[tokio::test(start_paused = true)]
+async fn an_answered_hello_clears_the_told_state_while_the_link_is_held() {
+    let dir = tempfile::tempdir().unwrap();
+    STUB_PROGRAM.set(Some(silent_hub_ssh(dir.path())));
+    let sig: &'static sot_containment::Signal = Box::leak(Box::new(sot_containment::Signal::new()));
+    let recipe = sot_topology::ssh_bridge::SshRecipe::new("hub", None).unwrap();
+    let links = Links::default();
+    // A state an earlier attempt told.
+    links.set_own(down(1, 3));
+    let held = links.clone();
+    let task = tokio::spawn(async move { hold_link(&Env::empty(), &recipe, "self", "sotd-self", sig, &held).await });
+    // A running blocking task holds the paused clock, so the stub's hello is answered before the 90 s cut.
+    let said = dir.path().join("said");
+    tokio::task::spawn_blocking(move || {
+        let began = Instant::now();
+        while !said.exists() {
+            assert!(began.elapsed() < Duration::from_secs(5), "the stub never spoke");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        std::thread::sleep(Duration::from_millis(300));
+    })
+    .await
+    .unwrap();
+    assert_eq!(links.state(&[]), None, "the answered hello cleared the state");
+    sig.fire().expect("fire");
+    tokio::time::timeout(Duration::from_secs(3), task).await.expect("the link loop outlived the shutdown").expect("link task");
+    STUB_PROGRAM.set(None);
 }

@@ -657,6 +657,8 @@ pub use shown::*;
 mod page_words;
 pub use page_words::*;
 
+mod hub_link;
+pub use hub_link::*;
 mod update;
 pub use update::*;
 

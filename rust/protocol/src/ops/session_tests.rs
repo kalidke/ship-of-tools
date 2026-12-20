@@ -377,6 +377,7 @@ mod version_query_tests {
                 uptime_s: 10_800,
                 update: None,
                 update_line: String::new(),
+                hub_link: None,
             },
             clients: vec![ClientVersion {
                 client_id: "fe-1".into(),
@@ -440,6 +441,7 @@ mod version_query_tests {
             uptime_s: 5,
             update: None,
             update_line: String::new(),
+            hub_link: None,
         };
         let json = serde_json::to_value(&new).unwrap();
         let old: DaemonVersion066 = serde_json::from_value(json).expect("an older reader parses the new answer");

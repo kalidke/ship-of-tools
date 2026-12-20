@@ -444,6 +444,11 @@ pub struct DaemonVersion {
     /// value never refuses the answer.
     #[serde(default, skip_deserializing, skip_serializing_if = "String::is_empty")]
     pub update_line: String,
+    /// The state of this daemon's link to the hub (`HubLink`): its own when it is down and, on the hub, each computer
+    /// that holds none. Left out when nothing is down, absent from a daemon built before the field, and a value that
+    /// is not a link state reads as none.
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "super::hub_link::lenient_hub_link")]
+    pub hub_link: Option<HubLink>,
 }
 
 /// One box this daemon has heard `fe.sessions` from whose connection has

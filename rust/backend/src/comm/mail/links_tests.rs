@@ -102,3 +102,48 @@ async fn a_dropped_link_leaves_and_its_owed_answers_end() {
     );
     assert_eq!(links.offer(&req("live"), WITHIN).await, None, "the dropped link is no longer attached");
 }
+
+/// The hub's words for a computer that holds no link: one never linked is told since the daemon started, one whose link
+/// ended since then, and one linked again is told no more. A link a newer one of its computer replaced is no end.
+#[tokio::test]
+async fn the_hub_tells_since_when_a_computer_has_had_no_link() {
+    let links = Links::default();
+    let missing = ["far".to_string()];
+    let never = links.state(&missing).expect("a computer with no link is told").unlinked;
+    assert_eq!((never[0].host.as_str(), never[0].daemon_start), ("far", true));
+    assert!(never[0].words().starts_with("no link since the hub's daemon started, 20"));
+    // A link that ends at a known time.
+    links.0.lock().unwrap().ended.insert("far".to_string(), 1_766_243_040);
+    let ended = links.state(&missing).unwrap().unlinked;
+    assert_eq!(ended[0].words(), "no link since 2025-12-20 15:04 UTC");
+    // Linked again: nothing is told.
+    let end = links.attach("far".into());
+    assert!(links.0.lock().unwrap().ended.is_empty());
+    assert_eq!(links.state(&[]), None);
+    // Its end is recorded now; a replaced link's end is not one.
+    let newer = links.attach("far".into());
+    drop(end);
+    assert!(links.0.lock().unwrap().ended.is_empty(), "the replaced link's end is no end of the computer's link");
+    drop(newer);
+    assert!(links.0.lock().unwrap().ended.contains_key("far"));
+}
+
+/// A send's reason reads the same words as the status: `(no link since ...)` per computer.
+#[tokio::test]
+async fn a_send_s_reason_names_each_missing_computer_with_since_when() {
+    let links = Links::default();
+    links.0.lock().unwrap().ended.insert("ended-box".to_string(), 1_766_243_040);
+    assert_eq!(links.unlinked("ended-box").words(), "no link since 2025-12-20 15:04 UTC");
+    assert!(links.unlinked("never-box").words().starts_with("no link since the hub's daemon started"));
+}
+
+/// A computer's own down link is told with the hub's list, and clears when it is set up again.
+#[tokio::test]
+async fn a_computers_own_down_link_is_told_and_clears() {
+    let links = Links::default();
+    assert_eq!(links.state(&[]), None);
+    links.set_own(Some(sot_protocol::LinkDown { since: 5, tries: 2 }));
+    assert_eq!(links.state(&[]).unwrap().down, Some(sot_protocol::LinkDown { since: 5, tries: 2 }));
+    links.set_own(None);
+    assert_eq!(links.state(&[]), None);
+}

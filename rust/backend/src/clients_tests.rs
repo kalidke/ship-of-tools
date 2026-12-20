@@ -469,7 +469,7 @@ mod fe_sessions_tests {
             std::env::temp_dir().join(format!("sot-fe-sessions-blocker1-test-{}", std::process::id())),
         );
         let update = crate::update::Status::new(crate::update::Chase::Unchecked, false, || None);
-        let out = handle_version_query(1, &clients, &topology, &topo_tx, &update)
+        let out = handle_version_query(1, &clients, &topology, &topo_tx, &update, &crate::comm::mail::links::Links::default())
             .await
             .expect("handler ok");
         let payload = &out[0].0.payload;
@@ -512,7 +512,7 @@ mod update_state_tests {
         let topology = crate::topology::store::TopologyStore::new(dir.path().join("hosts.toml"));
         let (clients, topology, topo_tx, status) = (&clients, &topology, &topo_tx, &status);
         let ask = || async move {
-            let out = handle_version_query(1, clients, topology, topo_tx, status).await.expect("handler ok");
+            let out = handle_version_query(1, clients, topology, topo_tx, status, &crate::comm::mail::links::Links::default()).await.expect("handler ok");
             out[0].0.payload["daemon"]["update"].clone()
         };
         assert_eq!(ask().await, serde_json::json!({"phase": "unchecked"}), "nothing armed, no check yet");
@@ -532,7 +532,7 @@ mod update_state_tests {
             "a pointer armed since the last answer"
         );
         // The daemon's own line beside the state, for a reader that cannot word one.
-        let out = handle_version_query(1, clients, topology, topo_tx, status).await.expect("handler ok");
+        let out = handle_version_query(1, clients, topology, topo_tx, status, &crate::comm::mail::links::Links::default()).await.expect("handler ok");
         assert_eq!(
             out[0].0.payload["daemon"]["update_line"],
             "9.9.9 ready: applies when that computer's sotd.service next starts (a start of Ship of Tools there, or a restart of the service)"
@@ -600,7 +600,7 @@ mod update_state_bound_tests {
         let ask = |id: u64| {
             let (clients, topology, topo_tx, status) = (clients.clone(), topology.clone(), topo_tx.clone(), status.clone());
             tokio::spawn(async move {
-                let out = handle_version_query(id, &clients, &topology, &topo_tx, &status).await.expect("handler ok");
+                let out = handle_version_query(id, &clients, &topology, &topo_tx, &status, &crate::comm::mail::links::Links::default()).await.expect("handler ok");
                 out[0].0.payload["daemon"].clone()
             })
         };

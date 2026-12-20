@@ -117,6 +117,7 @@ fn renders_the_plans_worked_example_declared_and_derived_columns() {
             clients: vec![cv("fe", "desktop", true), cv("fe", "laptop", false), cv("bridge", "server-a", false), cv("bridge", "server-a", false)],
             rows: vec![ws(Some("READY"), ""); 3],
             update: None,
+            hub_link: None,
         },
     );
     // `laptop` never gets a `Probe` at all — this fixture simply omits
@@ -152,6 +153,7 @@ fn rows_cell_names_a_non_default_account_but_stays_compact_without_one() {
             clients: Vec::new(),
             rows: vec![ws(Some("READY"), ""), ws(Some("READY"), "team"), ws(Some("READY"), "team")],
             update: None,
+            hub_link: None,
         },
     );
     let text = render_text(&report(&topo, &probes));
@@ -160,7 +162,7 @@ fn rows_cell_names_a_non_default_account_but_stays_compact_without_one() {
     let mut default_only_probes = BTreeMap::new();
     default_only_probes.insert(
         "hub-a".to_string(),
-        Probe::Up { build: "0.6.0-rc.29".to_string(), reported_host: "hub-a".to_string(), clients: Vec::new(), rows: vec![ws(Some("READY"), ""); 2], update: None },
+        Probe::Up { build: "0.6.0-rc.29".to_string(), reported_host: "hub-a".to_string(), clients: Vec::new(), rows: vec![ws(Some("READY"), ""); 2], update: None, hub_link: None },
     );
     let default_only_text = render_text(&report(&topo, &default_only_probes));
     assert!(default_only_text.contains("2 (ready:2) - not reported\n"), "{default_only_text}");
@@ -171,7 +173,7 @@ fn rows_cell_names_a_non_default_account_but_stays_compact_without_one() {
 fn a_host_with_no_daemon_flag_at_all_is_never_probed_and_renders_a_dash() {
     let topo = Topology { hub: "hub-a".to_string(), hosts: vec![host("hub-a", true, false), host("shell-only", false, false)], monitor: Vec::new(), warnings: Vec::new() };
     let mut probes = BTreeMap::new();
-    probes.insert("hub-a".to_string(), Probe::Up { build: "0.6.0".to_string(), reported_host: "hub-a".to_string(), clients: Vec::new(), rows: Vec::new(), update: None });
+    probes.insert("hub-a".to_string(), Probe::Up { build: "0.6.0".to_string(), reported_host: "hub-a".to_string(), clients: Vec::new(), rows: Vec::new(), update: None, hub_link: None });
     let rep = report(&topo, &probes);
     let row = rep.rows.iter().find(|r| r.host == "shell-only").expect("row present");
     assert_eq!(row.daemon, DaemonCell::NotDeclared);
@@ -183,7 +185,7 @@ fn a_host_with_no_daemon_flag_at_all_is_never_probed_and_renders_a_dash() {
 fn an_unreachable_daemon_host_is_printed_never_omitted() {
     let topo = Topology { hub: "hub-a".to_string(), hosts: vec![host("hub-a", true, false), host("dead-box", true, false)], monitor: Vec::new(), warnings: Vec::new() };
     let mut probes = BTreeMap::new();
-    probes.insert("hub-a".to_string(), Probe::Up { build: "0.6.0".to_string(), reported_host: "hub-a".to_string(), clients: Vec::new(), rows: Vec::new(), update: None });
+    probes.insert("hub-a".to_string(), Probe::Up { build: "0.6.0".to_string(), reported_host: "hub-a".to_string(), clients: Vec::new(), rows: Vec::new(), update: None, hub_link: None });
     probes.insert("dead-box".to_string(), Probe::Unreachable("connection refused".to_string()));
     let rep = report(&topo, &probes);
     let text = render_text(&rep);
@@ -204,7 +206,7 @@ fn hub_unreachable_makes_active_frontend_honestly_unknown_not_none() {
 fn json_round_trips_the_same_facts_as_the_text_table() {
     let topo = example_topology();
     let mut probes = BTreeMap::new();
-    probes.insert("hub-a".to_string(), Probe::Up { build: "0.6.0-rc.29".to_string(), reported_host: "hub-a".to_string(), clients: vec![cv("fe", "desktop", true)], rows: vec![ws(None, "")], update: None });
+    probes.insert("hub-a".to_string(), Probe::Up { build: "0.6.0-rc.29".to_string(), reported_host: "hub-a".to_string(), clients: vec![cv("fe", "desktop", true)], rows: vec![ws(None, "")], update: None, hub_link: None });
     let rep = report(&topo, &probes);
     let json = render_json(&rep);
     let v: serde_json::Value = serde_json::from_str(&json).expect("valid json");
@@ -235,7 +237,7 @@ fn each_row_ends_with_its_update_state_and_an_older_daemon_reads_not_reported() 
         checked_s: Some(3 * 3600),
         ..UpdateState::of(UpdatePhase::Ready)
     };
-    let up = |host: &str, update: Option<UpdateState>| Probe::Up { build: "0.7.3".to_string(), reported_host: host.to_string(), clients: Vec::new(), rows: Vec::new(), update };
+    let up = |host: &str, update: Option<UpdateState>| Probe::Up { build: "0.7.3".to_string(), reported_host: host.to_string(), clients: Vec::new(), rows: Vec::new(), update, hub_link: None };
     let mut probes = BTreeMap::new();
     probes.insert("hub-a".to_string(), up("hub-a", Some(ready.clone())));
     probes.insert("old-box".to_string(), up("old-box", None));
@@ -306,11 +308,12 @@ fn a_daemon_that_lists_a_codex_session_not_woken_by_mail_gets_a_line_naming_the_
             clients: vec![cv("fe", "desktop", true)],
             rows: vec![marked("alpha"), ws(Some("ready"), ""), marked("be\nta\u{1b}[31m")],
             update: None,
+            hub_link: None,
         },
     );
     let plain = {
         let mut other = probes.clone();
-        other.insert("hub-a".to_string(), Probe::Up { build: "0.7.4".to_string(), reported_host: "hub-a".to_string(), clients: vec![cv("fe", "desktop", true)], rows: vec![ws(Some("ready"), "")], update: None });
+        other.insert("hub-a".to_string(), Probe::Up { build: "0.7.4".to_string(), reported_host: "hub-a".to_string(), clients: vec![cv("fe", "desktop", true)], rows: vec![ws(Some("ready"), "")], update: None, hub_link: None });
         render_text(&report(&topo, &other))
     };
     let text = render_text(&report(&topo, &probes));
@@ -372,4 +375,63 @@ fn a_connection_that_ends_before_any_hello_byte_says_nothing_answered_and_where_
     // A hello that ended partway keeps its own words.
     let partway = "unix:/x: hello reply: eof after 12 byte(s) with no terminating newline".to_string();
     assert!(row(partway.clone()).contains(&partway));
+}
+
+fn unlinked(host: &str, since: u64, daemon_start: bool) -> sot_protocol::Unlinked {
+    sot_protocol::Unlinked { host: host.to_string(), since, daemon_start }
+}
+
+/// The hub's row for a computer that should hold a link and holds none says since when, in that computer's own row:
+/// since its link ended, or since the hub's daemon started where it held none.
+#[test]
+fn the_hubs_row_for_a_computer_with_no_link_says_since_when() {
+    let topo = Topology {
+        hub: "hub-a".to_string(),
+        hosts: vec![host("hub-a", true, false), host("ended-box", true, true), host("never-box", true, true), host("linked-box", true, true)],
+        monitor: Vec::new(),
+        warnings: Vec::new(),
+    };
+    let mut probes = BTreeMap::new();
+    let link = sot_protocol::HubLink { down: None, unlinked: vec![unlinked("ended-box", 1_766_243_040, false), unlinked("never-box", 1_766_239_380, true)] };
+    probes.insert(
+        "hub-a".to_string(),
+        Probe::Up { build: "0.7.7".to_string(), reported_host: "hub-a".to_string(), clients: Vec::new(), rows: Vec::new(), update: None, hub_link: Some(link) },
+    );
+    let rep = report(&topo, &probes);
+    let text = render_text(&rep);
+    let row = |h: &str| text.lines().find(|l| l.starts_with(&format!("{h} "))).unwrap_or_else(|| panic!("{text}")).to_string();
+    assert!(row("ended-box").contains("; hub link: no link since 2025-12-20 15:04 UTC"), "{text}");
+    assert!(row("never-box").contains("; hub link: no link since the hub's daemon started, 2025-12-20 14:03 UTC"), "{text}");
+    assert!(!row("linked-box").contains("hub link"), "{text}");
+    assert!(!row("hub-a").contains("hub link"), "{text}");
+    let json: serde_json::Value = serde_json::from_str(&render_json(&rep)).unwrap();
+    let words = |h: &str| json["rows"].as_array().unwrap().iter().find(|r| r["host"] == h).unwrap()["hub_link"].clone();
+    assert_eq!(words("ended-box"), "no link since 2025-12-20 15:04 UTC");
+    assert_eq!(words("linked-box"), serde_json::Value::Null);
+}
+
+/// A computer's own `sotd status` prints its link's state from its own daemon whatever it is declared, so a computer
+/// declared a window's computer alone, which no probe covers, still says it; an older daemon or an up link says nothing.
+#[test]
+fn a_computers_own_status_prints_its_own_down_link_whatever_it_is_declared() {
+    let answer = |hub_link: serde_json::Value| {
+        let mut daemon = serde_json::json!({"app_version": "0.7.7", "protocol": 4, "host": "win-b"});
+        if !hub_link.is_null() {
+            daemon["hub_link"] = hub_link;
+        }
+        serde_json::json!({"daemon": daemon, "clients": []})
+    };
+    let down = answer(serde_json::json!({"down": {"since": 1_766_239_380u64, "tries": 2}}));
+    let line = own_link_line(Ok(down)).expect("a down link is printed");
+    assert!(line.starts_with("hub link: down since 2025-12-20 14:03 UTC; 2 tries have failed;"), "{line}");
+    assert!(line.contains("the reason is in this computer's daemon log"), "{line}");
+    assert_eq!(own_link_line(Ok(answer(serde_json::Value::Null))), None, "an older daemon or an up link says nothing");
+    assert_eq!(own_link_line(Err("no daemon".to_string())), None);
+    // The line is printed with no row for this computer at all (a window's computer alone is not probed).
+    let topo = Topology { hub: "hub-a".to_string(), hosts: vec![host("hub-a", true, false)], monitor: Vec::new(), warnings: Vec::new() };
+    let mut rep = report(&topo, &BTreeMap::new());
+    rep.hub_link = Some(line.clone());
+    assert!(render_text(&rep).contains(&format!("{line}\n")));
+    let json: serde_json::Value = serde_json::from_str(&render_json(&rep)).unwrap();
+    assert_eq!(json["hub_link"], line.as_str());
 }

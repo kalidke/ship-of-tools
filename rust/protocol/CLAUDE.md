@@ -54,6 +54,13 @@ name is in this crate's one op table.
    attached it, and its row) is additive, left out when empty, and so is its row, left out when none: the last
    release's reply reads as carrying none, a record without its row reads as none, whose run a window opens no entry
    for, and a window before either ignores it (`ops/session_tests.rs::repl_text_is_additive`).
+   `DaemonVersion.hub_link` (`HubLink {down?: LinkDown {since, tries}, unlinked: [Unlinked {host, since, daemon_start}]}`,
+   `ops/hub_link.rs`) is the state of the daemon's link to the hub, as `update` is the state of its update: left out when
+   nothing is down, so the last release's answer reads as telling none and a reader before it ignores it; a value that
+   is not that shape reads as none and never refuses the answer, and `unlinked` is cut at 64 entries on decode
+   (`ops/hub_link_tests.rs::the_version_answer_carries_the_hub_link_and_stays_additive`,
+   `a_list_of_unlinked_computers_is_cut_at_its_bound`). It carries no error words; the times are unix seconds and
+   the one function `utc_words` words them. No protocol number moves.
    `HelloReq.reads_chat_counts` is an additive bool defaulting to false and left out when false: the last release's request reads false, and a daemon sends `chat.counts` only to a connection whose request says true (`ops/session_tests.rs::a_hello_request_says_it_reads_chat_counts_and_stays_additive`).
    The families with none are agent, browse, lane, monitor, pty, repl, update's check and apply payloads (the two
    `update` fields have guarantee 16's), the rest of workspace (`workspace.restart`'s `WorkspaceRestartReq {session, by?}` (`by` the asker's own row id, absent when empty, an older sender's none) and `WorkspaceRestartRes {outcome, workspace_id, slug, detail}`, and `WorkspaceListEntry.not_woken_by_mail`, absent when false, so an older reader reads false; a daemon that predates the op answers its unknown-op error with no `code`; `ops/workspace_tests.rs` pins the field; `WorkspaceListEntry.repl_survives`, the row's REPL host said it outlives the daemon, absent when false, so an older daemon's entry reads as a REPL a restart ends, which is true of it, pinned beside it) and the preview payloads (`ir.rs`), and the other page

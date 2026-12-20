@@ -54,9 +54,26 @@ Address:
 Sending:
 - A send ends in `filed -> @h` (exit 0) or `FAILED -> @h: <reason>` (exit 1), and nothing else. `FAILED` appended
   nothing; with no answer, nothing is known to have been appended. A hub holds one link per computer, its newest, and
-  a verdict that rests on a silent link also names the boxes that should hold a link and hold none. An offer still goes
+  a verdict that rests on a silent link also names the boxes that should hold a link and hold none, each with since
+  when: `not linked: <box> (no link since 2026-12-20 14:03 UTC)`, or `(no link since the hub's daemon started, <time>)`
+  for a box the hub has held no link from since its daemon began ("the hub's", since the sender may be anywhere), on
+  one line, the verdict's form unchanged. An offer still goes
   to every link, so a silent link on an unrelated box can still leave a send uncertain: the hub does not know which
   box holds a handle (a stated limit).
+- The state of the link to the hub is held in memory by one owner on each side and told on `version.query` as the
+  optional `DaemonVersion.hub_link` (protocol guarantee 3; no file, no error words). On the hub, `Links` holds when
+  this daemon started and when each computer's link last ended (a link that a newer one of its computer replaced is no
+  end), and the answer lists each computer that `hub_link::unlinked` says should hold a link and holds none, bounded by
+  the computers `hosts.toml` declares; the hub's `sotd status` prints it in that computer's row
+  (`; hub link: no link since ...`; `--json`: the row's `hub_link`), and a send's reason reads the same record. On a
+  computer that holds a link, `hub_link::hold_link` is the one writer of its own state, `LinkDown {since, tries}`: the
+  first failed try of the current run, and how many have failed since; a link whose hello was answered ends the run
+  and clears it (`on_up`). That computer's `sotd status` asks its own daemon, whatever the computer is declared, and
+  prints `hub link: down since ...; <n> tries have failed; ...; the reason is in this computer's daemon log` below the
+  table (`--json`: `hub_link`); the reason is the log's, since no error text travels. Limits: "since" starts again
+  with the daemon that tells it (a hub restart turns a long outage into "since the hub's daemon started"; a far
+  restart resets since and tries); no line means up, connecting, or a daemon too old to say; times are UTC to the
+  minute.
 - `filed` is said only by the appender, after the line is on disk, for a live handle. The one append is
   `mail::inbox::file_frame`: the kernel's file lock on `inbox/<h>.lock`, an unterminated tail cut back first, the line
   written whole and synced, a failed write cut back. Live means the registry's `last_seen` for the handle is a

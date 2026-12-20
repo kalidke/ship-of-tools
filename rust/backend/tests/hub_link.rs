@@ -271,15 +271,102 @@ async fn a_silent_links_verdict_also_names_the_boxes_that_hold_no_link() {
     assert_eq!(answer["code"], "no_answer", "{answer}");
     let error = answer["error"].as_str().unwrap();
     assert!(error.contains("the daemon on quiet-c did not answer"), "{error}");
-    assert!(error.contains("@nobody may still be filed; not linked: win-b"), "{error}");
+    assert!(error.contains("@nobody may still be filed; not linked: win-b (no link since the hub's daemon started, 20"), "{error}");
 }
 
 #[tokio::test]
 async fn not_here_names_the_boxes_that_hold_no_link() {
     let hub = Env::start("lonehub", "hub-a", None);
     let mut sender = connect_and_hello(&hub.socket_path, "sender-a").await;
-    assert_eq!(
-        comm_file(&mut sender, 2, "nobody").await,
-        serde_json::json!({"error": "no linked box knows that handle: nobody; not linked: win-b", "code": "not_here"})
-    );
+    let answer = comm_file(&mut sender, 2, "nobody").await;
+    assert_eq!(answer["code"], "not_here", "{answer}");
+    let error = answer["error"].as_str().unwrap();
+    assert!(error.starts_with("no linked box knows that handle: nobody; not linked: win-b (no link since the hub's daemon started, 20"), "{error}");
+    assert!(!error.contains('\n'), "one line: {error}");
+}
+
+/// `daemon.hub_link` of a daemon's `version.query` answer, `null` when it tells none.
+async fn hub_link_of(conn: &mut Conn, n: &mut u64) -> serde_json::Value {
+    *n += 1;
+    let id = *n;
+    codec::write_frame(conn, &Frame::req(id, op::VERSION_QUERY, serde_json::json!({})), None).await.expect("write version.query");
+    tokio::time::timeout(BOUND, async {
+        loop {
+            let (frame, _) = codec::read_frame(conn).await.expect("read");
+            if frame.kind == Kind::Res && frame.id == id {
+                break frame.payload["daemon"]["hub_link"].clone();
+            }
+        }
+    })
+    .await
+    .unwrap_or_else(|_| panic!("no answer to version.query within {BOUND:?}"))
+}
+
+// A computer declared a window's computer alone (`frontend = true`) holds a link, and its own daemon tells on
+// `version.query` that the link is down once the ssh child fails, with the count of failed tries; a link that is up
+// tells nothing.
+#[tokio::test]
+async fn a_daemon_whose_link_fails_tells_so_on_its_version_answer_and_one_that_is_up_tells_nothing() {
+    let stubs = tempfile::tempdir().unwrap();
+    sot_platform::test_exec::write_executable(&stubs.path().join("ssh"), "#!/bin/sh\necho 'no route' >&2\nexit 255\n".to_string());
+    let guest = Env::start("failing", "win-b", Some(stubs.path()));
+    let mut conn = connect_and_hello(&guest.socket_path, "asker").await;
+    let (mut n, began) = (1, std::time::Instant::now());
+    let down = loop {
+        let link = hub_link_of(&mut conn, &mut n).await;
+        if link["down"]["tries"].as_u64().is_some_and(|t| t >= 1) {
+            break link["down"].clone();
+        }
+        assert!(began.elapsed() < BOUND, "the failing link was never told: {link}");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    };
+    assert!(down["since"].as_u64().unwrap() > 1_700_000_000, "{down}");
+    assert_eq!(hub_link_of(&mut conn, &mut n).await["unlinked"], serde_json::Value::Null, "only the hub lists computers");
+
+    // A link that is up: the hub answers the hello, and the guest then tells nothing.
+    let working = tempfile::tempdir().unwrap();
+    let hub = Env::start("uphub", "hub-a", None);
+    write_stub_ssh(working.path(), &hub.socket_path, &working.path().join("count"));
+    let guest = Env::start("upguest", "win-b", Some(working.path()));
+    let mut sender = connect_and_hello(&hub.socket_path, "alpha-sender").await;
+    let mut m = 0;
+    wait_for_client(&mut sender, &mut m, "sotd-win-b").await;
+    let mut conn = connect_and_hello(&guest.socket_path, "asker").await;
+    assert_eq!(hub_link_of(&mut conn, &mut n).await, serde_json::Value::Null);
+    assert_eq!(hub_link_of(&mut sender, &mut m).await, serde_json::Value::Null, "a linked computer is not listed as unlinked");
+}
+
+// The hub lists a computer that should hold a link and holds none: since its daemon started while none has been held,
+// and since the link's end once one was.
+#[tokio::test]
+async fn the_hub_tells_since_when_a_computer_has_held_no_link() {
+    let hub = Env::start("ledgerhub", "hub-a", None);
+    let mut conn = connect_and_hello(&hub.socket_path, "asker").await;
+    let mut n = 1;
+    let began = std::time::Instant::now();
+    let never = loop {
+        let link = hub_link_of(&mut conn, &mut n).await;
+        if !link.is_null() {
+            break link;
+        }
+        assert!(began.elapsed() < BOUND, "the hub told nothing of win-b");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    };
+    assert_eq!(never["unlinked"][0]["host"], "win-b", "{never}");
+    assert_eq!(never["unlinked"][0]["daemon_start"], true, "{never}");
+    assert_eq!(never["down"], serde_json::Value::Null, "the hub holds no link of its own");
+    // The computer links, then its link ends.
+    let link = silent_link(&hub.socket_path, "win-b").await;
+    assert_eq!(hub_link_of(&mut conn, &mut n).await, serde_json::Value::Null, "linked: nothing told");
+    drop(link);
+    let ended = loop {
+        let l = hub_link_of(&mut conn, &mut n).await;
+        if !l.is_null() {
+            break l;
+        }
+        assert!(began.elapsed() < BOUND, "the end of the link was never told");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    };
+    assert_eq!(ended["unlinked"][0]["host"], "win-b", "{ended}");
+    assert!(ended["unlinked"][0]["daemon_start"].is_null() || ended["unlinked"][0]["daemon_start"] == false, "{ended}");
 }
