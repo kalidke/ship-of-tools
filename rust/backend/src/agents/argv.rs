@@ -27,8 +27,8 @@ impl AgentEnv {
 
 /// The agent argv `sot-capsule supervise` spawns as its producer.
 /// `"claude"` and `"codex"` each get their own launcher
-/// recipe. Both start fresh. Windows Codex starts at the interactive
-/// prompt. The other recipes bootstrap the session and read its handoff.
+/// recipe. Both start fresh. Windows Codex runs the bootstrap
+/// in its first turn, with the same handoff-before-mail order.
 /// A conversation is resumed only when asked (a reauth's `--resume <id>`,
 /// [`claude_resume_argv`], or a person). `"none"` is the bare platform
 /// shell; every other kind is refused, never substituted.

@@ -8,6 +8,22 @@ use std::time::Duration;
 #[cfg(windows)]
 const BOUND: Duration = Duration::from_secs(60);
 
+#[test]
+fn git_bash_comes_from_git_even_with_an_earlier_bash_on_path() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = simplify_verbatim(tmp.path().canonicalize().unwrap()).join("Git Tools");
+    let cmd = root.join("cmd");
+    let bin = root.join("bin");
+    let decoy = tmp.path().join("decoy");
+    for d in [&cmd, &bin, &decoy] { std::fs::create_dir_all(d).unwrap(); }
+    let path = std::env::join_paths([&decoy, &cmd]).unwrap();
+    std::fs::write(decoy.join("bash.exe"), "").unwrap();
+    std::fs::write(cmd.join("git.exe"), "").unwrap();
+    assert_eq!(super::git_bash(&path), None);
+    std::fs::write(bin.join("bash.exe"), "").unwrap();
+    assert_eq!(super::git_bash(&path), Some(bin.join("bash.exe")));
+}
+
 /// A link at `link` to `target`: a symlink on Unix, a junction on Windows (what the installer makes).
 fn link(target: &Path, link: &Path) {
     #[cfg(unix)]

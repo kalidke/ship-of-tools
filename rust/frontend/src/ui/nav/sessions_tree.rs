@@ -252,7 +252,8 @@ impl State {
             .then_some(w.phase.as_deref())
             .flatten();
         let glance_base = if w.codex_terminal_only {
-            "[Codex only] No handle, mail, row skills, work state or selection".to_string()
+            let mail = if w.agent_handle.is_empty() { "No handle" } else { "Manual mail" };
+            format!("[{mail}] No idle wake, work state, row skills or selection")
         } else if !w.agent_summary.is_empty() {
             w.agent_summary.clone()
         } else if !w.agent_state.is_empty() {

@@ -5,6 +5,7 @@ const FLAGS: &[&str] = &[
     "--dangerously-bypass-approvals-and-sandbox", "--dangerously-bypass-hook-trust",
     "--no-alt-screen", "--no-daemon", "-c", "plugins.sot-comm@sot-local.enabled=false",
     "-c", "plugins.sot-row@sot-local.enabled=false",
+    "Run the sot-session-start skill now using its Windows PowerShell instructions. Take this row's identity only from a successful BOOTSTRAP-ARM line with identity=ok. On failure or mismatch, report the problem in this pane and stop without claiming a handle. Read the HANDOFF file if given before other work, then run comm-poll.sh exactly once and handle the mail.",
 ];
 
 fn launch(dirs: &[&Path], cwd: &Path) -> Result<Vec<String>, String> {

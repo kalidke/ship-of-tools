@@ -773,6 +773,9 @@ Guarantees and boundaries:
   hash, exact recorded location and policy. A previously placed hook that changes before the final check is FAIL.
   Unix uses Bash on PATH; Windows derives Bash from Git for Windows, never WSL's Bash. Native paths reach Bash as
   forward-slash absolute paths; setup remains the only hook-placement and policy-validation owner.
+- Windows publish guard setup uses platform's `host::paths::git_bash`, the same absolute shell the
+  daemon finds from Git for Windows. A missing shell stops setup. Only the installer child receives
+  the additional Git tool directories. A `bash.exe` earlier on `PATH` cannot select WSL.
 - Each single Git read started by `install/publish.rs` (caller discovery/origin/common-directory reads and source
   HEAD/diff verification) has 60 s wall clock through exit and complete stdout/stderr. The setup script has 300 s
   per enrollment or read-only check: its many Git/Bash processes need more time on Windows, including concurrent

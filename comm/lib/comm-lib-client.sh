@@ -327,7 +327,10 @@ sot_daemon_endpoint() {
         return 1
     fi
     if [ -n "${SOT_SOCKET:-}" ]; then
-        _sot_emit_endpoint "unix:$SOT_SOCKET" && return 0
+        case "$SOT_SOCKET" in
+            '\\.\pipe\'*) _sot_emit_endpoint "pipe:$SOT_SOCKET" && return 0 ;;
+            *) _sot_emit_endpoint "unix:$SOT_SOCKET" && return 0 ;;
+        esac
     fi
 
     # ADR 0042 amendment (2026-09-07): on a Windows box the LOCAL daemon

@@ -61,20 +61,12 @@ fn executable(env: &Env, name: &str) -> Option<PathBuf> {
 }
 
 /// Derive Bash from the Git installation, never Windows' WSL bash.exe on PATH.
-fn interpreter(env: &Env, git: &Path) -> Result<PathBuf, Stop> {
+fn interpreter(env: &Env) -> Result<PathBuf, Stop> {
     if !cfg!(windows) {
         return executable(env, "bash").ok_or_else(|| stop("Bash is required for publish guard setup"));
     }
-    let git = git.canonicalize().map_err(|_| stop("cannot resolve Git for Windows"))?;
-    for parent in git.ancestors().skip(1).take(3) {
-        for rel in ["bin/bash.exe", "usr/bin/bash.exe"] {
-            let bash = parent.join(rel);
-            if bash.is_file() {
-                return Ok(bash);
-            }
-        }
-    }
-    Err(stop("Git for Windows Bash is required for publish guard setup; install Git for Windows and put its cmd folder on PATH"))
+    env.get("PATH").and_then(sot_platform::host::paths::git_bash)
+        .ok_or_else(|| stop("Git for Windows Bash is required for publish guard setup; install Git for Windows and put its cmd folder on PATH"))
 }
 
 /// Bash accepts native drive paths with forward slashes. Canonical Windows paths may carry the extended prefix.
@@ -139,7 +131,7 @@ impl Plan {
         }
         env = env.with("LC_ALL", "C").with("GIT_TERMINAL_PROMPT", "0").with("GIT_NO_REPLACE_OBJECTS", "1");
         let git = executable(&env, if cfg!(windows) { "git.exe" } else { "git" }).ok_or_else(|| stop("Git is required for publish guard enrollment"))?;
-        let bash = interpreter(&env, &git)?;
+        let bash = interpreter(&env)?;
         if cfg!(windows) {
             let bin = bash.parent().ok_or_else(|| stop("cannot resolve the Git Bash tools folder"))?;
             let root = bin.parent().ok_or_else(|| stop("cannot resolve the Git Bash installation"))?;

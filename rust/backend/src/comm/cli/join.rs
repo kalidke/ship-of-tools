@@ -272,8 +272,13 @@ fn joined(env: &Env, mut o: Out, ctx: &Context, ask: Ask, wait: std::time::Durat
         }
     }
     let _ = std::fs::OpenOptions::new().create(true).append(true).open(ctx.inbox_dir().join(format!("{name}.jsonl")));
-    status_join(env);
-    declare(env, &mut o, ctx, &name);
+    let manual = super::start::manual_mail(env);
+    if !manual {
+        status_join(env);
+    }
+    if !declare(env, &mut o, ctx, &name) && manual {
+        return o.exit(1);
+    }
     let others = read_doc(&ctx.registry()).ok().map(|doc| {
         let have = doc.get("protocol_version").and_then(Value::as_u64).unwrap_or(0);
         if have != u64::from(crate::comm::home::PROTOCOL_VERSION) {
@@ -345,28 +350,36 @@ fn status_join(env: &Env) {
     if !script.is_file() {
         return;
     }
-    let mut cmd = std::process::Command::new("bash");
+    #[cfg(windows)]
+    let Some(bash) = env.get("PATH").and_then(sot_platform::host::paths::git_bash) else {
+        eprintln!("comm-join: cannot run comm-status.sh without Git for Windows Bash");
+        return;
+    };
+    #[cfg(unix)]
+    let bash = "bash";
+    let mut cmd = std::process::Command::new(bash);
     cmd.arg(&script).arg("join");
     let _ = sot_containment::process().output(&mut cmd, std::time::Duration::from_secs(15));
 }
 
-/// A row's declaration of its handle to the daemon that pinned its identity: best effort, one warning on failure, as
-/// the next session start retries it.
-fn declare(env: &Env, o: &mut Out, ctx: &Context, name: &str) {
+/// Report whether the daemon accepted the row's declaration. Windows Codex requires confirmation.
+/// Other sessions retain their best-effort declaration with a warning and retry at the next start.
+fn declare(env: &Env, o: &mut Out, ctx: &Context, name: &str) -> bool {
     if ctx.row_id.is_empty() {
-        return;
+        return true;
     }
     let Some(endpoint) = wire::own_daemon(env) else {
         o.err(format!(
             "comm-join.sh: WARNING \u{2014} this shell's identity names row '{}' but no daemon endpoint could be resolved; the daemon won't learn '@{name}' until the next comm-session-start.",
             ctx.row_id
         ));
-        return;
+        return false;
     };
     let ok = wire::agent_join(env, &endpoint, &ctx.row_id, name).is_ok_and(|a| a.get("ok").and_then(Value::as_bool) == Some(true));
     if !ok {
         o.err(format!("comm-join.sh: WARNING \u{2014} could not declare '@{name}' to the daemon (agent.join); it will retry at the next comm-session-start."));
     }
+    ok
 }
 
 #[cfg(test)]

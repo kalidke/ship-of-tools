@@ -60,6 +60,14 @@ case_gate_passes_the_dialable_schemes() {
     return 0
 }
 
+case_owned_pipe_is_not_a_unix_socket() {
+    local pipe='\\.\pipe\sot-test-row'
+    [ "$(SOT_SOCKET="$pipe" sot_daemon_endpoint)" = "pipe:$pipe" ] &&
+        [ "$(SOT_SOCKET="$WORK/sock" sot_daemon_endpoint)" = "unix:$WORK/sock" ] &&
+        [ "$(SOT_SOCKET="$pipe" sot_daemon_endpoint ssh:hub)" = "ssh:hub" ]
+}
+check "a row's bare pipe keeps its type and an explicit endpoint still wins" case_owned_pipe_is_not_a_unix_socket
+
 case_gate_discards_tcp_and_unknown_schemes_with_one_stderr_line() {
     local out rc
     out="$(_sot_emit_endpoint "tcp:127.0.0.1:18743" 2>"$WORK/err1")"

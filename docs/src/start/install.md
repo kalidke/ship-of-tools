@@ -362,8 +362,10 @@ check, pinning a version, and rolling back are in
   Missing programs and unknown layouts give an error before a session
   is created. Use a CLI that accepts `--no-daemon` and the permission
   flags above (tested with 0.179.0). An older CLI may exit in the pane.
-  `[Codex only]` gives you a prompt and scrollback without a handle, mail,
-  row skills, work state or selection sharing.
+  For mail, keep the `cmd` folder of Git for Windows and `jq.exe` on the
+  daemon's `PATH`. Codex needs the installed `sot-session-start` and `sot-comm`
+  skills. `[Manual mail]` means it can send and poll. Windows Codex has no
+  idle wake, work state, row skills or selection sharing.
 - **Julia 1.12** or newer. The installer installs it with juliaup when
   missing; an existing juliaup only gets the 1.12 channel added, not made the
   default. The daemon runs the `julia` that `SOT_JULIA_BIN` names, else juliaup's

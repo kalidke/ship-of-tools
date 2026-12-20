@@ -148,7 +148,7 @@ pub fn row_self_file(workspace_id: &str) -> Option<(String, String)> {
 /// shared per-host `__nopane` slot, colliding with any other no-pane
 /// session on the same host (e.g. the frontend itself — the field bug
 /// this fixes). Bare `SOT_SOCKET` (ADR 0046 decision 1, S4: no typed
-/// prefix, Unix only), `SOT_WORKSPACE`/`SOT_WORKSPACE_ID` (and
+/// prefix, on Unix and Windows Codex), `SOT_WORKSPACE`/`SOT_WORKSPACE_ID` (and
 /// `SOT_WORKSPACE_ROOT`/
 /// `SOT_SESSION`/`SOT_MANUAL`) reuse [`crate::agents::awareness::awareness_env`]
 /// verbatim — ONE builder, not a second copy that could drift — keyed on
@@ -172,7 +172,7 @@ pub fn row_self_file(workspace_id: &str) -> Option<(String, String)> {
 /// reads the self-file back.
 /// `SOTD_BIN` is this daemon's own start path ([`own_sotd_bin`]), so the session's comm shell bridges with the daemon's
 /// own binary; empty when that path is not a runnable file ([`sotd_bin_pair`]). `SOT_SELECTION_FILE` is the row's
-/// selection file in `state_dir` ([`row_file_value`]), omitted on terminal-only Windows Codex.
+/// selection file in `state_dir` ([`row_file_value`]), omitted on Windows Codex.
 /// Unix Codex also names its root conversation binding. A `claude` row alone gets
 /// `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1`. Every row launch (create, attach, boot resume, reauth, the trust restart,
 /// the watchdog's restart) builds its leg's pairs here, through `rows::spawn::detach::spawn_detached_supervisor`.
@@ -189,6 +189,12 @@ pub fn capsule_supervisor_env(
     // The comm shell in the session bridges with SOTD_BIN first, so it is this daemon's own binary, over any value the
     // daemon inherited (detach.rs applies these pairs with `Command::env`).
     env.push(sotd_bin_pair(own_sotd_bin()));
+    #[cfg(windows)]
+    if agent_kind == "codex" {
+        let bash = std::env::var_os("PATH").as_deref().and_then(sot_platform::host::paths::git_bash);
+        env.push(("SOT_GIT_BASH".into(), bash.unwrap_or_default().to_string_lossy().into_owned()));
+        env.push(("SOT_SOCKET".into(), super::awareness::own_pipe().unwrap_or_default().into()));
+    }
     if !(super::CODEX_TERMINAL_ONLY && agent_kind == "codex") {
         env.push(("SOT_SELECTION_FILE".to_string(), row_file_value(state_dir, crate::agents::selection::FILE_NAME, cfg!(windows))));
         if agent_kind == "codex" {

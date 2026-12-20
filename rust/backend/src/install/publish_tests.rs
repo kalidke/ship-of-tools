@@ -237,7 +237,7 @@ fn pending_apply_never_claims_unavailable_setup_and_uses_verified_staged_setup_w
 #[test]
 fn missing_interpreter_unverified_source_and_git_write_errors_are_failures() {
     let f = Fixture::new();
-    assert!(interpreter(&f.env.clone().with("PATH", ""), Path::new("missing/git.exe")).is_err());
+    assert!(interpreter(&f.env.clone().with("PATH", "")).is_err());
     let plan = f.plan(&f.caller);
     f.policy(&plan);
     assert!(plan.enroll(&f.source, &"0".repeat(40), &f.base, &mut Found::default()).is_err());

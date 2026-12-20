@@ -15,9 +15,10 @@ You start and switch them from [Sessions mode](modes.md). A dedicated
 **Agents mode** (tasks, timeline, step detail) is not built.
 
 **On a Windows host**, Ctrl+Enter opens a Codex prompt with scrollback.
-`[Codex only]` means no handle, mail, row skills, work state or selection
-sharing. You type directly into the prompt. The session services below
-apply to Claude Code and to Codex on Linux and macOS.
+Its first turn joins the mail network, reads any handoff and polls once.
+With `[Manual mail]` you can ask it to send or check messages. If `[No handle]`
+persists, check the pane for a startup error. Idle wake, work state, row
+skills and selection sharing apply to Claude Code and to Codex on Linux and macOS.
 
 ## What Ship of Tools adds to the agent
 
@@ -28,8 +29,8 @@ adds the row skills and work-state hooks. The four onboarding skills also load g
 - **Skills** that call small command-line tools: `julia-repl` runs code in the
   session's REPL ([How agents use the REPL](@ref agents-repl)), `show-result`
   puts a file in your preview pane or opens a page in your browser, and
-  `sot-comm` sends messages to other sessions. Claude Code gets all of them;
-  Unix Codex sessions get `sot-comm`, `sot-session-start`, `sot-chat-post` and `sot-chat-pair`.
+  `sot-comm` sends messages to other sessions. Claude Code gets all of them.
+  Codex sessions get `sot-comm`, `sot-session-start`, `sot-chat-post` and `sot-chat-pair`.
   A `ccx` launch also enables the `sot-row` plugin, which includes the REPL and preview skills.
 - **Hooks** that report the session's work state (working, blocked, done),
   which is what colours its row. See [Work-state colours](../concepts/work-state.md).

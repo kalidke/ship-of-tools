@@ -173,6 +173,11 @@ folder never share a handle, and a session spawned without a name gets the form 
 never the task: a worktree's handle is derived from its folder like any other (the `/worktree` skill names the folder
 `<repo>-wt-<short>`).
 
+A Windows Codex row declares its handle with `agent.join` over the daemon's named pipe.
+The bootstrap reads the pinned self file before deriving any name. Only `identity=ok` with
+a handle confirms the join. A refusal can exit zero. The session reads its handoff before
+the first poll and polls manually afterward.
+
 ## The wire
 
 Every request opens with the `hello` every client sends, and a refused hello is the answer.
@@ -201,7 +206,8 @@ route is tried.
 
 The daemon running a row types one fixed line, `[sot-comm] you have mail: run comm-poll.sh`, and Enter, into a free
 prompt of an idle Claude Code row with unread mail, and never anywhere else; the contract says what a free prompt is
-and what a wake never touches. A Codex row is never typed into: the daemon asks the conversation the row's session
+and what a wake never touches. A Codex row is never typed into. Windows Codex has no idle wake or Stop hook.
+On Unix the daemon asks the conversation the Codex session
 named, once per unread episode, through Codex's own queue (`ccx --queue <conversation id> <line>`, the same fixed line
 as the one message), and the session takes the request when it is free. The Stop hook holds a busy turn
 until its mail is read, once per remainder (the messaging contract's tick rule), through `sotd comm unread <h>`.

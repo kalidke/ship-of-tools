@@ -8,9 +8,10 @@ pub(super) fn argv(path: Option<&OsStr>, cwd: Option<&Path>) -> Result<Vec<Strin
     command.extend([
         "--dangerously-bypass-approvals-and-sandbox", "--dangerously-bypass-hook-trust",
         "--no-alt-screen", "--no-daemon",
-        // No session bootstrap yet. Disable both the global work-state and row plugins for this launch.
+        // The first turn uses the installed global skills. Neither hook plugin runs on this leg.
         "-c", "plugins.sot-comm@sot-local.enabled=false",
         "-c", "plugins.sot-row@sot-local.enabled=false",
+        "Run the sot-session-start skill now using its Windows PowerShell instructions. Take this row's identity only from a successful BOOTSTRAP-ARM line with identity=ok. On failure or mismatch, report the problem in this pane and stop without claiming a handle. Read the HANDOFF file if given before other work, then run comm-poll.sh exactly once and handle the mail.",
     ].map(String::from));
     Ok(command)
 }

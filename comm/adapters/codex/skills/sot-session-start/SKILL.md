@@ -5,6 +5,35 @@ description: Declare a backend Codex session's sot-comm handle and check its unr
 
 # sot-session-start
 
+## Windows Codex rows
+
+Run once in the first turn, from the project folder. Use Windows PowerShell.
+If `SOT_GIT_BASH` is empty, report that Git for Windows is missing or its
+`cmd` folder is absent from the daemon's `PATH`. Stop without a handle.
+Never try bare `bash.exe` or change the identity variables.
+
+```powershell
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" comm-session-start.sh
+```
+
+Check the output even on exit 0. Require a single `BOOTSTRAP-ARM` line with a
+handle, `identity=ok` and `WAKE: n/a`. The pinned self file decides the
+handle. An unnamed row can receive its first derived handle from this call.
+On `FAIL`, `MISMATCH`, a missing confirmation or any error, show the reason in
+the pane and stop. Claim no handle, never retry with a different slot and
+do not poll. On success read the file on any `HANDOFF:` line first, using
+`Get-Content -LiteralPath $file` with that exact path. Then poll once and
+handle what it prints.
+
+```powershell
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" comm-poll.sh
+```
+
+Use `sot-comm` for later sends and manual polls. No idle wake, end-of-turn
+mail check or work state is available on this host. The rest applies to Unix.
+
+## Linux and macOS
+
 `ccx` normally runs this bootstrap before Codex starts. Run it manually only
 when the session was started without `ccx`, or was resumed in an existing
 pane.

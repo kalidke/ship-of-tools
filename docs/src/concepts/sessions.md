@@ -62,9 +62,10 @@ daemon starts capsules and lists them, but does not hold them up.
 | the daemon (restart, upgrade) | the capsule keeps running and the restarted daemon re-adopts it |
 
 When a session's agent restarts, or you reopen a session that ended, the agent starts a fresh conversation.
-Claude Code and Unix Codex read the handoff file (`dev/output/handoff-<handle>.md` in the project, when present).
-On a Windows host, `[Codex only]` opens an interactive Codex prompt with scrollback. It has no automatic
-handoff, handle, mail, row skills, work state or selection sharing. An earlier
+Claude Code and Codex read the handoff file (`dev/output/handoff-<handle>.md` in the project, when present).
+On a Windows host, Codex joins in its first turn and polls once after the handoff. Sessions shows
+`[No handle]` until the join and `[Manual mail]` afterward. Ask it to check later mail. There is
+no idle wake, work state, row skills or selection sharing. An earlier
 conversation comes back only when asked: `/resume` inside Claude Code, `ccb --continue` / `ccx --continue` from a
 terminal, or a reauth (`/reauth`), which continues the same conversation on the new account.
 

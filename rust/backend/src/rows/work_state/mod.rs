@@ -357,6 +357,9 @@ pub(crate) fn turn_runs(ws: &Workspace, rows: &[Arc<Workspace>], agents: Option<
 /// The window's read: what row `ws` shows, from `agents` (the registry's `.agents`, read once per caller) through the row's
 /// bound handle, and only from an entry of `host`, so another host's same-named entry never colors this host's row.
 pub(crate) fn shown_of(ws: &Workspace, rows: &[Arc<Workspace>], agents: Option<&Value>, host: &str) -> Shown {
+    if crate::agents::CODEX_TERMINAL_ONLY && ws.agent() == "codex" {
+        return Shown::default();
+    }
     let mail_withheld = ws.mail_withheld();
     let Some(entry) = entry_of(ws, rows, agents, host).and_then(Value::as_object) else { return Shown { mail_withheld, ..Shown::default() } };
     let field = |k: &str| entry.get(k).and_then(Value::as_str).unwrap_or("").to_string();

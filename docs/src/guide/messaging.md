@@ -6,18 +6,35 @@ to its parent, and a session on a GPU server can tell the one on your laptop
 that a run finished. This is the **comm relay**; the agents use it through the
 bundled skills, and you can use the same scripts from any shell.
 
-A Windows host marks its interactive Codex panes `[Codex only]`. Those
-panes have no handle or mail. The Codex instructions below apply to
-sessions running on Linux and macOS.
+**Codex on a Windows host** reads any handoff file and checks mail once
+when it starts. Sessions shows `[Manual mail]` after the agent declares
+its handle. Later mail waits in the inbox until you ask Codex to check
+it. You can ask it to send a message to another handle at any time.
+There is no idle wake or work state, even when your window runs on
+another computer.
+
+If you see `[No handle]`, check the pane. The first turn may still be
+running. If the join failed, the agent reports why and leaves the mail
+unread. Check that Git for Windows and `jq.exe` are on the daemon's
+`PATH` and that the installed Codex skills are up to date. A mismatched
+identity file needs attention before that session can receive mail.
+
+From the row's Windows PowerShell, use the Git Bash path the daemon supplies.
+
+```powershell
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" comm-context.sh
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" comm-poll.sh
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" comm-send.sh '@handle' 'message'
+```
 
 ## Every session joins at start
 
 A Claude Code or Codex session created in Sessions mode runs
-`/sot-session-start` once: it joins the registry under a **handle** — its
-row's name — and starts listening. From then on the session is addressable as
+`/sot-session-start` once to join the registry under a **handle**.
+From then on the session is addressable as
 `@<handle>` from any other session, on any connected host.
 
-When you clear a Claude Code or Codex row, or its context is compacted, the session stays joined. Its start
+When you clear a Claude Code or Unix Codex row, or its context is compacted, the session stays joined. Its start
 hook restores the handle, the handoff file if one exists, and any question still waiting for you. The question
 stays open and the next poll continues from the same place. Codex also restores this context on resume.
 A bare `/clear` is enough. These hooks apply to sessions launched with the updated integration.
@@ -60,7 +77,10 @@ line means the link is up, is being made, the daemon is not running or not answe
 hub's list stops at 64 computers, its since is when it noticed the link end (up to 90 s late), a link that comes and
 goes shows its latest end only, and the window marks only a computer it is connected to, up to a minute late.
 
-## A message wakes the recipient
+## When a message wakes the recipient
+
+These wake and restart instructions apply to Claude Code and to Codex on Linux and macOS.
+On Windows, ask Codex to poll for later messages, including chat posts.
 
 An idle session does not have to be polling. A message that lands for a session
 wakes it with one short fixed line, and the session reads its messages itself

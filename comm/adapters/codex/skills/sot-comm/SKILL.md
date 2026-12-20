@@ -10,6 +10,35 @@ daemon protocol logic. If a comm script says this process has no comm identity
 (you were started inside another session) or cannot read its own ancestry: stop;
 do not retry or join.
 
+## Windows PowerShell in a Codex row
+
+Use the absolute Git Bash supplied by the daemon. Keep the script path
+quoted, pass each argument separately and quote a literal handle. If
+`SOT_GIT_BASH` is empty, report the missing Git for Windows installation or
+`cmd` folder on the daemon's `PATH`. Never substitute `bash` or a `.cmd` shim.
+
+```powershell
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" comm-context.sh
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" comm-send.sh '@handle' 'message'
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" comm-send.sh '@handle' --file $file
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" comm-send.sh --broadcast 'message'
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" comm-poll.sh
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" comm-list.sh
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" comm-relay.sh send '@handle' 'message'
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" comm-spawn.sh $folder --agent none
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" comm-despawn.sh $workspace
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" comm-status.sh working 'summary'
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" sot-fe --help
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" show-result $file
+```
+
+Use `--file` for a complex message. Check `$LASTEXITCODE` and the send
+verdict. Use `& $env:SOTD_BIN` for `sotd`. This row uses a named pipe and
+the `sot-session-start` skill for its first turn. After that poll manually,
+including for chat. There is no automatic wake, restart remedy, end-of-turn
+check or row color. Skip the work-state instructions below. The Unix
+examples keep their own shell syntax.
+
 ## Core Commands
 
 ```bash

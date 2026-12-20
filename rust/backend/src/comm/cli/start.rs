@@ -47,6 +47,11 @@ pub(crate) fn handoff_line(handle: &str, cwd: &std::path::Path) -> Option<String
         .then(|| format!("HANDOFF: read {file} before other work; it is this session's recovery file."))
 }
 
+/// A Windows Codex row joins from its first prompt. Mail is manual until the row hooks are available.
+pub(super) fn manual_mail(env: &Env) -> bool {
+    cfg!(windows) && env.text("SOT_AGENT_KIND") == "codex" && env.get_nonempty("SOT_WORKSPACE_ID").is_some()
+}
+
 pub(crate) fn session_start(env: &Env, args: &[String]) -> Out {
     let mut o = Out::default();
     let again = args == ["--again"];
@@ -72,6 +77,12 @@ pub(crate) fn session_start(env: &Env, args: &[String]) -> Out {
         }
     };
     o.errs(&notes);
+    if manual_mail(env) && (ctx.row_id != ctx.workspace_id || env.get_nonempty("SOT_COMM_SELF_FILE").is_none()
+        || !env.text("SOT_SOCKET").starts_with(r"\\.\pipe\"))
+    {
+        o.err("REFUSED: this Codex row lacks its own pinned identity slot or daemon pipe.");
+        return fail(o);
+    }
     // A daemon-pinned self file that does not exist yet: this row never joined, so it has no identity to keep.
     let cold = env.get_nonempty("SOT_COMM_SELF_FILE").is_some_and(|f| !std::path::Path::new(f).is_file());
     if !ctx.name_held_by.is_empty() && !ctx.row_id.is_empty() {
@@ -105,7 +116,15 @@ pub(crate) fn session_start(env: &Env, args: &[String]) -> Out {
         return fail(o);
     }
     let identity = if text.contains("still being heartbeated") { "MISMATCH" } else { "ok" };
-    o.out(format!("BOOTSTRAP-ARM handle={handle} identity={identity} WAKE: daemon"));
+    if manual_mail(env) {
+        if identity != "ok" || (!ctx.name.is_empty() && handle != ctx.name) {
+            o.out("BOOTSTRAP-ARM handle=none identity=MISMATCH WAKE: n/a");
+            return o;
+        }
+        o.out(format!("BOOTSTRAP-ARM handle={handle} identity=ok WAKE: n/a"));
+    } else {
+        o.out(format!("BOOTSTRAP-ARM handle={handle} identity={identity} WAKE: daemon"));
+    }
     start_lines(env, &ctx, &handle, &mut o);
     o
 }
@@ -115,6 +134,10 @@ pub(crate) fn session_start(env: &Env, args: &[String]) -> Out {
 fn start_lines(env: &Env, ctx: &crate::comm::identity::context::Context, handle: &str, o: &mut Out) {
     if let Some(line) = handoff_line(handle, &std::env::current_dir().unwrap_or_default()) {
         o.out(line);
+    }
+    if manual_mail(env) {
+        o.out("Windows Codex: send and poll manually with the sot-comm skill. No idle wake or work state.");
+        return;
     }
     if let Some(line) = open_question_line(ctx, handle) {
         o.out(line);
@@ -147,7 +170,8 @@ fn start_again(env: &Env, mut o: Out, ctx: &crate::comm::identity::context::Cont
         o.out(why);
         return o;
     }
-    o.out(format!("BOOTSTRAP-ARM handle={handle} identity=ok WAKE: daemon"));
+    let wake = if manual_mail(env) { "n/a" } else { "daemon" };
+    o.out(format!("BOOTSTRAP-ARM handle={handle} identity=ok WAKE: {wake}"));
     o.out(format!("Your context was cleared or compacted; you are still joined as @{handle}, and nothing was re-joined. Read mail with comm-poll.sh, send with comm-send.sh."));
     start_lines(env, ctx, handle, &mut o);
     o

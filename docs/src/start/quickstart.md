@@ -115,11 +115,11 @@ the files in it; answer there once and the session continues. Each session
 runs under its own supervisor process on the backend (a *capsule*), so it
 keeps running while you switch sessions or the connection drops.
 
-**Codex on a Windows host** starts at an interactive prompt in the pane
-with scrollback. Type your first request there. The `[Codex only]` label
-means this session has no handle, mail, row skills, work state or selection
-sharing. This depends on the host that runs the session, wherever the
-window runs. If Codex asks you to trust the folder, answer in the pane.
+**Codex on a Windows host** joins in its first turn, reads any handoff
+and checks mail once. `[Manual mail]` means you can ask the agent to send
+or check messages. If `[No handle]` persists, check the pane for an error.
+Windows Codex has scrollback but no idle wake, work state, row skills or
+selection sharing. This depends on the host running the session. If Codex asks you to trust the folder, answer in the pane.
 The launch bypasses approvals, the sandbox and hook trust. Review the
 [Windows prerequisites and permission settings](install.md) first.
 

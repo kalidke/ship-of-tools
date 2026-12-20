@@ -33,12 +33,13 @@ Identity:
   one predicate); its declared handle survives the boot re-seed (`seed_default_row`).
 
 Supervisor:
-- Windows Codex is an interactive pane only. At `workspace.create`, `ops/create.rs::check_create_host`
+- Windows Codex runs directly in ConPTY. At `workspace.create`, `ops/create.rs::check_create_host`
   gets the executable and parameters from agents before it writes a row. Missing Codex, missing Node
   and an unknown shim layout return `unsupported_agent_on_this_host`. A new supervisor resolves again.
   A reset replays its command. The supervisor supplies the project folder to ConPTY. No wrapper process
-  stays in the session. The picker supplies no name and the agent has no bootstrap to join. The list sends
-  `codex_terminal_only` so a remote window also labels the limitations. No mail wake or restart mark
+  stays in the session. The first turn joins under the pinned identity, deriving a handle for an unnamed
+  row. The list sends the declared handle and `codex_terminal_only`. The window labels the limits even
+  on a remote computer. `work_state::shown_of` returns no state for this leg. No mail wake or restart mark
   applies. See `tests/codex_windows.rs` and the agents contract, guarantees 3, 6 and 10.
 - One guard per row. Every change to a row's supervisor (create, start on attach, the boot resume, the watchdog's
   restart, reauth, destroy) and a join's save holds the row's one lifecycle guard for its whole duration and rechecks

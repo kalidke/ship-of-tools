@@ -29,7 +29,7 @@ of each.
 2. **A leg starts a fresh conversation unless a reauth or a person resumes one.** The capsule recipes carry no resume
    token. The reauth leg carries `--resume <id>`, handed to the supervisor as `--first-run-only`, so no later leg or
    watchdog restart carries it. `--continue` is a person's flag (`ccb --continue`, `ccx --continue`), passed through
-   `extra` and never added. Windows Codex opens at its own prompt without a bootstrap. The other agents
+   `extra` and never added. All three launch recipes
    read their handoff from the `HANDOFF:` line that `sotd comm handoff-line`
    gives `comm-session-start.sh` and `ccx`. Limit: the recipe cannot tell a person's `--resume` in `extra` from a
    reauth's.
@@ -47,7 +47,7 @@ of each.
    Windows Claude keeps its literal program name. On Unix the check is `access`
    when the leg is built, not at the exec; `ccb` resolves `sotd` by its own ladder (guarantee 10).
 4. **A leg's environment is built in one place.** `capsule_supervisor_env` gives a row's leg `SOT_SESSION=1`,
-   `SOT_SOCKET` (Unix, the daemon's own listener, once it is set), `SOT_WORKSPACE`, `SOT_WORKSPACE_ID`,
+   `SOT_SOCKET` (the daemon's own socket on Unix, its bare pipe for Windows Codex), `SOT_WORKSPACE`, `SOT_WORKSPACE_ID`,
    `SOT_WORKSPACE_ROOT`, `SOT_MANUAL` (when the manual's checkout is found), `SOT_AGENT_KIND`, `SOT_COMM_HOME` and
    `SOT_COMM_SELF_FILE` (the row's pinned self file, so a capsule never falls to the shared no-pane slot),
    `SOT_SELECTION_FILE` (the row's `selection.json` in its state folder, on Windows with forward slashes and no verbatim `\\?\` prefix, except on a Windows Codex leg, which receives neither a selection nor a binding path; the hook that reads it is `agents/sot-selection-hook.sh`, guarantee 7),
@@ -252,8 +252,13 @@ of each.
     the program and leading arguments of guarantee 3 followed by `--dangerously-bypass-approvals-and-sandbox`,
     `--dangerously-bypass-hook-trust`, `--no-alt-screen`, `--no-daemon` and two `-c` overrides disabling
     `sot-comm@sot-local` and `sot-row@sot-local`. It runs that command directly in ConPTY with the project
-    as its working directory. No launcher, bootstrap prompt or selection marker. There is no automatic join,
-    mail, work state, row skill or selection. An installed global skill can still be visible. The Unix recipe
+    as its working directory. The last argument is one fixed prompt naming the installed `sot-session-start`
+    skill. The first turn joins through messaging's existing bootstrap. Only a confirmed handle permits a
+    handoff read and then one poll. The prompt includes no path or handle. A reset replays it. Nothing
+    types into the pane or starts a shell on the create loop. Windows PowerShell invokes the absolute
+    `SOT_GIT_BASH` from platform's `host::paths::git_bash`, or reports its absence. The installed
+    `comm-windows.sh` adds Git's tools only to the child shell's path and passes arguments separately.
+    The session can send and poll. It has no idle wake, work state, row skills or selection. The Unix recipe
     migration is the last landing, after Windows sessions prove the hooks, queue and selection. It moves Unix
     launch and queue resolution together to Rust and retires the row role of `ccx` and the Codex marker.
     Until then `ccx` owns Unix flags and trust and Rust owns both on Windows.

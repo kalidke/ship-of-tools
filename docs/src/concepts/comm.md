@@ -26,18 +26,22 @@ by hand. The rules are in `comm/PROTOCOL.md`.
 appended to that handle's inbox directly only when this host provably shares
 the hub's lock on `~/.sot-comm/`. Otherwise the frame goes to a daemon as
 `comm.file`, and a daemon that is not the folder's hub hands it to the hub,
-which files it. Either way the send answers `filed -> @handle`, which is the
-acknowledgement: **the file is the ack.** A filed frame is read by the recipient's next turn boundary,
-because the recipient's own end-of-turn hook reads its inbox and announces
-directed mail still unread when the turn ends (the messaging contract's tick rule says how often). That is also how a BUSY session
-is reached — no process, no keystrokes, nobody to ask. If a poll finds the inbox mid-write it says so and asks to be run again; it never skips a message.
+which files it. A successful send answers `filed -> @handle` when the
+message has reached the inbox.
 
-A session sitting idle at its prompt is additionally woken by the daemon, which
-types one fixed line, `[sot-comm] you have mail: run comm-poll.sh`, into its row
-when the row is free. It types only into an empty prompt that holds still: never
-into a dialog, a menu, a working session, or a line you have typed and not sent.
-The wake is a shortcut, never the delivery: a send types
-nothing and its line says only that the message was filed.
+A Windows Codex session reads its handoff and polls once at startup. It
+sends and polls on request after that. Later messages wait in the inbox
+until the next poll. There is no work-state hook or idle wake.
+
+In sessions with hooks, the end-of-turn check announces unread directed
+mail, so a busy session can read it before the turn ends. If a poll
+finds the inbox mid-write, it asks the session to try again.
+
+The daemon asks an idle Codex session on Linux or macOS to poll through
+Codex's own queue. For an idle Claude Code session it types the fixed line
+`[sot-comm] you have mail: run comm-poll.sh` into an empty prompt that
+holds still. A dialog, a menu, a busy session or an unsent draft prevents
+typing. Mail stays filed whether or not a wake reaches the session.
 
 **The wire: the daemon.** For a handle this host cannot name — one on another
 box — the frame rides the Ship of Tools daemon, the same connection the

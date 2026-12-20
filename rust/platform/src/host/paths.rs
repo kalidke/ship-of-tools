@@ -3,6 +3,22 @@
 
 use std::path::{Path, PathBuf};
 
+/// Git for Windows owns the shell. Search absolute directories for git.exe, never for bash.exe
+/// (Windows supplies a WSL launcher by that name). Only inspect files, even during row creation.
+pub fn git_bash(path: &std::ffi::OsStr) -> Option<PathBuf> {
+    let git = std::env::split_paths(path).filter(|p| p.is_absolute())
+        .map(|p| p.join("git.exe")).find(|p| p.is_file())?;
+    let git = simplify_verbatim(git.canonicalize().ok()?);
+    let dir = git.parent()?;
+    let root = dir.parent()?;
+    let root = if root.ends_with("mingw64") || root.ends_with("mingw32") || root.ends_with("usr") {
+        root.parent()?
+    } else {
+        root
+    };
+    [root.join("bin/bash.exe"), root.join("usr/bin/bash.exe")].into_iter().find(|p| p.is_file())
+}
+
 /// An OS error with what was being done; the error itself stays as the source.
 fn context(source: std::io::Error, what: String) -> crate::Error {
     crate::Error::Path { what, source }

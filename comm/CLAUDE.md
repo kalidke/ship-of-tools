@@ -23,7 +23,11 @@ Messaging itself is `sotd comm`; what lives here is the shell every installed sc
 - `adapters/`: what is installed into Claude Code and Codex: the messaging skills, the Codex hooks and plugin.
 - `lib/`: the shell library every installed script sources (`comm-lib.sh`): its base helpers, the daemon client the
   agents' CLIs use (`comm-lib-client.sh`), and messaging's shell door to `sotd comm` (`comm-lib-sotd.sh`).
+  A bare named pipe in `SOT_SOCKET` takes the `pipe:` route.
 - `mail/`, `registry/`: the commands sessions type, thin wrappers over `sotd comm`.
+  Windows PowerShell runs `registry/comm-windows.sh` with the absolute Git Bash path supplied to Codex.
+  It keeps the project folder, uses Git's own tools in this child and forwards the remaining arguments
+  unchanged.
 - `tests/`: the shell-side checks and the suites' shared harness (the home guard, the stager, the waits).
 - `work_state/`: rows' work-state scripts and hooks (rust/backend/src/rows/CLAUDE.md); its subagent guard is
   messaging's.

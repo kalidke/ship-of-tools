@@ -15,7 +15,7 @@ pub(crate) mod selection_check;
 pub(super) mod ops;
 pub(crate) mod trust_declaration;
 
-/// The initial Windows recipe has no row plugin or comm bootstrap.
+/// Windows Codex has manual mail but no row plugin, selection or idle wake.
 pub(crate) const CODEX_TERMINAL_ONLY: bool = cfg!(windows);
 
 #[cfg(test)]

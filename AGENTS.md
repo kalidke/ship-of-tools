@@ -8,6 +8,25 @@ Code sessions follow `CLAUDE.md`; **you follow this**.
 
 ## Identity & comm
 
+**Windows Codex rows.** Run the `sot-session-start` skill in the first turn.
+Accept only its confirmed handle, read any handoff first, then poll once.
+If the skill, Git Bash or the join fails, say so in the pane and stop without
+a handle. Use Windows PowerShell for the commands below. Pass each argument
+separately and keep the quotes around the path.
+
+```powershell
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" comm-send.sh '@handle' 'message'
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" comm-send.sh '@handle' --file $file
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" comm-poll.sh
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" comm-status.sh working 'summary'
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" show-result $file
+```
+
+Use this prefix for every installed script below. Use `& $env:SOTD_BIN` for
+`sotd`. The daemon uses a named pipe. Mail after startup waits for a manual
+poll. Skip the idle wake and work-state instructions below on Windows,
+including automatic hook and stamping rules. The Unix forms follow.
+
 - Your comm handle was announced in your first turn: `@<repo>-<host>`, derived
   from your project folder, or the handle your row was created with. The CLI toolbox lives in `~/.sot-comm/bin/`:
   - `comm-send.sh @<handle> '<msg>'` — file a message in another session's

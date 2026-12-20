@@ -15,7 +15,11 @@ const BOUND: Duration = Duration::from_secs(60);
 
 /// The bash the wrappers run under: Git Bash on Windows (never WSL's), else the one on PATH.
 fn bash() -> Command {
-    Command::new(if cfg!(windows) { r"C:\Program Files\Git\bin\bash.exe" } else { "bash" })
+    #[cfg(windows)]
+    let program = sot_platform::host::paths::git_bash(&std::env::var_os("PATH").unwrap()).expect("Git for Windows Bash");
+    #[cfg(unix)]
+    let program = "bash";
+    Command::new(program)
 }
 
 /// `p` with `/` for its separators, as a Git Bash script reads a path.
@@ -335,8 +339,8 @@ fn concurrent_writers_in_other_processes_lose_no_update() {
 #[cfg(windows)]
 #[test]
 fn the_windows_walk_counts_the_agents_above_git_bash() {
-    const GIT_BASH: &str = r"C:\Program Files\Git\bin\bash.exe";
-    assert!(Path::new(GIT_BASH).exists(), "Git Bash is missing at {GIT_BASH}");
+    let shell = bash();
+    let git_bash = Path::new(shell.get_program());
     let b = Scratch::new();
     let dir = plain(&b.root.join("agents"));
     std::fs::create_dir_all(&dir).unwrap();
@@ -357,10 +361,10 @@ fn the_windows_walk_counts_the_agents_above_git_bash() {
     )
     .unwrap();
     let level2 = dir.join("level2.bat");
-    std::fs::write(&level2, format!("@\"{GIT_BASH}\" -c \"bash '{}'\"\r\n", fwd(&script))).unwrap();
+    std::fs::write(&level2, format!("@\"{}\" -c \"bash '{}'\"\r\n", git_bash.display(), fwd(&script))).unwrap();
     let level1 = dir.join("level1.bat");
     std::fs::write(&level1, format!("@\"{}\" /d /c \"{}\"\r\n", dir.join("codex.exe").display(), level2.display())).unwrap();
-    for staged in [&level1, &level2, &script, &dir.join("codex.exe"), &dir.join("claude.exe"), Path::new(GIT_BASH)] {
+    for staged in [&level1, &level2, &script, &dir.join("codex.exe"), &dir.join("claude.exe"), git_bash] {
         assert!(staged.exists() && !staged.to_string_lossy().starts_with(r"\\?\"), "cmd cannot read {}", staged.display());
     }
     // The verdict is the staged script's last `rc=` line; a failure says what the script printed, so a missing line

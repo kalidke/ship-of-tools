@@ -11,7 +11,11 @@ anyone but the native launcher it hands out.
 Each states what the rest may rely on, the mechanism it rests on, and the test that holds it (the Tests section lists
 where each lives).
 
-1. **A machine fact has one answer.** The state folder (`sot_state_dir`), the config folder (`sot_config_dir`), the
+1. **A machine fact has one answer.** `host::paths::git_bash` finds Git for Windows from the first
+   `git.exe` in absolute `PATH` directories. It resolves that file and looks only under the installation
+   for `bin/bash.exe` or `usr/bin/bash.exe`. No process runs. The installer, daemon and join use this
+   answer even when the WSL launcher comes first (`git_bash_comes_from_git_even_with_an_earlier_bash_on_path`).
+   The state folder (`sot_state_dir`), the config folder (`sot_config_dir`), the
    runtime base (`runtime_sot_dir`), the host name (`host_name`, `SOT_SELF_HOST` over the kernel's name), the OS
    account (`own_account_id`) and the folder hash lane sockets are named by (`state_dir_hash`) are each defined once,
    here, from an `Env` value the caller supplies or the process's own; a second rule anywhere is a defect. On Unix an

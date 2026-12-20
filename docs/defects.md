@@ -690,11 +690,13 @@ owned by `docs/CLAUDE.md`.
   and exited normally. That probe ran the command in the terminal. The installed picker still needs a person
   to open a native and an npm session, confirm the selected folder and login, see consent outside the
   declared prefix and no prompt for a prepared folder, type and interrupt, scroll past a screenful, resize,
-  detach, reattach and close. Confirm `[Codex only]` and no restart advice from another computer too.
-  `rust/backend/tests/codex_windows.rs` covers the launch with stand-ins. Unknown layouts, an absent program
-  and a missing Node must leave no new row. A present but unusable executable or an old CLI can still exit
-  in the pane. A global skill installed separately may be visible. Row skills, a handle, mail, work state
-  and selection sharing await their own integration.
+  detach, reattach and close. `rust/backend/tests/codex_windows.rs` uses stand-ins. Unknown layouts,
+  an absent program and a missing Node must leave no new row. A present but unusable executable or an old
+  CLI can still exit in the pane. Confirm that the installed agent discovers the session-start skill,
+  keeps its supplied handle across a reset, reads a distinctive handoff before one waiting letter and
+  can reply, then polls later mail only when asked. Check a refused join in the pane and verify
+  `[No handle]` or `[Manual mail]` from another computer too. There should be no restart advice.
+  Idle wake, work state, row skills and selection sharing await their own integration.
 
 - **CHAT-PAIR-STOPPED-BY-CLASSIFIER** [session] Seen on 2026-11-25, at a session's first pairing in use: its person asked a
   Claude session to pair its project with a channel, and Claude Code's automatic permission mode refused the session's

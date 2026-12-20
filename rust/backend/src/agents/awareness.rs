@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 /// This daemon's own listener path, BARE (S4: `SOT_SOCKET`
-/// keeps its pre-existing meaning, a plain Unix socket path — no typed
+/// carries the Unix socket path or, for Windows Codex, the named pipe. No typed
 /// `unix:`/`pipe:` prefix; that would break every consumer still expecting
 /// a bare path, e.g. the frontend/daemon CLI parsers and older comm
 /// scripts that already prepend their own `unix:`). Set ONCE at boot
@@ -18,6 +18,12 @@ static OWN_ENDPOINT: OnceLock<String> = OnceLock::new();
 
 pub(crate) fn set_own_endpoint(socket_path: &Path) {
     let _ = OWN_ENDPOINT.set(socket_path.display().to_string());
+}
+
+/// The bare pipe this daemon bound. A Windows Codex leg must never inherit another row's endpoint.
+#[cfg(windows)]
+pub(super) fn own_pipe() -> Option<&'static str> {
+    OWN_ENDPOINT.get().map(String::as_str)
 }
 
 /// The `SOT_*` awareness env for a capsule producer the daemon owns:
@@ -34,10 +40,8 @@ pub(crate) fn awareness_env(
     workspace_id: Option<&str>,
 ) -> Vec<(String, String)> {
     let mut env = vec![("SOT_SESSION".to_string(), "1".to_string())];
-    // Unix only (S4): a bare path is meaningless as a Windows named-pipe
-    // address for `agent.join`'s resolution, which already falls back to
-    // the local pipe there through `sot_daemon_endpoint`'s existing
-    // platform order — nothing to pin on that platform.
+    // Windows Codex gets its bare pipe in capsule_supervisor_env. Other Windows
+    // legs keep their existing local pipe discovery.
     if cfg!(unix) {
         if let Some(endpoint) = OWN_ENDPOINT.get() {
             env.push(("SOT_SOCKET".to_string(), endpoint.clone()));
