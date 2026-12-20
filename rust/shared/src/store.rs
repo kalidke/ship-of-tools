@@ -171,6 +171,18 @@ struct CacheOut<'a> {
     names: &'a BTreeMap<String, String>,
 }
 
+/// A change the server answered whose applied sets no read has brought yet: kept, off the queue and never sent again,
+/// until the copy holds them.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+struct Answered {
+    change_id: String,
+    made_at: i64,
+    /// The position the server gave the change.
+    position: u64,
+    /// The sets the server applied, not the ones it held back.
+    sets: Vec<Set>,
+}
+
 /// The person's own work, the whole of `outbox.json`: written whole by every operation on it, in memory only after the
 /// write has returned.
 #[derive(Clone, Serialize, Deserialize)]
@@ -178,6 +190,9 @@ struct Outbox {
     version: u32,
     /// Each as it is sent, `workspace` and `for` included, oldest first.
     changes: Vec<Change>,
+    /// Oldest first; a file written before this member existed has none.
+    #[serde(default)]
+    answered: Vec<Answered>,
     conflicts: Vec<Conflict>,
     refused: Vec<Refused>,
 }
@@ -194,6 +209,7 @@ pub struct View<'a> {
 /// The person's own work as a page is shown it: the changes waiting, the conflicts and the refused changes.
 #[derive(Serialize)]
 pub struct OwnWork<'a> {
+    /// The answered changes the copy does not hold yet, then the queue.
     waiting: Vec<Pending<'a>>,
     conflicts: &'a [Conflict],
     refused: &'a [Refused],
@@ -216,6 +232,8 @@ pub struct Store {
     since: Option<String>,
     mine: Outbox,
     dirty: bool,
+    /// The answered changes the copy now holds, released from the outbox by the next `flush`, once the copy is written.
+    settled: Vec<String>,
     revision: u64,
     /// The revision of the specification the last read said the server follows, in memory only: the next read, which
     /// a link makes at once, gives it again, and a copy written by an older hub has no place for it.
@@ -240,10 +258,12 @@ impl Store {
             mine: Outbox {
                 version: VERSION,
                 changes: Vec::new(),
+                answered: Vec::new(),
                 conflicts: Vec::new(),
                 refused: Vec::new(),
             },
             dirty: false,
+            settled: Vec::new(),
             revision: now.map_or(1, |d| d.as_millis() as u64),
             server: None,
         };
@@ -325,7 +345,8 @@ impl Store {
         self.mine.refused.iter().find(|r| r.change_id == change_id)
     }
 
-    /// Whether the change with this id is still in the queue: queued and not yet answered or refused by the server.
+    /// Whether the change with this id is still in the queue: queued and not yet answered or refused by the server. An
+    /// answered change the copy does not hold yet is not.
     pub fn is_waiting(&self, change_id: &str) -> bool {
         self.mine.changes.iter().any(|c| c.change_id == change_id)
     }
@@ -383,6 +404,7 @@ impl Store {
         if let Some((records, names)) = before {
             changed = records != self.records || names != self.names;
         }
+        self.settle(answer);
         self.dirty |= changed || self.since != answer.since;
         self.since = answer.since.clone();
         // The server's revision is whatever the last answer said, an absent one included. It is not in the copy's file,
@@ -392,12 +414,47 @@ impl Store {
         changed
     }
 
-    /// Writes the copy if a read changed it since the last write; only this writes it. The caller writes at most once
-    /// every 2 s.
+    /// Marks the answered changes the copy holds now, as `apply_read` leaves it: each set's record carries the change's
+    /// position or a later one, or holds the set's value already (a set that changed nothing leaves its record's
+    /// position where it was), or is gone from the copy because the answer removed it, or the answer began the view
+    /// again. They leave the outbox only at `flush`, after the copy is on disk.
+    fn settle(&mut self, answer: &ReadAnswer) {
+        let held = |set: &Set| match self.records.get(&(set.kind.clone(), set.id.clone())) {
+            Some(r) => r.fields.get(&set.field).unwrap_or(&Value::Null) == &set.value,
+            None => set.value == Value::Null,
+        };
+        let settled: Vec<String> = (self.mine.answered.iter())
+            .filter(|a| {
+                answer.whole
+                    || a.sets.iter().all(|set| {
+                        let record = self.records.get(&(set.kind.clone(), set.id.clone()));
+                        record.is_some_and(|r| r.changed.position >= a.position)
+                            || held(set)
+                            || (record.is_none() && answer.removed.iter().any(|g| (&g.kind, &g.id) == (&set.kind, &set.id)))
+                    })
+            })
+            .map(|a| a.change_id.clone())
+            .collect();
+        self.settled = settled;
+    }
+
+    /// Writes the copy if a read changed it since the last write, and then drops from the outbox the answered changes
+    /// the copy holds; only this writes the copy. The caller writes at most once every 2 s.
     pub fn flush(&mut self) -> Result<(), StoreError> {
-        if !self.dirty {
+        if self.dirty {
+            self.write_copy()?;
+        }
+        if self.settled.is_empty() {
             return Ok(());
         }
+        let mut next = self.mine.clone();
+        next.answered.retain(|a| !self.settled.contains(&a.change_id));
+        self.commit_now(next)?;
+        self.settled.clear();
+        Ok(())
+    }
+
+    fn write_copy(&mut self) -> Result<(), StoreError> {
         let file = CacheOut {
             version: VERSION,
             since: &self.since,
@@ -572,11 +629,18 @@ impl Store {
     }
 
     /// The server's answer to the next change: each conflicting set is kept, any refused entry of the change is
-    /// dropped (a resend judged again), and the change leaves the queue, in one write.
+    /// dropped (a resend judged again), and the change leaves the queue, in one write. The sets the server applied stay,
+    /// as an answered change, until a read has brought them into the copy (`flush` drops it then), so no answer the hub
+    /// gives holds the change nowhere; the hub writes no record itself, since the server alone gives a record's position,
+    /// time and the effects the change had.
     pub fn answered(&mut self, answer: &Changed) -> Result<(), StoreError> {
         let change = self.first_is(&answer.change_id)?;
         let mut next = self.mine.clone();
+        let mut applied = Vec::new();
         for (set, result) in change.sets.iter().zip(&answer.sets) {
+            if !matches!(result, SetResult::Conflict { .. }) {
+                applied.push(set.clone());
+            }
             if let SetResult::Conflict { stored } = result {
                 next.conflicts.retain(|c| !is_of(c, set));
                 next.conflicts.push(Conflict {
@@ -590,6 +654,14 @@ impl Store {
             }
         }
         next.refused.retain(|r| r.change_id != answer.change_id);
+        if !applied.is_empty() {
+            next.answered.push(Answered {
+                change_id: change.change_id.clone(),
+                made_at: change.made_at,
+                position: answer.position,
+                sets: applied,
+            });
+        }
         next.changes.remove(0);
         self.commit_now(next)
     }
@@ -646,12 +718,17 @@ impl Store {
     /// The person's own work alone: the changes waiting, the conflicts and the refused changes.
     pub fn own_work(&self) -> OwnWork<'_> {
         OwnWork {
-            waiting: (self.mine.changes.iter())
-                .map(|c| Pending {
+            waiting: (self.mine.answered.iter())
+                .map(|a| Pending {
+                    change_id: &a.change_id,
+                    made_at: a.made_at,
+                    sets: &a.sets,
+                })
+                .chain((self.mine.changes.iter()).map(|c| Pending {
                     change_id: &c.change_id,
                     made_at: c.made_at,
                     sets: &c.sets,
-                })
+                }))
                 .collect(),
             conflicts: &self.mine.conflicts,
             refused: &self.mine.refused,

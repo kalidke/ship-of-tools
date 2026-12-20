@@ -438,7 +438,10 @@ async fn two_changes_go_out_in_order_the_second_after_the_first_is_answered_whil
             .is_ok_and(|s| s.next().is_none())
     })
     .await;
-    assert_eq!(rig.shown().await["waiting"], json!([]));
+    // No read has brought them, so both are still listed, oldest first, though neither is queued.
+    let waiting = rig.shown().await["waiting"].clone();
+    let ids: Vec<_> = waiting.as_array().unwrap().iter().map(|w| w["change_id"].clone()).collect();
+    assert_eq!(ids, [json!(one), json!(two)]);
 }
 
 /// A caller whose bound runs out while the outbox is being written drops the future; the write still ends on the

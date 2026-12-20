@@ -103,7 +103,8 @@ fn a_queued_change_survives_a_reopen_and_its_answer_removes_it() {
     assert_eq!(store.next().unwrap().change_id, second);
     let store = open(dir.path());
     assert_eq!(store.next().unwrap().change_id, second);
-    assert_eq!(store.shown()["waiting"].as_array().unwrap().len(), 1);
+    // The first, answered and not yet read back, is listed beside the queued second.
+    assert_eq!(store.shown()["waiting"].as_array().unwrap().len(), 2);
 }
 
 #[test]
@@ -1211,4 +1212,132 @@ fn an_ended_link_is_made_active_again_by_a_change() {
     store.queue(ended("ended"), 1, "page").unwrap();
     let id = store.queue(ended("active"), 2, "page").unwrap();
     assert!(store.is_waiting(&id));
+}
+
+/// `record` as a read gives it after a change at `position` set `field` to `value`.
+fn changed_at(id: &str, field: &str, value: &str, position: u64) -> Record {
+    let mut r = task(id, "t");
+    r.fields.insert(field.into(), Value::Text(value.into()));
+    r.changed.position = position;
+    r
+}
+
+fn waiting_ids(store: &Store) -> Vec<String> {
+    let shown = store.shown();
+    let ids = shown["waiting"].as_array().unwrap().iter();
+    ids.map(|w| w["change_id"].as_str().unwrap().to_string()).collect()
+}
+
+#[test]
+fn an_answered_change_is_in_every_answer_until_a_read_brings_it_and_a_read_that_does_releases_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(dir.path());
+    store.apply_read(&read(true, vec![task(TASK, "old")], "s1"));
+    store.flush().unwrap();
+    let id = store.queue(title(TASK, "mine"), 1, "page").unwrap();
+    let before = store.revision();
+    store.answered(&answer(&id, vec![SetResult::Applied])).unwrap();
+    // The server has answered and no read has: the copy still says "old", so the change is listed as waiting, with its
+    // sets, and the revision moved with the answer.
+    assert!(store.revision() > before);
+    assert_eq!(waiting_ids(&store), vec![id.clone()]);
+    assert_eq!(store.shown()["waiting"][0]["sets"][0]["value"], "mine");
+    assert!(store.next().is_none() && !store.is_waiting(&id), "it is not queued: it is never sent again");
+
+    // A read that does not carry it leaves it listed; one that does carries it in the records and releases it at the
+    // flush that writes them.
+    store.apply_read(&read(false, vec![changed_at(OTHER, "title", "x", 3)], "s2"));
+    store.flush().unwrap();
+    assert_eq!(waiting_ids(&store), vec![id.clone()]);
+    store.apply_read(&read(false, vec![changed_at(TASK, "title", "mine", 7)], "s3"));
+    assert_eq!(waiting_ids(&store), vec![id.clone()], "the copy is not on disk yet, so it is still listed");
+    store.flush().unwrap();
+    assert!(waiting_ids(&store).is_empty());
+    assert_eq!(queued_title(&store), "mine");
+}
+
+fn queued_title(store: &Store) -> String {
+    match &store.record("task", TASK).unwrap().fields["title"] {
+        Value::Text(t) => t.clone(),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn an_answered_change_survives_a_reopen_before_its_read_and_is_not_sent_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(dir.path());
+    store.apply_read(&read(true, vec![task(TASK, "old")], "s1"));
+    store.flush().unwrap();
+    let id = store.queue(title(TASK, "mine"), 1, "page").unwrap();
+    store.answered(&answer(&id, vec![SetResult::Applied])).unwrap();
+
+    let mut store = open(dir.path());
+    assert!(store.next().is_none(), "the answered change is not in the queue after a restart");
+    assert_eq!(waiting_ids(&store), vec![id.clone()]);
+    assert_eq!(queued_title(&store), "old");
+
+    // The read that brings it, applied but not flushed, is lost at a crash with the change still listed: the copy on
+    // disk is what the change is released against.
+    store.apply_read(&read(false, vec![changed_at(TASK, "title", "mine", 7)], "s2"));
+    let mut store = open(dir.path());
+    assert_eq!(waiting_ids(&store), vec![id.clone()]);
+    assert_eq!(store.since(), Some("s1"));
+    store.apply_read(&read(false, vec![changed_at(TASK, "title", "mine", 7)], "s2"));
+    store.flush().unwrap();
+    let store = open(dir.path());
+    assert!(waiting_ids(&store).is_empty() && queued_title(&store) == "mine");
+}
+
+#[test]
+fn a_read_that_has_the_value_or_a_later_change_or_no_record_releases_and_a_conflict_is_not_held() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(dir.path());
+    store.apply_read(&read(true, vec![task(TASK, "old"), task(OTHER, "old")], "s1"));
+    store.flush().unwrap();
+
+    // Two changes of one field are answered in order and held in order; a read between them releases the first only.
+    let one = store.queue(title(TASK, "one"), 1, "page").unwrap();
+    let two = store
+        .queue(vec![set(TASK, "title", Value::Text("one".into()), Value::Text("two".into()))], 2, "page")
+        .unwrap();
+    store.answered(&Changed { position: 10, ..answer(&one, vec![SetResult::Applied]) }).unwrap();
+    store.answered(&Changed { position: 20, ..answer(&two, vec![SetResult::Applied]) }).unwrap();
+    assert_eq!(waiting_ids(&store), vec![one.clone(), two.clone()]);
+    store.apply_read(&read(false, vec![changed_at(TASK, "title", "one", 10)], "s2"));
+    store.flush().unwrap();
+    assert_eq!(waiting_ids(&store), vec![two.clone()]);
+
+    // Another member's later change replaced the result before the read: the record's position is past the change's.
+    store.apply_read(&read(false, vec![changed_at(TASK, "title", "theirs", 30)], "s3"));
+    store.flush().unwrap();
+    assert!(waiting_ids(&store).is_empty());
+
+    // A set the server applied that changed nothing leaves the record's position where it was; its value is there.
+    let same = store.queue(title(OTHER, "old"), 3, "page").unwrap();
+    store.answered(&answer(&same, vec![SetResult::Applied])).unwrap();
+    store.apply_read(&read(false, vec![], "s4"));
+    store.flush().unwrap();
+    assert!(waiting_ids(&store).is_empty());
+
+    // A conflicting set is kept as a conflict and held nowhere; a change whose sets all conflicted holds nothing.
+    let lost = store.queue(title(TASK, "lost"), 4, "page").unwrap();
+    let stored = SetResult::Conflict { stored: Value::Text("theirs".into()) };
+    store.answered(&answer(&lost, vec![stored])).unwrap();
+    assert!(waiting_ids(&store).is_empty());
+    assert_eq!(store.conflicts_of(&lost).count(), 1);
+
+    // A record the answer removes, and a whole answer, release what waits on them.
+    let gone = store.queue(title(OTHER, "gone"), 5, "page").unwrap();
+    store.answered(&answer(&gone, vec![SetResult::Applied])).unwrap();
+    let mut removal = read(false, vec![], "s5");
+    removal.removed.push(Removed { kind: "task".into(), id: OTHER.into() });
+    store.apply_read(&removal);
+    store.flush().unwrap();
+    assert!(waiting_ids(&store).is_empty());
+    let begun = store.queue(title(TASK, "again"), 6, "page").unwrap();
+    store.answered(&answer(&begun, vec![SetResult::Applied])).unwrap();
+    store.apply_read(&read(true, vec![], "s6"));
+    store.flush().unwrap();
+    assert!(waiting_ids(&store).is_empty());
 }
