@@ -467,6 +467,7 @@ fn codex_root_prompt_claims_and_its_stop_releases() {
     assert_eq!(codex_command("stop", turn), 0);
     assert_eq!(home.agent("h")["state"], "done");
     assert!(home.agent("h").get("codex_turn").is_none());
+    assert!(home.agent("h").get("codex_interrupted").is_none(), "a matching Stop is the end of an ordinary turn");
 }
 
 #[test]

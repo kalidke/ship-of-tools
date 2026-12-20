@@ -148,7 +148,9 @@ fn build_session_row_marks_a_codex_session_mail_does_not_wake() {
     w.mail_waits_for_prompt = true;
     let label = State::build_session_row(&"local".to_string(), &w).label;
     assert_eq!(label, "proj · [ready] [mail waits] idle");
-    assert!(label.chars().count() <= 36);
+    // The 36-column navigation pane draws `> > ` before the label.
+    let width = 4 + unicode_width::UnicodeWidthStr::width(label.as_str());
+    assert!(width <= 36, "the row is {width} columns wide at 36: {label:?}");
 }
 
 /// The count of new chat posts goes right after the session's name, before its glance, its account and its pin: the name is

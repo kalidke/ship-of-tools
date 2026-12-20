@@ -357,7 +357,7 @@ pub(crate) fn shown_of(ws: &Workspace, rows: &[Arc<Workspace>], agents: Option<&
     let Some(entry) = entry_of(ws, rows, agents, host).and_then(Value::as_object) else { return Shown::default() };
     let field = |k: &str| entry.get(k).and_then(Value::as_str).unwrap_or("").to_string();
     let interrupted_session = entry.get("codex_interrupted").and_then(Value::as_str)
-        .filter(|_| !is_set(entry, "floor") && ws.agent() == "codex").map(str::to_owned);
+        .filter(|_| !is_set(entry, "floor")).map(str::to_owned);
     Shown { state: field("state"), summary: field("summary"), status_at: field("status_at"), interrupted_session }
 }
 

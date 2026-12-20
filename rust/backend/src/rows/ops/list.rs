@@ -32,12 +32,13 @@ pub async fn handle_workspace_list(
     let host = crate::rows::store::declared_host();
     let ws_list = workspaces.list();
     // One registry snapshot for work-state and mail. Its retry and the state folder reads can block.
+    // A failed task (a panic in the read) gives a list with no work-state and no marks, as an absent registry does.
     let rows = ws_list.clone();
     let work = tokio::task::spawn_blocking(move || {
         let agents = read_comm_agents();
         let root = sot_platform::host::state_dir::sot_state_dir();
         listed_work(&rows, root.as_deref(), agents.as_ref(), &host)
-    }).await.context("read session work state")?;
+    }).await.unwrap_or_else(|_| ws_list.iter().map(|_| (Shown::default(), None)).collect());
     // Pure memory: kept current by the row's lifecycle observer, no lane query.
     let mut entries: Vec<WorkspaceListEntry> = ws_list
         .iter().zip(work)

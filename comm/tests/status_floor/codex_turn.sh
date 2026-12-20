@@ -30,7 +30,11 @@ case_codex_interrupt() (
     codex_hook Interrupt a "" && codex_hook Interrupt "" one && codex_hook Interrupt a one '{"agent_id":"child"}' &&
         cmp "$WORK/before-interrupt" "$REGISTRY" && [ -f "$codex_marker" ] || exit 1
     codex_hook Interrupt a one && [ -f "$codex_marker" ] &&
-        codex_facts '.state=="waiting" and .waiting=="build" and ([.dialog,.floor,.stop_at,.codex_turn] | all(.==null))' || exit 1
+        codex_facts '.state=="waiting" and .waiting=="build" and ([.dialog,.floor,.stop_at,.codex_turn] | all(.==null)) and .codex_interrupted=="a"' || exit 1
+    # The next root prompt clears the fact, with its ids present and with the turn id missing.
+    codex_hook UserPromptSubmit a two && codex_facts '.codex_interrupted==null' &&
+        codex_hook Interrupt a two && codex_facts '.codex_interrupted=="a"' &&
+        codex_hook UserPromptSubmit a "" && codex_facts '.codex_interrupted==null' || exit 1
     seed_facts '{"floor":"user","dialog":"pending"}'
     cp "$REGISTRY" "$WORK/no-owner" && codex_hook Interrupt a one && cmp "$WORK/no-owner" "$REGISTRY"
 )
