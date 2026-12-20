@@ -270,6 +270,17 @@ longer reaches the agent), while moves, scrolls, page turns and the REPL's inter
 web view helper no longer tells a chord again when a held key moves the keyboard onto a page
 (HELD-WINDOW-CHORD-REPEATS-REACH-THE-TERMINAL and HELD-CHORD-TOLD-AGAIN-BY-THE-LINUX-HELPER, Closed; input's
 contract has the limits).
+Also on `main` since that day, used by no person yet, two things a session operating the product had seen on
+2026-12-18. The hub's `sotd status` says in words that no daemon answered on a computer whose connection closed
+before any reply, and where the reason is written, where it had said only that the hello ended after 0 bytes
+(STATUS-NO-DAEMON-READS-AS-EOF, Closed). And a computer whose daemon holds no link to the hub says so, where only
+its daemon's log had: its own `sotd status` says the link is down, since when and after how many tries, also when
+the link could not be started; the hub's status and the reason of a failed send say since when the hub has held no
+link from it; and the window puts `[no hub link]` on that computer's row of its Sessions list
+(HUB-LINK-FAILURE-TOLD-NOWHERE, Closed). The state is held in memory and told as one added field of the daemon's
+`version.query` answer, which an older window or daemon ignores, so "since" starts again with the daemon that tells
+it, and the window, which asks each daemon it is connected to once a minute, marks only a computer it is connected
+to.
 A session that uses the shared workspace reported on 2026-12-17 a fault of it that the second candidate
 carries: between the server's answer to a person's change and the next read, the hub's answers held the change
 nowhere (SHARED-ANSWERED-CHANGE-ABSENT-UNTIL-THE-NEXT-READ, Closed). On `main` since 2026-12-20, used by no person

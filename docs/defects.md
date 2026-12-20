@@ -1954,6 +1954,11 @@ owned by `docs/CLAUDE.md`.
 - **MANUAL-WINDOWS-WHO-STAGES** [note] From reading code while planning the update's mark, 2026-11-22; not checked on a Windows computer: the manual's updating page (`docs/src/guide/updating.md`) says that on Windows the frontend stages the update and `launch-sot.ps1` applies it, while the window's own check (`rust/frontend/src/selfupdate.rs`, `guard`) leaves updates to the backend wherever the install records a daemon. Which of the two is true of a Windows install today decides the sentence, and whose mark such a computer's window shows (its daemon's, or its own check's).
 - **FOUR-NUMBERS-TWICE-NAMES** [note] `scripts/four-numbers.jl` should list the twice pairs a pass adds, by name, at each
   landing, as it lists removed tests (23 of one pass's 25 added twice names were door wrappers and generic names).
+- **PACKAGE-PAGE-WIRE-AND-CHAT-ROWS-STALE** [note] The package page says its wire and chat rows are measured by
+  `scripts/four-numbers.jl` at this change. They were written in November with the chat's HTTP core (wire 47 and 20
+  thousand tokens of product and test, chat 24 and 27), and the script run on `main` on 2026-12-20 gives wire 81 and
+  65 and chat 95 and 160. Read from the script's output that day, not looked into: either the rows are measured
+  again or the sentence names the commit they are from, and the chat row says whether it counts the daemon's half.
 - **FOUR-NUMBERS-REMOVED-TESTS** [note] `scripts/four-numbers.jl` lists the tests a pass removed, by name, and the report
   pairs each with the guarantee test covering it or the code deleted with it (about an hour; a short agent at a boundary,
   never beside another agent).

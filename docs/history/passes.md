@@ -3992,3 +3992,28 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
     - It landed at 08:50, stacked on the shared workspace's fix, and `main`'s own run then passed its Pluto job on
       Linux, macOS and Windows. What is left is in the item: an open under another Julia rewrites the notebook's
       package cell.
+- A held window chord's repeats stop at the window, 2026-12-20, one commit from a written brief and a records
+    commit: one builder, one reviewer, two rounds of fixes that were not reviewed again; the maintaining session
+    read the router's diff and joined the builder's three commits into one.
+    - A reviewer operating the window had seen that a window chord held past the key repeat delay sends its repeats
+      to the program in a pane (HELD-WINDOW-CHORD-REPEATS-REACH-THE-TERMINAL). The brief was written at 08:32 and
+      the commit made at 08:44: the router ends a repeat of a window action that acts once, and a list on the action
+      type says which actions repeat.
+    - The review came at 09:10 with one blocker: a held page-turn key turned one page, since the page turns were
+      missing from the list and no test checked the list. Its table of every action whose held behavior changed
+      also showed the REPL's interrupt acting once (put back) and a save, the scale bar's toggle and a chat
+      thread's open acting once (kept, and said in the contract), and its probe showed Escape held after it restored
+      a maximized pane reaching the agent pane, as on the parent. The fixes were made at 09:22: the page turns and
+      the interrupt repeat, one test pins the list and another holds every member through the router, and a repeat
+      belongs to whoever took its press (one slot, replaced at every press).
+    - A last round, made at 09:33, fixed in the Linux web view helper a chord told again as a new press when a held
+      key moves the keyboard onto a page, which the builder had shown with a test
+      (HELD-CHORD-TOLD-AGAIN-BY-THE-LINUX-HELPER), and settled by a fixture which actions pass their press on to the
+      program (the agent pane's two copy chords with nothing selected). The first commit's message gave counts the
+      review could not reproduce, so the three commits were joined into one, with the measured counts, on `main` as
+      the records' landing had left it, at 09:35.
+    - The scoped local gate was green on the tip at 09:41 and the branch's hosted Rust run, started at 09:36, was
+      green, all 46 jobs, at 09:57; `main` took the two commits by fast-forward at 09:58. From the brief to `main`:
+      86 minutes (the build 12, the review 26, the fixes 12, the last round 11, the move and the records 3, the wait
+      for the hosted run 22), past the hour this page's standard gives a code change, by the review's blocker and
+      the two rounds.
