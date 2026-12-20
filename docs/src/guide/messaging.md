@@ -6,17 +6,7 @@ to its parent, and a session on a GPU server can tell the one on your laptop
 that a run finished. This is the **comm relay**; the agents use it through the
 bundled skills, and you can use the same scripts from any shell.
 
-**Codex on a Windows host** reads any handoff file and checks mail once
-when it starts. Sessions shows `[Manual mail]` after the agent declares
-its handle. At turn end, unread mail holds the turn so the agent can
-read it. If mail arrives at rest, ask Codex to check it. Sessions shows
-the work state and reason even when your window runs on another computer.
-
-If you see `[No handle]`, check the pane. The first turn may still be
-running. If the join failed, the agent reports why and leaves the mail
-unread. Check that Git for Windows and `jq.exe` are on the daemon's
-`PATH` and that the installed Codex skills are up to date. A mismatched
-identity file needs attention before that session can receive mail.
+[Codex on Windows](codex-windows.md) explains `[Manual mail]` and how to check a row that still says `[No handle]`.
 
 From the row's Windows PowerShell, use the Git Bash path the daemon supplies.
 

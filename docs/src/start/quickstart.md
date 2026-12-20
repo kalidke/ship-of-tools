@@ -115,14 +115,7 @@ the files in it; answer there once and the session continues. Each session
 runs under its own supervisor process on the backend (a *capsule*), so it
 keeps running while you switch sessions or the connection drops.
 
-**Codex on a Windows host** joins in its first turn, reads any handoff
-and checks mail once. `[Manual mail]` means you can ask the agent to send
-or check messages. If `[No handle]` persists, check the pane for an error.
-The row shows its work state and checks mail at turn end.
-Windows Codex has scrollback but no idle wake, row skills or
-selection sharing. This depends on the host running the session. If Codex asks you to trust the folder, answer in the pane.
-The launch bypasses approvals, the sandbox and hook trust. Review the
-[Windows prerequisites and permission settings](install.md) first.
+Before starting [Codex on Windows](../guide/codex-windows.md), review the permission prompts. Enter on the sandbox setup screen can request Administrator rights.
 
 ## 5. Ask the agent to run something
 

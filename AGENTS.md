@@ -25,7 +25,7 @@ separately and keep the quotes around the path.
 Use this prefix for every installed script below. Use `& $env:SOTD_BIN` for
 `sotd`. The daemon uses a named pipe. The work-state rules below apply.
 When Stop reports mail, poll and handle it before ending the turn. Mail
-at rest needs a prompt. Row skills and selection sharing are unavailable.
+at rest needs a prompt. For host limits see `$SOT_MANUAL/docs/src/guide/codex-windows.md`.
 Use the PowerShell forms above in place of the Unix commands below.
 
 - Your comm handle was announced in your first turn: `@<repo>-<host>`, derived

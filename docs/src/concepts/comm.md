@@ -29,9 +29,7 @@ the hub's lock on `~/.sot-comm/`. Otherwise the frame goes to a daemon as
 which files it. A successful send answers `filed -> @handle` when the
 message has reached the inbox.
 
-A Windows Codex session reads its handoff and polls once at startup. It
-checks mail again at turn end and sends and polls on request. Mail
-arriving at rest waits for a prompt.
+[Codex on Windows](../guide/codex-windows.md) checks mail at startup, at turn end and on request.
 
 In sessions with hooks, the end-of-turn check announces unread directed
 mail, so a busy session can read it before the turn ends. If a poll

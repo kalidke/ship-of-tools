@@ -37,8 +37,7 @@ verdict. Use `& $env:SOTD_BIN` for `sotd`. This row uses a named pipe and
 the `sot-session-start` skill for its first turn. Follow the work-state
 instructions below using the PowerShell forms above. When Stop reports
 mail, poll and act before ending the turn. Mail at rest needs a prompt,
-including for chat. Restart cannot enable idle wake. Row skills and
-selection sharing are unavailable.
+including for chat. See `$SOT_MANUAL/docs/src/guide/codex-windows.md` for host limits.
 
 ## Core Commands
 

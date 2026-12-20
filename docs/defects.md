@@ -687,7 +687,12 @@ owned by `docs/CLAUDE.md`.
 
 - **CODEX-WINDOWS-PANE** [note] On 2026-12-20 an isolated Codex 0.179.0 npm installation in a terminal-only
   Windows 11 row stopped for folder consent with no trust entry. With a trusted project it answered inline
-  and exited normally. That probe ran the command in the terminal. The installed picker still needs a person
+  and exited normally. The probe ran Node with the npm package's `bin/codex.js` from a terminal.
+  After consent Codex wrote a lowercase literal TOML key for a mixed-case ASCII project. The daemon's
+  quoted key parses the same way. A second start and a different spelling were unmeasured. With no
+  Windows sandbox setting, accepting folder trust led to sandbox setup, where Enter accepted the
+  option requesting Administrator rights. The prepared project showed neither screen.
+  The installed picker still needs a person
   to open a native and an npm session, confirm the selected folder and login, see consent outside the
   declared prefix and no prompt for a prepared folder, type and interrupt, scroll past a screenful, resize,
   detach, reattach and close. `rust/backend/tests/codex_windows.rs` uses stand-ins. Unknown layouts,
@@ -704,7 +709,20 @@ owned by `docs/CLAUDE.md`.
   JSON verbatim. The `\U` in `C:\Users` is an invalid escape (checked with jq), so those definitions
   cannot run. Plain Codex can still load a valid older enabled and trusted copy. Verify both cases
   outside a row. The installer leaves those files alone and the row disables that plugin for its own
-  launch. There should be no restart advice. Idle wake, row skills and selection sharing remain open.
+  launch. There should be no restart advice. [Codex on Windows](src/guide/codex-windows.md) lists the limits.
+
+- **CODEX-WINDOWS-RESOLUTION** [note] The 2026-12-20 review reproduced an unknown-layout refusal
+  on Linux with a stale shim ahead of a valid `codex.exe`. The first shim still wins. Reading the
+  resolver shows that a disconnected drive or unreachable share on `PATH` can hold a request worker
+  until the OS returns. There is no measured delay. The Windows npm launcher in Codex 0.179.0
+  keeps the native program as a child. Its optional platform package is checked by the launcher
+  in the pane. The daemon checks the manifest and launcher entry only.
+
+- **CODEX-WINDOWS-COVERAGE** [note] Two changes in a scratch copy passed the 2026-12-20 review's
+  tests. Removing the manifest's `bin` check (M4) passed because no fixture supplied a valid name
+  with the wrong mapping. Requiring an exact existing trust key (M5) passed because the second call
+  used the writer's own spelling. The measured TOML comparison covers a new key only. The writer
+  compares ASCII case and slash direction, but other spellings can yield duplicate tables.
 
 - **CHAT-PAIR-STOPPED-BY-CLASSIFIER** [session] Seen on 2026-11-25, at a session's first pairing in use: its person asked a
   Claude session to pair its project with a channel, and Claude Code's automatic permission mode refused the session's

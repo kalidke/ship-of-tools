@@ -48,7 +48,7 @@ async fn missing_codex_unknown_layout_and_missing_node_create_no_session() {
     let project = &env.workspace_project_root;
     fs::write(project.join("codex.exe"), "decoy").unwrap();
     fs::write(project.join("node.exe"), "decoy").unwrap();
-    let path = format!(".;{};{}", project.display(), bin.display());
+    let path = format!(".;{}", bin.display());
     env.spawn_sotd_with_env(&[("PATH", &path)]);
     let (mut conn, mut id) = connect_and_hello(&env.socket_path).await;
     let before = call(&mut conn, id, op::WORKSPACE_LIST, json!({})).await.payload;

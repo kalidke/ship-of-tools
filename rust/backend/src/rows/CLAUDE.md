@@ -36,12 +36,14 @@ Supervisor:
 - Windows Codex runs directly in ConPTY. At `workspace.create`, `ops/create.rs::check_create_host`
   gets the executable and parameters from agents before it writes a row. Missing Codex, missing Node
   and an unknown shim layout return `unsupported_agent_on_this_host`. A new supervisor resolves again.
-  A reset replays its command. The supervisor supplies the project folder to ConPTY. No wrapper process
-  stays in the session. The first turn joins under the pinned identity, deriving a handle for an unnamed
-  row. The list sends the declared handle and `codex_terminal_only`. The window labels the limits even
-  on a remote computer. `work_state::shown_of` reads the same bound state and reason as on Unix.
-  Stop checks mail on a busy row. No idle mail wake or restart mark
-  applies. See `tests/codex_windows.rs` and the agents contract, guarantees 3, 6 and 10.
+  A reset replays its command. The daemon starts the supervisor in the project folder. The ConPTY
+  producer inherits that directory. No Ship of Tools script or launcher stays between them. For npm,
+  Node runs Codex's own launcher and stays as the native program's parent. Only the entry file and
+  manifest are checked, so a missing optional platform package fails in the pane.
+  The first turn joins under the pinned identity, deriving a handle for an unnamed row. The list
+  sends the declared handle and `codex_terminal_only`. See [Codex on Windows](../../../../docs/src/guide/codex-windows.md)
+  for the marks and limits. `work_state::shown_of` reads the same bound state and reason as on Unix.
+  Stop checks mail on a busy row. No idle mail wake or restart mark applies. See `tests/codex_windows.rs` and the agents contract, guarantees 3, 6 and 10.
 - One guard per row. Every change to a row's supervisor (create, start on attach, the boot resume, the watchdog's
   restart, reauth, destroy) and a join's save holds the row's one lifecycle guard for its whole duration and rechecks
   the row once it holds it (`Workspaces::capsule_guard`, minted only for a registered row, under the registry's write

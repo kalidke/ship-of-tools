@@ -39,11 +39,15 @@ of each.
    real file), return the absolute path, and name every candidate they tried when none runs. `agent_env` puts
    `~/.local/bin` first on a leg's `PATH` once, only when absent, so the leg finds `gh`, the comm launchers and user
    tools a service `PATH` lacks. Windows Codex uses `agents/codex.rs::resolve`. It searches absolute
-   daemon `PATH` entries in order and excludes files resolving inside the selected project. A regular
+   daemon `PATH` entries in order, even when they lie under the project. A relative or empty entry
+   cannot select the current folder's program. A regular
    `codex.exe` wins in its directory. A shim requires an adjacent `node_modules/@openai/codex` package
    with its name and bin mapping in `package.json` and its `bin/codex.js` present. Run that file with
    `node.exe` beside the shim or on the same absolute search path. An unknown shim layout stops the
-   search. The checks inspect files only. They cannot prove the executable runs or the CLI accepts the flags.
+   search, as the first shim would in a shell. Node runs Codex's npm launcher and stays as the native
+   program's parent on Windows. The checks inspect the entry file and manifest only. The launcher reports
+   a missing optional platform package in the pane. No Ship of Tools launcher process stays between the
+   supervisor and Codex. The checks cannot prove the executable runs or the CLI accepts the flags.
    Windows Claude keeps its literal program name. On Unix the check is `access`
    when the leg is built, not at the exec; `ccb` resolves `sotd` by its own ladder (guarantee 10).
 4. **A leg's environment is built in one place.** `capsule_supervisor_env` gives a row's leg `SOT_SESSION=1`,
@@ -109,8 +113,20 @@ of each.
    Windows Codex uses the same `scope_of` decision and resolved root, preparation mutex, logging and
    temporary-file publisher. `ensure_codex_trusted` appends a project table with the canonical, ASCII-lowercase
    path and `trust_level = "trusted"` to `config.toml` under absolute `CODEX_HOME` or `USERPROFILE/.codex`.
-   It parses before and after appending and preserves every original byte. Existing answers, including a
-   refusal, are left alone. Invalid or conflicting TOML and relative homes leave consent to the person.
+   An absent or empty `CODEX_HOME` uses the default. The writer creates the home if missing. It parses
+   before and after appending and preserves the original bytes. A rename replaces a linked file at the
+   configuration path. Another process saving the same file can overwrite this write or lose its own.
+   Matching entries keep their existing answers, including refusals. Comparison folds ASCII case and
+   slash direction. A `\\?\` prefix, trailing separator, 8.3 spelling or non-ASCII case change can yield
+   a second table and hide an earlier refusal. Invalid or conflicting TOML and relative homes leave
+   consent to the person.
+   On Windows 11, Codex 0.179.0 wrote a literal lowercase TOML key for a mixed-case ASCII folder, with
+   a lowercase drive, backslashes, no verbatim prefix and no trailing separator. The writer's quoted key
+   parses identically (`windows_codex_trust_matches_the_observed_literal_toml_key`). Neither another
+   start in that folder nor another spelling was measured. Outside the declared prefix, after consent
+   with no Windows sandbox setting, Codex showed its sandbox setup screen. Enter accepted the first
+   choice requesting Administrator rights. A prepared project showed neither screen. The writer changes
+   no sandbox setting. The Windows launcher's default trust prefix is the home folder.
    Unix `ccx` still records the launch directory under its own rule until the Unix recipe migration in guarantee 10.
 7. **Plain Claude loads the four onboarding skills. Claude rows and `ccb` add the row layer. Plain Codex with its default settings leaves the row skills to `ccx`.** The
    installer puts every Claude skill but four under `<comm home>/claude-layer/.claude/skills/`. The four, `sot-gh-auth`,
@@ -268,10 +284,10 @@ of each.
     another override or pwsh on the path is logged, and the bootstrap says which shell runs. Each
     `commandWindows` requires 5.1 and passes the script as data with inherited input, output and exit code.
     The fixed `[sot-comm] ` prefix identifies a machine prompt. The row shows work state and checks mail
-    at Stop. It has no idle wake, row skills or selection. The Unix recipe
-    migration is the last landing, after Windows sessions prove the hooks, queue and selection. It moves Unix
-    launch and queue resolution together to Rust and retires the row role of `ccx` and the Codex marker.
-    Until then `ccx` owns Unix flags and trust and Rust owns both on Windows.
+    at Stop. [Codex on Windows](../docs/src/guide/codex-windows.md) lists the current limits.
+    `ccx` owns Unix flags and trust and Rust owns both on Windows. The proposed Unix migration is
+    unbuilt. It would move launch and queue resolution to Rust together and retire the row role of
+    `ccx` and the Codex marker.
     `ccb` finds `sotd` by `$SOTD_BIN` when it is
     executable, else `PATH`, else `~/.local/share/sot/bin/sotd`, else `~/.local/bin/sotd`, and execs `sotd agent-exec
     claude` with the caller's flags in order (guarantee 1), or says `ccb: sotd not found` and exits 1. `ccx` has no

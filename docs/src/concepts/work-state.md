@@ -9,12 +9,7 @@ so you scan one list instead of tabbing through panes.
 <DemoShot path="readme/sessions-crop.png" caption="Demo session rows tinted by work state; the bracketed [ready] means the session process is up, and the text after it is the reason sent with the state." />
 ```
 
-**Codex on Windows** shows its state and reason once the session has joined.
-A prompt turns the row green. A permission request turns it red and names the tool.
-The tool's return restores green. Stop checks for mail before releasing the row.
-If mail is waiting, the agent gets a request to read it and finish the turn.
-`[Manual mail]` means mail arriving while the session is idle needs a prompt.
-Windows Codex has no row skills or selection sharing.
+[Codex on Windows](../guide/codex-windows.md) shows its state and reason after the session joins.
 
 ## The five states
 

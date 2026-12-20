@@ -813,6 +813,20 @@ fn the_restart_asks_the_scope_the_record_uses() {
 }
 
 #[test]
+fn windows_codex_trust_matches_the_observed_literal_toml_key() {
+    let temp = tempfile::tempdir().unwrap();
+    let file = temp.path().join("config.toml");
+    // Codex 0.179.0 wrote a literal lowercase key on Windows for this ASCII folder shape.
+    let observed = r#"[projects.'c:\users\example\proj mixed\sub dir']
+trust_level = "trusted"
+"#;
+    let project = Path::new(r"C:\Users\Example\Proj Mixed\Sub Dir");
+    assert_eq!(record_codex_trust(&file, project), Ok(TrustOutcome::Recorded));
+    let written = std::fs::read_to_string(file).unwrap();
+    assert_eq!(toml::from_str::<toml::Table>(&written).unwrap(), toml::from_str::<toml::Table>(observed).unwrap());
+}
+
+#[test]
 fn codex_trust_is_scoped_preserves_the_file_and_serializes_two_starts() {
     use super::{ensure_codex_trusted, TrustOutcome::*};
     let tmp = tempfile::tempdir().unwrap();

@@ -119,7 +119,7 @@ pub fn ensure_folder_trusted(
     }
 }
 
-/// Codex indexes Windows projects by canonical path with ASCII case folded.
+/// Record the resolved path with the ASCII case folding observed on Windows with Codex 0.179.0.
 /// Append one table and validate the result before publishing. Reformatting the
 /// document would lose comments, line endings and the spelling of other keys.
 #[cfg(any(test, windows))]
@@ -129,7 +129,12 @@ pub(crate) fn ensure_codex_trusted(path: &Path, root: &Path, prefix: Option<&Pat
         Scope::Outside => return Ok(TrustOutcome::Outside),
         Scope::Inside(resolved) => resolved,
     };
-    let key = key.to_str().ok_or("Codex project path is not Unicode")?.to_ascii_lowercase();
+    record_codex_trust(path, &key)
+}
+
+#[cfg(any(test, windows))]
+fn record_codex_trust(path: &Path, resolved: &Path) -> Result<TrustOutcome, String> {
+    let key = resolved.to_str().ok_or("Codex project path is not Unicode")?.to_ascii_lowercase();
     let _guard = PREPARING.lock().unwrap_or_else(|e| e.into_inner());
     let mut text = match std::fs::read_to_string(path) {
         Ok(text) => text,

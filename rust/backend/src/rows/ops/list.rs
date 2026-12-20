@@ -199,6 +199,6 @@ mod agent_str_host_filter_tests;
 #[path = "list_canonical_root_tests.rs"]
 mod canonical_root_tests;
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 #[path = "list_not_woken_tests.rs"]
 mod not_woken_tests;

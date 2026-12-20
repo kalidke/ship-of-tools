@@ -248,11 +248,8 @@ not recognize, or looks driven by hostile content; your own `ask` rules still
 prompt. See Claude Code's
 [permission modes](https://code.claude.com/docs/en/permission-modes).
 
-Folder consent is separate. On Windows the daemon records the selected folder
-in `$CODEX_HOME/config.toml` (by default `~/.codex/config.toml`) only under
-the declared trusted prefix. It preserves existing entries. If Codex asks
-about a folder, decide in the pane. On Linux and macOS the `ccx` launcher
-records the session directory as trusted.
+On Linux and macOS the `ccx` launcher records the session directory as trusted.
+Read [Codex on Windows](../guide/codex-windows.md) before accepting folder consent. A second screen can request Administrator rights when you press Enter.
 
 The daemon sets the launch flags for Claude Code and Windows Codex. On Unix,
 `ccx` sets the Codex flags. Ship of Tools adds no permission
@@ -362,19 +359,7 @@ check, pinning a version, and rolling back are in
   installs it (`sudo apt-get install jq`, or `brew install jq` on macOS).
 - A **coding agent** (Claude Code or Codex), installed and logged in on every
   machine that runs sessions. The installer does not install one.
-  For **Codex on Windows**, put `codex.exe` on the daemon's `PATH` or
-  install `@openai/codex` with npm. For npm, keep `node.exe` beside the
-  shim or on that same `PATH`. Use absolute folders outside the project.
-  The daemon runs Node with the package's `bin/codex.js` directly.
-  Missing programs and unknown layouts give an error before a session
-  is created. Use a CLI that accepts `--no-daemon` and the permission
-  flags above (tested with 0.179.0). An older CLI may exit in the pane.
-  For mail and work state, keep the `cmd` folder of Git for Windows and `jq.exe` on the
-  daemon's `PATH`. Codex needs the installed `sot-session-start` and `sot-comm` skills.
-  The row uses Windows PowerShell 5.1 even if you use pwsh or set `CODEX_POWERSHELL_PATH`.
-  If the system shell is missing, launch fails. In `/hooks` check that each of the five
-  events has one active command. `[Manual mail]` means the session checks mail at startup
-  and turn end. Windows Codex has no idle wake, row skills or selection sharing.
+  See [Codex on Windows](../guide/codex-windows.md) for supported installations, shell requirements and startup checks.
 - **Julia 1.12** or newer. The installer installs it with juliaup when
   missing; an existing juliaup only gets the 1.12 channel added, not made the
   default. The daemon runs the `julia` that `SOT_JULIA_BIN` names, else juliaup's

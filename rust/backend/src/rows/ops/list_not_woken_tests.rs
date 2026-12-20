@@ -20,7 +20,6 @@ fn marks(rows: &[Arc<Workspace>], root: &std::path::Path, agents: Option<&serde_
 
 /// Among the rows without hooks or a binding only the Ready Codex row is marked.
 #[test]
-#[cfg(unix)]
 fn only_a_ready_codex_session_with_neither_marker_nor_binding_is_marked() {
     let root = tempfile::tempdir().unwrap();
     let (ready, stopped, claude, hooked, bound) = (row("ready", "codex", true), row("stopped", "codex", false), row("claude", "claude", true), row("hooked", "codex", true), row("bound", "codex", true));

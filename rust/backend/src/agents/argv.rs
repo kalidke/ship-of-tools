@@ -43,7 +43,7 @@ fn agent_argv_in(env: &AgentEnv, agent_kind: &str, memory_cwd: Option<&Path>) ->
         #[cfg(unix)]
         "codex" => codex_argv(env),
         #[cfg(windows)]
-        "codex" => super::codex::argv(env.path.as_deref(), memory_cwd),
+        "codex" => super::codex::argv(env.path.as_deref()),
         other => Err(format!(
             "agent {other:?} has no capsule launcher yet (only \"claude\", \"codex\", and \"none\" are supported on this host)"
         )),

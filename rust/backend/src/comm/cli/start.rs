@@ -140,7 +140,7 @@ fn start_lines(env: &Env, ctx: &crate::comm::identity::context::Context, handle:
     }
     o.out(WORKSTATE_RULE);
     if manual_mail(env) {
-        o.out("Windows Codex pins Windows PowerShell 5.1 for this row even with pwsh or a different shell override. Use the sot-comm skill for every script. Check mail on a Stop request and poll manually at rest. No row skills or selection.");
+        o.out("Windows Codex pins Windows PowerShell 5.1 for this row even with pwsh or a different shell override. Use the sot-comm skill for every script. Check mail on a Stop request and poll manually at rest. Use only skills listed for this session.");
         return;
     }
     o.out(CAPABILITIES);

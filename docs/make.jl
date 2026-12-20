@@ -62,6 +62,7 @@ makedocs(;
         ],
         "Guides" => [
             "Running several agents" => "guide/agents.md",
+            "Codex on Windows" => "guide/codex-windows.md",
             "Agents messaging each other" => "guide/messaging.md",
             "Setting up Slack" => "guide/chat-setup.md",
             "The project chat" => "guide/chat.md",

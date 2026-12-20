@@ -31,7 +31,7 @@ handle what it prints.
 
 Use `sot-comm` for the work-state rules, sends and polls. If Stop reports
 unread mail, poll and handle it before ending the turn. Mail at rest
-needs a prompt. Row skills and selection sharing are unavailable.
+needs a prompt. See `$SOT_MANUAL/docs/src/guide/codex-windows.md` for host limits.
 The rest applies to Unix.
 
 ## Linux and macOS

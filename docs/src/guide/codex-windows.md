@@ -1,0 +1,56 @@
+# Codex on Windows
+
+Press **Ctrl+Enter** in the session picker to start Codex in the selected folder.
+The host running the session determines what works, even when the window is on another computer.
+
+## Before you start
+
+A Codex row bypasses command approvals, the sandbox and hook trust. Choose a folder whose
+contents you trust. The Windows launcher normally declares your home folder as the trusted
+prefix in `%LOCALAPPDATA%\sot\config\settings.toml` under `[trust]`. For a folder inside that
+prefix the daemon can record trust in `$CODEX_HOME/config.toml`, normally `~/.codex/config.toml`.
+It keeps existing answers. It writes no sandbox setting.
+
+**Read both screens before pressing Enter.** Outside the declared prefix, Codex may first ask
+whether you trust the folder. On Windows 11, Codex 0.179.0 with no Windows sandbox setting
+then displayed **Set up the Codex agent sandbox**. Enter accepted the first option, which
+requests Administrator rights and can change the computer. Check the selected option before
+continuing. A test with a prepared trust entry showed neither screen.
+
+## What the row does
+
+Codex opens in the agent pane with scrollback. Its first turn joins the mail network, reads
+any handoff and checks mail. Sessions shows `[No handle]` until the agent confirms its name.
+If that mark persists, read the error in the pane. Check the installed `sot-session-start`
+and `sot-comm` skills, Git for Windows and jq.
+
+After the join, `[Manual mail]` appears beside the [work state](../concepts/work-state.md)
+and its reason. When a turn tries to end with unread directed mail, Codex gets a request to
+poll, act on the mail and finish the turn. You can also ask it to [send or check messages](messaging.md).
+
+Three limits apply on Windows.
+
+- Mail arriving while Codex is idle waits for a prompt. Ask it to check its inbox.
+- The extra row skills available on Unix are absent. The four global Codex skills remain available.
+- The window cannot share a selection with this session. Paste the text or give Codex a file path.
+
+## What the host needs
+
+Install `codex.exe` or install `@openai/codex` globally with npm. Put the program or the
+npm shim folder on the daemon's `PATH`. The daemon checks absolute entries in order, including
+folders inside the project. It skips empty and relative entries. A stale shim can hide a later
+installation. The supported npm layout has `node_modules/@openai/codex` beside the shim, with
+`node.exe` beside the shim or elsewhere on the absolute search path.
+
+The daemon checks the package manifest and `bin/codex.js`. Node runs that launcher and stays
+as the native Codex program's parent. Ship of Tools adds no launcher process of its own.
+If npm omitted the optional platform package, the launcher reports the missing dependency in
+the pane. Reinstall with optional dependencies enabled. Use a CLI that accepts `--no-daemon`
+and the [launch flags](../start/install.md#How-agent-sessions-are-launched). The flags were
+checked with Codex 0.179.0.
+
+Keep Git for Windows' `cmd` folder and `jq.exe` on the daemon's `PATH`. The row selects
+Windows PowerShell 5.1 even if pwsh is installed or you set `CODEX_POWERSHELL_PATH`.
+A missing system shell prevents launch. In `/hooks` look for one active command each for
+`UserPromptSubmit`, `PermissionRequest`, `PostToolUse`, `Stop` and `Interrupt`.
+See [Install details](../start/install.md) for plugin files and removal.

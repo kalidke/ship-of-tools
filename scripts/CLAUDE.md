@@ -247,6 +247,8 @@ publishes the first tree. The Windows version's manifest is fixed, so an update 
 and replaces only `hooks/hooks.json` in one rename. There is no remove-first fallback. A change to
 the layout or manifest needs a new publication rule before it ships. No Windows marketplace or personal
 plugin setting changes. Unix publication and migration keep their own rules.
+The Windows `sotd-c` shard must report exactly one `codex_windows` summary with seven cases
+passed and none ignored. Update the count in `rust.yml` with any change to that target's case count.
 
 Guarantees, each with the mechanism it rests on. Install:
 - One verdict. Every run ends in exactly one line, `PASS: Ship of Tools <v> at <short> on this computer`, `ONE STEP

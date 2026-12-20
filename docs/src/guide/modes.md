@@ -50,7 +50,7 @@ new one. The session picker uses three chords on the cursored directory:
 | Chord | Action |
 |-------|--------|
 | `Enter` | Create a workspace with a Claude Code agent. |
-| `Ctrl+Enter` | Start Codex. On a Windows host, `[Manual mail]` means Codex checks mail at startup, turn end and on request. It has no idle wake, row skills or selection sharing. |
+| `Ctrl+Enter` | Start Codex. See [Codex on Windows](codex-windows.md) for host requirements and the mail mark. |
 | `Shift+Enter` | Create a workspace with a plain shell and no agent. |
 
 One backend daemon hosts one Julia kernel per workspace, routed by `workspace_id`,

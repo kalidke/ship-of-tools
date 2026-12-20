@@ -206,12 +206,24 @@ jobs:
       # here. --no-fail-fast: one failing test binary must not hide the others.
       - name: Test shard ${{ matrix.shard }}
         shell: bash
-        timeout-minutes: 5
+        # Windows sotd-c also runs the Codex cases through ConPTY and Windows PowerShell.
+        timeout-minutes: ${{ runner.os == 'Windows' && contains(matrix.shard, 'sotd-c') && 9 || 5 }}
         env:
           CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUNNER: python3 ${{ github.workspace }}/scripts/tests/test-binary-bound.py 900
           CARGO_TARGET_AARCH64_APPLE_DARWIN_RUNNER: python3 ${{ github.workspace }}/scripts/tests/test-binary-bound.py 900
           CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: python3 ${{ github.workspace }}/scripts/tests/test-binary-bound.py 900
-        run: python3 ../scripts/tests/shards.py run ${{ matrix.shard }}
+        run: |
+          python3 ../scripts/tests/shards.py run ${{ matrix.shard }} | tee "$RUNNER_TEMP/shard.log"
+      - name: Require all seven Windows Codex cases
+        if: runner.os == 'Windows' && contains(matrix.shard, 'sotd-c')
+        shell: bash
+        run: |
+          # Check this target's result, even if a different target passed the same number of cases.
+          awk '
+            /^shard / { codex = / --test codex_windows / }
+            codex && /^test result: / { print; results++; passed = /^test result: ok\. 7 passed; 0 failed; 0 ignored;/ }
+            END { if (results != 1 || !passed) { print "Expected seven passing codex_windows tests"; exit 1 } }
+          ' "$RUNNER_TEMP/shard.log"
       # The owner correction of an elevated install needs an elevated Windows process, which a hosted Windows runner is
       # and a person's login usually is not, so the test is ignored elsewhere and run here by name. Exactly one test must
       # pass: a filter that matches nothing is a failure, not a pass.

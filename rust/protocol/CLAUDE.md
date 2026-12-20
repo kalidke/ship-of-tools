@@ -61,7 +61,7 @@ name is in this crate's one op table.
    (`ops/hub_link_tests.rs::the_version_answer_carries_the_hub_link_and_stays_additive`,
    `a_list_of_unlinked_computers_is_cut_at_its_bound`). `LinkDown.tries` 0 says the link could not be started. It carries no error words; the times are unix seconds and
    the one function `utc_words` words them. No protocol number moves.
-   `WorkspaceListEntry.codex_terminal_only` marks Windows Codex without idle wake, row skills or selection.
+   `WorkspaceListEntry.codex_terminal_only` identifies [Codex on Windows](../../docs/src/guide/codex-windows.md) for the host-specific mail mark.
    The separate `agent_handle` tells the window when it can show manual mail. Older senders read as false and false is omitted. See the window's workspace list test
    `a_listing_carries_each_rows_last_activity` and `tests/codex_windows.rs` in the backend.
    `HelloReq.reads_chat_counts` is an additive bool defaulting to false and left out when false: the last release's request reads false, and a daemon sends `chat.counts` only to a connection whose request says true (`ops/session_tests.rs::a_hello_request_says_it_reads_chat_counts_and_stays_additive`).

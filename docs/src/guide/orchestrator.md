@@ -14,12 +14,7 @@ message each other over the [inter-agent communication system](messaging.md).
 You start and switch them from [Sessions mode](modes.md). A dedicated
 **Agents mode** (tasks, timeline, step detail) is not built.
 
-**On a Windows host**, Ctrl+Enter opens a Codex prompt with scrollback.
-Its first turn joins the mail network, reads any handoff and polls once.
-With `[Manual mail]` you can ask it to send or check messages. If `[No handle]`
-persists, check the pane for a startup error. The row shows its work state
-and checks mail before ending a turn. Windows Codex lacks idle wake, row
-skills and selection sharing.
+See [Codex on Windows](codex-windows.md) for launch requirements and the marks in Sessions.
 
 ## What Ship of Tools adds to the agent
 
@@ -53,11 +48,8 @@ not recognize, or looks driven by hostile content; your own `ask` rules still
 prompt. See Claude Code's
 [permission modes](https://code.claude.com/docs/en/permission-modes).
 
-Folder consent is separate. On Windows the daemon records the selected folder
-in `$CODEX_HOME/config.toml` (by default `~/.codex/config.toml`) only under
-the declared trusted prefix. It preserves existing entries. If Codex asks
-about a folder, decide in the pane. On Linux and macOS the `ccx` launcher
-records the session directory as trusted.
+On Linux and macOS the `ccx` launcher records the session directory as trusted.
+Read [Codex on Windows](codex-windows.md) before accepting folder consent. A second screen can request Administrator rights when you press Enter.
 
 The daemon sets the launch flags for Claude Code and Windows Codex. On Unix,
 `ccx` sets the Codex flags. Ship of Tools adds no permission

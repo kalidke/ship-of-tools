@@ -253,9 +253,7 @@ impl State {
             .flatten();
         let glance_base = if w.codex_terminal_only {
             let mail = if w.agent_handle.is_empty() { "No handle" } else { "Manual mail" };
-            let reason = if w.agent_summary.is_empty() { &w.agent_state } else { &w.agent_summary };
-            let reason = if reason.is_empty() { String::new() } else { format!("{reason} · ") };
-            format!("[{mail}] {reason}No idle wake, row skills or selection")
+            if w.agent_summary.is_empty() { format!("[{mail}]") } else { format!("[{mail}] {}", w.agent_summary) }
         } else if !w.agent_summary.is_empty() {
             w.agent_summary.clone()
         } else if !w.agent_state.is_empty() {

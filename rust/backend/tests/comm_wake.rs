@@ -482,7 +482,9 @@ async fn listed_not_woken(row: &mut Row, ws: &str) -> bool {
     let id = row.next_id;
     row.next_id += 1;
     let payload = call(&mut row.conn, id, op::WORKSPACE_LIST, serde_json::json!({})).await.payload;
-    find_row(&payload, ws).and_then(|r| r["not_woken_by_mail"].as_bool()).unwrap_or(false)
+    let entry = find_row(&payload, ws).expect("listed Unix session");
+    assert!(entry.get("codex_terminal_only").is_none(), "{entry}");
+    entry["not_woken_by_mail"].as_bool().unwrap_or(false)
 }
 
 /// A Ready Codex session whose leg has neither the hook marker nor a binding is listed `not_woken_by_mail` (the stand-in

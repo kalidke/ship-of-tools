@@ -35,7 +35,7 @@ Each agent session is one row in Sessions mode, on this machine or on any
 connected host. The row colour is the agent's work state, so you can see which
 session needs you without opening each one; the colours are listed in
 [Work-state colours](concepts/work-state.md). On Unix, Codex rows load the Julia REPL skill through the `sot-row` plugin.
-On Windows, the plugin reports work state and checks mail at turn end. Idle mail needs a prompt.
+[Codex on Windows](guide/codex-windows.md) reports work state and checks mail at turn end.
 
 ```@raw html
 <DemoLoop name="sessions" caption="Demo session rows changing colour as a script sets their work states: green working, red waiting for your answer, purple waiting on a job, blue done, gray idle. Each row's ready tag means its supervisor has a live agent process running." />
