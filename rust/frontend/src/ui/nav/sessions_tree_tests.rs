@@ -142,7 +142,13 @@ fn a_windows_codex_pane_shows_its_mail_mark_and_reason() {
     for label in ["proj", ""] {
         w.label = label.into();
         let text = State::build_session_row(&"remote".into(), &w).label;
-        assert!(text.ends_with("[ready] [Manual mail] checking results"), "{text}");
+        assert!(text.ends_with("[ready] checking results"), "{text}");
+        w.not_woken_by_mail = true;
+        assert!(State::build_session_row(&"remote".into(), &w).label.contains("[not woken by mail]"));
+        w.not_woken_by_mail = false;
+        w.mail_waits_for_prompt = true;
+        assert!(State::build_session_row(&"remote".into(), &w).label.contains("[mail waits]"));
+        w.mail_waits_for_prompt = false;
         assert!(!text.contains("restart"));
     }
 }

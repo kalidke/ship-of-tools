@@ -392,7 +392,9 @@ step 4. Then:
   the new release's line. A row that reads unreachable may be a slow login: run `status` once more before you decide.
   Anything else is a daemon the window cannot use: tell the person which computer and what its
   row says, and that this computer's window should not be started until that computer is updated.
-- If `status` printed a line saying a session `is not woken by mail`, tell the person which sessions on which
+- For a Windows session whose status line says to check `/hooks`, tell the person which session
+  needs a prompt and a hook check. Leave the session running.
+- If `status` printed a line recommending `sot-fe restart`, tell the person which sessions on which
   computers, that mail to them waits until their agent is started again, and that `sot-fe restart <session>` on that
   computer starts it again in a new conversation, ending its Codex program (text typed in its input and not sent is
   lost). The new agent has the hooks only if that computer's install starts Codex with them: if `status` still lists the

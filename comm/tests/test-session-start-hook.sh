@@ -183,6 +183,7 @@ SH
         local event
         event=$(payload clear)
         SOT_COMM_HOOKS=off quiet_event "$event" && quiet_event '{' && quiet_event "$event {}" || exit 1
+        quiet_event "$(jq -c '.session_id="bad"' <<< "$event")" || exit 1
         SOT_COMM_SELF_FILE="$WORK/missing-pin" quiet_event "$event" || exit 1
         cp "$REGISTRY" "$WORK/registered" || exit 1
         jq --arg name "$NAME" 'del(.agents[$name])' "$WORK/registered" > "$REGISTRY" || exit 1

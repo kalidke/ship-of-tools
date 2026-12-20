@@ -309,6 +309,15 @@ fn leg_env(
     account: &[(String, String)],
 ) -> Vec<(std::ffi::OsString, std::ffi::OsString)> {
     let mut env = inherited;
+    // Windows Command treats keys as case insensitive. A differently cased inherited binding could
+    // otherwise sort after the row's own and replace it when the map is passed to Command.
+    #[cfg(windows)]
+    env.retain(|key, _| {
+        let name = key.to_string_lossy();
+        !NESTING_ENV_VARS_TO_SCRUB.iter().any(|var| name.eq_ignore_ascii_case(var))
+            && !row.iter().chain(account).any(|(var, _)| name.eq_ignore_ascii_case(var))
+    });
+    #[cfg(unix)]
     for var in NESTING_ENV_VARS_TO_SCRUB {
         env.remove(std::ffi::OsStr::new(var));
     }

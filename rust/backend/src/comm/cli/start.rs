@@ -47,8 +47,8 @@ pub(crate) fn handoff_line(handle: &str, cwd: &std::path::Path) -> Option<String
         .then(|| format!("HANDOFF: read {file} before other work; it is this session's recovery file."))
 }
 
-/// A Windows Codex row joins from its first prompt. Mail at rest needs a manual poll.
-pub(super) fn manual_mail(env: &Env) -> bool {
+/// A Windows Codex row joins from its first prompt. A session transition only reads the pinned identity.
+pub(super) fn windows_codex(env: &Env) -> bool {
     cfg!(windows) && env.text("SOT_AGENT_KIND") == "codex" && env.get_nonempty("SOT_WORKSPACE_ID").is_some()
 }
 
@@ -68,7 +68,7 @@ pub(crate) fn session_start(env: &Env, args: &[String]) -> Out {
         return fail(o);
     }
     let mut notes = Vec::new();
-    let manual = manual_mail(env);
+    let manual = windows_codex(env);
     let ctx = match context_with(env, manual && !again, !again, &mut notes) {
         Ok(c) => c,
         Err(e) => {
@@ -125,7 +125,7 @@ pub(crate) fn session_start(env: &Env, args: &[String]) -> Out {
         return fail(o);
     }
     if manual {
-        o.out(format!("BOOTSTRAP-ARM handle={handle} identity=ok WAKE: n/a"));
+        o.out(format!("BOOTSTRAP-ARM handle={handle} identity=ok WAKE: daemon"));
     } else {
         let identity = if text.contains("still being heartbeated") { "MISMATCH" } else { "ok" };
         o.out(format!("BOOTSTRAP-ARM handle={handle} identity={identity} WAKE: daemon"));
@@ -144,8 +144,8 @@ fn start_lines(env: &Env, ctx: &crate::comm::identity::context::Context, handle:
         o.out(line);
     }
     o.out(WORKSTATE_RULE);
-    if manual_mail(env) {
-        o.out("These hooks require Windows PowerShell 5.1. Check /hooks if Codex selects another shell. Use the sot-comm skill for every script. Check mail on a Stop request and poll manually at rest. Use only skills listed for this session.");
+    if windows_codex(env) {
+        o.out("These hooks require Windows PowerShell 5.1. Check /hooks if Codex selects another shell. Use the sot-comm skill for every script. Check mail on a Stop request or a queued wake. Use only skills listed for this session.");
         return;
     }
     o.out(CAPABILITIES);
@@ -175,8 +175,7 @@ fn start_again(env: &Env, mut o: Out, ctx: &crate::comm::identity::context::Cont
         o.out(why);
         return o;
     }
-    let wake = if manual_mail(env) { "n/a" } else { "daemon" };
-    o.out(format!("BOOTSTRAP-ARM handle={handle} identity=ok WAKE: {wake}"));
+    o.out(format!("BOOTSTRAP-ARM handle={handle} identity=ok WAKE: daemon"));
     o.out(format!("Your context was cleared or compacted; you are still joined as @{handle}, and nothing was re-joined. Read mail with comm-poll.sh, send with comm-send.sh."));
     start_lines(env, ctx, handle, &mut o);
     o

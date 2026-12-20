@@ -250,6 +250,11 @@ impl Workspace {
         self.phase_cell.lock().unwrap_or_else(|e| e.into_inner()).phase
     }
 
+    /// The observer's run for this supervisor. Listing must never wait on a live status query.
+    pub(crate) fn observed_run(&self) -> Option<uuid::Uuid> {
+        self.phase_cell.lock().unwrap_or_else(|e| e.into_inner()).run
+    }
+
     /// The way `phase_cell.supervisor` changes (beside an empty cell's first prover). Resets phase/run/failure-count
     /// fresh — the only thing that clears a `Terminal` latch.
     pub(crate) fn begin_supervisor_epoch(&self, identity: SupervisorIdentity) {

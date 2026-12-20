@@ -57,7 +57,7 @@ of each.
    `SOT_COMM_SELF_FILE` (the row's pinned self file, so a capsule never falls to the shared no-pane slot),
    on a Windows Codex leg `SOT_GIT_BASH` and `CODEX_POWERSHELL_PATH` (the absolute paths to Git Bash
    and the system Windows PowerShell 5.1),
-   `SOT_SELECTION_FILE` (the row's `selection.json` in its state folder, on Windows with forward slashes and no verbatim `\\?\` prefix, except on a Windows Codex leg, which receives neither a selection nor a binding path; the hook that reads it is `agents/sot-selection-hook.sh`, guarantee 7),
+   `SOT_SELECTION_FILE` (the row's `selection.json` in its state folder, on Windows with forward slashes and no verbatim `\\?\` prefix, except on a Windows Codex leg, which receives only the binding path; the hook that reads it is `agents/sot-selection-hook.sh`, guarantee 7),
    `SOTD_BIN` (this daemon's own start path, made absolute; it is checked to be a regular file, executable on Unix, and is not run; a bare name is looked up on `PATH` the same way), `CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY=1` and
    `CLAUDE_CODE_DISABLE_AGENT_VIEW=1`, for a Claude leg alone `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1` (Claude Code's
    classic renderer on the main screen, over the person's `tui` setting, so the window's scroll and selection of the
@@ -184,8 +184,15 @@ of each.
    The source names and output shape come from the installed Codex 0.171.0 schemas. Live delivery awaits the check
    in `CODEX-ROOT-THREAD-HOOKS`. The binding command runs independently at the same event.
    The installer publishes the plugin in the versioned Codex cache on Unix, replacing the product's whole folder.
-   On Windows the same cache name holds only a manifest and the five work-state events, generated from
-   `comm/adapters/codex/hooks.json`. The Windows installer skips marketplace registration, migration and
+   On Windows the same cache name holds a manifest and an event table without row skills. The installer
+   extends the five work-state commands in `comm/adapters/codex/hooks.json` with binding at SessionStart
+   and UserPromptSubmit and recovery at SessionStart. The row gets `SOT_CODEX_THREAD_FILE` with forward
+   slashes. Windows removes inherited nesting keys and any keys supplied by the row or account
+   regardless of ASCII case before adding the row's pairs. The binding hook on Windows also checks both event names and skips `agent_id` or `agent_type`
+   child events. `sot_jq` strips native jq's carriage return. A failed replace leaves the previous binding.
+   A reset leaves that file in place. Messaging compares the open file's write time with the winning
+   supervisor's run, so a losing launch never clears the winner's binding. Windows has no selection marker.
+   The Windows installer skips marketplace registration, migration and
    `codex plugin add`. It leaves the person's configuration and any earlier global plugin untouched.
    Earlier Windows installs substituted a raw home path. The `\U` in `C:\Users` invalidates the JSON.
    A plain session cannot run those invalid definitions. A valid older copy can still run if enabled
@@ -287,7 +294,8 @@ of each.
     Only a real Codex session can confirm which shell it chooses when pwsh is present. Each
     `commandWindows` requires 5.1 and passes the script as data with inherited input, output and exit code.
     The fixed `[sot-comm] ` prefix identifies a machine prompt. The row shows work state and checks mail
-    at Stop. [Codex on Windows](../docs/src/guide/codex-windows.md) lists the current limits.
+    at Stop. Messaging reuses `resolve` for Windows queue help and delivery, with no launch flags or
+    bootstrap. Its bound and receipt rule live in messaging's Waking section. [Codex on Windows](../docs/src/guide/codex-windows.md) lists the current limits.
     `ccx` owns Unix flags and trust and Rust owns both on Windows. The proposed Unix migration is
     unbuilt. It would move launch and queue resolution to Rust together and retire the row role of
     `ccx` and the Codex marker.

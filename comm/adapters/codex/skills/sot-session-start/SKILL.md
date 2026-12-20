@@ -18,7 +18,7 @@ without a handle. Never try bare `bash.exe` or change the identity variables.
 ```
 
 On Windows, check the output even on exit 0. Require one `BOOTSTRAP-ARM`
-line with a handle, `identity=ok` and `WAKE: n/a`. The pinned file decides
+line with a handle, `identity=ok` and `WAKE: daemon`. The pinned file decides
 the handle. An unnamed row can receive its first derived handle here.
 On `FAIL`, `MISMATCH`, a missing confirmation or any error, show the reason
 in the pane and stop without claiming a handle, switching slots or polling.
@@ -40,8 +40,9 @@ On Windows, then poll once and handle what it prints.
 ```
 
 On Windows, use `sot-comm` for work-state rules, sends and polls. Poll and
-handle any mail Stop reports before ending the turn. Mail at rest needs a
-prompt on Windows. See `$SOT_MANUAL/docs/src/guide/codex-windows.md` for host limits.
+handle mail on a queued wake and when Stop reports it. After a clear,
+compaction or resume the hook restores this row's identity, handoff and open
+question. Do not join again. See `$SOT_MANUAL/docs/src/guide/codex-windows.md` for host limits.
 
 ## Linux and macOS
 

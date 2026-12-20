@@ -13,7 +13,9 @@
 //! conversation to name nothing runs, and that is logged once until the inbox reads empty. The memory dies with the
 //! daemon, so a restarted one asks once more for mail still unread.
 //!
-//! [`queue`] runs `ccx --queue <conversation id> <line>` in the row's folder. The launcher (`agents/codex/bin/ccx`,
+//! Windows resolves the same executable and leading arguments as a session and runs the help and queue commands
+//! directly under one deadline. Only Unix uses the launcher's status 69 convention.
+//! On Unix `queue` runs `ccx --queue <conversation id> <line>` in the row's folder. The launcher (`agents/codex/bin/ccx`,
 //! the one the row's leg runs) resolves the binary and its home as it does for the leg, asks the binary's help
 //! whether its queue command takes `--thread` and `--message`, and only then runs
 //! `codex queue --thread <id> --message <line>`. The child leads a kill domain of the daemon's (containment's
@@ -97,14 +99,26 @@ const BINDING_MAX: u64 = 64;
 /// device, a directory or a large file at that name is no binding and costs the look nothing. A link at the name is
 /// refused first; the check and the open are two steps, so a name replaced by a link between them is read through it,
 /// still as a small regular file (messaging's contract, Waking, has the limit).
-pub(crate) fn binding(state_dir: &Path) -> Result<String, &'static str> {
+pub(crate) fn binding(state_dir: &Path, run: Option<uuid::Uuid>) -> Result<String, &'static str> {
+    binding_for(state_dir, cfg!(windows), run)
+}
+
+fn binding_for(state_dir: &Path, windows: bool, run: Option<uuid::Uuid>) -> Result<String, &'static str> {
+    // Only the winning supervisor starts an agent. Its UUIDv7 carries the start millisecond of this leg,
+    // including a reset. A contending launch must neither clear nor bless a file in the shared state folder.
+    let after = if windows {
+        let run = run.filter(|id| id.get_version_num() == 7).ok_or("no start time for the current run")?;
+        Some(std::time::UNIX_EPOCH + Duration::from_millis((run.as_u128() >> 80) as u64))
+    } else { None };
     let file = state_dir.join(crate::agents::env::CODEX_THREAD_FILE);
     if std::fs::symlink_metadata(&file).is_ok_and(|m| m.file_type().is_symlink()) {
         return Err("its binding file is a link");
     }
-    match sot_platform::host::read_regular(&file, BINDING_MAX) {
-        Ok(text) => Some(text.strip_suffix('\n').unwrap_or(&text)).filter(|id| is_id(id)).map(str::to_string).ok_or("its binding file holds no conversation id"),
+    match sot_platform::host::read_regular_after(&file, BINDING_MAX, after) {
+        Ok(text) => Some(text.strip_suffix('\n').unwrap_or(&text))
+            .map(|id| id.strip_suffix('\r').unwrap_or(id)).filter(|id| is_id(id)).map(str::to_string).ok_or("its binding file holds no conversation id"),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err("its session has named no conversation in this run"),
+        Err(_) if windows => Err("its binding file is unreadable or not newer than this run"),
         Err(_) => Err("its binding file is not a small regular file"),
     }
 }
@@ -115,7 +129,7 @@ pub(crate) fn binding(state_dir: &Path) -> Result<String, &'static str> {
 /// mail waiting on it.
 pub(crate) fn not_woken_by_mail(state_dir: &Path) -> bool {
     // Restart cannot add automatic wake to a Windows Codex row.
-    !crate::agents::CODEX_TERMINAL_ONLY && !leg_hooked(state_dir) && binding(state_dir).is_err()
+    !crate::agents::CODEX_TERMINAL_ONLY && !leg_hooked(state_dir) && binding(state_dir, None).is_err()
 }
 
 /// Blocking: a status round trip to the row and, when a request goes, the queue command's whole run. The command is
@@ -125,26 +139,30 @@ pub(crate) fn not_woken_by_mail(state_dir: &Path) -> bool {
 fn look(home: &Path, handle: &str, state_dir: &Path, cwd: &Path, prior: Option<Asked>) -> Look {
     let s = scan(home, handle, prior.as_ref().map_or(0, |p| p.line));
     let judge = |thread: &dyn Fn() -> Option<String>| verdict(&s, prior.as_ref(), thread, Instant::now());
-    match judge(&|| binding(state_dir).ok()) {
+    // The cheap comparison can only hold an already announced batch. A request always needs the fresh read below.
+    match judge(&|| binding_for(state_dir, false, None).ok()) {
         Verdict::Clear => return Look::Clear,
         Verdict::Hold => return Look::Skip,
         Verdict::Ask => {}
     }
-    // Only a Ready row is asked. Its binding file was removed as its leg started, and a row reads Ready only once that
-    // leg has lived 2 s, so an id read after this is the running leg's own, never an earlier run's.
-    if crate::rows::run::probe::phase_of(state_dir) != crate::rows::workspace::Phase::Ready.as_wire_str() {
+    use crate::rows::workspace::{Observation, Phase};
+    let (_, Observation::Phase { phase: Phase::Ready, run, .. }) = crate::rows::run::probe::probe(state_dir) else {
         return Look::Skip;
-    }
-    let thread = match binding(state_dir) {
+    };
+    let thread = match binding(state_dir, run) {
         Ok(thread) => thread,
-        Err(why) => return Look::Unbound(if leg_hooked(state_dir) { why } else { UNHOOKED }),
+        Err(why) => return Look::Unbound(if cfg!(windows) || leg_hooked(state_dir) { why } else { UNHOOKED }),
     };
     if judge(&|| Some(thread.clone())) != Verdict::Ask {
         return Look::Skip;
     }
     // A test's hold point: this look is about to run its command.
     sot_platform::hold_point!("comm.wake.codex.queue", handle);
+    #[cfg(windows)]
+    let queued = windows_queue(sot_containment::process(), std::env::vars_os(), cwd, &thread, QUEUE_WITHIN);
+    #[cfg(unix)]
     let env: Vec<_> = std::env::vars_os().filter(|(k, _)| !crate::agents::env::NESTING_ENV_VARS_TO_SCRUB.iter().any(|v| k.to_str() == Some(v))).collect();
+    #[cfg(unix)]
     let queued = match crate::agents::argv::agent_argv("codex", None) {
         Ok(argv) => queue(sot_containment::process(), Path::new(&argv[0]), &env, cwd, &thread, WAKE_LINE, QUEUE_WITHIN),
         Err(e) => Queued::Refused(e),
@@ -209,6 +227,7 @@ pub(super) enum Queued {
 
 /// Runs the row's queue command once for the conversation `thread`, in `cwd` under `env` (a whole environment, not
 /// additions), and waits at most `within`. Blocking.
+#[cfg(unix)]
 pub(super) fn queue(signal: &'static sot_containment::Signal, ccx: &Path, env: &[(OsString, OsString)], cwd: &Path, thread: &str, line: &str, within: Duration) -> Queued {
     // The mode is known by the launcher's text. Limits: a `ccx` of a person's own that wraps the installed one lacks the
     // text and is refused at every interval, with only the daemon's warning to say so; and any file at that name whose
@@ -224,15 +243,57 @@ pub(super) fn queue(signal: &'static sot_containment::Signal, ccx: &Path, env: &
         Ok(out) => out,
         Err(e) => return Queued::Unclear(e.to_string()),
     };
+    receipt(out, thread, true)
+}
+
+/// Use the launch resolver alone. Neither probe nor request inherits a row or starts a session.
+#[cfg(any(windows, all(test, target_os = "linux")))]
+fn windows_queue(signal: &'static sot_containment::Signal, vars: impl Iterator<Item = (OsString, OsString)>, cwd: &Path, thread: &str, within: Duration) -> Queued {
+    let deadline = Instant::now() + within;
+    let env: Vec<_> = vars.filter(|(key, _)| {
+        let name = key.to_string_lossy().to_ascii_uppercase();
+        !name.starts_with("SOT_") && !matches!(name.as_str(), "SOTD_BIN" | "CODEX_THREAD_ID" | "CODEX_SESSION_ID")
+            && !crate::agents::env::NESTING_ENV_VARS_TO_SCRUB.contains(&name.as_str())
+    }).collect();
+    let path = env.iter().find(|(k, _)| k.to_string_lossy().eq_ignore_ascii_case("PATH")).map(|(_, v)| v.as_os_str());
+    let argv = match crate::agents::codex::resolve(path) {
+        Ok(argv) => argv,
+        Err(why) => return Queued::Refused(why),
+    };
+    let run = |args: &[&str], left| {
+        let mut cmd = std::process::Command::new(&argv[0]);
+        cmd.args(&argv[1..]).arg("queue").args(args).current_dir(cwd).env_clear().envs(env.iter().map(|(k,v)| (k,v)));
+        signal.output(&mut cmd, left)
+    };
+    let left = || deadline.checked_duration_since(Instant::now()).filter(|t| !t.is_zero());
+    let Some(time) = left() else { return Queued::Refused("no time left for queue help".into()) };
+    let help = match run(&["--help"], time) {
+        Ok(out) => out,
+        Err(e) => return Queued::Refused(format!("codex queue --help: {e}")),
+    };
+    let usage = String::from_utf8_lossy(&help.stdout);
+    if !help.status.success() || !["--thread", "--message"].iter().all(|flag| usage.split_whitespace().any(|word| word == *flag)) {
+        return Queued::Refused(format!("codex queue --help did not confirm --thread and --message ({})", help.status));
+    }
+    let Some(time) = left() else { return Queued::Refused("no time left for the queue request".into()) };
+    match run(&["--thread", thread, "--message", WAKE_LINE], time) {
+        Ok(out) => receipt(out, thread, false),
+        Err(e) => Queued::Unclear(e.to_string()),
+    }
+}
+
+fn receipt(out: std::process::Output, thread: &str, ccx: bool) -> Queued {
     let (stdout, stderr) = (String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     if out.status.success() && stdout.lines().any(|l| acknowledges(l, thread)) {
         return Queued::Accepted;
     }
     let clip = |s: &str| s.chars().take(SAID_MAX).collect::<String>();
-    match stderr.lines().find(|l| l.starts_with(NO_QUEUE_LINE)) {
-        Some(said) if out.status.code() == Some(NO_QUEUE_STATUS) => Queued::Refused(clip(said)),
-        _ => Queued::Unclear(format!("{}: {}", out.status, clip(stderr.lines().next().unwrap_or("nothing on stderr")))),
+    if ccx && out.status.code() == Some(NO_QUEUE_STATUS) {
+        if let Some(said) = stderr.lines().find(|l| l.starts_with(NO_QUEUE_LINE)) {
+            return Queued::Refused(clip(said));
+        }
     }
+    Queued::Unclear(format!("{}: {}", out.status, clip(stderr.lines().next().unwrap_or("nothing on stderr"))))
 }
 
 /// Whether `line` is Codex's acknowledgment of a request stored for `thread`.

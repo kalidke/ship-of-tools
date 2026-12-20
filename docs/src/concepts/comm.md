@@ -30,13 +30,13 @@ which files it. A successful send answers `filed -> @handle` when the
 message has reached the inbox. **The file is the ack.** The sender does
 not have to wait for the recipient to read it.
 
-[Codex on Windows](../guide/codex-windows.md) checks mail at startup, at turn end and on request.
+[Codex on Windows](../guide/codex-windows.md) checks mail at startup, at turn end and on a queued request to the current conversation.
 
 In sessions with hooks, the end-of-turn check announces unread directed
 mail, so a busy session can read it before the turn ends. If a poll
 finds the inbox mid-write, it asks the session to try again.
 
-The daemon asks an idle Codex session on Linux or macOS to poll through
+The daemon asks an idle Codex session to poll through
 Codex's own queue. For an idle Claude Code session it types the fixed line
 `[sot-comm] you have mail: run comm-poll.sh` into an empty prompt that
 holds still. A dialog, a menu, a busy session or an unsent draft prevents

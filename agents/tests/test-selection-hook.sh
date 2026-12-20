@@ -141,6 +141,21 @@ case_binding_events() (
         [ "$(cat "$WORK/previous inode")" = "$first" ] && [ "$(cat "$SOT_CODEX_THREAD_FILE")" = "$second" ]
 )
 check "both Codex events publish the root id silently and replace the whole file" case_binding_events
+case_windows_binding() (
+    export OS=Windows_NT SOT_AGENT_KIND=codex SOT_WORKSPACE_ID=own SOT_COMM_HOOKS=on SOT_CODEX_THREAD_FILE="$WORK/windows thread"
+    local event
+    event="{\"hook_event_name\":\"SessionStart\",\"session_id\":\"$first\"}"
+    binding_event SessionStart 0 "$event" && [ "$(cat "$SOT_CODEX_THREAD_FILE")" = "$first" ] || exit 1
+    event="{\"hook_event_name\":\"UserPromptSubmit\",\"session_id\":\"$second\"}"
+    binding_event UserPromptSubmit 1 "$(jq -c '.agent_id="child"' <<< "$event")" &&
+        binding_event UserPromptSubmit 1 "$(jq -c '.agent_type="worker"' <<< "$event")" &&
+        binding_event UserPromptSubmit 1 "$(jq -c 'del(.hook_event_name)' <<< "$event")" &&
+        [ "$(cat "$SOT_CODEX_THREAD_FILE")" = "$first" ] &&
+        binding_event UserPromptSubmit 1 "$event" &&
+        [ "$(cat "$SOT_CODEX_THREAD_FILE")" = "$second" ]
+)
+check "the Windows binding follows a root prompt and skips children and malformed events" case_windows_binding
+
 case_binding_invalid() (
     export SOT_AGENT_KIND=codex SOT_WORKSPACE_ID=own SOT_COMM_HOOKS=on SOT_CODEX_THREAD_FILE="$WORK/valid binding"
     printf '%s\n' "$first" > "$SOT_CODEX_THREAD_FILE"

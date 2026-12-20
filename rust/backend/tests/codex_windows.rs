@@ -76,6 +76,44 @@ fn main() {
         std::fs::write("decoy-used", "").unwrap();
         std::process::exit(55);
     }
+    let args = std::env::args().skip(1).collect::<Vec<_>>();
+    if args.first().map(String::as_str) == Some("child") {
+        std::thread::sleep(std::time::Duration::from_secs(120));
+        return;
+    }
+    if args.first().map(String::as_str) == Some("queue") {
+        use std::{env, fs, process};
+        for (key, _) in env::vars_os() {
+            let name = key.to_string_lossy().to_ascii_uppercase();
+            assert!(!name.starts_with("SOT_") && !matches!(name.as_str(), "CLAUDECODE" | "CODEX_THREAD_ID" | "SOTD_BIN"), "{}", name);
+        }
+        assert!(env::var_os("CODEX_HOME").is_some());
+        let mode = fs::read_to_string("mode").unwrap_or_default();
+        if args == ["queue", "--help"] {
+            if mode == "refuse" {
+                fs::write("refused", "").unwrap();
+                println!("--thread");
+            } else { println!("--thread <id> --message <text>"); }
+            return;
+        }
+        let thread = &args[2];
+        assert_eq!(args, ["queue", "--thread", thread, "--message", "[sot-comm] you have mail: run comm-poll.sh"]);
+        fs::File::create_new(format!("asked-{thread}")).unwrap();
+        match mode.as_str() {
+            "hang" => {
+                let mut child = process::Command::new(env::current_exe().unwrap()).arg("child").spawn().unwrap();
+                fs::write("tree.tmp", format!("{} {}", process::id(), child.id())).unwrap();
+                fs::rename("tree.tmp", "tree").unwrap();
+                child.wait().unwrap();
+            }
+            "unclear" => { eprintln!("ccx: no queue: not a launcher"); process::exit(69); }
+            _ => {
+                let named = if mode == "wrong" { "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee" } else { thread };
+                println!("Queued message 12345678-1234-4321-8123-123456789abc for thread {named}.");
+            }
+        }
+        return;
+    }
     let mut record = vec![std::env::current_dir().unwrap().into_os_string().into_string().unwrap()];
     record.extend(std::env::args());
     std::fs::write("received.tmp", record.join("\n")).unwrap();
@@ -141,7 +179,7 @@ async fn launch(from_npm: bool) {
     let list = call(&mut conn, id, op::WORKSPACE_LIST, json!({})).await.payload;
     let entry = find_row(&list, row).unwrap();
     assert_eq!(entry["codex_terminal_only"], true);
-    assert!(entry.get("not_woken_by_mail").is_none());
+    assert_eq!(entry["not_woken_by_mail"], true);
     assert_eq!(entry["agent_handle"], "");
     assert_eq!(entry["agent_state"], "");
     let restart = call(&mut conn, id + 1, op::WORKSPACE_RESTART, json!({"session":row})).await.payload;
@@ -168,7 +206,7 @@ if ($env:SOT_COMM_SELF_FILE -notlike ("*__" + $env:SOT_WORKSPACE_ID + ".txt")) {
 $boot = & $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" comm-session-start.sh
 $boot
 "exit=$LASTEXITCODE"
-if ($LASTEXITCODE -ne 0 -or !($boot -cmatch '^BOOTSTRAP-ARM handle=[A-Za-z0-9._-]+ identity=ok WAKE: n/a$')) {
+if ($LASTEXITCODE -ne 0 -or !($boot -cmatch '^BOOTSTRAP-ARM handle=[A-Za-z0-9._-]+ identity=ok WAKE: daemon$')) {
     'No handle. Stopping here.'
     exit 0
 }
@@ -216,6 +254,7 @@ fn mail_daemon(tag: &str) -> Env {
         ("PATH", path.to_str().unwrap()), ("DECOY", decoy.to_str().unwrap()),
         ("SOT_SOCKET", r"\\.\pipe\unused-outer"), ("TEST_PIPE", env.socket_path.to_str().unwrap()),
         ("SOT_WORKSPACE_ID", "other"), ("SOT_COMM_SELF_FILE", outer.to_str().unwrap()),
+        ("SoT_Selection_File", "outer"), ("SOT_Codex_Thread_File", "outer"), ("ClAuDeCode", "yes"), ("Codex_Thread_Id", "other"),
         ("SOT_FE_ENDPOINT", "outer"), ("SOT_SPAWN_ENDPOINT", "outer"),
         ("SOT_COMM_NAME", "outer"), ("SOT_GIT_BASH", "bash.exe"), ("CODEX_HOME", home.to_str().unwrap()),
     ]);
@@ -266,7 +305,7 @@ async fn pinned_mail_and_handoff_in_two_projects_survive_reset_with_an_outer_ide
         fs::write(project.join(format!("dev/output/handoff-{name}.md")), format!("recover café µ × → {name}")).unwrap();
         let (row, project) = exercise(&env, name, START).await;
         let result = transcript(&project).await;
-        assert!(result.contains(&format!("BOOTSTRAP-ARM handle={name} identity=ok WAKE: n/a\nHANDOFF:")), "{result}");
+        assert!(result.contains(&format!("BOOTSTRAP-ARM handle={name} identity=ok WAKE: daemon\nHANDOFF:")), "{result}");
         assert!(result.contains(&format!("recover café µ × → {name}\nfirst poll\n[now] [peer:repo] {name}\nsecond poll\nNo new messages.")), "{result}");
         assert!(result.contains("Work-state ("), "{result}");
         assert_eq!(entry(&env, &row).await["agent_handle"], name);
@@ -374,15 +413,20 @@ if ($LASTEXITCODE) { throw 'despawn failed' }
     env.kill_daemon_bounded().await;
 }
 
-#[tokio::test]
-async fn installed_hooks_through_powershell_preserve_bytes_ownership_permission_mail_and_interrupt() {
-    let _serial = SERIAL.lock().await;
-    let env = mail_daemon("cxhooks");
+fn install_hooks(env: &Env) {
     let home = env.home_root.join("codex");
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/ShipTools.jl");
     let mut julia = std::process::Command::new("julia");
     julia.args(["--startup-file=no", "-e", "include(ARGS[1]); ShipTools._install_row_plugin(ARGS[2])"]).arg(src).arg(&home);
     sot_platform::test_wait::run_within(&mut julia, Duration::from_secs(90)).ok();
+}
+
+#[tokio::test]
+async fn installed_hooks_through_powershell_preserve_bytes_ownership_permission_mail_and_interrupt() {
+    let _serial = SERIAL.lock().await;
+    let env = mail_daemon("cxhooks");
+    install_hooks(&env);
+    let home = env.home_root.join("codex");
     let old = home.join("plugins/cache/sot-local/sot-comm/0.1.0");
     fs::create_dir_all(old.join(".codex-plugin")).unwrap();
     fs::create_dir(old.join("hooks")).unwrap();
@@ -425,10 +469,159 @@ exec /usr/bin/bash "$0.original" < input
     fs::write(project.join("hooks.cjs"), include_str!("support/codex_hooks.cjs")).unwrap();
     let script = format!("node.exe hooks.cjs before\nif ($LASTEXITCODE) {{ throw 'bootstrap hook failed' }}\n{START}\nnode.exe hooks.cjs after\nexit $LASTEXITCODE");
     let (row, project) = exercise(&env, "hooks", &script).await;
+    for (signal, marked) in [("interrupted", true), ("prompted", false)] {
+        wait_file(&project, signal).await;
+        poll_until(|| async {
+            let snap = entry(&env, &row).await;
+            (snap["phase"] == "ready" && snap["not_woken_by_mail"] != true && (snap["mail_waits_for_prompt"] == true) == marked).then_some(())
+        }, BOUND, "the matching Interrupt or next prompt in workspace.list").await;
+        fs::write(project.join(format!("{signal}.seen")), "").unwrap();
+    }
     let result = transcript(&project).await;
     assert!(result.contains("checks finished"), "{result}");
     let state = entry(&env, &row).await;
     assert_eq!(state["agent_state"], "waiting");
     assert_eq!(state["agent_summary"], "build");
     env.kill_daemon_bounded().await;
+}
+
+async fn wait_file(project: &Path, file: &str) {
+    poll_until(|| async {
+        if project.join(file).is_file() { return Some(()); }
+        if let Ok(result) = fs::read_to_string(project.join("result")) {
+            assert!(result.starts_with("true\n"), "{file}: {result}");
+        }
+        None
+    }, Duration::from_secs(90), file).await;
+}
+
+fn mail(env: &Env, handle: &str) {
+    let letter = json!({"from":"peer", "to":handle, "ts":"now", "repo":"repo", "msg":"wake me"});
+    fs::write(env.comm_root.join(format!("inbox/{handle}.jsonl")), format!("{letter}\n")).unwrap();
+}
+
+async fn ready_dir(env: &Env, row: &str) -> std::path::PathBuf {
+    let (mut conn, mut id) = connect_and_hello(&env.socket_path).await;
+    poll_for_phase(&mut conn, &mut id, row, "ready", BOUND).await;
+    entry(env, row).await["state_dir"].as_str().unwrap().into()
+}
+
+#[tokio::test]
+async fn installed_hooks_bind_start_prompt_clear_and_resume_without_input_or_cursor_motion() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let _serial = SERIAL.lock().await;
+    let env = mail_daemon("cxwake");
+    install_hooks(&env);
+    let project = env.workspace_project_root.join("folder wake & Co");
+    fs::create_dir_all(project.join("dev/output")).unwrap();
+    fs::write(project.join("dev/output/handoff-wake.md"), "previous work").unwrap();
+    fs::write(project.join("hooks.cjs"), include_str!("support/codex_hooks.cjs")).unwrap();
+    let looked = env.holds.arm("comm.wake.looked").key("wake").hold(0);
+    let (row, project) = exercise(&env, "wake", &format!("{START}\nnode.exe hooks.cjs wake\nexit $LASTEXITCODE")).await;
+    wait_file(&project, "joined").await;
+    let dir = ready_dir(&env, &row).await;
+    let file = dir.join("codex-thread");
+    assert!(!dir.join("selection-hook").exists());
+    let registry = env.comm_root.join("registry.json");
+    let mut doc: Value = serde_json::from_slice(&fs::read(&registry).unwrap()).unwrap();
+    doc["agents"]["wake"]["question"] = json!("Which draft should be kept?");
+    fs::write(registry, serde_json::to_vec(&doc).unwrap()).unwrap();
+    let stale = "cccccccc-1111-4222-8333-444444444444";
+    fs::write(&file, format!("{stale}\r\n")).unwrap();
+    fs::File::options().write(true).open(&file).unwrap().set_modified(std::time::UNIX_EPOCH + Duration::from_secs(1_700_000_000)).unwrap();
+    assert_eq!(entry(&env, &row).await["not_woken_by_mail"], true);
+    mail(&env, "wake");
+    looked.reached_async(looked.arrivals() + 1).await;
+    assert!(!project.join(format!("asked-{stale}")).exists());
+    // Refile only after the fresh file is held, so the queue cannot get there first.
+    fs::write(env.comm_root.join("inbox/wake.jsonl"), "").unwrap();
+    looked.reached_async(looked.arrivals() + 1).await;
+    fs::write(project.join("joined.seen"), "").unwrap();
+    wait_file(&project, "bound").await;
+    let held = fs::File::options().read(true).share_mode(0).open(&file).unwrap();
+    mail(&env, "wake");
+    assert_eq!(entry(&env, &row).await["not_woken_by_mail"], true);
+    looked.reached_async(looked.arrivals() + 1).await;
+    assert!(!project.join("asked-01990000-0003-7000-8000-000000000001").exists());
+    drop(held);
+    fs::write(project.join("bound.seen"), "").unwrap();
+    let result = transcript(&project).await;
+    assert!(result.contains("wake checked"), "{result}");
+    assert_ne!(entry(&env, &row).await["not_woken_by_mail"], true);
+    let hash = sot_platform::host::state_dir::state_dir_hash(&dir);
+    let socket = sot_capsule::row::row_socket_path(&hash).unwrap();
+    let mut lane = sot_capsule::row::RowClient::connect(&socket, "wake-test", BOUND).unwrap();
+    let status = lane.call("row.status", json!({}), BOUND).unwrap().payload;
+    assert!(status["input_at"].is_null(), "{status}");
+    assert_eq!(lane.call("row.end_run", json!({"run":status["run"],"reason":"test"}), BOUND).unwrap().payload["outcome"], "ended");
+    fs::write(&file, format!("{stale}\n")).unwrap();
+    fs::write(env.comm_root.join("read/wake.cursor"), "0\n").unwrap();
+    looked.reached_async(looked.arrivals() + 1).await;
+    assert!(!project.join(format!("asked-{stale}")).exists());
+    for name in ["received", "result"] { fs::remove_file(project.join(name)).unwrap(); }
+    fs::write(project.join("exercise.ps1"), START).unwrap();
+    assert_eq!(lane.call("row.reset", json!({}), BOUND).unwrap().payload["outcome"], "reset");
+    assert!(transcript(&project).await.contains("handle=wake identity=ok"));
+    ready_dir(&env, &row).await;
+    assert_eq!(entry(&env, &row).await["not_woken_by_mail"], true);
+    assert!(!project.join(format!("asked-{stale}")).exists());
+    drop(lane);
+    env.kill_daemon_bounded().await;
+}
+
+async fn tree(project: &Path) -> Vec<u32> {
+    wait_file(project, "tree").await;
+    let pids: Vec<u32> = fs::read_to_string(project.join("tree")).unwrap().split_whitespace().map(|s| s.parse().unwrap()).collect();
+    let table = sot_platform::host::process_table::snapshot().unwrap();
+    assert_eq!(table[&pids[1]].0, pids[0]);
+    pids
+}
+
+async fn gone(pids: &[u32]) {
+    poll_until(|| async {
+        let table = sot_platform::host::process_table::snapshot().unwrap();
+        pids.iter().all(|pid| !table.contains_key(pid)).then_some(())
+    }, BOUND, "the queue process and its child to end").await;
+}
+
+#[tokio::test]
+async fn queue_outcomes_second_row_and_whole_tree_at_timeout_and_daemon_exit() {
+    let _serial = SERIAL.lock().await;
+    let env = mail_daemon("cxtree");
+    let mut sessions = Vec::new();
+    for name in ["slow", "fast"] {
+        let (row, project) = exercise(&env, name, START).await;
+        assert!(transcript(&project).await.contains(&format!("handle={name} identity=ok")));
+        let dir = ready_dir(&env, &row).await;
+        sessions.push((project, dir.join("codex-thread")));
+    }
+    let [(slow, first), (fast, second)] = sessions.as_slice() else { unreachable!() };
+    let id = |n| format!("12345678-1234-4567-8123-123456789ab{n}");
+    let bind = |path: &Path, n| fs::write(path, format!("{}\r\n", id(n))).unwrap();
+    fs::write(slow.join("mode"), "hang").unwrap();
+    bind(first, 1);
+    mail(&env, "slow");
+    let pids = tree(slow).await;
+    bind(second, 2);
+    mail(&env, "fast");
+    wait_file(fast, &format!("asked-{}", id(2))).await;
+    assert!(sot_platform::host::process_table::snapshot().unwrap().contains_key(&pids[1]));
+    gone(&pids).await;
+    let outcomes = |text: &str| env.daemon_log_since(0).matches(text).count();
+    assert!(outcomes("the request is queued") > 0);
+    poll_until(|| async { (outcomes("outcome is unclear") > 0).then_some(()) }, BOUND, "the timeout").await;
+    for (n, mode) in [(3,"wrong"), (4,"unclear"), (5,"refuse")] {
+        let line = if n == 5 { "refused before it stored anything" } else { "outcome is unclear" };
+        let before = outcomes(line);
+        fs::write(fast.join("mode"), mode).unwrap();
+        bind(second, n);
+        poll_until(|| async { (outcomes(line) > before).then_some(()) }, BOUND, mode).await;
+        assert_eq!(fast.join(format!("asked-{}", id(n))).exists(), n != 5);
+    }
+    assert!(fast.join("refused").exists());
+    fs::remove_file(slow.join("tree")).unwrap();
+    bind(first, 6);
+    let pids = tree(slow).await;
+    env.kill_daemon_bounded().await;
+    gone(&pids).await;
 }

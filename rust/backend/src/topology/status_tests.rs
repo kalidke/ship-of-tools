@@ -334,6 +334,16 @@ fn a_daemon_that_lists_a_codex_session_not_woken_by_mail_gets_a_line_naming_the_
 }
 
 #[test]
+fn an_unbound_windows_session_gets_no_restart_advice_even_on_a_unix_reader() {
+    let row = WorkspaceListEntry { slug: "alpha".into(), not_woken_by_mail: true, codex_terminal_only: true, ..ws(Some("ready"), "") };
+    let probes = BTreeMap::from([("hub-a".into(), Probe::Up {
+        build: "dev".into(), reported_host: "hub-a".into(), clients: vec![], update: None, hub_link: None, rows: vec![row],
+    })]);
+    let text = render_text(&report(&example_topology(), &probes));
+    assert!(text.contains("alpha is not woken by mail") && text.contains("/hooks") && !text.contains("restart"), "{text}");
+}
+
+#[test]
 fn interrupted_sessions_get_prompt_advice_without_a_restart() {
     let interrupted = |slug: &str| WorkspaceListEntry { slug: slug.into(), mail_waits_for_prompt: true, ..ws(Some("ready"), "") };
     let probes = BTreeMap::from([("hub-a".into(), Probe::Up {

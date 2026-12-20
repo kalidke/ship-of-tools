@@ -63,7 +63,9 @@ daemon starts capsules and lists them, but does not hold them up.
 
 When a session's agent restarts, or you reopen a session that ended, the agent starts a fresh conversation.
 Claude Code and Codex read the handoff file (`dev/output/handoff-<handle>.md` in the project, when present).
-On a Windows host Codex opens in the agent pane. [Codex on Windows](../guide/codex-windows.md) explains the marks in Sessions.
+On Windows, a resumed Codex conversation keeps the session's handle. A start event or the
+next prompt tells the daemon where to queue a mail request. [Codex on Windows](../guide/codex-windows.md)
+explains the marks for a missing conversation ID and for an interrupted turn.
 
 An earlier
 conversation comes back only when asked: `/resume` inside Claude Code, `ccb --continue` / `ccx --continue` from a

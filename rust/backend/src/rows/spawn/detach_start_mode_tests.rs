@@ -15,6 +15,15 @@ fn mode_flag_matches_the_sot_capsule_cli() {
     assert_eq!(mode_flag(StartMode::Resume), "--resume");
 }
 
+#[cfg(windows)]
+#[test]
+fn mixed_case_inherited_names_cannot_override_the_rows_binding_or_identity() {
+    let inherited = ["SoT_CODEX_THREAD_FILE", "sot_workspace_id", "sot_selection_file", "ClaudeCode"]
+        .map(|key| (key.into(), "outer".into())).into();
+    let row = [("SOT_CODEX_THREAD_FILE".into(), "own".into()), ("SOT_WORKSPACE_ID".into(), "here".into())];
+    assert_eq!(leg_env(inherited, &row, &[]), row.map(|(key, value)| (std::ffi::OsString::from(key), std::ffi::OsString::from(value))));
+}
+
 #[test]
 fn the_scrub_comes_before_the_rows_pairs_so_the_row_keeps_its_selection_file() {
     let os = |s: &str| std::ffi::OsString::from(s);

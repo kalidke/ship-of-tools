@@ -273,14 +273,23 @@ end
                         query = raw""".hooks | to_entries[] | [.key, (.value | length), (.value[].hooks | length),
                             .value[].hooks[].commandWindows] | @tsv"""
                         lines = readlines(`jq -r $query $hooks`)
-                        @test length(lines) == 5
+                        @test length(lines) == 6
+                        @test any(startswith(line, "SessionStart\t") for line in lines)
                         for line in lines
-                            event, groups, commands, command = split(line, '\t')
-                            @test groups == commands == "1"
-                            source = ShipTools.CODEX_HOOKS_JSON_SRC
-                            script = basename(readchomp(`jq -r --arg e $event '.hooks[$e][0].hooks[0].command' $source`))
-                            @test occursin(script, command) && occursin(raw"$env:SOT_GIT_BASH", command)
-                            @test !occursin(home, command)
+                            event, groups, count, commands... = split(line, '\t')
+                            @test groups == "1"
+                            scripts = if event == "SessionStart"
+                                ["sot-codex-binding-hook.sh", "sot-codex-session-start-hook.sh"]
+                            else
+                                source = ShipTools.CODEX_HOOKS_JSON_SRC
+                                script = basename(readchomp(`jq -r --arg e $event '.hooks[$e][0].hooks[0].command' $source`))
+                                event == "UserPromptSubmit" ? [script, "sot-codex-binding-hook.sh"] : [script]
+                            end
+                            @test length(scripts) == parse(Int, count) == length(commands)
+                            for (script, command) in zip(scripts, commands)
+                                @test occursin(script, command) && occursin(raw"$env:SOT_GIT_BASH", command)
+                                @test !occursin(home, command)
+                            end
                         end
                         for dir in (cache, root, dirname(hooks), joinpath(root, ".codex-plugin"))
                             write(joinpath(dir, "personal"), "keep")

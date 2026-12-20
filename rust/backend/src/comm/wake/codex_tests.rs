@@ -99,6 +99,53 @@ fn ended(pid: u32) -> bool {
     }
 }
 
+#[test]
+fn windows_queue_uses_the_resolved_prefix_and_only_trusts_a_matching_receipt() {
+    let s = Stand::new();
+    let queue = || windows_queue(sot_containment::process(), s.env().into_iter().chain([
+        ("SoT_SeLection_File".into(), "outer".into()), ("sot_workspace_id".into(), "other".into()),
+        ("ClauDecoDe".into(), "yes".into()), ("Codex_Thread_Id".into(), "other".into()),
+    ]), &s.file("row"), THREAD, QUEUE_WITHIN);
+    let pkg = s.file("bin/node_modules/@openai/codex");
+    std::fs::create_dir_all(pkg.join("bin")).unwrap();
+    std::fs::write(s.file("bin/codex.cmd"), "no launcher text").unwrap();
+    assert!(matches!(queue(), Queued::Refused(_)));
+    std::fs::write(pkg.join("package.json"), r#"{"name":"@openai/codex","bin":{"codex":"bin/codex.js"}}"#).unwrap();
+    std::fs::rename(s.file("bin/codex"), pkg.join("bin/codex.js")).unwrap();
+    sot_platform::test_exec::write_executable(&s.file("bin/node.exe"), r#"#!/bin/sh
+env | grep -iE '^(sot_|claudecode=|codex_thread_id=)' && exit 3
+exec "$@"
+"#);
+    std::fs::write(s.file("no-queue"), "").unwrap();
+    assert!(matches!(queue(), Queued::Refused(_)));
+    assert_eq!(s.read("queued"), "");
+    std::fs::remove_file(s.file("no-queue")).unwrap();
+    assert_eq!(queue(), Queued::Accepted);
+    assert!(s.read("queued").ends_with(&format!("arg=queue\narg=--thread\narg={THREAD}\narg=--message\narg={LINE}\n")));
+    for mode in ["refuse", "malformed", "other-thread", "status-69"] {
+        std::fs::write(s.file("mode"), mode).unwrap();
+        assert!(matches!(queue(), Queued::Unclear(_)), "{mode}");
+    }
+    assert_eq!(s.read("session"), "");
+}
+
+#[test]
+fn a_windows_binding_must_be_newer_than_the_winning_run() {
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("codex-thread");
+    std::fs::write(&file, format!("{THREAD}\r\n")).unwrap();
+    let read = |id| binding_for(tmp.path(), true, id);
+    let run = |millis: u128| Some(uuid::Uuid::from_u128((millis << 80) | (7 << 76)));
+    let time = 1_740_000_000_000;
+    std::fs::File::options().write(true).open(&file).unwrap()
+        .set_modified(std::time::UNIX_EPOCH + Duration::from_millis(time as u64)).unwrap();
+    assert!(read(None).is_err());
+    assert!(read(Some(uuid::Uuid::nil())).is_err());
+    assert!(read(run(time + 1)).is_err());
+    assert!(read(run(time)).is_err());
+    assert_eq!(read(run(time - 1)).unwrap(), THREAD);
+}
+
 /// Rule 1's command: the launcher's binary, Codex's queue with the conversation and the fixed line as its one message,
 /// in the row's folder under the given home, once.
 #[test]
@@ -221,7 +268,7 @@ fn only_a_small_regular_file_holding_one_conversation_id_is_a_binding() {
     let asked = |what: &str| {
         let (sent, got) = std::sync::mpsc::channel();
         let dir = tmp.path().to_path_buf();
-        std::thread::spawn(move || sent.send(binding(&dir)));
+        std::thread::spawn(move || sent.send(binding(&dir, None)));
         got.recv_timeout(Duration::from_secs(10)).unwrap_or_else(|_| panic!("the read of {what} did not return"))
     };
     assert_eq!(asked("an absent file"), Err("its session has named no conversation in this run"));

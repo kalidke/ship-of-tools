@@ -176,7 +176,8 @@ never the task: a worktree's handle is derived from its folder like any other (t
 A Windows Codex row declares its handle with `agent.join` over the daemon's named pipe.
 The bootstrap reads the pinned self file before deriving any name. Only `identity=ok` with
 a handle confirms the join. A refusal can exit zero. The session reads its handoff before
-the first poll and checks mail again at turn end. Mail at rest needs a prompt.
+the first poll and checks mail again at turn end. A clear, compaction or resume reads
+the same identity, handoff and question with `--again`, leaving the inbox cursor alone.
 
 ## The wire
 
@@ -206,10 +207,13 @@ route is tried.
 
 The daemon running a row types one fixed line, `[sot-comm] you have mail: run comm-poll.sh`, and Enter, into a free
 prompt of an idle Claude Code row with unread mail, and never anywhere else; the contract says what a free prompt is
-and what a wake never touches. A Codex row is never typed into. Windows Codex has the same Stop check and no idle wake.
-On Unix the daemon asks the conversation the Codex session
-named, once per unread episode, through Codex's own queue (`ccx --queue <conversation id> <line>`, the same fixed line
-as the one message), and the session takes the request when it is free. The Stop hook holds a busy turn
+and what a wake never touches. A Codex row is never typed into. The daemon asks the bound conversation to
+poll through Codex's queue once per unread episode, using the same fixed line. Unix uses `ccx --queue`.
+Windows uses the session's program and leading arguments for `queue --help` and
+`queue --thread <conversation id> --message <line>` under one ten-second deadline.
+Only a binding written after the current Windows run began qualifies. The row's hooks refresh it
+on session start and prompt submission. A missing binding gets `[not woken by mail]` on Windows.
+After an interrupt, `[mail waits]` advises a prompt. A receipt confirms storage only. The Stop hook holds a busy turn
 until its mail is read, once per remainder (the messaging contract's tick rule), through `sotd comm unread <h>`.
 
 ## Upgrading to 0.7.0

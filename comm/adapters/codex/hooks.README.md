@@ -19,8 +19,13 @@ like a Claude Code session does:
 On Windows the installer derives the cache plugin's `commandWindows` from this table and leaves
 the global plugin alone. A row enables only the cache plugin. Windows PowerShell 5.1 runs Git Bash by
 absolute path, passing the dispatcher path and script name as data. No PowerShell pipeline reads the
-hook's input or output. Without a Codex row the command exits before running Bash. Check all five events
-in the row with `/hooks`. Global registration and `ccx` below describe Unix.
+hook's input or output. Without a Codex row the command exits before running Bash.
+In `/hooks` expect the five commands above plus three row commands. Both `SessionStart` and
+`UserPromptSubmit` run `sot-codex-binding-hook.sh` for the current root conversation. An invalid
+or child event leaves the file alone. `SessionStart` also runs `sot-codex-session-start-hook.sh`.
+Only clear, compact and resume return the successful read-only bootstrap as context. A session that
+loads a conversation without a start event refreshes its binding on the next prompt. The daemon
+requires a binding newer than this run. Global registration and `ccx` below describe Unix.
 
 In a row, a root prompt records its conversation and turn ids with its working state. A late permission,
 tool return or Stop with a UUIDv7 timestamp earlier than the recorded turn leaves the current turn alone. A held Stop keeps the owner

@@ -1,8 +1,8 @@
 use super::*;
 
 #[test]
-fn a_declared_windows_codex_handle_still_has_no_mail_wake() {
-    assert!(!can_wake("codex", true));
+fn a_declared_codex_handle_gets_a_queue_look_on_both_platforms() {
+    assert!(can_wake("codex", true));
     assert!(can_wake("codex", false));
     assert!(!can_wake("none", false));
 }

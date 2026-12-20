@@ -198,7 +198,7 @@ const ROW_PLUGIN_MANIFEST = """{"name": "sot-row", "version": "$ROW_PLUGIN_VERSI
 
 const WINDOWS_ROW_MANIFEST = """{"name": "sot-row", "version": "$ROW_PLUGIN_VERSION", "hooks": "./hooks/hooks.json"}\n"""
 
-# The global plugin's event table is the only script list. No paths or input are interpolated into PowerShell.
+# Extend the global work-state table with the two row scripts. No paths or input are interpolated into PowerShell.
 # A native command with inherited handles (no PowerShell pipeline) passes the hook's bytes in both directions.
 function _windows_row_hooks(source = CODEX_HOOKS_JSON_SRC)
     prefix = raw"""
@@ -208,6 +208,10 @@ function _windows_row_hooks(source = CODEX_HOOKS_JSON_SRC)
     if (!$env:SOT_GIT_BASH) { throw 'Codex row hooks need Git for Windows on the daemon PATH' }
     & $env:SOT_GIT_BASH --noprofile --norc ($env:SOT_COMM_HOME + '/bin/comm-windows.sh')"""
     transform = raw"""
+    def row_hook($name): {type:"command", command:("$HOME/.sot-comm/bin/" + $name + ".sh"), timeout:10};
+    row_hook("sot-codex-binding-hook") as $bind |
+    .hooks.SessionStart = [{hooks:[$bind, row_hook("sot-codex-session-start-hook")]}] |
+    .hooks.UserPromptSubmit[0].hooks += [$bind] |
     .hooks[][].hooks[] |= (
       (.command | split("/") | last) as $script |
       if (.type != "command" or (.command != ("$HOME/.sot-comm/bin/" + $script))

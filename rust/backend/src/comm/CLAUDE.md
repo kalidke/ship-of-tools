@@ -37,7 +37,7 @@ Address:
   If it fails, the join restores the previous registry entry or removes its new claim, leaving a newer
   owner's claim alone. A failed restoration is reported. Only after confirmation does the join write
   the self file, open the inbox and stamp the turn (`cli/join_tests.rs`). Only
-  `BOOTSTRAP-ARM handle=<handle> identity=ok WAKE: n/a` confirms the identity.
+  `BOOTSTRAP-ARM handle=<handle> identity=ok WAKE: daemon` confirms the identity.
   The session reports failure or mismatch in the pane even on exit zero. On success it reads any named
   handoff before one poll. The join sends `comm-status.sh join` to the row's absolute Git Bash and
   prints the work-state rule. Stop holds for unread mail as on Unix. The hosted Windows cases in
@@ -303,20 +303,35 @@ Waking:
   every exit. A boot look refused by contention stays pending until it can read the box. `attempt_tests.rs::a_typing_attempt_owns_the_row_until_it_ends` and
   `tests/comm_wake.rs::a_page_reply_and_a_wake_never_type_at_once` prove the guard; the latter suite also observes two
   concurrent replies and an unsent reply left untouched by later wakes. Unreadable Stop-mark bytes refuse a reply.
-- Windows Codex sessions poll at startup, on a Stop request and on demand. The wake skips them even after they join
-  (`wake::tests::a_declared_windows_codex_handle_still_has_no_mail_wake`).
-  `not_woken_by_mail` is false there because a restart cannot enable the service. The queue rules below
-  apply to Unix Codex rows.
+- Windows Codex polls at startup, at Stop and on a queued request. A clear, compaction or resume
+  uses the pinned, read-only `--again` bootstrap. SessionStart and UserPromptSubmit bind the root
+  conversation. Windows has no marker. A Ready row without a current binding gets `not_woken_by_mail`.
+  The listing advises a prompt and a check of `/hooks`. Restart cannot provide a binding.
+  The list uses the observer's run and the queue takes the run from the live Ready probe. The UUIDv7
+  is minted just before each agent starts. The same open handle must supply both the binding and a
+  write time strictly after that start millisecond (`read_regular_after`). No run, an older file, a
+  sharing refusal or an unreadable time leaves the row unbound. Neither a reset nor a contending spawn
+  stamps a file. Clock steps, coarse timestamps or a writer that sets its own time can defeat this
+  comparison. The probe and queue are separate, so a stop or switch after the probe can race a request.
+  Windows `windows_queue` uses the launch resolver's absolute program and leading arguments in the
+  project folder. It keeps the daemon's Codex home and removes `SOT_*`, `SOTD_BIN`, Codex thread and
+  session IDs and the nesting list without regard to case. It passes no session flags. The help
+  check (`queue --help`, success with `--thread` and `--message` on stdout) and the queue command
+  below use `Signal::output` under one ten-second deadline. Failure before the request is a definite
+  refusal. After it starts, even status 69 is unclear unless the acceptance rule below holds. The
+  hosted `tests/codex_windows.rs` exercises the installed hooks, refusal, receipts, a second row and
+  process tree cleanup at timeout and daemon exit with a stand-in. Whether the real Windows CLI leaves
+  another process behind, and when a stored request runs there, remain unmeasured.
 - A Codex row is never typed into for mail (`wake/codex.rs`): a composer that reads empty on the served screen can
   hold a person's paste (measured on Codex 0.171.0), so no screen test is safe there. A Ready capsule row running Codex,
-  with unread mail by the same rule as any row, is asked through Codex's own queue instead, with no window open: the
+  with unread mail by the same rule as any row, is asked through Codex's own queue instead, even with no window open. On Unix the
   daemon runs `ccx --queue <id> '[sot-comm] you have mail: run comm-poll.sh'` once. `ccx` is the launcher the row's
   leg runs, found by agents' one rule (`agents::argv::agent_argv`), and the mode is agents' guarantee 10: the launcher
   resolves the binary and its home as it does for the leg and execs `codex queue --thread <id> --message <line>`. The
   folder is the row's. The environment is the daemon's without the nesting variables, which is what a leg inherits
   before its row's pairs: the same login (a Codex row has no named account) and no mail identity or selection of the
   row's. `<id>` is the conversation the row's session last named in its binding file (`<state>/codex-thread`, agents'
-  guarantee 7). That file is removed as each leg starts and a row reads Ready only once its leg has lived 2 s, so an
+  guarantee 7). On Unix that file is removed as each leg starts and a row reads Ready only once its leg has lived 2 s, so an
   id read from a Ready row's file is that run's own. The wake reads the file only for unread mail (to see whether mail
   already asked for now has another conversation, and once after the Ready check before a request); rows' listing reads
   it too, through the same bounded read, for Ready Codex rows without a `selection-hook` marker
@@ -327,7 +342,7 @@ Waking:
   read in a hundred while the name flips, measured in review); what is read is still a regular file of at most 64
   bytes, and the row's own session can write any id there itself, so nothing is gained by it. A file
   that is absent, is one of those, or holds anything but one conversation id runs nothing: the mail stays unread for
-  the row's next poll, and the daemon says so in its log once per unread episode, never per look; for a leg with no marker the line's reason says its agent started without Ship of Tools' Codex hooks, that `sot-fe restart` starts it again, and that it then has them only if this computer's install starts Codex with them (`wake/codex.rs`, `UNHOOKED`; the line's own words, "no conversation to ask", are the same, and a test counts them). A row that is not
+  the row's next poll, and the daemon says so in its log once per unread episode, never per look; for a Unix leg with no marker the line's reason says its agent started without Ship of Tools' Codex hooks, that `sot-fe restart` starts it again, and that it then has them only if this computer's install starts Codex with them (`wake/codex.rs`, `UNHOOKED`; the line's own words, "no conversation to ask", are the same, and a test counts them). A row that is not
   Ready is asked nothing and nothing is logged.
   One request per unread episode. What was asked is in the tick task's memory (the handle, the conversation, the
   inbox's line count then). After a request Codex acknowledged, and after one whose outcome is unclear, nothing more is
@@ -335,7 +350,7 @@ Waking:
   names another conversation. There is no reminder: two requests to one conversation were two turns in the
   measurement. Accepted is Codex's own line `Queued message <id> for thread <id>.` on stdout with status 0, naming the
   conversation asked for. A definite refusal is one that happened before Codex's queue command ran, so it stored
-  nothing: no launcher, an installed launcher whose text lacks the mode (never run: it would read the flag as nothing
+  nothing. Unix examples include no launcher, an installed launcher whose text lacks the mode (never run: it would read the flag as nothing
   and start a session; the test is of the file's text, `--queue)`, so a `ccx` of a person's own that wraps the
   installed one is refused at every interval with only the daemon's warning, and any file at that name holding the
   text anywhere, a comment included, is run with the three arguments), or the launcher's own status 69 with its `ccx: no queue:` line (no binary, or one whose help
@@ -360,7 +375,7 @@ Waking:
   completes. The listing checks the interrupted session ID against `wake::codex_binding` and reports
   `mail_waits_for_prompt` for the matching Ready session at rest. This changes neither the queue request nor
   the sender's `filed`. A second request could cost another turn. See docs/defects.md, CODEX-MAIL-WAITS-AFTER-AN-INTERRUPT.
-  The separate restart condition is `wake::codex::not_woken_by_mail(state_dir)`, true when the state folder has no `selection-hook` marker
+  The separate Unix restart condition is `wake::codex::not_woken_by_mail(state_dir)`, true when the state folder has no `selection-hook` marker
   (agents' `selection::leg_hooked`: `ccx` writes the marker only for a leg launched with the row's hooks, and the
   producer removes it before each leg) and the binding names no conversation. The marker is read first, one `stat`. Every
   Codex leg that was running before its computer moved to a daemon that sets the binding variable is such a leg for its
@@ -369,7 +384,7 @@ Waking:
   (decision 0031). A Codex leg whose hooks never run but whose marker exists is not marked; the wake's log is its one
   sign. A leg launched with the hooks is marked until `ccx` stamps its marker, which it does only just before it execs Codex (after the join, the context, the handoff line and a probe of Codex's help), while the row reads Ready 2 s into the leg's life: a slow start is listed marked, and by `sotd status`, for that time. The daemon keeps when the agent started (each start is a run whose id is a UUIDv7, minted just before the agent is forked, which the observer hands to the row's phase cell and the cell keeps) but does not compare it with the clock, and no age bound is built, so this is a limit, not a rule. A restart of a hooked session marked in that window ends the leg before Codex has started (the producer removed the old marker and binding, and the marker is stamped immediately before Codex is exec'd), so no conversation is lost, at the cost of one more start; and the success line's look at the mark again can read the mark in the same window. A request while an approval question is open, and one to a
   conversation later resumed by its id, remain unmeasured. Mail has woken a live row after a completed turn
-  (docs/defects.md: CODEX-WAKE-QUEUE-LIVE). No Windows form: `ccx` is bash. Tests: `wake/codex_tests.rs` (the
+  (docs/defects.md: CODEX-WAKE-QUEUE-LIVE). Unix tests: `wake/codex_tests.rs` (the
   command's arguments, folder and home; the definite refusals; the unclear outcomes; the bound and the tree; the fired
   signal; the decision, and that it reads the binding only for mail already asked for; the binding, with a fifo, a
   link, a directory and a long file each answered at once) and `tests/comm_wake.rs`:

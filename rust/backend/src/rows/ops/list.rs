@@ -96,7 +96,7 @@ pub async fn handle_workspace_list(
                 phase,
                 activation_error: ws.activation_error(),
                 account: ws.account(),
-                not_woken_by_mail: mail == Some(MailMark::Unhooked),
+                not_woken_by_mail: mail == Some(MailMark::Unbound),
                 mail_waits_for_prompt: matches!(mail, Some(MailMark::Interrupted | MailMark::Withheld(_))),
                 mail_withheld_reason: match mail { Some(MailMark::Withheld(why)) => why.to_string(), _ => String::new() },
             }
@@ -118,9 +118,9 @@ pub async fn handle_workspace_list(
 }
 
 #[derive(Debug, PartialEq, Eq)]
-enum MailMark { Unhooked, Interrupted, Withheld(&'static str) }
+enum MailMark { Unbound, Interrupted, Withheld(&'static str) }
 
-/// One entry per row, in list order. Only an unhooked session qualifies for restart. A Ready session whose unread mail the
+/// One entry per row, in list order. Only an unhooked Unix session qualifies for restart. A Ready session whose unread mail the
 /// wake has typed no line for, for the bound's time, is marked `Withheld` with the wake's reason, from the daemon's memory
 /// alone (no state folder read).
 fn listed_work(rows: &[Arc<Workspace>], root: Option<&std::path::Path>, agents: Option<&serde_json::Value>, host: &str) -> Vec<(Shown, Option<MailMark>)> {
@@ -135,11 +135,21 @@ fn listed_work(rows: &[Arc<Workspace>], root: Option<&std::path::Path>, agents: 
                 return None;
             }
             let dir = crate::rows::spawn::state_root::state_dir_for(root, &ws.workspace_id);
-            if crate::comm::wake::not_woken_by_mail(&dir) {
-                return Some(MailMark::Unhooked);
-            }
-            let session = work.interrupted_session.as_deref()?;
-            (crate::comm::wake::codex_binding(&dir).ok()? == session).then_some(MailMark::Interrupted)
+            let session = work.interrupted_session.as_deref();
+            let bound = if cfg!(windows) {
+                // No launch marker. Only this run's binding can satisfy either mark.
+                match crate::comm::wake::codex_binding(&dir, ws.observed_run()) {
+                    Ok(id) => id,
+                    Err(_) => return Some(MailMark::Unbound),
+                }
+            } else {
+                if crate::comm::wake::not_woken_by_mail(&dir) {
+                    return Some(MailMark::Unbound);
+                }
+                session?;
+                crate::comm::wake::codex_binding(&dir, None).ok()?
+            };
+            (session == Some(bound.as_str())).then_some(MailMark::Interrupted)
         });
         (work, mail)
     }).collect()
@@ -199,6 +209,6 @@ mod agent_str_host_filter_tests;
 #[path = "list_canonical_root_tests.rs"]
 mod canonical_root_tests;
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 #[path = "list_not_woken_tests.rs"]
 mod not_woken_tests;

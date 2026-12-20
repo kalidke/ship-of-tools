@@ -43,7 +43,8 @@ Supervisor:
   The first turn joins under the pinned identity, deriving a handle for an unnamed row. The list
   sends the declared handle and `codex_terminal_only`. See [Codex on Windows](../../../../docs/src/guide/codex-windows.md)
   for the marks and limits. `work_state::shown_of` reads the same bound state and reason as on Unix.
-  Stop checks mail on a busy row. No idle mail wake or restart mark applies. See `tests/codex_windows.rs` and the agents contract, guarantees 3, 6 and 10.
+  Stop checks mail on a busy row. The daemon queues a wake to a bound conversation even at rest.
+  See `tests/codex_windows.rs` and the agents contract, guarantees 3, 6, 7 and 10.
 - One guard per row. Every change to a row's supervisor (create, start on attach, the boot resume, the watchdog's
   restart, reauth, destroy) and a join's save holds the row's one lifecycle guard for its whole duration and rechecks
   the row once it holds it (`Workspaces::capsule_guard`, minted only for a registered row, under the registry's write
@@ -115,7 +116,8 @@ Supervisor:
   handle or red by its question, the main box closes the leg, and a dialog the restart leaves is still stamped red);
   `capsule_workspaces::work_state` runs a reauth's restart and a watchdog's, each with a stub that loses
   the record, and the `Started` arms themselves are covered only by those two cases.
-- `workspace.restart` (`ops/restart.rs`) stops a Ready Codex session's agent and starts it again, in a new conversation,
+- On Windows `workspace.restart` returns `not_needed` after decoding the request. A new launch cannot
+  repair a missing binding. On Unix `workspace.restart` (`ops/restart.rs`) stops a Ready Codex session's agent and starts it again, in a new conversation,
   so the new leg can carry the row's hooks. It is the remedy for the mark (`not_woken_by_mail`) and for nothing else. The stop
   and the spawn are the trust restart's, moved into one owner (`run/respawn.rs`, `Respawn`, implemented once by
   `LiveRespawn`; the trust restart's `TrustEffects` keep only the scope and the recent start). It resolves the session as
@@ -467,16 +469,19 @@ its name:
   (docs/defects.md: JQ-16-FLOOR-CHECKED-BY-NAMES-ONLY).
 - `workspace.list` marks a Ready Unix Codex capsule row `not_woken_by_mail` when messaging's
   `wake::codex::not_woken_by_mail` holds for its state folder (no `selection-hook` marker, so its agent was launched
-  without the row's hooks, and a binding that names no conversation). The field is absent from every other entry, so an
+  without the row's hooks, and a binding that names no conversation). On Windows a Ready Codex capsule row
+  receives the mark whenever it lacks a readable binding newer than the observer's run. `Workspace::observed_run`
+  reads the phase cell without a supervisor trip. A missing run cannot qualify a binding. A reset can show
+  the preceding state until the observer catches up. The field is absent from every other entry, so an
   older reader reads false and an older daemon marks nothing. The marker and bounded binding reads share the
   blocking task that reads the registry once for the list. The window shows the
-  mark in Sessions mode. Limit: a leg launched with the hooks is marked until its launcher stamps the marker (messaging's
+  mark in Sessions mode. On Unix a leg launched with the hooks is marked until its launcher stamps the marker (messaging's
   contract, Waking, says how long, and that the daemon keeps the leg's start time and does not compare it with the clock). Tests: `tests/comm_wake.rs`,
   `a_codex_session_that_names_no_conversation_is_listed_not_woken_by_mail_until_it_does`, and `ops/list_not_woken_tests.rs`'s
   `only_a_ready_codex_session_with_neither_marker_nor_binding_is_marked` (the Ready and Codex conditions).
 - For a Ready Codex capsule row with no running floor, `ops/list.rs::listed_work` sets `mail_waits_for_prompt`
   only if this host's bound registry entry names an interrupted session and the current conversation binding
-  matches it. The window shows `[mail waits]`. Only the unhooked mark permits a restart. The work-state poll
+  matches it. The window shows `[mail waits]`. Only the Unix unhooked mark permits a restart. The work-state poll
   compares the interrupted session ID too, so a prompt and Escape within one second can refresh the list even
   when the color, summary and time stay the same. The poll reads no binding. See the poll test
   `a_prompt_warning_alone_refreshes_the_list_within_the_same_stamp_second` and the full sequence in

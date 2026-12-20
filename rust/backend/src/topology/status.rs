@@ -50,7 +50,8 @@ Usage: sotd status [--json]
   it was checked, a release found, preparing, ready and what applies it,
   not applied or off with the reason; `not reported` for a daemon built
   before it told one. Below the table, one line for each Codex session a daemon
-  lists as not woken by mail, with the command that starts its agent again.
+  lists as not woken by mail, with the restart command on Unix or advice
+  to send a prompt and check /hooks on Windows.
   For an interrupted Codex session whose mail waits, type a prompt in the session.
   For a session at rest with unread mail and no wake typed for two minutes, the line says what refused the wake and what to do.
   `--json` prints the same facts as one object.
@@ -124,6 +125,8 @@ pub struct Row {
     /// The slugs of the Codex sessions this host's daemon listed as not woken by mail (`not_woken_by_mail`), in its list's
     /// order; empty where no daemon answered, and from a daemon built before the field.
     pub not_woken_by_mail: Vec<String>,
+    /// Windows sessions have no launch marker. Restart cannot supply one.
+    windows_unbound: Vec<String>,
     /// Interrupted Codex sessions on this host that need a prompt.
     pub mail_waits_for_prompt: Vec<String>,
     /// Sessions on this host at rest whose unread mail has had no wake typed for two minutes, each with the reason the daemon's
@@ -191,6 +194,7 @@ pub fn report(topo: &Topology, probes: &BTreeMap<String, Probe>) -> Report {
                 clients: Vec::new(),
                 update: None,
                 not_woken_by_mail: Vec::new(),
+                windows_unbound: Vec::new(),
                 mail_waits_for_prompt: Vec::new(),
                 mail_withheld: Vec::new(),
                 hub_unlinked: None,
@@ -228,6 +232,7 @@ fn host_row(topo: &Topology, h: &HostDecl, probe: Option<&Probe>, hub_clients: O
         Some(Probe::Up { rows, .. }) => rows.iter().filter(|r| matches(r)).map(|r| r.slug.clone()).collect(),
         _ => Vec::new(),
     };
+    let windows_unbound = marked(|r| r.codex_terminal_only && r.not_woken_by_mail);
     let not_woken_by_mail = marked(|r| r.not_woken_by_mail);
     let mail_waits_for_prompt = marked(|r| r.mail_waits_for_prompt && r.mail_withheld_reason.is_empty());
     let mail_withheld = match probe {
@@ -235,7 +240,7 @@ fn host_row(topo: &Topology, h: &HostDecl, probe: Option<&Probe>, hub_clients: O
         _ => Vec::new(),
     };
     let hub_unlinked = hub_unlinked.iter().find(|u| u.host == h.name).map(Unlinked::words);
-    Row { host: h.name.clone(), declared, daemon, rows, clients, update, not_woken_by_mail, mail_waits_for_prompt, mail_withheld, hub_unlinked }
+    Row { host: h.name.clone(), declared, daemon, rows, clients, update, not_woken_by_mail, windows_unbound, mail_waits_for_prompt, mail_withheld, hub_unlinked }
 }
 
 /// What a dial's error says when the connection ended before the first byte of the daemon's hello (`dial`'s
@@ -354,8 +359,13 @@ pub fn render_text(r: &Report) -> String {
     // One line for each session with a mail warning (a Codex session, or a session whose wake was withheld). A slug comes from that computer's daemon, so
     // each control character of it is a space.
     for row in &r.rows {
-        for slug in row.not_woken_by_mail.iter().map(|s| s.replace(char::is_control, " ")) {
+        for raw in &row.not_woken_by_mail {
+            let slug = raw.replace(char::is_control, " ");
             let host = &row.host;
+            if row.windows_unbound.contains(raw) {
+                out.push_str(&format!("{host}: {slug} is not woken by mail. No conversation is bound for this run. Send a prompt and check /hooks in the session.\n"));
+                continue;
+            }
             out.push_str(&format!("{host}: {slug} is not woken by mail: its Codex agent started without Ship of Tools' Codex hooks, so mail waits for its next turn; sot-fe restart {slug} on {host} starts it again in a new conversation\n"));
         }
         for slug in row.mail_waits_for_prompt.iter().map(|s| s.replace(char::is_control, " ")) {

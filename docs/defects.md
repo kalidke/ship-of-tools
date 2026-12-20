@@ -701,10 +701,15 @@ owned by `docs/CLAUDE.md`.
   and a custom installation with only Git's shell directory on the path. A present but unusable executable or an old
   CLI can still exit in the pane. Confirm that the installed agent discovers the session-start skill,
   keeps its supplied handle across a reset, reads a UTF-8 handoff before one waiting letter and
-  can reply. Measure a full first turn through PowerShell against the command timeout. Check a refused join in the pane and verify `[No handle]` or `[Manual mail]` from
-  another computer too. Confirm that `/hooks` shows one active command for each of the five events.
+  can reply. Measure a full first turn through PowerShell against the command timeout. Check a refused join in the pane and verify `[No handle]` and `[not woken by mail]`
+  from another computer too. Confirm that `/hooks` shows two commands each for SessionStart and
+  UserPromptSubmit and one each for the other four events.
   Check green on a prompt, red with a permission reason, green on return and release at Stop or
-  Escape. Send mail while busy, see one hold and one poll, then send at rest and expect no wake.
+  Escape. Send mail while busy, see one hold and one poll, then send at rest and check that one
+  queued request reaches the intended conversation with a draft intact. Check `[mail waits]`
+  after Escape and its removal on the next prompt. Try a clear, compaction and `/resume` by ID.
+  Verify the handle, handoff and open question survive. The native tests use a recording program.
+  Whether real Codex leaves a background process after a Windows queue command is unmeasured.
   The hosted stand-in runs the installed commands through Windows PowerShell 5.1. Only a real session
   can prove discovery, shell choice, trust policy and timing. Try a host with pwsh present too.
   An older Windows install may have registered `sot-comm@sot-local`. It wrote the home path into

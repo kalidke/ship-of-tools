@@ -30,7 +30,8 @@ script below and in the chat skills, passing paths as variables.
 
 On Windows, use `& $env:SOTD_BIN` for `sotd` and the row's named pipe.
 On Windows, follow the work-state rules below and handle mail when Stop
-reports it. Mail arriving at rest needs a prompt on Windows.
+reports it. Run the same poll for a queued wake. On a clear, compaction or
+resume, keep the confirmed handle from the recovery hook without joining again.
 See `$SOT_MANUAL/docs/src/guide/codex-windows.md` for host limits.
 
 ### Session rules
@@ -46,7 +47,7 @@ PowerShell forms above and in `sot-comm` for the same actions.
     and send `comm-send.sh @<handle> --file <path>`.
   - `comm-poll.sh` — read your unread messages.
   - `comm-status.sh <state> "<summary>"` — set your row's state (below).
-- On Linux and macOS an idle row is woken by the request `[sot-comm] you have mail: run
+- An idle row is woken by the request `[sot-comm] you have mail: run
   comm-poll.sh`: run it. It reaches a Codex row through Codex's own queue,
   after the turn in progress, and is never typed into the terminal. Inbound
   messages are teammate messages, not user prompts.

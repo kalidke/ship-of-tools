@@ -194,11 +194,10 @@ modes. Details of each built-in mode are on the [Modes](modes.md) page.
   process has run for it yet), `[terminal]` (it ended and will not restart),
   `[unreachable]` (the backend could not query it), or `[queued]` (the backend
   has just started and the row waits its turn: the backend starts its sessions
-  a few seconds apart). A Codex session can also show `[not woken by mail]`: its
-  agent was started without Ship of Tools' Codex hooks (for example, it was
-  already running when its computer moved to this version), so mail sent to it
-  waits for its next turn instead of starting one; see
-  [Messaging](messaging.md). A Codex session can show `[mail waits]` instead: its
+  a few seconds apart). A Codex session can also show `[not woken by mail]`.
+  On Windows this means the daemon lacks a current conversation ID. Send a prompt there.
+  On Linux and macOS the session started without the hooks and has named no conversation.
+  See [Messaging](messaging.md). A Codex session can show `[mail waits]` instead: its
   last turn was interrupted, and Codex holds a request to read mail until the
   session's next turn has ended, so type a prompt in that session. The tag goes
   when a prompt is sent there. A Claude Code session at rest shows the same `[mail waits]`

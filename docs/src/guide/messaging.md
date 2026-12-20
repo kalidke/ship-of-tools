@@ -6,7 +6,7 @@ to its parent, and a session on a GPU server can tell the one on your laptop
 that a run finished. This is the **comm relay**; the agents use it through the
 bundled skills, and you can use the same scripts from any shell.
 
-[Codex on Windows](codex-windows.md) explains `[Manual mail]` and how to check a row that still says `[No handle]`.
+[Codex on Windows](codex-windows.md) explains how to check a session that still says `[No handle]`.
 
 In the row's Windows PowerShell, use the Git Bash path the daemon supplies.
 Save all message text in a UTF-8 file without a byte order mark, even a short
@@ -27,7 +27,7 @@ A Claude Code or Codex session created in Sessions mode runs
 From then on the session is addressable as
 `@<handle>` from any other session, on any connected host.
 
-When you clear a Claude Code or Unix Codex row, or its context is compacted, the session stays joined. Its start
+When you clear a Claude Code or Codex row, or its context is compacted, the session stays joined. Its start
 hook restores the handle, the handoff file if one exists, and any question still waiting for you. The question
 stays open and the next poll continues from the same place. Codex also restores this context on resume.
 A bare `/clear` is enough. These hooks apply to sessions launched with the updated integration.
@@ -71,9 +71,6 @@ hub's list stops at 64 computers, its since is when it noticed the link end (up 
 goes shows its latest end only, and the window marks only a computer it is connected to, up to a minute late.
 
 ## A message wakes the recipient
-
-These wake and restart instructions apply to Claude Code and to Codex on Linux and macOS.
-On Windows, ask Codex to poll for messages received at rest, including chat posts.
 
 An idle session does not have to be polling. A message that lands for a session
 wakes it with one short fixed line, and the session reads its messages itself
@@ -127,7 +124,12 @@ or when the command fails or runs past 10 seconds (no second request is made
 for that batch). A request made to a conversation you have just left waits in
 that conversation.
 
-A Codex session whose agent started without Ship of Tools' Codex hooks never
+**On Windows**, `[not woken by mail]` means the session has no readable conversation
+ID from this run. Send a prompt in the intended conversation to refresh it and ask the
+session to check its mail. If the mark stays, check [the installed hooks](codex-windows.md).
+Windows has no restart command for this mark.
+
+**On Linux and macOS**, a Codex session whose agent started without Ship of Tools' Codex hooks never
 says which conversation it is in, so mail to it starts no turn and waits for its
 next `comm-poll.sh`, which comes only when something else starts a turn there.
 That is every Codex session that was already running when its computer moved
@@ -136,7 +138,7 @@ are not installed or Codex does not accept `--no-daemon`. Sessions mode marks
 such a session `[not woken by mail]`, and `sotd status` lists it. Mail wakes it once its agent is started
 again with the hooks.
 
-`sot-fe restart <session>`, run in a shell or a session on the computer that
+On Linux and macOS, `sot-fe restart <session>`, run in a shell or a session on the computer that
 runs it, ends the session's Codex program and starts it again under that
 computer's Ship of Tools, in a new conversation that begins by reading the
 session's handoff and its mail. The earlier conversation stays in Codex's own

@@ -192,7 +192,8 @@ The remaining concepts below still reach shared fields through `impl State` bloc
 
 ## Owns
 - When the daemon sets `codex_terminal_only`, `sessions_tree::build_session_row` shows `[No handle]`
-  until a declaration and `[Manual mail]` afterward, followed by the reason when present. See
+  until a declaration. Windows uses the same two mail warnings as Unix. An unbound Windows
+  session needs a prompt and a hook check. See
   [Codex on Windows](../../../../docs/src/guide/codex-windows.md) for the limits and
   `a_windows_codex_pane_shows_its_mail_mark_and_reason` for the label.
 - The winit loop, frame pacing and the exit path: `app/`.

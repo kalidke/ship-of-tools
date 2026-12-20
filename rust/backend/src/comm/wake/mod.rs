@@ -222,9 +222,9 @@ fn decide(s: &Scan, woken: Option<&Woken>, now: Instant) -> Decision {
     }
 }
 
-/// Windows Codex can have a declared handle but has no queue binding.
-fn can_wake(agent: &str, codex_terminal_only: bool) -> bool {
-    if agent == "codex" { !codex_terminal_only } else { !prompt_glyphs(agent, cfg!(windows)).is_empty() }
+/// Codex has its own queue on both platforms. Only other agents need a prompt glyph.
+fn can_wake(agent: &str, windows: bool) -> bool {
+    agent == "codex" || !prompt_glyphs(agent, windows).is_empty()
 }
 
 /// The tick. Runs forever; started once from `server::run`.
@@ -247,7 +247,7 @@ pub async fn run(comm_home: PathBuf, state_root: PathBuf, workspaces: Workspaces
                 continue;
             }
             let agent = ws.agent();
-            if !can_wake(&agent, crate::agents::CODEX_TERMINAL_ONLY) {
+            if !can_wake(&agent, cfg!(windows)) {
                 continue;
             }
             let state_dir = crate::rows::spawn::state_root::state_dir_for(&state_root, &ws.workspace_id);

@@ -115,7 +115,7 @@ function _install_adapter(cli::Symbol; unhooked::Vector{String} = String[])
         # with no error anywhere) are written up in
         # comm/adapters/codex/hooks.README.md — read it before editing
         # hooks.json. The guard below enforces the first one.
-        # On Windows the cache above owns all five events. Never register, migrate or enable a global plugin.
+        # On Windows the cache above owns the row events. Never register, migrate or enable a global plugin.
         !Sys.iswindows() && isfile(CODEX_HOOKS_JSON_SRC) && _stage!(problems, "codex plugin") do
             pdir = joinpath(homedir(), ".agents", "plugins", "sot-comm")
             mkpath(joinpath(pdir, ".codex-plugin"))

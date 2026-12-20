@@ -179,7 +179,7 @@
 #              `reauth` skill first: everything in flight dies with the leg,
 #              and the new account has no server-side cache for the
 #              conversation.
-#   restart  — start the Codex agent of a session that Sessions mode marks [not woken by mail] (or `sotd status` lists
+#   restart  — Linux and macOS only. Start the Codex agent of a session that Sessions mode marks [not woken by mail] (or `sotd status` lists
 #              so) again under this computer's Ship of Tools, in a new conversation. Mail wakes the session afterward
 #              only if this computer's install starts Codex with its hooks: look at the mark again, and if it is still
 #              there, run the installer on that computer and check that its Codex accepts `--no-daemon`; running restart

@@ -167,7 +167,9 @@ where each lives).
     and refuses on the open handle anything but a regular file (`InvalidInput`: a FIFO or a device never waits); files'
     figure and crop source are opened through it. `host::read_regular(path, cap)` returns the file's text through it,
     reads at most `cap` bytes, and refuses a larger file or invalid UTF-8 as `InvalidData` with a message of its own; a missing file is
-    `NotFound`. Chat's two files and hosts.toml (the store and sync included) are read through it. Limit: only a FIFO's
+    `NotFound`. Chat's two files and hosts.toml (the store and sync included) are read through it.
+    `read_regular_after` optionally requires a later write time on the same open handle. Messaging uses
+    this for a Windows conversation binding. A stale file is `InvalidData` and metadata errors propagate. Limit: only a FIFO's
     wait is ended; a regular file on a hung network mount still blocks in the OS. On Windows a directory is refused by
     std's open (`PermissionDenied`) before the handle check; the cap and text rule apply, and a named pipe's name is
     not promised refused. No test runs a named pipe there. On Windows the open of a name can be answered access denied at
@@ -298,7 +300,7 @@ tempfile for the test support alone.
 ## Calls out
 Everything above; each name is a path under `sot_platform::`: `host::state_dir::{sot_state_dir, sot_config_dir,
 runtime_sot_dir, host_name, kernel_host_name, state_dir_hash, is_private_dir}`, `host::{publish_noreplace,
-write_durable, write_durable_private, write_beneath, write_beneath_then, create_dir_beneath, open_regular, read_regular, remove_durable, lock_writer, lock_supervisor, try_lock_daemon, HeldDir,
+write_durable, write_durable_private, write_beneath, write_beneath_then, create_dir_beneath, open_regular, read_regular, read_regular_after, remove_durable, lock_writer, lock_supervisor, try_lock_daemon, HeldDir,
 remove_ended, preflight_volume,
 storage_exhaustion, dir_identity, PinnedDir, inherit_none, harden_own_stdio}`, `host::fd::*`, `host::winjob::{AnonymousJob, JobError, in_no_job}` (Windows), `host::heap_cap::HeapCap`, `host::bound::{exit_now, close_inherited, exit_on_crash, limit_cpu, end_with_parent, take_stdout}`, `host::process_tree::*`, `host::process_table::{snapshot, details, image}` (Windows),
 `host::redial::{Redial, STABLE}`, `host::env::Env`, `identity::challenge::*`, `identity::exchange::{IdentityExchange,

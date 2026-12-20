@@ -8,7 +8,7 @@ fn row(label: &str, agent: &str, ready: bool) -> Arc<Workspace> {
     ws.runtime = "capsule".to_string();
     let ws = Arc::new(ws);
     if ready {
-        let observation = Observation::Phase { phase: Phase::Ready, supervisor: SupervisorIdentity { pid: 7, created: 7 }, run: None };
+        let observation = Observation::Phase { phase: Phase::Ready, supervisor: SupervisorIdentity { pid: 7, created: 7 }, run: Some("01900000-0000-7000-8000-000000000001".parse().unwrap()) };
         assert!(ws.apply_phase_observation(observation));
     }
     ws
@@ -30,7 +30,7 @@ fn only_a_ready_codex_session_with_neither_marker_nor_binding_is_marked() {
     let folder = |ws: &Workspace| crate::rows::spawn::state_root::state_dir_for(root.path(), &ws.workspace_id);
     std::fs::write(folder(&hooked).join(crate::agents::selection::MARKER_NAME), "").unwrap();
     std::fs::write(folder(&bound).join(crate::agents::env::CODEX_THREAD_FILE), "aaaaaaaa-1111-4222-8333-444444444444\n").unwrap();
-    assert_eq!(marks(&rows, root.path(), None, "here"), [Some(MailMark::Unhooked), None, None, None, None]);
+    assert_eq!(marks(&rows, root.path(), None, "here"), [Some(MailMark::Unbound), None, None, cfg!(windows).then_some(MailMark::Unbound), None]);
     assert!(marks(&[], root.path(), None, "here").is_empty());
 }
 

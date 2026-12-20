@@ -162,7 +162,7 @@ pub(crate) fn join_within(env: &Env, args: &[String], wait: std::time::Duration)
     };
     o.errs(&notes);
     o.errs(&crate::comm::home::ensure(&ctx.comm_home, env));
-    joined(env, o, &ctx, ask, wait, super::start::manual_mail(env))
+    joined(env, o, &ctx, ask, wait, super::start::windows_codex(env))
 }
 
 /// A manual start uses the exact slot the start already validated, including a pin moving from an older row.
@@ -376,7 +376,7 @@ fn status_join(env: &Env) {
         return;
     }
     #[cfg(windows)]
-    let bash = if super::start::manual_mail(env) {
+    let bash = if super::start::windows_codex(env) {
         env.get_nonempty("SOT_GIT_BASH").map(std::path::PathBuf::from).filter(|p| p.is_absolute())
     } else {
         env.get("PATH").and_then(sot_platform::host::paths::git_bash)

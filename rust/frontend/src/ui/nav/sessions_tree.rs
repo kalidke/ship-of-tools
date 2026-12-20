@@ -251,9 +251,8 @@ impl State {
         let capsule_phase = (w.runtime == "capsule")
             .then_some(w.phase.as_deref())
             .flatten();
-        let glance_base = if w.codex_terminal_only {
-            let mail = if w.agent_handle.is_empty() { "No handle" } else { "Manual mail" };
-            if w.agent_summary.is_empty() { format!("[{mail}]") } else { format!("[{mail}] {}", w.agent_summary) }
+        let glance_base = if w.codex_terminal_only && w.agent_handle.is_empty() {
+            if w.agent_summary.is_empty() { "[No handle]".to_string() } else { format!("[No handle] {}", w.agent_summary) }
         } else if !w.agent_summary.is_empty() {
             w.agent_summary.clone()
         } else if !w.agent_state.is_empty() {
@@ -266,7 +265,7 @@ impl State {
         } else {
             glance_base
         };
-        // Only the first mark calls for a restart. Keep the prompt warning short for the 36-column pane.
+        // Keep the prompt warning short for the 36-column pane.
         let mail = if w.not_woken_by_mail { "[not woken by mail] " } else if w.mail_waits_for_prompt { "[mail waits] " } else { "" };
         let glance = match capsule_phase {
             Some(phase) => format!("{} {mail}{glance}", capsule_phase_tag(phase)),

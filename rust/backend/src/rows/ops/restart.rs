@@ -117,6 +117,9 @@ pub async fn handle_workspace_restart(req_id: u64, payload: Value, workspaces: &
         Ok(req) => req,
         Err(e) => return refusal(req_id, &refuse("bad_request", format!("workspace.restart payload: {e}"))),
     };
+    if cfg!(windows) {
+        return refusal(req_id, &refuse("not_needed", "Restart cannot bind a Windows Codex conversation. Send a prompt and check /hooks in the session."));
+    }
     let Some(state_root) = sot_platform::host::state_dir::sot_state_dir() else {
         let hint = crate::rows::spawn::state_root::STATE_ROOT_HINT;
         return refusal(req_id, &refuse("no_state_root", format!("could not resolve this machine's state root ({hint} unset)")));

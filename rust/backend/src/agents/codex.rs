@@ -10,7 +10,7 @@ pub(super) fn argv(path: Option<&OsStr>) -> Result<Vec<String>, String> {
     command.extend([
         "--dangerously-bypass-approvals-and-sandbox", "--dangerously-bypass-hook-trust",
         "--no-alt-screen", "--no-daemon",
-        // Only the cache plugin owns the five events. The bootstrap is a machine prompt.
+        // Only the cache plugin owns the row events. The bootstrap is a machine prompt.
         "-c", "plugins.sot-comm@sot-local.enabled=false",
         "-c", "plugins.sot-row@sot-local.enabled=true",
         "[sot-comm] Run the sot-session-start skill now using its Windows PowerShell instructions. Take this row's identity only from a successful BOOTSTRAP-ARM line with identity=ok. On failure or mismatch, report the problem in this pane and stop without claiming a handle. Read the HANDOFF file if given before other work, then run comm-poll.sh exactly once and handle the mail.",
@@ -28,7 +28,7 @@ pub(super) fn powershell() -> Result<PathBuf, String> {
 }
 
 /// The program and its leading arguments. Only inspect files, including at workspace.create.
-fn resolve(path: Option<&OsStr>) -> Result<Vec<String>, String> {
+pub(crate) fn resolve(path: Option<&OsStr>) -> Result<Vec<String>, String> {
     let dirs: Vec<_> = std::env::split_paths(path.unwrap_or_default()).filter(|dir| dir.is_absolute()).collect();
     let arg = |p: PathBuf| p.into_os_string().into_string().map_err(|p| format!("Codex path is not Unicode: {p:?}"));
     for dir in &dirs {

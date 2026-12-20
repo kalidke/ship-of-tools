@@ -146,7 +146,9 @@ of each.
     Below the table and before the last line, `sotd status` prints one line for each Codex session a daemon lists as not
     woken by mail (`WorkspaceListEntry.not_woken_by_mail`, rows' guarantee on the list; messaging's fact): `<host>: <slug>
     is not woken by mail: its Codex agent started without Ship of Tools' Codex hooks, so mail waits for its next turn;
-    sot-fe restart <slug> on <host> starts it again in a new conversation`, in each daemon's own order. A slug comes from
+    sot-fe restart <slug> on <host> starts it again in a new conversation` on Unix, in each daemon's own order.
+    For `codex_terminal_only` on the reporting host, the line says no conversation is bound for this run
+    and advises a prompt and `/hooks`. A slug comes from
     that computer's daemon, so each control character of it is a space and it adds no line. `--json` carries each host's
     slugs as `not_woken_by_mail`, an empty list where there are none and for a host with no daemon answer. Limits: a
     daemon older than the field lists none, so its sessions show no line (the window's mark needs the same daemon), and a

@@ -8,7 +8,12 @@ file=${SOT_CODEX_THREAD_FILE:-}
 . "$(dirname "$0")/comm-lib.sh" || skip
 # Compare the capsule with the leg's workspace id even if comm points to another row's self file.
 SOT_COMM_SELF_FILE= sot_require_agent </dev/null || skip
-id=$(jq -ers 'select(length == 1) | .[0].session_id | strings |
+windows=false
+_sot_is_windows && windows=true
+id=$(sot_jq -ers --argjson windows "$windows" 'select(length == 1) | .[0] |
+    select(($windows | not) or (.agent_id == null and .agent_type == null and
+        (.hook_event_name == "SessionStart" or .hook_event_name == "UserPromptSubmit"))) |
+    .session_id | strings |
     select(length == 36 and test("^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"; "i"))') || skip
 
 tmp=

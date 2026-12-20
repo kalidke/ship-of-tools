@@ -173,7 +173,7 @@ pub fn row_self_file(workspace_id: &str) -> Option<(String, String)> {
 /// `SOTD_BIN` is this daemon's own start path ([`own_sotd_bin`]), so the session's comm shell bridges with the daemon's
 /// own binary; empty when that path is not a runnable file ([`sotd_bin_pair`]). `SOT_SELECTION_FILE` is the row's
 /// selection file in `state_dir` ([`row_file_value`]), omitted on Windows Codex.
-/// Unix Codex also names its root conversation binding. A `claude` row alone gets
+/// Codex also names its root conversation binding. A `claude` row alone gets
 /// `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1`. Every row launch (create, attach, boot resume, reauth, the trust restart,
 /// the watchdog's restart) builds its leg's pairs here, through `rows::spawn::detach::spawn_detached_supervisor`.
 pub fn capsule_supervisor_env(
@@ -204,9 +204,9 @@ pub fn capsule_supervisor_env(
     }
     if !(super::CODEX_TERMINAL_ONLY && agent_kind == "codex") {
         env.push(("SOT_SELECTION_FILE".to_string(), row_file_value(state_dir, crate::agents::selection::FILE_NAME, cfg!(windows))));
-        if agent_kind == "codex" {
-            env.push(("SOT_CODEX_THREAD_FILE".to_string(), row_file_value(state_dir, CODEX_THREAD_FILE, cfg!(windows))));
-        }
+    }
+    if agent_kind == "codex" {
+        env.push(("SOT_CODEX_THREAD_FILE".to_string(), row_file_value(state_dir, CODEX_THREAD_FILE, cfg!(windows))));
     }
     // Claude Code's feedback survey is a modal panel that holds a row's
     // session until someone answers it, so no row's agent shows it, on

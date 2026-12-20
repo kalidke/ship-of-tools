@@ -27,6 +27,7 @@ assert.match(shell, /[\\/]WindowsPowerShell[\\/]v1\.0[\\/]powershell\.exe$/i);
 for (const name of ['sot-comm', 'sot-row']) {
   const flags = args.filter(s => s.startsWith('plugins.' + name + '@sot-local.enabled='));
   assert.equal(flags.length, 1);
+  if (flags[0].endsWith('=false') && process.argv[2] === 'wake') continue;
   const folder = join(cache, name);
   const version = fs.readdirSync(folder);
   assert.equal(version.length, 1);
@@ -34,15 +35,28 @@ for (const name of ['sot-comm', 'sot-row']) {
   const {hooks} = json(join(root, json(join(root, '.codex-plugin/plugin.json')).hooks));
   if (flags[0].endsWith('=false')) continue;
   for (const [event, groups] of Object.entries(hooks)) {
-    for (const command of groups.flatMap(group => group.hooks)) {
-      assert.equal(commands[event], undefined, 'duplicate ' + event);
-      commands[event] = command.commandWindows;
-    }
+    assert.equal(commands[event], undefined, 'duplicate ' + event);
+    commands[event] = groups.flatMap(group => group.hooks.map(h => h.commandWindows));
   }
 }
-assert.deepEqual(Object.keys(commands).sort(), Object.keys(scripts).sort());
+assert.deepEqual(Object.keys(commands).sort(), [...Object.keys(scripts), 'SessionStart'].sort());
+for (const [event, list] of Object.entries(commands)) {
+  assert.equal(list.length, ['SessionStart', 'UserPromptSubmit'].includes(event) ? 2 : 1);
+}
+assert.equal(commands.SessionStart[0], commands.UserPromptSubmit[1]);
 const early = '01990000-0001-7000-8000-000000000001', late = '01990000-0002-7000-8000-000000000001';
-const session = 'café 王';
+const session = '01990000-0003-7000-8000-000000000001';
+function wait(file) {
+  const deadline = Date.now() + 30000;
+  while (!fs.existsSync(file)) {
+    assert.ok(Date.now() < deadline, 'waiting for ' + file);
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+  }
+}
+function observed(file) {
+  fs.writeFileSync(file, '');
+  wait(file + '.seen');
+}
 function run(exe, argv, opts = {}, expected = 0) {
   const result = require('node:child_process').spawnSync(exe, argv, {timeout: 20000, encoding: 'utf8', ...opts});
   fs.appendFileSync('hook-runs', JSON.stringify({exe, argv, status:result.status, stdout:result.stdout, stderr:result.stderr}) + '\n');
@@ -53,7 +67,11 @@ function run(exe, argv, opts = {}, expected = 0) {
 function fire(event, turn_id, extra = {}, probe = false) {
   const input = JSON.stringify({hook_event_name: event, session_id: session, turn_id,
     prompt: 'café $(exit 7) & 王', tool_name: 'Bash', last_assistant_message: 'réponse', ...extra});
-  const argv = ['-NoProfile', '-Command', commands[event]];
+  const argv = ['-NoProfile', '-Command', commands[event][0]];
+  if (!probe && event === 'UserPromptSubmit') {
+    assert.equal(run(shell, ['-NoProfile', '-Command', commands[event][1]], {input}), '');
+    assert.equal(read(process.env.SOT_CODEX_THREAD_FILE), session + '\n');
+  }
   fs.writeFileSync('calls', '');
   fs.writeFileSync('writes', '');
   const env = {...process.env, BYTE_PROBE: probe ? 'yes' : ''};
@@ -71,7 +89,48 @@ function fire(event, turn_id, extra = {}, probe = false) {
 const facts = () => json(join(home, 'registry.json')).agents.hooks;
 const writes = verb => assert.equal(read('writes'), verb ? verb + '\n' : '');
 const tool = (...args) => run(bash, ['--noprofile', '--norc', home + '/bin/comm-windows.sh', ...args]);
-if (process.argv[2] === 'before') {
+if (process.argv[2] === 'wake') {
+  const file = process.env.SOT_CODEX_THREAD_FILE;
+  const pin = read(process.env.SOT_COMM_SELF_FILE);
+  const cursor = join(home, 'read/wake.cursor');
+  const offset = () => fs.existsSync(cursor) ? read(cursor) : null;
+  const before = offset();
+  const hook = (cmd, input) => run(shell, ['-NoProfile', '-Command', cmd], {input});
+  const bind = commands.SessionStart[0];
+  const start = (source, id) => {
+    const input = JSON.stringify({hook_event_name:'SessionStart', session_id:id, source});
+    assert.equal(hook(bind, input), '');
+    assert.equal(read(file), id + '\n');
+    const reply = hook(commands.SessionStart[1], input);
+    if (source === 'startup') return assert.equal(reply, '');
+    const context = JSON.parse(reply).hookSpecificOutput.additionalContext;
+    assert.match(context, /^BOOTSTRAP-ARM handle=wake identity=ok WAKE: daemon/);
+    assert.match(context, /HANDOFF: read .*handoff-wake\.md/);
+    assert.match(context, /OPEN QUESTION .*Which draft/);
+    assert.equal(read(process.env.SOT_COMM_SELF_FILE), pin);
+  };
+  observed('joined');
+  start('startup', session);
+  for (const input of ['{', '{}', JSON.stringify({hook_event_name:'SessionStart', session_id:early, agent_id:'child'}),
+                       JSON.stringify({hook_event_name:'UserPromptSubmit', session_id:early, agent_type:'worker'})]) {
+    assert.equal(hook(bind, input), '');
+    assert.equal(read(file), session + '\n');
+  }
+  observed('bound');
+  wait('asked-' + session);
+  const prompt = JSON.stringify({hook_event_name:'UserPromptSubmit', session_id:early, prompt:'switched'});
+  assert.equal(hook(commands.UserPromptSubmit[1], prompt), '');
+  wait('asked-' + early);
+  start('clear', late);
+  wait('asked-' + late);
+  start('compact', late);
+  const resumed = '01990000-0004-7000-8000-000000000001';
+  start('resume', resumed);
+  wait('asked-' + resumed);
+  assert.equal(offset(), before);
+  assert.match(tool('comm-poll.sh'), /wake me/);
+  console.log('wake checked');
+} else if (process.argv[2] === 'before') {
   for (const event of Object.keys(scripts)) fire(event, early, {}, true);
   fire('UserPromptSubmit', early, {prompt: args.at(-1)});
   writes('prompt');
@@ -86,7 +145,9 @@ if (process.argv[2] === 'before') {
   fire('Interrupt', early);
   writes('interrupt');
   assert.equal(facts().state, 'idle');
+  observed('interrupted');
   fire('UserPromptSubmit', early);
+  observed('prompted');
   writes('prompt');
   assert.equal(facts().floor, 'user');
   fire('UserPromptSubmit', late);

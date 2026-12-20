@@ -26,13 +26,23 @@ Sessions shows `[No handle]` until the agent confirms its name.
 If that mark persists, read the error in the pane. Check the installed `sot-session-start`
 and `sot-comm` skills, Git for Windows and jq.
 
-After the join, `[Manual mail]` appears beside the [work state](../concepts/work-state.md)
-and its reason. When a turn tries to end with unread directed mail, Codex gets a request to
-poll, act on the mail and finish the turn. You can also ask it to [send or check messages](messaging.md).
+After the join, Sessions shows the [work state](../concepts/work-state.md) and its reason.
+Codex tells the daemon which conversation to wake at session start and on each prompt.
+When [mail arrives](messaging.md#A-message-wakes-the-recipient), the daemon asks that conversation
+to poll through Codex's queue. Your draft stays in the pane. A busy turn checks mail again at Stop.
 
-Three limits apply on Windows.
+Use `/resume` to switch conversations. A clear, compaction or resume can restore the handle,
+handoff and open question without joining again. If Codex loads a conversation without a start
+event, send a prompt there so the next wake goes to it.
 
-- Mail arriving while Codex is idle waits for a prompt. Ask it to check its inbox.
+- **`[not woken by mail]`** means the daemon has no readable conversation ID for this run.
+  Ask the session to check its mail. If the mark persists, check `/hooks` and the requirements
+  below. `sot-fe restart` cannot repair this on Windows.
+- **`[mail waits]`** means the conversation was interrupted. Type a prompt there. Codex can
+  take a stored request when that turn finishes.
+
+Two limits remain on Windows.
+
 - The extra row skills available on Unix are absent. The four global Codex skills remain available.
 - The window cannot share a selection with this session. Paste the text or give Codex a file path.
 
@@ -57,6 +67,8 @@ Git Bash through Git's `cmd`, `bin` or `usr/bin` folders on that path, then in
 Add Git's `cmd` folder to the daemon's `PATH` if it is installed elsewhere. The hooks
 require Windows PowerShell 5.1. The row supplies its path in `CODEX_POWERSHELL_PATH`
 and refuses to start if the shell is missing. Which shell Codex chooses when pwsh is
-also installed remains unverified. In `/hooks` look for one active command each for
-`UserPromptSubmit`, `PermissionRequest`, `PostToolUse`, `Stop` and `Interrupt`.
+also installed remains unverified. In `/hooks` look for two commands each for `SessionStart`
+and `UserPromptSubmit`, and one each for `PermissionRequest`, `PostToolUse`, `Stop` and `Interrupt`.
+For automatic wake, `codex queue --help` must list `--thread` and `--message`. Delivery in
+an installed Windows session still needs a live check.
 See [Install details](../start/install.md) for plugin files and removal.

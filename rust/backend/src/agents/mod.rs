@@ -4,7 +4,7 @@ pub(crate) mod account_links;
 pub(crate) mod accounts;
 pub(crate) mod argv;
 #[cfg(any(windows, test))]
-mod codex;
+pub(crate) mod codex;
 pub(crate) mod awareness;
 pub(crate) mod env;
 pub(crate) mod folder_trust;

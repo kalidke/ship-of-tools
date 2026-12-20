@@ -35,7 +35,7 @@ Each agent session is one row in Sessions mode, on this machine or on any
 connected host. The row colour is the agent's work state, so you can see which
 session needs you without opening each one; the colours are listed in
 [Work-state colours](concepts/work-state.md). On Unix, Codex rows load the Julia REPL skill through the `sot-row` plugin.
-[Codex on Windows](guide/codex-windows.md) reports work state and checks mail at turn end.
+[Codex on Windows](guide/codex-windows.md) reports work state, checks mail at turn end and takes queued mail requests at rest.
 
 ```@raw html
 <DemoLoop name="sessions" caption="Demo session rows changing colour as a script sets their work states: green working, red waiting for your answer, purple waiting on a job, blue done, gray idle. Each row's ready tag means its supervisor has a live agent process running." />
@@ -85,7 +85,7 @@ behind it, since the session you are on keeps its place. Typing in a session
 with no agent moves it up as an agent's work moves an agent session. What a
 program prints does not count, and neither does a message sent to a session
 by itself: it counts when it is typed into the session, as it is for a
-Claude Code session waiting at its prompt. On Unix a Codex session at rest is asked
+Claude Code session waiting at its prompt. A bound Codex session at rest is asked
 to read its messages without anything being typed into it; the turn that
 follows reports as any turn does, which should move it, and that has not yet
 been checked in a real Codex session. A message to a session that is busy,

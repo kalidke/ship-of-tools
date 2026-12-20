@@ -101,7 +101,18 @@ mod last_nt {
 /// by the open itself (std's `File::open` on a directory fails with `PermissionDenied`); a named pipe's name is not
 /// promised refused, since no test runs one.
 pub fn read_regular(path: &Path, cap: u64) -> io::Result<String> {
+    read_regular_after(path, cap, None)
+}
+
+/// As `read_regular`, with an optional lower bound on the write time. Check the handle that will supply the bytes,
+/// so replacing the name cannot qualify the previous file by the new one's time.
+pub fn read_regular_after(path: &Path, cap: u64, after: Option<std::time::SystemTime>) -> io::Result<String> {
     let file = open_regular(path)?;
+    if let Some(start) = after {
+        if file.metadata()?.modified()? <= start {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "file is not newer than the required time"));
+        }
+    }
     let mut bytes = Vec::new();
     file.take(cap.saturating_add(1)).read_to_end(&mut bytes)?;
     if bytes.len() as u64 > cap {
