@@ -65,15 +65,18 @@ Sending:
   this daemon started and when each computer's link last ended (a link that a newer one of its computer replaced is no
   end), and the answer lists each computer that `hub_link::unlinked` says should hold a link and holds none, bounded by
   the computers `hosts.toml` declares; the hub's `sotd status` prints it in that computer's row
-  (`; hub link: no link since ...`; `--json`: the row's `hub_link`), and a send's reason reads the same record. On a
-  computer that holds a link, `hub_link::hold_link` is the one writer of its own state, `LinkDown {since, tries}`: the
+  (`; hub link: no link since ...`; `--json`: the row's `hub_unlinked`), and a send's reason reads the same record. On a
+  computer that holds a link, `Links` holds its own state, `LinkDown {since, tries}`, written by `hub_link` only (`link_failed` for a failed try, `link_up` when the hello is answered, `link_not_started` when the link could not be started: `tries` 0, since the daemon found it): the
   first failed try of the current run, and how many have failed since; a link whose hello was answered ends the run
   and clears it (`on_up`). That computer's `sotd status` asks its own daemon, whatever the computer is declared, and
   prints `hub link: down since ...; <n> tries have failed; ...; the reason is in this computer's daemon log` below the
-  table (`--json`: `hub_link`); the reason is the log's, since no error text travels. Limits: "since" starts again
+  table (`--json`: `own_hub_link`; a computer declared a window's computer alone is asked on its own, any other from its probe, so its daemon is asked once); the reason is the log's, since no error text travels. Limits: "since" starts again
   with the daemon that tells it (a hub restart turns a long outage into "since the hub's daemon started"; a far
   restart resets since and tries); no line means up, connecting, or a daemon too old to say; times are UTC to the
-  minute.
+  minute. No line, and a null in `--json`, mean any of: up, connecting, the daemon not running, the daemon not answering,
+  or a daemon too old to say. The hub's list is cut at 64 computers and says nothing of the rest; the hub's since is when
+  it noticed an end, up to 90 s after the link ended; a link that comes and goes shows its latest end only. A computer
+  that `hosts.toml` gives no link (the hub itself, a computer declared to hold none) says nothing.
 - `filed` is said only by the appender, after the line is on disk, for a live handle. The one append is
   `mail::inbox::file_frame`: the kernel's file lock on `inbox/<h>.lock`, an unterminated tail cut back first, the line
   written whole and synced, a failed write cut back. Live means the registry's `last_seen` for the handle is a

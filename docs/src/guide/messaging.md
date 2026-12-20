@@ -50,9 +50,11 @@ window closed. Computers that reach the hub through a reverse tunnel hold none. 
 `not linked: <computer> (no link since ...)`, the hub has held no link from that computer since the time shown (UTC)
 or, as the words say, since the hub's daemon started; a restart of the hub's daemon turns an older outage into that.
 On the hub, `sotd status` adds `hub link: no link since ...` to that computer's row. On the computer, `sotd status`
-prints `hub link: down since ...; <n> tries have failed; ...` while its own link is down, and the window marks the
-computer's sessions. The reason for a failure is in that computer's daemon log (`sotd log-path` prints where). No
-line means the link is up, is being made, or the daemon is too old to say.
+prints `hub link: down since ...; <n> tries have failed; ...` while its own link is down (`hub link: could not be
+started ...` when the link could not be started at all), and the window tags that computer's row `[no hub link]`. The reason for a failure is in that computer's daemon log (`sotd log-path` prints where). No
+line means the link is up, is being made, the daemon is not running or not answering, or it is too old to say. The
+hub's list stops at 64 computers, its since is when it noticed the link end (up to 90 s late), a link that comes and
+goes shows its latest end only, and the window marks only a computer it is connected to, up to a minute late.
 
 ## A message wakes the recipient
 

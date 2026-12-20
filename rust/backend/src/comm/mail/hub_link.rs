@@ -15,7 +15,7 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use sot_protocol::{codec, op, CommFileReq, Frame, HelloReq, Kind, LinkDown};
+use sot_protocol::{codec, op, CommFileReq, Frame, HelloReq, Kind};
 
 use crate::comm::mail::links::Links;
 
@@ -34,7 +34,10 @@ const SILENT_PINGS: u32 = 3;
 
 pub async fn run(links: Links) {
     // The daemon's entry for the link: everything below reads this value, not the process.
-    let env = crate::comm::Env::process();
+    run_in(crate::comm::Env::process(), links).await
+}
+
+async fn run_in(env: crate::comm::Env, links: Links) {
     // Before the first connection: a failed move leaves the old inbox where it was.
     let moving = env.clone();
     if let Err(e) = tokio::task::spawn_blocking(move || move_fe_inbox(&moving)).await.unwrap_or_else(|e| Err(e.to_string())) {
@@ -46,6 +49,8 @@ pub async fn run(links: Links) {
         Ok(None) => return,
         Err(e) => {
             tracing::warn!("hub link not started: {e}");
+            // A computer that should hold a link and cannot start one says so, as for a failed try.
+            links.link_not_started(crate::comm::mail::links::unix_now());
             return;
         }
     };
@@ -66,42 +71,26 @@ async fn hold_link(
     // One rule with the window's control transport and the attach worker: the wait starts over only after a link
     // that lasted `STABLE`.
     let mut redial = sot_platform::host::redial::Redial::new(BACKOFF_FLOOR, BACKOFF_CAP);
-    // This daemon's one record of its link's failures, told on `version.query` through `links`: the first failure of
-    // the current run, and how many tries have failed since. A link whose hello was answered ends the run.
-    let mut run: Option<LinkDown> = None;
+    // The link table holds this daemon's one record of its link's failures, told on `version.query`: the first failure of
+    // the current run and how many tries have failed since. A link whose hello was answered ends the run.
     loop {
         if sig.is_fired() {
             return;
         }
         let began = Instant::now();
-        let up = std::sync::atomic::AtomicBool::new(false);
-        let on_up = || {
-            up.store(true, std::sync::atomic::Ordering::SeqCst);
-            links.set_own(None);
-        };
-        let ended = link_once(env, recipe, self_host, name, sig, &on_up).await;
-        match &ended {
+        let on_up = || links.link_up();
+        match link_once(env, recipe, self_host, name, sig, &on_up).await {
             Ok(()) => tracing::info!("hub link closed"),
-            Err(e) => tracing::warn!("hub link dropped: {e}"),
+            Err(e) => {
+                tracing::warn!("hub link dropped: {e}");
+                links.link_failed(crate::comm::mail::links::unix_now());
+            }
         }
-        run = after_attempt(run, up.load(std::sync::atomic::Ordering::SeqCst), ended.is_err(), crate::comm::mail::links::unix_now());
-        links.set_own(run.clone());
         let wait = redial.after(began.elapsed());
         tokio::select! {
             _ = tokio::time::sleep(wait) => {}
             _ = sig.fired() => return,
         }
-    }
-}
-
-/// The run of failures after one attempt ended: a link that was up starts a new run, and a failure counts in the run it
-/// ends in. `None` is no run, which is up or not yet tried.
-fn after_attempt(run: Option<LinkDown>, was_up: bool, failed: bool, now: u64) -> Option<LinkDown> {
-    let run = if was_up { None } else { run };
-    match (run, failed) {
-        (Some(down), true) => Some(LinkDown { tries: down.tries.saturating_add(1), ..down }),
-        (None, true) => Some(LinkDown { since: now, tries: 1 }),
-        (run, false) => run,
     }
 }
 

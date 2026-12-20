@@ -1423,9 +1423,9 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   what that daemon last said of its own link to the hub (fe-net's `IncomingEvt::HubLink`) and when the window last
   asked. A `Connected` begins with nothing said, a `Disconnected` forgets the computer, and `State::drain_events`
   ends by asking each connected daemon `VersionQuery` at once and then every 60 s (`ASK_EVERY`). The Sessions list's
-  computer row (`sessions_tree::host_tree_node`) carries the owner's whole tag, `[no link to the hub since <UTC>: mail
-  from the hub does not reach these sessions]`, in the bracketed style of `[unreachable]` and `[not woken by mail]`,
-  and nothing when the link is up, the daemon says nothing or the computer is not connected. Limits: a change shows
+  computer row (`sessions_tree::host_tree_node`) carries the short tag `[no hub link]` (`LinkDown::mark`), the length of `[not woken by mail]`, since a row of the
+  36-column navigation pane has the room for little more; since when and what it means are the manual's and `sotd status`'s on that computer, the window having no place to tell a row in full. It is in the bracketed style of `[unreachable]` and `[not woken by mail]`,
+  and nothing when the link is up, the daemon says nothing or the computer is not connected. Cost: the window asks no daemon `version.query` for any other reason (the update's state comes in the hello and its own push), so this is one new request a minute per connection, and each answer re-reads the daemon's `hosts.toml`, reads its update record again and can broadcast `topology.changed`. Limits: a change shows
   within a minute, not at once; the mark is for the computer's own word, so a computer the hub lists as unlinked
   while its own daemon is not connected to this window shows none. Tests: `session/hub_link_marks_tests.rs`,
   `sessions_tree_tests.rs::a_host_node_carries_the_hub_link_mark_beside_its_other_tags` and the State fixture

@@ -59,7 +59,7 @@ name is in this crate's one op table.
    nothing is down, so the last release's answer reads as telling none and a reader before it ignores it; a value that
    is not that shape reads as none and never refuses the answer, and `unlinked` is cut at 64 entries on decode
    (`ops/hub_link_tests.rs::the_version_answer_carries_the_hub_link_and_stays_additive`,
-   `a_list_of_unlinked_computers_is_cut_at_its_bound`). It carries no error words; the times are unix seconds and
+   `a_list_of_unlinked_computers_is_cut_at_its_bound`). `LinkDown.tries` 0 says the link could not be started. It carries no error words; the times are unix seconds and
    the one function `utc_words` words them. No protocol number moves.
    `HelloReq.reads_chat_counts` is an additive bool defaulting to false and left out when false: the last release's request reads false, and a daemon sends `chat.counts` only to a connection whose request says true (`ops/session_tests.rs::a_hello_request_says_it_reads_chat_counts_and_stays_additive`).
    The families with none are agent, browse, lane, monitor, pty, repl, update's check and apply payloads (the two

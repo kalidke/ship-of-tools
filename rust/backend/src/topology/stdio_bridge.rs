@@ -55,10 +55,6 @@ use sot_platform::transport::TransportError;
 use sot_topology as topology;
 
 /// The usage line, printed on a bad argument and for `--help`.
-/// How every line this command writes to its stderr begins: a reader that tells the bridge's own line from ssh's
-/// (`status`) reads this one definition.
-pub(crate) const STDERR_PREFIX: &str = "sotd stdio-bridge:";
-
 pub(crate) const USAGE: &str = "Usage: sotd stdio-bridge [--host <host> | --endpoint <unix:PATH|pipe:PATH>]";
 /// The one failure code. It says "this did not work" and nothing more —
 /// the stderr line says which thing.
@@ -111,7 +107,7 @@ pub fn run(args: &[String]) -> i32 {
         [flag, host] if flag == "--host" => {
             // The path is built from the name; a name outside the grammar builds none.
             if !topology::endpoint::is_plain_host_name(host) {
-                eprintln!("{STDERR_PREFIX} `{host}` is not a plain host name");
+                eprintln!("sotd stdio-bridge: `{host}` is not a plain host name");
                 return EXIT_FAILED;
             }
             sot_topology::relay_socket_path(host)
@@ -121,7 +117,7 @@ pub fn run(args: &[String]) -> i32 {
         [flag, endpoint] if flag == "--endpoint" => match local_endpoint(endpoint) {
             Some(path) => path,
             None => {
-                eprintln!("{STDERR_PREFIX} {endpoint}: not a local endpoint here ({LOCAL_SCHEME}<path>)");
+                eprintln!("sotd stdio-bridge: {endpoint}: not a local endpoint here ({LOCAL_SCHEME}<path>)");
                 return EXIT_FAILED;
             }
         },
@@ -140,7 +136,7 @@ pub fn run(args: &[String]) -> i32 {
             // connectors treat a missing endpoint as fatal on the first
             // attempt, so this is said at once rather than after a
             // connect bound.
-            eprintln!("{STDERR_PREFIX} {}: {e}", path.display());
+            eprintln!("sotd stdio-bridge: {}: {e}", path.display());
             return EXIT_FAILED;
         }
     };
@@ -149,7 +145,7 @@ pub fn run(args: &[String]) -> i32 {
         match first_line() {
             Ok(line) => line,
             Err(why) => {
-                eprintln!("{STDERR_PREFIX} {why}");
+                eprintln!("sotd stdio-bridge: {why}");
                 return EXIT_FAILED;
             }
         }
@@ -163,7 +159,7 @@ pub fn run(args: &[String]) -> i32 {
     // Any other first line is the caller's first bytes for the daemon, unchanged.
     if !first.is_empty() {
         if let Err(e) = client.write_all(&first) {
-            eprintln!("{STDERR_PREFIX} writing to the daemon: {e}");
+            eprintln!("sotd stdio-bridge: writing to the daemon: {e}");
             return EXIT_FAILED;
         }
     }
@@ -187,14 +183,14 @@ pub fn run(args: &[String]) -> i32 {
                     Ok(0) => break,
                     Ok(n) => {
                         if let Err(e) = client.write_all(&buf[..n]) {
-                            eprintln!("{STDERR_PREFIX} writing to the daemon: {e}");
+                            eprintln!("sotd stdio-bridge: writing to the daemon: {e}");
                             upstream.store(EXIT_FAILED, Ordering::SeqCst);
                             break;
                         }
                     }
                     Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
                     Err(e) => {
-                        eprintln!("{STDERR_PREFIX} reading stdin: {e}");
+                        eprintln!("sotd stdio-bridge: reading stdin: {e}");
                         upstream.store(EXIT_FAILED, Ordering::SeqCst);
                         break;
                     }
@@ -218,13 +214,13 @@ pub fn run(args: &[String]) -> i32 {
                 // Flushed per chunk: a request/reply wire that buffers a
                 // reply until the next write deadlocks both ends.
                 if let Err(e) = stdout.write_all(&buf[..n]).and_then(|()| stdout.flush()) {
-                    eprintln!("{STDERR_PREFIX} writing to stdout: {e}");
+                    eprintln!("sotd stdio-bridge: writing to stdout: {e}");
                     return EXIT_FAILED;
                 }
             }
             Err(TransportError::Cancelled) => return upstream.load(Ordering::SeqCst),
             Err(e) => {
-                eprintln!("{STDERR_PREFIX} reading from the daemon: {e}");
+                eprintln!("sotd stdio-bridge: reading from the daemon: {e}");
                 return EXIT_FAILED;
             }
         }
@@ -286,7 +282,7 @@ fn route(hello: sot_protocol::Frame, client: Bridged, path: std::path::PathBuf) 
     let runtime = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
         Ok(runtime) => runtime,
         Err(e) => {
-            eprintln!("{STDERR_PREFIX} the link's runtime: {e}");
+            eprintln!("sotd stdio-bridge: the link's runtime: {e}");
             return EXIT_FAILED;
         }
     };
@@ -313,7 +309,7 @@ fn route(hello: sot_protocol::Frame, client: Bridged, path: std::path::PathBuf) 
     match served {
         Ok(()) => 0,
         Err(why) => {
-            eprintln!("{STDERR_PREFIX} the link ended: {why}");
+            eprintln!("sotd stdio-bridge: the link ended: {why}");
             EXIT_FAILED
         }
     }

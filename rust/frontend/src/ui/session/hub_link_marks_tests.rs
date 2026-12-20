@@ -5,7 +5,7 @@ fn down() -> Option<LinkDown> {
     Some(LinkDown { since: 1_766_239_380, tries: 2 })
 }
 
-/// A computer whose daemon says its link is down is marked in words a person understands; one that says nothing is not,
+/// A computer whose daemon says its link is down is marked with the short tag; one that says nothing is not,
 /// and the mark goes when the link comes back.
 #[test]
 fn a_down_link_is_marked_and_the_mark_goes_when_the_link_comes_back() {
@@ -15,10 +15,7 @@ fn a_down_link_is_marked_and_the_mark_goes_when_the_link_comes_back() {
     marks.connected(&other);
     assert_eq!(marks.mark(&far), None, "nothing said yet");
     marks.told(&far, down());
-    assert_eq!(
-        marks.mark(&far).as_deref(),
-        Some("[no link to the hub since 2025-12-20 14:03 UTC: mail from the hub does not reach these sessions]")
-    );
+    assert_eq!(marks.mark(&far).as_deref(), Some("[no hub link]"));
     assert_eq!(marks.mark(&other), None, "another computer's silence is its own");
     marks.told(&far, None);
     assert_eq!(marks.mark(&far), None, "the link came back");

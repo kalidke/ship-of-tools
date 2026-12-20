@@ -142,8 +142,26 @@ async fn a_send_s_reason_names_each_missing_computer_with_since_when() {
 async fn a_computers_own_down_link_is_told_and_clears() {
     let links = Links::default();
     assert_eq!(links.state(&[]), None);
-    links.set_own(Some(sot_protocol::LinkDown { since: 5, tries: 2 }));
+    links.link_failed(5);
+    links.link_failed(9);
     assert_eq!(links.state(&[]).unwrap().down, Some(sot_protocol::LinkDown { since: 5, tries: 2 }));
-    links.set_own(None);
+    links.link_up();
     assert_eq!(links.state(&[]), None);
+}
+
+/// A run of failures counts from its first; a link whose hello was answered ends it, so the next failure starts a new
+/// run at its own time; a link that could not be started is down with no try made.
+#[tokio::test]
+async fn a_run_of_failures_counts_from_its_first_and_an_answered_hello_ends_it() {
+    let own = |links: &Links| links.state(&[]).and_then(|s| s.down);
+    let links = Links::default();
+    links.link_failed(100);
+    links.link_failed(130);
+    assert_eq!(own(&links), Some(sot_protocol::LinkDown { since: 100, tries: 2 }));
+    links.link_up();
+    assert_eq!(own(&links), None);
+    links.link_failed(200);
+    assert_eq!(own(&links), Some(sot_protocol::LinkDown { since: 200, tries: 1 }), "a run ended by an answered hello starts again");
+    links.link_not_started(300);
+    assert_eq!(own(&links), Some(sot_protocol::LinkDown { since: 300, tries: 0 }));
 }

@@ -124,7 +124,7 @@ pub struct Row {
     pub not_woken_by_mail: Vec<String>,
     /// On the hub's row for a computer that should hold a link to it and holds none: since when, as the hub's daemon
     /// told it (`Unlinked::words`). `None` everywhere else, and for a hub that told nothing.
-    pub hub_link: Option<String>,
+    pub hub_unlinked: Option<String>,
 }
 
 /// The whole answer: every declared row (hosts, then monitor-only labels,
@@ -142,7 +142,7 @@ pub struct Report {
     pub shared: Option<String>,
     /// This computer's own link to the hub, as its own daemon says it is down (`LinkDown::line`), whatever this computer
     /// is declared; `None` when up, when this computer holds none and from a daemon that says nothing. Set by `run`.
-    pub hub_link: Option<String>,
+    pub own_hub_link: Option<String>,
 }
 
 /// Pure derivation: declared list + raw per-host probes -> the full,
@@ -184,11 +184,11 @@ pub fn report(topo: &Topology, probes: &BTreeMap<String, Probe>) -> Report {
                 clients: Vec::new(),
                 update: None,
                 not_woken_by_mail: Vec::new(),
-                hub_link: None,
+                hub_unlinked: None,
             });
         }
     }
-    Report { rows, active_frontend_of_hub, hub_reachable, shared: None, hub_link: None }
+    Report { rows, active_frontend_of_hub, hub_reachable, shared: None, own_hub_link: None }
 }
 
 fn host_row(topo: &Topology, h: &HostDecl, probe: Option<&Probe>, hub_clients: Option<&[ClientVersion]>, hub_unlinked: &[Unlinked]) -> Row {
@@ -219,8 +219,8 @@ fn host_row(topo: &Topology, h: &HostDecl, probe: Option<&Probe>, hub_clients: O
         Some(Probe::Up { rows, .. }) => rows.iter().filter(|r| r.not_woken_by_mail).map(|r| r.slug.clone()).collect(),
         _ => Vec::new(),
     };
-    let hub_link = hub_unlinked.iter().find(|u| u.host == h.name).map(Unlinked::words);
-    Row { host: h.name.clone(), declared, daemon, rows, clients, update, not_woken_by_mail, hub_link }
+    let hub_unlinked = hub_unlinked.iter().find(|u| u.host == h.name).map(Unlinked::words);
+    Row { host: h.name.clone(), declared, daemon, rows, clients, update, not_woken_by_mail, hub_unlinked }
 }
 
 /// What a dial's error says when the connection ended before the first byte of the daemon's hello (`dial`'s
@@ -237,9 +237,9 @@ fn unreachable_words(host: &str, error: &str) -> String {
     let Some((_, after)) = error.split_once(NO_HELLO_BYTE) else { return error.to_string() };
     match after.strip_prefix(": ").map(str::trim).filter(|r| !r.is_empty()) {
         // The line is the bridge's own, or ssh's (a refused login, a changed host key): either explains the close.
-        Some(reason) => format!("nothing answered on that computer (the connection closed before any reply): {reason}"),
+        Some(reason) => format!("no daemon answered on that computer (the connection closed before any reply): {reason}"),
         None => format!(
-            "nothing answered on that computer (the connection closed before any reply); usually no daemon is running there, but a refused login, a changed host key or no route close it the same way; the reason is in the journal of the hub's relay: journalctl --user -u 'sot-host-relay-{host}@*'"
+            "no daemon answered on that computer (the connection closed before any reply); usually no daemon is running there, but a refused login, a changed host key or no route close it the same way; the reason is in the journal of the hub's relay: journalctl --user -u 'sot-host-relay-{host}@*'"
         ),
     }
 }
@@ -293,7 +293,7 @@ pub fn render_text(r: &Report) -> String {
             DaemonCell::Up { build, reported_host } => format!("{build} up (host: {reported_host})"),
         };
         // The hub's word for a computer that should hold a link to it and holds none, in that computer's own row.
-        let daemon = match &row.hub_link {
+        let daemon = match &row.hub_unlinked {
             Some(words) => format!("{daemon}; hub link: {words}"),
             None => daemon,
         };
@@ -344,7 +344,7 @@ pub fn render_text(r: &Report) -> String {
             out.push_str(&format!("{host}: {slug} is not woken by mail: its Codex agent started without Ship of Tools' Codex hooks, so mail waits for its next turn; sot-fe restart {slug} on {host} starts it again in a new conversation\n"));
         }
     }
-    if let Some(line) = &r.hub_link {
+    if let Some(line) = &r.own_hub_link {
         out.push_str(&format!("{line}\n"));
     }
     if let Some(shared) = &r.shared {
@@ -379,8 +379,8 @@ pub fn render_json(r: &Report) -> String {
         rows_by_account: &'a [(String, usize)],
         /// The slugs of the Codex sessions the daemon listed as not woken by mail; empty where there are none.
         not_woken_by_mail: &'a [String],
-        /// The hub's words for a computer that holds no link to it, since when; null elsewhere.
-        hub_link: Option<&'a str>,
+        /// The hub's words for a computer that holds no link to it, since when; null elsewhere (`hub_unlinked`).
+        hub_unlinked: Option<&'a str>,
         clients: Vec<serde_json::Value>,
     }
     let empty: Vec<(String, usize)> = Vec::new();
@@ -409,7 +409,7 @@ pub fn render_json(r: &Report) -> String {
                 rows_by_phase: by_phase,
                 rows_by_account: by_account,
                 not_woken_by_mail: &row.not_woken_by_mail,
-                hub_link: row.hub_link.as_deref(),
+                hub_unlinked: row.hub_unlinked.as_deref(),
                 clients: row
                     .clients
                     .iter()
@@ -423,7 +423,7 @@ pub fn render_json(r: &Report) -> String {
         "active_frontend_of_hub": r.active_frontend_of_hub,
         "hub_reachable": r.hub_reachable,
         "shared": r.shared,
-        "hub_link": r.hub_link,
+        "own_hub_link": r.own_hub_link,
     }))
     .expect("Report serializes")
 }
@@ -496,6 +496,15 @@ fn own_link_line(answer: Result<serde_json::Value, String>) -> Option<String> {
     res.daemon.hub_link?.down.map(|d| d.line())
 }
 
+/// This computer's own link line from its own probe, `Some` when the probe settles it (an answer, or a daemon that did
+/// not answer: asking again would wait out the bound a second time); `None` when no probe covers this computer.
+fn own_link_from(probe: Option<&Probe>) -> Option<Option<String>> {
+    match probe? {
+        Probe::Up { hub_link, .. } => Some(hub_link.as_ref().and_then(|l| l.down.as_ref()).map(sot_protocol::LinkDown::line)),
+        Probe::Unreachable(_) => Some(None),
+    }
+}
+
 async fn own_link(me: &str) -> Option<String> {
     let (endpoint, host) = (topology::endpoint::local_endpoint(), me.to_string());
     let answer = tokio::task::spawn_blocking(move || {
@@ -557,7 +566,12 @@ pub async fn run(args: &[String]) -> i32 {
     let probes = gather(&topo, &me).await;
     let mut rep = report(&topo, &probes);
     rep.shared = Some(shared_line(&me).await);
-    rep.hub_link = own_link(&me).await;
+    // One ask of this computer's own daemon: its probe's answer when it was probed (its row), and a dial of its own only
+    // for a computer no probe covers (declared a window's computer alone).
+    rep.own_hub_link = match own_link_from(probes.get(&me)) {
+        Some(known) => known,
+        None => own_link(&me).await,
+    };
     if json {
         println!("{}", render_json(&rep));
     } else {

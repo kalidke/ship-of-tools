@@ -66,9 +66,25 @@ impl Attached {
 }
 
 impl Links {
-    /// Sets or clears this daemon's own link's down state; `None` is up.
-    pub fn set_own(&self, down: Option<LinkDown>) {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner).own = down;
+    /// This daemon's own link to the hub came up (its hello was answered): the run of failures ends, so the next failure
+    /// starts a new one.
+    pub fn link_up(&self) {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).own = None;
+    }
+
+    /// One more try of this daemon's own link failed at `now`: the first of a run sets `since`, each counts.
+    pub fn link_failed(&self, now: u64) {
+        let mut attached = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        attached.own = Some(match attached.own.take() {
+            Some(run) => LinkDown { tries: run.tries.saturating_add(1), ..run },
+            None => LinkDown { since: now, tries: 1 },
+        });
+    }
+
+    /// This daemon's own link could not be started at `now` (its topology or ssh target was refused): down with no try
+    /// made, `tries` 0.
+    pub fn link_not_started(&self, now: u64) {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).own = Some(LinkDown { since: now, tries: 0 });
     }
 
     /// What this daemon says of the link to the hub: its own when down, and for each of `missing` (the computers that

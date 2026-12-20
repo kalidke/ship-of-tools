@@ -56,7 +56,7 @@ impl HubLinkMarks {
 
     /// The tag for `host`'s row in the Sessions list, or none when its link is up or its daemon says nothing.
     pub(in crate::ui) fn mark(&self, host: &HostKey) -> Option<String> {
-        self.by_host.get(host)?.down.as_ref().map(LinkDown::mark)
+        self.by_host.get(host)?.down.as_ref().map(|d| d.mark().to_string())
     }
 }
 

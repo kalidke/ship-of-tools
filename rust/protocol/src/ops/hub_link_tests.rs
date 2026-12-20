@@ -54,6 +54,11 @@ fn the_words_say_since_when_and_where_the_reason_is() {
         "hub link: down since 2025-12-20 14:03 UTC; 2 tries have failed; mail from the hub does not reach this computer's sessions; the reason is in this computer's daemon log (`sotd log-path` prints where)"
     );
     assert!(LinkDown { since: 1_766_239_380, tries: 1 }.line().contains("1 try has failed"));
+    assert!(
+        LinkDown { since: 1_766_239_380, tries: 0 }.line().starts_with("hub link: could not be started since 2025-12-20 14:03 UTC; mail from the hub"),
+        "a link that could not be started says so, with no tries"
+    );
+    assert_eq!(LinkDown { since: 1, tries: 3 }.mark(), "[no hub link]");
     assert_eq!(Unlinked { host: "far".into(), since: 1_766_243_040, daemon_start: false }.words(), "no link since 2025-12-20 15:04 UTC");
     assert_eq!(
         Unlinked { host: "far".into(), since: 1_766_239_380, daemon_start: true }.words(),

@@ -201,8 +201,9 @@ modes. Details of each built-in mode are on the [Modes](modes.md) page.
   [Messaging](messaging.md). The row is colored by the
   agent's [work state](../concepts/work-state.md) and ends with the reason the
   agent last reported. A computer's own row in the Sessions list can show
-  `[no link to the hub since ...: mail from the hub does not reach these sessions]`:
-  that computer's daemon holds no link to the hub; see [Messaging](messaging.md).
+  `[no hub link]`: that computer's daemon holds no link to the hub, so mail
+  from the hub does not reach its sessions; run `sotd status` on that computer for
+  since when. See [Messaging](messaging.md).
 - The bottom border of the window shows the frontend (`fe`) and backend (`be`)
   versions.
 

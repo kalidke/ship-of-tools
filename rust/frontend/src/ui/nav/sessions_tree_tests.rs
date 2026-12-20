@@ -409,7 +409,7 @@ fn host_tree_node_status_draws_in_the_label_not_just_the_unrendered_badges_vec()
 /// in the same bracketed style; one that says nothing carries none.
 #[test]
 fn a_host_node_carries_the_hub_link_mark_beside_its_other_tags() {
-    let mark = "[no link to the hub since 2025-12-20 14:03 UTC: mail from the hub does not reach these sessions]";
+    let mark = "[no hub link]";
     let marked = host_tree_node(&"alpha".to_string(), "alpha", None, Some(mark), true, false);
     assert_eq!(marked.label, format!("{HOST_DIVIDER_GLYPH} alpha {mark}"));
     let both = host_tree_node(&"alpha".to_string(), "alpha", Some("unreachable"), Some(mark), true, true);

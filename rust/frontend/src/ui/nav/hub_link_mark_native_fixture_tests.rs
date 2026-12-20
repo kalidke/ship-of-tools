@@ -41,13 +41,13 @@ impl State {
             let (_, hosts) = state.build_sessions_tree();
             hosts.into_iter().find(|n| n.id == format!("sessions:host:{host}")).map(|n| n.label).ok_or_else(|| anyhow::anyhow!("no row for {host}"))
         };
-        let mark = "no link to the hub since 2025-12-20 14:03 UTC: mail from the hub does not reach these sessions";
+        let mark = "[no hub link]";
         let says_down = || IncomingEvt::HubLink { down: Some(LinkDown { since: 1_766_239_380, tries: 2 }) };
 
         send(far, hello())?;
         send(quiet, hello())?;
         let before = label(self, far)?;
-        anyhow::ensure!(!before.contains("no link"), "a mark before any word: {before:?}");
+        anyhow::ensure!(!before.contains("no hub link"), "a mark before any word: {before:?}");
         let mut asked = 0;
         while let Ok(req) = far_rx.try_recv() {
             asked += usize::from(matches!(req, OutgoingReq::VersionQuery));
@@ -58,18 +58,21 @@ impl State {
         send(quiet, IncomingEvt::HubLink { down: None })?;
         let (down, silent) = (label(self, far)?, label(self, quiet)?);
         anyhow::ensure!(down.contains(mark), "a down link drew {down:?}");
-        anyhow::ensure!(!silent.contains("no link"), "a silent daemon drew {silent:?}");
+        // The row as the default 36-column navigation pane draws it, `> > ` before the label: the whole tag is on screen.
+        let width = 4 + unicode_width::UnicodeWidthStr::width(down.as_str());
+        anyhow::ensure!(width <= 36, "the row is {width} columns wide at 36: {down:?}");
+        anyhow::ensure!(!silent.contains("no hub link"), "a silent daemon drew {silent:?}");
 
         send(far, IncomingEvt::HubLink { down: None })?;
         let back = label(self, far)?;
-        anyhow::ensure!(!back.contains("no link"), "the mark outlived the link's return: {back:?}");
+        anyhow::ensure!(!back.contains("no hub link"), "the mark outlived the link's return: {back:?}");
 
         send(far, says_down())?;
         send(far, IncomingEvt::Disconnected { reason: "the connection ended".into(), refused: false })?;
         let gone = label(self, far)?;
         send(far, hello())?;
         let again = label(self, far)?;
-        anyhow::ensure!(!gone.contains("no link to the hub") && !again.contains("no link to the hub"), "the mark outlived its connection: {gone:?}, then {again:?}");
+        anyhow::ensure!(!gone.contains("no hub link") && !again.contains("no hub link"), "the mark outlived its connection: {gone:?}, then {again:?}");
         Ok(())
     }
 }

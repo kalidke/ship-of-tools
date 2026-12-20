@@ -144,7 +144,7 @@ through the channel types below.
   { down }`, tagged with its dial host: `Some(LinkDown)` when the daemon says its own link is down, `None` for an
   answer that says nothing, an older daemon's, and one that does not parse, so a mark is cleared and never
   invented. The hub's list of other computers is not read (`ops/workspace_tests.rs::a_version_answer_tells_the_down_link_or_nothing`).
-  Nothing pushes a change, so the window's owner asks again at its own pace.
+  Nothing pushes a change, so the window's owner asks again at its own pace, once a minute per connection; the window asks `version.query` for nothing else, so that is a new request, and each answer makes the daemon re-read its `hosts.toml` and its update record and can broadcast `topology.changed`.
 - The state of a daemon's update (wire guarantee 16) reaches the window as one typed event, `IncomingEvt::Update
   { state }`, tagged with its dial host like every event: once right after that connection's `Connected` when the
   hello's reply carried a state (`accept_hello`), and once for each `update.state` evt (`handle_response_frame`),

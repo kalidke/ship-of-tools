@@ -363,14 +363,14 @@ fn a_connection_that_ends_before_any_hello_byte_says_nothing_answered_and_where_
     };
     // The hub's relay path: no line is held, so the words name every cause that closes this way and the journal.
     let text = row(dial_eof_error(None));
-    assert!(text.contains("far-box daemon unreachable: nothing answered on that computer (the connection closed before any reply)"), "{text}");
+    assert!(text.contains("far-box daemon unreachable: no daemon answered on that computer (the connection closed before any reply)"), "{text}");
     assert!(text.contains("usually no daemon is running there") && text.contains("refused login") && text.contains("changed host key"), "{text}");
     assert!(text.contains("sot-host-relay-far-box@*"), "{text}");
     assert!(!text.contains("eof after") && !text.contains("the bridge's reason"), "{text}");
     // A line this process read, the bridge's or ssh's, is shown as it came.
-    for line in [format!("{} no daemon socket", crate::topology::stdio_bridge::STDERR_PREFIX), "Permission denied (publickey)".to_string()] {
+    for line in ["sotd stdio-bridge: no daemon socket".to_string(), "Permission denied (publickey)".to_string()] {
         let text = row(dial_eof_error(Some(&line)));
-        assert!(text.contains(&format!("nothing answered on that computer (the connection closed before any reply): {line}")), "{text}");
+        assert!(text.contains(&format!("no daemon answered on that computer (the connection closed before any reply): {line}")), "{text}");
     }
     // A hello that ended partway keeps its own words.
     let partway = "unix:/x: hello reply: eof after 12 byte(s) with no terminating newline".to_string();
@@ -405,7 +405,7 @@ fn the_hubs_row_for_a_computer_with_no_link_says_since_when() {
     assert!(!row("linked-box").contains("hub link"), "{text}");
     assert!(!row("hub-a").contains("hub link"), "{text}");
     let json: serde_json::Value = serde_json::from_str(&render_json(&rep)).unwrap();
-    let words = |h: &str| json["rows"].as_array().unwrap().iter().find(|r| r["host"] == h).unwrap()["hub_link"].clone();
+    let words = |h: &str| json["rows"].as_array().unwrap().iter().find(|r| r["host"] == h).unwrap()["hub_unlinked"].clone();
     assert_eq!(words("ended-box"), "no link since 2025-12-20 15:04 UTC");
     assert_eq!(words("linked-box"), serde_json::Value::Null);
 }
@@ -430,8 +430,20 @@ fn a_computers_own_status_prints_its_own_down_link_whatever_it_is_declared() {
     // The line is printed with no row for this computer at all (a window's computer alone is not probed).
     let topo = Topology { hub: "hub-a".to_string(), hosts: vec![host("hub-a", true, false)], monitor: Vec::new(), warnings: Vec::new() };
     let mut rep = report(&topo, &BTreeMap::new());
-    rep.hub_link = Some(line.clone());
+    rep.own_hub_link = Some(line.clone());
     assert!(render_text(&rep).contains(&format!("{line}\n")));
     let json: serde_json::Value = serde_json::from_str(&render_json(&rep)).unwrap();
-    assert_eq!(json["hub_link"], line.as_str());
+    assert_eq!(json["own_hub_link"], line.as_str());
+}
+
+/// A computer's own daemon is asked once: its probe settles the link line when it was probed, an unreachable daemon is
+/// not asked again, and only a computer no probe covers is asked on its own.
+#[test]
+fn a_computers_own_daemon_is_asked_once() {
+    let up = |hub_link| Probe::Up { build: "0.7.7".to_string(), reported_host: "me".to_string(), clients: Vec::new(), rows: Vec::new(), update: None, hub_link };
+    let down = sot_protocol::HubLink { down: Some(sot_protocol::LinkDown { since: 1_766_239_380, tries: 1 }), unlinked: Vec::new() };
+    assert!(own_link_from(Some(&up(Some(down)))).unwrap().unwrap().starts_with("hub link: down since 2025-12-20 14:03 UTC"));
+    assert_eq!(own_link_from(Some(&up(None))), Some(None));
+    assert_eq!(own_link_from(Some(&Probe::Unreachable("no reply".to_string()))), Some(None), "no second wait on a silent daemon");
+    assert_eq!(own_link_from(None), None, "a computer no probe covers is asked");
 }

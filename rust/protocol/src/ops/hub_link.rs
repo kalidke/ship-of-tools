@@ -11,7 +11,8 @@ pub const MAX_UNLINKED: usize = 64;
 pub struct LinkDown {
     /// Unix seconds of the first failed try of the current run of failures.
     pub since: u64,
-    /// How many tries have failed since then.
+    /// How many tries have failed since then; 0 when the link could not be started at all (its topology or ssh target
+    /// was refused), where `since` is when that was found.
     pub tries: u32,
 }
 
@@ -68,16 +69,21 @@ pub fn utc_words(secs: u64) -> String {
 impl LinkDown {
     /// The line `sotd status` prints on the computer, which says where the reason is: no error words travel.
     pub fn line(&self) -> String {
-        let tries = if self.tries == 1 { "1 try has".to_string() } else { format!("{} tries have", self.tries) };
+        let how = match self.tries {
+            0 => "could not be started".to_string(),
+            1 => format!("down since {}; 1 try has failed", utc_words(self.since)),
+            n => format!("down since {}; {n} tries have failed", utc_words(self.since)),
+        };
+        let since = if self.tries == 0 { format!(" since {}", utc_words(self.since)) } else { String::new() };
         format!(
-            "hub link: down since {}; {tries} failed; mail from the hub does not reach this computer's sessions; the reason is in this computer's daemon log (`sotd log-path` prints where)",
-            utc_words(self.since)
+            "hub link: {how}{since}; mail from the hub does not reach this computer's sessions; the reason is in this computer's daemon log (`sotd log-path` prints where)"
         )
     }
 
-    /// The window's mark for that computer.
-    pub fn mark(&self) -> String {
-        format!("[no link to the hub since {}: mail from the hub does not reach these sessions]", utc_words(self.since))
+    /// The window's tag for that computer's row: short, as `[not woken by mail]` is, since a row of the navigation pane
+    /// has the room for little more; what it means and since when are the manual's and `sotd status`'s.
+    pub fn mark(&self) -> &'static str {
+        "[no hub link]"
     }
 }
 

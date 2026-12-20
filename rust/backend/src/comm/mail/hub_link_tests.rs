@@ -1,6 +1,5 @@
 use super::*;
 use crate::comm::Env;
-use sot_protocol::LinkDown;
 use std::path::PathBuf;
 
 thread_local! {
@@ -395,23 +394,6 @@ fn a_cursor_past_the_end_reads_from_the_start() {
     assert_eq!(msgs(&home, "a"), ["a-read", "a-unread"]);
 }
 
-fn down(since: u64, tries: u32) -> Option<LinkDown> {
-    Some(LinkDown { since, tries })
-}
-
-/// A link that has failed twice is told since the first failure with two tries, a link whose hello was answered ends
-/// the run, and a failure after an up link starts a new one.
-#[test]
-fn a_run_of_failures_counts_from_its_first_and_a_link_that_came_up_ends_it() {
-    let run = after_attempt(None, false, true, 100);
-    assert_eq!(run, down(100, 1));
-    let run = after_attempt(run, false, true, 130);
-    assert_eq!(run, down(100, 2), "since is the first failure's, tries are counted");
-    assert_eq!(after_attempt(run.clone(), true, false, 160), None, "a link that came up ends the run");
-    assert_eq!(after_attempt(run, true, true, 160), down(160, 1), "a failure after an up link starts a new run");
-    assert_eq!(after_attempt(None, false, false, 5), None, "a closed link that never failed tells nothing");
-}
-
 /// The hello's answer is what ends the run: `converse` calls `on_up` once the hub answered the hello and not before.
 #[tokio::test]
 async fn the_link_is_up_when_the_hello_is_answered() {
@@ -441,7 +423,8 @@ async fn an_answered_hello_clears_the_told_state_while_the_link_is_held() {
     let recipe = sot_topology::ssh_bridge::SshRecipe::new("hub", None).unwrap();
     let links = Links::default();
     // A state an earlier attempt told.
-    links.set_own(down(1, 3));
+    links.link_failed(1);
+    links.link_failed(2);
     let held = links.clone();
     let task = tokio::spawn(async move { hold_link(&Env::empty(), &recipe, "self", "sotd-self", sig, &held).await });
     // A running blocking task holds the paused clock, so the stub's hello is answered before the 90 s cut.
@@ -460,4 +443,36 @@ async fn an_answered_hello_clears_the_told_state_while_the_link_is_held() {
     sig.fire().expect("fire");
     tokio::time::timeout(Duration::from_secs(3), task).await.expect("the link loop outlived the shutdown").expect("link task");
     STUB_PROGRAM.set(None);
+}
+
+/// A link that cannot be started tells so, since the daemon's start with no try made; a computer `hosts.toml` gives no
+/// link (the hub itself, one not declared to hold a link) tells nothing.
+#[tokio::test]
+async fn a_link_that_cannot_start_is_told_down_and_a_computer_with_no_link_says_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let write = |name: &str, text: &str| {
+        let p = dir.path().join(name);
+        std::fs::write(&p, text).unwrap();
+        p
+    };
+    let env_for = |hosts: &Path, me: &str| Env::empty().with("SOT_HOSTS", hosts).with("SOT_SELF_HOST", me);
+    let told = |links: &Links| links.state(&[]).and_then(|s| s.down);
+
+    // A topology that cannot be read, on a computer that has one: down, no try made.
+    let links = Links::default();
+    run_in(env_for(&write("bad.toml", "hub = [not toml"), "win-b"), links.clone()).await;
+    let down = told(&links).expect("a link that cannot start is told");
+    assert_eq!(down.tries, 0);
+    assert!(down.since > 1_700_000_000);
+
+    let good = write("good.toml", "hub = \"hub-a\"\n\n[host.hub-a]\ndaemon = true\n\n[host.win-b]\ndaemon = true\nfrontend = true\n\n[host.srv]\ndaemon = true\n");
+    // The hub itself, a computer declared to hold no link (a tunnel), and a computer with no topology file hold none.
+    for me in ["hub-a", "srv"] {
+        let links = Links::default();
+        run_in(env_for(&good, me), links.clone()).await;
+        assert_eq!(told(&links), None, "{me} holds no link and says nothing");
+    }
+    let links = Links::default();
+    run_in(env_for(&dir.path().join("absent.toml"), "win-b"), links.clone()).await;
+    assert_eq!(told(&links), None, "no topology file, no link");
 }
