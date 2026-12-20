@@ -549,9 +549,8 @@ fn told(rig: &mut Rig) -> usize {
     rig.helper().events.iter().filter(|e| matches!(e, Event::Chord(_))).count()
 }
 
-/// A chord held down is told once, though the X server repeats the key; pressed again after its release it is told again,
-/// and so it is after the keyboard left the view and came back with the key still down, where the release is not the
-/// view's to see.
+/// A chord held down is told once, though the X server repeats the key; pressed again after its release it is told again.
+/// After the keyboard left the view and came back with the key still down, its repeats are the same press and are not told.
 #[test]
 fn helper_tells_a_held_chord_once() {
     let mut rig = Rig::start(None);
@@ -581,7 +580,7 @@ fn helper_tells_a_held_chord_once() {
     rig.helper().wait_event(|e| *e == Event::Chord(0), 5.0);
     assert_eq!(told(&mut rig), 2, "a chord pressed after its release was not told");
 
-    // held while the keyboard goes to the window and back: the repeats that follow are one more press
+    // held while the keyboard goes to the window and back: the repeats that follow are the same press
     hold(&mut rig, true);
     std::thread::sleep(Duration::from_millis(100));
     rig.tell(Tell::FocusParent);
@@ -589,7 +588,32 @@ fn helper_tells_a_held_chord_once() {
     rig.tell(Tell::FocusView);
     std::thread::sleep(Duration::from_millis(1800));
     hold(&mut rig, false);
-    assert_eq!(told(&mut rig), 4, "the chord held across a move of the keyboard was told {:?}", rig.helper().events);
+    assert_eq!(told(&mut rig), 3, "the chord held across a move of the keyboard was told {:?}", rig.helper().events);
+}
+
+/// A chord the window took (pressed with the keyboard at the window) and still held when the keyboard moves onto the page is
+/// not a new press there: the page tells nothing for its repeats.
+#[test]
+fn helper_does_not_tell_the_repeats_of_a_chord_the_window_took() {
+    let mut rig = Rig::start(None);
+    let url = rig.page_url("/page");
+    rig.open_helper_with(&[], RECT, &url, held_chords());
+    rig.tell(Tell::Show);
+    loaded(&mut rig);
+    rig.wait_page(RECT);
+    rig.screen.motion(1500, 900);
+    rig.tell(Tell::FocusParent);
+    std::thread::sleep(Duration::from_millis(150));
+    let keys = ["Control_L", "Shift_L", "h"];
+    keys.iter().for_each(|k| rig.screen.key_event(k, true));
+    std::thread::sleep(Duration::from_millis(100));
+    rig.tell(Tell::FocusView);
+    std::thread::sleep(Duration::from_millis(1800));
+    keys.iter().rev().for_each(|k| rig.screen.key_event(k, false));
+    assert_eq!(told(&mut rig), 0, "the repeats of a chord the window took were told as a press: {:?}", rig.helper().events);
+    // pressed again after its release, it is a new press
+    rig.screen.key("h", &["Control_L", "Shift_L"]);
+    rig.helper().wait_event(|e| *e == Event::Chord(0), 5.0);
 }
 
 /// A navigation off the granted origin, a new window and a download are refused and told to the window with their

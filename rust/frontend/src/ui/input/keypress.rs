@@ -52,9 +52,64 @@ impl Pressed {
     }
 }
 
+/// Who took the most recent press: the one slot a repeat is judged by. Replaced at every press, never cleared by a release, so
+/// nothing can stay stuck: a repeat belongs to whoever took its press. A key that resolved to a window action was taken by the
+/// window, and its repeats are the window's whatever the scope has become: they act again only where the action they now
+/// resolve to repeats (`Action::repeats`), and otherwise end here, reaching no program, text field or page. A repeat of a key the
+/// window did not take, or with no press seen here, ends only if it resolves to a window action that acts once.
+#[derive(Default)]
+pub(in crate::ui) struct HeldPress {
+    last: Option<(Key, bool)>,
+    /// How many repeats ended here, which the fixtures read.
+    #[cfg(test)]
+    pub(in crate::ui) ended: u32,
+    /// How many keys a pane has handed to its program (the agent pane's or the Terminal's), which the fixtures read.
+    #[cfg(test)]
+    pub(in crate::ui) to_program: u32,
+    /// The scope a fixture presses in, where the window's own state does not make it.
+    #[cfg(test)]
+    pub(in crate::ui) scope: Option<crate::ui::input::help::Context>,
+}
+
+impl HeldPress {
+    fn press(&mut self, event: &Pressed, action: Option<Action>) {
+        if !event.repeat { self.last = Some((event.logical_key.clone(), action.is_some())); }
+    }
+
+    fn repeat_ends_here(&mut self, event: &Pressed, action: Option<Action>) -> bool {
+        if !event.repeat { return false; }
+        let window_took = self.last.as_ref().is_some_and(|(key, took)| *took && *key == event.logical_key);
+        let ends = if window_took { !action.is_some_and(Action::repeats) } else { action.is_some_and(|a| !a.repeats()) };
+        #[cfg(test)]
+        if ends { self.ended += 1; }
+        ends
+    }
+}
+
 /// A window key pressed inside the page in the preview: it runs as if typed in the preview pane.
 pub(in crate::ui) fn page_chord(state: &mut State, event_loop: &ActiveEventLoop, chord: sot_webview::Chord) {
-    let Some((pressed, mods)) = Pressed::of_chord(chord) else { return };
+    chord_key(state, event_loop, chord, false);
+}
+
+/// A held key's repeat of a chord, through the same path (a page cannot hold a key; the fixtures press one as the system's repeat does).
+#[cfg(test)]
+pub(in crate::ui) fn repeat_chord(state: &mut State, event_loop: &ActiveEventLoop, chord: sot_webview::Chord) {
+    chord_key(state, event_loop, chord, true);
+}
+
+/// A press or a repeat of any key the key table names, through the same path.
+#[cfg(test)]
+pub(in crate::ui) fn send_key(state: &mut State, event_loop: &ActiveEventLoop, key: Key, mods: Modifiers, repeat: bool) {
+    route_pressed(state, event_loop, Pressed { logical_key: key.clone(), base: key, repeat }, mods);
+}
+
+fn chord_key(state: &mut State, event_loop: &ActiveEventLoop, chord: sot_webview::Chord, repeat: bool) {
+    let Some((mut pressed, mods)) = Pressed::of_chord(chord) else { return };
+    pressed.repeat = repeat;
+    route_pressed(state, event_loop, pressed, mods);
+}
+
+fn route_pressed(state: &mut State, event_loop: &ActiveEventLoop, pressed: Pressed, mods: Modifiers) {
     let (action, (texts, context, was_destroy_pending)) = prepare_keyboard_input(state, mods, &pressed);
     let key = KeyPress { event: &pressed, action, ctrl: mods.ctrl, alt: mods.alt, shift: mods.shift, super_: mods.super_ };
     let _ = route_key(state, event_loop, key, texts, context, was_destroy_pending);
@@ -224,6 +279,7 @@ pub(in crate::ui) fn stayed_key_continuation<S>(state: &mut S, dismissed: Option
 fn route_key_layers(state: &mut State, event_loop: &ActiveEventLoop, key: KeyPress<'_>, (label, logged): KeyTexts,
     context: help::Context, was_destroy_pending: Option<WsKey>) -> ControlFlow<()> {
     let KeyPress { event, ctrl, alt, shift, super_, .. } = key;
+    state.held_press.press(event, key.action);
     // Before any binding runs: four keys typed in a pane that takes no text go to the agent pane instead.
     if state.burst_key(key, &context).is_break() {
         state.last_key = Some(label);
@@ -231,6 +287,9 @@ fn route_key_layers(state: &mut State, event_loop: &ActiveEventLoop, key: KeyPre
         return Break(());
     }
     help_key(state, key, context.clone())?;
+    if state.held_press.repeat_ends_here(event, key.action) {
+        return Break(());
+    }
 
     if let Some(logged) = logged {
         tracing::debug!(
@@ -257,10 +316,8 @@ fn route_key_layers(state: &mut State, event_loop: &ActiveEventLoop, key: KeyPre
     // the shell). Restore is gated on `state.maximized` so Esc
     // only un-maximises when a pane is actually maximised —
     // otherwise Esc falls through to the pty / edit mode / etc.
-    if !event.repeat {
-        layout_chords(state, key, label.clone())?;
-        drawer_chords(state, key, label.clone())?;
-    }
+    layout_chords(state, key, label.clone())?;
+    drawer_chords(state, key, label.clone())?;
     scroll_line_chords(state, key)?;
     table_scroll_key(state, key)?;
     // Focus-dispatched handling. NavTree = tree nav + mode

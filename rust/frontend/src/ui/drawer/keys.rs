@@ -138,6 +138,8 @@ fn terminal_key(state: &mut State, key: KeyPress<'_>, label: KeyCell) -> Control
             // Typing snaps back to the live tail so the
             // cursor/prompt is visible (standard emulator
             // behaviour).
+            #[cfg(test)]
+            { state.held_press.to_program += 1; }
             state.term_drawer.type_input(&bytes);
             state.last_key = Some(label);
             state.window.request_redraw();

@@ -153,6 +153,11 @@ impl ApplicationHandler for FixturesDriver {
         for (name, fixture) in [
             ("four_keys_in_a_pane_that_takes_no_text_go_to_the_agent_pane", State::four_keys_in_a_pane_that_takes_no_text_go_to_the_agent_pane as fn(&mut State, &ActiveEventLoop) -> Result<()>),
             ("four_keys_that_are_not_a_sentence_run_their_bindings", State::four_keys_that_are_not_a_sentence_run_their_bindings),
+            ("held_window_chord_repeats_stop_at_the_window", State::held_window_chord_repeats_stop_at_the_window),
+            ("a_held_key_that_is_no_window_chord_still_repeats", State::a_held_key_that_is_no_window_chord_still_repeats),
+            ("held_repeating_actions_act_again", State::held_repeating_actions_act_again),
+            ("a_repeat_follows_its_press", State::a_repeat_follows_its_press),
+            ("the_actions_that_pass_their_key_on", State::the_actions_that_pass_their_key_on),
         ] {
             if self.outcome.as_ref().is_some_and(|r| r.is_ok()) {
                 let result = match self.app.state.as_mut() {

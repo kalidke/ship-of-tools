@@ -55,6 +55,8 @@ pub(in crate::ui) fn agent_pane_key(state: &mut State, key: KeyPress<'_>, label:
         // ADR 0042 slice L1b fix 2/3: routed through
         // the ONE session-pane input dispatcher — see
         // `send_pane_input`'s own doc.
+        #[cfg(test)]
+        { state.held_press.to_program += 1; }
         state.send_pane_input(&bytes);
     }
     Continue(())

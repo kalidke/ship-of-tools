@@ -227,6 +227,22 @@ actions! {
     ReplNewline, "repl.newline", ["Shift+Enter"], "Insert newline", "Continue the Julia input on another line.", "Julia", Repl;
 }
 
+impl Action {
+    /// Whether the action goes on acting while its key is held: a move, a scroll, a zoom, a pan, an edit's typing. Every other
+    /// action acts once, on the press; its repeats are the window's too and do nothing (`route_key_layers`), so a held window
+    /// chord never reaches the program in a pane as its own key.
+    pub fn repeats(self) -> bool {
+        use Action::*;
+        matches!(self,
+            ScrollLineUp | ScrollLineDown | ScrollPageUp | ScrollPageDown | TableLeft | TableRight | NavDown | NavUp
+            | PreviewPngZoomIn | PreviewPngZoomOut | PreviewPngPanLeft | PreviewPngPanRight | PreviewPngPanUp | PreviewPngPanDown
+            | PageNext | PagePrev | ReplInterrupt | PreviewUp | PreviewDown | PreviewHalfUp | PreviewHalfDown | ChatMarkOlder | ChatMarkNewer | ChatNewline
+            | HelpUp | HelpDown | HelpPageUp | HelpPageDown | ReplHistoryPrev | ReplHistoryNext | ReplNewline
+            | EditUndo | EditRedo | EditCut | EditPaste | EditNewline | EditBackspace | EditDelete | EditLeft | EditRight
+            | EditUp | EditDown | EditHome | EditEnd | EditPageUp | EditPageDown | EditStart | EditFinish)
+    }
+}
+
 /// Modifier identity is independent of the OS glyph used to display it.
 /// The US layout's shifted symbol for an unshifted printable key. Consulted
 /// only when a platform hands over the unshifted key while Shift is held with
@@ -592,6 +608,14 @@ impl KeyBindings {
             }
         }
         chords
+    }
+    /// The keys and modifiers of every chord of `action`, as a press of them reads, for the fixtures.
+    #[cfg(test)]
+    pub(in crate::ui) fn presses_of(&self, action: Action) -> Vec<(Key, Modifiers)> {
+        self.chords[&action].iter().map(|c| {
+            let key = match &c.key { ChordKey::Char(s) => Key::Character(s.as_str().into()), ChordKey::Named(n) => Key::Named(*n) };
+            (key, Modifiers { ctrl: c.ctrl, alt: c.alt, shift: c.shift, super_: c.super_ })
+        }).collect()
     }
     pub fn first_label(&self, action: Action) -> String {
         self.chords[&action]

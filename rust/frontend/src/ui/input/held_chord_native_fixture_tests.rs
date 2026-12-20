@@ -1,0 +1,183 @@
+//! A held window chord on the window's real `State`: a repeat of a chord that acts once goes no further than the window,
+//! so no program in a pane gets it as its own key (`held_window_chord_repeats_stop_at_the_window`). Repeats go in through
+//! the window's own key path (`repeat_chord`, the path `keyboard_input` takes with the system's repeat flag set). A `State`
+//! exists only inside a native window; these run in the window_minimized target's fixtures child
+//! (`ui/app/native_children.rs`).
+
+use super::*;
+use crate::ui::input::help::{Context, Pane};
+use crate::ui::input::keybindings::{Action, ACTIONS};
+use crate::ui::input::keypress::{repeat_chord, send_key, KeyCell};
+use winit::keyboard::{Key, NamedKey};
+use sot_webview::{Chord, ChordKey};
+
+const HUB: &str = crate::ui::home_drive::native_fixture::HUB;
+
+impl State {
+    /// The shown session's attach is not made, so a key the agent pane takes is held and its overlay says so.
+    fn held_chord_fixture(&mut self, focus: PaneFocus, drawer: Option<DrawerContent>) {
+        let _ = self.pane_web_fixture(true);
+        self.agent_pane.restore_snapshot_target(HUB.to_string(), Some("held-chord".into()));
+        if let Some(drawer) = drawer { self.layout_help.show_drawer(drawer); }
+        self.set_focus(focus);
+        self.typing_burst.reset();
+    }
+
+    /// Whether a repeat of `chord` reached the end of the key's layers, where a pane takes it as the program's key (which
+    /// sets the last-key cell), or put anything in the agent pane's held entries.
+    fn repeat_reaches_a_pane(&mut self, event_loop: &ActiveEventLoop, chord: Chord) -> bool {
+        self.last_key = Some(KeyCell::for_test("sentinel"));
+        let before = self.agent_pane.view(None).1.into_iter().find(|l| l.starts_with("held, not sent"));
+        repeat_chord(self, event_loop, chord);
+        let after = self.agent_pane.view(None).1.into_iter().find(|l| l.starts_with("held, not sent"));
+        self.last_key.as_ref().map(KeyCell::text) != Some("sentinel") || before != after
+    }
+
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn held_window_chord_repeats_stop_at_the_window(&mut self, event_loop: &ActiveEventLoop) -> Result<()> {
+        let started = std::time::Instant::now();
+        let (mut covered, mut leaked) = (0, Vec::new());
+        for (name, focus, drawer) in [
+            ("the agent pane", PaneFocus::Llm, None),
+            ("the Terminal drawer", PaneFocus::Repl, Some(DrawerContent::Terminal)),
+            ("the REPL drawer", PaneFocus::Repl, Some(DrawerContent::Repl)),
+        ] {
+            self.held_chord_fixture(focus, drawer);
+            let context = self.help_context();
+            for chord in self.bindings.view_chords_where(|a| context.allows(a) && !a.repeats()) {
+                // Each chord starts from the scope's own state.
+                self.held_chord_fixture(focus, drawer);
+                if self.repeat_reaches_a_pane(event_loop, chord) { leaked.push(format!("{name}: {:?}", chord.key)); }
+                covered += 1;
+            }
+        }
+        anyhow::ensure!(covered >= 20, "the table covered only {covered} chords");
+        anyhow::ensure!(leaked.is_empty(), "{} of {covered} repeats reached a pane as the program's key or acted again: {leaked:?}", leaked.len());
+        // The case as seen: Ctrl+h held with no home page set writes nothing to the agent pane.
+        self.held_chord_fixture(PaneFocus::Llm, None);
+        let ctrl_h = Chord { ctrl: true, alt: false, shift: false, super_: false, key: ChordKey::Char('h') };
+        anyhow::ensure!(!self.repeat_reaches_a_pane(event_loop, ctrl_h), "a held Ctrl+h reached the agent pane");
+        anyhow::ensure!(started.elapsed() < std::time::Duration::from_secs(10), "the table took {:?}", started.elapsed());
+        Ok(())
+    }
+
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn a_held_key_that_is_no_window_chord_still_repeats(&mut self, event_loop: &ActiveEventLoop) -> Result<()> {
+        self.held_chord_fixture(PaneFocus::Llm, None);
+        let x = Chord { ctrl: false, alt: false, shift: false, super_: false, key: ChordKey::Char('x') };
+        anyhow::ensure!(self.repeat_reaches_a_pane(event_loop, x), "a held letter no longer reaches the agent pane");
+        // A chord meant to repeat goes on repeating: the held Down arrow moves the navigation cursor.
+        self.held_chord_fixture(PaneFocus::NavTree, None);
+        self.enter_mode(crate::ui::nav::Mode::Sessions);
+        self.nav.select_clamped(0);
+        let down = Chord { ctrl: false, alt: false, shift: false, super_: false, key: ChordKey::Arrow(sot_webview::Arrow::Down) };
+        repeat_chord(self, event_loop, down);
+        anyhow::ensure!(self.nav.tree().selected() == 1, "a held Down arrow did not move the cursor: {}", self.nav.tree().selected());
+        Ok(())
+    }
+
+    /// Every action that repeats, pressed as a held key's repeat through the router in a scope that allows it, is not ended
+    /// there: the pane's own handler gets it, and acts again.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn held_repeating_actions_act_again(&mut self, event_loop: &ActiveEventLoop) -> Result<()> {
+        self.held_chord_fixture(PaneFocus::NavTree, None);
+        let file = Some("a.jl".to_string());
+        let scopes = [
+            Context { pane: Pane::Nav, mode: crate::ui::nav::Mode::Files, file: file.clone(), session: true, ..Default::default() },
+            Context { pane: Pane::Nav, picker: true, ..Default::default() },
+            Context { pane: Pane::Preview, file: file.clone(), ..Default::default() },
+            Context { pane: Pane::Preview, file: file.clone(), pages: true, ..Default::default() },
+            Context { pane: Pane::Preview, file: file.clone(), image: true, ..Default::default() },
+            Context { pane: Pane::Preview, file, editing: true, ..Default::default() },
+            Context { pane: Pane::Repl, ..Default::default() },
+            Context { pane: Pane::Chat, ..Default::default() },
+            Context { pane: Pane::Help, ..Default::default() },
+        ];
+        let mut unreached = Vec::new();
+        let mut sent = 0;
+        for action in ACTIONS.iter().map(|s| s.action).filter(|a| a.repeats()) {
+            let Some(scope) = scopes.iter().find(|c| c.allows(action)) else { unreached.push(format!("{action:?}: no scope")); continue };
+            let presses = self.bindings.presses_of(action);
+            if presses.is_empty() { unreached.push(format!("{action:?}: no chord")); continue }
+            for (key, mods) in presses {
+                self.held_press.scope = Some(scope.clone());
+                let before = self.held_press.ended;
+                send_key(self, event_loop, key.clone(), mods, true);
+                self.held_press.scope = None;
+                anyhow::ensure!(self.held_press.ended == before, "a repeat of {action:?} ({key:?}) was ended before its pane");
+                sent += 1;
+            }
+        }
+        anyhow::ensure!(unreached.is_empty(), "{sent} repeats sent; not reached: {unreached:?}");
+        Ok(())
+    }
+
+    /// A repeat follows its press: Escape held after it restored a maximized pane writes nothing to the agent pane, and a
+    /// drawer's own key held across the scope change it makes is ended where the new scope has no action for it.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn a_repeat_follows_its_press(&mut self, event_loop: &ActiveEventLoop) -> Result<()> {
+        let none = crate::ui::input::keybindings::Modifiers::default();
+        let escape = Key::Named(NamedKey::Escape);
+        self.held_chord_fixture(PaneFocus::Llm, None);
+        self.layout_help.layout_action(Some(Action::MaximizePane), &self.help_context(), PaneFocus::Llm, self.layout_gates());
+        anyhow::ensure!(self.layout_help.maximized(), "the fixture did not maximize the pane");
+        send_key(self, event_loop, escape.clone(), none, false);
+        anyhow::ensure!(!self.layout_help.maximized(), "the press of Escape did not restore the layout");
+        self.last_key = Some(KeyCell::for_test("sentinel"));
+        let before = self.agent_pane.view(None).1.into_iter().find(|l| l.starts_with("held, not sent"));
+        send_key(self, event_loop, escape.clone(), none, true);
+        let after = self.agent_pane.view(None).1.into_iter().find(|l| l.starts_with("held, not sent"));
+        anyhow::ensure!(self.last_key.as_ref().map(KeyCell::text) == Some("sentinel") && before == after,
+            "a held Escape reached the agent pane after its press restored the layout");
+        // The drawer's own key: Escape in the REPL drawer returns to the navigation pane, where the repeat has no action.
+        self.held_chord_fixture(PaneFocus::Repl, Some(DrawerContent::Repl));
+        send_key(self, event_loop, escape.clone(), none, false);
+        anyhow::ensure!(self.focus_prompts.focus() == PaneFocus::NavTree, "Escape in the REPL drawer left the focus at {:?}", self.focus_prompts.focus());
+        let ended = self.held_press.ended;
+        send_key(self, event_loop, escape, none, true);
+        anyhow::ensure!(self.held_press.ended == ended + 1, "the repeat of a drawer's own key was not ended after its scope changed");
+        // A repeat of a key whose press the window did not take goes on as before.
+        self.held_chord_fixture(PaneFocus::Llm, None);
+        send_key(self, event_loop, Key::Character("x".into()), none, false);
+        self.last_key = Some(KeyCell::for_test("sentinel"));
+        send_key(self, event_loop, Key::Character("x".into()), none, true);
+        anyhow::ensure!(self.last_key.as_ref().map(KeyCell::text) != Some("sentinel"), "a held letter no longer reaches the agent pane");
+        Ok(())
+    }
+
+    /// The actions whose press the window takes and still hands to the program: for each scope of a program, every action its
+    /// context allows is pressed once, and then repeated; the ones whose press reaches the end of the layers (where a pane hands
+    /// it to its program) are named, with whether their repeats reach it too.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn the_actions_that_pass_their_key_on(&mut self, event_loop: &ActiveEventLoop) -> Result<()> {
+        let mut seen: Vec<String> = Vec::new();
+        for (name, focus, drawer) in [
+            ("the agent pane", PaneFocus::Llm, None),
+            ("the Terminal drawer", PaneFocus::Repl, Some(DrawerContent::Terminal)),
+            ("the REPL drawer", PaneFocus::Repl, Some(DrawerContent::Repl)),
+        ] {
+            self.held_chord_fixture(focus, drawer);
+            let context = self.help_context();
+            for action in ACTIONS.iter().map(|s| s.action).filter(|a| context.allows(*a)) {
+                for (key, mods) in self.bindings.presses_of(action) {
+                    self.held_chord_fixture(focus, drawer);
+                    let before = self.held_press.to_program;
+                    send_key(self, event_loop, key.clone(), mods, false);
+                    let press = self.held_press.to_program != before;
+                    let before = self.held_press.to_program;
+                    send_key(self, event_loop, key.clone(), mods, true);
+                    let repeat = self.held_press.to_program != before;
+                    if press || repeat { seen.push(format!("{name}: {action:?} {key:?} press={press} repeat={repeat}")); }
+                }
+            }
+        }
+        anyhow::ensure!(seen == EXPECTED_PASS_ON, "actions that pass their key on: {seen:#?}");
+        Ok(())
+    }
+}
+
+/// What `the_actions_that_pass_their_key_on` finds: the list of the rule's limits in `input/CLAUDE.md`.
+const EXPECTED_PASS_ON: [&str; 2] = [
+    "the agent pane: CopySelection Character(\"c\") press=true repeat=false",
+    "the agent pane: CopyOneLine Character(\"l\") press=true repeat=false",
+];

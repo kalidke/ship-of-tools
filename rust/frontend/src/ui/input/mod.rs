@@ -13,6 +13,10 @@ pub(in crate::ui) mod global_keys;
 pub(in crate::ui) mod typing_burst;
 #[cfg(all(test, feature = "test-window-progress"))]
 mod typing_burst_native_fixture_tests;
+#[cfg(all(test, feature = "test-window-progress"))]
+mod held_chord_native_fixture_tests;
+#[cfg(test)]
+mod held_chord_tests;
 
 pub(in crate::ui) use paste::*;
 

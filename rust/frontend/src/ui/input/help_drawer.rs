@@ -4,6 +4,8 @@ use super::*;
 
 impl State {
     pub(in crate::ui) fn help_context(&self) -> help::Context {
+        #[cfg(test)]
+        if let Some(scope) = &self.held_press.scope { return scope.clone(); }
         let pane = match self.focus_prompts.focus() {
             PaneFocus::NavTree => help::Pane::Nav,
             PaneFocus::Preview => help::Pane::Preview,

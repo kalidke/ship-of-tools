@@ -33,6 +33,35 @@ takes a `Primary` chord and no bare key, so no first key of a burst starts one; 
 `typing_burst_tests.rs` (the count, on explicit instants) and `typing_burst_native_fixture_tests.rs`, State fixtures that
 send keys through `page_chord` (the window's key path) in the window_minimized target's `child fixtures`.
 
+A repeat follows its press. `HeldPress` (`keypress.rs`, one field of `State`) is one slot, replaced at every press that reaches
+`route_key_layers` and never cleared by a release, so nothing can stay stuck: it says whether that press resolved to a window
+action. A repeat of that key is the window's whatever the scope has become: it acts again only if the action it resolves to now
+is one that repeats (`Action::repeats`), and otherwise ends in `route_key_layers`, after the help drawer's own keys and before
+any chord or pane, reaching no agent pane, Terminal or REPL drawer, text field or page; so Escape held after it restored a
+maximized pane does not reach the agent. A repeat of a key whose press the window did not take, or with no press seen, ends
+only if it resolves to a window action that acts once; a key that is no window action there repeats into the program, and so
+does a held key whose press went to the program (a held `Ctrl+q` in the agent pane, whose first press goes there). The list of
+actions that repeat is pinned by `held_chord_tests::the_actions_that_repeat_are_exactly_these`: scrolls, moves, zoom and pan, page
+turns (`PageNext`, `PagePrev`), `ReplInterrupt` (Julia takes repeated interrupts to force one), history, a draft's newline and
+the editor's typing and moves. `EditSave`, `PreviewScalebarToggle` and `ChatThreadOpen` repeated before this rule and act once
+now, on purpose: a held save, toggle or open has no use. Fixtures (`held_chord_native_fixture_tests.rs`, in the window_minimized
+target's `child fixtures`): `held_window_chord_repeats_stop_at_the_window` repeats every chord a web view can take that the
+scope's `Context::allows` and `!repeats()` select, through `repeat_chord`, in the agent pane, the Terminal drawer and the REPL
+drawer; `held_repeating_actions_act_again` sends a repeat of every member of the list through `send_key` in a scope that allows
+it and sees the router not end it; `a_repeat_follows_its_press` (Escape after a restore, a drawer's own key across its scope
+change, a held letter); `a_held_key_that_is_no_window_chord_still_repeats`. Limits: chords a web view cannot say (Enter, Tab, a
+symbol key) are not in the first table; the fixtures start at `route_key_layers`, so `home_native_key`, `observe_reply_bar` and
+`input_continuation` are not driven; a press the quit question, the reply bar or the home key takes leaves the slot at the
+earlier press.
+
+One action passes its press on to the program: `CopySelection` and `CopyOneLine` (`Primary+Shift+c` and `Primary+Shift+l`) in the
+agent pane with nothing selected fall through, by design, so a stray chord still reaches the program as its own key; the window
+took the press, so its repeats are the window's and reach nothing: one byte for the press, not a stream (on the parent's rule the
+repeats fell through too, the handler's `!event.repeat` failing; read from the code, not run). `the_actions_that_pass_their_key_on`
+presses every action each program scope allows (the agent pane, the Terminal drawer, the REPL drawer), counts what the pane hands
+its program, and fails on any list but these two; the Terminal drawer and the REPL drawer have none (the Terminal's copy has no
+action there, paste is always taken, and the agent pane's page keys have no action on an alternate screen).
+
 Whether a chord that resolved to no action types its character is `chord_types_text` (`input/mod.rs`), the window's one
 rule: AltGr (Ctrl with Alt) types, a Ctrl chord and a macOS Command chord do not. The editor and the chat draft call it; the REPL's draft
 keeps its own narrower rule (docs/defects.md: REPL-CTRL-CHORD-TYPES). Pinned by `typing_tests`.

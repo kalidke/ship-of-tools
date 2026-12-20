@@ -130,16 +130,14 @@ pub(in crate::ui) fn quit_hint(chord: &str) -> String {
 }
 
 pub(in crate::ui) fn window_chords(state: &mut State, key: KeyPress<'_>, label: KeyCell) -> ControlFlow<()> {
-    let KeyPress { event, action, .. } = key;
+    let KeyPress { action, .. } = key;
     // F5: manual reconnect trigger — collapses the
     // transport's current reconnect wait and retries
     // immediately, from the wait's floor (`Redial::reset`).
     // Works from any focus, no modifier, so it's there when
     // wifi comes back and the user doesn't want to wait out a
     // wait that doubles to 5 s on a local socket, 30 s on ssh.
-    if !event.repeat
-        && action == Some(Action::Reconnect)
-    {
+    if action == Some(Action::Reconnect) {
         // ADR 0042 L2a (Codex review, PR #163): ONE shared
         // `reconnect_now` Arc<Notify> is cloned into EVERY
         // host's transport::spawn task, so multiple hosts can
@@ -158,9 +156,7 @@ pub(in crate::ui) fn window_chords(state: &mut State, key: KeyPress<'_>, label: 
     // this, no modifier, no conflict with anything we bind
     // (Ctrl+F clashes with readline forward-char in the
     // LLM shell, so we avoid it).
-    if !event.repeat
-        && action == Some(Action::ToggleFullscreen)
-    {
+    if action == Some(Action::ToggleFullscreen) {
         let entering_fullscreen = state.window.fullscreen().is_none();
         let new_fs = if entering_fullscreen {
             Some(Fullscreen::Borderless(None))
@@ -187,79 +183,75 @@ pub(in crate::ui) fn window_chords(state: &mut State, key: KeyPress<'_>, label: 
     // Font scale is keymap-driven (font.scale_up / _down / _reset).
     // Intercepted before per-pane dispatch so it works even in LLM
     // focus (where most Ctrl+letter bytes forward to the pty).
-    if !event.repeat {
-        if action == Some(Action::FontScaleUp) {
-            state.apply_text_scale(state.canvas.text_scale_mult() + 0.1);
-            state.persist_resume_state();
-            state.last_key = Some(label);
-            state.window.request_redraw();
-            return Break(());
-        }
-        if action == Some(Action::FontScaleDown) {
-            state.apply_text_scale(state.canvas.text_scale_mult() - 0.1);
-            state.persist_resume_state();
-            state.last_key = Some(label);
-            state.window.request_redraw();
-            return Break(());
-        }
-        if action == Some(Action::FontScaleReset) {
-            state.apply_text_scale(1.0);
-            state.persist_resume_state();
-            state.last_key = Some(label);
-            state.window.request_redraw();
-            return Break(());
-        }
-        if action == Some(Action::StripCycleOrder) {
-            state.cycle_strip_order();
-            state.last_key = Some(label);
-            state.window.request_redraw();
-            return Break(());
-        }
-        if action == Some(Action::HomeToggle) {
-            state.home_event(crate::ui::home::Event::Toggle);
-            state.last_key = Some(label);
-            return Break(());
-        }
+    if action == Some(Action::FontScaleUp) {
+        state.apply_text_scale(state.canvas.text_scale_mult() + 0.1);
+        state.persist_resume_state();
+        state.last_key = Some(label);
+        state.window.request_redraw();
+        return Break(());
+    }
+    if action == Some(Action::FontScaleDown) {
+        state.apply_text_scale(state.canvas.text_scale_mult() - 0.1);
+        state.persist_resume_state();
+        state.last_key = Some(label);
+        state.window.request_redraw();
+        return Break(());
+    }
+    if action == Some(Action::FontScaleReset) {
+        state.apply_text_scale(1.0);
+        state.persist_resume_state();
+        state.last_key = Some(label);
+        state.window.request_redraw();
+        return Break(());
+    }
+    if action == Some(Action::StripCycleOrder) {
+        state.cycle_strip_order();
+        state.last_key = Some(label);
+        state.window.request_redraw();
+        return Break(());
+    }
+    if action == Some(Action::HomeToggle) {
+        state.home_event(crate::ui::home::Event::Toggle);
+        state.last_key = Some(label);
+        return Break(());
     }
     Continue(())
 }
 
 pub(in crate::ui) fn navigation_chords(state: &mut State, key: KeyPress<'_>, label: KeyCell) -> ControlFlow<()> {
-    let KeyPress { event, action, .. } = key;
+    let KeyPress { action, .. } = key;
     // Ctrl+Arrow: spatial pane focus move (4-way grid). The
     // arrow-only case stays per-pane (tree nav / no-op),
     // unmodified.
-    if !event.repeat {
-        // Spatial pane focus is keymap-driven (focus.pane_*); the
-        // default Ctrl+Arrow chords keep it disjoint from plain
-        // arrows (per-pane nav) and Shift+Arrow (workspace cycle).
-        let dir = if action == Some(Action::FocusPaneRight) {
-            Some(SpatialDir::Right)
-        } else if action == Some(Action::FocusPaneLeft) {
-            Some(SpatialDir::Left)
-        } else if action == Some(Action::FocusPaneUp) {
-            Some(SpatialDir::Up)
-        } else if action == Some(Action::FocusPaneDown) {
-            Some(SpatialDir::Down)
-        } else {
-            None
-        };
-        if let Some(dir) = dir {
-            // move_in walks only laid-out panes, so focus never
-            // reaches an invisible pty.
-            let preset = state.settings.resolve_preset(state.monitor_aspect);
-            let (columns, drawer) = state.layout_help.spatial_slots(preset, state.focus_prompts.focus());
-            state.focus_prompts.move_focus(dir, &columns, drawer);
-            // Keymap-driven label (Ctrl+Arrow on Windows/Linux,
-            // Cmd+Arrow on macOS) instead of a hard-coded
-            // "Ctrl+" prefix, which used to print "Ctrl+Left"
-            // even once the chord was remapped.
-            state.last_key = Some(KeyCell::binding(
-                &state.bindings, action.expect("dir implies a resolved focus action"),
-            ));
-            state.window.request_redraw();
-            return Break(());
-        }
+    // Spatial pane focus is keymap-driven (focus.pane_*); the
+    // default Ctrl+Arrow chords keep it disjoint from plain
+    // arrows (per-pane nav) and Shift+Arrow (workspace cycle).
+    let dir = if action == Some(Action::FocusPaneRight) {
+        Some(SpatialDir::Right)
+    } else if action == Some(Action::FocusPaneLeft) {
+        Some(SpatialDir::Left)
+    } else if action == Some(Action::FocusPaneUp) {
+        Some(SpatialDir::Up)
+    } else if action == Some(Action::FocusPaneDown) {
+        Some(SpatialDir::Down)
+    } else {
+        None
+    };
+    if let Some(dir) = dir {
+        // move_in walks only laid-out panes, so focus never
+        // reaches an invisible pty.
+        let preset = state.settings.resolve_preset(state.monitor_aspect);
+        let (columns, drawer) = state.layout_help.spatial_slots(preset, state.focus_prompts.focus());
+        state.focus_prompts.move_focus(dir, &columns, drawer);
+        // Keymap-driven label (Ctrl+Arrow on Windows/Linux,
+        // Cmd+Arrow on macOS) instead of a hard-coded
+        // "Ctrl+" prefix, which used to print "Ctrl+Left"
+        // even once the chord was remapped.
+        state.last_key = Some(KeyCell::binding(
+            &state.bindings, action.expect("dir implies a resolved focus action"),
+        ));
+        state.window.request_redraw();
+        return Break(());
     }
     // Tab is intentionally NOT a focus switcher: it would
     // steal shell/REPL completion in the terminal panes.
@@ -270,8 +262,8 @@ pub(in crate::ui) fn navigation_chords(state: &mut State, key: KeyPress<'_>, lab
     // globally — including LLM focus — so the user can flip
     // workspaces mid-shell-session without re-focusing the nav
     // pane. No-op when only the default workspace is registered.
-    // `!event.repeat` so a held keypress doesn't blast through
-    // every workspace; one switch per press. `!ctrl && !alt`
+    // A held keypress doesn't blast through every workspace
+    // (`Action::repeats`); one switch per press. `!ctrl && !alt`
     // keeps it disjoint from Ctrl+Arrow (spatial pane move);
     // plain (unmodified) arrows still fall through to per-pane
     // nav. Trade-off: Shift+Arrow no longer reaches the pty in
@@ -281,7 +273,7 @@ pub(in crate::ui) fn navigation_chords(state: &mut State, key: KeyPress<'_>, lab
     // workspace.cycle_prev). Suppressed in edit mode so it doesn't
     // hijack arrows in the editor; the default Shift+Arrow chords
     // keep it disjoint from Ctrl+Arrow (pane focus) above.
-    if !event.repeat && !state.editor.is_editing() {
+    if !state.editor.is_editing() {
         if action == Some(Action::WorkspaceCycleNext) {
             state.cycle_workspace(1, true);
             state.last_key = Some(label);

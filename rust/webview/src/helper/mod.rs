@@ -57,6 +57,9 @@ struct Page {
     ended: Cell<bool>,
     /// The hardware key of the chord last told, while it is held: its repeats are taken and not told again.
     held: Cell<u16>,
+    /// The keys that were down when the keyboard came to the view (a bit for each hardware key), until each is released: a
+    /// press of one is the person's earlier press going on, and is taken and not told as a chord.
+    down_at_focus: Cell<[u8; 32]>,
 }
 
 impl Page {
@@ -186,6 +189,10 @@ impl Live {
             );
             match chord.and_then(|c| chords.iter().position(|taken| *taken == c)) {
                 Some(index) => {
+                    let (byte, bit) = (key.hardware_keycode() as usize / 8, key.hardware_keycode() % 8);
+                    if held.down_at_focus.get()[byte] >> bit & 1 == 1 {
+                        return glib::Propagation::Stop;
+                    }
                     if held.held.replace(key.hardware_keycode()) != key.hardware_keycode() {
                         say(&Event::Chord(index));
                     }
@@ -200,6 +207,9 @@ impl Live {
             if held.held.get() == key.hardware_keycode() {
                 held.held.set(0);
             }
+            let mut down = held.down_at_focus.get();
+            down[key.hardware_keycode() as usize / 8] &= !(1 << (key.hardware_keycode() % 8));
+            held.down_at_focus.set(down);
             glib::Propagation::Proceed
         });
         // A press in the page is a person going to type there: the keyboard goes to the page, as the window's own call gives it.
@@ -236,11 +246,13 @@ impl Live {
         let _ = self.view.load_url(&keep_fragment(&current, url));
     }
 
-    /// The keyboard goes to `window`; a chord still held was begun elsewhere, and is a new press here. X gives a key to the
+    /// The keyboard goes to `window`; a key still down was begun elsewhere, and a press of it is not told as a chord here until
+    /// it has been released, so a chord the window took is not taken again by the page it opens. X gives a key to the
     /// deepest window under the pointer that selects it, at or below the focus window, so a view the keys are not given
     /// to selects none: a pointer resting over the page does not take the window's keys.
     fn focus(&mut self, window: u64) {
         self.page.held.set(0);
+        self.page.down_at_focus.set(if window == self.inner { self.x.keys_down() } else { [0; 32] });
         self.keys(window == self.inner);
         self.x.focus(window);
     }
