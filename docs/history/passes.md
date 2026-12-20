@@ -4017,3 +4017,30 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       86 minutes (the build 12, the review 26, the fixes 12, the last round 11, the move and the records 3, the wait
       for the hosted run 22), past the hour this page's standard gives a code change, by the review's blocker and
       the two rounds.
+- Status says that no daemon answered, and a computer with no link to the hub says so, 2026-12-20, six commits from
+    a written brief and a records commit: one builder, two reviewers (the second read the reworked design), a round
+    of fixes after each that was not reviewed again.
+    - A session operating the product had seen on 2026-12-18 that the hub's status reads a computer with no daemon
+      as a hello that ended after 0 bytes (STATUS-NO-DAEMON-READS-AS-EOF), and that a computer whose link to the hub
+      failed for days said so only in its daemon's log (HUB-LINK-FAILURE-TOLD-NOWHERE). The brief was written at
+      08:33 and the first build was done at 08:46: the status row's words, and the link's state kept in a file that
+      the computer's own status and the hub read.
+    - The first review came at 09:03 with one blocker: a computer declared only as a window computer never printed
+      its own link line, since the status asked only the computers that are declared to run a daemon. It also found
+      the file left behind where the link is never started, the removal of the file at the link's return held by no
+      test, and words that named the hub's daemon without saying whose it is. Its simpler design was taken in place
+      of a repair: the state is held in memory and told as one added field of the daemon's answer to the version
+      question, with no file. That field also gave the window its mark, which the brief had asked for only where it
+      needed no new wire field and the first build had left out. The rework was committed at 09:15 and 09:36.
+    - The second review came at 09:59 with no blocker and four things to fix: a link that is never started told
+      nothing on its own computer; the end of a run of failures at the link's return was held only by a test of a
+      pure function, so that deleting it passed every other test; a constant only a test read, with a comment that
+      said the status reads it; and words saying nothing answered where an ssh server had answered and refused. The
+      fixes were made at 10:11, with the session skill's words for a failed send and the skill hash list at 10:13.
+    - The commits were moved onto `main` as the held chord's landing had left it and the records commit was made at
+      10:18. The scoped local gate was green on the tip at 10:25, and the branch's hosted Rust run, started at
+      10:19, was green, all 46 jobs, at 10:42; `main` took the seven commits by fast-forward and the push ended at
+      10:46. From the brief to `main`: 133 minutes (the build 13, the first review 17, the rework 33, the second
+      review 23, the fixes 14, the move and the records 5, the wait for the hosted run 24, the push and its checks
+      4), more than twice the hour this page's standard gives a code change, by the first review's blocker, the
+      change of design it led to and the second review.
