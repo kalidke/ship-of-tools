@@ -47,5 +47,7 @@ fn a_sync_whose_ssh_never_answers_ends_at_its_bound() {
     std::io::Read::read_to_string(&mut child.stderr.take().unwrap(), &mut stderr).unwrap();
     println!("sync-bound: {status} after {took:?}: {}", stderr.trim());
     assert!(!status.success(), "a sync whose ssh never answered succeeded");
-    assert!(stderr.contains("ssh stubhub: did not exit within 30s"), "{stderr}");
+    // The bound's own words, and the one command that shows why this login could not sign in unasked.
+    assert!(stderr.contains("ssh stubhub did not finish within 30s"), "{stderr}");
+    assert!(stderr.contains("ssh -o BatchMode=yes stubhub true"), "{stderr}");
 }

@@ -186,14 +186,8 @@ fn sync(hub: Option<String>) -> Result<(), String> {
         return Ok(());
     }
     let mut ssh = std::process::Command::new("ssh");
-    ssh.args(topology::ssh_bridge::SSH_OPTS).args([hub.as_str(), "cat ~/.config/sot/hosts.toml"]);
-    let out = sot_containment::process()
-        .output(&mut ssh, topology::ssh_bridge::SSH_LOGIN_BOUND)
-        .map_err(|e| format!("ssh {hub}: {e}"))?;
-    if !out.status.success() {
-        return Err(format!("ssh {hub}: {}", String::from_utf8_lossy(&out.stderr).trim()));
-    }
-    let text = String::from_utf8(out.stdout).map_err(|_| format!("hub `{hub}`: hosts.toml is not UTF-8"))?;
+    let out = fetch_hosts(&mut ssh, &hub, topology::ssh_bridge::SSH_LOGIN_BOUND)?;
+    let text = String::from_utf8(out).map_err(|_| format!("hub `{hub}`: hosts.toml is not UTF-8"))?;
     let fetched = topology::parse(&text).map_err(|e| format!("hub `{hub}`: fetched hosts.toml rejected, keeping the local copy: {e}"))?;
     refuse_if_not_listed(&fetched, &me)?;
     if topology::read_hosts(&dest).ok().as_deref() == Some(text.as_str()) {
@@ -203,6 +197,33 @@ fn sync(hub: Option<String>) -> Result<(), String> {
     publish_synced(&dest, read.as_deref(), &text)?;
     println!("synced {} from {hub} ({} hosts, {} monitor targets)", dest.display(), fetched.hosts.len(), fetched.monitor.len());
     Ok(())
+}
+
+/// The hub's `hosts.toml`, read over `ssh` (the program is the caller's, so a test names a stand-in). `SSH_OPTS` has
+/// `BatchMode=yes`, so a login with no usable key, a password or passphrase to ask for, or an unknown host key ends
+/// at once with ssh's own reason, which is returned as it is; no removal makes the wait that remains impossible
+/// (a hub that accepts the connection and then never answers), so a run that reaches `bound` says what the person can
+/// check, where the bare "did not exit within" said only that a bound passed.
+fn fetch_hosts(ssh: &mut std::process::Command, hub: &str, bound: std::time::Duration) -> Result<Vec<u8>, String> {
+    ssh.args(topology::ssh_bridge::SSH_OPTS).args([hub, "cat ~/.config/sot/hosts.toml"]);
+    let check = format!("ssh -o BatchMode=yes {hub} true");
+    let out = sot_containment::process().output(ssh, bound).map_err(|e| match e.kind() {
+        std::io::ErrorKind::TimedOut => format!(
+            "ssh {hub} did not finish within {}s. ssh runs here with no terminal, so it cannot be asked for a password, a passphrase or a host key answer; \
+             this login may not be able to sign in to {hub} without being asked. To see why, run: {check}",
+            bound.as_secs()
+        ),
+        _ => format!("ssh {hub}: {e}"),
+    })?;
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr);
+        let err = err.trim();
+        return Err(match err.is_empty() {
+            true => format!("ssh {hub} ended with {} and said nothing; to see why, run: {check}", out.status),
+            false => format!("ssh {hub}: {err}"),
+        });
+    }
+    Ok(out.stdout)
 }
 
 /// Replaces this box's copy with the fetched `text`, only when the copy is still the version `sync` read before it

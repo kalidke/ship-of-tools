@@ -107,3 +107,40 @@ fn sync_replaces_only_the_version_it_read() {
     publish_synced(&dest, Some(newer), fetched).unwrap();
     assert_eq!(std::fs::read_to_string(&dest).unwrap(), fetched);
 }
+
+#[cfg(unix)]
+fn stand_in_ssh(dir: &std::path::Path, body: &str) -> std::process::Command {
+    let stub = dir.join("ssh");
+    sot_platform::test_exec::write_executable(&stub, format!("#!/bin/sh\n{body}\n"));
+    std::process::Command::new(stub)
+}
+
+/// An ssh that never answers ends at the bound, and the failure names what the person can check and the command that
+/// shows it, not only that a bound passed.
+#[cfg(unix)]
+#[test]
+fn a_sync_ssh_that_waits_forever_says_what_to_check() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut ssh = stand_in_ssh(dir.path(), "exec sleep 60");
+    let started = std::time::Instant::now();
+    let e = fetch_hosts(&mut ssh, "hub-box", std::time::Duration::from_secs(1)).unwrap_err();
+    assert!(started.elapsed() < std::time::Duration::from_secs(20), "{:?}", started.elapsed());
+    assert!(e.contains("did not finish within 1s"), "{e}");
+    assert!(e.contains("without being asked") && e.contains("password") && e.contains("host key"), "{e}");
+    assert!(e.contains("ssh -o BatchMode=yes hub-box true"), "{e}");
+}
+
+/// An ssh that refuses at once (no usable key) fails with ssh's own words, and one that says nothing names the check.
+#[cfg(unix)]
+#[test]
+fn a_sync_ssh_that_refuses_at_once_carries_its_own_reason() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let mut ssh = stand_in_ssh(dir.path(), "echo 'hub-box: Permission denied (publickey).' >&2\nexit 255");
+    let e = fetch_hosts(&mut ssh, "hub-box", std::time::Duration::from_secs(20)).unwrap_err();
+    assert_eq!(e, "ssh hub-box: hub-box: Permission denied (publickey).");
+    let mut ssh = stand_in_ssh(dir.path(), "exit 255");
+    let e = fetch_hosts(&mut ssh, "hub-box", std::time::Duration::from_secs(20)).unwrap_err();
+    assert!(e.contains("said nothing") && e.contains("ssh -o BatchMode=yes hub-box true"), "{e}");
+    let mut ssh = stand_in_ssh(dir.path(), "echo 'a = 1'");
+    assert_eq!(fetch_hosts(&mut ssh, "hub-box", std::time::Duration::from_secs(20)).unwrap(), b"a = 1\n");
+}

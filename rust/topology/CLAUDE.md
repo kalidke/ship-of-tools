@@ -42,7 +42,10 @@ of each.
    (at its next re-read, by size and modification time, never a watcher); the rename is not fsynced; whoever reaches
    the daemon's socket may send `topology.set` (the server's peer check and hello are the only gate); a file that is
    currently invalid is refused and the last good parse is kept; `sync` fetches the literal path
-   `~/.config/sot/hosts.toml` on the hub, not the hub's own `locate` answer.
+   `~/.config/sot/hosts.toml` on the hub, not the hub's own `locate` answer. A `sync` whose ssh fails says why: ssh's own
+   words for a refusal (`BatchMode=yes` ends a missing key, a password prompt and an unknown host key at once), the
+   command `ssh -o BatchMode=yes <hub> true` for an ssh that ends silent, and for a run that reaches `SSH_LOGIN_BOUND` that
+   the login may not sign in to the hub without being asked, never only that a bound passed (`fetch_hosts`).
 3. **A name that reaches ssh from the Rust tree is checked, and no shell runs on this end.** `SshRecipe::new` refuses a
    target or a host outside `[a-z0-9][a-z0-9._-]*` (so none begins with `-`); the argv is built, never a string a local
    shell parses, and the remote command is one argv element. `sotd topology sync --hub` takes a plain host name, a
@@ -283,7 +286,7 @@ One per guarantee. Library paths are under `rust/topology/src/`; daemon-half pat
 | # | guarantee | test |
 |---|---|---|
 | 1 | one grammar and search order | `tests.rs`: `v2_parses`, `two_hubs_fail`, `hub_must_be_listed`, `v2_hub_must_be_a_daemon_host`, `unknown_top_level_key_still_errors`, `unknown_host_key_is_a_collected_warning_not_an_error`, `duplicate_keys_and_labels_fail`, `locate_honours_sot_hosts`, `a_monitor_target_that_reads_as_an_ssh_option_is_refused`, `a_monitor_label_repeated_under_a_second_header_is_refused` |
-| 2 | one writer, serialized | `set_tests.rs`: `add_flag_remove_each_land_atomically_and_broadcast`, `non_hub_daemon_refuses`, `hand_edit_on_disk_is_picked_up_by_the_next_op_and_broadcasts_once`, `concurrent_edits_each_land`, `a_refused_edit_still_announces_the_hand_edit_it_noticed`; `cli_tests.rs`: `sync_replaces_only_the_version_it_read`, `sync_refuses_a_fetched_file_that_does_not_list_self`, `resolve_hub_prefers_the_local_copy_over_a_disagreeing_flag` |
+| 2 | one writer, serialized | `cli_tests.rs`: `a_sync_ssh_that_waits_forever_says_what_to_check`, `a_sync_ssh_that_refuses_at_once_carries_its_own_reason`; `set_tests.rs`: `add_flag_remove_each_land_atomically_and_broadcast`, `non_hub_daemon_refuses`, `hand_edit_on_disk_is_picked_up_by_the_next_op_and_broadcasts_once`, `concurrent_edits_each_land`, `a_refused_edit_still_announces_the_hand_edit_it_noticed`; `cli_tests.rs`: `sync_replaces_only_the_version_it_read`, `sync_refuses_a_fetched_file_that_does_not_list_self`, `resolve_hub_prefers_the_local_copy_over_a_disagreeing_flag` |
 | 3 | names checked before ssh | `ssh_bridge_tests.rs`: `recipe_rejects_a_leading_dash_in_either_half`, `recipe_rejects_grammar_outside_a_plain_host_name`, `argv_has_no_shell_and_the_stated_option_set`; `cli_tests.rs`: `sync_refuses_a_hub_that_is_not_a_plain_host_name`; the launcher: `scripts/tests/test-launcher-leases.ps1` (Windows PowerShell 5.1, release-gate.yml, not run by the landing job) |
 | 4 | sharing off | `ssh_bridge_tests.rs`: `argv_has_no_shell_and_the_stated_option_set`; `relay_units_tests.rs`: `relay_ssh_turns_multiplexing_off_over_an_ssh_config_that_turns_it_on` |
 | 5 | one login per computer | `link/tests.rs`: `one_link_carries_control_rows_and_pages_as_channels`; the window's `net/transport/tests.rs`: `a_remote_host_costs_one_login_for_control_pages_and_rows`; `link/tests.rs`: `a_login_that_ends_before_its_answer_names_its_stderr_line`; `dial_tests.rs`: `a_dropped_dial_takes_its_ssh_tree` (the daemon's start is contained); the exception's reason is the clippy allow's; the release gate's pane-timing route counts one relay hop per window run (`ui/app/native_pane_tests.rs`) |
