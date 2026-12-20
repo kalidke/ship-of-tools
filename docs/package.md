@@ -281,6 +281,15 @@ link from it; and the window puts `[no hub link]` on that computer's row of its 
 `version.query` answer, which an older window or daemon ignores, so "since" starts again with the daemon that tells
 it, and the window, which asks each daemon it is connected to once a minute, marks only a computer it is connected
 to.
+Also on `main` since that day, used by no person yet, after a session operating the product saw on 2026-12-20 that
+mail filed to a Codex session at rest after an interrupted turn started no turn: such a session says that its mail
+waits. Codex (0.177.3, measured in an isolated program on Linux) accepts the daemon's queued request, holds it
+while the conversation's last turn was interrupted, and runs it when the next turn ends, and nothing a second
+process does starts it. So after an interrupt of the session's current turn the window's Sessions list marks the
+session `[mail waits]` and `sotd status` names it and says to type a prompt in it, until the conversation's next
+prompt; a send still says `filed`, nothing is typed into the session, and `sot-fe restart` still refuses it, since
+a restart would end the conversation (CODEX-MAIL-WAITS-AFTER-AN-INTERRUPT, Closed, which has the limits: the mark
+follows the last interrupt the session's hooks told, so a missed hook or an older install hides it).
 A session that uses the shared workspace reported on 2026-12-17 a fault of it that the second candidate
 carries: between the server's answer to a person's change and the next read, the hub's answers held the change
 nowhere (SHARED-ANSWERED-CHANGE-ABSENT-UNTIL-THE-NEXT-READ, Closed). On `main` since 2026-12-20, used by no person

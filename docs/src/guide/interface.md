@@ -198,7 +198,10 @@ modes. Details of each built-in mode are on the [Modes](modes.md) page.
   agent was started without Ship of Tools' Codex hooks (for example, it was
   already running when its computer moved to this version), so mail sent to it
   waits for its next turn instead of starting one; see
-  [Messaging](messaging.md). The row is colored by the
+  [Messaging](messaging.md). A Codex session can show `[mail waits]` instead: its
+  last turn was interrupted, and Codex holds a request to read mail until the
+  session's next turn has ended, so type a prompt in that session. The tag goes
+  when a prompt is sent there. The row is colored by the
   agent's [work state](../concepts/work-state.md) and ends with the reason the
   agent last reported. A computer's own row in the Sessions list can show
   `[no hub link]`: that computer's daemon holds no link to the hub, so mail

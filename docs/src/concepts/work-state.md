@@ -66,6 +66,9 @@ reads red too, and so does a menu you open (`/model`, `/resume`) until it closes
 When you interrupt a Codex turn whose prompt recorded its conversation and turn ids, the row releases its
 working colour and any permission dialog. A declared wait, question or unread result shows again. A late
 tool return or Stop leaves the current turn alone when its turn id proves it began earlier. A root prompt missing either id clears the previous owner.
+The interruption is remembered until the session's next prompt: Codex holds a request to read mail while a
+conversation's last turn was interrupted, so the Sessions list shows `[mail waits]` on that session; see
+[Messaging](../guide/messaging.md).
 
 These facts live in the comm registry, next to each session's handle, which is
 why another agent — and every frontend attached to the backend — sees the same

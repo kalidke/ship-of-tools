@@ -304,7 +304,7 @@ Waking:
   text anywhere, a comment included, is run with the three arguments), or the launcher's own status 69 with its `ccx: no queue:` line (no binary, or one whose help
   names no queue command with both options). It is tried again no sooner than 600 s, whatever mail comes. Everything
   else is unclear: the bound, a signal, a start that failed, any other status, a status 0 without that
-  acknowledgment. The CLI's own errors remain unclear, including a missing rollout before the first turn.
+  acknowledgment. The CLI's own errors remain unclear, including its refusal of a conversation that has had no prompt yet (measured on Codex 0.177.3 in an isolated program: `no rollout found for thread id`).
   The command is a contained child (containment's `Signal::output`) with a bound of 10 s for the launcher and the
   command together; at the bound its whole tree is asked to end and the outcome is unclear. Each row's look runs on a
   blocking thread the tick never waits for, so a command that hangs holds no other row's wake; once the daemon's child

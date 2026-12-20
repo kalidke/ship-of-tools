@@ -707,7 +707,7 @@ of each.
   another new conversation. A session runs it only on its person's word, naming the session, and never for its own (the
   skills say so); the daemon refuses a session in a turn only while the registry is readable and the leg's hooks reach its
   own entry (rows' contract, Limits of `workspace.restart`), so the help and the skills say to run it when the session is
-  at rest. `tests/test-sot-fe-restart.sh`, against a stub daemon, is in the Windows agents job of `release-gate.yml`.
+  at rest. `tests/test-sot-fe-restart.sh`, against a stub daemon, is in the hermetic agents step of the Linux slow-checks job of `release-gate.yml`, and no hosted Windows job runs it.
 - `sot-fe shown [--timeout <s>]` (`sot-fe/sot-fe-shown.sh`, `send_shown`) reads what the window in use shows through one
   `fe.shown.read` (wire guarantee 18, server guarantee 17), never a second, and changes nothing; it waits 10 s. It prints one
   fact a line: the window with the ages of its input and its report, the session, `covered:` when the window draws no preview pane (a drawer
@@ -722,7 +722,7 @@ of each.
   another session or none, 2 with `refused <code>: <the daemon's words>` for `no_window`, `away` or `no_report`
   (`not_a_window` is the answer of the window's own report, which the verb never sends), with `refused unsupported: ...` for a daemon that answers the op as unknown, and with `refused: no answer
   within <n> s.`; 1 for usage (any argument, or a flag of another verb) with nothing sent. `tests/test-sot-fe-shown.sh`,
-  against a stub daemon, is in the Windows agents job of `release-gate.yml`.
+  against a stub daemon, is in the hermetic agents step of the Linux slow-checks job of `release-gate.yml`, and no hosted Windows job runs it.
 - `sot-fe shared read [<project> | .]` and `sot-fe shared change --stdin` (`sot-fe/sot-fe-shared.sh`, `send_shared_read` and
   `send_shared_change`) are a session's access to the shared workspace of the person whose computer runs it, with that
   person's rights, through one `shared.row_read` or one `shared.row_change` (shared's contract, guarantee 21). Both work
@@ -743,7 +743,7 @@ of each.
   that it is older than the change) and for a daemon that does not know the op, 3 for a change queued and not answered: do
   not send it again, read the project to see whether it was applied. Each wait is past the daemon's bounds, and
   `case_each_wait_is_past_the_daemons_own_bounds` reads them from `shared_service.rs`. `tests/test-sot-fe-shared.sh`, against
-  a stub daemon, is in the Windows agents job of `release-gate.yml`; it runs under bash 3.2.
+  a stub daemon, is in the hermetic agents step of the Linux slow-checks job of `release-gate.yml`, and no hosted Windows job runs it; it runs under bash 3.2.
 - Still elsewhere, listed so a reader finds them: the shell daemon client `comm/lib/comm-lib-client.sh`
   (`sot_daemon_endpoint`, `sot_relay_endpoint`, `sot_oneshot_request`, `sot_pty_input`); the hooks' scripts, the Codex
   skills and plugin, and the two messaging skills (`sot-comm`, `sot-session-start`) in `comm/work_state/` and
