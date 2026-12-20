@@ -1,5 +1,10 @@
 Part of rows: see ../../rust/backend/src/rows/CLAUDE.md (work-state).
 
+Windows and Unix use the same five scripts and work-state writer. On Windows the first Codex prompt
+can precede registration. Its five-minute turn mark carries the root pair as JSON after `codex:`.
+A join from that mark commits a machine prompt and its owner together. Unix marks keep their session key.
+See `case_windows_codex_join` and the installed commands in `rust/backend/tests/codex_windows.rs`.
+
 The Codex row hooks pass the root event's nonempty conversation and turn ids through the environment to the
 existing writes. A root prompt records the pair with its floor, clearing an earlier owner if either id is missing.
 A permission, tool return or Stop whose UUIDv7 timestamp predates the owner leaves the registry untouched. The Stop mark checks before mail, with the same lock wait. An unreadable entry or a

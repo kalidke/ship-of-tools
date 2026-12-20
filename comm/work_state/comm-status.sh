@@ -46,7 +46,8 @@
 #
 # The turn mark, $COMM_HOME/state/turn-<the self slot's path>, holds the time
 # of the session's last `prompt` (epoch seconds) and its session
-# ($CLAUDE_CODE_SESSION_ID, empty under Codex) until its `stop`. The turn that
+# ($CLAUDE_CODE_SESSION_ID, empty under Unix Codex, codex: and the JSON turn
+# pair under Windows Codex) until its `stop`. The turn that
 # joins starts before its row: its `prompt` found no row (a first start) or
 # set a floor that the join's new row replaced (a resume, a provisional row).
 # So the join starts that turn's floor from the mark, and the turn's Stop ends
@@ -148,16 +149,27 @@ case "${SELF_FILE:-}" in
     ""|*__nopane.txt) ;;
     *) TURN_MARK="$COMM_HOME/state/turn-$(printf '%s' "$SELF_FILE" | tr -c 'A-Za-z0-9._-' '_')" ;;
 esac
+# Windows Codex joins inside its first prompt. Carry that prompt's JSON pair through the
+# mark so an Interrupt can release even the bootstrap turn, without a second state write.
+mark_owner="${CLAUDE_CODE_SESSION_ID:-}"
+if [ "${SOT_AGENT_KIND:-}" = codex ] && _sot_is_windows; then
+    mark_owner="codex:${SOT_CODEX_TURN:-}"
+fi
 case "$VERB" in
     prompt) [ -z "$TURN_MARK" ] || { mkdir -p "$COMM_HOME/state" \
-                && printf '%s %s\n' "$(date +%s)" "${CLAUDE_CODE_SESSION_ID:-}" > "$TURN_MARK"; } 2>/dev/null || true ;;
+                && printf '%s %s\n' "$(date +%s)" "$mark_owner" > "$TURN_MARK"; } 2>/dev/null || true ;;
     stop)   [ -z "$TURN_MARK" ] || rm -f "$TURN_MARK" 2>/dev/null || true ;;
     join)
         { read -r MARK_AT MARK_SESSION < "$TURN_MARK"; } 2>/dev/null || exit 0
         case "$MARK_AT" in ''|*[!0-9]*) exit 0 ;; esac
         [ "$(( $(date +%s) - MARK_AT ))" -le 300 ] || { rm -f "$TURN_MARK" 2>/dev/null; exit 0; }
-        [ "$MARK_SESSION" = "${CLAUDE_CODE_SESSION_ID:-}" ] || exit 0
-        VERB=prompt COMM_STATUS_ORIGIN=machine COMM_STATUS_MACHINE_TURN=1 ;;
+        if [ "${SOT_AGENT_KIND:-}" = codex ] && _sot_is_windows; then
+            case "$MARK_SESSION" in codex:*) export SOT_CODEX_TURN="${MARK_SESSION#codex:}" SOT_CODEX_PROMPT=1 ;; *) exit 0 ;; esac
+        else
+            [ "$MARK_SESSION" = "$mark_owner" ] || exit 0
+            COMM_STATUS_MACHINE_TURN=1
+        fi
+        VERB=prompt COMM_STATUS_ORIGIN=machine ;;
 esac
 
 # Self-gate: only a joined comm agent (a session with a self row) reports.

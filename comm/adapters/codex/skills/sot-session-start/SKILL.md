@@ -29,8 +29,10 @@ handle what it prints.
 & $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" comm-poll.sh
 ```
 
-Use `sot-comm` for later sends and manual polls. No idle wake, end-of-turn
-mail check or work state is available on this host. The rest applies to Unix.
+Use `sot-comm` for the work-state rules, sends and polls. If Stop reports
+unread mail, poll and handle it before ending the turn. Mail at rest
+needs a prompt. Row skills and selection sharing are unavailable.
+The rest applies to Unix.
 
 ## Linux and macOS
 

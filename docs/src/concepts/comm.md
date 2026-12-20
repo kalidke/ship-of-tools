@@ -30,8 +30,8 @@ which files it. A successful send answers `filed -> @handle` when the
 message has reached the inbox.
 
 A Windows Codex session reads its handoff and polls once at startup. It
-sends and polls on request after that. Later messages wait in the inbox
-until the next poll. There is no work-state hook or idle wake.
+checks mail again at turn end and sends and polls on request. Mail
+arriving at rest waits for a prompt.
 
 In sessions with hooks, the end-of-turn check announces unread directed
 mail, so a busy session can read it before the turn ends. If a poll

@@ -186,8 +186,8 @@ installs the agent integration:
 | `~/.claude/settings.json`, `~/.claude-auth/<name>/settings.json` | two hook entries, merged in without removing yours: `Stop` (the end-of-turn mail check) and `PreToolUse` on `Bash` (the subagent mail guard), each calling a script under `~/.sot-comm/bin`. The work-state hooks an earlier release merged in are removed, but only a command that is exactly one that release wrote; every other hook, a compound command of yours included, stays. A link is followed and its target written once; an account folder with no `settings.json` is skipped |
 | `~/.codex/skills/` | the Codex skills `sot-comm`, `sot-session-start`, `sot-chat-post` and `sot-chat-pair` |
 | `~/.codex/AGENTS.md` | the repo's `AGENTS.md`, installed when none is there and replaced only while the installed file holds "Codex sessions in Ship of Tools"; any other file there is left alone and a warning says to merge by hand |
-| `~/.agents/plugins/sot-comm/`, `~/.agents/plugins/marketplace.json` | the Codex work-state hook plugin; written whether or not Codex is installed, and registered with `codex plugin add sot-comm@sot-local` when it is |
-| `$CODEX_HOME/plugins/cache/sot-local/sot-row/<version>/` | On Unix, each `ccx` launch enables the cached `sot-row@sot-local` plugin for that session. Its skills are `julia-repl`, `project-log`, `show-result`, `sitrep`, `sot-shared`, `sot-status` and `worktree`. Its selection hook runs at each prompt in a Codex session started by Ship of Tools. Its binding hook records the root conversation ID at session start and on each prompt. |
+| `~/.agents/plugins/sot-comm/`, `~/.agents/plugins/marketplace.json` | On Unix the installer writes the Codex work-state plugin and registers it with `codex plugin add sot-comm@sot-local` when Codex is installed. Windows leaves these files alone. |
+| `$CODEX_HOME/plugins/cache/sot-local/sot-row/<version>/` | On Windows the row enables five work-state hooks including the turn-end mail check. On Unix, each `ccx` launch enables the cached `sot-row@sot-local` plugin for that session. Its skills are `julia-repl`, `project-log`, `show-result`, `sitrep`, `sot-shared`, `sot-status` and `worktree`. Its selection hook runs at each prompt in a Codex session started by Ship of Tools. Its binding hook records the root conversation ID at session start and on each prompt. |
 
 `~/.claude` and `~/.codex` follow `CLAUDE_CONFIG_DIR` and `CODEX_HOME` when
 those are set; `~/.sot-comm` follows `SOT_COMM_HOME`. The other paths do not
@@ -210,15 +210,20 @@ touched. The two mail hooks remain in your settings and do nothing in a session
 that has not joined the Ship of Tools session registry; `SOT_COMM_HOOKS=off`
 turns the Claude Code hooks off entirely.
 
-The four Claude onboarding skills in `~/.claude/skills` and the three global
+The four Claude onboarding skills in `~/.claude/skills` and the four global
 Codex skills in `~/.codex/skills` use the same update rule. In each shipped
 skill directory the installer replaces matching files and removes every other file, including files you added, without a backup.
 On Unix the installer replaces the entire `$CODEX_HOME/plugins/cache/sot-local/sot-row/` folder without a backup.
-Windows skips this step. The Windows launch disables both Ship of Tools plugins for that session.
-Globally installed skill files can still appear in Codex. Their shell commands may require Git Bash.
-Each `ccx` launch enables the row skills even if your configuration disables the plugin.
+On Windows the installer publishes a hooks-only plugin in the same cache. It replaces the hooks file in
+one rename. If another installer or an open file blocks the update, close it and retry. Check the named
+folder for your own files before moving anything. No plugin setting is written to your Codex configuration.
+The Windows row enables `sot-row@sot-local` and disables any earlier `sot-comm@sot-local` for its own launch.
+A plain Codex session runs none of the new hooks. An earlier plugin may still be enabled outside a row.
+An unescaped path such as `C:\Users` made its JSON invalid. A valid older copy can still run if trusted.
+
+On Unix each `ccx` launch enables the row skills even if your configuration disables the plugin.
 The row plugin has no marketplace entry, so `codex plugin list` omits it and `codex plugin add` cannot enable it globally.
-A personal configuration that explicitly enables the cached plugin also loads the skills in plain Codex.
+On Unix a personal configuration that explicitly enables the cached plugin also loads the skills in plain Codex.
 
 The installer itself edits no shell profile. If no Julia 1.12 or newer is
 found and juliaup is not installed, it runs the juliaup installer, which adds
@@ -298,8 +303,10 @@ Then, by hand:
   `$CLAUDE_CONFIG_DIR/settings.json` when it is set, and from each
   `~/.claude-auth/<name>/settings.json`; where one of these is a link, edit the
   file it points to, once;
-- if Codex is installed, remove the `sot-comm@sot-local` plugin (it is listed
-  by `codex plugin list`);
+- if `codex plugin list` shows `sot-comm@sot-local`, remove it with `codex plugin remove sot-comm@sot-local`.
+  This includes a plugin left by an older Windows install.
+- on Windows close your Codex rows, then remove `$CODEX_HOME/plugins/cache/sot-local/sot-row/`.
+  The default Codex home is `~/.codex`. Leave other cached plugins in place.
 - on Unix, run `codex plugin remove sot-row@sot-local` to delete the cached row plugin, or delete `$CODEX_HOME/plugins/cache/sot-local/sot-row/` by hand. Its skills are `julia-repl`, `project-log`, `show-result`, `sitrep`, `sot-shared`, `sot-status` and `worktree`;
 - remove the installer’s `$CODEX_HOME/plugins/cache/sot-local/.sot-row.install/` staging directory after all installers have exited;
 - remove the `sot-local` entry from `~/.agents/plugins/marketplace.json`, or
@@ -362,10 +369,12 @@ check, pinning a version, and rolling back are in
   Missing programs and unknown layouts give an error before a session
   is created. Use a CLI that accepts `--no-daemon` and the permission
   flags above (tested with 0.179.0). An older CLI may exit in the pane.
-  For mail, keep the `cmd` folder of Git for Windows and `jq.exe` on the
-  daemon's `PATH`. Codex needs the installed `sot-session-start` and `sot-comm`
-  skills. `[Manual mail]` means it can send and poll. Windows Codex has no
-  idle wake, work state, row skills or selection sharing.
+  For mail and work state, keep the `cmd` folder of Git for Windows and `jq.exe` on the
+  daemon's `PATH`. Codex needs the installed `sot-session-start` and `sot-comm` skills.
+  The row uses Windows PowerShell 5.1 even if you use pwsh or set `CODEX_POWERSHELL_PATH`.
+  If the system shell is missing, launch fails. In `/hooks` check that each of the five
+  events has one active command. `[Manual mail]` means the session checks mail at startup
+  and turn end. Windows Codex has no idle wake, row skills or selection sharing.
 - **Julia 1.12** or newer. The installer installs it with juliaup when
   missing; an existing juliaup only gets the 1.12 channel added, not made the
   default. The daemon runs the `julia` that `SOT_JULIA_BIN` names, else juliaup's

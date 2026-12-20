@@ -64,8 +64,8 @@ daemon starts capsules and lists them, but does not hold them up.
 When a session's agent restarts, or you reopen a session that ended, the agent starts a fresh conversation.
 Claude Code and Codex read the handoff file (`dev/output/handoff-<handle>.md` in the project, when present).
 On a Windows host, Codex joins in its first turn and polls once after the handoff. Sessions shows
-`[No handle]` until the join and `[Manual mail]` afterward. Ask it to check later mail. There is
-no idle wake, work state, row skills or selection sharing. An earlier
+`[No handle]` until the join and `[Manual mail]` afterward, alongside the work state and reason.
+The agent checks mail at turn end. There is no idle wake, row skills or selection sharing. An earlier
 conversation comes back only when asked: `/resume` inside Claude Code, `ccb --continue` / `ccx --continue` from a
 terminal, or a reauth (`/reauth`), which continues the same conversation on the new account.
 

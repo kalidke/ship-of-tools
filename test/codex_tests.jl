@@ -46,6 +46,9 @@ end
 
 @testset "codex hooks payload" begin
     check_hooks_payload(ShipTools.CODEX_HOOKS_JSON_SRC, ["UserPromptSubmit", "PostToolUse", "Stop", "Interrupt", "PermissionRequest"])
+    # The old Windows publisher inserted the home literally. A usual path makes invalid JSON.
+    old = replace(read(ShipTools.CODEX_HOOKS_JSON_SRC, String), raw"$HOME" => raw"C:\Users\example")
+    @test !success(pipeline(`jq empty`; stdin = IOBuffer(old), stderr = devnull))
     # The global plugin is the shipped work-state plugin, including its original command bytes.
     for (path, digest) in [(ShipTools.CODEX_HOOKS_JSON_SRC, "ba8781383f18e1ec51cc2a11fb572a4c230993987afb7753a803ca90b6b05583"),
                            (joinpath(ShipTools.CODEX_PLUGIN_SRC, ".codex-plugin", "plugin.json"), "332fb2edaf3cf0e1e0bb9b5114fd9938b9ef97b0ae2d8521be1b4d946b3711c5")]
@@ -175,11 +178,11 @@ end
             name, market = id.captures
             cache = joinpath(ShipTools.codex_home(), "plugins", "cache", market, name)
             @test !ispath(joinpath(marketplace, name))
-            @test !occursin(name, read(joinpath(marketplace, "marketplace.json"), String))
+            Sys.iswindows() || @test !occursin(name, read(joinpath(marketplace, "marketplace.json"), String))
             @test !ispath(cfg)
             @test readdir(joinpath(ShipTools.codex_home(), "skills")) == ["sot-chat-pair", "sot-chat-post", "sot-comm", "sot-session-start"]
             if Sys.iswindows()
-                @test !ispath(cache) && !ispath(joinpath(dirname(cache), ".sot-row.install"))
+                @test isdir(cache) && !ispath(marketplace)
                 return
             end
             root = joinpath(cache, only(readdir(cache)))
@@ -255,10 +258,32 @@ end
                 in_home(home, "PATH" => tools) do
                     cache = joinpath(ShipTools.codex_home(), "plugins", "cache", "sot-local", "sot-row")
                     if rule === :windows
-                        ShipTools._publish_row_tree(cache; windows = true) do stage
-                            error("Windows tried to build the row plugin in $stage")
+                        publish() = ShipTools._install_row_plugin(ShipTools.codex_home(); windows = true)
+                        publish()
+                        root = joinpath(cache, only(readdir(cache)))
+                        @test readdir(root) == [".codex-plugin", "hooks"]
+                        hooks = joinpath(root, "hooks", "hooks.json")
+                        query = raw""".hooks | to_entries[] | [.key, (.value | length), (.value[].hooks | length),
+                            .value[].hooks[].commandWindows] | @tsv"""
+                        lines = readlines(`jq -r $query $hooks`)
+                        @test length(lines) == 5
+                        for line in lines
+                            event, groups, commands, command = split(line, '\t')
+                            @test groups == commands == "1"
+                            source = ShipTools.CODEX_HOOKS_JSON_SRC
+                            script = basename(readchomp(`jq -r --arg e $event '.hooks[$e][0].hooks[0].command' $source`))
+                            @test occursin(script, command) && occursin(raw"$env:SOT_GIT_BASH", command)
+                            @test !occursin(home, command)
                         end
-                        @test !ispath(dirname(cache))
+                        tree = plugin_tree(cache)
+                        publish()
+                        @test plugin_tree(cache) == tree
+                        write(hooks, "previous")
+                        publish()
+                        @test plugin_tree(cache) == tree
+                        write(joinpath(cache, "personal"), "keep")
+                        @test_throws "does not belong" publish()
+                        @test read(joinpath(cache, "personal"), String) == "keep"
                         return
                     end
                     scratch = joinpath(mkpath(dirname(cache)), ".sot-row.install")

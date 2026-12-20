@@ -20,6 +20,16 @@ codex_marker="$SOT_COMM_HOME/state/dialog-codex-turn.marker"
 early=01990000-0001-7000-8000-000000000001
 late=01990000-0002-7000-8000-000000000001
 
+case_windows_codex_join() (
+    seed idle
+    export OS=Windows_NT SOT_AGENT_KIND=codex SOT_WORKSPACE_ID=codex-turn
+    jq -n '{agents:{}}' > "$REGISTRY"
+    codex_hook UserPromptSubmit "a b" one '{"prompt":"[sot-comm] Run the sot-session-start skill"}' &&
+        seed idle && "$ST" join &&
+        codex_facts '.floor=="machine" and .codex_turn==["a b","one"]' &&
+        codex_hook Interrupt "a b" one && codex_facts '.state=="idle" and .codex_turn==null'
+)
+
 case_codex_interrupt() (
     seed idle
     codex_hook UserPromptSubmit a one && "$ST" waiting build && codex_hook PermissionRequest a one || exit 1

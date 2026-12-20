@@ -47,7 +47,7 @@ pub(crate) fn handoff_line(handle: &str, cwd: &std::path::Path) -> Option<String
         .then(|| format!("HANDOFF: read {file} before other work; it is this session's recovery file."))
 }
 
-/// A Windows Codex row joins from its first prompt. Mail is manual until the row hooks are available.
+/// A Windows Codex row joins from its first prompt. Mail at rest needs a manual poll.
 pub(super) fn manual_mail(env: &Env) -> bool {
     cfg!(windows) && env.text("SOT_AGENT_KIND") == "codex" && env.get_nonempty("SOT_WORKSPACE_ID").is_some()
 }
@@ -135,14 +135,14 @@ fn start_lines(env: &Env, ctx: &crate::comm::identity::context::Context, handle:
     if let Some(line) = handoff_line(handle, &std::env::current_dir().unwrap_or_default()) {
         o.out(line);
     }
-    if manual_mail(env) {
-        o.out("Windows Codex: send and poll manually with the sot-comm skill. No idle wake or work state.");
-        return;
-    }
     if let Some(line) = open_question_line(ctx, handle) {
         o.out(line);
     }
     o.out(WORKSTATE_RULE);
+    if manual_mail(env) {
+        o.out("Windows Codex pins Windows PowerShell 5.1 for this row even with pwsh or a different shell override. Use the sot-comm skill for every script. Check mail on a Stop request and poll manually at rest. No row skills or selection.");
+        return;
+    }
     o.out(CAPABILITIES);
     if let Some(line) = row_note(env) {
         o.out(line);

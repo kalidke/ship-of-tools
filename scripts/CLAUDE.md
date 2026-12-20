@@ -238,6 +238,16 @@ launch starts a window and never stops on an update. The entry is `install.sh` (
 (Windows), a bootstrap that fetches and verifies a pack and runs its `sotd install` (`rust/backend/src/install/`),
 where every rule of install lives once for all three systems.
 
+Windows Codex installation (`src/adapters.jl` and `src/codex.jl`, tested by `test/codex_windows.jl` in
+the Windows Julia job) publishes `sot-row@sot-local` in the effective Codex cache. It takes the marked
+stage's lock by exclusive open. A live publisher fails a competitor's install by name. A dead one's
+handle closes and the next install rebuilds the stage. A foreign stage, reparse point, unexpected
+destination or failed rename reports the path and leaves no successful version stamp. A single rename
+publishes the first tree. The Windows version's manifest is fixed, so an update validates the layout
+and replaces only `hooks/hooks.json` in one rename. There is no remove-first fallback. A change to
+the layout or manifest needs a new publication rule before it ships. No Windows marketplace or personal
+plugin setting changes. Unix publication and migration keep their own rules.
+
 Guarantees, each with the mechanism it rests on. Install:
 - One verdict. Every run ends in exactly one line, `PASS: Ship of Tools <v> at <short> on this computer`, `ONE STEP
   LEFT: <steps>` (exit 0: the install is whole) or `FAIL: <check>: <detail>` (exit 1; 2 for a refusal), on standard

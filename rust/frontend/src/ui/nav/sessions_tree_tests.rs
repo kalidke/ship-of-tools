@@ -130,18 +130,19 @@ fn build_session_row_appends_the_account_suffix_when_not_default() {
 }
 
 #[test]
-fn a_codex_pane_without_row_services_names_the_limits_and_offers_no_restart() {
+fn a_windows_codex_pane_shows_its_reason_and_names_the_remaining_limits() {
     let mut w = ws_info("proj", "sot-be-proj");
     w.codex_terminal_only = true;
     w.runtime = "capsule".into();
     w.phase = Some("ready".into());
     let text = State::build_session_row(&"remote".into(), &w).label;
-    assert!(text.contains("[No handle] No idle wake, work state, row skills or selection"), "{text}");
+    assert!(text.contains("[No handle] No idle wake, row skills or selection"), "{text}");
     w.agent_handle = "pinned".into();
+    w.agent_summary = "checking results".into();
     for label in ["proj", ""] {
         w.label = label.into();
         let text = State::build_session_row(&"remote".into(), &w).label;
-        assert!(text.contains("[ready] [Manual mail] No idle wake, work state, row skills or selection"), "{text}");
+        assert!(text.contains("[ready] [Manual mail] checking results · No idle wake, row skills or selection"), "{text}");
         assert!(!text.contains("restart"));
     }
 }

@@ -47,6 +47,7 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 _envelope="$(cat)"
 [ "${SOT_AGENT_KIND:-}" != codex ] || [ ! -r "$COMM_HOME/bin/codex-turn.sh" ] || . "$COMM_HOME/bin/codex-turn.sh" <<< "$_envelope"
 tool="$(printf '%s' "$_envelope" | jq -r '.tool_name // ""' 2>/dev/null || true)"
+tool="${tool%$'\r'}"
 
 # comm-lib.sh, in the comm home's bin first (update_comm puts every script
 # there), then next to this file: the fallback pair the hook uses for
@@ -232,6 +233,7 @@ _hb_context
 # sot_registry_read: 0 my row on stdout, 1 no row, 2 unreadable (a lib that
 # cannot be sourced is 2 too, never "no row"); only a row prints anything.
 row="$( ( . "$hb_lib" >/dev/null 2>&1 || exit 2; sot_registry_read "$NAME" ) | jq -r '(.floor // "") + "|" + (.status_at // "")' 2>/dev/null || true)"
+row="${row%$'\r'}" # native jq
 [ -n "$row" ] || exit 0
 
 floor="${row%%|*}"; at="${row#*|}"

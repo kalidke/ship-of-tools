@@ -39,7 +39,8 @@ Supervisor:
   A reset replays its command. The supervisor supplies the project folder to ConPTY. No wrapper process
   stays in the session. The first turn joins under the pinned identity, deriving a handle for an unnamed
   row. The list sends the declared handle and `codex_terminal_only`. The window labels the limits even
-  on a remote computer. `work_state::shown_of` returns no state for this leg. No mail wake or restart mark
+  on a remote computer. `work_state::shown_of` reads the same bound state and reason as on Unix.
+  Stop checks mail on a busy row. No idle mail wake or restart mark
   applies. See `tests/codex_windows.rs` and the agents contract, guarantees 3, 6 and 10.
 - One guard per row. Every change to a row's supervisor (create, start on attach, the boot resume, the watchdog's
   restart, reauth, destroy) and a join's save holds the row's one lifecycle guard for its whole duration and rechecks
@@ -423,9 +424,11 @@ its name:
   The next prompt removes the shell dialog marker. Other Interrupts have no effect. Child events, an absent or
   incomplete owner, an inconclusive Stop-mark check or an older binary follow the ordinary rules.
 - The hooks use the event ids alone. A conversation switch keeps the preceding floor up to the first prompt, and
-  a join can restore it from the existing pre-join mark. The mail tick and feedback file retain their session keys.
-  A compaction with no prompt takes no ownership. The matching Interrupt write and a late event remain
-  to be observed in a real row (docs/defects.md: CODEX-TURN-OWNERSHIP-LIMITS).
+  a join can restore it from the existing pre-join mark. On Windows the bootstrap prompt precedes
+  registration. Its mark carries the JSON pair and join restores the machine floor and owner together
+  so even this first turn can be interrupted. The mail tick and feedback file retain their session keys.
+  A compaction with no prompt takes no ownership. A real row interrupt and a late event remain to be observed
+  (docs/defects.md: CODEX-TURN-OWNERSHIP-LIMITS).
   The Stop mark checks ownership once, so a new prompt between that mark and the mail tick lets the earlier Stop
   write the tick and raise a hold.
   If neither Stop nor Interrupt closed the owner and the next prompt write is lost, the newer turn runs unowned

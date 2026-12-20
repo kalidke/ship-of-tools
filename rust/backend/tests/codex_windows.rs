@@ -14,8 +14,8 @@ const FOLDER: &str = "one's & %PATH% É";
 const FLAGS: &[&str] = &[
     "--dangerously-bypass-approvals-and-sandbox", "--dangerously-bypass-hook-trust",
     "--no-alt-screen", "--no-daemon", "-c", "plugins.sot-comm@sot-local.enabled=false",
-    "-c", "plugins.sot-row@sot-local.enabled=false",
-    "Run the sot-session-start skill now using its Windows PowerShell instructions. Take this row's identity only from a successful BOOTSTRAP-ARM line with identity=ok. On failure or mismatch, report the problem in this pane and stop without claiming a handle. Read the HANDOFF file if given before other work, then run comm-poll.sh exactly once and handle the mail.",
+    "-c", "plugins.sot-row@sot-local.enabled=true",
+    "[sot-comm] Run the sot-session-start skill now using its Windows PowerShell instructions. Take this row's identity only from a successful BOOTSTRAP-ARM line with identity=ok. On failure or mismatch, report the problem in this pane and stop without claiming a handle. Read the HANDOFF file if given before other work, then run comm-poll.sh exactly once and handle the mail.",
 ];
 
 fn request(project: &Path) -> Value {
@@ -264,7 +264,7 @@ async fn pinned_mail_and_handoff_in_two_projects_survive_reset_with_an_outer_ide
         let result = transcript(&project).await;
         assert!(result.contains(&format!("BOOTSTRAP-ARM handle={name} identity=ok WAKE: n/a\nHANDOFF:")), "{result}");
         assert!(result.contains(&format!("recover {name}\nfirst poll\n[now] [peer:repo] {name}\nsecond poll\nNo new messages.")), "{result}");
-        assert!(!result.contains("Work-state ("));
+        assert!(result.contains("Work-state ("), "{result}");
         assert_eq!(entry(&env, &row).await["agent_handle"], name);
         rows.push((row, project));
     }
@@ -346,6 +346,54 @@ if ($LASTEXITCODE) { throw 'despawn failed' }
     assert!(letters.contains("literal $(no command)") && letters.contains("hello"), "{letters}");
     let state = entry(&env, &row).await;
     assert_eq!(state["agent_handle"], "sender");
-    assert_eq!(state["agent_state"], "");
+    assert_eq!(state["agent_state"], "idle");
+    assert_eq!(state["agent_summary"], "check spaces");
+    env.kill_daemon_bounded().await;
+}
+
+#[tokio::test]
+async fn installed_hooks_through_powershell_preserve_bytes_ownership_permission_mail_and_interrupt() {
+    let _serial = SERIAL.lock().await;
+    let env = mail_daemon("cxhooks");
+    let home = env.home_root.join("codex");
+    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../src/ShipTools.jl");
+    let mut julia = std::process::Command::new("julia");
+    julia.args(["--startup-file=no", "-e", "include(ARGS[1]); ShipTools._install_row_plugin(ARGS[2])"]).arg(src).arg(&home);
+    sot_platform::test_wait::run_within(&mut julia, Duration::from_secs(90)).ok();
+    let old = home.join("plugins/cache/sot-local/sot-comm/0.1.0");
+    fs::create_dir_all(old.join(".codex-plugin")).unwrap();
+    fs::create_dir(old.join("hooks")).unwrap();
+    fs::write(old.join(".codex-plugin/plugin.json"), r#"{"name":"sot-comm","version":"0.1.0","hooks":"./hooks/hooks.json"}"#).unwrap();
+    fs::write(old.join("hooks/hooks.json"), include_str!("../../../comm/adapters/codex/hooks.json")).unwrap();
+    fs::write(home.join("config.toml"), "[plugins.\"sot-comm@sot-local\"]\nenabled=true\n").unwrap();
+    let bin = env.comm_root.join("bin");
+    for script in ["comm-status-working.sh", "comm-status-heartbeat.sh", "comm-status-idle.sh",
+                   "codex-status-interrupted.sh", "codex-status-blocked.sh", "comm-status.sh"] {
+        fs::rename(bin.join(script), bin.join(format!("{script}.original"))).unwrap();
+        let recorder = if script == "comm-status.sh" {
+            r#"#!/usr/bin/env bash
+printf '%s\n' "$1" >> writes
+exec /usr/bin/bash "$0.original" "$@"
+"#
+        } else {
+            r#"#!/usr/bin/env bash
+printf '%s\n' "${0##*/}" >> calls
+cat > input
+if [ "$BYTE_PROBE" = yes ]; then printf 'café 王\n'; exit 23; fi
+exec /usr/bin/bash "$0.original" < input
+"#
+        };
+        fs::write(bin.join(script), recorder.replace("\r\n", "\n")).unwrap();
+    }
+    let project = env.workspace_project_root.join("folder hooks & Co");
+    fs::create_dir_all(&project).unwrap();
+    fs::write(project.join("hooks.cjs"), include_str!("support/codex_hooks.cjs")).unwrap();
+    let script = format!("node.exe hooks.cjs before\nif ($LASTEXITCODE) {{ throw 'bootstrap hook failed' }}\n{START}\nnode.exe hooks.cjs after\nexit $LASTEXITCODE");
+    let (row, project) = exercise(&env, "hooks", &script).await;
+    let result = transcript(&project).await;
+    assert!(result.contains("checks finished"), "{result}");
+    let state = entry(&env, &row).await;
+    assert_eq!(state["agent_state"], "waiting");
+    assert_eq!(state["agent_summary"], "build");
     env.kill_daemon_bounded().await;
 }

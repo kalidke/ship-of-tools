@@ -192,8 +192,8 @@ The remaining concepts below still reach shared fields through `impl State` bloc
 
 ## Owns
 - When the daemon sets `codex_terminal_only`, `sessions_tree::build_session_row` shows `[No handle]`
-  until a declaration and `[Manual mail]` afterward. It lists the missing services on any window. See
-  `a_codex_pane_without_row_services_names_the_limits_and_offers_no_restart`.
+  until a declaration and `[Manual mail]` afterward. It shows the reason or state and lists the missing
+  services on any window. See `a_windows_codex_pane_shows_its_reason_and_names_the_remaining_limits`.
 - The winit loop, frame pacing and the exit path: `app/`.
 - The render stack (glyph text, the cell backend, textured quads, the surface and capture) and the frame's one render
   pass: `render/`, `render/pass/`.

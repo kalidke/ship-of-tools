@@ -17,8 +17,9 @@ You start and switch them from [Sessions mode](modes.md). A dedicated
 **On a Windows host**, Ctrl+Enter opens a Codex prompt with scrollback.
 Its first turn joins the mail network, reads any handoff and polls once.
 With `[Manual mail]` you can ask it to send or check messages. If `[No handle]`
-persists, check the pane for a startup error. Idle wake, work state, row
-skills and selection sharing apply to Claude Code and to Codex on Linux and macOS.
+persists, check the pane for a startup error. The row shows its work state
+and checks mail before ending a turn. Windows Codex lacks idle wake, row
+skills and selection sharing.
 
 ## What Ship of Tools adds to the agent
 

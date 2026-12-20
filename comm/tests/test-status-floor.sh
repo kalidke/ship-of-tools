@@ -380,6 +380,7 @@ check "the kinds sentence is the same in the three full statements of the rule" 
 
 echo ""
 . "$(dirname "${BASH_SOURCE[0]}")/status_floor/codex_turn.sh"
+check "the Windows bootstrap prompt owns the floor after join and releases it on Interrupt" case_windows_codex_join
 check "Codex Interrupt releases only its root turn and preserves a declared wait" case_codex_interrupt
 check "a late Codex Stop writes nothing and leaves unread mail for its owner" case_codex_late_stop
 check "a late Codex tool return or permission leaves the newer dialog intact" case_codex_late_tool

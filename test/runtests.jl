@@ -24,6 +24,11 @@ end
 # The whole suite runs in a home of its own, so a test that sets no home still never writes in the real one.
 mktempdir() do suite_home
     in_home(suite_home) do
+        if ARGS == ["codex-windows"]
+            Sys.iswindows() || error("the native Codex installer tests need Windows")
+            include("codex_windows.jl")
+            return
+        end
         @testset "Ship of Tools" begin
             include("codex_tests.jl")
             include("publish_tests.jl")

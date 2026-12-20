@@ -467,6 +467,7 @@ fi
 # sot_registry_read as above (0 a row, 1 no row, 2 unreadable); only a row
 # prints anything, so no row and unreadable are both "|".
 row_facts="$( ( . "$FE_LIB" >/dev/null 2>&1 || exit 2; sot_registry_read "$NAME" ) | jq -r '(.floor // "") + "|" + (if .question != null then "blocked" elif .done == true then "done" else "" end)' 2>/dev/null)"
+row_facts="${row_facts%$'\r'}" # native jq
 [ -n "$row_facts" ] || row_facts="|"
 origin="${row_facts%%|*}"; parked="${row_facts#*|}"
 stored_origin="$origin"

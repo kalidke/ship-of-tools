@@ -34,10 +34,11 @@ quoted, pass each argument separately and quote a literal handle. If
 
 Use `--file` for a complex message. Check `$LASTEXITCODE` and the send
 verdict. Use `& $env:SOTD_BIN` for `sotd`. This row uses a named pipe and
-the `sot-session-start` skill for its first turn. After that poll manually,
-including for chat. There is no automatic wake, restart remedy, end-of-turn
-check or row color. Skip the work-state instructions below. The Unix
-examples keep their own shell syntax.
+the `sot-session-start` skill for its first turn. Follow the work-state
+instructions below using the PowerShell forms above. When Stop reports
+mail, poll and act before ending the turn. Mail at rest needs a prompt,
+including for chat. Restart cannot enable idle wake. Row skills and
+selection sharing are unavailable.
 
 ## Core Commands
 

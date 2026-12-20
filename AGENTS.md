@@ -23,9 +23,10 @@ separately and keep the quotes around the path.
 ```
 
 Use this prefix for every installed script below. Use `& $env:SOTD_BIN` for
-`sotd`. The daemon uses a named pipe. Mail after startup waits for a manual
-poll. Skip the idle wake and work-state instructions below on Windows,
-including automatic hook and stamping rules. The Unix forms follow.
+`sotd`. The daemon uses a named pipe. The work-state rules below apply.
+When Stop reports mail, poll and handle it before ending the turn. Mail
+at rest needs a prompt. Row skills and selection sharing are unavailable.
+Use the PowerShell forms above in place of the Unix commands below.
 
 - Your comm handle was announced in your first turn: `@<repo>-<host>`, derived
   from your project folder, or the handle your row was created with. The CLI toolbox lives in `~/.sot-comm/bin/`:

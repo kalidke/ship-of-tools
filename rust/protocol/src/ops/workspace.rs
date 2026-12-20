@@ -173,7 +173,7 @@ pub struct WorkspaceListEntry {
     /// "codex" | "none". The FE renders a per-agent sigil from this.
     #[serde(default)]
     pub agent: String,
-    /// A Windows Codex pane without idle wake or work state. Independent of the window's OS.
+    /// A Windows Codex pane without idle wake, row skills or selection. Independent of the window's OS.
     #[serde(default, skip_serializing_if = "crate::chat::is_false")]
     pub codex_terminal_only: bool,
     /// The sot-comm handle the spawned agent should join as. These

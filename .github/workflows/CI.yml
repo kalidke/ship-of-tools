@@ -1,6 +1,6 @@
 name: CI
 on:
-  # Pushes to main, to stable and to pass/** and fix/** branches (and runs by hand) -- not tags, not pull
+  # Pushes to main, to stable and to pass/**, fix/** and agents/codex-windows branches (and runs by hand) -- not tags, not pull
   # requests (decided 2026-09-08: not the per-PR workflow; see rust.yml). A Julia change meets its
   # Julia jobs on its branch, never first on main. A push to stable, the branch that holds the published
   # release's manual, runs only the docs job, which deploys the stable manual.
@@ -13,6 +13,7 @@ on:
       - stable
       - "pass/**"
       - "fix/**"
+      - agents/codex-windows
     paths:
       - "agents/**"
       - "comm/**"
@@ -92,6 +93,29 @@ jobs:
           files: lcov.info
           token: ${{ secrets.CODECOV_TOKEN }}
           fail_ci_if_error: false
+  codex-windows:
+    name: Julia 1.12 - Windows Codex installer
+    if: ${{ github.ref != 'refs/heads/stable' }}
+    runs-on: windows-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1.12'
+      - name: Check Git for Windows and jq
+        run: |
+          $git = (Get-Command git.exe -ErrorAction Stop).Source
+          $bash = Join-Path (Split-Path (Split-Path $git)) 'bin\bash.exe'
+          & $bash --version
+          if ($LASTEXITCODE) { throw 'Git Bash failed' }
+          if (!(Get-Command jq.exe -ErrorAction SilentlyContinue)) { choco install jq --yes --no-progress }
+          jq.exe --version
+      - name: Install twice and exercise publication failures
+        timeout-minutes: 6
+        run: julia --startup-file=no --project=. test/runtests.jl codex-windows
   # ADR 0049, User isolation: every Pluto notebook runs in a Distributed worker that checks a cluster cookie, so
   # another account's connection to a worker port runs nothing. The behaviour is the OS's (loopback sockets, process
   # spawning), so it runs on all three.

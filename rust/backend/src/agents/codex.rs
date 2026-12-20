@@ -5,15 +5,26 @@ use std::path::{Path, PathBuf};
 
 pub(super) fn argv(path: Option<&OsStr>, cwd: Option<&Path>) -> Result<Vec<String>, String> {
     let mut command = resolve(path, cwd)?;
+    #[cfg(windows)]
+    powershell()?;
     command.extend([
         "--dangerously-bypass-approvals-and-sandbox", "--dangerously-bypass-hook-trust",
         "--no-alt-screen", "--no-daemon",
-        // The first turn uses the installed global skills. Neither hook plugin runs on this leg.
+        // Only the cache plugin owns the five events. The bootstrap is a machine prompt.
         "-c", "plugins.sot-comm@sot-local.enabled=false",
-        "-c", "plugins.sot-row@sot-local.enabled=false",
-        "Run the sot-session-start skill now using its Windows PowerShell instructions. Take this row's identity only from a successful BOOTSTRAP-ARM line with identity=ok. On failure or mismatch, report the problem in this pane and stop without claiming a handle. Read the HANDOFF file if given before other work, then run comm-poll.sh exactly once and handle the mail.",
+        "-c", "plugins.sot-row@sot-local.enabled=true",
+        "[sot-comm] Run the sot-session-start skill now using its Windows PowerShell instructions. Take this row's identity only from a successful BOOTSTRAP-ARM line with identity=ok. On failure or mismatch, report the problem in this pane and stop without claiming a handle. Read the HANDOFF file if given before other work, then run comm-poll.sh exactly once and handle the mail.",
     ].map(String::from));
     Ok(command)
+}
+
+/// Codex otherwise prefers an override or pwsh and can fall back to cmd. Only the row pins the measured shell.
+#[cfg(windows)]
+pub(super) fn powershell() -> Result<PathBuf, String> {
+    std::env::var_os("SystemRoot").map(PathBuf::from)
+        .map(|root| root.join("System32/WindowsPowerShell/v1.0/powershell.exe"))
+        .filter(|exe| exe.is_absolute() && exe.is_file())
+        .ok_or_else(|| "Codex row hooks require Windows PowerShell 5.1 under SystemRoot. Cannot use pwsh or cmd.".into())
 }
 
 /// The program and its leading arguments. Only inspect files, including at workspace.create.

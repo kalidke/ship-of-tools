@@ -165,7 +165,13 @@ of each.
    The source names and output shape come from the installed Codex 0.171.0 schemas. Live delivery awaits the check
    in `CODEX-ROOT-THREAD-HOOKS`. The binding command runs independently at the same event.
    The installer publishes the plugin in the versioned Codex cache on Unix, replacing the product's whole folder.
-   Windows skips this publish. Its interactive recipe disables both Ship of Tools plugins for the session.
+   On Windows the same cache name holds only a manifest and the five work-state events, generated from
+   `comm/adapters/codex/hooks.json`. The Windows installer skips marketplace registration, migration and
+   `codex plugin add`. It leaves the person's configuration and any earlier global plugin untouched.
+   Earlier Windows installs substituted a raw home path. The `\U` in `C:\Users` invalidates the JSON.
+   A plain session cannot run those invalid definitions. A valid older copy can still run if enabled
+   and trusted. The row disables that plugin for itself. The cache command exits outside a Codex row.
+   Distribution's contract covers the Windows lock and atomic publish. The following rules describe Unix.
    With no cached plugin, Codex 0.171.0 rendered the prompt with the ccx override,
    zero row skills and no warning. A retry restores a displaced tree.
    Only this publish takes a nonblocking lock. A dead holder releases it. A live holder makes a competing install
@@ -251,14 +257,18 @@ of each.
 10. **The daemon builds Windows Codex's argv. Unix Codex uses `ccx`.** On Windows the supervisor receives
     the program and leading arguments of guarantee 3 followed by `--dangerously-bypass-approvals-and-sandbox`,
     `--dangerously-bypass-hook-trust`, `--no-alt-screen`, `--no-daemon` and two `-c` overrides disabling
-    `sot-comm@sot-local` and `sot-row@sot-local`. It runs that command directly in ConPTY with the project
+    `sot-comm@sot-local` and enabling `sot-row@sot-local`. It runs that command directly in ConPTY with the project
     as its working directory. The last argument is one fixed prompt naming the installed `sot-session-start`
     skill. The first turn joins through messaging's existing bootstrap. Only a confirmed handle permits a
     handoff read and then one poll. The prompt includes no path or handle. A reset replays it. Nothing
     types into the pane or starts a shell on the create loop. Windows PowerShell invokes the absolute
     `SOT_GIT_BASH` from platform's `host::paths::git_bash`, or reports its absence. The installed
     `comm-windows.sh` adds Git's tools only to the child shell's path and passes arguments separately.
-    The session can send and poll. It has no idle wake, work state, row skills or selection. The Unix recipe
+    The row sets `CODEX_POWERSHELL_PATH` to the system Windows PowerShell. Absence refuses launch,
+    another override or pwsh on the path is logged, and the bootstrap says which shell runs. Each
+    `commandWindows` requires 5.1 and passes the script as data with inherited input, output and exit code.
+    The fixed `[sot-comm] ` prefix identifies a machine prompt. The row shows work state and checks mail
+    at Stop. It has no idle wake, row skills or selection. The Unix recipe
     migration is the last landing, after Windows sessions prove the hooks, queue and selection. It moves Unix
     launch and queue resolution together to Rust and retires the row role of `ccx` and the Codex marker.
     Until then `ccx` owns Unix flags and trust and Rust owns both on Windows.

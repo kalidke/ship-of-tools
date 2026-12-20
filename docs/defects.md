@@ -694,9 +694,17 @@ owned by `docs/CLAUDE.md`.
   an absent program and a missing Node must leave no new row. A present but unusable executable or an old
   CLI can still exit in the pane. Confirm that the installed agent discovers the session-start skill,
   keeps its supplied handle across a reset, reads a distinctive handoff before one waiting letter and
-  can reply, then polls later mail only when asked. Check a refused join in the pane and verify
-  `[No handle]` or `[Manual mail]` from another computer too. There should be no restart advice.
-  Idle wake, work state, row skills and selection sharing await their own integration.
+  can reply. Check a refused join in the pane and verify `[No handle]` or `[Manual mail]` from
+  another computer too. Confirm that `/hooks` shows one active command for each of the five events.
+  Check green on a prompt, red with a permission reason, green on return and release at Stop or
+  Escape. Send mail while busy, see one hold and one poll, then send at rest and expect no wake.
+  The hosted stand-in runs the installed commands through Windows PowerShell 5.1. Only a real session
+  can prove discovery, shell choice, trust policy and timing. Try a host with pwsh present too.
+  An older Windows install may have registered `sot-comm@sot-local`. It wrote the home path into
+  JSON verbatim. The `\U` in `C:\Users` is an invalid escape (checked with jq), so those definitions
+  cannot run. Plain Codex can still load a valid older enabled and trusted copy. Verify both cases
+  outside a row. The installer leaves those files alone and the row disables that plugin for its own
+  launch. There should be no restart advice. Idle wake, row skills and selection sharing remain open.
 
 - **CHAT-PAIR-STOPPED-BY-CLASSIFIER** [session] Seen on 2026-11-25, at a session's first pairing in use: its person asked a
   Claude session to pair its project with a channel, and Claude Code's automatic permission mode refused the session's

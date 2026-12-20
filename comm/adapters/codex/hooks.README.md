@@ -16,6 +16,12 @@ like a Claude Code session does:
 | `Interrupt`         | `codex-status-interrupted.sh` | matching root turn releases its floor and permission wait |
 | `PermissionRequest` | `codex-status-blocked.sh`  | dialog / red until the call returns |
 
+On Windows the installer derives the cache plugin's `commandWindows` from this table and leaves
+the global plugin alone. A row enables only the cache plugin. Windows PowerShell 5.1 runs Git Bash by
+absolute path, passing the dispatcher path and script name as data. No PowerShell pipeline reads the
+hook's input or output. Without a Codex row the command exits before running Bash. Check all five events
+in the row with `/hooks`. Global registration and `ccx` below describe Unix.
+
 In a row, a root prompt records its conversation and turn ids with its working state. A late permission,
 tool return or Stop with a UUIDv7 timestamp earlier than the recorded turn leaves the current turn alone. A held Stop keeps the owner
 until the matching Stop finishes. A matching Interrupt ends the working state and permission wait and preserves
@@ -46,11 +52,11 @@ idle — recomputed on every write. Every script self-gates on
 the pane's registry row, so codex sessions **outside** Ship of Tools are
 silent no-ops.
 
-`ShipTools.update_comm()` deploys the file into the sot-comm plugin under
+On Unix `ShipTools.update_comm()` deploys the file into the sot-comm plugin under
 `$CODEX_HOME` (`codex plugin add` re-copies it on every run, so a repo edit does
 propagate — verified).
 
-## Hooks in the row plugin
+## Unix hooks in the row plugin
 
 The separate `sot-row` plugin uses `agents/codex/row-hooks.json`. On `SessionStart` and `UserPromptSubmit` it
 saves the root conversation UUID from the event's `session_id` in the file named by the Codex leg.

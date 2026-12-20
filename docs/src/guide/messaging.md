@@ -8,10 +8,9 @@ bundled skills, and you can use the same scripts from any shell.
 
 **Codex on a Windows host** reads any handoff file and checks mail once
 when it starts. Sessions shows `[Manual mail]` after the agent declares
-its handle. Later mail waits in the inbox until you ask Codex to check
-it. You can ask it to send a message to another handle at any time.
-There is no idle wake or work state, even when your window runs on
-another computer.
+its handle. At turn end, unread mail holds the turn so the agent can
+read it. If mail arrives at rest, ask Codex to check it. Sessions shows
+the work state and reason even when your window runs on another computer.
 
 If you see `[No handle]`, check the pane. The first turn may still be
 running. If the join failed, the agent reports why and leaves the mail
@@ -80,7 +79,7 @@ goes shows its latest end only, and the window marks only a computer it is conne
 ## When a message wakes the recipient
 
 These wake and restart instructions apply to Claude Code and to Codex on Linux and macOS.
-On Windows, ask Codex to poll for later messages, including chat posts.
+On Windows, ask Codex to poll for messages received at rest, including chat posts.
 
 An idle session does not have to be polling. A message that lands for a session
 wakes it with one short fixed line, and the session reads its messages itself

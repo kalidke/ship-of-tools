@@ -34,7 +34,8 @@ Address:
   its named pipe. A missing pin, a slot inconsistent with the project or the row, or a failed declaration
   cannot confirm an identity. Only `BOOTSTRAP-ARM handle=<handle> identity=ok WAKE: n/a` confirms it.
   The session reports failure or mismatch in the pane even on exit zero. On success it reads any named
-  handoff before one poll. No status join or work-state directions apply. The hosted Windows cases in
+  handoff before one poll. The join sends `comm-status.sh join` to the row's absolute Git Bash and
+  prints the work-state rule. Stop holds for unread mail as on Unix. The hosted Windows cases in
   `tests/codex_windows.rs` exercise the shell commands in a capsule, a reset, a wrong root and two rows.
 - A handle belongs to one row at a time and survives restarts, compactions and clears: the row's self file and rows'
   declaration keep it, and a newer join moves it (rows' `set_agent_handle`). A process acts as a row's handle only from
@@ -297,7 +298,7 @@ Waking:
   every exit. A boot look refused by contention stays pending until it can read the box. `attempt_tests.rs::a_typing_attempt_owns_the_row_until_it_ends` and
   `tests/comm_wake.rs::a_page_reply_and_a_wake_never_type_at_once` prove the guard; the latter suite also observes two
   concurrent replies and an unsent reply left untouched by later wakes. Unreadable Stop-mark bytes refuse a reply.
-- Windows Codex sessions send and poll manually. The wake skips them even after they join.
+- Windows Codex sessions poll at startup, on a Stop request and on demand. The wake skips them even after they join.
   `not_woken_by_mail` is false there because a restart cannot enable the service. The queue rules below
   apply to Unix Codex rows.
 - A Codex row is never typed into for mail (`wake/codex.rs`): a composer that reads empty on the served screen can

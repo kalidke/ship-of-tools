@@ -273,9 +273,7 @@ fn joined(env: &Env, mut o: Out, ctx: &Context, ask: Ask, wait: std::time::Durat
     }
     let _ = std::fs::OpenOptions::new().create(true).append(true).open(ctx.inbox_dir().join(format!("{name}.jsonl")));
     let manual = super::start::manual_mail(env);
-    if !manual {
-        status_join(env);
-    }
+    status_join(env);
     if !declare(env, &mut o, ctx, &name) && manual {
         return o.exit(1);
     }
@@ -351,7 +349,13 @@ fn status_join(env: &Env) {
         return;
     }
     #[cfg(windows)]
-    let Some(bash) = env.get("PATH").and_then(sot_platform::host::paths::git_bash) else {
+    let bash = if super::start::manual_mail(env) {
+        env.get_nonempty("SOT_GIT_BASH").map(std::path::PathBuf::from).filter(|p| p.is_absolute())
+    } else {
+        env.get("PATH").and_then(sot_platform::host::paths::git_bash)
+    };
+    #[cfg(windows)]
+    let Some(bash) = bash else {
         eprintln!("comm-join: cannot run comm-status.sh without Git for Windows Bash");
         return;
     };

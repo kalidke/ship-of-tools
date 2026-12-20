@@ -196,12 +196,61 @@ end
 const ROW_PLUGIN_VERSION = "0.1.0"
 const ROW_PLUGIN_MANIFEST = """{"name": "sot-row", "version": "$ROW_PLUGIN_VERSION", "skills": "./skills/", "hooks": "./hooks/hooks.json"}\n"""
 
+const WINDOWS_ROW_MANIFEST = """{"name": "sot-row", "version": "$ROW_PLUGIN_VERSION", "hooks": "./hooks/hooks.json"}\n"""
+
+# The global plugin's event table is the only script list. No paths or input are interpolated into PowerShell.
+# A native command with inherited handles (no PowerShell pipeline) passes the hook's bytes in both directions.
+function _windows_row_hooks()
+    prefix = raw"""
+    if (!$env:SOT_WORKSPACE_ID -or $env:SOT_AGENT_KIND -ne 'codex') { exit 0 }
+    $ErrorActionPreference = 'Stop'
+    if ($PSVersionTable.PSVersion.Major -ne 5 -or $PSVersionTable.PSVersion.Minor -ne 1) { throw 'Codex row hooks require Windows PowerShell 5.1' }
+    if (!$env:SOT_GIT_BASH) { throw 'Codex row hooks need Git for Windows on the daemon PATH' }
+    & $env:SOT_GIT_BASH --noprofile --norc ($env:SOT_COMM_HOME + '/bin/comm-windows.sh')"""
+    transform = raw"""
+    .hooks[][].hooks[] |= (
+      (.command | split("/") | last) as $script |
+      if (.type != "command" or (.command != ("$HOME/.sot-comm/bin/" + $script))
+          or ($script | test("^[a-z-]+\\.sh$") | not)) then error("invalid Codex hook command") else
+        .commandWindows = ($prefix + " '" + $script + "'; exit $LASTEXITCODE") |
+        .command = .commandWindows
+      end)
+    """
+    read(`jq -e --arg prefix $prefix $transform $CODEX_HOOKS_JSON_SRC`, String)
+end
+
+struct _RowHandle
+    handle::Ptr{Cvoid}
+end
+Base.close(lock::_RowHandle) = ccall((:CloseHandle, "kernel32"), stdcall, Cint, (Ptr{Cvoid},), lock.handle)
+
+function _windows_row_lock(path)
+    # GENERIC_READ|WRITE, no sharing, OPEN_ALWAYS. The kernel releases this on process death.
+    handle = ccall((:CreateFileW, "kernel32"), stdcall, Ptr{Cvoid},
+                   (Cwstring, UInt32, UInt32, Ptr{Cvoid}, UInt32, UInt32, Ptr{Cvoid}),
+                   path, 0xc0000000, 0, C_NULL, 4, 0x80, C_NULL)
+    handle != Ptr{Cvoid}(-1) && return _RowHandle(handle)
+    code = ccall((:GetLastError, "kernel32"), stdcall, UInt32, ())
+    code == 32 && return nothing # ERROR_SHARING_VIOLATION
+    error("cannot open row plugin lock $path (Windows error $code)")
+end
+
+# lstat alone need not recognize every Windows reparse point, in particular a junction.
+function _row_entry(path)
+    if Sys.iswindows()
+        attrs = ccall((:GetFileAttributesW, "kernel32"), stdcall, UInt32, (Cwstring,), path)
+        attrs != typemax(UInt32) && !iszero(attrs & 0x400) && error("row plugin reparse point: $path")
+    end
+    lstat(path)
+end
+
 # An open, kernel-locked file belongs to its publisher until close or process death.
 # Keep the lock file between publishes so every caller locks the same inode.
 function _row_lock(path)
     fs = Base.Filesystem
-    entry = lstat(path)
+    entry = _row_entry(path)
     ispath(entry) && !isfile(entry) && error("row plugin lock does not belong to the installer: $path")
+    Sys.iswindows() && return _windows_row_lock(path)
     io = fs.open(path, fs.JL_O_CREAT | fs.JL_O_RDWR, 0o600)
     ccall(:flock, Cint, (Cint, Cint), fd(io), 6) == 0 && return io # LOCK_EX | LOCK_NB
     err = Base.Libc.errno()
@@ -211,9 +260,8 @@ function _row_lock(path)
 end
 
 function _publish_row_tree(build, dst; windows = Sys.iswindows())
-    windows && return
     scratch = joinpath(dirname(dst), "." * basename(dst) * ".install")
-    if !ispath(lstat(scratch))
+    if !ispath(_row_entry(scratch))
         # Publish the ownership mark with the directory, so a crash never leaves an ambiguous empty folder.
         mktempdir(mkpath(dirname(dst))) do fresh
             touch(joinpath(fresh, "sot-row-stage"))
@@ -225,15 +273,22 @@ function _publish_row_tree(build, dst; windows = Sys.iswindows())
         end
     end
     marker = joinpath(scratch, "sot-row-stage")
-    if !isdir(lstat(scratch)) || !isfile(lstat(marker)) || filesize(marker) != 0
+    if !isdir(_row_entry(scratch)) || !isfile(_row_entry(marker)) || filesize(marker) != 0
         error("row plugin staging path does not belong to the installer: $scratch")
     end
     lock = _row_lock(joinpath(scratch, "lock"))
+    windows && isnothing(lock) && error("another install is publishing the Windows row plugin at $dst")
     isnothing(lock) && return @info "Skipping row plugin: another install is publishing the same release"
     stage, previous = joinpath(scratch, "new"), joinpath(scratch, "previous")
     present(p) = ispath(lstat(p))
     restore() = !present(dst) && present(previous) && Base.Filesystem.rename(previous, dst)
     try
+        if windows
+            _row_entry(stage)
+            rm(stage; force = true, recursive = true)
+            build(stage)
+            return _publish_windows_row(stage, dst)
+        end
         restore()
         rm(previous; force = true, recursive = true)
         rm(stage; force = true, recursive = true)
@@ -250,11 +305,40 @@ function _publish_row_tree(build, dst; windows = Sys.iswindows())
     end
 end
 
-function _install_row_plugin(home, skillsrc = AGENT_SKILL_SRC)
-    _publish_row_tree(joinpath(home, "plugins", "cache", "sot-local", "sot-row")) do stage
-        names = readlines(CODEX_ROW_SKILL_LIST)
+# The first publish installs the whole folder. For this Windows version the manifest is immutable and
+# hooks.json is the only variable file. A single rename commits either case, even across process death.
+function _publish_windows_row(stage, dst)
+    src, target = stage, dst
+    if ispath(_row_entry(dst))
+        refuse(path) = error("row plugin path does not belong to the installer: $path")
+        for (dir, names) in ((dst, [ROW_PLUGIN_VERSION]), (joinpath(dst, ROW_PLUGIN_VERSION), [".codex-plugin", "hooks"]),
+                             (joinpath(dst, ROW_PLUGIN_VERSION, ".codex-plugin"), ["plugin.json"]),
+                             (joinpath(dst, ROW_PLUGIN_VERSION, "hooks"), ["hooks.json"]))
+            isdir(_row_entry(dir)) && readdir(dir) == names || refuse(dir)
+        end
+        manifest = joinpath(dst, ROW_PLUGIN_VERSION, ".codex-plugin", "plugin.json")
+        isfile(_row_entry(manifest)) && read(manifest, String) == WINDOWS_ROW_MANIFEST || refuse(manifest)
+        src, target = (joinpath(dir, ROW_PLUGIN_VERSION, "hooks", "hooks.json") for dir in (stage, dst))
+        isfile(_row_entry(target)) || refuse(target)
+    end
+    try
+        Base.Filesystem.rename(src, target)
+    catch err
+        error("cannot rename Windows row plugin into $target: $(sprint(showerror, err))")
+    end
+    isdir(stage) && rm(stage; recursive = true)
+end
+
+function _install_row_plugin(home, skillsrc = AGENT_SKILL_SRC; windows = Sys.iswindows())
+    _publish_row_tree(joinpath(home, "plugins", "cache", "sot-local", "sot-row"); windows) do stage
         root = joinpath(stage, ROW_PLUGIN_VERSION)
         metadata = mkpath(joinpath(root, ".codex-plugin"))
+        if windows
+            write(joinpath(metadata, "plugin.json"), WINDOWS_ROW_MANIFEST)
+            _write_codex_hooks(joinpath(mkpath(joinpath(root, "hooks")), "hooks.json"), _windows_row_hooks())
+            return
+        end
+        names = readlines(CODEX_ROW_SKILL_LIST)
         write(joinpath(metadata, "plugin.json"), ROW_PLUGIN_MANIFEST)
         _write_codex_hooks(joinpath(mkpath(joinpath(root, "hooks")), "hooks.json"),
                            read(joinpath(dirname(CODEX_ROW_SKILL_LIST), "row-hooks.json"), String))
