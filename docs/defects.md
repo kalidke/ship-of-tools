@@ -984,9 +984,12 @@ owned by `docs/CLAUDE.md`.
   in a source checkout can change a tracked file: the maintaining checkout's `examples/preview/pluto_demo.jl`, committed
   as Pluto 0.20.27 had saved it, was found modified, saved by the pinned 0.20.28 with its version line changed and
   Pluto's two package cells added. Since 2026-12-18 that notebook is committed as the pinned Pluto saved it under
-  Julia 1.13.0. `pluto_demo2.jl` is still as 0.20.27 saved it and is rewritten at its next open, and both are
-  rewritten when the pin in `julia/pluto/Project.toml` moves. The fix at each move of the pin: open both and commit
-  what Pluto saved.
+  Julia 1.13.0, and since 2026-12-20 `pluto_demo2.jl` is too, so an open under that Pluto and that Julia changes
+  neither. A test of the Pluto folder (`the example notebooks are committed as this Pluto saves them`) fails when an
+  example notebook's version line is not the pinned Pluto's, so a move of the pin in `julia/pluto/Project.toml` is not
+  landed until both are opened under it and committed. What is left: Pluto writes the Julia version into the
+  notebook's package cell, so an open under another Julia than 1.13.0 still rewrites the file, which the test does
+  not see; no fix is decided.
 
 ## pages
 

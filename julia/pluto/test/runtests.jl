@@ -132,6 +132,20 @@ function tree_listeners(pid::Integer)
     return found
 end
 
+# Pluto saves a notebook it opens, so an example notebook committed as another Pluto saved it is rewritten, in a source
+# checkout, by its first open under this one. Each is committed as the pinned Pluto saves it: a move of the pin fails
+# this until every example notebook has been opened under the new pin and committed.
+@testset "the example notebooks are committed as this Pluto saves them" begin
+    folder = joinpath(@__DIR__, "..", "..", "..", "examples", "preview")
+    notebooks = filter(readdir(folder; join = true)) do path
+        endswith(path, ".jl") && readline(path) == "### A Pluto.jl notebook ###"
+    end
+    @test length(notebooks) >= 2
+    for path in notebooks
+        @test (basename(path), readlines(path)[2]) == (basename(path), "# v$(pkgversion(Pluto))")
+    end
+end
+
 @testset "the session secret is drawn per session from the OS's generator" begin
     secrets = String[]
     for _ in 1:2
