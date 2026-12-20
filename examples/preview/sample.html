@@ -6,13 +6,11 @@
   <link rel="stylesheet" href="katex/katex.min.css">
   <script defer src="katex/katex.min.js"></script>
   <script defer src="katex/contrib/auto-render.min.js"></script>
-  <script defer>
+  <script>
     document.addEventListener("DOMContentLoaded", function () {
       renderMathInElement(document.body, {
         delimiters: [
-          { left: "$$", right: "$$", display: true },
           { left: "\\[", right: "\\]", display: true },
-          { left: "$", right: "$", display: false },
           { left: "\\(", right: "\\)", display: false },
         ],
         ignoredTags: ["script", "noscript", "style", "textarea", "pre", "code"],
@@ -64,7 +62,7 @@ pane reaches no internet address.
 <ul>
   <li>CSS layout (the centered 720px column, table borders, code styling), set in this file's own style block.</li>
   <li>Math drawn by KaTeX, a script library kept in the <code>katex</code> folder beside this page:
-  $e^{i\pi} + 1 = 0$ and the display block below.</li>
+  \(e^{i\pi} + 1 = 0\) and the display block below.</li>
   <li>Files beside the page: the figure and the movie below are <code>sample.png</code> and <code>sample.mp4</code>
   in this folder, which the daemon's page server serves with the page (a remote window fetches each one through its
   page proxy).</li>
@@ -75,11 +73,11 @@ Display math:
 </p>
 
 <p>
-$$
+\[
 \int_0^1 x^2 \, dx = \frac{1}{3}
 \qquad
 \sum_{k=1}^{n} k = \frac{n(n+1)}{2}
-$$
+\]
 </p>
 
 <h2>Figure and movie</h2>
@@ -108,14 +106,17 @@ end</code></pre>
 <h2>Table</h2>
 
 <table>
-  <tr><th>File</th><th>What the preview shows</th></tr>
-  <tr><td>text/markdown</td><td>headings, paragraphs, code and display math blocks</td></tr>
-  <tr><td>text/html</td><td>the live page, where the window can show one; otherwise the file's text</td></tr>
-  <tr><td>image/png</td><td>the picture fitted to the pane</td></tr>
+  <tr><th>File</th><th>What it is</th></tr>
+  <tr><td><code>katex/katex.min.css</code></td><td>KaTeX's stylesheet</td></tr>
+  <tr><td><code>katex/katex.min.js</code></td><td>KaTeX's script</td></tr>
+  <tr><td><code>katex/contrib/auto-render.min.js</code></td><td>the script that finds the math in this page's text</td></tr>
+  <tr><td><code>katex/fonts/</code></td><td>the fonts KaTeX's stylesheet names</td></tr>
+  <tr><td><code>sample.png</code></td><td>the figure</td></tr>
+  <tr><td><code>sample.mp4</code></td><td>the movie</td></tr>
 </table>
 
 <blockquote>
-<code>Ctrl+o</code> opens this file in the system browser.
+Every file this page loads is in its own folder.
 </blockquote>
 
 </body>
