@@ -147,6 +147,18 @@ fn page_for(path: &str, lan: Option<&str>) -> String {
         ("text/html", "", "<!doctype html><script>window.close()</script>".to_string())
     } else if path.starts_with("/popup") {
         ("text/html", "", "<!doctype html><a href='/elsewhere' target=_blank style='position:fixed;left:0;top:0;right:0;bottom:0'>x</a>".to_string())
+    } else if let Some(name) = path.strip_prefix("/example/") {
+        // a file of the repository's example pages (`examples/preview`), text only; the page itself carries one more
+        // script, which reports how many elements of KaTeX's output the finished document holds
+        let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/preview").join(name.split('?').next().unwrap_or(""));
+        match std::fs::read_to_string(&file) {
+            Ok(text) if name.starts_with("sample.html") => {
+                let probe = "<script>addEventListener('load',function(){fetch('/rep/katex?v='+document.querySelectorAll('.katex').length)})</script></body>";
+                ("text/html", "", text.replace("</body>", probe))
+            }
+            Ok(text) => (if name.ends_with(".css") { "text/css" } else { "text/javascript" }, "", text),
+            Err(_) => ("text/plain", "", String::new()),
+        }
     } else if path.starts_with("/get") {
         ("text/html", "", "<!doctype html><script>location.href='/download'</script>".to_string())
     } else if path.starts_with("/download") {

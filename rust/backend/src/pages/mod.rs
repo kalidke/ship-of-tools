@@ -74,3 +74,7 @@ fn random_token() -> Option<String> {
 #[cfg(all(test, windows))]
 #[path = "bind_tests.rs"]
 mod bind_tests;
+
+#[cfg(test)]
+#[path = "example_pages_tests.rs"]
+mod example_pages_tests;

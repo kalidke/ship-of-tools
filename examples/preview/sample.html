@@ -3,13 +3,23 @@
 <head>
   <meta charset="UTF-8">
   <title>Ship of Tools preview · HTML fixture</title>
-  <script>
-    window.MathJax = {
-      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']] },
-      svg: { fontCache: 'global' }
-    };
+  <link rel="stylesheet" href="katex/katex.min.css">
+  <script defer src="katex/katex.min.js"></script>
+  <script defer src="katex/contrib/auto-render.min.js"></script>
+  <script defer>
+    document.addEventListener("DOMContentLoaded", function () {
+      renderMathInElement(document.body, {
+        delimiters: [
+          { left: "$$", right: "$$", display: true },
+          { left: "\\[", right: "\\]", display: true },
+          { left: "$", right: "$", display: false },
+          { left: "\\(", right: "\\)", display: false },
+        ],
+        ignoredTags: ["script", "noscript", "style", "textarea", "pre", "code"],
+        throwOnError: false,
+      });
+    });
   </script>
-  <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js" async></script>
   <style>
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
@@ -45,29 +55,23 @@
 <h1>Ship of Tools HTML preview fixture</h1>
 
 <p>
-This file exists to exercise the <code>o</code>-key handoff that opens an
-<code>text/html</code> preview in the system browser. The chrome's
-markdown pipeline doesn't render CSS or fetch remote scripts, so a real
-browser is the place to see this rendered properly.
+This file shows how the preview pane draws a live page. Everything it loads is in this folder, because a page in the
+pane reaches no internet address.
 </p>
 
-<h2>Why the browser, not the chrome?</h2>
-
-<p>
-Four things on this page rely on the browser:
-</p>
+<h2>What the page shows</h2>
 
 <ul>
-  <li>CSS layout (the centred 720px column, table borders, code styling).</li>
-  <li>MathJax: $e^{i\pi} + 1 = 0$ and the display block below.</li>
-  <li>Network: the MathJax script loads from a CDN.</li>
+  <li>CSS layout (the centered 720px column, table borders, code styling), set in this file's own style block.</li>
+  <li>Math drawn by KaTeX, a script library kept in the <code>katex</code> folder beside this page:
+  $e^{i\pi} + 1 = 0$ and the display block below.</li>
   <li>Files beside the page: the figure and the movie below are <code>sample.png</code> and <code>sample.mp4</code>
   in this folder, which the daemon's page server serves with the page (a remote window fetches each one through its
   page proxy).</li>
 </ul>
 
 <p>
-Display math via MathJax:
+Display math:
 </p>
 
 <p>
@@ -97,26 +101,21 @@ dropped it.
 
 <h2>Code sample</h2>
 
-<pre><code>fn open_html_in_browser(html_bytes: &amp;[u8]) -&gt; std::io::Result&lt;()&gt; {
-    let path = std::env::temp_dir()
-        .join(format!("sot-preview-{}.html", unique_suffix()));
-    std::fs::write(&amp;path, html_bytes)?;
-    spawn_default_handler(&amp;path)
-}</code></pre>
+<pre><code>function area(r)
+    return pi * r^2
+end</code></pre>
 
 <h2>Table</h2>
 
 <table>
-  <tr><th>Mode</th><th>What renders inline</th><th>Open in browser?</th></tr>
-  <tr><td>text/markdown</td><td>headings, paragraphs, code, $$math$$ blocks</td><td>no — chrome handles it</td></tr>
-  <tr><td>text/html</td><td>fixed-width plain text fallback</td><td>yes — <code>o</code> from Preview focus</td></tr>
-  <tr><td>image/png</td><td>letterboxed quad</td><td>no</td></tr>
+  <tr><th>File</th><th>What the preview shows</th></tr>
+  <tr><td>text/markdown</td><td>headings, paragraphs, code and display math blocks</td></tr>
+  <tr><td>text/html</td><td>the live page, where the window can show one; otherwise the file's text</td></tr>
+  <tr><td>image/png</td><td>the picture fitted to the pane</td></tr>
 </table>
 
 <blockquote>
-The <code>o</code> binding is the smallest possible "open elsewhere" feature:
-write the cached preview bytes to a temp <code>.html</code> file, hand off
-to the OS default handler, return.
+<code>Ctrl+o</code> opens this file in the system browser.
 </blockquote>
 
 </body>

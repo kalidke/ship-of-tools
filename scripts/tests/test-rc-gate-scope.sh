@@ -262,6 +262,9 @@ tree_cases=(
     "rust/platform/src/x.rs|tree rust;"
     "docs/src/ref/keybindings.md|tree docs-keybindings;"
     "logo-wordmark-dark.png|tree logo;"
+    "examples/preview/sample.html|tree examples;"
+    "examples/preview/katex/katex.min.js|tree examples;"
+    "examples/preview/sample.png|"
     "logo-dark.png|"
     "logo.png|"
     "logo.ico|"
@@ -348,6 +351,7 @@ rust/frontend/src/ui/preview/replies_notice_tests.rs compiles logo.png in as a p
 rust/frontend/src/ui/preview/shown_view_tests.rs compiles logo.png in as the zoomed picture of one fixture, which only the native fixtures run, as above
 rust/frontend/src/net/transport/golden_tests.rs reads its own crate's testdata
 rust/frontend/src/ui/preview/markdown/tests.rs reads its own crate's testdata
+rust/webview/tests/common/server.rs serves the example page to a helper test, which needs a display and runs only in the hosted Linux job and by hand (scripts/build-webview-helper.sh); the page's own rule is example_pages_tests.rs, listed
 rust/backend/tests/ancestors.rs its tests are Windows-only; the gate runs on Linux, and the hosted Windows run covers it
 rust/updater/src/pending_tests.rs the one test that reads scripts/sot-install-layout.ps1 is Windows-only, as above
 rust/backend/src/install/unix_tests.rs reads the checkout's scripts/lib and deploy, both paths that widen the run

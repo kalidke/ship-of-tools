@@ -38,6 +38,7 @@ gate_tree_pieces() {
             echo "tree docs-install"; return ;;
         *.md) return ;;
         logo-wordmark-dark.png) echo "tree logo"; return ;;
+        examples/*.html|examples/*/katex/*) echo "tree examples"; return ;;
         comm/lib/*) echo "tree comm-lib" ;;
     esac
     case $1 in
@@ -68,6 +69,7 @@ gate_tree_tests() {
     echo "rust rust/capsule/tests/isolation_guards.rs isolation_guards"
     echo "rust rust/capsule/tests/dependents.rs dependents"
     echo "docs-keybindings rust/frontend/src/ui/input/keybindings_tests.rs sot ui::input::keybindings::tests::"
+    echo "examples rust/backend/src/pages/example_pages_tests.rs sotd pages::example_pages_tests::"
     echo "logo rust/frontend/src/ui/render/surface_tests.rs sot ui::render::surface::tests::"
     echo "docs-config rust/chat/src/config_tests.rs sot_chat config_tests::"
     echo "docs-chat-setup rust/protocol/src/chat_tests.rs sot_protocol chat::tests::the_manuals_manifest_is_the_apps"
@@ -124,7 +126,7 @@ gate_scope_owner() {
         scripts/tests/*|scripts/setup-publish-guard.sh|scripts/hooks/*|scripts/lib/*) echo "whole $p" ;;
         scripts/*) echo "shell scripts" ;;
         .github/*|.claude/*) echo "whole $p" ;;
-        docs/*|*.md|LICENSE|logo*.png|logo.ico) echo "docs docs" ;;
+        docs/*|*.md|LICENSE|logo*.png|logo.ico|examples/*.html|examples/*/katex/*) echo "docs docs" ;;
         core/*) echo "julia core" ;;
         julia/kernel/*) echo "julia julia/kernel" ;;
         julia/repl/*) echo "julia julia/repl" ;;

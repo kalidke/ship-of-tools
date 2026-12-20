@@ -21,6 +21,21 @@ fn loaded(rig: &mut Rig) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// The example page
+
+/// The example page's math is drawn by the script library beside it: the page loads KaTeX from its own folder, and its
+/// finished document holds KaTeX's output.
+#[test]
+fn helper_draws_the_example_pages_math_from_the_library_beside_it() {
+    let mut rig = Rig::start(None);
+    let url = rig.page_url("/example/sample.html");
+    rig.open_helper(&url);
+    rig.tell(Tell::Show);
+    let n = rig.server.wait_report("katex", |_| true, 30.0);
+    assert!(n.parse::<u32>().unwrap() > 0, "the page holds no KaTeX output; the server saw {:?}", rig.server.requests());
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // The hello
 
 /// `--probe` says the protocol and the linked WebKitGTK and ends, with no display to open.
