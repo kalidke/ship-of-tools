@@ -268,7 +268,8 @@ nowhere (SHARED-ANSWERED-CHANGE-ABSENT-UNTIL-THE-NEXT-READ, Closed). On `main` s
 yet: what the server applied of a change stays listed as waiting, marked `answered`, until a read has brought it into
 the copy, across a restart too, and is never sent again; it is released when the copy's records show it, and at the
 latest by the first complete read sent after the server's answer, which rests on a server answering a read from its
-state when it receives it (the protocol's own server does; its specification does not say so).
+state when it receives it (a rule of the protocol, stated in its specification at revision 10 since a clarification
+of 2026-12-20).
 v0.7.5 was published 2026-12-01. Its cut, its publish and what it carries are told below,
 where this page speaks of v0.7.5. v0.7.4 was published 2026-11-28; its cut, its installs and what it carries are
 told below, where this page speaks of the 0.7.4 candidates and of what `main` holds past 0.7.3. v0.7.3 was published

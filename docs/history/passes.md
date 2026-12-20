@@ -3950,3 +3950,45 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       Rust run, started at 08:00 on the third commit, was green, all 46 jobs, at 08:23; `main` took the four commits
       by fast-forward at 08:24. From the brief to `main`: 44 minutes (the build 12, the fixes 7, the records 3, the
       wait for the hosted run 21, in which the gate ran twice, and 1 to land).
+- The hub's copy holds a person's change from the server's answer on, 2026-12-20, three commits from a written brief
+    and a records commit: one builder, one reviewer, two rounds of fixes that were not reviewed again; the maintaining
+    session read the whole product diff.
+    - A session that uses the shared workspace had reported on 2026-12-17 that between the server's answer to a
+      change and the next read the hub's answers held the change nowhere
+      (SHARED-ANSWERED-CHANGE-ABSENT-UNTIL-THE-NEXT-READ). The brief was written at 07:40 and the commit made at 07:44:
+      what the server applied of a change stays in the outbox as an answered change, listed as waiting, until a read
+      has brought it into the copy. The protocol's done test passed against a server built from its draft, which the
+      builder ran on loopback.
+    - The review came at 07:59 with no blocker and four cases in which an answered change was released wrongly (a
+      whole answer with more to come; the marks replaced by a second read, the change then held with nothing to
+      release it; a change and its revert, the wrong one of the two released; an answer recorded after the read that
+      carried it, held until the next read), an entry a reader could not tell from an unsent one, and two rules no
+      test held (an outbox file written before the change still opens; the copy is written before the change is
+      dropped from the outbox). The fixes' brief asked first for one rule that would remove all four, release by the
+      position a read reaches; the builder found that the protocol gives a read no position, and repaired each case,
+      at 08:10.
+    - The repair left a change that no record confirms held with nothing to release it. A second brief, at 08:14,
+      gave the bound: such a change is released at the latest by the first complete read sent after its answer was
+      recorded. The builder stopped at 08:15, as briefed, because the specification did not state what the bound
+      rests on (a read is answered from the server's state at or after its receipt); the maintaining session chose
+      at 08:16 to build it with the assumption stated, and the commit was made at 08:25. The specification's owner
+      stated the rule in it the same morning.
+    - The commits were moved onto `main` as the example page's landing had left it, at 08:27, the records commit was
+      made at 08:28, and the notebook's commit (the next record) was stacked on them at 08:38. The scoped local gate
+      was green on the records commit at 08:35 and on the tip at 08:46, and the branch's hosted Rust run, started at
+      08:29, was green, all 46 jobs, at 08:50; `main` took the five commits by fast-forward at 08:50. From the brief
+      to `main`: 70 minutes (the build 4, the review 15, the first fixes 11, the bound 15, the move and the records
+      3, the wait for the hosted run 22), past the hour this page's standard gives a code change, by the two rounds
+      of fixes.
+- The second example notebook committed as the pinned Pluto saves it, 2026-12-20, one commit by the maintaining
+    session, with no builder and no reviewer.
+    - A session had found on 2026-12-18 that an open of an example notebook changes a tracked file when the notebook
+      was committed as another Pluto saved it (EXAMPLE-NOTEBOOK-REWRITTEN-AT-OPEN); the first notebook was committed
+      as the pinned Pluto saves it that day, and the second was not. At 08:33 the second was opened and saved by the
+      pinned Pluto under Julia 1.13.0, outside the product, by a script that opens one notebook and shuts it down;
+      its package cells came out the same as the first notebook's. One test in the Pluto folder holds an example
+      notebook's version line to the pinned Pluto's, and failed on the notebook as it was. The folder's whole test
+      file passed on Linux at 08:37 and the commit was made at 08:38.
+    - It landed at 08:50, stacked on the shared workspace's fix, and `main`'s own run then passed its Pluto job on
+      Linux, macOS and Windows. What is left is in the item: an open under another Julia rewrites the notebook's
+      package cell.

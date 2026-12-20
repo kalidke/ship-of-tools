@@ -253,10 +253,10 @@ restart begins with no correction and no remembered address. The store has no ne
     the note made before the first part was sent) `reached(note)` marks every answered change recorded at or before the
     note, whether or not any record shows it. So an answered change is released, at the latest, by the first complete
     read sent after its answer was recorded, and a later change of the same field released behind it goes with it. The
-    bound rests on a premise the protocol's own server meets and the specification does not state: a server applies a
-    change before it answers it and answers a read from its state at or after it received the read. Against a server
-    that answered reads from an older snapshot, a change released by the bound could be absent from the hub's answers
-    until the next read. The new tests are
+    bound rests on a rule of the protocol, which the specification states at revision 10 since its clarification of
+    2026-12-20 (sections 4.2 and 4.3): a server applies a change before it answers it and answers a read from its state
+    at or after it received the read. Against a server that broke the rule, a change released by the bound could be
+    absent from the hub's answers until the next read. The new tests are
     `a_change_no_record_confirms_is_released_by_the_first_complete_read_sent_after_its_answer`,
     `a_change_held_across_a_reopen_is_released_by_the_first_complete_read_of_the_new_process`,
     `a_later_change_of_the_same_field_held_behind_it_is_released_with_it` and, in the link's tests,
