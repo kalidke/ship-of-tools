@@ -88,7 +88,6 @@ fn is_address(s: &str) -> bool {
 
 /// The problems of one page: each load that is an address, or a relative file that is not tracked.
 fn problems(page: &str, html: &str, tracked: &BTreeSet<String>) -> Vec<String> {
-    let dir = Path::new(page).parent().unwrap();
     let mut out = Vec::new();
     for load in loads(html) {
         if is_address(&load) {
@@ -97,16 +96,20 @@ fn problems(page: &str, html: &str, tracked: &BTreeSet<String>) -> Vec<String> {
             continue;
         } else {
             let rel = load.split(['?', '#']).next().unwrap();
-            let mut path = PathBuf::new();
-            for part in dir.join(rel).components() {
+            // text, never `Path`: git's names use `/` on every system
+            let mut parts: Vec<&str> = page.split('/').collect();
+            parts.pop();
+            for part in rel.split('/') {
                 match part {
-                    std::path::Component::ParentDir => {
-                        path.pop();
+                    "" | "." => {}
+                    ".." => {
+                        parts.pop();
                     }
-                    other => path.push(other),
+                    other => parts.push(other),
                 }
             }
-            if !tracked.contains(path.to_str().unwrap()) {
+            let path = parts.join("/");
+            if !tracked.contains(&path) {
                 out.push(format!("{page} loads {load}, which is not a tracked file"));
             }
         }
@@ -131,7 +134,7 @@ fn an_example_page_loads_nothing_from_an_internet_address_and_every_file_it_load
 fn the_rule_names_each_kind_of_load_and_spares_a_link_a_person_clicks() {
     let tracked: BTreeSet<String> = ["examples/p/a.html", "examples/p/ok.png"].map(String::from).into();
     let html = r#"<link rel="stylesheet" href="https://x/a.css"><script src='//x/b.js'></script>
-        <img src="ok.png"><img src="missing.png"><video src="http://x/v.mp4"><source src="ok.png"></video>
+        <img src="ok.png"><img src="./ok.png"><img src="sub/../ok.png"><img src="missing.png"><video src="http://x/v.mp4"><source src="ok.png"></video>
         <style>@import "https://x/c.css"; p { background: url( 'https://x/d.png' ); } @font-face { src: url(f.woff2); }</style>
         <a href="https://example.org/">a link</a><a href="missing.html">another</a>"#;
     let got = problems("examples/p/a.html", html, &tracked).join("\n");
