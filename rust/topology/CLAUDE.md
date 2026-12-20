@@ -114,6 +114,16 @@ of each.
     `sotd status` names a host declared only `frontend` as `own, not dialed` in its daemon column
     (`own_not_dialed` in JSON): its own daemon is part of the role, while the status probes still follow
     `dial_endpoints`. This describes the declaration, without claiming a liveness probe of that daemon.
+    A probe whose connection ended before the first byte of the daemon's hello reads `nothing answered on that computer
+    (the connection closed before any reply)`. Behind the hub's relay socket that is every way the far end can fail to
+    answer: the bridge finding no daemon, which is by design and the usual cause, but also a changed host key, no
+    route to the computer and a refused login; so the words say that no daemon is usually running there, that the
+    others close the same way, and that the reason is in the relay's journal, `journalctl --user -u
+    'sot-host-relay-<host>@*'`, whoever gave it. Where this process ran the ssh child itself, the child's last stderr
+    line, the bridge's (`stdio_bridge::STDERR_PREFIX`) or ssh's, follows the codec's words and is shown as it came. A
+    connection that ended partway through a hello and a timeout keep their own words. The words come from the one
+    function `unreachable_words`, so the table and `--json` say the same. Limit: it reads the dial's error text,
+    pinned by a test built from the codec's own error.
     `sotd status` ends each row with one more column, `UPDATE`: what that row's daemon says of its own update in its
     `version.query` answer (`DaemonVersion.update`, wire guarantee 16; the state is distribution's, `scripts/CLAUDE.md`
     under Update), printed in the wire's one text, `UpdateState::line`. A daemon that answered without the field, one

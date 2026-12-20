@@ -184,7 +184,7 @@ fn host_row(topo: &Topology, h: &HostDecl, probe: Option<&Probe>, hub_clients: O
         (false, _) if h.frontend => (DaemonCell::OwnNotDialed, None, None, None),
         (false, _) => (DaemonCell::NotDeclared, None, None, None),
         (true, None) => (DaemonCell::NotDialable, None, None, None),
-        (true, Some(Probe::Unreachable(reason))) => (DaemonCell::Unreachable(reason.clone()), None, None, None),
+        (true, Some(Probe::Unreachable(reason))) => (DaemonCell::Unreachable(unreachable_words(&h.name, reason)), None, None, None),
         (true, Some(Probe::Up { build, reported_host, clients, rows, update })) => (
             DaemonCell::Up { build: build.clone(), reported_host: reported_host.clone() },
             Some(phase_counts(rows)),
@@ -207,6 +207,27 @@ fn host_row(topo: &Topology, h: &HostDecl, probe: Option<&Probe>, hub_clients: O
         _ => Vec::new(),
     };
     Row { host: h.name.clone(), declared, daemon, rows, clients, update, not_woken_by_mail }
+}
+
+/// What a dial's error says when the connection ended before the first byte of the daemon's hello (`dial`'s
+/// `hello reply: ` clause around the codec's own words). Behind the hub's relay socket that is every way the far
+/// end can fail to answer: the bridge finding no daemon (the usual cause, by design), but also a changed host key, no
+/// route to the computer and a refused login, whose reasons are all written to the relay's journal. The row says
+/// what is known and where the reason is, whoever gave it. Where this process ran the ssh child itself, the last
+/// stderr line, the bridge's or ssh's, follows the codec's words and is shown as it came; a hello that ended
+/// partway and a timeout carry other words and pass through unchanged.
+const NO_HELLO_BYTE: &str = "hello reply: eof after 0 byte(s) with no terminating newline";
+
+/// The DAEMON column's reason for `host`, from the error its probe ended with.
+fn unreachable_words(host: &str, error: &str) -> String {
+    let Some((_, after)) = error.split_once(NO_HELLO_BYTE) else { return error.to_string() };
+    match after.strip_prefix(": ").map(str::trim).filter(|r| !r.is_empty()) {
+        // The line is the bridge's own, or ssh's (a refused login, a changed host key): either explains the close.
+        Some(reason) => format!("nothing answered on that computer (the connection closed before any reply): {reason}"),
+        None => format!(
+            "nothing answered on that computer (the connection closed before any reply); usually no daemon is running there, but a refused login, a changed host key or no route close it the same way; the reason is in the journal of the hub's relay: journalctl --user -u 'sot-host-relay-{host}@*'"
+        ),
+    }
 }
 
 fn group_clients<'a>(clients: impl Iterator<Item = &'a ClientVersion>) -> Vec<ClientGroup> {

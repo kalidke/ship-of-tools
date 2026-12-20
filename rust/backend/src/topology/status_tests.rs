@@ -341,3 +341,35 @@ fn the_shared_workspace_has_one_line_from_this_computers_daemon() {
     assert!(shared(Err("no reply".into())).starts_with("shared workspace: this computer's daemon did not say (no reply"));
     assert!(shared(Ok(serde_json::json!({ "error": "unknown op: shared.status" }))).contains("does not report one"));
 }
+
+/// What the dial prints for a connection that ended before any byte of a hello, rebuilt from the codec's own error so
+/// a change of its words fails here.
+fn dial_eof_error(hint: Option<&str>) -> String {
+    let codec = sot_protocol::codec::read_frame_blocking(&mut std::io::BufReader::new(std::io::empty())).unwrap_err();
+    let base = format!("unix:/run/relay.sock: hello reply: {codec}");
+    hint.map_or(base.clone(), |h| format!("{base}: {h}"))
+}
+
+#[test]
+fn a_connection_that_ends_before_any_hello_byte_says_nothing_answered_and_where_the_reason_is() {
+    let topo = Topology { hub: "hub-a".to_string(), hosts: vec![host("hub-a", true, false), host("far-box", true, false)], monitor: Vec::new(), warnings: Vec::new() };
+    let row = |error: String| {
+        let mut probes = BTreeMap::new();
+        probes.insert("far-box".to_string(), Probe::Unreachable(error));
+        render_text(&report(&topo, &probes))
+    };
+    // The hub's relay path: no line is held, so the words name every cause that closes this way and the journal.
+    let text = row(dial_eof_error(None));
+    assert!(text.contains("far-box daemon unreachable: nothing answered on that computer (the connection closed before any reply)"), "{text}");
+    assert!(text.contains("usually no daemon is running there") && text.contains("refused login") && text.contains("changed host key"), "{text}");
+    assert!(text.contains("sot-host-relay-far-box@*"), "{text}");
+    assert!(!text.contains("eof after") && !text.contains("the bridge's reason"), "{text}");
+    // A line this process read, the bridge's or ssh's, is shown as it came.
+    for line in [format!("{} no daemon socket", crate::topology::stdio_bridge::STDERR_PREFIX), "Permission denied (publickey)".to_string()] {
+        let text = row(dial_eof_error(Some(&line)));
+        assert!(text.contains(&format!("nothing answered on that computer (the connection closed before any reply): {line}")), "{text}");
+    }
+    // A hello that ended partway keeps its own words.
+    let partway = "unix:/x: hello reply: eof after 12 byte(s) with no terminating newline".to_string();
+    assert!(row(partway.clone()).contains(&partway));
+}
