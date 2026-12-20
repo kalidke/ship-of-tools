@@ -299,8 +299,13 @@ impl Inner {
     /// One read at a time, each answer applied and the next read sent at once, unless the answer brought nothing new
     /// sooner than a second after the read was sent.
     async fn read_loop(&self) -> Words {
+        // The number of answers the store had recorded before the first part of the read now under way was sent.
+        let mut cut: Option<u64> = None;
         loop {
-            let since = self.store.lock().await.since().map(String::from);
+            let (since, noted) = {
+                let held = self.store.lock().await;
+                (held.since().map(String::from), cut.unwrap_or_else(|| held.recorded()))
+            };
             let read = Read {
                 workspace: self.workspace.clone(),
                 since: since.clone(),
@@ -322,8 +327,16 @@ impl Inner {
                 Done::Refused(r) => return fault("read", &r),
             };
             let (more, same_since) = (answer.more, answer.since == since);
-            let applied =
-                with_store(&self.store, move |s| (s.apply_read(&answer), s.addresses())).await;
+            cut = more.then_some(noted);
+            let applied = with_store(&self.store, move |s| {
+                let changed = s.apply_read(&answer);
+                // A complete answer to a read sent after a change's answer was recorded has that change in it.
+                if !more {
+                    s.reached(noted);
+                }
+                (changed, s.addresses())
+            })
+            .await;
             let (changed, record) = match applied {
                 Ok(applied) => applied,
                 Err(words) => return words,

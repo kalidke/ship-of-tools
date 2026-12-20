@@ -1053,3 +1053,32 @@ fn the_list_is_the_records_usable_addresses_then_the_invitations_with_no_duplica
         "no record: the invitation's, each once"
     );
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_change_no_record_confirms_is_released_by_the_last_part_of_a_read_sent_after_its_answer() {
+    let mut server = fake(A_PEM, A_KEY).await;
+    let rig = Rig::start(&[&server.addr], A_PEM).await;
+    // The first read is sent before any answer is recorded.
+    let first = server.read().await;
+    let one = rig.queue(1).await;
+    server.change().await.answer(200, applied(&one));
+    eventually(|| rig.link.store().try_lock().is_ok_and(|s| s.next().is_none())).await;
+    let listed = || async { rig.shown().await["waiting"].as_array().unwrap().len() };
+    // Its complete answer reaches no record and is not enough: it was sent before the answer was recorded.
+    first.answer(200, json!({"since": "s1"}));
+    pass(Duration::from_secs(2)).await;
+    let second = server.read().await;
+    pass(Duration::from_secs(3)).await;
+    assert_eq!(listed().await, 1);
+    // A read sent after the answer, cut with more to come, releases nothing.
+    second.answer(200, json!({"since": "s2", "more": true}));
+    let third = server.read().await;
+    pass(Duration::from_secs(3)).await;
+    assert_eq!(listed().await, 1);
+    // Its last part does.
+    third.answer(200, json!({"since": "s3"}));
+    pass(Duration::from_secs(5)).await;
+    // Written to the outbox once the copy is: a store opened from the files lists nothing.
+    eventually(|| serde_json::to_value(open(rig.dir.path()).view()).unwrap()["waiting"] == json!([])).await;
+    assert_eq!(listed().await, 0);
+}

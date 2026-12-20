@@ -181,6 +181,10 @@ struct Answered {
     position: u64,
     /// The sets the server applied, not the ones it held back.
     sets: Vec<Set>,
+    /// The place of this answer among those recorded by this open store, from 1; 0 for one read from the file, which
+    /// counts as recorded before any read of this process. In memory only.
+    #[serde(skip)]
+    order: u64,
 }
 
 /// The person's own work, the whole of `outbox.json`: written whole by every operation on it, in memory only after the
@@ -244,6 +248,8 @@ pub struct Store {
     /// Records a read removed and none has given back since, in memory only: an answered change on one is held by the
     /// copy as far as it ever will be.
     gone: BTreeSet<(String, String)>,
+    /// How many answers this open store has recorded: what `recorded` gives.
+    recorded: u64,
     revision: u64,
     /// The revision of the specification the last read said the server follows, in memory only: the next read, which
     /// a link makes at once, gives it again, and a copy written by an older hub has no place for it.
@@ -275,6 +281,7 @@ impl Store {
             dirty: false,
             settled: Vec::new(),
             gone: BTreeSet::new(),
+            recorded: 0,
             revision: now.map_or(1, |d| d.as_millis() as u64),
             server: None,
         };
@@ -428,6 +435,26 @@ impl Store {
         changed |= std::mem::replace(&mut self.server, answer.revision) != answer.revision;
         self.revision += u64::from(changed);
         changed
+    }
+
+    /// How many answers this open store has recorded. A caller notes it before it sends a read and gives it to
+    /// `reached` when that read's answer is complete.
+    pub fn recorded(&self) -> u64 {
+        self.recorded
+    }
+
+    /// A read noted `noted` (`recorded`) before it was sent, and its answer is complete and applied: every answered
+    /// change recorded at or before that note is marked held, whether or not any record shows it. The server applies a
+    /// change before it answers it, and a read sent after that answer is recorded answers from the server's state at
+    /// or after it received the read, so the answer reflects the change or whatever replaced it, also for a record the
+    /// member cannot see. A read cut with more to come is complete only at its last part, and the note that counts is
+    /// the one made before its first part was sent. Marks leave the outbox at `flush`, as `apply_read`'s do.
+    pub fn reached(&mut self, noted: u64) {
+        for a in self.mine.answered.iter().filter(|a| a.order <= noted) {
+            if !self.settled.contains(&a.change_id) {
+                self.settled.push(a.change_id.clone());
+            }
+        }
     }
 
     /// Marks the answered changes the copy holds now. A set is held when its record in the copy carries the change's
@@ -686,10 +713,12 @@ impl Store {
                 made_at: change.made_at,
                 position: answer.position,
                 sets: applied,
+                order: self.recorded + 1,
             });
         }
         next.changes.remove(0);
         self.commit_now(next)?;
+        self.recorded += 1;
         self.settle();
         Ok(())
     }

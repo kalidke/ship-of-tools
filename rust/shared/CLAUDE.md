@@ -247,10 +247,24 @@ restart begins with no correction and no remembered address. The store has no ne
     `a_change_answered_after_the_read_that_carried_it_is_released_by_the_next_flush`,
     `an_answered_change_is_marked_in_the_view_and_an_unsent_one_is_not`,
     `an_outbox_written_before_answered_changes_existed_opens_and_sends_its_queue` and
-    `the_copy_is_written_before_an_answered_change_is_dropped_from_the_outbox`. Limits: a change whose record this
-    member may not see and never held, or that a restart lost the removal of, or that a server restored from an
-    older copy lost, stays listed with `answered: true` until a read gives the record or its value, and blocks later
-    changes of the same field from release meanwhile; a person has no way to dismiss it `refuse(change_id, &Refusal)` is the server's refusal of the next change as a whole: with the
+    `the_copy_is_written_before_an_answered_change_is_dropped_from_the_outbox`. The bound behind that: the store numbers the answers it records (`recorded`, in memory; an answered change read back from the
+    outbox file counts as recorded before any read of the new process), the link notes that number before it sends a
+    read, and when the read's answer is complete (`more` false; for a read cut with more to come, the last part, with
+    the note made before the first part was sent) `reached(note)` marks every answered change recorded at or before the
+    note, whether or not any record shows it. So an answered change is released, at the latest, by the first complete
+    read sent after its answer was recorded, and a later change of the same field released behind it goes with it. The
+    bound rests on a premise the protocol's own server meets and the specification does not state: a server applies a
+    change before it answers it and answers a read from its state at or after it received the read. Against a server
+    that answered reads from an older snapshot, a change released by the bound could be absent from the hub's answers
+    until the next read. The new tests are
+    `a_change_no_record_confirms_is_released_by_the_first_complete_read_sent_after_its_answer`,
+    `a_change_held_across_a_reopen_is_released_by_the_first_complete_read_of_the_new_process`,
+    `a_later_change_of_the_same_field_held_behind_it_is_released_with_it` and, in the link's tests,
+    `a_change_no_record_confirms_is_released_by_the_last_part_of_a_read_sent_after_its_answer` (a read sent before the
+    answer releases nothing, nor does the first part of a cut read sent after it). Limits: until such a read is
+    answered, a change whose record this member may not see, or that a restart or a restored server lost, stays listed
+    with `answered: true`, blocks later changes of the same field from release and counts toward the outbox's bounds;
+    a person has no way to dismiss it `refuse(change_id, &Refusal)` is the server's refusal of the next change as a whole: with the
     code `not_allowed`, `bad_request`, `bad_signature` or `too_large` the change leaves the queue and is kept as a
     `Refused` (the change id, `made_at`, its sets, the code and the server's words), replacing any refused entry of the
     same change, and `refuse` returns true; with any other code the change stays first in the queue, nothing moves and it

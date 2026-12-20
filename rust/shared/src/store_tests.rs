@@ -1477,3 +1477,46 @@ fn the_copy_is_written_before_an_answered_change_is_dropped_from_the_outbox() {
     assert_eq!(file["answered"][0]["change_id"], id.as_str(), "still on disk: {outbox}");
     assert_eq!(waiting_ids(&store), vec![id]);
 }
+
+#[test]
+fn a_change_no_record_confirms_is_released_by_the_first_complete_read_sent_after_its_answer() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = with_copy(dir.path());
+    // A read is sent, then the change is answered; no read ever carries its record.
+    let before = store.recorded();
+    let id = answer_at(&mut store, title(TASK, "mine"), 10);
+    assert_eq!(store.recorded(), before + 1);
+    store.reached(before);
+    store.flush().unwrap();
+    assert_eq!(waiting_ids(&store), vec![id.clone()], "the read was sent before the answer was recorded");
+    store.reached(store.recorded());
+    assert_eq!(waiting_ids(&store), vec![id], "the copy is not written yet");
+    store.flush().unwrap();
+    assert!(waiting_ids(&store).is_empty());
+}
+
+#[test]
+fn a_change_held_across_a_reopen_is_released_by_the_first_complete_read_of_the_new_process() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = with_copy(dir.path());
+    let id = answer_at(&mut store, title(TASK, "mine"), 10);
+    drop(store);
+    let mut store = open(dir.path());
+    assert_eq!((store.recorded(), waiting_ids(&store)), (0, vec![id]));
+    store.reached(store.recorded());
+    store.flush().unwrap();
+    assert!(waiting_ids(&store).is_empty());
+    assert!(waiting_ids(&open(dir.path())).is_empty());
+}
+
+#[test]
+fn a_later_change_of_the_same_field_held_behind_it_is_released_with_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = with_copy(dir.path());
+    let one = answer_at(&mut store, title(TASK, "one"), 10);
+    let two = answer_at(&mut store, vec![set(TASK, "title", Value::Text("one".into()), Value::Text("two".into()))], 20);
+    assert_eq!(waiting_ids(&store), vec![one, two]);
+    store.reached(store.recorded());
+    store.flush().unwrap();
+    assert!(waiting_ids(&store).is_empty());
+}
