@@ -123,8 +123,9 @@ one form:
 
 - `FAILED -> @h: <reason>` — the reason is the daemon's own sentence
   (`no box knows that handle: h` — check the spelling first; `no linked box
-  knows that handle: h; not linked: <boxes>` — it may be on one of those boxes,
-  whose daemon is stopped or not linked to the hub; `no live session holds @h`;
+  knows that handle: h; not linked: <box> (no link since <time>)` — it may be on one
+  of those boxes, whose daemon is stopped or not linked to the hub, since the time
+  shown (or since the hub's daemon started); `no live session holds @h`;
   `the daemon on <host> did not answer within <n>s; @h may still be filed` — the
   box that may hold it did not answer the hub in time, so ask the recipient
   before resending; `unknown op: comm.file` — the hub is older than this route),
