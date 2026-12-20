@@ -129,6 +129,20 @@ fn build_session_row_appends_the_account_suffix_when_not_default() {
     );
 }
 
+#[test]
+fn a_codex_pane_without_row_services_names_the_limits_and_offers_no_restart() {
+    let mut w = ws_info("proj", "sot-be-proj");
+    w.codex_terminal_only = true;
+    w.runtime = "capsule".into();
+    w.phase = Some("ready".into());
+    for label in ["proj", ""] {
+        w.label = label.into();
+        let text = State::build_session_row(&"remote".into(), &w).label;
+        assert!(text.contains("[ready] [Codex only] No handle, mail, row skills, work state or selection"), "{text}");
+        assert!(!text.contains("restart"));
+    }
+}
+
 /// A Codex session mail does not wake carries `[not woken by mail]` after its phase tag and before the glance; any other
 /// row's label is as it was.
 #[test]

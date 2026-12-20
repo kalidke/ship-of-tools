@@ -251,7 +251,9 @@ impl State {
         let capsule_phase = (w.runtime == "capsule")
             .then_some(w.phase.as_deref())
             .flatten();
-        let glance_base = if !w.agent_summary.is_empty() {
+        let glance_base = if w.codex_terminal_only {
+            "[Codex only] No handle, mail, row skills, work state or selection".to_string()
+        } else if !w.agent_summary.is_empty() {
             w.agent_summary.clone()
         } else if !w.agent_state.is_empty() {
             w.agent_state.clone()
@@ -269,7 +271,9 @@ impl State {
             Some(phase) => format!("{} {mail}{glance}", capsule_phase_tag(phase)),
             None => format!("{mail}{glance}"),
         };
-        let label = if w.label.is_empty() {
+        let label = if w.label.is_empty() && w.codex_terminal_only {
+            format!("{} · {}", w.slug, glance)
+        } else if w.label.is_empty() {
             w.slug.clone()
         } else {
             format!("{} · {}", w.label, glance)

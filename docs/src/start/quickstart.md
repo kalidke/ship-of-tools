@@ -95,7 +95,8 @@ Help drawer.
 
 ## [4. Start an agent session](@id start-session)
 
-The REPL example below uses Claude Code. A Codex row also receives the Julia REPL skill through `ccx`.
+The REPL example below uses Claude Code. On Linux and macOS, Codex also
+receives the Julia REPL skill through `ccx`.
 
 1. Press **`s`** for Sessions mode.
 2. Move to **`[+ create new]`** and press **Enter** to open the directory
@@ -113,6 +114,14 @@ Claude Code starts in a folder it asks, in the agent pane, whether you trust
 the files in it; answer there once and the session continues. Each session
 runs under its own supervisor process on the backend (a *capsule*), so it
 keeps running while you switch sessions or the connection drops.
+
+**Codex on a Windows host** starts at an interactive prompt in the pane
+with scrollback. Type your first request there. The `[Codex only]` label
+means this session has no handle, mail, row skills, work state or selection
+sharing. This depends on the host that runs the session, wherever the
+window runs. If Codex asks you to trust the folder, answer in the pane.
+The launch bypasses approvals, the sandbox and hook trust. Review the
+[Windows prerequisites and permission settings](install.md) first.
 
 ## 5. Ask the agent to run something
 

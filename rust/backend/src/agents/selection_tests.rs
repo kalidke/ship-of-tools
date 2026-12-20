@@ -248,6 +248,10 @@ fn the_reply_says_who_will_hear() {
     // 3. an accepted selection is shared when the marker exists and held when it does not
     insert("ws-codex", "codex");
     for id in ["ws-claude", "ws-codex"] {
+        if cfg!(windows) && id == "ws-codex" {
+            assert_eq!(ask(true, id, good()), Err(selection_code::NO_AGENT));
+            continue;
+        }
         let marker = state_dir_for(state.path(), id).join(MARKER_NAME);
         assert_eq!(
             ask(true, id, good()),
@@ -312,10 +316,11 @@ fn the_marker_follows_the_leg_that_wrote_it() {
     // The daemon may finish spawning before or after ccx stamps the Codex leg.
     let marker = folder("ws-mk-codex").join(MARKER_NAME);
     launch("ws-mk-codex", "codex", &var, &hooked);
-    assert_eq!(answer("ws-mk-codex"), Ok(SelectionState::Held));
+    let codex_answer = |state| if cfg!(windows) { Err(selection_code::NO_AGENT) } else { Ok(state) };
+    assert_eq!(answer("ws-mk-codex"), codex_answer(SelectionState::Held));
     std::fs::write(&marker, "").unwrap();
     launch("ws-mk-codex", "codex", &[], &plain);
-    assert_eq!(answer("ws-mk-codex"), Ok(SelectionState::Shared));
+    assert_eq!(answer("ws-mk-codex"), codex_answer(SelectionState::Shared));
     // 4. a folder the supervisor has not made yet is made for the marker
     let fresh = folder("ws-mk-fresh").join("nested");
     write_marker(&fresh, "claude", &var, &hooked).unwrap();
@@ -328,9 +333,9 @@ fn a_setters_end_or_the_start_up_walk_withdraws_only_stale_selections() {
     let project = tempfile::tempdir().unwrap();
     let workspaces = Workspaces::new();
     for (id, kind) in [
-        ("ws-wd-1", "codex"),
+        ("ws-wd-1", if cfg!(windows) { "claude" } else { "codex" }),
         ("ws-wd-2", "claude"),
-        ("ws-wd-3", "codex"),
+        ("ws-wd-3", if cfg!(windows) { "claude" } else { "codex" }),
     ] {
         let mut row = Workspace::from_label(
             id,

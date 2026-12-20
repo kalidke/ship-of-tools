@@ -235,10 +235,10 @@ fn agent_argv_codex_fails_closed_when_nothing_resolves() {
 
 #[test]
 #[cfg(windows)]
-fn agent_argv_codex_is_refused_on_windows() {
+fn agent_argv_codex_requires_an_installed_program_on_windows() {
     let env = AgentEnv { path: None, home: None, shell: None, comm_home: None };
     let err = agent_argv_in(&env, "codex", None).unwrap_err();
-    assert!(err.contains("ccx"), "got: {err}");
+    assert!(err.contains("Codex not found"), "got: {err}");
 }
 
 #[test]

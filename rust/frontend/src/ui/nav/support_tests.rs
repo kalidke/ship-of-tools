@@ -27,6 +27,7 @@ pub(in crate::ui) fn ws_info(slug: &str, session_name: &str) -> crate::net::tran
         kernel_running: false,
         is_default: false,
         agent: String::new(),
+        codex_terminal_only: false,
         autostart_claude: false,
         agent_name: String::new(),
         agent_handle: String::new(),

@@ -53,12 +53,15 @@ fn a_listing_carries_each_rows_last_activity() {
         })
     };
     let mut told = entry("told");
+    told["codex_terminal_only"] = serde_json::json!(true);
     told["active_at"] = serde_json::json!("2026-09-08T09:05:00Z");
     told["mail_waits_for_prompt"] = serde_json::json!(true);
     let payload = serde_json::json!({ "workspaces": [told, entry("older-daemon")] });
     let seen = std::cell::RefCell::new(Vec::new());
     on_workspace_list(Frame::res(1, op::WORKSPACE_LIST, payload), &|evt| {
         if let IncomingEvt::Workspaces { workspaces } = evt {
+            assert!(workspaces[0].codex_terminal_only);
+            assert!(!workspaces[1].codex_terminal_only);
             for w in workspaces {
                 assert_eq!(w.mail_waits_for_prompt, w.slug == "told");
                 seen.borrow_mut().push((w.slug, w.active_at, w.agent_status_at));

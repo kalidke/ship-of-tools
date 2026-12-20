@@ -214,7 +214,8 @@ The four Claude onboarding skills in `~/.claude/skills` and the three global
 Codex skills in `~/.codex/skills` use the same update rule. In each shipped
 skill directory the installer replaces matching files and removes every other file, including files you added, without a backup.
 On Unix the installer replaces the entire `$CODEX_HOME/plugins/cache/sot-local/sot-row/` folder without a backup.
-Windows skips this step until a Windows launcher can start Codex rows.
+Windows skips this step. The Windows launch disables both Ship of Tools plugins for that session.
+Globally installed skill files can still appear in Codex. Their shell commands may require Git Bash.
 Each `ccx` launch enables the row skills even if your configuration disables the plugin.
 The row plugin has no marketplace entry, so `codex plugin list` omits it and `codex plugin add` cannot enable it globally.
 A personal configuration that explicitly enables the cached plugin also loads the skills in plain Codex.
@@ -230,23 +231,26 @@ Sessions you create in the window start their agent with these permission
 settings:
 
 - **Claude Code**: `claude --permission-mode auto`.
-- **Codex**: `codex --dangerously-bypass-approvals-and-sandbox
-  --dangerously-bypass-hook-trust`, through the `ccx` launcher, which also
-  marks the session's directory as trusted in `~/.codex/config.toml`.
-  For inline rendering, `ccx` passes `--no-alt-screen`.
+- **Codex** runs with `--dangerously-bypass-approvals-and-sandbox` and
+  `--dangerously-bypass-hook-trust`. This disables command approvals and
+  sandboxing and allows enabled hooks to run without a trust check.
+  `--no-alt-screen` keeps output in the main screen for scrollback.
 
 Claude Code's auto mode is not a bypass. It runs without routine permission
 prompts, but a separate classifier model reviews each action before it runs and
 blocks anything that goes beyond your request, targets infrastructure it does
-not recognise, or looks driven by hostile content; your own `ask` rules still
+not recognize, or looks driven by hostile content; your own `ask` rules still
 prompt. See Claude Code's
 [permission modes](https://code.claude.com/docs/en/permission-modes).
-Codex has no equivalent reviewed mode here: its flags turn approvals and the
-sandbox off.
 
-These flags are fixed: no setting or environment variable changes them. The
-Claude Code flags are built into the daemon, and the Codex flags are in the
-`ccx` script, which every update overwrites. Ship of Tools adds no permission
+Folder consent is separate. On Windows the daemon records the selected folder
+in `$CODEX_HOME/config.toml` (by default `~/.codex/config.toml`) only under
+the declared trusted prefix. It preserves existing entries. If Codex asks
+about a folder, decide in the pane. On Linux and macOS the `ccx` launcher
+records the session directory as trusted.
+
+The daemon sets the launch flags for Claude Code and Windows Codex. On Unix,
+`ccx` sets the Codex flags. Ship of Tools adds no permission
 layer of its own on top. A `claude` or `codex` you start yourself, outside
 Ship of Tools, uses whatever flags you give it. See
 [Agent sessions](../guide/orchestrator.md).
@@ -301,8 +305,8 @@ Then, by hand:
 - remove the `sot-local` entry from `~/.agents/plugins/marketplace.json`, or
   delete the file if nothing else is listed in it;
 - remove the `[projects."<dir>"]` blocks with `trust_level = "trusted"` that
-  `ccx` appended to `~/.codex/config.toml`, one per directory a Codex session
-  ran in;
+  `ccx` or the Windows daemon added to your Codex `config.toml`, if you
+  want to withdraw trust for those folders;
 - delete `~/.codex/AGENTS.md` if the installer created it;
 - on macOS, delete `~/Applications/Ship of Tools.app`;
 - `~/.juliaup` and the Julia depot are ordinary Julia installs; keep them or
@@ -351,6 +355,15 @@ check, pinning a version, and rolling back are in
   installs it (`sudo apt-get install jq`, or `brew install jq` on macOS).
 - A **coding agent** (Claude Code or Codex), installed and logged in on every
   machine that runs sessions. The installer does not install one.
+  For **Codex on Windows**, put `codex.exe` on the daemon's `PATH` or
+  install `@openai/codex` with npm. For npm, keep `node.exe` beside the
+  shim or on that same `PATH`. Use absolute folders outside the project.
+  The daemon runs Node with the package's `bin/codex.js` directly.
+  Missing programs and unknown layouts give an error before a session
+  is created. Use a CLI that accepts `--no-daemon` and the permission
+  flags above (tested with 0.179.0). An older CLI may exit in the pane.
+  `[Codex only]` gives you a prompt and scrollback without a handle, mail,
+  row skills, work state or selection sharing.
 - **Julia 1.12** or newer. The installer installs it with juliaup when
   missing; an existing juliaup only gets the 1.12 channel added, not made the
   default. The daemon runs the `julia` that `SOT_JULIA_BIN` names, else juliaup's

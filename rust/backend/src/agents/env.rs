@@ -172,7 +172,8 @@ pub fn row_self_file(workspace_id: &str) -> Option<(String, String)> {
 /// reads the self-file back.
 /// `SOTD_BIN` is this daemon's own start path ([`own_sotd_bin`]), so the session's comm shell bridges with the daemon's
 /// own binary; empty when that path is not a runnable file ([`sotd_bin_pair`]). `SOT_SELECTION_FILE` is the row's
-/// selection file in `state_dir`, for every agent kind ([`row_file_value`]). A Codex leg also names its root conversation binding. A `claude` row alone gets
+/// selection file in `state_dir` ([`row_file_value`]), omitted on terminal-only Windows Codex.
+/// Unix Codex also names its root conversation binding. A `claude` row alone gets
 /// `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1`. Every row launch (create, attach, boot resume, reauth, the trust restart,
 /// the watchdog's restart) builds its leg's pairs here, through `rows::spawn::detach::spawn_detached_supervisor`.
 pub fn capsule_supervisor_env(
@@ -188,9 +189,11 @@ pub fn capsule_supervisor_env(
     // The comm shell in the session bridges with SOTD_BIN first, so it is this daemon's own binary, over any value the
     // daemon inherited (detach.rs applies these pairs with `Command::env`).
     env.push(sotd_bin_pair(own_sotd_bin()));
-    env.push(("SOT_SELECTION_FILE".to_string(), row_file_value(state_dir, crate::agents::selection::FILE_NAME, cfg!(windows))));
-    if agent_kind == "codex" {
-        env.push(("SOT_CODEX_THREAD_FILE".to_string(), row_file_value(state_dir, CODEX_THREAD_FILE, cfg!(windows))));
+    if !(super::CODEX_TERMINAL_ONLY && agent_kind == "codex") {
+        env.push(("SOT_SELECTION_FILE".to_string(), row_file_value(state_dir, crate::agents::selection::FILE_NAME, cfg!(windows))));
+        if agent_kind == "codex" {
+            env.push(("SOT_CODEX_THREAD_FILE".to_string(), row_file_value(state_dir, CODEX_THREAD_FILE, cfg!(windows))));
+        }
     }
     // Claude Code's feedback survey is a modal panel that holds a row's
     // session until someone answers it, so no row's agent shows it, on
@@ -202,7 +205,7 @@ pub fn capsule_supervisor_env(
     env.push(("CLAUDE_CODE_DISABLE_AGENT_VIEW".to_string(), "1".to_string()));
     // A Claude row draws with Claude Code's classic renderer on the main screen: its fullscreen renderer takes the
     // alternate screen and the mouse, so the window's own scroll and selection of the agent pane never apply. The
-    // variable wins over the person's `tui` setting. For Codex, ccx requests inline rendering with --no-alt-screen.
+    // variable wins over the person's `tui` setting. Both Codex recipes request --no-alt-screen.
     if agent_kind == "claude" {
         env.push(("CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN".to_string(), "1".to_string()));
     }
@@ -223,7 +226,7 @@ pub fn capsule_supervisor_env(
     env
 }
 
-/// The account half of a spawn's env: the account's env, its shared links and, for a claude row, the
+/// The account half of a spawn's env: the account's env, its shared links and, for a Claude or Windows Codex row, the
 /// folder-trust record, prepared in the config dir this spawn will use.
 pub(crate) fn account_spawn_env(
     agent_kind: &str,
@@ -239,49 +242,53 @@ pub(crate) fn account_spawn_env(
     // "no retry, marking terminal" arm) matches `qualified_state_root`'s
     // own classification just above: both are operator-fixable, not
     // transient.
-    match crate::agents::accounts::account_home() {
+    let home = crate::agents::accounts::account_home();
+    let extra = match home.as_deref() {
         Some(home) => {
-            let extra = crate::agents::accounts::account_env(agent_kind, account, &home)
+            let extra = crate::agents::accounts::account_env(agent_kind, account, home)
                 .map_err(|msg| std::io::Error::new(ErrorKind::Unsupported, msg))?;
             // Accounts brief: link the shared entries now that account_env
             // has proved the folder exists (sharing rule: accounts.rs
             // module doc). Same refusal shape as account_env's own error
             // just above; ensure_account_links itself no-ops for an empty
             // account or "default", so no guard is needed here.
-            crate::agents::accounts::ensure_account_links(&home, account)
+            crate::agents::accounts::ensure_account_links(home, account)
                 .map_err(|msg| std::io::Error::new(ErrorKind::Unsupported, msg))?;
-            // Trusted-folder brief: with a root under the prefix the
-            // owner declared, pre-answer claude's folder-trust dialog
-            // in the config dir THIS spawn is about to use -- here,
-            // where the config dir is prepared, so a first spawn and a
-            // leg resumed against another account share the one call.
-            // NEVER a refusal, unlike the two above it: the degraded
-            // outcome is the dialog appearing, which is what happened
-            // before this existed, and a row that will not start is
-            // worse. Claude rows only -- no other agent has this dialog.
+            // A failed preparation leaves folder consent to the person in the pane.
             if agent_kind == "claude" {
-                prepare_claude_trust(&home, &extra, cwd, workspace_id);
+                let file = effective_claude_trust_file(home, &extra);
+                if let Ok(path) = &file { super::folder_trust::mark_claude_prepared(path); }
+                let layer = crate::comm::home::comm_home(&crate::comm::Env::process()).and_then(|comm| super::layer::layer_under(&comm));
+                prepare_trust(file, cwd, workspace_id, layer, super::folder_trust::ensure_folder_trusted);
             }
-            Ok(extra)
+            extra
         }
-        None if account.is_empty() || account == "default" => Ok(Vec::new()),
+        None if account.is_empty() || account == "default" => Vec::new(),
         None => {
             return Err(std::io::Error::new(
                 ErrorKind::Unsupported,
                 format!("no home directory to resolve account {account:?} against"),
             ));
         }
+    };
+    #[cfg(windows)]
+    if agent_kind == "codex" {
+        let file = std::env::var_os("CODEX_HOME").filter(|v| !v.is_empty())
+            .map(PathBuf::from).or_else(|| home.map(|h| h.join(".codex")))
+            .filter(|dir| dir.is_absolute()).map(|dir| dir.join("config.toml"))
+            .ok_or_else(|| "Codex needs an absolute CODEX_HOME or USERPROFILE".to_string());
+        prepare_trust(file, cwd, workspace_id, None, super::folder_trust::ensure_codex_trusted);
     }
+    Ok(extra)
 }
 
-/// The folder-trust preparation of one Claude spawn: the row's folder under the declared prefix, and the ready layer
-/// folder the leg adds with `--add-dir` (Claude Code asks about an added folder with no record, and a leg cannot answer;
-/// the layer is outside the prefix, so it has its own rule, `ensure_layer_trusted`). One log line per folder.
-fn prepare_claude_trust(home: &Path, extra: &[(String, String)], cwd: &Path, workspace_id: &str) {
-    use crate::agents::folder_trust::{ensure_folder_trusted, ensure_layer_trusted, TrustOutcome};
-    let layer = crate::comm::home::comm_home(&crate::comm::Env::process()).and_then(|comm| crate::agents::layer::layer_under(&comm));
-    let prepared = effective_claude_trust_file(home, extra).and_then(|file| {
-        crate::agents::folder_trust::mark_claude_prepared(&file);
+/// Both agents use the same declaration and diagnostics. Only Claude adds a layer folder.
+fn prepare_trust(
+    file: Result<PathBuf, String>, cwd: &Path, workspace_id: &str, layer: Option<PathBuf>,
+    record: fn(&Path, &Path, Option<&Path>) -> Result<super::folder_trust::TrustOutcome, String>,
+) {
+    use super::folder_trust::{ensure_layer_trusted, TrustOutcome};
+    let prepared = file.and_then(|file| {
         crate::agents::folder_trust::trusted_root_prefix().map(|prefix| (file, prefix))
     });
     let (file, prefix) = match prepared {
@@ -293,7 +300,7 @@ fn prepare_claude_trust(home: &Path, extra: &[(String, String)], cwd: &Path, wor
     };
     // The layer's own line only where a declaration is read: with none, the row's line already says so.
     let layer = layer.filter(|_| prefix.is_some());
-    let folders = std::iter::once((cwd, false, ensure_folder_trusted(&file, cwd, prefix.as_deref())))
+    let folders = std::iter::once((cwd, false, record(&file, cwd, prefix.as_deref())))
         .chain(layer.as_deref().map(|layer| (layer, true, ensure_layer_trusted(&file, layer, prefix.as_deref()))));
     for (folder, is_layer, outcome) in folders {
         match outcome {
@@ -309,7 +316,7 @@ fn prepare_claude_trust(home: &Path, extra: &[(String, String)], cwd: &Path, wor
                 tracing::info!(workspace_id, cwd = ?folder, layer = is_layer, outcome = ?outcome, trust_file = ?file, "folder trust preparation")
             }
             Err(msg) => tracing::warn!(
-                workspace_id, cwd = ?folder, layer = is_layer, error = %msg,
+                workspace_id, cwd = ?folder, layer = is_layer, trust_file = ?file, error = %msg,
                 "folder trust not recorded; the agent starts anyway"
             ),
         }

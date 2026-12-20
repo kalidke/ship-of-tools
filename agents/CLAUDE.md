@@ -29,21 +29,28 @@ of each.
 2. **A leg starts a fresh conversation unless a reauth or a person resumes one.** The capsule recipes carry no resume
    token. The reauth leg carries `--resume <id>`, handed to the supervisor as `--first-run-only`, so no later leg or
    watchdog restart carries it. `--continue` is a person's flag (`ccb --continue`, `ccx --continue`), passed through
-   `extra` and never added. A fresh session reads its handoff from the `HANDOFF:` line that `sotd comm handoff-line`
+   `extra` and never added. Windows Codex opens at its own prompt without a bootstrap. The other agents
+   read their handoff from the `HANDOFF:` line that `sotd comm handoff-line`
    gives `comm-session-start.sh` and `ccx`. Limit: the recipe cannot tell a person's `--resume` in `extra` from a
    reauth's.
-3. **`claude` and `ccx` are found by absolute path, by one rule.** On Unix `resolve_claude` and `resolve_ccx` search the
+3. **Unix launchers and Windows Codex use absolute program paths.** On Unix `resolve_claude` and `resolve_ccx` search the
    daemon's `PATH` (absolute entries only; a relative one is skipped) and then `~/.local/bin` (for claude also
    `~/.claude/local`), accept only a regular file the process may execute (a directory named `claude` loses to a later
    real file), return the absolute path, and name every candidate they tried when none runs. `agent_env` puts
    `~/.local/bin` first on a leg's `PATH` once, only when absent, so the leg finds `gh`, the comm launchers and user
-   tools a service `PATH` lacks. Limits: Windows resolves by the daemon's `PATH` and has no `ccx`; the check is `access`
+   tools a service `PATH` lacks. Windows Codex uses `agents/codex.rs::resolve`. It searches absolute
+   daemon `PATH` entries in order and excludes files resolving inside the selected project. A regular
+   `codex.exe` wins in its directory. A shim requires an adjacent `node_modules/@openai/codex` package
+   with its name and bin mapping in `package.json` and its `bin/codex.js` present. Run that file with
+   `node.exe` beside the shim or on the same absolute search path. An unknown shim layout stops the
+   search. The checks inspect files only. They cannot prove the executable runs or the CLI accepts the flags.
+   Windows Claude keeps its literal program name. On Unix the check is `access`
    when the leg is built, not at the exec; `ccb` resolves `sotd` by its own ladder (guarantee 10).
 4. **A leg's environment is built in one place.** `capsule_supervisor_env` gives a row's leg `SOT_SESSION=1`,
    `SOT_SOCKET` (Unix, the daemon's own listener, once it is set), `SOT_WORKSPACE`, `SOT_WORKSPACE_ID`,
    `SOT_WORKSPACE_ROOT`, `SOT_MANUAL` (when the manual's checkout is found), `SOT_AGENT_KIND`, `SOT_COMM_HOME` and
    `SOT_COMM_SELF_FILE` (the row's pinned self file, so a capsule never falls to the shared no-pane slot),
-   `SOT_SELECTION_FILE` (the row's `selection.json` in its state folder, on Windows with forward slashes and no verbatim `\\?\` prefix, for a Claude and a Codex leg alike; the hook that reads it is `agents/sot-selection-hook.sh`, guarantee 7),
+   `SOT_SELECTION_FILE` (the row's `selection.json` in its state folder, on Windows with forward slashes and no verbatim `\\?\` prefix, except on a Windows Codex leg, which receives neither a selection nor a binding path; the hook that reads it is `agents/sot-selection-hook.sh`, guarantee 7),
    `SOTD_BIN` (this daemon's own start path, made absolute; it is checked to be a regular file, executable on Unix, and is not run; a bare name is looked up on `PATH` the same way), `CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY=1` and
    `CLAUDE_CODE_DISABLE_AGENT_VIEW=1`, for a Claude leg alone `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1` (Claude Code's
    classic renderer on the main screen, over the person's `tui` setting, so the window's scroll and selection of the
@@ -99,6 +106,12 @@ of each.
    the trust restart (rows' `run/trust_restart.rs`) recognizes the row's own trust dialog (`Quick safety check:`) and not
    the added-folder one, so a layer record lost to Claude Code's own save (docs/defects.md: REAUTH-TRUST-LOST) leaves
    that dialog to a person; a concurrent edit of the file by another process (claude's own) is the writer's stated limit; a `CLAUDE_CONFIG_DIR` that is relative or not UTF-8 records nothing.
+   Windows Codex uses the same `scope_of` decision and resolved root, preparation mutex, logging and
+   temporary-file publisher. `ensure_codex_trusted` appends a project table with the canonical, ASCII-lowercase
+   path and `trust_level = "trusted"` to `config.toml` under absolute `CODEX_HOME` or `USERPROFILE/.codex`.
+   It parses before and after appending and preserves every original byte. Existing answers, including a
+   refusal, are left alone. Invalid or conflicting TOML and relative homes leave consent to the person.
+   Unix `ccx` still records the launch directory under its own rule until the Unix recipe migration in guarantee 10.
 7. **Plain Claude loads the four onboarding skills. Claude rows and `ccb` add the row layer. Plain Codex with its default settings leaves the row skills to `ccx`.** The
    installer puts every Claude skill but four under `<comm home>/claude-layer/.claude/skills/`. The four, `sot-gh-auth`,
    `sot-install`, `sot-setup` and `sot-statusline-setup` (`CLAUDE_GLOBAL_SKILLS` in `src/sources.jl`, the one list), are
@@ -130,11 +143,11 @@ of each.
    installed files, and that a shell runs each hook command the leg is given from a comm folder whose name holds a space
    and a quote (`tests/test-hook-commands.sh`, under whatever bash runs it: macOS's 3.2 and Linux's 3.2.57 on the hosted runs;
    `agent-exec` is Unix only, so Git Bash, whose quoting is the same POSIX form, is not run).
-   Codex loads the three messaging skills and the work-state plugin globally. The row plugin
+   Global Codex skills are separate from the work-state plugin. On Unix the launcher uses the global plugin. The row plugin
    `sot-row@sot-local` carries the Claude sources named in `codex/shared-skills.txt` and unfiltered
    `SessionStart` and `UserPromptSubmit` hooks. The selection command on prompt submit reads the whole prompt and runs the installed selection script through
    the runtime comm home when a row selection path and the script are present.
-   Both events also run the binding hook. The winning supervisor clears the row's `codex-thread` before every Codex
+   Both events also run the binding hook. The winning supervisor clears the row's `codex-thread` before every Unix Codex
    leg. Only the owning leg gets `SOT_CODEX_THREAD_FILE`. The hook checks the process ancestry and atomically replaces
    the file with the input's UUID `session_id`. A missing or malformed id leaves the previous file intact. If creating,
    writing or renaming the temporary file fails, the hook cleans up and exits silently with status zero. A TERM before
@@ -152,8 +165,8 @@ of each.
    The source names and output shape come from the installed Codex 0.171.0 schemas. Live delivery awaits the check
    in `CODEX-ROOT-THREAD-HOOKS`. The binding command runs independently at the same event.
    The installer publishes the plugin in the versioned Codex cache on Unix, replacing the product's whole folder.
-   Windows skips this publish until it
-   has a Codex row launcher. With no cached plugin, Codex 0.171.0 rendered the prompt with the ccx override,
+   Windows skips this publish. Its interactive recipe disables both Ship of Tools plugins for the session.
+   With no cached plugin, Codex 0.171.0 rendered the prompt with the ccx override,
    zero row skills and no warning. A retry restores a displaced tree.
    Only this publish takes a nonblocking lock. A dead holder releases it. A live holder makes a competing install
    skip this publish with a message and finish its other stages. Any other lock failure reports the path or system
@@ -235,7 +248,16 @@ of each.
    whole tree as it was), `tests/test-spawn-remote-no-local-row.sh` (a local spawn writes its row through the daemon
    and no inbox file), and `tests/test-sot-fe-endpoint-once.sh` (a `sot-fe` run asks `sotd` for the socket once,
    whichever verb). The other tools are read, not run, by it: their routes are the ones listed.
-10. **`ccb` carries no recipe of its own; `ccx` builds Codex's argv itself.** `ccb` finds `sotd` by `$SOTD_BIN` when it is
+10. **The daemon builds Windows Codex's argv. Unix Codex uses `ccx`.** On Windows the supervisor receives
+    the program and leading arguments of guarantee 3 followed by `--dangerously-bypass-approvals-and-sandbox`,
+    `--dangerously-bypass-hook-trust`, `--no-alt-screen`, `--no-daemon` and two `-c` overrides disabling
+    `sot-comm@sot-local` and `sot-row@sot-local`. It runs that command directly in ConPTY with the project
+    as its working directory. No launcher, bootstrap prompt or selection marker. There is no automatic join,
+    mail, work state, row skill or selection. An installed global skill can still be visible. The Unix recipe
+    migration is the last landing, after Windows sessions prove the hooks, queue and selection. It moves Unix
+    launch and queue resolution together to Rust and retires the row role of `ccx` and the Codex marker.
+    Until then `ccx` owns Unix flags and trust and Rust owns both on Windows.
+    `ccb` finds `sotd` by `$SOTD_BIN` when it is
     executable, else `PATH`, else `~/.local/share/sot/bin/sotd`, else `~/.local/bin/sotd`, and execs `sotd agent-exec
     claude` with the caller's flags in order (guarantee 1), or says `ccb: sotd not found` and exits 1. `ccx` has no
     daemon recipe behind it: it builds the Codex argv itself (`codex [resume <id>]
@@ -335,7 +357,7 @@ of each.
   directory, a pipe or device, a missing or unreadable file is `not_file_text`), then `check_selection` and
   `render_selection`. An accepted selection is published by platform's durable publish (a whole file or none) and
   answers `shared` when the marker `<row state folder>/selection-hook` exists (the row's current agent was started with
-  the hook) and `held` when it does not; `claude` and `codex` rows (`TAKES_SELECTION`) take text. Any other
+  the hook) and `held` when it does not; Claude and Unix Codex rows (`TAKES_SELECTION`) take text. Any other
   kind answers `no_agent` and loses its file; a clear removes the file and answers `shared` for any row; every refusal
   (`not_file_text`, `bad_node_id`, `no_agent`) and a failed publish (`publish_failed`) removes it first. A removal that fails
   answers `publish_failed` in place of the refusal's own code, and the old file stays. A request the wire refuses at
@@ -429,8 +451,8 @@ of each.
   walk are a text selection's. The published text is the page's words at the read; a PDF rewritten later leaves that
   snapshot until the window clears it. A kernel that does not answer within its bound, a missing `pdftotext` and a
   rewritten file are all `not_file_text`, and the window asks again only for other words, so the person selects again
-  whatever the cause; the line that tells them apart (`render_words`) is at debug. A Codex row on Windows, where Codex
-  has no launch, would have the words published and answered `held`, as text is. The kernel's read holds that window's
+  whatever the cause; the line that tells them apart (`render_words`) is at debug. Windows Codex refuses
+  both text and page words with `no_agent`. The kernel's read holds that window's
   later shares, never its connection's loop (server's guarantee 10). Test: `selection::tests::a_words_selection_is_published_from_the_rows_kernel_or_refused`
   (Unix, a stand-in kernel: the file names the page, the file and the text, the kernel is asked the page and `words`
   alone, another text, another page and a note in place of words are refused and withdraw the file, the setter's end
@@ -766,12 +788,12 @@ own process with the agent.
 
 ## Does not
 Run the agent's terminal (capsule), decide when a row starts or ends (rows), read or write mail (messaging), drive the
-window (fe-ui's control surface), choose an account's login, or start a Codex row on Windows (`ccx` is bash).
+window (fe-ui's control surface), choose an account's login or run a Windows command shim.
 
 ## Platforms
 Unix and Windows alike: the recipe's flag shape, accounts, folder trust, the layer and the hooks. Unix only:
-absolute resolution of `claude` and `ccx`, `agent-exec`, the `PATH` rule, the codex recipe. Windows only: the
-junction and copy fallbacks of guarantee 5, forward-slash spellings of the trust key and `SOT_COMM_HOME`.
+absolute resolution of `claude` and `ccx`, `agent-exec`, the `PATH` addition and the `ccx` recipe. Windows only:
+direct native or npm Codex launch (`codex.rs`), TOML trust preparation, the junction and copy fallbacks of guarantee 5, forward-slash spellings of the trust key and `SOT_COMM_HOME`.
 
 ## Files
 `claude/`: `bin/ccb`, the wrappers `bin/show-result`, `bin/sot-fe`, `bin/sot-gh-auth`, and the skills. `codex/`:
@@ -800,7 +822,7 @@ One test per guarantee, named for it; `cargo test -p sot-backend agents::` runs 
 | 7 | `argv::tests::the_layer_rides_the_recipe_and_a_plain_claude_has_none`, `a_layer_without_the_bootstrap_skill_is_left_out_and_the_prompt_goes_with_it`, `the_layer_reaches_the_capsule_leg_the_reauth_leg_and_agent_exec`, `a_callers_settings_json_is_merged_with_the_recipes_hooks`, `layer::tests::*` (`the_selection_hook_rides_the_recipe`); `tests/agent_exec.rs::agent_exec_claude_carries_the_layer_when_installed`; `tests/test-hook-commands.sh` (all six Claude commands, including the selection command with its script present or missing, and the serialized Codex command draining a long prompt silently with the script or row path missing); `tests/test-selection-hook.sh` (the script's rows: unset, empty, missing, a directory, an empty file, the rendering byte for byte, a path with a space, unreadable, a 1 MiB input on stdin; laid flat and executable in the staged bin, and the serialized Codex command delivering the selection from the runtime comm home); `comm/tests/test-session-start-hook.sh` (the hook's output names the handle and the handoff, exits 0 with none, prints and joins nothing with hooks off); `a_recipe_hook_the_caller_already_has_is_not_added_twice`, `a_callers_settings_of_another_shape_is_passed_as_given`; `test/layer_tests.jl`, `test/protect_tests.jl` ("the mail check and the subagent guard stay in the user's settings"). A leg that carries the layer was proved at its argv, not by running Claude Code |
 | 8 | `test/protect_tests.jl` (a person's skill, a symlinked skills folder, every configuration folder, a person's hook), `test/claude_hooks_tests.jl` (the settings retirement), `test/install_tests.jl` and `test/publish_tests.jl` (shared command preflight, replacement and cleanup) |
 | 9 | `tests/test-tools-wire-only.sh`, `tests/test-spawn-remote-no-local-row.sh`, `tests/test-sot-fe-endpoint-once.sh`, `tests/test-sot-fe-chat.sh` (the chat ops), `tests/test-sot-fe-restart.sh` (`workspace.restart`), `tests/test-sot-fe-shown.sh` (`fe.shown.read`), `tests/test-sot-fe-shared.sh` (`shared.row_read`, `shared.row_change`) |
-| 10 | `tests/test-ccb-agent-exec.sh`, `tests/test-ccx-launch.sh`, `tests/test-ccx-resume-default.sh` |
+| 10 | `codex::tests`, `folder_trust::tests::codex_trust_is_scoped_preserves_the_file_and_serializes_two_starts`, `rust/backend/tests/codex_windows.rs` (hosted Windows, `sotd-c`), `tests/test-ccb-agent-exec.sh`, `tests/test-ccx-launch.sh`, `tests/test-ccx-resume-default.sh` |
 | 11 | the hosted run of `scripts/tests/under-bash.sh`; `test/skills_tests.jl` ("a launcher's Windows shim refuses at once and names Git Bash") |
 | 12 | `tests/test-crlf-gh-auth.sh` |
 | 13 | `test/install_tests.jl` (the agents testset; "comm-lib.sh and sot-fe install as one file each...") |

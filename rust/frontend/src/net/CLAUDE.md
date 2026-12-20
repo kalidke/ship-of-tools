@@ -7,6 +7,8 @@ typed events back from one fan-in; it never touches bytes. Part of the frontend;
 through the channel types below.
 
 ## Owns
+- `on_workspace_list` carries `codex_terminal_only` from each daemon into `WorkspaceInfo`.
+  See `workspace_tests.rs::a_listing_carries_each_rows_last_activity` for an older daemon's false default.
 - The connection set, from `--dial <host>=<endpoint>` and `--socket` only (`dial::parse_dial_arg`,
   `dial::resolve_connections`).
 - One task per host on the one-worker `sot-transport` runtime that `main.rs` builds (`transport::spawn`, then

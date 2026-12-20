@@ -20,14 +20,17 @@ fn a_list_entry_grows_by_its_last_activity_and_stays_additive() {
     let old: WorkspaceListEntry = serde_json::from_value(previous_entry()).unwrap();
     let old = serde_json::to_value(old).unwrap();
     assert_eq!(old["active_at"], serde_json::json!(""));
+    assert!(old.get("codex_terminal_only").is_none());
     assert_eq!(old["agent_status_at"], serde_json::json!("2026-09-08T09:00:00Z"));
     // A newer daemon's entry, with the field and one this reader does not know, decodes and keeps both times apart.
     let mut newer = previous_entry();
+    newer["codex_terminal_only"] = serde_json::json!(true);
     newer["active_at"] = serde_json::json!("2026-09-08T09:05:00Z");
     newer["a_field_of_a_later_daemon"] = serde_json::json!(7);
     newer["mail_waits_for_prompt"] = serde_json::json!(true);
     let entry: WorkspaceListEntry = serde_json::from_value(newer.clone()).unwrap();
     let entry = serde_json::to_value(entry).unwrap();
+    assert_eq!(entry["codex_terminal_only"], true);
     assert_eq!(entry["active_at"], serde_json::json!("2026-09-08T09:05:00Z"));
     assert_eq!(entry["agent_status_at"], serde_json::json!("2026-09-08T09:00:00Z"));
     // An older reader, which has no such field, reads the newer entry as before.

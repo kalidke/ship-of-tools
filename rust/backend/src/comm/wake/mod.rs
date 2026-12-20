@@ -244,6 +244,7 @@ pub async fn run(comm_home: PathBuf, state_root: PathBuf, workspaces: Workspaces
             let agent = ws.agent();
             let state_dir = crate::rows::spawn::state_root::state_dir_for(&state_root, &ws.workspace_id);
             if agent == "codex" {
+                if crate::agents::CODEX_TERMINAL_ONLY { continue; }
                 // Never typed into: its wake is a request through Codex's own queue, off the tick ([`codex`]).
                 codex.tick(&comm_home, &handle, state_dir, ws.project_root.clone()).await;
                 continue;

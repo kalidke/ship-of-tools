@@ -55,10 +55,7 @@ pub(crate) fn write_marker(state_dir: &Path, agent_kind: &str, env: &[(String, S
 }
 
 /// The agent kinds that take a selection; every other kind answers `no_agent`.
-const TAKES_SELECTION: [&str; 2] = ["claude", "codex"];
-
-/// Unix rows use the same prompt hook for text and drawings. Only Claude has a drawing-capable leg elsewhere.
-const TAKES_DRAWING: &[&str] = if cfg!(unix) { &TAKES_SELECTION } else { &["claude"] };
+const TAKES_SELECTION: &[&str] = if super::CODEX_TERMINAL_ONLY { &["claude"] } else { &["claude", "codex"] };
 
 /// The rows whose file a live connection set: row id to the setting connection's roster serial and the file's path.
 /// Every publish and removal of a selection file holds the lock, and no holder awaits.
@@ -294,7 +291,7 @@ fn apply(file: &Path, checked: Option<Result<String, &'static str>>, hooked: boo
 
 /// Whether an agent of `kind` takes a drawing.
 fn takes_drawing(kind: &str) -> bool {
-    TAKES_DRAWING.contains(&kind)
+    takes_selection(kind)
 }
 
 /// Whether an agent of `kind` takes a selection.

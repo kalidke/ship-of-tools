@@ -65,6 +65,7 @@ pub async fn handle_workspace_list(
                     .into_owned()
             });
             let phase = Some(ws.shown_phase().to_string());
+            let agent = ws.agent();
             WorkspaceListEntry {
                 workspace_id: ws.workspace_id.clone(),
                 slug: ws.slug.clone(),
@@ -75,7 +76,8 @@ pub async fn handle_workspace_list(
                 kernel_running: ws.kernel_built(),
                 is_default: default_id.as_deref() == Some(ws.workspace_id.as_str()),
                 autostart_claude: ws.autostart_claude,
-                agent: ws.agent(),
+                codex_terminal_only: crate::agents::CODEX_TERMINAL_ONLY && agent == "codex",
+                agent,
                 agent_name: if handle.is_empty() {
                     ws.agent_name()
                 } else {

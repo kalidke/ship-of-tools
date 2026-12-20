@@ -224,10 +224,8 @@ fn check_create_host(req_id: u64, req: &sot_protocol::WorkspaceCreateReq, agent_
     // NEW workspace on Windows, or an explicitly requested one anywhere
     // the capsule runtime (`rows/run/`, `rows/spawn/`) compiles — ADR 0043 decision 22). `agent_argv` is
     // the same function the spawn itself uses, so this is the real
-    // check, not a second guess at it — "codex" (no known launcher on
-    // either platform) is refused here rather than silently launching a
-    // bare shell nobody asked for. Codex's check is a plain file read (no
-    // spawn), so this stays a direct call, no `spawn_blocking`.
+    // check. Even the Windows npm layout needs only file inspection,
+    // never a child process on the request loop.
     let capsule_argv: Vec<String> = if runtime == "capsule" {
         match crate::agents::argv::agent_argv(&agent_kind, Some(project_root.as_path())) {
             Ok(argv) => argv,

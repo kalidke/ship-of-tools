@@ -191,6 +191,9 @@ convention, keeps the window's code out of its fields.
 The remaining concepts below still reach shared fields through `impl State` blocks and free functions using `use super::*`.
 
 ## Owns
+- `sessions_tree::build_session_row` shows `[Codex only]` and the missing services when the session's
+  daemon sets `codex_terminal_only`, wherever the window runs. See
+  `a_codex_pane_without_row_services_names_the_limits_and_offers_no_restart`.
 - The winit loop, frame pacing and the exit path: `app/`.
 - The render stack (glyph text, the cell backend, textured quads, the surface and capture) and the frame's one render
   pass: `render/`, `render/pass/`.

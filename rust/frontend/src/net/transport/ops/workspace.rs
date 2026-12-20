@@ -24,6 +24,7 @@ pub struct WorkspaceInfo {
     /// `session_host_children` filters it out of the Sessions tree entirely
     /// rather than rendering it as a session.
     pub agent: String,
+    pub codex_terminal_only: bool,
     /// Contract (b): the FE launches claude (ccb) on first attach to a
     /// workspace with `autostart_claude == true`. `agent_name` is the comm
     /// handle the bootstrap joins as (informational on the FE side).
@@ -487,6 +488,7 @@ pub(crate) fn on_workspace_list(
                     kernel_running: w.kernel_running,
                     is_default: w.is_default,
                     agent: w.agent,
+                    codex_terminal_only: w.codex_terminal_only,
                     autostart_claude: w.autostart_claude,
                     agent_name: w.agent_name,
                     agent_handle: w.agent_handle,

@@ -685,6 +685,17 @@ owned by `docs/CLAUDE.md`.
 
 ## agents
 
+- **CODEX-WINDOWS-PANE** [note] On 2026-12-20 an isolated Codex 0.179.0 npm installation in a terminal-only
+  Windows 11 row stopped for folder consent with no trust entry. With a trusted project it answered inline
+  and exited normally. That probe ran the command in the terminal. The installed picker still needs a person
+  to open a native and an npm session, confirm the selected folder and login, see consent outside the
+  declared prefix and no prompt for a prepared folder, type and interrupt, scroll past a screenful, resize,
+  detach, reattach and close. Confirm `[Codex only]` and no restart advice from another computer too.
+  `rust/backend/tests/codex_windows.rs` covers the launch with stand-ins. Unknown layouts, an absent program
+  and a missing Node must leave no new row. A present but unusable executable or an old CLI can still exit
+  in the pane. A global skill installed separately may be visible. Row skills, a handle, mail, work state
+  and selection sharing await their own integration.
+
 - **CHAT-PAIR-STOPPED-BY-CLASSIFIER** [session] Seen on 2026-11-25, at a session's first pairing in use: its person asked a
   Claude session to pair its project with a channel, and Claude Code's automatic permission mode refused the session's
   `sot-fe chat pair` as a destructive or unwanted action until the person approved it in that session. So a verb the skill

@@ -6,6 +6,10 @@ to its parent, and a session on a GPU server can tell the one on your laptop
 that a run finished. This is the **comm relay**; the agents use it through the
 bundled skills, and you can use the same scripts from any shell.
 
+A Windows host marks its interactive Codex panes `[Codex only]`. Those
+panes have no handle or mail. The Codex instructions below apply to
+sessions running on Linux and macOS.
+
 ## Every session joins at start
 
 A Claude Code or Codex session created in Sessions mode runs

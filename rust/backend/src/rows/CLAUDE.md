@@ -33,6 +33,13 @@ Identity:
   one predicate); its declared handle survives the boot re-seed (`seed_default_row`).
 
 Supervisor:
+- Windows Codex is an interactive pane only. At `workspace.create`, `ops/create.rs::check_create_host`
+  gets the executable and parameters from agents before it writes a row. Missing Codex, missing Node
+  and an unknown shim layout return `unsupported_agent_on_this_host`. A new supervisor resolves again.
+  A reset replays its command. The supervisor supplies the project folder to ConPTY. No wrapper process
+  stays in the session. The picker supplies no name and the agent has no bootstrap to join. The list sends
+  `codex_terminal_only` so a remote window also labels the limitations. No mail wake or restart mark
+  applies. See `tests/codex_windows.rs` and the agents contract, guarantees 3, 6 and 10.
 - One guard per row. Every change to a row's supervisor (create, start on attach, the boot resume, the watchdog's
   restart, reauth, destroy) and a join's save holds the row's one lifecycle guard for its whole duration and rechecks
   the row once it holds it (`Workspaces::capsule_guard`, minted only for a registered row, under the registry's write
@@ -452,7 +459,7 @@ its name:
   so `comm/tests/test-status-floor.sh` checks variable names against 1.6 keywords in source. That scan leaves
   other syntax, built-in functions and their behavior, and indirectly supplied programs unchecked
   (docs/defects.md: JQ-16-FLOOR-CHECKED-BY-NAMES-ONLY).
-- `workspace.list` marks a Ready Codex capsule row `not_woken_by_mail` when messaging's
+- `workspace.list` marks a Ready Unix Codex capsule row `not_woken_by_mail` when messaging's
   `wake::codex::not_woken_by_mail` holds for its state folder (no `selection-hook` marker, so its agent was launched
   without the row's hooks, and a binding that names no conversation). The field is absent from every other entry, so an
   older reader reads false and an older daemon marks nothing. The marker and bounded binding reads share the

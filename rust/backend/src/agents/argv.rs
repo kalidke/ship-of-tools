@@ -26,10 +26,10 @@ impl AgentEnv {
 }
 
 /// The agent argv `sot-capsule supervise` spawns as its producer.
-/// `"claude"` and `"codex"` (Unix only) each get their own launcher
-/// recipe. Neither carries a resume token: every leg starts a fresh
-/// conversation, which reads its handoff through `/sot-session-start`, and a
-/// conversation is resumed only when asked (a reauth's `--resume <id>`,
+/// `"claude"` and `"codex"` each get their own launcher
+/// recipe. Both start fresh. Windows Codex starts at the interactive
+/// prompt. The other recipes bootstrap the session and read its handoff.
+/// A conversation is resumed only when asked (a reauth's `--resume <id>`,
 /// [`claude_resume_argv`], or a person). `"none"` is the bare platform
 /// shell; every other kind is refused, never substituted.
 pub fn agent_argv(agent_kind: &str, memory_cwd: Option<&Path>) -> Result<Vec<String>, String> {
@@ -40,7 +40,10 @@ fn agent_argv_in(env: &AgentEnv, agent_kind: &str, memory_cwd: Option<&Path>) ->
     match agent_kind {
         "none" => Ok(vec![none_argv(env)]),
         "claude" => claude_argv(env, memory_cwd),
+        #[cfg(unix)]
         "codex" => codex_argv(env),
+        #[cfg(windows)]
+        "codex" => super::codex::argv(env.path.as_deref(), memory_cwd),
         other => Err(format!(
             "agent {other:?} has no capsule launcher yet (only \"claude\", \"codex\", and \"none\" are supported on this host)"
         )),
@@ -242,13 +245,6 @@ fn claude_resume_argv_in(
 fn codex_argv(env: &AgentEnv) -> Result<Vec<String>, String> {
     let ccx = resolve_ccx(env.path.as_deref(), env.home.as_deref())?;
     Ok(vec![ccx, "--capsule".to_string()])
-}
-
-/// Windows has no `ccx`, so a `codex` row's spawn fails with this reason
-/// rather than launching something else.
-#[cfg(windows)]
-fn codex_argv(_env: &AgentEnv) -> Result<Vec<String>, String> {
-    Err("codex has no capsule launcher on Windows (ccx is a bash script with no .ps1 counterpart)".to_string())
 }
 
 /// Unix-only argv for `sotd agent-exec <kind> [flags…]` (ADR 0046

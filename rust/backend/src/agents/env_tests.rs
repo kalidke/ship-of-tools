@@ -31,6 +31,10 @@ fn every_row_leg_names_its_selection_file() {
     let _guard = self_file_env_guarded();
     for kind in ["claude", "codex"] {
         let env = capsule_supervisor_env("ws-1", "slug", Path::new("/tmp"), kind, Path::new("/state/ws-1"));
+        if cfg!(windows) && kind == "codex" {
+            assert!(!env.iter().any(|(key, _)| matches!(key.as_str(), "SOT_CODEX_THREAD_FILE" | "SOT_SELECTION_FILE")));
+            continue;
+        }
         let binding = env.iter().find(|(k, _)| k == "SOT_CODEX_THREAD_FILE");
         assert_eq!(binding.map(|(_, path)| Path::new(path)), (kind == "codex").then_some(Path::new("/state/ws-1/codex-thread")));
         let named: Vec<_> = env.iter().filter(|(k, _)| k == "SOT_SELECTION_FILE").collect();

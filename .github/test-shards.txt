@@ -40,6 +40,7 @@ ws2        test capsule_workspaces --skip destroy:: --skip spawn:: --skip create
 sotd-a     bin  sotd sidecars::repl:: --skip repl_page_secret_never_reaches_command_line
 sotd-b     bin  sotd sidecars:: --skip sidecars::repl:: --skip sidecars::kernel::deadline_tests:: --skip repl_page_secret_never_reaches_command_line
 sotd-c     bin  sotd --skip sidecars:: --skip repl_page_secret_never_reaches_command_line --skip install::publish::
+sotd-c     test codex_windows
 inst       bin  sotd install::publish::
 
 gate-sleep test lane_bridge outage::

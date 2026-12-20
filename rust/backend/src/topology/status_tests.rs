@@ -72,6 +72,7 @@ fn ws(phase: Option<&str>, account: &str) -> WorkspaceListEntry {
         is_default: true,
         autostart_claude: false,
         agent: "none".to_string(),
+        codex_terminal_only: false,
         agent_name: String::new(),
         agent_handle: String::new(),
         task: String::new(),

@@ -46,7 +46,7 @@ static PREPARING: std::sync::Mutex<()> = std::sync::Mutex::new(());
 enum Scope {
     Undeclared,
     Outside,
-    Inside,
+    Inside(PathBuf),
 }
 
 /// The record's scope test, the one place it is made: a declared prefix, absolute, and the OS-resolved root under the
@@ -75,7 +75,7 @@ fn scope_of(root: &Path, prefix: Option<&Path>) -> Result<Scope, String> {
     if !resolved_root.starts_with(&resolved_prefix) {
         return Ok(Scope::Outside);
     }
-    Ok(Scope::Inside)
+    Ok(Scope::Inside(resolved_root))
 }
 
 /// Whether the declaration (read now) names a prefix the root lies under: the question the record answers, asked by
@@ -83,7 +83,7 @@ fn scope_of(root: &Path, prefix: Option<&Path>) -> Result<Scope, String> {
 /// `Ok(false)`, before any other check; a malformed declaration, a relative prefix, a root that is not absolute, or a
 /// path that cannot be resolved is an error.
 pub fn under_declared_prefix(root: &Path) -> Result<bool, String> {
-    Ok(matches!(scope_of(root, trusted_root_prefix()?.as_deref())?, Scope::Inside))
+    Ok(matches!(scope_of(root, trusted_root_prefix()?.as_deref())?, Scope::Inside(_)))
 }
 
 /// The instant of the last Claude preparation, per trust file.
@@ -115,8 +115,45 @@ pub fn ensure_folder_trusted(
     match scope_of(root, prefix)? {
         Scope::Undeclared => Ok(TrustOutcome::NotDeclared),
         Scope::Outside => Ok(TrustOutcome::Outside),
-        Scope::Inside => record_accepted(path, root),
+        Scope::Inside(_resolved) => record_accepted(path, root),
     }
+}
+
+/// Codex indexes Windows projects by canonical path with ASCII case folded.
+/// Append one table and validate the result before publishing. Reformatting the
+/// document would lose comments, line endings and the spelling of other keys.
+#[cfg(any(test, windows))]
+pub(crate) fn ensure_codex_trusted(path: &Path, root: &Path, prefix: Option<&Path>) -> Result<TrustOutcome, String> {
+    let key = match scope_of(root, prefix)? {
+        Scope::Undeclared => return Ok(TrustOutcome::NotDeclared),
+        Scope::Outside => return Ok(TrustOutcome::Outside),
+        Scope::Inside(resolved) => resolved,
+    };
+    let key = key.to_str().ok_or("Codex project path is not Unicode")?.to_ascii_lowercase();
+    let _guard = PREPARING.lock().unwrap_or_else(|e| e.into_inner());
+    let mut text = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(e.to_string()),
+    };
+    let parse = |s: &str| toml::from_str::<toml::Table>(s).map_err(|_| "invalid or conflicting Codex config.toml");
+    let doc = parse(&text)?;
+    if let Some(projects) = doc.get("projects") {
+        let projects = projects.as_table().ok_or("Codex projects is not a table")?;
+        for (name, entry) in projects {
+            if name.replace('/', "\\").eq_ignore_ascii_case(&key.replace('/', "\\")) {
+                return match entry.get("trust_level").and_then(toml::Value::as_str) {
+                    Some("trusted") => Ok(TrustOutcome::AlreadyTrusted),
+                    _ => Err("keeping the existing Codex project entry".into()),
+                };
+            }
+        }
+    }
+    let quoted = serde_json::to_string(&key).map_err(|e| e.to_string())?;
+    text.push_str(&format!("\n[projects.{quoted}]\ntrust_level = \"trusted\"\n"));
+    parse(&text)?;
+    publish_trust_file(path, text.as_bytes()).map_err(|e| e.to_string())?;
+    Ok(TrustOutcome::Recorded)
 }
 
 /// The record for the layer folder, which every Claude leg adds with `--add-dir` (guarantee 7): Claude Code asks about an
@@ -130,7 +167,7 @@ pub(crate) fn ensure_layer_trusted(
 ) -> Result<TrustOutcome, String> {
     match scope_of(layer, prefix)? {
         Scope::Undeclared => Ok(TrustOutcome::NotDeclared),
-        Scope::Outside | Scope::Inside => record_accepted(path, layer),
+        Scope::Outside | Scope::Inside(_) => record_accepted(path, layer),
     }
 }
 

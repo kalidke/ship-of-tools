@@ -290,6 +290,9 @@ Waking:
   every exit. A boot look refused by contention stays pending until it can read the box. `attempt_tests.rs::a_typing_attempt_owns_the_row_until_it_ends` and
   `tests/comm_wake.rs::a_page_reply_and_a_wake_never_type_at_once` prove the guard; the latter suite also observes two
   concurrent replies and an unsent reply left untouched by later wakes. Unreadable Stop-mark bytes refuse a reply.
+- Windows Codex panes have no bootstrap or mail service. The wake skips them, even with an old handle.
+  `not_woken_by_mail` is false there because a restart cannot enable the service. The queue rules below
+  apply to Unix Codex rows.
 - A Codex row is never typed into for mail (`wake/codex.rs`): a composer that reads empty on the served screen can
   hold a person's paste (measured on Codex 0.171.0), so no screen test is safe there. A Ready capsule row running Codex,
   with unread mail by the same rule as any row, is asked through Codex's own queue instead, with no window open: the

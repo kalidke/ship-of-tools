@@ -114,7 +114,8 @@ pub(crate) fn binding(state_dir: &Path) -> Result<String, &'static str> {
 /// nothing more. Rows' listing marks a Ready such session (`not_woken_by_mail`), and the wake's log says the same for
 /// mail waiting on it.
 pub(crate) fn not_woken_by_mail(state_dir: &Path) -> bool {
-    !leg_hooked(state_dir) && binding(state_dir).is_err()
+    // Restart cannot add hooks to a terminal-only Windows pane.
+    !crate::agents::CODEX_TERMINAL_ONLY && !leg_hooked(state_dir) && binding(state_dir).is_err()
 }
 
 /// Blocking: a status round trip to the row and, when a request goes, the queue command's whole run. The command is

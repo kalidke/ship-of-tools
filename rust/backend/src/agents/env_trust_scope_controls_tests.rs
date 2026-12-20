@@ -239,10 +239,14 @@ fn a_declared_box_records_the_ready_layer_beside_the_row_and_an_undeclared_one_n
     account_spawn_env("claude", "default", &inside, "fixture-row").unwrap();
     assert_eq!(std::fs::read(&trust_file).unwrap(), before, "both already trusted: byte-identical");
 
-    // A Codex row has no such dialog and no layer.
+    // A Codex row leaves the Claude file alone.
     let (_temp, inside, _layer, trust_file) = layer_fixture(true);
+    #[cfg(windows)]
+    std::env::set_var("CODEX_HOME", _temp.path().join("codex home"));
     account_spawn_env("codex", "default", &inside, "fixture-row").unwrap();
-    assert!(!trust_file.exists(), "a Codex preparation records nothing");
+    assert!(!trust_file.exists(), "Codex never records Claude trust");
+    #[cfg(windows)]
+    assert!(_temp.path().join("codex home/config.toml").is_file());
 
     // No declaration: the owner has not opted in, for the layer as for the row.
     let (_temp, inside, _layer, trust_file) = layer_fixture(false);

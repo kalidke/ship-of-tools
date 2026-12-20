@@ -241,6 +241,9 @@ fn enter_and_shift_enter_resolve_in_every_context_and_the_chat_border_names_them
     ] {
         assert_eq!((resolve(&context, false), resolve(&context, true)), (enter, shift_enter), "{name}");
     }
+    let picker = Context { picker: true, ..pane(Pane::Nav) };
+    let action = b.resolve(&Key::Named(NamedKey::Enter), None, primary(), picker.consumes_text(), |a| picker.allows(a));
+    assert_eq!(action, Some(Action::SessionCreateCodex));
     let hint = format!("{} {}", b.first_label(Action::ChatSend), Action::ChatSend.spec().label);
     assert!(border(&pane(Pane::Chat), &b, 100).unwrap().starts_with(&hint), "the Chat border names Enter first");
 }

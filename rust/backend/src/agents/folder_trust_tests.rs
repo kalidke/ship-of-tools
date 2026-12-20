@@ -811,3 +811,40 @@ fn the_restart_asks_the_scope_the_record_uses() {
     assert_eq!(ensure_folder_trusted(&home, "", &inside, Some(&prefix)), Ok(TrustOutcome::Recorded));
     assert_eq!(ensure_folder_trusted(&home, "", &outside, Some(&prefix)), Ok(TrustOutcome::Outside));
 }
+
+#[test]
+fn codex_trust_is_scoped_preserves_the_file_and_serializes_two_starts() {
+    use super::{ensure_codex_trusted, TrustOutcome::*};
+    let tmp = tempfile::tempdir().unwrap();
+    let file = tmp.path().join("config.toml");
+    let prefix = tmp.path().join("projects");
+    let first = prefix.join("A.b's & %Home% É");
+    let second = prefix.join("other");
+    for root in [&first, &second] { std::fs::create_dir_all(root).unwrap(); }
+    assert_eq!(ensure_codex_trusted(&file, &first, None), Ok(NotDeclared));
+    assert_eq!(ensure_codex_trusted(&file, tmp.path(), Some(&prefix)), Ok(Outside));
+    assert!(!file.exists());
+    let original = "# preserve\r\nmodel = 'mine'\r\n[projects.other]\r\ntrust_level = 'untrusted' # keep";
+    std::fs::write(&file, original).unwrap();
+    std::thread::scope(|scope| {
+        for root in [&first, &second] {
+            scope.spawn(|| assert_eq!(ensure_codex_trusted(&file, root, Some(&prefix)), Ok(Recorded)));
+        }
+    });
+    let after = std::fs::read_to_string(&file).unwrap();
+    assert!(after.starts_with(original));
+    let doc = toml::from_str::<toml::Table>(&after).unwrap();
+    assert_eq!(doc["projects"].as_table().unwrap().len(), 3);
+    for root in [&first, &second] {
+        let key = sot_platform::host::paths::simplify_verbatim(root.canonicalize().unwrap());
+        let key = key.to_str().unwrap().to_ascii_lowercase();
+        assert_eq!(doc["projects"][key.as_str()]["trust_level"].as_str(), Some("trusted"));
+        assert_eq!(ensure_codex_trusted(&file, root, Some(&prefix)), Ok(AlreadyTrusted));
+    }
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), after);
+    for text in [after.replace("= \"trusted\"", "= \"untrusted\""), "projects = { }".into(), "[bad".into()] {
+        std::fs::write(&file, &text).unwrap();
+        assert!(ensure_codex_trusted(&file, &first, Some(&prefix)).is_err());
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
+    }
+}
