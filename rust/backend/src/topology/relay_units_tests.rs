@@ -222,3 +222,35 @@ fn a_hung_systemctl_ends_at_its_bound_and_says_so() {
     assert!(e.contains("did not exit within") && e.contains("systemctl --user is-active"), "{e}");
     assert!(started.elapsed() < std::time::Duration::from_secs(20), "the call outlived its bound: {:?}", started.elapsed());
 }
+
+/// A stand-in for systemd 249: `list-unit-files` shows the tunnel template alone, as `indirect`, and the enabled
+/// instances appear only as dependencies of `default.target`.
+#[cfg(target_os = "linux")]
+fn systemd_249_with(dir: &Path, enabled: &[&str]) {
+    let deps: String = enabled.iter().map(|h| format!("echo '  sot-relay-tunnel@{h}.service'\n")).collect();
+    let script = format!(
+        "#!/bin/sh\ncase \"$2\" in\nlist-unit-files) echo 'sot-relay-tunnel@.service indirect enabled' ;;\nlist-dependencies) {deps}echo '  sot-host-relay-a.socket' ;;\nesac\n"
+    );
+    let stub = dir.join("systemctl");
+    sot_platform::test_exec::write_executable(&stub, script);
+    *STUB_SYSTEMCTL.lock().unwrap() = Some(stub);
+}
+
+/// On systemd 249 every declared tunnel enabled reads as enabled, so the plan is empty; one not enabled is the one named.
+#[cfg(target_os = "linux")]
+#[test]
+fn enabled_tunnels_are_read_where_list_unit_files_shows_only_the_template() {
+    let _serial = STUB_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = tempfile::tempdir().expect("tempdir");
+    let _clear = ClearStub;
+    let topo = topology::parse("hub = \"hub-box\"\n[host.hub-box]\ndaemon = true\n[host.a]\ndaemon = true\n[host.b]\ndaemon = true\n[host.c]\ndaemon = true\n").unwrap();
+    let declared = topology::relay_units::tunnel_hosts(&topo);
+    assert_eq!(declared.len(), 3, "{declared:?}");
+    systemd_249_with(dir.path(), &["a", "b", "c"]);
+    let now = enabled_tunnels().unwrap();
+    assert_eq!(now, ["a", "b", "c"]);
+    assert!(topology::relay_units::apply_plan(&topo, &now, &[]).tunnels.is_empty());
+    systemd_249_with(dir.path(), &["a", "c"]);
+    let plan = topology::relay_units::apply_plan(&topo, &enabled_tunnels().unwrap(), &[]);
+    assert_eq!((plan.tunnels.enable, plan.tunnels.disable), (vec!["b".to_string()], Vec::<String>::new()));
+}

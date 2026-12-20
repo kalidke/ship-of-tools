@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 pub(super) fn apply(topo: &Topology, dry_run: bool) -> Result<(), String> {
     let me = self_host()?;
     topology::relay_units::require_hub(topo, &me, "apply")?;
-    let plan = topology::relay_units::apply_plan(topo, &enabled_hosts(TUNNEL_TEMPLATE)?, &enabled_hosts(RELAY_TEMPLATE)?);
+    let plan = topology::relay_units::apply_plan(topo, &enabled_tunnels()?, &enabled_hosts(RELAY_TEMPLATE)?);
     let mut failures: Vec<String> = Vec::new();
     // The pins first, on every run: a unit enabled below never starts without its pin, so a pin that cannot be
     // written stops the run before any enable; a run whose plan is empty still heals a pin that differs.
@@ -161,6 +161,30 @@ fn enabled_hosts((prefix, suffix): (&str, &str)) -> Result<Vec<String>, String> 
             unit.strip_prefix(prefix)?.strip_suffix(suffix).filter(|h| !h.is_empty()).map(str::to_string)
         })
         .collect())
+}
+
+/// Host names of every tunnel instance enabled. `list-unit-files` cannot say: systemd 249 lists there only the
+/// template (as `indirect`), never an enabled instance, so the family read as none enabled and a dry run named
+/// changes it would not make. An enabled instance is a `Wants` link under the template's `WantedBy` target
+/// (`default.target`), which `list-dependencies` lists on every systemd version.
+fn enabled_tunnels() -> Result<Vec<String>, String> {
+    let (prefix, suffix) = TUNNEL_TEMPLATE;
+    let mut cmd = systemctl();
+    cmd.args(["--user", "list-dependencies", "--plain", "--no-legend", "--no-pager", "default.target"]);
+    let out = sot_containment::process()
+        .output(&mut cmd, SYSTEMCTL_BOUND)
+        .map_err(|e| format!("systemctl --user list-dependencies: {e}"))?;
+    if !out.status.success() {
+        return Err(format!("systemctl --user list-dependencies: {}", String::from_utf8_lossy(&out.stderr).trim()));
+    }
+    let text = String::from_utf8_lossy(&out.stdout);
+    let mut hosts: Vec<String> = text
+        .lines()
+        .filter_map(|l| l.trim().strip_prefix(prefix)?.strip_suffix(suffix).filter(|h| !h.is_empty()).map(str::to_string))
+        .collect();
+    hosts.sort();
+    hosts.dedup();
+    Ok(hosts)
 }
 
 /// Writes every file `topology::relay_units::relay_files` names for one host, overwriting
