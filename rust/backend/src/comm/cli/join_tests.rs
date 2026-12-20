@@ -79,7 +79,7 @@ fn outside_any_row_a_handle_bound_to_a_row_elsewhere_is_refused() {
 fn old_entry(host: &str, root: &str) -> serde_json::Value {
     serde_json::json!({
         "host": host, "workspace_id": "", "root": root, "repo": "old",
-        "question": "which one?", "floor": 5, "note": "n", "waiting": "w", "done": true,
+        "question": "which one?", "floor": 5, "note": "n", "waiting": "w", "done": true, "codex_interrupted": "old",
         "state": "working", "summary": "s", "status_at": "2026-11-05T01:02:03Z",
     })
 }
@@ -97,7 +97,7 @@ fn a_join_of_the_same_row_keeps_its_open_question_and_nothing_else() {
     assert_eq!(e["state"].as_str(), Some("blocked"), "{e}");
     assert_eq!(e["summary"].as_str(), Some("which one?"), "{e}");
     assert_eq!(e["status_at"].as_str(), Some("2026-11-05T01:02:03Z"), "{e}");
-    for k in ["floor", "note", "waiting", "done"] {
+    for k in ["floor", "note", "waiting", "done", "codex_interrupted"] {
         assert!(e.get(k).is_none(), "{k} is not kept: {e}");
     }
 }

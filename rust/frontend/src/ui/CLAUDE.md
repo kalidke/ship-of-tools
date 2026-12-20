@@ -1419,6 +1419,10 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   `web_drive::tests::the_pane_page_shows_only_when_nothing_covers_it`; `keypress::tests::{every_default_window_chord_maps_to_a_view_chord, a_page_chord_resolves_to_the_action_it_came_from, the_preview_pages_view_takes_escape_and_the_home_pages_does_not}`, `help::tests::a_web_page_pane_allows_only_the_window_keys`, and the State fixture `an_escape_from_the_page_undoes_the_maximized_pane_then_the_wide_preview` (in `native_children.rs`, which holds the loop's handle). Not covered by a test: the web view of either engine
   in the window (`sot-webview`'s own tests cover the offset rectangle under X11; the Windows view builds in the gate's cross-check and its
   desktop tests have not run).
+- In Sessions, `sessions_tree::build_session_row` shows `[mail waits]` after the phase for a Codex
+  conversation with `mail_waits_for_prompt`. The longer wording would extend past column 36 even on the
+  four-letter test row. `[not woken by mail]` remains the separate warning for an unhooked session.
+  See `sessions_tree_tests.rs::build_session_row_marks_a_codex_session_mail_does_not_wake`.
 - `HubLinkMarks` (`session/hub_link_marks.rs`, a leaf module with no `impl State`) privately owns, per connected daemon,
   what that daemon last said of its own link to the hub (fe-net's `IncomingEvt::HubLink`) and when the window last
   asked. A `Connected` begins with nothing said, a `Disconnected` forgets the computer, and `State::drain_events`

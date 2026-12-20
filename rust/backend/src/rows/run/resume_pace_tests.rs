@@ -34,7 +34,7 @@ fn the_boot_spacing_is_three_seconds() {
 /// waiting and the rest, the newest stamp first within each.
 #[test]
 fn rows_start_in_the_strips_default_order() {
-    let shown = |state: &str, at: &str| Shown { state: state.into(), summary: String::new(), status_at: at.into() };
+    let shown = |state: &str, at: &str| Shown { state: state.into(), summary: String::new(), status_at: at.into(), ..Shown::default() };
     let rows = vec![
         ("idle", shown("idle", "2026-01-01T00:00:09Z")),
         ("working-old", shown("working", "2026-01-01T00:00:01Z")),

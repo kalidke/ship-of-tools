@@ -273,6 +273,13 @@ fn write_hook_event(
         }
         match apply_event(entry, event, &now) {
             Ok(true) => {
+                // Only an interrupt matching the root owner passed the check above. Its session can accept
+                // queued messages but will leave them waiting until another turn completes.
+                if root_prompt {
+                    entry.remove("codex_interrupted");
+                } else if let (Event::Interrupt, Some(pair)) = (event, turn) {
+                    entry.insert("codex_interrupted".into(), pair[0].clone());
+                }
                 if let Some(turn) = turn.filter(|_| root_prompt) {
                     entry.insert("codex_turn".into(), turn.clone());
                 } else if root_prompt || (owner == Some(true) && matches!(event, Event::Stop | Event::Interrupt)) {
@@ -324,6 +331,8 @@ pub(crate) struct Shown {
     pub state: String,
     pub summary: String,
     pub status_at: String,
+    /// Kept in the poll comparison even when two stamps share a second. Only the list checks the binding.
+    pub interrupted_session: Option<String>,
 }
 
 /// The registry entry of row `ws`: from `agents` through the row's bound handle, and only an entry of `host`.
@@ -345,9 +354,11 @@ pub(crate) fn turn_runs(ws: &Workspace, rows: &[Arc<Workspace>], agents: Option<
 /// The window's read: what row `ws` shows, from `agents` (the registry's `.agents`, read once per caller) through the row's
 /// bound handle, and only from an entry of `host`, so another host's same-named entry never colors this host's row.
 pub(crate) fn shown_of(ws: &Workspace, rows: &[Arc<Workspace>], agents: Option<&Value>, host: &str) -> Shown {
-    let Some(entry) = entry_of(ws, rows, agents, host) else { return Shown::default() };
+    let Some(entry) = entry_of(ws, rows, agents, host).and_then(Value::as_object) else { return Shown::default() };
     let field = |k: &str| entry.get(k).and_then(Value::as_str).unwrap_or("").to_string();
-    Shown { state: field("state"), summary: field("summary"), status_at: field("status_at") }
+    let interrupted_session = entry.get("codex_interrupted").and_then(Value::as_str)
+        .filter(|_| !is_set(entry, "floor") && ws.agent() == "codex").map(str::to_owned);
+    Shown { state: field("state"), summary: field("summary"), status_at: field("status_at"), interrupted_session }
 }
 
 /// The page view of this daemon's registry sessions, including sessions outside any row, then each session a connected

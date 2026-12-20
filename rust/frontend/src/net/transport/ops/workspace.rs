@@ -99,6 +99,8 @@ pub struct WorkspaceInfo {
     /// The wire's `not_woken_by_mail`: a Ready Codex session whose agent started without Ship of Tools' Codex hooks and
     /// names no conversation, so mail to it starts no turn. False from a daemon that predates the field.
     pub not_woken_by_mail: bool,
+    /// The bound Codex conversation was interrupted and needs a prompt for mail to run.
+    pub mail_waits_for_prompt: bool,
 }
 
 impl WorkspaceInfo {
@@ -497,6 +499,7 @@ pub(crate) fn on_workspace_list(
                     phase: w.phase,
                     account: w.account,
                     not_woken_by_mail: w.not_woken_by_mail,
+                    mail_waits_for_prompt: w.mail_waits_for_prompt,
                 })
                 .collect();
             emit(IncomingEvt::Workspaces { workspaces });

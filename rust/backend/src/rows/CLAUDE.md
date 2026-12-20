@@ -410,12 +410,14 @@ its name:
   precedes the owner's. The existing stop-mark write checks before mail, within its usual lock budget.
   A matching final Stop clears the owner. A Stop held for mail keeps it. A matching root Interrupt clears the
   owner, floor, dialog and stop mark together and preserves declarations. Its lock budget is at most three seconds.
+  The same write keeps the session ID alone as `codex_interrupted`. The next root prompt clears it, even with
+  incomplete IDs. A join replaces the entry and drops the interruption.
   The next prompt removes the shell dialog marker. Other Interrupts have no effect. Child events, an absent or
   incomplete owner, an inconclusive Stop-mark check or an older binary follow the ordinary rules.
 - The hooks use the event ids alone. A conversation switch keeps the preceding floor up to the first prompt, and
   a join can restore it from the existing pre-join mark. The mail tick and feedback file retain their session keys.
-  A compaction with no prompt takes no ownership. A real row interrupt and a late event remain to be observed
-  (docs/defects.md: CODEX-TURN-OWNERSHIP-LIMITS).
+  A compaction with no prompt takes no ownership. The matching Interrupt write and a late event remain
+  to be observed in a real row (docs/defects.md: CODEX-TURN-OWNERSHIP-LIMITS).
   The Stop mark checks ownership once, so a new prompt between that mark and the mail tick lets the earlier Stop
   write the tick and raise a hold.
   If neither Stop nor Interrupt closed the owner and the next prompt write is lost, the newer turn runs unowned
@@ -453,12 +455,19 @@ its name:
 - `workspace.list` marks a Ready Codex capsule row `not_woken_by_mail` when messaging's
   `wake::codex::not_woken_by_mail` holds for its state folder (no `selection-hook` marker, so its agent was launched
   without the row's hooks, and a binding that names no conversation). The field is absent from every other entry, so an
-  older reader reads false and an older daemon marks nothing. The two file reads (a `stat` of the marker, and for an unmarked row
-  one bounded read of the binding) run on a blocking thread of their own, as the registry's read does. The window shows the
+  older reader reads false and an older daemon marks nothing. The marker and bounded binding reads share the
+  blocking task that reads the registry once for the list. The window shows the
   mark in Sessions mode. Limit: a leg launched with the hooks is marked until its launcher stamps the marker (messaging's
   contract, Waking, says how long, and that the daemon keeps the leg's start time and does not compare it with the clock). Tests: `tests/comm_wake.rs`,
   `a_codex_session_that_names_no_conversation_is_listed_not_woken_by_mail_until_it_does`, and `ops/list_not_woken_tests.rs`'s
   `only_a_ready_codex_session_with_neither_marker_nor_binding_is_marked` (the Ready and Codex conditions).
+- For a Ready Codex capsule row with no running floor, `ops/list.rs::listed_work` sets `mail_waits_for_prompt`
+  only if this host's bound registry entry names an interrupted session and the current conversation binding
+  matches it. The window shows `[mail waits]`. Only the unhooked mark permits a restart. The work-state poll
+  compares the interrupted session ID too, so a prompt and Escape within one second can refresh the list even
+  when the color, summary and time stay the same. The poll reads no binding. See the poll test
+  `a_prompt_warning_alone_refreshes_the_list_within_the_same_stamp_second` and the full sequence in
+  `tests/comm_wake.rs::an_interrupted_codex_session_waits_for_a_prompt_and_cannot_be_restarted`.
 - Two reader paths. `workspace.list` carries each row's `agent_state`, `agent_summary` and `agent_status_at`, read fresh
   from the registry through the row's bound handle and only from an entry of this host (`work_state::shown_of`); the
   work-state poll compares the same answer every 1.5 s and publishes `workspace.changed` (action `agent_state`) when what
@@ -610,7 +619,7 @@ and a console of its own and no window, its input and output closed, its working
 environment the daemon's); files (`FilesMode`, `ConceptStore`, `Watcher`); messaging (`edit_entry`,
 `read_comm_agents`, `remove_comm_agents_for_workspace`, `stamp_last_seen`, `last_joiner`, the stamp's parser and
 formatter `epoch_of` and `iso8601_utc_from_secs`, the wake's `dialog_of`,
-`startup_of`, `type_if_free`, the list's `wake::codex::not_woken_by_mail`);
+`startup_of`, `type_if_free`, the list's `wake::not_woken_by_mail` and `wake::codex_binding`);
 platform (dirs, the declared host, durable writes, locks); containment (`Signal`); pages (the `PageRow`, `PageOption`
 and `RowRef` data shapes its server-built closures return).
 

@@ -25,6 +25,7 @@ fn a_list_entry_grows_by_its_last_activity_and_stays_additive() {
     let mut newer = previous_entry();
     newer["active_at"] = serde_json::json!("2026-09-08T09:05:00Z");
     newer["a_field_of_a_later_daemon"] = serde_json::json!(7);
+    newer["mail_waits_for_prompt"] = serde_json::json!(true);
     let entry: WorkspaceListEntry = serde_json::from_value(newer.clone()).unwrap();
     let entry = serde_json::to_value(entry).unwrap();
     assert_eq!(entry["active_at"], serde_json::json!("2026-09-08T09:05:00Z"));
@@ -51,6 +52,17 @@ fn a_list_entry_marks_a_session_mail_does_not_wake_only_when_it_is() {
     assert!(entry.not_woken_by_mail);
     let again: WorkspaceListEntry = serde_json::from_value(serde_json::to_value(&entry).unwrap()).unwrap();
     assert!(again.not_woken_by_mail, "true is lost in a round trip");
+}
+
+#[test]
+fn only_an_interrupted_session_sends_a_prompt_warning() {
+    let mut entry: WorkspaceListEntry = serde_json::from_value(previous_entry()).unwrap();
+    assert!(!entry.mail_waits_for_prompt);
+    assert!(serde_json::to_value(&entry).unwrap().get("mail_waits_for_prompt").is_none());
+    entry.mail_waits_for_prompt = true;
+    let again: WorkspaceListEntry = serde_json::from_value(serde_json::to_value(entry).unwrap()).unwrap();
+    assert!(again.mail_waits_for_prompt);
+    assert!(!again.not_woken_by_mail);
 }
 
 /// `repl_survives` is absent from an entry whose REPL a restart ends, so a daemon that predates it reads the same, and

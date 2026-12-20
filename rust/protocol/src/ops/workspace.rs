@@ -275,6 +275,9 @@ pub struct WorkspaceListEntry {
     /// entry's wire shape is unchanged and a daemon or window that predates the field reads false.
     #[serde(default, skip_serializing_if = "crate::chat::is_false")]
     pub not_woken_by_mail: bool,
+    /// The bound Codex conversation was interrupted. Its queued mail waits for a prompt.
+    #[serde(default, skip_serializing_if = "crate::chat::is_false")]
+    pub mail_waits_for_prompt: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

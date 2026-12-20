@@ -282,8 +282,8 @@ Waking:
   guarantee 7). That file is removed as each leg starts and a row reads Ready only once its leg has lived 2 s, so an
   id read from a Ready row's file is that run's own. The wake reads the file only for unread mail (to see whether mail
   already asked for now has another conversation, and once after the Ready check before a request); rows' listing reads
-  it too, through the same bounded read, for every Ready Codex row whose state folder has no `selection-hook` marker
-  (below); the file is read only as a regular
+  it too, through the same bounded read, for Ready Codex rows without a `selection-hook` marker
+  and to check the interrupted session ID on a row at rest. The file is read only as a regular
   file of at most 64 bytes and never waiting (platform's `read_regular` after a check that the name is no link): a
   fifo, a device, a directory, a link or a longer file at that name is no binding and costs the look nothing. The
   link check and the open are two steps, so a name replaced by a link between them is read through it (about one
@@ -304,7 +304,7 @@ Waking:
   text anywhere, a comment included, is run with the three arguments), or the launcher's own status 69 with its `ccx: no queue:` line (no binary, or one whose help
   names no queue command with both options). It is tried again no sooner than 600 s, whatever mail comes. Everything
   else is unclear: the bound, a signal, a start that failed, any other status, a status 0 without that
-  acknowledgment. Codex's own refusals have not been measured, so none is read as definite.
+  acknowledgment. The CLI's own errors remain unclear, including a missing rollout before the first turn.
   The command is a contained child (containment's `Signal::output`) with a bound of 10 s for the launcher and the
   command together; at the bound its whole tree is asked to end and the outcome is unclear. Each row's look runs on a
   blocking thread the tick never waits for, so a command that hangs holds no other row's wake; once the daemon's child
@@ -319,7 +319,11 @@ Waking:
   not repeat (the extra turn files no mail, and a further request needs further mail). A request to a conversation the person has left waits there: between a
   switch of conversation and the session's next hook the binding names the one just left. A row whose plugin hooks did
   not run names no conversation and is not woken.
-  That fact is `wake::codex::not_woken_by_mail(state_dir)`, true when the state folder has no `selection-hook` marker
+  After a matching root Interrupt, Codex 0.177.3 accepts a request but holds it until a subsequent turn
+  completes. The listing checks the interrupted session ID against `wake::codex_binding` and reports
+  `mail_waits_for_prompt` for the matching Ready session at rest. This changes neither the queue request nor
+  the sender's `filed`. A second request could cost another turn. See docs/defects.md, CODEX-MAIL-WAITS-AFTER-AN-INTERRUPT.
+  The separate restart condition is `wake::codex::not_woken_by_mail(state_dir)`, true when the state folder has no `selection-hook` marker
   (agents' `selection::leg_hooked`: `ccx` writes the marker only for a leg launched with the row's hooks, and the
   producer removes it before each leg) and the binding names no conversation. The marker is read first, one `stat`. Every
   Codex leg that was running before its computer moved to a daemon that sets the binding variable is such a leg for its
@@ -327,7 +331,7 @@ Waking:
   and the window's Sessions mode shows `[not woken by mail]` after the row's phase tag; a send's result is not changed
   (decision 0031). A Codex leg whose hooks never run but whose marker exists is not marked; the wake's log is its one
   sign. A leg launched with the hooks is marked until `ccx` stamps its marker, which it does only just before it execs Codex (after the join, the context, the handoff line and a probe of Codex's help), while the row reads Ready 2 s into the leg's life: a slow start is listed marked, and by `sotd status`, for that time. The daemon keeps when the agent started (each start is a run whose id is a UUIDv7, minted just before the agent is forked, which the observer hands to the row's phase cell and the cell keeps) but does not compare it with the clock, and no age bound is built, so this is a limit, not a rule. A restart of a hooked session marked in that window ends the leg before Codex has started (the producer removed the old marker and binding, and the marker is stamped immediately before Codex is exec'd), so no conversation is lost, at the cost of one more start; and the success line's look at the mark again can read the mark in the same window. A request while an approval question is open, and one to a
-  conversation later resumed by its id, are unmeasured, and no live row has been woken this way yet
+  conversation later resumed by its id, remain unmeasured. Mail has woken a live row after a completed turn
   (docs/defects.md: CODEX-WAKE-QUEUE-LIVE). No Windows form: `ccx` is bash. Tests: `wake/codex_tests.rs` (the
   command's arguments, folder and home; the definite refusals; the unclear outcomes; the bound and the tree; the fired
   signal; the decision, and that it reads the binding only for mail already asked for; the binding, with a fifo, a

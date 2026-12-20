@@ -97,7 +97,7 @@ const BINDING_MAX: u64 = 64;
 /// device, a directory or a large file at that name is no binding and costs the look nothing. A link at the name is
 /// refused first; the check and the open are two steps, so a name replaced by a link between them is read through it,
 /// still as a small regular file (messaging's contract, Waking, has the limit).
-fn binding(state_dir: &Path) -> Result<String, &'static str> {
+pub(crate) fn binding(state_dir: &Path) -> Result<String, &'static str> {
     let file = state_dir.join(crate::agents::env::CODEX_THREAD_FILE);
     if std::fs::symlink_metadata(&file).is_ok_and(|m| m.file_type().is_symlink()) {
         return Err("its binding file is a link");

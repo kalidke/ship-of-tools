@@ -35,6 +35,16 @@ fn an_unshown_field_or_an_unbound_entry_changes_nothing() {
     assert_eq!(before, project(&rows, Some(&other), "hostA"));
 }
 
+#[test]
+fn a_prompt_warning_alone_refreshes_the_list_within_the_same_stamp_second() {
+    let ws = Workspace::from_label("x", PathBuf::from("/p/x"), false, "codex".into(), "x-h".into(), String::new());
+    let rows = [Arc::new(ws)];
+    let mut entry = agents("here", "idle", "1");
+    let before = project(&rows, Some(&entry), "here");
+    entry["x-h"]["codex_interrupted"] = json!("session");
+    assert_ne!(before, project(&rows, Some(&entry), "here"));
+}
+
 /// A row's input time moving is told once, on a tick whose registry read and on one whose registry did not (a computer
 /// used only for sessions with no agent has none); nothing is told when nothing moved, and a tick with no registry keeps
 /// what the rows last showed for the next comparison.

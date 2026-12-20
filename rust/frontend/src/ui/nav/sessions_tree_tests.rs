@@ -144,6 +144,11 @@ fn build_session_row_marks_a_codex_session_mail_does_not_wake() {
     assert_eq!(plain, "proj · [ready] idle");
     w.not_woken_by_mail = true;
     assert_eq!(State::build_session_row(&"local".to_string(), &w).label, "proj · [ready] [not woken by mail] idle");
+    w.not_woken_by_mail = false;
+    w.mail_waits_for_prompt = true;
+    let label = State::build_session_row(&"local".to_string(), &w).label;
+    assert_eq!(label, "proj · [ready] [mail waits] idle");
+    assert!(label.chars().count() <= 36);
 }
 
 /// The count of new chat posts goes right after the session's name, before its glance, its account and its pin: the name is

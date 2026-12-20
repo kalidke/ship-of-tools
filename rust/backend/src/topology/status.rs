@@ -51,6 +51,7 @@ Usage: sotd status [--json]
   not applied or off with the reason; `not reported` for a daemon built
   before it told one. Below the table, one line for each Codex session a daemon
   lists as not woken by mail, with the command that starts its agent again.
+  For an interrupted Codex session whose mail waits, type a prompt in the session.
   `--json` prints the same facts as one object.
 
   `sotd topology status` stays the pure, offline, declared-only view.";
@@ -122,6 +123,8 @@ pub struct Row {
     /// The slugs of the Codex sessions this host's daemon listed as not woken by mail (`not_woken_by_mail`), in its list's
     /// order; empty where no daemon answered, and from a daemon built before the field.
     pub not_woken_by_mail: Vec<String>,
+    /// Interrupted Codex sessions on this host that need a prompt.
+    pub mail_waits_for_prompt: Vec<String>,
     /// On the hub's row for a computer that should hold a link to it and holds none: since when, as the hub's daemon
     /// told it (`Unlinked::words`). `None` everywhere else, and for a hub that told nothing.
     pub hub_unlinked: Option<String>,
@@ -184,6 +187,7 @@ pub fn report(topo: &Topology, probes: &BTreeMap<String, Probe>) -> Report {
                 clients: Vec::new(),
                 update: None,
                 not_woken_by_mail: Vec::new(),
+                mail_waits_for_prompt: Vec::new(),
                 hub_unlinked: None,
             });
         }
@@ -215,12 +219,14 @@ fn host_row(topo: &Topology, h: &HostDecl, probe: Option<&Probe>, hub_clients: O
             None => Vec::new(),
         },
     };
-    let not_woken_by_mail = match probe {
-        Some(Probe::Up { rows, .. }) => rows.iter().filter(|r| r.not_woken_by_mail).map(|r| r.slug.clone()).collect(),
+    let marked = |matches: fn(&WorkspaceListEntry) -> bool| match probe {
+        Some(Probe::Up { rows, .. }) => rows.iter().filter(|r| matches(r)).map(|r| r.slug.clone()).collect(),
         _ => Vec::new(),
     };
+    let not_woken_by_mail = marked(|r| r.not_woken_by_mail);
+    let mail_waits_for_prompt = marked(|r| r.mail_waits_for_prompt);
     let hub_unlinked = hub_unlinked.iter().find(|u| u.host == h.name).map(Unlinked::words);
-    Row { host: h.name.clone(), declared, daemon, rows, clients, update, not_woken_by_mail, hub_unlinked }
+    Row { host: h.name.clone(), declared, daemon, rows, clients, update, not_woken_by_mail, mail_waits_for_prompt, hub_unlinked }
 }
 
 /// What a dial's error says when the connection ended before the first byte of the daemon's hello (`dial`'s
@@ -336,12 +342,15 @@ pub fn render_text(r: &Report) -> String {
         };
         out.push_str(&format!("{} {} {} {} {} {}\n", row.host, row.declared, daemon, rows, clients, update));
     }
-    // One line for each Codex session a daemon lists as not woken by mail. A slug comes from that computer's daemon, so
+    // One line for each Codex session with a mail warning. A slug comes from that computer's daemon, so
     // each control character of it is a space.
     for row in &r.rows {
         for slug in row.not_woken_by_mail.iter().map(|s| s.replace(char::is_control, " ")) {
             let host = &row.host;
             out.push_str(&format!("{host}: {slug} is not woken by mail: its Codex agent started without Ship of Tools' Codex hooks, so mail waits for its next turn; sot-fe restart {slug} on {host} starts it again in a new conversation\n"));
+        }
+        for slug in row.mail_waits_for_prompt.iter().map(|s| s.replace(char::is_control, " ")) {
+            out.push_str(&format!("{}: {slug} was interrupted. Mail waits for a prompt. Type a prompt in the session.\n", row.host));
         }
     }
     if let Some(line) = &r.own_hub_link {
@@ -379,6 +388,7 @@ pub fn render_json(r: &Report) -> String {
         rows_by_account: &'a [(String, usize)],
         /// The slugs of the Codex sessions the daemon listed as not woken by mail; empty where there are none.
         not_woken_by_mail: &'a [String],
+        mail_waits_for_prompt: &'a [String],
         /// The hub's words for a computer that holds no link to it, since when; null elsewhere (`hub_unlinked`).
         hub_unlinked: Option<&'a str>,
         clients: Vec<serde_json::Value>,
@@ -409,6 +419,7 @@ pub fn render_json(r: &Report) -> String {
                 rows_by_phase: by_phase,
                 rows_by_account: by_account,
                 not_woken_by_mail: &row.not_woken_by_mail,
+                mail_waits_for_prompt: &row.mail_waits_for_prompt,
                 hub_unlinked: row.hub_unlinked.as_deref(),
                 clients: row
                     .clients

@@ -373,7 +373,7 @@ fn shown_reads_the_bound_handle_on_this_host() {
     });
     let mine = row("a", "mine", "");
     let shown_mine = shown_of(&mine, &[mine.clone()], Some(&agents), "host-4");
-    assert_eq!(shown_mine, Shown { state: "working".into(), summary: "s".into(), status_at: "t".into() });
+    assert_eq!(shown_mine, Shown { state: "working".into(), summary: "s".into(), status_at: "t".into(), ..Shown::default() });
     let theirs = row("b", "theirs", "");
     assert_eq!(shown_of(&theirs, &[theirs.clone()], Some(&agents), "host-4"), Shown::default());
     let other = row("c", "", "mine");
@@ -430,6 +430,7 @@ fn codex_interrupt_preserves_each_declaration() {
         let e = home.agent("h");
         assert_eq!(e[fact], value);
         assert_eq!(e["state"], state);
+        assert_eq!(e["codex_interrupted"], "s");
         for key in ["codex_turn", "floor", "dialog", "stop_at"] { assert!(e.get(key).is_none(), "{key}"); }
     }
 }
@@ -438,10 +439,21 @@ fn codex_interrupt_preserves_each_declaration() {
 fn codex_late_writes_preserve_the_registry_bytes() {
     let home = Home::with(json!({"h":{"floor":"user","dialog":"approval","codex_turn":["s","01990000-0020-7000-8000-000000000000"]}}));
     let before = home.bytes();
-    for event in ["stop", "resumed", "tick", "done"] {
+    for event in ["stop", "resumed", "tick", "done", "interrupt"] {
         codex_command(event, Some(["s", "01990000-0010-7000-8000-000000000000"]));
         assert_eq!(home.bytes(), before, "{event}");
     }
+}
+
+#[test]
+fn only_a_root_prompt_clears_the_interrupt_even_when_its_ids_are_missing() {
+    let home = Home::with(json!({"h":{"codex_interrupted":"s"}}));
+    assert_eq!(write_event("h", &Event::Prompt(Origin::Machine), Duration::from_secs(1)), Ok(Stamped::Written));
+    assert_eq!(home.agent("h")["codex_interrupted"], "s");
+    assert_eq!(codex_command("prompt", None), 0);
+    assert!(home.agent("h").get("codex_interrupted").is_none());
+    assert_eq!(codex_command("interrupt", Some(["s", "old"])), 3);
+    assert!(home.agent("h").get("codex_interrupted").is_none());
 }
 
 #[test]

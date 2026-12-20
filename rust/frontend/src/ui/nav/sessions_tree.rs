@@ -263,11 +263,11 @@ impl State {
         } else {
             glance_base
         };
-        // After the phase tag: a Codex session mail does not wake (messaging's contract, Waking).
-        let unwoken = if w.not_woken_by_mail { "[not woken by mail] " } else { "" };
+        // Only the first mark calls for a restart. Keep the prompt warning short for the 36-column pane.
+        let mail = if w.not_woken_by_mail { "[not woken by mail] " } else if w.mail_waits_for_prompt { "[mail waits] " } else { "" };
         let glance = match capsule_phase {
-            Some(phase) => format!("{} {unwoken}{glance}", capsule_phase_tag(phase)),
-            None => format!("{unwoken}{glance}"),
+            Some(phase) => format!("{} {mail}{glance}", capsule_phase_tag(phase)),
+            None => format!("{mail}{glance}"),
         };
         let label = if w.label.is_empty() {
             w.slug.clone()

@@ -71,21 +71,26 @@ typing is refused while the row shows a permission dialog or a menu, so it can
 never answer one by accident, and while the prompt holds anything you have
 typed and not sent, so it never touches your line.
 
-A Codex session is never typed into. Its computer's daemon puts the same line
-in Codex's own queue for the session's conversation, once for each batch of
-unread mail, whatever the session's screen shows, and Codex hands it to the
-session as a new request when the session is free. What is known of that comes
-from trials on Codex 0.171.0, not yet from a session woken in use: a request
-queued during a turn was taken after that turn, and a draft in the input stayed
-there unsent. A request made while an approval question is open has not been
-tried. A session at work is asked too, so mail that arrives during a turn can
-cost one more turn: the session reads the mail as its turn ends, then takes the
-queued line and polls again for nothing. The mail waits for the session's next
-`comm-poll.sh` when the session has not yet said which conversation it is in
-(it is asked once it has), when Codex's queue command is not there (it is tried
-again no sooner than ten minutes later), or when the command fails or runs past
-10 seconds (no second request is made for that batch). A request made to a
-conversation you have just left waits in that conversation.
+For Codex, the daemon puts the line in the conversation's queue once per batch
+of unread mail. The daemon never types into the session or touches your
+draft. In a trial on Codex 0.171.0 a draft stayed in the input, unsent.
+After a normal turn, Codex can start a new turn for the queued request. If
+the session already read the mail as its turn ended, the extra turn can
+find an empty inbox. A request during an approval question remains untested.
+
+**`[mail waits]` means the conversation was interrupted.** Type a prompt in
+that session, for example asking it to check its mail. The mark clears on the
+next prompt. Codex can run the stored request after that turn finishes.
+`sotd status` lists these sessions and recommends a prompt. The sender still
+sees `filed`. This mark reports the last interruption the hooks observed,
+so it can appear even with an empty inbox.
+
+Mail waits for the session's next `comm-poll.sh` when the session has not
+yet said which conversation it is in (it is asked once it has), when Codex's
+queue command is missing (it is tried again no sooner than ten minutes later),
+or when the command fails or runs past 10 seconds (no second request is made
+for that batch). A request made to a conversation you have just left waits in
+that conversation.
 
 A Codex session whose agent started without Ship of Tools' Codex hooks never
 says which conversation it is in, so mail to it starts no turn and waits for its
@@ -100,14 +105,13 @@ again with the hooks.
 runs it, ends the session's Codex program and starts it again under that
 computer's Ship of Tools, in a new conversation that begins by reading the
 session's handoff and its mail. The earlier conversation stays in Codex's own
-history. Anything typed in the session's input and not sent is lost. It is
-refused for a session that is not marked, for the session that runs the command,
-and while the session is in a turn: run it when the session is at rest. Name the
-session as `sot-fe version` lists it after `row`, or by its id. The new agent
-has the hooks only if this computer's install starts Codex with them, so look at
-the mark again afterward. If the session is still marked, run the installer on
-that computer and check that its Codex accepts `--no-daemon`; running restart
-again helps nothing and ends another conversation.
+history. Anything typed in the session's input and not sent is lost. Only
+a session at rest marked `[not woken by mail]` qualifies. It cannot restart
+itself. Name the session as `sot-fe version` lists it after `row`, or by its
+id. The new agent has the hooks only if this computer's install starts Codex
+with them, so look at the mark again afterward. If the session is still
+marked, run the installer on that computer and check that its Codex accepts
+`--no-daemon`. Running restart again ends another conversation.
 
 ## What travels with it
 

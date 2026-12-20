@@ -1,11 +1,10 @@
-// Which rows `workspace.list` marks `not_woken_by_mail`: a Codex session in phase `ready` whose state folder holds neither
-// the hook marker nor a binding. Every other row is left out, each for its own rule.
+// The two mail marks in workspace.list are separate. Only the unhooked session can be restarted.
 use super::*;
 use crate::rows::workspace::{Observation, SupervisorIdentity};
 use std::path::PathBuf;
 
 fn row(label: &str, agent: &str, ready: bool) -> Arc<Workspace> {
-    let mut ws = Workspace::from_label(label, PathBuf::from("/tmp").join(label), false, agent.to_string(), String::new(), String::new());
+    let mut ws = Workspace::from_label(label, PathBuf::from("/tmp").join(label), false, agent.to_string(), label.into(), String::new());
     ws.runtime = "capsule".to_string();
     let ws = Arc::new(ws);
     if ready {
@@ -15,8 +14,11 @@ fn row(label: &str, agent: &str, ready: bool) -> Arc<Workspace> {
     ws
 }
 
-/// Each row's state folder holds nothing, so the fact of the state folder holds for all of them; only the Ready Codex row
-/// is marked. Red if the Ready condition, the Codex condition or the folder's marker and binding are not read.
+fn marks(rows: &[Arc<Workspace>], root: &std::path::Path, agents: Option<&serde_json::Value>, host: &str) -> Vec<Option<MailMark>> {
+    listed_work(rows, Some(root), agents, host).into_iter().map(|(_, mark)| mark).collect()
+}
+
+/// Among the rows without hooks or a binding only the Ready Codex row is marked.
 #[test]
 fn only_a_ready_codex_session_with_neither_marker_nor_binding_is_marked() {
     let root = tempfile::tempdir().unwrap();
@@ -28,6 +30,31 @@ fn only_a_ready_codex_session_with_neither_marker_nor_binding_is_marked() {
     let folder = |ws: &Workspace| crate::rows::spawn::state_root::state_dir_for(root.path(), &ws.workspace_id);
     std::fs::write(folder(&hooked).join(crate::agents::selection::MARKER_NAME), "").unwrap();
     std::fs::write(folder(&bound).join(crate::agents::env::CODEX_THREAD_FILE), "aaaaaaaa-1111-4222-8333-444444444444\n").unwrap();
-    assert_eq!(not_woken_ids(&rows, root.path()), std::collections::HashSet::from([ready.workspace_id.clone()]));
-    assert!(not_woken_ids(&[], root.path()).is_empty());
+    assert_eq!(marks(&rows, root.path(), None, "here"), [Some(MailMark::Unhooked), None, None, None, None]);
+    assert!(marks(&[], root.path(), None, "here").is_empty());
+}
+
+#[test]
+fn the_interrupted_conversation_must_still_be_bound_to_this_idle_ready_row() {
+    let root = tempfile::tempdir().unwrap();
+    let session = "aaaaaaaa-1111-4222-8333-444444444444";
+    let ready = row("ready", "codex", true);
+    let rows = [ready.clone(), row("stopped", "codex", false), row("claude", "claude", true)];
+    let mut agents = json!({});
+    for ws in &rows {
+        let dir = crate::rows::spawn::state_root::state_dir_for(root.path(), &ws.workspace_id);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(crate::agents::selection::MARKER_NAME), "").unwrap();
+        std::fs::write(dir.join(crate::agents::env::CODEX_THREAD_FILE), format!("{session}\n")).unwrap();
+        agents[ws.agent_name()] = json!({"host":"here", "codex_interrupted":session});
+    }
+    let here = |agents: &serde_json::Value| marks(&rows, root.path(), Some(agents), "here");
+    assert_eq!(here(&agents), [Some(MailMark::Interrupted), None, None]);
+    assert_eq!(marks(&rows, root.path(), Some(&agents), "elsewhere"), [None, None, None]);
+    agents["ready"]["floor"] = json!("machine");
+    assert_eq!(here(&agents), [None, None, None]);
+    agents["ready"].as_object_mut().unwrap().remove("floor");
+    let dir = crate::rows::spawn::state_root::state_dir_for(root.path(), &ready.workspace_id);
+    std::fs::write(dir.join(crate::agents::env::CODEX_THREAD_FILE), "bbbbbbbb-1111-4222-8333-444444444444").unwrap();
+    assert_eq!(here(&agents), [None, None, None]);
 }

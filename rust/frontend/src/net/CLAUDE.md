@@ -139,6 +139,9 @@ through the channel types below.
 - A daemon `bus.lost` evt is decoded into the typed `IncomingEvt::BusLost { bus, skipped }` (a missing count reads as
   0), never the generic `Event`; the window's one arm logs it and gives a lost `chat.changed` to the chat owner, which watches again; no other pane recovers from loss yet. Tests
   `reply_tests::bus_lost_evt_decodes_into_its_typed_event`.
+- `on_workspace_list` carries both mail warnings into `WorkspaceInfo`. An older daemon's missing
+  `mail_waits_for_prompt` reads false. The warning is independent of `not_woken_by_mail`.
+  See `ops/workspace_tests.rs::a_listing_carries_each_rows_last_activity`.
 - The state of a daemon's own link to the hub (`DaemonVersion.hub_link`, wire guarantee 3) is asked for with the typed
   request `OutgoingReq::VersionQuery` (replayable, a read) and told as one typed event per answer, `IncomingEvt::HubLink
   { down }`, tagged with its dial host: `Some(LinkDown)` when the daemon says its own link is down, `None` for an

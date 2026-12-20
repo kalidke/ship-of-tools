@@ -148,6 +148,10 @@ of each.
     slugs as `not_woken_by_mail`, an empty list where there are none and for a host with no daemon answer. Limits: a
     daemon older than the field lists none, so its sessions show no line (the window's mark needs the same daemon), and a
     computer with no `hosts.toml` prints no table, only the shared line below and exit 2, where the Sessions mark is the only sign.
+    Each host's interrupted Codex sessions with `mail_waits_for_prompt` get their own lines after its restart
+    advice, in list order, with the same control character rule. Each line advises typing a prompt in the session.
+    JSON carries those slugs in `mail_waits_for_prompt`, empty when none were reported.
+    See `status_tests.rs::interrupted_sessions_get_prompt_advice_without_a_restart`.
     One more line, after those and before the last, is this computer's daemon's `shared.status` line, and `--json` carries it as `shared`; shared's guarantee 19 owns the words and the limits.
     Test `rust/backend/src/topology/status_tests.rs`:
     `each_row_ends_with_its_update_state_and_an_older_daemon_reads_not_reported` and, for the lines of sessions mail

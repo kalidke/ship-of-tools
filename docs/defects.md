@@ -730,22 +730,27 @@ owned by `docs/CLAUDE.md`.
   verify that the session names its handle and handoff once, the open question stays stamped, and no second join occurs.
 
 - **CODEX-WAKE-QUEUE-LIVE** [note] Messaging's wake of a Codex row (a request through Codex's own queue, to the
-  conversation the binding names) is proved against a stand-in `codex`, and was seen once in a live session, on the
-  second 0.7.4 candidate on 2026-11-26: a Codex session restarted that minute with `sot-fe restart` sat idle, another
+  conversation the binding names) is proved against a stand-in `codex`. On the second 0.7.4 candidate on
+  2026-11-26 a Codex session restarted that minute with `sot-fe restart` sat idle, another
   session filed mail to it, the daemon's log said two seconds later that it asked the conversation to poll, and
   within a few seconds more the session's screen showed the queued request as a new turn, its poll and the mail;
   its answer was filed nine seconds after the mail, and nothing was typed into its terminal. The window was open,
-  the composer was empty and no turn was running, so what follows is still owed. After
-  release, in a real Codex row with a separate sender: a directed mail reaches the exact conversation with the window
-  closed; a draft in the composer survives with its text and cursor; a running turn finishes before the request is
-  taken; no second request goes while one is pending or while that mail is unread. Also unmeasured: a request while an
-  approval question is open, and one to a conversation that is then resumed by its id. Codex's own refusals of a
-  queue request have not been seen, so the wake reads every one as unclear and asks no more for that mail. Also to
-  see live: the extra turn a request costs a row that was at work when its mail came, and, after the first wake, what
-  processes the daemon has under it (whether Codex's queue command leaves anything running). The installed-hook
-  fixture covers a busy turn that receives mail, polls after a Stop hold and then finishes, including recovery after
-  a writer releases the inbox lock. In that fixture a zero read wait reported a free local inbox busy while the
-  lock helper was starting. The reader now tries the lock directly at zero. Confirm the sequence with a live Codex session.
+  the composer was empty and no turn was running.
+  On 2026-12-20 mail woke a live Codex 0.177.3 session at rest after a completed turn within about 35 s.
+  Two stored requests pending during a turn ran after it as two short turns. Each polled an empty inbox.
+  This confirms the extra turn a queued request can cost even when the mail has already been read.
+  Separate measurements in an isolated interactive Codex 0.177.3 program on Linux, outside Ship of Tools,
+  found starts 6.94 s and 5.38 s after acceptance following a completed turn. After Escape, no turn started
+  in 123 s. The next typed turn completed and the stored request ran about 0.01 s later. Two requests made
+  during a running turn started in order, 1.91 s and 1.32 s after their respective receipts. Before the first
+  prompt the command refused the unsaved conversation in 0.23 s. Messaging still treats CLI errors as unclear.
+  Still to verify in a real row with a separate sender are delivery with the window closed, preservation of
+  draft text and cursor, suppression of repeat requests while the same mail is unread, a request during an
+  approval question, a subsequent resume by ID and whether the queue command leaves any process running.
+  The installed-hook fixture covers a busy turn that receives mail, polls after a Stop hold and then finishes,
+  including recovery after a writer releases the inbox lock. In that fixture a zero read wait reported a free local
+  inbox busy while the lock helper was starting. The reader now tries the lock directly at zero. Confirm the sequence
+  with a live Codex session.
   One thing no test pins, from the wake's review: a changed wake that reads the row's binding again at every look
   turns no test red.
   After a `sot-fe restart` of a Codex session marked not woken by mail: the mark goes, the new conversation's first turn
@@ -1993,6 +1998,8 @@ owned by `docs/CLAUDE.md`.
   probe; installer hooks (superseded, check); stop commands that match only what they stop.
 
 ## Closed
+
+- **CODEX-MAIL-WAITS-AFTER-AN-INTERRUPT** (messaging) [session] Closed on 2026-12-20 by this landing. A session operating the product saw that mail filed that day to a Codex session at rest after an interrupted turn started no turn. The daemon logged acceptance, but 70 s later nothing had started. Stored requests ran when the next turn ended. In an isolated interactive program on Linux, Codex 0.177.3 held a queued request after an interruption for 123 s without a start and released it after the next turn completed. A matching root Interrupt now records the session ID in `rows/work_state::write_hook_event`. For the same bound Ready Codex conversation at rest, Sessions shows `[mail waits]` and `sotd status` advises typing a prompt until the next root prompt clears the mark. This gives no restart permission. The sender still sees `filed`. The mark reports only the last observed root event. A missed hook, a lost registry write, a conversation switch before the next binding or an old installation can hide the pause. Nothing infers that a request ran.
 
 - **HUB-LINK-FAILURE-TOLD-NOWHERE** (messaging) [session] Closed on 2026-12-20 by the landing that fixes it. A session saw on 2026-12-18 that a computer's daemon had failed to open its link to the hub every 30 s for ten days, each failure only a line in its own log, so the hub's status showed it up, its sessions got no mail and a send said only `not linked: <computer>`. The link's state is now held in memory by its owner and told as the optional `DaemonVersion.hub_link` (protocol guarantee 3): that computer's own `sotd status` says the link is down since when and how many tries failed, whatever the computer is declared, and that the reason is in its daemon log (no error text travels); the hub's `sotd status` adds `hub link: no link since ...` to that computer's row and a send's reason says `(no link since ...)`; the window tags that computer's row in the Sessions list `[no hub link]`; a link that could not be started at all is told too (down since the daemon found it, no tries). Tests: `a_link_that_cannot_start_is_told_down_and_a_computer_with_no_link_says_nothing`, `a_run_of_failures_counts_from_its_first_and_an_answered_hello_ends_it`, `a_computers_own_daemon_is_asked_once`, `a_daemon_whose_link_fails_tells_so_on_its_version_answer_and_one_that_is_up_tells_nothing`, `the_hub_tells_since_when_a_computer_has_held_no_link`, `an_answered_hello_clears_the_told_state_while_the_link_is_held` and `the_link_is_up_when_the_hello_is_answered` (each fails with its `on_up` call deleted), `a_computers_own_status_prints_its_own_down_link_whatever_it_is_declared`, the window's fixture `a_hub_link_mark_is_drawn_for_a_computer_whose_link_is_down`. Limits: "since" starts again with the daemon that tells it (a hub restart turns a long outage into "since the hub's daemon started", a far restart resets since and tries); no line and a null in `--json` mean any of up, connecting, the daemon not running, the daemon not answering, or a daemon too old to say; the hub's list is cut at 64 computers, its since is when it noticed (up to 90 s after the end) and a link that comes and goes shows its latest end only; the window asks `version.query` of each connected daemon once a minute (its only such request; each answer re-reads the daemon's `hosts.toml` and update record and can broadcast `topology.changed`), so its tag follows within a minute, and shows only a computer it is connected to; the tag has not been seen by a person. Used by no person.
 - **STATUS-NO-DAEMON-READS-AS-EOF** (topology) [session] Closed on 2026-12-20 by the landing that fixes it. A session saw on 2026-12-18 that for a computer where no daemon had run, the hub's `sotd status` said only `hello reply: eof after 0 byte(s)`. A probe whose connection ends before any byte of a hello now reads `no daemon answered on that computer (the connection closed before any reply)`, with the child's last stderr line where the status ran the ssh child itself, else the usual cause (no daemon is running there), the others that close the same way (a refused login, a changed host key, no route) and where every reason is written (the relay's journal); a hello that ended partway and a timeout keep their words (`unreachable_words`, topology's contract). Test: `a_connection_that_ends_before_any_hello_byte_says_nothing_answered_and_where_the_reason_is`, red before. Limit: it reads the dial's error text, pinned by a test built from the codec's error.

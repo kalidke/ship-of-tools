@@ -537,6 +537,43 @@ async fn restart_session(row: &mut Row, session: &str) -> serde_json::Value {
     restart_as(row, session, "").await
 }
 
+/// The same work-state writes as a root prompt and Escape. A queued request can still run after a prompt, so
+/// the interrupted session needs neither a second request nor a restart.
+#[tokio::test]
+async fn an_interrupted_codex_session_waits_for_a_prompt_and_cannot_be_restarted() {
+    let _serial = SERIAL.lock().await;
+    let mut row = start_full("cw-interrupt", None, false, &[], &[], (0, 0), CODEX).await;
+    stage_codex_hooks(&row);
+    let cx = add_codex_row(&mut row, &[]).await;
+    cx.bind(THREAD).await;
+    assert!(binding_file(&row.env, &cx.ws).with_file_name("selection-hook").is_file());
+    set_codex_floor(&row.env, &cx.ws, None);
+    let stamp = |verb: &str, id: &str| {
+        let mut cmd = sotd_command();
+        cmd.args(["work-state", verb, "--handle", CODEX, "--origin", "user"])
+            .env("SOT_COMM_HOME", &row.env.comm_root)
+            .env("SOT_CODEX_TURN", serde_json::json!([THREAD, id]).to_string())
+            .env("SOT_CODEX_PROMPT", if verb == "prompt" { "1" } else { "" });
+        let result = sot_platform::test_wait::run_within(&mut cmd, BOUND);
+        assert!(result.status.success(), "{verb}: {result}");
+    };
+    for (verb, id, waits) in [("prompt", "one", false), ("interrupt", "one", true), ("prompt", "two", false), ("interrupt", "two", true)] {
+        stamp(verb, id);
+        let list = call(&mut row.conn, row.next_id, op::WORKSPACE_LIST, serde_json::json!({})).await;
+        row.next_id += 1;
+        let entry = find_row(&list.payload, &cx.ws).unwrap();
+        assert_eq!(entry["mail_waits_for_prompt"].as_bool().unwrap_or(false), waits, "{verb} {id}: {entry}");
+        assert!(entry.get("not_woken_by_mail").is_none());
+    }
+    assert_eq!(restart_session(&mut row, &cx.ws).await["code"], "not_needed");
+    append_mail_to(&row.env, CODEX, 1);
+    wait_for("the interrupted session's queue request", || cx.runs() == 1).await;
+    two_looks(&row).await;
+    assert_eq!(cx.runs(), 1);
+    assert_eq!(cx.read("typed"), "");
+    row.env.kill_daemon_bounded().await;
+}
+
 /// The plan's done test. A Ready Codex session whose leg has no marker is asked nothing for mail and is listed not woken;
 /// `workspace.restart` refuses it while a turn runs (the registry entry's `floor`), by the asker's own session under any
 /// name, and while the registry cannot be read, and the stand-in is not started again; once woken it is refused as

@@ -9,7 +9,7 @@ use sot_protocol::Frame;
 use sot_protocol::reply::HandlerOutput;
 use crate::comm::registry::registry::read_comm_agents;
 use crate::rows::handle::bound_handle;
-use crate::rows::work_state::{read_clear, shown_of};
+use crate::rows::work_state::{read_clear, shown_of, Shown};
 use crate::rows::Workspaces;
 use std::sync::Arc;
 use crate::rows::workspace::Phase;
@@ -29,24 +29,20 @@ pub async fn handle_workspace_list(
 ) -> Result<HandlerOutput> {
     use sot_protocol::{WorkspaceListEntry, WorkspaceListRes};
     let default_id = workspaces.default_id();
-    // The registry read once per list, fresh, on a blocking thread (its retry sleeps after a failed read); `None` when
-    // it is absent or malformed, and every row then shows no work-state.
-    let comm_agents = tokio::task::spawn_blocking(read_comm_agents).await.ok().flatten();
     let host = crate::rows::store::declared_host();
     let ws_list = workspaces.list();
-    // The Ready Codex rows mail does not wake, read on a blocking thread too: the state folder's marker and binding.
-    let unwoken = {
-        let (rows, root) = (ws_list.clone(), sot_platform::host::state_dir::sot_state_dir());
-        tokio::task::spawn_blocking(move || root.map(|root| not_woken_ids(&rows, &root)).unwrap_or_default()).await.unwrap_or_default()
-    };
+    // One registry snapshot for work-state and mail. Its retry and the state folder reads can block.
+    let rows = ws_list.clone();
+    let work = tokio::task::spawn_blocking(move || {
+        let agents = read_comm_agents();
+        let root = sot_platform::host::state_dir::sot_state_dir();
+        listed_work(&rows, root.as_deref(), agents.as_ref(), &host)
+    }).await.context("read session work state")?;
     // Pure memory: kept current by the row's lifecycle observer, no lane query.
     let mut entries: Vec<WorkspaceListEntry> = ws_list
-        .iter()
-        .map(|ws| {
-            // The row's handle and what it shows: work-state's one read (`work_state::shown_of`), through the one answer
-            // to a row's handle (`bound_handle`), and only from an entry of this host.
+        .iter().zip(work)
+        .map(|(ws, (work, mail))| {
             let handle = bound_handle(ws, &ws_list);
-            let work = shown_of(ws, &ws_list, comm_agents.as_ref(), &host);
             // `phase` is read straight off the row's own cell — every row
             // is a capsule on this build (`ws.runtime` is always
             // `"capsule"`), so there is no other case left to branch on.
@@ -97,7 +93,8 @@ pub async fn handle_workspace_list(
                 phase,
                 activation_error: ws.activation_error(),
                 account: ws.account(),
-                not_woken_by_mail: unwoken.contains(&ws.workspace_id),
+                not_woken_by_mail: mail == Some(MailMark::Unhooked),
+                mail_waits_for_prompt: mail == Some(MailMark::Interrupted),
             }
         })
         .collect();
@@ -116,14 +113,26 @@ pub async fn handle_workspace_list(
     )])
 }
 
-/// The ids of the rows that are Ready Codex sessions mail does not wake (messaging's `not_woken_by_mail`). Blocking: it
-/// reads each such row's state folder under `root`.
-fn not_woken_ids(rows: &[Arc<Workspace>], root: &std::path::Path) -> std::collections::HashSet<String> {
-    rows.iter()
-        .filter(|ws| ws.agent() == "codex" && ws.runtime == "capsule" && ws.shown_phase() == Phase::Ready.as_wire_str())
-        .filter(|ws| crate::comm::wake::not_woken_by_mail(&crate::rows::spawn::state_root::state_dir_for(root, &ws.workspace_id)))
-        .map(|ws| ws.workspace_id.clone())
-        .collect()
+#[derive(Debug, PartialEq, Eq)]
+enum MailMark { Unhooked, Interrupted }
+
+/// One entry per row, in list order. Only an unhooked session qualifies for restart.
+fn listed_work(rows: &[Arc<Workspace>], root: Option<&std::path::Path>, agents: Option<&serde_json::Value>, host: &str) -> Vec<(Shown, Option<MailMark>)> {
+    rows.iter().map(|ws| {
+        let work = shown_of(ws, rows, agents, host);
+        let mail = root.and_then(|root| {
+            if ws.agent() != "codex" || ws.runtime != "capsule" || ws.shown_phase() != Phase::Ready.as_wire_str() {
+                return None;
+            }
+            let dir = crate::rows::spawn::state_root::state_dir_for(root, &ws.workspace_id);
+            if crate::comm::wake::not_woken_by_mail(&dir) {
+                return Some(MailMark::Unhooked);
+            }
+            let session = work.interrupted_session.as_deref()?;
+            (crate::comm::wake::codex_binding(&dir).ok()? == session).then_some(MailMark::Interrupted)
+        });
+        (work, mail)
+    }).collect()
 }
 
 /// `workspace.activate` — builds the ack. The connection-local state this

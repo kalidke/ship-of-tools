@@ -87,6 +87,7 @@ fn ws(phase: Option<&str>, account: &str) -> WorkspaceListEntry {
         activation_error: None,
         account: account.to_string(),
         not_woken_by_mail: false,
+        mail_waits_for_prompt: false,
     }
 }
 
@@ -328,6 +329,27 @@ fn a_daemon_that_lists_a_codex_session_not_woken_by_mail_gets_a_line_naming_the_
     let slugs = |host: &str| v["rows"].as_array().unwrap().iter().find(|r| r["host"] == host).unwrap()["not_woken_by_mail"].clone();
     assert_eq!(slugs("hub-a"), serde_json::json!(["alpha", "be\nta\u{1b}[31m"]));
     assert_eq!(slugs("server-a"), serde_json::json!([]), "a host with no daemon answer");
+}
+
+#[test]
+fn interrupted_sessions_get_prompt_advice_without_a_restart() {
+    let interrupted = |slug: &str| WorkspaceListEntry { slug: slug.into(), mail_waits_for_prompt: true, ..ws(Some("ready"), "") };
+    let probes = BTreeMap::from([("hub-a".into(), Probe::Up {
+        build: "dev".into(), reported_host: "hub-a".into(), clients: vec![], update: None, hub_link: None,
+        rows: vec![interrupted("alpha"), ws(Some("ready"), ""), interrupted("be\nta")],
+    })]);
+    let report = report(&example_topology(), &probes);
+    let text = render_text(&report);
+    assert!(!text.contains("restart"), "{text}");
+    for slug in ["alpha", "be ta"] {
+        assert!(text.contains(&format!("hub-a: {slug} was interrupted. Mail waits for a prompt. Type a prompt in the session.\n")), "{text}");
+    }
+    let v: serde_json::Value = serde_json::from_str(&render_json(&report)).unwrap();
+    for row in v["rows"].as_array().unwrap() {
+        let want = if row["host"] == "hub-a" { vec!["alpha", "be\nta"] } else { vec![] };
+        assert_eq!(row["mail_waits_for_prompt"], serde_json::json!(want));
+        assert_eq!(row["not_woken_by_mail"], serde_json::json!([]));
+    }
 }
 
 /// One line for the shared workspace sits above the active-frontend line, the daemon's own words with control characters
