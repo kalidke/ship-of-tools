@@ -31,7 +31,7 @@ A read changes nothing. It prints JSON, one line each: first the answer's own fi
 may set, `server_revision` the revision of the workspace specification the server follows (null when the server has not
 said), `names` the members' names by id), then one line for each
 record, `{"kind", "id", "fields", "made", "changed"}`, then `{"waiting"}`, `{"conflict"}` and `{"refused"}` lines for
-the person's own changes not yet answered, answered and not yet in the records, held back or refused. With a project, the records are the project's node and
+the person's own changes not yet answered, answered and not yet in the records (`"answered": true`), held back or refused. With a project, the records are the project's node and
 every goal, task, note and pointer that names it, and every link that starts or ends at it. When `connected` is false the records are the last copy this computer
 holds and a change queues until the server answers.
 
@@ -102,8 +102,9 @@ JSON as an argument.
 - 2: nothing was changed; the words say why (the server's refusal, a set that is wrong, no joined workspace). Fix what
   the words name and make the change once more, or tell the person.
 - 3: the change may be queued and the server has not answered. Never send it again: read the project and look for it in
-  `waiting`, or applied among the records. A change the server has answered stays in `waiting` until a read has brought
-  its result into the records, so a read straight after a change shows it in one place or the other. Tell the person.
+  `waiting`, or applied among the records. A change the server has answered stays in `waiting`, with `"answered": true`, until a read has
+  brought its result into the records, so a read straight after a change shows it in one place or the other; a `waiting`
+  line without that key is a change not yet sent. Tell the person.
 - 1: a usage error; read the message.
 
 Test the exit code, not the words. Run `change` with a tool timeout of at least 60 s: it waits up to 40 s.

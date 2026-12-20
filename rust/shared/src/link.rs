@@ -350,7 +350,13 @@ impl Inner {
                 Done::Answer(answer) if answer.sets.len() != change.sets.len() => {
                     return Words("the server's answer to a change did not match its sets".into())
                 }
-                Done::Answer(answer) => store_op(&self.store, move |s| s.answered(&answer)).await,
+                Done::Answer(answer) => {
+                    // A read that came first may already hold the change: the copy's write, which drops it from the
+                    // outbox, is asked for now and not at the next read's answer.
+                    let recorded = store_op(&self.store, move |s| s.answered(&answer)).await;
+                    self.applied.notify_one();
+                    recorded
+                }
                 Done::Refused(r) => {
                     let words = fault("change", &r);
                     let dropped = store_op(&self.store, move |s| s.refuse(&id, &r)).await;

@@ -2,7 +2,7 @@
 //! (`cache.json`), and the person's own work (`outbox.json`): their changes not yet answered, the conflicts the server
 //! reported for them and the changes it refused. No network: a later change connects it to the server.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -220,6 +220,13 @@ struct Pending<'a> {
     change_id: &'a str,
     made_at: i64,
     sets: &'a [Set],
+    /// True for a change the server has answered and no read has brought into the copy; left out otherwise.
+    #[serde(skip_serializing_if = "is_false")]
+    answered: bool,
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
 }
 
 /// A workspace's copy and the person's own work, with the revision a page asks after.
@@ -234,6 +241,9 @@ pub struct Store {
     dirty: bool,
     /// The answered changes the copy now holds, released from the outbox by the next `flush`, once the copy is written.
     settled: Vec<String>,
+    /// Records a read removed and none has given back since, in memory only: an answered change on one is held by the
+    /// copy as far as it ever will be.
+    gone: BTreeSet<(String, String)>,
     revision: u64,
     /// The revision of the specification the last read said the server follows, in memory only: the next read, which
     /// a link makes at once, gives it again, and a copy written by an older hub has no place for it.
@@ -264,6 +274,7 @@ impl Store {
             },
             dirty: false,
             settled: Vec::new(),
+            gone: BTreeSet::new(),
             revision: now.map_or(1, |d| d.as_millis() as u64),
             server: None,
         };
@@ -385,13 +396,18 @@ impl Store {
             )
         });
         let mut changed = false;
+        if answer.whole {
+            self.gone.clear();
+        }
         for r in &answer.records {
+            self.gone.remove(&(r.kind.clone(), r.id.clone()));
             let old = self
                 .records
                 .insert((r.kind.clone(), r.id.clone()), r.clone());
             changed |= old.as_ref() != Some(r);
         }
         for gone in &answer.removed {
+            self.gone.insert((gone.kind.clone(), gone.id.clone()));
             changed |= self
                 .records
                 .remove(&(gone.kind.clone(), gone.id.clone()))
@@ -404,7 +420,7 @@ impl Store {
         if let Some((records, names)) = before {
             changed = records != self.records || names != self.names;
         }
-        self.settle(answer);
+        self.settle();
         self.dirty |= changed || self.since != answer.since;
         self.since = answer.since.clone();
         // The server's revision is whatever the last answer said, an absent one included. It is not in the copy's file,
@@ -414,28 +430,38 @@ impl Store {
         changed
     }
 
-    /// Marks the answered changes the copy holds now, as `apply_read` leaves it: each set's record carries the change's
+    /// Marks the answered changes the copy holds now. A set is held when its record in the copy carries the change's
     /// position or a later one, or holds the set's value already (a set that changed nothing leaves its record's
-    /// position where it was), or is gone from the copy because the answer removed it, or the answer began the view
-    /// again. They leave the outbox only at `flush`, after the copy is on disk.
-    fn settle(&mut self, answer: &ReadAnswer) {
-        let held = |set: &Set| match self.records.get(&(set.kind.clone(), set.id.clone())) {
-            Some(r) => r.fields.get(&set.field).unwrap_or(&Value::Null) == &set.value,
-            None => set.value == Value::Null,
-        };
-        let settled: Vec<String> = (self.mine.answered.iter())
-            .filter(|a| {
-                answer.whole
-                    || a.sets.iter().all(|set| {
-                        let record = self.records.get(&(set.kind.clone(), set.id.clone()));
-                        record.is_some_and(|r| r.changed.position >= a.position)
-                            || held(set)
-                            || (record.is_none() && answer.removed.iter().any(|g| (&g.kind, &g.id) == (&set.kind, &set.id)))
-                    })
-            })
-            .map(|a| a.change_id.clone())
-            .collect();
-        self.settled = settled;
+    /// position where it was), or the record was removed by a read; a change is held when all its sets are, and no
+    /// earlier answered change that is not held sets the same field, since the copy's value could be that one's. The
+    /// marks are added to, never replaced, and the changes leave the outbox only at `flush`, after the copy is on disk.
+    /// The protocol tells a read's position nowhere (a read's `since` is the server's own form), so this is judged
+    /// from the records.
+    fn settle(&mut self) {
+        let mut open: BTreeSet<(&str, &str, &str)> = BTreeSet::new();
+        for a in &self.mine.answered {
+            let key = |s: &'_ Set| -> (String, String) { (s.kind.clone(), s.id.clone()) };
+            let arrived = self.settled.contains(&a.change_id)
+                || a.sets.iter().all(|set| {
+                    let field = (set.kind.as_str(), set.id.as_str(), set.field.as_str());
+                    let record = self.records.get(&key(set));
+                    !open.contains(&field)
+                        && match record {
+                            Some(r) => {
+                                r.changed.position >= a.position
+                                    || r.fields.get(&set.field).unwrap_or(&Value::Null) == &set.value
+                            }
+                            None => set.value == Value::Null || self.gone.contains(&key(set)),
+                        }
+                });
+            if arrived {
+                if !self.settled.contains(&a.change_id) {
+                    self.settled.push(a.change_id.clone());
+                }
+            } else {
+                open.extend(a.sets.iter().map(|s| (s.kind.as_str(), s.id.as_str(), s.field.as_str())));
+            }
+        }
     }
 
     /// Writes the copy if a read changed it since the last write, and then drops from the outbox the answered changes
@@ -663,7 +689,9 @@ impl Store {
             });
         }
         next.changes.remove(0);
-        self.commit_now(next)
+        self.commit_now(next)?;
+        self.settle();
+        Ok(())
     }
 
     /// The server refused the next change as a whole. A refusal that drops a change (`not_allowed`, `bad_request`,
@@ -723,11 +751,13 @@ impl Store {
                     change_id: &a.change_id,
                     made_at: a.made_at,
                     sets: &a.sets,
+                    answered: true,
                 })
                 .chain((self.mine.changes.iter()).map(|c| Pending {
                     change_id: &c.change_id,
                     made_at: c.made_at,
                     sets: &c.sets,
+                    answered: false,
                 }))
                 .collect(),
             conflicts: &self.mine.conflicts,

@@ -1327,7 +1327,7 @@ fn a_read_that_has_the_value_or_a_later_change_or_no_record_releases_and_a_confl
     assert!(waiting_ids(&store).is_empty());
     assert_eq!(store.conflicts_of(&lost).count(), 1);
 
-    // A record the answer removes, and a whole answer, release what waits on them.
+    // A record a read removes releases what waits on it.
     let gone = store.queue(title(OTHER, "gone"), 5, "page").unwrap();
     store.answered(&answer(&gone, vec![SetResult::Applied])).unwrap();
     let mut removal = read(false, vec![], "s5");
@@ -1335,9 +1335,145 @@ fn a_read_that_has_the_value_or_a_later_change_or_no_record_releases_and_a_confl
     store.apply_read(&removal);
     store.flush().unwrap();
     assert!(waiting_ids(&store).is_empty());
+    // A whole answer that lacks the record says nothing of the change, which stays listed until a read brings it.
     let begun = store.queue(title(TASK, "again"), 6, "page").unwrap();
-    store.answered(&answer(&begun, vec![SetResult::Applied])).unwrap();
     store.apply_read(&read(true, vec![], "s6"));
+    store.answered(&answer(&begun, vec![SetResult::Applied])).unwrap();
+    store.flush().unwrap();
+    assert_eq!(waiting_ids(&store), vec![begun]);
+}
+
+/// A store whose copy holds `TASK` and `OTHER` as "old" at position 0, flushed.
+fn with_copy(dir: &Path) -> Store {
+    let mut store = open(dir);
+    store.apply_read(&read(true, vec![task(TASK, "old"), task(OTHER, "old")], "s1"));
+    store.flush().unwrap();
+    store
+}
+
+fn answer_at(store: &mut Store, sets: Vec<Set>, position: u64) -> String {
+    let id = store.queue(sets, 1, "page").unwrap();
+    let results = vec![SetResult::Applied; store.next().unwrap().sets.len()];
+    store.answered(&Changed { position, ..answer(&id, results) }).unwrap();
+    id
+}
+
+#[test]
+fn a_whole_read_with_more_to_come_or_composed_before_the_change_releases_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = with_copy(dir.path());
+    let id = answer_at(&mut store, title(TASK, "mine"), 10);
+
+    // Part 1 of a whole read that does not carry the record: the change is still listed, not in neither place.
+    let mut part = read(true, vec![task(OTHER, "old")], "s2");
+    part.more = true;
+    store.apply_read(&part);
+    store.flush().unwrap();
+    assert_eq!(waiting_ids(&store), vec![id.clone()]);
+    // A whole read, complete, composed before the server applied the change: the same.
+    store.apply_read(&read(true, vec![task(TASK, "old"), task(OTHER, "old")], "s3"));
+    store.flush().unwrap();
+    assert_eq!(waiting_ids(&store), vec![id.clone()]);
+    // The read that carries it releases it.
+    store.apply_read(&read(false, vec![changed_at(TASK, "title", "mine", 10)], "s4"));
     store.flush().unwrap();
     assert!(waiting_ids(&store).is_empty());
+}
+
+#[test]
+fn a_removal_marks_the_change_through_a_second_read_and_when_the_read_came_before_the_answer() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = with_copy(dir.path());
+    answer_at(&mut store, title(TASK, "mine"), 10);
+    let mut removal = read(false, vec![], "s2");
+    removal.removed.push(Removed { kind: "task".into(), id: TASK.into() });
+    store.apply_read(&removal);
+    // A second read before the flush does not unmark it.
+    store.apply_read(&read(false, vec![task(OTHER, "newer")], "s3"));
+    store.flush().unwrap();
+    assert!(waiting_ids(&store).is_empty(), "{:?}", waiting_ids(&store));
+
+    // The removal read applied before the answer is recorded: the answer finds the record gone.
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = with_copy(dir.path());
+    let mut removal = read(false, vec![], "s2");
+    removal.removed.push(Removed { kind: "task".into(), id: TASK.into() });
+    store.apply_read(&removal);
+    answer_at(&mut store, title(TASK, "mine"), 10);
+    store.flush().unwrap();
+    assert!(waiting_ids(&store).is_empty());
+}
+
+#[test]
+fn a_revert_is_not_released_before_the_change_it_reverts() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = with_copy(dir.path());
+    store.apply_read(&read(false, vec![changed_at(TASK, "title", "A", 1)], "s2"));
+    store.flush().unwrap();
+    let one = answer_at(&mut store, title(TASK, "B"), 10);
+    let two = answer_at(&mut store, vec![set(TASK, "title", Value::Text("B".into()), Value::Text("A".into()))], 20);
+    // An unrelated read: the record still reads A, which is the second change's value, and the first is not there.
+    store.apply_read(&read(false, vec![task(OTHER, "x")], "s3"));
+    store.flush().unwrap();
+    assert_eq!(waiting_ids(&store), vec![one.clone(), two.clone()]);
+    store.apply_read(&read(false, vec![changed_at(TASK, "title", "A", 20)], "s4"));
+    store.flush().unwrap();
+    assert!(waiting_ids(&store).is_empty());
+}
+
+#[test]
+fn a_change_answered_after_the_read_that_carried_it_is_released_by_the_next_flush() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = with_copy(dir.path());
+    let id = store.queue(title(TASK, "mine"), 1, "page").unwrap();
+    store.apply_read(&read(false, vec![changed_at(TASK, "title", "mine", 10)], "s2"));
+    store.flush().unwrap();
+    store.answered(&Changed { position: 10, ..answer(&id, vec![SetResult::Applied]) }).unwrap();
+    store.flush().unwrap();
+    assert!(waiting_ids(&store).is_empty());
+    assert!(open(dir.path()).shown()["waiting"].as_array().unwrap().is_empty());
+}
+
+#[test]
+fn an_answered_change_is_marked_in_the_view_and_an_unsent_one_is_not() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = with_copy(dir.path());
+    let one = answer_at(&mut store, title(TASK, "mine"), 10);
+    let two = store.queue(title(OTHER, "next"), 2, "page").unwrap();
+    let shown = store.shown();
+    let waiting = shown["waiting"].as_array().unwrap();
+    let key = |id: &str| waiting.iter().find(|w| w["change_id"] == id).unwrap().get("answered").cloned();
+    assert_eq!((key(&one), key(&two)), (Some(json!(true)), None));
+}
+
+#[test]
+fn an_outbox_written_before_answered_changes_existed_opens_and_sends_its_queue() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(dir.path());
+    let id = store.queue(title(TASK, "one"), 1, "page").unwrap();
+    drop(store);
+    let path = dir.path().join("shared").join("outbox.json");
+    let mut file: Json = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    assert!(file.as_object_mut().unwrap().remove("answered").is_some(), "the file holds the list");
+    std::fs::write(&path, serde_json::to_vec(&file).unwrap()).unwrap();
+    let store = open(dir.path());
+    assert_eq!(store.next().unwrap().change_id, id);
+    assert!(waiting_ids(&store) == vec![id]);
+}
+
+#[test]
+fn the_copy_is_written_before_an_answered_change_is_dropped_from_the_outbox() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = with_copy(dir.path());
+    let id = answer_at(&mut store, title(TASK, "mine"), 10);
+    store.apply_read(&read(false, vec![changed_at(TASK, "title", "mine", 10)], "s2"));
+    // The copy cannot be written: a directory stands at its name.
+    let cache = dir.path().join("shared").join("cache.json");
+    std::fs::remove_file(&cache).unwrap();
+    std::fs::create_dir(&cache).unwrap();
+    assert!(store.flush().is_err());
+    let outbox = std::fs::read_to_string(dir.path().join("shared").join("outbox.json")).unwrap();
+    let file: Json = serde_json::from_str(&outbox).unwrap();
+    assert_eq!(file["answered"][0]["change_id"], id.as_str(), "still on disk: {outbox}");
+    assert_eq!(waiting_ids(&store), vec![id]);
 }

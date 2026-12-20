@@ -189,7 +189,7 @@ restart begins with no correction and no remembered address. The store has no ne
     the person and before anything is written. The outbox is then written, and only then is the change held in memory
     and the id returned, so the caller answers its page after the write. When the queue holds 256 changes already, or
     the outbox file with the new change would be past 1 MiB, `queue` refuses with `StoreError::Full` and writes nothing;
-    the bound counts the refused changes and conflicts the outbox holds, and its words say to dismiss some. The oldest
+    the bound counts the answered changes not yet held by the copy, the refused changes and the conflicts the outbox holds, and its words say to dismiss some. The oldest
     change stays first, with its id, until `answered` or `refuse` removes it; `answered` and `refuse` refuse any other
     change id. An `outbox.json` that does not parse, has another version or is over 64 MiB is `StoreError::Damaged`,
     whose words name the file; it is left as it is, because it holds the person's unsent work, and the open fails.
@@ -218,21 +218,39 @@ restart begins with no correction and no remembered address. The store has no ne
     page sees and leaves the revision where it was. `answered(&Changed)` keeps each set of the answered change whose
     result is `conflict` as a `Conflict` (the change id, the record, the field, the value the person set and the value
     stored), a later conflict of the same field replacing it, and drops any refused entry of the change, since the
-    server judged it again. The sets it did not judge a conflict stay in the outbox as an answered change (the id, `made_at`, the
-    server's position and those sets), off the queue and never sent again, and `view()`'s `waiting` lists them, oldest
-    first, before the queue. The hub writes no record from an answer, since the server alone gives a record's position,
-    time and consequences. `apply_read` marks an answered change as held by the copy when each of its sets' records in the copy has the change's
-    position or a later one, or holds the set's value already (a set that changed nothing leaves its record's position
-    where it was; a null value is a field the record lacks), or the answer removed the record, or the answer is whole;
-    `flush` drops the marked ones with one write of the outbox, after the copy's write has returned. So every answer the
-    hub gives at or past the revision at which the change was answered holds it, in the records or in `waiting`, and so
-    does a store opened again at any moment after the answer, which never sends it a second time. Tests:
+    server judged it again. The sets it did not judge a conflict (a `SetResult::Other` is one of them: an unknown result is treated as
+    applied, so it is held until the records show it, which for a result that changed nothing is the value rule below)
+    stay in the outbox as an answered change (the id, `made_at`, the server's position and those sets), off the queue
+    and never sent again, and `view()`'s `waiting` lists them, oldest first, before the queue, each with `answered:
+    true` (the key is left out of a queued change, so a reader that does not know it is unaffected). The hub writes no
+    record from an answer, since the server alone gives a record's position, time and consequences. Nothing in the
+    protocol tells the hub the position a read's answer is complete through (a read's `since` is the server's own
+    form), so release is judged from the records. A set is held by the copy when its record has the change's position
+    or a later one (the server gives every record a change touched that change's position), or holds the set's value
+    already (a set that changed nothing leaves its record's position where it was; a null value is a field the record
+    lacks), or a read removed the record and none has given it back since (kept in memory only); a change is held when
+    all its sets are and no earlier answered change that is not held sets the same field of the same record (the
+    copy's value could be that change's, as in a revert). A whole answer releases nothing by being whole, whether or
+    not more is to come, since it may have been composed before the change. `apply_read` and `answered` mark such
+    changes, adding to the marks and never replacing them, and the link asks for a flush after each answer it
+    records; `flush` writes the copy and only then drops the marked changes with one write of the outbox, so every
+    answer the hub gives at or past the revision at which the change was answered holds it, in the records or in
+    `waiting`, and so does a store opened again at any moment, which never sends it a second time. The outbox's
+    bounds (guarantee 10) count answered changes: one adds what its applied sets take of the file, and if held
+    changes fill the 256 or the 1 MiB a person's `queue` is refused as `Full` until reads release them. Tests:
     `an_answered_change_is_in_every_answer_until_a_read_brings_it_and_a_read_that_does_releases_it`,
     `an_answered_change_survives_a_reopen_before_its_read_and_is_not_sent_again`,
-    `a_read_that_has_the_value_or_a_later_change_or_no_record_releases_and_a_conflict_is_not_held` (two changes of one
-    field, a result another member already replaced, a set that changed nothing, a removal and a whole answer).
-    Limit: a set on a record this member may not see, and so never held, is released only by a whole answer, and
-    counts toward the outbox's 1 MiB bound meanwhile. `refuse(change_id, &Refusal)` is the server's refusal of the next change as a whole: with the
+    `a_read_that_has_the_value_or_a_later_change_or_no_record_releases_and_a_conflict_is_not_held`,
+    `a_whole_read_with_more_to_come_or_composed_before_the_change_releases_nothing`,
+    `a_removal_marks_the_change_through_a_second_read_and_when_the_read_came_before_the_answer`,
+    `a_revert_is_not_released_before_the_change_it_reverts`,
+    `a_change_answered_after_the_read_that_carried_it_is_released_by_the_next_flush`,
+    `an_answered_change_is_marked_in_the_view_and_an_unsent_one_is_not`,
+    `an_outbox_written_before_answered_changes_existed_opens_and_sends_its_queue` and
+    `the_copy_is_written_before_an_answered_change_is_dropped_from_the_outbox`. Limits: a change whose record this
+    member may not see and never held, or that a restart lost the removal of, or that a server restored from an
+    older copy lost, stays listed with `answered: true` until a read gives the record or its value, and blocks later
+    changes of the same field from release meanwhile; a person has no way to dismiss it `refuse(change_id, &Refusal)` is the server's refusal of the next change as a whole: with the
     code `not_allowed`, `bad_request`, `bad_signature` or `too_large` the change leaves the queue and is kept as a
     `Refused` (the change id, `made_at`, its sets, the code and the server's words), replacing any refused entry of the
     same change, and `refuse` returns true; with any other code the change stays first in the queue, nothing moves and it

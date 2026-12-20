@@ -274,13 +274,13 @@
 #              none is told in words and nothing is guessed). It prints JSON, one line each:
 #              the answer's own fields (workspace, who the person is, whether the link is up, the members' names), then each
 #              record, then `{"waiting":...}`, `{"conflict":...}` and `{"refused":...}` for the person's own changes not
-#              answered, held back or refused. `shared change --stdin` is ONE `shared.row_change` of the sets in the JSON
+#              answered (or answered, with `"answered":true`, and not yet in the records), held back or refused. `shared change --stdin` is ONE `shared.row_change` of the sets in the JSON
 #              object on standard input (`{"sets":[...]}`, each set as the page's shared.change takes it), never sent twice,
 #              waiting 40 s; the daemon records it as made by the person through this session (`via` is the daemon's, from
 #              this row's handle; one in the input is ignored). It prints `applied <n> of <m> sets in change <id>`, and a
 #              `conflict` line for each set the server held back. Exit 0 applied; 1 usage; 2 `refused: <words>`, nothing
 #              changed (the server's words, or that it is older than the change); 3 queued and not answered: never send it
-#              again, read to see whether it was applied; 4 answered, some sets held back (the others are applied). A read
+#              again, read to see whether it was applied (a `waiting` line with `"answered":true` was applied); 4 answered, some sets held back (the others are applied). A read
 #              fails with 2 only. agents/CLAUDE.md says the rules.
 #   version  — what build the daemon at --endpoint is, plus every attached
 #              frontend and every capsule row's own PHASE, verbatim (ADR
