@@ -337,6 +337,9 @@ pub enum OutgoingReq {
     /// truth for Sessions mode rows. Response surfaces as
     /// `IncomingEvt::Workspaces` carrying the full registry view.
     WorkspaceList,
+    /// Ask the daemon its `version.query`, of which the window reads only `daemon.hub_link` (`ops/hub_link.rs`): the state
+    /// of its link to the hub. Answers as `IncomingEvt::HubLink`; sent again at a pace while connected.
+    VersionQuery,
     /// Per-session accounts: ask the
     /// daemon which login directories it can see for a row it would spawn
     /// here. Fired when the new-session picker opens, targeting the
@@ -511,6 +514,7 @@ impl OutgoingReq {
             | OutgoingReq::DirectoryList { .. }
             | OutgoingReq::WorkspaceCreate { .. }
             | OutgoingReq::WorkspaceList
+            | OutgoingReq::VersionQuery
             | OutgoingReq::AccountsList
             | OutgoingReq::WorkspaceDestroy { .. }
             | OutgoingReq::PlutoOpen { .. }
@@ -577,6 +581,7 @@ pub(super) async fn send_request<W: AsyncWrite + Unpin>(
         OutgoingReq::DirectoryList { path, include_hidden } => send_directory_list(&mut tx, pending, id, path, include_hidden).await?,
         OutgoingReq::WorkspaceCreate { label, project_root, autostart_claude, agent, account } => send_workspace_create(&mut tx, pending, id, label, project_root, autostart_claude, agent, account).await?,
         OutgoingReq::WorkspaceList => send_workspace_list(&mut tx, pending, id).await?,
+        OutgoingReq::VersionQuery => send_version_query(&mut tx, pending, id).await?,
         OutgoingReq::AccountsList => send_accounts_list(&mut tx, pending, id).await?,
         OutgoingReq::WorkspaceDestroy { workspace_id } => send_workspace_destroy(&mut tx, pending, id, workspace_id).await?,
         OutgoingReq::PlutoOpen { path } => send_pluto_open(&mut tx, pending, id, path).await?,

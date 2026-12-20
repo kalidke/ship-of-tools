@@ -240,6 +240,8 @@ struct State {
     battery: BatteryGauge,
     /// What this computer's own daemon last said of its update, for the mark after the version stamp.
     update_mark: UpdateMark,
+    /// What each connected daemon last said of its link to the hub, for the mark on that computer in the Sessions list.
+    hub_link_marks: session::hub_link_marks::HubLinkMarks,
     /// The one web page that fills the window: its grant, its view's life, whether it shows.
     home: home::HomeBase,
     /// The home page's view, and the queue it fills.

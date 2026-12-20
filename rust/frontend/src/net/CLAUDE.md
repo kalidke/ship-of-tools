@@ -139,6 +139,12 @@ through the channel types below.
 - A daemon `bus.lost` evt is decoded into the typed `IncomingEvt::BusLost { bus, skipped }` (a missing count reads as
   0), never the generic `Event`; the window's one arm logs it and gives a lost `chat.changed` to the chat owner, which watches again; no other pane recovers from loss yet. Tests
   `reply_tests::bus_lost_evt_decodes_into_its_typed_event`.
+- The state of a daemon's own link to the hub (`DaemonVersion.hub_link`, wire guarantee 3) is asked for with the typed
+  request `OutgoingReq::VersionQuery` (replayable, a read) and told as one typed event per answer, `IncomingEvt::HubLink
+  { down }`, tagged with its dial host: `Some(LinkDown)` when the daemon says its own link is down, `None` for an
+  answer that says nothing, an older daemon's, and one that does not parse, so a mark is cleared and never
+  invented. The hub's list of other computers is not read (`ops/workspace_tests.rs::a_version_answer_tells_the_down_link_or_nothing`).
+  Nothing pushes a change, so the window's owner asks again at its own pace.
 - The state of a daemon's update (wire guarantee 16) reaches the window as one typed event, `IncomingEvt::Update
   { state }`, tagged with its dial host like every event: once right after that connection's `Connected` when the
   hello's reply carried a state (`accept_hello`), and once for each `update.state` evt (`handle_response_frame`),

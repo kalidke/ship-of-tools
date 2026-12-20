@@ -24,10 +24,14 @@ use super::*;
 /// is deleted (Codex round, PR #172): nothing ever read it, and computing
 /// it alongside the SAME status this label already carries was pure
 /// duplication — the label is the one source of truth now.
-fn host_tree_node(host: &HostKey, display: &str, link: Option<&str>, has_list: bool, is_active: bool) -> TreeNode {
+fn host_tree_node(host: &HostKey, display: &str, link: Option<&str>, no_hub_link: Option<&str>, has_list: bool, is_active: bool) -> TreeNode {
     let mut tags = Vec::new();
     if let Some(link) = link {
         tags.push(format!("[{link}]"));
+    }
+    // The computer's own daemon says its link to the hub is down (`hub_link_marks`): the tag is the whole bracketed mark.
+    if let Some(mark) = no_hub_link {
+        tags.push(mark.to_string());
     }
     if is_active {
         tags.push("[current]".to_string());
@@ -316,7 +320,7 @@ impl State {
                 let has_list = self.row_directory.rows(&host).is_some();
                 let is_active = host == *self.selected.host();
                 let display = host_label(&self.hosts.declared_host, &host);
-                host_tree_node(&host, display, link, has_list, is_active)
+                host_tree_node(&host, display, link, self.hub_link_marks.mark(&host).as_deref(), has_list, is_active)
             })
             .collect();
         (root, children)
@@ -491,3 +495,7 @@ pub(in crate::ui) fn agent_tone_from(
 #[cfg(test)]
 #[path = "sessions_tree_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "hub_link_mark_native_fixture_tests.rs"]
+mod hub_link_mark_native_fixture_tests;

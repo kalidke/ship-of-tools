@@ -191,6 +191,7 @@ impl State {
                     self.on_chat_bus_lost(&event_host, &bus);
                 }
                 crate::net::transport::IncomingEvt::Update { state } => self.update_mark.told(&event_host, state),
+                crate::net::transport::IncomingEvt::HubLink { down } => self.hub_link_marks.told(&event_host, down),
                 crate::net::transport::IncomingEvt::Chat(evt) => self.on_chat(&event_host, evt),
                 crate::net::transport::IncomingEvt::ChatCounts(counts) => self.post_counts.told(&event_host, counts),
                 crate::net::transport::IncomingEvt::Selection { req, reply } => {
@@ -335,6 +336,14 @@ impl State {
             }
         }
         self.tick_chat();
+        self.ask_hub_links();
+    }
+
+    /// Asks each connected daemon, at the pace of `hub_link_marks`, for the state of its link to the hub.
+    fn ask_hub_links(&mut self) {
+        for host in self.hub_link_marks.due(std::time::Instant::now()) {
+            let _ = self.send_to(&host, crate::net::transport::OutgoingReq::VersionQuery);
+        }
     }
 
     fn note_host_connection(&mut self, event_host: &HostKey, evt: &crate::net::transport::IncomingEvt) {

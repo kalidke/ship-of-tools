@@ -1419,6 +1419,17 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   `web_drive::tests::the_pane_page_shows_only_when_nothing_covers_it`; `keypress::tests::{every_default_window_chord_maps_to_a_view_chord, a_page_chord_resolves_to_the_action_it_came_from, the_preview_pages_view_takes_escape_and_the_home_pages_does_not}`, `help::tests::a_web_page_pane_allows_only_the_window_keys`, and the State fixture `an_escape_from_the_page_undoes_the_maximized_pane_then_the_wide_preview` (in `native_children.rs`, which holds the loop's handle). Not covered by a test: the web view of either engine
   in the window (`sot-webview`'s own tests cover the offset rectangle under X11; the Windows view builds in the gate's cross-check and its
   desktop tests have not run).
+- `HubLinkMarks` (`session/hub_link_marks.rs`, a leaf module with no `impl State`) privately owns, per connected daemon,
+  what that daemon last said of its own link to the hub (fe-net's `IncomingEvt::HubLink`) and when the window last
+  asked. A `Connected` begins with nothing said, a `Disconnected` forgets the computer, and `State::drain_events`
+  ends by asking each connected daemon `VersionQuery` at once and then every 60 s (`ASK_EVERY`). The Sessions list's
+  computer row (`sessions_tree::host_tree_node`) carries the owner's whole tag, `[no link to the hub since <UTC>: mail
+  from the hub does not reach these sessions]`, in the bracketed style of `[unreachable]` and `[not woken by mail]`,
+  and nothing when the link is up, the daemon says nothing or the computer is not connected. Limits: a change shows
+  within a minute, not at once; the mark is for the computer's own word, so a computer the hub lists as unlinked
+  while its own daemon is not connected to this window shows none. Tests: `session/hub_link_marks_tests.rs`,
+  `sessions_tree_tests.rs::a_host_node_carries_the_hub_link_mark_beside_its_other_tags` and the State fixture
+  `a_hub_link_mark_is_drawn_for_a_computer_whose_link_is_down` of `window_minimized`.
 - `UpdateMark` (`chrome/update_mark.rs`, a leaf module with no `impl State`) privately owns the standing mark of an
   update: the dial host whose connection is this computer's own daemon (`ResolvedDial::Local`) and the state that
   daemon has said on that connection (fe-net's `IncomingEvt::Update`). The mark is one computer's word, the local

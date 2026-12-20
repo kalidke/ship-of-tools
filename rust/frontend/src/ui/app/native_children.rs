@@ -272,7 +272,7 @@ fn a_close_request_cuts_in_first(
 }
 
 fn run_state_fixtures(state: &mut State) -> Result<()> {
-    let fixtures: [(&str, fn(&mut State) -> Result<()>); 90] = [
+    let fixtures: [(&str, fn(&mut State) -> Result<()>); 91] = [
         // First: the window's start-up picture is still the preview's.
         (
             "primary_u_over_the_start_picture_says_the_preview_shows_no_file",
@@ -398,6 +398,10 @@ fn run_state_fixtures(state: &mut State) -> Result<()> {
         (
             "the_update_mark_is_drawn_for_this_computers_own_daemon",
             State::the_update_mark_is_drawn_for_this_computers_own_daemon,
+        ),
+        (
+            "a_hub_link_mark_is_drawn_for_a_computer_whose_link_is_down",
+            State::a_hub_link_mark_is_drawn_for_a_computer_whose_link_is_down,
         ),
         ("a_return_checks_its_parked_file_once", State::a_return_checks_its_parked_file_once),
         ("what_the_preview_shows_is_reported_to_the_daemon", State::what_the_preview_shows_is_reported_to_the_daemon),

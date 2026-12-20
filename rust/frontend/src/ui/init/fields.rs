@@ -138,6 +138,7 @@ impl State {
             last_key: None,
             battery: BatteryGauge::default(),
             update_mark: UpdateMark::new(harness),
+            hub_link_marks: Default::default(),
             home: crate::ui::home::HomeBase::new(),
             home_view,
             pane_web: crate::ui::preview::web::PaneWeb::new(pane_page.available()),

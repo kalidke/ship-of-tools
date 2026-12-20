@@ -329,7 +329,7 @@ fn every_configured_host_shows_up_even_without_a_list_yet() {
         .map(|host| {
             let connected = host_connected.get(host).copied().unwrap_or(false);
             let has_list = directory.rows(host).is_some();
-            host_tree_node(host, host, (!connected).then_some("unreachable"), has_list, host == "alpha")
+            host_tree_node(host, host, (!connected).then_some("unreachable"), None, has_list, host == "alpha")
         })
         .collect();
 
@@ -363,15 +363,15 @@ fn host_node_label_flips_live_with_connected_status_same_row_id() {
     // badges are gone, the label is the one source of truth), and
     // (crucially for `set_root`'s cursor/expansion preservation) the
     // id itself never changes across the flip.
-    let before = host_tree_node(&"alpha".to_string(), "alpha", Some("unreachable"), false, true);
-    let after = host_tree_node(&"alpha".to_string(), "alpha", None, true, true);
+    let before = host_tree_node(&"alpha".to_string(), "alpha", Some("unreachable"), None, false, true);
+    let after = host_tree_node(&"alpha".to_string(), "alpha", None, None, true, true);
     assert_eq!(before.id, after.id, "same host → same row id, always");
     assert!(before.label.contains("[unreachable]"));
     assert!(after.label.contains("[current]"));
     assert!(!after.label.contains("[unreachable]"));
 
     // And the reverse direction (a live Disconnected).
-    let dropped = host_tree_node(&"alpha".to_string(), "alpha", Some("unreachable"), true, true);
+    let dropped = host_tree_node(&"alpha".to_string(), "alpha", Some("unreachable"), None, true, true);
     assert_eq!(dropped.id, after.id);
     assert!(dropped.label.contains("[unreachable]"));
 }
@@ -383,24 +383,36 @@ fn host_tree_node_status_draws_in_the_label_not_just_the_unrendered_badges_vec()
     // non-active host must say nothing extra, while `unreachable` and
     // `current` must show up as bracketed tags IN THE LABEL — the same
     // way every other status in this tree actually draws.
-    let quiet = host_tree_node(&"alpha".to_string(), "alpha", None, true, false);
+    let quiet = host_tree_node(&"alpha".to_string(), "alpha", None, None, true, false);
     assert_eq!(quiet.label, format!("{HOST_DIVIDER_GLYPH} alpha"));
 
-    let unreachable = host_tree_node(&"alpha".to_string(), "alpha", Some("unreachable"), true, false);
+    let unreachable = host_tree_node(&"alpha".to_string(), "alpha", Some("unreachable"), None, true, false);
     assert_eq!(
         unreachable.label,
         format!("{HOST_DIVIDER_GLYPH} alpha [unreachable]")
     );
 
-    let current = host_tree_node(&"alpha".to_string(), "alpha", None, true, true);
+    let current = host_tree_node(&"alpha".to_string(), "alpha", None, None, true, true);
     assert_eq!(
         current.label,
         format!("{HOST_DIVIDER_GLYPH} alpha [current]")
     );
 
-    let both = host_tree_node(&"alpha".to_string(), "alpha", Some("unreachable"), true, true);
+    let both = host_tree_node(&"alpha".to_string(), "alpha", Some("unreachable"), None, true, true);
     assert_eq!(
         both.label,
         format!("{HOST_DIVIDER_GLYPH} alpha [unreachable] [current]")
     );
+}
+
+/// A computer whose daemon says its link to the hub is down carries the whole mark on its row, beside the other tags and
+/// in the same bracketed style; one that says nothing carries none.
+#[test]
+fn a_host_node_carries_the_hub_link_mark_beside_its_other_tags() {
+    let mark = "[no link to the hub since 2025-12-20 14:03 UTC: mail from the hub does not reach these sessions]";
+    let marked = host_tree_node(&"alpha".to_string(), "alpha", None, Some(mark), true, false);
+    assert_eq!(marked.label, format!("{HOST_DIVIDER_GLYPH} alpha {mark}"));
+    let both = host_tree_node(&"alpha".to_string(), "alpha", Some("unreachable"), Some(mark), true, true);
+    assert_eq!(both.label, format!("{HOST_DIVIDER_GLYPH} alpha [unreachable] {mark} [current]"));
+    assert!(!host_tree_node(&"alpha".to_string(), "alpha", None, None, true, false).label.contains("no link"));
 }

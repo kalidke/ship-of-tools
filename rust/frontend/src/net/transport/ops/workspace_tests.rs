@@ -71,3 +71,31 @@ fn a_listing_carries_each_rows_last_activity() {
         ]
     );
 }
+
+/// The window reads only a daemon's own link state from its `version.query` answer: a down link is told, and an answer
+/// that says nothing, an older daemon's, or one that does not parse is told as nothing, so a mark is cleared and never
+/// invented.
+#[test]
+fn a_version_answer_tells_the_down_link_or_nothing() {
+    let told = |payload: serde_json::Value| {
+        let said = std::cell::RefCell::new(Vec::new());
+        on_version_query(Frame::res(7, op::VERSION_QUERY, payload), &|evt| said.borrow_mut().push(evt));
+        said.into_inner()
+    };
+    let daemon = |extra: serde_json::Value| {
+        let mut d = serde_json::json!({"app_version": "0.7.7", "protocol": 4, "host": "h"});
+        if !extra.is_null() {
+            d["hub_link"] = extra;
+        }
+        serde_json::json!({"daemon": d, "clients": []})
+    };
+    let down = told(daemon(serde_json::json!({"down": {"since": 5, "tries": 3}})));
+    assert!(matches!(&down[..], [IncomingEvt::HubLink { down: Some(d) }] if (d.since, d.tries) == (5, 3)), "{down:?}");
+    // The hub's list of other computers is not this computer's own state.
+    let hub = told(daemon(serde_json::json!({"unlinked": [{"host": "far", "since": 5}]})));
+    assert!(matches!(&hub[..], [IncomingEvt::HubLink { down: None }]), "{hub:?}");
+    for nothing in [daemon(serde_json::Value::Null), serde_json::json!({"error": "no"}), serde_json::json!(7)] {
+        let said = told(nothing);
+        assert!(matches!(&said[..], [IncomingEvt::HubLink { down: None }]), "{said:?}");
+    }
+}

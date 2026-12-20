@@ -3,6 +3,7 @@
 use super::*;
 
 mod badge;
+pub(in crate::ui) mod hub_link_marks;
 pub(in crate::ui) mod keys;
 mod parked;
 mod picker;

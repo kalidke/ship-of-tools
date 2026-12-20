@@ -333,6 +333,24 @@ pub(crate) async fn send_workspace_list<W: AsyncWrite + Unpin>(
     Ok(())
 }
 
+pub(crate) async fn send_version_query<W: AsyncWrite + Unpin>(
+    mut tx: W,
+    pending: &mut HashMap<u64, PendingKind>,
+    id: u64,
+) -> Result<()> {
+    tracing::debug!(id, "→ version.query");
+    codec::write_frame(&mut tx, &Frame::req(id, op::VERSION_QUERY, serde_json::to_value(sot_protocol::VersionQueryReq::default())?), None).await?;
+    pending.insert(id, PendingKind::VersionQuery);
+    Ok(())
+}
+
+/// The state of the daemon's own link to the hub, from its `version.query` answer. An answer that does not parse says
+/// nothing, as an older daemon's does.
+pub(crate) fn on_version_query(frame: Frame, emit: &impl Fn(IncomingEvt)) {
+    let down = serde_json::from_value::<sot_protocol::VersionQueryRes>(frame.payload).ok().and_then(|res| res.daemon.hub_link).and_then(|l| l.down);
+    emit(IncomingEvt::HubLink { down });
+}
+
 pub(crate) async fn send_accounts_list<W: AsyncWrite + Unpin>(
     mut tx: W,
     pending: &mut HashMap<u64, PendingKind>,

@@ -583,6 +583,11 @@ pub enum IncomingEvt {
     Update {
         state: sot_protocol::UpdateState,
     },
+    /// What this daemon's `version.query` said of its link to the hub: `Some` when its own link is down (`LinkDown`), `None`
+    /// when it said nothing (up, being made, or a daemon that predates the field). One per answer, so `None` clears.
+    HubLink {
+        down: Option<sot_protocol::LinkDown>,
+    },
     /// The project chat's replies and pushed events (`ops/chat.rs`): typed, never bytes. No view reads them yet.
     Chat(ChatEvt),
     /// A `chat.counts` evt: the hub's counts of new posts, the latest state of every channel that has any (never a
