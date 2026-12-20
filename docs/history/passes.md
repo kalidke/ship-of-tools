@@ -4044,3 +4044,26 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       review 23, the fixes 14, the move and the records 5, the wait for the hosted run 24, the push and its checks
       4), more than twice the hour this page's standard gives a code change, by the first review's blocker, the
       change of design it led to and the second review.
+- A Codex session at rest after an interrupted turn says that its mail waits, 2026-12-20, three commits: the fix
+    from a written brief by a Codex session in a row of its own, five follow-ups by one builder after one review,
+    and the records. The follow-ups were not reviewed again; the maintaining session read their diff.
+    - The maintaining session saw the fault at 13:30, when mail it filed to a Codex session that sat after an
+      interrupted turn started no turn (CODEX-MAIL-WAITS-AFTER-AN-INTERRUPT). A brief at 13:53 asked that Codex
+      session for a measurement before any change; its answer came at 14:01: an isolated interactive Codex holds a
+      queued message after an interrupt and starts it only when the next turn ends, with the places in Codex's
+      source that say why, and a proposed rule. The brief for the fix was written at 14:02 and the commit made at
+      14:23.
+    - The scoped local gate on that commit was red at 14:32 on one chat counts test whose file the commit does not
+      touch, on a gate computer other jobs had loaded (CHAT-COUNTS-TEST-BOUND-UNDER-LOAD); the branch's hosted
+      Rust run, started at 14:28, was green, all 46 jobs, at 14:49.
+    - The review came at 15:00 with no blocker: it drove the installed hook scripts through sixteen sequences and
+      found the mark shown exactly when the rule says. It named two rules no test held (a matching Stop never sets
+      the mark, which one mutant showed; the hook chain's case did not check the new fact), a second check of the
+      agent kind to delete, a list that had stopped answering when its work-state read fails, a width test that
+      left out the pane's prefix, and records that did not say how their numbers were known. The follow-ups were
+      committed at 15:12 and the records at 15:13.
+    - The scoped local gate was green on the tip at 15:20, and the tip's hosted Rust run, started at 15:14, was
+      green, all 46 jobs, at 15:52; `main` took the three commits by fast-forward and the push ended at 15:55.
+      From the fix's brief to `main`: 113 minutes (the build 21, the review 37, the follow-ups 12, the records 1,
+      the wait for the hosted run 39, the push and its checks 3), past the hour this page's standard gives a code
+      change, by the review and the second hosted run that the follow-ups needed.
