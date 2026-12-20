@@ -243,8 +243,9 @@ the Windows Julia job) publishes `sot-row@sot-local` in the effective Codex cach
 stage's lock by exclusive open. A live publisher fails a competitor's install by name. A dead one's
 handle closes and the next install rebuilds the stage. A foreign stage, reparse point, unexpected
 destination or failed rename reports the path and leaves no successful version stamp. A single rename
-publishes the first tree. The Windows version's manifest is fixed, so an update validates the layout
-and replaces only `hooks/hooks.json` in one rename. There is no remove-first fallback. A change to
+publishes the first tree. An update checks the directories, the manifest pinned in `test/codex_tests.jl`
+and the hooks file. It leaves extra files alone and replaces only `hooks/hooks.json` in one rename
+when its bytes change. There is no remove-first fallback. A change to
 the layout or manifest needs a new publication rule before it ships. No Windows marketplace or personal
 plugin setting changes. Unix publication and migration keep their own rules.
 The Windows `sotd-c` shard must report exactly one `codex_windows` summary with seven cases

@@ -16,6 +16,8 @@ snapshot(root) = Dict(relpath(joinpath(d, f), root) => read(joinpath(d, f)) for 
                 root = joinpath(cache, only(readdir(cache)))
                 @test readdir(root) == [".codex-plugin", "hooks"]
                 @test readdir(joinpath(codex, "skills")) == ["sot-chat-pair", "sot-chat-post", "sot-comm", "sot-session-start"]
+                extra = joinpath(root, "hooks", "personal")
+                write(extra, "leave alone")
                 first = snapshot(cache)
                 personal = "[plugins.\"sot-comm@sot-local\"]\nenabled = true\n"
                 write(config, personal)
@@ -25,6 +27,8 @@ snapshot(root) = Dict(relpath(joinpath(d, f), root) => read(joinpath(d, f)) for 
                 @test !success(pipeline(`jq empty $old`; stderr = devnull))
                 install()
                 @test snapshot(cache) == first && isfile(stamp)
+                @test read(extra, String) == "leave alone"
+                rm(extra)
                 @test read(config, String) == personal && read(old, String) == broken
             end
             @testset "a folder in place of the cache belongs to the user" begin
@@ -46,28 +50,13 @@ snapshot(root) = Dict(relpath(joinpath(d, f), root) => read(joinpath(d, f)) for 
             end
             @testset "live publisher refuses a rival and death releases the lock" begin
                 saved = snapshot(cache)
-                script = raw"""
-                    include(ARGS[1])
-                    lock = ShipTools._row_lock(joinpath(ARGS[2], "lock"))
-                    isnothing(lock) && error("no lock")
-                    mkdir(joinpath(ARGS[2], "new"))
-                    write(joinpath(ARGS[2], "new", "partial"), "unfinished")
-                    sleep(60)
-                """
-                src = joinpath(ShipTools.REPO_ROOT, "src", "ShipTools.jl")
-                child = run(`$(Base.julia_cmd()) --startup-file=no -e $script $src $scratch`; wait = false)
-                try
-                    partial = joinpath(scratch, "new", "partial")
-                    @test timedwait(() -> isfile(partial) || process_exited(child), 30) == :ok
-                    @test isfile(partial) && process_running(child)
+                with_live_windows_publisher(cache) do
                     @test_throws ["install INCOMPLETE", "another install"] install()
                     @test snapshot(cache) == saved && !isfile(stamp)
-                finally
-                    process_running(child) && kill(child)
-                    wait(child)
                 end
                 install()
                 @test snapshot(cache) == saved && isfile(stamp)
+                @test !ispath(joinpath(scratch, "new"))
             end
             @testset "an open file refuses the rename with the previous tree intact" begin
                 saved = snapshot(cache)

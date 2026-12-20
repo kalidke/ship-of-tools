@@ -283,8 +283,8 @@ of each.
     types into the pane or starts a shell on the create loop. Windows PowerShell invokes the absolute
     `SOT_GIT_BASH` from platform's `host::paths::git_bash`. A missing Git Bash prevents launch. The installed
     `comm-windows.sh` adds Git's tools only to the child shell's path and passes arguments separately.
-    The row sets `CODEX_POWERSHELL_PATH` to the system Windows PowerShell. Absence refuses launch,
-    another override or pwsh on the path is logged, and the bootstrap says which shell runs. Each
+    The row sets `CODEX_POWERSHELL_PATH` to the system Windows PowerShell. Absence refuses launch.
+    Only a real Codex session can confirm which shell it chooses when pwsh is present. Each
     `commandWindows` requires 5.1 and passes the script as data with inherited input, output and exit code.
     The fixed `[sot-comm] ` prefix identifies a machine prompt. The row shows work state and checks mail
     at Stop. [Codex on Windows](../docs/src/guide/codex-windows.md) lists the current limits.

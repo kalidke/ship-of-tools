@@ -214,12 +214,12 @@ The four Claude onboarding skills in `~/.claude/skills` and the four global
 Codex skills in `~/.codex/skills` use the same update rule. In each shipped
 skill directory the installer replaces matching files and removes every other file, including files you added, without a backup.
 On Unix the installer replaces the entire `$CODEX_HOME/plugins/cache/sot-local/sot-row/` folder without a backup.
-On Windows the installer publishes a hooks-only plugin in the same cache. It replaces the hooks file in
-one rename. If another installer or an open file blocks the update, close it and retry. Check the named
+On Windows the installer publishes a hooks-only plugin in the same cache. It preserves extra files and
+replaces the hooks file in one rename only when its contents change. If another installer or an open file blocks the update, close it and retry. Check the named
 folder for your own files before moving anything. No plugin setting is written to your Codex configuration.
 The Windows row enables `sot-row@sot-local` and disables any earlier `sot-comm@sot-local` for its own launch.
 A plain Codex session runs none of the new hooks. An earlier plugin may still be enabled outside a row.
-An unescaped path such as `C:\Users` made its JSON invalid. A valid older copy can still run if trusted.
+An unescaped path such as `C:\Users` made its JSON invalid.
 
 On Unix each `ccx` launch enables the row skills even if your configuration disables the plugin.
 The row plugin has no marketplace entry, so `codex plugin list` omits it and `codex plugin add` cannot enable it globally.

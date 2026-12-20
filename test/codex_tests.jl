@@ -46,6 +46,13 @@ end
 
 @testset "codex hooks payload" begin
     check_hooks_payload(ShipTools.CODEX_HOOKS_JSON_SRC, ["UserPromptSubmit", "PostToolUse", "Stop", "Interrupt", "PermissionRequest"])
+    # Every installed Windows copy must remain updatable without replacing its manifest.
+    @test ShipTools.WINDOWS_ROW_MANIFEST == """{"name": "sot-row", "version": "0.1.0", "hooks": "./hooks/hooks.json"}\n"""
+    mktempdir() do dir
+        bad = joinpath(dir, "bad.json")
+        write(bad, raw"""{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"$HOME/.sot-comm/bin/not'a-script.sh"}]}]}}""")
+        @test_throws ProcessFailedException ShipTools._windows_row_hooks(bad)
+    end
     # The old Windows publisher inserted the home literally. A usual path makes invalid JSON.
     old = replace(read(ShipTools.CODEX_HOOKS_JSON_SRC, String), raw"$HOME" => raw"C:\Users\example")
     @test !success(pipeline(`jq empty`; stdin = IOBuffer(old), stderr = devnull))
@@ -275,15 +282,31 @@ end
                             @test occursin(script, command) && occursin(raw"$env:SOT_GIT_BASH", command)
                             @test !occursin(home, command)
                         end
+                        for dir in (cache, root, dirname(hooks), joinpath(root, ".codex-plugin"))
+                            write(joinpath(dir, "personal"), "keep")
+                        end
                         tree = plugin_tree(cache)
+                        original = stat(hooks)
                         publish()
+                        @test Base.Filesystem.samefile(original, stat(hooks))
                         @test plugin_tree(cache) == tree
                         write(hooks, "previous")
                         publish()
                         @test plugin_tree(cache) == tree
-                        write(joinpath(cache, "personal"), "keep")
+                        manifest = joinpath(root, ".codex-plugin", "plugin.json")
+                        write(manifest, "different")
                         @test_throws "does not belong" publish()
-                        @test read(joinpath(cache, "personal"), String) == "keep"
+                        @test read(manifest, String) == "different"
+                        write(manifest, ShipTools.WINDOWS_ROW_MANIFEST)
+                        stage = mkpath(joinpath(dirname(cache), ".sot-row.install", "new"))
+                        write(joinpath(stage, "stale"), "abandoned publication")
+                        with_live_windows_publisher(cache) do
+                            @test readdir(stage) == ["partial"]
+                            @test_throws "another install" publish()
+                            @test plugin_tree(cache) == tree
+                        end
+                        publish()
+                        @test plugin_tree(cache) == tree
                         return
                     end
                     scratch = joinpath(mkpath(dirname(cache)), ".sot-row.install")

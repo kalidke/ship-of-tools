@@ -197,13 +197,8 @@ pub fn capsule_supervisor_env(
         }
         env.push(("SOT_GIT_BASH".into(), bash.unwrap_or_default().to_string_lossy().into_owned()));
         env.push(("SOT_SOCKET".into(), super::awareness::own_pipe().unwrap_or_default().into()));
-        // argv rejects a missing system shell. Keep the override local to this capsule.
+        // Supply the tested shell. Whether Codex honors the hint with pwsh present is unmeasured.
         if let Ok(shell) = super::codex::powershell() {
-            let alternate = std::env::var_os("CODEX_POWERSHELL_PATH").is_some_and(|p| Path::new(&p) != shell)
-                || std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).any(|p| p.join("pwsh.exe").is_file());
-            if alternate {
-                tracing::warn!("Codex has another PowerShell available. The row pins Windows PowerShell 5.1 for its hooks.");
-            }
             env.push(("CODEX_POWERSHELL_PATH".into(), shell.to_string_lossy().into_owned()));
         }
     }

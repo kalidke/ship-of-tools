@@ -1,5 +1,6 @@
 using ShipTools
 using Test
+include("codex_publisher.jl")
 
 # Run `f` with `home` as the home every installer folder, and every child the installer starts, resolves from, on
 # every platform: `homedir()` reads HOME on Unix and USERPROFILE on Windows (HOMEDRIVE and HOMEPATH spell it there

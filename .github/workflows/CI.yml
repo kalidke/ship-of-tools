@@ -1,6 +1,6 @@
 name: CI
 on:
-  # Pushes to main, to stable and to pass/**, fix/** and agents/codex-windows branches (and runs by hand) -- not tags, not pull
+  # Pushes to main, to stable and to pass/** and fix/** branches (and runs by hand) -- not tags, not pull
   # requests (decided 2026-09-08: not the per-PR workflow; see rust.yml). A Julia change meets its
   # Julia jobs on its branch, never first on main. A push to stable, the branch that holds the published
   # release's manual, runs only the docs job, which deploys the stable manual.
@@ -13,7 +13,6 @@ on:
       - stable
       - "pass/**"
       - "fix/**"
-      - agents/codex-windows
     paths:
       - "agents/**"
       - "comm/**"

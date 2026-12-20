@@ -54,8 +54,9 @@ checked with Codex 0.179.0.
 Install Git for Windows and put `jq.exe` on the daemon's `PATH`. The daemon looks for
 Git Bash through Git's `cmd`, `bin` or `usr/bin` folders on that path, then in
 `%ProgramFiles%\Git`. If the daemon cannot find Git Bash, it refuses to create the row.
-Add Git's `cmd` folder to the daemon's `PATH` if it is installed elsewhere. The row selects
-Windows PowerShell 5.1 even if pwsh is installed or you set `CODEX_POWERSHELL_PATH`.
-A missing system shell prevents launch. In `/hooks` look for one active command each for
+Add Git's `cmd` folder to the daemon's `PATH` if it is installed elsewhere. The hooks
+require Windows PowerShell 5.1. The row supplies its path in `CODEX_POWERSHELL_PATH`
+and refuses to start if the shell is missing. Which shell Codex chooses when pwsh is
+also installed remains unverified. In `/hooks` look for one active command each for
 `UserPromptSubmit`, `PermissionRequest`, `PostToolUse`, `Stop` and `Interrupt`.
 See [Install details](../start/install.md) for plugin files and removal.

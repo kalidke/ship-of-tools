@@ -18,7 +18,7 @@ pub(super) fn argv(path: Option<&OsStr>) -> Result<Vec<String>, String> {
     Ok(command)
 }
 
-/// Codex otherwise prefers an override or pwsh and can fall back to cmd. Only the row pins the measured shell.
+/// The system shell used to exercise the installed hook commands.
 #[cfg(windows)]
 pub(super) fn powershell() -> Result<PathBuf, String> {
     std::env::var_os("SystemRoot").map(PathBuf::from)

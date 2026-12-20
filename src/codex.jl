@@ -200,7 +200,7 @@ const WINDOWS_ROW_MANIFEST = """{"name": "sot-row", "version": "$ROW_PLUGIN_VERS
 
 # The global plugin's event table is the only script list. No paths or input are interpolated into PowerShell.
 # A native command with inherited handles (no PowerShell pipeline) passes the hook's bytes in both directions.
-function _windows_row_hooks()
+function _windows_row_hooks(source = CODEX_HOOKS_JSON_SRC)
     prefix = raw"""
     if (!$env:SOT_WORKSPACE_ID -or $env:SOT_AGENT_KIND -ne 'codex') { exit 0 }
     $ErrorActionPreference = 'Stop'
@@ -216,7 +216,7 @@ function _windows_row_hooks()
         .command = .commandWindows
       end)
     """
-    read(`jq -e --arg prefix $prefix $transform $CODEX_HOOKS_JSON_SRC`, String)
+    read(`jq -e --arg prefix $prefix $transform $source`, String)
 end
 
 struct _RowHandle
@@ -311,15 +311,20 @@ function _publish_windows_row(stage, dst)
     src, target = stage, dst
     if ispath(_row_entry(dst))
         refuse(path) = error("row plugin path does not belong to the installer: $path")
-        for (dir, names) in ((dst, [ROW_PLUGIN_VERSION]), (joinpath(dst, ROW_PLUGIN_VERSION), [".codex-plugin", "hooks"]),
-                             (joinpath(dst, ROW_PLUGIN_VERSION, ".codex-plugin"), ["plugin.json"]),
-                             (joinpath(dst, ROW_PLUGIN_VERSION, "hooks"), ["hooks.json"]))
-            isdir(_row_entry(dir)) && readdir(dir) == names || refuse(dir)
+        # Only the fixed manifest and the hooks file belong to us. Leave sibling files alone.
+        root = joinpath(dst, ROW_PLUGIN_VERSION)
+        for dir in (dst, root, joinpath(root, ".codex-plugin"), joinpath(root, "hooks"))
+            isdir(_row_entry(dir)) || refuse(dir)
         end
-        manifest = joinpath(dst, ROW_PLUGIN_VERSION, ".codex-plugin", "plugin.json")
+        manifest = joinpath(root, ".codex-plugin", "plugin.json")
         isfile(_row_entry(manifest)) && read(manifest, String) == WINDOWS_ROW_MANIFEST || refuse(manifest)
         src, target = (joinpath(dir, ROW_PLUGIN_VERSION, "hooks", "hooks.json") for dir in (stage, dst))
-        isfile(_row_entry(target)) || refuse(target)
+        installed = _row_entry(target)
+        isfile(installed) || refuse(target)
+        if filesize(installed) == filesize(src) && read(target) == read(src)
+            rm(stage; recursive = true)
+            return
+        end
     end
     try
         Base.Filesystem.rename(src, target)
