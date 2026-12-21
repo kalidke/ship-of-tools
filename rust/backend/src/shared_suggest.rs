@@ -13,10 +13,9 @@ use tokio::sync::OnceCell;
 
 use crate::rows::{Workspace, Workspaces};
 
-/// How long the two `git` calls of one row may take together before the row is given no suggestion for the daemon's life.
-const GIT_BOUND: Duration = Duration::from_secs(5);
-/// The least a second call is given when the first used nearly all the bound.
-const LEAST_CALL: Duration = Duration::from_millis(250);
+/// How long all that is asked of one row's folder may take, its links and the two `git` calls, before the row is given no
+/// suggestion for the daemon's life.
+const FOLDER_BOUND: Duration = Duration::from_secs(5);
 /// The most remotes of one checkout kept, and the longest url, as `shared.row_read`'s `here` takes them.
 const MAX_REMOTES: usize = 32;
 const MAX_REMOTE: usize = 2048;
@@ -33,7 +32,7 @@ pub(crate) struct Found {
 type Cell = Arc<OnceCell<Option<Found>>>;
 
 /// What `git` said about each row, kept by row and folder for the life of the daemon, `None` when the folder is no
-/// repository or `git` failed or passed its bound: such a row is not asked again until the daemon starts again.
+/// repository, `git` failed or the folder passed its bound: such a row is not asked again until the daemon starts again.
 pub(crate) struct Suggest {
     git: PathBuf,
     bound: Duration,
@@ -42,10 +41,10 @@ pub(crate) struct Suggest {
 
 impl Suggest {
     pub(crate) fn new() -> Self {
-        Self::with(PathBuf::from("git"), GIT_BOUND)
+        Self::with(PathBuf::from("git"), FOLDER_BOUND)
     }
 
-    /// The program and the bound of a row's two calls together, for a test's stand-in.
+    /// The program and the bound of what is asked of one row's folder, for a test's stand-in.
     pub(crate) fn with(git: PathBuf, bound: Duration) -> Self {
         Suggest { git, bound, seen: Mutex::new(HashMap::new()) }
     }
@@ -73,7 +72,10 @@ impl Suggest {
     }
 
     /// Where the folder of each of `these` is in git, as far as it is known, each row asked of `git` once (a second reader
-    /// waits for the first's answer) and all the rows at once. The rows that gave nothing are left out.
+    /// waits for the first's answer) and all the rows at once. The rows that gave nothing are left out. Every question put to a
+    /// row's folder goes through here and is waited for no longer than the bound, so a folder that does not answer costs its own
+    /// row its answer and no other's. The wait is what is bounded, since a call into a file system that does not answer cannot be
+    /// ended: its thread goes on until the system answers it.
     async fn asked(&self, these: Vec<Arc<Workspace>>) -> Vec<(String, Found)> {
         let asks = these.into_iter().map(|row| {
             let (cell, git, bound) = (self.cell(&row), self.git.clone(), self.bound);
@@ -81,7 +83,8 @@ impl Suggest {
                 let found = cell
                     .get_or_init(|| async {
                         let (id, root) = (row.workspace_id.clone(), row.project_root.clone());
-                        tokio::task::spawn_blocking(move || discover(&git, &id, &root, bound)).await.unwrap_or(None)
+                        let asked = tokio::task::spawn_blocking(move || discover(&git, &id, &root, bound));
+                        tokio::time::timeout(bound, asked).await.ok().and_then(|found| found.ok().flatten())
                     })
                     .await
                     .clone();
@@ -92,21 +95,21 @@ impl Suggest {
     }
 }
 
-/// `git`'s answer for the checkout `root` is in, within `bound` for both calls: the folder (links resolved, an absolute
+/// `git`'s answer for the checkout `root` is in, both calls ended within `bound`: the folder (links resolved, an absolute
 /// address), its path from the checkout's top and the checkout's remotes. The same three the session's own command sends
 /// (`sot-fe shared read .`), read the same way. `None` when the folder does not resolve, is no repository, or `git` fails,
 /// cannot start or does not finish in time (its tree is ended at the bound).
 fn discover(git: &Path, row: &str, root: &Path, bound: Duration) -> Option<Found> {
+    sot_platform::hold_point!("shared.suggest.folder", row);
     let folder = std::fs::canonicalize(root).ok()?.to_str()?.trim_end_matches('/').to_string();
     if !is_folder_address(&folder) {
         return None;
     }
-    sot_platform::hold_point!("shared.suggest.git", row);
     let deadline = Instant::now() + bound;
     let run = |args: &[&str]| {
         let mut cmd = std::process::Command::new(git);
         cmd.args(args).current_dir(&folder).env("GIT_TERMINAL_PROMPT", "0").env_remove("GIT_DIR").env_remove("GIT_WORK_TREE");
-        let left = deadline.saturating_duration_since(Instant::now()).max(LEAST_CALL);
+        let left = deadline.saturating_duration_since(Instant::now());
         sot_containment::process().output(&mut cmd, left).ok()
     };
     let prefix = run(&["rev-parse", "--show-prefix"]).filter(|o| o.status.success())?;

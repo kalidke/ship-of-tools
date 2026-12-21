@@ -67,9 +67,10 @@ async fn a_row_with_a_project_the_anchor_and_a_missing_folder_are_not_asked() {
 
 /// `git` is asked once for each row however many readers ask at once, and a `git` that does not finish by its bound is ended
 /// with its tree and gives the row no suggestion, which a later read does not ask again. The first reader is held before
-/// `git` starts (the hold point), so the second is known to have arrived while it waits.
+/// `git` starts (the hold point), so the second is known to have arrived while it waits. The runtime's clock stands still, so
+/// only the bound given to `git` can end it.
 #[cfg(unix)]
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn git_is_asked_once_for_a_row_and_one_that_passes_its_bound_gives_nothing_and_is_not_asked_again() {
     let dir = tempfile::tempdir().unwrap();
     let (log, git_path) = (dir.path().join("log"), dir.path().join("fake-git"));
@@ -80,7 +81,7 @@ async fn git_is_asked_once_for_a_row_and_one_that_passes_its_bound_gives_nothing
     let id = row(&workspaces, "held", folder.path()).workspace_id.clone();
     let suggest = Arc::new(Suggest::with(git_path, Duration::from_millis(300)));
 
-    let arm = Holds::here().arm("shared.suggest.git").key(&id).hold(1);
+    let arm = Holds::here().arm("shared.suggest.folder").key(&id).hold(1);
     let ask = || {
         let (suggest, workspaces) = (suggest.clone(), workspaces.clone());
         tokio::spawn(async move { suggest.found(&workspaces).await })
@@ -88,10 +89,8 @@ async fn git_is_asked_once_for_a_row_and_one_that_passes_its_bound_gives_nothing
     let (first, second) = (ask(), ask());
     arm.reached_async(0).await;
     assert!(!log.exists(), "git has not started while the first reader is held before it");
-    let started = Instant::now();
     arm.release(0);
     assert!(first.await.unwrap().is_empty() && second.await.unwrap().is_empty(), "no suggestion from a git past its bound");
-    assert!(started.elapsed() >= Duration::from_millis(300), "the bound ended it, not the program");
     let runs = || std::fs::read_to_string(&log).unwrap().lines().count();
     assert_eq!(runs(), 1, "two readers asked git once: {:?}", std::fs::read_to_string(&log));
     assert!(suggest.found(&workspaces).await.is_empty());
@@ -102,6 +101,37 @@ async fn git_is_asked_once_for_a_row_and_one_that_passes_its_bound_gives_nothing
         let pid = std::fs::read_to_string(&log).unwrap().split_whitespace().next().unwrap().to_string();
         assert!(!Path::new("/proc").join(&pid).exists(), "the held git (process {pid}) still runs");
     }
+}
+
+/// A folder that does not answer, one on a network mount that is stuck for example, costs its own row its suggestion once the
+/// bound has passed, and no other row its own: the read answers with the rest, and a later read does not wait for that folder
+/// again. The stuck folder is held at the hold point, before anything is asked of it, and the bound passes by the runtime's
+/// clock, which the test moves.
+#[tokio::test(start_paused = true)]
+async fn a_folder_that_does_not_answer_costs_its_own_row_its_suggestion_and_no_other_row_its_own() {
+    let (stuck, well) = (tempfile::tempdir().unwrap(), checkout(None));
+    let workspaces = Workspaces::new();
+    let stuck = row(&workspaces, "stuck", stuck.path()).workspace_id.clone();
+    let well = row(&workspaces, "well", well.path());
+    let suggest = Arc::new(Suggest::with(PathBuf::from("git"), BOUND));
+
+    let arm = Holds::here().arm("shared.suggest.folder").key(&stuck).hold(1);
+    let read = tokio::spawn({
+        let (suggest, workspaces) = (suggest.clone(), workspaces.clone());
+        async move { suggest.found(&workspaces).await }
+    });
+    arm.reached_async(0).await;
+    assert_eq!(suggest.asked(vec![well.clone()]).await.len(), 1, "the other row's folder has answered");
+    tokio::time::advance(BOUND).await;
+    for _ in 0..100 {
+        tokio::task::yield_now().await;
+    }
+    assert!(read.is_finished(), "the read still waits for the folder that does not answer");
+    let ids = |found: Vec<(String, Found)>| found.into_iter().map(|(id, _)| id).collect::<Vec<_>>();
+    assert_eq!(ids(read.await.unwrap()), [well.workspace_id.clone()]);
+    assert_eq!(ids(suggest.found(&workspaces).await), [well.workspace_id.clone()], "a later read");
+    assert_eq!(arm.arrivals(), 1, "the folder that did not answer was asked again");
+    arm.release(0);
 }
 
 /// A `git` that cannot start, or exits with an error, gives no suggestion.

@@ -582,21 +582,25 @@ daemon's own.
     nothing for a row it gives no node or several for. The folder, its path from the checkout's top and the checkout's
     remotes are what `git` says of the row's folder, read as the session's own `sot-fe shared read .` reads them
     (`rev-parse --show-prefix`, `config --get-regexp '^remote\..*\.url$'`), through the daemon's contained child call,
-    both together within 5 s (the least a second call gets is 0.25 s) and at most once for each row, and folder, in the
-    life of the daemon (`shared_suggest.rs`): a folder that is no repository, a `git` that cannot start or fails, and one
-    that passes its bound (its tree is ended) give the row nothing, and it is not asked again until the daemon starts
+    at most once for each row, and folder, in the life of the daemon (`shared_suggest.rs`). One bound, 5 s, holds all that is
+    asked of a row's folder, for the suggestions and for the checkouts of guarantee 23 (`Suggest::asked`): a folder that is no
+    repository, a `git` that cannot start or fails, one that passes the bound (its tree is ended) and a folder that does not
+    answer within it (one on a network mount that is stuck, whose links cannot be read and in which no program starts) give
+    the row nothing, and it is not asked again until the daemon starts
     again, so a repository made in a folder later is not seen until then; a folder pointer holds only a row that `git`
-    found a checkout for. The rows are asked before the store is held, all at once, so a slow `git` never holds the
-    store, and a first answer waits at most that bound; a page whose first read meets a `git` that uses it all is answered
+    found a checkout for. The rows are asked before the store is held, all at once, so a slow folder never holds the
+    store, costs no other row its suggestion, and a first answer waits at most that bound; a page whose first read meets a `git` that uses it all is answered
     503 `handler_timeout` by the page's own 5 s and reads again. Suggestions are not part of the revision: they follow the rows
     and the pointers, which change without it, so they are made again for every answer, `unchanged` included, from the
     pointers of the store held at that moment and the cached `git` facts. A suggestion places nothing and writes nothing: the
     window shows it and a person's word places a session (`workspace.place`, rows' contract). Limit: a folder's links are
-    resolved once, with the `git` answer. Tests (`shared_suggest_tests.rs`):
+    resolved once, with the `git` answer, and a folder that does not answer keeps one blocking thread until the system answers. Tests (`shared_suggest_tests.rs`):
     `a_row_in_a_checkout_has_its_folder_its_path_and_its_remotes_read_from_git`,
     `a_row_with_a_project_the_anchor_and_a_missing_folder_are_not_asked`,
-    `git_is_asked_once_for_a_row_and_one_that_passes_its_bound_gives_nothing_and_is_not_asked_again` (a held `git` at
-    the hold point `shared.suggest.git`, the bound ending it, no wait in the test),
+    `git_is_asked_once_for_a_row_and_one_that_passes_its_bound_gives_nothing_and_is_not_asked_again` (a held `git`, the
+    bound ending it),
+    `a_folder_that_does_not_answer_costs_its_own_row_its_suggestion_and_no_other_row_its_own` (held at the point
+    `shared.suggest.folder`, the runtime's clock moved by the test),
     `a_git_that_is_missing_or_fails_gives_the_row_no_suggestion`; and in `shared_service_tests.rs`
     `a_row_whose_remote_is_a_projects_pointer_is_suggested_that_project_and_a_row_with_a_project_is_not` and
     `a_folder_in_no_checkout_or_held_equally_by_two_projects_is_suggested_nothing`.
