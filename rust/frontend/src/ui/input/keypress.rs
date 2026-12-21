@@ -307,10 +307,10 @@ fn route_key_layers(state: &mut State, event_loop: &ActiveEventLoop, key: KeyPre
             "key pressed"
         );
     }
-    if key.action == Some(Action::Cancel) && context.lets_go() && state.projects.let_go() {
-        state.status.set("placing · let go");
+    if key.action == Some(Action::Cancel) && context.lets_go() && state.projects.held().is_some() {
+        let held = state.projects.let_go();
+        state.say_let_go(held, "");
         state.last_key = Some(label);
-        state.window.request_redraw();
         return Break(());
     }
     window_chords(state, key, label.clone())?;

@@ -367,19 +367,24 @@ impl ProjectsView {
         self.held.as_ref()
     }
 
-    /// Lets the held session go, and says whether one was held.
-    pub(in crate::ui) fn let_go(&mut self) -> bool {
-        self.held.take().is_some()
+    /// Lets the held session go. Each of the three ends of a hold gives the session it ended, for the caller to say so: the
+    /// status line tells how to place it until then.
+    #[must_use]
+    pub(in crate::ui) fn let_go(&mut self) -> Option<Held> {
+        self.held.take()
     }
 
     /// The mode was left: nothing is held or waited for in another.
-    pub(in crate::ui) fn left(&mut self) {
-        (self.held, self.owed) = (None, None);
+    #[must_use]
+    pub(in crate::ui) fn left(&mut self) -> Option<Held> {
+        self.owed = None;
+        self.held.take()
     }
 
     /// The computers list what they list now: a held session none of them lists is let go.
-    pub(in crate::ui) fn listed_now(&mut self, computers: &[Computer]) {
-        self.held.take_if(|held| !computers.iter().any(|c| c.host == held.host && c.sessions.iter().any(|s| s.workspace_id() == held.workspace_id)));
+    #[must_use]
+    pub(in crate::ui) fn listed_now(&mut self, computers: &[Computer]) -> Option<Held> {
+        self.held.take_if(|held| !computers.iter().any(|c| c.host == held.host && c.sessions.iter().any(|s| s.workspace_id() == held.workspace_id)))
     }
 
     /// Whether the tree lists projects to place a session in.

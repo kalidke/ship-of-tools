@@ -357,7 +357,7 @@ impl State {
                 ensure!(held(s).is_some() && s.status.text().starts_with("put the cursor on a project"), "{row}: {:?} {:?}", held(s), s.status.text());
             }
             ensure!(w.sent.iter_mut().all(|sent| Self::projects_requests(sent).is_empty()), "a row that is no project sent something");
-            s.projects.let_go();
+            let _ = s.projects.let_go();
             s.overview_cursor("projects:")?;
             s.placing_key(event_loop);
             ensure!(held(s).is_none() && s.status.text().starts_with("put the cursor on a session"), "nothing held on the root: {:?}", s.status.text());
@@ -718,6 +718,61 @@ impl State {
             }
             s.placing_chat_listed("beacon-3", "beacon");
             ensure!(s.projects_cursor() == row("beacon-3") && s.focus_prompts.focus() == PaneFocus::NavTree, "moved and back: the cursor is on {}, the keys in {:?}", s.projects_cursor(), s.focus_prompts.focus());
+            Ok(())
+        })
+    }
+
+    /// The status line never goes on saying how to place a session that is held no more: a switch of the mode and the
+    /// session leaving the lists say it was let go, and a drop says what was asked of which computer, which stays true when the
+    /// connection ends before the answer.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn the_status_line_says_how_a_hold_ended(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        self.placing_wired(|s, w, _made| {
+            let hold = |s: &mut State, id: &str| -> anyhow::Result<()> {
+                s.enter_mode(Mode::Projects);
+                s.set_focus(PaneFocus::NavTree);
+                s.placing_open(&["projects:t/beacon", "projects:t/beacon#subprojects", "projects:t/beacon/cinder", UNDER_BEACON, "projects:sandbox", "projects:sandbox/host-a"]);
+                s.overview_cursor(id)?;
+                s.placing_key(event_loop);
+                ensure!(s.projects.held().is_some() && s.status.text().contains("places it there"), "nothing was held: {:?}", s.status.text());
+                Ok(())
+            };
+            let (alpha, bravo) = ("sessions:host-a:alpha-session", format!("{UNDER_BEACON}/host-b/ws-bravo-0000"));
+            let says = |s: &State, when: &str, words: &str| -> anyhow::Result<()> {
+                ensure!(s.projects.held().is_none() && s.status.text() == words, "{when}: the line says {:?}", s.status.text());
+                Ok(())
+            };
+            hold(s, alpha)?;
+            s.plain_key(event_loop, NamedKey::Escape);
+            says(s, "Escape", "placing alpha · let go")?;
+            hold(s, alpha)?;
+            s.placing_type(event_loop, "s");
+            says(s, "another mode", "placing alpha · let go")?;
+            hold(s, &bravo)?;
+            s.projects_connection(w, B, false)?;
+            says(s, "another computer's connection ended", "placing bravo · let go, no computer lists it now")?;
+            s.projects_connection(w, B, true)?;
+            s.projects.note_keeps(&B.to_string(), true);
+            hold(s, alpha)?;
+            s.on_workspaces(A.to_string(), vec![session("golf", None)]);
+            says(s, "off its list", "placing alpha · let go, no computer lists it now")?;
+            s.on_workspaces(A.to_string(), vec![session("alpha", None)]);
+            // the shown session's own computer: the line is the connection's, which carries what the line held
+            hold(s, alpha)?;
+            s.projects_connection(w, A, false)?;
+            ensure!(s.projects.held().is_none() && s.status.text().contains("placing alpha · let go") && !s.status.text().contains("places it there"), "the shown session's computer: {:?}", s.status.text());
+            s.projects_connection(w, A, true)?;
+            s.projects.note_keeps(&A.to_string(), true);
+
+            // the drops, before any answer, and the connection ending without one
+            for (row, words) in [("projects:t/beacon", "asked host-b to place bravo in Beacon"), ("projects:sandbox", "asked host-b to take bravo out of its project")] {
+                hold(s, &bravo)?;
+                s.overview_cursor(row)?;
+                s.placing_key(event_loop);
+                says(s, row, words)?;
+            }
+            s.projects_connection(w, B, false)?;
+            ensure!(s.status.text().ends_with("asked host-b to take bravo out of its project"), "no answer: the line says {:?}", s.status.text());
             Ok(())
         })
     }

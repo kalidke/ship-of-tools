@@ -32,18 +32,29 @@ impl State {
                 return self.say(what);
             }
         };
-        let Some(held) = self.projects.held().cloned() else { return self.say("put the cursor on a session to hold it for placing") };
         let project = match project.map(|node| self.projects.project(&self.projects_hub(), &node)) {
-            Some(None) => return self.say(NO_PROJECTS),
+            Some(None) if self.projects.held().is_some() => return self.say(NO_PROJECTS),
             found => found.flatten().map(|(project, _)| project),
         };
-        let sent = self.send_to(&held.host, OutgoingReq::WorkspacePlace { workspace_id: held.workspace_id, project });
-        self.projects.let_go();
-        if let Err(e) = sent {
-            tracing::warn!(target: "sot::ui::nav::projects", error = %e, host = %held.host, "drop workspace.place request; channel closed");
-            return self.say(format!("{} was not placed · channel closed", held.label));
+        let Some(Held { host, workspace_id, label }) = self.projects.let_go() else { return self.say("put the cursor on a session to hold it for placing") };
+        // What was asked, in words that stay true if the connection ends before the answer.
+        let computer = host_label(&self.hosts.declared_host, &host);
+        let asked = match &project {
+            Some(project) => format!("asked {computer} to place {label} in {}", self.projects.name_of(project)),
+            None => format!("asked {computer} to take {label} out of its project"),
+        };
+        if let Err(e) = self.send_to(&host, OutgoingReq::WorkspacePlace { workspace_id, project }) {
+            tracing::warn!(target: "sot::ui::nav::projects", error = %e, %host, "drop workspace.place request; channel closed");
+            return self.say(format!("{label} was not placed · channel closed"));
         }
-        self.window.request_redraw();
+        self.say(asked);
+    }
+
+    /// A hold ended without a drop: the status line, which told how to place the session, says so and `why`.
+    pub(in crate::ui) fn say_let_go(&mut self, held: Option<Held>, why: &str) {
+        if let Some(held) = held {
+            self.say(format!("placing {} · let go{why}", held.label));
+        }
     }
 
     /// Holds a listed session for placing and puts the cursor on the project it is suggested, else on its own; a refusal says

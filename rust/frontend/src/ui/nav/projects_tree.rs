@@ -105,7 +105,8 @@ impl State {
         }
         let hub = self.projects_hub();
         let computers = self.projects_computers();
-        self.projects.listed_now(&computers);
+        let unlisted = self.projects.listed_now(&computers);
+        self.say_let_go(unlisted, ", no computer lists it now");
         let facts = self.hub_facts();
         self.projects.places().see(facts);
         let cursor = self.projects_cursor_id();

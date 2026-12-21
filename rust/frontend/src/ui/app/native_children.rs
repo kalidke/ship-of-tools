@@ -203,6 +203,7 @@ impl ApplicationHandler for FixturesDriver {
             ("no_project_is_sent_to_a_daemon_whose_hello_does_not_keep_projects", State::no_project_is_sent_to_a_daemon_whose_hello_does_not_keep_projects),
             ("words_typed_while_a_chat_is_started_reach_no_other_session", State::words_typed_while_a_chat_is_started_reach_no_other_session),
             ("a_started_chat_takes_no_keys_from_a_pane_the_person_moved_them_to", State::a_started_chat_takes_no_keys_from_a_pane_the_person_moved_them_to),
+            ("the_status_line_says_how_a_hold_ended", State::the_status_line_says_how_a_hold_ended),
             ("a_place_opens_as_its_files_with_the_projects_chat_in_the_agent_pane", State::a_place_opens_as_its_files_with_the_projects_chat_in_the_agent_pane),
             ("right_on_an_opened_place_lists_it_again_and_on_one_not_opened_says_how_to_open_it", State::right_on_an_opened_place_lists_it_again_and_on_one_not_opened_says_how_to_open_it),
             ("a_places_folders_open_by_their_own_listing_and_leave_the_files_tree_alone", State::a_places_folders_open_by_their_own_listing_and_leave_the_files_tree_alone),

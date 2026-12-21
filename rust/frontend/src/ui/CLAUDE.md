@@ -2366,7 +2366,8 @@ with its test:
   as its row shows it, else of its own project, else stays; the navigation pane's title on its top border says `placing <name>`
   in place of the mode's words; and the status line names the keys that place it, take it out and let it go. With one held, the
   key on a node's row or any group row of a node asks the session's own computer, once, for `workspace.place` with that node and the
-  answer's workspace, on the `Sandbox` row for one with no project, and lets the session go; on another session's row it holds
+  answer's workspace, on the `Sandbox` row for one with no project, lets the session go and says what it asked of which computer
+  (`asked <computer> to place <name> in <project>`, `asked <computer> to take <name> out of its project`), which stays true where the connection ends before the answer; on another session's row it holds
   that one instead; on the root, `Others` and a computer's row it says what it takes and keeps the hold. The answer
   (`on_workspace_placed`) says `placed <name> in <project>`, `took <name> out of its project` or the daemon's words; the row moves
   with the list the daemon's `workspace.changed` makes the window ask for. The key refuses, in words, a session whose computer's
@@ -2375,11 +2376,13 @@ with its test:
   it go before it would undo a maximized pane or the wide preview, and does nothing else: in the navigation pane and the preview,
   a page in the overview included, and in any other pane but Help where it would undo a layer; the agent pane and the Terminal with
   no layer to undo keep it for their program, and the drawers' own Escape is as it was. A mode switch, and the session leaving
-  every connected computer's list, let it go too. Every other key keeps its meaning. Only a node of the held tree is offered, and no
+  every connected computer's list, let it go too. Every end of a hold says so on the status line, `placing <name> · let go` (and that no
+  computer lists it now), so the line never goes on telling how to place a session that is held no more: the owner gives the
+  session it let go and the caller must use it (`#[must_use]`; `say_let_go`). Every other key keeps its meaning. Only a node of the held tree is offered, and no
   daemon checks it. Tests (native State fixtures, `nav/placing_native_fixture_tests.rs`):
   `a_session_is_placed_from_the_tree_and_listed_under_its_project` (the done test),
   `the_place_key_on_a_session_holds_it_and_puts_the_cursor_on_its_suggestion`,
-  `escape_lets_a_held_session_go_before_it_undoes_a_layer`, and `a_held_session_is_the_navigation_panes_title` (`chrome/view_tests.rs`).
+  `escape_lets_a_held_session_go_before_it_undoes_a_layer`, `the_status_line_says_how_a_hold_ended`, and `a_held_session_is_the_navigation_panes_title` (`chrome/view_tests.rs`).
 - A project's chat (`projects.chat`, `Primary+Enter`; `State::projects_chat_key`). On a node's row or any row inside one, a session's
   beneath it included, the key acts for that node (`projects::project_node`, the node the overview is told). Where the hub's list
   holds a session marked as that node's chat, the window shows it with the switch Enter makes, the cursor goes to its row and its
