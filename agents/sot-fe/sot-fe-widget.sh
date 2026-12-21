@@ -101,8 +101,8 @@ send_widget() {
         req="$(sot_json_escape "$row" | jq -cn 'input as $row | {v:1, id:3, kind:"req", op:"session.widget", payload:{by:{row:$row}, clear:true}}')"
     else
         req="$({ sot_json_escape "$row"; sot_json_escape "$label"; sot_json_escape "$unit"; sot_json_escape "${args[1]:-}"; printf '%s\n' "$numbers"; } \
-            | jq -cn --arg form "$form" 'input as $row | input as $label | input as $unit | input as $text | input as $nums
-                | ({label:$label, form:$form}
+            | jq -cn --arg form "$form" 'input as $row | input as $lab | input as $unit | input as $text | input as $nums
+                | ({label:$lab, form:$form}
                    + (if $form == "value" then {text:$text} elif $form == "progress" then {value:$nums[0], of:$nums[1]} else {points:$nums} end)
                    + (if $unit != "" and $form != "progress" then {unit:$unit} else {} end)) as $set
                 | {v:1, id:3, kind:"req", op:"session.widget", payload:{by:{row:$row}, set:$set}}')"
