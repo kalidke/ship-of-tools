@@ -31,7 +31,7 @@ pub(crate) const MAX_OUTBOX: u64 = 64 << 20;
 
 /// The fields a person's change may set, by kind (specification section 6, without the fields only the server sets).
 pub(crate) const SETTABLE: [(&str, &[&str]); 11] = [
-    ("node", &["type", "name", "state"]),
+    ("node", &["type", "name", "state", "top_level"]),
     ("pointer", &["node", "type", "address", "path", "role", "state"]),
     ("right", &["node", "holder", "level"]),
     ("member", &["name"]),
@@ -87,15 +87,19 @@ const ADDED_IN_8: [(&str, &str); 6] = [
     ("pointer", "state"),
 ];
 
-/// The revision of the specification that added a kind or a field, 8 or 9, or none when it is of revision 7 or earlier.
+/// The revision of the specification that added a kind or a field, 8, 9 or 11, or none when it is of revision 7 or earlier.
 fn added_in(kind: &str, field: &str) -> Option<u8> {
     if kind == "link" {
         return Some(9);
     }
+    // A member's own list of node ids in their order: the server alone checks whose node it is on, its length and that it is set whole.
+    if (kind, field) == ("node", "top_level") {
+        return Some(11);
+    }
     (matches!(kind, "goal" | "note") || ADDED_IN_8.contains(&(kind, field))).then_some(8)
 }
 
-/// The revision of the specification that added what `set` names (a kind, a field or the task state `ready`), 8 or 9, or
+/// The revision of the specification that added what `set` names (a kind, a field or the task state `ready`), 8, 9 or 11, or
 /// none when the set is of revision 7 or earlier. A server older than that revision refuses it as `bad_request`, as it
 /// refuses everything it does not know.
 pub fn needs_revision(set: &Set) -> Option<u8> {

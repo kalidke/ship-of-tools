@@ -1166,8 +1166,11 @@ fn an_answer_that_differs_only_in_the_servers_revision_writes_nothing_and_moves_
 #[test]
 fn settable_leaves_out_what_the_known_revision_lacks_and_is_the_whole_table_unknown() {
     let at = |r| crate::settable(Some(r));
-    assert_eq!(crate::settable(None), at(10));
+    assert_eq!(crate::settable(None), at(11));
+    assert_eq!(at(11), at(12));
     assert_eq!(at(9), at(10));
+    assert_eq!(at(11)["node"], json!(["type", "name", "state", "top_level"]));
+    assert_eq!(at(10)["node"], json!(["type", "name", "state"]));
     assert!(at(9)["link"].is_array() && at(9)["goal"].is_array() && at(9)["task"].as_array().unwrap().contains(&json!("result")));
     let eight = at(8);
     assert!(eight.get("link").is_none() && eight["goal"].is_array() && eight["note"].is_array());
@@ -1175,7 +1178,12 @@ fn settable_leaves_out_what_the_known_revision_lacks_and_is_the_whole_table_unkn
     assert!(seven.get("link").is_none() && seven.get("goal").is_none() && seven.get("note").is_none());
     assert_eq!(seven["task"], json!(["node", "title", "state", "assignee", "date"]));
     assert_eq!(seven["pointer"], json!(["node", "type", "address", "role"]));
-    assert_eq!(seven["node"], crate::settable(None)["node"]);
+    assert_eq!(seven["node"], json!(["type", "name", "state"]));
+}
+
+fn top_level_set(ids: &[&str]) -> Set {
+    let list = |l: &[&str]| Value::List(l.iter().map(|t| t.to_string()).collect());
+    Set { kind: "node".into(), id: OTHER.into(), field: "top_level".into(), expected: list(&["a"]), value: list(ids) }
 }
 
 #[test]
@@ -1201,6 +1209,24 @@ fn a_change_the_known_revision_lacks_is_refused_when_queued_with_words_naming_th
     store.queue(title(TASK, "ok"), 3, "page").unwrap();
     store.apply_read(&said(json!(9)));
     store.queue(link_make(WS, "feeds"), 4, "page").unwrap();
+}
+
+#[test]
+fn a_nodes_top_level_is_only_in_revision_11_and_is_queued_whole_as_any_other_field() {
+    assert_eq!(crate::needs_revision(&top_level_set(&["b", "a"])), Some(11));
+    assert_eq!(crate::needs_revision(&of("node", OTHER, "name", Value::Text("x".into()))), None);
+    assert!(crate::settable(None)["node"].as_array().unwrap().contains(&json!("top_level")));
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(dir.path());
+    // Unknown, the whole table: it is queued, and the server's own refusal would reach the person.
+    store.queue(vec![top_level_set(&["b", "a"])], 1, "page").unwrap();
+    store.apply_read(&said(json!(10)));
+    let e = words(store.queue(vec![top_level_set(&["b", "a"])], 2, "page").unwrap_err());
+    assert!(e.contains("revision 11") && e.contains("revision 10") && e.contains("the field top_level of a node"), "{e}");
+    store.apply_read(&said(json!(11)));
+    store.queue(vec![top_level_set(&["b", "a"])], 3, "page").unwrap();
+    // An emptied list is a list; whose node it is on, its length and its expected value are the server's checks alone.
+    store.queue(vec![top_level_set(&[])], 4, "page").unwrap();
 }
 
 #[test]

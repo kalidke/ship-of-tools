@@ -4,7 +4,7 @@
 //! The copy holds only what the person may see, so a node they hold no right on is not here and is never listed. A node
 //! is listed unless it is retired, is the workspace's own node, is the person's own node (the one whose `member` field names them), or is of type `person`. A
 //! node's parts are the listed nodes with an active `part_of` link to it. The top level is the person's own list when
-//! their node holds one (`top_level`, a draft of the protocol: read when present, never required) and otherwise the
+//! their node holds one (`top_level`, a field of the protocol's revision 11: read when present, never required) and otherwise the
 //! starting set, which depends on one fact the caller gives, whether the server keeps links at all. Every listed node is reachable from `top` or is in `others`, so every node a person sees is on a row.
 
 use std::collections::{BTreeMap, HashMap, HashSet};

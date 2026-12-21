@@ -559,7 +559,7 @@ async fn settle<T>(running: Arc<Running>, sets: Vec<Set>, via: &str, within: Dur
 }
 
 /// What each revision of the protocol added that a change can name, in words for a person.
-const REVISION_ADDED: [(u8, &str); 2] = [(8, "goals, notes and more fields of a task and of a pointer"), (9, "the link record")];
+const REVISION_ADDED: [(u8, &str); 3] = [(8, "goals, notes and more fields of a task and of a pointer"), (9, "the link record"), (11, "a person's own top level on their node")];
 
 /// What a refused change is told as, control characters replaced since the sentence is the server's: its own words, and
 /// for a `bad_request` to a change that names what a later revision of the protocol added, while the server's revision

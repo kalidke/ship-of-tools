@@ -1357,3 +1357,29 @@ async fn the_starting_set_follows_whether_the_server_keeps_links_by_the_revision
     let answer = tree(&service, json!({})).await;
     assert_eq!((texts(&answer["top"]), texts(&answer["others"])), (vec![NODE_A], vec![NODE_C]), "{answer}");
 }
+
+fn top_level_sets(list: Vec<&str>) -> Vec<Set> {
+    vec![serde_json::from_value(json!({ "kind": "node", "id": NODE_OWN, "field": "top_level", "expected": [NODE_A], "value": list })).unwrap()]
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_nodes_top_level_is_settable_at_revision_11_and_not_at_10() {
+    let at = |revision: u64| {
+        let mut first = whole_with(lab(None));
+        first["revision"] = json!(revision);
+        first
+    };
+    let server = fake(recording(at(11), Arc::new(AtomicBool::new(true)), None)).await;
+    let (_dir, service) = ready(&server).await;
+    let page = read(&service, None).await;
+    assert_eq!(page["server_revision"], json!(11), "{page}");
+    assert!(page["settable"]["node"].as_array().unwrap().contains(&json!("top_level")), "{page}");
+    let made = service.row_change("alpha", top_level_sets(vec![NODE_B, NODE_A]), LONG).await.unwrap();
+    assert_eq!((made["ok"].clone(), made["applied"].as_u64()), (json!(true), Some(1)), "{made}");
+    let server = fake(recording(at(10), Arc::new(AtomicBool::new(true)), None)).await;
+    let (_dir, service) = ready(&server).await;
+    let page = read(&service, None).await;
+    assert_eq!(page["settable"]["node"], json!(["type", "name", "state"]), "{page}");
+    let said = service.row_change("alpha", top_level_sets(vec![NODE_B, NODE_A]), LONG).await.unwrap_err();
+    assert!(said.contains("revision 11") && said.contains("revision 10") && said.contains("the field top_level of a node"), "{said}");
+}

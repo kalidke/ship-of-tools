@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use serde_json::Value as Json;
 
 use crate::projects::tree_of;
-use crate::{project_tree, ProjectTree, ReadAnswer, Record, Store, Value};
+use crate::{project_tree, ProjectTree, ReadAnswer, Record, Set, Store, Value};
 
 const WS: &str = "ws";
 /// The person's member id; their own node has an id of its own and names the member in its `member` field.
@@ -297,4 +297,23 @@ fn a_copy_of_2000_nodes_is_made_into_a_tree_within_50_ms() {
     assert!(best.0 < Duration::from_millis(50), "took {:?}", best.0);
     let got = project_tree(&store, true);
     assert_every_node_is_on_a_row(&got, "2,000 nodes");
+}
+
+/// A person's top level set through the hub: the change is queued at a server of revision 11, and the read that brings the
+/// server's record into the copy gives the tree the new order.
+#[test]
+fn a_read_after_a_change_of_the_top_level_gives_the_tree_the_new_order() {
+    let more = || vec![node("a", "project", "Alpha"), node("b", "project", "Beta"), part_of("l1", "a", WS), part_of("l2", "b", WS)];
+    let (_dir, mut store) = store_of(copy(Some(&["a", "b"]), more()));
+    let said = |revision: u64| ReadAnswer { revision: Some(revision), ..ReadAnswer::default() };
+    store.apply_read(&said(11));
+    let list = |ids: &[&str]| Value::List(ids.iter().map(|s| s.to_string()).collect());
+    let set = Set { kind: "node".into(), id: OWN.into(), field: "top_level".into(), expected: list(&["a", "b"]), value: list(&["b", "a"]) };
+    store.queue(vec![set], 1, "page").unwrap();
+    assert_eq!(project_tree(&store, true).top, ["a", "b"], "until the server's record is read the copy has the old order");
+    let mut me = own_node(OWN, ME);
+    me.fields.insert("top_level".into(), list(&["b", "a"]));
+    store.apply_read(&ReadAnswer { records: vec![me], since: Some("2".into()), ..ReadAnswer::default() });
+    let got = project_tree(&store, true);
+    assert_eq!((got.chosen, got.top.as_slice()), (true, ["b".to_string(), "a".to_string()].as_slice()));
 }
