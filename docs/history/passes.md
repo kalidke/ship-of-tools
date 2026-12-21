@@ -4198,3 +4198,16 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       push 2), five times the hour this page's standard gives a code change: the rule changed form before the
       build, the review's findings were a second build, and the branch had to be moved over a landing that
       touched the same scripts.
+- A question dialog never replaces a standing card, 2026-12-21, three commits: the change by the builder of the
+    landing before it, from a written brief, and the records. No reviewer: the change is fourteen lines in the one
+    script that applies every hook stamp, read by the maintaining session.
+    - The review of the landing before had shown that, once a typed prompt no longer clears a card, a dialog
+      opened in a side turn is the commonest way a card is lost (QUESTION-DIALOG-REPLACES-A-STANDING-CARD). The
+      brief was written at 01:28 with the rule and a request for the form that adds least. The commit was made at
+      01:45: a dialog's stamp is sent with no text while the row holds a question, which the daemon already reads
+      as keep what stands, so no Rust changed. The builder's checks ran until its report at 02:12, among them the
+      wake's integration tests, which take ten minutes, and the records commit was made then.
+    - The scoped local gate was green on the tip at 02:19, and the branch's hosted Rust run, started at 02:13,
+      was green on every job at 02:38; `main` took the three commits by fast-forward and the push ended at 02:40.
+      From the brief to `main`: 72 minutes (the build 17, its checks 27, the gate and the hosted run 26, the
+      push 2).
