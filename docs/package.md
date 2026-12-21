@@ -290,6 +290,33 @@ session `[mail waits]` and `sotd status` names it and says to type a prompt in i
 prompt; a send still says `filed`, nothing is typed into the session, and `sot-fe restart` still refuses it, since
 a restart would end the conversation (CODEX-MAIL-WAITS-AFTER-AN-INTERRUPT, Closed, which has the limits: the mark
 follows the last interrupt the session's hooks told, so a missed hook or an older install hides it).
+Also on `main` since 2026-12-20, used by no person yet. The maintainer asked that day whether the next candidate
+was ready to become the release; it was not, so the maintaining session read the whole defects list for open
+faults a person or a session had met, and had the built window operated under a virtual display with real key
+presses, which no change of 2026-12-18 to 2026-12-20 had been. What that found and what is fixed of it:
+a pane's title stays on its top border while the pane has the keys, where the Chat panel's setup step, channel
+and state words, the preview's file name and pin and the Monitor's computer had not been drawn while the pane was
+in use; one function fits that row for every pane, in the order of the pane's name, a status word that answers a
+key, the title, the idle status words and the key hint, each cut with a mark where it does not fit and the hint
+whole or absent (CHAT-TITLE-COVERED-WHILE-THE-PANEL-HAS-THE-KEYS, Closed; a reviewer saw it in the built window
+on Linux; the manual's pictures of the Chat setup were taken before it and show the old top line). A page in the
+preview pane is laid out at the pane's size from its first view, where the operated window had drawn the
+example page as wide as the window and clipped it until the pane was resized once
+(PANE-PAGE-BUILT-AT-START-UP-SIZE, Closed; seen in the built window on Linux; the Windows view is built by
+other code, unchanged and not run with it). At a question the window asks in one line, the letters the line
+names answer it, where in a pane that takes text they had been read as typed text since 2026-09-06, so `y` did
+not discard an edit at the editor's question (QUESTION-LETTER-KEYS-WERE-TEXT, Closed; seen wrong in the
+operated window, the fix not yet seen there). A Claude session at rest whose unread mail has had no wake typed
+for two minutes is marked `[mail waits]` in the Sessions list, whatever kept the daemon from typing the wake
+(text waiting unsent in its input box, a dialog, a screen it cannot read), and `sotd status` names it with the
+reason and what to do (WAKE-WITHHELD-BY-TEXT-IN-THE-BOX-UNSHOWN, Closed, which has the limits; not seen on a
+live session). On a hub whose reverse tunnels are enabled, the dry run of `sotd topology apply` names no change,
+where on systemd 249 it had named every tunnel (TOPOLOGY-APPLY-LISTS-ENABLED-TUNNELS, Closed), and a
+`topology sync` that cannot reach the hub says why or what to check, where it had said only that a bound passed
+(HOSTS-SYNC-TIMEOUT, Closed; why ssh waited on the Windows computer where it was met is not established). A
+daemon started on a socket path of its own starts sessions, since a session's supervisor makes the folder its
+socket is bound in (ROW-SOCKET-FOLDER-NOT-MADE, Closed), and the comm matrix's first check reads its whole
+input, with the scan for that mistake now covering the test scripts (MATRIX-PREFLIGHT-SIGPIPE, Closed).
 A session that uses the shared workspace reported on 2026-12-17 a fault of it that the second candidate
 carries: between the server's answer to a person's change and the next read, the hub's answers held the change
 nowhere (SHARED-ANSWERED-CHANGE-ABSENT-UNTIL-THE-NEXT-READ, Closed). On `main` since 2026-12-20, used by no person
@@ -435,8 +462,8 @@ screenshots of one setup, with the workspace, the login, every code and the app'
 channel's invite stays a drawing); the screens after the codes are sent stay in words. On the maintainer's ask of
 2026-12-07 the page opens with what the chat is for, how it works, why each person makes their own Slack app, and
 that for now it serves only sessions on the hub, which the chat page also says. Taking the pictures showed
-that the panel's top line, by which the manual tells its screens apart, is not drawn while the panel has the keys
-(CHAT-TITLE-COVERED-WHILE-THE-PANEL-HAS-THE-KEYS, open).
+that the panel's top line, by which the manual tells its screens apart, was not drawn while the panel had the keys
+(CHAT-TITLE-COVERED-WHILE-THE-PANEL-HAS-THE-KEYS, Closed on `main` since 2026-12-20, as this page says above).
 `main` carries 0.7.7-rc.3-dev, and past 0.7.3 it holds, as the release does, the fix for the preview fault named above, which the maintainer used on the candidate
 and reported as passing (a page of twelve large tables, a switch away and back): built table sets are
 kept within a budget so a return to such a session draws them at once, no table is built in the frame that first

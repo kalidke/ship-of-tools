@@ -244,6 +244,13 @@ owned by `docs/CLAUDE.md`.
 
 ## lifecycle
 
+- **LEASE-TESTS-TIMED-OUT-ONCE-UNDER-LOAD** [note] A red in a builder's run, with no use behind it: on 2026-12-20,
+  on a Linux build server that carried several other builds (load 2.3 over the last minute and 7.3 over the last
+  five when read), `second_daemon_waits_for_lock` (`rust/backend/tests/window_lease/lock.rs`) ran out of its 5 s
+  for the second daemon to bind after the unlock, and `converge_lease_survives_daemon_restart`
+  (`rust/backend/tests/window_start.rs`) out of its 30 s for the daemon to accept, once each in one run; both
+  passed twice on unchanged reruns and in the run after. The cause is not found; whether either bound is met only
+  on an idle computer is not measured.
 - **SHUTDOWN-BOUND-TAIL** [note] The backstop starts the terminal at `SHUTDOWN_BOUND`, the terminal's fire and folder
   waits add up to 4 s, and the backstop is armed after the listener's teardown (`lifecycle/shutdown.rs`,
   `server/listen.rs`). Charge the tail inside the bound, with a test of the process's exit
@@ -568,6 +575,10 @@ owned by `docs/CLAUDE.md`.
   showed no `comm-poll` for over 40 minutes, while a line typed into each pane by a session (`[sot-comm] you have mail:
   run comm-poll.sh`, the wake's own words) started a turn at once. Whether the daemon typed no wake for them (each row's
   work state was blocked) or typed one the blank program dropped is not known; read the wake's log for those rows first.
+  Since 2026-12-20 a session at rest with unread mail and no wake typed for two minutes is marked `[mail waits]`,
+  with the wake's reason in `sotd status` (WAKE-WITHHELD-BY-TEXT-IN-THE-BOX-UNSHOWN, Closed), so a session the
+  daemon cannot wake for an unreadable screen is no longer silent; a wake that was typed and dropped is not
+  covered by that mark.
 - **HUB-LINK-CROSS-LINE-MAIL** [session] A hub and a linked computer on 0.6.6 and on 0.7 carry no mail between them:
   the link's hello passes the one protocol gate (`server/hello.rs` `protocol_gate`), 0.6.6 is 3 and 0.7 is 4, and
   0.6.6's scripts send protocol 3. Seen with the published 0.6.6 and 0.7.0 daemons through `comm/tests/interop-066.sh`
