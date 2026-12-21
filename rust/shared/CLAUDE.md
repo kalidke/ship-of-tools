@@ -566,11 +566,11 @@ daemon's own.
     workspace's node sees no link to it, so on a server that keeps links their starting set is empty; `parts` is one level, a cycle is the caller's to stop.
     The daemon answers a window's `shared.projects` (`{after?}`, wire's guarantee 19) from it: `SharedService::projects` holds
     the store (at most `STORE_WAIT`, 6 s), makes the tree for the person the store was opened for (`server_keeps_links` is `Store::server_keeps_links()`: the server's revision is known and is at least 9, which added `link`; an unknown revision is no, since a server of revision 9 or earlier does not say its revision and `settable`'s whole table for an unknown revision is the change check's answer and not a fact about the server) and answers `{ok, revision,
-    server_revision, connected, workspace, workspace_name?, chosen, top, others, nodes}`, `nodes` by id with `name`, `type`, `parts` and, where the node has any, `places`; `workspace` is the id and `workspace_name`
+    server_revision, connected, workspace, workspace_name?, chosen, top, others, nodes, suggested}`, `nodes` by id with `name`, `type`, `parts` and, where the node has any, `places`; `workspace` is the id and `workspace_name`
     the name the copy gives the workspace's own node, left out when the copy holds no text name for it (a person with no right on it);
     `server_revision` is the revision the server follows, null until a read has told it, and `connected` is whether the link
-    is up. When `after` is the copy's revision the answer is `{ok, revision, unchanged: true, connected}` and no tree is
-    made; the copy's revision moves with a change of the link's state, so a window never keeps a stale `connected`. An
+    is up. When `after` is the copy's revision the answer is `{ok, revision, unchanged: true, connected, suggested}` and no tree is
+    made (`suggested`, in both, is told below); the copy's revision moves with a change of the link's state, so a window never keeps a stale `connected`. An
     `after` that is not a whole number is refused `bad_request`, and while nothing is joined or running every answer is the
     page verbs' (`not_joined`, with the words naming `sotd shared join` or why the workspace is not running), each as
     `{error, code}`, the words with control characters replaced; a computer whose daemon has joined nothing answers so, and
