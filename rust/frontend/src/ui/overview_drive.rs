@@ -44,12 +44,15 @@ impl State {
         self.nav.tree().rows().get(self.nav.tree().selected()).is_some_and(|row| self.is_shown_session(&row.node))
     }
 
-    /// A session's row, and the session is the one the window shows.
+    /// A session's row, and the session is the one the window shows: the window holds the shown session by its slug or by its
+    /// listed identity, according to how it was reached (a switch from a row, a goto, the start-up restore), so either spelling
+    /// of the row names it.
     pub(in crate::ui) fn is_shown_session(&self, node: &TreeNode) -> bool {
         let field = |key| node.payload.get(key).and_then(|v| v.as_str());
+        let shown = self.current_workspace_key();
         node.kind == "session"
             && field("host") == Some(self.selected.host().as_str())
-            && field("slug").is_some_and(|slug| self.reply_ws_key(Some(slug)) == self.current_workspace_key())
+            && ["slug", "workspace_id"].into_iter().any(|key| field(key).is_some_and(|name| self.reply_ws_key(Some(name)) == shown))
     }
 
     /// The preview's and the agent pane's cells as the last frame laid them out, joined as the overview fills them, and whether

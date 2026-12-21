@@ -2337,7 +2337,7 @@ the glue (the ask, the install, expanding a row, the keys). Rules, each with its
   page's; each kept to one `PaneView`). Rule 1, the decider: on every row of this mode but the shown session's own, the panes
   the overview covers show the overview, and on the shown session's row they show the session's panes
   (`State::overview_wanted`: the mode is Projects, an overview can be shown, and the cursor is not on a session row whose host and
-  slug are the shown session's, `is_shown_session`). Where no overview can be shown the panes show on every row and the status line says why once for each entry to the mode: no view can be made on this window, no `[home] page`, the hub's daemon keeps
+  slug, or host and listed identity, are the shown session's, since the window holds it by either, `is_shown_session`). Where no overview can be shown the panes show on every row and the status line says why once for each entry to the mode: no view can be made on this window, no `[home] page`, the hub's daemon keeps
   no place for a page, the grant is not given or was refused, the view could not be made, or the view ended (`overview_unavailable`).
   Rule 2, one view at a time: the home base's page, the preview's page and the overview never show together, and each show hides
   the other two first (`State::place_views` is the one place any of them is placed; the home key hides the other two before the
@@ -2383,7 +2383,7 @@ the glue (the ask, the install, expanding a row, the keys). Rules, each with its
   `the_hub_is_read_when_the_keys_leave_the_overview_and_after_a_select`,
   `a_select_from_the_page_moves_the_cursor_of_its_own_window_only`,
   `a_select_opens_the_first_path_in_the_trees_order_and_sets_the_row_open_or_closed` (`projects_tests.rs`),
-  `a_switch_or_a_typing_burst_in_projects_mode_puts_the_cursor_on_the_shown_sessions_row`,
+  `a_switch_or_a_typing_burst_in_projects_mode_puts_the_cursor_on_the_shown_sessions_row` (with a session held by its listed identity: red when the row is matched by slug alone),
   `the_shown_report_is_covered_under_the_overview`, and the walk through the real helper under X11,
   `the_overview_follows_the_cursor_through_the_helper_under_x11` (the page is loaded once across the moves, and each
   fragment, `&keys` among them, reaches it as a `hashchange`; skipped where no helper is built, a failure where

@@ -474,6 +474,8 @@ impl State {
                 s.switch_to_workspace(host.to_string(), Some(slug.into()), None, false);
                 s.enter_mode(Mode::Projects);
             }
+            s.switch_to_workspace(A.to_string(), Some("ws-bravo-0000".into()), Some("bravo-session".into()), false);
+            s.enter_mode(Mode::Projects);
             s.switch_to_workspace(A.to_string(), Some("alpha".into()), None, false);
             s.enter_mode(Mode::Projects);
             ensure!(s.nav.mode() == Mode::Projects, "the setup left the mode");
@@ -496,7 +498,12 @@ impl State {
             }
             ensure!(s.focus_prompts.focus() == PaneFocus::Llm, "the burst did not reach the agent pane");
             ensure!(Some(s.projects_cursor()) == want, "after the burst the cursor is on {} ({:?})", s.projects_cursor(), want);
+            // the window holds the shown session by its listed identity when it was reached so (a start-up restore, a switch from
+            // a row): the row of that session is the shown one too
+            s.switch_to_workspace(A.to_string(), Some("ws-bravo-0000".into()), Some("bravo-session".into()), false);
+            ensure!(s.projects_cursor() == "sessions:host-a:bravo-session", "a switch by identity put the cursor on {}", s.projects_cursor());
             // the shown session's computer is not connected, so the tree lists no row for it: the cursor stays
+            s.switch_to_workspace(B.to_string(), Some("cobalt".into()), None, false);
             s.overview_cursor("projects:t/delta")?;
             s.hosts.host_connected.insert(B.to_string(), false);
             s.projects_follow_shown_session();
