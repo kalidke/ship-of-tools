@@ -37,6 +37,10 @@ impl State {
             found => found.flatten().map(|(project, _)| project),
         };
         let Some(Held { host, workspace_id, label }) = self.projects.let_go() else { return self.say("put the cursor on a session to hold it for placing") };
+        // Asked at the send, since the daemon's hello may have been told again since the session was held.
+        if let Some(words) = self.keeps_no_project(&host) {
+            return self.say(words);
+        }
         // What was asked, in words that stay true if the connection ends before the answer.
         let computer = host_label(&self.hosts.declared_host, &host);
         let asked = match &project {
@@ -62,9 +66,8 @@ impl State {
     fn hold_session(&mut self, host: HostKey, workspace_id: String) {
         let computers = self.projects_computers();
         let Some((label, chat)) = self.listed_session(&host, &workspace_id).map(|w| (shown_name(w).to_string(), w.project_chat)) else { return };
-        if !self.projects.keeps(&host) {
-            let computer = host_label(&self.hosts.declared_host, &host);
-            return self.say(format!("{computer}'s daemon is older than this window and keeps no project for a session"));
+        if let Some(words) = self.keeps_no_project(&host) {
+            return self.say(words);
         }
         if chat {
             return self.say("a project's chat stays in its project");
@@ -79,6 +82,12 @@ impl State {
             self.projects_open_to(&way);
         }
         self.projects.hold(Held { host, workspace_id, label });
+    }
+
+    /// Why this computer's daemon is sent no session's project, when it is not: its last hello did not say it keeps them.
+    fn keeps_no_project(&self, host: &HostKey) -> Option<String> {
+        let computer = host_label(&self.hosts.declared_host, host);
+        (!self.projects.keeps(host)).then(|| format!("{computer}'s daemon is older than this window and keeps no project for a session"))
     }
 
     /// The daemon's answer to a place: what was done, or its words. The session's row moves with the list its

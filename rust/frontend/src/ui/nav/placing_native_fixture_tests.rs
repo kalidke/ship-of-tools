@@ -879,6 +879,34 @@ impl State {
             Ok(())
         })
     }
+
+    /// A place is not sent to a computer whose daemon's last hello, told since the session was held, keeps no projects: the key
+    /// says so and the session is held no more.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn a_held_session_is_not_placed_by_a_daemon_that_has_come_to_keep_no_projects(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        self.placing_wired(|s, w, _made| {
+            s.set_focus(PaneFocus::NavTree);
+            for row in ["projects:t/beacon", "projects:sandbox"] {
+                s.projects.note_keeps(&A.to_string(), true);
+                s.placing_open(&["projects:sandbox", "projects:sandbox/host-a"]);
+                s.overview_cursor("sessions:host-a:alpha-session")?;
+                s.placing_key(event_loop);
+                ensure!(s.projects.held().is_some(), "nothing was held: {:?}", s.status.text());
+                // the wiring's hello says it keeps none
+                s.projects_connection(w, A, true)?;
+                let _ = Self::projects_requests(&mut w.sent[0]);
+                s.overview_cursor(row)?;
+                s.placing_key(event_loop);
+                let sent = Self::projects_requests(&mut w.sent[0]);
+                ensure!(!sent.iter().any(|r| matches!(r, OutgoingReq::WorkspacePlace { .. })), "{row}: a place was sent: {sent:?}");
+                ensure!(
+                    s.projects.held().is_none() && s.status.text() == "host-a's daemon is older than this window and keeps no project for a session",
+                    "{row}: the hold {:?}, said {:?}", s.projects.held(), s.status.text()
+                );
+            }
+            Ok(())
+        })
+    }
 }
 
 /// The platform's primary modifier.

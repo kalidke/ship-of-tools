@@ -2408,8 +2408,10 @@ with its test:
   `words_typed_while_a_chat_is_started_reach_no_other_session` and
   `a_started_chat_takes_no_keys_from_a_pane_the_person_moved_them_to`.
 - Only a daemon that keeps projects is sent one: the window keeps, for each computer, whether its last hello said
-  `keeps_projects` (`ProjectsView::note_keeps`), and no `workspace.place` and no `workspace.create` with a project goes to another
-  (`no_project_is_sent_to_a_daemon_whose_hello_does_not_keep_projects`). Both keys are actions of the scope `Projects`, the
+  `keeps_projects` (`ProjectsView::note_keeps`), and no `workspace.place` and no `workspace.create` with a project goes to another. It is asked
+  where each is sent, since a hello may have been told again since the first key; a place refused so ends the hold, with the words
+  (`no_project_is_sent_to_a_daemon_whose_hello_does_not_keep_projects`,
+  `a_held_session_is_not_placed_by_a_daemon_that_has_come_to_keep_no_projects`). Both keys are actions of the scope `Projects`, the
   navigation pane in this mode with no picker or prompt, a session held or not, and the question's two answers of a scope of
   their own (`ChatStart`); each acts once, and none passes from a page
   (`the_projects_keys_are_primary_chords_of_the_projects_tree_and_act_once`, `input/keybindings_tests.rs`).
