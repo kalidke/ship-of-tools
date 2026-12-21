@@ -20,6 +20,10 @@ On Windows the installer derives the cache plugin's `commandWindows` from this t
 the global plugin alone. A row enables only the cache plugin. Windows PowerShell 5.1 runs Git Bash by
 absolute path, passing the dispatcher path and script name as data. No PowerShell pipeline reads the
 hook's input or output. Without a Codex row the command exits before running Bash.
+The dispatcher waits for the hook to preserve the chain back to the row's supervisor.
+On every platform, a failed identity check returns a [hook warning](https://developers.openai.com/codex/hooks/#common-output-fields)
+(`systemMessage`). It supplies no session context or permission decision and does not hold or restart the turn.
+Check that the process runs under the right session before relying on work state or mail wake.
 In `/hooks` expect the five commands above plus three row commands. Both `SessionStart` and
 `UserPromptSubmit` run `sot-codex-binding-hook.sh` for the current root conversation. An invalid
 or child event leaves the file alone. `SessionStart` also runs `sot-codex-session-start-hook.sh`.
@@ -65,7 +69,7 @@ propagate — verified).
 
 The separate `sot-row` plugin uses `agents/codex/row-hooks.json`. On `SessionStart` and `UserPromptSubmit` it
 saves the root conversation UUID from the event's `session_id` in the file named by the Codex leg.
-The binding command writes silently. The prompt event also runs the selection command, which prints the
+A successful binding writes silently. The prompt event also runs the selection command, which prints the
 window's selection. A separate session-start command wraps the shared read-only bootstrap on clear, compaction and
 resume. It puts the handle, handoff and any open question in `hookSpecificOutput.additionalContext` for the model.
 Startup already gets the launcher prompt. Forks and child starts receive no recovery text. The launcher checks both

@@ -422,6 +422,15 @@ Nested agents:
   ancestry cannot be read in full. On Linux the walk reads `/proc`, on macOS `ps`, on Windows the native process
   snapshot joined to the Git Bash process table its wrapper passes (`SOT_COMM_MSYS`), since an MSYS program that execs
   another leaves no live Windows parent.
+  The Windows Codex dispatcher waits for each hook in the shell PowerShell started. That shell
+  connects its MSYS children to a live native parent. Replacing the first shell twice can lose
+  that link (see `tests/ancestors.rs`). The installed hook test records calls in place under a
+  ConPTY supervisor. It checks a foreign row is refused before the owning row stamps its turn.
+  A row id from the environment alone cannot establish ownership.
+- On every platform a Codex hook whose identity check fails returns a `systemMessage` warning
+  to the hook host and exits zero. It supplies no identity, model context or decision.
+  `agents/tests/test-hook-commands.sh` checks all seven scripts for both a nested agent and a
+  different capsule. A malformed event or a disabled hook can still be ignored without a check.
 
 The registry:
 - Every registry write is one read-decide-write under the registry lock on a fresh read (`registry::lock::acquire`: a

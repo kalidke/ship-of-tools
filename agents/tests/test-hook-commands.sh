@@ -100,26 +100,73 @@ case_codex_silent_without_script_or_selection() {
 }
 check "the serialized Codex command drains stdin silently without a row or an installed script" case_codex_silent_without_script_or_selection
 
-case_binding_follows_native_ancestry() (
-    local staged id=12345678-1234-4567-8123-123456789abc
-    staged=$(guard_stage_bin "$WORK") || exit 1
-    export SOTD_BIN="$GUARD_SOTD" SOT_WORKSPACE_ID=own SOT_AGENT_KIND=codex SOT_COMM_HOOKS=on
-    export SOT_CODEX_THREAD_FILE="$WORK/thread"
-    cat > "$WORK/native" <<'SH'
+staged=$(guard_stage_bin "$WORK") || exit 2
+cat > "$WORK/native" <<'SH'
 #!/usr/bin/env bash
 exec -a codex bash -c '"$@"; exit $?' _ "$@"
 SH
-    chmod +x "$WORK/native"
+chmod +x "$WORK/native" || exit 2
+
+case_binding_follows_native_ancestry() (
+    local id=12345678-1234-4567-8123-123456789abc
+    export SOTD_BIN="$GUARD_SOTD" SOT_WORKSPACE_ID=own SOT_AGENT_KIND=codex SOT_COMM_HOOKS=on
+    export SOT_CODEX_THREAD_FILE="$WORK/thread"
     printf '{"session_id":"%s"}\n' "$id" > "$WORK/event"
     in_row own "$WORK/native" "$staged/sot-codex-binding-hook.sh" < "$WORK/event" || exit 1
     [ "$(cat "$SOT_CODEX_THREAD_FILE")" = "$id" ] || exit 1
     printf 'previous\n' > "$SOT_CODEX_THREAD_FILE"
-    in_row own "$WORK/native" "$WORK/native" "$staged/sot-codex-binding-hook.sh" < "$WORK/event" &&
-        in_row other "$WORK/native" "$staged/sot-codex-binding-hook.sh" < "$WORK/event" &&
-        SOT_COMM_SELF_FILE="$WORK/host__other.txt" in_row other "$WORK/native" "$staged/sot-codex-binding-hook.sh" < "$WORK/event" &&
+    in_row own "$WORK/native" "$WORK/native" "$staged/sot-codex-binding-hook.sh" < "$WORK/event" >/dev/null &&
+        in_row other "$WORK/native" "$staged/sot-codex-binding-hook.sh" < "$WORK/event" >/dev/null &&
+        SOT_COMM_SELF_FILE="$WORK/host__other.txt" in_row other "$WORK/native" "$staged/sot-codex-binding-hook.sh" < "$WORK/event" >/dev/null &&
         [ "$(cat "$SOT_CODEX_THREAD_FILE")" = previous ]
 )
 check "the local ancestry check admits the row's Codex and rejects a nested Codex or a different capsule" case_binding_follows_native_ancestry
+
+case_codex_hook_refusals() (
+    local hook row reason
+    export SOTD_BIN="$GUARD_SOTD" SOT_WORKSPACE_ID=own SOT_AGENT_KIND=codex SOT_COMM_HOOKS=on
+    export SOT_COMM_HOME="$WORK/refused" SOT_COMM_SELF_FILE="$WORK/testhost__own.txt" SOT_CODEX_THREAD_FILE="$WORK/thread-refused"
+    mkdir "$SOT_COMM_HOME" && ln -s "$staged" "$SOT_COMM_HOME/bin" || exit 1
+    printf '{"agents":{}}\n' > "$SOT_COMM_HOME/registry.json"
+    printf 'unused\n' > "$SOT_COMM_SELF_FILE"
+    printf '{"hook_event_name":"SessionStart","source":"resume","session_id":"12345678-1234-4567-8123-123456789abc","turn_id":"t"}' > "$WORK/event"
+    for hook in comm-status-working codex-status-blocked codex-status-interrupted comm-status-idle comm-status-heartbeat \
+                sot-codex-binding-hook sot-codex-session-start-hook; do
+        for row in other own; do
+            set -- "$WORK/native" "$staged/$hook.sh"
+            reason="parent processes"
+            if [ "$row" = own ]; then
+                set -- "$WORK/native" "$@"
+                reason="nested agent"
+            fi
+            in_row "$row" "$@" < "$WORK/event" > "$WORK/out" 2> "$WORK/err" &&
+                jq -se --arg why "$reason" 'length == 1 and (.[0] | keys == ["systemMessage"] and (.systemMessage | contains($why)))' "$WORK/out" >/dev/null &&
+                [ ! -s "$WORK/err" ] || { echo "  $row $hook did not issue one warning"; cat "$WORK/out" "$WORK/err"; exit 1; }
+        done
+    done
+    [ ! -e "$SOT_CODEX_THREAD_FILE" ] && [ ! -e "$SOT_COMM_HOME/state" ] &&
+        [ "$(cat "$SOT_COMM_HOME/registry.json")" = '{"agents":{}}' ]
+)
+check "each refused Codex hook warns without acting or returning context" case_codex_hook_refusals
+
+# Linux has the same absolute shell path as Git Bash. Pin the dispatcher's lifetime
+# independently of the native process walk in the Windows ConPTY suite.
+if [ "$(uname -s)" = Linux ]; then
+    case_windows_dispatcher_waits() (
+        local hook dispatcher rc
+        export SOT_COMM_HOME="$WORK/dispatcher with spaces" SOT_AGENT_KIND=codex
+        mkdir -p "$SOT_COMM_HOME/bin" || exit 1
+        printf 'hook input\n' > "$WORK/event"
+        for hook in comm-status-working codex-status-blocked sot-codex-binding-hook; do
+            printf 'echo "$PPID"\ncat\nexit 23\n' > "$SOT_COMM_HOME/bin/$hook.sh"
+            bash "$staged/comm-windows.sh" "$hook.sh" < "$WORK/event" > "$WORK/observed" &
+            dispatcher=$!
+            rc=0; wait "$dispatcher" || rc=$?
+            [ "$rc" -eq 23 ] && { echo "$dispatcher"; cat "$WORK/event"; } | cmp - "$WORK/observed" || exit 1
+        done
+    )
+    check "the Windows dispatcher stays the parent and returns the hook bytes and status" case_windows_dispatcher_waits
+fi
 
 echo ""
 echo "$PASS passed, $FAIL failed"

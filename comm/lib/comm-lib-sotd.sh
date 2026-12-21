@@ -35,6 +35,21 @@ SOT_LOCK_WAIT_SECS="${SOT_LOCK_WAIT_SECS:-10}"
 # sot_require_agent — 0 when this process may act as its row's handle; else one reason on stdout, and 1 for a second
 # agent inside the session, 2 for an ancestry that cannot be read or a row it is not shown to run inside.
 sot_require_agent() { sot_comm require-agent; }
+
+# A Codex hook must not answer a permission request or stop a turn on a failed identity check.
+# Return a warning for the hook host, never a row name, context or a decision to the refused process.
+sot_codex_hook_gate() {
+    local rc=0 reason
+    sot_require_agent </dev/null >/dev/null 2>&1 || rc=$?
+    case $rc in
+        0) return 0 ;;
+        1) reason="a nested agent has no session identity" ;;
+        *) reason="the parent processes did not confirm the session identity" ;;
+    esac
+    printf '{"systemMessage":"Ship of Tools skipped this hook because %s."}\n' "$reason"
+    return 1
+}
+
 # sot_require_routable_identity — the gate, then `sotd comm routable`: NAME has an entry whose root is this
 # project's (PROJECT_ROOT, from comm-context.sh); else one reason on stdout and 1.
 sot_require_routable_identity() {

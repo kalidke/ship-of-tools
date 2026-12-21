@@ -434,35 +434,32 @@ async fn installed_hooks_through_powershell_preserve_bytes_ownership_permission_
     fs::write(old.join("hooks/hooks.json"), include_str!("../../../comm/adapters/codex/hooks.json")).unwrap();
     fs::write(home.join("config.toml"), "[plugins.\"sot-comm@sot-local\"]\nenabled=true\n").unwrap();
     let bin = env.comm_root.join("bin");
-    // Keep the process ancestry intact. Trace just the scratch identity and turn mark, never the full environment.
-    let status = bin.join("comm-status.sh");
-    let original = fs::read_to_string(&status).unwrap();
-    let trace = r#"trace_status_exit() {
-    local rc=$?
-    printf 'exit=%s gate=%s verb=%s name=%s self=%s mark=%s owner=%s turn=%s\n' \
-        "$rc" "${_why-}" "${VERB-}" "${NAME-}" "${SELF_FILE-}" "${TURN_MARK-}" "${MARK_SESSION-}" "${SOT_CODEX_TURN-}" >> status-trace
-}
-trap trace_status_exit EXIT
-"#;
-    fs::write(status, format!("{trace}{original}").replace("\r\n", "\n")).unwrap();
+    // Record in the staged scripts themselves. A recorder that execs another bash changes
+    // the very parent chain under test (see ancestors::the_probe_start_line_keeps_the_chain_a_lone_dash_c_loses_it).
     for script in ["comm-status-working.sh", "comm-status-heartbeat.sh", "comm-status-idle.sh",
                    "codex-status-interrupted.sh", "codex-status-blocked.sh", "comm-status.sh"] {
-        fs::rename(bin.join(script), bin.join(format!("{script}.original"))).unwrap();
+        let path = bin.join(script);
+        let original = fs::read_to_string(&path).unwrap();
+        let (shebang, body) = original.split_once('\n').unwrap();
         let recorder = if script == "comm-status.sh" {
-            r#"#!/usr/bin/env bash
-printf '%s\n' "$1" >> writes
+            r#"printf '%s\n' "$1" >> writes
 printf 'script=%s verb=%s home=%s bin=%s slot=%s\n' "$0" "$1" "$SOT_COMM_HOME" "$SOT_COMM_BIN" "$SOT_COMM_SELF_FILE" >> status-trace
-exec /usr/bin/bash "$0.original" "$@" >> status-trace 2>&1
+exec 2>> status-trace
+trace_status_exit() {
+    local rc=$?
+    printf 'exit=%s verb=%s name=%s self=%s mark=%s owner=%s turn=%s\n' \
+        "$rc" "${VERB-}" "${NAME-}" "${SELF_FILE-}" "${TURN_MARK-}" "${MARK_SESSION-}" "${SOT_CODEX_TURN-}" >> status-trace
+}
+trap trace_status_exit EXIT
 "#
         } else {
-            r#"#!/usr/bin/env bash
-printf '%s\n' "${0##*/}" >> calls
+            r#"printf '%s\n' "${0##*/}" >> calls
 cat > input
 if [ "$BYTE_PROBE" = yes ]; then printf 'café 王\n'; exit 23; fi
-exec /usr/bin/bash "$0.original" < input
+exec < input
 "#
         };
-        fs::write(bin.join(script), recorder.replace("\r\n", "\n")).unwrap();
+        fs::write(path, format!("{shebang}\n{recorder}{body}").replace("\r\n", "\n")).unwrap();
     }
     let project = env.workspace_project_root.join("folder hooks & Co");
     fs::create_dir_all(&project).unwrap();

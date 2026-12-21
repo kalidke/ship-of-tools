@@ -27,5 +27,5 @@ if [ "${SOT_AGENT_KIND:-}" = codex ] && [ -r "$COMM_HOME/bin/codex-turn.sh" ]; t
 fi
 tool="$(jq -r '.tool_name // ""' 2>/dev/null || true)"
 tool="${tool%$'\r'}"   # a native Windows jq ends its line with CR
-"$STATUS" dialog "codex permission request${tool:+: $tool}" >/dev/null 2>&1 || true
+"$STATUS" dialog "codex permission request${tool:+: $tool}" 2>/dev/null || true
 exit 0

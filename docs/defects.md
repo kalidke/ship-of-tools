@@ -710,6 +710,11 @@ owned by `docs/CLAUDE.md`.
   after Escape and its removal on the next prompt. Try a clear, compaction and `/resume` by ID.
   Verify the handle, handoff and open question survive. The native tests use a recording program.
   Whether real Codex leaves a background process after a Windows queue command is unmeasured.
+  On 2026-12-20 the hosted prompt reached its status script inside a supervised row but the identity
+  walk could not reach the capsule. The test recorder replaced the first Git Bash process a second
+  time. The dispatcher now waits for its child and the recorder runs inside each script.
+  Check both the refusal for a different row and the accepted prompt stamp on Windows. On every
+  platform confirm that a refused Codex hook shows its warning without blocking the turn.
   The hosted stand-in runs the installed commands through Windows PowerShell 5.1. Only a real session
   can prove discovery, shell choice, trust policy and timing. Try a host with pwsh present too.
   An older Windows install may have registered `sot-comm@sot-local`. It wrote the home path into

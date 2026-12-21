@@ -132,7 +132,14 @@ if (process.argv[2] === 'wake') {
   console.log('wake checked');
 } else if (process.argv[2] === 'before') {
   for (const event of Object.keys(scripts)) fire(event, early, {}, true);
-  fire('UserPromptSubmit', early, {prompt: args.at(-1)});
+  // The same installed command must refuse a foreign row even under a real capsule.
+  const env = {...process.env, SOT_WORKSPACE_ID:'other', SOT_COMM_SELF_FILE:join(home, 'self/testhost__other.txt')};
+  const input = JSON.stringify({hook_event_name:'UserPromptSubmit', prompt:'outside', session_id:session, turn_id:early});
+  const warning = JSON.parse(run(shell, ['-NoProfile', '-Command', commands.UserPromptSubmit[0]], {input, env}));
+  assert.deepEqual(Object.keys(warning), ['systemMessage']);
+  assert.match(warning.systemMessage, /identity/);
+  assert.ok(!fs.existsSync(join(home, 'state')) || !fs.readdirSync(join(home, 'state')).some(f => f.startsWith('turn-')));
+  assert.equal(fire('UserPromptSubmit', early, {prompt: args.at(-1)}), '');
   writes('prompt');
   const state = join(home, 'state');
   assert.ok(fs.existsSync(state) && fs.readdirSync(state).some(f =>

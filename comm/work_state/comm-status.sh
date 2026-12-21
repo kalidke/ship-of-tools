@@ -130,10 +130,10 @@ if [ -n "${SOT_COMM_ROW_HANDLE:-}" ]; then
     echo "comm-status.sh: SOT_COMM_ROW_HANDLE is no entry any more; the daemon writes a row's dialog itself -- stamp discarded" >&2; exit 2
 fi
 
-# A second agent inside the session never stamps the row: an event is a silent
-# no-op, a declaration a loud failure. The gate comes before the context call, so
-# a refused child touches nothing.
-if ! _why="$(sot_require_agent)"; then
+# The gate precedes context and every write. Codex hooks relay a warning when refused.
+if [ "${SOT_AGENT_KIND:-}" = codex ] && [[ "$VERB" =~ ^(prompt|dialog|interrupt|resumed|stop)$ ]]; then
+    sot_codex_hook_gate || exit 0
+elif ! _why="$(sot_require_agent)"; then
     case "$VERB" in prompt|stop|interrupt|join|dialog|resumed) exit 0 ;; esac
     echo "comm-status.sh: $_why" >&2; exit 1
 fi

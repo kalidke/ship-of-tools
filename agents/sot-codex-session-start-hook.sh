@@ -11,7 +11,7 @@ jq -se 'length == 1 and (.[0] | .hook_event_name == "SessionStart" and
 
 bin=$(dirname "$0") || exit 0
 . "$bin/comm-lib.sh" >/dev/null || exit 0
-SOT_COMM_SELF_FILE= sot_require_agent </dev/null >/dev/null || exit 0
+SOT_COMM_SELF_FILE= sot_codex_hook_gate || exit 0
 # The bootstrap also returns zero for identity refusals. Only its successful header admits the complete output.
 output=$("$bin/comm-session-start.sh" --again </dev/null |
     sot_jq -Rsec 'select(test("^BOOTSTRAP-ARM handle=[^[:space:]]+ identity=ok WAKE: daemon\n")) |

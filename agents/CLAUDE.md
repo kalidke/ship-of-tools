@@ -181,6 +181,8 @@ of each.
    These lines name the pinned handle, its handoff when present and any open question. The hook reads the existing
    registration and leaves the question and inbox cursor in place. Fresh startup uses the launcher's prompt. Fork and
    subagent starts, nested launches, a foreign capsule, disabled hooks and bootstrap failures receive no recovery text.
+   If the ownership check refuses the binding or recovery hook, it returns only a `systemMessage`
+   warning. Messaging owns that check and the Windows dispatcher's live parent.
    The source names and output shape come from the installed Codex 0.171.0 schemas. Live delivery awaits the check
    in `CODEX-ROOT-THREAD-HOOKS`. The binding command runs independently at the same event.
    The installer publishes the plugin in the versioned Codex cache on Unix, replacing the product's whole folder.

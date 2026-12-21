@@ -10,7 +10,7 @@
 #
 # Safety rests entirely on comm-status.sh's own self-gating: in any session that
 # is NOT a joined comm agent ($NAME empty, or no registry row) the `prompt`
-# event is a silent no-op with rc 0. We swallow output and always exit 0 so
+# event is a silent no-op with rc 0. A refused Codex identity emits a warning. Always exit 0 so
 # the hook can never block or delay a turn.
 #
 # Source of truth: comm/work_state/hooks/comm-status-working.sh in Ship of Tools,
@@ -65,5 +65,9 @@ case "$prompt" in
     "/sot-session-start"*|*"<command-name>/sot-session-start</command-name>"*)
         ORIGIN=machine ;;
 esac
-COMM_STATUS_ORIGIN="$ORIGIN" "$STATUS" prompt >/dev/null 2>&1 || true
+if [ "${SOT_AGENT_KIND:-}" = codex ]; then
+    COMM_STATUS_ORIGIN="$ORIGIN" "$STATUS" prompt 2>/dev/null || true
+else
+    COMM_STATUS_ORIGIN="$ORIGIN" "$STATUS" prompt >/dev/null 2>&1 || true
+fi
 exit 0

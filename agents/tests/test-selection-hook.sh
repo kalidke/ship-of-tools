@@ -131,7 +131,12 @@ binding_event() {
     cmd=$(jq -er ".hooks.$1[0].hooks[$2].command" "$hooks_json") || return 1
     printf '%s' "$3" | SOTD_BIN="$WORK/gate" SOT_COMM_HOME="$binding_comm" bash -c "$cmd" > "$WORK/out" 2> "$WORK/err"
     RC=$?
-    silent
+    if [ "${GATE_STATUS:-0}" != 0 ]; then
+        [ "$RC" -eq 0 ] && [ ! -s "$WORK/err" ] &&
+            jq -se 'length == 1 and (.[0] | keys == ["systemMessage"] and (.systemMessage | contains("identity")))' "$WORK/out" >/dev/null
+    else
+        silent
+    fi
 }
 case_binding_events() (
     export SOT_AGENT_KIND=codex SOT_WORKSPACE_ID=own SOT_COMM_HOOKS=on SOT_CODEX_THREAD_FILE="$WORK/current thread"

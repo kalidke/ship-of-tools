@@ -4,5 +4,5 @@ bin="${SOT_COMM_HOME:-$HOME/.sot-comm}/bin"
 [ -r "$bin/codex-turn.sh" ] || exit 0
 . "$bin/codex-turn.sh"
 case ${SOT_LOCK_WAIT_SECS:-} in 0|1|2) ;; *) export SOT_LOCK_WAIT_SECS=3 ;; esac
-[ -z "$SOT_CODEX_TURN" ] || "$bin/comm-status.sh" interrupt >/dev/null 2>&1
+[ -z "$SOT_CODEX_TURN" ] || "$bin/comm-status.sh" interrupt 2>/dev/null
 exit 0

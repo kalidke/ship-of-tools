@@ -106,18 +106,23 @@ FE_LIB="$HOME_DIR/bin/comm-lib.sh"; [ -r "$FE_LIB" ] || FE_LIB="$SELF_DIR/comm-l
 
 # A second agent inside the session (codex exec, claude -p) is not the row's
 # agent: no block, floor or stamp. The gate comes before the context call and
-# needs only $$. Status 1 is a child, silent; any other nonzero (an ancestry
+# needs only $$. Codex reports a refusal to its hook host. For Claude Code,
+# status 1 is a child, silent; any other nonzero (an ancestry
 # that cannot be read, a lib too old to hold the gate) says why in a
 # systemMessage, and the hook still stands down.
-_why="$( ( . "$FE_LIB" >/dev/null 2>&1 || exit 127; sot_require_agent ) 2>/dev/null )"; _rc=$?
-case "$_rc" in
-    0) ;;
-    1) exit 0 ;;
-    *) [ -n "$_why" ] || _why="could not check whether this process is its own session's agent; comm-lib.sh did not load or lacks the check"
-       _why="$(printf '%s' "$_why" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g')"
-       printf '{"systemMessage":"sot-comm: %s"}\n' "$_why"
-       exit 0 ;;
-esac
+if [ "${SOT_AGENT_KIND:-}" = codex ]; then
+    ( . "$FE_LIB" && sot_codex_hook_gate ) || exit 0
+else
+    _why="$( ( . "$FE_LIB" >/dev/null 2>&1 || exit 127; sot_require_agent ) 2>/dev/null )"; _rc=$?
+    case "$_rc" in
+        0) ;;
+        1) exit 0 ;;
+        *) [ -n "$_why" ] || _why="could not check whether this process is its own session's agent; comm-lib.sh did not load or lacks the check"
+           _why="$(printf '%s' "$_why" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g')"
+           printf '{"systemMessage":"sot-comm: %s"}\n' "$_why"
+           exit 0 ;;
+    esac
+fi
 
 # A Stop that lets the turn end sends `stop` (it sets `done` only when `floor`
 # was `user` and neither `question` nor `waiting` is set, then clears `floor`);
@@ -125,7 +130,14 @@ esac
 # ends it. A fact already set (by the marker, or an earlier declaration)
 # survives untouched. `stop` also deletes `stop_at`, the mark this hook stamps
 # at its start for the comm wake (comm/PROTOCOL.md, Waking).
-turn_floor() { [ -x "$STATUS" ] && "$STATUS" stop >/dev/null 2>&1 || true; }
+turn_floor() {
+    [ -x "$STATUS" ] || return 0
+    if [ "${SOT_AGENT_KIND:-}" = codex ]; then
+        "$STATUS" stop 2>/dev/null || true
+    else
+        "$STATUS" stop >/dev/null 2>&1 || true
+    fi
+}
 # Every block this hook prints goes through print_block, which also records
 # its exact reason, one JSON string per line, in $fb_file (named below): the
 # transcript brings the block back as a "Stop hook feedback:" record, and the

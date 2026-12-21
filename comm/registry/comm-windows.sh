@@ -28,4 +28,12 @@ if [ "$1" = show-result ]; then
     tool="$HOME/.local/bin/show-result"
 fi
 shift
+# Keep the shell that PowerShell started alive for the hook. Its native parent leads to the
+# capsule even if the hook replaces its own image. The identity walk follows the MSYS parent
+# back to this shell. Two execs of the first shell can leave it with no live Windows parent.
+case "${SOT_AGENT_KIND:-}:$tool" in
+    codex:*/comm-status-*.sh|codex:*/codex-status-*.sh|codex:*/sot-codex-*-hook.sh)
+        /usr/bin/bash "$tool" "$@"
+        exit $? ;;
+esac
 exec /usr/bin/bash "$tool" "$@"

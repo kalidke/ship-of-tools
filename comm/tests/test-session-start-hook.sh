@@ -169,10 +169,15 @@ SH
     check "recovery keeps the pinned handle, question and cursor; the next poll reads just the unread mail" case_codex_no_rejoin
 
     case_codex_owner() {
-        local event
+        local event row
         event=$(payload resume)
-        quiet_event "$event" other && quiet_event "$event" own "$WORK/native" &&
-            SOT_CODEX_THREAD_FILE= quiet_event "$event" &&
+        for row in other own; do
+            set -- "$row"
+            [ "$row" != own ] || set -- "$row" "$WORK/native"
+            codex_event "$event" "$@" &&
+                jq -se 'length == 1 and (.[0] | keys == ["systemMessage"] and (.systemMessage | contains("identity")))' "$WORK/out" >/dev/null || return 1
+        done
+        SOT_CODEX_THREAD_FILE= quiet_event "$event" &&
             quiet_event "$(jq -c '.hook_event_name="SubagentStart" | .agent_id="child"' <<< "$event")" &&
             quiet_event "$(jq -c '.agent_type="worker"' <<< "$event")" &&
             SOT_AGENT_KIND=claude quiet_event "$event"

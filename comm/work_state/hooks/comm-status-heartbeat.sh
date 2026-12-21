@@ -57,11 +57,16 @@ hb_lib="$COMM_HOME/bin/comm-lib.sh"
 # A second agent inside the session (codex exec, claude -p) changes nothing under
 # the comm home: not the owner's AskUserQuestion marker, not the state directory,
 # not the row's tick. So this gate comes before every write below; it needs only
-# $$. Status 1 is a child, silent; any other nonzero (an ancestry that cannot be
+# $$. Codex reports a refusal to its hook host. For Claude Code,
+# status 1 is a child, silent; any other nonzero (an ancestry that cannot be
 # read, a lib too old to hold the gate) says why on stderr, and the hook still
 # stands down.
 _agent_gate() {
     local _why _rc
+    if [ "${SOT_AGENT_KIND:-}" = codex ]; then
+        ( . "$hb_lib" && sot_codex_hook_gate ) || exit 0
+        return 0
+    fi
     _why="$( ( . "$hb_lib" >/dev/null 2>&1 || exit 127; sot_require_agent ) 2>/dev/null )"; _rc=$?
     case "$_rc" in
         0) ;;
@@ -81,7 +86,11 @@ _agent_gate() {
 _dialog_key="${SOT_WORKSPACE_ID:-${CLAUDE_CODE_SESSION_ID:-}}"
 if [ -n "$_dialog_key" ] && [ -e "$COMM_HOME/state/dialog-$(printf '%s' "$_dialog_key" | tr -c 'A-Za-z0-9._-' '_').marker" ]; then
     _agent_gate
-    "$COMM_HOME/bin/comm-status.sh" resumed >/dev/null 2>&1 || true
+    if [ "${SOT_AGENT_KIND:-}" = codex ]; then
+        "$COMM_HOME/bin/comm-status.sh" resumed 2>/dev/null || true
+    else
+        "$COMM_HOME/bin/comm-status.sh" resumed >/dev/null 2>&1 || true
+    fi
 fi
 
 # The AskUserQuestion ANSWER (ADR 0044 amendment): this tool's PostToolUse
