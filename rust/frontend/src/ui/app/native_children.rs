@@ -164,6 +164,7 @@ impl ApplicationHandler for FixturesDriver {
             ("shift_arrows_choose_a_top_level_project_in_the_projects_tree", State::shift_arrows_choose_a_top_level_project_in_the_projects_tree),
             ("enter_on_a_sandbox_session_shows_it", State::enter_on_a_sandbox_session_shows_it),
             ("a_cursor_on_a_projects_row_asks_the_daemon_for_nothing", State::a_cursor_on_a_projects_row_asks_the_daemon_for_nothing),
+            ("the_hubs_connection_down_keeps_a_held_tree_and_says_so_and_its_return_reads_again", State::the_hubs_connection_down_keeps_a_held_tree_and_says_so_and_its_return_reads_again),
         ] {
             if self.outcome.as_ref().is_some_and(|r| r.is_ok()) {
                 let result = match self.app.state.as_mut() {

@@ -236,6 +236,61 @@ impl State {
         })
     }
 
+    /// A computer's connection going down or coming up, through the window's own event queue.
+    fn projects_connection(&mut self, wired: &Wired, host: &str, up: bool) -> anyhow::Result<()> {
+        let event = if up {
+            IncomingEvt::Connected {
+                session_id: "session".into(),
+                revision: 0,
+                host: None,
+                project_root: None,
+                proxy: false,
+                resolved: crate::net::transport::ResolvedDial::Local,
+                backend_version: "test".into(),
+                repl_running: Vec::new(),
+                repl_text: Vec::new(),
+                posts_as_person: false,
+                keeps_page_slots: false,
+            }
+        } else {
+            IncomingEvt::Disconnected { reason: "the link ended".into(), refused: false }
+        };
+        wired.events.send((host.to_string(), event)).map_err(|_| anyhow::anyhow!("the event queue closed"))?;
+        self.drain_events();
+        Ok(())
+    }
+
+    /// The hub's connection down: with a tree held the rows stay as last read and the root row says the hub is not connected
+    /// and the tree may be out of date; with no answer held the root says only that and the Sandbox is beneath it. The
+    /// hub's connection back: the window reads again with the revision it holds, and the root row is the answer's again.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn the_hubs_connection_down_keeps_a_held_tree_and_says_so_and_its_return_reads_again(&mut self, _event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        self.projects_wired(A, |s, w| {
+            s.enter_mode(Mode::Projects);
+            let _ = Self::projects_requests(&mut w.sent[0]);
+            // No answer held.
+            s.projects_connection(w, A, false)?;
+            let rows = s.projects_rows();
+            anyhow::ensure!(rows[0] == "Projects · the hub host-a is not connected", "the root says {:?}", rows[0]);
+            anyhow::ensure!(rows.len() == 2 && rows[1] == "  Sandbox", "no answer held, and the rows are {rows:?}");
+            s.projects_connection(w, A, true)?;
+            let _ = Self::projects_requests(&mut w.sent[0]);
+            // A tree held.
+            s.projects_told(w, A, SharedProjectsReply::Tree(answer(7)))?;
+            let held = s.projects_rows();
+            anyhow::ensure!(held[0] == "Projects · Demo lab" && held.len() > 4, "the tree held: {held:?}");
+            s.projects_connection(w, A, false)?;
+            let down = s.projects_rows();
+            anyhow::ensure!(down[0] == "Projects · Demo lab · the hub host-a is not connected; this tree may be out of date", "the root says {:?}", down[0]);
+            anyhow::ensure!(down[1..] == held[1..], "the tree changed with the connection: {down:?} against {held:?}");
+            s.projects_connection(w, A, true)?;
+            let again = Self::projects_reads(&mut w.sent[0]);
+            anyhow::ensure!(again == [Some(7)], "the reconnect read {again:?}, not once with revision 7");
+            anyhow::ensure!(s.projects_rows() == held, "the connection back left the root as {:?}", s.projects_rows()[0]);
+            Ok(())
+        })
+    }
+
     /// A cycle in the answer is opened by key presses, one level at a time: Atlas, its Subprojects, Beacon, its Subprojects
     /// and Atlas again are three levels deep, and the second Atlas is closed; nothing the window does by itself opens it.
     #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]

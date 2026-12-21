@@ -57,8 +57,12 @@ impl State {
         if self.nav.tree().rows().is_empty() {
             open.insert(projects::ROOT_ID.to_string());
         }
-        let hub = self.hub_host();
-        let rows = self.projects.rows(hub.as_ref().err().map(String::as_str), &open, self.sandbox_sessions());
+        let hub = match self.hub_host() {
+            Err(words) => Hub::Undialed(words),
+            Ok(hub) if self.hosts.host_connected.get(&hub) != Some(&true) => Hub::Down(host_label(&self.hosts.declared_host, &hub).to_string()),
+            Ok(_) => Hub::Up,
+        };
+        let rows = self.projects.rows(&hub, &open, self.sandbox_sessions());
         self.nav.install_projects(rows);
         if let Some(n) = self.nav_cursor.take_initial_selection() {
             self.nav.select_clamped(n);

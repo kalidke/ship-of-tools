@@ -55,42 +55,44 @@ fn labels(rows: &[TreeRow]) -> Vec<String> {
 }
 
 /// The root row says, in plain words, what the hub said or that the window has not heard; with no tree the Sandbox is the
-/// only row beneath it.
+/// only row beneath it. A hub the window does not dial replaces every answer and drops the tree; a hub whose connection is
+/// down says so over any answer that is not a tree, and keeps a held tree with the words that it may be out of date.
 #[test]
 fn the_root_row_says_what_the_hub_said_and_with_no_tree_only_the_sandbox_is_beneath_it() {
     let down = ProjectsRead { connected: false, ..answer() };
     let nameless = ProjectsRead { workspace_name: String::new(), ..answer() };
     let nameless_down = ProjectsRead { workspace_name: String::new(), connected: false, ..answer() };
     let sandbox = || vec![session("alpha")];
-    for (reply, hub_words, root, has_tree) in [
-        (None, None, "Projects · reading the hub", false),
-        (Some(SharedProjectsReply::Tree(answer())), None, "Projects · Demo lab", true),
-        (Some(SharedProjectsReply::Tree(down)), None, "Projects · Demo lab · the hub's link to the server is down; this may be out of date", true),
+    let undialed = || Hub::Undialed("the hub hub-z is not connected from this window".to_string());
+    let offline = || Hub::Down("hub-z".to_string());
+    let not_joined = || SharedProjectsReply::NotJoined("no shared workspace is joined here;\nrun `sotd shared join`".to_string());
+    for (reply, hub, root, has_tree) in [
+        (None, Hub::Up, "Projects · reading the hub", false),
+        (Some(SharedProjectsReply::Tree(answer())), Hub::Up, "Projects · Demo lab", true),
+        (Some(SharedProjectsReply::Tree(down)), Hub::Up, "Projects · Demo lab · the hub's link to the server is down; this may be out of date", true),
         // The workspace's id is never a name: with no name the root row says only `Projects`.
-        (Some(SharedProjectsReply::Tree(nameless)), None, "Projects", true),
-        (Some(SharedProjectsReply::Tree(nameless_down)), None, "Projects · the hub's link to the server is down; this may be out of date", true),
-        (Some(SharedProjectsReply::Unsupported), None, "Projects · the hub's daemon is older than this mode", false),
-        (
-            Some(SharedProjectsReply::NotJoined("no shared workspace is joined here;\nrun `sotd shared join`".to_string())),
-            None,
-            "Projects · no shared workspace is joined here; run `sotd shared join`",
-            false,
-        ),
-        (Some(SharedProjectsReply::Refused("the server refused the read".to_string())), None, "Projects · the server refused the read", false),
+        (Some(SharedProjectsReply::Tree(nameless)), Hub::Up, "Projects", true),
+        (Some(SharedProjectsReply::Tree(nameless_down)), Hub::Up, "Projects · the hub's link to the server is down; this may be out of date", true),
+        (Some(SharedProjectsReply::Unsupported), Hub::Up, "Projects · the hub's daemon is older than this mode", false),
+        (Some(not_joined()), Hub::Up, "Projects · no shared workspace is joined here; run `sotd shared join`", false),
+        (Some(SharedProjectsReply::Refused("the server refused the read".to_string())), Hub::Up, "Projects · the server refused the read", false),
         // A declared hub the window does not dial: its words replace the answer's, whatever the answer was, and the tree is not drawn.
-        (
-            Some(SharedProjectsReply::Tree(answer())),
-            Some("the hub hub-z is not connected from this window"),
-            "Projects · the hub hub-z is not connected from this window",
-            false,
-        ),
-        (None, Some("the hub hub-z is not connected from this window"), "Projects · the hub hub-z is not connected from this window", false),
+        (Some(SharedProjectsReply::Tree(answer())), undialed(), "Projects · the hub hub-z is not connected from this window", false),
+        (None, undialed(), "Projects · the hub hub-z is not connected from this window", false),
+        // A hub dialed whose connection is down: with no tree held the words say it is not connected, over what an older answer
+        // said; with a tree held the tree stays, drawn as last read, and the root row says so.
+        (None, offline(), "Projects · the hub hub-z is not connected", false),
+        (Some(SharedProjectsReply::Unsupported), offline(), "Projects · the hub hub-z is not connected", false),
+        (Some(not_joined()), offline(), "Projects · the hub hub-z is not connected", false),
+        (Some(SharedProjectsReply::Tree(answer())), offline(), "Projects · Demo lab · the hub hub-z is not connected; this tree may be out of date", true),
+        (Some(SharedProjectsReply::Tree(ProjectsRead { connected: false, ..answer() })), offline(), "Projects · Demo lab · the hub hub-z is not connected; this tree may be out of date", true),
+        (Some(SharedProjectsReply::Tree(ProjectsRead { workspace_name: String::new(), ..answer() })), offline(), "Projects · the hub hub-z is not connected; this tree may be out of date", true),
     ] {
         let mut view = ProjectsView::default();
         if let Some(reply) = reply {
             view.told(reply);
         }
-        let rows = view.rows(hub_words, &open(&[]), sandbox());
+        let rows = view.rows(&hub, &open(&[]), sandbox());
         assert_eq!(rows[0].node.label, root);
         let rest = rows[1..].iter().map(|r| r.node.id.as_str()).collect::<Vec<_>>();
         if has_tree {
@@ -99,6 +101,10 @@ fn the_root_row_says_what_the_hub_said_and_with_no_tree_only_the_sandbox_is_bene
             assert_eq!(rest, ["projects:sandbox"], "{root}");
         }
     }
+    // The same answer, the hub back: the note is gone with no read between, since the reconnect asks again at once.
+    let mut view = held(answer());
+    let when = |hub: &Hub| view.rows(hub, &open(&[]), Vec::new())[0].node.label.clone();
+    assert_eq!((when(&offline()).contains("not connected"), when(&Hub::Up)), (true, "Projects · Demo lab".to_string()));
 }
 
 /// An answer's rows come in the answer's order; a node of another type than project carries its type word; `Other projects`
@@ -106,14 +112,14 @@ fn the_root_row_says_what_the_hub_said_and_with_no_tree_only_the_sandbox_is_bene
 #[test]
 fn the_rows_follow_the_answers_order_and_a_paper_carries_its_type() {
     let view = held(answer());
-    let rows = view.rows(None, &open(&["projects:sandbox"]), vec![session("alpha"), session("bravo")]);
+    let rows = view.rows(&Hub::Up, &open(&["projects:sandbox"]), vec![session("alpha"), session("bravo")]);
     assert_eq!(
         labels(&rows),
         ["Projects · Demo lab", "  Delta", "  Atlas", "  Ember · paper", "  Other projects", "  Sandbox", "    alpha", "    bravo"]
     );
     assert!(rows[1].node.has_children && !rows[3].node.has_children, "Delta has a part and Ember has none");
     let none = ProjectsRead { others: Vec::new(), ..answer() };
-    let rows = held(none).rows(None, &open(&["projects:sandbox"]), Vec::new());
+    let rows = held(none).rows(&Hub::Up, &open(&["projects:sandbox"]), Vec::new());
     assert_eq!(ids(&rows).last().copied(), Some("projects:sandbox"));
     assert!(!ids(&rows).contains(&"projects:others"), "Other projects stays when there are none");
     assert!(!rows.last().unwrap().node.has_children, "an empty Sandbox does not open");
@@ -128,17 +134,17 @@ fn an_answer_with_no_top_level_has_the_root_other_projects_and_the_sandbox() {
     a.top = Vec::new();
     a.others = ["atlas", "beacon", "cinder", "delta", "ember", "flint"].map(String::from).to_vec();
     let view = held(a);
-    let rows = view.rows(None, &open(&[]), vec![session("alpha")]);
+    let rows = view.rows(&Hub::Up, &open(&[]), vec![session("alpha")]);
     assert_eq!(ids(&rows), ["projects:", "projects:others", "projects:sandbox"]);
     assert!(rows[1].node.has_children, "Other projects opens");
-    let rows = view.rows(None, &open(&["projects:others"]), vec![session("alpha")]);
+    let rows = view.rows(&Hub::Up, &open(&["projects:others"]), vec![session("alpha")]);
     assert_eq!(
         labels(&rows),
         ["Projects · Demo lab", "  Other projects", "    Atlas", "    Beacon", "    Cinder", "    Delta", "    Ember · paper", "    Flint", "  Sandbox"]
     );
     assert!(ids(&rows)[2..8].iter().all(|id| id.starts_with("projects:o/")), "each is listed under Other projects");
     let none = ProjectsRead { others: Vec::new(), ..answer() };
-    assert_eq!(ids(&held(ProjectsRead { top: Vec::new(), ..none }).rows(None, &open(&[]), Vec::new())), ["projects:", "projects:sandbox"]);
+    assert_eq!(ids(&held(ProjectsRead { top: Vec::new(), ..none }).rows(&Hub::Up, &open(&[]), Vec::new())), ["projects:", "projects:sandbox"]);
 }
 
 /// A node's row opens onto one group row, `Subprojects` with its count, and that onto the parts in the answer's order. A node
@@ -147,7 +153,7 @@ fn an_answer_with_no_top_level_has_the_root_other_projects_and_the_sandbox() {
 fn an_open_node_lists_its_parts_under_one_group_and_a_node_part_of_two_is_listed_under_each() {
     let view = held(answer());
     let all = open(&["projects:t/delta", "projects:t/delta#subprojects", "projects:t/atlas", "projects:t/atlas#subprojects", "projects:others"]);
-    let rows = view.rows(None, &all, Vec::new());
+    let rows = view.rows(&Hub::Up, &all, Vec::new());
     assert_eq!(
         labels(&rows),
         [
@@ -169,7 +175,7 @@ fn an_open_node_lists_its_parts_under_one_group_and_a_node_part_of_two_is_listed
     assert_eq!(cinder, ["projects:t/delta/cinder", "projects:t/atlas/cinder"], "two rows, two identities");
     assert!(rows.iter().filter(|r| r.node.kind == "project_group").all(|r| r.node.has_children));
     // A group that is not open shows its count and nothing beneath it.
-    let rows = view.rows(None, &open(&["projects:t/delta"]), Vec::new());
+    let rows = view.rows(&Hub::Up, &open(&["projects:t/delta"]), Vec::new());
     assert_eq!(labels(&rows)[1..4], ["  Delta", "    Subprojects (1)", "  Atlas"]);
 }
 
@@ -179,11 +185,11 @@ fn an_open_node_lists_its_parts_under_one_group_and_a_node_part_of_two_is_listed
 fn a_cycle_has_rows_only_as_far_as_it_is_open() {
     let view = held(answer());
     let mut all = open(&["projects:t/atlas", "projects:t/atlas#subprojects"]);
-    assert_eq!(view.rows(None, &all, Vec::new()).len(), 9, "the root, three top-level rows, Atlas's group and its two parts, Others and the Sandbox");
+    assert_eq!(view.rows(&Hub::Up, &all, Vec::new()).len(), 9, "the root, three top-level rows, Atlas's group and its two parts, Others and the Sandbox");
     for id in ["projects:t/atlas/beacon", "projects:t/atlas/beacon#subprojects"] {
         all.insert(id.to_string());
     }
-    let rows = view.rows(None, &all, Vec::new());
+    let rows = view.rows(&Hub::Up, &all, Vec::new());
     assert!(ids(&rows).contains(&"projects:t/atlas/beacon/atlas"), "Atlas again, three levels down");
     let again = rows.iter().find(|r| r.node.id == "projects:t/atlas/beacon/atlas").unwrap();
     assert!(again.node.has_children && !again.expanded, "closed: the answer's cycle goes no further by itself");
@@ -196,7 +202,7 @@ fn an_id_the_answer_does_not_hold_has_no_row_and_a_repeated_one_is_listed_once()
     let mut a = answer();
     a.top = ["delta", "missing", "delta", "atlas"].map(String::from).to_vec();
     a.nodes.get_mut("atlas").unwrap().parts = ["gone", "beacon", "beacon"].map(String::from).to_vec();
-    let rows = held(a).rows(None, &open(&["projects:t/atlas", "projects:t/atlas#subprojects"]), Vec::new());
+    let rows = held(a).rows(&Hub::Up, &open(&["projects:t/atlas", "projects:t/atlas#subprojects"]), Vec::new());
     assert_eq!(labels(&rows)[1..7], ["  Delta", "  Atlas", "    Subprojects (1)", "      Beacon", "  Other projects", "  Sandbox"]);
     assert_eq!(ids(&rows).iter().filter(|id| **id == "projects:t/delta").count(), 1);
 }
@@ -211,7 +217,7 @@ fn an_ids_separators_are_escaped_in_its_rows_identity() {
     a.nodes.insert("a#c".to_string(), project("Hash", "project", &[]));
     a.nodes.insert("b".to_string(), project("B", "project", &[]));
     let all = open(&["projects:t/a%2Fb", "projects:t/a%2Fb#subprojects", "projects:t/a", "projects:t/a#subprojects"]);
-    let rows = held(a).rows(None, &all, Vec::new());
+    let rows = held(a).rows(&Hub::Up, &all, Vec::new());
     assert_eq!(
         ids(&rows)[1..9],
         ["projects:t/a%2Fb", "projects:t/a%2Fb#subprojects", "projects:t/a%2Fb/a%23c", "projects:t/a", "projects:t/a#subprojects", "projects:t/a/b", "projects:others", "projects:sandbox"]
@@ -223,9 +229,9 @@ fn an_ids_separators_are_escaped_in_its_rows_identity() {
 fn an_unchanged_answer_keeps_the_rows_and_the_revision() {
     let mut view = held(answer());
     assert_eq!(view.revision(), Some(7));
-    let before = ids(&view.rows(None, &open(&[]), Vec::new())).len();
+    let before = ids(&view.rows(&Hub::Up, &open(&[]), Vec::new())).len();
     assert!(!view.told(SharedProjectsReply::Unchanged { revision: 7 }), "no rows changed");
-    assert_eq!((view.revision(), ids(&view.rows(None, &open(&[]), Vec::new())).len()), (Some(7), before));
+    assert_eq!((view.revision(), ids(&view.rows(&Hub::Up, &open(&[]), Vec::new())).len()), (Some(7), before));
     assert!(!view.told(SharedProjectsReply::Tree(answer())), "the same tree again changes nothing");
     assert!(view.told(SharedProjectsReply::Tree(ProjectsRead { revision: 8, ..answer() })));
     assert_eq!(view.revision(), Some(8));
@@ -253,7 +259,7 @@ fn shift_arrows_choose_a_top_level_project_on_project_rows_and_decline_on_the_re
         "projects:o/flint#subprojects",
         "projects:sandbox",
     ]);
-    let rows = view.rows(None, &all, vec![session("alpha")]);
+    let rows = view.rows(&Hub::Up, &all, vec![session("alpha")]);
     let at = |id: &str| rows.iter().position(|r| r.node.id == id).unwrap_or_else(|| panic!("no row {id}: {:?}", ids(&rows)));
     let (delta, atlas, ember) = (at("projects:t/delta"), at("projects:t/atlas"), at("projects:t/ember"));
     let step = |from: &str, forward: bool| project_step(&rows, at(from), forward);

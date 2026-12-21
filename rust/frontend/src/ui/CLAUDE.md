@@ -2258,8 +2258,15 @@ the glue (the ask, the install, expanding a row, the keys). Rules, each with its
   is already there); the workspace's name (the answer's `workspace_name`, never its id: with no name the root row says only
   `Projects`), with `the hub's link to the server is down; this may be out of date` when the answer says its link is down; `the hub's daemon is older than this mode` for the unsupported answer; the daemon's own words,
   on one line, when no workspace is joined or the server refused (the tree then holds only the Sandbox); the hub-not-dialed
-  words above. Tests: `the_root_row_says_what_the_hub_said_and_with_no_tree_only_the_sandbox_is_beneath_it`, and the native
-  fixture above (its fixtures carry a real-looking id beside a name, so a row that drew the id fails).
+  words above. The rows also take the state of the hub's own connection (`projects::Hub`, from `State::hub_host` and
+  `hosts.host_connected`; every connection event rebuilds the rows): with a hub the window dials and its connection down,
+  the root row says `the hub <name> is not connected` over any answer that is not a tree, and over a held tree says
+  `the hub <name> is not connected; this tree may be out of date` after the workspace's name, keeping the tree as last read
+  (the link-down words are then the connection's); the connection coming up asks again at once (the `projects_connected`
+  read above), so the note is gone with the connection and the answer that follows replaces the tree. The tree is read on
+  entry to the mode and on a hub reconnect, and at no other time. Tests: `the_root_row_says_what_the_hub_said_and_with_no_tree_only_the_sandbox_is_beneath_it`,
+  `the_hubs_connection_down_keeps_a_held_tree_and_says_so_and_its_return_reads_again` (native State fixture, the connection
+  events through the window's queue), and the native fixture above (its fixtures carry a real-looking id beside a name, so a row that drew the id fails).
 - The Sandbox holds every session of every connected computer, in the computers' display order, each built by the Sessions
   tree's own row builder (`sessions_tree::session_rows`, shared with that tree), so every mark a session carries there
   (`[mail waits]`, `[not woken by mail]`, a count of new posts) is one implementation. Enter on a session's row does what Enter does in

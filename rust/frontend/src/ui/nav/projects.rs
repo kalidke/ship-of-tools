@@ -28,6 +28,17 @@ enum Answer {
     Refused(String),
 }
 
+/// Whether the hub can be asked and answered the last read, as the glue finds it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(in crate::ui) enum Hub {
+    /// Connected: the answer held is the last the hub gave, and a read follows each reconnect.
+    Up,
+    /// The window dials it and its connection is down: the answer held, if a tree, may be out of date. Its name.
+    Down(String),
+    /// A declared hub this window does not dial: the words that say so, which replace the answer's.
+    Undialed(String),
+}
+
 /// The hub's last answer. Private fields: only `told` changes it, and the rows are made from it alone.
 #[derive(Default)]
 pub(in crate::ui) struct ProjectsView {
@@ -57,37 +68,39 @@ impl ProjectsView {
     }
 
     /// The root row's status words, in plain words: what the hub said, or that it has not yet. A tree's is the workspace's
-    /// name, never its id, and none when the copy holds no name; with the link down it adds that the tree may be out of date.
-    fn status(&self) -> Option<String> {
-        Some(match &self.answer {
-            Answer::Awaiting => "reading the hub".to_string(),
-            Answer::Unsupported => "the hub's daemon is older than this mode".to_string(),
-            Answer::NotJoined(words) | Answer::Refused(words) => one_line(words),
-            Answer::Tree(tree) => {
-                let note = (!tree.connected).then_some("the hub's link to the server is down; this may be out of date");
-                let words: Vec<&str> = [Some(tree.workspace_name.as_str()).filter(|n| !n.is_empty()), note].into_iter().flatten().collect();
-                if words.is_empty() {
-                    return None;
-                }
-                words.join(" · ")
-            }
-        })
+    /// name, never its id, and none when the copy holds no name; with the hub's connection or its link down it adds that the
+    /// tree may be out of date. A hub not connected says so over any answer that is not a tree.
+    fn status(&self, hub: &Hub) -> Option<String> {
+        let tree = match (&self.answer, hub) {
+            (_, Hub::Undialed(words)) => return Some(one_line(words)),
+            (Answer::Tree(tree), _) => tree,
+            (_, Hub::Down(name)) => return Some(format!("the hub {name} is not connected")),
+            (Answer::Awaiting, _) => return Some("reading the hub".to_string()),
+            (Answer::Unsupported, _) => return Some("the hub's daemon is older than this mode".to_string()),
+            (Answer::NotJoined(words) | Answer::Refused(words), _) => return Some(one_line(words)),
+        };
+        let note = match hub {
+            Hub::Down(name) => Some(format!("the hub {name} is not connected; this tree may be out of date")),
+            _ => (!tree.connected).then(|| "the hub's link to the server is down; this may be out of date".to_string()),
+        };
+        let words: Vec<String> = [Some(tree.workspace_name.clone()).filter(|n| !n.is_empty()), note].into_iter().flatten().collect();
+        (!words.is_empty()).then(|| words.join(" · "))
     }
 
     /// The tree's rows, whole, in order: the root with its status word; the top level in the answer's order; `Other
     /// projects` holding the answer's others; the Sandbox holding `sandbox`. Rows are made only for what the person has
     /// opened (`open`, by row id), and a row's id is its path from the top, so a node open in two places keeps two
-    /// cursors apart and a cycle in the answer is never followed beyond what is open. `hub_words` is why the hub cannot be
-    /// asked (a declared hub the window does not dial), which replaces the status word and leaves the Sandbox alone.
-    pub(in crate::ui) fn rows(&self, hub_words: Option<&str>, open: &HashSet<String>, sandbox: Vec<TreeNode>) -> Vec<TreeRow> {
-        let status = hub_words.map_or_else(|| self.status(), |words| Some(one_line(words)));
-        let root = status.map_or_else(|| "Projects".to_string(), |status| format!("Projects · {status}"));
+    /// cursors apart and a cycle in the answer is never followed beyond what is open. `hub` is the hub's state: a hub the
+    /// window does not dial replaces the status words and drops the tree, a hub whose connection is down keeps a held tree
+    /// and says it may be out of date; either way the Sandbox is left alone.
+    pub(in crate::ui) fn rows(&self, hub: &Hub, open: &HashSet<String>, sandbox: Vec<TreeNode>) -> Vec<TreeRow> {
+        let root = self.status(hub).map_or_else(|| "Projects".to_string(), |status| format!("Projects · {status}"));
         let mut rows = vec![row(plain(ROOT_ID, "projects", root, true), 0, open)];
         if !open.contains(ROOT_ID) {
             return rows;
         }
-        let tree = match (&self.answer, hub_words) {
-            (Answer::Tree(tree), None) => Some(tree),
+        let tree = match (&self.answer, hub) {
+            (Answer::Tree(tree), Hub::Up | Hub::Down(_)) => Some(tree),
             _ => None,
         };
         if let Some(tree) = tree {

@@ -165,8 +165,12 @@ switch session as everywhere.
 When no shared workspace is joined on the hub, the `Projects` row says so in the words of the
 daemon, which name the command that joins one, and the tree holds only the Sandbox. The same
 holds while the hub has not yet answered (the row says it is reading the hub), when the hub's
-daemon is older than this mode, when the server refused the read, and when `hosts.toml` names a
-hub this window does not connect to (the row names it). In this release the panes to the right
+daemon is older than this mode, when the server refused the read, when `hosts.toml` names a
+hub this window does not connect to (the row names it), and while the window's connection to the
+hub is down (the row says the hub is not connected). If the window had read the tree before the
+connection went down, the tree stays as it was last read and the row adds that it may be out of
+date; the window reads the tree again as soon as the connection is back. The window reads it when
+you enter the mode and when the connection to the hub returns, and at no other time. In this release the panes to the right
 do not change with the cursor in this mode, no session belongs to a project, and the mode only
 reads the workspace; a session reads and changes it with the commands described in
 [Shared workspace](shared-workspace.md).
