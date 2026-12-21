@@ -507,3 +507,121 @@ fn windows_browser_process_ended_is_gone() {
     sot_platform::test_wait::run_within(taskkill.args(["/F", "/PID", &pid.to_string()]), Duration::from_secs(20)).ok();
     assert!(matches!(desk.wait_event(&events, |e| matches!(e, Event::Gone(_))), Event::Gone(_)));
 }
+
+/// A navigate to the address the view holds, with a new fragment, is a move inside the page.
+#[test]
+#[ignore = "needs a logged-in Windows desktop with the WebView2 runtime"]
+fn windows_view_moves_inside_the_page_on_a_new_fragment() {
+    let mut desk = Desk::new();
+    let server = Server::start();
+    let page = url(&server, "/page");
+    let (mut view, _events) = desk.view(&page);
+    view.show();
+    desk.pump(300);
+    let loads = |s: &Server| s.requests().iter().filter(|r| r.path == "/page").count();
+    let before = loads(&server);
+    desk.eval(
+        &view,
+        "window.__kept = 41; window.__hc = 0; window.__moves = []; window.__origin = performance.timeOrigin; \
+         addEventListener('hashchange', function (e) { window.__hc++; window.__moves.push(e.oldURL.split('#')[1] + '>' + e.newURL.split('#')[1]) }); 0",
+    );
+    let origin = desk.eval(&view, "window.__origin");
+    for (n, frag) in ["#projects", "#project=a%2Fb/c&open", "#others"].into_iter().enumerate() {
+        view.navigate(&format!("{page}{frag}"));
+        desk.eval_until(&view, "location.hash", &format!("\"{frag}\""));
+        desk.pump(200);
+        println!("SHOWN after {frag}: hashchange count {}", desk.eval(&view, "window.__hc"));
+        assert_eq!(desk.eval(&view, "window.__hc"), (n + 1).to_string(), "one hashchange for each move");
+    }
+    // the same moves while the view is hidden
+    view.hide();
+    desk.eval_until(&view, "document.visibilityState", "\"hidden\"");
+    for frag in ["#hidden-a", "#hidden-b"] {
+        view.navigate(&format!("{page}{frag}"));
+        desk.eval_until(&view, "location.hash", &format!("\"{frag}\""));
+    }
+    desk.pump(200);
+    let (kept, hc, moves, now) =
+        (desk.eval(&view, "window.__kept"), desk.eval(&view, "window.__hc"), desk.eval(&view, "window.__moves.join(' | ')"), desk.eval(&view, "window.__origin"));
+    println!("RESULT kept={kept} hashchange_count={hc} moves={moves} time_origin_before={origin} time_origin_after={now}");
+    println!("RESULT page requests before the moves {before}, after {}", loads(&server));
+    assert_eq!(kept, "41", "the page's state was kept");
+    assert_eq!(hc, "5", "the page heard every move, hidden or shown");
+    assert_eq!(now, origin, "the document is the one that was there");
+    assert_eq!(loads(&server), before, "no request for the page was made again");
+}
+
+/// What the page's own document says about the keys, read after the window moves them to the view and back.
+struct Heard {
+    has_after_view: String,
+    events_after_view: String,
+    has_after_parent: String,
+    events_after_parent: String,
+}
+
+fn foreground_words(desk: &Desk) -> String {
+    use windows::Win32::UI::Input::KeyboardAndMouse::GetFocus;
+    use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+    let Ok(RawWindowHandle::Win32(handle)) = desk.window().window_handle().map(|h| h.as_raw()) else { return "no handle".into() };
+    // SAFETY: reads the calling thread's window state.
+    let (fore, focus) = unsafe { (GetForegroundWindow().0 as isize, GetFocus().0 as isize) };
+    format!("the test window {:#x}, foreground {fore:#x}, the thread's focus {focus:#x}", handle.hwnd.get())
+}
+
+fn observe(desk: &mut Desk, view: &mut WindowsView, label: &str) -> Heard {
+    desk.eval(view, "window.__ev = []; 0");
+    println!("{label}: before focus_view: hasFocus {}; {}", desk.eval(view, "document.hasFocus()"), foreground_words(desk));
+    view.focus_view();
+    desk.pump(600);
+    let (has_after_view, events_after_view) = (desk.eval(view, "document.hasFocus()"), desk.eval(view, "window.__ev.join(',')"));
+    println!("{label}: after focus_view: hasFocus {has_after_view}, events {events_after_view}; {}", foreground_words(desk));
+    view.focus_parent();
+    desk.pump(600);
+    let (has_after_parent, events_after_parent) = (desk.eval(view, "document.hasFocus()"), desk.eval(view, "window.__ev.join(',')"));
+    println!("{label}: after focus_parent: hasFocus {has_after_parent}, events {events_after_parent}; {}", foreground_words(desk));
+    Heard { has_after_view, events_after_view, has_after_parent, events_after_parent }
+}
+
+/// The page's document hears `focus` and `blur` when the window moves the keys to the view and takes them back.
+#[test]
+#[ignore = "needs a logged-in Windows desktop with the WebView2 runtime"]
+fn windows_page_hears_focus_and_blur_when_the_window_moves_the_keys() {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::SetForegroundWindow;
+
+    let mut desk = Desk::new();
+    let server = Server::start();
+    let (mut view, _events) = desk.view(&url(&server, "/page"));
+    view.show();
+    desk.pump(300);
+    desk.eval(
+        &view,
+        "window.__ev = []; addEventListener('focus', function () { __ev.push('focus') }); addEventListener('blur', function () { __ev.push('blur') }); 0",
+    );
+    println!("window log at start: {:?}", desk.app.log);
+    // as the first thing after a build, with the window not asked to be the foreground one
+    let loose = observe(&mut desk, &mut view, "A (window not asked for the foreground)");
+    // as in the product, where the window is the one the person is in
+    desk.window().focus_window();
+    let Ok(RawWindowHandle::Win32(handle)) = desk.window().window_handle().map(|h| h.as_raw()) else { panic!("not a Win32 window") };
+    // SAFETY: asks for the test's own window.
+    let asked = unsafe { SetForegroundWindow(HWND(handle.hwnd.get() as *mut std::ffi::c_void)) };
+    desk.pump(600);
+    println!("SetForegroundWindow answered {}; window log {:?}; {}", asked.as_bool(), desk.app.log, foreground_words(&desk));
+    let fore = observe(&mut desk, &mut view, "B (window in the foreground)");
+    // a second round, as a person's second visit to the page
+    let again = observe(&mut desk, &mut view, "C (second round, window in the foreground)");
+    for (label, h) in [("A", &loose), ("B", &fore), ("C", &again)] {
+        println!(
+            "RESULT {label}: focus_view -> hasFocus {} events [{}]; focus_parent -> hasFocus {} events [{}]",
+            h.has_after_view, h.events_after_view, h.has_after_parent, h.events_after_parent
+        );
+    }
+    for (label, h) in [("B", &fore), ("C", &again)] {
+        assert_eq!(h.has_after_view, "true", "{label}: the page has focus after focus_view");
+        assert!(h.events_after_view.contains("focus"), "{label}: the page heard focus: {}", h.events_after_view);
+        assert_eq!(h.has_after_parent, "false", "{label}: the page lost focus after focus_parent");
+        // the evaluator returns a string quoted, so the quotes are not part of the events
+        assert!(h.events_after_parent.trim_matches('"').ends_with("blur"), "{label}: the page heard blur last: {}", h.events_after_parent);
+    }
+}

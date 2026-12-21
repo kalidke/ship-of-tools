@@ -172,6 +172,14 @@ fn page_for(path: &str, lan: Option<&str>) -> String {
         let body = "<!doctype html><meta charset=utf-8><script>function m(){return innerWidth+'x'+innerHeight}\
              fetch('/rep/head?v='+m(),{cache:'no-store'});addEventListener('load',function(){fetch('/rep/load?v='+m(),{cache:'no-store'})})</script>";
         ("text/html", "", body.to_string())
+    } else if path.starts_with("/frag") {
+        // a page that follows its address's fragment as an overview does: it reports each load and each move of the fragment
+        // (with whether a variable set at load is still set and whether the document is the same one)
+        let body = "<!doctype html><meta charset=utf-8><style>html,body{margin:0;height:100%;background:#00aa00}</style><script>\
+             function rep(k,v){fetch('/rep/'+k+'?v='+encodeURIComponent(v),{cache:'no-store'})}\
+             var kept='set',origin=performance.timeOrigin;rep('fragload',location.hash);\
+             addEventListener('hashchange',function(){rep('moved',location.hash+' '+kept+' '+(performance.timeOrigin===origin))})</script>";
+        ("text/html", "", body.to_string())
     } else if path.starts_with("/page") {
         ("text/html", "", PAGE_HTML.to_string())
     } else if path.starts_with("/other") {

@@ -175,7 +175,9 @@ URL (a URL carries a grant).
    the window's order, three with the grant and the show together, two with the next page's answer held 400 ms, one with
    the page given 1 ms after the empty page), `a_page_that_redirects_is_shown_at_its_draw_and_not_at_the_bound` (also
    after 300 ms and with a fragment), `an_address_with_a_fragment_is_shown_at_its_draw_and_not_at_the_bound`,
-   `a_navigation_inside_the_same_page_is_shown_at_once`,
+   `a_navigation_inside_the_same_page_is_shown_at_once`, `helper_moves_inside_the_page_on_a_new_fragment` (three moves
+   while shown and two while hidden: the page is asked for once, it hears one `hashchange` for each move, a variable it set
+   at load is still set and the document is the same one),
    `a_hidden_view_given_the_same_address_and_fragment_shows_the_page_as_it_changed`,
    `a_parked_view_that_no_show_asks_for_is_unmapped_at_the_bound` (counts a page's asks of its server),
    `a_rectangle_given_to_a_parked_view_does_not_bring_it_into_the_window`,
@@ -265,7 +267,11 @@ window's); a chord the form cannot express is not taken from the page, a stated 
 is guarantee 10, and the helper's, from GDK key values, guarantee 15. Escape is a chord like the others (the window gives it to the view of the preview pane's page only, not to the home page's, which keeps it); WebView2 treats it as an accelerator key, so the Windows view's handler sees it.
 
 Limits of the helper: a shifted digit
-or other symbol is not a chord on Linux (GDK reports its symbol). A link a person clicks inside a page's own frame, to another
+or other symbol is not a chord on Linux (GDK reports its symbol). The helper gives the keys to a page by the X input focus
+alone: measured through the helper under a virtual display with no window manager, a page's keys arrive (guarantee 15), the
+page hears no `focus` or `blur` when `FocusView` or `FocusParent` is sent (nor after a click into it), and
+`document.hasFocus()` stays false, so a page cannot learn from its focus events where the keys are; not measured under a
+window manager. A link a person clicks inside a page's own frame, to another
 origin, is said as `Outside` like one in the page. Not measured: that WebKitGTK marks a touch or a keyboard activation of a link as started by a person, a window manager
 (focus under click-to-focus), the window's own wgpu frame as the frame the cut shows (the client's test draws the window's frame with Xlib), hardware GL, Wayland, a desktop's
 XSETTINGS, Ubuntu 22.04 and 24.04.
@@ -301,9 +307,15 @@ test program for its length); the client's stand-in helpers are in `cargo test -
 window's own tests hold a recorder of the `View` trait (`ui/home_drive.rs`), since only the window needs one.
 
 The Windows view's desktop tests (`src/windows_tests.rs`) need a logged-in Windows 11 session, since an ssh session has no
-desktop, and open a window; each is `#[ignore]`d and run by name, one process each. They are in no gate. They were run
+desktop, and open a window; each is `#[ignore]`d and run by name, one process each, by hand on a Windows computer: the
+gate only compiles them. They were run
 once, by hand, on 2026-12-21, on a hosted Windows runner (build 10.0.26100, WebView2 runtime 158.0.4370.61, an
-interactive console session), and on no person's desktop. Eight of the eleven passed. The two chord tests
+interactive console session), and on no person's desktop. Eight of the eleven passed. Two more were written after that run
+and are in the thirteen: `windows_view_moves_inside_the_page_on_a_new_fragment` (a navigate to the held address with a new
+fragment, shown and hidden: one `hashchange` for each, the page's variable kept, the same document, no second request),
+which passed on a hosted runner of the same kind in a throwaway run, and `windows_page_hears_focus_and_blur_when_the_window_moves_the_keys`
+(the page's `focus` and `blur` at `focus_view` and `focus_parent`), whose facts held there while its assertion compared
+the events with the evaluator's quotes, since corrected and not run again; no part of the window's design rests on it. The two chord tests
 (`windows_view_passes_every_window_chord`, `windows_view_takes_its_chord_before_the_page`) saw no event in their bound:
 the keys they post reached no view there, so no test has yet seen a chord pass on Windows. And
 `windows_view_sends_other_origins_outside` failed: the view told the address outside and stayed on its page, and the other

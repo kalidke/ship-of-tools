@@ -235,6 +235,45 @@ fn helper_navigate_keeps_the_fragment() {
     assert_eq!(rig.server.reports("hash").last().unwrap(), "#place", "the second page opened at the first one's fragment");
 }
 
+/// A navigation to the held page's address with a new fragment is a move inside the page, shown or hidden: the page is
+/// asked for once, it hears one `hashchange` for each move, a variable it set at load is still set and the document is the
+/// same one. The window tells an overview which row the cursor is on in no other way.
+#[test]
+fn helper_moves_inside_the_page_on_a_new_fragment() {
+    let mut rig = Rig::start(None);
+    let url = rig.page_url("/frag");
+    rig.open_helper(&url);
+    rig.tell(Tell::Show);
+    rig.server.wait_report("fragload", |_| true, 30.0);
+    rig.wait_page(RECT);
+    let loads = |rig: &Rig| rig.server.requests().iter().filter(|r| r.path.starts_with("/frag")).count();
+    assert_eq!(loads(&rig), 1, "the page was asked for once at the start");
+    let moves = ["#projects", "#project=a%2Fb/c&open", "#others"];
+    for (n, frag) in moves.iter().enumerate() {
+        rig.tell(Tell::Navigate(format!("{url}{frag}")));
+        let end = Instant::now() + Duration::from_secs(20);
+        while rig.server.reports("moved").len() < n + 1 {
+            assert!(Instant::now() < end, "no hashchange for {frag}: {:?}", rig.server.reports("moved"));
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+    // the same moves while the view is hidden are heard too
+    rig.tell(Tell::Hide);
+    for (n, frag) in ["#hidden-a", "#hidden-b"].iter().enumerate() {
+        rig.tell(Tell::Navigate(format!("{url}{frag}")));
+        let end = Instant::now() + Duration::from_secs(20);
+        while rig.server.reports("moved").len() < moves.len() + n + 1 {
+            assert!(Instant::now() < end, "a move made while hidden was not heard: {:?}", rig.server.reports("moved"));
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+    let heard = rig.server.reports("moved");
+    let want: Vec<String> =
+        ["#projects", "#project=a%2Fb/c&open", "#others", "#hidden-a", "#hidden-b"].iter().map(|f| format!("{f} set true")).collect();
+    assert_eq!(heard, want, "one hashchange for each move, the page's variable still set, the same document");
+    assert_eq!(loads(&rig), 1, "the page was asked for again after a move");
+}
+
 /// A page the window lets go of stops, and the view stays for the next: sent to `about:blank` its timers and fetches end
 /// (a hidden view's page goes on, slowed), and the same helper loads the next page, which the grant's origin does not
 /// bar.
