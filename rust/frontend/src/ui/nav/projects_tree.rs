@@ -8,9 +8,11 @@ use std::collections::HashSet;
 use std::ops::ControlFlow;
 
 impl State {
-    /// Enters the mode's view: every computer's session list is asked for again, as entering Sessions asks it, the rows
+    /// An entry to the mode, by its key or by a switch to a session left in it: the overview may be made and may say its causes
+    /// again, every computer's session list is asked for again, as entering Sessions asks it, the rows
     /// are made from what is held, and the hub is asked for the project tree.
     pub(in crate::ui) fn start_projects(&mut self) {
+        self.overview.entered();
         for (host, _) in &self.conns {
             if let Err(e) = self.send_to(host, OutgoingReq::WorkspaceList) {
                 tracing::warn!(target: "sot::ui::nav::projects", error = %e, %host, "drop workspace.list request; channel closed");

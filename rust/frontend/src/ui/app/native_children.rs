@@ -288,7 +288,7 @@ fn a_close_request_cuts_in_first(
 }
 
 fn run_state_fixtures(state: &mut State) -> Result<()> {
-    let fixtures: [(&str, fn(&mut State) -> Result<()>); 107] = [
+    let fixtures: [(&str, fn(&mut State) -> Result<()>); 108] = [
         // First: the window's start-up picture is still the preview's.
         (
             "primary_u_over_the_start_picture_says_the_preview_shows_no_file",
@@ -480,6 +480,7 @@ fn run_state_fixtures(state: &mut State) -> Result<()> {
         ("over_the_overview_the_previews_message_goes_to_the_status_line_and_no_row_spills", State::over_the_overview_the_previews_message_goes_to_the_status_line_and_no_row_spills),
         ("until_the_page_draws_the_overviews_pane_is_blank", State::until_the_page_draws_the_overviews_pane_is_blank),
         ("a_switch_of_session_in_the_mode_keeps_it", State::a_switch_of_session_in_the_mode_keeps_it),
+        ("coming_back_to_the_mode_by_a_switch_of_session_is_an_entry", State::coming_back_to_the_mode_by_a_switch_of_session_is_an_entry),
         ("the_overview_follows_the_cursor_through_the_helper_under_x11", State::the_overview_follows_the_cursor_through_the_helper_under_x11),
     ];
     // Every fixture runs and reports; the child fails after the last if any failed.

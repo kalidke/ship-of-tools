@@ -2258,7 +2258,7 @@ across a mode switch and a workspace switch; a window restart keeps the mode onl
 owner is `nav/projects.rs` (`ProjectsView`, private fields, no `impl State`): it holds the hub's last answer
 (`Awaiting`, a tree, `Unsupported`, `NotJoined(words)`, `Refused(words)`) and makes every row from it; `nav/projects_tree.rs` is
 the glue (the ask, the install, expanding a row, the keys). Rules, each with its test:
-- Entering the mode (`p`, `fe.command mode projects`, or a switch back to it) asks every connected computer for its session list as
+- Entering the mode (`p`, `fe.command mode projects`, or a switch of session from another mode to a session left in this one; one function, `start_projects`) asks every connected computer for its session list as
   entering Sessions does, makes the rows from what is held and sends the hub one `shared.projects` carrying the revision held
   (none while the held answer is not a tree). The read goes to `State::hub_host` (`connections.rs`), the one answer to which computer is
   the hub, which the home page's ask also uses: the declared hub, and only it; with none declared, the window's default computer;
@@ -2409,7 +2409,7 @@ the glue (the ask, the install, expanding a row, the keys). Rules, each with its
   `a_select_from_the_page_moves_the_cursor_of_its_own_window_only`,
   `a_select_opens_the_first_path_in_the_trees_order_and_sets_the_row_open_or_closed` (`projects_tests.rs`),
   `a_switch_or_a_typing_burst_in_projects_mode_puts_the_cursor_on_the_shown_sessions_row` (with a session held by its listed identity: red when the row is matched by slug alone),
-  `a_switch_of_session_in_the_mode_keeps_it`,
+  `a_switch_of_session_in_the_mode_keeps_it`, `coming_back_to_the_mode_by_a_switch_of_session_is_an_entry`,
   `the_shown_report_is_covered_under_the_overview`, and the walk through the real helper under X11,
   `the_overview_follows_the_cursor_through_the_helper_under_x11` (the page is loaded once across the moves, and each
   fragment, `&keys` among them, reaches it as a `hashchange`; skipped where no helper is built, a failure where

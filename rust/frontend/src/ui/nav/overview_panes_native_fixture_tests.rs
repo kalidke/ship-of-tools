@@ -437,4 +437,40 @@ impl State {
             Ok(())
         })
     }
+
+    /// Coming back to the mode by a switch of session (from another mode, to a session left in this one) is an entry as the
+    /// mode's key is: the hub is read once, a view that ended is made again, and what keeps the overview from showing is said.
+    #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
+    pub(in crate::ui) fn coming_back_to_the_mode_by_a_switch_of_session_is_an_entry(&mut self) -> anyhow::Result<()> {
+        self.overview_wired(|s, w, made| {
+            s.redraw()?;
+            made.borrow()[0].events.push(sot_webview::Event::Gone("the engine ended".into()));
+            s.redraw()?;
+            ensure!(!s.overview_wanted(), "the view's end left the overview");
+            // alpha is left in the mode; bravo in Files
+            let away = |s: &mut State| -> anyhow::Result<()> {
+                s.switch_to_workspace(A.to_string(), Some("bravo".into()), None, false);
+                s.enter_mode(Mode::Files);
+                s.redraw()
+            };
+            away(s)?;
+            let _ = Self::overview_reads(w);
+            s.switch_to_workspace(A.to_string(), Some("alpha".into()), None, false);
+            ensure!(s.nav.mode() == Mode::Projects, "alpha came back in {:?}", s.nav.mode());
+            let reads = Self::overview_reads(w);
+            ensure!(reads == [Some(7)], "the entry by a switch read the hub {reads:?}");
+            s.overview_cursor("projects:t/delta")?;
+            s.redraw()?;
+            ensure!(made.borrow().len() == 2 && s.overview_shown(), "the entry by a switch did not make the view again");
+
+            away(s)?;
+            s.settings.home_page = None;
+            s.status.set(String::new());
+            s.switch_to_workspace(A.to_string(), Some("alpha".into()), None, false);
+            s.status.set(String::new());
+            s.redraw()?;
+            ensure!(s.status.text().contains("set [home] page"), "the entry by a switch did not say why no overview shows: {:?}", s.status.text());
+            Ok(())
+        })
+    }
 }
