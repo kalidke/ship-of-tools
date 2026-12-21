@@ -242,6 +242,8 @@ struct State {
     update_mark: UpdateMark,
     /// What each connected daemon last said of its link to the hub, for the mark on that computer in the Sessions list.
     hub_link_marks: session::hub_link_marks::HubLinkMarks,
+    /// What the hub last said of the shared workspace's project tree, which the Projects mode draws.
+    projects: nav::ProjectsView,
     /// The one web page that fills the window: its grant, its view's life, whether it shows.
     home: home::HomeBase,
     /// The home page's view, and the queue it fills.

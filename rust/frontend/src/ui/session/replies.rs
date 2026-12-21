@@ -194,6 +194,8 @@ impl State {
                         self.nav_cursor.arm_resume_restore(self.selected.workspace_id().clone(), sel);
                     }
                 }
+                // The hub's read is asked below, for every computer's `Connected`: the hub need not be the active host.
+                Mode::Projects => {}
                 Mode::Hosts => {
                     // ADR 0015: no backend round-trip — the
                     // hosts tree is built from `conns` (the
@@ -574,6 +576,8 @@ impl State {
         // switch_to_workspace's workspace.list refreshes, so
         // entering Sessions shows current rows instantly).
         self.rebuild_and_install_sessions_tree();
+        // The Projects mode's Sandbox lists the same sessions.
+        self.rebuild_projects_tree();
     }
 
     pub(crate) fn on_accounts_list(

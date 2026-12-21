@@ -185,6 +185,7 @@ impl Context {
                 Mode::Modules => "Modules",
                 Mode::Sessions => "Sessions",
                 Mode::Hosts => "Hosts",
+                Mode::Projects => "Projects",
             },
             Pane::Preview if self.editing => "Editor",
             Pane::Preview if self.pages => "Preview · pages",

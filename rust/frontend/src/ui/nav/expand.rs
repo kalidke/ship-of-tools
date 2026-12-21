@@ -8,6 +8,10 @@ impl State {
     /// was queued; callers can use that to chain (e.g. `--auto-expand`
     /// consuming itself after the first successful fire).
     pub(in crate::ui) fn try_expand_selected(&mut self) -> bool {
+        // Projects mode: every row's children are made from the hub's answer and the open ids; nothing asks the daemon.
+        if self.nav.mode() == Mode::Projects {
+            return self.try_expand_projects_row();
+        }
         // ADR 0042 L2a: a Sessions-tree host node's children are already
         // in `workspace_lists` — no wire round-trip needed to expand one.
         // Declines (returns false, falls through below) for any other row

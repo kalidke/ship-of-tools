@@ -3,6 +3,8 @@ use super::*;
 #[test]
 fn initial_mode_resumes_the_persisted_mode_unless_the_cli_names_one() {
     assert_eq!(initial_mode(None, Some("sessions"), false), Mode::Sessions);
+    assert_eq!(initial_mode(None, Some("projects"), false), Mode::Projects);
+    assert_eq!(initial_mode(Some("projects"), Some("files"), false), Mode::Projects);
     assert_eq!(initial_mode(Some("hosts"), Some("modules"), false), Mode::Hosts);
     assert_eq!(initial_mode(Some("files"), Some("sessions"), false), Mode::Files);
     assert_eq!(initial_mode(None, None, false), Mode::Files);
@@ -20,6 +22,7 @@ fn mode_label_names_each_mode() {
         (Mode::Modules, "modules"),
         (Mode::Sessions, "sessions"),
         (Mode::Hosts, "hosts"),
+        (Mode::Projects, "projects"),
     ] {
         assert_eq!(m.label(), name);
         assert_eq!(initial_mode(Some(m.label()), None, false), m);

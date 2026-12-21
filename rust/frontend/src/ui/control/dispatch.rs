@@ -132,6 +132,7 @@ impl State {
                     "modules" => Some(Mode::Modules),
                     "sessions" => Some(Mode::Sessions),
                     "hosts" => Some(Mode::Hosts),
+                    "projects" => Some(Mode::Projects),
                     _ => None,
                 };
                 match m {

@@ -406,6 +406,7 @@ impl State {
                     self.populate_hosts_tree();
                     self.select_active_host();
                 }
+                Mode::Projects => self.start_projects(),
             }
         } else if self.nav.mode() == Mode::Files {
             // Revisit: the parked Files tree came back as it was left, and

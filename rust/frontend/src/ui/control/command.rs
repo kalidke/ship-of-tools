@@ -226,7 +226,7 @@ pub(in crate::ui) enum FeCommand {
     /// (decided 2026-07-05). http/https only —
     /// enforced at route time so a hostile scheme never reaches dispatch.
     OpenUrl { url: String },
-    /// Switch nav mode: "files" | "modules" | "sessions" | "hosts".
+    /// Switch nav mode: "files" | "modules" | "sessions" | "hosts" | "projects".
     Mode { mode: String },
     /// Drive the nav cursor/tree: "up" | "down" | "expand" | "collapse" |
     /// "pin". Cursor *activation* (keyboard Enter, with its Sessions/Hosts

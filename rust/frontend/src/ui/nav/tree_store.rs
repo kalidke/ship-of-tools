@@ -21,6 +21,9 @@ pub(in crate::ui) enum Mode {
     /// Sessions-mode cursor to the picked host's node
     /// (`pick_host_under_cursor`).
     Hosts,
+    /// The shared workspace's projects as a tree, then a Sandbox holding every session (`projects.rs`). Global like
+    /// Sessions: its rows are the hub's answer and every computer's sessions, whatever row is shown.
+    Projects,
 }
 
 impl Mode {
@@ -30,6 +33,7 @@ impl Mode {
             Mode::Modules => "modules",
             Mode::Sessions => "sessions",
             Mode::Hosts => "hosts",
+            Mode::Projects => "projects",
         }
     }
 }
@@ -42,6 +46,7 @@ pub(in crate::ui) fn initial_mode(cli: Option<&str>, persisted: Option<&str>, ha
         Some("modules") => Mode::Modules,
         Some("sessions") => Mode::Sessions,
         Some("hosts") => Mode::Hosts,
+        Some("projects") => Mode::Projects,
         _ => Mode::Files,
     }
 }
@@ -73,7 +78,7 @@ pub(in crate::ui) fn initial_mode(cli: Option<&str>, persisted: Option<&str>, ha
 /// reply-keying and active-keying still can never disagree about the
 /// default workspace's identity WITHIN a host. Sessions and Hosts trees
 /// are machine-level, not project-level, so they key as `Global` and
-/// survive workspace switches (and host switches) untouched.
+/// survive workspace switches (and host switches) untouched; so does Projects.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(in crate::ui) enum TreeScope {
     Workspace(WsKey),
@@ -88,7 +93,7 @@ pub(in crate::ui) type TreeKey = (Mode, TreeScope);
 fn mode_scope(mode: Mode, ws_key: &WsKey) -> TreeScope {
     match mode {
         Mode::Files | Mode::Modules => TreeScope::Workspace(ws_key.clone()),
-        Mode::Sessions | Mode::Hosts => TreeScope::Global,
+        Mode::Sessions | Mode::Hosts | Mode::Projects => TreeScope::Global,
     }
 }
 
@@ -242,6 +247,17 @@ impl Navigation {
     pub(in crate::ui) fn install_sessions(&mut self, root: TreeNode, children: Vec<TreeNode>, directory: &RowDirectory) {
         self.tree.set_root(root, children);
         super::sessions_tree::resplice_expanded_session_hosts(&mut self.tree, directory);
+    }
+
+    /// The active Projects tree replaced by rows made whole from the hub's answer and the ids the person has open. The
+    /// cursor stays on its row by id, and when that row has gone it takes the place the row held.
+    pub(in crate::ui) fn install_projects(&mut self, rows: Vec<TreeRow>) {
+        let at = self.tree.selected();
+        let id = self.tree.rows().get(at).map(|r| r.node.id.clone());
+        self.tree.set_flat(rows);
+        if id.is_some_and(|id| !self.tree.rows().iter().any(|r| r.node.id == id)) {
+            self.tree.select_clamped(at);
+        }
     }
 
     /// The Hosts root's local re-expansion, declined off the root or outside Hosts mode.

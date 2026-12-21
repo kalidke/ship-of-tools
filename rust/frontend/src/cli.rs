@@ -54,7 +54,7 @@ pub struct Cli {
     pub scale: f32,
     /// Which mode the chrome opens in. Mostly useful for the `--capture`
     /// path, where we can't inject `m`/`f` keystrokes mid-render.
-    /// files|modules|sessions|hosts; `None` resumes the persisted last mode.
+    /// files|modules|sessions|hosts|projects; `None` resumes the persisted last mode.
     pub start_mode: Option<String>,
     /// Initial cursor row in the TreeView, applied as soon as the first
     /// `tree.root` response lands. Like `--start-mode`, this is for the
@@ -217,7 +217,7 @@ Display:
   --start-maximized     maximize the focused pane (as Alt+=); see --start-focus
   --start-focus <p>     nav|preview|llm|repl, the pane focused at start (default nav)
   --start-monitor       open the server-monitor drawer (as Ctrl+m)
-  --start-mode <m>      files|modules|sessions|hosts
+  --start-mode <m>      files|modules|sessions|hosts|projects
   --start-path <p>      cursor a path         --start-help        open the Help drawer
 
 Automation / dev (screenshots, demos):
@@ -315,7 +315,7 @@ impl Cli {
                 }
                 "--start-mode" => {
                     if let Some(v) = args.next() {
-                        if matches!(v.as_str(), "files" | "modules" | "sessions" | "hosts") {
+                        if matches!(v.as_str(), "files" | "modules" | "sessions" | "hosts" | "projects") {
                             start_mode = Some(v);
                         }
                     }

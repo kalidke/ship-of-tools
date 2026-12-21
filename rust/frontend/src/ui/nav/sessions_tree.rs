@@ -95,12 +95,15 @@ fn session_host_children(
         payload,
     };
     let mut kids = vec![create_row];
-    kids.extend(
-        list.iter()
-            .filter(|w| !w.is_inert_anchor())
-            .map(|w| State::build_session_row(host, w)),
-    );
+    kids.extend(session_rows(host, list));
     kids
+}
+
+/// The session rows of one host's listing: every row but the inert anchor, each built by `build_session_row`. The
+/// Sessions tree and the Projects mode's Sandbox both take their session rows from here, so a mark a session carries
+/// (`[mail waits]`, `[not woken by mail]`, a count of new posts) is one implementation.
+pub(super) fn session_rows(host: &HostKey, list: &[crate::net::transport::WorkspaceInfo]) -> Vec<TreeNode> {
+    list.iter().filter(|w| !w.is_inert_anchor()).map(|w| State::build_session_row(host, w)).collect()
 }
 
 /// Re-splice the children of every currently-expanded `session_host` row in

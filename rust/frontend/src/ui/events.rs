@@ -416,6 +416,8 @@ impl State {
             if matches!(self.nav.mode(), Mode::Hosts) {
                 self.populate_hosts_tree();
             }
+            // The Sandbox lists the sessions of the connected computers.
+            self.rebuild_projects_tree();
         }
     }
 }
