@@ -357,8 +357,10 @@ nothing while its view is unmapped and paints the last frame it received when th
 helper keeps a view between pages mapped where no part of it is on the window and moves it in at the next page's
 first draw, or 2 s after the address was given (PANE-PAGE-SHOWS-THE-LAST-PAGE-FOR-A-FRAME, Closed; the web view
 contract has the rule and the premise it rests on). A reviewer ran it under a virtual display with software
-drawing; two orders it misses are open (PANE-PAGE-PARK-MISSES-TWO-ORDERS), and the Windows view, which is other
-code, is unchanged and not measured (PANE-PAGE-SHOWS-THE-LAST-PAGE-ON-WINDOWS, a note).
+drawing and found two orders it missed, both closed the same day: a file that changed while its pane was covered
+shows as it changed at the uncover, and a page's draw moves the view in only for the address it was drawn for
+(PANE-PAGE-PARK-MISSES-TWO-ORDERS, Closed). The Windows view, which is other code, is unchanged and not measured
+(PANE-PAGE-SHOWS-THE-LAST-PAGE-ON-WINDOWS, a note).
 A session that uses the shared workspace reported on 2026-12-17 a fault of it that the second candidate
 carries: between the server's answer to a person's change and the next read, the hub's answers held the change
 nowhere (SHARED-ANSWERED-CHANGE-ABSENT-UNTIL-THE-NEXT-READ, Closed). On `main` since 2026-12-20, used by no person
