@@ -104,3 +104,29 @@ fn a_version_answer_tells_the_down_link_or_nothing() {
         assert!(matches!(&said[..], [IncomingEvt::HubLink { down: None }]), "{said:?}");
     }
 }
+
+/// The listing's one parse site copies each row's project and widget: a daemon's as it listed them, an older daemon's
+/// (which lists none) as none.
+#[test]
+fn a_listing_carries_each_rows_project_and_widget() {
+    let entry = |slug: &str| {
+        serde_json::json!({
+            "workspace_id": format!("ws-{slug}-1"), "slug": slug, "label": slug, "project_root": format!("/projects/{slug}"),
+            "session_name": format!("sot-be-{slug}"), "kernel_running": false, "is_default": false,
+        })
+    };
+    let mut told = entry("told");
+    told["project"] = serde_json::json!({"workspace": "ws-1", "node": "Atlas"});
+    told["widget"] = serde_json::json!({"form": "progress", "label": "epoch", "at": 5, "value": 3, "of": 10});
+    let payload = serde_json::json!({ "workspaces": [told, entry("older-daemon")] });
+    let seen = std::cell::RefCell::new(Vec::new());
+    on_workspace_list(Frame::res(1, op::WORKSPACE_LIST, payload), &|evt| {
+        if let IncomingEvt::Workspaces { workspaces } = evt {
+            seen.borrow_mut().extend(workspaces.into_iter().map(|w| (w.slug, w.project, w.widget)));
+        }
+    });
+    let seen = seen.into_inner();
+    assert_eq!(seen[0].1, Some(sot_protocol::ProjectRef { workspace: "ws-1".into(), node: "Atlas".into() }));
+    assert!(matches!(seen[0].2, Some(sot_protocol::Widget { at: 5, .. })));
+    assert_eq!((seen[1].1.clone(), seen[1].2.clone()), (None, None));
+}

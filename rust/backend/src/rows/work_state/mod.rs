@@ -9,6 +9,9 @@ pub(crate) mod question;
 mod session_project;
 mod session_widget;
 
+pub(crate) use session_project::project_of;
+pub(crate) use session_widget::widget_of;
+
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -413,7 +416,7 @@ pub(crate) fn states(
             state: field("state"), summary, question: parts.question,
             options: parts.options, recommend: parts.recommend, page: parts.page,
             waiting: field("waiting"), status_at: field("status_at"), last_seen: field("last_seen"),
-            project: session_project::project_of(ws.map(|ws| &**ws)), widget: session_widget::widget_of(ws.map(|ws| &**ws)),
+            project: project_of(ws.map(|ws| &**ws)), widget: widget_of(ws.map(|ws| &**ws)),
         });
     }
     for (computer, session) in declared {

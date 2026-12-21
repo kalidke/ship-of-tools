@@ -42,5 +42,7 @@ pub(in crate::ui) fn ws_info(slug: &str, session_name: &str) -> crate::net::tran
         account: String::new(),
         not_woken_by_mail: false,
         mail_waits_for_prompt: false,
+        project: None,
+        widget: None,
     }
 }

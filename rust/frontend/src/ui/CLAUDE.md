@@ -242,6 +242,10 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   Real listing events arrive only from the fixed connection set, so this difference is unreachable with real
   connections. Presentation projections still use `ordered_hosts`. Behavior test:
   `workspace_list::tests::canonical_translation_includes_a_host_outside_ordered_hosts`.
+- The window's declaration of its daemon's sessions (`fe.sessions`, `declared_sessions_from`) is made from that daemon's
+  list entries alone: the four registry facts, and the entry's `project` and `widget` (wire guarantee 20) copied as they
+  came, none from an older daemon. The window reads neither field itself, and no daemon sets either yet. Test
+  `workspace_list::tests::a_declaration_carries_the_list_entrys_project_and_widget`.
 - `RowDirectory::prepare_replace` reports canonical identities retired by one host's authoritative listing without
   changing the installed rows; same-slug canonical replacement retires the old identity, while unchanged rows and
   kept defaults survive. `on_workspaces` reconciles owed results before committing the replacement, then rebuilds

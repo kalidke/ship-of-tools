@@ -8,7 +8,8 @@ use super::*;
 /// rows with a non-empty `agent_handle` are declared: a row that never
 /// joined names nobody (ADR 0046), and inventing a name for it is the
 /// confident-but-wrong failure this feature exists to close. The other
-/// three fields are copied through verbatim — no derived state, so the
+/// three fields are copied through verbatim, as are the list entry's `project`
+/// and `widget` — no derived state, so the
 /// hub can never be MORE wrong than the strip the person on this box
 /// sees.
 pub(in crate::ui) fn declared_sessions_from(
@@ -22,8 +23,8 @@ pub(in crate::ui) fn declared_sessions_from(
             state: w.agent_state.clone(),
             summary: w.agent_summary.clone(),
             status_at: w.agent_status_at.clone(),
-            project: None,
-            widget: None,
+            project: w.project.clone(),
+            widget: w.widget.clone(),
         })
         .collect()
 }

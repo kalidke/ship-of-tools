@@ -123,3 +123,41 @@ fn a_widget_form_this_build_does_not_know_reads_as_no_widget_and_its_neighbors_a
     .expect("the record that holds an unknown form still reads");
     assert_eq!(version.sessions.unwrap().len(), 4);
 }
+
+fn list_entry(extra: serde_json::Value) -> serde_json::Value {
+    let mut base = json!({
+        "workspace_id": "ws-1", "slug": "atlas", "label": "atlas", "project_root": "/projects/atlas",
+        "session_name": "sot-be-atlas", "kernel_running": false, "is_default": false,
+    });
+    base.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+    base
+}
+
+/// A `workspace.list` entry carries the session's project and widget as a declared session does: an older daemon's entry
+/// (no such keys) reads as none, a widget this build cannot read is none and does not fail the list, and neither key is
+/// written when none.
+#[test]
+fn a_list_entry_with_neither_field_reads_as_none_and_one_with_both_round_trips() {
+    let older: WorkspaceListEntry = serde_json::from_value(list_entry(json!({}))).expect("an older daemon's entry reads");
+    assert_eq!((older.project.clone(), older.widget.clone()), (None, None));
+    let wire = serde_json::to_value(&older).unwrap();
+    assert!(wire.get("project").is_none() && wire.get("widget").is_none(), "neither key is written when none: {wire}");
+
+    let both = WorkspaceListEntry {
+        project: Some(atlas()),
+        widget: Some(Widget { label: "loss".into(), at: 9, form: WidgetForm::Value { text: "0.4".into(), unit: None } }),
+        ..older
+    };
+    let wire = serde_json::to_value(&both).unwrap();
+    assert_eq!(wire["project"], json!({"workspace": "ws-1", "node": "Atlas"}));
+    assert_eq!(wire["widget"], json!({"form": "value", "label": "loss", "at": 9, "text": "0.4"}));
+    assert_eq!(serde_json::from_value::<WorkspaceListEntry>(wire).unwrap().widget, both.widget);
+
+    let res: WorkspaceListRes = serde_json::from_value(json!({"workspaces": [
+        list_entry(json!({"widget": {"form": "picture", "label": "l", "at": 1}})),
+        list_entry(json!({"slug": "beside", "widget": {"form": "value", "label": "l", "at": 1, "text": "x"}})),
+    ], "pluto_server_up": false}))
+    .expect("an unknown form never fails the listing");
+    assert_eq!(res.workspaces[0].widget, None);
+    assert!(res.workspaces[1].widget.is_some());
+}

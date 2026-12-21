@@ -90,6 +90,8 @@ fn ws(phase: Option<&str>, account: &str) -> WorkspaceListEntry {
         not_woken_by_mail: false,
         mail_waits_for_prompt: false,
         mail_withheld_reason: String::new(),
+        project: None,
+        widget: None,
     }
 }
 

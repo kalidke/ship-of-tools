@@ -103,6 +103,10 @@ pub struct WorkspaceInfo {
     /// The session's mail waits for a person: an interrupted Codex conversation that needs a prompt, or a draft in a Claude
     /// session's input box that holds its wake back.
     pub mail_waits_for_prompt: bool,
+    /// The wire's `project` and `widget` (wire guarantee 20): the session's project and widget as its daemon listed them,
+    /// None from a daemon that predates them. Only the window's declaration of its sessions reads them.
+    pub project: Option<sot_protocol::ProjectRef>,
+    pub widget: Option<sot_protocol::Widget>,
 }
 
 impl WorkspaceInfo {
@@ -503,6 +507,8 @@ pub(crate) fn on_workspace_list(
                     account: w.account,
                     not_woken_by_mail: w.not_woken_by_mail,
                     mail_waits_for_prompt: w.mail_waits_for_prompt,
+                    project: w.project,
+                    widget: w.widget,
                 })
                 .collect();
             emit(IncomingEvt::Workspaces { workspaces });

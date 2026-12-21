@@ -489,12 +489,16 @@ name is in this crate's one op table.
     defaulted and left out when none, so a peer that predates them reads as none and one that does not know them ignores
     them, and `PROTOCOL_VERSION` stays 4 (guarantee 3). The widget is read leniently (`deserialize_with`): a form this
     build does not know (a later build adds `picture`), a member missing or of the wrong type, or `null` is no widget,
-    and never fails the record that holds it, so the other sessions of the same answer are read as before. Both fields
-    are carried and set by nothing yet: no op sets a project or a widget, and every place that builds a declared session
-    gives none. Tests `ops/project_widget_tests.rs`:
+    and never fails the record that holds it, so the other sessions of the same answer are read as before. A
+    `workspace.list` entry (`WorkspaceListEntry`) carries the same two fields, defaulted, left out when none and read the
+    same way, so an older daemon's entry reads as none: the window declares its daemon's sessions from its list entries
+    (fe-ui's contract), so the two fields travel from a daemon's entry through the window's declaration to the hub's
+    `states`. Both fields are carried and set by nothing yet: no op sets a project or a widget, and the daemon's list
+    entry and every other place that builds a declared session gives none. Tests `ops/project_widget_tests.rs`:
     `a_declared_session_with_neither_field_reads_as_none_and_one_with_both_round_trips`,
     `a_widget_past_each_bound_is_cut_and_not_refused`, `a_number_json_cannot_carry_never_reaches_the_wire`,
-    `a_widget_form_this_build_does_not_know_reads_as_no_widget_and_its_neighbors_are_read`.
+    `a_widget_form_this_build_does_not_know_reads_as_no_widget_and_its_neighbors_are_read`,
+    `a_list_entry_with_neither_field_reads_as_none_and_one_with_both_round_trips`.
 
 ## Owns
 The frame, `Kind` and `PROTOCOL_VERSION` (`lib.rs`); the codec (`codec.rs`); child lines (`child_lines.rs`); the op
