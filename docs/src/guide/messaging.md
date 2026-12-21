@@ -71,6 +71,24 @@ typing is refused while the row shows a permission dialog or a menu, so it can
 never answer one by accident, and while the prompt holds anything you have
 typed and not sent, so it never touches your line.
 
+**`[mail waits]` on a Claude Code session means its mail has had no wake for two
+minutes.** One stray character left in the input box holds the session's mail
+back for as long as it stays, and so does a dialog nobody answered or a screen
+the daemon cannot read as a prompt. When a session at rest (no turn running)
+has had unread mail for two minutes and the daemon has typed no wake for it, the
+Sessions list marks it `[mail waits]`, the same tag a Codex session shows after
+an interrupt, and `sotd status` names it, says what refused the wake and what
+to do: send or clear the text in its input box, answer the dialog, or look at
+the session. The tag goes when the wake is typed, when the mail is read, when a
+turn starts in the session, or when the session ends; the two minutes are counted
+again from the next refusal. While a turn runs the session is not marked, since
+it reads its mail when the turn ends. The sender still sees `filed`, and
+nothing is typed into the session. A prompt you are writing is not marked until
+it has stayed two minutes. The daemon keeps the count in memory, so after a
+restart the tag returns two minutes later. On Windows a suggestion the
+agent shows in the box reads as text, so such a session can be named for text no
+one typed.
+
 For Codex, the daemon puts the line in the conversation's queue once per batch
 of unread mail. The daemon never types into the session or touches your
 draft. In a trial on Codex 0.171.0 a draft stayed in the input, unsent.
@@ -78,7 +96,7 @@ After a normal turn, Codex can start a new turn for the queued request. If
 the session already read the mail as its turn ended, the extra turn can
 find an empty inbox. A request during an approval question remains untested.
 
-**`[mail waits]` means the conversation was interrupted.** Type a prompt in
+**`[mail waits]` on a Codex session means the conversation was interrupted.** Type a prompt in
 that session, for example asking it to check its mail. The mark clears on the
 next prompt. Codex can run the stored request after that turn finishes.
 `sotd status` lists these sessions and recommends a prompt. The sender still

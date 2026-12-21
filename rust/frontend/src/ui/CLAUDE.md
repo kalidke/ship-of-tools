@@ -1425,7 +1425,8 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   in the window (`sot-webview`'s own tests cover the offset rectangle under X11; the Windows view builds in the gate's cross-check and its
   desktop tests have not run).
 - In Sessions, `sessions_tree::build_session_row` shows `[mail waits]` after the phase for a Codex
-  conversation with `mail_waits_for_prompt`. The longer wording, `[mail waits for a prompt]`, is 13 columns longer: the four-letter test
+  conversation with `mail_waits_for_prompt`, and for a Claude session at rest whose unread mail the daemon's wake has typed no line for in two minutes, whatever
+  refused it (the same field; the window does not tell the causes apart, `sotd status` does). The longer wording, `[mail waits for a prompt]`, is 13 columns longer: the four-letter test
   row, which fills the pane's 36 columns with the pane's prefix, would be 49 wide. `[not woken by mail]` remains the separate warning for an unhooked session.
   See `sessions_tree_tests.rs::build_session_row_marks_a_codex_session_mail_does_not_wake`.
 - `HubLinkMarks` (`session/hub_link_marks.rs`, a leaf module with no `impl State`) privately owns, per connected daemon,

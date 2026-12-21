@@ -95,7 +95,8 @@ pub async fn handle_workspace_list(
                 activation_error: ws.activation_error(),
                 account: ws.account(),
                 not_woken_by_mail: mail == Some(MailMark::Unhooked),
-                mail_waits_for_prompt: mail == Some(MailMark::Interrupted),
+                mail_waits_for_prompt: matches!(mail, Some(MailMark::Interrupted | MailMark::Withheld(_))),
+                mail_withheld_reason: match mail { Some(MailMark::Withheld(why)) => why.to_string(), _ => String::new() },
             }
         })
         .collect();
@@ -115,14 +116,20 @@ pub async fn handle_workspace_list(
 }
 
 #[derive(Debug, PartialEq, Eq)]
-enum MailMark { Unhooked, Interrupted }
+enum MailMark { Unhooked, Interrupted, Withheld(&'static str) }
 
-/// One entry per row, in list order. Only an unhooked session qualifies for restart.
+/// One entry per row, in list order. Only an unhooked session qualifies for restart. A Ready session whose unread mail the
+/// wake has typed no line for, for the bound's time, is marked `Withheld` with the wake's reason, from the daemon's memory
+/// alone (no state folder read).
 fn listed_work(rows: &[Arc<Workspace>], root: Option<&std::path::Path>, agents: Option<&serde_json::Value>, host: &str) -> Vec<(Shown, Option<MailMark>)> {
     rows.iter().map(|ws| {
         let work = shown_of(ws, rows, agents, host);
+        let ready = ws.runtime == "capsule" && ws.shown_phase() == Phase::Ready.as_wire_str();
+        if let Some(why) = work.mail_withheld.filter(|_| ready) {
+            return (work, Some(MailMark::Withheld(why)));
+        }
         let mail = root.and_then(|root| {
-            if ws.agent() != "codex" || ws.runtime != "capsule" || ws.shown_phase() != Phase::Ready.as_wire_str() {
+            if ws.agent() != "codex" || !ready {
                 return None;
             }
             let dir = crate::rows::spawn::state_root::state_dir_for(root, &ws.workspace_id);

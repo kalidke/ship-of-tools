@@ -333,6 +333,9 @@ pub(crate) struct Shown {
     pub status_at: String,
     /// Kept in the poll comparison even when two stamps share a second. Only the list checks the binding.
     pub interrupted_session: Option<String>,
+    /// The comm wake's memory, not the registry's ([`Workspace::mail_withheld`]): kept here so the poll tells a window
+    /// when the mark appears, changes its reason or goes, as it does for the registry's facts.
+    pub mail_withheld: Option<&'static str>,
 }
 
 /// The registry entry of row `ws`: from `agents` through the row's bound handle, and only an entry of `host`.
@@ -354,11 +357,12 @@ pub(crate) fn turn_runs(ws: &Workspace, rows: &[Arc<Workspace>], agents: Option<
 /// The window's read: what row `ws` shows, from `agents` (the registry's `.agents`, read once per caller) through the row's
 /// bound handle, and only from an entry of `host`, so another host's same-named entry never colors this host's row.
 pub(crate) fn shown_of(ws: &Workspace, rows: &[Arc<Workspace>], agents: Option<&Value>, host: &str) -> Shown {
-    let Some(entry) = entry_of(ws, rows, agents, host).and_then(Value::as_object) else { return Shown::default() };
+    let mail_withheld = ws.mail_withheld();
+    let Some(entry) = entry_of(ws, rows, agents, host).and_then(Value::as_object) else { return Shown { mail_withheld, ..Shown::default() } };
     let field = |k: &str| entry.get(k).and_then(Value::as_str).unwrap_or("").to_string();
     let interrupted_session = entry.get("codex_interrupted").and_then(Value::as_str)
         .filter(|_| !is_set(entry, "floor")).map(str::to_owned);
-    Shown { state: field("state"), summary: field("summary"), status_at: field("status_at"), interrupted_session }
+    Shown { state: field("state"), summary: field("summary"), status_at: field("status_at"), interrupted_session, mail_withheld }
 }
 
 /// The page view of this daemon's registry sessions, including sessions outside any row, then each session a connected

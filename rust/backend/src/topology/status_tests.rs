@@ -88,6 +88,7 @@ fn ws(phase: Option<&str>, account: &str) -> WorkspaceListEntry {
         account: account.to_string(),
         not_woken_by_mail: false,
         mail_waits_for_prompt: false,
+        mail_withheld_reason: String::new(),
     }
 }
 
@@ -350,6 +351,31 @@ fn interrupted_sessions_get_prompt_advice_without_a_restart() {
         assert_eq!(row["mail_waits_for_prompt"], serde_json::json!(want));
         assert_eq!(row["not_woken_by_mail"], serde_json::json!([]));
     }
+}
+
+/// A session whose wake was withheld is named with the wake's own reason in a person's words, from the one table; a Codex
+/// session beside it keeps its words; the JSON lists the withheld ones with the reason.
+#[test]
+fn a_session_whose_wake_was_withheld_is_named_with_the_wakes_reason() {
+    let withheld = |slug: &str, why: &str| WorkspaceListEntry { slug: slug.into(), mail_waits_for_prompt: true, mail_withheld_reason: why.into(), ..ws(Some("ready"), "") };
+    let interrupted = WorkspaceListEntry { slug: "gamma".into(), mail_waits_for_prompt: true, ..ws(Some("ready"), "") };
+    let probes = BTreeMap::from([("hub-a".into(), Probe::Up {
+        build: "dev".into(), reported_host: "hub-a".into(), clients: vec![], update: None, hub_link: None,
+        rows: vec![withheld("alpha", "cursor not at the prompt"), withheld("be\nta", "not in an input box"), interrupted, withheld("delta", "no prompt glyph"), ws(Some("ready"), "")],
+    })]);
+    let report = report(&example_topology(), &probes);
+    let text = render_text(&report);
+    let line = |slug: &str, words: &str| format!("hub-a: {slug} has unread mail and no wake was typed for it in two minutes: {words}\n");
+    assert!(text.contains(&line("alpha", "text is waiting unsent in its input box. Send or clear it.")), "{text}");
+    assert!(text.contains(&line("be ta", "a dialog or a menu is open in it, or text of more than one row is waiting unsent in its input box. Look at the session: answer the dialog, or send or clear the text.")), "{text}");
+    assert!(text.contains(&line("delta", "its screen shows no prompt. Look at the session.")), "{text}");
+    assert!(text.contains("hub-a: gamma was interrupted. Mail waits for a prompt. Type a prompt in the session.\n"), "{text}");
+    assert!(!text.contains("gamma has unread") && !text.contains("alpha was interrupted") && !text.contains("restart"), "{text}");
+    let v: serde_json::Value = serde_json::from_str(&render_json(&report)).unwrap();
+    let row = v["rows"].as_array().unwrap().iter().find(|r| r["host"] == "hub-a").unwrap();
+    assert_eq!(row["mail_withheld"][0], serde_json::json!({"slug": "alpha", "reason": "cursor not at the prompt", "words": "text is waiting unsent in its input box. Send or clear it."}));
+    assert_eq!(row["mail_withheld"].as_array().unwrap().len(), 3);
+    assert_eq!(row["mail_waits_for_prompt"], serde_json::json!(["gamma"]));
 }
 
 /// One line for the shared workspace sits above the active-frontend line, the daemon's own words with control characters

@@ -58,3 +58,18 @@ fn the_interrupted_conversation_must_still_be_bound_to_this_idle_ready_row() {
     std::fs::write(dir.join(crate::agents::env::CODEX_THREAD_FILE), "bbbbbbbb-1111-4222-8333-444444444444").unwrap();
     assert_eq!(here(&agents), [None, None, None]);
 }
+
+/// The wake's word that a session's unread mail has had no wake typed marks a Ready session with the wake's reason, with no
+/// state folder and whatever its agent; a session that is not Ready is not marked, and the Codex marks are as they were.
+#[test]
+fn a_ready_session_the_wake_has_withheld_its_mail_from_is_marked_with_the_reason() {
+    let root = tempfile::tempdir().unwrap();
+    let (claude, stopped, plain) = (row("claude", "claude", true), row("stopped", "claude", false), row("plain", "claude", true));
+    let rows = [claude.clone(), stopped.clone(), plain];
+    claude.set_mail_withheld(Some("not in an input box"));
+    stopped.set_mail_withheld(Some("not in an input box"));
+    assert_eq!(marks(&rows, root.path(), None, "here"), [Some(MailMark::Withheld("not in an input box")), None, None]);
+    assert_eq!(listed_work(&rows, None, None, "here").into_iter().map(|(_, m)| m).collect::<Vec<_>>(), [Some(MailMark::Withheld("not in an input box")), None, None], "no state folder is read for it");
+    claude.set_mail_withheld(None);
+    assert_eq!(marks(&rows, root.path(), None, "here"), [None, None, None]);
+}

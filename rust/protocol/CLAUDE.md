@@ -62,8 +62,9 @@ name is in this crate's one op table.
    `a_list_of_unlinked_computers_is_cut_at_its_bound`). `LinkDown.tries` 0 says the link could not be started. It carries no error words; the times are unix seconds and
    the one function `utc_words` words them. No protocol number moves.
    `HelloReq.reads_chat_counts` is an additive bool defaulting to false and left out when false: the last release's request reads false, and a daemon sends `chat.counts` only to a connection whose request says true (`ops/session_tests.rs::a_hello_request_says_it_reads_chat_counts_and_stays_additive`).
-   `WorkspaceListEntry.mail_waits_for_prompt` reports a bound Codex conversation at rest after an interruption.
-   It defaults to false and is absent when false. Older readers ignore it. The separate `not_woken_by_mail`
+   `WorkspaceListEntry.mail_waits_for_prompt` reports a session whose mail waits for a person: a bound Codex conversation at rest
+   after an interruption, or a Claude session at rest whose unread mail has had no wake typed for two minutes, whatever refused
+   it (`mail_withheld_reason`, the wake's reason, defaulted and absent when empty, tells the second). It defaults to false and is absent when false. Older readers ignore it. The separate `not_woken_by_mail`
    field keeps its restart meaning. See `ops/workspace_tests.rs::only_an_interrupted_session_sends_a_prompt_warning`.
    The families with none are agent, browse, lane, monitor, pty, repl, update's check and apply payloads (the two
    `update` fields have guarantee 16's), the rest of workspace (`workspace.restart`'s `WorkspaceRestartReq {session, by?}` (`by` the asker's own row id, absent when empty, an older sender's none) and `WorkspaceRestartRes {outcome, workspace_id, slug, detail}`, and `WorkspaceListEntry.not_woken_by_mail`, absent when false, so an older reader reads false; a daemon that predates the op answers its unknown-op error with no `code`; `ops/workspace_tests.rs` pins the field; `WorkspaceListEntry.repl_survives`, the row's REPL host said it outlives the daemon, absent when false, so an older daemon's entry reads as a REPL a restart ends, which is true of it, pinned beside it) and the preview payloads (`ir.rs`), and the other page

@@ -201,7 +201,10 @@ modes. Details of each built-in mode are on the [Modes](modes.md) page.
   [Messaging](messaging.md). A Codex session can show `[mail waits]` instead: its
   last turn was interrupted, and Codex holds a request to read mail until the
   session's next turn has ended, so type a prompt in that session. The tag goes
-  when a prompt is sent there. The row is colored by the
+  when a prompt is sent there. A Claude Code session at rest shows the same `[mail waits]`
+  when its unread mail has had no wake typed for two minutes, whatever refused it (text
+  unsent in its input box, a dialog, a screen the daemon cannot read): `sotd status` says
+  which and what to do, and the tag goes when the wake is typed, the mail is read or a turn starts. The row is colored by the
   agent's [work state](../concepts/work-state.md) and ends with the reason the
   agent last reported. A computer's own row in the Sessions list can show
   `[no hub link]`: that computer's daemon holds no link to the hub, so mail

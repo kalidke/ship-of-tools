@@ -102,6 +102,7 @@ use crate::rows::Workspaces;
 
 mod attempt;
 mod codex;
+pub(crate) mod reasons;
 pub(crate) use codex::{binding as codex_binding, not_woken_by_mail};
 pub(crate) mod screen;
 mod unread;
@@ -112,11 +113,30 @@ use screen::{prompt_glyphs, prompt_of, Prompt};
 use unread::scan;
 
 pub const TICK: Duration = Duration::from_secs(2);
+
+/// The tick the daemon runs at: [`TICK`], or `SOT_TEST_WAKE_TICK_MS` milliseconds for the test that reads the mark's bound,
+/// read once per process; unset in every real deployment.
+pub fn tick() -> Duration {
+    static OVERRIDE_MS: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
+    let ms = *OVERRIDE_MS.get_or_init(|| std::env::var("SOT_TEST_WAKE_TICK_MS").ok().and_then(|s| s.parse().ok()));
+    ms.map_or(TICK, Duration::from_millis)
+}
 /// Mail still unread this long after a wake gets one more line.
 const REPEAT_AFTER: Duration = Duration::from_secs(600);
 /// A row with unread mail, or owed an Enter, that the wake has refused this long is logged, once per run of refusals,
 /// so a prompt the free test does not recognise is not silent.
 const REFUSED_FOR: Duration = Duration::from_secs(60);
+/// A session at rest (no turn running) with unread mail that the daemon has typed no wake for this long without a break is
+/// marked in `workspace.list` ([`Workspace::mail_withheld`]) and named by `sotd status`, whatever refused the wake: a
+/// prompt being written is not a stray key, and one that stays two minutes is. `SOT_TEST_WITHHELD_AFTER_MS` shortens it
+/// for tests, read once per process; unset in every real deployment.
+const WITHHELD_AFTER: Duration = Duration::from_secs(120);
+
+fn withheld_after() -> Duration {
+    static OVERRIDE_MS: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
+    let ms = *OVERRIDE_MS.get_or_init(|| std::env::var("SOT_TEST_WITHHELD_AFTER_MS").ok().and_then(|s| s.parse().ok()));
+    ms.map_or(WITHHELD_AFTER, Duration::from_millis)
+}
 /// A Complete tick's refusal when main's box is empty: the line has not drawn yet, or has gone.
 const LINE_NOT_SHOWN: &str = "the typed wake line has not shown";
 /// The Stop hook's longest run (its auditor call is capped at 45 s; Codex kills the hook at 10 s). A row whose
@@ -150,6 +170,15 @@ struct Scan {
     unread: u64,
     /// Counted lines past the cursor AND past the last wake.
     fresh: u64,
+}
+
+/// Whether the registry says a turn runs for `handle`: its entry carries the `floor` fact, which a turn's start sets and its
+/// end or an interrupt drops (rows' work-state). Any host's entry, as [`stop_hook_running`] reads it.
+fn turn_running(registry: &[u8], handle: &str) -> bool {
+    serde_json::from_slice::<serde_json::Value>(registry)
+        .ok()
+        .and_then(|v| v.get("agents")?.get(handle)?.get("floor").map(|f| !f.is_null()))
+        .unwrap_or(false)
 }
 
 /// Whether the registry says `handle`'s Stop hook is running: its `stop_at` mark is at most [`STOP_HOOK_BOUND`]
@@ -222,15 +251,18 @@ pub async fn run(comm_home: PathBuf, state_root: PathBuf, workspaces: Workspaces
             if prompt_glyphs(&agent, cfg!(windows)).is_empty() {
                 continue;
             }
+            if ws.shown_phase() != crate::rows::workspace::Phase::Ready.as_wire_str() {
+                row_ended(&ws, &mut streaks, &handle);
+            }
             let home = comm_home.clone();
             let prior = woken.get(&handle).cloned();
             let h = handle.clone();
             let first = !looked.contains(&handle);
             // Concurrent: each wake holds the screen for STILL_FOR, so N rows
             // with mail cost one hold per tick, not N.
-            checks.push((handle, tokio::task::spawn_blocking(move || check_row(&home, &h, &state_dir, &agent, prior, first))));
+            checks.push((handle, ws, tokio::task::spawn_blocking(move || check_row(&home, &h, &state_dir, &agent, prior, first))));
         }
-        for (handle, check) in checks {
+        for (handle, ws, check) in checks {
             if let Ok(step) = check.await {
                 match &step {
                     Step::Looked | Step::Woke(_) => {
@@ -241,7 +273,7 @@ pub async fn run(comm_home: PathBuf, state_root: PathBuf, workspaces: Workspaces
                     }
                     _ => {}
                 }
-                settle(&mut woken, &mut streaks, &handle, step, Instant::now());
+                settle_row(&ws, &mut woken, &mut streaks, &handle, step, Instant::now());
                 // A test's hold point: the tick's decision for this row is done (counted, to prove an absence).
                 sot_platform::hold_point_async!("comm.wake.looked", handle);
             }
@@ -274,6 +306,10 @@ struct Refusal {
     /// is tried again every tick.
     detail: Option<String>,
     row: String,
+    /// Whether this refusal counts toward the mark ([`Streak::unwoken_since`]): mail is unread and no turn runs. A Complete
+    /// tick for a line owed its Enter can be refused with the mail already read, and a working session reads its mail at
+    /// the turn's end.
+    counts: bool,
 }
 
 /// A row with mail that the wake keeps refusing: when the run of refusals began, and whether its one line is out.
@@ -282,6 +318,31 @@ struct Streak {
     logged: bool,
     /// Whether this streak's unconfirmed-write warning is out.
     warned: bool,
+    /// When the first refusal of the current run of them that counted came in ([`Refusal::counts`]); cleared by a refusal that
+    /// does not count (the mail read, a turn running), and with the streak by a typed wake or a read inbox.
+    unwoken_since: Option<Instant>,
+    /// The latest refusal's reason, the one the mark and `sotd status` give.
+    reason: &'static str,
+}
+
+/// The reason the wake has been refused for, once it has been for [`withheld_after`] without a break.
+fn withheld(streaks: &HashMap<String, Streak>, handle: &str, now: Instant) -> Option<&'static str> {
+    let s = streaks.get(handle)?;
+    s.unwoken_since.filter(|at| now.duration_since(*at) >= withheld_after()).map(|_| s.reason)
+}
+
+/// A row that is not Ready (its session ended or its agent restarts) keeps no count and no mark.
+fn row_ended(ws: &crate::rows::Workspace, streaks: &mut HashMap<String, Streak>, handle: &str) {
+    if let Some(s) = streaks.get_mut(handle) {
+        s.unwoken_since = None;
+    }
+    ws.set_mail_withheld(None);
+}
+
+/// One row's tick result into the task's memory and the row's mark.
+fn settle_row(ws: &crate::rows::Workspace, woken: &mut HashMap<String, Woken>, streaks: &mut HashMap<String, Streak>, handle: &str, step: Step, now: Instant) {
+    settle(woken, streaks, handle, step, now);
+    ws.set_mail_withheld(withheld(streaks, handle, now));
 }
 
 /// One row's tick result into the task's memory. A wake or a read inbox ends the row's refusal streak.
@@ -296,7 +357,13 @@ fn settle(woken: &mut HashMap<String, Woken>, streaks: &mut HashMap<String, Stre
             woken.insert(handle.to_string(), w);
         }
         Step::Refused(r) => {
-            let s = streaks.entry(handle.to_string()).or_insert(Streak { since: now, logged: false, warned: false });
+            let s = streaks.entry(handle.to_string()).or_insert(Streak { since: now, logged: false, warned: false, unwoken_since: None, reason: "" });
+            if r.counts {
+                s.unwoken_since.get_or_insert(now);
+                s.reason = r.reason;
+            } else {
+                s.unwoken_since = None;
+            }
             if let (Some(detail), false) = (&r.detail, s.warned) {
                 s.warned = true;
                 tracing::warn!(handle = %handle, border = ?r.border, "comm wake: {} ({detail})", r.reason);
@@ -371,7 +438,12 @@ fn check_row(home: &Path, handle: &str, state_dir: &Path, agent: &str, prior: Op
         tracing::info!(handle, "comm wake: main's input box is empty and the mail is read; the unsent wake line is no longer owed its Enter");
         return Step::Clear;
     }
-    step_of(handle, out, &run, seen, s.total, Instant::now())
+    let mut step = step_of(handle, out, &run, seen, s.total, Instant::now());
+    if let Step::Refused(r) = &mut step {
+        let registry = crate::comm::registry::registry::read_registry_fresh(&home.join("registry.json")).unwrap_or_default();
+        r.counts = s.unread > 0 && !turn_running(&registry, handle);
+    }
+    step
 }
 
 // Contention is not a look at the box: keep the boot completion pending until an attempt can read it.
@@ -403,7 +475,7 @@ fn step_of(handle: &str, out: Result<WakeOutcome, HeadlessError>, run: &str, see
     let (reason, border) = seen;
     match out {
         Ok(WakeOutcome::Woke) => Step::Woke(Woken { line: total, at: now, enter_owed: false, run: run.to_string() }),
-        Ok(WakeOutcome::NotFree { row, reason: attempt_reason, .. }) => Step::Refused(Refusal { reason: reason.unwrap_or(attempt_reason), border, detail: None, row }),
+        Ok(WakeOutcome::NotFree { row, reason: attempt_reason, .. }) => Step::Refused(Refusal { reason: reason.unwrap_or(attempt_reason), border, detail: None, row, counts: false }),
         Ok(WakeOutcome::TypedNoEnter { reason, border, row }) => {
             tracing::warn!(handle, border = ?border, row = ?row, "comm wake: typed the line but it did not show in main's input box ({reason}); no Enter sent");
             Step::Woke(Woken { line: total, at: now, enter_owed: true, run: run.to_string() })
@@ -422,7 +494,7 @@ fn step_of(handle: &str, out: Result<WakeOutcome, HeadlessError>, run: &str, see
         }
         // Another run's box owes nothing, and no mail is unread: the debt is over.
         Ok(WakeOutcome::RunChanged) => Step::Clear,
-        Ok(WakeOutcome::Unconfirmed { detail, .. }) => Step::Refused(Refusal { reason: "text not confirmed", border, detail: Some(detail), row: String::new() }),
+        Ok(WakeOutcome::Unconfirmed { detail, .. }) => Step::Refused(Refusal { reason: "text not confirmed", border, detail: Some(detail), row: String::new(), counts: false }),
         Err(e) => {
             tracing::debug!(handle, phase = e.phase, detail = %e.detail, "comm wake: row not typeable this tick");
             Step::Skip

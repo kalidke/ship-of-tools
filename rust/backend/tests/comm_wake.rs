@@ -54,6 +54,8 @@ printf '\r\n'
 /// footer, is drawn once; while `foot` exists the loop also redraws it every
 /// 0.2 s with a counter.
 ///
+/// A row whose project root holds a `.stub-ctl` folder reads its control files, `dialog` too, from there instead of `ctl`.
+///
 /// More control files, in `ctl` (the daemon's wake points are files in the `Env`'s holds folder, `holds/<point>.<ticket>.at`): `suggest` draws a dim
 /// suggestion after the prompt's NBSP; `draft`, `draft-home`, `draft-wrap` and `draft-nl` (their content the text)
 /// draw a person's unsent text in the box, not dim: the cursor after it, the cursor moved back to its start, the text
@@ -76,12 +78,13 @@ fn write_stub_claude(dir: &Path, log: &Path, dialog: &Path, spin: &Path, foot: &
     let script = format!(
         "#!/bin/sh\n\
          [ -f '{dialog}.down' ] && exit 1\n\
+         CTLD='{ctl_dir}'; [ -d \"$PWD/.stub-ctl\" ] && CTLD=\"$PWD/.stub-ctl\"\n\
          rule=''; i=0; while [ $i -lt 60 ]; do rule=\"$rule$(printf '\\342\\224\\200')\"; i=$((i+1)); done\n\
          echo banner\n\
          while :; do\n\
-           if [ -f '{dialog}' ]; then\n\
+           if [ -f '{dialog}' ] || [ -f \"$CTLD/dialog\" ]; then\n\
              echo 'Allow this action? (y/n)'\n\
-             while [ -f '{dialog}' ]; do sleep 0.1; done\n\
+             while [ -f '{dialog}' ] || [ -f \"$CTLD/dialog\" ]; do sleep 0.1; done\n\
            fi\n\
            sug=''; [ -f '{ctl}/suggest' ] && sug=$(printf '\\033[2mtry something\\033[22m')\n\
            if [ -f '{ctl}/panel' ]; then\n\
@@ -112,7 +115,10 @@ fn write_stub_claude(dir: &Path, log: &Path, dialog: &Path, spin: &Path, foot: &
         slow = slow.display(),
         spin = spin.display(),
         foot = foot.display(),
-        ctl = ctl.display(),
+        // Every control file is read from `$CTLD`: this folder, or the `.stub-ctl` folder of the row's own project root where
+        // there is one, so several rows of one daemon can draw different boxes (`add_shaped_row`).
+        ctl = "'\"$CTLD\"'",
+        ctl_dir = ctl.display(),
         log = log.display(),
     );
     sot_platform::test_exec::write_executable(&claude, script);
@@ -247,7 +253,15 @@ async fn start_with(tag: &str, log: Option<PathBuf>, in_dialog: bool, ctl: &[&st
 
 /// [`start_with`], the first `hold_holds` arrivals at `comm.wake.hold` held (as the wake's hold begins) and the first
 /// `final_holds` at `comm.wake.final_ok` held (after the wake's last check, before its typing) until the test releases them.
-async fn start_full(tag: &str, log: Option<PathBuf>, in_dialog: bool, ctl: &[&str], extra: &[(&str, &str)], (hold_holds, final_holds): (usize, usize), observed_handle: &str) -> Row {
+async fn start_full(tag: &str, log: Option<PathBuf>, in_dialog: bool, ctl: &[&str], extra: &[(&str, &str)], holds: (usize, usize), observed_handle: &str) -> Row {
+    let mut row = start_unready(tag, log, in_dialog, ctl, extra, holds, observed_handle).await;
+    let ws = row.ws.clone();
+    poll_for_phase(&mut row.conn, &mut row.next_id, &ws, "ready", BOUND.max(Duration::from_secs(60))).await;
+    row
+}
+
+/// [`start_full`] without waiting for the row's phase `ready`, for a test that starts more rows beside it.
+async fn start_unready(tag: &str, log: Option<PathBuf>, in_dialog: bool, ctl: &[&str], extra: &[(&str, &str)], (hold_holds, final_holds): (usize, usize), observed_handle: &str) -> Row {
     assert!(sot_capsule_exe().is_file(), "{CAPSULE_EXE_NAME} not found next to sotd — build it first (cargo build -p sot-capsule --bin sot-capsule)");
     let env = Env::new(tag);
     let log = log.unwrap_or_else(|| env._tmp.path().join("ping.log"));
@@ -283,7 +297,6 @@ async fn start_full(tag: &str, log: Option<PathBuf>, in_dialog: bool, ctl: &[&st
     let join = call(&mut conn, next_id, op::AGENT_JOIN, serde_json::json!({ "workspace_id": ws, "handle": HANDLE })).await;
     next_id += 1;
     assert_eq!(join.payload["ok"], true, "agent.join failed: {:?}", join.payload);
-    poll_for_phase(&mut conn, &mut next_id, &ws, "ready", BOUND.max(Duration::from_secs(60))).await;
     Row { hold, final_ok, done, looked, env, conn, next_id, ws, log, dialog, spin, foot, stub_dir }
 }
 
@@ -1643,5 +1656,161 @@ async fn a_page_reply_post_types_nothing() {
     assert!(offered.is_err(), "an unscoped reply was offered to the window: {offered:?}");
     assert!(received(&row).is_empty());
     assert!(!row.screen_has("[sot-page]").await);
+    row.env.kill_daemon_bounded().await;
+}
+
+/// The bound of the withheld-wake mark, shortened for the tests that read it (`SOT_TEST_WITHHELD_AFTER_MS`).
+const WITHHELD_MS: u64 = 800;
+
+/// Whether `workspace.list` marks row `ws`, and the wake's reason it carries.
+async fn mail_mark(row: &mut Row, ws: &str) -> (bool, String) {
+    let id = row.next_id;
+    row.next_id += 1;
+    let payload = call(&mut row.conn, id, op::WORKSPACE_LIST, serde_json::json!({})).await.payload;
+    let entry = find_row(&payload, ws).expect("the row is listed");
+    (entry["mail_waits_for_prompt"].as_bool().unwrap_or(false), entry["mail_withheld_reason"].as_str().unwrap_or("").to_string())
+}
+
+/// Polls the list until row `ws`'s mark is `want` (whatever its reason) or `within` passes, and returns the last answer.
+async fn mark_becomes(row: &mut Row, ws: &str, want: bool, within: Duration) -> (bool, String) {
+    let deadline = Instant::now() + within;
+    loop {
+        let seen = mail_mark(row, ws).await;
+        if seen.0 == want || Instant::now() >= deadline {
+            return seen;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+/// A second row of the daemon declaring `handle`, not waited for: its stub reads its control files (`ctl`, `name` or
+/// `name=content`) from the `.stub-ctl` folder of its own project root, so rows of one daemon can show different boxes.
+async fn add_shaped_row(row: &mut Row, label: &str, handle: &str, ctl: &[&str]) -> String {
+    let ctl_dir = row.env._tmp.path().join(label).join(".stub-ctl");
+    std::fs::create_dir_all(&ctl_dir).expect("mkdir the row's control folder");
+    for entry in ctl {
+        let (name, content) = entry.split_once('=').unwrap_or((entry, ""));
+        std::fs::write(ctl_dir.join(name), content).unwrap();
+    }
+    let create = serde_json::json!({
+        "label": label,
+        "project_root": ctl_dir.parent().unwrap().to_string_lossy(),
+        "runtime": "capsule",
+        "agent": "claude",
+    });
+    let res = call(&mut row.conn, row.next_id, op::WORKSPACE_CREATE, create).await;
+    row.next_id += 1;
+    assert!(res.payload.get("error").is_none(), "workspace.create failed: {:?}", res.payload);
+    let ws = res.payload["workspace_id"].as_str().expect("workspace_id").to_string();
+    let join = call(&mut row.conn, row.next_id, op::AGENT_JOIN, serde_json::json!({ "workspace_id": ws, "handle": handle })).await;
+    row.next_id += 1;
+    assert_eq!(join.payload["ok"], true, "agent.join failed: {:?}", join.payload);
+    ws
+}
+
+/// What `sotd status` prints against this row's daemon: a real client process, reaching the daemon's socket through a link
+/// at the endpoint its own label derives.
+fn status_text(row: &Row) -> String {
+    let env = &row.env;
+    std::env::set_var("XDG_RUNTIME_DIR", env._runtime_tmp.path());
+    let label = support::own_label("cwm");
+    let endpoint = support::label_endpoint(&label);
+    std::fs::create_dir_all(endpoint.parent().expect("the endpoint's folder")).unwrap();
+    std::os::unix::fs::symlink(&env.socket_path, &endpoint).unwrap();
+    let hosts = env._tmp.path().join("hosts.toml");
+    std::fs::write(&hosts, format!("hub = \"{TEST_STATE_HOST}\"\n\n[host.{TEST_STATE_HOST}]\ndaemon = true\n")).unwrap();
+    let mut cmd = support::sotd_client_of(&label);
+    cmd.arg("status")
+        .env("LOCALAPPDATA", &env.state_root)
+        .env("XDG_STATE_HOME", &env.state_root)
+        .env("XDG_CONFIG_HOME", &env.config_root)
+        .env("SOT_SELF_HOST", TEST_STATE_HOST)
+        .env("SOT_RUNTIME_DIR", env._runtime_tmp.path())
+        .env("SOT_HOSTS", &hosts)
+        .stdin(std::process::Stdio::null());
+    let ran = sot_platform::test_wait::run_within(&mut cmd, BOUND);
+    format!("{}{}", ran.stdout, ran.stderr)
+}
+
+/// A Claude session at rest with unread mail and no wake typed for the bound is marked in the list whatever refused the wake:
+/// one character, a draft of two rows, a draft with a line break, and an open dialog. Not before the bound, not while a turn
+/// runs; the mark goes when the wake is typed, when the mail is read and when a turn starts; and after a turn or a read the
+/// count starts again from the next refusal. Through the daemon's real tick, with the bound at 800 ms and the tick at
+/// 100 ms: one daemon with six rows started together, one `sotd status` process, and each wait on a condition. The rows:
+/// `wake-row` (one character; a turn starts and ends in it), `wake-read` (one character; its mail is read and more
+/// comes), `wake-wrap`, `wake-newline` and `wake-dialog` (their shapes; the wrapped draft is then cleared and the wake
+/// typed), and `wake-turn` (one character in a running turn).
+#[tokio::test]
+async fn a_session_at_rest_with_unread_mail_and_no_wake_typed_is_marked_whatever_refused_the_wake() {
+    let _serial = SERIAL.lock().await;
+    let ms = WITHHELD_MS.to_string();
+    let extra = [("SOT_TEST_WITHHELD_AFTER_MS", ms.as_str()), ("SOT_TEST_WAKE_TICK_MS", "100")];
+    let within = Duration::from_millis(WITHHELD_MS) + Duration::from_secs(10);
+    let working = || serde_json::json!({ "state": "working", "floor": "user", "status_at": iso_at(0) });
+    let at_rest = || serde_json::json!({ "state": "idle", "status_at": iso_at(0) });
+    let text_words = "text is waiting unsent in its input box. Send or clear it.";
+    let dialog_words = "a dialog or a menu is open in it, or text of more than one row is waiting unsent in its input box. Look at the session: answer the dialog, or send or clear the text.";
+    let mut row = start_unready("cwm", None, false, &["draft=a"], &extra, (0, 0), HANDLE).await;
+    let first = row.ws.clone();
+    let mut ws_of = std::collections::HashMap::new();
+    for (label, handle, ctl) in [
+        ("wake-read", "mk-read", "draft=a"),
+        ("wake-wrap", "mk-wrap", "draft-wrap=close the worktrees"),
+        ("wake-newline", "mk-newline", "draft-nl=close the worktrees"),
+        ("wake-dialog", "mk-dialog", "dialog"),
+        ("wake-turn", "mk-turn", "draft=a"),
+    ] {
+        ws_of.insert(label, (handle, add_shaped_row(&mut row, label, handle, &[ctl]).await));
+    }
+    let ws = |label: &str| ws_of[label].1.clone();
+    for ws in std::iter::once(first.clone()).chain(ws_of.values().map(|v| v.1.clone())) {
+        poll_for_phase(&mut row.conn, &mut row.next_id, &ws, "ready", BOUND.max(Duration::from_secs(60))).await;
+    }
+    // A turn runs in `wake-turn`: the mail is read at its end, so nothing is withheld however long it lasts.
+    support::write_registry(&row.env.comm_root, |doc| doc["agents"]["mk-turn"] = working());
+    append_mail(&row.env, 1);
+    for (handle, _) in ws_of.values() {
+        append_mail_to(&row.env, handle, 1);
+    }
+    // The count starts at the first refusal at rest; the second look is well inside the bound.
+    two_looks(&row).await;
+    for w in std::iter::once(first.clone()).chain(ws_of.values().map(|v| v.1.clone())) {
+        assert_eq!(mail_mark(&mut row, &w).await, (false, String::new()), "{w}: marked before the bound");
+    }
+    for (w, reason) in [(first.clone(), "cursor not at the prompt"), (ws("wake-read"), "cursor not at the prompt"), (ws("wake-wrap"), "not in an input box"), (ws("wake-newline"), "not in an input box"), (ws("wake-dialog"), "not in an input box")] {
+        assert_eq!(mark_becomes(&mut row, &w, true, within).await, (true, reason.to_string()), "{w}: not marked after the bound");
+    }
+    assert_eq!(mail_mark(&mut row, &ws("wake-turn")).await, (false, String::new()), "marked while a turn runs");
+    assert_eq!((pings(&row.log), others(&row.log)), (0, 0), "a line was typed");
+    let status = status_text(&row);
+    for (slug, words) in [("wake-row", text_words), ("wake-read", text_words), ("wake-wrap", dialog_words), ("wake-newline", dialog_words), ("wake-dialog", dialog_words)] {
+        let line = format!("{TEST_STATE_HOST}: {slug} has unread mail and no wake was typed for it in two minutes: {words}\n");
+        assert!(status.contains(&line), "sotd status does not say {slug}:\n{status}");
+    }
+    assert!(!status.contains("wake-turn"), "sotd status names the session in a turn:\n{status}");
+    // Together: a turn starts in `wake-row` and the mail of `wake-read` is read (its draft stays). Both marks go, and two
+    // looks of the tick after the writes have ended both counts.
+    support::write_registry(&row.env.comm_root, |doc| doc["agents"][HANDLE] = working());
+    read_mail_of(&row.env, "mk-read", 1);
+    for w in [&first, &ws("wake-read")] {
+        assert!(!mark_becomes(&mut row, w, false, within).await.0, "{w}: still marked while a turn runs or with the mail read");
+    }
+    two_looks(&row).await;
+    two_looks(&row).await;
+    // The turn ends and new mail comes: the count starts again from the next refusal, so neither is marked at once.
+    support::write_registry(&row.env.comm_root, |doc| doc["agents"][HANDLE] = at_rest());
+    append_mail_to(&row.env, "mk-read", 1);
+    std::fs::write(row.env._tmp.path().join("wake-wrap/.stub-ctl/clear-draft"), b"").unwrap();
+    two_looks(&row).await;
+    for w in [&first, &ws("wake-read")] {
+        assert!(!mail_mark(&mut row, w).await.0, "{w}: marked at once after a turn or for new mail");
+    }
+    for w in [&first, &ws("wake-read")] {
+        assert!(mark_becomes(&mut row, w, true, within).await.0, "{w}: not marked again after the bound");
+    }
+    // The wrapped draft, cleared at the turn's end: the wake is typed into that row alone and its mark goes.
+    assert!(wait_pings(&row.log, 1, WAKE_WITHIN).await, "no wake within {WAKE_WITHIN:?} of the box emptying");
+    assert!(!mark_becomes(&mut row, &ws("wake-wrap"), false, within).await.0, "still marked after the wake");
+    assert_eq!((pings(&row.log), others(&row.log)), (1, 0), "a line was typed beside the wrapped draft's wake");
     row.env.kill_daemon_bounded().await;
 }

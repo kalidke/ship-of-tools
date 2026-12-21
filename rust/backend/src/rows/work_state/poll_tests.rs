@@ -69,3 +69,17 @@ fn a_rows_input_time_alone_publishes_a_change_even_with_no_registry() {
     assert!(changed(&mut seen, None, typed_of(&rows)), "typing is told with no registry at all");
     assert!(!changed(&mut seen, None, typed_of(&rows)));
 }
+
+#[test]
+fn the_wakes_withheld_mark_alone_refreshes_the_list() {
+    let rows = rows();
+    let entry = agents("here", "idle", "1");
+    let before = project(&rows, Some(&entry), "here");
+    rows[0].set_mail_withheld(Some("input not empty"));
+    let marked = project(&rows, Some(&entry), "here");
+    assert_ne!(before, marked);
+    rows[0].set_mail_withheld(Some("stop hook running"));
+    assert_ne!(marked, project(&rows, Some(&entry), "here"), "a new reason is told too");
+    rows[0].set_mail_withheld(None);
+    assert_eq!(before, project(&rows, Some(&entry), "here"));
+}

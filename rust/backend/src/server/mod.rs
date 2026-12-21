@@ -193,7 +193,7 @@ pub async fn run(opts: Opts) -> Result<()> {
         // Rows' dialog tick: a Claude row whose screen shows a dialog that waits on a person reads red.
         let (home, root) = (comm_home.clone(), state_root.clone());
         tokio::spawn(crate::rows::work_state::dialog::run(home, root, workspaces.clone(), crate::rows::work_state::dialog::DIALOG_EVERY));
-        tokio::spawn(crate::comm::wake::run(comm_home, state_root, workspaces.clone(), crate::comm::wake::TICK));
+        tokio::spawn(crate::comm::wake::run(comm_home, state_root, workspaces.clone(), crate::comm::wake::tick()));
     }
 
     // UI notification bus: `agent.send` publishes an empty-target notification here (the nav envelope, the ROI

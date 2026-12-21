@@ -275,9 +275,15 @@ pub struct WorkspaceListEntry {
     /// entry's wire shape is unchanged and a daemon or window that predates the field reads false.
     #[serde(default, skip_serializing_if = "crate::chat::is_false")]
     pub not_woken_by_mail: bool,
-    /// The bound Codex conversation was interrupted. Its queued mail waits for a prompt.
+    /// This session's mail waits for a person: the bound Codex conversation was interrupted and its queued mail waits for a
+    /// prompt, or a Claude session at rest has had unread mail for two minutes with no wake typed (the reason is
+    /// `mail_withheld_reason`).
     #[serde(default, skip_serializing_if = "crate::chat::is_false")]
     pub mail_waits_for_prompt: bool,
+    /// For the second of those, the reason the daemon's wake gave for its latest refusal (messaging's contract, Waking, lists
+    /// them); empty otherwise. Defaulted and absent when empty.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub mail_withheld_reason: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

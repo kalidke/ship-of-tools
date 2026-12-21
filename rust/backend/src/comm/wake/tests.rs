@@ -84,7 +84,7 @@ fn a_refusal_streak_logs_one_line_and_a_wake_or_a_read_ends_it() {
     let log = sot_platform::test_log::capture();
     let text = || log.text();
     let count = || text().matches("keeps refusing the wake").count();
-    let refused = || Step::Refused(Refusal { reason: "input not empty", border: "──── named-session ─".to_string(), detail: None, row: "col 2: a".to_string() });
+    let refused = || Step::Refused(Refusal { reason: "input not empty", border: "──── named-session ─".to_string(), detail: None, row: "col 2: a".to_string(), counts: true });
     let (mut woken, mut streaks) = (HashMap::new(), HashMap::new());
     let t0 = Instant::now();
     let mut at = |d: Duration, step: Step| settle(&mut woken, &mut streaks, "h", step, t0 + d);
@@ -160,7 +160,7 @@ fn a_text_write_of_unknown_delivery_owes_its_enter_and_is_not_typed_again() {
 fn an_unconfirmed_write_warns_once_per_streak() {
     let log = sot_platform::test_log::capture();
     let count = || log.text().matches(&format!("text not confirmed ({STALE})")).count();
-    let u = || Step::Refused(Refusal { reason: "text not confirmed", border: "b".to_string(), detail: Some(STALE.to_string()), row: String::new() });
+    let u = || Step::Refused(Refusal { reason: "text not confirmed", border: "b".to_string(), detail: Some(STALE.to_string()), row: String::new(), counts: true });
     let (mut woken, mut streaks) = (HashMap::new(), HashMap::new());
     let t0 = Instant::now();
     let mut at = |secs: u64, step: Step| settle(&mut woken, &mut streaks, "h", step, t0 + Duration::from_secs(secs));
@@ -216,4 +216,103 @@ fn a_wake_keeps_its_run_and_a_changed_run_ends_the_debt() {
         _ => panic!("a typed line is remembered with its run"),
     }
     assert!(matches!(step_of("h", Ok(WakeOutcome::RunChanged), "run-c", seen(), 7, now), Step::Clear));
+}
+
+/// A refusal as the tick settles it: `counts` is whether mail is unread and no turn runs, `reason` what the wake gave.
+fn refused(reason: &'static str, counts: bool) -> Step {
+    Step::Refused(Refusal { reason, border: "b".to_string(), detail: None, row: String::new(), counts })
+}
+
+fn typed_wake(t0: Instant) -> Step {
+    Step::Woke(Woken { line: 1, at: t0, enter_owed: false, run: "r".into() })
+}
+
+fn row() -> crate::rows::Workspace {
+    crate::rows::Workspace::from_label("x", std::path::PathBuf::from("/p/x"), false, "claude".into(), "h".into(), String::new())
+}
+
+/// Unread mail at a session at rest with no wake typed marks the row after the bound, whatever refused the wake, with the
+/// latest reason; a typed wake and a read inbox end it. Red if the mark is never set, set early, or left by either.
+#[test]
+fn unread_mail_at_rest_with_no_wake_typed_marks_the_row_with_the_latest_reason() {
+    let ws = row();
+    let (mut woken, mut streaks) = (HashMap::new(), HashMap::new());
+    let t0 = Instant::now();
+    let mut at = |secs: u64, step: Step| {
+        settle_row(&ws, &mut woken, &mut streaks, "h", step, t0 + Duration::from_secs(secs));
+        ws.mail_withheld()
+    };
+    let b = WITHHELD_AFTER.as_secs();
+    assert_eq!(at(0, refused("cursor not at the prompt", true)), None);
+    assert_eq!(at(b - 2, refused("cursor not at the prompt", true)), None, "inside the bound: no mark");
+    assert_eq!(at(b, refused("cursor not at the prompt", true)), Some("cursor not at the prompt"));
+    assert_eq!(at(b + 2, refused("not in an input box", true)), Some("not in an input box"), "a draft of two rows, or a dialog: any reason");
+    assert_eq!(at(b + 4, refused("stop hook running", true)), Some("stop hook running"), "the reason follows the wake's latest");
+    assert_eq!(at(b + 6, typed_wake(t0)), None, "the wake typed: gone");
+    assert_eq!(at(b + 8, refused("input not empty", true)), None, "and the count starts again");
+    assert_eq!(at(b + 8 + b, refused("input not empty", true)), Some("input not empty"));
+    assert_eq!(at(3 * b, Step::Clear), None, "the mail read: gone");
+}
+
+/// A refusal that does not count (the mail read, or a turn running) ends the count, so a draft cleared while the session
+/// worked and one typed later is counted from the later one: no mark within seconds of it. Red if the count is kept.
+#[test]
+fn a_turn_running_or_the_mail_read_ends_the_count() {
+    let ws = row();
+    let (mut woken, mut streaks) = (HashMap::new(), HashMap::new());
+    let t0 = Instant::now();
+    let mut at = |secs: u64, step: Step| {
+        settle_row(&ws, &mut woken, &mut streaks, "h", step, t0 + Duration::from_secs(secs));
+        ws.mail_withheld()
+    };
+    let b = WITHHELD_AFTER.as_secs();
+    at(0, refused("input not empty", true));
+    assert!(at(b, refused("input not empty", true)).is_some());
+    assert_eq!(at(b + 2, refused("input not empty", false)), None, "a turn started, or the mail was read");
+    assert_eq!(at(b + 20, refused("input not empty", true)), None, "a later draft counts from its own first refusal");
+    assert_eq!(at(b + 22, refused("input not empty", true)), None);
+    assert!(at(b + 20 + b, refused("input not empty", true)).is_some());
+}
+
+/// A tick that read nothing (the row not typeable) leaves the mark and the count as they were.
+#[test]
+fn a_tick_that_reads_nothing_leaves_the_count() {
+    let ws = row();
+    let (mut woken, mut streaks) = (HashMap::new(), HashMap::new());
+    let t0 = Instant::now();
+    let b = WITHHELD_AFTER.as_secs();
+    settle_row(&ws, &mut woken, &mut streaks, "h", refused("input not empty", true), t0);
+    settle_row(&ws, &mut woken, &mut streaks, "h", Step::Skip, t0 + Duration::from_secs(b));
+    assert_eq!(ws.mail_withheld(), Some("input not empty"), "the count ran through the skipped tick");
+    settle_row(&ws, &mut woken, &mut streaks, "h", refused("input not empty", true), t0 + Duration::from_secs(b + 2));
+    assert!(ws.mail_withheld().is_some());
+}
+
+/// A row that is not Ready (its session ended or its agent restarts) loses its mark and its count. Red if the row keeps either.
+#[test]
+fn a_row_that_ends_loses_its_mark_and_its_count() {
+    let ws = row();
+    let (mut woken, mut streaks) = (HashMap::new(), HashMap::new());
+    let t0 = Instant::now();
+    let b = WITHHELD_AFTER.as_secs();
+    settle_row(&ws, &mut woken, &mut streaks, "h", refused("input not empty", true), t0);
+    settle_row(&ws, &mut woken, &mut streaks, "h", refused("input not empty", true), t0 + Duration::from_secs(b));
+    assert!(ws.mail_withheld().is_some());
+    row_ended(&ws, &mut streaks, "h");
+    assert_eq!(ws.mail_withheld(), None);
+    settle_row(&ws, &mut woken, &mut streaks, "h", Step::Skip, t0 + Duration::from_secs(b + 2));
+    assert_eq!(ws.mail_withheld(), None, "the count went with the session");
+    settle_row(&ws, &mut woken, &mut streaks, "h", refused("input not empty", true), t0 + Duration::from_secs(b + 4));
+    assert_eq!(ws.mail_withheld(), None, "and starts again");
+}
+
+/// The registry says a turn runs when the entry carries a `floor`; none or a null one is at rest.
+#[test]
+fn a_turn_runs_when_the_entry_carries_a_floor() {
+    let reg = |entry: &str| format!(r#"{{"agents":{{"h":{entry}}}}}"#).into_bytes();
+    assert!(turn_running(&reg(r#"{"floor":"user"}"#), "h"));
+    assert!(!turn_running(&reg(r#"{"state":"idle"}"#), "h"));
+    assert!(!turn_running(&reg(r#"{"floor":null}"#), "h"));
+    assert!(!turn_running(&reg(r#"{"floor":"user"}"#), "other"));
+    assert!(!turn_running(b"", "h") && !turn_running(b"{", "h"));
 }

@@ -226,23 +226,43 @@ Waking:
   supplied line: the console host sometimes repaints it in the no-break space's column. The same exact-content check
   serves the typed gate, the owed Enter and the restarted daemon's boot look, and the typed gate for page replies
   through `wake::type_if_free` (`screen::tests::a_windows_10_repaint_without_the_separator_holds_the_typed_line`).
-  A line the wake typed that did not send is sent by a later tick, Enter alone, only once
-  main's box holds just that line. That owed Enter belongs to the run whose box held the line: a new run (its agent died
-  with its supervisor) has a fresh box and owes nothing. The debt keeps the run the typing's attach named (the headless
-  client's `run()`), and a later tick whose attach names another run drops it: with mail unread the same attempt goes on
-  as a wake of the new run, so a new run's empty box is woken within one tick and a hold, never after the repeat
-  interval; with none the debt simply ends and nothing is typed (`comm_wake::a_new_run_drops_the_owed_enter_and_wakes_in_the_same_tick`,
-  a daemon whose watchdog restarts the killed supervisor). Within one attempt the typing and its Enter are fenced to the
-  run whose screen the gate read: the attempt sends them for that run, and a row whose run was replaced after the check
-  refuses them, so a run the attempt did not check is typed into by no one
-  (the row's refusal: `rust/capsule/tests/row_management.rs`, `a_row_refuses_input_meant_for_another_run`; the attempt's
-  fence: `comm_wake::an_attempt_never_types_into_a_run_it_did_not_check`, over the hold point `comm.wake.final_ok` and a
-  wait of the attach client's redial cap). A restarted daemon's boot look knows no run, so it sends Enter
-  alone only into a box that holds the wake line, and types nothing else (WAKE-RESTART-LOOK,
-  `comm_wake::a_restarted_daemon_completes_a_wake_line_left_typed`;
-  `comm_wake::a_new_run_after_a_restart_owes_no_enter_and_the_boot_look_leaves_its_box_alone`).
-  Each typing, the line or Enter alone, is one INFO log event: the handle, what was
-  sent, the cursor's row and the box's rows as the gate read them (escaped), and the outcome.
+- A Claude session whose mail no wake was typed for is told. The refusals above stand, and a stray character left in a box
+  (or a dialog, or a screen the free test cannot read) leaves the session deaf to mail with nothing to show it, so a Ready
+  session at rest (the registry entry carries no `floor`: no turn runs) with unread mail for which the daemon has typed
+  no wake for `WITHHELD_AFTER`, two minutes, without a break is marked, whatever refused the wake. The mark does not
+  ask why. The tick keeps one time per handle, `Streak::unwoken_since`: the first tick that finds the session at rest
+  with unread mail and the wake refused sets it, and it is cleared by a typed wake, by the mail being read (the
+  streak ends, and so does a refusal that finds it read), by a turn starting (a refusal with a turn running does
+  not count, since the end-of-turn check reads the mail), by the row not being Ready (its session ended or its agent
+  restarts: `row_ended`), and by nothing else; a tick that reads nothing (the row not typeable that tick) changes neither the time
+  nor the mark. So a draft cleared while a turn ran and a new one typed later count from the later refusal. The
+  tick sets `Workspace::mail_withheld` to the reason of the wake's latest refusal, in the daemon's memory only, so
+  a restart starts the count again and the mark returns two minutes after it. Two minutes, because a prompt being
+  written is not a stray key. Rows' listing carries it on the one `mail_waits_for_prompt` field the Codex mark uses
+  (the window's `[mail waits]`, the same tag, since to a person it means the same: this session has mail it will not read
+  by itself, go to it) and the reason as `mail_withheld_reason`. `sotd status` names the session with the reason in
+  words (`wake::reasons::REASONS`, the one table from each reason the wake can return to what is the matter and what to
+  do: text unsent in the box, send or clear it; a dialog or a menu or a draft of more than one row, answer it or send
+  or clear the text; a screen the daemon cannot read as a prompt, look at the session; and so on), and lists it in its
+  JSON as `mail_withheld`. `reasons_tests.rs` reads the wake's own sources for every reason it returns, so a new or
+  renamed reason cannot pass unsaid. A send still says only `filed` and nothing is typed. Limits: a refusal for a
+  dialog and one for a draft of more than one row are the same reason to the wake (`not in an input box`), so
+  the words name both; on Windows every dim suggestion reads as a draft (a standing limit above), so a session
+  showing one is marked with the draft's words for text no one typed; a session whose end-of-turn check cannot read the mail is not
+  covered, since a turn running never counts; a hub older than this build, reading a newer computer's list, tells
+  the mark as the Codex one (no released version reads the field yet). Test seams read by the daemon:
+  `SOT_TEST_WITHHELD_AFTER_MS` for the bound and `SOT_TEST_WAKE_TICK_MS` for the tick, read once per process, inert unless named.
+  Tests: `wake::tests::{unread_mail_at_rest_with_no_wake_typed_marks_the_row_with_the_latest_reason,
+  a_turn_running_or_the_mail_read_ends_the_count, a_tick_that_reads_nothing_leaves_the_count,
+  a_row_that_ends_loses_its_mark_and_its_count, a_turn_runs_when_the_entry_carries_a_floor}`,
+  `wake::reasons::tests::every_reason_the_wake_returns_has_words_and_every_entry_is_a_reason`, the list's
+  `a_ready_session_the_wake_has_withheld_its_mail_from_is_marked_with_the_reason`, the poll's
+  `the_wakes_withheld_mark_alone_refreshes_the_list`, status's
+  `a_session_whose_wake_was_withheld_is_named_with_the_wakes_reason`, and through the daemon's real tick and a real
+  `sotd status` process `comm_wake::a_session_at_rest_with_unread_mail_and_no_wake_typed_is_marked_whatever_refused_the_wake`
+  (one daemon, six rows together: a one-character draft, a wrapped draft, a draft with a line break, a dialog and a running turn; not before the bound, not while a
+  turn runs, gone after a turn starts, after the mail is read and after the wake is typed, and counted again from the
+  next refusal). Not seen: a live session or a window (docs/defects.md: WAKE-WITHHELD-BY-TEXT-IN-THE-BOX-UNSHOWN).
 - Rows' dialog tick reads the screen through `wake::screen::dialog_of`: with no main input box, a dialog's own footer
   identifies it in the last 30 rows after trailing empty or space-only rows are dropped. Its summary search uses those
   same rows, so a first-run dialog drawn at the top of a tall pane is still read.

@@ -153,7 +153,13 @@ of each.
     computer with no `hosts.toml` prints no table, only the shared line below and exit 2, where the Sessions mark is the only sign.
     Each host's interrupted Codex sessions with `mail_waits_for_prompt` get their own lines after its restart
     advice, in list order, with the same control character rule. Each line advises typing a prompt in the session.
-    JSON carries those slugs in `mail_waits_for_prompt`, empty when none were reported.
+    JSON carries those slugs in `mail_waits_for_prompt`, empty when none were reported. A list entry with `mail_waits_for_prompt`
+    and a `mail_withheld_reason` is a session at rest whose unread mail has had no wake typed for two minutes (messaging's
+    contract, Waking), not an interrupted Codex one: its line is `<host>: <slug> has unread mail and no wake was typed for
+    it in two minutes: <what>. <what to do>`, from the one table of the wake's reasons (`wake::reasons`), after the Codex
+    lines of that host, and the JSON lists it under `mail_withheld` as `{slug, reason, words}` instead
+    (`mail_waits_for_prompt` then holds the others only). A reason this build does not know is said as it came, with
+    `Look at the session.` See `status_tests.rs::a_session_whose_wake_was_withheld_is_named_with_the_wakes_reason`.
     See `status_tests.rs::interrupted_sessions_get_prompt_advice_without_a_restart`.
     One more line, after those and before the last, is this computer's daemon's `shared.status` line, and `--json` carries it as `shared`; shared's guarantee 19 owns the words and the limits.
     Test `rust/backend/src/topology/status_tests.rs`:

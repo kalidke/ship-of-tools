@@ -468,6 +468,14 @@ its name:
   when the color, summary and time stay the same. The poll reads no binding. See the poll test
   `a_prompt_warning_alone_refreshes_the_list_within_the_same_stamp_second` and the full sequence in
   `tests/comm_wake.rs::an_interrupted_codex_session_waits_for_a_prompt_and_cannot_be_restarted`.
+- The same field and tag also mark a Ready capsule row whose unread mail the comm wake has typed no line for, at rest,
+  for two minutes (messaging's contract, Waking), with the wake's reason as `mail_withheld_reason` (a defaulted string
+  absent when empty). The fact is the row's `Workspace::mail_withheld`, set only by the wake tick and held in memory, so
+  `listed_work` reads it with no registry entry or state folder, and `Shown` carries it (`shown_of` reads it from the
+  row, not from the registry), so the work-state poll publishes `workspace.changed` when it appears, changes its reason
+  or goes. A row that is not Ready is not marked. Tests: `ops/list_not_woken_tests.rs`'s
+  `a_ready_session_the_wake_has_withheld_its_mail_from_is_marked_with_the_reason`, the poll's
+  `the_wakes_withheld_mark_alone_refreshes_the_list`, and the daemon's real tick in `tests/comm_wake.rs`.
 - Two reader paths. `workspace.list` carries each row's `agent_state`, `agent_summary` and `agent_status_at`, read fresh
   from the registry through the row's bound handle and only from an entry of this host (`work_state::shown_of`); the
   work-state poll compares the same answer every 1.5 s and publishes `workspace.changed` (action `agent_state`) when what

@@ -65,6 +65,18 @@ fn only_an_interrupted_session_sends_a_prompt_warning() {
     assert!(!again.not_woken_by_mail);
 }
 
+/// The reason of a withheld wake is absent when empty and survives a round trip; an entry from a daemon that predates it reads empty.
+#[test]
+fn a_withheld_wakes_reason_is_sent_only_when_there_is_one() {
+    let mut entry: WorkspaceListEntry = serde_json::from_value(previous_entry()).unwrap();
+    assert_eq!(entry.mail_withheld_reason, "");
+    assert!(serde_json::to_value(&entry).unwrap().get("mail_withheld_reason").is_none());
+    entry.mail_waits_for_prompt = true;
+    entry.mail_withheld_reason = "input not empty".into();
+    let again: WorkspaceListEntry = serde_json::from_value(serde_json::to_value(entry).unwrap()).unwrap();
+    assert_eq!((again.mail_waits_for_prompt, again.mail_withheld_reason.as_str()), (true, "input not empty"));
+}
+
 /// `repl_survives` is absent from an entry whose REPL a restart ends, so a daemon that predates it reads the same, and
 /// a true survives a round trip.
 #[test]

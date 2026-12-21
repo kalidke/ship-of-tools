@@ -182,6 +182,7 @@ impl Workspace {
             watchdog_owner: Mutex::new(None),
             activation_error: Mutex::new(None),
             start_queued: std::sync::atomic::AtomicBool::new(false),
+            mail_withheld: Mutex::new(None),
             files_mode: OnceLock::new(),
             concept: OnceLock::new(),
             kernel: OnceLock::new(),
@@ -219,6 +220,17 @@ impl Workspace {
     /// next report.
     pub(crate) fn note_input(&self, at: u64) {
         self.input_at.store(at, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// The comm wake's word on this row's mail: `Some(reason)` while a session at rest has had no wake typed for its unread mail
+    /// for the bound's time, the reason of the wake's latest refusal ([`Workspace::mail_withheld`]).
+    pub(crate) fn set_mail_withheld(&self, reason: Option<&'static str>) {
+        *self.mail_withheld.lock().unwrap_or_else(|e| e.into_inner()) = reason;
+    }
+
+    /// The reason the wake has been refused for this row's unread mail for the bound's time, if it has.
+    pub(crate) fn mail_withheld(&self) -> Option<&'static str> {
+        *self.mail_withheld.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     /// The unix second the row's terminal last took typed input, 0 when none was reported.

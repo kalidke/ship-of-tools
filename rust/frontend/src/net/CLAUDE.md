@@ -140,7 +140,9 @@ through the channel types below.
   0), never the generic `Event`; the window's one arm logs it and gives a lost `chat.changed` to the chat owner, which watches again; no other pane recovers from loss yet. Tests
   `reply_tests::bus_lost_evt_decodes_into_its_typed_event`.
 - `on_workspace_list` carries both mail warnings into `WorkspaceInfo`. An older daemon's missing
-  `mail_waits_for_prompt` reads false. The warning is independent of `not_woken_by_mail`.
+  `mail_waits_for_prompt` reads false. The warning is independent of `not_woken_by_mail`. It is one field for two causes, an
+  interrupted Codex conversation and a Claude session whose wake the daemon has withheld for two minutes; the window reads
+  no reason (`mail_withheld_reason` is the daemon's and `sotd status`'s).
   See `ops/workspace_tests.rs::a_listing_carries_each_rows_last_activity`.
 - The state of a daemon's own link to the hub (`DaemonVersion.hub_link`, wire guarantee 3) is asked for with the typed
   request `OutgoingReq::VersionQuery` (replayable, a read) and told as one typed event per answer, `IncomingEvt::HubLink

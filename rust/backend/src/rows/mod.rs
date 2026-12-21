@@ -162,6 +162,10 @@ pub struct Workspace {
     /// Set while the boot resume holds this row's start for its turn (`run::resume`), so the list says `queued`, not
     /// `unreachable`; cleared at the turn. Never persisted.
     start_queued: std::sync::atomic::AtomicBool,
+    /// Set by the comm wake to the reason of its latest refusal while a session at rest has had unread mail and no wake typed
+    /// for `wake::WITHHELD_AFTER` without a break (messaging's contract, Waking); cleared when a wake is typed, the mail
+    /// is read, a turn starts or the row is not Ready. Never persisted.
+    mail_withheld: Mutex<Option<&'static str>>,
     files_mode: OnceLock<Arc<FilesMode>>,
     concept: OnceLock<Arc<ConceptStore>>,
     kernel: OnceLock<Kernel>,

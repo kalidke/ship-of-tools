@@ -99,7 +99,8 @@ pub struct WorkspaceInfo {
     /// The wire's `not_woken_by_mail`: a Ready Codex session whose agent started without Ship of Tools' Codex hooks and
     /// names no conversation, so mail to it starts no turn. False from a daemon that predates the field.
     pub not_woken_by_mail: bool,
-    /// The bound Codex conversation was interrupted and needs a prompt for mail to run.
+    /// The session's mail waits for a person: an interrupted Codex conversation that needs a prompt, or a draft in a Claude
+    /// session's input box that holds its wake back.
     pub mail_waits_for_prompt: bool,
 }
 

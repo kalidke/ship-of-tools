@@ -52,6 +52,7 @@ Usage: sotd status [--json]
   before it told one. Below the table, one line for each Codex session a daemon
   lists as not woken by mail, with the command that starts its agent again.
   For an interrupted Codex session whose mail waits, type a prompt in the session.
+  For a session at rest with unread mail and no wake typed for two minutes, the line says what refused the wake and what to do.
   `--json` prints the same facts as one object.
 
   `sotd topology status` stays the pure, offline, declared-only view.";
@@ -125,6 +126,9 @@ pub struct Row {
     pub not_woken_by_mail: Vec<String>,
     /// Interrupted Codex sessions on this host that need a prompt.
     pub mail_waits_for_prompt: Vec<String>,
+    /// Sessions on this host at rest whose unread mail has had no wake typed for two minutes, each with the reason the daemon's
+    /// wake gave for its latest refusal (`mail_withheld_reason`), in its list's order.
+    pub mail_withheld: Vec<(String, String)>,
     /// On the hub's row for a computer that should hold a link to it and holds none: since when, as the hub's daemon
     /// told it (`Unlinked::words`). `None` everywhere else, and for a hub that told nothing.
     pub hub_unlinked: Option<String>,
@@ -188,6 +192,7 @@ pub fn report(topo: &Topology, probes: &BTreeMap<String, Probe>) -> Report {
                 update: None,
                 not_woken_by_mail: Vec::new(),
                 mail_waits_for_prompt: Vec::new(),
+                mail_withheld: Vec::new(),
                 hub_unlinked: None,
             });
         }
@@ -224,9 +229,13 @@ fn host_row(topo: &Topology, h: &HostDecl, probe: Option<&Probe>, hub_clients: O
         _ => Vec::new(),
     };
     let not_woken_by_mail = marked(|r| r.not_woken_by_mail);
-    let mail_waits_for_prompt = marked(|r| r.mail_waits_for_prompt);
+    let mail_waits_for_prompt = marked(|r| r.mail_waits_for_prompt && r.mail_withheld_reason.is_empty());
+    let mail_withheld = match probe {
+        Some(Probe::Up { rows, .. }) => rows.iter().filter(|r| r.mail_waits_for_prompt && !r.mail_withheld_reason.is_empty()).map(|r| (r.slug.clone(), r.mail_withheld_reason.clone())).collect(),
+        _ => Vec::new(),
+    };
     let hub_unlinked = hub_unlinked.iter().find(|u| u.host == h.name).map(Unlinked::words);
-    Row { host: h.name.clone(), declared, daemon, rows, clients, update, not_woken_by_mail, mail_waits_for_prompt, hub_unlinked }
+    Row { host: h.name.clone(), declared, daemon, rows, clients, update, not_woken_by_mail, mail_waits_for_prompt, mail_withheld, hub_unlinked }
 }
 
 /// What a dial's error says when the connection ended before the first byte of the daemon's hello (`dial`'s
@@ -342,7 +351,7 @@ pub fn render_text(r: &Report) -> String {
         };
         out.push_str(&format!("{} {} {} {} {} {}\n", row.host, row.declared, daemon, rows, clients, update));
     }
-    // One line for each Codex session with a mail warning. A slug comes from that computer's daemon, so
+    // One line for each session with a mail warning (a Codex session, or a session whose wake was withheld). A slug comes from that computer's daemon, so
     // each control character of it is a space.
     for row in &r.rows {
         for slug in row.not_woken_by_mail.iter().map(|s| s.replace(char::is_control, " ")) {
@@ -351,6 +360,10 @@ pub fn render_text(r: &Report) -> String {
         }
         for slug in row.mail_waits_for_prompt.iter().map(|s| s.replace(char::is_control, " ")) {
             out.push_str(&format!("{}: {slug} was interrupted. Mail waits for a prompt. Type a prompt in the session.\n", row.host));
+        }
+        for (slug, reason) in row.mail_withheld.iter().map(|(s, r)| (s.replace(char::is_control, " "), r)) {
+            let (what, todo) = crate::comm::wake::reasons::words(reason);
+            out.push_str(&format!("{}: {slug} has unread mail and no wake was typed for it in two minutes: {what}. {todo}\n", row.host));
         }
     }
     if let Some(line) = &r.own_hub_link {
@@ -389,6 +402,8 @@ pub fn render_json(r: &Report) -> String {
         /// The slugs of the Codex sessions the daemon listed as not woken by mail; empty where there are none.
         not_woken_by_mail: &'a [String],
         mail_waits_for_prompt: &'a [String],
+        /// Sessions at rest whose unread mail has had no wake typed for two minutes: the slug, the wake's reason and its words.
+        mail_withheld: Vec<serde_json::Value>,
         /// The hub's words for a computer that holds no link to it, since when; null elsewhere (`hub_unlinked`).
         hub_unlinked: Option<&'a str>,
         clients: Vec<serde_json::Value>,
@@ -420,6 +435,14 @@ pub fn render_json(r: &Report) -> String {
                 rows_by_account: by_account,
                 not_woken_by_mail: &row.not_woken_by_mail,
                 mail_waits_for_prompt: &row.mail_waits_for_prompt,
+                mail_withheld: row
+                    .mail_withheld
+                    .iter()
+                    .map(|(slug, reason)| {
+                        let (what, todo) = crate::comm::wake::reasons::words(reason);
+                        serde_json::json!({"slug": slug, "reason": reason, "words": format!("{what}. {todo}")})
+                    })
+                    .collect(),
                 hub_unlinked: row.hub_unlinked.as_deref(),
                 clients: row
                     .clients
