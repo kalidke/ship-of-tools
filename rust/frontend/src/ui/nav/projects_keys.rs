@@ -113,8 +113,9 @@ impl State {
             if let Some(id) = chat.map(|w| w.workspace_id.clone()) {
                 match self.row_directory.resolve(&hub, &id) {
                     Ok(target) => {
-                        self.switch_to_resolved_workspace(target, true);
-                        self.give_shown_agent_the_keys();
+                        if self.switch_to_resolved_workspace(target, true) {
+                            self.give_shown_agent_the_keys();
+                        }
                     }
                     Err(reason) => self.refuse_result(&reason),
                 }

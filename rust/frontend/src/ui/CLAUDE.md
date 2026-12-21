@@ -2386,7 +2386,8 @@ with its test:
 - A project's chat (`projects.chat`, `Primary+Enter`; `State::projects_chat_key`). On a node's row or any row inside one, a session's
   beneath it included, the key acts for that node (`projects::project_node`, the node the overview is told). Where the hub's list
   holds a session marked as that node's chat, the window shows it with the switch Enter makes, the cursor goes to its row and its
-  agent pane takes the keys. Where it holds none, the window asks on one line, `start a chat for <name> on <hub>?` with the keys for
+  agent pane takes the keys; a switch that is refused, the chat having nothing to attach, gives no pane the keys, and so for every create's (`switch_to_workspace`
+  answers whether the window shows the session). Where it holds none, the window asks on one line, `start a chat for <name> on <hub>?` with the keys for
   Claude and Codex (`NavPrompt::StartChat`, `Confirmation::ChatStart`): Enter and `Primary+Enter` answer, any other key cancels and
   sends nothing, and the held chord's repeats answer nothing, since they follow the press that asked. It asks only while the hub is
   connected, its hello kept projects and a tree is held (`ProjectsView::no_chat`, asked again at the answer); otherwise it says why,
@@ -2401,6 +2402,7 @@ with its test:
   put the cursor. Tests (the same file): `primary_enter_asks_before_it_starts_a_projects_chat_on_the_hub_and_then_goes_to_it` (the
   done test), `primary_enter_goes_to_the_projects_chat_and_gives_its_agent_the_keys`,
   `a_chat_that_existed_is_shown_and_the_status_line_says_it_was_there`,
+  `a_chat_that_cannot_be_attached_gives_no_pane_the_keys`,
   `words_typed_while_a_chat_is_started_reach_no_other_session` and
   `a_started_chat_takes_no_keys_from_a_pane_the_person_moved_them_to`.
 - Only a daemon that keeps projects is sent one: the window keeps, for each computer, whether its last hello said

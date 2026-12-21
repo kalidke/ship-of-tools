@@ -336,7 +336,7 @@ impl State {
                 // selection of that moment, so it is sorted once with no pin before the switch pins it.
                 let badged = self.badged_keys();
                 self.row_presentation.place_created(&(event_host.clone(), info.slug.clone()), badged);
-                self.switch_to_workspace(
+                let shown = self.switch_to_workspace(
                     event_host.clone(),
                     Some(info.slug.clone()),
                     Some(info.session_name.clone()),
@@ -350,7 +350,7 @@ impl State {
                 // part of the restored workspace UI snapshot. A project's
                 // chat takes them only from the pane that had them when its
                 // start was asked: elsewhere the person has moved them since.
-                if started_from.is_none_or(|focus| focus == self.focus_prompts.focus()) {
+                if shown && started_from.is_none_or(|focus| focus == self.focus_prompts.focus()) {
                     self.give_shown_agent_the_keys();
                 }
                 self.window.request_redraw();

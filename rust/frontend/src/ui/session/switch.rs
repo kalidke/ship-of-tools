@@ -3,16 +3,17 @@
 use super::*;
 
 impl State {
+    /// `switch_to_workspace` to a row already resolved, with its answer.
     pub(in crate::ui) fn switch_to_resolved_workspace(
         &mut self,
         target: ResolvedWorkspace,
         person_driven: bool,
-    ) {
+    ) -> bool {
         let attachment = match target.attachment() {
             Ok(attachment) => attachment,
             Err(reason) => {
                 self.refuse_result(&reason);
-                return;
+                return false;
             }
         };
         self.switch_to_workspace(
@@ -20,7 +21,7 @@ impl State {
             target.slug(),
             attachment,
             person_driven,
-        );
+        )
     }
 
     /// Cycle to the next or previous workspace in `workspace_slugs`
@@ -129,7 +130,7 @@ impl State {
         match target {
             Some(target) => self.switch_to_resolved_workspace(target, false),
             None => self.switch_to_workspace(host, None, None, false),
-        }
+        };
     }
 
     /// Clean up per-workspace snapshot maps so a recreated workspace with the same slug doesn't inherit stale
@@ -181,18 +182,22 @@ impl State {
     /// Every other caller (agent-driven `switch`, cross-workspace
     /// `--urgent` preview, `workspace.create`'s auto-switch, the move off a
     /// destroyed row) passes `false`.
+    ///
+    /// Whether the window now shows the row: one that cannot be resolved or
+    /// attached is refused with its reason and nothing changes, so a caller
+    /// that goes on to give the shown session's agent the keys asks first.
     pub(in crate::ui) fn switch_to_workspace(
         &mut self,
         host: HostKey,
         slug: Option<String>,
         session_name: Option<String>,
         person_driven: bool,
-    ) {
+    ) -> bool {
         let (slug, session_name) = match session_name {
             Some(name) if !name.is_empty() => (slug, Some(name)),
             Some(_) => {
                 self.refuse_result("listed workspace has no attachment target");
-                return;
+                return false;
             }
             None => {
                 let target = match self.row_directory.resolve(
@@ -202,14 +207,14 @@ impl State {
                     Ok(target) => target,
                     Err(reason) => {
                         self.refuse_result(&reason);
-                        return;
+                        return false;
                     }
                 };
                 let attachment = match target.attachment() {
                     Ok(attachment) => attachment,
                     Err(reason) => {
                         self.refuse_result(&reason);
-                        return;
+                        return false;
                     }
                 };
                 (target.slug(), attachment)
@@ -240,6 +245,7 @@ impl State {
         self.consume_pending_nav_badge(restored);
         self.projects_follow_shown_session();
         self.window.request_redraw();
+        true
     }
 
     fn retarget_workspace(

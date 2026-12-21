@@ -808,6 +808,31 @@ impl State {
             Ok(())
         })
     }
+
+    /// A chat that cannot be attached is refused with the reason and gives no pane the keys, whether the key goes to it or a
+    /// create has just made it: the shown session's agent pane would be the one to take them.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn a_chat_that_cannot_be_attached_gives_no_pane_the_keys(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        self.placing_wired(|s, _w, _made| {
+            let chat = WorkspaceInfo { project_chat: true, session_name: String::new(), ..session("charlie", Some("beacon")) };
+            s.on_workspaces(A.to_string(), vec![session("alpha", None), chat]);
+            s.set_focus(PaneFocus::NavTree);
+            let to_program = s.held_press.to_program;
+            let stays = |s: &mut State, what: &str| -> anyhow::Result<()> {
+                ensure!(s.status.text().contains("no attachment target") && s.selected.workspace_id().as_deref() == Some("alpha"), "{what}: it said {:?} and showed {:?}", s.status.text(), s.selected.workspace_id());
+                ensure!(s.focus_prompts.focus() == PaneFocus::NavTree, "{what}: the keys went to {:?}", s.focus_prompts.focus());
+                s.placing_type(event_loop, "x");
+                ensure!(s.held_press.to_program == to_program, "{what}: a letter went to the shown session's program");
+                Ok(())
+            };
+            s.overview_cursor("projects:t/beacon")?;
+            s.chat_key(event_loop, false);
+            stays(s, "the key")?;
+            let info = WorkspaceCreatedInfo { workspace_id: "ws-echo-0000".into(), slug: "echo".into(), label: "echo".into(), project_root: "/home/u/echo".into(), session_name: String::new(), existed: false };
+            s.on_workspace_created(A.to_string(), Ok(info));
+            stays(s, "a create")
+        })
+    }
 }
 
 /// The platform's primary modifier.

@@ -69,7 +69,7 @@ impl State {
         self.rebuild_projects_rows(&[row], None);
         if !self.shows_hub_session(host, &workspace_id) {
             match self.row_directory.resolve(host, &workspace_id) {
-                Ok(target) => self.switch_to_resolved_workspace(target, true),
+                Ok(target) => { self.switch_to_resolved_workspace(target, true); }
                 Err(reason) => self.refuse_result(&reason),
             }
         }

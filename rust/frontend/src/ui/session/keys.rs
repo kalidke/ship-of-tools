@@ -135,7 +135,7 @@ pub(in crate::ui) fn session_enter_key(state: &mut State) -> ControlFlow<()> {
                 };
                 if let Some(spelling) = listed_spelling {
                     match state.row_directory.resolve(&host, &spelling) {
-                        Ok(target) => state.switch_to_resolved_workspace(target, true),
+                        Ok(target) => { state.switch_to_resolved_workspace(target, true); }
                         Err(reason) => state.refuse_result(&reason),
                     }
                 } else {

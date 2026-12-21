@@ -205,6 +205,7 @@ impl ApplicationHandler for FixturesDriver {
             ("a_started_chat_takes_no_keys_from_a_pane_the_person_moved_them_to", State::a_started_chat_takes_no_keys_from_a_pane_the_person_moved_them_to),
             ("the_status_line_says_how_a_hold_ended", State::the_status_line_says_how_a_hold_ended),
             ("leaving_the_mode_by_its_key_leaves_it_for_every_session_visited_in_it", State::leaving_the_mode_by_its_key_leaves_it_for_every_session_visited_in_it),
+            ("a_chat_that_cannot_be_attached_gives_no_pane_the_keys", State::a_chat_that_cannot_be_attached_gives_no_pane_the_keys),
             ("a_place_opens_as_its_files_with_the_projects_chat_in_the_agent_pane", State::a_place_opens_as_its_files_with_the_projects_chat_in_the_agent_pane),
             ("right_on_an_opened_place_lists_it_again_and_on_one_not_opened_says_how_to_open_it", State::right_on_an_opened_place_lists_it_again_and_on_one_not_opened_says_how_to_open_it),
             ("a_places_folders_open_by_their_own_listing_and_leave_the_files_tree_alone", State::a_places_folders_open_by_their_own_listing_and_leave_the_files_tree_alone),
