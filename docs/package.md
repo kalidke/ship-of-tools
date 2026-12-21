@@ -382,6 +382,18 @@ past the navigation pane was that pane's spill, a feature the run did not know, 
 the pane's edge with the window's mark for cut text, where it had been clipped with nothing to say so; a double-width
 name's row was seen above the bottom border, at rest and while spilled (NAV-ROW-LONG-NAME-DRAWN-PAST-THE-PANE,
 Closed). Each was seen in the built window under a virtual display on Linux by the session that built it.
+Also on `main` since 2026-12-21, on Linux only and used by no person: a page in the preview pane, or the home page,
+hears of the keys. A session operating the web view helper under a virtual display saw that a page given the keys drew a
+text box with no caret and no `:focus` style while the text typed arrived, that `document.hasFocus()` stayed false and
+that the page heard no `focus` or `blur`; now a text box clicked into draws its caret and its `:focus` style, the page
+hears `focus` when the window gives it the keys and `blur` when they are taken back, and a view hidden with the keys
+gives them up, so a view shown again takes no key, a pointer resting over it included, until it is given the keys or
+clicked (LINUX-VIEW-PAGE-HEARS-NO-FOCUS and LINUX-VIEW-SHOWN-AGAIN-TAKES-KEYS-UNDER-THE-POINTER, Closed; the web view
+contract's guarantee 12 has the rule). A page is still not told when another program takes the keys while it holds them
+(LINUX-VIEW-PAGE-NOT-TOLD-ANOTHER-PROGRAM-HAS-THE-KEYS, open, with its two forms of fix). The first was seen in the
+built window under a virtual display on Linux by the session that built it, a text box with its caret and style while the
+page had the keys and neither after the keys were given back; the second is seen only in the helper's test, since the
+window gives the keys back with the show of the next page. The Windows view is other code, unchanged and not run.
 A session that uses the shared workspace reported on 2026-12-17 a fault of it that the second candidate
 carries: between the server's answer to a person's change and the next read, the hub's answers held the change
 nowhere (SHARED-ANSWERED-CHANGE-ABSENT-UNTIL-THE-NEXT-READ, Closed). On `main` since 2026-12-20, used by no person

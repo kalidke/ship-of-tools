@@ -105,14 +105,29 @@ URL (a URL carries a grant).
    the time between the two). `Bounds` moves the view, and the page is laid out at the rectangle last given, hidden or shown. Three pieces serve that: `Hide` hides the window and leaves WebKit's own widget shown, unmapped under it, because GTK allocates a hidden widget no size, so a rectangle given while the view was hidden never reached the page (a page loaded into the hidden view then measured the size the view had when it was hidden); the build does the same after its first hide, so a rectangle given before the first show reaches the page; and `Show` gives the last rectangle again after the view is shown, because a view built at another rectangle than the one it is shown at has its page laid out at the build's size after the show (measured with the view built at the window's area and given the pane's). A page that sizes itself once, from a script in its head, reads the size of the rectangle the view has when its script first runs, a few milliseconds after a load begins: the rectangle given to `Open`, or the last `Bounds` before a `Navigate`; the window gives the pane's at both (fe-ui's contract). A rectangle that changes after that reaches the page's layout, not a measurement it took already; `Navigate` keeps the current page's fragment (guarantee 4); a view between pages is kept drawing out of the window's sight
    (guarantee 12a);
    `FocusView` and `FocusParent` each give the X input focus to WebKit's window or to the window's own, so the keys go to
-   the page or to the window. X gives a key to the deepest window under the pointer that selects it, at or below the focus
+   the page or to the window, and tell GTK the same by the one focus change GDK gives a window it made: wry's container is
+   a window GDK did not make, and GDK follows the X focus of its own toplevels only, so the X focus alone reached no part of
+   GTK, and the page heard no `focus` or `blur`, its `document.hasFocus()` stayed false, and a text box clicked into took
+   the keys typed with no caret drawn and no `:focus` style. With the change the GTK window turns active and WebKit's view
+   takes the focus, so the page hears `focus` when it is given the keys and `blur` when they are taken back (WebKit tells
+   `focus` two or three times at once, for the view's focus, its window's activation and the first time its frame, as for
+   any window whose activation and focus come in one change). A hide, and a parked view's unmap at its bound, tell GTK the
+   keys are gone, since X gives them back to the window when it unmaps the view that holds them; otherwise GTK gives the
+   page the focus again at the next show, with the keys at the window. The same hide takes the key selection off the view's
+   windows, as `FocusParent` does, so a view shown again takes no key, a pointer resting over it included, until the window
+   gives it the keys or a click does. X gives a key to the deepest window under the pointer that selects it, at or below the focus
    window, so the view's two X windows select no key event from `Open` until `FocusView` and again after `FocusParent`: a
    pointer resting over a view that does not hold the keys takes none of the window's. A press in the page gives the view the keyboard (the
    helper's button-press handler, no window manager needed), and the window gives it back with `FocusParent`. The helper ends when its standard input ends (the window's end is the end of its pipe) and
    the rectangle is the window's. Tests (under Xvfb, the Tests section): `helper_embeds_in_a_foreign_window` (which places it at an offset too), `a_page_lays_out_at_the_panes_size_from_its_first_report` (a page that reports its inner size after a view built at the window's area is given the pane's: pins `Show`'s second rectangle, and covers a second page and a return in a moved pane), `a_page_that_measures_itself_once_reads_the_panes_size_in_every_order_of_the_window` (a script in the page's head and its load event read the rectangle given to `Open`, and the one given while hidden before a `Navigate`, with the load finished before the show: pins `Hide`'s shown widget), `a_view_built_at_another_rectangle_has_its_page_measure_the_rectangle_it_is_given_while_hidden` (pins the build's shown widget), 
    `helper_built_hidden_shows_nothing_until_shown`, `helper_navigate_keeps_the_fragment`,
    `helper_focus_calls_move_the_keys`, `a_view_without_the_keys_takes_none_under_the_pointer` (a view at an offset rectangle, the
-   pointer over it, the window's focus, a key), `a_click_into_the_page_gives_it_the_keys`, `helper_ends_at_stdin_eof`, `a_page_sent_to_about_blank_stops_fetching_and_the_view_loads_the_next`
+   pointer over it, the window's focus, a key), `a_click_into_the_page_gives_it_the_keys`,
+   `helper_page_hears_focus_and_blur_when_the_window_moves_the_keys` (two rounds of `FocusView` and `FocusParent` and a click
+   into the page: each blur heard with the document not focused, each focus with it focused),
+   `a_page_hidden_with_the_keys_hears_blur_and_no_focus_at_the_next_show`,
+   `a_view_hidden_with_the_keys_takes_none_under_the_pointer_when_shown_again` (the keys given, a hide with no `FocusParent`, a show,
+   the pointer over the view: the window gets the key and the page does not), `helper_ends_at_stdin_eof`, `a_page_sent_to_about_blank_stops_fetching_and_the_view_loads_the_next`
    (a hidden page's timers go on, slowed; an emptied one's stop, and the same helper loads the next page).
 12a. **A view between pages is parked, so a view shown again never draws the page it left.** WebKitGTK draws nothing
    while its widget is unmapped, and when it is mapped it paints the last frame it received, so a view hidden on one page,
@@ -265,7 +280,11 @@ window's); a chord the form cannot express is not taken from the page, a stated 
 is guarantee 10, and the helper's, from GDK key values, guarantee 15. Escape is a chord like the others (the window gives it to the view of the preview pane's page only, not to the home page's, which keeps it); WebView2 treats it as an accelerator key, so the Windows view's handler sees it.
 
 Limits of the helper: a shifted digit
-or other symbol is not a chord on Linux (GDK reports its symbol). A link a person clicks inside a page's own frame, to another
+or other symbol is not a chord on Linux (GDK reports its symbol). A page hears of the keys only from the window's
+`FocusView` and `FocusParent`, a click into it and a hide: when another program takes the keys while the page holds them,
+the page hears no `blur` and `document.hasFocus()` stays true until the window moves the keys
+(LINUX-VIEW-PAGE-NOT-TOLD-ANOTHER-PROGRAM-HAS-THE-KEYS; seen once by hand under mutter 50.1 as the X window manager of its
+Xwayland, where the page's `focus` and `blur` at `FocusView` and `FocusParent` were as under Xvfb). A link a person clicks inside a page's own frame, to another
 origin, is said as `Outside` like one in the page. Not measured: that WebKitGTK marks a touch or a keyboard activation of a link as started by a person, a window manager
 (focus under click-to-focus), the window's own wgpu frame as the frame the cut shows (the client's test draws the window's frame with Xlib), hardware GL, Wayland, a desktop's
 XSETTINGS, Ubuntu 22.04 and 24.04.

@@ -166,6 +166,12 @@ fn page_for(path: &str, lan: Option<&str>) -> String {
     } else if path.starts_with("/ticker") {
         // a page that goes on by itself, as a page with a timer, a poll or a sound does
         ("text/html", "", "<!doctype html><script>setInterval(function(){fetch('/rep/tick?v=1',{cache:'no-store'})},100)</script>".to_string())
+    } else if path.starts_with("/focus") {
+        // a page that reports each `focus` and `blur` its document hears, with what `document.hasFocus()` says then
+        let body = "<!doctype html><meta charset=utf-8><style>html,body{margin:0;height:100%;background:#00aa00}</style><script>\
+             function rep(k){fetch('/rep/'+k+'?v='+document.hasFocus(),{cache:'no-store'})}rep('focusload');\
+             addEventListener('focus',function(){rep('focus')});addEventListener('blur',function(){rep('blur')})</script>";
+        ("text/html", "", body.to_string())
     } else if path.starts_with("/measure") {
         // a page that sizes itself once, as a figure sizes its canvas: it reads the view's size from a script in its head, the
         // earliest a script runs, and again when it has loaded

@@ -477,6 +477,117 @@ fn a_click_into_the_page_gives_it_the_keys() {
     assert_eq!(host_keys(&mut rig).len(), 1, "the window did not get the keys back");
 }
 
+/// Waits until the page has reported `kind` more than `before` times, and says how many it has.
+fn heard_more(rig: &Rig, kind: &str, before: usize, what: &str) -> usize {
+    let end = Instant::now() + Duration::from_secs(10);
+    loop {
+        let n = rig.server.reports(kind).len();
+        if n > before {
+            return n;
+        }
+        assert!(Instant::now() < end, "{what}: the page reported {:?} as {kind}", rig.server.reports(kind));
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
+/// The page hears `focus` when the window gives the view the keys (`FocusView`) and `blur` when it takes them back
+/// (`FocusParent`), with `document.hasFocus()` saying the same, in rounds as a person moves between the tree and the page;
+/// a click into the page gives it the focus with the keys. The page learns where the keys are in no other way. WebKit tells a
+/// page `focus` for the view's focus and again for its window's activation when the two come in one change (and once more
+/// the first time, for its frame), so only the blurs are counted.
+#[test]
+fn helper_page_hears_focus_and_blur_when_the_window_moves_the_keys() {
+    let mut rig = Rig::start(None);
+    let url = rig.page_url("/focus");
+    rig.open_helper(&url);
+    rig.tell(Tell::Show);
+    rig.server.wait_report("focusload", |_| true, 30.0);
+    rig.wait_page(RECT);
+    let (mut focus, mut blur) = (0, 0);
+    for round in 1..=3 {
+        if round < 3 {
+            rig.tell(Tell::FocusView);
+        } else {
+            rig.screen.click(RECT.width as i32 / 2, RECT.height as i32 / 2);
+        }
+        heard_more(&rig, "focus", focus, &format!("round {round}: no focus when the view was given the keys"));
+        std::thread::sleep(Duration::from_millis(300));
+        focus = rig.server.reports("focus").len();
+        rig.tell(Tell::FocusParent);
+        blur = heard_more(&rig, "blur", blur, &format!("round {round}: no blur after FocusParent"));
+    }
+    std::thread::sleep(Duration::from_millis(300));
+    let (focus, blur) = (rig.server.reports("focus"), rig.server.reports("blur"));
+    assert!(focus.iter().all(|v| v == "true"), "the document was not focused at a focus: {focus:?}");
+    assert_eq!(blur, ["false"; 3], "one blur for each taking back, with the document not focused");
+}
+
+/// A view hidden while it holds the keys gives them back, as X gives the window the focus when it unmaps the view: its page
+/// hears `blur`, and a show with no `FocusView` after it gives the page no `focus`, since the keys are the window's.
+#[test]
+fn a_page_hidden_with_the_keys_hears_blur_and_no_focus_at_the_next_show() {
+    let mut rig = Rig::start(None);
+    let url = rig.page_url("/focus");
+    rig.open_helper(&url);
+    rig.tell(Tell::Show);
+    rig.server.wait_report("focusload", |_| true, 30.0);
+    rig.wait_page(RECT);
+    rig.tell(Tell::FocusView);
+    heard_more(&rig, "focus", 0, "no focus after FocusView");
+    std::thread::sleep(Duration::from_millis(300));
+    let focus = rig.server.reports("focus").len();
+    rig.tell(Tell::Hide);
+    heard_more(&rig, "blur", 0, "no blur when the view that held the keys was hidden");
+    rig.tell(Tell::Show);
+    rig.wait_page(RECT);
+    std::thread::sleep(Duration::from_millis(1000));
+    assert_eq!(rig.server.reports("focus").len(), focus, "the page was told it had the focus at a show, with the keys at the window");
+    rig.tell(Tell::FocusView);
+    heard_more(&rig, "focus", focus, "no focus after FocusView once the view was shown again");
+}
+
+/// A view hidden with the keys gives up its key selection with them: X gives the keys back to the window at the unmap, and a
+/// view shown again with no `FocusView` takes no key under the pointer, the window does (the rule of
+/// `a_view_without_the_keys_takes_none_under_the_pointer`, after a hide that no `FocusParent` came before).
+#[test]
+fn a_view_hidden_with_the_keys_takes_none_under_the_pointer_when_shown_again() {
+    let mut rig = Rig::start(None);
+    let url = rig.page_url("/page");
+    let pane = sot_webview::Bounds { x: 40, y: 30, width: 400, height: 300 };
+    rig.open_helper_with(&[], pane, &url, vec![]);
+    rig.tell(Tell::Show);
+    loaded(&mut rig);
+    std::thread::sleep(Duration::from_millis(500));
+    let over = (pane.x + pane.width as i32 / 2, pane.y + pane.height as i32 / 2);
+    rig.screen.motion(over.0, over.1);
+    rig.tell(Tell::FocusView);
+    std::thread::sleep(Duration::from_millis(150));
+    rig.screen.key("a", &[]);
+    rig.server.wait_report("key", |k| k == "a", 10.0);
+
+    // hidden with the keys, and no FocusParent before it; shown again with the pointer still over the view
+    rig.tell(Tell::Hide);
+    std::thread::sleep(Duration::from_millis(300));
+    rig.tell(Tell::Show);
+    let end = Instant::now() + Duration::from_secs(20);
+    while rig.screen.shot(over.0, over.1, 1, 1).at(0, 0) != PAGE {
+        assert!(Instant::now() < end, "the page did not show again");
+        std::thread::sleep(Duration::from_millis(30));
+    }
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(rig.screen.focus(), rig.xid, "the X focus is on the window after the hide");
+    assert!(host_keys(&mut rig).is_empty(), "the window saw keys before any was typed");
+    rig.screen.key("y", &[]);
+    assert_eq!(host_keys(&mut rig).len(), 1, "the window did not get a key typed over a view shown again without the keys");
+    assert_eq!(rig.server.reports("key"), ["a"], "the page took a key under the pointer after a hide that gave the keys back");
+
+    // given the keys again, it takes them
+    rig.tell(Tell::FocusView);
+    std::thread::sleep(Duration::from_millis(150));
+    rig.screen.key("z", &[]);
+    rig.server.wait_report("key", |k| k == "z", 10.0);
+}
+
 /// Every key the window's own table takes from a page, in the forms the window sends them (a symbol is its unshifted key with
 /// Shift held), is told from the page as its chord and never reaches it: the text size, the help, the function keys, the
 /// focus moves, the drawers and the preview pane's Escape, on the US layout.

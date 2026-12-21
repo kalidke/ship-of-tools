@@ -11,6 +11,7 @@ use std::process::ExitCode;
 use std::rc::Rc;
 
 use gtk::glib;
+use gtk::glib::translate::{from_glib_full, ToGlibPtr};
 use gtk::prelude::{Cast, ObjectExt, WidgetExt};
 use raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle, WindowHandle, XlibWindowHandle};
 use webkit2gtk::{
@@ -252,6 +253,14 @@ impl Live {
     }
 
     fn set_visible(&mut self, on: bool) {
+        if !on {
+            // X gives the keys back to the window when it unmaps the view that holds them, and tells GTK nothing of it, so
+            // GTK is told here; otherwise GTK would give the page the focus again at the next show, with the keys at the window.
+            // The view's windows select no key event either, as after `FocusParent`: a view shown again takes no key under the
+            // pointer until it is given the keys or clicked.
+            self.tell_gtk(false);
+            self.keys(false);
+        }
         let _ = self.view.set_visible(on);
         // wry hides WebKit's widget with the window, and GTK allocates a hidden widget no size, so a rectangle given while the
         // view is hidden never reached the page (it kept the size it had when it was hidden, and a page that loaded then
@@ -351,6 +360,27 @@ impl Live {
         self.page.down_at_focus.set(if window == self.inner { self.x.keys_down() } else { [0; 32] });
         self.keys(window == self.inner);
         self.x.focus(window);
+        self.tell_gtk(window == self.inner);
+    }
+
+    /// GTK is told whether the view holds the keys, by the one focus change GDK gives a window of its own. wry's container is
+    /// a window GDK did not make (a foreign one), and GDK follows the X focus of its own toplevels only, so a move of the X
+    /// focus reaches no part of GTK: the GTK window is never active, WebKit's view never has the focus, and the page hears no
+    /// `focus` or `blur` and its `document.hasFocus()` stays false, though its keys arrive. Given the change, the GTK window
+    /// turns active or not, and its focus widget, WebKit's view, gets or loses the focus, as for a window GDK made.
+    fn tell_gtk(&self, held: bool) {
+        let Some(top) = self.view.webview().toplevel() else { return };
+        let Some(window) = top.window() else { return };
+        // SAFETY: `gdk_event_new` returns an event this code owns, given to `from_glib_full`, whose drop frees it with the
+        // reference to `window` that `to_glib_full` added; the fields set are those of a focus change.
+        let event: gtk::gdk::Event = unsafe {
+            let event = gtk::gdk::ffi::gdk_event_new(gtk::gdk::ffi::GDK_FOCUS_CHANGE);
+            (*event).focus_change.window = window.to_glib_full();
+            (*event).focus_change.send_event = 1;
+            (*event).focus_change.in_ = i16::from(held);
+            from_glib_full(event)
+        };
+        top.event(&event);
     }
 
     /// The view's windows select key events, or none.
