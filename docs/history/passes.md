@@ -4389,3 +4389,47 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       13:27 and the whole local gate was green at 13:35; it was moved onto the records commit and pushed at 13:37.
       No hosted run was started for it: the push's own run on `main` covers it. From the brief to `main`: 34
       minutes (the build 7, the move 17, the gate 8, the push 2).
+- A page's focus, two faults of the operated window and the click into a page, 2026-12-21, nine commits in three
+    parts, each part by one builder. Two fresh reviewers ran the first and the third part; the second part's three
+    commits, and the fixes the reviews asked for, were in no review. A session then operated the window built from
+    the last commit.
+    - The Linux view's focus, two commits. The first was built by 14:01: a page in the preview pane, or the home
+      page, hears `focus` and `blur` when the window moves the keys, so a text box draws its caret
+      (LINUX-VIEW-PAGE-HEARS-NO-FOCUS), and a view hidden with the keys gives them up
+      (LINUX-VIEW-SHOWN-AGAIN-TAKES-KEYS-UNDER-THE-POINTER). Its scoped local gate was green at 14:10 (380 s, on a
+      loaded computer). The review ran from 14:14 to 14:34, with probes of the helper under a virtual display beside
+      the parent commit's: no blocker, four things to fix. The second commit, built from 14:36 to 14:52, has a view
+      hidden while it is parked give up the keys at once, where they had stayed on it for up to 2 s, adds the test
+      the unmap at the bound lacked, and corrects two statements of the records. The review's fourth thing, a caret
+      still drawn after a return from another program while the keys went to the window, was the third part's to close.
+    - The second look's fixes, three commits, built by 14:09 and moved onto the first part by 14:55: the backing under
+      a spilled navigation row is opaque, and the quit question's panel with it
+      (NAV-SPILL-BACKING-SHOWED-WHAT-IS-BENEATH); the last-key cell says a chord with its modifiers
+      (LAST-KEY-CELL-DROPPED-THE-MODIFIERS); and a test pins that a page reached through a link is confined by the
+      link's target, with no change of product code.
+    - The click into a page, four commits. The event and the focus it moves were built by 14:47 and the tests of a
+      return from another program by 15:04, and the four earlier commits' tip was under them by 15:16
+      (CLICK-INTO-A-PAGE-LEFT-THE-BORDERS-ON-ANOTHER-PANE). The scoped local gate on that tip was green at 15:24
+      (336 s). The review ran from 15:18 to 15:40 and counted one blocker: with the click on record, a page hidden and
+      shown again while the person typed in another program took the rest of the typing. It found two more things a
+      person would meet (after a hide, a click on the navigation pane no longer gave that pane the focus; the wheel over
+      the pane the click left scrolled nothing) and six rules the code did not keep, the records did not state or no
+      test held. The fixes were built from 15:40 to 16:10: the helper moves the keys for the window only where the
+      window's own program has them, the pane the click left is forgotten in one place, a press hears the click that
+      came before it, and the wheel scrolls the pane the click left. Left as they were, two limits the review ran into:
+      a click made in the one frame after a focus key pressed in the page is dropped, and a press outside while the
+      preview is maximized uses up the record of the pane the click left.
+    - The scoped local gate was green on the final tip at 16:17 (334 s). It compiles the tests that need a display and
+      does not run them; the builders ran the helper's suite under a virtual display and the State fixtures on that
+      tip. The operated window's run, from 16:14 to 16:40, under a virtual display with no window manager and then
+      with one, saw 19 of 21 things working, the three parts together among them, and two wrong that are in none of the
+      three: HOME-PAGE-FIRST-KEY-LOST-AT-A-SHOW-AGAIN, the same in a window built from the commit before this
+      landing, and TABLE-CELL-FORMULA-NOT-DRAWN, not compared with an older build. No hosted run was started for the
+      branch: the local gate decided. `main` took the nine commits by fast-forward and the push ended at 16:43. From
+      the first part's build to `main`: 162 minutes (its gate 9, its review with the wait before it 24, its review's
+      items 18, the moves and the return's tests 24, the click's review with the gate inside it 24, that review's fixes
+      30, the last gate and the operated run 30, the push 3), near three times the hour this page's standard gives a
+      code change: three changes went as one landing, two of them reviewed in turn. When the three builds began is not
+      in this record.
+      Not proven: the Windows view's half, which is compiled and has not run on Windows, with a desktop test no one has
+      run; a real person's desktop, a window drawn by hardware, and macOS.

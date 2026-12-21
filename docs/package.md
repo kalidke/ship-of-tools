@@ -409,7 +409,33 @@ clicked (LINUX-VIEW-PAGE-HEARS-NO-FOCUS and LINUX-VIEW-SHOWN-AGAIN-TAKES-KEYS-UN
 contract's guarantee 12 has the rule). A page is still not told when another program takes the keys while it holds them
 (LINUX-VIEW-PAGE-NOT-TOLD-ANOTHER-PROGRAM-HAS-THE-KEYS, open, with its two forms of fix). The first was seen in the
 built window under a virtual display on Linux by the session that built it, a text box with its caret and style while the
-page had the keys and neither after the keys were given back; the second was run only in the helper's test. The Windows view is other code, unchanged and not run.
+page had the keys and neither after the keys were given back; the second was run only in the helper's test. The
+Windows view is other code. The same landing changes it in one thing: it tells the window that it took the keys, from
+WebView2's own focus callback, for the click into a page told next. That is compiled and has never run on Windows. Its
+limit there: a callback that arrives after the window has taken the keys back moves the window's focus and its border to
+the preview pane, so the keys typed next go there until the next press or focus move; and whether giving that view the
+keys takes the keyboard from another program is not measured.
+Also on `main` since 2026-12-21, used by no person: a click into a page in the preview pane moves the window's focus to
+that pane at once, so its border lights, where the page had taken the keys while the borders still showed another pane
+as the one that has them; and a press on the window outside the page returns the focus to the pane the click took it
+from, where that pane is still drawn and the focus has not moved since (a press in the agent pane or the chat focuses
+that pane, as any press there does). After a click into a page and a return from another program the page has the keys
+again, where the typed keys had gone to the window's focused pane. On Linux the window never takes the keyboard from
+another program when it gives a page the keys or takes them back, where a page that had the keys, hidden and shown
+again while the person typed in another program, had taken the rest of the typing. And the wheel over the pane the click
+left goes on scrolling that pane until the focus moves (CLICK-INTO-A-PAGE-LEFT-THE-BORDERS-ON-ANOTHER-PANE, Closed,
+which covers all four; the manual's page of keys has the rule). The click, the return and the other program's keys were
+seen in the built window under a virtual display on Linux by the session that built them, with a second program's window.
+A session then operated the window built from the landing's last commit, with real key presses, clicks and wheel steps,
+under a virtual display on Linux, first with no window manager and then under mutter as one, and saw the three fixes of
+that landing working together, a page's focus, the two faults of the second session's run and the click: of 21 things
+looked at 19 were seen working. The letters typed into a second program's window through three page changes all arrived
+there and none in a page, the wheel scrolled the agent pane after a click into the page, and a page shown again with the
+pointer over it took no key. While the other program has the keys the page still draws its caret, as the open entry
+named above says. Two things were seen wrong, neither from the three fixes and both open: after the home page is shown
+again by its key the first key pressed is lost, the same in a window built from the commit before the landing
+(HOME-PAGE-FIRST-KEY-LOST-AT-A-SHOW-AGAIN), and a formula inside a markdown table's cell is not drawn, which was not
+compared with an older build (TABLE-CELL-FORMULA-NOT-DRAWN).
 A session that uses the shared workspace reported on 2026-12-17 a fault of it that the second candidate
 carries: between the server's answer to a person's change and the next read, the hub's answers held the change
 nowhere (SHARED-ANSWERED-CHANGE-ABSENT-UNTIL-THE-NEXT-READ, Closed). On `main` since 2026-12-20, used by no person
