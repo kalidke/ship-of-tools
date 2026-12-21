@@ -50,7 +50,7 @@ absolute path on a file system the members share, with no `.` or `..` and no `~`
 ## When a command is refused
 
 - **The server is older than the change.** Goals, notes, a task's `done_when`, `goal`, `by_person` and `result`, the task state `ready` and a pointer's
-  `path` and `state` need a server that has the workspace specification's revision 8, and links between nodes need revision 9. A server that says its revision
+  `path` and `state` need a server that has the workspace specification's revision 8, links between nodes need revision 9, and a person's own top level, the list of nodes a person puts first in the order they choose, set on their own node, needs revision 11. A server that says its revision
   has what it follows and nothing newer: the session cannot queue a change that needs a later revision, and the words
   name both. A server that does not say it (revision 9 or earlier) refuses what it lacks, and the session says that the
   server may be older than the change.
