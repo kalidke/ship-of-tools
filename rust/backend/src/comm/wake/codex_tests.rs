@@ -132,18 +132,20 @@ exec "$@"
 #[test]
 fn windows_queue_help_and_request_share_one_deadline() {
     let s = Stand::new();
-    // Each step fits separately in two seconds. Only a restarted clock could accept the receipt.
+    // Each step fits separately in the four seconds, and the two together do not. Only a restarted clock could accept the
+    // receipt. The help step has three seconds to spare, for a loaded computer's process start: with 0.8 s to spare it
+    // once ran out of the bound before the request was entered. A slower computer only makes the two together longer.
     sot_platform::test_exec::write_executable(&s.file("bin/codex.exe"), r#"#!/bin/sh
 if [ "$2" = --help ]; then
-    sleep 1.2
+    sleep 1
     echo 'queue --thread --message'
 else
     echo entered > request
-    sleep 1.2
+    sleep 3.5
     echo "Queued message bbbbbbbb-1111-4222-8333-444444444444 for thread $3."
 fi
 "#);
-    let result = windows_queue(sot_containment::process(), s.env().into_iter(), &s.file("row"), THREAD, Duration::from_secs(2));
+    let result = windows_queue(sot_containment::process(), s.env().into_iter(), &s.file("row"), THREAD, Duration::from_secs(4));
     assert_eq!(s.read("row/request"), "entered\n", "the help step must finish");
     assert!(matches!(result, Queued::Unclear(_)), "{result:?}");
 }
