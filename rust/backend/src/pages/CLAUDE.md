@@ -163,7 +163,7 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   never has it, and nothing a page sends (a body, a query) sets or raises it. `states.shared` reports it for the
   requesting document, and the page channel hands it to the verbs beside the reply scope as a plain bool (`site/mod.rs`
   to `PageVerbs::serve` and `dispatch`). Confinement is `docs.open`'s, unchanged: a page outside every known workspace is
-  refused whether or not it asks for the right. The three shared verbs below check it. Limits the home page keeps: every entry that holds a right shares one origin (the rights listener's) with
+  refused whether or not it asks for the right. The three shared verbs below, and `select`, check it. Limits the home page keeps: every entry that holds a right shares one origin (the rights listener's) with
   every other, so a page holding the right opens other pages only through the `open` verb, never `window.open` (an
   opened page would hold `opener`), and keeps its own URL, which holds its nonce, out of storage that other entries
   with a right read. A page the person opens plainly is at the plain port, another origin, and shares none of its storage
@@ -194,6 +194,15 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   `HANDLER_BOUND`: a shared change or dismissal past it answers 503 `handler_timeout` with words saying it may still
   be made, so the page must not send it again but read and look in `waiting` and `refused`; a read's words say to read
   again. A JSON answer, a shared read's whole view included, is written in `READ_CHUNK` pieces, each under the 30 s write bound, as a file is.
+- The verb `select`, `{node?, open?}`, moves the project tree of the window that opened the page and is a power of the shared
+  right: a document without it is refused 403 `no_shared_scope` first, as a shared verb is, and calls nothing. Then the
+  fields: `node`, when present and not null, must be text and `open`, when present and not null, true or false, else 400
+  `bad_request` with words naming the field; an absent `node` is sent as `""` and an absent `open` as `false`. It takes an
+  action slot and goes by `goto`'s route: the window command `projects_select {node, open}` to the owner's newest live named
+  connection (`PageVerbs.window`), by its serial alone, so no other window hears it; 202, or 503 `window_gone` when none is
+  live. It needs no shared operation, so a daemon without them still sends it. The home base's document and the project
+  overview's are two documents of one grant, and a `select` from either is applied by the window while the overview shows. Tests: `site/verbs_tests.rs::a_select_needs_the_shared_right_and_well_formed_fields`,
+  `a_select_with_no_window_is_window_gone` and `tests/page_channel.rs::a_select_reaches_only_the_window_that_opened_the_page`.
 - A site's POST channel admits a live site capability first (prefix nonce or explicit pool secret), then requires
   `Origin` to equal `http://` plus the request's own `Host`. Missing, null, repeated or foreign origins are refused
   with 403 `forbidden`; a missing nonce is a file 404. No command runs before these checks. GET and HEAD remain files;
@@ -214,7 +223,7 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   including after a bad JSON object or verb. Verb answers are JSON with `Cache-Control: no-store`: success has
   `ok: true`, refusal has `error` and `code`.
 - One `PageVerbs` supplies three bounded budgets shared by all prefix and pool listeners: four POST body readers,
-  four `states` handlers and four action handlers (`goto`, `open`, `reply`), each `MAX_IN_FLIGHT`. The body
+  four `states` handlers and four action handlers (`goto`, `open`, `reply`, `select`), each `MAX_IN_FLIGHT`. The body
   reader releases its slot once it has consumed the bounded body, before the decoded verb takes its own handler
   slot. Excess work answers 503 `server_busy`: a body admission refusal closes without reading, while a handler
   admission refusal has consumed its body and keeps the connection unless requested closed. A handler waits at most

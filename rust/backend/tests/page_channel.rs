@@ -720,6 +720,27 @@ async fn a_go_to_reaches_only_the_window_that_opened_the_page() {
     tokio::join!(no_command(&mut old), no_command(&mut newest));
 }
 
+/// `select` goes by `goto`'s route: to the window that opened the page, and to no other, whichever is newer; a page without
+/// the shared right is refused and no command is sent.
+#[tokio::test]
+async fn a_select_reaches_only_the_window_that_opened_the_page() {
+    let _serial = SERIAL.lock().await;
+    let (env, mut old) = setup("page-select-route").await;
+    let site_a = queue_shared(&env, &mut old).await;
+    let mut b = window(&env, "window-b").await;
+    let site_b = queue_shared(&env, &mut b).await;
+    let mut newest = window(&env, "window-a").await;
+    assert_eq!(site_a.post(json!({"verb": "select", "node": "n1", "open": true})).await.status, 202);
+    assert_eq!(command(&mut newest, "projects_select").await, json!({"node": "n1", "open": true}));
+    tokio::join!(no_command(&mut old), no_command(&mut b));
+    assert_eq!(site_b.post(json!({"verb": "select"})).await.status, 202);
+    assert_eq!(command(&mut b, "projects_select").await, json!({"node": "", "open": false}));
+    tokio::join!(no_command(&mut old), no_command(&mut newest));
+    let ordinary = queue(&env, &mut old).await;
+    ordinary.post(json!({"verb": "select", "node": "n1"})).await.code(403, "no_shared_scope");
+    tokio::join!(no_command(&mut old), no_command(&mut b), no_command(&mut newest));
+}
+
 #[tokio::test]
 async fn a_verb_without_its_sites_capability_or_from_another_origin_is_refused() {
     let _serial = SERIAL.lock().await;

@@ -742,3 +742,63 @@ async fn only_a_reply_gets_the_longer_deadline_on_a_grant_with_a_reply_scope() {
     assert!(took >= Duration::from_secs(6), "{took:?}");
     remove_root(OWNER);
 }
+
+/// `select` is answered only to a document holding the shared right, whether or not the daemon has the shared operations,
+/// and only for well-formed fields; a refused one sends no command. An absent node is sent as `""` and an absent open as
+/// `false`, and a null is as absent.
+#[tokio::test]
+async fn a_select_needs_the_shared_right_and_well_formed_fields() {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("index.html"), "<p>page</p>").unwrap();
+    const OWNER: u64 = 8_000_000_091;
+    let site = || Site::plain(root.path().to_path_buf());
+    let ordinary = set_root(OWNER, site()).unwrap();
+    let shared = set_root_scoped(OWNER, site(), "index.html", ReplyScope::None, true).unwrap();
+    let (fe, mut commands) = tokio::sync::broadcast::channel(16);
+    let verbs = Arc::new(PageVerbs::new(
+        Arc::new(|| Ok(Vec::new())), Arc::new(|_| Err("no row".into())),
+        Arc::new(|_| Some(crate::clients::ActiveFrontend { serial: 42, handle: "fe@test".into() })), fe));
+    let (addr, plain) = (serve_posts(verbs.clone()).await, serve_plain_posts(verbs).await);
+    let (status, answer) = post_json(plain, &ordinary, json!({"verb": "select", "node": "n1", "open": true})).await;
+    assert_eq!((status, answer["code"].as_str()), (403, Some("no_shared_scope")), "{answer}");
+    assert!(answer["error"].as_str().unwrap().contains("[home] page"), "{answer}");
+    assert!(commands.try_recv().is_err(), "a document without the right sent a command");
+    for (request, words) in [
+        (json!({"verb": "select", "node": 7}), "node"),
+        (json!({"verb": "select", "node": ["n1"]}), "node"),
+        (json!({"verb": "select", "node": "n1", "open": "yes"}), "open"),
+        (json!({"verb": "select", "open": 1}), "open"),
+    ] {
+        let (status, answer) = post_json(addr, &shared, request.clone()).await;
+        assert_eq!((status, answer["code"].as_str()), (400, Some("bad_request")), "{request}: {answer}");
+        assert!(answer["error"].as_str().unwrap().contains(words), "the words name the field: {answer}");
+        assert!(commands.try_recv().is_err(), "{request}: a malformed select sent a command");
+    }
+    for (request, node, open) in [
+        (json!({"verb": "select", "node": "n1", "open": true}), "n1", true),
+        (json!({"verb": "select", "node": "n1"}), "n1", false),
+        (json!({"verb": "select"}), "", false),
+        (json!({"verb": "select", "node": null, "open": null}), "", false),
+        (json!({"verb": "select", "open": true}), "", true),
+    ] {
+        let (status, answer) = post_json(addr, &shared, request.clone()).await;
+        assert_eq!((status, answer["ok"].clone()), (202, json!(true)), "{request}: {answer}");
+        let sent = commands.try_recv().expect("the command");
+        assert_eq!((sent.cmd.as_str(), sent.args.clone(), sent.target_serial, sent.target.as_deref()), ("projects_select", json!({"node": node, "open": open}), Some(42), Some("fe@test")), "{request}");
+    }
+    remove_root(OWNER);
+}
+
+/// `select` and `shared.projects` answer as `goto` does when the grant's window is away: 503 `window_gone` for the first,
+/// and nothing of the second needs a window.
+#[tokio::test]
+async fn a_select_with_no_window_is_window_gone() {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("index.html"), "<p>page</p>").unwrap();
+    const OWNER: u64 = 8_000_000_092;
+    let shared = set_root_scoped(OWNER, Site::plain(root.path().to_path_buf()), "index.html", ReplyScope::None, true).unwrap();
+    let addr = serve_posts(Arc::new(plain_verbs())).await;
+    let (status, answer) = post_json(addr, &shared, json!({"verb": "select", "node": "n1"})).await;
+    assert_eq!((status, answer["code"].as_str()), (503, Some("window_gone")), "{answer}");
+    remove_root(OWNER);
+}

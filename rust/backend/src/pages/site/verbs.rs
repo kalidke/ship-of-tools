@@ -254,6 +254,9 @@ impl PageVerbs {
         if matches!(verb, "shared.read" | "shared.change" | "shared.dismiss") {
             return self.shared_verb(capability, shared, verb, body, permit).await;
         }
+        if verb == "select" {
+            return self.select(capability, shared, body);
+        }
         // No HTTP verb confirms or types a reply.
         if !matches!(verb, "goto" | "open" | "reply") {
             return Ok(bad_request_value());
@@ -403,6 +406,45 @@ impl PageVerbs {
     }
 }
 
+impl PageVerbs {
+    /// `select`, `{node?, open?}`: the shared right first, as the shared verbs check it, then the fields, then the window
+    /// command `projects_select {node, open}` by `goto`'s route (the grant owner's newest live named connection). An absent
+    /// or null `node` is sent as `""` and an absent or null `open` as `false`.
+    fn select(&self, capability: &Capability, shared: bool, body: &Value) -> Result<(&'static str, Value)> {
+        if !shared {
+            return Ok(("403 Forbidden", error("no_shared_scope",
+                "the shared verbs answer only the page set as the home page in the window's settings ([home] page)")));
+        }
+        let field = |name: &str| body.get(name).filter(|v| !v.is_null());
+        let node = match field("node") {
+            None => "",
+            Some(v) => match v.as_str() {
+                Some(node) => node,
+                None => return Ok(("400 Bad Request", error("bad_request", "node must be the text of a node's id"))),
+            },
+        };
+        let open = match field("open") {
+            None => false,
+            Some(v) => match v.as_bool() {
+                Some(open) => open,
+                None => return Ok(("400 Bad Request", error("bad_request", "open must be true or false"))),
+            },
+        };
+        if !capability.live() { return Ok(grant_gone()); }
+        let Some(window) = (self.window)(capability.owner()) else {
+            return Ok(window_gone());
+        };
+        let evt = FeCommandEvt {
+            v: 1, cmd: "projects_select".into(), args: json!({"node": node, "open": open}),
+            target: Some(window.handle), target_serial: Some(window.serial),
+        };
+        if self.fe.send(evt).is_err() {
+            return Ok(window_gone());
+        }
+        Ok(("202 Accepted", json!({"ok": true})))
+    }
+}
+
 fn page_inside(root: &Path, page: &str) -> Option<(Site, String)> {
     let page = Path::new(page);
     if !page.is_absolute() { return None; }
@@ -426,7 +468,7 @@ fn window_gone() -> (&'static str, Value) {
 }
 
 fn bad_request_value() -> (&'static str, Value) {
-    ("400 Bad Request", error("bad_request", "expected states, goto, open or reply with the required fields"))
+    ("400 Bad Request", error("bad_request", "expected states, goto, open, reply, select or a shared verb with the required fields"))
 }
 
 async fn bad_request(stream: &mut TcpStream, keep: bool) -> Result<bool> {
