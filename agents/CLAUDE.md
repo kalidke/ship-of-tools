@@ -184,7 +184,7 @@ of each.
    subagent starts, nested launches, a foreign capsule, disabled hooks and bootstrap failures receive no recovery text.
    On refusal the first script to claim the warning for this row and conversation prints only
    `systemMessage`. Further refusals stay silent until an ownership check succeeds. The binding script
-   leaves only that check a channel to the host. Messaging owns that check and the Windows dispatcher's live parent.
+   leaves only that check a channel to the host. Messaging owns that check.
    The source names and output shape come from the installed Codex 0.171.0 schemas. Live delivery awaits the check
    in `CODEX-ROOT-THREAD-HOOKS`. The binding command runs independently at the same event.
    The installer publishes the plugin in the versioned Codex cache on Unix, replacing the product's whole folder.

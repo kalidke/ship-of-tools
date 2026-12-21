@@ -4,8 +4,8 @@ The Windows row cache takes its work-state scripts from `comm/adapters/codex/hoo
 adds conversation binding at session start and prompt submission, context recovery at session start
 and the standing selection on prompt submission.
 Each command runs through Windows PowerShell 5.1 and the absolute Git Bash in the row.
-`comm-windows.sh` waits for the hook so its shell stays in the process tree. On every system the
-first failed identity check for a row and conversation returns only a `systemMessage` warning.
+On every system the first failed identity check for a row and conversation returns only a
+`systemMessage` warning.
 Further refusals stay silent until a check succeeds. The warning is separate from the heartbeat
 tick. A refused session writes no work state. The shared hooks remove native jq's
 line-ending CR from identifiers and registry fields. The bootstrap starts with `[sot-comm] ` so

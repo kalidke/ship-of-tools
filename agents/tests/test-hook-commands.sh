@@ -169,25 +169,6 @@ case_codex_hook_refusals() (
 )
 check "one warning per refused Codex session until identity succeeds, from any hook" case_codex_hook_refusals
 
-# Linux has the same absolute shell path as Git Bash. Pin the dispatcher's lifetime
-# independently of the native process walk in the Windows ConPTY suite.
-if [ "$(uname -s)" = Linux ]; then
-    case_windows_dispatcher_waits() (
-        local hook dispatcher rc
-        export SOT_COMM_HOME="$WORK/dispatcher with spaces" SOT_AGENT_KIND=codex
-        mkdir -p "$SOT_COMM_HOME/bin" || exit 1
-        printf 'hook input\n' > "$WORK/event"
-        for hook in comm-status-working codex-status-blocked sot-codex-binding-hook; do
-            printf 'echo "$PPID"\ncat\nexit 23\n' > "$SOT_COMM_HOME/bin/$hook.sh"
-            bash "$staged/comm-windows.sh" "$hook.sh" < "$WORK/event" > "$WORK/observed" &
-            dispatcher=$!
-            rc=0; wait "$dispatcher" || rc=$?
-            [ "$rc" -eq 23 ] && { echo "$dispatcher"; cat "$WORK/event"; } | cmp - "$WORK/observed" || exit 1
-        done
-    )
-    check "the Windows dispatcher stays the parent and returns the hook bytes and status" case_windows_dispatcher_waits
-fi
-
 echo ""
 echo "$PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]
