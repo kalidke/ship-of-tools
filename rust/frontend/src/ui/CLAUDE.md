@@ -2237,16 +2237,19 @@ the glue (the ask, the install, expanding a row, the keys). Rules, each with its
   connection's end left unanswered gives no event. An `unchanged` reply keeps the rows. Tests:
   `the_root_row_says_why_the_hub_gave_no_tree_and_unchanged_keeps_the_rows` (native State fixture), and
   `an_unchanged_answer_keeps_the_rows_and_the_revision`.
-- The rows, in order: the root `Projects` with its status word; the answer's `top` in the answer's order; `Other projects`
-  holding the answer's `others` (absent when there are none); the `Sandbox`. A node's row opens onto one group row,
+- The rows, in order: the root `Projects` with its status word; the answer's `top` in the answer's order; `Others`
+  holding the answer's `others` (absent when there are none); the `Sandbox`. The group is named `Others`, not for projects: it
+  holds every node the person sees that is at no top level, of any type, and the overview page's own group of them is headed
+  `Other projects you can see` for the same set, so the window does not use that word for rows that may be papers or
+  instruments. A node's row opens onto one group row,
   `Subprojects (n)`, which opens onto the answer's `parts` in its order; a node with no parts does not open. A node of another type
   than project carries its type word. A node that is part of two is listed under each, each row with its own identity: a
-  row's id is its path from the top (`projects:t/<id>/<id>`, `projects:o/...` under `Other projects`, each id escaped for `/`,
+  row's id is its path from the top (`projects:t/<id>/<id>`, `projects:o/...` under `Others`, each id escaped for `/`,
   `#` and `%`), so a node open in two places keeps two cursors apart, and rows are made only for what the person has opened, so a cycle
   in the answer is never followed beyond the keys that opened it. An id the answer does not hold has no row and is not counted;
   one listed twice has one. The other five groups of the plan (Chats, Code, Data, Results, References) are not drawn: a group
   appears with the piece that fills it. An answer with an empty `top` and nothing chosen, whose `others` holds the projects,
-  is the root, `Other projects` and the Sandbox. Tests:
+  is the root, `Others` and the Sandbox. Tests:
   `a_projects_mode_lists_the_persons_top_level_then_other_projects_then_every_session_in_the_sandbox` (the done test),
   `the_rows_follow_the_answers_order_and_a_paper_carries_its_type`,
   `an_open_node_lists_its_parts_under_one_group_and_a_node_part_of_two_is_listed_under_each`,
@@ -2278,14 +2281,15 @@ the glue (the ask, the install, expanding a row, the keys). Rules, each with its
   into an open one, Left closes an open row and else goes to the parent, and Enter on a row that is not a session is Right.
   `Shift+Left` and `Shift+Right` stay the one binding `workspace.cycle_prev` and `_next`; in the navigation pane in Projects mode
   (`State::projects_cycle_key`, called by `navigation_chords` before the cycle) its act is chosen by the cursor's row
-  (`projects::project_step`): on a project's row, its `Subprojects` row or a row inside a project it moves the cursor to the
-  previous or next top-level project by the rows' order (from a row inside a top-level project, the one before and the one after
-  that project; from a row under `Other projects`, the previous is the last top-level project and there is no next; where there is
-  none the cursor stays); on a session's row and on the root, `Other projects` and `Sandbox` rows it is the session cycle. Outside
+  (`projects::project_step`): on a node's row, its `Subprojects` row or a row inside a node it moves the cursor over one
+  sequence in the tree's order, the node rows at the top level and then, while `Others` is open, the node rows under it, of
+  whatever type; a row inside a node counts as that node, so from there the keys go to the node before and the one after it,
+  and at either end of the sequence the cursor stays; on a session's row and on the root, `Others` and `Sandbox` rows it is the
+  session cycle. Outside
   Projects mode, or with another pane holding the keys, nothing changes. Tests:
   `p_is_the_projects_mode_and_shift_p_is_the_pin`, `p_enters_the_projects_mode_and_shift_p_pins`,
-  `shift_arrows_choose_a_top_level_project_on_project_rows_and_decline_on_the_rest`,
-  `shift_arrows_choose_a_top_level_project_in_the_projects_tree`. A typed key is never logged (`enter_mode`'s one line names the mode).
+  `shift_arrows_move_over_the_top_level_then_others_and_decline_on_the_rest`,
+  `shift_arrows_choose_a_top_level_project_in_the_projects_tree` (the fixture keeps its name). A typed key is never logged (`enter_mode`'s one line names the mode).
 - Limits: the panes to the right do not change with the cursor (the overview page is a later piece); the tree sends nothing to
   the daemon but the session lists and the read; it has no `select`, no page verb, no session placed in a project, no chats or
   places, no `Primary+Enter`, `Primary+n`, `Primary+Shift+p` or `Primary+o` in this mode; the person's top level is read, never

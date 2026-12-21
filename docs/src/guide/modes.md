@@ -147,7 +147,7 @@ names another.
 Projects mode shows the shared workspace your hub's daemon has joined as a tree. The first
 row, `Projects`, carries the workspace's name, or why there is no tree; a workspace whose name
 your copy does not hold leaves the row as `Projects`. Beneath
-it come your top-level projects in your own order, then `Other projects` (left out when there
+it come your top-level projects in your own order, then `Others` (left out when there
 are none) and last the `Sandbox`. The Sandbox holds every session of every computer this
 window is connected to, drawn as the Sessions list draws them, with the same marks; `Enter`
 on one shows it, as it does in Sessions mode. A project opens onto one `Subprojects` row with
@@ -158,8 +158,10 @@ type after its name. Everything you open is kept as you leave it when you switch
 The keys are the tree's own: `ArrowUp` and `ArrowDown` move by row, `ArrowRight` opens a row and,
 on an open one, goes in, `ArrowLeft` closes an open row and otherwise goes to its parent, and
 `Enter` on a row that is not a session does what `ArrowRight` does. `Shift+ArrowLeft` and
-`Shift+ArrowRight` move the cursor to the previous and next top-level project when it is on a
-project or inside one; on a session, the `Projects` row, `Other projects` and the `Sandbox` they
+`Shift+ArrowRight` move the cursor to the previous and next project in the order the tree shows
+them (your top-level projects, then, while `Others` is open, the rows under it) when it is on a
+project or inside one, from a row inside a project to the project before or after that one; at
+either end the cursor stays. On a session, the `Projects` row, `Others` and the `Sandbox` they
 switch session as everywhere.
 
 When no shared workspace is joined on the hub, the `Projects` row says so in the words of the

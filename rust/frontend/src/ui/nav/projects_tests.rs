@@ -107,7 +107,7 @@ fn the_root_row_says_what_the_hub_said_and_with_no_tree_only_the_sandbox_is_bene
     assert_eq!((when(&offline()).contains("not connected"), when(&Hub::Up)), (true, "Projects · Demo lab".to_string()));
 }
 
-/// An answer's rows come in the answer's order; a node of another type than project carries its type word; `Other projects`
+/// An answer's rows come in the answer's order; a node of another type than project carries its type word; `Others`
 /// is absent when there are none; the Sandbox is last and does not open when it holds nothing.
 #[test]
 fn the_rows_follow_the_answers_order_and_a_paper_carries_its_type() {
@@ -115,18 +115,18 @@ fn the_rows_follow_the_answers_order_and_a_paper_carries_its_type() {
     let rows = view.rows(&Hub::Up, &open(&["projects:sandbox"]), vec![session("alpha"), session("bravo")]);
     assert_eq!(
         labels(&rows),
-        ["Projects · Demo lab", "  Delta", "  Atlas", "  Ember · paper", "  Other projects", "  Sandbox", "    alpha", "    bravo"]
+        ["Projects · Demo lab", "  Delta", "  Atlas", "  Ember · paper", "  Others", "  Sandbox", "    alpha", "    bravo"]
     );
     assert!(rows[1].node.has_children && !rows[3].node.has_children, "Delta has a part and Ember has none");
     let none = ProjectsRead { others: Vec::new(), ..answer() };
     let rows = held(none).rows(&Hub::Up, &open(&["projects:sandbox"]), Vec::new());
     assert_eq!(ids(&rows).last().copied(), Some("projects:sandbox"));
-    assert!(!ids(&rows).contains(&"projects:others"), "Other projects stays when there are none");
+    assert!(!ids(&rows).contains(&"projects:others"), "Others stays when there are none");
     assert!(!rows.last().unwrap().node.has_children, "an empty Sandbox does not open");
 }
 
 /// A person whose copy shows no project as part of the workspace itself, on a server that keeps links, gets an answer with
-/// no top level and nothing chosen: the rows are the root, `Other projects` holding every project, and the Sandbox.
+/// no top level and nothing chosen: the rows are the root, `Others` holding every project, and the Sandbox.
 #[test]
 fn an_answer_with_no_top_level_has_the_root_other_projects_and_the_sandbox() {
     let mut a = answer();
@@ -136,13 +136,13 @@ fn an_answer_with_no_top_level_has_the_root_other_projects_and_the_sandbox() {
     let view = held(a);
     let rows = view.rows(&Hub::Up, &open(&[]), vec![session("alpha")]);
     assert_eq!(ids(&rows), ["projects:", "projects:others", "projects:sandbox"]);
-    assert!(rows[1].node.has_children, "Other projects opens");
+    assert!(rows[1].node.has_children, "Others opens");
     let rows = view.rows(&Hub::Up, &open(&["projects:others"]), vec![session("alpha")]);
     assert_eq!(
         labels(&rows),
-        ["Projects · Demo lab", "  Other projects", "    Atlas", "    Beacon", "    Cinder", "    Delta", "    Ember · paper", "    Flint", "  Sandbox"]
+        ["Projects · Demo lab", "  Others", "    Atlas", "    Beacon", "    Cinder", "    Delta", "    Ember · paper", "    Flint", "  Sandbox"]
     );
-    assert!(ids(&rows)[2..8].iter().all(|id| id.starts_with("projects:o/")), "each is listed under Other projects");
+    assert!(ids(&rows)[2..8].iter().all(|id| id.starts_with("projects:o/")), "each is listed under Others");
     let none = ProjectsRead { others: Vec::new(), ..answer() };
     assert_eq!(ids(&held(ProjectsRead { top: Vec::new(), ..none }).rows(&Hub::Up, &open(&[]), Vec::new())), ["projects:", "projects:sandbox"]);
 }
@@ -166,7 +166,7 @@ fn an_open_node_lists_its_parts_under_one_group_and_a_node_part_of_two_is_listed
             "      Beacon",
             "      Cinder",
             "  Ember · paper",
-            "  Other projects",
+            "  Others",
             "    Flint",
             "  Sandbox",
         ]
@@ -203,7 +203,7 @@ fn an_id_the_answer_does_not_hold_has_no_row_and_a_repeated_one_is_listed_once()
     a.top = ["delta", "missing", "delta", "atlas"].map(String::from).to_vec();
     a.nodes.get_mut("atlas").unwrap().parts = ["gone", "beacon", "beacon"].map(String::from).to_vec();
     let rows = held(a).rows(&Hub::Up, &open(&["projects:t/atlas", "projects:t/atlas#subprojects"]), Vec::new());
-    assert_eq!(labels(&rows)[1..7], ["  Delta", "  Atlas", "    Subprojects (1)", "      Beacon", "  Other projects", "  Sandbox"]);
+    assert_eq!(labels(&rows)[1..7], ["  Delta", "  Atlas", "    Subprojects (1)", "      Beacon", "  Others", "  Sandbox"]);
     assert_eq!(ids(&rows).iter().filter(|id| **id == "projects:t/delta").count(), 1);
 }
 
@@ -241,12 +241,16 @@ fn an_unchanged_answer_keeps_the_rows_and_the_revision() {
     assert!(!ProjectsView::default().told(SharedProjectsReply::Unchanged { revision: 3 }), "nothing held, nothing to keep");
 }
 
-/// Shift+ArrowLeft and Shift+ArrowRight on each kind of row of the opened tree: on a project or inside one they move to the
-/// previous or next top-level project, and stay where there is none; under `Other projects` the previous is the last top-level
-/// project and there is no next; on the root, `Other projects`, the Sandbox and a session they are not taken.
+/// Shift+ArrowLeft and Shift+ArrowRight on each kind of row of the opened tree: they move over one sequence in the tree's
+/// order, the top level's rows and then, while `Others` is open, its rows, of whatever type; a row inside a node counts as the
+/// node; at either end the cursor stays; on the root, `Others`, the Sandbox and a session they are not taken.
 #[test]
-fn shift_arrows_choose_a_top_level_project_on_project_rows_and_decline_on_the_rest() {
-    let view = held(answer());
+fn shift_arrows_move_over_the_top_level_then_others_and_decline_on_the_rest() {
+    // Two others, the second a paper: the type filters nothing.
+    let mut two = answer();
+    two.others = vec!["flint".to_string(), "gamma".to_string()];
+    two.nodes.insert("gamma".to_string(), project("Gamma", "paper", &[]));
+    let view = held(two);
     let all = open(&[
         "projects:t/delta",
         "projects:t/delta#subprojects",
@@ -261,7 +265,8 @@ fn shift_arrows_choose_a_top_level_project_on_project_rows_and_decline_on_the_re
     ]);
     let rows = view.rows(&Hub::Up, &all, vec![session("alpha")]);
     let at = |id: &str| rows.iter().position(|r| r.node.id == id).unwrap_or_else(|| panic!("no row {id}: {:?}", ids(&rows)));
-    let (delta, atlas, ember) = (at("projects:t/delta"), at("projects:t/atlas"), at("projects:t/ember"));
+    let (delta, atlas, ember, flint, gamma) =
+        (at("projects:t/delta"), at("projects:t/atlas"), at("projects:t/ember"), at("projects:o/flint"), at("projects:o/gamma"));
     let step = |from: &str, forward: bool| project_step(&rows, at(from), forward);
     for (from, previous, next) in [
         ("projects:t/delta", Some(None), Some(Some(atlas))),
@@ -270,10 +275,13 @@ fn shift_arrows_choose_a_top_level_project_on_project_rows_and_decline_on_the_re
         ("projects:t/atlas", Some(Some(delta)), Some(Some(ember))),
         ("projects:t/atlas/beacon", Some(Some(delta)), Some(Some(ember))),
         ("projects:t/atlas/beacon/atlas", Some(Some(delta)), Some(Some(ember))),
-        ("projects:t/ember", Some(Some(atlas)), Some(None)),
-        ("projects:o/flint", Some(Some(ember)), Some(None)),
-        ("projects:o/flint#subprojects", Some(Some(ember)), Some(None)),
-        ("projects:o/flint/beacon", Some(Some(ember)), Some(None)),
+        // The last top-level row goes on to the first row under Others, and back.
+        ("projects:t/ember", Some(Some(atlas)), Some(Some(flint))),
+        ("projects:o/flint", Some(Some(ember)), Some(Some(gamma))),
+        ("projects:o/flint#subprojects", Some(Some(ember)), Some(Some(gamma))),
+        ("projects:o/flint/beacon", Some(Some(ember)), Some(Some(gamma))),
+        // The last row stays, and a row of another type than project is a row of the sequence.
+        ("projects:o/gamma", Some(Some(flint)), Some(None)),
         ("projects:", None, None),
         ("projects:others", None, None),
         ("projects:sandbox", None, None),
@@ -281,4 +289,8 @@ fn shift_arrows_choose_a_top_level_project_on_project_rows_and_decline_on_the_re
     ] {
         assert_eq!((step(from, false), step(from, true)), (previous, next), "{from}");
     }
+    // While Others is closed it has no rows, so the sequence ends at the top level's last.
+    let closed = held(answer()).rows(&Hub::Up, &open(&[]), Vec::new());
+    let ember = closed.iter().position(|r| r.node.id == "projects:t/ember").expect("Ember's row");
+    assert_eq!(project_step(&closed, ember, true), Some(None));
 }

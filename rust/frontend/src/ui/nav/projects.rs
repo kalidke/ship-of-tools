@@ -10,7 +10,7 @@ pub(in crate::ui) const ROOT_ID: &str = "projects:";
 const OTHERS_ID: &str = "projects:others";
 const SANDBOX_ID: &str = "projects:sandbox";
 
-/// The scope of a project row: under the person's top level, or under `Other projects`.
+/// The scope of a project row: under the person's top level, or under `Others`.
 const TOP: &str = "t";
 const OTHER: &str = "o";
 
@@ -87,9 +87,9 @@ impl ProjectsView {
         (!words.is_empty()).then(|| words.join(" · "))
     }
 
-    /// The tree's rows, whole, in order: the root with its status word; the top level in the answer's order; `Other
-    /// projects` holding the answer's others; the Sandbox holding `sandbox`. Rows are made only for what the person has
-    /// opened (`open`, by row id), and a row's id is its path from the top, so a node open in two places keeps two
+    /// The tree's rows, whole, in order: the root with its status words; the top level in the answer's order; `Others`
+    /// holding the answer's others; the Sandbox holding `sandbox`. Rows are made only for what the person has opened
+    /// (`open`, by row id), and a row's id is its path from the top, so a node open in two places keeps two
     /// cursors apart and a cycle in the answer is never followed beyond what is open. `hub` is the hub's state: a hub the
     /// window does not dial replaces the status words and drops the tree, a hub whose connection is down keeps a held tree
     /// and says it may be out of date; either way the Sandbox is left alone.
@@ -110,7 +110,7 @@ impl ProjectsView {
             }
             let others = distinct(&tree.others, tree);
             if !others.is_empty() {
-                walk.rows.push(row(plain(OTHERS_ID, "projects_others", "Other projects".to_string(), true), 1, open));
+                walk.rows.push(row(plain(OTHERS_ID, "projects_others", "Others".to_string(), true), 1, open));
                 if open.contains(OTHERS_ID) {
                     for id in others {
                         walk.node(OTHER, &mut vec![id], 2);
@@ -128,21 +128,22 @@ impl ProjectsView {
 }
 
 /// What the cursor's Shift+ArrowLeft and Shift+ArrowRight do on the row at `at` in the Projects tree: `None` when the row
-/// is not a project or inside one (the root, `Other projects`, the Sandbox, a session), where the keys are the session
-/// cycle; otherwise `Some` of the row to move the cursor to, itself `None` where there is no such project and the cursor
-/// stays. From a row inside a top-level project, the one before and the one after that project; from a row under `Other
-/// projects` the one before is the last top-level project and there is none after.
+/// is not a node's row or inside one (the root, `Others`, the Sandbox, a session), where the keys are the session cycle;
+/// otherwise `Some` of the row to move the cursor to, itself `None` where there is none and the cursor stays. The rows
+/// that count are one sequence in the tree's order: the node rows at the top level, then those under `Others` while that
+/// row is open, whatever their type; a row inside a node counts as the node it is inside, so from there the keys go to
+/// the node before and the one after it.
 pub(in crate::ui) fn project_step(rows: &[TreeRow], at: usize, forward: bool) -> Option<Option<usize>> {
     let scope = |r: &TreeRow| r.node.payload.get("scope").and_then(|v| v.as_str()).unwrap_or_default().to_string();
-    let here = rows.get(at).filter(|r| matches!(r.node.kind.as_str(), "project" | "project_group"))?;
-    let tops: Vec<usize> =
-        rows.iter().enumerate().filter(|(_, r)| r.node.kind == "project" && scope(r) == TOP && r.depth == 1).map(|(i, _)| i).collect();
-    if scope(here) == OTHER {
-        return Some(if forward { None } else { tops.last().copied() });
-    }
-    let own = tops.iter().rposition(|&i| i <= at)?;
-    let target = if forward { tops.get(own + 1).copied() } else { own.checked_sub(1).map(|p| tops[p]) };
-    Some(target)
+    rows.get(at).filter(|r| matches!(r.node.kind.as_str(), "project" | "project_group"))?;
+    let heads: Vec<usize> = rows
+        .iter()
+        .enumerate()
+        .filter(|(_, r)| r.node.kind == "project" && ((scope(r) == TOP && r.depth == 1) || (scope(r) == OTHER && r.depth == 2)))
+        .map(|(i, _)| i)
+        .collect();
+    let own = heads.iter().rposition(|&i| i <= at)?;
+    Some(if forward { heads.get(own + 1).copied() } else { own.checked_sub(1).map(|p| heads[p]) })
 }
 
 /// One walk of the answer's nodes into rows.

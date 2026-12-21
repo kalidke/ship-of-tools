@@ -21,7 +21,7 @@ fn part(name: &str, kind: &str, parts: &[&str]) -> ProjectNode {
 }
 
 /// A made-up answer: the person's top level is Delta, Atlas and Ember (a paper); Atlas and Beacon are parts of each other (a
-/// cycle); Cinder is a part of Atlas and of Delta; Flint is listed under Other projects.
+/// cycle); Cinder is a part of Atlas and of Delta; Flint is listed under Others.
 fn answer(revision: u64) -> ProjectsRead {
     ProjectsRead {
         revision,
@@ -141,7 +141,7 @@ impl State {
 
     /// The done test. The person presses `p` in the navigation pane: the hub is asked once with no revision and no other
     /// computer is asked; until it answers the root says so and the Sandbox is there; its answer lists the person's top
-    /// level in the answer's order, then Other projects, then the Sandbox, which opens onto every connected computer's
+    /// level in the answer's order, then Others, then the Sandbox, which opens onto every connected computer's
     /// sessions (the Sessions tree's own rows); another computer's answer is not the hub's and changes nothing.
     #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
     pub(in crate::ui) fn a_projects_mode_lists_the_persons_top_level_then_other_projects_then_every_session_in_the_sandbox(
@@ -161,7 +161,7 @@ impl State {
             s.projects_told(w, A, SharedProjectsReply::Tree(answer(7)))?;
             let listed = s.projects_rows();
             anyhow::ensure!(
-                listed == ["Projects · Demo lab", "  Delta", "  Atlas", "  Ember · paper", "  Other projects", "  Sandbox"],
+                listed == ["Projects · Demo lab", "  Delta", "  Atlas", "  Ember · paper", "  Others", "  Sandbox"],
                 "the answer's rows: {listed:?}"
             );
             anyhow::ensure!(s.nav.tree().rows()[0].expanded, "the root is not open");
@@ -347,10 +347,10 @@ impl State {
         })
     }
 
-    /// Shift+Left and Shift+Right in the Projects tree: on a project's row or a row inside one the cursor moves to the
-    /// previous or next top-level project and stays where there is none; under Other projects the previous is the last
-    /// top-level project and there is no next. On the root, Other projects, the Sandbox and a session they are the session
-    /// cycle: the Projects tree takes none of them. Outside the mode, and with another pane holding the keys, it takes none.
+    /// Shift+Left and Shift+Right in the Projects tree: the cursor moves over one sequence in the tree's order, the top
+    /// level's rows and then those under Others while it is open, a row inside a node counting as the node, and stays at
+    /// either end. On the root, Others, the Sandbox and a session they are the session cycle: the Projects tree takes none
+    /// of them. Outside the mode, and with another pane holding the keys, it takes none.
     #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
     pub(in crate::ui) fn shift_arrows_choose_a_top_level_project_in_the_projects_tree(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
         self.projects_wired(A, |s, w| {
@@ -374,7 +374,7 @@ impl State {
                 ("projects:t/atlas/beacon", "projects:t/delta", "projects:t/ember"),
                 ("projects:t/atlas/beacon/atlas", "projects:t/delta", "projects:t/ember"),
                 ("projects:t/atlas#subprojects", "projects:t/delta", "projects:t/ember"),
-                ("projects:t/ember", "projects:t/atlas", "projects:t/ember"),
+                ("projects:t/ember", "projects:t/atlas", "projects:o/flint"),
                 ("projects:o/flint", "projects:t/ember", "projects:o/flint"),
                 ("projects:o/flint/beacon", "projects:t/ember", "projects:o/flint/beacon"),
             ] {

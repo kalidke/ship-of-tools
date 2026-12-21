@@ -167,8 +167,8 @@ Normal text entry and terminal-application controls retain their own input handl
 | `focus.pane_right` | `Primary+ArrowRight` | Move keyboard focus to the pane on the right. |
 | `focus.pane_up` | `Primary+ArrowUp` | Move keyboard focus to the pane above. |
 | `focus.pane_down` | `Primary+ArrowDown` | Move keyboard focus to the drawer or pane below. |
-| `workspace.cycle_next` | `Shift+ArrowRight` | Switch to the next workspace. In Projects mode, with the navigation cursor on a project or inside one, move it to the next top-level project instead. |
-| `workspace.cycle_prev` | `Shift+ArrowLeft` | Switch to the previous workspace. In Projects mode, with the navigation cursor on a project or inside one, move it to the previous top-level project instead. |
+| `workspace.cycle_next` | `Shift+ArrowRight` | Switch to the next workspace. In Projects mode, with the navigation cursor on a project or inside one, move it to the next project in the tree's order instead. |
+| `workspace.cycle_prev` | `Shift+ArrowLeft` | Switch to the previous workspace. In Projects mode, with the navigation cursor on a project or inside one, move it to the previous project in the tree's order instead. |
 | `workspace.first` | `Ctrl+Alt+ArrowLeft` | Switch to the first session of the shown session's computer in the session strip, in the order the strip shows. |
 | `workspace.last` | `Ctrl+Alt+ArrowRight` | Switch to the last session of the shown session's computer in the session strip, in the order the strip shows. |
 | `chat.next_posts` | `Primary+Shift+n` | Switch to the next session in the session strip whose Slack channel has new posts, wrapping round to the shown session last, and show its Chat drawer. |
