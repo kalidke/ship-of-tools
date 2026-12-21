@@ -1288,7 +1288,7 @@ async fn a_window_reads_the_project_tree_of_the_copy_and_the_revision_it_holds_i
     until("connected", async || tree(&service, json!({})).await["connected"] == json!(true)).await;
     let answer = tree(&service, json!({})).await;
     assert_eq!((answer["ok"].clone(), answer["workspace"].as_str(), answer["chosen"].clone()), (json!(true), Some(WS), json!(false)));
-    assert_eq!((texts(&answer["top"]), texts(&answer["others"])), (vec![NODE_A], vec![NODE_C]), "the starting set, and the project that is part of nothing");
+    assert_eq!((texts(&answer["top"]), texts(&answer["others"])), (vec![NODE_A, NODE_C], vec![]), "a server that does not say its revision keeps no link known: every project part of no other");
     assert_eq!(answer["nodes"].as_object().unwrap().keys().map(String::as_str).collect::<Vec<_>>(), vec![NODE_A, NODE_B, NODE_C], "no retired node, no person, not the workspace and not the person's own");
     assert_eq!(answer["nodes"][NODE_A], json!({ "name": "Drift", "type": "project", "parts": [NODE_B] }));
     assert!(answer["server_revision"].is_null(), "a server that does not say its revision: {answer}");
@@ -1340,22 +1340,38 @@ async fn an_after_that_is_not_a_whole_number_is_a_bad_request_and_reads_nothing(
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_starting_set_follows_whether_the_server_keeps_links_by_the_revision_it_says() {
-    // A server of revision 8 keeps no link (the hub's change check leaves the kind out): every project part of no other.
-    let mut older = whole_with(lab(None));
-    older["revision"] = json!(8);
-    let server = fake(recording(older, Arc::new(AtomicBool::new(true)), None)).await;
-    let (_dir, service) = ready(&server).await;
-    until("connected", async || tree(&service, json!({})).await["connected"] == json!(true)).await;
-    let answer = tree(&service, json!({})).await;
-    assert_eq!((texts(&answer["top"]), texts(&answer["others"])), (vec![NODE_A, NODE_C], vec![]), "{answer}");
-    // One of revision 9 or later keeps them: the projects part of the workspace's own node, the rest among the others.
-    let mut newer = whole_with(lab(None));
-    newer["revision"] = json!(9);
-    let server = fake(recording(newer, Arc::new(AtomicBool::new(true)), None)).await;
-    let (_dir, service) = ready(&server).await;
-    until("connected", async || tree(&service, json!({})).await["connected"] == json!(true)).await;
-    let answer = tree(&service, json!({})).await;
-    assert_eq!((texts(&answer["top"]), texts(&answer["others"])), (vec![NODE_A], vec![NODE_C]), "{answer}");
+    // The copy with its links, and the copy of a person who sees none (no right on the workspace's node).
+    // Names sort Drift (A), Loose (C), Other (B).
+    let with_links = || lab(None);
+    let no_links = || lab(None).into_iter().filter(|r| r["kind"] != json!("link")).collect::<Vec<_>>();
+    // Unknown, or revision 8: the server keeps no link the hub knows of, so the starting set is every project part of no
+    // other, and a copy with no link at all gives every project.
+    for revision in [None, Some(8)] {
+        for (records, top) in [(with_links(), vec![NODE_A, NODE_C]), (no_links(), vec![NODE_A, NODE_C, NODE_B])] {
+            let mut first = whole_with(records);
+            if let Some(revision) = revision {
+                first["revision"] = json!(revision);
+            }
+            let server = fake(recording(first, Arc::new(AtomicBool::new(true)), None)).await;
+            let (_dir, service) = ready(&server).await;
+            until("connected", async || tree(&service, json!({})).await["connected"] == json!(true)).await;
+            let answer = tree(&service, json!({})).await;
+            assert_eq!((texts(&answer["top"]), texts(&answer["others"])), (top, vec![]), "revision {revision:?}: {answer}");
+        }
+    }
+    // Revision 9 or later keeps links: the projects part of the workspace's own node, the rest among the others, and a
+    // copy with no link to the workspace's node has an empty top and every project among the others.
+    for revision in [9, 11] {
+        for (records, top, others) in [(with_links(), vec![NODE_A], vec![NODE_C]), (no_links(), vec![], vec![NODE_A, NODE_C, NODE_B])] {
+            let mut first = whole_with(records);
+            first["revision"] = json!(revision);
+            let server = fake(recording(first, Arc::new(AtomicBool::new(true)), None)).await;
+            let (_dir, service) = ready(&server).await;
+            until("connected", async || tree(&service, json!({})).await["connected"] == json!(true)).await;
+            let answer = tree(&service, json!({})).await;
+            assert_eq!((texts(&answer["top"]), texts(&answer["others"])), (top, others), "revision {revision}: {answer}");
+        }
+    }
 }
 
 fn top_level_sets(list: Vec<&str>) -> Vec<Set> {

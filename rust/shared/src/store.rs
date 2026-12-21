@@ -393,6 +393,16 @@ impl Store {
         self.server
     }
 
+    /// Whether the server keeps links, which the project tree's starting set rests on: its revision is known and is at
+    /// least the one that added the record `link`. Unknown is no: a server of revision 9 or earlier does not say its
+    /// revision, and the copy of one that keeps links shows no link to a person with no right on the workspace's node, so
+    /// neither the unknown revision nor the copy's records can say that links are kept. Not `settable`'s question, which an
+    /// unknown revision answers with the whole table.
+    pub fn server_keeps_links(&self) -> bool {
+        let added = added_in("link", "node").map(u64::from);
+        matches!((self.server, added), (Some(server), Some(added)) if server >= added)
+    }
+
     /// Moves the revision for something the store cannot see: a connect or a disconnect.
     pub fn moved(&mut self) {
         self.revision += 1;

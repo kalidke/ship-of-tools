@@ -530,7 +530,7 @@ daemon's own.
     keeping only the ids the copy lists and each once; an empty list is a choice of none. Where the node holds none,
     `chosen` is false and `top` is the starting set: the listed nodes of type `project` with an active `part_of` link to
     the workspace's own node, by name, and, only where the server keeps no link at all, every listed node of type
-    `project` that is not part of another listed node by an active `part_of` link. Whether the server keeps links is
+    `project` that is not part of another listed node by an active `part_of` link. Whether the server keeps links (not known to, where its revision is unknown) is
     one fact the caller gives (`project_tree`'s `server_keeps_links`, never inferred from the records, since a person with
     no right on the workspace's node sees no link to it on a server that keeps links: their starting set is empty and every
     project they see is among `others`). `others` is every listed node that no walk down from `top` through
@@ -552,7 +552,7 @@ daemon's own.
     by its `member` field alone, so a copy without it has no list and the starting set stands; a person with no right on the
     workspace's node sees no link to it, so on a server that keeps links their starting set is empty; `parts` is one level, a cycle is the caller's to stop.
     The daemon answers a window's `shared.projects` (`{after?}`, wire's guarantee 19) from it: `SharedService::projects` holds
-    the store (at most `STORE_WAIT`, 6 s), makes the tree for the person the store was opened for (`server_keeps_links` is whether `settable(server revision)`, the table the change check reads, names `link`) and answers `{ok, revision,
+    the store (at most `STORE_WAIT`, 6 s), makes the tree for the person the store was opened for (`server_keeps_links` is `Store::server_keeps_links()`: the server's revision is known and is at least 9, which added `link`; an unknown revision is no, since a server of revision 9 or earlier does not say its revision and `settable`'s whole table for an unknown revision is the change check's answer and not a fact about the server) and answers `{ok, revision,
     server_revision, connected, workspace, chosen, top, others, nodes}`, `nodes` by id with `name`, `type` and `parts`;
     `server_revision` is the revision the server follows, null until a read has told it, and `connected` is whether the link
     is up. When `after` is the copy's revision the answer is `{ok, revision, unchanged: true, connected}` and no tree is
@@ -564,7 +564,7 @@ daemon's own.
     Daemon tests (`shared_service_tests.rs`):
     `a_window_reads_the_project_tree_of_the_copy_and_the_revision_it_holds_is_answered_short`,
     `the_persons_own_list_is_the_top_level_in_its_order_and_the_servers_revision_is_carried`,
-    `the_starting_set_follows_whether_the_server_keeps_links_by_the_revision_it_says`,
+    `the_starting_set_follows_whether_the_server_keeps_links_by_the_revision_it_says` (unknown, 8, 9 and 11, each over a copy with its links and one with none) and the store's `the_server_keeps_links_only_when_its_revision_is_known_and_added_them` (unknown, 7 to 11, unknown again),
     `before_a_join_or_while_not_running_the_tree_is_refused_not_joined_with_the_page_verbs_words` and
     `an_after_that_is_not_a_whole_number_is_a_bad_request_and_reads_nothing`, and over a real daemon
     `a_daemon_that_has_joined_nothing_answers_the_shared_verbs_not_joined_naming_the_command` (`tests/page_channel.rs`,

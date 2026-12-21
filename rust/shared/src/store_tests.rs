@@ -1212,6 +1212,19 @@ fn a_change_the_known_revision_lacks_is_refused_when_queued_with_words_naming_th
 }
 
 #[test]
+fn the_server_keeps_links_only_when_its_revision_is_known_and_added_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(dir.path());
+    assert!(!store.server_keeps_links(), "unknown is no, though settable(None) is the whole table");
+    for (revision, keeps) in [(7, false), (8, false), (9, true), (10, true), (11, true)] {
+        store.apply_read(&said(json!(revision)));
+        assert_eq!(store.server_keeps_links(), keeps, "revision {revision}");
+    }
+    store.apply_read(&said(json!(null)));
+    assert!(!store.server_keeps_links(), "a read that says none makes it unknown again");
+}
+
+#[test]
 fn a_nodes_top_level_is_only_in_revision_11_and_is_queued_whole_as_any_other_field() {
     assert_eq!(crate::needs_revision(&top_level_set(&["b", "a"])), Some(11));
     assert_eq!(crate::needs_revision(&of("node", OTHER, "name", Value::Text("x".into()))), None);
