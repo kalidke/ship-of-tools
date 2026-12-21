@@ -1371,10 +1371,11 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   270 to 277 ms after the grant, and the pane black for about 110 ms at each build). A return asks again and navigates the view
   that stands (through the client under a virtual display, two navigations returned in under a millisecond and the page was
   reported 11 to 15 ms after them, where the first page of a built view took 355 ms; the view, shown again, first drew
-  for 8 to 24 ms the page the pane left, and for as long as a slow answer took, until the helper kept a view between pages
-  mapped out of the window and moved it in at the page's first draw, so the pane shows the window's own frame and then
-  the next page, whichever order the window sends Hide, the empty page, the address and Show in:
-  PANE-PAGE-SHOWS-THE-LAST-PAGE-FOR-A-FRAME, Closed, whose rule is the webview contract's guarantee 12 and not this
+  for 8 to 24 ms the page the pane left, and for as long as a slow answer took, until the helper kept a view that is given
+  an address while hidden mapped out of the window and moved it in at the page's first draw, so the pane shows the
+  window's own frame and then the next page, whichever order the window sends Hide, the empty page, the address and
+  Show in, and when it sends no empty page (a re-installed file, a computer's link back, the home page's new grant):
+  PANE-PAGE-SHOWS-THE-LAST-PAGE-FOR-A-FRAME, Closed, whose rule is the webview contract's guarantee 12a and not this
   window's); a new install of the same file (a change
   of the file, a reconnect's refetch) is `Navigate` on the URL held; a link that comes back empties the view of that
   computer's page, since a daemon that restarted keeps no URL it granted (`Reconnected`). The view ends only when the window
