@@ -47,9 +47,14 @@ pub(crate) enum Declaration {
 pub(crate) enum Event {
     /// A prompt is submitted: sets `floor` to its origin, except that a machine's prompt leaves a person's floor as it is (a
     /// notification Claude Code queues into a person's running turn is no new turn, inferred from one probe and not
-    /// confirmed); a machine prompt over a person's floor still ends a dialog. A person's prompt answers a question and
-    /// reads a result.
+    /// confirmed); a machine prompt over a person's floor still ends a dialog. A person's prompt reads a result and
+    /// leaves a standing question as it is.
     Prompt(Origin),
+    /// The person's answer to the question reached the session by a door that proves it is one (the daemon typed a card's
+    /// or a decision page's answer into the pane, with the question's text; Claude Code's question dialog was answered,
+    /// with none): the question goes, and with a text only if the row's question still is it, so a question the session
+    /// replaced meanwhile stands.
+    Answered(Option<String>),
     /// The turn that runs is a machine's, whatever the floor said: sets `floor` to `machine` and clears nothing else. The
     /// Stop hook's correction of a stale `user` floor, and the join of the session whose turn it is, send it.
     MachineTurn,
@@ -146,6 +151,9 @@ pub(crate) fn apply_event(entry: &mut Map<String, Value>, event: &Event, now: &s
             return Ok(true);
         }
         Event::Dialog(text) if text.is_empty() => return Err(Refused),
+        Event::Answered(asked) if !is_set(entry, "question") || asked.as_ref().is_some_and(|a| a.is_empty() || text_of(entry, "question") != a) => {
+            return Ok(false)
+        }
         Event::Declare(d @ (Declaration::Blocked | Declaration::Waiting), text) if text.as_deref().unwrap_or("").is_empty() => {
             let own = if *d == Declaration::Blocked { "question" } else { "waiting" };
             if text_of(entry, own).chars().all(|c| c == '\n') {
@@ -163,8 +171,11 @@ pub(crate) fn apply_event(entry: &mut Map<String, Value>, event: &Event, now: &s
                 set(entry, "floor", origin.floor_value());
             }
             if *origin == Origin::User {
-                drop_keys(entry, &["question", "done"]);
+                entry.remove("done");
             }
+        }
+        Event::Answered(_) => {
+            entry.remove("question");
         }
         Event::MachineTurn => {
             entry.remove("dialog");

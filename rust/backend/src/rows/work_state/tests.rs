@@ -88,15 +88,72 @@ fn a_textless_question_wait_or_dialog_is_refused() {
     assert_eq!(shows(&e), ("blocked", "still open"));
 }
 
-/// A person's prompt answers a question and reads a result; a machine's clears nothing; either ends a dialog.
+/// A person's prompt reads a result and leaves a standing question; a machine's clears nothing; either ends a dialog.
 #[test]
-fn a_prompt_sets_the_floor_and_a_persons_answers() {
+fn a_prompt_sets_the_floor_and_a_persons_reads() {
     let facts = json!({"question": "q", "done": true, "dialog": "d"});
     let (e, _) = after(facts.clone(), Event::Prompt(Origin::User));
-    assert_eq!((e["floor"].as_str(), e.get("question"), e.get("done"), e.get("dialog")), (Some("user"), None, None, None));
+    assert_eq!((e["floor"].as_str(), e["question"].as_str(), e.get("done"), e.get("dialog")), (Some("user"), Some("q"), None, None));
     let (e, _) = after(facts, Event::Prompt(Origin::Machine));
     assert_eq!((e["floor"].as_str(), e["question"].as_str(), e.get("dialog")), (Some("machine"), Some("q"), None));
     assert_eq!(shows(&e).0, "working");
+}
+
+/// A question stands through a typed prompt and the turn it starts: the row shows working while the turn runs, and when
+/// the turn ends with neither a marker nor a stamp the question is as it was, red again, for a plain reply, for two
+/// prompts in a row, and for an interrupt. Only the session's own act, a stamp or a marker (which stamps), ends it.
+#[test]
+fn a_question_stands_through_a_typed_prompt_and_its_turn() {
+    let asked = "Merge? Options: (a) yes; (b) no. Recommend (a). Page: /p/q.html";
+    let blocked = json!({"question": asked, "state": "blocked"});
+    let (e, _) = after(blocked.clone(), Event::Prompt(Origin::User));
+    assert_eq!(shows(&e).0, "working", "while the turn runs");
+    let (e, _) = after(Value::Object(e), Event::Stop);
+    assert_eq!((shows(&e), e.get("done")), (("blocked", asked), None), "a plain reply: no marker, no stamp");
+    let (e, _) = after(Value::Object(e), Event::Prompt(Origin::User));
+    let (e, _) = after(Value::Object(e), Event::Stop);
+    assert_eq!(shows(&e), ("blocked", asked), "two typed prompts in a row");
+    let (e, _) = after(Value::Object(e), Event::Prompt(Origin::User));
+    let (e, _) = after(Value::Object(e), Event::Interrupt);
+    assert_eq!(shows(&e), ("blocked", asked), "an interrupted turn");
+    // The session's own acts end it: a stamp during the turn, a closing SITREP (a done stamp) or a new question line.
+    let newer = "New? Options: (a) x; (b) y. Recommend (a).";
+    for (act, want) in [
+        (declare(Declaration::Working, "on it"), ("done", "on it")),
+        (declare(Declaration::Done, "closed"), ("done", "closed")),
+        (declare(Declaration::Blocked, newer), ("blocked", newer)),
+    ] {
+        let (e, _) = after(blocked.clone(), Event::Prompt(Origin::User));
+        let (e, _) = after(Value::Object(e), act);
+        let (e, _) = after(Value::Object(e), Event::Stop);
+        assert_eq!(shows(&e), want);
+    }
+}
+
+/// The daemon's end of a question it typed the answer to: gone when it still is the question that was answered, left
+/// alone when the session replaced it or none stands; a machine's or a person's prompt after it changes nothing of that.
+#[test]
+fn an_answered_question_goes_only_if_it_still_stands() {
+    let (e, write) = after(json!({"question": "q", "state": "blocked"}), Event::Answered(Some("q".into())));
+    assert!(write);
+    assert_eq!((e.get("question"), shows(&e).0), (None, "idle"));
+    let (e, write) = after(json!({"question": "q", "floor": "user"}), Event::Answered(Some("q".into())));
+    assert!(write);
+    assert_eq!((e.get("question"), shows(&e).0), (None, "working"), "the turn the answer started goes on");
+    let (e, write) = after(json!({"question": "newer", "state": "blocked"}), Event::Answered(Some("q".into())));
+    assert_eq!((write, e["question"].as_str()), (false, Some("newer")), "a replaced question stands");
+    let (_, write) = after(json!({"note": "n"}), Event::Answered(Some("q".into())));
+    assert!(!write, "no question stands");
+    let (_, write) = after(json!({"question": "q"}), Event::Answered(Some(String::new())));
+    assert!(!write, "an empty snapshot answers nothing");
+    // Claude Code's question dialog, answered: no text, the question that stands goes.
+    let (e, write) = after(json!({"question": "anything", "floor": "user"}), Event::Answered(None));
+    assert_eq!((write, e.get("question")), (true, None));
+    let (_, write) = after(json!({"note": "n"}), Event::Answered(None));
+    assert!(!write, "no question stands");
+    // The waiting and the done facts are the session's and the person's looks, not the answer's.
+    let (e, _) = after(json!({"question": "q", "waiting": "w", "note": "n"}), Event::Answered(Some("q".into())));
+    assert_eq!(e["waiting"].as_str(), Some("w"));
 }
 
 /// The floor names who started the running turn: a machine's prompt while it is `user` (a notification Claude Code queued
@@ -216,6 +273,18 @@ fn a_stamp_writes_one_entry_under_the_lock() {
     let before = home.bytes();
     assert_eq!(write_event("h", &Event::Declare(Declaration::Waiting, None), Duration::from_secs(1)), Err(StampError::Refused));
     assert_eq!(home.bytes(), before);
+}
+
+/// The question is a fact of the registry file and nothing the daemon holds: a typed prompt over it, then a turn's end
+/// through writes that each read the file afresh (a daemon restarted between them reads the same file), leaves it standing.
+#[test]
+fn a_standing_question_survives_a_prompt_and_a_stop_written_by_separate_processes() {
+    let home = Home::with(json!({"h": {"host": "host-4", "state": "blocked", "question": "q?", "summary": "q?"}}));
+    assert_eq!(write_event("h", &Event::Prompt(Origin::User), Duration::from_secs(1)), Ok(Stamped::Written));
+    assert_eq!((home.agent("h")["state"].as_str(), home.agent("h")["question"].as_str()), (Some("working"), Some("q?")));
+    assert_eq!(write_event("h", &Event::Stop, Duration::from_secs(1)), Ok(Stamped::Written));
+    let e = home.agent("h");
+    assert_eq!((e["state"].as_str(), e["summary"].as_str(), e["question"].as_str()), (Some("blocked"), Some("q?"), Some("q?")));
 }
 
 /// A held lock fails closed: nothing written, and the reason names the lock.

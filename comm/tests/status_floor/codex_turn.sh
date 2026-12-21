@@ -49,6 +49,19 @@ case_codex_interrupt() (
     cp "$REGISTRY" "$WORK/no-owner" && codex_hook Interrupt a one && cmp "$WORK/no-owner" "$REGISTRY"
 )
 
+# A question stands through a Codex root prompt, a turn that ends with no marker and an interrupted turn: the same
+# rule as a Claude row's, from the same prompt event.
+case_codex_question_stands_through_a_typed_prompt() (
+    seed idle; _mail_reset
+    codex_hook UserPromptSubmit a one && "$ST" blocked "the question?" >/dev/null &&
+        codex_hook Stop a one '{"last_assistant_message":"ok."}' >/dev/null || exit 1
+    codex_hook UserPromptSubmit a two && codex_facts '.question=="the question?" and .state=="working"' &&
+        codex_hook Stop a two '{"last_assistant_message":"ok."}' >/dev/null &&
+        codex_facts '.question=="the question?" and .state=="blocked" and .done==null' || exit 1
+    codex_hook UserPromptSubmit a three && codex_hook Interrupt a three &&
+        codex_facts '.question=="the question?" and .state=="blocked"'
+)
+
 case_codex_late_stop() (
     seed idle; _mail_reset
     codex_hook UserPromptSubmit a "$early" && codex_hook UserPromptSubmit a "$late" && codex_hook PermissionRequest a "$late" || exit 1

@@ -54,9 +54,10 @@ The display picks the highest-priority fact that holds: a dialog that waits on
 you is **red**, even while its turn runs; an open question with no turn running
 is **red**; otherwise a running turn is **green**; otherwise a wait is
 **purple**; otherwise an unread result is **blue**; otherwise **gray**. So red
-always wins, and typing into a session (which starts a turn you own) clears both
-red and blue, whether or not what you typed answered the question. The agent is told, each time, to end that turn with the
-same question line again when what you typed did not answer it, and nothing checks that it does. No hook makes a card from a
+always wins. Typing into a session (which starts a turn you own) clears blue and leaves a
+standing question as it is: the row shows green while the turn runs and red again when it ends. A card ends when you answer it
+through the card or its decision page, or when the agent closes a turn with a marker line or stamps a state. If you type the
+answer into the pane instead of using the card, the card stays until the agent does one of those, and the agent is told so. No hook makes a card from a
 question in a reply: a card comes from a question the agent raises by ending its turn with options and a recommendation, on a line that
 opens `SITREP-QUESTION:`, or stamps itself, for a decision that parks its work. An agent that does either for a question
 that was only part of the conversation makes one anyway; if a card shows that should not, tell the agent. A Codex session's permission request raises the dialog. For a

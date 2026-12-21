@@ -327,6 +327,9 @@ Page replies:
   as U+FFFD), so the person sees the stray text and not the dim suggestion beside it. Limit: a draft that wraps or
   holds a newline puts the cursor's row out of the box's one line, so the gate reads no input box and the reply is
   refused as `dialog`, unquoted.
+- An outcome `sent` ends the row's question the reply answered, through `work_state`'s `Answered` event and only if the
+  row's question still is the one declared when the answer was asked; every other outcome, `unknown` included, leaves it
+  (work-state, "A question stands through a typed prompt", below).
 - Behavior proofs: `tests/page_channel.rs::page_reply_rechecks_the_mark_the_handle_and_the_target_without_resuming_it`,
   and the `page_reply` tests in `tests/comm_wake.rs` (real stub-agent input, refused panes, concurrent typings and a
   changed handle). These tests use scratch homes only.
@@ -354,7 +357,7 @@ its name:
   row's entry in the comm registry (`.agents[<handle>]`): `floor` (a turn runs, started by `user` or `machine`),
   `question`, `waiting`, `done`, `dialog` and `note`. Precedence: a dialog, then a question while no turn runs, then a
   floor, a wait, done, idle. `blocked` keeps a wait; `waiting` clears a question; `working`, `idle` and `done` clear
-  both; a question or a wait without text of its own is refused (exit 2), so no red or purple row is ever textless.
+  both; a prompt, a person's or a machine's, clears no question (below); a question or a wait without text of its own is refused (exit 2), so no red or purple row is ever textless.
   A `blocked` declaration whose question owes a decision page and names none is refused too (exit 2, with the reason
   and the fix on stderr; `question::page_owed`): one with an `Irreversible:` or `Pane only:` clause. Any other question
   carries a page by default and skips it only when the question and a sentence or two of background are everything
@@ -371,13 +374,39 @@ its name:
   a_line_addresses_the_person_by_you_or_by_naming_them`, `comm/tests/test-status-floor.sh`).
 - A row's question outlives its session. The leg's bootstrap prompt (`/sot-session-start`) is a machine turn, the same
   row's join keeps the question (messaging's join), and the session start prints it on an `OPEN QUESTION` line; it reads
-  red until the person answers or the session stamps working, idle or done. Seen 2026-11-05, when a host restart cleared
+  red until the person answers through the card or the session stamps working, idle or done. Seen 2026-11-05, when a host restart cleared
   every red card (`join::tests::a_join_of_the_same_row_keeps_its_open_question_and_nothing_else`, `join::tests::
   a_join_over_another_computers_entry_keeps_nothing`, `start::tests::a_session_start_names_the_question_its_row_kept`,
   and the status-floor case `case_a_restarted_legs_session_keeps_its_rows_question`). The start line says it is already
-  stamped and red in the Queue, not to be stamped again, and that the person's answer arrives as a prompt, which
-  clears it (a person's prompt drops `question` and `done`, answered or not: `work_state::tests::
-  a_prompt_sets_the_floor_and_a_persons_answers`).
+  stamped and red in the Queue, not to be stamped again, and that the person's answer through the card ends it while a
+  prompt they type leaves it standing (`work_state::tests::a_prompt_sets_the_floor_and_a_persons_reads`).
+- A question stands through a typed prompt (2026-12-20). A person's prompt drops `done` and sets the floor, and leaves
+  `question` as it is: the row shows working while the turn runs, and when the turn ends with neither a stamp nor a
+  closing marker (`SITREP:`, `SITREP-WAITING:` or `SITREP-QUESTION:`, each a stamp the Stop hook runs) the question
+  stands as it was, with its options, recommendation, page and clauses, and its card is in the Queue. So does it after an
+  interrupted turn, two typed prompts in a row, a plain reply and a daemon restart (the question lives in the
+  registry file, of which the daemon holds no copy; `work_state::tests::a_question_stands_through_a_typed_prompt_and_its_turn`,
+  and the status-floor cases `case_a_typed_prompt_leaves_a_standing_question`,
+  `case_a_typed_prompt_then_the_sessions_own_act_ends_the_question` and
+  `case_a_real_prompt_after_a_marker_turn_starts_a_new_turn`). A machine prompt leaves it as it always did. Without
+  the session's own act, a question ends by one of two doors that prove an answer and none that reads text.
+  `Event::Answered(Some(q))` is what the daemon writes when its `page.reply` has typed the card's or a decision page's
+  answer with outcome `sent` (`ops/page_reply.rs`, `answered`), and only if the row's question still is `q`, the one the
+  row declared when the answer was asked (a held reply carries it, and a reply that is not held takes it at the
+  request), so a question the session replaced meanwhile stands. `Event::Answered(None)` (the `answered` verb of
+  `sotd work-state` and of `comm-status.sh`) is what the heartbeat hook sends when it consumes the marker of Claude
+  Code's question dialog for this row, the dialog's own answer. The Queue's request for a decision page types a marked
+  line through the same op, which cannot tell it from an answer by its fields, so it ends the question as a prompt did
+  before. Limits: an outcome of `unknown` (typed, delivery unconfirmed) leaves the card, since a card that stays is the
+  lesser fault and the session's marker or stamp ends it; a held reply that a daemon restart dropped ends nothing;
+  when the person types the answer into the pane instead of using the card, the card stays until the session closes a
+  turn with a marker or stamps a state (the session is told so in its start line, its skill and `AGENTS.md`); and the
+  Stop hook sends a typed turn that ends with no visible reply back once to close with the question line, since it
+  reads a standing question as that turn's own. Tests: `work_state::tests::an_answered_question_goes_only_if_it_still_stands`,
+  `ops::page_reply::tests::only_a_sent_answer_ends_its_question`, `tests/comm_wake.rs::{a_sent_card_answer_ends_the_question_it_answered,
+  an_answer_that_was_not_sent_leaves_the_question_standing, a_held_answer_ends_its_question_when_typed_and_never_a_replaced_one}`
+  and the status-floor case `case_ask_user_question_within_throttle_window` (`docs/defects.md`,
+  TYPED-SIDE-QUESTION-WITHDRAWS-A-STANDING-CARD, Closed).
 - What makes a card (2026-12-03). A card is for a decision that parks the work (the kinds and the test for parking are
   the start line's, `start::tests::the_work_state_rule_says_what_makes_a_card_and_what_a_typed_prompt_does`, and the
   work-state reference's and `AGENTS.md`'s, compared by the status-floor case `case_the_kinds_sentence_is_the_same_in_
@@ -388,8 +417,7 @@ its name:
   `?` reminder or auditor question check on a short person-started turn that ends empty, no words anywhere that say to
   stamp blocked from prose, a refused wait that says what a wait names) is in `comm/work_state/hooks/CLAUDE.md`, with its
   tests. Limits: a session that writes the question line or the stamp for a question that was only conversation still
-  makes a card; a typed side question clears a standing card, and the session is told to end that turn with the same
-  question line again, which nothing checks (`docs/defects.md`, TYPED-SIDE-QUESTION-WITHDRAWS-A-STANDING-CARD).
+  makes a card; a typed side question leaves a standing card alone (above).
 - The floor names who started the running turn (2026-12-15). Claude Code is inferred to run the prompt hook for a
   notification it queues into a person's running turn (from one probe on that day, not confirmed), and that is no new
   turn, so a `prompt` with a machine origin while `floor` is `user` leaves `user`: it still ends a dialog and restamps

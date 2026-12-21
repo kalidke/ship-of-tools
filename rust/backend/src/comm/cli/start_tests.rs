@@ -32,7 +32,7 @@ fn the_work_state_rule_says_what_makes_a_card_and_what_a_typed_prompt_does() {
     assert!(o.stdout.contains("A card: two designs are built") && o.stdout.contains("A reply: which of two files they meant"), "{}", o.stdout);
     assert!(o.stdout.contains("offers a next step that is none of those kinds, is the reply: no marker, no stamp"), "{}", o.stdout);
     assert!(
-        o.stdout.contains("A prompt your person types clears your open question, answered or not; each time such a prompt did not answer it, end that turn with the same question line again."),
+        o.stdout.contains("A prompt your person types leaves your open question standing, so when they type the answer instead of using the card, close that turn with a marker line or stamp a state, or the card stays."),
         "{}", o.stdout
     );
 }
@@ -107,11 +107,11 @@ fn a_session_start_refuses_a_slot_another_project_holds() {
 }
 
 /// What a session is told of a question the row kept: that it is already stamped and red in the Queue, that it stamps
-/// nothing again, and that the answer arrives as a prompt, which clears it.
+/// nothing again, that the answer through the card ends it, and that a prompt typed instead leaves it standing.
 fn assert_kept_question_words(line: &str) {
     assert!(line.contains("at this start it is already stamped and red in your person's Queue, so do not stamp it again"), "{line}");
-    assert!(line.contains("): which one? Your person's answer arrives as a prompt in this pane, which clears it, answered or not"), "{line}");
-    assert!(line.contains("when a prompt did not answer it, end that turn with the same question line again"), "{line}");
+    assert!(line.contains("): which one? Your person's answer through the card or its decision page ends it."), "{line}");
+    assert!(line.contains("A prompt your person types leaves it standing, so when they type the answer instead of using the card, close that turn with a marker line or stamp a state, or the card stays."), "{line}");
     assert!(line.contains("A stamp of working, idle or done also withdraws it, so stamp one only once it is answered or moot"), "{line}");
 }
 

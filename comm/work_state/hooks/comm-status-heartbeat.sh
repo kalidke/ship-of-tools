@@ -95,7 +95,9 @@ fi
 # The AskUserQuestion ANSWER (ADR 0044 amendment): this tool's PostToolUse
 # fires once the owner has typed the answer and the harness resumes — the
 # session is no longer yielding. Sends `prompt` (origin user) exactly like a
-# fresh turn start, once per dialog, and skips the heartbeat write below
+# fresh turn start, then `answered`, which ends the dialog's question (a typed
+# prompt leaves a standing question alone; the dialog's own answer is one),
+# once per dialog, and skips the heartbeat write below
 # entirely (comm-status.sh takes the spinning lock; a tool-call-rate write
 # here would be the wrong cost model for it). Runs BEFORE the early throttle
 # and this hook's own identity resolution below: a teammate's or subagent's
@@ -121,6 +123,7 @@ if [ "$tool" = AskUserQuestion ]; then
     if [ -n "$_tool_use_id" ] && [ -f "$_askq_marker" ]; then
         rm -f "${_askq_marker:?}" 2>/dev/null || true
         COMM_STATUS_ORIGIN=user "$COMM_HOME/bin/comm-status.sh" prompt >/dev/null 2>&1 || true
+        "$COMM_HOME/bin/comm-status.sh" answered >/dev/null 2>&1 || true
     fi
     exit 0
 fi

@@ -1623,6 +1623,85 @@ async fn a_direct_reply_is_refused_at_a_draft_and_types_nothing() {
     row.env.kill_daemon_bounded().await;
 }
 
+/// The question the row's registry entry holds now, if any.
+fn question_now(row: &Row) -> Option<String> {
+    let doc: serde_json::Value = serde_json::from_slice(&std::fs::read(row.env.comm_root.join("registry.json")).unwrap()).unwrap();
+    doc["agents"][HANDLE]["question"].as_str().map(str::to_owned)
+}
+
+/// A row that asked a question, as a session's stamp leaves it between turns.
+fn ask(row: &Row, question: &str) {
+    set_entry(&row.env, serde_json::json!({"host": TEST_STATE_HOST, "workspace_id": row.ws, "state": "blocked", "question": question}));
+}
+
+/// The card's answer, typed and sent, ends the question it answered (the prompt hook no longer does: a typed prompt
+/// leaves a standing question alone, rows' work-state).
+#[tokio::test]
+async fn a_sent_card_answer_ends_the_question_it_answered() {
+    let _serial = SERIAL.lock().await;
+    let mut row = start("pr-q-sent", None, false).await;
+    prepare_page_reply(&row).await;
+    ask(&row, "Merge? Options: (a) yes; (b) no. Recommend (a).");
+    let res = page_reply(&mut row, HANDLE, "[sot-page] (a) yes").await;
+    assert_eq!(res["outcome"], "sent", "{res}");
+    assert_eq!(question_now(&row), None);
+    row.env.kill_daemon_bounded().await;
+}
+
+/// A reply that was not sent leaves the question: refused at a draft or a dialog, typed and not entered, or a row at work.
+#[tokio::test]
+async fn an_answer_that_was_not_sent_leaves_the_question_standing() {
+    let _serial = SERIAL.lock().await;
+    for (tag, dialog, controls, outcome) in [
+        ("pr-q-draft", false, vec!["draft=unsent words"], "not_free"),
+        ("pr-q-dialog", true, vec![], "not_free"),
+        ("pr-q-unsent", false, vec!["echo-after=6"], "typed_not_sent"),
+    ] {
+        let mut row = start_with(tag, None, dialog, &controls, &[]).await;
+        prepare_page_reply(&row).await;
+        ask(&row, "Merge? Options: (a) yes; (b) no. Recommend (a).");
+        let res = page_reply(&mut row, HANDLE, "[sot-page] (a) yes").await;
+        assert_eq!(res["outcome"], outcome, "{tag}: {res}");
+        assert_eq!(question_now(&row).as_deref(), Some("Merge? Options: (a) yes; (b) no. Recommend (a)."), "{tag}");
+        row.env.kill_daemon_bounded().await;
+    }
+}
+
+/// A held answer ends the question it was given for when the wake's tick types it, and not a question the session put
+/// in its place while the row was busy (the held reply is then refused as `question_changed`, as it was).
+#[tokio::test]
+async fn a_held_answer_ends_its_question_when_typed_and_never_a_replaced_one() {
+    let _serial = SERIAL.lock().await;
+    let first = "Merge? Options: (a) yes; (b) no. Recommend (a).";
+    let mut row = start("pr-q-held", None, false).await;
+    prepare_page_reply(&row).await;
+    ask(&row, first);
+    std::fs::write(&row.spin, b"").unwrap();
+    wait_for_screen(&mut row, "spinner").await;
+    let res = page_reply_held(&mut row, HANDLE, "[sot-page] (a) yes").await;
+    assert_eq!(res["outcome"], "held", "{res}");
+    assert_eq!(question_now(&row).as_deref(), Some(first), "a held answer ends nothing yet");
+    std::fs::remove_file(&row.spin).unwrap();
+    wait_for("the held reply", || !received(&row).is_empty()).await;
+    wait_for("the question it answered", || question_now(&row).is_none()).await;
+    row.env.kill_daemon_bounded().await;
+
+    let mut row = start("pr-q-swapped", None, false).await;
+    prepare_page_reply(&row).await;
+    ask(&row, first);
+    std::fs::write(&row.spin, b"").unwrap();
+    wait_for_screen(&mut row, "spinner").await;
+    let res = page_reply_held(&mut row, HANDLE, "[sot-page] (a) yes").await;
+    assert_eq!(res["outcome"], "held", "{res}");
+    let second = "Tag? Options: (a) now; (b) later. Recommend (b).";
+    ask(&row, second);
+    std::fs::remove_file(&row.spin).unwrap();
+    two_looks(&row).await;
+    assert!(received(&row).is_empty(), "an answer to another question was typed");
+    assert_eq!(question_now(&row).as_deref(), Some(second));
+    row.env.kill_daemon_bounded().await;
+}
+
 /// A POST from a page opened with no reply scope is refused and offers nothing to its window; even with a free row no
 /// bytes reach the pane.
 #[tokio::test]

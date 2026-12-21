@@ -90,8 +90,8 @@ can't see:
   offers a next step that is none of those kinds, is the reply: no marker, no stamp. A card: two designs are
   built and your person must pick which one lands. A reply: which of two files
   they meant, or whether to go on to the next item. A prompt your person types
-  clears your open question, answered or not; each time such a prompt did not
-  answer it, end that turn with the same question line again.
+  leaves your open question standing, so when they type the answer instead of using the
+  card, close that turn with a marker line or stamp a state, or the card stays.
 - You end a turn with a **long job / background process still running**:
   `comm-status.sh waiting "<what you're watching>"` — purple, not idle.
 - When a wait ENDS, explicitly clear it: `comm-status.sh working "<now doing>"`

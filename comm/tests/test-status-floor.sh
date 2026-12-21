@@ -224,8 +224,9 @@ check "the AskUserQuestion hook carries the question text" case_askq_hook_carrie
 check "a SITREP-QUESTION: with no text leaves a running floor and no question" case_marker_question_without_text_leaves_the_floor
 check "a stamp failure other than the refusal still floors the turn" case_non_refusal_stamp_failure_still_floors
 check "a refused stamp leaves no temp file" case_refused_stamp_leaves_no_temp_file
-check "the user's answer clears the question and ends blue" case_human_answer_clears_question_ends_blue
-check "a question outranks a wait; the wait returns once answered" case_red_over_purple
+check "a typed prompt leaves a standing question, through a plain reply and two prompts" case_a_typed_prompt_leaves_a_standing_question
+check "after a typed prompt a stamp, a SITREP: or a new question line ends or replaces the question" case_a_typed_prompt_then_the_sessions_own_act_ends_the_question
+check "a question outranks a wait, and stands through a typed prompt with the wait behind it" case_red_over_purple
 check "a wait survives a user turn and a machine turn" case_purple_survives_user_and_machine_turns
 check "explicit working clears an open question and wait" case_explicit_working_clears_waiting_and_question
 check "explicit idle clears an open question and wait" case_explicit_idle_clears_waiting_and_question
@@ -357,7 +358,7 @@ check "(a) a question turn held on mail ends red with its question" case_a_held_
 check "(b) a waiting or done turn held on mail ends as its marker says" case_a_held_waiting_or_done_turn_ends_as_its_marker
 check "(c) the last marker in a held turn wins" case_the_last_marker_in_a_held_turn_wins
 check "(d) a turn held twice keeps its first marker" case_a_turn_held_twice_keeps_its_first_marker
-check "(e) a real prompt after a marker turn starts a new turn" case_a_real_prompt_after_a_marker_turn_starts_a_new_turn
+check "(e) a real prompt after a marker turn starts a new turn and leaves its question standing" case_a_real_prompt_after_a_marker_turn_starts_a_new_turn
 check "(f) a feedback record the hook did not record reads as a prompt" case_feedback_the_hook_did_not_record_reads_as_a_prompt
 check "(g) the recorded text without isMeta reads as a prompt" case_feedback_without_ismeta_reads_as_a_prompt
 check "mail filed mid-turn blocks that turn's marker end" case_mail_filed_mid_turn_blocks_the_marker_end
@@ -382,6 +383,7 @@ echo ""
 . "$(dirname "${BASH_SOURCE[0]}")/status_floor/codex_turn.sh"
 check "the Windows bootstrap prompt owns the floor after join and releases it on Interrupt" case_windows_codex_join
 check "Codex Interrupt releases only its root turn and preserves a declared wait" case_codex_interrupt
+check "a question stands through a Codex root prompt, a plain stop and an interrupt" case_codex_question_stands_through_a_typed_prompt
 check "a late Codex Stop writes nothing and leaves unread mail for its owner" case_codex_late_stop
 check "a late Codex tool return or permission leaves the newer dialog intact" case_codex_late_tool
 check "the two Codex Stops around a mail hold share one owner" case_codex_held_stop

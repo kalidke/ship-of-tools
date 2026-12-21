@@ -43,3 +43,13 @@ fn a_draft_refusal_quotes_the_box_and_is_still_refused() {
     let receipt = settle(held, outcome, detail);
     assert_eq!((receipt.outcome, receipt.detail.as_str()), ("refused", "draft: cursor not at the prompt; the box holds \"w\""));
 }
+
+/// Only a sent answer ends its question: not an unknown outcome, a held one, a refusal, or an answer to no question.
+#[test]
+fn only_a_sent_answer_ends_its_question() {
+    assert_eq!(answered("sent", "q?"), Some(Event::Answered(Some("q?".into()))));
+    for outcome in ["unknown", "held", "refused", "not_free", "not_ready", "typed_not_sent"] {
+        assert_eq!(answered(outcome, "q?"), None, "{outcome}");
+    }
+    assert_eq!(answered("sent", ""), None, "no question stood when the answer was asked");
+}

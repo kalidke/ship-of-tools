@@ -22,8 +22,8 @@ plain `SITREP:` (a done, which makes no card). A question that clarifies what
 your person meant, or offers a next step that is none of those kinds, is the reply: no marker, no stamp. A
 card: two designs are built and your person must pick which one lands. A reply:
 which of two files they meant, or whether to go on to the next item. A prompt
-your person types clears your open question, answered or not; each time such a
-prompt did not answer it, end that turn with the same question line again.
+your person types leaves your open question standing, so when they type the answer instead of using the
+card, close that turn with a marker line or stamp a state, or the card stays.
 
 A card also comes from a `blocked` stamp you run yourself, and from a question
 dialog Claude Code opens, which stamps the same fact for any question it
@@ -39,7 +39,7 @@ A row is a small SET OF FACTS, not one state you set directly:
 | field | value | set by | cleared by |
 |---|---|---|---|
 | `floor` | `user` \| `machine` | the `prompt` event, to the origin; the `join` event, `machine`, when the join runs inside a turn whose `prompt` came before the row | the `stop` event |
-| `question` | the question text | `blocked "<q>"` | a `prompt` event with origin `user`, a person's (the leg's `/sot-session-start` is a machine prompt); `waiting`; explicit `working`/`idle`/`done` |
+| `question` | the question text | `blocked "<q>"` | the daemon, when it has typed the person's answer through the card or its decision page (only if the question still is the one answered); `waiting`; explicit `working`/`idle`/`done`. A `prompt` event, a person's or a machine's, leaves it |
 | `waiting` | the wait summary | `waiting "<s>"` | explicit `working`/`idle`/`done` |
 | `done` | `true` | explicit `done`; `stop` (when `floor` was `user` and nothing else is pending) | a `prompt` event with origin `user`; explicit `working`/`idle`/`blocked`/`waiting`; viewing the row |
 | `dialog` | the dialog's text | `dialog "<t>"`: a Codex row's `PermissionRequest` hook; for a Claude row, the daemon, from the row's screen, in its own process | `resumed`; `prompt` and `stop` |
@@ -47,9 +47,10 @@ A row is a small SET OF FACTS, not one state you set directly:
 
 A row's question survives its next session: the leg's bootstrap prompt answers nothing, the same row's join keeps the
 question, and the session start prints it on an `OPEN QUESTION` line, saying it is already stamped and not to be
-stamped again at that start. A prompt your person types clears the question, answered or not, and a Stop with no
-marker leaves it cleared (the rule above says what to do then). Stamp working, idle or done only once it is answered or
-moot.
+stamped again at that start. A prompt your person types leaves the question standing, and a Stop with no
+marker leaves it standing too: the row shows working while the turn runs and red again when it ends. Only the card's
+answer, or your own marker line or stamp, ends it (the rule above says what to do when your person types the answer
+instead). Stamp working, idle or done only once it is answered or moot.
 
 Every write (event or declaration) re-reduces `state` and `summary` from
 whatever facts remain, in ONE place, rows' `sotd work-state` (`work_state::reduce`),

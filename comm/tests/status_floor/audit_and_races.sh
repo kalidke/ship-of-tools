@@ -229,7 +229,7 @@ case_a_real_prompt_after_a_marker_turn_starts_a_new_turn() {
     W "$GENUINE"; LT_PROMPT "port 8080"; LT_REPLY 'It listens on 8080 now.'
     out="$(LT_STOP)"
     [ -z "$out" ] || { echo "    the answered turn blocked: '$out'"; return 1; }
-    expect done/-/-/-/d answered && fb_gone
+    expect blocked/-/q/-/- "a typed answer leaves the card standing" && fb_gone
 }
 case_feedback_the_hook_did_not_record_reads_as_a_prompt() {
     seed idle; W "$GENUINE"; _mail_reset; _mail_line "$NAME"

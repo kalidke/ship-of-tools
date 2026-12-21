@@ -22,8 +22,9 @@
 # UserPromptSubmit. It classifies by prompt shape (stdin is the hook's JSON
 # envelope, {"prompt": ...}) and passes COMM_STATUS_ORIGIN=user|machine to the
 # `prompt` event: comm-status.sh sets `floor` to that origin, and a `user`
-# origin also clears an open `question` and a stale `done` (typing into the
-# session answers it and reads it). A machine origin clears nothing — the
+# origin also clears a stale `done` (typing reads it) but leaves an open
+# `question` standing: the card's answer ends it, in the daemon that types it
+# (rows' `Event::Answered`). A machine origin clears nothing: the
 # reduction (comm-status.sh) puts `floor` above `waiting`, so a purple row
 # never needs a hold: a machine wake simply paints green for the turn and the
 # closing Stop puts the row back where the still-set facts say it belongs. It

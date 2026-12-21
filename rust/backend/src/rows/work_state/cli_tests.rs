@@ -21,6 +21,8 @@ fn a_verb_names_its_event_and_the_text_comes_from_stdin() {
     assert_eq!((e, wait), (Event::Tick, Duration::ZERO));
     let (e, _, _, _) = parse(&args(&["blocked", "--handle", "h", "--text"]), || Ok("/a question?".into())).expect("parses");
     assert_eq!(e, Event::Declare(Declaration::Blocked, Some("/a question?".into())));
+    let (e, _, _, _) = parse(&args(&["answered", "--handle", "h"]), no_text).expect("parses");
+    assert_eq!(e, Event::Answered(None), "the dialog's answer names no text");
     let (e, _, _, _) = parse(&args(&["working", "--handle", "h"]), no_text).expect("parses");
     assert_eq!(e, Event::Declare(Declaration::Working, None), "no --text keeps the last line");
     let (e, _, _, _) = parse(&args(&["dialog", "--handle", "h", "--text"]), || Ok("codex permission request: Bash".into())).expect("parses");

@@ -8,11 +8,12 @@
 # Usage:
 #   comm-status.sh <verb> ["text"]
 #
-# Five verbs are EVENTS — sent by hooks and the join, never by the model:
+# Six verbs are EVENTS, sent by hooks and the join, never by the model:
 #   prompt   a turn is starting. COMM_STATUS_ORIGIN=user|machine (default
 #            machine) names who started it: sets `floor` to the origin; a
-#            USER prompt also clears `question` and `done` (typing into the
-#            session answers it and reads it); a machine prompt clears
+#            USER prompt also clears `done` (reading the result) and leaves
+#            a standing `question` as it is (the daemon ends a question it
+#            typed the answer to, `sotd`'s page reply); a machine prompt clears
 #            nothing, and leaves a `user` floor as it is (a notification
 #            queued into a person's running turn is no new turn: inferred
 #            from one probe, not confirmed); it still ends a dialog.
@@ -20,6 +21,10 @@
 #            that runs is a machine's whatever the floor read: the join and
 #            the Stop hook's correction of a stale `user` floor send it.
 #            Row or no row, it writes the turn mark (below).
+#   answered the owner answered the question Claude Code's question dialog
+#            asked (the heartbeat hook's AskUserQuestion branch sends it, after
+#            the dialog's marker proves the dialog was this row's): clears the
+#            `question` that stands. A typed prompt leaves a question alone.
 #   stop     a turn just ended (sent by the Stop that lets the turn end, after
 #            any marker stamp below has already run; a Stop that blocks sends
 #            none): sets `done` when `floor` was `user` and neither `question`
@@ -121,9 +126,9 @@ source "$SCRIPT_DIR/comm-lib.sh"
 
 VERB="${1:-}"
 case "$VERB" in
-    prompt|stop|interrupt|join|dialog|resumed|working|idle|blocked|done|waiting) ;;
-    "") echo "usage: comm-status.sh <prompt|stop|interrupt|join|dialog|resumed|working|idle|blocked|done|waiting> [\"text\"]" >&2; exit 2 ;;
-    *)  echo "comm-status.sh: invalid verb '$VERB' (want prompt|stop|interrupt|join|dialog|resumed|working|idle|blocked|done|waiting)" >&2; exit 2 ;;
+    prompt|answered|stop|interrupt|join|dialog|resumed|working|idle|blocked|done|waiting) ;;
+    "") echo "usage: comm-status.sh <prompt|answered|stop|interrupt|join|dialog|resumed|working|idle|blocked|done|waiting> [\"text\"]" >&2; exit 2 ;;
+    *)  echo "comm-status.sh: invalid verb '$VERB' (want prompt|answered|stop|interrupt|join|dialog|resumed|working|idle|blocked|done|waiting)" >&2; exit 2 ;;
 esac
 
 if [ -n "${SOT_COMM_ROW_HANDLE:-}" ]; then
@@ -134,7 +139,7 @@ fi
 if [ "${SOT_AGENT_KIND:-}" = codex ] && [[ "$VERB" =~ ^(prompt|dialog|interrupt|resumed|stop)$ ]]; then
     sot_codex_hook_gate || exit 0
 elif ! _why="$(sot_require_agent)"; then
-    case "$VERB" in prompt|stop|interrupt|join|dialog|resumed) exit 0 ;; esac
+    case "$VERB" in prompt|answered|stop|interrupt|join|dialog|resumed) exit 0 ;; esac
     echo "comm-status.sh: $_why" >&2; exit 1
 fi
 if [ "$VERB" = dialog ] && [ -z "${2-}" ]; then
@@ -176,7 +181,7 @@ esac
 # NAME comes from comm-context (the pane-keyed self file); empty / no row →
 # no-op for an EVENT, a loud failure for a DECLARATION.
 _no_row() {
-    case "$VERB" in prompt|stop|interrupt|dialog|resumed) exit 0 ;; esac
+    case "$VERB" in prompt|answered|stop|interrupt|dialog|resumed) exit 0 ;; esac
     echo "comm-status.sh: no registry row for '${NAME:-<no identity>}' from cwd $PWD -- stamp discarded; run it from the session's project root" >&2
     exit 1
 }

@@ -229,19 +229,37 @@ case_refused_stamp_leaves_no_temp_file() {
         [ -z "$(ls -A "$td")" ] || { echo "    $v: left $(ls -A "$td")"; return 1; }
     done
 }
-case_human_answer_clears_question_ends_blue() {
+# A question stands through a prompt a person types (the card's answer ends it, in the daemon that types it, rows'
+# `Event::Answered`): the row shows working while the turn runs, and when the turn ends with neither a marker line nor a
+# stamp the question is as it was. Only the session's own act, a stamp or a closing marker, ends or replaces it.
+QUESTION_LINE='which port? Options: (a) 8080; (b) 8081. Recommend (a).'
+case_a_typed_prompt_leaves_a_standing_question() {
     seed idle; W "$GENUINE"; "$ST" blocked "the question?" >/dev/null; floor_now
     expect blocked/-/q/-/- parked || return 1
-    W "$GENUINE"; expect working/user/-/-/- answered || return 1
-    I; expect done/-/-/-/d end
+    W "$GENUINE"; expect working/user/q/-/- typed || return 1
+    floor_now; expect blocked/-/q/-/- plain-reply || return 1
+    [ "$(summ)" = "the question?" ] || { echo "    summary '$(summ)'"; return 1; }
+    W "$GENUINE"; floor_now; W "$GENUINE"; floor_now
+    expect blocked/-/q/-/- two-typed-prompts && [ "$(summ)" = "the question?" ]
+}
+case_a_typed_prompt_then_the_sessions_own_act_ends_the_question() {
+    seed idle; W "$GENUINE"; "$ST" blocked "the question?" >/dev/null; floor_now
+    W "$GENUINE"; "$ST" working "on it" >/dev/null; floor_now
+    expect done/-/-/-/d stamp || return 1
+    seed idle; W "$GENUINE"; "$ST" blocked "the question?" >/dev/null; floor_now
+    W "$GENUINE"; IT $'SITREP: shipped\n\nIt is in.' >/dev/null
+    expect done/-/-/-/d sitrep || return 1
+    seed idle; W "$GENUINE"; "$ST" blocked "the question?" >/dev/null; floor_now
+    W "$GENUINE"; IT "SITREP-QUESTION: $QUESTION_LINE"$'\n\nContext.' >/dev/null
+    expect blocked/-/q/-/- new-question && [ "$(summ)" = "$QUESTION_LINE" ]
 }
 case_red_over_purple() {
     seed idle
     "$ST" waiting "the job" >/dev/null
     "$ST" blocked "the question?" >/dev/null
     expect blocked/-/q/w/- question-over-wait && [ "$(summ)" = "the question?" ] || return 1
-    W "$GENUINE"; expect working/user/-/w/- answered || return 1
-    I; expect waiting/-/-/w/- end && [ "$(summ)" = "the job" ]
+    W "$GENUINE"; expect working/user/q/w/- typed || return 1
+    floor_now; expect blocked/-/q/w/- end && [ "$(summ)" = "the question?" ]
 }
 case_purple_survives_user_and_machine_turns() {
     seed idle

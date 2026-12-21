@@ -16,7 +16,7 @@ use std::time::Duration;
 use super::{codex_turn, write_hook_event, Declaration, Event, Origin, StampError, Stamped};
 use crate::comm::registry::registry::EditError;
 
-pub(crate) const USAGE: &str = "usage: sotd work-state <prompt|stop|interrupt|dialog|resumed|tick|working|idle|blocked|waiting|done> \
+pub(crate) const USAGE: &str = "usage: sotd work-state <prompt|answered|stop|interrupt|dialog|resumed|tick|working|idle|blocked|waiting|done> \
 --handle <h> [--origin user|machine] [--text] [--lock-wait <secs>] [--page-nudged] [--machine-turn]";
 
 /// The registry lock's wait when `--lock-wait` is not given: `comm-lib.sh`'s `SOT_LOCK_WAIT_SECS`.
@@ -27,6 +27,7 @@ fn event_for(verb: &str, origin: Origin, text: Option<String>) -> Option<Event> 
     let declare = |d| Some(Event::Declare(d, text.clone()));
     match verb {
         "prompt" => Some(Event::Prompt(origin)),
+        "answered" => Some(Event::Answered(None)),
         "stop" => Some(Event::Stop),
         "interrupt" => Some(Event::Interrupt),
         "dialog" => Some(Event::Dialog(text.clone().unwrap_or_default())),

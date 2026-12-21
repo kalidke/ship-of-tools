@@ -12,6 +12,7 @@ use sot_protocol::reply::HandlerOutput;
 
 use crate::comm::wake::{type_if_free, WakeOutcome};
 use crate::rows::run::headless::HeadlessError;
+use crate::rows::work_state::{write_event, Event};
 use crate::rows::{handle::bound_handle, Workspaces};
 
 fn answer(req_id: u64, outcome: &str, detail: impl Into<String>) -> HandlerOutput {
@@ -36,15 +37,34 @@ pub(crate) async fn handle_page_reply(req_id: u64, payload: Value, workspaces: &
     }
     let rows = workspaces.clone();
     tokio::task::spawn_blocking(move || {
-        let (outcome, detail) = attempt(&rows, &req.workspace_id, &req.handle, &req.line, None);
+        let question = question_of(&req.handle).unwrap_or_default();
+        let (outcome, detail) = attempt(&rows, &req.workspace_id, &req.handle, &req.line, &question, None);
         answer(req_id, outcome, detail)
     }).await.context("page.reply typing task")
 }
 
+/// How long a sent answer waits for the registry lock to end the question it answered. The answer is already typed, so a
+/// held lock only leaves the card standing (the session's marker or stamp ends it).
+const ANSWERED_LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// The event that ends the answered question: only a line known to be typed and entered ends it. An outcome that is not
+/// known (`unknown`: typed, not confirmed) leaves the card, since a card that stays is the lesser fault: the session's
+/// marker or stamp ends it.
+fn answered(outcome: &str, question: &str) -> Option<Event> {
+    (outcome == "sent" && !question.is_empty()).then(|| Event::Answered(Some(question.to_string())))
+}
+
 /// One typing attempt through the wake's gate. An unchanged held attempt stays quiet; every final outcome is logged.
-/// Blocks.
-fn attempt(rows: &Workspaces, workspace_id: &str, handle: &str, line: &str, last: Option<&(&'static str, String)>) -> (&'static str, String) {
+/// `question` is the row's question as it stood when the answer was asked: a `sent` outcome ends that question, and
+/// only if it still stands, so a question the session replaced meanwhile is untouched. Any other outcome, `unknown`
+/// included, leaves it. Blocks.
+fn attempt(rows: &Workspaces, workspace_id: &str, handle: &str, line: &str, question: &str, last: Option<&(&'static str, String)>) -> (&'static str, String) {
     let (outcome, detail, row) = attempt_unlogged(rows, workspace_id, handle, line);
+    if let Some(event) = answered(outcome, question) {
+        if let Err(error) = write_event(handle, &event, ANSWERED_LOCK_WAIT) {
+            tracing::warn!(target: "page_reply", handle = %handle, error = ?error, "the answered question could not be ended");
+        }
+    }
     let unchanged = last.is_some_and(|(prior_outcome, prior_detail)| *prior_outcome == outcome && *prior_detail == detail);
     if !stays_held(outcome, &detail) || !unchanged {
         tracing::info!(target: "page_reply", { handle = %handle, workspace = %workspace_id,
@@ -170,7 +190,7 @@ pub(crate) async fn submit(rows: Workspaces, request_id: String, workspace_id: S
         let question = question_of(&handle).unwrap_or_default();
         let held = Held { request_id, workspace_id, handle, line, question, last_attempt: None };
         supersede(&held);
-        let (outcome, detail) = attempt(&rows, &held.workspace_id, &held.handle, &held.line, None);
+        let (outcome, detail) = attempt(&rows, &held.workspace_id, &held.handle, &held.line, &held.question, None);
         settle(held, outcome, detail)
     }).await.context("page reply submission")
 }
@@ -189,7 +209,7 @@ pub(crate) async fn release(rows: &Workspaces) {
                 settle(held, "refused", "question_changed: the row's question is not the one answered".into());
                 return;
             }
-            let (outcome, detail) = attempt(&rows, &held.workspace_id, &held.handle, &held.line, held.last_attempt.as_ref());
+            let (outcome, detail) = attempt(&rows, &held.workspace_id, &held.handle, &held.line, &held.question, held.last_attempt.as_ref());
             settle(held, outcome, detail);
         }).await;
     }
