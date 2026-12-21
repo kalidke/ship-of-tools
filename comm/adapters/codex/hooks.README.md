@@ -21,9 +21,11 @@ the global plugin alone. A row enables only the cache plugin. Windows PowerShell
 absolute path, passing the dispatcher path and script name as data. No PowerShell pipeline reads the
 hook's input or output. Without a Codex row the command exits before running Bash.
 The dispatcher waits for the hook to preserve the chain back to the row's supervisor.
-On every platform, a failed identity check returns a [hook warning](https://developers.openai.com/codex/hooks/#common-output-fields)
-(`systemMessage`). It supplies no session context or permission decision and does not hold or restart the turn.
-Check that the process runs under the right session before relying on work state or mail wake.
+On every platform the first failed identity check for a row and conversation returns only a
+[hook warning](https://developers.openai.com/codex/hooks/#common-output-fields) (`systemMessage`).
+The other commands and later tool returns stay silent until a check succeeds. A nested session
+can run with `SOT_COMM_HOOKS=off`. Otherwise check that the process runs under the right row.
+How Codex displays the warning still needs a live check (`CODEX-WINDOWS-PANE`).
 In `/hooks` expect the five commands above plus four row commands. Both `SessionStart` and
 `UserPromptSubmit` run `sot-codex-binding-hook.sh` for the current root conversation. An invalid
 or child event leaves the file alone. `SessionStart` also runs `sot-codex-session-start-hook.sh`.

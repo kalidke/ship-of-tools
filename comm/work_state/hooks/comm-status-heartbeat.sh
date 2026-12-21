@@ -54,10 +54,9 @@ tool="${tool%$'\r'}"
 # comm-context.sh too. It is only ever sourced in a subshell.
 hb_lib="$COMM_HOME/bin/comm-lib.sh"
 [ -r "$hb_lib" ] || hb_lib="$SELF_DIR/comm-lib.sh"
-# A second agent inside the session (codex exec, claude -p) changes nothing under
-# the comm home: not the owner's AskUserQuestion marker, not the state directory,
-# not the row's tick. So this gate comes before every write below; it needs only
-# $$. Codex reports a refusal to its hook host. For Claude Code,
+# A second agent inside the session (codex exec, claude -p) leaves the owner's
+# AskUserQuestion marker, state directory and tick alone. Gate every write below.
+# Codex records its own warning separately from that state. For Claude Code,
 # status 1 is a child, silent; any other nonzero (an ancestry that cannot be
 # read, a lib too old to hold the gate) says why on stderr, and the hook still
 # stands down.

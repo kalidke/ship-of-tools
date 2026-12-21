@@ -174,10 +174,13 @@ SH
         for row in other own; do
             set -- "$row"
             [ "$row" != own ] || set -- "$row" "$WORK/native"
+            if [ "$row" = own ]; then event=$(jq -c '.session_id="98765432-1234-4567-8123-123456789abc"' <<< "$event"); fi
             codex_event "$event" "$@" &&
                 jq -se 'length == 1 and (.[0] | keys == ["systemMessage"] and (.systemMessage | contains("identity")))' "$WORK/out" >/dev/null || return 1
         done
-        SOT_CODEX_THREAD_FILE= quiet_event "$event" &&
+        quiet_event "$event" own "$WORK/native" &&
+            quiet_event "$(jq -c '.session_id="not-a-uuid"' <<< "$event")" &&
+            SOT_CODEX_THREAD_FILE= quiet_event "$event" &&
             quiet_event "$(jq -c '.hook_event_name="SubagentStart" | .agent_id="child"' <<< "$event")" &&
             quiet_event "$(jq -c '.agent_type="worker"' <<< "$event")" &&
             SOT_AGENT_KIND=claude quiet_event "$event"

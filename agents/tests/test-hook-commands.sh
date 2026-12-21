@@ -111,7 +111,7 @@ case_binding_follows_native_ancestry() (
     local id=12345678-1234-4567-8123-123456789abc
     export SOTD_BIN="$GUARD_SOTD" SOT_WORKSPACE_ID=own SOT_AGENT_KIND=codex SOT_COMM_HOOKS=on
     export SOT_CODEX_THREAD_FILE="$WORK/thread"
-    printf '{"session_id":"%s"}\n' "$id" > "$WORK/event"
+    printf '{"hook_event_name":"SessionStart","session_id":"%s"}\n' "$id" > "$WORK/event"
     in_row own "$WORK/native" "$staged/sot-codex-binding-hook.sh" < "$WORK/event" || exit 1
     [ "$(cat "$SOT_CODEX_THREAD_FILE")" = "$id" ] || exit 1
     printf 'previous\n' > "$SOT_CODEX_THREAD_FILE"
@@ -130,24 +130,44 @@ case_codex_hook_refusals() (
     printf '{"agents":{}}\n' > "$SOT_COMM_HOME/registry.json"
     printf 'unused\n' > "$SOT_COMM_SELF_FILE"
     printf '{"hook_event_name":"SessionStart","source":"resume","session_id":"12345678-1234-4567-8123-123456789abc","turn_id":"t"}' > "$WORK/event"
-    for hook in comm-status-working codex-status-blocked codex-status-interrupted comm-status-idle comm-status-heartbeat \
-                sot-codex-binding-hook sot-codex-session-start-hook; do
-        for row in other own; do
-            set -- "$WORK/native" "$staged/$hook.sh"
-            reason="parent processes"
-            if [ "$row" = own ]; then
-                set -- "$WORK/native" "$@"
-                reason="nested agent"
-            fi
-            in_row "$row" "$@" < "$WORK/event" > "$WORK/out" 2> "$WORK/err" &&
-                jq -se --arg why "$reason" 'length == 1 and (.[0] | keys == ["systemMessage"] and (.systemMessage | contains($why)))' "$WORK/out" >/dev/null &&
-                [ ! -s "$WORK/err" ] || { echo "  $row $hook did not issue one warning"; cat "$WORK/out" "$WORK/err"; exit 1; }
+    # Every command can be first. The remaining commands share one warning.
+    local first=12345678-1234-4567-8123-123456789abc second=98765432-1234-4567-8123-123456789abc
+    run_hook() {
+        set -- "$WORK/native" "$staged/$1.sh"
+        [ "$row" != own ] || set -- "$WORK/native" "$@"
+        in_row "$row" "$@" < "$WORK/event" > "$WORK/out" 2> "$WORK/err" && [ ! -s "$WORK/err" ]
+    }
+    for row in other own; do
+        reason="parent processes"
+        [ "$row" != own ] || reason="nested agent"
+        for hook in comm-status-working codex-status-blocked codex-status-interrupted comm-status-idle comm-status-heartbeat \
+                    sot-codex-binding-hook sot-codex-session-start-hook; do
+            run_hook "$hook" &&
+                jq -se --arg why "$reason" 'length == 1 and (.[0] | keys == ["systemMessage"] and (.systemMessage | contains($why)))' "$WORK/out" >/dev/null ||
+                { echo "  $row $hook did not issue one warning"; cat "$WORK/out" "$WORK/err"; exit 1; }
+            for again in comm-status-working sot-codex-binding-hook sot-codex-session-start-hook comm-status-heartbeat comm-status-heartbeat; do
+                run_hook "$again" && [ ! -s "$WORK/out" ] || { echo "  $again repeated $hook"; exit 1; }
+            done
+            # A successful gate in the same session lets a subsequent failure explain itself again.
+            in_row own "$WORK/native" "$staged/sot-codex-binding-hook.sh" < "$WORK/event" > "$WORK/out" &&
+                [ ! -s "$WORK/out" ] && [ "$(cat "$SOT_CODEX_THREAD_FILE")" = "$first" ] || exit 1
+            rm "$SOT_CODEX_THREAD_FILE"
         done
     done
+    row=other
+    run_hook comm-status-working && [ -s "$WORK/out" ] || exit 1
+    sed "s/$first/$second/g" "$WORK/event" > "$WORK/event2" && mv "$WORK/event2" "$WORK/event" || exit 1
+    # The host may run both SessionStart commands at once, with no turn id.
+    jq -c 'del(.turn_id)' "$WORK/event" > "$WORK/start" || exit 1
+    in_row other "$WORK/native" "$staged/sot-codex-binding-hook.sh" < "$WORK/start" > "$WORK/bind" &
+    local pid=$!
+    in_row other "$WORK/native" "$staged/sot-codex-session-start-hook.sh" < "$WORK/start" > "$WORK/recover" || exit 1
+    wait "$pid" && jq -se 'length == 1 and (.[0] | keys == ["systemMessage"])' "$WORK/bind" "$WORK/recover" >/dev/null || exit 1
+    run_hook comm-status-heartbeat && [ ! -s "$WORK/out" ] || exit 1
     [ ! -e "$SOT_CODEX_THREAD_FILE" ] && [ ! -e "$SOT_COMM_HOME/state" ] &&
         [ "$(cat "$SOT_COMM_HOME/registry.json")" = '{"agents":{}}' ]
 )
-check "each refused Codex hook warns without acting or returning context" case_codex_hook_refusals
+check "one warning per refused Codex session until identity succeeds, from any hook" case_codex_hook_refusals
 
 # Linux has the same absolute shell path as Git Bash. Pin the dispatcher's lifetime
 # independently of the native process walk in the Windows ConPTY suite.

@@ -36,6 +36,7 @@ handoff and open question without joining again. If Codex loads a conversation w
 event, send a prompt there so the next wake goes to it.
 
 - **`[not woken by mail]`** means the daemon has no readable conversation ID for this run.
+  This can be normal for the first few seconds while the session starts and sends its ID.
   Ask the session to check its mail. If the mark persists, check `/hooks` and the requirements
   below. `sot-fe restart` cannot repair this on Windows.
 - **`[mail waits]`** means the conversation was interrupted. Type a prompt there. Codex can

@@ -130,6 +130,37 @@ exec "$@"
 }
 
 #[test]
+fn windows_queue_help_and_request_share_one_deadline() {
+    let s = Stand::new();
+    // Each step fits separately in two seconds. Only a restarted clock could accept the receipt.
+    sot_platform::test_exec::write_executable(&s.file("bin/codex.exe"), r#"#!/bin/sh
+if [ "$2" = --help ]; then
+    sleep 1.2
+    echo 'queue --thread --message'
+else
+    echo entered > request
+    sleep 1.2
+    echo "Queued message bbbbbbbb-1111-4222-8333-444444444444 for thread $3."
+fi
+"#);
+    let result = windows_queue(sot_containment::process(), s.env().into_iter(), &s.file("row"), THREAD, Duration::from_secs(2));
+    assert_eq!(s.read("row/request"), "entered\n", "the help step must finish");
+    assert!(matches!(result, Queued::Unclear(_)), "{result:?}");
+}
+
+#[test]
+fn only_the_ccx_launcher_can_prove_no_request_with_status_69() {
+    use std::os::unix::process::ExitStatusExt;
+    let out = || std::process::Output {
+        status: std::process::ExitStatus::from_raw(69 << 8),
+        stdout: Vec::new(),
+        stderr: b"ccx: no queue: unsupported\n".to_vec(),
+    };
+    assert!(matches!(receipt(out(), THREAD, false), Queued::Unclear(_)));
+    assert!(matches!(receipt(out(), THREAD, true), Queued::Refused(_)));
+}
+
+#[test]
 fn a_windows_binding_must_be_newer_than_the_winning_run() {
     let tmp = tempfile::tempdir().unwrap();
     let file = tmp.path().join("codex-thread");

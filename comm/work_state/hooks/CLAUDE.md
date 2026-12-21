@@ -1,11 +1,13 @@
 Part of rows: see ../../../rust/backend/src/rows/CLAUDE.md (work-state); the Stop hook's mail gate and comm-subagent-guard.sh are messaging's (../../CLAUDE.md).
 
 The Windows row cache takes its work-state scripts from `comm/adapters/codex/hooks.json` and
-adds conversation binding at session start and prompt submission plus context recovery at session start.
+adds conversation binding at session start and prompt submission, context recovery at session start
+and the standing selection on prompt submission.
 Each command runs through Windows PowerShell 5.1 and the absolute Git Bash in the row.
-`comm-windows.sh` waits for the hook so its shell stays in the process tree. On every system a
-Codex hook that cannot prove its identity returns one `systemMessage` warning, with no stamp,
-permission decision or turn hold. The shared hooks remove native jq's
+`comm-windows.sh` waits for the hook so its shell stays in the process tree. On every system the
+first failed identity check for a row and conversation returns only a `systemMessage` warning.
+Further refusals stay silent until a check succeeds. The warning is separate from the heartbeat
+tick. A refused session writes no work state. The shared hooks remove native jq's
 line-ending CR from identifiers and registry fields. The bootstrap starts with `[sot-comm] ` so
 `comm-status-working.sh` treats it as a machine prompt. The held Stop keeps the owner and floor.
 Polling moves the cursor, then the next Stop releases the row. Messaging queues the idle wake separately.

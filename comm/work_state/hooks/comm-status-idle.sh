@@ -111,6 +111,9 @@ FE_LIB="$HOME_DIR/bin/comm-lib.sh"; [ -r "$FE_LIB" ] || FE_LIB="$SELF_DIR/comm-l
 # that cannot be read, a lib too old to hold the gate) says why in a
 # systemMessage, and the hook still stands down.
 if [ "${SOT_AGENT_KIND:-}" = codex ]; then
+    # The warning belongs to this session even when the check refuses the Stop.
+    input="$(cat 2>/dev/null || true)"
+    [ ! -r "$HOME_DIR/bin/codex-turn.sh" ] || . "$HOME_DIR/bin/codex-turn.sh" <<< "$input"
     ( . "$FE_LIB" && sot_codex_hook_gate ) || exit 0
 else
     _why="$( ( . "$FE_LIB" >/dev/null 2>&1 || exit 127; sot_require_agent ) 2>/dev/null )"; _rc=$?
@@ -171,9 +174,8 @@ sot_cleanup_signals() {
 }
 sot_end_by_signal() { [ -z "${_SOT_SIG:-}" ] || { trap - "$_SOT_SIG"; exec sh -c 'kill -s "$1" "$$"' sh "$_SOT_SIG"; }; }
 
-# Stop-hook input (JSON on stdin): {stop_hook_active, transcript_path, ...}.
-input="$(cat 2>/dev/null || true)"
-[ "${SOT_AGENT_KIND:-}" != codex ] || [ ! -r "$HOME_DIR/bin/codex-turn.sh" ] || . "$HOME_DIR/bin/codex-turn.sh" <<< "$input"
+# Stop-hook input (JSON on stdin). Codex read it for the gate above.
+[ "${SOT_AGENT_KIND:-}" = codex ] || input="$(cat 2>/dev/null || true)"
 jqget() { printf '%s' "$input" | jq -j "$1" 2>/dev/null || true; }
 
 # Comm-agent gate (the safety line): resolve our handle; ONLY a joined comm agent

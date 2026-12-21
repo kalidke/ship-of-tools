@@ -140,9 +140,11 @@ binding_event() {
 }
 case_binding_events() (
     export SOT_AGENT_KIND=codex SOT_WORKSPACE_ID=own SOT_COMM_HOOKS=on SOT_CODEX_THREAD_FILE="$WORK/current thread"
-    binding_event SessionStart 0 "{\"session_id\":\"$first\"}" && [ "$(cat "$SOT_CODEX_THREAD_FILE")" = "$first" ] || exit 1
+    binding_event SessionStart 0 "{\"hook_event_name\":\"SessionStart\",\"session_id\":\"$first\"}" && [ "$(cat "$SOT_CODEX_THREAD_FILE")" = "$first" ] || exit 1
     ln "$SOT_CODEX_THREAD_FILE" "$WORK/previous inode" || exit 1
-    binding_event UserPromptSubmit 1 "{\"session_id\":\"$second\",\"agent_id\":\"$first\"}" &&
+    binding_event UserPromptSubmit 1 "{\"hook_event_name\":\"UserPromptSubmit\",\"session_id\":\"$second\",\"agent_id\":\"$first\"}" &&
+        [ "$(cat "$SOT_CODEX_THREAD_FILE")" = "$first" ] &&
+        binding_event UserPromptSubmit 1 "{\"hook_event_name\":\"UserPromptSubmit\",\"session_id\":\"$second\"}" &&
         [ "$(cat "$WORK/previous inode")" = "$first" ] && [ "$(cat "$SOT_CODEX_THREAD_FILE")" = "$second" ]
 )
 check "both Codex events publish the root id silently and replace the whole file" case_binding_events
@@ -164,21 +166,22 @@ check "the Windows binding follows a root prompt and skips children and malforme
 case_binding_invalid() (
     export SOT_AGENT_KIND=codex SOT_WORKSPACE_ID=own SOT_COMM_HOOKS=on SOT_CODEX_THREAD_FILE="$WORK/valid binding"
     printf '%s\n' "$first" > "$SOT_CODEX_THREAD_FILE"
-    for input in '' '{' '{}' 'null' '{"session_id":123}' '{"session_id":"anything"}' "{\"session_id\":\"$second\"} {}"; do
+    for input in "{\"session_id\":\"$second\"}" "{\"hook_event_name\":\"Stop\",\"session_id\":\"$second\"}" '' '{' '{}' 'null' '{"session_id":123}' '{"session_id":"anything"}' "{\"session_id\":\"$second\"} {}"; do
         binding_event SessionStart 0 "$input" && [ "$(cat "$SOT_CODEX_THREAD_FILE")" = "$first" ] || exit 1
     done
     unset SOT_CODEX_THREAD_FILE
-    binding_event UserPromptSubmit 1 "{\"session_id\":\"$second\"}"
+    binding_event UserPromptSubmit 1 "{\"hook_event_name\":\"UserPromptSubmit\",\"session_id\":\"$second\"}"
 )
 check "malformed inputs preserve the previous binding and an unnamed file is skipped silently" case_binding_invalid
 case_binding_owner() (
     export SOT_AGENT_KIND=codex SOT_WORKSPACE_ID=own SOT_COMM_HOOKS=on SOT_CODEX_THREAD_FILE="$WORK/owner only"
     for GATE_STATUS in 1 2; do
         export GATE_STATUS
-        binding_event UserPromptSubmit 1 "{\"session_id\":\"$first\"}" && [ ! -e "$SOT_CODEX_THREAD_FILE" ] || exit 1
+        export SOT_WORKSPACE_ID="own-$GATE_STATUS"
+        binding_event UserPromptSubmit 1 "{\"hook_event_name\":\"UserPromptSubmit\",\"session_id\":\"$first\"}" && [ ! -e "$SOT_CODEX_THREAD_FILE" ] || exit 1
     done
     unset GATE_STATUS SOT_WORKSPACE_ID
-    binding_event SessionStart 0 "{\"session_id\":\"$first\"}" && [ ! -e "$SOT_CODEX_THREAD_FILE" ]
+    binding_event SessionStart 0 "{\"hook_event_name\":\"SessionStart\",\"session_id\":\"$first\"}" && [ ! -e "$SOT_CODEX_THREAD_FILE" ]
 )
 check "a nested agent, a different row and a process outside a row cannot publish a binding" case_binding_owner
 
@@ -188,7 +191,7 @@ case_unwritable_binding_folder() (
     export SOT_AGENT_KIND=codex SOT_WORKSPACE_ID=own SOT_COMM_HOOKS=on SOT_CODEX_THREAD_FILE="$dir/thread"
     # Root and some filesystems can still create files there. A missing parent also refuses temporary-file creation.
     [ ! -w "$dir" ] || SOT_CODEX_THREAD_FILE="$dir/missing/thread"
-    binding_event SessionStart 0 "{\"session_id\":\"$second\"}" && [ -z "$(ls -A "$dir")" ]
+    binding_event SessionStart 0 "{\"hook_event_name\":\"SessionStart\",\"session_id\":\"$second\"}" && [ -z "$(ls -A "$dir")" ]
 )
 check "an unwritable binding folder leaves no file and the hook silently succeeds" case_unwritable_binding_folder
 
@@ -217,7 +220,7 @@ case_binding_publish_failure() (
     export fault="$1" hit="$WORK/hit-$1" new_id="$second" BASH_ENV="$WORK/binding-fault"
     export SOT_AGENT_KIND=codex SOT_WORKSPACE_ID=own SOT_COMM_HOOKS=on SOT_CODEX_THREAD_FILE="$dir/thread"
     printf '%s\n' "$first" > "$dir/thread"
-    binding_event UserPromptSubmit 1 "{\"session_id\":\"$second\"}" || exit 1
+    binding_event UserPromptSubmit 1 "{\"hook_event_name\":\"UserPromptSubmit\",\"session_id\":\"$second\"}" || exit 1
     [ -f "$hit" ] || { echo "  the hook never reached the $fault fault"; exit 1; }
     [ "$fault" = write ] || [ "$(cat "$hit")" = "$second" ] || { echo "  the temporary file lacked the new id"; exit 1; }
     [ "$(cat "$dir/thread")" = "$first" ] || { echo "  the previous binding changed"; exit 1; }

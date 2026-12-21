@@ -171,7 +171,8 @@ of each.
    the file with the input's UUID `session_id`. A missing or malformed id leaves the previous file intact. If creating,
    writing or renaming the temporary file fails, the hook cleans up and exits silently with status zero. A TERM before
    rename does the same. SIGKILL can leave a temporary file. The previous id stays at the binding path until a rename
-   completes. A child hook carrying the parent's session id therefore keeps the root binding. These inputs have been
+   completes. Only SessionStart and UserPromptSubmit events without `agent_id` or `agent_type`
+   can bind on any platform. A child with its own UUID cannot redirect the row's mail. These inputs have been
    checked with fixtures and the hook schema. A live row still needs the checks in `CODEX-ROOT-THREAD-HOOKS`. Between a
    conversation switch and the next start or submit hook the file can name the conversation just left, possibly already unloaded. Mail stays
    in the inbox for the next poll. Messaging's wake reads the file to ask the conversation it names to poll
@@ -181,8 +182,9 @@ of each.
    These lines name the pinned handle, its handoff when present and any open question. The hook reads the existing
    registration and leaves the question and inbox cursor in place. Fresh startup uses the launcher's prompt. Fork and
    subagent starts, nested launches, a foreign capsule, disabled hooks and bootstrap failures receive no recovery text.
-   If the ownership check refuses the binding or recovery hook, it returns only a `systemMessage`
-   warning. Messaging owns that check and the Windows dispatcher's live parent.
+   On refusal the first script to claim the warning for this row and conversation prints only
+   `systemMessage`. Further refusals stay silent until an ownership check succeeds. The binding script
+   leaves only that check a channel to the host. Messaging owns that check and the Windows dispatcher's live parent.
    The source names and output shape come from the installed Codex 0.171.0 schemas. Live delivery awaits the check
    in `CODEX-ROOT-THREAD-HOOKS`. The binding command runs independently at the same event.
    The installer publishes the plugin in the versioned Codex cache on Unix, replacing the product's whole folder.
@@ -196,8 +198,7 @@ of each.
    and UserPromptSubmit, recovery at SessionStart and `sot-selection-hook.sh` on UserPromptSubmit.
    The row gets `SOT_CODEX_THREAD_FILE` and `SOT_SELECTION_FILE` with forward slashes. Git Bash reads
    the latter directly from the environment. Neither the path nor the selection enters PowerShell source. Windows removes inherited nesting keys and any keys supplied by the row or account
-   regardless of ASCII case before adding the row's pairs. The binding hook on Windows also checks both event names and skips `agent_id` or `agent_type`
-   child events. `sot_jq` strips native jq's carriage return. A failed replace leaves the previous binding.
+   regardless of ASCII case before adding the row's pairs. `sot_jq` strips native jq's carriage return. A failed replace leaves the previous binding.
    A reset leaves that file in place. Messaging compares the open file's write time with the winning
    supervisor's run, so a losing launch never clears the winner's binding. Windows has no selection marker.
    The Windows installer skips marketplace registration, migration and

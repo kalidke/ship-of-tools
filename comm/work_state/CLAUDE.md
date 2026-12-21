@@ -6,7 +6,9 @@ A join from that mark commits a machine prompt and its owner together. Unix mark
 See `case_windows_codex_join` and the installed commands in `rust/backend/tests/codex_windows.rs`.
 
 The Codex row hooks pass the root event's nonempty conversation and turn ids through the environment to the
-existing writes. A root prompt records the pair with its floor, clearing an earlier owner if either id is missing.
+existing writes. `codex-turn.sh` also extracts a short session ID into `SOT_CODEX_HOOK_SESSION`
+for the identity warning, even when the turn ID is absent. This key never authorizes a write.
+A root prompt records the pair with its floor, clearing an earlier owner if either id is missing.
 A permission, tool return or Stop whose UUIDv7 timestamp predates the owner leaves the registry untouched. The Stop mark checks before mail, with the same lock wait. An unreadable entry or a
 missed lock lets the Stop continue. An older binary ignores the pair and the hooks keep their usual marker writes.
 The final matching Stop drops the pair. The matching Interrupt also drops the floor, dialog and stop mark without

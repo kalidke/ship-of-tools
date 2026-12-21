@@ -710,12 +710,10 @@ owned by `docs/CLAUDE.md`.
   after Escape and its removal on the next prompt. Try a clear, compaction and `/resume` by ID.
   Verify the handle, handoff and open question survive. The native tests use a recording program.
   Whether real Codex leaves a background process after a Windows queue command is unmeasured.
-  On 2026-12-20 the hosted prompt reached its status script inside a supervised row but the identity
-  walk could not reach the capsule. The test recorder replaced the first Git Bash process a second
-  time. The dispatcher now waits for its child and the recorder runs inside each script.
-  On 2026-12-20 the hosted Windows run passed all nine cases including the different-row
-  refusal and the accepted prompt stamp. On every
-  platform confirm that a refused Codex hook shows its warning without blocking the turn.
+  The session can briefly show `[not woken by mail]` before the first binding. Check that the mark
+  clears on a healthy startup. On every platform confirm that a refused Codex session shows a single
+  identity warning without blocking a turn or a permission request. Check that another refusal after
+  recovery warns again. Mixed installs missing the gate can still skip the warning.
   The hosted stand-in runs the installed commands through Windows PowerShell 5.1. Only a real session
   can prove discovery, shell choice, trust policy and timing. Try a host with pwsh present too.
   An older Windows install may have registered `sot-comm@sot-local`. It wrote the home path into
@@ -768,7 +766,8 @@ owned by `docs/CLAUDE.md`.
   gap in a milder form: a reply typed after the question is gone still lands as input. From reading the code on
   2026-11-22; tying a grant to a question is a change across pages and rows, not built.
 - **CODEX-ROOT-THREAD-HOOKS** [note] The row binding uses the root `session_id` from Codex hook inputs.
-  After release, check the live events and the bound id on a fresh start, resume, new conversation, clear,
+  On every platform the binding hook ignores events outside SessionStart and UserPromptSubmit
+  and ignores children even if they name another UUID. After release, check the live events and the bound id on a fresh start, resume, new conversation, clear,
   compaction, fork and child agent. Record which switches emit a start hook, whether the first prompt corrects
   the id after each switch and whether a child hook retains the parent's id. After clear, compaction and resume,
   verify that the session names its handle and handoff once, the open question stays stamped, and no second join occurs.

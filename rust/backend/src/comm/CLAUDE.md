@@ -318,8 +318,10 @@ Waking:
   session IDs and the nesting list without regard to case. It passes no session flags. The help
   check (`queue --help`, success with `--thread` and `--message` on stdout) and the queue command
   below use `Signal::output` under one ten-second deadline. Failure before the request is a definite
-  refusal. After it starts, even status 69 is unclear unless the acceptance rule below holds. The
-  hosted `tests/codex_windows.rs` exercises the installed hooks, refusal, receipts, a second row and
+  refusal. After it starts, even status 69 is unclear unless the acceptance rule below holds.
+  Linux tests `windows_queue_help_and_request_share_one_deadline` and
+  `only_the_ccx_launcher_can_prove_no_request_with_status_69` exercise both rules with a stand-in
+  and a launcher-shaped error. The hosted `tests/codex_windows.rs` exercises the installed hooks, refusal, receipts, a second row and
   process tree cleanup at timeout and daemon exit with a stand-in. Whether the real Windows CLI leaves
   another process behind, and when a stored request runs there, remain unmeasured.
 - A Codex row is never typed into for mail (`wake/codex.rs`): a composer that reads empty on the served screen can
@@ -427,10 +429,16 @@ Nested agents:
   that link (see `tests/ancestors.rs`). The installed hook test records calls in place under a
   ConPTY supervisor. It checks a foreign row is refused before the owning row stamps its turn.
   A row id from the environment alone cannot establish ownership.
-- On every platform a Codex hook whose identity check fails returns a `systemMessage` warning
-  to the hook host and exits zero. It supplies no identity, model context or decision.
-  `agents/tests/test-hook-commands.sh` checks all seven scripts for both a nested agent and a
-  different capsule. A malformed event or a disabled hook can still be ignored without a check.
+- On every platform a refused Codex hook exits zero. `sot_codex_hook_gate` prints only a
+  `systemMessage` warning, once per row and conversation until an identity check succeeds.
+  It supplies no identity, model context or decision. The first refusal creates an empty directory
+  in the comm home's `hook-warnings` with `mkdir`. Concurrent commands can win it only once.
+  A successful check removes that directory. The warning grants nothing. No refusal writes a stamp,
+  binding, heartbeat tick or mail cursor. If the directory cannot be created the warning can repeat.
+  An abandoned conversation can leave its directory until it next passes a check. Events without
+  a usable session ID share a row key. A malformed event or disabled hook may skip the check.
+  `agents/tests/test-hook-commands.sh` checks all seven scripts, a nested agent, a different capsule,
+  a fresh warning after recovery and both SessionStart commands running together.
 
 The registry:
 - Every registry write is one read-decide-write under the registry lock on a fresh read (`registry::lock::acquire`: a
