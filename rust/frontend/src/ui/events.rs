@@ -7,11 +7,13 @@ use super::*;
 impl State {
     /// A computer's link came up (`Ok`) or went down with its reason (`Err`). A destroy written on a link that ended
     /// gets no answer, so its outcome is unknown and the rows noted as destroyed for that computer are taken as alive.
+    /// Nor does an open of a place: what is held of the hub's places ends with its link.
     pub(in crate::ui) fn note_connection(&mut self, host: &HostKey, link: Result<(), &str>) {
         self.hosts.host_connected.insert(host.clone(), link.is_ok());
         if let Err(reason) = link {
             self.hosts.last_disconnect.insert(host.clone(), reason.to_string());
             self.row_directory.clear_destroyed(host);
+            self.places_link_ended(host);
         }
     }
 
@@ -196,8 +198,8 @@ impl State {
                 crate::net::transport::IncomingEvt::HubLink { down } => self.hub_link_marks.told(&event_host, down),
                 crate::net::transport::IncomingEvt::Chat(evt) => self.on_chat(&event_host, evt),
                 crate::net::transport::IncomingEvt::SharedProjects { reply } => self.on_shared_projects(&event_host, reply),
-                // No view asks for a place yet.
-                crate::net::transport::IncomingEvt::SharedOpenPlace { .. } | crate::net::transport::IncomingEvt::PlaceChildren { .. } => {}
+                crate::net::transport::IncomingEvt::SharedOpenPlace { pointer, reply } => self.on_shared_open_place(&event_host, &pointer, reply),
+                crate::net::transport::IncomingEvt::PlaceChildren { workspace_id, node_id, reply } => self.on_place_children(&event_host, workspace_id, node_id, reply),
                 crate::net::transport::IncomingEvt::ChatCounts(counts) => self.post_counts.told(&event_host, counts),
                 crate::net::transport::IncomingEvt::Selection { req, reply } => {
                     self.on_selection_reply(&event_host, &req, reply)

@@ -8,7 +8,8 @@ impl State {
     /// was queued; callers can use that to chain (e.g. `--auto-expand`
     /// consuming itself after the first successful fire).
     pub(in crate::ui) fn try_expand_selected(&mut self) -> bool {
-        // Projects mode: every row's children are made from the hub's answer and the open ids; nothing asks the daemon.
+        // Projects mode: every row's children are made from the hub's answer and the open ids; only an opened place's row and a
+        // folder's beneath it ask the daemon for theirs.
         if self.nav.mode() == Mode::Projects {
             return self.try_expand_projects_row();
         }

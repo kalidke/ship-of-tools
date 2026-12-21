@@ -143,7 +143,7 @@ impl State {
         send_key(self, event_loop, key, Modifiers { shift, ..Modifiers::default() }, false);
     }
 
-    fn projects_arrow(&mut self, event_loop: &ActiveEventLoop, key: NamedKey) {
+    pub(super) fn projects_arrow(&mut self, event_loop: &ActiveEventLoop, key: NamedKey) {
         self.projects_press(event_loop, Key::Named(key), false);
     }
 

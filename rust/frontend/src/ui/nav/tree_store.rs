@@ -253,12 +253,17 @@ impl Navigation {
     pub(in crate::ui) fn mark_all_expanded(&mut self, ids: &[String]) -> bool { self.tree.mark_all_expanded(ids) }
 
     /// The active Projects tree replaced by rows made whole from the hub's answer and the ids the person has open. The
-    /// cursor stays on its row by id, and when that row has gone it takes the place the row held.
+    /// cursor stays on its row by id, and when that row has gone it takes the place the row held; one that was beneath a
+    /// project's place goes to the nearest row above it there, since every row beneath a place goes at once when the hub's
+    /// link ends.
     pub(in crate::ui) fn install_projects(&mut self, rows: Vec<TreeRow>) {
         let at = self.tree.selected();
         let id = self.tree.rows().get(at).map(|r| r.node.id.clone());
         self.tree.set_flat(rows);
-        if id.is_some_and(|id| !self.tree.rows().iter().any(|r| r.node.id == id)) {
+        let rows = self.tree.rows();
+        if let Some(id) = id.filter(|id| !rows.iter().any(|r| r.node.id == *id)) {
+            let above = |r: &TreeRow| matches!(r.node.kind.as_str(), "place" | "place_entry") && id.strip_prefix(&r.node.id).is_some_and(|rest| rest.starts_with('/'));
+            let at = rows.iter().rposition(above).unwrap_or(at);
             self.tree.select_clamped(at);
         }
     }

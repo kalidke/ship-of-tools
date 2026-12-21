@@ -85,8 +85,11 @@ impl State {
     }
 
     /// `projects.chat`: to the chat of the project the cursor is on or inside, its agent pane taking the keys, or the question
-    /// that starts one on the hub.
+    /// that starts one on the hub; on a place's row, where there is a chat, the place opened in it (`open_place_key`).
     pub(in crate::ui) fn projects_chat_key(&mut self) {
+        if self.open_place_key() {
+            return;
+        }
         let Some(node) = project_node(self.nav.tree().rows(), self.nav.tree().selected()) else {
             return self.say("put the cursor on a project to go to its chat");
         };

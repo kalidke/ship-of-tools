@@ -91,7 +91,7 @@ impl State {
     }
 
     /// `rebuild_projects_tree` with the rows `open_more` opened and the row `closed` closed, as a page's select asks.
-    fn rebuild_projects_rows(&mut self, open_more: &[String], closed: Option<&str>) {
+    pub(super) fn rebuild_projects_rows(&mut self, open_more: &[String], closed: Option<&str>) {
         if self.nav.mode() != Mode::Projects {
             return;
         }
@@ -149,12 +149,13 @@ impl State {
 
     /// In this mode the cursor goes to the first row, in the tree's order, of the session the window shows, under its project's
     /// `Chats` or in the Sandbox, with every row above it opened, so its panes show. Where the tree lists no row for the
-    /// session the cursor stays, and goes to it at the first rebuild that lists it (`rebuild_projects_tree`).
+    /// session the cursor stays, and goes to it at the first rebuild that lists it (`rebuild_projects_tree`). It also stays
+    /// inside a place opened in that session, whose rows show the panes too.
     pub(in crate::ui) fn projects_follow_shown_session(&mut self) {
         if self.nav.mode() != Mode::Projects {
             return;
         }
-        if self.projects_cursor_on_shown_session() {
+        if self.cursor_in_shown_place() || self.projects_cursor_on_shown_session() {
             self.projects.end_wait();
         } else {
             self.projects.owe(self.projects_cursor_id());
@@ -205,7 +206,12 @@ impl State {
         if !row.node.has_children || row.expanded {
             return false;
         }
+        // An opened place's row and a folder's beneath it are listed by the hub at each open.
+        let listing = listed_as(&row.node).map(|(_, workspace_id, node_id)| (workspace_id.to_string(), node_id.to_string()));
         self.nav.mark_selected_expanded();
+        if let Some((workspace_id, node_id)) = listing {
+            self.ask_place_listing(workspace_id, node_id);
+        }
         self.rebuild_projects_tree();
         true
     }
@@ -237,13 +243,13 @@ impl State {
 }
 
 /// Enter and Right in the Projects tree. Enter on a session's row does what Enter does in Sessions mode; on any other row
-/// Enter is Right, which opens a closed row and goes into an open one.
+/// Enter is Right, which opens a closed row and goes into an open one, and on a place not opened says which key opens it.
 pub(in crate::ui) fn projects_enter_key(state: &mut State, is_enter: bool) -> ControlFlow<()> {
     let on_session = state.nav.tree().rows().get(state.nav.tree().selected()).is_some_and(|r| r.node.kind == "session");
     if on_session {
         return if is_enter { session_enter_key(state) } else { ControlFlow::Continue(()) };
     }
-    if !state.try_expand_projects_row() {
+    if !state.try_expand_projects_row() && !state.say_how_a_place_opens() {
         state.projects_go_in();
     }
     ControlFlow::Continue(())
@@ -269,3 +275,8 @@ mod overview_panes_fixture_tests;
 #[cfg(all(test, feature = "test-window-progress"))]
 #[path = "placing_native_fixture_tests.rs"]
 mod placing_fixture_tests;
+
+/// The places of a project, on the overview's wiring.
+#[cfg(all(test, feature = "test-window-progress"))]
+#[path = "places_native_fixture_tests.rs"]
+mod places_fixture_tests;

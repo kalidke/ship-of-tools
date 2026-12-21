@@ -45,8 +45,8 @@ impl State {
     }
 
     /// The decider: in Projects mode, with an overview that can show, the right side shows it on every row but the shown
-    /// session's own (each of them, where its project is listed in two places), where it shows the panes; and it never comes up
-    /// over a pane that has the keys (`Overview::is_up`).
+    /// session's own (each of them, where its project is listed in two places) and those of a place opened in it, where it
+    /// shows the panes; and it never comes up over a pane that has the keys (`Overview::is_up`).
     pub(in crate::ui) fn overview_wanted(&self) -> bool {
         // A layout with no preview (the agent pane maximized) counts as covered, so its end shows the panes from its first frame.
         let (cells, covers_agent) = self.overview_cells();
@@ -54,6 +54,7 @@ impl State {
             && self.overview.is_up(self.focus_prompts.focus(), covers_agent || cells.width == 0)
             && self.overview_lack().is_none()
             && !self.cursor_on_shown_session()
+            && !self.cursor_in_shown_place()
     }
 
     /// The overview's view shows now.
@@ -71,10 +72,13 @@ impl State {
     /// of the row names it.
     pub(in crate::ui) fn is_shown_session(&self, node: &TreeNode) -> bool {
         let field = |key| node.payload.get(key).and_then(|v| v.as_str());
+        node.kind == "session" && field("host").is_some_and(|host| self.shows_session(host, ["slug", "workspace_id"].map(field)))
+    }
+
+    /// The window shows the session of `host` that either of `names`, its slug and its listed identity, names.
+    pub(in crate::ui) fn shows_session(&self, host: &str, names: [Option<&str>; 2]) -> bool {
         let shown = self.current_workspace_key();
-        node.kind == "session"
-            && field("host") == Some(self.selected.host().as_str())
-            && ["slug", "workspace_id"].into_iter().any(|key| field(key).is_some_and(|name| self.reply_ws_key(Some(name)) == shown))
+        host == self.selected.host() && names.into_iter().flatten().any(|name| self.reply_ws_key(Some(name)) == shown)
     }
 
     /// The preview's and the agent pane's cells as the last frame laid them out, joined as the overview fills them, and whether

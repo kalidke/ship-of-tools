@@ -2343,7 +2343,7 @@ with its test:
   id `projects:sandbox/<computer>`, kind `projects_computer`), and a computer's sessions are beneath it once it is open, so two
   sessions of one label on two computers are told apart; with one computer listing sessions they are beneath the Sandbox
   with no computer row, and a computer that lists none has no row. Enter on a session's row does what Enter does in
-  Sessions mode (`session_enter_key`), and the window stays in this mode; Right on it does nothing. A cursor on any row sends no daemon a request: walking every row with Up, Down, Left and Right sends none. Tests:
+  Sessions mode (`session_enter_key`), and the window stays in this mode; Right on it does nothing. A cursor on any row but an opened place's and those beneath it sends no daemon a request: walking every row with Up, Down, Left and Right sends none. Tests:
   `the_sandbox_groups_sessions_by_computer_when_more_than_one_lists_them`, `enter_on_a_sandbox_session_shows_it` (which also holds
   that the mode stays, and that it keeps its cursor and what is open, also after another mode: red when the tree is keyed per
   workspace instead of `TreeScope::Global`), `a_cursor_on_a_projects_row_asks_the_daemon_for_nothing` and the done test, which has two computers each listing a session
@@ -2402,8 +2402,8 @@ with its test:
   (`the_projects_keys_are_primary_chords_of_the_projects_tree_and_act_once`, `input/keybindings_tests.rs`).
 - The overview (`overview.rs`, the owner, no `impl State`; `overview_drive.rs`, the glue). Beside the tree the panes show a page, the
   home base's own `[home] page`, loaded a second time in a view of its own (a third view with the home base's and the preview
-  page's; each kept to one `PaneView`). Rule 1, the decider: on every row of this mode but the shown session's own, the panes
-  the overview covers show the overview, and on the shown session's row they show the session's panes
+  page's; each kept to one `PaneView`). Rule 1, the decider: on every row of this mode but the shown session's own and those of a place opened in it, the panes
+  the overview covers show the overview, and on the shown session's row and those they show the session's panes
   (`State::overview_wanted`: the mode is Projects, an overview can be shown, and the cursor is not on a session row whose host and
   slug, or host and listed identity, are the shown session's, since the window holds it by either, `is_shown_session`). It never comes
   up over a pane that has the keys, whatever moved the cursor's row or made an overview possible (a computer's connection that ended
@@ -2460,7 +2460,7 @@ with its test:
   cycle, a go-to, the move off an ended session, a create's switch) and the typing burst's move to the agent pane put the cursor
   on the shown session's first row in the tree's order (the top level in order with each node's rows depth first, then `Others`,
   then the Sandbox; a node that holds itself through a cycle is met once, at its outermost row), opening every row above it
-  (`projects_follow_shown_session`, `ProjectsView::way_to`). The row is found by its payload's computer and workspace id or slug,
+  (`projects_follow_shown_session`, `ProjectsView::way_to`), but leave it inside a place opened in that session (below). The row is found by its payload's computer and workspace id or slug,
   never by its row id. A switch made in this mode stays in it, whatever mode the entered session was left in
   (`switch_to_workspace`; a switch made in another mode restores the entered session's own, as ever), since a switch that left it could
   show no row, except where the entered session has a result waiting to be shown: showing it reveals the file in the Files tree, as in
@@ -2506,9 +2506,10 @@ with its test:
   `the_overview_follows_the_cursor_through_the_helper_under_x11` (the page is loaded once across the moves, and each
   fragment, `&keys` among them, reaches it as a `hashchange`; skipped where no helper is built, a failure where
   `WEBVIEW_HELPER_REQUIRED` is set).
-- Places: a project's repositories and folders. The owner is `nav/places.rs` (`Places`, a private
+- Places: a project's repositories and folders, opened as files beside its chat. The owner is `nav/places.rs` (`Places`, a private
   field of `ProjectsView`, no `impl State`): what the hub said of each open, the listings of what is open, and every word and row
-  made of them; `nav/places_tree.rs` is the glue. Nothing in the window opens a place yet. Rules, each with its test:
+  made of them; `nav/places_tree.rs` is the glue. A place opens only by a key a person presses on its row, which shows its
+  address; no list of allowed folders is kept. Rules, each with its test:
   - An open node's row has last beneath it `Code (n)`, `Data (n)`, `Results (n)` and `References (n)`, in this order (kind
     `project_group`, ids the node row's with `#code`, `#data`, `#results`, `#references`), `n` the node's places of that
     group; one with none is drawn with 0 and does not open. Beneath an open one is a row for each place in the answer's order (kind
@@ -2519,13 +2520,48 @@ with its test:
     type does not open (`opens` false in the answer); the hub is not connected; the open is out; what the hub answered (a
     repository says the folder it opened at, an opened folder nothing); the listing refused, with the daemon's words; the
     hub lists no chat for the project. None is an error and none goes to the status line. A folder's row beneath a place says its
-    refused listing the same way. What the hub answered is held across reads of the tree for the places still listed. Whether a place opens is
-    to be found when it is opened, never by a look at every folder. Test: `a_places_row_says_in_plain_words_why_it_does_not_open` (a table,
-    one line for each word).
+    refused listing the same way. What the hub answered is held across reads of the tree for the places still listed and
+    dropped when the hub's connection ends (`note_connection`); `not_listed` reads the tree again. Whether a place opens is
+    found when it is opened, never by a look at every folder. Test: `a_places_row_says_in_plain_words_why_it_does_not_open` (a table,
+    one line for each word), and `not_listed`'s read in the boundary's fixture below.
+  - `projects.chat` (`Primary+Enter`) on a place's row sends the hub one `shared.open_place`, none while one for that place is out,
+    a held chord's repeats doing nothing (`State::open_place_key`, asked first by `projects_chat_key`). A type that does not open is said on
+    the status line and nothing is sent; with the hub not connected, or no chat of the project on it, the key does what it does on
+    any row of the project: it says why, or asks to start the chat. On `Opened` the place's row opens, its listing is asked and the window shows the
+    chat, by the switch Enter makes on a session's row and only when it is not shown already; the keys and the cursor stay in the tree. Where the hub's list holds no
+    such session yet nothing is switched and the row says to press the chord again; where the person has left the mode
+    meanwhile, the reply is held and nothing is switched. Test, the done test:
+    `a_place_opens_as_its_files_with_the_projects_chat_in_the_agent_pane`.
+  - On an opened place Right opens the row, asking its listing again, and goes in when it is open, Left closes it, and Enter is Right, as
+    on a folder's row beneath it; Enter on a file's row does nothing, as in the Files tree. On a place not opened Right and
+    Enter send nothing and the status line names the chord. Test:
+    `right_on_an_opened_place_lists_it_again_and_on_one_not_opened_says_how_to_open_it`.
+  - A folder's listing is a request of its own (`OutgoingReq::PlaceChildren`), asked at each open of its row, held while a row
+    of it is open and dropped at the close (a late reply too), so the chat's Files tree never sees it. Each entry is a row
+    (kind `place_entry`, id the parent row's, `/` and the hub's node id whole, escaped; payload `host`, `workspace_id`,
+    `node_id`). Test: `a_places_folders_open_by_their_own_listing_and_leave_the_files_tree_alone`.
+  - The boundary, the window's side: a place is opened and listed on the hub's connection alone, by the pointer's id and by
+    node ids the hub gave, in the session its open answered; the window makes no node id of an address and opens nothing at
+    one; another computer's reply is not read. What a node id may reach is the daemon's to refuse (files' and shared's
+    contracts). Test: `a_place_is_opened_only_through_the_hub_and_read_only_by_the_node_ids_the_hub_gave`.
+  - Beside an opened place's row and every row beneath it the panes show while the shown session is the chat it is open in
+    (`cursor_in_shown_place`), and the preview follows the cursor there by the hub's node ids, as in the Files tree, with the same settle, pin and
+    repeat guards (`maybe_fire_preview`); while another session is shown the overview shows and nothing is previewed. Rule 12's follow
+    leaves a cursor there where it is, and where the rows beneath a place go with the cursor on one, as at the end of the hub's
+    connection, the cursor goes to the nearest row above it, at last the place's (`install_projects`; held by the boundary's fixture). Tests:
+    `inside_a_place_the_panes_show_while_its_chat_is_shown_and_the_overview_otherwise`,
+    `the_preview_follows_the_cursor_onto_a_places_file_only_while_its_chat_is_shown` and
+    `opening_a_place_shows_its_chat_and_leaves_the_cursor_on_the_place`.
+  - Limits: a file of a place is read and previewed in the window and not saved from the window's editor, since a write follows no link
+    (files' contract), while the project's chat, an agent in that folder, edits through the link as any program does. A place
+    opens only on the hub, only in its project's chat, and not on a hub on Windows (`not_built`). Its rows are read at each
+    open of a row and not as its files change. An opened repository's row keeps saying where it opened, so a refusal of
+    its listing shows as no rows beneath it and is not said. What the window holds of an open lasts until the hub's
+    connection ends; the next open finds the link the hub made and writes nothing. No person has opened a place in a window.
 - Limits: the overview is the home base's page and no page of its own is built here; `Primary+o` and widgets, and the
   fragment forms `&group`, `&session` and `&view` are later pieces. The tree sends the daemon
-  the session lists, the read, a session's place and a project's chat's create, and the page verbs are the page's (`goto`, `select`,
-  `shared.projects`); it opens no place and has no `Primary+n` in this mode, places one session at a time, asks nothing about a project
+  the session lists, the read, a session's place, a project's chat's create and the open and listings of a project's places, and the page verbs are the page's (`goto`, `select`,
+  `shared.projects`); it has no `Primary+n` in this mode, places one session at a time, asks nothing about a project
   when a session is started elsewhere, and has one chat for a project on the hub; a hub on Windows refuses the chat (rows' contract), and
   its words come to the status line as every create's do; the person's top level is read, never changed, here. A session first shown from this mode has nothing in
   its preview until a file of it is shown (its Files tree is read at `f`), and a session with a result waiting for it (a

@@ -201,6 +201,13 @@ impl ApplicationHandler for FixturesDriver {
             ("primary_enter_goes_to_the_projects_chat_and_gives_its_agent_the_keys", State::primary_enter_goes_to_the_projects_chat_and_gives_its_agent_the_keys),
             ("primary_enter_asks_before_it_starts_a_projects_chat_on_the_hub_and_then_goes_to_it", State::primary_enter_asks_before_it_starts_a_projects_chat_on_the_hub_and_then_goes_to_it),
             ("no_project_is_sent_to_a_daemon_whose_hello_does_not_keep_projects", State::no_project_is_sent_to_a_daemon_whose_hello_does_not_keep_projects),
+            ("a_place_opens_as_its_files_with_the_projects_chat_in_the_agent_pane", State::a_place_opens_as_its_files_with_the_projects_chat_in_the_agent_pane),
+            ("right_on_an_opened_place_lists_it_again_and_on_one_not_opened_says_how_to_open_it", State::right_on_an_opened_place_lists_it_again_and_on_one_not_opened_says_how_to_open_it),
+            ("a_places_folders_open_by_their_own_listing_and_leave_the_files_tree_alone", State::a_places_folders_open_by_their_own_listing_and_leave_the_files_tree_alone),
+            ("a_place_is_opened_only_through_the_hub_and_read_only_by_the_node_ids_the_hub_gave", State::a_place_is_opened_only_through_the_hub_and_read_only_by_the_node_ids_the_hub_gave),
+            ("inside_a_place_the_panes_show_while_its_chat_is_shown_and_the_overview_otherwise", State::inside_a_place_the_panes_show_while_its_chat_is_shown_and_the_overview_otherwise),
+            ("the_preview_follows_the_cursor_onto_a_places_file_only_while_its_chat_is_shown", State::the_preview_follows_the_cursor_onto_a_places_file_only_while_its_chat_is_shown),
+            ("opening_a_place_shows_its_chat_and_leaves_the_cursor_on_the_place", State::opening_a_place_shows_its_chat_and_leaves_the_cursor_on_the_place),
         ] {
             if self.outcome.as_ref().is_some_and(|r| r.is_ok()) {
                 let result = match self.app.state.as_mut() {

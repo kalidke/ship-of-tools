@@ -220,8 +220,8 @@ hub this window does not connect to (the row names it), and while the window's c
 hub is down (the row says the hub is not connected). If the window had read the tree before the
 connection went down, the tree stays as it was last read and the row adds that it may be out of
 date; the window reads the tree again as soon as the connection is back. The window reads it when
-you enter the mode, when the connection to the hub returns, when the keys leave the overview (below) and after a
-selection the page makes, and at no other time. The mode only
+you enter the mode, when the connection to the hub returns, when the keys leave the overview (below), after a
+selection the page makes and when a place turns out to be no longer listed, and at no other time. The mode only
 reads the workspace; a session reads and changes it with the commands described in
 [Shared workspace](shared-workspace.md).
 
@@ -231,17 +231,51 @@ An open project lists the folders and repositories its members point at, in four
 `Results` and `References`. A place is in the first group it fits: a repository in `Code`, anything else by the role it was given. Each
 is shown by its address, and a repository of which a folder was named by that folder too.
 
-Opening a place from the tree comes later.
+`Ctrl+Enter` (`Cmd+Enter` on a Mac) on a place opens it in the project's chat; where the project has none yet, the key asks to start one, as on any row of the project. The hub makes a link in the
+chat's folder: to the folder, or, for a repository, to a checkout of it that a session on the hub works in. The window then shows the chat, its
+agent in the agent pane, and lists the place's files under its row, where the cursor and the keys stay. Walk the files with the
+tree's keys; the preview shows the one the cursor is on. The chat's agent finds the same files in its own folder. `ArrowRight` on an
+opened place lists it again, and on one not opened yet it says which key opens it. Only this key opens a place, and only the one its row
+names: check the address before you press it.
+
+A place that does not open says why on its row:
+
+| The row says | Meaning |
+|--------------|---------|
+| `does not open as files` | It is a web address, or another kind of pointer that is no folder or repository. |
+| `opens on the hub <hub>, which is not connected` | The window has no connection to the hub's daemon now. |
+| `opening` | The hub has been asked and has not answered. |
+| `no chat yet; Ctrl+Enter starts one`, `no chat on the hub <hub> yet; ...` | The project has no chat for the place to open in. |
+| `no folder at this address on the hub <hub>; it may be gone or on another computer` | The hub's computer has no such folder. |
+| `not a folder the hub <hub> can open` | The address is a file, names another computer, or may not be opened. |
+| `no session on the hub <hub> works in a checkout of it` | A repository opens at the folder of a session that works in it; start one there. |
+| `its folder did not answer on the hub <hub>; Ctrl+Enter tries again` | A folder on a network drive did not answer in time. |
+| `something in the chat's folder is in the way: ...` | A file or folder of that name is where the link would go; it is kept. |
+| `places do not open on the hub <hub> yet` | The hub runs Windows, where opening places is not built. |
+| `the hub's daemon is older than this window and opens no place` | Update the hub. |
+| `no longer listed on the hub; reading it again` | The place was taken out of the project; the tree is read again. |
+| `opened in a chat this window has not listed yet; Ctrl+Enter again` | The chat was just made; press the key again. |
+| `could not be read: ...` | The place opened and its files could not be listed, in the daemon's words. |
+| `does not open here: ...` | A newer daemon's reason, as it sent it. |
+
+An opened repository says `opened at` and the folder it opened. An answer of the hub that it has joined no workspace, or that it refused,
+is shown in its own words.
+
+Limits: a file of a place can be read in the window but not saved from its editor, because the daemon writes through no link; the
+project's chat can edit it, as any program run in that folder can. A place opens only on the hub's computer and only in its project's chat. Its files
+are listed when you open a row and not as they change. When the connection to the hub ends the places are closed, and opening one again
+finds the link already made.
 
 #### The overview
 
 Beside the tree, the preview and the agent pane are replaced by one pane, titled `overview`, which shows your
 home page (`[home] page`, [Configuration](../ref/config.md)) a second time, in a web view of its own, and tells it where the
 cursor is. The terminal of the agent pane is not resized and goes on running under it. On the row of the session you are in,
-under its project's `Chats` or in the Sandbox, the preview and the agent pane show as usual; on every other row the overview
-shows. The cursor goes to the session's row when you switch to the session or start typing into it. The overview never comes up over a pane
-you are typing in: while the keys are in the agent pane, or in the preview when it was showing, those panes stay, and the overview
-shows once the keys are back in the tree.
+under its project's `Chats` or in the Sandbox, and on a place opened in that session and the files under it, the preview and the
+agent pane show as usual; on every other row the overview
+shows. The cursor goes to the session's row when you switch to the session or start typing into it, and stays where it is inside such a place.
+The overview never comes up over a pane you are typing in: while the keys are in the agent pane, or in the preview when it was showing, those
+panes stay, and the overview shows once the keys are back in the tree.
 
 The page is told the row in the address's fragment, once the cursor has stopped, and moves inside itself without loading
 again. The fragment is `#projects` on the `Projects` row, `#others` on `Others`, `#sandbox` on the `Sandbox`, a

@@ -130,8 +130,12 @@ impl State {
         // their payload; we synthesize the `files:<relpath>` id from
         // the cached scan project_root so `preview.get` reuses the
         // same backend codepath.
+        // A place opened in the shown session's folder, and a row beneath it,
+        // carry the node id the hub listed them by.
         let node_id = if row.node.id.starts_with("files:") {
             Some(row.node.id.clone())
+        } else if let Some(node) = self.shown_place_node(&row.node) {
+            Some(node.to_string())
         } else if let Some(file) = row.node.payload.get("file").and_then(|v| v.as_str()) {
             if file.is_empty() {
                 None
