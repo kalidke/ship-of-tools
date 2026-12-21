@@ -347,7 +347,7 @@ fn an_undetermined_reply_is_undetermined() {
 
 #[test]
 fn a_silent_daemon_is_unreachable_within_two_seconds() {
-    // Case 1: accepts the connect, then never speaks — the
+    // Accepts the connect, then never speaks: the
     // handshake bound. A real listener that accepts and stays
     // silent (held open in a thread until this case is done)
     // exercises the "no daemon answers" outcome.
@@ -368,17 +368,6 @@ fn a_silent_daemon_is_unreachable_within_two_seconds() {
     assert!(started.elapsed() < std::time::Duration::from_secs(3));
     let _ = release_tx.send(());
     within(BOUND, "the fake daemon", move || handle.join()).unwrap();
-
-    // Case 2: accepts, then never answers — the handshake bound.
-    let started = Instant::now();
-    let result = dial_against(|conn| {
-        // Hold the connection open, answering nothing, until the
-        // client's own read timeout gives up.
-        std::thread::sleep(std::time::Duration::from_millis(2500));
-        drop(conn);
-    });
-    assert!(matches!(result, Err(TransportError::Unreachable(_))), "got {result:?}");
-    assert!(started.elapsed() < std::time::Duration::from_secs(4));
 }
 
 /// A cancel mid-read must be what unblocks it, not an eventual peer
