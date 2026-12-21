@@ -8,7 +8,7 @@ fn answer(payload: serde_json::Value) -> SharedProjectsReply {
 
 fn full() -> serde_json::Value {
     json!({
-        "ok": true, "revision": 41, "server_revision": 10, "connected": true, "workspace": "w1", "chosen": true,
+        "ok": true, "revision": 41, "server_revision": 10, "connected": true, "workspace": "w1", "workspace_name": "Lab", "chosen": true,
         "top": ["b", "a"], "others": ["z"],
         "nodes": {
             "a": { "name": "Alpha", "type": "project", "parts": ["c"] },
@@ -39,12 +39,14 @@ async fn the_request_carries_the_revision_held_and_waits_for_its_reply() {
 fn a_tree_answer_is_read_whole_and_a_short_answer_reads_with_defaults() {
     let SharedProjectsReply::Tree(tree) = answer(full()) else { panic!("a tree") };
     assert_eq!((tree.revision, tree.server_revision, tree.connected, tree.workspace.as_str(), tree.chosen), (41, Some(10), true, "w1", true));
+    assert_eq!(tree.workspace_name, "Lab");
     assert_eq!((tree.top.as_slice(), tree.others.as_slice()), (["b".to_string(), "a".to_string()].as_slice(), ["z".to_string()].as_slice()));
     assert_eq!(tree.nodes["a"], ProjectNode { name: "Alpha".into(), kind: "project".into(), parts: vec!["c".into()] });
     assert_eq!(tree.nodes["b"].kind, "paper");
     // What an older or a later peer leaves out reads as its default, and a member it adds is ignored.
     let SharedProjectsReply::Tree(short) = answer(json!({ "ok": true, "revision": 3, "top": ["a"], "added_later": [1], "nodes": { "a": { "name": "A", "extra": 1 } } })) else { panic!("a tree") };
     assert_eq!((short.revision, short.server_revision, short.connected, short.chosen, short.workspace.as_str()), (3, None, false, false, ""));
+    assert_eq!(short.workspace_name, "", "a daemon that sends no name, or a copy that holds none");
     assert_eq!(short.nodes["a"], ProjectNode { name: "A".into(), kind: String::new(), parts: vec![] });
     // A server revision the hub has not been told is null.
     let SharedProjectsReply::Tree(unknown) = answer(json!({ "ok": true, "revision": 3, "server_revision": null })) else { panic!("a tree") };

@@ -27,7 +27,8 @@ fn answer(revision: u64) -> ProjectsRead {
         revision,
         server_revision: Some(10),
         connected: true,
-        workspace: "lab-demo".to_string(),
+        workspace: "7f3a9c01d5e24b68a0c3f1e9b2d47a56".to_string(),
+        workspace_name: "Demo lab".to_string(),
         chosen: true,
         top: ["delta", "atlas", "ember"].map(String::from).to_vec(),
         others: vec!["flint".to_string()],
@@ -160,7 +161,7 @@ impl State {
             s.projects_told(w, A, SharedProjectsReply::Tree(answer(7)))?;
             let listed = s.projects_rows();
             anyhow::ensure!(
-                listed == ["Projects · lab-demo", "  Delta", "  Atlas", "  Ember · paper", "  Other projects", "  Sandbox"],
+                listed == ["Projects · Demo lab", "  Delta", "  Atlas", "  Ember · paper", "  Other projects", "  Sandbox"],
                 "the answer's rows: {listed:?}"
             );
             anyhow::ensure!(s.nav.tree().rows()[0].expanded, "the root is not open");
@@ -208,8 +209,8 @@ impl State {
                 (SharedProjectsReply::Unsupported, "Projects · the hub's daemon is older than this mode", false),
                 (SharedProjectsReply::NotJoined("no shared workspace is joined here;\nrun `sotd shared join`".into()), "Projects · no shared workspace is joined here; run `sotd shared join`", false),
                 (SharedProjectsReply::Refused("the server refused the read".into()), "Projects · the server refused the read", false),
-                (SharedProjectsReply::Tree(ProjectsRead { connected: false, ..answer(5) }), "Projects · lab-demo · the hub's link to the server is down; this may be out of date", true),
-                (SharedProjectsReply::Tree(answer(7)), "Projects · lab-demo", true),
+                (SharedProjectsReply::Tree(ProjectsRead { connected: false, ..answer(5) }), "Projects · Demo lab · the hub's link to the server is down; this may be out of date", true),
+                (SharedProjectsReply::Tree(answer(7)), "Projects · Demo lab", true),
             ] {
                 s.projects_told(w, A, reply)?;
                 let rows = s.projects_rows();

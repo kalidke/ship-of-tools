@@ -145,7 +145,8 @@ names another.
 ### Projects mode (`p`)
 
 Projects mode shows the shared workspace your hub's daemon has joined as a tree. The first
-row, `Projects`, carries a status word: the workspace's name, or why there is no tree. Beneath
+row, `Projects`, carries the workspace's name, or why there is no tree; a workspace whose name
+your copy does not hold leaves the row as `Projects`. Beneath
 it come your top-level projects in your own order, then `Other projects` (left out when there
 are none) and last the `Sandbox`. The Sandbox holds every session of every computer this
 window is connected to, drawn as the Sessions list draws them, with the same marks; `Enter`

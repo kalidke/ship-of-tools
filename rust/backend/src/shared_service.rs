@@ -323,6 +323,10 @@ impl SharedService {
             ("connected".to_string(), json!(connected)),
             ("workspace".to_string(), json!(running.workspace)),
         ]);
+        // The name the copy gives the workspace's own node, for the window's root row; left out where the person's copy holds no such node.
+        if let Some(Field::Text(name)) = store.records_of("node").find(|n| n.id == store.workspace()).and_then(|n| n.fields.get("name")) {
+            answer.insert("workspace_name".to_string(), json!(name));
+        }
         Ok(Value::Object(answer))
     }
 

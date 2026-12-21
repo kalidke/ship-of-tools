@@ -19,7 +19,10 @@ pub(crate) struct ProjectsRead {
     pub(crate) server_revision: Option<u64>,
     /// Whether the hub's link to the server is up: the copy may trail the server while it is not.
     pub(crate) connected: bool,
+    /// The workspace's id.
     pub(crate) workspace: String,
+    /// The name the copy gives the workspace's own node; empty when the copy holds no such node or the daemon is older.
+    pub(crate) workspace_name: String,
     /// True when the person's own list is the top level, an empty list included; false for the starting set.
     pub(crate) chosen: bool,
     /// The top level's node ids, in order.

@@ -78,7 +78,7 @@ through the channel types below.
 - The hub's project tree is read with `OutgoingReq::SharedProjects { after }` (`shared.projects`, wire's guarantee 19; the
   raw JSON answer is read only in `ops/shared.rs`, which says each member is optional and ignores a member it does not
   know). `after` is the copy's revision the window holds, left out when it holds none. The reply is one
-  `IncomingEvt::SharedProjects { reply }`: `Tree(ProjectsRead)` (`revision`, `server_revision`, `connected`, `workspace`,
+  `IncomingEvt::SharedProjects { reply }`: `Tree(ProjectsRead)` (`revision`, `server_revision`, `connected`, `workspace`, `workspace_name`,
   `chosen`, `top`, `others`, `nodes` by id with `name`, `type` and `parts`, each defaulted), `Unchanged { revision }`,
   `Unsupported` (a daemon built before the op, by its generic unknown-op answer), `NotJoined(words)` (the daemon's words,
   which name `sotd shared join`, for code `not_joined`), or `Refused(words)` for any other error and for an answer that does

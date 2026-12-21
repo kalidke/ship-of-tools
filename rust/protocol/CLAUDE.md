@@ -466,7 +466,7 @@ name is in this crate's one op table.
     `{ok, workspace, me, connected, settable, server_revision, records, names, waiting, conflicts, refused}` or `{error}`) and `shared.row_change`
     (`{by: {row}, sets}`; the reply `{ok, change_id, sets, applied, conflicts}`, or `{error}` with `queued: true` for
     a change sent and not yet answered), and a window's one, `shared.projects` (`{after?}`, the revision the asker holds;
-    the reply `{ok, revision, server_revision, connected, workspace, chosen, top, others, nodes}`, `{ok, revision,
+    the reply `{ok, revision, server_revision, connected, workspace, workspace_name?, chosen, top, others, nodes}`, `{ok, revision,
     unchanged: true}` when `after` is the copy's revision, or `{error, code?}`), declared in `ops/mod.rs` with no typed struct, as `agent.join` is;
     every member of `shared.projects`'s answer is optional to its reader and a member it does not know is ignored, so
     the op adds no protocol number, and a daemon built before it answers `{"error": "unknown op: shared.projects"}`.

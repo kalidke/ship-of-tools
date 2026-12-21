@@ -56,21 +56,22 @@ impl ProjectsView {
         std::mem::replace(&mut self.answer, answer) != self.answer
     }
 
-    /// The root row's status word, in plain words: what the hub said, or that it has not yet.
-    fn status(&self) -> String {
-        match &self.answer {
+    /// The root row's status words, in plain words: what the hub said, or that it has not yet. A tree's is the workspace's
+    /// name, never its id, and none when the copy holds no name; with the link down it adds that the tree may be out of date.
+    fn status(&self) -> Option<String> {
+        Some(match &self.answer {
             Answer::Awaiting => "reading the hub".to_string(),
             Answer::Unsupported => "the hub's daemon is older than this mode".to_string(),
             Answer::NotJoined(words) | Answer::Refused(words) => one_line(words),
             Answer::Tree(tree) => {
-                let name = if tree.workspace.is_empty() { "shared workspace" } else { tree.workspace.as_str() };
-                if tree.connected {
-                    name.to_string()
-                } else {
-                    format!("{name} · the hub's link to the server is down; this may be out of date")
+                let note = (!tree.connected).then_some("the hub's link to the server is down; this may be out of date");
+                let words: Vec<&str> = [Some(tree.workspace_name.as_str()).filter(|n| !n.is_empty()), note].into_iter().flatten().collect();
+                if words.is_empty() {
+                    return None;
                 }
+                words.join(" · ")
             }
-        }
+        })
     }
 
     /// The tree's rows, whole, in order: the root with its status word; the top level in the answer's order; `Other
@@ -79,8 +80,9 @@ impl ProjectsView {
     /// cursors apart and a cycle in the answer is never followed beyond what is open. `hub_words` is why the hub cannot be
     /// asked (a declared hub the window does not dial), which replaces the status word and leaves the Sandbox alone.
     pub(in crate::ui) fn rows(&self, hub_words: Option<&str>, open: &HashSet<String>, sandbox: Vec<TreeNode>) -> Vec<TreeRow> {
-        let status = hub_words.map_or_else(|| self.status(), one_line);
-        let mut rows = vec![row(plain(ROOT_ID, "projects", format!("Projects · {status}"), true), 0, open)];
+        let status = hub_words.map_or_else(|| self.status(), |words| Some(one_line(words)));
+        let root = status.map_or_else(|| "Projects".to_string(), |status| format!("Projects · {status}"));
+        let mut rows = vec![row(plain(ROOT_ID, "projects", root, true), 0, open)];
         if !open.contains(ROOT_ID) {
             return rows;
         }

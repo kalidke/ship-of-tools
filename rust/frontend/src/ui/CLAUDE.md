@@ -2255,11 +2255,11 @@ the glue (the ask, the install, expanding a row, the keys). Rules, each with its
   and `a_cycle_is_opened_by_key_presses_and_no_further_by_itself` (the cycle opened three levels deep by Right, and left alone by a
   computer's list and by the hub's answer repeated).
 - The status word on the root row says, in plain words, what the hub said: `reading the hub` until the first answer (the Sandbox
-  is already there); the workspace's name, with `the hub's link to the server is down; this may be out of date` when the
-  answer says its link is down; `the hub's daemon is older than this mode` for the unsupported answer; the daemon's own words,
+  is already there); the workspace's name (the answer's `workspace_name`, never its id: with no name the root row says only
+  `Projects`), with `the hub's link to the server is down; this may be out of date` when the answer says its link is down; `the hub's daemon is older than this mode` for the unsupported answer; the daemon's own words,
   on one line, when no workspace is joined or the server refused (the tree then holds only the Sandbox); the hub-not-dialed
   words above. Tests: `the_root_row_says_what_the_hub_said_and_with_no_tree_only_the_sandbox_is_beneath_it`, and the native
-  fixture above.
+  fixture above (its fixtures carry a real-looking id beside a name, so a row that drew the id fails).
 - The Sandbox holds every session of every connected computer, in the computers' display order, each built by the Sessions
   tree's own row builder (`sessions_tree::session_rows`, shared with that tree), so every mark a session carries there
   (`[mail waits]`, `[not woken by mail]`, a count of new posts) is one implementation. Enter on a session's row does what Enter does in

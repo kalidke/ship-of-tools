@@ -13,7 +13,8 @@ fn answer() -> ProjectsRead {
         revision: 7,
         server_revision: Some(10),
         connected: true,
-        workspace: "lab-demo".to_string(),
+        workspace: "7f3a9c01d5e24b68a0c3f1e9b2d47a56".to_string(),
+        workspace_name: "Demo lab".to_string(),
         chosen: true,
         top: ["delta", "atlas", "ember"].map(String::from).to_vec(),
         others: vec!["flint".to_string()],
@@ -58,13 +59,16 @@ fn labels(rows: &[TreeRow]) -> Vec<String> {
 #[test]
 fn the_root_row_says_what_the_hub_said_and_with_no_tree_only_the_sandbox_is_beneath_it() {
     let down = ProjectsRead { connected: false, ..answer() };
-    let nameless = ProjectsRead { workspace: String::new(), ..answer() };
+    let nameless = ProjectsRead { workspace_name: String::new(), ..answer() };
+    let nameless_down = ProjectsRead { workspace_name: String::new(), connected: false, ..answer() };
     let sandbox = || vec![session("alpha")];
     for (reply, hub_words, root, has_tree) in [
         (None, None, "Projects · reading the hub", false),
-        (Some(SharedProjectsReply::Tree(answer())), None, "Projects · lab-demo", true),
-        (Some(SharedProjectsReply::Tree(down)), None, "Projects · lab-demo · the hub's link to the server is down; this may be out of date", true),
-        (Some(SharedProjectsReply::Tree(nameless)), None, "Projects · shared workspace", true),
+        (Some(SharedProjectsReply::Tree(answer())), None, "Projects · Demo lab", true),
+        (Some(SharedProjectsReply::Tree(down)), None, "Projects · Demo lab · the hub's link to the server is down; this may be out of date", true),
+        // The workspace's id is never a name: with no name the root row says only `Projects`.
+        (Some(SharedProjectsReply::Tree(nameless)), None, "Projects", true),
+        (Some(SharedProjectsReply::Tree(nameless_down)), None, "Projects · the hub's link to the server is down; this may be out of date", true),
         (Some(SharedProjectsReply::Unsupported), None, "Projects · the hub's daemon is older than this mode", false),
         (
             Some(SharedProjectsReply::NotJoined("no shared workspace is joined here;\nrun `sotd shared join`".to_string())),
@@ -105,7 +109,7 @@ fn the_rows_follow_the_answers_order_and_a_paper_carries_its_type() {
     let rows = view.rows(None, &open(&["projects:sandbox"]), vec![session("alpha"), session("bravo")]);
     assert_eq!(
         labels(&rows),
-        ["Projects · lab-demo", "  Delta", "  Atlas", "  Ember · paper", "  Other projects", "  Sandbox", "    alpha", "    bravo"]
+        ["Projects · Demo lab", "  Delta", "  Atlas", "  Ember · paper", "  Other projects", "  Sandbox", "    alpha", "    bravo"]
     );
     assert!(rows[1].node.has_children && !rows[3].node.has_children, "Delta has a part and Ember has none");
     let none = ProjectsRead { others: Vec::new(), ..answer() };
@@ -130,7 +134,7 @@ fn an_answer_with_no_top_level_has_the_root_other_projects_and_the_sandbox() {
     let rows = view.rows(None, &open(&["projects:others"]), vec![session("alpha")]);
     assert_eq!(
         labels(&rows),
-        ["Projects · lab-demo", "  Other projects", "    Atlas", "    Beacon", "    Cinder", "    Delta", "    Ember · paper", "    Flint", "  Sandbox"]
+        ["Projects · Demo lab", "  Other projects", "    Atlas", "    Beacon", "    Cinder", "    Delta", "    Ember · paper", "    Flint", "  Sandbox"]
     );
     assert!(ids(&rows)[2..8].iter().all(|id| id.starts_with("projects:o/")), "each is listed under Other projects");
     let none = ProjectsRead { others: Vec::new(), ..answer() };
@@ -147,7 +151,7 @@ fn an_open_node_lists_its_parts_under_one_group_and_a_node_part_of_two_is_listed
     assert_eq!(
         labels(&rows),
         [
-            "Projects · lab-demo",
+            "Projects · Demo lab",
             "  Delta",
             "    Subprojects (1)",
             "      Cinder",

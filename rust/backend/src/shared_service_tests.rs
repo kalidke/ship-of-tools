@@ -1292,12 +1292,22 @@ async fn a_window_reads_the_project_tree_of_the_copy_and_the_revision_it_holds_i
     assert_eq!(answer["nodes"].as_object().unwrap().keys().map(String::as_str).collect::<Vec<_>>(), vec![NODE_A, NODE_B, NODE_C], "no retired node, no person, not the workspace and not the person's own");
     assert_eq!(answer["nodes"][NODE_A], json!({ "name": "Drift", "type": "project", "parts": [NODE_B] }));
     assert!(answer["server_revision"].is_null(), "a server that does not say its revision: {answer}");
+    assert_eq!((answer["workspace_name"].as_str(), answer["workspace"].as_str()), (Some("Lab"), Some(WS)), "the name of the workspace's node beside its id");
     // The revision the window holds is answered short; any other gets the whole tree.
     let revision = answer["revision"].as_u64().unwrap();
     let short = tree(&service, json!({ "after": revision })).await;
     assert_eq!((short["unchanged"].clone(), short["revision"].as_u64(), short.get("nodes")), (json!(true), Some(revision), None));
     assert!(tree(&service, json!({ "after": revision + 1 })).await.get("nodes").is_some());
     assert!(tree(&service, json!({ "after": null })).await.get("nodes").is_some());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_copy_with_no_node_for_the_workspace_leaves_its_name_out_of_the_answer() {
+    let records: Vec<Json> = lab(None).into_iter().filter(|r| r["id"] != json!(WS)).collect();
+    let server = fake(recording(whole_with(records), Arc::new(AtomicBool::new(true)), None)).await;
+    let (_dir, service) = ready(&server).await;
+    let answer = tree(&service, json!({})).await;
+    assert_eq!((answer["ok"].clone(), answer["workspace"].as_str(), answer.get("workspace_name")), (json!(true), Some(WS), None), "{answer}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
