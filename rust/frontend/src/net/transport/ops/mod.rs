@@ -11,6 +11,7 @@ mod pages;
 mod preview;
 mod repl;
 mod selection;
+mod shared;
 mod tree;
 mod workspace;
 
@@ -35,7 +36,7 @@ fn is_unsupported(op: &str, payload: &serde_json::Value) -> bool {
         && payload.get("error").and_then(|v| v.as_str()).is_some_and(|e| e.strip_prefix("unknown op: ") == Some(op))
 }
 
-pub(super) use {chat::*, concept::*, files::*, kernel::*, monitor::*, pages::*, preview::*, repl::*, selection::*, tree::*, workspace::*};
+pub(super) use {chat::*, concept::*, files::*, kernel::*, monitor::*, pages::*, preview::*, repl::*, selection::*, shared::*, tree::*, workspace::*};
 pub(crate) use {
     chat::{ChatEvt, ChatPicture, ChatReply},
     concept::ConceptWriteResult,
@@ -44,6 +45,7 @@ pub(crate) use {
     preview::PageWordsReply,
     repl::ReplRunFileInfo,
     selection::SelectionReply,
+    shared::{ProjectNode, ProjectsRead, SharedProjectsReply},
     tree::DirEntry,
     workspace::{AccountInfo, WorkspaceCreatedInfo, WorkspaceDestroyedInfo, WorkspaceInfo},
 };

@@ -458,16 +458,21 @@ name is in this crate's one op table.
     contract) has a word of its own: `HelloRes.keeps_page_slots`, defaulted and left out when false, since the candidate before
     the places answers `takes_shown` and drops the slot (`a_hello_reply_without_keeps_page_slots_reads_false`).
 
-19. **The shared workspace's six ops are in the one table, their payloads raw JSON.** `shared.join` (`{"invitation"}`, an
+19. **The shared workspace's seven ops are in the one table, their payloads raw JSON.** `shared.join` (`{"invitation"}`, an
     invitation's text; the reply `{ok, workspace, member}` or `{error}` with words that never hold the invitation),
     `shared.status` (`{}`; the reply `{line}`), `shared.node` (`{type, name}`; the reply `{ok, node}` or `{error}`) and
     `shared.invite` (`{node, level, name, days?}`; the reply `{ok, invitation}`, which holds the invitation's one-time
     code and is never logged, or `{error}`), and a session's two, `shared.row_read` (`{by: {row}, project?, here?}`; the reply
     `{ok, workspace, me, connected, settable, server_revision, records, names, waiting, conflicts, refused}` or `{error}`) and `shared.row_change`
     (`{by: {row}, sets}`; the reply `{ok, change_id, sets, applied, conflicts}`, or `{error}` with `queued: true` for
-    a change sent and not yet answered), declared in `ops/mod.rs` with no typed struct, as `agent.join` is;
-    their handlers are the daemon's shared service's (`rust/shared/CLAUDE.md`, guarantees 16, 19, 20 and 21), and the table's
-    first-frame test covers them with every other op. Limit: no decoder here bounds the invitation; the CLI reads at most
+    a change sent and not yet answered), and a window's one, `shared.projects` (`{after?}`, the revision the asker holds;
+    the reply `{ok, revision, server_revision, connected, workspace, chosen, top, others, nodes}`, `{ok, revision,
+    unchanged: true}` when `after` is the copy's revision, or `{error, code?}`), declared in `ops/mod.rs` with no typed struct, as `agent.join` is;
+    every member of `shared.projects`'s answer is optional to its reader and a member it does not know is ignored, so
+    the op adds no protocol number, and a daemon built before it answers `{"error": "unknown op: shared.projects"}`.
+    The handlers of the other six are the daemon's shared service's (`rust/shared/CLAUDE.md`, guarantees 16, 19, 20 and 21);
+    `shared.projects` has none yet (a daemon answers it as an unknown op), and the table's
+    first-frame test covers all seven with every other op (`ops/op_table_tests.rs`: `the_projects_read_is_a_shared_op_of_the_table`). Limit: no decoder here bounds the invitation; the CLI reads at most
     8 KiB and the service decodes it with the crate's grammar.
 
 ## Owns

@@ -158,6 +158,8 @@ pub(super) enum PendingKind {
     ChatConnect,
     /// A `chat.workspaces`: a read.
     ChatWorkspaces,
+    /// A `shared.projects`: a read.
+    SharedProjects,
     /// A `chat.channels`, with the workspace it asked (none: `chat.toml`'s), so a refusal, which holds no list, still
     /// says which list it was.
     ChatChannels {
@@ -422,6 +424,7 @@ pub(super) fn handle_response_frame(
             PendingKind::ChatFile { req } => on_chat_file(frame, blob, &emit, req),
             PendingKind::ChatConnect => on_chat_connect(frame, &emit),
             PendingKind::ChatWorkspaces => on_chat_workspaces(frame, &emit),
+            PendingKind::SharedProjects => on_shared_projects(frame, &emit),
             PendingKind::ChatChannels { workspace } => on_chat_channels(frame, &emit, workspace),
             PendingKind::ChatPair { row, channel } => on_chat_pair(frame, &emit, row, channel),
             PendingKind::ReplRunFile { eval_id, path, fresh } => {

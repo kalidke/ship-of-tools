@@ -147,6 +147,7 @@ fn every_request_kind(download_dest: &std::path::Path) -> Vec<OutgoingReq> {
             }))
             .unwrap(),
         ),
+        OutgoingReq::SharedProjects { after: Some(120) },
     ]
 }
 

@@ -399,6 +399,10 @@ pub enum OutgoingReq {
     ChatWorkspaces,
     ChatChannels { workspace: Option<String> },
     ChatPair { row: String, workspace: Option<String>, channel: Option<sot_protocol::ops::ChatChannel> },
+    /// The hub's project tree (`shared.projects`, wire's guarantee 19), asked with the revision the window holds: the reply
+    /// is `IncomingEvt::SharedProjects`, `Unchanged` when nothing moved. A read: replayable, and a connection that ends
+    /// first gives no event, so the owner asks again at `Connected`.
+    SharedProjects { after: Option<u64> },
     /// The window's selection or drawing for a row, or its clear (`SelectionSetReq`). Not replayable: a request waiting
     /// or unanswered when its connection ends yields one `SelectionReply::Ended`, and the window's share, the one
     /// sender, sets its current state again after a reconnect. Reply surfaces as `IncomingEvt::Selection`.
@@ -523,6 +527,7 @@ impl OutgoingReq {
             | OutgoingReq::QuartoOpen { .. }
             | OutgoingReq::ChatResolve { .. }
             | OutgoingReq::ChatWorkspaces
+            | OutgoingReq::SharedProjects { .. }
             | OutgoingReq::ChatChannels { .. }
             | OutgoingReq::ChatUnwatch { .. }
             | OutgoingReq::ChatSeen { .. }
@@ -632,6 +637,7 @@ pub(super) async fn send_request<W: AsyncWrite + Unpin>(
             let kind = PendingKind::ChatPair { row: row.clone(), channel: channel.clone() };
             send_chat(&mut tx, pending, id, op::CHAT_PAIR, sot_protocol::ops::ChatPairReq { row, workspace, channel }, Some(kind)).await?
         }
+        OutgoingReq::SharedProjects { after } => send_shared_projects(&mut tx, pending, id, after).await?,
         OutgoingReq::QuartoOpen { path, execute } => send_quarto_open(&mut tx, pending, id, path, execute).await?,
         OutgoingReq::ReplRunFile { eval_id, path, fresh, workspace_id } => send_repl_run_file(&mut tx, pending, id, eval_id, path, fresh, workspace_id).await?,
         OutgoingReq::FileDownload { path, dest } => send_file_download(&mut tx, pending, id, path, dest).await?,

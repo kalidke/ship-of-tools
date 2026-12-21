@@ -14,3 +14,9 @@ fn the_op_table_declares_each_wire_name_once() {
         );
     }
 }
+
+#[test]
+fn the_projects_read_is_a_shared_op_of_the_table() {
+    assert_eq!(op::SHARED_PROJECTS, "shared.projects");
+    assert!(op::ALL.contains(&op::SHARED_PROJECTS));
+}

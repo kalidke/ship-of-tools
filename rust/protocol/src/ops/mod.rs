@@ -586,6 +586,11 @@ pub mod op {
     /// `{"ok": true, "change_id", "sets", "applied", "conflicts"}` or `{"error": <words>}`. The change's `via` is the
     /// daemon's, made from the asking row's handle.
     pub const SHARED_ROW_CHANGE: &str = "shared.row_change";
+    /// A window reads the project tree of the hub's shared workspace: payload `{"after"?}`, the revision the asker holds.
+    /// Reply `{"ok": true, "revision", "server_revision", "connected", "workspace", "chosen", "top", "others", "nodes"}`,
+    /// or `{"ok": true, "revision", "unchanged": true}` when `after` is the copy's revision, or `{"error": <words>,
+    /// "code"?}` (`not_joined` while nothing is joined or running). Every member of an answer is optional to its reader.
+    pub const SHARED_PROJECTS: &str = "shared.projects";
 
     /// The frame behind a `handoff` hello on a dedicated lease connection: the window claims this
     /// daemon. Payload [`crate::ops::FeLeaseReq`]; reply [`crate::ops::FeLeaseRes`].
