@@ -93,13 +93,13 @@ try {
     Check '7: a token GitHub refuses: the listing is asked again without it and answers' ((Test-Said7 'tag-installer v2.1.0-rc1 1') -and -not (Test-Said7 'latest stable') -and @($script:Net7 | Where-Object { $_ -like '*api.github.com*' }).Count -eq 2 -and $script:ApiAuth7 -eq 1 -and $script:Code7 -eq 0) ($script:Lines7 -join ' | ')
     $script:ApiCode7 = '403'; $script:ApiAuth7 = 0
     Invoke-Run7 @()
-    Check '7: a listing refused with the token and without: the latest stable release, run as an implicit run, and the line says why' ((Test-Said7 'tag-installer v2.0.0 1') -and (Test-Said7 'The release listing of o/r failed (HTTP 403); taking its latest stable release v2.0.0, not the newest of any kind') -and @($script:Net7 | Where-Object { $_ -like '*api.github.com*' }).Count -eq 2 -and $script:Code7 -eq 0 -and $script:Verdicts7 -eq 1) ($script:Lines7 -join ' | ')
+    Check '7: a listing refused with the token and without: the latest stable release, run as an implicit run, and the line says why' ((Test-Said7 'tag-installer v2.0.0 1') -and (Test-Said7 "The release listing of $($script:Repo) failed (HTTP 403); taking its latest stable release v2.0.0, not the newest of any kind") -and @($script:Net7 | Where-Object { $_ -like '*api.github.com*' }).Count -eq 2 -and $script:Code7 -eq 0 -and $script:Verdicts7 -eq 1) ($script:Lines7 -join ' | ')
     Remove-Item Env:GITHUB_TOKEN -ErrorAction SilentlyContinue
     Invoke-Run7 @()
     Check '7: with no token set the listing is asked once, and the fallback is the same' ((Test-Said7 'tag-installer v2.0.0 1') -and @($script:Net7 | Where-Object { $_ -like '*api.github.com*' }).Count -eq 1) ($script:Lines7 -join ' | ')
     $script:ApiCode7 = '000'; $script:LatestOk7 = $false
     Invoke-Run7 @()
-    Check '7: the listing and the latest release both unreachable: one FAIL naming the target step' ($script:Code7 -eq 1 -and $script:Verdicts7 -eq 1 -and $script:Last7 -eq 'FAIL: target: could not list the releases of o/r (no answer) or resolve its latest release; retry later, or name the release with -Version <tag>, which needs no listing') "$($script:Code7): $($script:Last7)"
+    Check '7: the listing and the latest release both unreachable: one FAIL naming the target step' ($script:Code7 -eq 1 -and $script:Verdicts7 -eq 1 -and $script:Last7 -eq "FAIL: target: could not list the releases of $($script:Repo) (no answer) or resolve its latest release; retry later, or name the release with -Version <tag>, which needs no listing") "$($script:Code7): $($script:Last7)"
     $script:ApiCode7 = '200'; $script:LatestOk7 = $true
     Invoke-Run7 @('-Version', 'v1.5.0')
     Check '7: a named version: that tag, told it was named, and no listing' ((Test-Said7 'tag-installer v1.5.0 0 -Version v1.5.0') -and -not @($script:Net7 | Where-Object { $_ -like '*api.github.com*' }).Count) ($script:Lines7 -join ' | ')
