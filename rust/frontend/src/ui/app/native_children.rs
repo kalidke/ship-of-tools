@@ -157,6 +157,7 @@ impl ApplicationHandler for FixturesDriver {
             ("a_held_key_that_is_no_window_chord_still_repeats", State::a_held_key_that_is_no_window_chord_still_repeats),
             ("held_repeating_actions_act_again", State::held_repeating_actions_act_again),
             ("a_repeat_follows_its_press", State::a_repeat_follows_its_press),
+            ("the_help_chord_told_from_a_page_shows_the_actions_box_over_it", State::the_help_chord_told_from_a_page_shows_the_actions_box_over_it),
             ("the_actions_that_pass_their_key_on", State::the_actions_that_pass_their_key_on),
             ("a_projects_mode_lists_the_persons_top_level_then_other_projects_then_every_session_in_the_sandbox", State::a_projects_mode_lists_the_persons_top_level_then_other_projects_then_every_session_in_the_sandbox),
             ("a_cycle_is_opened_by_key_presses_and_no_further_by_itself", State::a_cycle_is_opened_by_key_presses_and_no_further_by_itself),
@@ -279,7 +280,7 @@ fn a_close_request_cuts_in_first(
 }
 
 fn run_state_fixtures(state: &mut State) -> Result<()> {
-    let fixtures: [(&str, fn(&mut State) -> Result<()>); 92] = [
+    let fixtures: [(&str, fn(&mut State) -> Result<()>); 95] = [
         // First: the window's start-up picture is still the preview's.
         (
             "primary_u_over_the_start_picture_says_the_preview_shows_no_file",
@@ -445,6 +446,9 @@ fn run_state_fixtures(state: &mut State) -> Result<()> {
         ("no_view_keeps_todays_text_preview_in_the_window", State::no_view_keeps_todays_text_preview_in_the_window),
         ("html_preview_shows_live", State::html_preview_shows_live),
         ("a_row_switch_empties_the_pane_page", State::a_row_switch_empties_the_pane_page),
+        ("a_return_to_a_page_draws_none_of_its_files_text", State::a_return_to_a_page_draws_none_of_its_files_text),
+        ("a_page_never_granted_shows_its_text_after_the_bound", State::a_page_never_granted_shows_its_text_after_the_bound),
+        ("a_refused_page_that_changes_keeps_its_text_in_every_frame", State::a_refused_page_that_changes_keeps_its_text_in_every_frame),
         ("a_move_between_two_html_files_navigates_the_standing_view", State::a_move_between_two_html_files_navigates_the_standing_view),
         ("the_home_base_empties_the_pane_page_and_the_cut_back_asks_again", State::the_home_base_empties_the_pane_page_and_the_cut_back_asks_again),
         ("a_reply_of_another_computer_is_dropped", State::a_reply_of_another_computer_is_dropped),

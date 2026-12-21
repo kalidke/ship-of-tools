@@ -8,12 +8,14 @@ use crate::ui::*;
 /// the editable annotation body has the whole rect. `canvas` arrives decided (`InkLayer::shown_base`, which yields it
 /// only outside both); it takes the pane from the image and the text, and the installed preview stays installed under it.
 /// `web` arrives decided (`PaneWeb::shows`: the page of the shown `text/html` file is granted); it takes the text's place
-/// and loses to all of those.
-pub(in crate::ui) fn shows(refused: bool, raster: bool, edit: bool, canvas: bool, web: bool) -> PreviewShows {
+/// and loses to all of those. `coming` is the owner's answer that the page is wanted and on its way (`PaneWeb::coming`):
+/// the text of that file is not drawn either, so the frame between the file's arrival in the pane and the page's first
+/// draw holds none of it.
+pub(in crate::ui) fn shows(refused: bool, raster: bool, edit: bool, canvas: bool, web: bool, coming: bool) -> PreviewShows {
     let show_edit = !refused && edit;
     let show_png = raster && !refused && !canvas;
     let quiet = !refused && !show_png && !show_edit && !canvas;
-    PreviewShows { fatal: refused, png: show_png, edit: show_edit, md: quiet && !web, canvas, web: quiet && web }
+    PreviewShows { fatal: refused, png: show_png, edit: show_edit, md: quiet && !web && !coming, canvas, web: quiet && web, coming: quiet && !web && coming }
 }
 
 /// The pane's decision for a frame, one flag per source; every reader names the one it asks.
@@ -26,6 +28,8 @@ pub(in crate::ui) struct PreviewShows {
     pub(in crate::ui) canvas: bool,
     /// The web page of a `text/html` file, in the place of its text.
     pub(in crate::ui) web: bool,
+    /// The page is on its way: the pane holds neither the page nor the text it will replace.
+    pub(in crate::ui) coming: bool,
 }
 
 impl State {
@@ -33,7 +37,7 @@ impl State {
         let show_fatal = self.hello_refused.refused(self.selected.host());
         let edit = self.editor.is_editing() && self.editor.shaped().is_some();
         let canvas = self.shown_ink_base() == Some(sot_protocol::ops::InkBase::Canvas);
-        shows(show_fatal, self.raster.is_shown(), edit, canvas, self.pane_web.shows())
+        shows(show_fatal, self.raster.is_shown(), edit, canvas, self.pane_web.shows(), self.pane_web.coming())
     }
 
     pub(in crate::ui) fn layout_figure(

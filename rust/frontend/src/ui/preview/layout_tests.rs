@@ -7,7 +7,7 @@ use sot_protocol::ops::InkBase;
 /// `(png, edit, md, canvas)` of what the pane decides: the canvas comes from the one decider, `shown_base`.
 fn pane(ink: &InkLayer, raster_node: Option<&str>, edit: bool, refused: bool) -> (bool, bool, bool, bool) {
     let canvas = ink.shown_base(raster_node, None, edit, refused) == Some(InkBase::Canvas);
-    let s = shows(refused, raster_node.is_some(), edit, canvas, false);
+    let s = shows(refused, raster_node.is_some(), edit, canvas, false, false);
     (s.png, s.edit, s.md, s.canvas)
 }
 
@@ -39,14 +39,14 @@ fn the_canvas_takes_the_pane_and_leaves_the_preview_untouched() {
 
 /// `(web, md)` of what the pane decides with a page granted for the shown file.
 fn with_a_page(refused: bool, raster: bool, edit: bool, canvas: bool) -> (bool, bool) {
-    let s = shows(refused, raster, edit, canvas, true);
+    let s = shows(refused, raster, edit, canvas, true, false);
     (s.web, s.md)
 }
 
 #[test]
 fn an_html_file_shows_as_a_web_page_where_a_view_exists() {
     assert_eq!(with_a_page(false, false, false, false), (true, false), "the page takes the text's place");
-    let none = shows(false, false, false, false, false);
+    let none = shows(false, false, false, false, false, false);
     assert_eq!((none.web, none.md), (false, true), "with no page the text shows as before");
 }
 

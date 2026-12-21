@@ -132,7 +132,7 @@ impl State {
                 zoom: self.raster.zoom(),
             };
         }
-        if shows.web {
+        if shows.web || shows.coming {
             return Seen::Page(node.to_string());
         }
         let rect = self.shaped.rect();
@@ -164,6 +164,12 @@ impl State {
     #[cfg(test)]
     pub(in crate::ui) fn shown_preview_now(&self) -> ShownPreview {
         self.shown_preview(&self.shown_seen())
+    }
+
+    /// Whether the shown session's preview reports a page now, for the native fixture.
+    #[cfg(test)]
+    pub(in crate::ui) fn shown_seen_is_a_page_now(&self) -> bool {
+        matches!(self.shown_seen(), Seen::Page(_))
     }
 
     /// The preview is not what the person sees: another pane covers it, or the home page fills the window.

@@ -244,12 +244,10 @@ impl ApplicationHandler for App {
         if floating.redraw {
             state.window.request_redraw();
         }
-        // The chat's next watch, once its instant has passed before the loop went to sleep: the redraw's tick sends it.
-        if has_passed(state.chat.next_ask(), std::time::Instant::now()) {
-            state.window.request_redraw();
-        }
-        // The report of what the window shows, once the view has been still: an idle window draws no frame to send it.
-        if has_passed(state.shown.next_due(), std::time::Instant::now()) {
+        // The chat's next watch, the report of what the window shows (once the view has been still) and the end of a page's
+        // wait, once their instant has passed before the loop went to sleep: an idle window draws no frame to send or show
+        // them, so it is a redraw now (the redraw's tick sends the watch and the report, and draws the text for the wait).
+        if has_passed(owed_frame_due(state), std::time::Instant::now()) {
             state.window.request_redraw();
         }
         // A held word's end: the connection line comes back without waiting for the next event. The idle tick below
@@ -315,8 +313,7 @@ impl ApplicationHandler for App {
                 floating.deadline,
                 state.focus_prompts.hint_deadline(),
                 state.reply_bar.arm_deadline(std::time::Instant::now()),
-                state.chat.next_ask(),
-                state.shown.next_due(),
+                owed_frame_due(state),
             ]);
             let deadline = arm_idle(&mut self.idle_due, std::time::Instant::now(), interval, fade_at);
             event_loop.set_control_flow(ControlFlow::WaitUntil(deadline));
@@ -407,6 +404,12 @@ fn floating_idle(help: &mut LayoutHelp, notice: &mut crate::ui::preview::notice:
         fading: help.peek_fading(|| now) || notice.fading(now),
         deadline: earliest([help.peek_deadline(), notice.deadline()]),
     }
+}
+
+/// The instants of the parts that owe a frame at a moment of their own: the chat's next watch, the report of what the window
+/// shows, and the end of a page's wait (`PaneWeb::due`), the earliest of them.
+pub(in crate::ui) fn owed_frame_due(state: &State) -> Option<std::time::Instant> {
+    earliest([state.chat.next_ask(), state.shown.next_due(), state.pane_web.due()])
 }
 
 /// The earliest of the instants a part of the window wants a frame at while it is idle: a floating box's fade, the quit hint's

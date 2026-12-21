@@ -6,6 +6,14 @@
 
 use crate::net::dial::HostKey;
 use std::collections::HashSet;
+use std::time::{Duration, Instant};
+
+/// How long the pane draws neither the page nor the file's text while the page is on its way: the daemon's answer has no
+/// bound of its own on the window's side (a daemon that answers pings can wait on a file call for as long as a stalled
+/// mount stays stalled), so without one a page file would stay blank with no words. Past it the pane draws the text, as
+/// it did before the wait existed, and the page still takes the pane when its answer comes. The same 2 s the helper's view
+/// gives a page's first draw.
+pub(in crate::ui) const PAGE_WAIT_BOUND: Duration = Duration::from_secs(2);
 
 /// A file on a computer: what a grant is asked for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -60,21 +68,74 @@ pub(in crate::ui) struct PaneWeb {
     down: HashSet<HostKey>,
     /// The page granted, and its URL.
     held: Option<(Page, String)>,
-    /// The page the daemon refused, or whose view ended: its text shows until the file changes.
-    refused: Option<Page>,
+    /// The page the daemon refused, or whose view ended, with the generation of the install it was refused for: its text
+    /// shows, also while the page is asked again after the file changed, until a grant replaces it.
+    refused: Option<(Page, u64)>,
     /// A view stands (it may be hidden, or empty).
     built: bool,
+    /// The page wanted and not shown, and when a frame first saw it so: what `PAGE_WAIT_BOUND` counts from.
+    waiting: Option<(Page, Instant)>,
+    /// The bound has passed for the page waited for: its text shows again.
+    waited_out: bool,
+    /// `PAGE_WAIT_BOUND`, shortened by the tests that wait it out.
+    bound: Duration,
 }
 
 impl PaneWeb {
     pub(in crate::ui) fn new(available: bool) -> Self {
-        Self { available, want: None, asked: Vec::new(), down: HashSet::new(), held: None, refused: None, built: false }
+        Self { available, want: None, asked: Vec::new(), down: HashSet::new(), held: None, refused: None, built: false, waiting: None, waited_out: false, bound: PAGE_WAIT_BOUND }
     }
 
     /// The pane shows the web page: the page wanted is the one granted. Nothing is kept for a page the pane left, so a
     /// return asks again and reloads it.
     pub(in crate::ui) fn shows(&self) -> bool {
         matches!((&self.held, &self.want), (Some((held, _)), Some((want, _))) if held == want)
+    }
+
+    /// The page wanted is on its way: asked or about to be, not yet granted, not refused, its computer's link is up to
+    /// carry the ask, and `PAGE_WAIT_BOUND` has not passed. The pane holds neither the page nor, from the frame that wants
+    /// it, the file's text, which the page is about to replace: the window's own frame for such a file has none of it.
+    /// Where no page can come (refused, its view ended, no view available, its computer's link down) or none has come in
+    /// the bound, the text shows.
+    pub(in crate::ui) fn coming(&self) -> bool {
+        self.on_its_way() && !self.waited_out
+    }
+
+    fn on_its_way(&self) -> bool {
+        let Some((page, _)) = &self.want else { return false };
+        !self.shows() && !self.refused.as_ref().is_some_and(|(refused, _)| refused == page) && !self.down.contains(&page.host)
+    }
+
+    /// Run once in each frame's upkeep, after the events of the frame: starts the count of the bound for a page that is
+    /// wanted and not shown, restarts it for another page, and ends the page's wait when the bound has passed. A page that
+    /// is shown, or no page wanted, leaves no count, so a page asked again later (a return, a link that came back) has its
+    /// whole bound.
+    pub(in crate::ui) fn tick(&mut self, now: Instant) {
+        let Some((page, _)) = self.want.as_ref().filter(|_| !self.shows()) else {
+            (self.waiting, self.waited_out) = (None, false);
+            return;
+        };
+        if self.waiting.as_ref().map(|(waited, _)| waited) != Some(page) {
+            self.waiting = Some((page.clone(), now));
+            self.waited_out = false;
+        }
+        if self.waiting.as_ref().is_some_and(|(_, since)| now >= *since + self.bound) {
+            self.waited_out = true;
+        }
+    }
+
+    /// When the page being waited for gives up its wait, so the idle loop wakes a frame for it: none once it has, and none
+    /// where no page is on its way.
+    pub(in crate::ui) fn due(&self) -> Option<Instant> {
+        if self.waited_out || !self.on_its_way() {
+            return None;
+        }
+        self.waiting.as_ref().map(|(_, since)| *since + self.bound)
+    }
+
+    #[cfg(test)]
+    pub(in crate::ui) fn set_bound(&mut self, bound: Duration) {
+        self.bound = bound;
     }
 
     /// The view is built at the first grant and stands until it ends: a grant after that navigates it, and a page the pane
@@ -91,11 +152,13 @@ impl PaneWeb {
                 let wanted = self.want.as_ref().is_some_and(|(want, _)| *want == page);
                 match result {
                     Ok(url) if wanted => {
+                        // the grant replaces the text of a refused page asked again
+                        self.refused = None;
                         self.held = Some((page, url.clone()));
                         vec![if std::mem::replace(&mut self.built, true) { Effect::Navigate(url) } else { Effect::Build(url) }]
                     }
                     Err(words) if wanted => {
-                        self.refused = Some(page);
+                        self.refused = Some((page, self.want.as_ref().map_or(0, |(_, g)| *g)));
                         vec![Effect::Say(words)]
                     }
                     // The file moved on while the grant was in flight: it is of no use, and the file now wanted is asked.
@@ -105,7 +168,7 @@ impl PaneWeb {
             Event::Gone(words) => {
                 let mut effects: Vec<Effect> = std::mem::take(&mut self.built).then_some(Effect::End).into_iter().collect();
                 if let Some((page, _)) = self.held.take() {
-                    self.refused = Some(page);
+                    self.refused = Some((page, self.want.as_ref().map_or(0, |(_, g)| *g)));
                     effects.push(Effect::Say(words));
                 }
                 effects
@@ -140,8 +203,7 @@ impl PaneWeb {
         match before {
             Some((was, g)) if was == page && g != generation => {
                 // The file was installed again (it changed, or the link came back): the page loads again, and a refused
-                // one is asked again.
-                self.refused = None;
+                // one is asked again, its text staying on show until a grant replaces it.
                 if let Some((_, url)) = &self.held {
                     return vec![Effect::Navigate(url.clone())];
                 }
@@ -163,8 +225,8 @@ impl PaneWeb {
     }
 
     fn ask_wanted(&mut self) -> Vec<Effect> {
-        let Some((page, _)) = &self.want else { return Vec::new() };
-        let known = self.refused.as_ref() == Some(page) || self.held.as_ref().is_some_and(|(held, _)| held == page);
+        let Some((page, generation)) = &self.want else { return Vec::new() };
+        let known = self.refused.as_ref().is_some_and(|(refused, g)| refused == page && g == generation) || self.held.as_ref().is_some_and(|(held, _)| held == page);
         if known || self.down.contains(&page.host) || self.asked.iter().any(|asked| asked.host == page.host) {
             return Vec::new();
         }
