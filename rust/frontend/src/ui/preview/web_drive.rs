@@ -152,6 +152,7 @@ impl State {
     pub(in crate::ui) fn sync_pane_web(&mut self) {
         let want = self.pane_page_wanted();
         self.pane_web_event(Event::Wants(want));
+        self.pane_web.tick(std::time::Instant::now());
     }
 
     /// The daemon's answer for the preview's slot.

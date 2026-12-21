@@ -242,6 +242,78 @@ impl State {
         Ok(())
     }
 
+    /// A page whose ask is never answered (a daemon that answers pings and nothing else) does not leave its file blank for
+    /// longer than the bound: the frame that draws the file's text is asked for, for the first file and for a second one
+    /// that waits behind the unanswered ask, and the late answers still bring the pages.
+    #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
+    pub(in crate::ui) fn a_page_never_granted_shows_its_text_after_the_bound(&mut self) -> Result<()> {
+        let (mut sent, _made) = self.pane_web_fixture(true);
+        let bound = std::time::Duration::from_millis(600);
+        self.pane_web.set_bound(bound);
+        let wait_it_out = |s: &mut Self| -> Result<()> {
+            // the idle loop sleeps to the earliest instant a part owes a frame at, which is this one or an earlier one
+            let due = s.pane_web.due().ok_or_else(|| anyhow::anyhow!("the wait has no end owed"))?;
+            let owed = crate::ui::app::owed_frame_due(s).ok_or_else(|| anyhow::anyhow!("no frame is owed, so an idle window would never draw the text"))?;
+            anyhow::ensure!(owed <= due && due <= std::time::Instant::now() + bound, "the frame is owed later than the bound");
+            std::thread::sleep(due.saturating_duration_since(std::time::Instant::now()) + std::time::Duration::from_millis(30));
+            s.redraw()
+        };
+        self.sync_pane_web();
+        self.redraw()?;
+        anyhow::ensure!(docs_asks(&mut sent).len() == 1, "the file's page was not asked once");
+        anyhow::ensure!(self.preview_shows().coming && !self.preview_shows().md, "inside the bound the pane held the text: {:?}", self.preview_shows());
+        wait_it_out(self)?;
+        anyhow::ensure!(
+            self.preview_shows().md && !self.preview_shows().coming && !self.preview_shows().web,
+            "the bound passed with no answer and the text did not come back: {:?}",
+            self.preview_shows()
+        );
+        anyhow::ensure!(self.pane_web.due().is_none(), "a frame is still owed once the wait is over");
+        // a second page file, wanted while the first ask is still out: no ask is sent for it, and it has its own bound
+        self.preview_source.install("text/html".into(), b"<p>b".to_vec(), Some("files:site/b.html".into()), None, None);
+        self.redraw()?;
+        anyhow::ensure!(docs_asks(&mut sent).is_empty(), "a second ask left while the first was out");
+        anyhow::ensure!(self.preview_shows().coming && !self.preview_shows().md, "the second file did not wait afresh: {:?}", self.preview_shows());
+        wait_it_out(self)?;
+        anyhow::ensure!(self.preview_shows().md && !self.preview_shows().coming, "the second file's text did not come back after its bound");
+        // the first ask's late answer is for a file left: the one wanted is asked, and its grant brings the page
+        self.on_pane_opened(HUB.to_string(), Ok(URL.to_string()));
+        self.redraw()?;
+        anyhow::ensure!(docs_asks(&mut sent).len() == 1, "the file now wanted was not asked when the late answer came");
+        self.on_pane_opened(HUB.to_string(), Ok(URL.to_string()));
+        self.redraw()?;
+        anyhow::ensure!(self.preview_shows().web && !self.preview_shows().md, "the late grant did not bring the page: {:?}", self.preview_shows());
+        Ok(())
+    }
+
+    /// A page file the daemon refused keeps showing its text while the changed file's page is asked again, in every frame
+    /// of three changes; only a grant replaces the text.
+    #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
+    pub(in crate::ui) fn a_refused_page_that_changes_keeps_its_text_in_every_frame(&mut self) -> Result<()> {
+        let (mut sent, _made) = self.pane_web_fixture(true);
+        self.sync_pane_web();
+        self.redraw()?;
+        let _ = docs_asks(&mut sent);
+        self.on_pane_opened(HUB.to_string(), Err("root_relative_links".into()));
+        self.redraw()?;
+        anyhow::ensure!(self.preview_shows().md && !self.preview_shows().coming, "a refused page did not leave the text");
+        let mut asks = 0;
+        for change in 0..3 {
+            self.preview_source.install("text/html".into(), format!("<p>a{change}").into_bytes(), Some("files:site/a.html".into()), None, None);
+            for frame in 0..2 {
+                self.redraw()?;
+                let shows = self.preview_shows();
+                anyhow::ensure!(shows.md && !shows.web && !shows.coming, "change {change}, frame {frame}: the text was not drawn: {shows:?}");
+            }
+            asks += docs_asks(&mut sent).len();
+        }
+        anyhow::ensure!(asks == 1, "the changed file was asked {asks} times while its ask was in flight, not once");
+        self.on_pane_opened(HUB.to_string(), Ok(URL.to_string()));
+        self.redraw()?;
+        anyhow::ensure!(self.preview_shows().web && !self.preview_shows().md, "the grant did not replace the text: {:?}", self.preview_shows());
+        Ok(())
+    }
+
     /// A move between two html files navigates the view that stands: no second view is built and none ends, so the window's
     /// thread waits for no helper's end or hello, and the page is drawn when the grant is back.
     #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]

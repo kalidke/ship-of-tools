@@ -1396,17 +1396,29 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   of the file, a reconnect's refetch) is `Navigate` on the URL held; a link that comes back empties the view of that
   computer's page, since a daemon that restarted keeps no URL it granted (`Reconnected`). The view ends only when the window
   does or when it reports its own end (`Gone`, which drops it). A refused page, and a view that ended, leave today's text with
-  the words in the preview's box, and are not asked again until the file is installed again. `PaneWeb::shows` is true when the page granted is the page wanted;
-  `PaneWeb::coming` is true from the frame that wants a page until it is granted, refused or cannot come (its view ended, no view
-  can be made, or its computer's link is down), and in that time the pane holds neither the page nor the file's text, which the page
+  the words in the preview's box; they are asked again when the file is installed again (a change of the file), and the text
+  stays on show while that ask is out, only a grant replacing it (the refusal is remembered with the generation it was made
+  for, `refused`, and dropped by a grant or by the pane leaving the file). `PaneWeb::shows` is true when the page granted is the page wanted;
+  `PaneWeb::coming` is true from the frame that wants a page until it is granted, refused, cannot come (its view ended, no
+  view can be made, or its computer's link is down) or has waited `PAGE_WAIT_BOUND` (2 s, the helper's bound for a page's first
+  draw), and in that time the pane holds neither the page nor the file's text, which the page
   is about to replace: `layout::shows` then gives `coming` and neither `md` nor `web`, so the window's own frame for such a file
   holds none of its text from the first frame the pane holds the file again (a return to a session, the home page turned off, a
   link that came back), where it had drawn the text for the frames until the grant, and the readers of `md` (the text's
   selection, the wheel, a share of selected text) are off as they are under a page; the shown report names the page from
-  `coming` on. The ask has no timer of its own: it ends by the daemon's reply (the page, or a refusal, whose words and text
-  show), or by its connection's end (`Lost`: the text shows, and nothing is asked until the link is back), which the window's
-  silence bound (three ping intervals, 90 s) brings about for a daemon that goes silent. A daemon that keeps answering pings and
-  never answers this ask is bounded by nothing here: the pane keeps its background until the link ends (not seen). What a
+  `coming` on. The ask has no timer of its own on the wire and the
+  daemon's reply is not bounded on the window's side: a daemon keeps answering pings while its `docs.open` waits on a file
+  call that never returns (a stalled mount under a project folder), and one ask runs per computer, so a second page file
+  would wait behind the first. Without an end of its own the wait would leave every page file of that computer blank with no
+  words until the link ended, which is worse than the text the pane showed before the wait existed, so the owner counts the
+  bound itself: `tick`, run in each frame's upkeep, starts the count at the first frame that sees the page wanted and not
+  shown (another page restarts it, a shown page or none wanted clears it, so a return or a link that came back has its whole
+  bound), and past the bound `coming` is false and the file's text is drawn as it was before. `due` gives the instant of
+  that frame to the idle loop (`app::owed_frame_due`, with the chat's next watch and the shown report's moment), so an idle
+  window draws it with no other event; the page still takes the pane if its answer comes late, and an older ask's late
+  reply for a file left asks the file now wanted. The ask otherwise ends by the daemon's reply (the page, or a refusal,
+  whose words and text show), or by its connection's end (`Lost`: the text shows, and nothing is asked until the link is
+  back), which the window's silence bound (three ping intervals, 90 s) brings about for a daemon that goes silent. What a
   person sees on a return is the pane's background for the ask's answer (measured on the example page in a release build
   under a virtual display: 30 ms from the key to the ask, 20 ms to the grant) and the page's load (260 ms, the engine's:
   the view is hidden, since a page the pane left is emptied and a return loads it again), then the page. The decision is the
@@ -1459,7 +1471,10 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   a_lost_link_loses_its_asks_and_nothing_is_asked_until_it_is_back,
   a_refused_page_falls_back_to_the_text_preview_with_its_words, a_change_of_the_file_reloads_the_page,
   leaving_the_file_empties_the_view_and_a_return_asks_again,
-  the_page_is_coming_from_the_frame_that_wants_it_until_it_is_granted_or_cannot_come, no_view_keeps_todays_text_preview,
+  the_page_is_coming_from_the_frame_that_wants_it_until_it_is_granted_or_cannot_come,
+  a_page_not_granted_within_the_bound_leaves_its_text_and_a_late_grant_still_shows_the_page,
+  a_second_page_file_behind_an_unanswered_ask_has_its_own_bound,
+  a_refused_page_that_changes_keeps_its_text_while_it_is_asked_again, no_view_keeps_todays_text_preview,
   a_view_that_ends_leaves_the_text_with_its_words_until_the_file_changes,
   a_view_that_ends_while_it_holds_no_page_is_dropped_and_the_next_page_builds_another,
   a_reconnect_empties_a_page_a_restarted_daemon_forgot_and_asks_again}`; `pane::tests::a_preview_is_routed_by_its_mime_an_svg_to_the_picture_not_the_raster_decoder_or_the_text`
