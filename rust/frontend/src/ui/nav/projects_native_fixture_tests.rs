@@ -54,7 +54,7 @@ struct Wired {
 }
 
 impl State {
-    /// Two connected computers, `host-a` listing two sessions and `host-b` one, the declared hub `hub` (a computer the
+    /// Two connected computers, `host-a` listing two sessions and `host-b` two, one labelled as one of `host-a`'s, the declared hub `hub` (a computer the
     /// window dials or not), the navigation pane holding the keys; `body` runs and the window is put back as it was.
     fn projects_wired(&mut self, hub: &str, body: impl FnOnce(&mut Self, &mut Wired) -> anyhow::Result<()>) -> anyhow::Result<()> {
         // A window in a known state: a hub, no page shown, the keys the navigation pane's.
@@ -72,7 +72,8 @@ impl State {
         }
         let (a, b) = (
             ["alpha", "bravo"].map(|slug| crate::ui::nav::ws_info(slug, &format!("{slug}-session"))).to_vec(),
-            vec![crate::ui::nav::ws_info("cobalt", "cobalt-session")],
+            // The second computer lists a session labelled as one of the first's.
+            vec![crate::ui::nav::ws_info("cobalt", "cobalt-session"), crate::ui::nav::ws_info("alpha", "alpha-session")],
         );
         self.on_workspaces(A.to_string(), a);
         self.on_workspaces(B.to_string(), b);
@@ -171,17 +172,33 @@ impl State {
             }
             anyhow::ensure!(s.projects_cursor() == "projects:sandbox", "the cursor is on {}", s.projects_cursor());
             s.projects_arrow(event_loop, NamedKey::ArrowRight);
+            // Two computers list sessions, two of them labelled alike: the Sandbox lists the computers, each as the Sessions
+            // tree draws it, and a session is beneath its computer once that is open.
+            let (host_a, host_b) = (s.session_host_node(&A.to_string()).label, s.session_host_node(&B.to_string()).label);
+            let computers = s.projects_rows();
+            anyhow::ensure!(
+                computers[5..] == ["  Sandbox".to_string(), format!("    {host_a}"), format!("    {host_b}")],
+                "the Sandbox holds {:?}, not the two computers",
+                &computers[5..]
+            );
+            s.projects_arrow(event_loop, NamedKey::ArrowDown);
+            s.projects_arrow(event_loop, NamedKey::ArrowRight);
+            for _ in 0..3 {
+                s.projects_arrow(event_loop, NamedKey::ArrowDown);
+            }
+            s.projects_arrow(event_loop, NamedKey::ArrowRight);
             let with_sessions = s.projects_rows();
             anyhow::ensure!(
-                with_sessions[5..] == ["  Sandbox", "    alpha", "    bravo", "    cobalt"],
+                with_sessions[5..]
+                    == ["  Sandbox", &format!("    {host_a}"), "      alpha", "      bravo", &format!("    {host_b}"), "      cobalt", "      alpha"].map(String::from),
                 "the Sandbox holds {:?}, not every computer's sessions",
                 &with_sessions[5..]
             );
             let own: Vec<String> = [A, B].iter().flat_map(|h| session_rows(&h.to_string(), s.row_directory.rows(h).unwrap_or_default())).map(|n| n.id).collect();
-            let held: Vec<String> = s.nav.tree().rows()[6..].iter().map(|r| r.node.id.clone()).collect();
-            anyhow::ensure!(held == own && own.len() == 3, "the Sandbox's rows {held:?} are not the Sessions tree's own {own:?}");
+            let held: Vec<String> = s.nav.tree().rows().iter().filter(|r| r.node.kind == "session").map(|r| r.node.id.clone()).collect();
+            anyhow::ensure!(held == own && own.len() == 4, "the Sandbox's rows {held:?} are not the Sessions tree's own {own:?}");
             anyhow::ensure!(
-                s.nav.tree().rows()[6..].iter().all(|r| r.node.kind == "session" && r.node.payload.get("host").is_some()),
+                s.nav.tree().rows().iter().filter(|r| r.node.kind == "session").all(|r| r.node.payload.get("host").is_some()),
                 "the Sandbox's rows are not the Sessions tree's own session rows"
             );
             Ok(())
@@ -358,7 +375,7 @@ impl State {
             s.projects_told(w, A, SharedProjectsReply::Tree(answer(7)))?;
             for id in [
                 "projects:t/atlas", "projects:t/atlas#subprojects", "projects:t/atlas/beacon", "projects:t/atlas/beacon#subprojects",
-                "projects:others", "projects:o/flint", "projects:o/flint#subprojects", "projects:sandbox",
+                "projects:others", "projects:o/flint", "projects:o/flint#subprojects", "projects:sandbox", "projects:sandbox/host-a",
             ] {
                 s.nav.mark_expanded(id);
                 s.rebuild_projects_tree();
@@ -382,8 +399,8 @@ impl State {
                 anyhow::ensure!(got == (previous.to_string(), next.to_string()), "from {from}: previous {}, next {}; wanted {previous}, {next}", got.0, got.1);
             }
             anyhow::ensure!(s.nav.mode() == Mode::Projects, "a key left the mode");
-            for id in ["projects:", "projects:others", "projects:sandbox", "sessions:host-a:alpha"] {
-                let row = s.nav.tree().rows().iter().position(|r| r.node.id == id || r.node.label == "alpha");
+            for id in ["projects:", "projects:others", "projects:sandbox", "projects:sandbox/host-a", "sessions:host-a:alpha-session"] {
+                let row = s.nav.tree().rows().iter().position(|r| r.node.id == id);
                 if let Some(row) = row {
                     s.nav.select(row);
                 }
@@ -407,7 +424,7 @@ impl State {
         self.projects_wired(A, |s, w| {
             s.enter_mode(Mode::Projects);
             s.projects_told(w, A, SharedProjectsReply::Tree(answer(7)))?;
-            for id in ["projects:t/atlas", "projects:t/atlas#subprojects", "projects:others", "projects:sandbox"] {
+            for id in ["projects:t/atlas", "projects:t/atlas#subprojects", "projects:others", "projects:sandbox", "projects:sandbox/host-a", "projects:sandbox/host-b"] {
                 s.nav.mark_expanded(id);
                 s.rebuild_projects_tree();
             }
@@ -435,8 +452,10 @@ impl State {
         let result = self.projects_wired(A, |s, w| {
             s.enter_mode(Mode::Projects);
             s.projects_told(w, A, SharedProjectsReply::Tree(answer(7)))?;
-            s.nav.mark_expanded("projects:sandbox");
-            s.rebuild_projects_tree();
+            for id in ["projects:sandbox", "projects:sandbox/host-a"] {
+                s.nav.mark_expanded(id);
+                s.rebuild_projects_tree();
+            }
             s.projects_cursor_on("sessions:host-a:bravo-session").or_else(|_| {
                 let at = s.nav.tree().rows().iter().position(|r| r.node.label == "bravo");
                 at.map(|at| s.nav.select(at)).ok_or_else(|| anyhow::anyhow!("no bravo row in {:?}", s.projects_rows()))

@@ -8,11 +8,17 @@ use std::collections::HashSet;
 /// The root row's id. Every id of the mode begins `projects:`.
 pub(in crate::ui) const ROOT_ID: &str = "projects:";
 const OTHERS_ID: &str = "projects:others";
-const SANDBOX_ID: &str = "projects:sandbox";
+pub(super) const SANDBOX_ID: &str = "projects:sandbox";
 
 /// The scope of a project row: under the person's top level, or under `Others`.
 const TOP: &str = "t";
 const OTHER: &str = "o";
+
+/// One computer's part of the Sandbox: its row and the rows of the sessions it lists.
+pub(in crate::ui) struct Computer {
+    pub(in crate::ui) row: TreeNode,
+    pub(in crate::ui) sessions: Vec<TreeNode>,
+}
 
 /// What the hub's last answer to `shared.projects` said.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -93,7 +99,7 @@ impl ProjectsView {
     /// cursors apart and a cycle in the answer is never followed beyond what is open. `hub` is the hub's state: a hub the
     /// window does not dial replaces the status words and drops the tree, a hub whose connection is down keeps a held tree
     /// and says it may be out of date; either way the Sandbox is left alone.
-    pub(in crate::ui) fn rows(&self, hub: &Hub, open: &HashSet<String>, sandbox: Vec<TreeNode>) -> Vec<TreeRow> {
+    pub(in crate::ui) fn rows(&self, hub: &Hub, open: &HashSet<String>, sandbox: Vec<Computer>) -> Vec<TreeRow> {
         let root = self.status(hub).map_or_else(|| "Projects".to_string(), |status| format!("Projects · {status}"));
         let mut rows = vec![row(plain(ROOT_ID, "projects", root, true), 0, open)];
         if !open.contains(ROOT_ID) {
@@ -121,7 +127,18 @@ impl ProjectsView {
         let has_sessions = !sandbox.is_empty();
         rows.push(row(plain(SANDBOX_ID, "projects_sandbox", "Sandbox".to_string(), has_sessions), 1, open));
         if has_sessions && open.contains(SANDBOX_ID) {
-            rows.extend(sandbox.into_iter().map(|node| TreeRow { node, depth: 2, expanded: false }));
+            // Sessions of more than one computer are grouped by computer, so a row says whose session it is.
+            let grouped = sandbox.len() > 1;
+            for computer in sandbox {
+                let shown = !grouped || open.contains(&computer.row.id);
+                if grouped {
+                    rows.push(TreeRow { node: computer.row, depth: 2, expanded: shown });
+                }
+                if shown {
+                    let depth = if grouped { 3 } else { 2 };
+                    rows.extend(computer.sessions.into_iter().map(|node| TreeRow { node, depth, expanded: false }));
+                }
+            }
         }
         rows
     }
@@ -194,7 +211,7 @@ fn distinct<'a>(ids: &'a [String], tree: &ProjectsRead) -> Vec<&'a str> {
 }
 
 /// An id as one part of a row id: the characters row ids use to join and to name a group are written as escapes.
-fn segment(id: &str) -> String {
+pub(super) fn segment(id: &str) -> String {
     id.replace('%', "%25").replace('/', "%2F").replace('#', "%23")
 }
 

@@ -2272,11 +2272,17 @@ the glue (the ask, the install, expanding a row, the keys). Rules, each with its
   events through the window's queue), and the native fixture above (its fixtures carry a real-looking id beside a name, so a row that drew the id fails).
 - The Sandbox holds every session of every connected computer, in the computers' display order, each built by the Sessions
   tree's own row builder (`sessions_tree::session_rows`, shared with that tree), so every mark a session carries there
-  (`[mail waits]`, `[not woken by mail]`, a count of new posts) is one implementation. Enter on a session's row does what Enter does in
+  (`[mail waits]`, `[not woken by mail]`, a count of new posts) is one implementation. A session's row does not name its
+  computer, so where the window lists sessions of more than one computer the Sandbox opens onto one row for each, drawn by
+  the Sessions tree's own computer row (`State::session_host_node`: its link status, the hub-link mark and `[current]`;
+  id `projects:sandbox/<computer>`, kind `projects_computer`), and a computer's sessions are beneath it once it is open, so two
+  sessions of one label on two computers are told apart; with one computer listing sessions they are beneath the Sandbox
+  with no computer row, and a computer that lists none has no row. Enter on a session's row does what Enter does in
   Sessions mode (`session_enter_key`); Right on it does nothing. No session belongs to a project in this piece, so all are in the
   Sandbox. A cursor on any row sends no daemon a request: walking every row with Up, Down, Left and Right sends none. Tests:
-  `enter_on_a_sandbox_session_shows_it`, `a_cursor_on_a_projects_row_asks_the_daemon_for_nothing` and the done test, which compares the
-  Sandbox's rows with the Sessions tree's.
+  `the_sandbox_groups_sessions_by_computer_when_more_than_one_lists_them`, `enter_on_a_sandbox_session_shows_it`,
+  `a_cursor_on_a_projects_row_asks_the_daemon_for_nothing` and the done test, which has two computers each listing a session
+  labelled `alpha` and compares the Sandbox's computer rows and session rows with the Sessions tree's.
 - Keys. `mode.projects` is `p` in the Nav scope; `files.pin` is `Shift+p`. Up and Down move by row, Right opens a closed row and goes
   into an open one, Left closes an open row and else goes to the parent, and Enter on a row that is not a session is Right.
   `Shift+Left` and `Shift+Right` stay the one binding `workspace.cycle_prev` and `_next`; in the navigation pane in Projects mode

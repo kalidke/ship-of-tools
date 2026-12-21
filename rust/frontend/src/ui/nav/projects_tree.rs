@@ -70,14 +70,19 @@ impl State {
         self.window.request_redraw();
     }
 
-    /// The Sandbox's rows: every session of every connected computer, built as the Sessions tree builds them, in the
-    /// computers' display order. No session belongs to a project yet, so every session is here.
-    fn sandbox_sessions(&self) -> Vec<TreeNode> {
+    /// The Sandbox's computers: each connected computer that lists a session, with its row as the Sessions tree draws it
+    /// and its sessions' rows built as that tree builds them, in the computers' display order. No session belongs to a
+    /// project yet, so every session is here.
+    fn sandbox_sessions(&self) -> Vec<Computer> {
         self.ordered_hosts()
             .into_iter()
             .filter(|host| self.hosts.host_connected.get(host).copied().unwrap_or(false))
-            .filter_map(|host| self.row_directory.rows(&host).map(|list| session_rows(&host, list)))
-            .flatten()
+            .filter_map(|host| {
+                let sessions = session_rows(&host, self.row_directory.rows(&host)?);
+                let mut row = self.session_host_node(&host);
+                (row.id, row.kind) = (format!("{}/{}", projects::SANDBOX_ID, segment(&host)), "projects_computer".to_string());
+                (!sessions.is_empty()).then_some(Computer { row, sessions })
+            })
             .collect()
     }
 

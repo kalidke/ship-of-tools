@@ -318,19 +318,19 @@ impl State {
             badges: Vec::new(),
             payload: Default::default(),
         };
-        let children = self
-            .ordered_hosts()
-            .into_iter()
-            .map(|host| {
-                let connected = self.hosts.host_connected.get(&host).copied().unwrap_or(false);
-                let link = host_link_status(connected, self.hello_refused.get(&host));
-                let has_list = self.row_directory.rows(&host).is_some();
-                let is_active = host == *self.selected.host();
-                let display = host_label(&self.hosts.declared_host, &host);
-                host_tree_node(&host, display, link, self.hub_link_marks.mark(&host).as_deref(), has_list, is_active)
-            })
-            .collect();
+        let children = self.ordered_hosts().into_iter().map(|host| self.session_host_node(&host)).collect();
         (root, children)
+    }
+
+    /// One computer's row of the Sessions tree: its name, its link status, the hub-link mark and `[current]`. The Projects
+    /// mode's Sandbox draws the same row over a computer's sessions when it lists those of more than one.
+    pub(in crate::ui) fn session_host_node(&self, host: &HostKey) -> TreeNode {
+        let connected = self.hosts.host_connected.get(host).copied().unwrap_or(false);
+        let link = host_link_status(connected, self.hello_refused.get(host));
+        let has_list = self.row_directory.rows(host).is_some();
+        let is_active = host == self.selected.host();
+        let display = host_label(&self.hosts.declared_host, host);
+        host_tree_node(host, display, link, self.hub_link_marks.mark(host).as_deref(), has_list, is_active)
     }
 
     /// Local (no wire round-trip) expansion of a `session_host` row: its

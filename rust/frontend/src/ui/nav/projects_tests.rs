@@ -38,6 +38,11 @@ fn held(answer: ProjectsRead) -> ProjectsView {
     view
 }
 
+/// One computer's part of the Sandbox: its row, `projects:sandbox/<name>`, and a session row for each name.
+fn computer(name: &str, sessions: &[&str]) -> Computer {
+    Computer { row: plain(&format!("projects:sandbox/{name}"), "projects_computer", name.to_string(), true), sessions: sessions.iter().map(|s| session(s)).collect() }
+}
+
 fn session(name: &str) -> TreeNode {
     TreeNode { id: format!("sessions:host-a:{name}"), label: name.to_string(), kind: "session".to_string(), has_children: false, badges: Vec::new(), payload: Default::default() }
 }
@@ -62,7 +67,7 @@ fn the_root_row_says_what_the_hub_said_and_with_no_tree_only_the_sandbox_is_bene
     let down = ProjectsRead { connected: false, ..answer() };
     let nameless = ProjectsRead { workspace_name: String::new(), ..answer() };
     let nameless_down = ProjectsRead { workspace_name: String::new(), connected: false, ..answer() };
-    let sandbox = || vec![session("alpha")];
+    let sandbox = || vec![computer("host-a", &["alpha"])];
     let undialed = || Hub::Undialed("the hub hub-z is not connected from this window".to_string());
     let offline = || Hub::Down("hub-z".to_string());
     let not_joined = || SharedProjectsReply::NotJoined("no shared workspace is joined here;\nrun `sotd shared join`".to_string());
@@ -102,7 +107,7 @@ fn the_root_row_says_what_the_hub_said_and_with_no_tree_only_the_sandbox_is_bene
         }
     }
     // The same answer, the hub back: the note is gone with no read between, since the reconnect asks again at once.
-    let mut view = held(answer());
+    let view = held(answer());
     let when = |hub: &Hub| view.rows(hub, &open(&[]), Vec::new())[0].node.label.clone();
     assert_eq!((when(&offline()).contains("not connected"), when(&Hub::Up)), (true, "Projects · Demo lab".to_string()));
 }
@@ -112,7 +117,7 @@ fn the_root_row_says_what_the_hub_said_and_with_no_tree_only_the_sandbox_is_bene
 #[test]
 fn the_rows_follow_the_answers_order_and_a_paper_carries_its_type() {
     let view = held(answer());
-    let rows = view.rows(&Hub::Up, &open(&["projects:sandbox"]), vec![session("alpha"), session("bravo")]);
+    let rows = view.rows(&Hub::Up, &open(&["projects:sandbox"]), vec![computer("host-a", &["alpha", "bravo"])]);
     assert_eq!(
         labels(&rows),
         ["Projects · Demo lab", "  Delta", "  Atlas", "  Ember · paper", "  Others", "  Sandbox", "    alpha", "    bravo"]
@@ -134,10 +139,10 @@ fn an_answer_with_no_top_level_has_the_root_other_projects_and_the_sandbox() {
     a.top = Vec::new();
     a.others = ["atlas", "beacon", "cinder", "delta", "ember", "flint"].map(String::from).to_vec();
     let view = held(a);
-    let rows = view.rows(&Hub::Up, &open(&[]), vec![session("alpha")]);
+    let rows = view.rows(&Hub::Up, &open(&[]), vec![computer("host-a", &["alpha"])]);
     assert_eq!(ids(&rows), ["projects:", "projects:others", "projects:sandbox"]);
     assert!(rows[1].node.has_children, "Others opens");
-    let rows = view.rows(&Hub::Up, &open(&["projects:others"]), vec![session("alpha")]);
+    let rows = view.rows(&Hub::Up, &open(&["projects:others"]), vec![computer("host-a", &["alpha"])]);
     assert_eq!(
         labels(&rows),
         ["Projects · Demo lab", "  Others", "    Atlas", "    Beacon", "    Cinder", "    Delta", "    Ember · paper", "    Flint", "  Sandbox"]
@@ -263,7 +268,7 @@ fn shift_arrows_move_over_the_top_level_then_others_and_decline_on_the_rest() {
         "projects:o/flint#subprojects",
         "projects:sandbox",
     ]);
-    let rows = view.rows(&Hub::Up, &all, vec![session("alpha")]);
+    let rows = view.rows(&Hub::Up, &all, vec![computer("host-a", &["alpha"])]);
     let at = |id: &str| rows.iter().position(|r| r.node.id == id).unwrap_or_else(|| panic!("no row {id}: {:?}", ids(&rows)));
     let (delta, atlas, ember, flint, gamma) =
         (at("projects:t/delta"), at("projects:t/atlas"), at("projects:t/ember"), at("projects:o/flint"), at("projects:o/gamma"));
@@ -293,4 +298,26 @@ fn shift_arrows_move_over_the_top_level_then_others_and_decline_on_the_rest() {
     let closed = held(answer()).rows(&Hub::Up, &open(&[]), Vec::new());
     let ember = closed.iter().position(|r| r.node.id == "projects:t/ember").expect("Ember's row");
     assert_eq!(project_step(&closed, ember, true), Some(None));
+}
+
+/// The Sandbox with the sessions of one computer lists them as they are; with those of more than one it lists each computer,
+/// and a session's row is beneath its computer's when that is open, so two sessions of the same label are told apart.
+#[test]
+fn the_sandbox_groups_sessions_by_computer_when_more_than_one_lists_them() {
+    let view = held(answer());
+    let two = || vec![computer("host-a", &["alpha"]), computer("host-b", &["alpha", "cobalt"])];
+    let tail = |open_ids: &[&str], sandbox| {
+        let rows = view.rows(&Hub::Up, &open(open_ids), sandbox);
+        labels(&rows)[5..].to_vec()
+    };
+    assert_eq!(tail(&["projects:sandbox"], two()), ["  Sandbox", "    host-a", "    host-b"]);
+    assert_eq!(
+        tail(&["projects:sandbox", "projects:sandbox/host-b"], two()),
+        ["  Sandbox", "    host-a", "    host-b", "      alpha", "      cobalt"]
+    );
+    let both = ["projects:sandbox", "projects:sandbox/host-a", "projects:sandbox/host-b"];
+    assert_eq!(tail(&both, two()), ["  Sandbox", "    host-a", "      alpha", "    host-b", "      alpha", "      cobalt"]);
+    // One computer lists none of its own groups; a second that lists none does not make the first one.
+    assert_eq!(tail(&both, vec![computer("host-a", &["alpha"])]), ["  Sandbox", "    alpha"]);
+    assert_eq!(tail(&both, Vec::new()), ["  Sandbox"]);
 }

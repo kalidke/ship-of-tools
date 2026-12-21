@@ -149,8 +149,11 @@ row, `Projects`, carries the workspace's name, or why there is no tree; a worksp
 your copy does not hold leaves the row as `Projects`. Beneath
 it come your top-level projects in your own order, then `Others` (left out when there
 are none) and last the `Sandbox`. The Sandbox holds every session of every computer this
-window is connected to, drawn as the Sessions list draws them, with the same marks; `Enter`
-on one shows it, as it does in Sessions mode. A project opens onto one `Subprojects` row with
+window is connected to, drawn as the Sessions list draws them, with the same marks; when the
+window lists sessions of more than one computer, the Sandbox opens onto one row for each
+computer, as the Sessions list draws it, and a computer's sessions are under it, so two sessions
+with the same name on two computers are told apart. `Enter` on a session shows it, as it does
+in Sessions mode. A project opens onto one `Subprojects` row with
 its count, and that onto the projects that are part of it; a project that is part of two is
 listed under each. A project that is not a project by type, a paper for example, carries its
 type after its name. Everything you open is kept as you leave it when you switch modes.
