@@ -13,7 +13,7 @@ impl State {
     pub(in crate::ui) fn start_projects(&mut self) {
         for (host, _) in &self.conns {
             if let Err(e) = self.send_to(host, OutgoingReq::WorkspaceList) {
-                tracing::warn!(target: "sot::ui::nav::projects", error = %e, %host, "drop workspace.list request — channel closed");
+                tracing::warn!(target: "sot::ui::nav::projects", error = %e, %host, "drop workspace.list request; channel closed");
             }
         }
         self.rebuild_projects_tree();
@@ -25,7 +25,7 @@ impl State {
     fn read_projects(&self) {
         let Ok(hub) = self.hub_host() else { return };
         if let Err(e) = self.send_to(&hub, OutgoingReq::SharedProjects { after: self.projects.revision() }) {
-            tracing::warn!(target: "sot::ui::nav::projects", error = %e, "drop shared.projects request — channel closed");
+            tracing::warn!(target: "sot::ui::nav::projects", error = %e, "drop shared.projects request; channel closed");
         }
     }
 

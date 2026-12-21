@@ -9,7 +9,7 @@ use super::*;
 /// joined names nobody (ADR 0046), and inventing a name for it is the
 /// confident-but-wrong failure this feature exists to close. The other
 /// three fields are copied through verbatim, as are the list entry's `project`
-/// and `widget` — no derived state, so the
+/// and `widget`; no derived state, so the
 /// hub can never be MORE wrong than the strip the person on this box
 /// sees.
 pub(in crate::ui) fn declared_sessions_from(
