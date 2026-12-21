@@ -84,9 +84,6 @@ impl PaneView {
 
     /// The window keys the page told since the last call, which run as if typed in the preview pane. The page has the keys
     /// (a click may have given them unseen), so the frame that follows the focus away takes them back.
-    #[cfg(test)]
-    pub(in crate::ui) fn pending(&self) -> usize { self.told.len() }
-
     pub(in crate::ui) fn take_told(&mut self) -> Vec<sot_webview::Chord> {
         let told: Vec<sot_webview::Chord> = std::mem::take(&mut self.told).into_iter().filter_map(|index| self.chords.get(index).copied()).collect();
         if !told.is_empty() {

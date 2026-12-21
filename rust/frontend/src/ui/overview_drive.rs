@@ -103,7 +103,8 @@ impl State {
         true
     }
 
-    /// `(None, Some(keys))` for the chrome: the overview is drawn as one pane, and whether it has the keys.
+    /// For the chrome: `None` where the panes are drawn, else the overview is, as one pane, and the flag says whether it has the
+    /// keys.
     pub(in crate::ui) fn overview_frame(&self) -> Option<bool> {
         self.overview_wanted().then(|| self.overview_has_keys())
     }
