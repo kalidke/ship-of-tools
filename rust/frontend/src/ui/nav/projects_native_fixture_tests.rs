@@ -13,8 +13,8 @@ use winit::keyboard::{Key, NamedKey};
 type Events = std::sync::mpsc::Sender<(HostKey, IncomingEvt)>;
 type Sent = tokio::sync::mpsc::UnboundedReceiver<OutgoingReq>;
 
-const A: &str = "host-a";
-const B: &str = "host-b";
+pub(super) const A: &str = "host-a";
+pub(super) const B: &str = "host-b";
 
 fn part(name: &str, kind: &str, parts: &[&str]) -> ProjectNode {
     ProjectNode { name: name.to_string(), kind: kind.to_string(), parts: parts.iter().map(|p| p.to_string()).collect(), places: Vec::new() }
@@ -22,7 +22,7 @@ fn part(name: &str, kind: &str, parts: &[&str]) -> ProjectNode {
 
 /// A made-up answer: the person's top level is Delta, Atlas and Ember (a paper); Atlas and Beacon are parts of each other (a
 /// cycle); Cinder is a part of Atlas and of Delta; Flint is listed under Others.
-fn answer(revision: u64) -> ProjectsRead {
+pub(super) fn answer(revision: u64) -> ProjectsRead {
     ProjectsRead {
         revision,
         server_revision: Some(10),
@@ -48,16 +48,16 @@ fn answer(revision: u64) -> ProjectsRead {
 }
 
 /// The two made-up computers, their requests and the window's event queue, with what the fixture replaced.
-struct Wired {
-    sent: [Sent; 2],
-    events: Events,
+pub(super) struct Wired {
+    pub(super) sent: [Sent; 2],
+    pub(super) events: Events,
     saved: (Vec<(HostKey, tokio::sync::mpsc::UnboundedSender<OutgoingReq>)>, std::sync::mpsc::Receiver<(HostKey, IncomingEvt)>, crate::ui::drawer::monitor::MonitorPane),
 }
 
 impl State {
     /// Two connected computers, `host-a` listing two sessions and `host-b` two, one labelled as one of `host-a`'s, the declared hub `hub` (a computer the
     /// window dials or not), the navigation pane holding the keys; `body` runs and the window is put back as it was.
-    fn projects_wired(&mut self, hub: &str, body: impl FnOnce(&mut Self, &mut Wired) -> anyhow::Result<()>) -> anyhow::Result<()> {
+    pub(super) fn projects_wired(&mut self, hub: &str, body: impl FnOnce(&mut Self, &mut Wired) -> anyhow::Result<()>) -> anyhow::Result<()> {
         // A window in a known state: a hub, no page shown, the keys the navigation pane's.
         let _ = self.pane_web_fixture(true);
         let ((tx_a, rx_a), (tx_b, rx_b)) = (tokio::sync::mpsc::unbounded_channel(), tokio::sync::mpsc::unbounded_channel());
@@ -98,14 +98,14 @@ impl State {
     }
 
     /// The hub's answer, or a computer's, through the window's own event queue.
-    fn projects_told(&mut self, wired: &Wired, host: &str, reply: SharedProjectsReply) -> anyhow::Result<()> {
+    pub(super) fn projects_told(&mut self, wired: &Wired, host: &str, reply: SharedProjectsReply) -> anyhow::Result<()> {
         wired.events.send((host.to_string(), IncomingEvt::SharedProjects { reply })).map_err(|_| anyhow::anyhow!("the event queue closed"))?;
         self.drain_events();
         Ok(())
     }
 
     /// The rows the pane holds, one string each: two spaces for each level, then the label.
-    fn projects_rows(&self) -> Vec<String> {
+    pub(super) fn projects_rows(&self) -> Vec<String> {
         self.nav.tree().rows().iter().map(|r| format!("{}{}", "  ".repeat(r.depth), r.node.label)).collect()
     }
 
@@ -118,17 +118,17 @@ impl State {
     }
 
     /// The identity of the row the cursor is on.
-    fn projects_cursor(&self) -> String {
+    pub(super) fn projects_cursor(&self) -> String {
         self.nav.tree().rows().get(self.nav.tree().selected()).map(|r| r.node.id.clone()).unwrap_or_default()
     }
 
     /// Everything the hub's connection was sent, in order, left unread by no one.
-    fn projects_requests(sent: &mut Sent) -> Vec<OutgoingReq> {
+    pub(super) fn projects_requests(sent: &mut Sent) -> Vec<OutgoingReq> {
         std::iter::from_fn(|| sent.try_recv().ok()).collect()
     }
 
     /// The reads of the project tree among a computer's requests, each with the revision it carried.
-    fn projects_reads(sent: &mut Sent) -> Vec<Option<u64>> {
+    pub(super) fn projects_reads(sent: &mut Sent) -> Vec<Option<u64>> {
         Self::projects_requests(sent).into_iter().filter_map(|r| if let OutgoingReq::SharedProjects { after } = r { Some(after) } else { None }).collect()
     }
 

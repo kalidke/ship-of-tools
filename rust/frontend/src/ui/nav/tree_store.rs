@@ -251,6 +251,8 @@ impl Navigation {
 
     /// The active Projects tree replaced by rows made whole from the hub's answer and the ids the person has open. The
     /// cursor stays on its row by id, and when that row has gone it takes the place the row held.
+    pub(in crate::ui) fn mark_all_expanded(&mut self, ids: &[String]) -> bool { self.tree.mark_all_expanded(ids) }
+
     pub(in crate::ui) fn install_projects(&mut self, rows: Vec<TreeRow>) {
         let at = self.tree.selected();
         let id = self.tree.rows().get(at).map(|r| r.node.id.clone());

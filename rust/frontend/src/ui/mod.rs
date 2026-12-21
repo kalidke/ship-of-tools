@@ -164,6 +164,8 @@ mod connections;
 mod home;
 mod home_drive;
 mod host_view;
+mod overview;
+mod overview_drive;
 mod page_proxy;
 mod proxy_arms;
 mod events;
@@ -252,6 +254,10 @@ struct State {
     pane_web: preview::web::PaneWeb,
     /// The preview page's view, and where it fills the window.
     pane_page: preview::web_drive::PaneView,
+    /// The Projects mode's overview: what the window knows of it, and its view (made as the preview page's is, built at its
+    /// first need on the home base's address).
+    overview: overview::Overview,
+    overview_page: preview::web_drive::PaneView,
     /// The hub's counts of new chat posts, which the strip draws and the Chat drawer clears.
     post_counts: drawer::chat::PostCounts,
     /// The computers whose daemon keeps a window's page place (their hello said so); the home page is asked of none other.

@@ -52,6 +52,7 @@ impl State {
         let draws_wake = wake.clone();
         let home_view = crate::ui::home_drive::ViewHolder::of_window(&window, &wake);
         let pane_page = crate::ui::preview::web_drive::PaneView::of_window(&window, &wake);
+        let overview_page = crate::ui::preview::web_drive::PaneView::of_window(&window, &wake);
         Self {
             window,
             wake,
@@ -144,6 +145,8 @@ impl State {
             home_view,
             pane_web: crate::ui::preview::web::PaneWeb::new(pane_page.available()),
             pane_page,
+            overview: Default::default(),
+            overview_page,
             post_counts: Default::default(),
             home_slot_hosts: Default::default(),
             pacer: crate::ui::app::pacing::FramePacer::new(),

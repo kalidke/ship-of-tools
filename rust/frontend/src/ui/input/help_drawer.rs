@@ -6,7 +6,10 @@ impl State {
     pub(in crate::ui) fn help_context(&self) -> help::Context {
         #[cfg(test)]
         if let Some(scope) = &self.held_press.scope { return scope.clone(); }
+        // The overview's keys are a page's: the focus on a pane it covers is the preview pane with a page in it.
+        let overview = self.overview_has_keys();
         let pane = match self.focus_prompts.focus() {
+            _ if overview => help::Pane::Preview,
             PaneFocus::NavTree => help::Pane::Nav,
             PaneFocus::Preview => help::Pane::Preview,
             PaneFocus::Llm => help::Pane::Agent,
@@ -15,7 +18,7 @@ impl State {
         let editing = self.focus_prompts.focus() == PaneFocus::Preview && self.editor.is_editing();
         let prompt = self.focus_prompts.focus() == PaneFocus::NavTree && self.focus_prompts.prompt().is_some();
         let picker = self.focus_prompts.focus() == PaneFocus::NavTree && self.workspace_picker.is_some();
-        let file = if pane == help::Pane::Preview { self.previewed_files_path() }
+        let file = if overview { None } else if pane == help::Pane::Preview { self.previewed_files_path() }
             else if pane == help::Pane::Nav { self.cursored_files_path() } else { None };
         let shown = self.shown_ink_base();
         let canvas = shown == Some(sot_protocol::ops::InkBase::Canvas);
@@ -34,7 +37,7 @@ impl State {
                 help::Confirmation::Stale
             } else { help::Confirmation::None },
             workspace_locked: self.editor.is_editing(),
-            picker, prompt, editing, modal: editing || prompt || picker, web_page: self.preview_shows().web, chat_picking: pane == help::Pane::Chat && (self.chat.picking() || self.chat.in_setup()),
+            picker, prompt, editing, modal: editing || prompt || picker, web_page: self.preview_shows().web || overview, chat_picking: pane == help::Pane::Chat && (self.chat.picking() || self.chat.in_setup()),
             restore: self.layout_help.restore_available(self.focus_prompts.focus(), self.layout_gates()),
             session: self.nav.tree().rows().get(self.nav.tree().selected()).is_some_and(|r| r.node.kind == "session"),
             alternate_screen: match pane {

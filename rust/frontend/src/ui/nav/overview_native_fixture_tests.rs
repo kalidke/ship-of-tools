@@ -1,0 +1,624 @@
+//! The Projects mode's overview on the window's real `State`, on the wiring of the mode's own fixtures (`projects_wired`): the
+//! decider, the address given at each settle, the three views' order, the keys, the select a page sends, the shown session. The
+//! overview's view is the recorder of the `View` trait, except in the one test that runs it through the real helper. A `State`
+//! exists only inside a native window; these run in the window_minimized target's fixtures child
+//! (`ui/app/native_children.rs`).
+
+use super::native_fixture_tests::{answer, Wired, A, B};
+use super::*;
+use crate::net::transport::SharedProjectsReply;
+use crate::ui::home_drive::{native_fixture::URL, recorder::{Call, Probe}, Made, ViewHolder};
+use crate::ui::input::keybindings::Modifiers;
+use crate::ui::input::keypress::{page_chord, send_key};
+use crate::ui::preview::web::{Event as PageEvent, PaneWeb};
+use crate::ui::preview::web_drive::PaneView;
+use anyhow::ensure;
+use winit::event_loop::ActiveEventLoop;
+use winit::keyboard::{Key, NamedKey};
+
+type Views = std::rc::Rc<std::cell::RefCell<Vec<Made>>>;
+
+/// The page of the preview's `a.html`, as the grant gave it.
+const PAGE: &str = "http://127.0.0.1:1236/nonce/a.html";
+
+/// Every address the view was sent, in order.
+fn navigations(probe: &Probe) -> Vec<String> {
+    probe.calls().into_iter().filter_map(|c| if let Call::Navigate(url) = c { Some(url) } else { None }).collect()
+}
+
+fn at(fragment: &str) -> String {
+    format!("{URL}#{fragment}")
+}
+
+fn chord_of(made: &Views, key: sot_webview::ChordKey) -> Option<usize> {
+    made.borrow()[0].chords.iter().position(|c| c.key == key && !c.ctrl && !c.alt && !c.shift && !c.super_)
+}
+
+impl State {
+    /// Projects mode on `host-a`, the hub, with the home page granted, the tree's answer held, the cursor on the root row with
+    /// the keys in the navigation pane, `alpha` of `host-a` the shown session and a recording view for the overview, which
+    /// no frame has yet asked for. `body` runs and the window is put back as it was.
+    fn overview_wired(&mut self, body: impl FnOnce(&mut Self, &mut Wired, &Views) -> anyhow::Result<()>) -> anyhow::Result<()> {
+        self.projects_wired(A, |s, w| {
+            s.note_page_slots(&A.to_string(), true);
+            s.home_event(crate::ui::home::Event::Granted(Ok(URL.to_string())));
+            let (page, made) = PaneView::recording();
+            (s.overview_page, s.overview) = (page, Default::default());
+            s.switch_to_workspace(A.to_string(), Some("alpha".into()), None, false);
+            s.enter_mode(Mode::Projects);
+            s.projects_told(w, A, SharedProjectsReply::Tree(answer(7)))?;
+            s.nav.select(0);
+            for sent in &mut w.sent {
+                let _ = Self::projects_requests(sent);
+            }
+            let result = body(s, w, &made);
+            (s.overview_page, s.overview) = (PaneView::recording().0, Default::default());
+            result
+        })
+    }
+
+    /// The cursor on the row with this id.
+    fn overview_cursor(&mut self, id: &str) -> anyhow::Result<()> {
+        ensure!(
+            self.projects_cursor_on_row(id),
+            "no row {id}: {:?}",
+            self.nav.tree().rows().iter().map(|r| r.node.id.clone()).collect::<Vec<_>>()
+        );
+        Ok(())
+    }
+
+    /// A frame after the cursor has sat still for the debounce: what is given at a settle is given now.
+    fn overview_settle(&mut self) -> anyhow::Result<()> {
+        self.nav_cursor.settled((self.nav.mode(), self.nav.tree().selected()), std::time::Duration::ZERO);
+        self.redraw()
+    }
+
+    /// The reads of the project tree the hub was sent, each with the revision it carried.
+    fn overview_reads(w: &mut Wired) -> Vec<Option<u64>> {
+        Self::projects_reads(&mut w.sent[0])
+    }
+
+    /// The done test. The overview shows on every row but the shown session's own, where the panes show; its view is made at the
+    /// first need on the cursor's row; at each settle of the cursor, while it shows, it is sent the row's fragment, never
+    /// while the cursor is still moving, never twice, and never while it is hidden; and no pane changes its rectangle.
+    #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
+    pub(in crate::ui) fn the_overview_follows_the_cursor_and_the_shown_sessions_row_shows_its_panes(&mut self) -> anyhow::Result<()> {
+        self.overview_wired(|s, _w, made| {
+            ensure!(made.borrow().is_empty(), "a view was made before a frame asked for one");
+            s.redraw()?;
+            ensure!(made.borrow().len() == 1 && made.borrow()[0].url == at("projects"), "the first view: {:?}", made.borrow().iter().map(|m| m.url.clone()).collect::<Vec<_>>());
+            let probe = made.borrow()[0].probe.clone();
+            ensure!(s.overview_shown() && probe.calls().last() == Some(&Call::Show), "the root row did not show the overview: {:?}", probe.calls());
+            let panes = (s.pane_rects.preview, s.pane_rects.llm);
+            ensure!(navigations(&probe).is_empty(), "the view was sent an address at its first show");
+
+            // moving: nothing is given while the cursor settles, then the row's fragment once, and never again
+            s.overview_cursor("projects:t/delta")?;
+            s.redraw()?;
+            ensure!(navigations(&probe).is_empty(), "an address was given while the cursor was settling: {:?}", navigations(&probe));
+            s.overview_settle()?;
+            s.overview_settle()?;
+            ensure!(navigations(&probe) == [at("project=delta")], "the settled row's address: {:?}", navigations(&probe));
+            ensure!(s.try_expand_projects_row(), "Delta did not open");
+            s.overview_settle()?;
+            s.overview_cursor("projects:sandbox")?;
+            s.overview_settle()?;
+            ensure!(
+                navigations(&probe) == [at("project=delta"), at("project=delta&open"), at("sandbox")],
+                "the addresses after Delta, Delta open and the Sandbox: {:?}",
+                navigations(&probe)
+            );
+
+            // the shown session's row shows the panes: the overview is hidden, nothing is given while it is, no pane moves
+            s.projects_follow_shown_session();
+            s.redraw()?;
+            ensure!(!s.overview_wanted() && !s.overview_shown() && probe.calls().last() == Some(&Call::Hide), "the shown session's row kept the overview: cursor {} shown {:?}/{:?}", s.projects_cursor(), s.selected.host(), s.selected.workspace_id());
+            s.overview_settle()?;
+            s.overview_settle()?;
+            ensure!(navigations(&probe).len() == 3, "an address was given while the overview was hidden: {:?}", navigations(&probe));
+            ensure!((s.pane_rects.preview, s.pane_rects.llm) == panes, "a pane changed its rectangle under the overview");
+
+            // back on another row: shown at once with what it was given last, and the new row's address after the settle
+            s.overview_cursor("projects:t/ember")?;
+            s.redraw()?;
+            ensure!(s.overview_shown() && probe.calls().last() == Some(&Call::Show) && navigations(&probe).len() == 3, "the return: {:?}", probe.calls());
+            s.overview_settle()?;
+            ensure!(navigations(&probe).last() == Some(&at("project=ember")), "after the return: {:?}", navigations(&probe));
+
+            // another computer's row, and a session of its own beneath it, are not the shown session's: the overview shows with
+            // the Sandbox's fragment, given once
+            s.overview_cursor("projects:sandbox/host-b")?;
+            s.overview_settle()?;
+            ensure!(s.overview_shown() && navigations(&probe).last() == Some(&at("sandbox")), "another computer's row: {:?}", navigations(&probe));
+            ensure!(s.try_expand_projects_row(), "the other computer's row did not open");
+            s.overview_cursor("sessions:host-b:cobalt-session")?;
+            let count = navigations(&probe).len();
+            s.overview_settle()?;
+            ensure!(s.overview_shown() && navigations(&probe).len() == count, "the other computer's session was given another address: {:?}", navigations(&probe));
+            ensure!((s.pane_rects.preview, s.pane_rects.llm) == panes, "a pane changed its rectangle under the overview");
+            Ok(())
+        })
+    }
+
+    /// At most one of the home base's page, the preview's page and the overview shows, and whatever shows hides the others
+    /// first: the overview over a preview page, the home key over the overview, the preview page after the overview.
+    #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
+    pub(in crate::ui) fn every_show_of_a_view_hides_the_other_two_first(&mut self) -> anyhow::Result<()> {
+        self.overview_wired(|s, _w, overview| {
+            let (pane, pane_made) = PaneView::recording();
+            (s.pane_page, s.pane_web) = (pane, PaneWeb::new(true));
+            let (home_view, home_made) = ViewHolder::recording(None);
+            (s.home_view, s.home) = (home_view, crate::ui::home::HomeBase::new());
+            s.home_event(crate::ui::home::Event::Granted(Ok(URL.to_string())));
+            s.preview_source.install("text/html".into(), b"<p>a".to_vec(), Some("files:site/a.html".into()), None, None);
+            // the preview's page shows on the shown session's row
+            s.projects_follow_shown_session();
+            s.sync_pane_web();
+            s.pane_web_event(PageEvent::Granted(A.to_string(), Ok(PAGE.to_string())));
+            s.redraw()?;
+            let page = pane_made.borrow().first().map(|m| m.probe.clone()).ok_or_else(|| anyhow::anyhow!("the grant made no page view"))?;
+            ensure!(page.calls().last() == Some(&Call::Show) && overview.borrow().is_empty(), "the preview's page does not show alone: {:?}", page.calls());
+
+            // the overview over it
+            s.overview_cursor("projects:t/delta")?;
+            s.redraw()?;
+            let over = overview.borrow()[0].probe.clone();
+            let (hid, shown) = (page.stamp_of(&Call::Hide), over.stamp_of(&Call::Show));
+            ensure!(hid.is_some() && shown.is_some() && hid < shown, "the overview was shown before the preview's page was hidden: {:?} {:?}", page.calls(), over.calls());
+            ensure!(page.calls().last() == Some(&Call::Hide), "the preview's page was not kept hidden under the overview");
+
+            // the home key over the overview, and the cut back
+            let home = home_made.borrow()[0].probe.clone();
+            s.home_event(crate::ui::home::Event::Toggle);
+            let (hid, shown) = (over.stamp_of(&Call::Hide), home.stamp_of(&Call::Show));
+            ensure!(hid.is_some() && shown.is_some() && hid < shown, "the home base was shown before the overview was hidden: {:?} {:?}", over.calls(), home.calls());
+            s.home_event(crate::ui::home::Event::Toggle);
+            s.redraw()?;
+            let (cut, shown) = (home.stamp_of(&Call::Hide), over.stamp_of(&Call::Show));
+            ensure!(cut < shown && s.overview_shown(), "the overview was not shown again after the cut back: {:?} {:?}", home.calls(), over.calls());
+
+            // the preview's page after the overview
+            s.projects_follow_shown_session();
+            s.redraw()?;
+            let (hid, shown) = (over.stamp_of(&Call::Hide), page.stamp_of(&Call::Show));
+            ensure!(hid > cut && hid < shown && page.calls().last() == Some(&Call::Show), "the preview's page was shown before the overview was hidden: {:?} {:?}", over.calls(), page.calls());
+            Ok(())
+        })
+    }
+
+    /// Where no overview can be made, on every row the panes show, and the status line says why, once at each entry to the mode.
+    #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
+    pub(in crate::ui) fn where_no_overview_can_be_shown_the_panes_show_on_every_row_and_the_status_says_why(&mut self) -> anyhow::Result<()> {
+        type Cause = (&'static str, fn(&mut State), &'static str);
+        let table: [Cause; 7] = [
+            ("no view can be made on this window", |s| s.home_view = ViewHolder::recording_where_none_can_be_made("web views work only under X11 here").0, "web views work only under X11 here"),
+            ("no [home] page is set", |s| s.settings.home_page = None, "set [home] page"),
+            ("the hub's daemon keeps no place for a page", |s| s.note_page_slots(&A.to_string(), false), "keeps no place for the page"),
+            ("the home page's grant is not given yet", |s| s.home = crate::ui::home::HomeBase::new(), "has not granted the home page"),
+            ("the home page's grant was refused", |s| {
+                s.home = crate::ui::home::HomeBase::new();
+                s.home_event(crate::ui::home::Event::Granted(Err("the page is outside every session".into())));
+            }, "has not granted the home page"),
+            ("the view cannot be made", |s| s.overview_page = PaneView::recording_unable("the engine would not start"), "the engine would not start"),
+            ("the view ended", |_| {}, "the engine ended"),
+        ];
+        for (what, cause, words) in table {
+            self.overview_wired(|s, _w, made| {
+                cause(s);
+                s.status.set(String::new());
+                s.redraw()?;
+                if what == "the view ended" {
+                    ensure!(s.overview_shown(), "{what}: the view was not shown before it ended");
+                    made.borrow()[0].events.push(sot_webview::Event::Gone("the engine ended".into()));
+                    s.redraw()?;
+                }
+                for row in ["projects:", "projects:t/delta"] {
+                    s.overview_cursor(row)?;
+                    s.redraw()?;
+                    ensure!(!s.overview_wanted() && !s.overview_shown(), "{what}: the overview showed on {row}");
+                }
+                ensure!(s.status.text().contains(words), "{what}: the status says {:?}, not {words:?}", s.status.text());
+                // said once: a later word stays
+                s.status.set("later".to_string());
+                s.redraw()?;
+                ensure!(s.status.text() == "later", "{what}: said again in the same entry: {:?}", s.status.text());
+                // and at the next entry
+                s.enter_mode(Mode::Files);
+                s.redraw()?;
+                s.status.set(String::new());
+                s.enter_mode(Mode::Projects);
+                s.redraw()?;
+                if what == "the view ended" {
+                    ensure!(made.borrow().len() == 2 && s.overview_shown(), "{what}: the next entry did not build the view again");
+                } else {
+                    ensure!(s.status.text().contains(words), "{what}: not said at the next entry: {:?}", s.status.text());
+                }
+                Ok(())
+            })?;
+        }
+        Ok(())
+    }
+
+    /// The view is made at the first need and never at the window's start; leaving the mode hides it and empties it; the next
+    /// entry sends it to the page with the fragment last given; a new grant's address reaches the next show with the last
+    /// fragment; after the view's end it is made again at the next entry.
+    #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
+    pub(in crate::ui) fn the_overview_is_built_at_first_need_emptied_on_leaving_the_mode_and_built_again_after_its_end(&mut self) -> anyhow::Result<()> {
+        self.overview_wired(|s, _w, made| {
+            s.enter_mode(Mode::Files);
+            s.redraw()?;
+            ensure!(made.borrow().is_empty(), "a view was made outside the mode");
+            s.enter_mode(Mode::Projects);
+            s.redraw()?;
+            ensure!(made.borrow().len() == 1 && made.borrow()[0].url == at("projects"), "the first need made {:?}", made.borrow().iter().map(|m| m.url.clone()).collect::<Vec<_>>());
+            let probe = made.borrow()[0].probe.clone();
+            s.overview_cursor("projects:others")?;
+            s.overview_settle()?;
+            ensure!(navigations(&probe) == [at("others")], "the address of Others: {:?}", navigations(&probe));
+
+            // leaving the mode: hidden, then emptied
+            s.enter_mode(Mode::Files);
+            s.redraw()?;
+            let calls = probe.calls();
+            ensure!(calls.ends_with(&[Call::Hide, Call::Navigate(sot_webview::BLANK.to_string())]), "leaving the mode: {calls:?}");
+            s.redraw()?;
+            ensure!(probe.calls() == calls, "the empty view was driven again outside the mode");
+            // the next entry: the page, with the fragment last given
+            s.enter_mode(Mode::Projects);
+            s.redraw()?;
+            ensure!(made.borrow().len() == 1 && navigations(&probe).last() == Some(&at("others")) && s.overview_shown(), "the next entry: {:?}", probe.calls());
+
+            // a new grant is given at the next show with the last fragment: hidden on the shown session's row, then shown
+            s.projects_follow_shown_session();
+            s.redraw()?;
+            ensure!(!s.overview_shown(), "the shown session's row kept the overview");
+            let moved = "http://127.0.0.1:1236/nonce/other.html";
+            s.home_event(crate::ui::home::Event::Granted(Ok(moved.to_string())));
+            ensure!(navigations(&probe).last() == Some(&at("others")), "a hidden view was sent the new grant before its show");
+            s.overview_cursor("projects:t/delta")?;
+            s.redraw()?;
+            ensure!(navigations(&probe).last() == Some(&format!("{moved}#others")) && s.overview_shown(), "the new grant at the next show: {:?}", navigations(&probe));
+
+            // the view's end: the panes show, and the next entry makes another
+            made.borrow()[0].events.push(sot_webview::Event::Gone("the engine ended".into()));
+            s.redraw()?;
+            ensure!(!s.overview_shown() && !s.overview_wanted() && probe.calls().last() == Some(&Call::Ended), "the view's end: {:?}", probe.calls());
+            s.enter_mode(Mode::Files);
+            s.redraw()?;
+            s.enter_mode(Mode::Projects);
+            s.redraw()?;
+            ensure!(made.borrow().len() == 2 && made.borrow()[1].url.starts_with(moved), "the next entry after the end: {:?}", made.borrow().iter().map(|m| m.url.clone()).collect::<Vec<_>>());
+            Ok(())
+        })
+    }
+
+    /// `Primary+ArrowRight` from the navigation pane gives the overview the keys, which the page is told in its address;
+    /// `Primary+ArrowLeft` and Escape give them back, and a focus on the agent pane under the overview is the overview's keys.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn primary_arrows_move_the_keys_between_the_tree_and_the_overview_and_escape_gives_them_back(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+    ) -> anyhow::Result<()> {
+        let primary = Modifiers { ctrl: true, ..Modifiers::default() };
+        self.overview_wired(|s, _w, made| {
+            s.redraw()?;
+            let probe = made.borrow()[0].probe.clone();
+            s.overview_settle()?;
+            // to the page
+            send_key(s, event_loop, Key::Named(NamedKey::ArrowRight), primary, false);
+            ensure!(s.focus_prompts.focus() == PaneFocus::Preview, "the keys went to {:?}", s.focus_prompts.focus());
+            s.redraw()?;
+            ensure!(probe.calls().last() == Some(&Call::FocusView), "the overview was not given the keys: {:?}", probe.calls());
+            s.redraw()?;
+            ensure!(navigations(&probe).last() == Some(&at("projects&keys")), "the keys' place was not told: {:?}", navigations(&probe));
+            // back to the tree
+            send_key(s, event_loop, Key::Named(NamedKey::ArrowLeft), primary, false);
+            ensure!(s.focus_prompts.focus() == PaneFocus::NavTree, "the keys went to {:?}", s.focus_prompts.focus());
+            s.redraw()?;
+            ensure!(probe.calls().iter().rev().find(|c| matches!(c, Call::FocusView | Call::FocusParent)) == Some(&Call::FocusParent), "the window did not take the keys back");
+            s.redraw()?;
+            ensure!(navigations(&probe).last() == Some(&at("projects")) && navigations(&probe).len() == 2, "the keys' return was not told: {:?}", navigations(&probe));
+            // the agent pane under the overview is the overview's: the page has the keys, and the left arrow leaves it for the tree
+            // (the fixture's window lays out no agent pane, so the rectangle beside the preview is set, and no frame follows)
+            let preview = s.pane_rects.preview;
+            s.pane_rects.llm = ratatui::layout::Rect { x: preview.x + preview.width + 1, width: 30, ..preview };
+            s.set_focus(PaneFocus::Llm);
+            ensure!(s.overview_has_keys(), "a focus on the covered agent pane is not the overview's keys");
+            ensure!(s.help_context().web_page && s.help_context().pane == crate::ui::input::help::Pane::Preview, "the help context does not say a page has the keys");
+            send_key(s, event_loop, Key::Named(NamedKey::ArrowLeft), primary, false);
+            ensure!(s.focus_prompts.focus() == PaneFocus::NavTree, "the left arrow from the covered agent pane went to {:?}", s.focus_prompts.focus());
+            s.pane_rects.llm = ratatui::layout::Rect::default();
+            // Escape told by the page, the keys in it
+            s.set_focus(PaneFocus::Preview);
+            s.redraw()?;
+            let escape = chord_of(made, sot_webview::ChordKey::Escape).ok_or_else(|| anyhow::anyhow!("the view was not given Escape"))?;
+            let told = |s: &mut State| {
+                made.borrow()[0].events.push(sot_webview::Event::Chord(escape));
+                s.drain_overview_view();
+                s.run_page_chords(event_loop);
+            };
+            // as in the preview pane: a layer of the layout is undone first, one at a time, and then the keys go back
+            while s.layout_help.restore_available(PaneFocus::Preview, s.layout_gates()) {
+                told(s);
+                ensure!(s.focus_prompts.focus() == PaneFocus::Preview, "Escape that undid a layer left the pane");
+            }
+            told(s);
+            ensure!(s.focus_prompts.focus() == PaneFocus::NavTree, "Escape did not give the keys back: {:?}", s.focus_prompts.focus());
+            Ok(())
+        })
+    }
+
+    /// The overview's view passes the chords the preview's page passes, each run as if typed in the preview pane, and no other
+    /// key: `Tab` is no chord, and the arrows with Shift alone are the page's.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn the_overview_passes_the_preview_pages_chords_and_tab_stays_the_pages(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        self.overview_wired(|s, _w, made| {
+            s.redraw()?;
+            let context = crate::ui::input::help::Context::web_chords();
+            let preview_page = s.bindings.view_chords_where(|a| context.allows(a));
+            let given = made.borrow()[0].chords.clone();
+            ensure!(given == preview_page && !given.is_empty(), "the overview was built with {} chords, the preview's page with {}", given.len(), preview_page.len());
+            ensure!(
+                !given.iter().any(|c| c.shift && !c.ctrl && !c.alt && !c.super_ && matches!(c.key, sot_webview::ChordKey::Arrow(_))),
+                "a Shift+Arrow chord is the window's"
+            );
+            // a chord told runs as typed in the preview pane: the text size key
+            let up = given.iter().position(|c| Some(c) == s.bindings.view_chords(Action::FontScaleUp).first());
+            let before = s.canvas.text_scale_mult();
+            made.borrow()[0].events.push(sot_webview::Event::Chord(up.ok_or_else(|| anyhow::anyhow!("the view has no text size chord"))?));
+            s.drain_overview_view();
+            s.run_page_chords(event_loop);
+            ensure!(s.canvas.text_scale_mult() > before && s.focus_prompts.focus() == PaneFocus::Preview, "the chord did not run as typed in the preview pane");
+            s.set_focus(PaneFocus::NavTree);
+            Ok(())
+        })
+    }
+
+    /// The hub is read once, with the revision held, when the keys leave the overview and after each select the window applies.
+    #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
+    pub(in crate::ui) fn the_hub_is_read_when_the_keys_leave_the_overview_and_after_a_select(&mut self) -> anyhow::Result<()> {
+        self.overview_wired(|s, w, _made| {
+            s.redraw()?;
+            s.set_focus(PaneFocus::Preview);
+            s.redraw()?;
+            s.redraw()?;
+            ensure!(Self::overview_reads(w).is_empty(), "the hub was read when the keys came to the overview");
+            s.set_focus(PaneFocus::NavTree);
+            s.redraw()?;
+            s.redraw()?;
+            let reads = Self::overview_reads(w);
+            ensure!(reads == [Some(7)], "the keys leaving read {reads:?}, not once after revision 7");
+            s.redraw()?;
+            ensure!(Self::overview_reads(w).is_empty(), "the hub was read again with no change");
+            s.dispatch_fe_command(Some(&A.to_string()), FeCommand::ProjectsSelect { node: "ember".into(), open: false });
+            let reads = Self::overview_reads(w);
+            ensure!(reads == [Some(7)], "a select read {reads:?}");
+            s.dispatch_fe_command(Some(&A.to_string()), FeCommand::ProjectsSelect { node: "nowhere".into(), open: false });
+            ensure!(Self::overview_reads(w).is_empty(), "a select that moved nothing read the hub");
+            Ok(())
+        })
+    }
+
+    /// The command a page's select becomes moves the cursor of the window it is directed at and no other; a broadcast, a select
+    /// outside the mode and one while the panes show move nothing; the focus does not move; a node is found by the first path
+    /// to it and its row is opened or closed as asked.
+    #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
+    pub(in crate::ui) fn a_select_from_the_page_moves_the_cursor_of_its_own_window_only(&mut self) -> anyhow::Result<()> {
+        use crate::net::identity::self_comm_handle;
+        self.overview_wired(|s, w, _made| {
+            s.redraw()?;
+            let select = |target: Option<String>, node: &str, open: bool| sot_protocol::FeCommandEvt {
+                v: 1,
+                cmd: "projects_select".into(),
+                args: serde_json::json!({ "node": node, "open": open }),
+                target,
+                target_serial: None,
+            };
+            let mut send = |s: &mut State, evt: sot_protocol::FeCommandEvt| -> anyhow::Result<()> {
+                s.on_event(A.to_string(), sot_protocol::op::FE_COMMAND.to_string(), serde_json::to_value(&evt)?);
+                Ok(())
+            };
+            // not this window's: another window's handle, a broadcast
+            for (what, target) in [("another window's", Some("fe@elsewhere".to_string())), ("a broadcast", None)] {
+                send(s, select(target, "atlas", true))?;
+                ensure!(s.projects_cursor() == "projects:", "{what} select moved the cursor to {}", s.projects_cursor());
+            }
+            // this window's: the cursor goes to the node's row, open, and the focus stays
+            send(s, select(Some(self_comm_handle()), "atlas", true))?;
+            let row = s.nav.tree().rows().get(s.nav.tree().selected()).map(|r| (r.node.id.clone(), r.expanded));
+            ensure!(row == Some(("projects:t/atlas".to_string(), true)), "the cursor is on {row:?}");
+            ensure!(s.focus_prompts.focus() == PaneFocus::NavTree, "a select moved the focus");
+            ensure!(Self::overview_reads(w) == [Some(7)], "the select did not read the hub");
+            // a node part of two (Cinder, first under Delta), and a node with no parts, closed
+            send(s, select(Some(self_comm_handle()), "cinder", true))?;
+            ensure!(s.projects_cursor() == "projects:t/delta/cinder", "Cinder: the cursor is on {}", s.projects_cursor());
+            ensure!(
+                s.projects_rows().iter().any(|r| r == "      Cinder") && s.nav.tree().rows().iter().any(|r| r.node.id == "projects:t/delta#subprojects" && r.expanded),
+                "Delta and its Subprojects were not opened: {:?}",
+                s.projects_rows()
+            );
+            send(s, select(Some(self_comm_handle()), "ember", false))?;
+            let row = s.nav.tree().rows().get(s.nav.tree().selected()).map(|r| (r.node.id.clone(), r.expanded));
+            ensure!(row == Some(("projects:t/ember".to_string(), false)), "Ember: the cursor is on {row:?}");
+            // an empty node is the root row, and a node nobody lists moves nothing
+            send(s, select(Some(self_comm_handle()), "", false))?;
+            ensure!(s.projects_cursor() == "projects:", "an empty node: the cursor is on {}", s.projects_cursor());
+            send(s, select(Some(self_comm_handle()), "nowhere", true))?;
+            ensure!(s.projects_cursor() == "projects:", "an unknown node moved the cursor to {}", s.projects_cursor());
+            // while the panes show
+            s.projects_follow_shown_session();
+            s.redraw()?;
+            let here = s.projects_cursor();
+            ensure!(!s.overview_shown(), "the shown session's row kept the overview");
+            send(s, select(Some(self_comm_handle()), "atlas", true))?;
+            ensure!(s.projects_cursor() == here, "a select while the panes show moved the cursor to {}", s.projects_cursor());
+            // outside the mode
+            s.overview_cursor("projects:")?;
+            s.enter_mode(Mode::Files);
+            let was = s.nav.tree().selected();
+            send(s, select(Some(self_comm_handle()), "atlas", true))?;
+            ensure!(s.nav.mode() == Mode::Files && s.nav.tree().selected() == was, "a select outside the mode moved the Files cursor");
+            Ok(())
+        })
+    }
+
+    /// In this mode every change of the shown session puts the cursor on its row in the Sandbox, which opens, and so does the
+    /// typing burst's move to the agent pane; where the tree lists no row for the session the cursor stays.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn a_switch_or_a_typing_burst_in_projects_mode_puts_the_cursor_on_the_shown_sessions_row(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        self.overview_wired(|s, _w, _made| {
+            let row_of = |_: &State, id: &str| Some(id.to_string());
+            // a session the window has been in with the mode shown keeps the mode on its return (a first visit is Files'): visit the
+            // two others in this mode, then come back
+            for (host, slug) in [(A, "bravo"), (B, "cobalt")] {
+                s.switch_to_workspace(host.to_string(), Some(slug.into()), None, false);
+                s.enter_mode(Mode::Projects);
+            }
+            s.switch_to_workspace(A.to_string(), Some("alpha".into()), None, false);
+            s.enter_mode(Mode::Projects);
+            ensure!(s.nav.mode() == Mode::Projects, "the setup left the mode");
+            // a switch, with the cursor elsewhere and the Sandbox shut
+            s.overview_cursor("projects:t/delta")?;
+            s.switch_to_workspace(A.to_string(), Some("bravo".into()), None, false);
+            let want = row_of(s, "sessions:host-a:bravo-session");
+            ensure!(want.is_some() && Some(s.projects_cursor()) == want, "after a switch the cursor is on {} ({:?})", s.projects_cursor(), want);
+            // a session of the other computer
+            s.switch_to_workspace(B.to_string(), Some("cobalt".into()), None, false);
+            let want = row_of(s, "sessions:host-b:cobalt-session");
+            ensure!(want.is_some() && Some(s.projects_cursor()) == want, "after a switch to the other computer the cursor is on {} ({:?})", s.projects_cursor(), want);
+            // the typing burst from the tree, the cursor elsewhere
+            s.overview_cursor("projects:t/delta")?;
+            s.set_focus(PaneFocus::NavTree);
+            s.typing_burst.reset();
+            s.agent_pane.restore_snapshot_target(B.to_string(), Some("cobalt".into()));
+            for c in "xyzz".chars() {
+                page_chord(s, event_loop, sot_webview::Chord { ctrl: false, alt: false, shift: false, super_: false, key: sot_webview::ChordKey::Char(c) });
+            }
+            ensure!(s.focus_prompts.focus() == PaneFocus::Llm, "the burst did not reach the agent pane");
+            ensure!(Some(s.projects_cursor()) == want, "after the burst the cursor is on {} ({:?})", s.projects_cursor(), want);
+            // the shown session's computer is not connected, so the tree lists no row for it: the cursor stays
+            s.overview_cursor("projects:t/delta")?;
+            s.hosts.host_connected.insert(B.to_string(), false);
+            s.projects_follow_shown_session();
+            ensure!(s.projects_cursor() == "projects:t/delta", "a session with no row moved the cursor to {}", s.projects_cursor());
+            Ok(())
+        })
+    }
+
+    /// While the overview shows, `sot-fe shown` says the preview is covered, and the signature changes with it so it is reported.
+    #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
+    pub(in crate::ui) fn the_shown_report_is_covered_under_the_overview(&mut self) -> anyhow::Result<()> {
+        self.overview_wired(|s, w, _made| {
+            s.shown.connection(&A.to_string(), true);
+            let row = s.selected.workspace_id().clone().unwrap_or_default();
+            s.projects_follow_shown_session();
+            s.redraw()?;
+            let before = s.shown_signature_now(&row);
+            let mut covered = |s: &mut State| -> anyhow::Result<bool> {
+                let now = std::time::Instant::now();
+                s.report_shown(now);
+                s.report_shown(now + std::time::Duration::from_millis(600));
+                let mut last = None;
+                while let Ok(req) = w.sent[0].try_recv() {
+                    if let OutgoingReq::FeShown(req) = req {
+                        last = Some(req);
+                    }
+                }
+                Ok(last.and_then(|r| r.row).ok_or_else(|| anyhow::anyhow!("nothing was reported"))?.covered)
+            };
+            let was_ephemeral = std::mem::replace(&mut s.ephemeral, false);
+            ensure!(!covered(s)?, "the preview was reported covered while the panes show");
+            s.overview_cursor("projects:t/delta")?;
+            s.redraw()?;
+            ensure!(s.overview_shown() && s.shown_signature_now(&row) != before, "the signature does not follow the overview");
+            ensure!(covered(s)?, "the preview was reported as seen under the overview");
+            s.ephemeral = was_ephemeral;
+            Ok(())
+        })
+    }
+
+    /// The overview through the real helper under X11: the page is loaded once and every move of the cursor, every change of the
+    /// keys' place, reaches it as a new fragment of the same document (its script reports each `hashchange`); skipped where no
+    /// helper is built beside this program, and a failure where `WEBVIEW_HELPER_REQUIRED` is set.
+    #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
+    pub(in crate::ui) fn the_overview_follows_the_cursor_through_the_helper_under_x11(&mut self) -> anyhow::Result<()> {
+        #[cfg(target_os = "linux")]
+        return self.overview_through_the_helper();
+        #[cfg(not(target_os = "linux"))]
+        Ok(())
+    }
+
+    #[cfg(target_os = "linux")]
+    fn overview_through_the_helper(&mut self) -> anyhow::Result<()> {
+        use std::io::{Read, Write};
+        use std::sync::{Arc, Mutex};
+        let exe = std::env::current_exe()?;
+        let beside = exe.with_file_name("sot-webview");
+        let _ = std::fs::remove_file(&beside);
+        let built = exe.ancestors().skip(1).map(|dir| dir.join("sot-webview")).find(|p| p.is_file());
+        let Some(built) = built else {
+            ensure!(std::env::var_os("WEBVIEW_HELPER_REQUIRED").is_none(), "no sot-webview is built beside this test's target folder, and one is required");
+            println!("SKIPPED: no sot-webview is built beside this test's target folder");
+            return Ok(());
+        };
+        std::os::unix::fs::symlink(&built, &beside)?;
+        let result = (|| {
+            // a page server: the page asks `/seen` with its hash at its load and at each `hashchange`; every request is kept
+            let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
+            let port = listener.local_addr()?.port();
+            let log: Arc<Mutex<Vec<String>>> = Arc::default();
+            let kept = log.clone();
+            std::thread::spawn(move || {
+                for mut stream in listener.incoming().flatten() {
+                    let mut head = [0u8; 4096];
+                    let n = stream.read(&mut head).unwrap_or(0);
+                    let line = String::from_utf8_lossy(&head[..n]).lines().next().unwrap_or_default().to_string();
+                    kept.lock().unwrap().push(line.clone());
+                    let body = if line.contains("/seen") {
+                        String::new()
+                    } else {
+                        "<!doctype html><title>overview</title><body style=\"background:#06a\"><script>\
+                         const tell = () => fetch('/seen?h=' + encodeURIComponent(location.hash));\
+                         tell(); addEventListener('hashchange', tell);</script>overview"
+                            .to_string()
+                    };
+                    let _ = write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+                }
+            });
+            let seen = |log: &Arc<Mutex<Vec<String>>>| -> Vec<String> {
+                log.lock().unwrap().iter().filter_map(|l| l.split("/seen?h=").nth(1)?.split(' ').next().map(str::to_string)).collect()
+            };
+            let loads = |log: &Arc<Mutex<Vec<String>>>| log.lock().unwrap().iter().filter(|l| l.contains("/nonce/index.html")).count();
+            self.overview_wired(|s, _w, _made| {
+                s.overview_page = PaneView::of_window(&s.window, &s.wake);
+                ensure!(s.overview_page.unavailable().is_none(), "the helper beside the program was not found: {:?}", s.overview_page.unavailable());
+                s.home_event(crate::ui::home::Event::Granted(Ok(format!("http://127.0.0.1:{port}/nonce/index.html"))));
+                let wait = |what: &str, want: &[&str], s: &mut State| -> anyhow::Result<()> {
+                    let end = std::time::Instant::now() + std::time::Duration::from_secs(30);
+                    while seen(&log) != want {
+                        ensure!(std::time::Instant::now() < end, "{what}: the page reported {:?}, not {want:?}", seen(&log));
+                        std::thread::sleep(std::time::Duration::from_millis(50));
+                        s.redraw()?;
+                    }
+                    Ok(())
+                };
+                s.redraw()?;
+                wait("the first show", &["%23projects"], s)?;
+                s.overview_cursor("projects:t/delta")?;
+                s.overview_settle()?;
+                wait("Delta", &["%23projects", "%23project%3Ddelta"], s)?;
+                ensure!(s.try_expand_projects_row(), "Delta did not open");
+                s.overview_settle()?;
+                wait("Delta open", &["%23projects", "%23project%3Ddelta", "%23project%3Ddelta%26open"], s)?;
+                s.set_focus(PaneFocus::Preview);
+                s.redraw()?;
+                s.overview_settle()?;
+                wait("the keys", &["%23projects", "%23project%3Ddelta", "%23project%3Ddelta%26open", "%23project%3Ddelta%26open%26keys"], s)?;
+                ensure!(loads(&log) == 1, "the page was loaded {} times across the moves", loads(&log));
+                Ok(())
+            })
+        })();
+        let _ = std::fs::remove_file(&beside);
+        result
+    }
+}

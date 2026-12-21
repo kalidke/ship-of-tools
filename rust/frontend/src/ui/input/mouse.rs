@@ -23,6 +23,7 @@ pub(in crate::ui) fn mouse_input(state: &mut State, event_loop: &ActiveEventLoop
     if btn_state == ElementState::Pressed {
         state.typing_burst.reset();
         state.pane_page.took_back();
+        state.overview_page.took_back();
     }
     pointer_continuation(state, btn_state == ElementState::Pressed, button,
         |state, pressed| state.report_presence(pressed),

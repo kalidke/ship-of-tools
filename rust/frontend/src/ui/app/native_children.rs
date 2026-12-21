@@ -166,6 +166,9 @@ impl ApplicationHandler for FixturesDriver {
             ("enter_on_a_sandbox_session_shows_it", State::enter_on_a_sandbox_session_shows_it),
             ("a_cursor_on_a_projects_row_asks_the_daemon_for_nothing", State::a_cursor_on_a_projects_row_asks_the_daemon_for_nothing),
             ("the_hubs_connection_down_keeps_a_held_tree_and_says_so_and_its_return_reads_again", State::the_hubs_connection_down_keeps_a_held_tree_and_says_so_and_its_return_reads_again),
+            ("primary_arrows_move_the_keys_between_the_tree_and_the_overview_and_escape_gives_them_back", State::primary_arrows_move_the_keys_between_the_tree_and_the_overview_and_escape_gives_them_back),
+            ("the_overview_passes_the_preview_pages_chords_and_tab_stays_the_pages", State::the_overview_passes_the_preview_pages_chords_and_tab_stays_the_pages),
+            ("a_switch_or_a_typing_burst_in_projects_mode_puts_the_cursor_on_the_shown_sessions_row", State::a_switch_or_a_typing_burst_in_projects_mode_puts_the_cursor_on_the_shown_sessions_row),
         ] {
             if self.outcome.as_ref().is_some_and(|r| r.is_ok()) {
                 let result = match self.app.state.as_mut() {
@@ -280,7 +283,7 @@ fn a_close_request_cuts_in_first(
 }
 
 fn run_state_fixtures(state: &mut State) -> Result<()> {
-    let fixtures: [(&str, fn(&mut State) -> Result<()>); 95] = [
+    let fixtures: [(&str, fn(&mut State) -> Result<()>); 103] = [
         // First: the window's start-up picture is still the preview's.
         (
             "primary_u_over_the_start_picture_says_the_preview_shows_no_file",
@@ -461,6 +464,14 @@ fn run_state_fixtures(state: &mut State) -> Result<()> {
         ("focus_onto_a_page_pane_gives_the_page_the_keys", State::focus_onto_a_page_pane_gives_the_page_the_keys),
         ("a_click_on_the_window_takes_the_keys_back", State::a_click_on_the_window_takes_the_keys_back),
         ("a_page_hidden_and_shown_again_gets_the_keys_back", State::a_page_hidden_and_shown_again_gets_the_keys_back),
+        ("the_overview_follows_the_cursor_and_the_shown_sessions_row_shows_its_panes", State::the_overview_follows_the_cursor_and_the_shown_sessions_row_shows_its_panes),
+        ("every_show_of_a_view_hides_the_other_two_first", State::every_show_of_a_view_hides_the_other_two_first),
+        ("where_no_overview_can_be_shown_the_panes_show_on_every_row_and_the_status_says_why", State::where_no_overview_can_be_shown_the_panes_show_on_every_row_and_the_status_says_why),
+        ("the_overview_is_built_at_first_need_emptied_on_leaving_the_mode_and_built_again_after_its_end", State::the_overview_is_built_at_first_need_emptied_on_leaving_the_mode_and_built_again_after_its_end),
+        ("the_hub_is_read_when_the_keys_leave_the_overview_and_after_a_select", State::the_hub_is_read_when_the_keys_leave_the_overview_and_after_a_select),
+        ("a_select_from_the_page_moves_the_cursor_of_its_own_window_only", State::a_select_from_the_page_moves_the_cursor_of_its_own_window_only),
+        ("the_shown_report_is_covered_under_the_overview", State::the_shown_report_is_covered_under_the_overview),
+        ("the_overview_follows_the_cursor_through_the_helper_under_x11", State::the_overview_follows_the_cursor_through_the_helper_under_x11),
     ];
     // Every fixture runs and reports; the child fails after the last if any failed.
     let mut failed = Vec::new();

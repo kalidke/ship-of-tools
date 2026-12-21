@@ -123,7 +123,7 @@ fn the_rows_follow_the_answers_order_and_a_paper_carries_its_type() {
         labels(&rows),
         ["Projects · Demo lab", "  Delta", "  Atlas", "  Ember · paper", "  Others", "  Sandbox", "    alpha", "    bravo"]
     );
-    assert!(rows[1].node.has_children && !rows[3].node.has_children, "Delta has a part and Ember has none");
+    assert!(rows[1].node.has_children && rows[3].node.has_children, "every node's row opens, Ember's with nothing beneath it");
     let none = ProjectsRead { others: Vec::new(), ..answer() };
     let rows = held(none).rows(&Hub::Up, &open(&["projects:sandbox"]), Vec::new());
     assert_eq!(ids(&rows).last().copied(), Some("projects:sandbox"));
@@ -321,4 +321,51 @@ fn the_sandbox_groups_sessions_by_computer_when_more_than_one_lists_them() {
     // One computer lists none of its own groups; a second that lists none does not make the first one.
     assert_eq!(tail(&both, vec![computer("host-a", &["alpha"])]), ["  Sandbox", "    alpha"]);
     assert_eq!(tail(&both, Vec::new()), ["  Sandbox"]);
+}
+
+/// A node's row opens whether or not it has parts: an open node with no parts has no row beneath it, and the fragment for its
+/// row says open (rule 5; piece 1 held that such a row does not open).
+#[test]
+fn a_node_with_no_parts_opens_with_nothing_beneath_and_its_fragment_says_open() {
+    let view = held(answer());
+    let shut = view.rows(&Hub::Up, &open(&[]), Vec::new());
+    let ember = shut.iter().find(|r| r.node.id == "projects:t/ember").expect("Ember's row");
+    assert!(ember.node.has_children && !ember.expanded);
+    assert_eq!(crate::ui::overview::fragment(Some(ember), false), "project=ember");
+    let rows = view.rows(&Hub::Up, &open(&["projects:t/ember"]), Vec::new());
+    let at = rows.iter().position(|r| r.node.id == "projects:t/ember").expect("Ember's row");
+    assert!(rows[at].expanded, "its mark says open");
+    assert_eq!(rows[at + 1].node.id, "projects:others", "nothing beneath it: {:?}", ids(&rows));
+    assert_eq!(crate::ui::overview::fragment(Some(&rows[at]), false), "project=ember&open");
+}
+
+/// A page's select: the first path to the node in the tree's order (`top` in order with each node's parts depth first, then
+/// `others`, each node once) opens the root, `Others` when the path starts there, and each node above the target and its
+/// `Subprojects` row; the target's own row is set open or closed as asked; a node the answer does not list is no selection.
+#[test]
+fn a_select_opens_the_first_path_in_the_trees_order_and_sets_the_row_open_or_closed() {
+    let view = held(answer());
+    let select = |node: &str, open: bool| view.select(node, open);
+    let sel = |open: &[&str], closed: Option<&str>, row: &str| Some(Selection { open: open.iter().map(|s| s.to_string()).collect(), closed: closed.map(String::from), row: row.to_string() });
+    // a node that is a part of two: Cinder is under Delta, first in the order
+    assert_eq!(
+        select("cinder", true),
+        sel(&["projects:", "projects:t/delta#subprojects", "projects:t/delta", "projects:t/delta/cinder"], None, "projects:t/delta/cinder")
+    );
+    // a node only under `Others`
+    assert_eq!(select("flint", false), sel(&["projects:", "projects:others"], Some("projects:o/flint"), "projects:o/flint"));
+    // the path of a part of a node that is only under `Others`: Flint's part Beacon, which is at no one's top level
+    assert_eq!(
+        select("beacon", true).map(|s| s.row),
+        Some("projects:t/atlas/beacon".to_string()),
+        "Beacon is first reached from Atlas, which is at the top level"
+    );
+    // a cycle ends: Atlas is part of Beacon, which is part of Atlas, and Atlas's own row is the top level's
+    assert_eq!(select("atlas", true).map(|s| s.row), Some("projects:t/atlas".to_string()));
+    // a node with no parts, open and closed
+    assert_eq!(select("ember", true), sel(&["projects:", "projects:t/ember"], None, "projects:t/ember"));
+    assert_eq!(select("ember", false), sel(&["projects:"], Some("projects:t/ember"), "projects:t/ember"));
+    // an unknown id moves nothing, and a held answer that is no tree selects nothing
+    assert_eq!(select("nowhere", true), None);
+    assert_eq!(ProjectsView::default().select("atlas", true), None);
 }

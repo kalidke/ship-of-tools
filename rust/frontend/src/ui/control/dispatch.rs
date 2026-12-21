@@ -266,6 +266,7 @@ impl State {
                 Some(host) => self.offer_page_reply(host, &workspace, handle, line),
                 None => tracing::warn!("fe-command page_reply: no daemon sent it, dropped"),
             },
+            FeCommand::ProjectsSelect { node, open } => self.projects_select(&node, open),
             FeCommand::Docs { workspace, path, direct, shared } => {
                 // No workspace switch: docs.open confines the path on the sending
                 // daemon, to the named row when scoped to one. The active FE

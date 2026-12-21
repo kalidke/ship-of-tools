@@ -160,6 +160,7 @@ impl ApplicationHandler for App {
                     // While the page shows, the keys go back to it.
                     state.home_event(crate::ui::home::Event::FocusRegained);
                     state.pane_page.focus_regained();
+                    state.overview_page.focus_regained();
                 } else {
                     self.modifiers = winit::keyboard::ModifiersState::empty();
                     state.ink_focus_lost();

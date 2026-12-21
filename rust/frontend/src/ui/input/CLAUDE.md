@@ -26,7 +26,7 @@ processed, whether it ran no action in its context (`KeyPress::action` is none) 
 ran. At the fourth, if it is within `BURST_WINDOW` (1 s) of the first, the four are not all alike, and at least one ran no
 action (so fast use of real bindings, `fmsh` or `nnnp`, is not a sentence), the first key's mode is put back
 (`enter_mode`, which keeps each mode's own cursor row; no bare key moves a row), `reveal_agent` ends the wide preview and
-`set_focus` moves the focus to the agent pane, each key's bytes go through `send_pane_input` in its own call (so a session
+`set_focus` moves the focus to the agent pane (in Projects mode the cursor then goes to the shown session's row, as at a switch: `projects_follow_shown_session`, whose test is `a_switch_or_a_typing_burst_in_projects_mode_puts_the_cursor_on_the_shown_sessions_row`), each key's bytes go through `send_pane_input` in its own call (so a session
 still attaching holds one entry per key, as typed keys are held), and the fourth key is `Break`: no binding. Otherwise the
 oldest key leaves and the count slides. The numbers are constants; there is no setting and no new word on screen. With no
 session shown nothing counts. Limits: slower typing than four keys in a second keeps today's behavior (at 400 ms a key,

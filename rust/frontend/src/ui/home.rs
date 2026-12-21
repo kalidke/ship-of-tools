@@ -65,6 +65,11 @@ impl HomeBase {
         self.shown
     }
 
+    /// The URL last granted, as the window reaches it: the Projects mode's overview loads it with its own fragment.
+    pub(in crate::ui) fn address(&self) -> Option<&str> {
+        self.url.as_deref()
+    }
+
     #[must_use]
     pub(in crate::ui) fn on(&mut self, event: Event) -> Vec<Effect> {
         match event {

@@ -122,7 +122,10 @@ impl State {
                 self.select_active_host();
             }
             // Projects: always refresh, as Sessions: the sessions it lists and the hub's tree are live.
-            Mode::Projects => self.start_projects(),
+            Mode::Projects => {
+                self.overview.entered();
+                self.start_projects();
+            }
         }
         self.persist_resume_state();
     }

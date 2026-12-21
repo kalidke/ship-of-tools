@@ -172,9 +172,10 @@ impl State {
         matches!(self.shown_seen(), Seen::Page(_))
     }
 
-    /// The preview is not what the person sees: another pane covers it, or the home page fills the window.
+    /// The preview is not what the person sees: another pane covers it, or the home page fills the window, or the Projects
+    /// mode's overview shows over it.
     fn shown_covered(&self) -> bool {
-        self.preview_covered() || self.home.shown()
+        self.preview_covered() || self.home.shown() || self.overview_shown()
     }
 
     /// The pane's report for the wire. Asks for the lines of a text in view here, and nowhere else.

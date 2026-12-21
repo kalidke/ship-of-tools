@@ -41,6 +41,75 @@ impl PaneView {
         self.placed.is_some()
     }
 
+    /// The page has the keys now.
+    pub(in crate::ui) fn keys(&self) -> bool {
+        self.keys
+    }
+
+    /// The chords the view is built to take from its page, for the next `build`.
+    pub(in crate::ui) fn set_chords(&mut self, chords: Vec<sot_webview::Chord>) {
+        self.chords = chords;
+    }
+
+    /// The view is sent to `url`, keeping the page's place where only the fragment differs.
+    pub(in crate::ui) fn navigate(&mut self, url: &str) {
+        self.holder.navigate(url);
+    }
+
+    /// The view is hidden first, so nothing of the empty page shows, then emptied.
+    pub(in crate::ui) fn blank(&mut self) {
+        self.place(None);
+        self.holder.navigate(sot_webview::BLANK);
+    }
+
+    /// Why no view can be made on this window, when none can.
+    pub(in crate::ui) fn unavailable(&self) -> Option<&str> {
+        self.holder.unavailable()
+    }
+
+    /// What the view said since the last frame: its chords are kept to run (`take_told`), and the words of its end are
+    /// returned. A page in a pane sends nothing to the browser: an address off its origin is refused in the view and what it
+    /// says of it is not heard.
+    pub(in crate::ui) fn drain(&mut self) -> Vec<String> {
+        let mut ended = Vec::new();
+        for event in self.holder.take_events(false) {
+            match event {
+                sot_webview::Event::Chord(index) => self.told.push(index),
+                sot_webview::Event::Gone(words) => ended.push(words),
+                sot_webview::Event::Outside(_) => {}
+            }
+        }
+        ended
+    }
+
+    /// The window keys the page told since the last call, which run as if typed in the preview pane. The page has the keys
+    /// (a click may have given them unseen), so the frame that follows the focus away takes them back.
+    #[cfg(test)]
+    pub(in crate::ui) fn pending(&self) -> usize { self.told.len() }
+
+    pub(in crate::ui) fn take_told(&mut self) -> Vec<sot_webview::Chord> {
+        let told: Vec<sot_webview::Chord> = std::mem::take(&mut self.told).into_iter().filter_map(|index| self.chords.get(index).copied()).collect();
+        if !told.is_empty() {
+            (self.focused, self.keys) = (true, true);
+        }
+        told
+    }
+
+    /// One frame's placing of the view: `rect` is the pane's rectangle (kept for the next build), `at` where it shows or
+    /// `None`, and `focus_here` that the window's focus is on the pane it fills. The keys follow the focus only where the
+    /// view shows.
+    pub(in crate::ui) fn settle(&mut self, rect: Option<Bounds>, at: Option<Bounds>, focus_here: bool) {
+        self.pane_is(rect);
+        let focused = at.is_some() && focus_here;
+        if !focused {
+            self.follow_focus(false);
+        }
+        self.place(at);
+        if focused {
+            self.follow_focus(true);
+        }
+    }
+
     /// The keys follow the window's focus: the page has them while its pane is focused and shown, the window otherwise.
     /// Told only at a change, so a click on the window that took them back is not undone.
     fn follow_focus(&mut self, focused: bool) {
@@ -103,7 +172,7 @@ impl PaneView {
     }
 
     /// The view is gone.
-    fn ended(&mut self) {
+    pub(in crate::ui) fn ended(&mut self) {
         self.holder.end();
         (self.placed, self.given) = (None, None);
     }
@@ -186,17 +255,14 @@ impl State {
                 Effect::Build(url) => {
                     // the window's own keys, as the one decider lets them run in the page's pane
                     let context = crate::ui::input::help::Context::web_chords();
-                    self.pane_page.chords = self.bindings.view_chords_where(|a| context.allows(a));
+                    let chords = self.bindings.view_chords_where(|a| context.allows(a));
+                    self.pane_page.set_chords(chords);
                     if let Err(words) = self.pane_page.build(url) {
                         self.pane_web_event(Event::Gone(words));
                     }
                 }
-                Effect::Navigate(url) => self.pane_page.holder.navigate(&url),
-                Effect::Blank => {
-                    // hidden first, so nothing of the empty page shows
-                    self.pane_page.place(None);
-                    self.pane_page.holder.navigate(sot_webview::BLANK);
-                }
+                Effect::Navigate(url) => self.pane_page.navigate(&url),
+                Effect::Blank => self.pane_page.blank(),
                 Effect::End => self.pane_page.ended(),
             }
         }
@@ -206,16 +272,8 @@ impl State {
     /// preview's rectangle or is hidden. A notice or the nav spill that would draw over a page is not drawn
     /// (`prepare_overlays`).
     pub(in crate::ui) fn place_pane_page(&mut self, decided: bool, preview: ScreenRect, dialog: bool, help: Option<ScreenRect>) {
-        self.pane_page.pane_is(pane_rect(preview));
         let at = pane_page_bounds(decided, preview, dialog, help);
-        let focused = at.is_some() && self.focus_prompts.focus() == PaneFocus::Preview;
-        if !focused {
-            self.pane_page.follow_focus(false);
-        }
-        self.pane_page.place(at);
-        if focused {
-            self.pane_page.follow_focus(true);
-        }
+        self.pane_page.settle(pane_rect(preview), at, self.focus_prompts.focus() == PaneFocus::Preview);
     }
 
     /// The frame's drain of what the pane's view said: a chord is one of the window's own keys pressed inside the page
@@ -223,24 +281,16 @@ impl State {
     /// origin, a new window and a download are refused in the view, and what it says of them is not heard (`o` opens the
     /// file in the browser).
     pub(in crate::ui) fn drain_pane_view(&mut self) {
-        for event in self.pane_page.holder.take_events(false) {
-            match event {
-                sot_webview::Event::Chord(index) => self.pane_page.told.push(index),
-                sot_webview::Event::Gone(words) => self.pane_web_event(Event::Gone(words)),
-                sot_webview::Event::Outside(_) => {}
-            }
+        for words in self.pane_page.drain() {
+            self.pane_web_event(Event::Gone(words));
         }
     }
 
     /// Runs each window key the page told, as if typed in the preview pane (the window's focus moves there).
     pub(in crate::ui) fn run_page_chords(&mut self, event_loop: &ActiveEventLoop) {
-        for index in std::mem::take(&mut self.pane_page.told) {
-            if let Some(chord) = self.pane_page.chords.get(index).copied() {
-                // the page has the keys (a click may have given them unseen), so the frame that follows the focus away takes them back
-                (self.pane_page.focused, self.pane_page.keys) = (true, true);
-                self.focus_prompts.set_focus(PaneFocus::Preview);
-                crate::ui::input::keypress::page_chord(self, event_loop, chord);
-            }
+        for chord in self.pane_page.take_told().into_iter().chain(self.overview_page.take_told()) {
+            self.focus_prompts.set_focus(PaneFocus::Preview);
+            crate::ui::input::keypress::page_chord(self, event_loop, chord);
         }
     }
 }
@@ -249,7 +299,16 @@ impl State {
 impl PaneView {
     /// A view of the recorder (`ViewHolder::recording`); `made` lists what it was asked to make.
     pub(in crate::ui) fn recording() -> (Self, std::rc::Rc<std::cell::RefCell<Vec<crate::ui::home_drive::Made>>>) {
-        let (holder, made) = ViewHolder::recording(None);
+        Self::recording_with(None)
+    }
+
+    /// One whose engine cannot make a view, with these words.
+    pub(in crate::ui) fn recording_unable(words: &'static str) -> Self {
+        Self::recording_with(Some(words)).0
+    }
+
+    fn recording_with(unable: Option<&'static str>) -> (Self, std::rc::Rc<std::cell::RefCell<Vec<crate::ui::home_drive::Made>>>) {
+        let (holder, made) = ViewHolder::recording(unable);
         (Self { holder, placed: None, rect: None, given: None, chords: Vec::new(), told: Vec::new(), focused: false, keys: false }, made)
     }
 }

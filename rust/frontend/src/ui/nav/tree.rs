@@ -163,6 +163,16 @@ impl TreeView {
         self.selected = n.min(self.rows.len().saturating_sub(1));
     }
 
+    /// Mark each row of these ids that has children and shows collapsed as expanded, and say whether any was.
+    pub(in crate::ui) fn mark_all_expanded(&mut self, ids: &[String]) -> bool {
+        let mut any = false;
+        for row in self.rows.iter_mut().filter(|r| r.node.has_children && !r.expanded && ids.contains(&r.node.id)) {
+            row.expanded = true;
+            any = true;
+        }
+        any
+    }
+
     /// Mark the cursored row expanded at request time, so its children reply is accepted (`apply_children`).
     pub(in crate::ui) fn mark_selected_expanded(&mut self) {
         if let Some(r) = self.rows.get_mut(self.selected) {

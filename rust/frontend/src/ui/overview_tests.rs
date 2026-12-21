@@ -1,0 +1,119 @@
+use super::*;
+use sot_protocol::TreeNode;
+use crate::ui::preview::web_drive::{pane_page_bounds, pane_rect};
+use crate::ui::ScreenRect;
+
+/// A row of the Projects tree with the kind and the path a node's row carries.
+fn row(kind: &str, path: &[&str], expanded: bool) -> TreeRow {
+    let mut payload = serde_json::Map::new();
+    payload.insert("path".to_string(), path.to_vec().into());
+    TreeRow { node: TreeNode { id: format!("projects:{kind}"), label: kind.to_string(), kind: kind.to_string(), has_children: true, badges: Vec::new(), payload }, depth: 1, expanded }
+}
+
+/// The cursor's row gives the page its fragment: the root, `Others`, the Sandbox (its computers' rows and sessions too), and a
+/// node or its `Subprojects` row by the path of ids from the top, every byte outside the unreserved set escaped, ending `&open`
+/// when the node's row is open or the cursor is inside it; `&keys` last while the overview has the keys.
+#[test]
+fn the_fragment_names_the_rows_path_and_whether_it_is_open() {
+    let table: [(&str, Option<TreeRow>, &str); 15] = [
+        ("the root", Some(row("projects", &[], true)), "projects"),
+        ("no row", None, "projects"),
+        ("Others", Some(row("projects_others", &[], false)), "others"),
+        ("the Sandbox", Some(row("projects_sandbox", &[], true)), "sandbox"),
+        ("a computer under it", Some(row("projects_computer", &[], true)), "sandbox"),
+        ("a session under it", Some(row("session", &[], false)), "sandbox"),
+        ("a top-level node, shut", Some(row("project", &["atlas"], false)), "project=atlas"),
+        ("a top-level node, open", Some(row("project", &["atlas"], true)), "project=atlas&open"),
+        ("a part, by its path", Some(row("project", &["atlas", "beacon"], false)), "project=atlas/beacon"),
+        ("a Subprojects row stands for its node, open", Some(row("project_group", &["atlas"], false)), "project=atlas&open"),
+        ("a node under Others", Some(row("project", &["flint", "beacon"], true)), "project=flint/beacon&open"),
+        ("ids holding / & # %", Some(row("project", &["a/b", "c&d", "e#f", "100%"], false)), "project=a%2Fb/c%26d/e%23f/100%25"),
+        ("a letter outside ASCII and a space", Some(row("project", &["Zoë x", "A-b._~9"], true)), "project=Zo%C3%AB%20x/A-b._~9&open"),
+        ("the unreserved set is left as it is", Some(row("project", &["AZaz09-._~"], false)), "project=AZaz09-._~"),
+        ("an empty id", Some(row("project", &[""], false)), "project="),
+    ];
+    for (what, row, want) in table {
+        assert_eq!(fragment(row.as_ref(), false), want, "{what}");
+        assert_eq!(fragment(row.as_ref(), true), format!("{want}&keys"), "{what}, with the keys in the overview");
+    }
+}
+
+fn cells(x: u16, y: u16, width: u16, height: u16) -> Rect {
+    Rect { x, y, width, height }
+}
+
+fn px(r: Rect) -> ScreenRect {
+    ScreenRect { x: r.x as f32 * 10.0, y: r.y as f32 * 20.0, w: r.width as f32 * 10.0, h: r.height as f32 * 20.0 }
+}
+
+/// The overview fills the preview's, the divider's and the agent pane's cells where the two columns are adjacent with the same
+/// top and bottom, in either order, and the preview's alone otherwise (a drawer under one of them, a pane with no room, a gap
+/// of more than the divider); it is hidden where the preview's page would be: a dialog, a help box over it, a pane that leaves no
+/// preview (the agent pane maximized, a drawer at full height), and not by a help box beside it or a maximized preview.
+#[test]
+fn the_overview_is_hidden_where_the_previews_page_would_be() {
+    let (preview, llm) = (cells(21, 1, 40, 30), cells(62, 1, 30, 30));
+    assert_eq!(overview_rect(preview, llm), (cells(21, 1, 71, 30), true), "the preview first");
+    let (llm_first, preview_second) = (cells(21, 1, 30, 30), cells(52, 1, 40, 30));
+    assert_eq!(overview_rect(preview_second, llm_first), (cells(21, 1, 71, 30), true), "the agent pane first");
+    let apart = [
+        ("a drawer under the preview alone", cells(21, 1, 40, 20), cells(62, 1, 30, 30)),
+        ("a gap wider than the divider", cells(21, 1, 40, 30), cells(63, 1, 30, 30)),
+        ("another top", cells(21, 2, 40, 29), cells(62, 1, 30, 30)),
+        ("no agent pane", cells(21, 1, 40, 30), cells(0, 0, 0, 0)),
+    ];
+    for (what, preview, llm) in apart {
+        assert_eq!(overview_rect(preview, llm), (preview, false), "{what}");
+    }
+
+    let both = overview_rect(preview, llm).0;
+    let (full, shown) = (px(both), pane_rect(px(both)));
+    assert!(shown.is_some());
+    let over = Some(px(cells(30, 5, 10, 5)));
+    let beside = Some(px(cells(0, 5, 10, 5)));
+    let table: [(&str, ScreenRect, bool, Option<ScreenRect>, bool); 6] = [
+        ("shown", full, false, None, true),
+        ("the close dialog", full, true, None, false),
+        ("a help box over it", full, false, over, false),
+        ("a help box beside it", full, false, beside, true),
+        // a pane that leaves no preview has no rectangle: the agent pane maximized, a drawer at full height
+        ("no preview", px(overview_rect(cells(0, 0, 0, 0), llm).0), false, None, false),
+        // the preview maximized fills the window, with no agent pane
+        ("the preview maximized", px(overview_rect(cells(1, 1, 90, 30), cells(0, 0, 0, 0)).0), false, None, true),
+    ];
+    for (what, rect, dialog, help, shows) in table {
+        assert_eq!(pane_page_bounds(true, rect, dialog, help).is_some(), shows, "{what}");
+    }
+    assert!(pane_page_bounds(false, full, false, None).is_none(), "nothing decided on it");
+}
+
+/// The owner makes the view at the first need on the cursor's address, sends a view that stands empty or holds another grant's
+/// address to the home base's with the fragment last given, gives a fragment once and only where it differs, forgets the page when
+/// the mode is left, and says a cause once at each entry.
+#[test]
+fn the_owner_gives_each_address_once_and_says_each_cause_once_at_an_entry() {
+    let mut o = Overview::default();
+    assert_eq!(o.settled("projects"), None, "no view, nothing to give");
+    assert_eq!(o.wanted("http://h/a", "projects"), Some(Effect::Build("http://h/a#projects".into())));
+    assert_eq!(o.wanted("http://h/a", "sandbox"), None, "wanted again: a view that stands is not asked to move");
+    assert_eq!(o.settled("projects"), None, "the fragment last given");
+    assert_eq!(o.settled("others"), Some(Effect::Navigate("http://h/a#others".into())));
+    assert_eq!(o.settled("others"), None, "once");
+    assert_eq!(o.settled("others&keys"), Some(Effect::Navigate("http://h/a#others&keys".into())));
+    assert!(o.left(), "a view holding a page is emptied");
+    assert!(!o.left(), "once");
+    assert_eq!(o.settled("x"), None, "an empty view is given nothing");
+    assert_eq!(o.wanted("http://h/a", "sandbox"), Some(Effect::Navigate("http://h/a#others&keys".into())), "the last fragment given");
+    assert_eq!(o.wanted("http://h/b", "sandbox"), Some(Effect::Navigate("http://h/b#others&keys".into())), "a new grant's address");
+    o.gone("the engine ended".into());
+    assert_eq!(o.ended(), Some("the engine ended"));
+    assert_eq!(o.wanted("http://h/b", "projects"), Some(Effect::Build("http://h/b#projects".into())), "a view made again");
+    o.entered();
+    assert_eq!(o.ended(), None);
+    assert_eq!(o.say_once(None), None, "no cause, nothing said and nothing used up");
+    assert_eq!(o.say_once(Some("why".into())), Some("why".into()));
+    assert_eq!(o.say_once(Some("why".into())), None, "once");
+    o.entered();
+    assert_eq!(o.say_once(Some("why".into())), Some("why".into()), "again at the next entry");
+    assert!(!o.keys_left(false) && !o.keys_left(true) && o.keys_left(false) && !o.keys_left(false));
+}

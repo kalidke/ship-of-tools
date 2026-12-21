@@ -233,6 +233,7 @@ impl State {
         self.rebuild_connection_status();
         self.persist_resume_state();
         self.consume_pending_nav_badge(restored);
+        self.projects_follow_shown_session();
         self.window.request_redraw();
     }
 

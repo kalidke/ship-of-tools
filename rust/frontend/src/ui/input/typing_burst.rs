@@ -68,6 +68,7 @@ impl State {
         };
         let Some((keys, mode)) = self.typing_burst.push(target, Instant::now(), bytes, action.is_none(), self.nav.mode()) else { return Continue(()) };
         self.enter_mode(mode);
+        self.projects_follow_shown_session();
         if let Some(focus) = self.layout_help.reveal_agent().focus { self.set_focus(focus); }
         self.agent_pane.reset_scroll();
         for bytes in keys { self.send_pane_input(&bytes); }

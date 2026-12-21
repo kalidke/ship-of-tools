@@ -15,6 +15,7 @@ const TOP: &str = "t";
 const OTHER: &str = "o";
 
 /// One computer's part of the Sandbox: its row and the rows of the sessions it lists.
+#[derive(Clone)]
 pub(in crate::ui) struct Computer {
     pub(in crate::ui) row: TreeNode,
     pub(in crate::ui) sessions: Vec<TreeNode>,
@@ -144,6 +145,59 @@ impl ProjectsView {
     }
 }
 
+/// What a page's select of a node does to the tree: the rows to open, the row to set closed (the node's own, when the page
+/// asked for it closed) and the row the cursor goes to.
+#[derive(Debug, PartialEq, Eq)]
+pub(in crate::ui) struct Selection {
+    pub(in crate::ui) open: Vec<String>,
+    pub(in crate::ui) closed: Option<String>,
+    pub(in crate::ui) row: String,
+}
+
+impl ProjectsView {
+    /// The selection of `node`: the first path to it in the tree's order (`top` in order, each node's parts depth first, then
+    /// `others`, each node visited once, so a cycle ends), the rows that open to show it (the root, `Others` when the path
+    /// starts there, each node on the path above it and its `Subprojects` row) and its own row, open or closed as the page
+    /// asked. `None` where the held answer is no tree or does not list the node.
+    pub(in crate::ui) fn select(&self, node: &str, open: bool) -> Option<Selection> {
+        let Answer::Tree(tree) = &self.answer else { return None };
+        let mut seen = HashSet::new();
+        let (scope, path) = [(TOP, &tree.top), (OTHER, &tree.others)].into_iter().find_map(|(scope, roots)| {
+            distinct(roots, tree).into_iter().find_map(|id| first_path(tree, node, &mut vec![id], &mut seen)).map(|path| (scope, path))
+        })?;
+        let mut opens = vec![ROOT_ID.to_string()];
+        opens.extend((scope == OTHER).then(|| OTHERS_ID.to_string()));
+        for above in 1..path.len() {
+            let row = node_row_id(scope, &path[..above]);
+            opens.extend([format!("{row}#subprojects"), row]);
+        }
+        let row = node_row_id(scope, &path);
+        let closed = (!open).then(|| row.clone());
+        opens.extend(open.then(|| row.clone()));
+        Some(Selection { open: opens, closed, row })
+    }
+}
+
+/// The first path from the last id of `path` down through the parts to `target`, visiting each node once.
+fn first_path<'a>(tree: &'a ProjectsRead, target: &str, path: &mut Vec<&'a str>, seen: &mut HashSet<&'a str>) -> Option<Vec<String>> {
+    let id = *path.last()?;
+    if !seen.insert(id) {
+        return None;
+    }
+    if id == target {
+        return Some(path.iter().map(|id| id.to_string()).collect());
+    }
+    for part in distinct(&tree.nodes.get(id)?.parts, tree) {
+        path.push(part);
+        let found = first_path(tree, target, path, seen);
+        path.pop();
+        if found.is_some() {
+            return found;
+        }
+    }
+    None
+}
+
 /// What the cursor's Shift+ArrowLeft and Shift+ArrowRight do on the row at `at` in the Projects tree: `None` when the row
 /// is not a node's row or inside one (the root, `Others`, the Sandbox, a session), where the keys are the session cycle;
 /// otherwise `Some` of the row to move the cursor to, itself `None` where there is none and the cursor stays. The rows
@@ -178,20 +232,23 @@ impl<'a> Walk<'a> {
         let id = *path.last().expect("a path names a node");
         let Some(node) = tree.nodes.get(id) else { return };
         let parts = distinct(&node.parts, tree);
-        let row_id = format!("{}{scope}/{}", ROOT_ID, path.iter().map(|id| segment(id)).collect::<Vec<_>>().join("/"));
+        let row_id = node_row_id(scope, path);
         let name = if node.name.is_empty() { id } else { node.name.as_str() };
         let label = if node.kind.is_empty() || node.kind == "project" { name.to_string() } else { format!("{name} · {}", node.kind) };
-        let mut project = plain(&row_id, "project", label, !parts.is_empty());
+        // Every node's row opens; one with no parts has nothing beneath it.
+        let mut project = plain(&row_id, "project", label, true);
         project.payload.insert("scope".to_string(), scope.into());
         project.payload.insert("node".to_string(), id.into());
-        let opened = !parts.is_empty() && self.open.contains(&row_id);
+        project.payload.insert("path".to_string(), path.clone().into());
+        let opened = self.open.contains(&row_id);
         self.rows.push(TreeRow { node: project, depth, expanded: opened });
-        if !opened {
+        if !opened || parts.is_empty() {
             return;
         }
         let group_id = format!("{row_id}#subprojects");
         let mut group = plain(&group_id, "project_group", format!("Subprojects ({})", parts.len()), true);
         group.payload.insert("scope".to_string(), scope.into());
+        group.payload.insert("path".to_string(), path.clone().into());
         let group_open = self.open.contains(&group_id);
         self.rows.push(TreeRow { node: group, depth: depth + 1, expanded: group_open });
         if group_open {
@@ -202,6 +259,11 @@ impl<'a> Walk<'a> {
             }
         }
     }
+}
+
+/// The id of the row of the node `path` ends at, under the person's top level (`TOP`) or `Others` (`OTHER`).
+fn node_row_id<S: AsRef<str>>(scope: &str, path: &[S]) -> String {
+    format!("{ROOT_ID}{scope}/{}", path.iter().map(|id| segment(id.as_ref())).collect::<Vec<_>>().join("/"))
 }
 
 /// The ids of `ids` the answer holds, each once, in order.

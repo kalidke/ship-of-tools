@@ -1444,7 +1444,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   grant with the window's own keys (below). The frame places it
   (`State::place_pane_page`, after `prepare_overlays`) by `pane_page_bounds`: the preview's rectangle in physical pixels, rounded to
   lie inside it, when the page is decided and nothing covers it, else hidden: the close dialog, a help box overlapping the preview
-  and a preview with no area (a full-height drawer, another pane maximized) hide it; only changes reach the view. The view's rectangle is the pane's whether it shows or not (`pane_rect`, which `pane_page_bounds` filters by what decides and what covers): the view is built at the last rectangle a frame laid out (`PaneView::build`; the whole client area only before any frame has), and each new rectangle is given to a view that stands, hidden or shown (`PaneView::pane_is`, run first in `place_pane_page`), so a page loaded into it, as a second page or a return to the session, is laid out at the pane's size and a script that measures its view once while it loads reads the pane's (webview's guarantee 12). The keys rule: the view is built with every chord the key table lets run in the page's pane, which
+  and a preview with no area (a full-height drawer, another pane maximized) hide it; only changes reach the view. While the Projects overview shows, the page is placed nowhere and kept (`State::place_views`, which hides it before the overview shows; the Projects mode's section). The view's rectangle is the pane's whether it shows or not (`pane_rect`, which `pane_page_bounds` filters by what decides and what covers): the view is built at the last rectangle a frame laid out (`PaneView::build`; the whole client area only before any frame has), and each new rectangle is given to a view that stands, hidden or shown (`PaneView::pane_is`, run first in `place_pane_page`), so a page loaded into it, as a second page or a return to the session, is laid out at the pane's size and a script that measures its view once while it loads reads the pane's (webview's guarantee 12). The keys rule: the view is built with every chord the key table lets run in the page's pane, which
   is `Context::web_chords()` (`web_page` set: of its keys only Global and Quit run, and the preview pane's Escape, Restore and Reading scope, with `restore` set so that `pane.restore`'s own chords, whatever they are bound to, are taken, `Context::allows` the one decider, and
   `view_chords_where` the one conversion, which keeps a chord two actions share once), so an override reaches it and an action added to those scopes does too. Escape is a bare named key like F1, F5 and F11 (`sot_webview::ChordKey::Escape`, converted by `from_virtual_key` and `from_gdk_key`) and the one a view takes from the preview pane's page alone: it reaches only the preview's view, since the home page's view is built with the chords of `home.toggle` alone and keeps Escape as its page's. Told from the page, it resolves as typed in the preview pane: `pane.restore` while a layer is there to undo (maximized pane, then wide preview), else `view.return_nav`, which moves the focus to the navigation tree. A chord the
   page tells waits in `PaneView::told` until the frame has been drawn (`drain_pane_view`), then `run_page_chords` focuses
@@ -1462,7 +1462,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   pane stays focused; the workspace-scope keys and `Primary+o` do not pass from a page and do not run while the preview is focused with a page
   shown (`allows`, `web_page`, which follows what the pane decided, `preview_shows().web`, and never whether the view is in the window at that moment: the box a chord told from the page starts hides the view, and a context that followed the view changed under the box that was started for it and closed it in the next frame, so the help chord, pressed with the keys on a page, seemed to do nothing); symbols are the US layout's on both systems; a keybindings change does not reach a view that stands. A system web view is above every pixel the window draws, so over a shown page `prepare_overlays` draws no
   nav spill and moves the preview's message to the status line, where it is not covered; `render/pass/panes.rs` says the same where
-  it lists what draws above the text. A row switch drops the page with the source, so the owner empties its view. Every press of the home key hides the page first
+  it lists what draws above the text. A row switch drops the page with the source, so the owner empties its view. Every press of the home key hides the preview's page and the Projects overview first
   (`State::home_event`; on Windows a pane-sized view made after the full one stays above it), whether or not the press shows
   the home base, so a press the owner refuses leaves the page hidden for one frame, which the next places again; the home
   base showing then empties the view at the next upkeep, and the cut back navigates it again. A view that ends (`Gone`) is
@@ -2272,7 +2272,8 @@ the glue (the ask, the install, expanding a row, the keys). Rules, each with its
   holds every node the person sees that is at no top level, of any type, and the overview page's own group of them is headed
   `Other projects you can see` for the same set, so the window does not use that word for rows that may be papers or
   instruments. A node's row opens onto one group row,
-  `Subprojects (n)`, which opens onto the answer's `parts` in its order; a node with no parts does not open. A node of another type
+  `Subprojects (n)`, which opens onto the answer's `parts` in its order; every node's row opens, a node with no parts having nothing beneath it
+  when open, so that its open state is the person's to set and the overview page is told it (the `&open` of the fragment below). A node of another type
   than project carries its type word. A node that is part of two is listed under each, each row with its own identity: a
   row's id is its path from the top (`projects:t/<id>/<id>`, `projects:o/...` under `Others`, each id escaped for `/`,
   `#` and `%`), so a node open in two places keeps two cursors apart, and rows are made only for what the person has opened, so a cycle
@@ -2281,7 +2282,8 @@ the glue (the ask, the install, expanding a row, the keys). Rules, each with its
   appears with the piece that fills it. An answer with an empty `top` and nothing chosen, whose `others` holds the projects,
   is the root, `Others` and the Sandbox. Tests:
   `a_projects_mode_lists_the_persons_top_level_then_other_projects_then_every_session_in_the_sandbox` (the done test),
-  `the_rows_follow_the_answers_order_and_a_paper_carries_its_type`,
+  `the_rows_follow_the_answers_order_and_a_paper_carries_its_type` (every node row has children),
+  `a_node_with_no_parts_opens_with_nothing_beneath_and_its_fragment_says_open`,
   `an_open_node_lists_its_parts_under_one_group_and_a_node_part_of_two_is_listed_under_each`,
   `a_cycle_has_rows_only_as_far_as_it_is_open`, `an_id_the_answer_does_not_hold_has_no_row_and_a_repeated_one_is_listed_once`,
   `an_ids_separators_are_escaped_in_its_rows_identity`, `an_answer_with_no_top_level_has_the_root_other_projects_and_the_sandbox`,
@@ -2330,11 +2332,73 @@ the glue (the ask, the install, expanding a row, the keys). Rules, each with its
   `p_is_the_projects_mode_and_shift_p_is_the_pin`, `p_enters_the_projects_mode_and_shift_p_pins`,
   `shift_arrows_move_over_the_top_level_then_others_and_decline_on_the_rest`,
   `shift_arrows_choose_a_top_level_project_in_the_projects_tree` (the fixture keeps its name). A typed key is never logged (`enter_mode`'s one line names the mode).
-- Limits: the panes to the right do not change with the cursor (the overview page is a later piece); the tree sends nothing to
-  the daemon but the session lists and the read; it has no `select`, no page verb, no session placed in a project, no chats or
-  places, no `Primary+Enter`, `Primary+n`, `Primary+Shift+p` or `Primary+o` in this mode; the person's top level is read, never
-  changed, here. The mode lists the shared workspace only: with none joined it holds the status words and the Sandbox. The native
-  fixtures run in the hosted run and the release gate, not in the local gate; none of this has been used by a person in a window.
+- The overview (`overview.rs`, the owner, no `impl State`; `overview_drive.rs`, the glue). Beside the tree the panes show a page, the
+  home base's own `[home] page`, loaded a second time in a view of its own (a third view with the home base's and the preview
+  page's; each kept to one `PaneView`). Rule 1, the decider: on every row of this mode but the shown session's own, the panes
+  the overview covers show the overview, and on the shown session's row they show the session's panes
+  (`State::overview_wanted`: the mode is Projects, an overview can be shown, and the cursor is not on a session row whose host and
+  slug are the shown session's, `is_shown_session`). Where no overview can be shown the panes show on every row and the status line says why once for each entry to the mode: no view can be made on this window, no `[home] page`, the hub's daemon keeps
+  no place for a page, the grant is not given or was refused, the view could not be made, or the view ended (`overview_unavailable`).
+  Rule 2, one view at a time: the home base's page, the preview's page and the overview never show together, and each show hides
+  the other two first (`State::place_views` is the one place any of them is placed; the home key hides the other two before the
+  owner decides). Rule 3, the view's life: it is made at the first frame that needs it, at the home base's granted address and the
+  cursor row's fragment, never at the window's start; leaving the mode hides it and sends it `about:blank`; the next entry sends it
+  the address and the last fragment again; a new grant reaches the next show; after the view's end (`Gone`) the panes show and
+  the next entry makes another. Rule 4, the address: the page is told the cursor's row in the address's fragment, by the one
+  function `overview::fragment`, in four forms: `#projects` on the root row or none, `#others` on `Others`, `#sandbox` on the
+  Sandbox, a computer's row under it and a session's row, and `#project=<path>` on a node's row, its `Subprojects` row or a part
+  (the path, ids escaped as a row's identity is, from the top joined by `/`), with `&open` after it where the node's row is open (a
+  `Subprojects` row always is). While the overview has the keys the fragment ends in `&keys`; the page may take it out. The
+  address is given when the cursor has settled, as the preview's reads are (`fire_settled_cursor`), only while the overview
+  shows and only when it differs from the last one given: never while the cursor moves, never twice, never while hidden. It
+  is a new fragment of the same document, which moves the page inside itself and does not load it again (webview guarantee 12a).
+  Rule 5, every node row opens (above). Rule 6, the rectangle: the overview fills the union of the preview's and the agent
+  pane's content rectangles with the one-cell divider between them when they are adjacent and level, else the preview's alone
+  (`overview::overview_rect`); no pane is resized by it (the agent's terminal gets no resize), the chrome draws one
+  frame titled `overview` with no divider, and it is hidden wherever the preview's page would be (`pane_page_bounds`: a dialog,
+  a help box over it, no area). Rule 7, the keys: `Primary+ArrowRight` from the tree gives the overview the keys and
+  `Primary+ArrowLeft` or Escape, as typed in the preview pane (a layer of the layout is undone first), gives them back; the panes
+  the overview covers are one column of the focus (`overview_columns`), a focus on the agent pane under it is the overview's keys,
+  the overview's view passes the preview page's chords (`Context::web_chords`) and no other key, and the help context says a page has
+  the keys. Rule 8, the hub is read (`shared.projects` with the revision held) when the keys leave the overview, one frame
+  after, and after each select the window applies. Rule 11, a page's `select` (the daemon sends the window `projects_select
+  {node, open}`; `FeCommand::ProjectsSelect`, which no command file can name) is applied only by the window it is directed at, in this mode,
+  while the overview shows: an empty node puts the cursor on the root row; any other opens the way to the node's first path
+  in the tree's order (`ProjectsView::select`), sets its row open or closed as asked and puts the cursor on it, without moving the focus;
+  a node the held answer does not list moves nothing. Rule 12, in this mode every change of the shown session, a switch or the
+  typing burst's move to the agent pane, puts the cursor on its row in the Sandbox, opening the Sandbox and its computer's row
+  (`projects_follow_shown_session`); where the tree lists no row for it the cursor stays. A switch to a session the window has not
+  been in restores that session's mode, which is Files at a first visit, so the cursor follows only where the mode stays
+  Projects. Rule 13, `sot-fe shown` reports the preview covered while the overview shows (`shown_covered`). Tests (native State
+  fixtures, in `nav/overview_native_fixture_tests.rs`, and the unit tests of `overview_tests.rs`, `projects_tests.rs` and
+  `chrome/view_tests.rs`): `the_overview_follows_the_cursor_and_the_shown_sessions_row_shows_its_panes` (the done test),
+  `the_fragment_names_the_rows_path_and_whether_it_is_open` (a table, with the `&keys` leg),
+  `every_show_of_a_view_hides_the_other_two_first`,
+  `where_no_overview_can_be_shown_the_panes_show_on_every_row_and_the_status_says_why`,
+  `the_overview_is_built_at_first_need_emptied_on_leaving_the_mode_and_built_again_after_its_end`,
+  `the_overview_is_hidden_where_the_previews_page_would_be`, `the_owner_gives_each_address_once_and_says_each_cause_once_at_an_entry`,
+  `the_overview_is_one_pane_titled_overview_and_resizes_no_terminal`,
+  `primary_arrows_move_the_keys_between_the_tree_and_the_overview_and_escape_gives_them_back` (with the `&keys` leg),
+  `the_overview_passes_the_preview_pages_chords_and_tab_stays_the_pages`,
+  `the_hub_is_read_when_the_keys_leave_the_overview_and_after_a_select`,
+  `a_select_from_the_page_moves_the_cursor_of_its_own_window_only`,
+  `a_select_opens_the_first_path_in_the_trees_order_and_sets_the_row_open_or_closed` (`projects_tests.rs`),
+  `a_switch_or_a_typing_burst_in_projects_mode_puts_the_cursor_on_the_shown_sessions_row`,
+  `the_shown_report_is_covered_under_the_overview`, and the walk through the real helper under X11,
+  `the_overview_follows_the_cursor_through_the_helper_under_x11` (the page is loaded once across the moves, and each
+  fragment, `&keys` among them, reaches it as a `hashchange`; skipped where no helper is built, a failure where
+  `WEBVIEW_HELPER_REQUIRED` is set).
+- Limits: the overview is the home base's page and no page of its own is built here; `Primary+o`, a session's project, the
+  chats, places and widgets, and the fragment forms `&group`, `&session` and `&view` are later pieces. The tree sends the daemon
+  the session lists, the read, and the page verbs are the page's (`goto`, `select`, `shared.projects`); it has no session placed in
+  a project, no chats or places, no `Primary+Enter`, `Primary+n` or `Primary+Shift+p` in this mode; the person's top level
+  is read, never changed, here. There is no overview on macOS or under Wayland, where no view can be made: the panes show on every row
+  and the status line says so once for each entry. A page hears no `focus` or `blur` under the Linux helper in a virtual display with
+  no window manager (webview's limits), so the page is told where the keys are by the `&keys` of its address, which a window
+  manager does not change; the page's own use of `focus` is not measured under a window manager. The hub is read one frame after the keys leave the overview,
+  not in the frame that moves them. The mode lists the shared workspace only: with none joined it holds the status words and the
+  Sandbox. The native fixtures run in the hosted run and the release gate, not in the local gate; no person has used
+  the overview in a window.
 
 ## Chat owner
 `ChatOwner` (`drawer/chat/`) holds one watched channel (its host, target, fill: `Needed`, `Reading`, `Complete` or `Gap`, and

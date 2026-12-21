@@ -163,7 +163,7 @@ window lists sessions of more than one computer, the Sandbox opens onto one row 
 computer, as the Sessions list draws it, and a computer's sessions are under it, so two sessions
 with the same name on two computers are told apart. `Enter` on a session shows it, as it does
 in Sessions mode. A project opens onto one `Subprojects` row with
-its count, and that onto the projects that are part of it; a project that is part of two is
+its count, and that onto the projects that are part of it; a project with no parts opens onto nothing; a project that is part of two is
 listed under each. A node that is not a project by type, a paper for example, carries its
 type after its name. Everything you open is kept as you leave it when you switch modes.
 
@@ -184,10 +184,32 @@ hub this window does not connect to (the row names it), and while the window's c
 hub is down (the row says the hub is not connected). If the window had read the tree before the
 connection went down, the tree stays as it was last read and the row adds that it may be out of
 date; the window reads the tree again as soon as the connection is back. The window reads it when
-you enter the mode and when the connection to the hub returns, and at no other time. In this release the panes to the right
-do not change with the cursor in this mode, no session belongs to a project, and the mode only
+you enter the mode, when the connection to the hub returns, when the keys leave the overview (below) and after a
+selection the page makes, and at no other time. No session belongs to a project yet, and the mode only
 reads the workspace; a session reads and changes it with the commands described in
 [Shared workspace](shared-workspace.md).
+
+#### The overview
+
+Beside the tree, the preview and the agent pane are replaced by one pane, titled `overview`, which shows your
+home page (`[home] page`, [Configuration](../ref/config.md)) a second time, in a web view of its own, and tells it where the
+cursor is. The terminal of the agent pane is not resized and goes on running under it. On the row of the session you are in
+(the Sandbox holds it, and the cursor goes to it when you switch to it or start typing into it) the preview and the agent
+pane show as usual; on every other row the overview shows.
+
+The page is told the row in the address's fragment, once the cursor has stopped, and moves inside itself without loading
+again. The fragment is `#projects` on the `Projects` row, `#others` on `Others`, `#sandbox` on the `Sandbox`, a
+computer's row and a session's row, and `#project=<path>` on a project's row, its `Subprojects` row or a part of it, where
+the path is the project's identifiers from the top level joined by `/`, each escaped as in a web address; `&open` follows
+it when the project's row is open. While the overview has the keys, `&keys` follows last, and the page may take it out
+again. A page may ask the window for three things: to go to a session (`goto`), to move the cursor to a project, open
+or closed (`select`, which an empty name sends to the `Projects` row), and the projects the hub holds
+(`shared.projects`). `Ctrl+ArrowRight` from the tree gives the overview the keys, and
+`Ctrl+ArrowLeft` or `Escape` gives them back to the tree; the window's own keys still act from inside the page, as they do for a page in the preview.
+
+Where the window cannot show a web view (macOS, and Linux under Wayland), where no `[home] page` is set, where the hub's daemon is too old to serve
+the page, or after the view has ended, the preview and the agent pane show on every row, and the status line says why, once each time you enter
+the mode.
 
 ## Switching, focus, and layout keys
 

@@ -164,6 +164,15 @@ pub(in crate::ui) fn route_fe_command(evt: &sot_protocol::ops::FeCommandEvt, sel
                 line: str_arg("line")?,
             })
         }
+        "projects_select" => {
+            // The Projects mode's overview moves the tree's cursor of the window that opened it; a broadcast would move
+            // every window's.
+            if !directed {
+                tracing::warn!("fe-command projects_select: broadcast refused; only a directed select moves a window's tree");
+                return None;
+            }
+            Some(FeCommand::ProjectsSelect { node: str_arg("node").unwrap_or_default(), open: bool_arg("open") })
+        }
         "relaunch" => {
             if !directed {
                 tracing::warn!("fe-command relaunch: broadcast refused; target one frontend with --fe");
@@ -306,6 +315,10 @@ pub(in crate::ui) enum FeCommand {
     /// `fe.command` evt from the daemon's page server makes one (`route_fe_command`, directed only).
     #[serde(skip_deserializing)]
     PageReply { workspace: String, handle: String, line: String },
+    /// A select by the Projects mode's overview: the cursor goes to the node's row, which is set open or closed, and an
+    /// empty `node` is the root row. Never read from the command file, for the reason a page's reply is not.
+    #[serde(skip_deserializing)]
+    ProjectsSelect { node: String, open: bool },
 }
 
 fn fe_cmd_default_dir() -> i32 {

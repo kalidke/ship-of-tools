@@ -22,7 +22,7 @@ impl State {
 
     /// One `shared.projects` read to the hub, carrying the revision held. A declared hub this window does not dial is
     /// asked nothing: the root row says so.
-    fn read_projects(&self) {
+    pub(in crate::ui) fn read_projects(&self) {
         let Ok(hub) = self.hub_host() else { return };
         if let Err(e) = self.send_to(&hub, OutgoingReq::SharedProjects { after: self.projects.revision() }) {
             tracing::warn!(target: "sot::ui::nav::projects", error = %e, "drop shared.projects request; channel closed");
@@ -50,6 +50,11 @@ impl State {
     /// The active Projects tree made again from what the hub last said, the sessions each connected computer lists and
     /// what the person has open. Nothing when another mode shows: entering the mode makes the rows again.
     pub(in crate::ui) fn rebuild_projects_tree(&mut self) {
+        self.rebuild_projects_rows(&[], None);
+    }
+
+    /// `rebuild_projects_tree` with the rows `open_more` opened and the row `closed` closed, as a page's select asks.
+    fn rebuild_projects_rows(&mut self, open_more: &[String], closed: Option<&str>) {
         if self.nav.mode() != Mode::Projects {
             return;
         }
@@ -57,17 +62,65 @@ impl State {
         if self.nav.tree().rows().is_empty() {
             open.insert(projects::ROOT_ID.to_string());
         }
+        open.extend(open_more.iter().cloned());
+        if let Some(row) = closed {
+            open.remove(row);
+        }
         let hub = match self.hub_host() {
             Err(words) => Hub::Undialed(words),
             Ok(hub) if self.hosts.host_connected.get(&hub) != Some(&true) => Hub::Down(host_label(&self.hosts.declared_host, &hub).to_string()),
             Ok(_) => Hub::Up,
         };
-        let rows = self.projects.rows(&hub, &open, self.sandbox_sessions());
-        self.nav.install_projects(rows);
+        let sandbox = self.sandbox_sessions();
+        self.nav.install_projects(self.projects.rows(&hub, &open, sandbox.clone()));
+        // A row showing collapsed keeps its collapse through an install, so each row a select opens is marked open in what
+        // was installed and the rows made again, one level of the way at a time.
+        while self.nav.mark_all_expanded(open_more) {
+            self.nav.install_projects(self.projects.rows(&hub, &open, sandbox.clone()));
+        }
         if let Some(n) = self.nav_cursor.take_initial_selection() {
             self.nav.select_clamped(n);
         }
         self.window.request_redraw();
+    }
+
+    /// A page's select (`projects_select`): an empty node puts the cursor on the root row; any other opens the way to the node's
+    /// first path in the tree's order and sets its row open or closed, with the cursor on it. A node the held answer does not
+    /// list moves nothing. Applied only in this mode, while the overview shows; the hub is read after it (rule 8).
+    pub(in crate::ui) fn projects_select(&mut self, node: &str, open: bool) {
+        if self.nav.mode() != Mode::Projects || !self.overview_shown() {
+            return;
+        }
+        if node.is_empty() {
+            self.nav.select(0);
+        } else {
+            let Some(selection) = self.projects.select(node, open) else { return };
+            self.rebuild_projects_rows(&selection.open, selection.closed.as_deref());
+            let _ = self.projects_cursor_on_row(&selection.row);
+        }
+        self.read_projects();
+        self.window.request_redraw();
+    }
+
+    /// In this mode the cursor goes to the row of the session the window shows, in the Sandbox, which opens (and the
+    /// computer's row beneath it), so its panes show. Where the tree lists no row for the session the cursor stays.
+    pub(in crate::ui) fn projects_follow_shown_session(&mut self) {
+        if self.nav.mode() != Mode::Projects {
+            return;
+        }
+        let found = self.sandbox_sessions().into_iter().find_map(|computer| {
+            let session = computer.sessions.iter().find(|node| self.is_shown_session(node))?;
+            Some((computer.row.id.clone(), session.id.clone()))
+        });
+        let Some((computer, session)) = found else { return };
+        self.rebuild_projects_rows(&[projects::SANDBOX_ID.to_string(), computer], None);
+        self.projects_cursor_on_row(&session);
+    }
+
+    /// The cursor on the row with this id, when the tree has one.
+    pub(in crate::ui) fn projects_cursor_on_row(&mut self, id: &str) -> bool {
+        let at = self.nav.tree().rows().iter().position(|r| r.node.id == id);
+        at.inspect(|&at| self.nav.select(at)).is_some()
     }
 
     /// The Sandbox's computers: each connected computer that lists a session, with its row as the Sessions tree draws it
@@ -141,3 +194,8 @@ pub(in crate::ui) fn projects_enter_key(state: &mut State, is_enter: bool) -> Co
 #[cfg(all(test, feature = "test-window-progress"))]
 #[path = "projects_native_fixture_tests.rs"]
 mod native_fixture_tests;
+
+/// The overview beside the mode's tree, on the same wiring.
+#[cfg(all(test, feature = "test-window-progress"))]
+#[path = "overview_native_fixture_tests.rs"]
+mod overview_fixture_tests;

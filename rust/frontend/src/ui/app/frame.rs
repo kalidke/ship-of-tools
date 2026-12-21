@@ -58,7 +58,8 @@ impl State {
         let (scalebar_draw, media_paint_targets) = self.prepare_preview_text(lines, media_paint_targets,
             preview_rect, image_rect, png_rect, md_rect, preview_scroll_px, show_md, show_edit, show_fatal, &caption_draw)?;
         let (help_overlay_rect, dialog_rect, overlay_lines) = self.prepare_overlays()?;
-        self.place_pane_page(show_web, preview_rect, dialog_rect.is_some(), help_overlay_rect);
+        let overview_rect = cells_to_px(self.overview_cells().0);
+        self.place_views(show_web, preview_rect, overview_rect, dialog_rect.is_some(), help_overlay_rect);
         self.pdf_select.set_cover(help_overlay_rect);
         let covered = dialog_rect.is_some() || self.focus_prompts.prompt().is_some() || self.workspace_picker.is_some();
         self.check_returned_file(began, if covered { Default::default() } else { preview_cells });
@@ -139,7 +140,9 @@ impl State {
             crate::ui::home_drive::open_outside(&url);
         }
         self.drain_pane_view();
+        self.drain_overview_view();
         self.sync_pane_web();
+        self.sync_overview();
         self.settle_svg_draws();
         self.reconcile_selection_share();
         self.report_shown(std::time::Instant::now());
@@ -192,6 +195,7 @@ impl State {
         } else {
             self.maybe_fire_concept_read();
             self.maybe_fire_preview();
+            self.give_overview_fragment();
         }
     }
 

@@ -242,6 +242,7 @@ pub(in crate::ui) fn navigation_chords(state: &mut State, key: KeyPress<'_>, lab
         // reaches an invisible pty.
         let preset = state.settings.resolve_preset(state.monitor_aspect);
         let (columns, drawer) = state.layout_help.spatial_slots(preset, state.focus_prompts.focus());
+        let columns = state.overview_columns(columns);
         state.focus_prompts.move_focus(dir, &columns, drawer);
         // Keymap-driven label (Ctrl+Arrow on Windows/Linux,
         // Cmd+Arrow on macOS) instead of a hard-coded

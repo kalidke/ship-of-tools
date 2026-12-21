@@ -147,6 +147,10 @@ struct NavFrame<'a> {
     new_posts: crate::ui::drawer::chat::NewPosts,
     /// The annotation line's text, instead of `c AA06` and `BB06`.
     concept: Option<&'a str>,
+    /// The Projects mode's overview is drawn over the preview and the agent pane: whether it has the keys.
+    overview: Option<bool>,
+    /// The bottom drawer is closed, so the preview and the agent pane stand side by side at one height.
+    drawer_closed: bool,
 }
 
 /// `paint_chrome_chat` from `nav`, and the nav pane's rect, the spill's segments and the nav scroll the frame ends
@@ -181,11 +185,12 @@ fn paint_chrome_nav(
     let overlay = vec!["pty.open failed: AA12\nBB12".to_string()];
     let mut view = ChromeView {
         layout_preset: &preset,
-        drawer_open: true,
+        drawer_open: !nav.drawer_closed,
         drawer_full: nav.full,
         maximize_slot: nav.maximize,
         nav_logo_row: false,
         focus: nav.focus.unwrap_or(if nav.repl_focused { PaneFocus::Repl } else { PaneFocus::NavTree }),
+        overview: nav.overview,
         mode: Mode::default(),
         nav_prompt_line: &prompt,
         lease_notice: None,
@@ -1291,4 +1296,45 @@ fn a_mention_fills_the_rows_and_the_totals_badge() {
     let col = rows[total].find("@2").map(|b| rows[total][..b].chars().count()).unwrap() as u16;
     assert_eq!((buf[(col, total as u16)].fg, buf[(col, total as u16)].bg), (ink, fill), "the total's badge is filled");
     assert_ne!(buf[(col - 1, total as u16)].bg, fill, "the border cell before it is not");
+}
+
+/// The overview is drawn as one pane: one title, `overview`, over the preview's and the agent pane's cells, the divider
+/// between them gone from the border rows, and the focused pane's color while it has the keys; no pane changes its rectangle,
+/// so no terminal is resized. Where the panes are not at one height (the drawer under the preview alone), the title stands over
+/// the preview alone, the divider stays, and the agent pane keeps its own title.
+#[test]
+fn the_overview_is_one_pane_titled_overview_and_resizes_no_terminal() {
+    let paint = |overview: Option<bool>, focus: PaneFocus, drawer_closed: bool, maximize: Option<crate::ui::persist::settings::Slot>| {
+        let (kept, panes) = (std::cell::RefCell::new(None), std::cell::RefCell::new(PaneRects::default()));
+        let nav = NavFrame { keep: Some(&kept), panes: Some(&panes), overview, maximize, focus: Some(focus), drawer_closed, ..NavFrame::default() };
+        let (rows, ..) = paint_chrome_nav((200, 50), "ready", Vec::new(), (String::new(), Vec::new(), 0, DrawerContent::Repl), None, nav);
+        (rows, kept.into_inner().expect("a painted buffer"), panes.into_inner())
+    };
+    let nav = PaneFocus::NavTree;
+    let (plain_rows, plain_buf, plain) = paint(None, nav, true, None);
+    let (rows, buf, over) = paint(Some(false), nav, true, None);
+    assert_eq!((over.preview, over.llm, over.nav), (plain.preview, plain.llm, plain.nav), "no pane changes its rectangle");
+    let top = over.preview.y - 1;
+    let divider = over.preview.x + over.preview.width;
+    assert!(plain_rows[top as usize].contains("preview") && plain_rows[top as usize].contains("llm"), "two titles without it: {}", plain_rows[top as usize]);
+    assert_eq!(plain_buf[(divider, top)].symbol(), "\u{252c}", "a junction at the divider without it");
+    let title = &rows[top as usize];
+    assert!(title.contains("overview") && !title.contains("preview") && !title.contains("llm"), "one title: {title}");
+    assert_eq!(buf[(divider, top)].symbol(), "\u{2500}", "no junction where the divider was");
+    assert_eq!(plain_buf[(divider, top + 1)].symbol(), "\u{2502}");
+    assert_ne!(buf[(divider, top + 1)].symbol(), "\u{2502}", "no divider through the overview");
+    let at = title[..title.find("overview").unwrap()].chars().count() as u16;
+    assert_eq!(buf[(at, top)].fg, Color::DarkGray, "an idle pane's color while the tree has the keys");
+    // the keys in the overview: its title in the focused color, from either pane it covers
+    for focus in [PaneFocus::Preview, PaneFocus::Llm] {
+        assert_eq!(paint(Some(true), focus, true, None).1[(at, top)].fg, Color::LightCyan, "the focused color with the keys, focus {focus:?}");
+    }
+    // the drawer open under the preview alone: the overview covers the preview, and the agent pane keeps its title and divider
+    let (rows, buf, over) = paint(Some(false), nav, false, None);
+    let title = &rows[(over.preview.y - 1) as usize];
+    assert!(title.contains("overview") && title.contains("llm"), "the agent pane keeps its title: {title}");
+    assert_eq!(buf[(over.preview.x + over.preview.width, over.preview.y - 1)].symbol(), "\u{252c}", "the divider stays");
+    // the agent pane maximized leaves no preview: the overview has no rectangle and draws nothing
+    let (rows, ..) = paint(Some(false), nav, true, Some(crate::ui::persist::settings::Slot::Llm));
+    assert!(!rows[0].contains("overview"), "no overview over a window with no preview: {}", rows[0]);
 }

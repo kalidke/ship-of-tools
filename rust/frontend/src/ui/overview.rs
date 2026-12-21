@@ -1,0 +1,146 @@
+//! The Projects mode's overview: the home base's page shown on the right side of the window, told which row the tree's cursor
+//! is on. The owner holds what the window knows of it (the address the view holds and the fragment last given, whether a
+//! view stands, what has been said since the mode was entered) and returns what to do; it draws nothing and touches no
+//! view. No `impl State` lives here (`overview_drive.rs`).
+
+use crate::ui::nav::TreeRow;
+use ratatui::layout::Rect;
+
+/// What the window does with the overview's view.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(in crate::ui) enum Effect {
+    /// Make the view, hidden, on this address.
+    Build(String),
+    /// Send the built view to this address.
+    Navigate(String),
+}
+
+#[derive(Default)]
+pub(in crate::ui) struct Overview {
+    /// The home base's address (no fragment) the view holds, `None` while it stands empty or no view stands.
+    loaded: Option<String>,
+    /// The fragment last given the view, without the leading `#`.
+    fragment: String,
+    /// A view stands (it may be hidden, or empty).
+    built: bool,
+    /// The view's end, with the engine's words, until the mode is entered again.
+    ended: Option<String>,
+    /// Why no overview shows has been said since the mode was entered.
+    said: bool,
+    /// The overview had the keys at the last look.
+    keys: bool,
+}
+
+impl Overview {
+    /// The mode was entered: a view that ended is made again at the next need, and a cause is said again.
+    pub(in crate::ui) fn entered(&mut self) {
+        self.ended = None;
+        self.said = false;
+    }
+
+    /// The view ended or could not be made.
+    pub(in crate::ui) fn gone(&mut self, words: String) {
+        (self.built, self.loaded, self.ended) = (false, None, Some(words));
+    }
+
+    /// Why the view ended or could not be made, until the mode is entered again.
+    pub(in crate::ui) fn ended(&self) -> Option<&str> {
+        self.ended.as_deref()
+    }
+
+    /// The overview's keys are `now`: true when they have just left it.
+    pub(in crate::ui) fn keys_left(&mut self, now: bool) -> bool {
+        std::mem::replace(&mut self.keys, now) && !now
+    }
+
+    /// The first time `cause` is given since the mode was entered, the words to say; none after.
+    pub(in crate::ui) fn say_once(&mut self, cause: Option<String>) -> Option<String> {
+        let words = cause?;
+        (!std::mem::replace(&mut self.said, true)).then_some(words)
+    }
+
+    /// The overview is wanted at `base` with the cursor's fragment `now`: the first need makes the view at the address of
+    /// that row; a view that stands empty, or holds another grant's address, is sent to `base` with the fragment last given.
+    #[must_use]
+    pub(in crate::ui) fn wanted(&mut self, base: &str, now: &str) -> Option<Effect> {
+        if !self.built {
+            (self.built, self.loaded, self.fragment) = (true, Some(base.to_string()), now.to_string());
+            return Some(Effect::Build(address(base, now)));
+        }
+        if self.loaded.as_deref() != Some(base) {
+            self.loaded = Some(base.to_string());
+            return Some(Effect::Navigate(address(base, &self.fragment)));
+        }
+        None
+    }
+
+    /// The cursor has settled, or the keys moved, while the overview shows: the view is given the new fragment, once.
+    #[must_use]
+    pub(in crate::ui) fn settled(&mut self, now: &str) -> Option<Effect> {
+        let base = self.loaded.as_deref().filter(|_| self.fragment != now)?;
+        let to = address(base, now);
+        self.fragment = now.to_string();
+        Some(Effect::Navigate(to))
+    }
+
+    /// The mode was left: true when a view stands holding a page, which the glue empties.
+    pub(in crate::ui) fn left(&mut self) -> bool {
+        self.loaded.take().is_some()
+    }
+}
+
+/// The overview's address: the home base's with the window's fragment.
+fn address(base: &str, fragment: &str) -> String {
+    format!("{base}#{fragment}")
+}
+
+/// The fragment for the cursor's row (`None` where the tree has none): `projects` for the root, `others` for `Others`,
+/// `sandbox` for the Sandbox, a computer's row under it and a session, and `project=<id>/<id>/...` for a node's row or its
+/// `Subprojects` row, the path running from the top-level node, or from the node listed under `Others`, down to the node
+/// (each id's bytes outside `A-Z a-z 0-9 - . _ ~` written as `%XX`), ending `&open` when the node's row is open or the cursor
+/// is on a row inside it. `&keys` ends the fragment while the overview has the keys.
+pub(in crate::ui) fn fragment(row: Option<&TreeRow>, keys: bool) -> String {
+    let mut fragment = match row.map(|r| (r.node.kind.as_str(), r)) {
+        Some(("projects_others", _)) => "others".to_string(),
+        Some(("projects_sandbox" | "projects_computer" | "session", _)) => "sandbox".to_string(),
+        Some((kind @ ("project" | "project_group"), row)) => {
+            let path: Vec<String> = row
+                .node
+                .payload
+                .get("path")
+                .and_then(|p| p.as_array())
+                .map(|ids| ids.iter().filter_map(|id| id.as_str()).map(escape).collect())
+                .unwrap_or_default();
+            let open = if kind == "project" { row.expanded } else { true };
+            format!("project={}{}", path.join("/"), if open { "&open" } else { "" })
+        }
+        _ => "projects".to_string(),
+    };
+    if keys {
+        fragment.push_str("&keys");
+    }
+    fragment
+}
+
+/// An id's bytes outside the unreserved characters, as `%XX` of its UTF-8.
+fn escape(id: &str) -> String {
+    id.bytes()
+        .map(|b| if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~') { (b as char).to_string() } else { format!("%{b:02X}") })
+        .collect()
+}
+
+/// The rectangle the overview fills, and whether it covers the agent pane: the preview's content rectangle, the agent pane's and
+/// the divider between them when the two columns are adjacent with the same top and bottom, else the preview's alone.
+pub(in crate::ui) fn overview_rect(preview: Rect, llm: Rect) -> (Rect, bool) {
+    let beside = |left: Rect, right: Rect| left.width > 0 && right.width > 0 && left.x + left.width + 1 == right.x;
+    let adjacent = preview.y == llm.y && preview.height == llm.height && (beside(preview, llm) || beside(llm, preview));
+    if !adjacent {
+        return (preview, false);
+    }
+    let x = preview.x.min(llm.x);
+    (Rect { x, width: preview.width + llm.width + 1, ..preview }, true)
+}
+
+#[cfg(test)]
+#[path = "overview_tests.rs"]
+mod tests;

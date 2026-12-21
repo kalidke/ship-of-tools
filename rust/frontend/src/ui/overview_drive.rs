@@ -1,0 +1,166 @@
+//! The overview's glue to the window: the decider, the frame's placing of the three views, the fragment given at a cursor's
+//! settle, the keys. The owner is `overview.rs`; the view is `PaneView`, the one the preview's page has.
+
+use crate::ui::overview::{self, Effect};
+use crate::ui::preview::web_drive::{pane_page_bounds, pane_rect};
+use crate::ui::*;
+
+impl State {
+    /// The home base's address without a fragment, which the overview loads.
+    fn overview_base(&self) -> Option<String> {
+        self.home.address().map(|url| url.split('#').next().unwrap_or(url).to_string())
+    }
+
+    /// Why no overview can show, in plain words, or `None`: where no view can be made at all, where the hub's daemon keeps no
+    /// place for a page, where no `[home] page` is set or its grant is not given, and after the view's end.
+    pub(in crate::ui) fn overview_unavailable(&self) -> Option<String> {
+        if let Some(words) = self.overview.ended() {
+            return Some(format!("overview \u{b7} its view ended: {words}"));
+        }
+        if self.settings.home_page.is_none() {
+            return Some("overview \u{b7} none: set [home] page in settings.toml, and the panes show on every row".to_string());
+        }
+        if let Some(why) = self.home_view_unavailable() {
+            return Some(format!("overview \u{b7} none, the panes show on every row: {why}"));
+        }
+        self.overview_base()
+            .is_none()
+            .then(|| "overview \u{b7} none yet: the hub has not granted the home page, or refused it (the home key says which)".to_string())
+    }
+
+    /// The decider: in Projects mode, with an overview that can show, the right side shows it on every row but the shown
+    /// session's own, where it shows the panes.
+    pub(in crate::ui) fn overview_wanted(&self) -> bool {
+        self.nav.mode() == Mode::Projects && self.overview_unavailable().is_none() && !self.cursor_on_shown_session()
+    }
+
+    /// The overview's view shows now.
+    pub(in crate::ui) fn overview_shown(&self) -> bool {
+        self.overview_page.shown()
+    }
+
+    /// The tree's cursor is on the row of the session the window shows.
+    fn cursor_on_shown_session(&self) -> bool {
+        self.nav.tree().rows().get(self.nav.tree().selected()).is_some_and(|row| self.is_shown_session(&row.node))
+    }
+
+    /// A session's row, and the session is the one the window shows.
+    pub(in crate::ui) fn is_shown_session(&self, node: &TreeNode) -> bool {
+        let field = |key| node.payload.get(key).and_then(|v| v.as_str());
+        node.kind == "session"
+            && field("host") == Some(self.selected.host().as_str())
+            && field("slug").is_some_and(|slug| self.reply_ws_key(Some(slug)) == self.current_workspace_key())
+    }
+
+    /// The preview's and the agent pane's cells as the last frame laid them out, joined as the overview fills them, and whether
+    /// the agent pane is one of the panes it covers.
+    pub(in crate::ui) fn overview_cells(&self) -> (ratatui::layout::Rect, bool) {
+        overview::overview_rect(self.pane_rects.preview, self.pane_rects.llm)
+    }
+
+    /// The overview has the keys while the focus is on a pane it covers.
+    pub(in crate::ui) fn overview_has_keys(&self) -> bool {
+        self.overview_wanted() && self.overview_covers(self.focus_prompts.focus())
+    }
+
+    fn overview_covers(&self, focus: PaneFocus) -> bool {
+        focus == PaneFocus::Preview || (focus == PaneFocus::Llm && self.overview_cells().1)
+    }
+
+    /// `(None, Some(keys))` for the chrome: the overview is drawn as one pane, and whether it has the keys.
+    pub(in crate::ui) fn overview_frame(&self) -> Option<bool> {
+        self.overview_wanted().then(|| self.overview_has_keys())
+    }
+
+    /// The spatial columns as the focus moves over them: the panes the overview covers are one column, where the first of them
+    /// stands, so the focus is on the preview's slot there (a focus on the agent pane under the overview moves to it).
+    pub(in crate::ui) fn overview_columns(&mut self, mut columns: Vec<crate::ui::persist::settings::Slot>) -> Vec<crate::ui::persist::settings::Slot> {
+        use crate::ui::persist::settings::Slot;
+        if !self.overview_wanted() || !self.overview_cells().1 || !columns.contains(&Slot::Preview) {
+            return columns;
+        }
+        let first = columns.iter().position(|s| matches!(s, Slot::Preview | Slot::Llm)).unwrap_or(0);
+        columns.retain(|s| !matches!(s, Slot::Preview | Slot::Llm));
+        columns.insert(first, Slot::Preview);
+        if self.focus_prompts.focus() == PaneFocus::Llm {
+            self.set_focus(PaneFocus::Preview);
+        }
+        columns
+    }
+
+    /// The fragment the cursor's row asks for, with the keys' place.
+    fn overview_fragment(&self) -> String {
+        overview::fragment(self.nav.tree().rows().get(self.nav.tree().selected()), self.overview_page.keys())
+    }
+
+    /// Run in the frame's upkeep: the overview's view follows the mode. Leaving the mode hides and empties it; in the mode
+    /// the cause that keeps it from showing is said once at each entry; where it is wanted its view is made at the first
+    /// need, or sent to the home base's address when that is another than the one it holds. Where the keys left the overview
+    /// the hub is read again.
+    pub(in crate::ui) fn sync_overview(&mut self) {
+        if self.nav.mode() != Mode::Projects {
+            if self.overview.left() {
+                self.overview_page.blank();
+            }
+            return;
+        }
+        if self.overview.keys_left(self.overview_page.keys()) {
+            self.read_projects();
+        }
+        if let Some(words) = self.overview.say_once(self.overview_unavailable()) {
+            self.status.set(words);
+        }
+        let (Some(base), true) = (self.overview_base(), self.overview_wanted()) else { return };
+        match self.overview.wanted(&base, &self.overview_fragment()) {
+            Some(Effect::Build(url)) => {
+                let context = crate::ui::input::help::Context::web_chords();
+                let chords = self.bindings.view_chords_where(|a| context.allows(a));
+                self.overview_page.set_chords(chords);
+                if let Err(words) = self.overview_page.build(url) {
+                    self.overview_gone(words);
+                }
+            }
+            Some(Effect::Navigate(url)) => self.overview_page.navigate(&url),
+            None => {}
+        }
+    }
+
+    /// The view could not be made or ended: the panes show on every row until the mode is entered again.
+    fn overview_gone(&mut self, words: String) {
+        self.overview_page.ended();
+        self.status.set(format!("overview \u{b7} its view ended: {words}"));
+        self.overview.gone(words);
+    }
+
+    /// Run where the cursor has settled: while the overview shows it is given the fragment of the row the cursor is on, once.
+    pub(in crate::ui) fn give_overview_fragment(&mut self) {
+        if !self.overview_shown() {
+            return;
+        }
+        if let Some(Effect::Navigate(url)) = self.overview.settled(&self.overview_fragment()) {
+            self.overview_page.navigate(&url);
+        }
+    }
+
+    /// The frame's drain of what the overview's view said: a chord is one of the window's own keys pressed inside the page,
+    /// which `run_page_chords` runs once the frame is done, and its end is the cause of the panes showing again.
+    pub(in crate::ui) fn drain_overview_view(&mut self) {
+        for words in self.overview_page.drain() {
+            self.overview_gone(words);
+        }
+    }
+
+    /// Run in the frame after the overlays are prepared: the one place any view is placed. The overview fills the rectangle
+    /// the preview and the agent pane share, or is hidden where the preview's page would be; a view that shows hides the
+    /// others first, and the preview's page is placed nowhere, and kept, while the overview is wanted.
+    pub(in crate::ui) fn place_views(&mut self, show_web: bool, preview: ScreenRect, overview: ScreenRect, dialog: bool, help: Option<ScreenRect>) {
+        let wanted = self.overview_wanted();
+        let at = pane_page_bounds(wanted, overview, dialog, help);
+        if at.is_some() {
+            self.pane_page.place(None);
+        }
+        let focus_here = wanted && self.overview_covers(self.focus_prompts.focus());
+        self.overview_page.settle(pane_rect(overview), at, focus_here);
+        self.place_pane_page(show_web && !wanted, preview, dialog, help);
+    }
+}

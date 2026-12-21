@@ -341,7 +341,7 @@ check, pinning a version, and rolling back are in
 ### [Platforms](@id platforms)
 
 - **Linux x86_64**: all roles. The release carries `sot-webview`, the helper that shows web pages in the window
-  under X11 (the home page is its only user); under Wayland the window shows none. It needs `libwebkit2gtk-4.1-0` (Ubuntu 22.04 and newer have the
+  under X11 (the home page and the Projects overview are its users); under Wayland the window shows none. It needs `libwebkit2gtk-4.1-0` (Ubuntu 22.04 and newer have the
   package, which brings GTK 3). The installer does not install it and does not need it: an install without it is
   whole, and the helper then ends with the loader's message naming a missing library.
 - **Windows**: frontend only, against a Linux backend.

@@ -232,6 +232,7 @@ pub(in crate::ui) mod recorder {
 /// What a recording opener was asked to make, and the test's hold on it.
 #[cfg(test)]
 pub(in crate::ui) struct Made {
+    pub(in crate::ui) url: String,
     pub(in crate::ui) probe: recorder::Probe,
     pub(in crate::ui) bounds: Bounds,
     pub(in crate::ui) chords: Vec<Chord>,
@@ -259,7 +260,7 @@ impl ViewHolder {
                 return Err(Unavailable(words.into()));
             }
             let probe = recorder::Probe::default();
-            record.borrow_mut().push(Made { probe: probe.clone(), bounds: spec.bounds, chords: spec.chords, events: spec.events });
+            record.borrow_mut().push(Made { url: spec.url, probe: probe.clone(), bounds: spec.bounds, chords: spec.chords, events: spec.events });
             Ok(Box::new(recorder::Recorder(probe)))
         });
         let area = winit::dpi::PhysicalSize::new(1000, 600);
@@ -291,7 +292,7 @@ impl State {
     /// Why the home page cannot be a view, when it cannot: where no view can be made at all, or when the hub's daemon
     /// is older than the window's and keeps no page place, so a grant asked of it at each hello would spend one of the
     /// window's eight and its view would reload at each reconnect.
-    fn home_view_unavailable(&self) -> Option<String> {
+    pub(in crate::ui) fn home_view_unavailable(&self) -> Option<String> {
         if let Some(why) = self.home_view.unavailable() {
             return Some(why.to_string());
         }
@@ -344,11 +345,12 @@ impl State {
             }
         }
         let chords = self.bindings.view_chords(Action::HomeToggle);
-        // The page in the preview is above the full view where the system stacks child views by their making (Windows):
-        // it hides first, at every press, so no frame has both. A press the owner refuses leaves the page hidden for one
-        // frame; the next places it again.
+        // The page in the preview and the overview are above the full view where the system stacks child views by their
+        // making (Windows): they hide first, at every press, so no frame has two. A press the owner refuses leaves them
+        // hidden for one frame; the next places them again.
         if matches!(event, Event::Toggle) {
             self.pane_page.place(None);
+            self.overview_page.place(None);
         }
         let (pressed, was_shown) = (matches!(event, Event::Toggle), self.home.shown());
         let ran = self.home_view.run(&mut self.home, event, &chords);

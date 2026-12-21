@@ -129,6 +129,8 @@ the page's view ends.
 
 With no page set, `Ctrl+h` says how to set one, and while the computer that holds the page is not connected, it says so and opens nothing.
 
+In Projects mode the same page is loaded a second time, in a view of its own, beside the navigation pane, and is told which row the cursor is on (see [Modes](modes.md#The-overview)); the home key and `Ctrl+h` do the same to it as to a page in the preview: the page hides before the home base shows.
+
 ## The Navigation Pane
 
 *Left column.* The navigation pane is the **mode tree** — a single collapsible

@@ -59,6 +59,9 @@ pub(super) struct ChromeView<'a> {
     pub(super) maximize_slot: Option<crate::ui::persist::settings::Slot>,
     pub(super) nav_logo_row: bool,
     pub(super) focus: PaneFocus,
+    /// The Projects mode's overview is wanted: it is drawn as one pane over the preview's and the agent pane's, and the flag
+    /// says whether it has the keys.
+    pub(super) overview: Option<bool>,
     pub(super) mode: Mode,
     pub(super) nav_prompt_line: &'a Option<(String, String)>,
     pub(super) lease_notice: Option<&'static str>,
@@ -152,15 +155,18 @@ impl ChromeView<'_> {
         // Paint the wireframe directly into the buffer.
         // vlines/hlines drive the inner borders + corner
         // junctions; outer perimeter is always drawn. Each
-        // border cell is written exactly once.
+        // border cell is written exactly once. The overview is one pane: no divider between the two panes it covers.
+        let overview = self.overview.map(|keys| (crate::ui::overview::overview_rect(preview_rect, llm_rect), keys));
+        let divider = overview.filter(|((_, covers), _)| *covers).and_then(|_| [preview_rect, llm_rect].iter().map(|r| r.x + r.width).min());
+        let vlines: Vec<u16> = geom.vlines.iter().copied().filter(|x| Some(*x) != divider).collect();
         let buf = frame.buffer_mut();
         draw_wireframe(
             buf,
             area,
-            &geom.vlines,
+            &vlines,
             &geom.hlines,
             geom.drawer_x_end,
-            geom.llm_left_vline,
+            geom.llm_left_vline.filter(|x| Some(*x) != divider),
             border_style,
         );
         // Each pane's top edge is written once, by `paint_border_row`, over the wireframe: a cell no piece covers keeps
@@ -173,9 +179,15 @@ impl ChromeView<'_> {
             (PaneFocus::Llm, llm_rect),
             (PaneFocus::Repl, repl_rect),
         ] {
+            // The overview's one title stands where the preview's would, over the rectangle the two panes share.
+            let (rect, overview) = match overview {
+                Some(((frame, _), keys)) if slot == PaneFocus::Preview => (frame, Some(keys)),
+                Some(((_, true), _)) if slot == PaneFocus::Llm => continue,
+                _ => (rect, None),
+            };
             if rect.width > 0 {
                 let status = status.as_ref().filter(|_| slot == PaneFocus::Repl).map(|(w, held)| (w.as_str(), *held));
-                self.paint_border_row(buf, area, rect, slot, &reserved, status, focus_title_style, idle_title_style);
+                self.paint_border_row(buf, area, rect, slot, overview, &reserved, status, focus_title_style, idle_title_style);
             }
         }
 
@@ -363,6 +375,7 @@ impl ChromeView<'_> {
         area: ratatui::layout::Rect,
         rect: ratatui::layout::Rect,
         slot: PaneFocus,
+        overview: Option<bool>,
         reserved: &[(u16, String)],
         status: Option<(&str, bool)>,
         focus_title_style: Style,
@@ -375,8 +388,8 @@ impl ChromeView<'_> {
             end = reserved.iter().map(|(x, _)| *x).fold(end, u16::min);
         }
         let cells = end.saturating_sub(start) as usize;
-        let keys = self.focus == slot;
-        let (name, title) = self.pane_words(slot);
+        let keys = overview.unwrap_or(self.focus == slot);
+        let (name, title) = if overview.is_some() { ("overview".to_string(), Title::none()) } else { self.pane_words(slot) };
         let (help_context, help_bindings) = (self.help_context, self.help_bindings);
         let fitted = border_row::fit(cells, &name, &title, status, |room| keys.then(|| help::border(help_context, help_bindings, room)).flatten());
         write_title(buf, start, y, &fitted.left, cells as u16, if keys { focus_title_style } else { idle_title_style });

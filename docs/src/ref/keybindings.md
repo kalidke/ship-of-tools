@@ -40,6 +40,10 @@ quit key and Escape. Each does what it does when typed in the preview pane, and 
 takes the keyboard from the page. Every other key is the page's, `Primary+e` too, so an `.html` file shown in the preview cannot be edited from the window while its page shows. A key you rebind to one of these actions moves with it,
 unless it is one a page view cannot name (Enter, Tab, Space, Home and the like): that one is not passed on.
 
+The Projects overview (the page that fills the preview and the agent pane in Projects mode, [Modes](../guide/modes.md#The-overview)) takes the same
+keys the same way: it has them while the focus is on either pane it covers, `Ctrl+ArrowRight` from the navigation pane gives them to it,
+and `Ctrl+ArrowLeft` or `Escape` gives them back to the tree. The two covered panes are one stop for the arrow keys that move the focus.
+
 Limits, which a page loses to the window: Ctrl+Arrow (so it does not move the cursor by word in the page's text fields),
 F5, and Ctrl+`=`, Ctrl+`-` and Ctrl+`0` (the window's text size, not the page's zoom).
 - Escape inside a page is the window's, not the page's: it does what it does typed in the preview pane, undoing the
