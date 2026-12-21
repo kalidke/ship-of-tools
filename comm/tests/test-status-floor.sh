@@ -246,8 +246,10 @@ check "a nudged session's hand-run join reads working until its stop, under the 
 check "an AskUserQuestion answer inside the heartbeat throttle window still floors green" case_ask_user_question_within_throttle_window
 check "a parked question survives a foreign AskUserQuestion answer with no marker" case_parked_question_survives_a_foreign_askuserquestion_answer
 check "a dialog's answer ends its own question and no card the session stamped" case_a_dialogs_answer_ends_only_its_own_question
-check "a dialog's marker holds its row and its question, and a refused or textless stamp leaves none that ends anything" case_a_refused_or_textless_dialog_ends_nothing
-check "the first of two dialogs answered leaves the second's question and marker" case_two_dialogs_each_end_their_own_question
+check "with no card standing, a refused or textless dialog leaves no marker that ends anything" case_a_refused_or_textless_dialog_ends_nothing
+check "a dialog leaves a standing card exactly as it is, through its answer" case_a_dialog_leaves_a_standing_card_through_its_answer
+check "a dismissed dialog and the next typed prompt leave a standing card" case_a_dismissed_dialog_leaves_a_standing_card
+check "two dialogs leave a standing card, each answer ending nothing" case_two_dialogs_leave_a_standing_card
 check "a dismissed dialog's question ends at the person's next prompt, and no other row's or card" case_a_dismissed_dialog_ends_at_the_next_typed_prompt
 check "a tool call on a floor-less row writes nothing" case_tool_call_on_floorless_row_changes_nothing
 check "a tool call refreshes a stale stamp only, not a fresh one" case_tool_call_refreshes_old_stamp_only

@@ -86,7 +86,11 @@
 #                       name and the question's text: the proof that the
 #                       matching PostToolUse is THIS dialog's answer, and the
 #                       question that answer ends; a manual `blocked` sets no
-#                       variable and writes no marker
+#                       variable and writes no marker. A dialog's stamp never
+#                       replaces a question that stands: it is sent with no
+#                       text, the standing question is kept as it is, and the
+#                       marker holds no text, so the dialog's answer or
+#                       dismissal ends nothing
 #   waiting ["s"]       sets `waiting` and clears `question` (a wait says
 #                       nothing needs the user); no text keeps the wait's own
 #                       text, and with none of its own the stamp is refused,
@@ -193,13 +197,19 @@ _no_row() {
 # An unreadable registry is no evidence either way: every verb FAILs.
 UNREADABLE="FAILED: the registry could not be read; stamp discarded"
 [ -n "${NAME:-}" ] || _no_row
-rc=0; sot_registry_read "$NAME" >/dev/null || rc=$?
+rc=0; ENTRY="$(sot_registry_read "$NAME")" || rc=$?
 case "$rc" in 0) ;; 1) _no_row ;; *) echo "$UNREADABLE" >&2; exit 1 ;; esac
 # ${2+set}: distinguish an omitted text (keep the prior note) from an
 # explicit "" (clear it).
 HAVE=0; [ "${2+set}" = set ] && HAVE=1
 SUM="${2-}"
 ORIGIN="${COMM_STATUS_ORIGIN:-machine}"
+# A question dialog never replaces a standing question (the row holds one): the dialog's stamp then carries no text, which
+# `blocked` reads as keep what stands, and its marker, written from the same text, ends nothing. The row's own entry,
+# read just above, is the fact; the daemon's write takes the text as it finds it under its lock.
+if [ "$VERB" = blocked ] && [ -n "${SOT_COMM_ASKQ_ID:-}" ] && [ -n "$(printf '%s' "$ENTRY" | jq -r '.question // empty' 2>/dev/null)" ]; then
+    HAVE=1; SUM=""
+fi
 
 # The write: rows' one work-state write, `sotd work-state`. Free text reaches it
 # on stdin, never as an argument (Git Bash rewrites an argument that starts with

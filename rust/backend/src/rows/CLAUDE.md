@@ -421,14 +421,21 @@ its name:
   that turn's own; on a computer whose `sotd` is older than the hooks and skills in the shared comm home a typed prompt
   still clears the card, and a newer `sotd` with older hook scripts leaves a dialog's question standing after its
   answer; what Claude Code sends for a dialog that was dismissed has not been observed, and the prompt's consumption of
-  the marker does not depend on it. A clarifying dialog opened in a side turn replaces the standing card with its own
-  question (`docs/defects.md`, QUESTION-DIALOG-REPLACES-A-STANDING-CARD, open), now the commonest way a card is lost.
+  the marker does not depend on it. A dialog never replaces a standing question: when the row's entry holds one,
+  `comm-status.sh` sends the dialog's `blocked` with no text (the entry is the one it read for its row check), the
+  stamp keeps the standing text, options, recommendation, page and clauses as they are, and the marker holds no
+  text, so the dialog's answer or its dismissal ends nothing; with none standing the dialog's question is stamped and
+  ends as above. The read and the write are two steps, so a card ended between them (a card answer typed in those
+  milliseconds) leaves the dialog with no question stamped; two dialogs open at once with no card standing are one
+  case: the second finds the first's question standing and keeps it, the first's answer ends it, and the second shows
+  no red until it is answered; a Codex permission request raises the `dialog` fact and never reaches this stamp.
   Tests: `work_state::tests::{an_answered_question_goes_only_if_it_still_stands, the_daemons_answered_write_touches_only_an_entry_of_its_host}`,
   `ops::page_reply::tests::only_a_sent_answer_ends_its_question`, `tests/comm_wake.rs::{a_sent_card_answer_ends_the_question_it_answered,
   an_answer_that_was_not_sent_leaves_the_question_standing, a_held_answer_ends_its_question_when_typed_and_never_a_replaced_one,
   a_sent_card_answer_never_ends_another_computers_entry}` and the status-floor cases `case_ask_user_question_within_throttle_window`,
   `case_a_dialogs_answer_ends_only_its_own_question`, `case_a_refused_or_textless_dialog_ends_nothing`,
-  `case_two_dialogs_each_end_their_own_question` and `case_a_dismissed_dialog_ends_at_the_next_typed_prompt`; the typed-prompt
+  `case_a_dismissed_dialog_ends_at_the_next_typed_prompt`, `case_a_dialog_leaves_a_standing_card_through_its_answer`,
+  `case_a_dismissed_dialog_leaves_a_standing_card` and `case_two_dialogs_leave_a_standing_card`; the typed-prompt
   sentence is compared across its three full statements by `case_the_typed_prompt_sentence_is_the_same_in_the_three_full_statements`
   (`docs/defects.md`, TYPED-SIDE-QUESTION-WITHDRAWS-A-STANDING-CARD, Closed).
 - What makes a card (2026-12-03). A card is for a decision that parks the work (the kinds and the test for parking are

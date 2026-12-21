@@ -458,35 +458,60 @@ case_a_dialogs_answer_ends_only_its_own_question() {
     [ "$(question_text)" = "the card?" ] || { echo "    the card is '$(question_text)'"; return 1; }
     [ "$(askq_markers)" = 0 ] || { echo "    the answered dialog's marker stays"; return 1; }
 }
-# A stamp the row refuses (a question owing a decision page and naming none) and a payload with no question text leave
-# no marker that ends anything: the standing card the session stamped is not the dialog's.
+# With no question standing, a stamp the row refuses (a question owing a decision page and naming none) or a payload with
+# no question text writes no question and leaves no marker that ends anything; a marker an older script wrote holds
+# nothing at all, and the answer that finds it removes it and ends nothing.
 case_a_refused_or_textless_dialog_ends_nothing() {
     askq_clean
     local irrev='Tag it? Irreversible: the tag is public. Options: (a) tag; (b) wait. Recommend (a).'
-    seed idle; W "$GENUINE"; "$ST" blocked "the card?" >/dev/null; floor_now
+    seed idle; W "$GENUINE"
     B askq-6 "$irrev"
-    [ "$(askq_markers)" = 0 ] || { echo "    a refused stamp left a marker"; return 1; }
+    [ "$(askq_markers)" = 0 ] && [ -z "$(question_text)" ] || { echo "    a refused stamp left a marker or a question"; return 1; }
     HBQ askq-6
-    [ "$(question_text)" = "the card?" ] || { echo "    refused dialog: the card is '$(question_text)'"; return 1; }
     B askq-5 ""
+    [ "$(askq_markers)" = 0 ] && [ -z "$(question_text)" ] || { echo "    a textless dialog left a marker or a question"; return 1; }
     HBQ askq-5
-    [ "$(question_text)" = "the card?" ] || { echo "    textless dialog: the card is '$(question_text)'"; return 1; }
-    [ "$(askq_markers)" = 0 ] || { echo "    the textless dialog's marker stays"; return 1; }
-    # A marker an older script wrote holds nothing at all: it ends nothing and goes.
+    seed idle; W "$GENUINE"; "$ST" blocked "the card?" >/dev/null; floor_now
     : > "$SOT_COMM_HOME/state/askq-askq-old.marker"
     HBQ askq-old
     [ "$(question_text)" = "the card?" ] && [ "$(askq_markers)" = 0 ] || { echo "    an empty marker ended or stayed"; return 1; }
 }
-# Two dialogs of one message: the first one's answer ends the first's question, which is not the one standing, and
-# leaves the second's marker for the second's answer.
-case_two_dialogs_each_end_their_own_question() {
+# A question dialog never replaces the question that stands (the row holds one): the card is unchanged, byte for byte, while
+# the dialog is open, after its answer, and after its dismissal and the next typed prompt; its marker holds no text.
+CARD='Land it? Irreversible: the change is merged. Options: (a) merge; (b) wait. Recommend (a). Page: /project/decision.html'
+card_facts() { jq -c --arg n "$NAME" '.agents[$n] | [.question, .summary, .state]' "$REGISTRY"; }
+case_a_dialog_leaves_a_standing_card_through_its_answer() {
     askq_clean
-    seed idle; W "$GENUINE"; B askq-1 "First?"; B askq-2 "Second?"
+    seed idle; W "$GENUINE"; "$ST" blocked "$CARD" >/dev/null; floor_now
+    local before; before="$(card_facts)"
+    expect blocked/-/q/-/- card || return 1
+    B askq-1 "Which file?"
+    [ "$(card_facts)" = "$before" ] || { echo "    the open dialog changed the card: $(card_facts)"; return 1; }
+    expect blocked/-/q/-/- dialog-open || return 1
+    [ "$(wc -c < "$SOT_COMM_HOME/state/askq-askq-1.marker" | tr -d ' ')" = "$((${#NAME} + 1))" ] \
+        || { echo "    marker holds '$(cat "$SOT_COMM_HOME/state/askq-askq-1.marker")'"; return 1; }
     HBQ askq-1
-    [ "$(question_text)" = "Second?" ] || { echo "    after the first answer the question is '$(question_text)'"; return 1; }
-    [ "$(askq_markers)" = 1 ] || { echo "    the second dialog's marker is gone"; return 1; }
+    [ "$(question_text)" = "$CARD" ] && [ "$(askq_markers)" = 0 ] || { echo "    the answer ended the card or left its marker"; return 1; }
+    # The answer's own turn runs (working), the question is the card as it was.
+    expect working/user/q/-/- answered || return 1
+}
+case_a_dismissed_dialog_leaves_a_standing_card() {
+    askq_clean
+    seed idle; W "$GENUINE"; "$ST" blocked "$CARD" >/dev/null; floor_now
+    B askq-1 "Which file?"
+    W "$GENUINE"
+    [ "$(question_text)" = "$CARD" ] && [ "$(askq_markers)" = 0 ] || { echo "    the card is '$(question_text)', markers $(askq_markers)"; return 1; }
+    expect working/user/q/-/- typed || return 1
+}
+case_two_dialogs_leave_a_standing_card() {
+    askq_clean
+    seed idle; W "$GENUINE"; "$ST" blocked "$CARD" >/dev/null; floor_now
+    B askq-1 "First?"; B askq-2 "Second?"
+    [ "$(question_text)" = "$CARD" ] || { echo "    a dialog replaced the card: '$(question_text)'"; return 1; }
+    HBQ askq-1
+    [ "$(question_text)" = "$CARD" ] && [ "$(askq_markers)" = 1 ] || { echo "    the first answer ended the card or took the second's marker"; return 1; }
     HBQ askq-2
-    [ -z "$(question_text)" ] && [ "$(askq_markers)" = 0 ] || { echo "    the second answer left '$(question_text)'"; return 1; }
+    [ "$(question_text)" = "$CARD" ] && [ "$(askq_markers)" = 0 ] || { echo "    the second answer ended the card"; return 1; }
 }
 # A dialog the person dismissed leaves its marker; the row's next typed prompt ends the dialog's question if it still
 # stands (the marker is read, never the typed words), and takes only this row's markers and only for a person's prompt.

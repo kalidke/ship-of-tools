@@ -29,7 +29,8 @@ question line again, since any other marker line ends the question.
 
 A card also comes from a `blocked` stamp you run yourself, and from a question
 dialog Claude Code opens, which stamps the same fact for any question it
-carries: ask a clarification in the reply, not through the dialog. No hook
+carries (never over a card that stands: the dialog then leaves it as it is and its
+answer ends nothing): ask a clarification in the reply, not through the dialog. No hook
 infers a card from a question mark. `waiting` is for a job or a peer you await
 when no decision is owed; a purple row that is really waiting on the owner is a
 question they never see (decided 2026-09-19).
@@ -123,7 +124,7 @@ harness pauses: its PreToolUse hook sends `blocked` then `stop` — a real turn
 end, not a hold. The answer arrives as that tool's PostToolUse, which sends
 `prompt` with origin `user` (a typed prompt leaves a standing question alone) and
 then `answered` with the dialog's question, kept in a marker the PreToolUse hook
-dropped after its stamp: that ends the dialog's own question and no other. A
+dropped after its stamp: that ends the dialog's own question and no other, and none while a card stands. A
 dialog that was dismissed leaves its marker, which the next prompt your person
 types consumes the same way.
 
