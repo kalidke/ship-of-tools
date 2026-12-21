@@ -590,6 +590,54 @@ fn a_page_clicked_into_takes_the_keys_again_after_the_window_was_given_them_from
     assert_eq!(rig.server.reports("key"), ["a", "c"], "the page took a key typed while the window had them");
 }
 
+/// The window's calls move the keyboard only where its own program has it. A person clicks into the page and types in another
+/// program: the page hidden and shown again with `FocusView`, and `FocusParent`, leave the keys there, and the page is not told it
+/// has them. Back at the window `FocusView` gives them to the page; so it does from another view of the window; and a click into
+/// the page takes them from the other program, since it is the person who moves them.
+#[test]
+fn the_windows_calls_leave_the_keys_with_another_program() {
+    let mut rig = Rig::start(None);
+    let url = rig.page_url("/focus");
+    rig.open_helper(&url);
+    rig.tell(Tell::Show);
+    rig.server.wait_report("focusload", |_| true, 30.0);
+    rig.wait_page(RECT);
+    let container = rig.screen.children(rig.xid)[0];
+    let inner = rig.screen.children(container)[0];
+    let middle = (RECT.width as i32 / 2, RECT.height as i32 / 2);
+    rig.screen.click(middle.0, middle.1);
+    heard_more(&rig, "focus", 0, "no focus after the click");
+    rig.screen.motion(1500, 900);
+    let other = rig.screen.other_window_takes_the_keys(1500, 900);
+
+    for (calls, what) in [(vec![Tell::Hide, Tell::Show, Tell::FocusView], "a hide, a show and FocusView"), (vec![Tell::FocusParent], "FocusParent")] {
+        for call in calls {
+            rig.tell(call);
+        }
+        std::thread::sleep(Duration::from_millis(500));
+        assert_eq!(rig.screen.focus(), other, "{what} took the keys from the other program");
+    }
+    let (focus, blur) = (rig.server.reports("focus").len(), rig.server.reports("blur").len());
+    assert_eq!(blur, 1, "the page heard blur other than once, at the hide");
+
+    // the person comes back to the window, and the window gives the page the keys
+    rig.screen.focus_on(rig.xid);
+    rig.tell(Tell::FocusView);
+    heard_more(&rig, "focus", focus, "no focus once the person was back");
+    assert_eq!(rig.screen.focus(), inner, "the page was not given the keys once the person was back");
+    // another view of the window has them: its program is the window's
+    let view = rig.screen.window_takes_the_keys(rig.xid, 0, 0);
+    assert_eq!(rig.screen.focus(), view, "the window's other view was not given the keys");
+    rig.tell(Tell::FocusView);
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(rig.screen.focus(), inner, "the page was not given the keys another view of the window had");
+    // a person's click into the page takes them from anyone
+    rig.screen.focus_on(other);
+    rig.screen.click(middle.0, middle.1);
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(rig.screen.focus(), inner, "a click into the page did not take the keys from the other program");
+}
+
 /// A view hidden while it holds the keys gives them back, as X gives the window the focus when it unmaps the view: its page
 /// hears `blur`, and a show with no `FocusView` after it gives the page no `focus`, since the keys are the window's.
 #[test]

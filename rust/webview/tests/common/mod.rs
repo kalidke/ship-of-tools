@@ -311,8 +311,13 @@ impl Screen {
 
     /// Another program's window takes the keyboard: a small one of this connection, mapped at (`x`, `y`) of the screen.
     pub fn other_window_takes_the_keys(&self, x: i32, y: i32) -> u64 {
+        self.window_takes_the_keys(self.root, x, y)
+    }
+
+    /// A new window in `parent` takes the keyboard.
+    pub fn window_takes_the_keys(&self, parent: u64, x: i32, y: i32) -> u64 {
         unsafe {
-            let w = (self.xlib.XCreateSimpleWindow)(self.dpy, self.root, x, y, 50, 50, 0, 0, 0);
+            let w = (self.xlib.XCreateSimpleWindow)(self.dpy, parent, x, y, 50, 50, 0, 0, 0);
             (self.xlib.XMapWindow)(self.dpy, w);
             (self.xlib.XSetInputFocus)(self.dpy, w, xlib::RevertToParent, xlib::CurrentTime);
             (self.xlib.XSync)(self.dpy, 0);

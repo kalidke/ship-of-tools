@@ -226,7 +226,7 @@ impl Live {
         // A press in the page is a person going to type there: the keyboard goes to the page, as the window's own call gives it.
         // The window is told of each press, once: GTK follows a second press of a double click with a pseudo event of its own.
         wk.connect_button_press_event(|_, press| {
-            with_live(|l| l.focus(l.inner));
+            with_live(|l| l.focus_from_press());
             if press.event_type() == gtk::gdk::EventType::ButtonPress {
                 say(&Event::TookKeys);
             }
@@ -353,15 +353,32 @@ impl Live {
         let _ = self.view.load_url(&target);
     }
 
-    /// The keyboard goes to `window`; a key still down was begun elsewhere, and a press of it is not told as a chord here until
+    /// The window moves the keyboard to the view or takes it back (`FocusView`, `FocusParent`), which it may do only with the
+    /// keyboard its own program has: a person typing in another program keeps it there, whatever the window does with the view
+    /// meanwhile. A view refused the keyboard is as it was, and the window gives it again when a person comes back to it; a view
+    /// it is taken from gives up what it has.
+    fn focus_from_window(&mut self, window: u64) {
+        if self.x.focus_from_inside(self.parent, window) {
+            self.moved(window);
+        } else if window != self.inner {
+            self.give_up_keys();
+        }
+    }
+
+    /// A person pressed in the page: the keyboard goes there, from another program too.
+    fn focus_from_press(&mut self) {
+        self.x.focus(self.inner);
+        self.moved(self.inner);
+    }
+
+    /// The keyboard went to `window`; a key still down was begun elsewhere, and a press of it is not told as a chord here until
     /// it has been released, so a chord the window took is not taken again by the page it opens. X gives a key to the
     /// deepest window under the pointer that selects it, at or below the focus window, so a view the keys are not given
     /// to selects none: a pointer resting over the page does not take the window's keys.
-    fn focus(&mut self, window: u64) {
+    fn moved(&mut self, window: u64) {
         self.page.held.set(0);
         self.page.down_at_focus.set(if window == self.inner { self.x.keys_down() } else { [0; 32] });
         self.keys(window == self.inner);
-        self.x.focus(window);
         self.tell_gtk(window == self.inner);
     }
 
@@ -451,8 +468,8 @@ fn handle(command: Command) {
             let _ = l.view.set_bounds(rect(if l.parking.stand() == Stand::Parked { Live::parked_at(b) } else { b }));
         }),
         Command::Navigate(url) => with_live(|l| l.navigate(&url)),
-        Command::FocusView => with_live(|l| l.focus(l.inner)),
-        Command::FocusParent => with_live(|l| l.focus(l.parent)),
+        Command::FocusView => with_live(|l| l.focus_from_window(l.inner)),
+        Command::FocusParent => with_live(|l| l.focus_from_window(l.parent)),
         Command::Zoom(scale) => with_live(|l| l.zoom(scale)),
     }
 }

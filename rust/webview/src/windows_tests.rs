@@ -384,6 +384,34 @@ fn windows_view_takes_its_chord_before_the_page() {
     desk.pump_until("the key in the window", |app| app.log.iter().any(|l| l.contains("KeyK")));
 }
 
+/// The view tells the window that it got the focus (`TookKeys`) at the window's own `focus_view` and at a click into the page,
+/// each once, and nothing when the window takes the keys back; the click's keys are then the page's.
+#[test]
+#[ignore = "needs a logged-in Windows desktop with the WebView2 runtime, and a click on the test window's page"]
+fn windows_view_tells_that_it_took_the_keys() {
+    let mut desk = Desk::new();
+    let server = Server::start();
+    let (mut view, events) = desk.view(&url(&server, "/page"));
+    view.show();
+    desk.pump(500);
+    let told = |desk: &mut Desk, events: &Events| {
+        desk.pump(1000);
+        events.take().iter().filter(|e| **e == Event::TookKeys).count()
+    };
+    let _ = events.take();
+    view.focus_view();
+    assert_eq!(told(&mut desk, &events), 1, "focus_view was told other than once");
+    view.focus_parent();
+    assert_eq!(told(&mut desk, &events), 0, "the keys taken back were told as taken by the view");
+    // the person clicks into the page, within 60 s
+    println!("click into the page of the test window");
+    let clicked = (0..60).any(|_| desk.event_within(&events, 1000, |e| *e == Event::TookKeys));
+    assert!(clicked, "no click into the page was told in 60 s");
+    desk.pump(300);
+    press(&[0x48]);
+    desk.report(&server, "key", |k| k.eq_ignore_ascii_case("h"));
+}
+
 /// Every key the window's own table takes from a page, as the window sends them (a symbol is its unshifted key with Shift
 /// held), is told from the page as its chord, once, and never reaches it: the accelerator key event gives each, symbols
 /// included, on the US layout (a layout whose symbol keys sit elsewhere tells other chords: a stated limit).

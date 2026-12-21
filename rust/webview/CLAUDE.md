@@ -111,7 +111,12 @@ URL (a URL carries a grant).
    GTK. With the change the GTK window turns active and WebKit's view
    takes the focus, so the page hears `focus` when it is given the keys and `blur` when they are taken back (WebKit tells
    `focus` two or three times at once, for the view's focus, its window's activation and the first time its frame, as for
-   any window whose activation and focus come in one change). A view gives up the keys at every hide, a parked view's that
+   any window whose activation and focus come in one change). Both move the X focus only where the window's own program has it
+   (`Live::focus_from_window`, whose one look is `X::focus_from_inside`: the X focus is on the window, on a window inside it, such as
+   this view's or another view's, or on none, with the X server held from the look to the move): a person who types in
+   another program keeps the keys there whatever the window does with the view meanwhile. There `FocusView` changes nothing and
+   `FocusParent` has the view give up what it has, as a hide does; the window gives the keys again when the person comes back to it. A press in
+   the page is the person's own move and takes the keys from any program. A view gives up the keys at every hide, a parked view's that
    stays mapped included, and at a parked view's unmap at its bound (it can be given the keys with no show asked): the X
    focus goes to the window where the view has it, and stays where it is where another program has it; GTK is told the keys
    are gone, since otherwise it gives the page the focus again at the next show, with the keys at the window; and the key
@@ -134,6 +139,7 @@ URL (a URL carries a grant).
    the pointer over the view: the window gets the key and the page does not),
    `a_view_hidden_while_parked_gives_up_the_keys_at_once` (the page hears `blur`, and the X focus and a typed key are the
    window's, with the view still mapped), `a_hide_leaves_the_keys_with_another_program_that_took_them`,
+   `the_windows_calls_leave_the_keys_with_another_program` (a hide, a show and `FocusView`, then `FocusParent`; then a return, another view of the window and a press),
    `a_parked_view_unmapped_at_its_bound_gives_up_the_keys` (the next page loads with its document not focused, and the window
    gets a key typed with the pointer over it), `helper_ends_at_stdin_eof`, `a_page_sent_to_about_blank_stops_fetching_and_the_view_loads_the_next`
    (a hidden page's timers go on, slowed; an emptied one's stop, and the same helper loads the next page).
@@ -313,7 +319,8 @@ Limits of the Windows view:
   by the engine (`ERROR_INVALID_STATE`).
 - A build that fails leaves wry's hidden container window.
 - Not known: whether a page loaded into a hidden view is laid out at the rectangle given meanwhile, and so whether a script that measures once reads the pane's size, since the window now gives this view the pane's rectangle while it is hidden and none before a `Show`. The Windows view's code is unchanged; it builds, and has not been run with that.
-- `TookKeys` is compiled and not run: that WebView2 tells `GotFocus` at a click into the page is not measured. A `GotFocus` that arrives after the window has taken the keys back would mark the page as holding them until the next press or focus move.
+- `TookKeys` is compiled and not run: that WebView2 tells `GotFocus` at a click into the page and at `focus_view` is what the desktop test `windows_view_tells_that_it_took_the_keys` asks, and no one has run it. A `GotFocus` that arrives after the window has taken the keys back (two focus moves across the preview pane faster than WebView2 calls back; how long that takes is not known) moves the window's focus and its border to the preview pane and marks the page as holding the keys, so the keys typed next go to the preview pane until the next press or focus move.
+- Whether `focus_view` takes the keyboard from another program, as the Linux helper's does not, is not measured.
 
 ## Tests
 `cargo test -p sot-webview --locked` on any computer: every rule is pure (the Linux client's too, against stand-in helpers), and on Linux the crate builds
