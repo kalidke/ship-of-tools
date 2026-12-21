@@ -636,6 +636,9 @@ impl Env {
         if let Some(julia) = julia_binary().filter(|_| !extra.iter().any(|(k, _)| *k == "SOT_JULIA_BIN")) {
             command.arg(setenv("SOT_JULIA_BIN", std::ffi::OsStr::new(&julia)));
         }
+        for (k, v) in super::sotd::OWN_PREVIEW_PORTS.iter().filter(|(k, _)| !extra.iter().any(|(e, _)| e == k)) {
+            command.arg(setenv(k, std::ffi::OsStr::new(v)));
+        }
         for (k, v) in extra {
             command.arg(setenv(k, std::ffi::OsStr::new(v)));
         }

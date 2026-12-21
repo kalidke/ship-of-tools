@@ -24,8 +24,13 @@ pub fn sotd_program() -> PathBuf {
     sotd_exe()
 }
 
-/// A command for `sotd` with every inherited `SOT_` variable and `CLAUDE_CONFIG_DIR` removed, and `SOT_JULIA_BIN` set
-/// to [`julia_binary`] when one is found.
+/// The two preferred-port knobs of the preview servers, set to 0 for every test daemon: the daemon binds an ephemeral
+/// port at once, where on the default ports it retries each of its two preferred ones ten times 300 ms apart, about
+/// 6 s late on a computer where other daemons hold them. A test of those ports sets them itself.
+pub const OWN_PREVIEW_PORTS: [(&str, &str); 2] = [("SOT_DOCS_PORT", "0"), ("SOT_VIDEO_PORT", "0")];
+
+/// A command for `sotd` with every inherited `SOT_` variable and `CLAUDE_CONFIG_DIR` removed, `SOT_JULIA_BIN` set
+/// to [`julia_binary`] when one is found, and [`OWN_PREVIEW_PORTS`].
 pub fn sotd_command() -> Command {
     sotd_command_at(&sotd_exe())
 }
@@ -41,6 +46,7 @@ pub fn sotd_command_at(program: &Path) -> Command {
         }
     }
     cmd.env_remove("CLAUDE_CONFIG_DIR");
+    cmd.envs(OWN_PREVIEW_PORTS);
     if let Some(julia) = julia_binary() {
         cmd.env("SOT_JULIA_BIN", julia);
     }

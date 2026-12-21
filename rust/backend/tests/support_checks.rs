@@ -1,7 +1,8 @@
 #![cfg(target_os = "linux")]
 //! The shared support's own answers: the capsule and REPL host listings include what is the test's own and exclude the
 //! rest, a read that fails is never read as absence, a kill never signals a process whose identity changed after its
-//! pidfd opened, and the command it gives a daemon names the Julia binary the runner found.
+//! pidfd opened, and the command it gives a daemon names the Julia binary the runner found and the ports of its own for
+//! the preview servers.
 
 #[allow(dead_code, reason = "the shared fixture serves more suites than this one uses")]
 mod support;
@@ -26,6 +27,17 @@ fn a_daemon_is_handed_no_claude_config_dir_of_the_runner() {
         .get_envs()
         .any(|(name, value)| name == "CLAUDE_CONFIG_DIR" && value.is_none());
     assert!(removed, "the daemon's command keeps the runner's CLAUDE_CONFIG_DIR");
+}
+
+/// The command the support gives a daemon asks for ephemeral preview ports, so a test's daemon never retries the two
+/// preferred ports for about 6 s where other daemons hold them (a test of those ports sets its own).
+#[test]
+fn a_daemon_is_handed_ports_of_its_own_for_the_preview_servers() {
+    let cmd = support::sotd_command();
+    for knob in ["SOT_DOCS_PORT", "SOT_VIDEO_PORT"] {
+        let given = cmd.get_envs().find(|(name, _)| *name == knob).and_then(|(_, value)| value);
+        assert_eq!(given, Some(std::ffi::OsStr::new("0")), "{knob} is not 0 in the daemon's command");
+    }
 }
 
 /// A `/proc` the test writes: each pid's command line, or the error reading it gives.
