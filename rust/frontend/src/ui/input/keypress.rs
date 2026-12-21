@@ -4,7 +4,7 @@ use super::*;
 use std::ops::ControlFlow::{self, Break, Continue};
 use winit::event::KeyEvent;
 use winit::keyboard::ModifiersState;
-use crate::ui::keybindings::named_key_from_str;
+use crate::ui::keybindings::{chord_words, named_key_from_str};
 use crate::ui::input::global_keys::{confirm_quit_key, drawer_chords, help_key, layout_chords, navigation_chords, quit_chord, scroll_line_chords, table_scroll_key, window_chords};
 use crate::ui::nav::keys::nav_tree_key;
 use crate::ui::drawer::keys::drawer_pane_key;
@@ -190,7 +190,7 @@ fn prepare_keyboard_input(state: &mut State, modifiers: Modifiers, event: &Press
     let alt = modifiers.alt;
     let shift = modifiers.shift;
     let super_ = modifiers.super_;
-    let texts = key_texts(&event.logical_key, ctrl, alt, super_);
+    let texts = key_texts(&event.logical_key, modifiers);
     let base_key = event.key_without_modifiers();
     let context = state.help_context();
     let action = context.resolve(&state.bindings, &event.logical_key, Some(&base_key), Modifiers { ctrl, alt, shift, super_ });
@@ -238,14 +238,18 @@ pub(in crate::ui) type KeyTexts = (KeyCell, Option<KeyLog>);
 /// A key as the last-key cell and the log say it: its label, and its logged form, which is `None` for a key that types
 /// text. The one place that decides: a typed key's cell says `<typed>` and it writes no log line at all, so a password
 /// typed in any session leaves no character, no modifier and no repeat flag in the log; a key said as itself (Ctrl+k,
-/// Enter, Escape, the arrows) keeps its line. Every log line that carries a key goes through here
+/// Enter, Escape, the arrows) keeps its line, and its cell says the chord, the held modifiers first as the key tables
+/// write them (`Ctrl+=`, `Shift+Left`); the log's label is the key alone, the modifiers being fields of its line. Every log line that carries a key goes through here
 /// (`typed_keys_are_never_logged_or_shown`, `no_log_line_names_a_key_but_through_key_texts`); the types hold the cell and the two lines that take a `KeyLog`: only this function makes either from a key.
-pub(in crate::ui) fn key_texts(logical: &Key, ctrl: bool, alt: bool, super_: bool) -> KeyTexts {
-    if key_types_text(logical, ctrl, alt, super_) {
+pub(in crate::ui) fn key_texts(logical: &Key, modifiers: Modifiers) -> KeyTexts {
+    if key_types_text(logical, modifiers.ctrl, modifiers.alt, modifiers.super_) {
         (KeyCell("<typed>".into()), None)
     } else {
         let label = key_label(logical);
-        (KeyCell(label.clone()), Some(KeyLog { key: format!("{logical:?}"), label }))
+        // A letter is written small, as a binding's label writes it: a capital reads as Shift.
+        let key = if matches!(logical, Key::Character(s) if s.chars().count() == 1) { label.to_ascii_lowercase() } else { label.clone() };
+        let cell = chord_words(modifiers, key, cfg!(target_os = "macos"));
+        (KeyCell(cell), Some(KeyLog { key: format!("{logical:?}"), label }))
     }
 }
 

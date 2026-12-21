@@ -422,22 +422,7 @@ impl Chord {
         )
     }
     fn label(&self, mac: bool) -> String {
-        let mut parts = Vec::new();
-        for (set, name, glyph) in [
-            (self.ctrl, "Ctrl", "⌃"),
-            (self.alt, "Alt", "⌥"),
-            (self.shift, "Shift", "⇧"),
-            (
-                self.super_,
-                if cfg!(windows) { "Win" } else { "Super" },
-                "⌘",
-            ),
-        ] {
-            if set {
-                parts.push(if mac { glyph.into() } else { name.into() });
-            }
-        }
-        parts.push(match &self.key {
+        let key = match &self.key {
             // A letter key is written small, however a binding spells it: a capital reads as Shift.
             ChordKey::Char(s) => s.to_ascii_lowercase(),
             ChordKey::Named(n) => match n {
@@ -450,9 +435,28 @@ impl Chord {
                 NamedKey::PageDown => "PgDn".into(),
                 _ => format!("{n:?}"),
             },
-        });
-        parts.join(if mac { "" } else { "+" })
+        };
+        chord_words(Modifiers { ctrl: self.ctrl, alt: self.alt, shift: self.shift, super_: self.super_ }, key, mac)
     }
+}
+
+/// A chord in the words the key tables use: its held modifiers in the order Ctrl, Alt, Shift, Super (Win on Windows;
+/// glyphs, with nothing between the parts, on a Mac), then the key's own words. The one place those words are made, for
+/// a binding's label and for the last-key cell.
+pub(in crate::ui) fn chord_words(m: Modifiers, key: String, mac: bool) -> String {
+    let mut parts = Vec::new();
+    for (set, name, glyph) in [
+        (m.ctrl, "Ctrl", "⌃"),
+        (m.alt, "Alt", "⌥"),
+        (m.shift, "Shift", "⇧"),
+        (m.super_, if cfg!(windows) { "Win" } else { "Super" }, "⌘"),
+    ] {
+        if set {
+            parts.push(if mac { glyph.into() } else { name.into() });
+        }
+    }
+    parts.push(key);
+    parts.join(if mac { "" } else { "+" })
 }
 
 #[derive(Debug, Clone)]

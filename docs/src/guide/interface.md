@@ -188,7 +188,9 @@ modes. Details of each built-in mode are on the [Modes](modes.md) page.
   exists for it, `loading`, or `(no target for this row)` for rows such as
   sessions that cannot carry one.
 - **`key:`** shows the last key the window received, which helps when a
-  binding does not do what you expect. A key you type shows as `<typed>`.
+  binding does not do what you expect. A key held with Ctrl, Alt, Shift or
+  Super shows as the chord, as the key lists write it (`Ctrl+=`,
+  `Shift+Left`). A key you type shows as `<typed>`.
 - In Sessions mode, a tag in brackets after a session's name is the state of
   its supervised process: `[starting]`, `[ready]`, `[ending]`, `[stopped]` (no
   process has run for it yet), `[terminal]` (it ended and will not restart),

@@ -78,6 +78,11 @@ returns the label and the logged form together): it returns the cell's label and
 the `key pressed` line (debug) and the Help drawer's key line (debug) write only on `Some`. So at the default level the window
 writes no line that names a key. A key types text by `chord_types_text` for a character and for Space, and always for the
 Compose key (it marks a composed character as a dead key does); a named key other than those is said as itself. A key said as
+itself shows in the cell as the chord, its held modifiers first in the words the key lists use (`keybindings::chord_words`,
+the one function that makes them, for a binding's label as well): `Ctrl+=`, `Ctrl+Shift+k`, `Shift+Left`, `Alt+F5`, glyphs with
+nothing between them on a Mac; a letter is written small, and with no modifier held the cell is the key alone, as before. Shift
+is a modifier of a chord only: a character typed with Shift alone is typed text and says `<typed>`, and `key_texts` takes
+Shift for the cell and not for the rule. The log's label is the key alone, the modifiers being fields of its line. A key said as
 itself keeps its debug line, with its modifiers and time: Enter, Escape, Tab, Backspace, the arrows and the function keys,
 with or without Alt or Super (Alt+Up, Ctrl+Alt+Left), and a character pressed with Ctrl and no Alt, on a Mac as well, or with
 Command on a Mac. A modifier, lock or mode key pressed alone has no line and does not change the cell: Control, Shift, Alt,
@@ -93,8 +98,9 @@ as Space, which types a space in the session panes, the Terminal drawer and the 
 (Option on a Mac) is `<typed>`, and so with Super on Linux and Windows, so a binding on a character with them leaves no line.
 At debug the remaining lines' times show how long a password took between Enter presses and where a Backspace fell in it, and
 each key's frame (`text_layer.prepare`) and the presence line (`→ fe.presence`, at most every 5 s) time every key. Pinned by
-`keypress::tests::typed_keys_are_never_logged_or_shown` (the rule, one expected value per row, red when a typed key keeps its
-line), `layout_help_tests::typed_keys_in_the_help_search_write_no_help_line` (the Help drawer's typed path) and
+`keypress::tests::typed_keys_are_never_logged_or_shown` (the rule, one expected value per row, each with and without Shift, red when a typed key keeps its
+line), `keypress::tests::the_cell_says_the_whole_chord_of_a_key_that_types_no_text` (what the cell says: typed keys, chords with each
+modifier, named keys bare and with modifiers; red when the cell drops the modifiers), `layout_help_tests::typed_keys_in_the_help_search_write_no_help_line` (the Help drawer's typed path) and
 `no_log_line_names_a_key_but_through_key_texts`, a tripwire for a log line that names a raw key: it fails on a `tracing::` macro
 that names `logical_key`, `event.text`, `text_with_all_modifiers` or `Key::Character` with no `key_texts(` call in it, in the line
 the macro starts on or in the two lines before that, and it does not catch a renamed variable, a Debug of a whole event, a
