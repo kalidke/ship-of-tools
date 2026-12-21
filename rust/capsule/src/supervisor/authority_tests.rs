@@ -68,16 +68,29 @@ fn a_completion_answer_belongs_to_the_run_it_was_admitted_for() {
     assert_eq!(shared.wait_end(second).outcome, EndRunOutcome::Ended);
 }
 
-/// The daemon's cell orders a supervisor's runs by their ids: one supervisor mints each run's id with `now_v7`, so every
-/// id is strictly greater than the last, whatever the clock's resolution.
+/// The daemon's cell orders a supervisor's runs by their ids: one supervisor mints each run's id with `mint_run_id`, so
+/// every id is strictly greater than the last, whatever the clock's resolution.
 #[test]
 fn runs_minted_by_one_supervisor_order_by_time() {
-    let mut last = uuid::Uuid::now_v7();
+    let shared = Shared::new();
+    let mut last = shared.mint_run_id();
     for _ in 0..10_000 {
-        let next = uuid::Uuid::now_v7();
+        let next = shared.mint_run_id();
         assert!(next > last, "{next} does not order after {last}");
         last = next;
     }
+}
+
+/// The library's ids can repeat or step back inside one of its time steps; the mint takes another id and never gives one
+/// that does not order after the last.
+#[test]
+fn a_mint_whose_source_repeats_or_steps_back_still_orders_each_run_after_the_last() {
+    let shared = Shared::new();
+    let ids = [10u128, 10, 9, 11, 11, 5, 12].map(uuid::Uuid::from_u128);
+    let mut drawn = ids.into_iter();
+    let given: Vec<String> = (0..3).map(|_| shared.mint_run_id_from(|| drawn.next().expect("the source ran dry"))).collect();
+    let want: Vec<String> = [10u128, 11, 12].map(|n| uuid::Uuid::from_u128(n).to_string()).to_vec();
+    assert_eq!(given, want);
 }
 
 /// An end is admitted only while the run is open: `close_run` closes admission and reports, under the same lock, whether

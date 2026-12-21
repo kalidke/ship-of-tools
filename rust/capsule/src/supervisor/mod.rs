@@ -424,7 +424,7 @@ fn run_agent(config: &SuperviseConfig, shared: &Shared, row: &Arc<RowRun>, agent
     let (kill, commands) = mpsc::channel();
     let signals = Arc::new(RunSignals::default());
     // Each agent start is a run of its own on the row socket, ordered by its UUIDv7.
-    let run_id = uuid::Uuid::now_v7().to_string();
+    let run_id = shared.mint_run_id();
     row.set_run(run_id.clone());
     signals.attach_row(Arc::clone(row));
     if !shared.run_begins(run_id, kill, Arc::clone(&signals)) {

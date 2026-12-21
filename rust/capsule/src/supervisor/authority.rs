@@ -37,6 +37,8 @@ struct Inner {
     run_over: bool,
     /// The last run that began: a resting supervisor reports it, so the daemon can tell the run a rest follows from a newer one.
     last_run: Option<String>,
+    /// The last id [`Shared::mint_run_id`] gave: the next is greater, so a supervisor's runs order by their ids.
+    minted: uuid::Uuid,
     /// The unix second the terminal last took typed input, recorded at most once an [`INPUT_PACE`]; kept across
     /// runs, in memory only.
     input_at: Option<u64>,
@@ -96,6 +98,7 @@ impl Shared {
                 run: None,
                 run_over: false,
                 last_run: None,
+                minted: uuid::Uuid::nil(),
                 input_at: None,
                 input_noted: None,
                 ending: None,
@@ -180,6 +183,25 @@ impl Shared {
         inner.run = Some(LiveRun { id, kill, signals });
         Self::note(&mut inner);
         true
+    }
+
+    /// The id of the next run: a UUIDv7 greater than every id this supervisor minted before, since the daemon's cell
+    /// orders a supervisor's runs by their ids. The library's own ids can step back within one of its time steps, so
+    /// the mint keeps the last id and takes another while the new one is not greater.
+    pub(super) fn mint_run_id(&self) -> String {
+        self.mint_run_id_from(uuid::Uuid::now_v7)
+    }
+
+    /// [`Shared::mint_run_id`] over `source`, the ids it draws from.
+    pub(super) fn mint_run_id_from(&self, mut source: impl FnMut() -> uuid::Uuid) -> String {
+        let mut inner = self.lock();
+        loop {
+            let id = source();
+            if id > inner.minted {
+                inner.minted = id;
+                return id.to_string();
+            }
+        }
     }
 
     /// The run ended with the agent gone: the supervisor rests until a reset or a stop.

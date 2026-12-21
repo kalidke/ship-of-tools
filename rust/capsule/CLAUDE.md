@@ -178,7 +178,9 @@ A test of a Windows or macOS arm runs on the hosted runner for its OS;
     - Phases: `starting`, `ready` (derived: the run's loop found the agent alive `READY_AFTER`, 2 s, after it started,
       so an agent that writes its error and exits sooner was never ready), `ending`, `ended_no_respawn` (the agent is
       gone because an end was asked for; only a reset or a stop remains) and `terminal` (sticky; no run is admitted).
-      A run id is a UUIDv7 minted at each agent start; a resting supervisor reports the run it rests on, and one
+      A run id is a UUIDv7 minted at each agent start, greater than every id the supervisor minted before (the library's
+      ids can step back inside one of its time steps, so the mint takes another while the new one is not greater;
+      `Shared::mint_run_id`); a resting supervisor reports the run it rests on, and one
       restarted with `--resume` over a requested end names no run.
     - `row.status` answers `{phase, run?, input_at?}` at once. `input_at` is the unix second the terminal last took
       typed input: the run's loop tells the management once for a pass that took input with bytes from the driver
