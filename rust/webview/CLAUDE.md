@@ -11,7 +11,7 @@ other platform, on a Wayland window and on a Linux window with no helper beside 
 with words, and `available` says the same before a view is asked for.
 
 Owns: the `View` trait (`show`, `hide`, `set_bounds` with a rectangle of the window's client area in physical pixels (`Bounds`: the view's top left corner and its size), `set_zoom` with the window's scale, `navigate`,
-`focus_view`, `focus_parent`), the `Event` queue (`Chord(index)`, `Outside(url)`, `Gone(words)`; the window keeps
+`focus_view`, `focus_parent`), the `Event` queue (`Chord(index)`, `TookKeys`, `Outside(url)`, `Gone(words)`; the window keeps
 a clone of `Events` and drains it in its frame upkeep, and every push calls the window's wake), `Spec` (what a view is built
 with, hidden), `available`, `open`, the origin rule and the fragment rule (`rules`), the dead proxy and WebView2's browser arguments and data folder
 (`rules`; only this crate calls them), the neutral chord's data (`chord`), the Windows view (`windows`), the lines between the
@@ -68,7 +68,8 @@ URL (a URL carries a grant).
    incognito, with developer tools and the engine's own accelerator keys off, the data folder of guarantee 6, the
    arguments of guarantee 5, and no IPC handler, so the page has no `window.ipc`. It queues nothing for a page
    that loaded or for a navigation the view itself cancelled (a refusal of guarantee 10, already told as `Outside`), and
-   `Gone(words)` for any other failed load, when the engine's browser or render process ends, and when the page closes its own window. A hide and a show keep the page's state, a redraw of the
+   `Gone(words)` for any other failed load, when the engine's browser or render process ends, and when the page closes its own window. It queues `TookKeys` when WebView2 says the view got the focus (the controller's `GotFocus`, `add_GotFocus`):
+   at a click into the page, and also after the window's own `focus_view`, which WebView2 does not tell apart; the window drops one for keys it has already recorded there. That callback is compiled and has not been run. A hide and a show keep the page's state, a redraw of the
    window still arrives while the view covers its client area, and a key pressed while wry pumps the window's messages
    inside the build is delivered after it. `set_zoom` does nothing: WebView2 follows the monitor's scale, and bounds are
    physical pixels. Tests (desktop, `#[ignore]`d): `windows_view_shows_hides_and_keeps_its_page` (with `navigate`,
@@ -118,11 +119,13 @@ URL (a URL carries a grant).
    it included, until the window gives it the keys or a click does. X gives a key to the deepest window under the pointer that selects it, at or below the focus
    window, so the view's two X windows select no key event from `Open` until `FocusView` and again after `FocusParent`: a
    pointer resting over a view that does not hold the keys takes none of the window's. A press in the page gives the view the keyboard (the
-   helper's button-press handler, no window manager needed), and the window gives it back with `FocusParent`. The helper ends when its standard input ends (the window's end is the end of its pipe) and
+   helper's button-press handler, no window manager needed), as `FocusView` does (the page hears `focus`, its document focused), and the helper says `TookKeys`, once for each press, one while the view has the keys already included, and
+   nothing at `FocusView`, so the window's record of which pane has the keys can follow; the window gives the keyboard back with `FocusParent`. The helper ends when its standard input ends (the window's end is the end of its pipe) and
    the rectangle is the window's. Tests (under Xvfb, the Tests section): `helper_embeds_in_a_foreign_window` (which places it at an offset too), `a_page_lays_out_at_the_panes_size_from_its_first_report` (a page that reports its inner size after a view built at the window's area is given the pane's: pins `Show`'s second rectangle, and covers a second page and a return in a moved pane), `a_page_that_measures_itself_once_reads_the_panes_size_in_every_order_of_the_window` (a script in the page's head and its load event read the rectangle given to `Open`, and the one given while hidden before a `Navigate`, with the load finished before the show: pins `Hide`'s shown widget), `a_view_built_at_another_rectangle_has_its_page_measure_the_rectangle_it_is_given_while_hidden` (pins the build's shown widget), 
    `helper_built_hidden_shows_nothing_until_shown`, `helper_navigate_keeps_the_fragment`,
    `helper_focus_calls_move_the_keys`, `a_view_without_the_keys_takes_none_under_the_pointer` (a view at an offset rectangle, the
    pointer over it, the window's focus, a key), `a_click_into_the_page_gives_it_the_keys`,
+   `a_press_in_the_page_tells_the_window_it_took_the_keys_and_focuses_the_page` (none at the window's own calls, one for a press, two for a double click),
    `helper_page_hears_focus_and_blur_when_the_window_moves_the_keys` (two rounds of `FocusView` and `FocusParent` and a click
    into the page: each blur heard with the document not focused, each focus with it focused),
    `a_page_hidden_with_the_keys_hears_blur_and_no_focus_at_the_next_show`,
@@ -287,10 +290,8 @@ Limits of the helper: a shifted digit
 or other symbol is not a chord on Linux (GDK reports its symbol). A page hears of the keys only from the window's
 `FocusView` and `FocusParent`, a click into it and a hide: when another program takes the keys while the page holds them,
 the page hears no `blur`, keeps its caret and its `:focus` style, and `document.hasFocus()` stays true until the window
-next gives or takes the keys or hides the view. The return from the other program ends it only where the window gave the page
-the keys, since the window then gives them again; of a click into the page the window does not know, so after such a click the
-page still draws its caret when the window has the X focus again, while typed keys go to the window's focused pane (to the page
-while the pointer is over it)
+next gives or takes the keys or hides the view. At the return from the other program the window gives the page the keys
+again where its record says the page has them, given by the window or taken by a click (`TookKeys`)
 (LINUX-VIEW-PAGE-NOT-TOLD-ANOTHER-PROGRAM-HAS-THE-KEYS; seen once by hand under mutter 50.1 as the X window manager of its
 Xwayland, where the page's `focus` and `blur` at `FocusView` and `FocusParent` were as under Xvfb). A link a person clicks inside a page's own frame, to another
 origin, is said as `Outside` like one in the page. Not measured: that WebKitGTK marks a touch or a keyboard activation of a link as started by a person, a window manager
@@ -311,6 +312,7 @@ Limits of the Windows view:
   by the engine (`ERROR_INVALID_STATE`).
 - A build that fails leaves wry's hidden container window.
 - Not known: whether a page loaded into a hidden view is laid out at the rectangle given meanwhile, and so whether a script that measures once reads the pane's size, since the window now gives this view the pane's rectangle while it is hidden and none before a `Show`. The Windows view's code is unchanged; it builds, and has not been run with that.
+- `TookKeys` is compiled and not run: that WebView2 tells `GotFocus` at a click into the page is not measured. A `GotFocus` that arrives after the window has taken the keys back would mark the page as holding them until the next press or focus move.
 
 ## Tests
 `cargo test -p sot-webview --locked` on any computer: every rule is pure (the Linux client's too, against stand-in helpers), and on Linux the crate builds

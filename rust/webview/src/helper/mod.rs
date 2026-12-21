@@ -224,8 +224,12 @@ impl Live {
             glib::Propagation::Proceed
         });
         // A press in the page is a person going to type there: the keyboard goes to the page, as the window's own call gives it.
-        wk.connect_button_press_event(|_, _| {
+        // The window is told of each press, once: GTK follows a second press of a double click with a pseudo event of its own.
+        wk.connect_button_press_event(|_, press| {
             with_live(|l| l.focus(l.inner));
+            if press.event_type() == gtk::gdk::EventType::ButtonPress {
+                say(&Event::TookKeys);
+            }
             glib::Propagation::Proceed
         });
         // wry's container and WebKit's window both paint black when mapped; with no background the server keeps what is

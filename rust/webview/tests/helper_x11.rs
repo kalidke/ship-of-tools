@@ -522,6 +522,45 @@ fn helper_page_hears_focus_and_blur_when_the_window_moves_the_keys() {
     assert_eq!(blur, ["false"; 3], "one blur for each taking back, with the document not focused");
 }
 
+/// A press in the page tells the window it took the keys (`TookKeys`), once for each press, a press while the view has them
+/// already included (the window drops that one); the window's own `FocusView` tells nothing. The page ends as after the window's
+/// call: it hears `focus` with its document focused, and the next press takes nothing of that away.
+#[test]
+fn a_press_in_the_page_tells_the_window_it_took_the_keys_and_focuses_the_page() {
+    let mut rig = Rig::start(None);
+    let url = rig.page_url("/focus");
+    rig.open_helper(&url);
+    rig.tell(Tell::Show);
+    rig.server.wait_report("focusload", |_| true, 30.0);
+    rig.wait_page(RECT);
+    // how many times the window has been told in all, once `want` have come, and any more that follow
+    let told = |rig: &mut Rig, want: usize| {
+        let count = |rig: &mut Rig| rig.helper().events.iter().filter(|e| **e == Event::TookKeys).count();
+        let end = Instant::now() + Duration::from_secs(10);
+        while count(rig) < want && Instant::now() < end {
+            rig.helper().drain_for(0.1);
+        }
+        rig.helper().drain_for(0.5);
+        count(rig)
+    };
+    rig.tell(Tell::FocusView);
+    heard_more(&rig, "focus", 0, "no focus after FocusView");
+    rig.tell(Tell::FocusParent);
+    heard_more(&rig, "blur", 0, "no blur after FocusParent");
+    assert_eq!(told(&mut rig, 0), 0, "the window's own focus calls were told back as a press");
+    let focus = rig.server.reports("focus").len();
+    // the second press falls within the double click's time of the first, where GTK sends one more event of its own
+    for (presses, all) in [(1, 1), (2, 3)] {
+        for _ in 0..presses {
+            rig.screen.click(RECT.width as i32 / 2, RECT.height as i32 / 2);
+        }
+        assert_eq!(told(&mut rig, all), all, "a press told the window other than once");
+    }
+    heard_more(&rig, "focus", focus, "no focus after the press");
+    assert!(rig.server.reports("focus").iter().all(|v| v == "true"), "the document was not focused at a focus");
+    assert_eq!(rig.server.reports("blur").len(), 1, "a press took the focus from the page");
+}
+
 /// A view hidden while it holds the keys gives them back, as X gives the window the focus when it unmaps the view: its page
 /// hears `blur`, and a show with no `FocusView` after it gives the page no `focus`, since the keys are the window's.
 #[test]
@@ -987,13 +1026,14 @@ fn helper_tells_only_web_addresses_outside() {
         std::thread::sleep(Duration::from_secs(1));
         rig.screen.click(200, 200);
         rig.helper().wait_event(|e| *e == Event::Outside(web.clone()), 20.0);
-        let told = rig.helper().events.len();
+        // a click is also told as the keys taken, which is not what is counted here
+        let told = rig.helper().events.iter().filter(|e| **e != Event::TookKeys).count();
         rig.tell(Tell::Navigate(rig.page_url(&format!("/link?to={other}"))));
         std::thread::sleep(Duration::from_secs(1));
         rig.screen.click(200, 200);
         rig.helper().drain_for(2.0);
         let events = rig.helper().events.clone();
-        assert_eq!(events.len(), told, "{other} was told outside: {events:?}");
+        assert_eq!(events.iter().filter(|e| **e != Event::TookKeys).count(), told, "{other} was told outside: {events:?}");
     }
 }
 

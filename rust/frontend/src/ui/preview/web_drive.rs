@@ -24,11 +24,13 @@ pub(in crate::ui) struct PaneView {
     /// The window's focus is on the page (the preview pane focused, the page shown), and the page has the keys.
     focused: bool,
     keys: bool,
+    /// The pane a click into the page took the focus from, until the focus moves again: a press outside the page gives it back.
+    clicked_from: Option<PaneFocus>,
 }
 
 impl PaneView {
     pub(in crate::ui) fn of_window(window: &MainWindow, wake: &MainWake) -> Self {
-        Self { holder: ViewHolder::of_window(window, wake), placed: None, rect: None, given: None, chords: Vec::new(), told: Vec::new(), focused: false, keys: false }
+        Self { holder: ViewHolder::of_window(window, wake), placed: None, rect: None, given: None, chords: Vec::new(), told: Vec::new(), focused: false, keys: false, clicked_from: None }
     }
 
     #[cfg(test)]
@@ -45,18 +47,19 @@ impl PaneView {
     /// Told only at a change, so a click on the window that took them back is not undone.
     fn follow_focus(&mut self, focused: bool) {
         if std::mem::replace(&mut self.focused, focused) != focused {
-            self.keys = focused;
+            (self.keys, self.clicked_from) = (focused, None);
             self.holder.with_view(|v| if focused { v.focus_view() } else { v.focus_parent() });
         }
     }
 
     /// A press on the window outside the page takes the keys back, from a page a click of the person's gave them to as well;
-    /// they stay with the window until the focus moves.
-    pub(in crate::ui) fn took_back(&mut self) {
+    /// they stay with the window until the focus moves. Answers the pane such a click had taken the focus from, if any.
+    pub(in crate::ui) fn took_back(&mut self) -> Option<PaneFocus> {
         self.keys = false;
         if self.shown() {
             self.holder.with_view(|v| v.focus_parent());
         }
+        self.clicked_from.take()
     }
 
     /// The window regained the OS focus: the page has the keys again where it had them.
@@ -80,7 +83,7 @@ impl PaneView {
         let was_shown = std::mem::replace(&mut self.placed, at).is_some();
         if at.is_none() {
             // a hidden view has lost the keys: the frame that shows it again gives them back where the focus is still here
-            (self.focused, self.keys) = (false, false);
+            (self.focused, self.keys, self.clicked_from) = (false, false, None);
         }
         self.holder.with_view(|v| match at {
             Some(_) if was_shown => {}
@@ -227,8 +230,40 @@ impl State {
             match event {
                 sot_webview::Event::Chord(index) => self.pane_page.told.push(index),
                 sot_webview::Event::Gone(words) => self.pane_web_event(Event::Gone(words)),
+                sot_webview::Event::TookKeys => self.pane_page_took_keys(),
                 sot_webview::Event::Outside(_) => {}
             }
+        }
+    }
+
+    /// A person's click into the shown page gave it the keys: the focus moves to the preview pane, as the window's own key moves
+    /// it, and the page is not given the keys again.
+    fn pane_page_took_keys(&mut self) {
+        // a view that is not shown has none to take, and one that holds them already (the next click, and on Windows the
+        // view's word of the keys the window gave it) moves nothing
+        if !self.pane_page.shown() || self.pane_page.keys {
+            return;
+        }
+        (self.pane_page.focused, self.pane_page.keys) = (true, true);
+        self.pane_page.clicked_from = Some(self.focus_prompts.focus()).filter(|from| *from != PaneFocus::Preview);
+        self.set_focus(PaneFocus::Preview);
+        self.window.request_redraw();
+    }
+
+    /// A press on the window outside the page: the keys are the window's again, and the focus a click into the page moved is back
+    /// on the pane it was taken from, where that pane is still drawn; a pane the press is in then takes it as at any press.
+    pub(in crate::ui) fn take_keys_from_page(&mut self) {
+        let Some(from) = self.pane_page.took_back() else { return };
+        let rects = self.pane_rects;
+        let rect = match from {
+            PaneFocus::NavTree => rects.nav,
+            PaneFocus::Preview => rects.preview,
+            PaneFocus::Llm => rects.llm,
+            PaneFocus::Repl => rects.repl,
+        };
+        if rect.width > 0 && rect.height > 0 {
+            self.set_focus(from);
+            self.window.request_redraw();
         }
     }
 
@@ -236,7 +271,7 @@ impl State {
     pub(in crate::ui) fn run_page_chords(&mut self, event_loop: &ActiveEventLoop) {
         for index in std::mem::take(&mut self.pane_page.told) {
             if let Some(chord) = self.pane_page.chords.get(index).copied() {
-                // the page has the keys (a click may have given them unseen), so the frame that follows the focus away takes them back
+                // the page has the keys (a chord came from it), so the frame that follows the focus away takes them back
                 (self.pane_page.focused, self.pane_page.keys) = (true, true);
                 self.focus_prompts.set_focus(PaneFocus::Preview);
                 crate::ui::input::keypress::page_chord(self, event_loop, chord);
@@ -250,7 +285,7 @@ impl PaneView {
     /// A view of the recorder (`ViewHolder::recording`); `made` lists what it was asked to make.
     pub(in crate::ui) fn recording() -> (Self, std::rc::Rc<std::cell::RefCell<Vec<crate::ui::home_drive::Made>>>) {
         let (holder, made) = ViewHolder::recording(None);
-        (Self { holder, placed: None, rect: None, given: None, chords: Vec::new(), told: Vec::new(), focused: false, keys: false }, made)
+        (Self { holder, placed: None, rect: None, given: None, chords: Vec::new(), told: Vec::new(), focused: false, keys: false, clicked_from: None }, made)
     }
 }
 

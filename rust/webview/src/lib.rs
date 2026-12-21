@@ -40,6 +40,10 @@ pub struct Bounds {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Event {
     Chord(usize),
+    /// The view has the keys by a pointer press in it, which the window did not see: the window's record of which pane has the
+    /// keys follows. On Linux told for each such press, whether or not the view already had them; on Windows each time the
+    /// view gets the focus, the window's own `focus_view` included.
+    TookKeys,
     /// A navigation off the granted origin, a new window or a download, refused in the view: its URL, for the browser.
     Outside(String),
     /// The view ended; the words say why. The window builds a new one at its next press.

@@ -437,6 +437,58 @@ impl State {
         Ok(())
     }
 
+    /// A person's click into the page gives it the keys, and the view tells the window (`TookKeys`): the focus moves to the
+    /// preview pane at once, the help context with it, and the page is not given the keys a second time. A press on the window
+    /// takes the keys back and the focus with them: to the pane the click took it from, and to the agent pane where the press
+    /// is in it. The event from a view that is not shown changes nothing.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn a_click_into_the_page_moves_the_focus_to_its_pane_and_a_click_outside_moves_it_back(&mut self, event_loop: &winit::event_loop::ActiveEventLoop) -> Result<()> {
+        use winit::event::{ElementState, MouseButton};
+        let (_sent, made, probe) = self.pane_page_shown()?;
+        self.set_focus(PaneFocus::NavTree);
+        self.redraw()?;
+        let given = || probe.calls().iter().filter(|c| **c == Call::FocusView).count();
+        let before = given();
+        let click_in = |s: &mut Self| {
+            made.borrow()[0].events.push(sot_webview::Event::TookKeys);
+            s.drain_pane_view();
+        };
+        let click_out = |s: &mut Self, pane: ratatui::layout::Rect| {
+            let (x, y) = (pane.x as f32 + pane.width as f32 / 2.0, pane.y as f32 + pane.height as f32 / 2.0);
+            s.pointer.moved_to((s.canvas.origin_x() + x * s.canvas.cell_w(), s.canvas.origin_y() + y * s.canvas.cell_h()));
+            for state in [ElementState::Pressed, ElementState::Released] {
+                crate::ui::input::mouse::mouse_input(s, event_loop, state, MouseButton::Left);
+            }
+        };
+        // a second click, with the keys there already, changes nothing
+        for click in 1..=2 {
+            click_in(self);
+            anyhow::ensure!(self.focus_prompts.focus() == PaneFocus::Preview, "after click {click} into the page the focus is on {:?}", self.focus_prompts.focus());
+            anyhow::ensure!(self.help_context().pane == crate::ui::input::help::Pane::Preview, "the help context did not follow click {click}");
+            self.redraw()?;
+        }
+        anyhow::ensure!(given() == before, "the page, which took the keys itself, was given them again: {:?}", probe.calls());
+        // a press on the navigation pane, which starts nothing of its own
+        click_out(self, self.pane_rects.nav);
+        anyhow::ensure!(self.focus_prompts.focus() == PaneFocus::NavTree, "a click outside left the focus on {:?}", self.focus_prompts.focus());
+        self.redraw()?;
+        anyhow::ensure!(probe.calls().last() == Some(&Call::FocusParent) && given() == before, "a click outside did not give the window the keys: {:?}", probe.calls());
+        // a press in the agent pane, which takes the focus at any press
+        click_in(self);
+        self.redraw()?;
+        anyhow::ensure!(self.focus_prompts.focus() == PaneFocus::Preview, "a later click into the page left the focus on {:?}", self.focus_prompts.focus());
+        self.pane_rects.llm = self.pane_rects.repl; // this window's layout has no agent pane: the press finds one where the drawer is
+        click_out(self, self.pane_rects.llm);
+        anyhow::ensure!(self.focus_prompts.focus() == PaneFocus::Llm, "a click in the agent pane left the focus on {:?}", self.focus_prompts.focus());
+        // a view that is not shown tells nothing the window follows
+        self.pane_page.place(None);
+        click_in(self);
+        anyhow::ensure!(self.focus_prompts.focus() == PaneFocus::Llm, "a view that is not shown moved the focus to {:?}", self.focus_prompts.focus());
+        // the press in the agent pane selected there: one elsewhere leaves the next fixture none
+        click_out(self, self.pane_rects.nav);
+        Ok(())
+    }
+
     /// A press on the window takes the keys from the page and the focus stays on its pane: the keys are not given back until
     /// the focus has moved away and returned, and the window's regained OS focus gives the page none it does not hold.
     #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
@@ -453,7 +505,7 @@ impl State {
         self.focus_prompts.set_focus(PaneFocus::Preview);
         self.redraw()?;
         anyhow::ensure!(probe.calls().last() == Some(&Call::FocusView), "a return of the focus did not give the page the keys: {:?}", probe.calls());
-        // a person's click into the page gave it the keys without the window's knowing: a press on the window takes them
+        // a person's click into the page gave it the keys and the window has not heard of it yet: a press on the window takes them
         self.focus_prompts.set_focus(PaneFocus::NavTree);
         self.redraw()?;
         self.pane_page.took_back();

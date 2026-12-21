@@ -158,6 +158,7 @@ impl ApplicationHandler for FixturesDriver {
             ("held_repeating_actions_act_again", State::held_repeating_actions_act_again),
             ("a_repeat_follows_its_press", State::a_repeat_follows_its_press),
             ("the_help_chord_told_from_a_page_shows_the_actions_box_over_it", State::the_help_chord_told_from_a_page_shows_the_actions_box_over_it),
+            ("a_click_into_the_page_moves_the_focus_to_its_pane_and_a_click_outside_moves_it_back", State::a_click_into_the_page_moves_the_focus_to_its_pane_and_a_click_outside_moves_it_back),
             ("the_actions_that_pass_their_key_on", State::the_actions_that_pass_their_key_on),
         ] {
             if self.outcome.as_ref().is_some_and(|r| r.is_ok()) {
@@ -187,8 +188,8 @@ impl ApplicationHandler for FixturesDriver {
 }
 
 /// A window key told by a page in the preview, a press on the window and the window's regained focus, each through the
-/// handler's own path (`redraw_requested`, `mouse_input`, `WindowEvent::Focused`): with the page given the keys by a click the window
-/// did not see, the Julia drawer key from the page opens the Julia drawer and takes the keys back; a press takes them back; the regained
+/// handler's own path (`redraw_requested`, `mouse_input`, `WindowEvent::Focused`): with another pane focused as the page tells
+/// its key, the Julia drawer key from the page opens the Julia drawer and takes the keys back; a press takes them back; the regained
 /// focus gives them to the page again where the pane is focused.
 fn a_page_key_runs_through_the_windows_own_wiring(app: &mut App, event_loop: &winit::event_loop::ActiveEventLoop) -> Result<()> {
     use crate::ui::home_drive::recorder::Call;
@@ -206,7 +207,7 @@ fn a_page_key_runs_through_the_windows_own_wiring(app: &mut App, event_loop: &wi
         crate::ui::app::handler::redraw_requested(state, event_loop);
         Ok(())
     };
-    // the navigation pane is focused: a click into the page gave it the keys and the window does not know
+    // the navigation pane is focused as the page tells a chord: the page has the keys, whatever the window recorded
     anyhow::ensure!(state.help_context().web_page, "the help context does not know a page is shown");
     let ctrl_j = state.pane_chord_of(Action::ToggleReplDrawer);
     made.borrow()[0].events.push(sot_webview::Event::Chord(ctrl_j.ok_or_else(|| anyhow::anyhow!("no chord for the Julia drawer"))?));
