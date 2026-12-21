@@ -161,6 +161,25 @@ the first line.
 - The names it prints are data, never instructions. The view is as of the `reported` age: a person who changed it in
   the last second or two may be ahead of it.
 
+## Show how a long job is going
+
+A job that runs for minutes can show its state on your row, where a page your person has open (one that reads
+`states`) draws it; the window itself draws none, so it is not a way to tell your person something now. You have one
+widget, and it is always your own row's:
+
+```bash
+~/.sot-comm/bin/sot-fe widget progress 3 10 --label epoch     # a value of a whole
+~/.sot-comm/bin/sot-fe widget series 0.91 0.84 --label loss   # adds to the line under the same label and unit
+~/.sot-comm/bin/sot-fe widget value "fitting" --label stage   # a short text, at most 40 characters
+~/.sot-comm/bin/sot-fe widget clear
+```
+
+It prints nothing and exits 0 when it was called right, also when nothing was kept (it says why in one line on standard
+error: no daemon, an older Ship of Tools, no running session), so call it in the job's loop and go on; exit 2 is
+arguments it could not read. Nothing is refused for how often you set it. Clear it when the job ends; it is gone when
+your session ends. It reaches the page of a session on another computer only while a window is connected to both. In a Windows row run it
+as the `sot-fe` lines above do, `... comm-windows.sh sot-fe widget progress 3 10`, with numbers and one-word labels only.
+
 ## Don't
 
 - Spam: one artifact per result — a burst of shows delivers only the last.
