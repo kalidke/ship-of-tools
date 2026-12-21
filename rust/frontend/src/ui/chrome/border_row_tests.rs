@@ -32,22 +32,23 @@ fn the_pieces_claim_the_row_in_order_and_a_title_is_cut_before_it_is_dropped() {
     assert_eq!(f(60, None).left, " Chat · set up Slack · ? Help ");
     // a hint that does not fit whole is absent, not cut; the title is cut only when it alone does not fit
     assert_eq!(f(21, None).left, " Chat · set up Slack ");
-    assert_eq!(f(16, None).left, " Chat · set up …");
+    // a cut title is followed by a blank cell, as a whole one is
+    assert_eq!(f(16, None).left, " Chat · set up… ");
     assert_eq!(f(11, None).left, " Chat ");
     // the idle status gives way to the title; a held one does not
     let idle = Some(("connected · a:b · rev 21", false));
     let held = Some(("copied chat text", true));
     let fitted = f(60, idle);
-    assert_eq!(fitted.left, " Chat · set up Slack · ? Help");
+    assert_eq!(fitted.left, " Chat · set up Slack · ? Help ");
     assert_eq!(fitted.status, Some((34, " connected · a:b · rev 21 ".to_string())));
     let at40 = f(40, idle);
-    assert_eq!(at40.left, " Chat · set up Slack");
+    assert_eq!(at40.left, " Chat · set up Slack ");
     assert!(at40.status.is_some_and(|(_, s)| s.ends_with("… ")));
-    assert_eq!(f(40, held), Fitted { left: " Chat · set up Slack".into(), status: Some((22, " copied chat text ".into())) });
+    assert_eq!(f(40, held), Fitted { left: " Chat · set up Slack ".into(), status: Some((22, " copied chat text ".into())) });
     // a held word is claimed before the title, and a cell of the frame stays between them
     let at32 = f(32, held);
     assert_eq!(at32.status, Some((14, " copied chat text ".into())));
-    assert!(at32.left.width() < 14 && at32.left.starts_with(" Chat · ") && at32.left.ends_with('…'), "{at32:?}");
+    assert!(at32.left.width() < 14 && at32.left.starts_with(" Chat · ") && at32.left.trim_end().ends_with('…'), "{at32:?}");
 }
 
 #[test]

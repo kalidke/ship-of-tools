@@ -1795,11 +1795,11 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   hint (`help::border`). A piece that does not fit whole is cut from its end with `…`, a file's name from its middle so its end
   and its pin stay, by one cut (`border_row::cut`) that counts display cells and puts the mark on a cut of any size; a piece is
   left out where fewer than `MIN_CUT` (4) cells of it would show, which is the least that tells a file's name from its folder;
-  the hint alone is never cut, whole or absent; the status words keep one cell of the frame between them and the pieces at the left. Pinned by `chrome::view::tests::every_panes_border_row_is_fitted_once_by_one_rule`
+  the hint alone is never cut, whole or absent; the status words keep one cell of the frame between them and the pieces at the left, and the left text always ends in a blank cell, so no text, whole or cut, touches a frame glyph or the clock. Pinned by `chrome::view::tests::every_panes_border_row_is_fitted_once_by_one_rule`
   (every pane and drawer, with and without the keys, a plain, a double-width, a pinned and no title, a window at its own
   height, at full height with the connection line and with a held word, and maximized against the clock, at every fourth width
   from 40 to 230 columns: the name whole, the order, the hint whole or absent, the mark, the file's end and its pin, no piece
-  under the clock, every uncovered cell the frame's, a cell of it between the status words and the rest) and `border_row::tests`. Limits: below the name's width the name is
+  under the clock, every uncovered cell the frame's, a cell of it between the status words and the rest, every text run blank at both ends) and `border_row::tests`. Limits: below the name's width the name is
   clamped with no mark; a double-width glyph that does not fit leaves a cell of a cut empty, so a cut can show 3 cells at the
   floor; with a file shown the preview's own key hints are seldom visible, since the hint is claimed last (the help key shows
   them); the nav's `mode:` and the REPL's `julia` are not on the line while the pane has the keys, the name saying them; the

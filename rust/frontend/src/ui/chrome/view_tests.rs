@@ -791,7 +791,11 @@ fn every_panes_border_row_is_fitted_once_by_one_rule() {
                     }
                     let name_w = format!(" {name}").width();
                     let cells = (end_x.saturating_sub(rect.x + 1)) as usize;
-                    if cells < name_w { continue; }
+                    if cells < name_w + 1 { continue; }
+                    // wherever text meets a frame glyph (or the clock's cells) one blank cell stands between them, at either end of a run
+                    for (_, run) in &runs {
+                        if !run.starts_with(' ') || !run.ends_with(' ') { failures.push(format!("{at}: text touches the frame or the clock: {run:?}")); }
+                    }
                     let wants_status = case.slot == PaneFocus::Repl && panes.nav.width == 0;
                     let Some((first_x, mut left)) = runs.first().cloned() else { failures.push(format!("{at}: no text on the row")); continue };
                     if runs.len() > 2 { failures.push(format!("{at}: more than two groups: {runs:?}")); }

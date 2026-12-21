@@ -90,7 +90,7 @@ impl Title {
     }
 }
 
-/// What `fit` laid out: the left text (name, title, hint, then a space where one more cell is free and no status follows),
+/// What `fit` laid out: the left text (name, title, hint, then a blank cell where one is free, which it is whenever the name fits),
 /// and the status words with the cell, from the row's first, where they start, a cell of the frame before them at least.
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct Fitted {
@@ -118,7 +118,8 @@ pub(super) fn fit(
     hint: impl FnOnce(usize) -> Option<String>,
 ) -> Fitted {
     let mut left = cut_plain(&format!(" {name}"), cells);
-    let mut room = cells.saturating_sub(left.width());
+    // The left text always ends in a blank cell, so it never touches the frame glyph (or the clock) after it, whole or cut.
+    let mut room = cells.saturating_sub(left.width() + 1);
     // A piece is taken if it fits what is left, and then takes it.
     fn claim(piece: Option<String>, room: &mut usize) -> Option<String> {
         let piece = piece.filter(|p| p.width() <= *room);
@@ -137,7 +138,7 @@ pub(super) fn fit(
     }
     let hint = claim(room.checked_sub(3).and_then(hint).map(|h| format!(" · {h}")), &mut room);
     left.extend(title.iter().chain(hint.iter()).map(String::as_str));
-    if state.is_none() && left.width() < cells {
+    if left.width() < cells {
         left.push(' ');
     }
     let at = state.as_ref().map(|s| cells - s.width());
