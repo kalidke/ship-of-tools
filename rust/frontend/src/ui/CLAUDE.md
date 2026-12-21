@@ -1406,7 +1406,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   holds none of its text from the first frame the pane holds the file again (a return to a session, the home page turned off, a
   link that came back), where it had drawn the text for the frames until the grant, and the readers of `md` (the text's
   selection, the wheel, a share of selected text) are off as they are under a page; the shown report names the page from
-  `coming` on. The ask has no timer of its own on the wire and the
+  `coming` on (`a_return_to_a_page_draws_none_of_its_files_text` reads it). The ask has no timer of its own on the wire and the
   daemon's reply is not bounded on the window's side: a daemon keeps answering pings while its `docs.open` waits on a file
   call that never returns (a stalled mount under a project folder), and one ask runs per computer, so a second page file
   would wait behind the first. Without an end of its own the wait would leave every page file of that computer blank with no

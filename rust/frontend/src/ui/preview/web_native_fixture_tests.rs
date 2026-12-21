@@ -199,8 +199,8 @@ impl State {
     }
 
     /// The return to a session that shows a page: from the frame that holds the file again until the page is granted, the
-    /// pane holds none of the file's text (`coming`), and the view stays hidden; the grant then shows the page. The same
-    /// after the home base goes away over a page and after a link comes back.
+    /// pane holds none of the file's text (`coming`), the shown report names the page, and the view stays hidden; the grant
+    /// then shows the page. The same after a link comes back (the home base's end is the cut back's fixture).
     #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
     pub(in crate::ui) fn a_return_to_a_page_draws_none_of_its_files_text(&mut self) -> Result<()> {
         let (mut sent, _made, probe) = self.pane_page_shown()?;
@@ -219,6 +219,7 @@ impl State {
             self.redraw()?;
             let shows = self.preview_shows();
             anyhow::ensure!(!shows.md && !shows.web && shows.coming, "frame {frame} of the return held the file's text or the page: {shows:?}");
+            anyhow::ensure!(self.shown_seen_is_a_page_now(), "frame {frame} of the return: the shown report did not name the page that is coming");
             anyhow::ensure!(probe.calls().last() != Some(&Call::Show), "the view was shown before its grant: {:?}", probe.calls());
         }
         anyhow::ensure!(docs_asks(&mut sent).len() == 1, "the return did not ask for the page once");
@@ -467,28 +468,48 @@ impl State {
 
     /// The help chord pressed with the keys on a page: the page tells it, the window starts the pane's actions box over the
     /// preview, and the box stays while the page is out of the way (the page, hidden for it, is not the context the box was
-    /// started for). A second press opens the Help drawer, as it does from any pane.
+    /// started for). Escape then closes the box and the page is back with the keys; a second start and a second press, which
+    /// the page can no longer tell (it is hidden) and the window takes as its own key, opens the Help drawer, as it does from
+    /// any pane.
     #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
     pub(in crate::ui) fn the_help_chord_told_from_a_page_shows_the_actions_box_over_it(&mut self, event_loop: &winit::event_loop::ActiveEventLoop) -> Result<()> {
+        use crate::ui::input::keybindings::Modifiers;
+        use crate::ui::input::keypress::send_key;
         let (_sent, made, probe) = self.pane_page_shown()?;
         self.focus_prompts.set_focus(PaneFocus::Preview);
         self.redraw()?;
         anyhow::ensure!(probe.calls().last() == Some(&Call::FocusView), "the page did not have the keys: {:?}", probe.calls());
         let help = self.pane_chord_of(Action::ToggleHelp).ok_or_else(|| anyhow::anyhow!("the view was not given the help chord"))?;
-        let press = |s: &mut Self| -> Result<()> {
+        let (help_key, help_mods) = self.bindings.presses_of(Action::ToggleHelp).into_iter().next().ok_or_else(|| anyhow::anyhow!("the help action has no key"))?;
+        let from_the_page = |s: &mut Self| -> Result<()> {
             made.borrow()[0].events.push(sot_webview::Event::Chord(help));
             s.drain_pane_view();
             s.run_page_chords(event_loop);
             Ok(())
         };
-        press(self)?;
+        let drawer = self.layout_help.drawer();
+        from_the_page(self)?;
         anyhow::ensure!(self.layout_help.peek().is_some(), "the help chord from the page started no box");
         for frame in 0..3 {
             self.redraw()?;
             anyhow::ensure!(self.layout_help.peek().is_some(), "the box was gone after frame {frame}: the page's hiding changed its context");
         }
         anyhow::ensure!(probe.calls().last() == Some(&Call::Hide), "the box did not take the page's place: {:?}", probe.calls());
-        press(self)?;
+        // Escape closes the box, and the page is shown again with the keys
+        let escape = (winit::keyboard::Key::Named(winit::keyboard::NamedKey::Escape), Modifiers { ctrl: false, alt: false, shift: false, super_: false });
+        send_key(self, event_loop, escape.0, escape.1, false);
+        self.redraw()?;
+        anyhow::ensure!(self.layout_help.peek().is_none() && self.layout_help.drawer() == drawer, "Escape did not close the box, or changed the drawer: {} {:?}", self.layout_help.peek().is_some(), self.layout_help.drawer());
+        let calls = probe.calls();
+        anyhow::ensure!(
+            self.preview_shows().web && calls[calls.len() - 2..] == [Call::Show, Call::FocusView],
+            "the page was not shown again with the keys after Escape: {calls:?}"
+        );
+        // the box again, then the help key as the window's own key opens the Help drawer
+        from_the_page(self)?;
+        self.redraw()?;
+        anyhow::ensure!(self.layout_help.peek().is_some(), "the help chord from the page did not start the box again");
+        send_key(self, event_loop, help_key, help_mods, false);
         self.redraw()?;
         anyhow::ensure!(self.layout_help.drawer() == DrawerContent::Help, "the second press did not open the Help drawer");
         Ok(())
