@@ -30,3 +30,44 @@ fn the_pane_page_shows_only_when_nothing_covers_it() {
         assert_eq!(pane_page_bounds(decided, preview, dialog, help), want, "{what}");
     }
 }
+
+/// A page that measures its view once, as it loads, measures the pane: the view is built at the pane's rectangle where the
+/// frames have laid it out, and at the window's whole area only before any has.
+#[test]
+fn the_view_is_built_at_the_panes_rectangle() {
+    let pane = Bounds { x: 300, y: 40, width: 700, height: 500 };
+    let (mut view, made) = PaneView::recording();
+    view.pane_is(pane_rect(rect(300.0, 40.0, 700.0, 500.0)));
+    view.build("http://127.0.0.1:1/p".into()).unwrap();
+    assert_eq!(made.borrow()[0].bounds, pane, "built after a frame laid the pane out");
+    view.pane_is(None);
+    view.build("http://127.0.0.1:1/p".into()).unwrap();
+    assert_eq!(made.borrow()[1].bounds, pane, "a frame that gives the pane no pixel leaves the last rectangle");
+    let (mut view, made) = PaneView::recording();
+    view.build("http://127.0.0.1:1/p".into()).unwrap();
+    assert_eq!(made.borrow()[0].bounds, Bounds { x: 0, y: 0, width: 1000, height: 600 }, "built before any frame laid the pane out");
+}
+
+/// A view the pane dropped is hidden, and a page loaded into it next is laid out at the pane's size as it is then: the view
+/// is given each new rectangle of the pane while hidden, and a change while it shows is told once.
+#[test]
+fn a_hidden_view_is_given_the_panes_rectangle_when_it_changes() {
+    use crate::ui::home_drive::recorder::Call;
+    let (pane, moved) = (Bounds { x: 300, y: 40, width: 700, height: 500 }, Bounds { x: 200, y: 30, width: 500, height: 400 });
+    let (mut view, made) = PaneView::recording();
+    view.pane_is(Some(pane));
+    view.build("http://127.0.0.1:1/p".into()).unwrap();
+    view.place(Some(pane));
+    view.place(None);
+    view.pane_is(Some(moved));
+    let probe = made.borrow()[0].probe.clone();
+    // the build's own `SetZoom` is the first call
+    let calls = || probe.calls().split_off(1);
+    assert_eq!(calls(), [Call::Show, Call::Hide, Call::SetBounds(moved)], "the new rectangle reaches the hidden view, which stays hidden");
+    view.pane_is(Some(moved));
+    view.place(Some(moved));
+    assert_eq!(calls()[3..], [Call::Show], "shown at the rectangle it was given, it is told nothing again");
+    view.pane_is(Some(pane));
+    view.place(Some(pane));
+    assert_eq!(calls()[4..], [Call::SetBounds(pane)], "a change while shown is told once");
+}

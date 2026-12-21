@@ -140,14 +140,14 @@ impl State {
         anyhow::ensure!(probe.calls().last() == Some(&Call::Hide), "the close dialog did not hide the page: {:?}", probe.calls());
         self.focus_prompts.cancel();
         self.redraw()?;
-        anyhow::ensure!(probe.calls().ends_with(&[Call::SetBounds(want), Call::Show]), "the page did not return: {:?}", probe.calls());
+        anyhow::ensure!(probe.calls().ends_with(&[Call::Hide, Call::Show]), "the page did not return: {:?}", probe.calls());
         // a help box over the preview hides it, and one over another pane does not. The peek's own box needs 27 rows, which
         // this fixture's window (640 by 480) has no pane for, so the box's rectangle is handed to the frame's placement.
         let preview = self.preview_rect_px();
         self.place_pane_page(true, preview, false, Some(preview));
         anyhow::ensure!(probe.calls().last() == Some(&Call::Hide), "a help box over the preview did not hide the page: {:?}", probe.calls());
         self.place_pane_page(true, preview, false, Some(ScreenRect { x: 0.0, y: 0.0, w: preview.x - 1.0, h: 100.0 }));
-        anyhow::ensure!(probe.calls().ends_with(&[Call::SetBounds(want), Call::Show]), "a help box over another pane hid the page: {:?}", probe.calls());
+        anyhow::ensure!(probe.calls().ends_with(&[Call::Hide, Call::Show]), "a help box over another pane hid the page: {:?}", probe.calls());
         // a change of the file loads the page again
         self.preview_source.install("text/html".into(), b"<p>changed".to_vec(), Some("files:site/a.html".into()), None, None);
         self.redraw()?;
@@ -170,7 +170,7 @@ impl State {
         anyhow::ensure!(hidden.is_some() && hidden < shown, "the page did not hide before the home base showed: {hidden:?} {shown:?}");
         self.home_event(home::Event::Toggle);
         self.redraw()?;
-        anyhow::ensure!(probe.calls().ends_with(&[Call::SetBounds(want), Call::Show]), "the cut in did not show the page again: {:?}", probe.calls());
+        anyhow::ensure!(probe.calls().ends_with(&[Call::Hide, Call::Show]), "the cut in did not show the page again: {:?}", probe.calls());
         Ok(())
     }
 
@@ -211,7 +211,7 @@ impl State {
         anyhow::ensure!(made.borrow().len() == 1, "a second view was built");
         anyhow::ensure!(!calls.contains(&Call::Ended), "the view ended: {calls:?}");
         anyhow::ensure!(
-            calls.len() > 3 && calls[calls.len() - 3] == Call::Navigate(second.into()) && calls.last() == Some(&Call::Show) && self.preview_shows().web,
+            calls.len() > 3 && calls[calls.len() - 2] == Call::Navigate(second.into()) && calls.last() == Some(&Call::Show) && self.preview_shows().web,
             "the second page was not navigated to and shown: {calls:?}"
         );
         Ok(())

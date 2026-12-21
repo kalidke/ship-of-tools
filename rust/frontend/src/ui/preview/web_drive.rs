@@ -12,6 +12,11 @@ pub(in crate::ui) struct PaneView {
     holder: ViewHolder,
     /// Where the view fills the window while it shows; `None` while it is hidden.
     placed: Option<Bounds>,
+    /// The preview pane's rectangle as the last frame laid it out, shown or not: where a view is built and what it is given
+    /// while hidden, so a page that loads into it measures the pane.
+    rect: Option<Bounds>,
+    /// The rectangle the view was last given, `None` while no view stands or it holds the build's whole client area.
+    given: Option<Bounds>,
     /// The chords the view took from its page, in the order its events index them: the window's own keys.
     chords: Vec<sot_webview::Chord>,
     /// The chords told since the last frame ran them.
@@ -23,7 +28,7 @@ pub(in crate::ui) struct PaneView {
 
 impl PaneView {
     pub(in crate::ui) fn of_window(window: &MainWindow, wake: &MainWake) -> Self {
-        Self { holder: ViewHolder::of_window(window, wake), placed: None, chords: Vec::new(), told: Vec::new(), focused: false, keys: false }
+        Self { holder: ViewHolder::of_window(window, wake), placed: None, rect: None, given: None, chords: Vec::new(), told: Vec::new(), focused: false, keys: false }
     }
 
     #[cfg(test)]
@@ -66,7 +71,8 @@ impl PaneView {
         self.holder.unavailable().is_none()
     }
 
-    /// The view fills `at`, or is hidden (`None`); it is told only what changed. Its keys follow the window's focus (`follow_focus`).
+    /// The view shows (`at` is the pane's rectangle, which `pane_is` has already given it) or is hidden (`None`); it is told only what
+    /// changed. Its keys follow the window's focus (`follow_focus`).
     pub(in crate::ui) fn place(&mut self, at: Option<Bounds>) {
         if self.placed == at {
             return;
@@ -77,18 +83,40 @@ impl PaneView {
             (self.focused, self.keys) = (false, false);
         }
         self.holder.with_view(|v| match at {
-            Some(bounds) => {
-                v.set_bounds(bounds);
-                if !was_shown {
-                    v.show();
-                }
-            }
+            Some(_) if was_shown => {}
+            Some(_) => v.show(),
             None => v.hide(),
         });
     }
 
     pub(in crate::ui) fn rescaled(&mut self, scale: f64) {
         self.holder.rescaled(scale);
+    }
+
+    /// Makes the view, hidden, on `url` at the pane's rectangle where the frames have laid it out.
+    pub(in crate::ui) fn build(&mut self, url: String) -> Result<(), String> {
+        self.placed = None;
+        self.given = None;
+        self.holder.build_at(url, &self.chords, self.rect)?;
+        self.given = self.rect;
+        Ok(())
+    }
+
+    /// The view is gone.
+    fn ended(&mut self) {
+        self.holder.end();
+        (self.placed, self.given) = (None, None);
+    }
+
+    /// The pane's rectangle this frame (`None` where it has none, which leaves the last): a view that stands is given it
+    /// at once, shown or hidden, so the next page loaded into a hidden view is laid out at the pane's size.
+    fn pane_is(&mut self, rect: Option<Bounds>) {
+        let Some(rect) = rect else { return };
+        self.rect = Some(rect);
+        if self.given != Some(rect) && self.holder.has_view() {
+            self.given = Some(rect);
+            self.holder.with_view(|v| v.set_bounds(rect));
+        }
     }
 }
 
@@ -99,14 +127,13 @@ impl PaneView {
 pub(in crate::ui) fn pane_page_bounds(decided: bool, preview: ScreenRect, dialog: bool, help: Option<ScreenRect>) -> Option<Bounds> {
     let over = |a: ScreenRect, b: ScreenRect| a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
     let covered = dialog || help.is_some_and(|help| over(help, preview));
-    // inside the pane's rectangle on every side
+    pane_rect(preview).filter(|_| decided && !covered)
+}
+
+/// The preview pane's rectangle in the whole pixels inside it on every side, or `None` where it has no pixel.
+pub(in crate::ui) fn pane_rect(preview: ScreenRect) -> Option<Bounds> {
     let (left, top, right, bottom) = (preview.x.ceil(), preview.y.ceil(), (preview.x + preview.w).floor(), (preview.y + preview.h).floor());
-    (decided && !covered && right > left && bottom > top).then(|| Bounds {
-        x: left as i32,
-        y: top as i32,
-        width: (right - left) as u32,
-        height: (bottom - top) as u32,
-    })
+    (right > left && bottom > top).then(|| Bounds { x: left as i32, y: top as i32, width: (right - left) as u32, height: (bottom - top) as u32 })
 }
 
 impl State {
@@ -156,11 +183,10 @@ impl State {
                 }
                 Effect::Say(words) => self.preview_says(words),
                 Effect::Build(url) => {
-                    self.pane_page.placed = None;
                     // the window's own keys, as the one decider lets them run in the page's pane
                     let context = crate::ui::input::help::Context::web_chords();
                     self.pane_page.chords = self.bindings.view_chords_where(|a| context.allows(a));
-                    if let Err(words) = self.pane_page.holder.build(url, &self.pane_page.chords) {
+                    if let Err(words) = self.pane_page.build(url) {
                         self.pane_web_event(Event::Gone(words));
                     }
                 }
@@ -170,10 +196,7 @@ impl State {
                     self.pane_page.place(None);
                     self.pane_page.holder.navigate(sot_webview::BLANK);
                 }
-                Effect::End => {
-                    self.pane_page.holder.end();
-                    self.pane_page.placed = None;
-                }
+                Effect::End => self.pane_page.ended(),
             }
         }
     }
@@ -182,6 +205,7 @@ impl State {
     /// preview's rectangle or is hidden. A notice or the nav spill that would draw over a page is not drawn
     /// (`prepare_overlays`).
     pub(in crate::ui) fn place_pane_page(&mut self, decided: bool, preview: ScreenRect, dialog: bool, help: Option<ScreenRect>) {
+        self.pane_page.pane_is(pane_rect(preview));
         let at = pane_page_bounds(decided, preview, dialog, help);
         let focused = at.is_some() && self.focus_prompts.focus() == PaneFocus::Preview;
         if !focused {
@@ -225,7 +249,7 @@ impl PaneView {
     /// A view of the recorder (`ViewHolder::recording`); `made` lists what it was asked to make.
     pub(in crate::ui) fn recording() -> (Self, std::rc::Rc<std::cell::RefCell<Vec<crate::ui::home_drive::Made>>>) {
         let (holder, made) = ViewHolder::recording(None);
-        (Self { holder, placed: None, chords: Vec::new(), told: Vec::new(), focused: false, keys: false }, made)
+        (Self { holder, placed: None, rect: None, given: None, chords: Vec::new(), told: Vec::new(), focused: false, keys: false }, made)
     }
 }
 

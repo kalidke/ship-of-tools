@@ -99,6 +99,8 @@ struct Live {
     /// The origin the view admits; `Navigate` moves it before it loads, since the handler sees that load too.
     origin: Rc<RefCell<Origin>>,
     page: Rc<Page>,
+    /// The rectangle last given, by `Open` or `Bounds`.
+    bounds: Bounds,
 }
 
 /// The X id of a GTK window.
@@ -129,6 +131,8 @@ impl Live {
         // wry maps its container at the build whatever it was asked and can hide it only after the build returns: hidden
         // before anything else is set up, so no black rectangle shows while the rest is.
         let _ = view.set_visible(false);
+        // shown again for the reason `set_visible` gives, so a rectangle given before the first show reaches the page
+        view.webview().show();
         // The proxy is set before the first address, so nothing is asked of the network before it is in force. wry's own
         // setting gives WebKit no exempt names, so loopback would go to the dead proxy too.
         let wk = view.webview();
@@ -226,13 +230,20 @@ impl Live {
         x.background_none(container);
         x.background_none(inner);
         let keyed = [(container_window.events(), container_window), (inner_window.events(), inner_window)].map(|(mask, w)| (w, mask));
-        let live = Live { view, x, parent, inner, keyed, origin, page };
+        let live = Live { view, x, parent, inner, keyed, origin, page, bounds };
         live.keys(false);
         Ok(live)
     }
 
     fn set_visible(&mut self, on: bool) {
         let _ = self.view.set_visible(on);
+        // wry hides WebKit's widget with the window, and GTK allocates a hidden widget no size, so a rectangle given while the
+        // view is hidden never reached the page (it kept the size it had when it was hidden, and a page that loaded then
+        // measured that). The widget alone is shown again: it stays unmapped under the hidden window, so nothing is drawn and
+        // the page is still hidden to WebKit, and the window's allocation reaches it.
+        if !on {
+            self.view.webview().show();
+        }
     }
 
     fn navigate(&mut self, url: &str) {
@@ -303,9 +314,16 @@ fn handle(command: Command) {
                 }
             }
         }
-        Command::Show => with_live(|l| l.set_visible(true)),
+        Command::Show => with_live(|l| {
+            l.set_visible(true);
+            // A view built at another rectangle than the one it is shown at has its page laid out at the build's size after the
+            // show, whatever `Bounds` said meanwhile (measured: built at the window's area, given the pane's, shown); the
+            // same rectangle given again after the show lays it out at the rectangle.
+            let _ = l.view.set_bounds(rect(l.bounds));
+        }),
         Command::Hide => with_live(|l| l.set_visible(false)),
         Command::Bounds(b) => with_live(|l| {
+            l.bounds = b;
             let _ = l.view.set_bounds(rect(b));
         }),
         Command::Navigate(url) => with_live(|l| l.navigate(&url)),

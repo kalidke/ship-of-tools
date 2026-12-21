@@ -166,6 +166,12 @@ fn page_for(path: &str, lan: Option<&str>) -> String {
     } else if path.starts_with("/ticker") {
         // a page that goes on by itself, as a page with a timer, a poll or a sound does
         ("text/html", "", "<!doctype html><script>setInterval(function(){fetch('/rep/tick?v=1',{cache:'no-store'})},100)</script>".to_string())
+    } else if path.starts_with("/measure") {
+        // a page that sizes itself once, as a figure sizes its canvas: it reads the view's size from a script in its head, the
+        // earliest a script runs, and again when it has loaded
+        let body = "<!doctype html><meta charset=utf-8><script>function m(){return innerWidth+'x'+innerHeight}\
+             fetch('/rep/head?v='+m(),{cache:'no-store'});addEventListener('load',function(){fetch('/rep/load?v='+m(),{cache:'no-store'})})</script>";
+        ("text/html", "", body.to_string())
     } else if path.starts_with("/page") {
         ("text/html", "", PAGE_HTML.to_string())
     } else if path.starts_with("/other") {

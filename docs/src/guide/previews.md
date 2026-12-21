@@ -112,9 +112,10 @@ preview's keys it is the page's, so click the navigation pane first. A click int
 gives it the keyboard (measured on Linux; on Windows written and not yet run), so a field in
 it can be typed in, and the window's own keys still act from the page ([Keybindings](../ref/keybindings.md)
 lists which). On Windows a page that moved its own place in the file (its `#`
-part) may not load again when the file changes. On both systems the view is made at the
-window's size at start-up and then moved to the pane, so a page that sizes itself once, as
-it loads, may be laid out at the wrong size.
+part) may not load again when the file changes. A page is laid out at the pane's width and height from
+its first view and follows the pane when it changes, and a script that measures the view once, as the page
+loads, reads the pane's size (measured on Linux; on Windows not yet known). One that measures before the pane
+has taken its rectangle, such as when the window is resized while the page loads, may read the earlier size.
 
 ## Opens in the browser, not the pane
 

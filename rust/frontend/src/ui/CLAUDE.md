@@ -1369,7 +1369,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   grant with the window's own keys (below). The frame places it
   (`State::place_pane_page`, after `prepare_overlays`) by `pane_page_bounds`: the preview's rectangle in physical pixels, rounded to
   lie inside it, when the page is decided and nothing covers it, else hidden: the close dialog, a help box overlapping the preview
-  and a preview with no area (a full-height drawer, another pane maximized) hide it; only changes reach the view. The keys rule: the view is built with every chord the key table lets run in the page's pane, which
+  and a preview with no area (a full-height drawer, another pane maximized) hide it; only changes reach the view. The view's rectangle is the pane's whether it shows or not (`pane_rect`, which `pane_page_bounds` filters by what decides and what covers): the view is built at the last rectangle a frame laid out (`PaneView::build`; the whole client area only before any frame has), and each new rectangle is given to a view that stands, hidden or shown (`PaneView::pane_is`, run first in `place_pane_page`), so a page loaded into it, as a second page or a return to the session, is laid out at the pane's size and a script that measures its view once while it loads reads the pane's (webview's guarantee 12). The keys rule: the view is built with every chord the key table lets run in the page's pane, which
   is `Context::web_chords()` (`web_page` set: of its keys only Global and Quit run, and the preview pane's Escape, Restore and Reading scope, with `restore` set so that `pane.restore`'s own chords, whatever they are bound to, are taken, `Context::allows` the one decider, and
   `view_chords_where` the one conversion, which keeps a chord two actions share once), so an override reaches it and an action added to those scopes does too. Escape is a bare named key like F1, F5 and F11 (`sot_webview::ChordKey::Escape`, converted by `from_virtual_key` and `from_gdk_key`) and the one a view takes from the preview pane's page alone: it reaches only the preview's view, since the home page's view is built with the chords of `home.toggle` alone and keeps Escape as its page's. Told from the page, it resolves as typed in the preview pane: `pane.restore` while a layer is there to undo (maximized pane, then wide preview), else `view.return_nav`, which moves the focus to the navigation tree. A chord the
   page tells waits in `PaneView::told` until the frame has been drawn (`drain_pane_view`), then `run_page_chords` focuses
@@ -1395,10 +1395,15 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   address off its origin, a new window or a download is not heard (`drain_pane_view`), and `Primary+o` opens the file in the browser.
   `sot-fe shown` while a page shows is told the file and no lines (`Seen::Page`: the page has no source lines in view).
   Limits: on Windows a page that moved its own fragment may not reload at a change of the file, since the new address then
-  differs by a fragment alone and Chromium may treat it as a same-document navigation (on Linux WebKit reloaded: measured);
-  the view is built at the window's start-up size and then moved (`place`), so a page that sizes itself once at load lays out
-  at the wrong size (PANE-PAGE-BUILT-AT-START-UP-SIZE, PANE-PAGE-FRAGMENT-MAY-NOT-RELOAD-ON-WINDOWS).
+  differs by a fragment alone and Chromium may treat it as a same-document navigation (on Linux WebKit reloaded: measured;
+  PANE-PAGE-FRAGMENT-MAY-NOT-RELOAD-ON-WINDOWS);
+  a page's layout follows the pane (PANE-PAGE-BUILT-AT-START-UP-SIZE, Closed), and a script that measures its view once while it
+  loads reads the pane's size on Linux, except that a rectangle the pane takes after the script ran, or between the last frame and the
+  build or the navigation (the frame in which the home page is left among them: no layout runs while it shows), is not in a
+  measurement already taken. Whether a page in a Windows view is laid out at the pane's size while the view is hidden is not known:
+  the Windows view is unchanged, builds, and has not been run with the pane's rectangle given while it is hidden.
   Tests: `layout::layout_tests::{an_html_file_shows_as_a_web_page_where_a_view_exists, fatal_edit_and_canvas_win_over_the_web_page}`;
+  `web_drive::tests::{the_view_is_built_at_the_panes_rectangle, a_hidden_view_is_given_the_panes_rectangle_when_it_changes}`;
   `web::tests::{a_new_html_file_asks_the_preview_grant_on_its_rows_host, a_computer_has_at_most_one_open_in_flight,
   an_unanswered_ask_of_one_computer_does_not_hold_back_another_and_a_reply_is_of_its_own_computer,
   a_lost_link_loses_its_asks_and_nothing_is_asked_until_it_is_back,

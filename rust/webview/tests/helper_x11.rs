@@ -265,6 +265,105 @@ fn a_page_sent_to_about_blank_stops_fetching_and_the_view_loads_the_next() {
     assert!(said.is_empty(), "the view said something for a page the window asked it to load: {said:?}");
 }
 
+/// The page lays out at the rectangle of the pane from its first draw: the view is built at another rectangle (the window's,
+/// as the window builds it before any frame has laid the pane out) and placed in the pane before it is shown, and every page
+/// it loads afterward (a second page, and a page after an emptied view, as a return to a session loads one, in a pane that
+/// has moved meanwhile) reports the pane's width and height at its first report, never the build's.
+#[test]
+fn a_page_lays_out_at_the_panes_size_from_its_first_report() {
+    let pane = sot_webview::Bounds { x: 120, y: 60, width: 400, height: 300 };
+    let size = |b: sot_webview::Bounds| format!("{}x{}", b.width, b.height);
+    let mut rig = Rig::start(None);
+    let url = rig.page_url("/page");
+    rig.open_helper(&url);
+    rig.tell(Tell::Bounds(pane));
+    rig.tell(Tell::Show);
+    rig.server.wait_report("size", |_| true, 30.0);
+    std::thread::sleep(Duration::from_millis(1000));
+    assert_eq!(rig.server.reports("size"), vec![size(pane)], "the first page's layout sizes: the window's, then the pane's, or never the pane's");
+    // a second page in the same pane
+    rig.tell(Tell::Navigate(rig.page_url("/page?second")));
+    rig.server.wait_report("size", |_| true, 30.0);
+    std::thread::sleep(Duration::from_millis(1000));
+    assert_eq!(rig.server.reports("size"), vec![size(pane); 2], "the second page's layout size");
+    // a return to the session: the page is hidden and emptied, the pane has changed meanwhile, and the next page loads
+    // hidden and is placed and shown
+    let moved = sot_webview::Bounds { x: 60, y: 40, width: 300, height: 200 };
+    rig.tell(Tell::Hide);
+    rig.tell(Tell::Navigate("about:blank".into()));
+    rig.tell(Tell::Navigate(rig.page_url("/page?third")));
+    rig.tell(Tell::Bounds(moved));
+    rig.tell(Tell::Show);
+    std::thread::sleep(Duration::from_millis(1500));
+    let mut want = vec![size(pane); 2];
+    want.push(size(moved));
+    assert_eq!(rig.server.reports("size"), want, "the page after a return, in the pane as it is then");
+}
+
+/// A page that sizes itself once reads the pane's size, from a script in its head and again at its load, in each order the
+/// window loads a page in: the view built at the pane's rectangle, placed and shown a frame after the page has loaded
+/// (`frame`, longer than a page from this computer takes to load); and a page loaded into a view that the pane dropped
+/// (hidden, emptied), after the window gave the view the pane's rectangle while it was hidden, for a second page in the same
+/// pane and for a return in a pane that moved meanwhile.
+#[test]
+fn a_page_that_measures_itself_once_reads_the_panes_size_in_every_order_of_the_window() {
+    let size = |b: sot_webview::Bounds| format!("{}x{}", b.width, b.height);
+    let (pane, moved) = (sot_webview::Bounds { x: 120, y: 60, width: 400, height: 300 }, sot_webview::Bounds { x: 60, y: 40, width: 300, height: 200 });
+    let frame = Duration::from_millis(600);
+    let mut rig = Rig::start(None);
+    // what each case should read, and what its page read: (case, head, load)
+    let mut wanted = Vec::new();
+    let mut read = Vec::new();
+    let mut loaded_pages = 0;
+    let mut settle = |rig: &mut Rig, case: &str, at: sot_webview::Bounds| {
+        loaded_pages += 1;
+        let end = Instant::now() + Duration::from_secs(30);
+        while rig.server.reports("load").len() < loaded_pages {
+            assert!(Instant::now() < end, "the {case} page never loaded");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let (head, load) = (rig.server.reports("head"), rig.server.reports("load"));
+        wanted.push((case.to_string(), size(at), size(at)));
+        read.push((case.to_string(), head.last().cloned().unwrap_or_default(), load.last().cloned().unwrap_or_default()));
+    };
+    // a first selection: built at the pane's rectangle, shown a frame later
+    let url = rig.page_url("/measure?first");
+    rig.open_helper_with(&[], pane, &url, vec![]);
+    std::thread::sleep(frame);
+    rig.tell(Tell::Show);
+    settle(&mut rig, "first selection", pane);
+    // a second page in a pane that shows one, and a page after a return to the session in a pane that has moved: the pane
+    // drops its page (the view hidden and emptied), the next page is loaded into the hidden view, and a frame later the view
+    // is placed and shown
+    for (case, name, at) in [("second page", "second", pane), ("return, pane moved", "third", moved)] {
+        rig.tell(Tell::Hide);
+        rig.tell(Tell::Navigate("about:blank".into()));
+        rig.tell(Tell::Bounds(at));
+        rig.tell(Tell::Navigate(rig.page_url(&format!("/measure?{name}"))));
+        std::thread::sleep(frame);
+        rig.tell(Tell::Show);
+        settle(&mut rig, case, at);
+    }
+    assert_eq!(read, wanted, "what each page read from a script in its head and at its load: (case, head, load)");
+}
+
+/// A view built at another rectangle than the pane's (the window's whole area, before a frame has laid the pane out) and
+/// given the pane's while it is hidden has the page it loads in the meantime laid out at the pane's: a script in the page's
+/// head and its load event read the pane's size, with the load finished before the show.
+#[test]
+fn a_view_built_at_another_rectangle_has_its_page_measure_the_rectangle_it_is_given_while_hidden() {
+    let pane = sot_webview::Bounds { x: 120, y: 60, width: 400, height: 300 };
+    let mut rig = Rig::start(None);
+    let url = rig.page_url("/measure?built-elsewhere");
+    rig.open_helper(&url);
+    rig.tell(Tell::Bounds(pane));
+    std::thread::sleep(Duration::from_millis(600));
+    rig.tell(Tell::Show);
+    rig.server.wait_report("load", |_| true, 30.0);
+    let want = format!("{}x{}", pane.width, pane.height);
+    assert_eq!((rig.server.reports("head"), rig.server.reports("load")), (vec![want.clone()], vec![want]), "what the page read in its head and at its load");
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // The keyboard
 

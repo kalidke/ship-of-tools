@@ -103,13 +103,13 @@ URL (a URL carries a grant).
    every cut back to the page shows a black frame. With the window presenting
    its frame and then the helper hiding the view, and the view then shown, 40 cuts read from the X screen show no black
    and no mixed frame (the other order, the view hidden and then the frame presented, shows the window's last picture for
-   the time between the two). `Bounds` moves the view; `Navigate` keeps the current page's fragment (guarantee 4);
+   the time between the two). `Bounds` moves the view, and the page is laid out at the rectangle last given, hidden or shown. Three pieces serve that: `Hide` hides the window and leaves WebKit's own widget shown, unmapped under it, because GTK allocates a hidden widget no size, so a rectangle given while the view was hidden never reached the page (a page loaded into the hidden view then measured the size the view had when it was hidden); the build does the same after its first hide, so a rectangle given before the first show reaches the page; and `Show` gives the last rectangle again after the view is shown, because a view built at another rectangle than the one it is shown at has its page laid out at the build's size after the show (measured with the view built at the window's area and given the pane's). A page that sizes itself once, from a script in its head, reads the size of the rectangle the view has when its script first runs, a few milliseconds after a load begins: the rectangle given to `Open`, or the last `Bounds` before a `Navigate`; the window gives the pane's at both (fe-ui's contract). A rectangle that changes after that reaches the page's layout, not a measurement it took already; `Navigate` keeps the current page's fragment (guarantee 4);
    `FocusView` and `FocusParent` each give the X input focus to WebKit's window or to the window's own, so the keys go to
    the page or to the window. X gives a key to the deepest window under the pointer that selects it, at or below the focus
    window, so the view's two X windows select no key event from `Open` until `FocusView` and again after `FocusParent`: a
    pointer resting over a view that does not hold the keys takes none of the window's. A press in the page gives the view the keyboard (the
    helper's button-press handler, no window manager needed), and the window gives it back with `FocusParent`. The helper ends when its standard input ends (the window's end is the end of its pipe) and
-   the rectangle is the window's. Tests (under Xvfb, the Tests section): `helper_embeds_in_a_foreign_window` (which places it at an offset too),
+   the rectangle is the window's. Tests (under Xvfb, the Tests section): `helper_embeds_in_a_foreign_window` (which places it at an offset too), `a_page_lays_out_at_the_panes_size_from_its_first_report` (a page that reports its inner size after a view built at the window's area is given the pane's: pins `Show`'s second rectangle, and covers a second page and a return in a moved pane), `a_page_that_measures_itself_once_reads_the_panes_size_in_every_order_of_the_window` (a script in the page's head and its load event read the rectangle given to `Open`, and the one given while hidden before a `Navigate`, with the load finished before the show: pins `Hide`'s shown widget), `a_view_built_at_another_rectangle_has_its_page_measure_the_rectangle_it_is_given_while_hidden` (pins the build's shown widget), 
    `helper_built_hidden_shows_nothing_until_shown`, `helper_navigate_keeps_the_fragment`,
    `helper_focus_calls_move_the_keys`, `a_view_without_the_keys_takes_none_under_the_pointer` (a view at an offset rectangle, the
    pointer over it, the window's focus, a key), `a_click_into_the_page_gives_it_the_keys`, `helper_ends_at_stdin_eof`, `a_page_sent_to_about_blank_stops_fetching_and_the_view_loads_the_next`
@@ -214,6 +214,7 @@ Limits of the Windows view:
 - A second window of the same program with other browser arguments or another language on the same data folder is refused
   by the engine (`ERROR_INVALID_STATE`).
 - A build that fails leaves wry's hidden container window.
+- Not known: whether a page loaded into a hidden view is laid out at the rectangle given meanwhile, and so whether a script that measures once reads the pane's size, since the window now gives this view the pane's rectangle while it is hidden and none before a `Show`. The Windows view's code is unchanged; it builds, and has not been run with that.
 
 ## Tests
 `cargo test -p sot-webview --locked` on any computer: every rule is pure (the Linux client's too, against stand-in helpers), and on Linux the crate builds

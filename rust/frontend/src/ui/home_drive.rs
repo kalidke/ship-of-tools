@@ -95,12 +95,23 @@ impl ViewHolder {
     /// Makes the view, hidden, on `url` with `chords`, in the place of any that stands, with an `Events` of its own; or says
     /// why it could not.
     pub(in crate::ui) fn build(&mut self, url: String, chords: &[Chord]) -> Result<(), String> {
+        self.build_at(url, chords, None)
+    }
+
+    /// `build` with the view's first rectangle `at`, where it is not the whole client area: a page that measures its view
+    /// once, as it loads, measures this one.
+    pub(in crate::ui) fn build_at(&mut self, url: String, chords: &[Chord], at: Option<Bounds>) -> Result<(), String> {
         self.events = Events::new(self.wake.clone());
-        let spec = Spec { url, bounds: self.bounds, chords: chords.to_vec(), events: self.events.clone() };
+        let spec = Spec { url, bounds: at.unwrap_or(self.bounds), chords: chords.to_vec(), events: self.events.clone() };
         let mut view = (self.open)(spec).map_err(|Unavailable(words)| words)?;
         view.set_zoom(self.scale);
         self.view = Some(view);
         Ok(())
+    }
+
+    /// A view stands (it may be hidden, or empty).
+    pub(in crate::ui) fn has_view(&self) -> bool {
+        self.view.is_some()
     }
 
     pub(in crate::ui) fn navigate(&mut self, url: &str) {
