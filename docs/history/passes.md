@@ -4238,3 +4238,26 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       its checks 99, the reading and the push of the branch 1, the gate and the hosted run 26, the push 1), twice
       the hour this page's standard gives a code change: five changes went as one landing, and the builder ran
       three crates' whole suites for them.
+- No link stays held without being heard, 2026-12-21, three commits: the fix by one builder from a written brief,
+    one sentence of its record and one test's margin by the maintaining session. No reviewer: the fix is eight
+    lines where a connection is admitted, read by the maintaining session.
+    - The brief was written at 05:00 (HUB-OFFER-SILENT-LINK) on a premise that was false: that a send to a handle
+      another computer holds fails when a third computer's link is silent. The builder, launched at 05:01, was
+      told to establish first what the hub holds for a silent link, and stopped at 05:07 without building: an
+      offer returns on the first answer that files, so such a send is filed at once (12 ms in its run beside a
+      silent link), and the silent verdict comes only when no answering computer holds the handle, where it is
+      the honest one. What it found wrong was narrower: a link's read bound of 90 s started at its first ping,
+      so a link that never pinged was never dropped. The reduced form was asked at 05:08: the bound starts at
+      the link's hello. It was committed at 05:29 with two tests red before it and one that pins the first case.
+    - The branch was pushed at 05:31. Its first scoped local gate was red at 05:36 on a test the branch does
+      not touch, the one deadline of the Codex queue's help check and request, whose stand-in left 0.8 s of the
+      bound for a process to start (CODEX-QUEUE-DEADLINE-TEST-BOUND-UNDER-LOAD); the margin was widened on the
+      same branch at 05:38, so one gate and one hosted run would cover both, and the hosted run started on the
+      earlier tip was cancelled. The second gate was red at 05:44 on another test the branch does not touch, a
+      real REPL's first eval inside 120 s while another account's jobs loaded the gate's computer
+      (REPL-CONTRACT-TEST-COLD-START-BOUND-UNDER-LOAD, a note, not fixed here); the widened test passed in it.
+      The third gate, on the same commit, was green at 05:51.
+    - The hosted Rust run, started at 05:39, was green on every job at 06:03; `main` took the three commits by
+      fast-forward and the push ended at 06:04. From the brief to `main`: 64 minutes (the stop and the reduced
+      form 8, the build with its checks 21, the reading and the push of the branch 2, the three gate runs with
+      the test's margin and the hosted run 32, the push 1).

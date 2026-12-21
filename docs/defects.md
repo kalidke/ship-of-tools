@@ -867,6 +867,16 @@ owned by `docs/CLAUDE.md`.
 
 ## sidecars
 
+- **REPL-CONTRACT-TEST-COLD-START-BOUND-UNDER-LOAD** [note] A red once in the local gate on 2026-12-21, with no use
+  behind it, on a change that touches no sidecar: `sidecars::contract_tests::repl_uses_private_signal`
+  (`rust/backend/src/sidecars/contract_tests.rs`) gave a real REPL's first eval 120 s and it did not answer. Read
+  from the fixture: the test gives its Julia a depot of its own, new at each run (`owned_julia_env`), so the REPL
+  program is compiled from nothing before the first eval, and during that run another account's Julia jobs started
+  on the gate's computer. The same test passed in the gate runs before and after it on the same commit. Not
+  measured: how long the cold compile takes on a quiet computer and under that load. The fix is a start the bound
+  does not time: the test waits on the REPL's own ready line with a bound that only a hung start meets, or it reads
+  a compiled copy the gate built once.
+
 - **PDF-PAGE-FIT-AXIS-FROM-FIRST-PAGE** [note] The PDF plugin (`julia/plugins/pdf-file`, `_preview_page`) chooses
   which axis a fit bounds from the page size `pdfinfo` reports, which is the first page's, not the page asked for. A
   page of another shape is then drawn past the fit on its other axis, in the preview at the pane's size and in a
