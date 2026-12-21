@@ -175,8 +175,9 @@ widget, and it is always your own row's:
 ```
 
 It prints nothing and exits 0 when it was called right, also when nothing was kept (it says why in one line on standard
-error: no daemon, an older Ship of Tools, no running session), so call it in the job's loop and go on; exit 2 is
-arguments it could not read. Nothing is refused for how often you set it. Clear it when the job ends; it is gone when
+error: no daemon, an older Ship of Tools, no running session), so call it in the job's loop and go on; exit 2 is a
+command line it could not read (an unknown form, a missing argument). A `nan` or `inf` you pass is left out of a series and
+keeps no progress, with that one line, never an error. Nothing is refused for how often you set it. Clear it when the job ends; it is gone when
 your session ends. It reaches the page of a session on another computer only while a window is connected to both. In a Windows row run it
 as the `sot-fe` lines above do, `... comm-windows.sh sot-fe widget progress 3 10`, with numbers and one-word labels only.
 
