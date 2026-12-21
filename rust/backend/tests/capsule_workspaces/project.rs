@@ -75,6 +75,7 @@ async fn a_session_placed_in_a_project_keeps_it_after_a_daemon_restart() {
 }
 
 /// The `workspace.list` rows marked as a project's chat.
+#[cfg(unix)]
 async fn listed_chats(conn: &mut Conn, next_id: &mut u64) -> Vec<serde_json::Value> {
     let id = *next_id;
     *next_id += 1;
@@ -91,7 +92,8 @@ fn mode_of(path: &Path) -> u32 {
 /// A project with no folder given gets a chat whose folder the daemon makes, owner-only, under the account's home; the
 /// chat is marked in its list entry and in its toml, so it survives a daemon restart; a second create of the project's
 /// chat answers the first's row and makes nothing; a folder that is wide open, a file or a link is refused with words
-/// and makes no row; another project gets a chat of its own.
+/// and makes no row; another project gets a chat of its own. Not on Windows, where no project's chat is made (rows' contract).
+#[cfg(unix)]
 #[tokio::test]
 async fn a_project_chat_is_made_owner_only_once_and_a_second_start_goes_to_it() {
     let _serial = SERIAL.lock().await;

@@ -62,8 +62,10 @@ Identity:
   directory call (`secure_private_dir`): on Unix a folder that is already there must be a real directory, the account's
   own, with no group or other bits, and the one that is a link, a file or open to the group or others is refused with
   its words (`chat_folder_refused`) before any row is made and with nothing created by the refusal; a folder that is
-  there and private is used again. On Windows the call creates the folder and checks nothing, so the folder has the
-  profile folder's access rules, which an owner-only guarantee does not rest on there (platform's guarantee 11). The row
+  there and private is used again. On Windows, where that call creates the folder and checks nothing (platform's
+  guarantee 11), no project's chat is made: the create is refused with `chat_folder_refused` and words saying that a
+  project's chat is not made on Windows until its folder can be made owner-only, before any folder or row is made
+  (`not_made_here`; the Windows-only test `a_projects_chat_is_refused_on_windows_before_anything_is_made`). Elsewhere the row
   is created in that folder by the ordinary create path, so the ordinary gates apply (the root's one-session rule, the
   label's slug, the agent's folder trust). Not shared, and what that rests on: the folder is in the person's home and,
   on Unix, owner-only; the session runs under the person's own OS account; nothing in the daemon writes a project's
@@ -77,7 +79,7 @@ Identity:
   root as its files resolve it and following no link (platform's `link_beneath`), and nothing removes one. What "not shared"
   rests on still holds: a link names a folder of this computer, and neither it nor the folder it is made in is written
   to the shared workspace. Tests: `ops/project_chat_tests.rs`, `store/tests.rs::
-  save_load_round_trips_the_project_chat_mark` and, through a real daemon started again on the same state,
+  save_load_round_trips_the_project_chat_mark` and, through a real daemon started again on the same state (not on Windows),
   `tests/capsule_workspaces/project.rs::a_project_chat_is_made_owner_only_once_and_a_second_start_goes_to_it`.
 
 Supervisor:

@@ -55,10 +55,16 @@ pub(crate) fn chat_folder(home: &Path, name: &str, project: &ProjectRef) -> Path
     home.join(CHATS_FOLDER).join(chat_name(name, project))
 }
 
+/// Why this computer makes no project's chat, in words, when it makes none: on Windows the owner-only directory call checks
+/// nothing (`make_chat_folder`), so a chat's folder there would not be known to be the person's alone. `None` elsewhere.
+pub(crate) fn not_made_here() -> Option<&'static str> {
+    cfg!(windows).then_some("a project's chat is not made on Windows until its folder can be made owner-only")
+}
+
 /// Makes `folder` (a chat folder as `chat_folder` names it) and its parent through platform's one owner-only directory
 /// call (`secure_private_dir`). On Unix a folder already there must be a real directory (no link), the account's own,
-/// with no group or other bits, or the call refuses with words; on Windows it creates the folder and checks nothing, so
-/// the folder has the profile folder's access rules (platform's guarantee 11). The parent goes first: a parent that is
+/// with no group or other bits, or the call refuses with words; on Windows it would create the folder and check
+/// nothing (platform's guarantee 11), so no create reaches this call there (`not_made_here`). The parent goes first: a parent that is
 /// not there holds no leaf to refuse, and one that is there is verified, so a refusal made nothing.
 pub(crate) fn make_chat_folder(folder: &Path) -> Result<(), String> {
     let Some(parent) = folder.parent() else { return Err(format!("{} has no parent folder", folder.display())) };

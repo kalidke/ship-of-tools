@@ -107,6 +107,30 @@ mod folder {
     }
 }
 
+/// On Windows a create of a project's chat is refused with its words before anything is made: no row, no claim left held,
+/// and no folder under the account's home.
+#[cfg(windows)]
+#[tokio::test]
+async fn a_projects_chat_is_refused_on_windows_before_anything_is_made() {
+    let workspaces = Workspaces::new();
+    let (ws_events, _rx) = tokio::sync::broadcast::channel(16);
+    let node = format!("{:08x}", std::process::id());
+    let request = serde_json::json!({
+        "label": "", "project_root": "", "agent": "none", "project": {"workspace": "ws-1", "node": node}, "project_name": "Atlas",
+        // a regressed refusal stops at the account check, before any row or capsule exists
+        "account": "no-such-account",
+    });
+    let session = crate::session::Session::new();
+    let out = crate::rows::ops::create::handle_workspace_create(1, request, &session, &workspaces, &ws_events).await.unwrap();
+    let reply = &out[0].0.payload;
+    assert_eq!(reply["code"], "chat_folder_refused", "{reply}");
+    assert_eq!(reply["error"], "a project's chat is not made on Windows until its folder can be made owner-only");
+    assert!(workspaces.list().is_empty(), "a refused create made a row");
+    assert!(workspaces.claim_create(&claim_key(&project(&node))).is_some(), "a refused create left its claim held");
+    let home = crate::agents::accounts::account_home().expect("the account has a home folder");
+    assert!(!chat_folder(&home, "Atlas", &project(&node)).exists(), "a refused create made the chat's folder");
+}
+
 /// The one chat of a project is the marked row whose project it is: an unmarked row of the project and a marked row of
 /// another are not it.
 #[test]

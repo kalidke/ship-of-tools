@@ -501,6 +501,10 @@ pub async fn handle_workspace_create(
     // The claim makes two creates of one project take turns, so the second finds the first's row.
     let chat = project_chat::is_project_chat(&req);
     let mut _chat_claim = None;
+    if let Some(words) = project_chat::not_made_here().filter(|_| chat) {
+        let payload = json!({ "error": words, "code": "chat_folder_refused" });
+        return Ok(vec![(Frame::res(req_id, op::WORKSPACE_CREATE, payload), None)]);
+    }
     if let Some(project) = req.project.as_ref().filter(|_| chat) {
         _chat_claim = workspaces.claim_create(&project_chat::claim_key(project));
         if _chat_claim.is_none() {
