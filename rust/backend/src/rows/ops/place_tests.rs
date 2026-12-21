@@ -77,6 +77,26 @@ async fn place_refuses_a_bad_project_and_an_unknown_row_in_words() {
     assert!(rx.try_recv().is_err(), "a refusal published workspace.changed");
 }
 
+/// A place whose save fails puts the project the row had back, one or none, and says so: memory never holds a project the disk
+/// does not. The save fails because a folder stands where the row's toml goes.
+#[tokio::test]
+async fn a_place_whose_save_fails_leaves_the_project_as_it_was() {
+    let _pin = crate::paths::EnvPinned::fresh();
+    let workspaces = Workspaces::new();
+    let id = workspaces.insert(mk_ws("unsaved")).workspace_id.clone();
+    std::fs::create_dir_all(crate::rows::store::toml_path_for("unsaved").join("in-the-way")).unwrap();
+    let (tx, mut rx) = broadcast::channel(8);
+    for before in [None, Some(project("Atlas"))] {
+        workspaces.set_project_on(&workspaces.resolve(Some(&id)).unwrap(), before.clone()).expect("registered");
+        for to in [serde_json::json!({"workspace": "ws-1", "node": "Borealis"}), serde_json::Value::Null] {
+            let res = place(&workspaces, &tx, serde_json::json!({"workspace_id": id, "project": to})).await;
+            assert_eq!(res["code"], "persist_failed", "{before:?} to {to}: {res}");
+            assert_eq!(workspaces.resolve(Some(&id)).unwrap().project(), before, "to {to}: the row kept a project its toml does not hold");
+        }
+    }
+    assert!(rx.try_recv().is_err(), "a place that was not kept published workspace.changed");
+}
+
 /// A project's chat stays in its project: another project, no project and its own are refused in words, whichever window asks,
 /// so the project keeps its one chat and no other gets a second.
 #[tokio::test]

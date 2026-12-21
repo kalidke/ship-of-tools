@@ -53,6 +53,7 @@ Identity:
   session. `work_state::project_of` answers from the row, and `states` and `workspace.list` call it for each entry.
   Tests: `ops/place_tests.rs` (`place_sets_replaces_and_clears_the_project_in_memory_and_in_the_toml`,
   `place_refuses_a_bad_project_and_an_unknown_row_in_words`,
+  `a_place_whose_save_fails_leaves_the_project_as_it_was`,
   `place_refuses_a_projects_chat_and_it_stays_its_projects_chat`,
   `place_after_a_destroy_that_held_the_guard_does_not_bring_the_row_back`);
   `store/tests.rs::save_load_round_trips_the_project_and_an_older_toml_has_none`;
@@ -88,7 +89,8 @@ Identity:
   `code/`, `data/`, `results/` or `references/` with a name from the same filter (`place` when nothing is left of the address), beneath the chat's
   root as its files resolve it and following no link (platform's `link_beneath`), and nothing removes one. What "not shared"
   rests on still holds: a link names a folder of this computer, and neither it nor the folder it is made in is written
-  to the shared workspace. Tests: `ops/project_chat_tests.rs`, `store/tests.rs::
+  to the shared workspace. Tests: `ops/project_chat_tests.rs` (the turns:
+  `a_second_create_of_a_projects_chat_waits_for_the_first_to_end`, held at the point `rows.create.chat`), `store/tests.rs::
   save_load_round_trips_the_project_chat_mark` and, through a real daemon started again on the same state (not on Windows),
   `tests/capsule_workspaces/project.rs::a_project_chat_is_made_owner_only_once_and_a_second_start_goes_to_it`.
 

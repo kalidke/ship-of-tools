@@ -833,6 +833,52 @@ impl State {
             stays(s, "a create")
         })
     }
+
+    /// The answer to the start question looks at the hub again: one that has gone since the key asked is sent nothing, and the
+    /// line says why.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn the_start_questions_answer_is_not_sent_to_a_hub_that_has_gone(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        self.placing_wired(|s, w, _made| {
+            s.set_focus(PaneFocus::NavTree);
+            s.overview_cursor("projects:t/beacon")?;
+            s.chat_key(event_loop, false);
+            s.projects_connection(w, A, false)?;
+            ensure!(matches!(s.focus_prompts.prompt(), Some(NavPrompt::StartChat { .. })), "the question went with the connection");
+            s.plain_key(event_loop, NamedKey::Enter);
+            let sent = Self::placing_creates(&mut w.sent[0]);
+            ensure!(sent.is_empty() && s.status.text() == "the hub host-a is not connected", "it sent {sent:?} and said {:?}", s.status.text());
+            Ok(())
+        })
+    }
+
+    /// Escape with a session held lets it go and leaves the preview's selected text selected; the next Escape there takes the
+    /// selection away.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn escape_with_a_session_held_leaves_the_previews_selection(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        self.placing_wired(|s, _w, _made| {
+            while s.layout_help.restore_available(PaneFocus::NavTree, s.layout_gates()) {
+                s.plain_key(event_loop, NamedKey::Escape);
+            }
+            s.projects_follow_shown_session();
+            s.preview_source.install("text/plain".into(), b"some text".to_vec(), Some("files:a.txt".into()), None, None);
+            s.render_preview_source("text/plain", b"some text");
+            s.redraw()?;
+            s.placing_key(event_loop);
+            ensure!(s.projects.held().is_some(), "nothing was held: {:?}", s.status.text());
+            s.set_focus(PaneFocus::Preview);
+            let rect = s.shaped.rect();
+            let start = s.shaped.hit((rect.x, rect.y), false);
+            s.shaped.press(start);
+            s.shaped.extend_drag((rect.x + rect.w, rect.y + rect.h));
+            s.shaped.release();
+            ensure!(s.shaped.selected_text().is_some_and(|t| t.contains("some text")), "nothing was selected: {:?}", s.shaped.selected_text());
+            s.plain_key(event_loop, NamedKey::Escape);
+            ensure!(s.projects.held().is_none() && s.shaped.selected_text().is_some(), "the hold {:?}, the selection {:?}", s.projects.held(), s.shaped.selected_text());
+            s.plain_key(event_loop, NamedKey::Escape);
+            ensure!(s.shaped.selected_text().is_none(), "the next Escape kept the selection");
+            Ok(())
+        })
+    }
 }
 
 /// The platform's primary modifier.

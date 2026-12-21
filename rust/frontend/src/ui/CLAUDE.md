@@ -2382,7 +2382,8 @@ with its test:
   daemon checks it. Tests (native State fixtures, `nav/placing_native_fixture_tests.rs`):
   `a_session_is_placed_from_the_tree_and_listed_under_its_project` (the done test),
   `the_place_key_on_a_session_holds_it_and_puts_the_cursor_on_its_suggestion`,
-  `escape_lets_a_held_session_go_before_it_undoes_a_layer`, `the_status_line_says_how_a_hold_ended`, and `a_held_session_is_the_navigation_panes_title` (`chrome/view_tests.rs`).
+  `escape_lets_a_held_session_go_before_it_undoes_a_layer`,
+  `escape_with_a_session_held_leaves_the_previews_selection`, `the_status_line_says_how_a_hold_ended`, and `a_held_session_is_the_navigation_panes_title` (`chrome/view_tests.rs`).
 - A project's chat (`projects.chat`, `Primary+Enter`; `State::projects_chat_key`). On a node's row or any row inside one, a session's
   beneath it included, the key acts for that node (`projects::project_node`, the node the overview is told). Where the hub's list
   holds a session marked as that node's chat, the window shows it with the switch Enter makes, the cursor goes to its row and its
@@ -2402,6 +2403,7 @@ with its test:
   put the cursor. Tests (the same file): `primary_enter_asks_before_it_starts_a_projects_chat_on_the_hub_and_then_goes_to_it` (the
   done test), `primary_enter_goes_to_the_projects_chat_and_gives_its_agent_the_keys`,
   `a_chat_that_existed_is_shown_and_the_status_line_says_it_was_there`,
+  `the_start_questions_answer_is_not_sent_to_a_hub_that_has_gone`,
   `a_chat_that_cannot_be_attached_gives_no_pane_the_keys`,
   `words_typed_while_a_chat_is_started_reach_no_other_session` and
   `a_started_chat_takes_no_keys_from_a_pane_the_person_moved_them_to`.

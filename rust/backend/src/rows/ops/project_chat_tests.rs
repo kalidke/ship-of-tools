@@ -131,6 +131,43 @@ async fn a_projects_chat_is_refused_on_windows_before_anything_is_made() {
     assert!(!chat_folder(&home, "Atlas", &project(&node)).exists(), "a refused create made the chat's folder");
 }
 
+/// Two creates of one project's chat take turns: while the first is on its way the second is refused in words, whatever name it
+/// gives the project, and one of another project goes on. The first is held at the hold point just after it took its turn; each
+/// that goes on is refused before any row, at the latest for an account this computer has not.
+#[cfg(not(windows))]
+#[tokio::test]
+async fn a_second_create_of_a_projects_chat_waits_for_the_first_to_end() {
+    let _pin = crate::paths::EnvPinned::fresh();
+    let _home = crate::paths::EnvGuard::capture("HOME");
+    let home = tempfile::tempdir().unwrap();
+    std::env::set_var("HOME", home.path());
+    let workspaces = Workspaces::new();
+    let create = |node: &str, name: &str| {
+        let request = serde_json::json!({
+            "label": "", "project_root": "", "agent": "none", "project": {"workspace": "ws-1", "node": node}, "project_name": name,
+            "account": "no-such-account",
+        });
+        let workspaces = workspaces.clone();
+        async move {
+            let (ws_events, _rx) = tokio::sync::broadcast::channel(16);
+            let session = crate::session::Session::new();
+            let out = crate::rows::ops::create::handle_workspace_create(1, request, &session, &workspaces, &ws_events).await.unwrap();
+            out[0].0.payload["code"].as_str().unwrap_or_default().to_string()
+        }
+    };
+    let arm = sot_platform::test_hold::Holds::here().arm("rows.create.chat").key("0123456789-turns").hold(1);
+    let first = tokio::spawn(create("0123456789-turns", "Atlas"));
+    arm.reached_async(0).await;
+    assert_eq!(create("0123456789-turns", "Renamed").await, "chat_being_created");
+    let another = create("fedcba9876-turns", "Borealis").await;
+    assert_ne!(another, "chat_being_created", "another project's chat waited");
+    arm.release(0);
+    assert_eq!(first.await.unwrap(), another, "the first went on to its own end");
+    assert_eq!(create("0123456789-turns", "Atlas").await, another, "its turn was kept after it ended");
+    assert_eq!(arm.arrivals(), 2, "the second create went on beside the first");
+    assert!(workspaces.list().is_empty());
+}
+
 /// The one chat of a project is the marked row whose project it is: an unmarked row of the project and a marked row of
 /// another are not it.
 #[test]

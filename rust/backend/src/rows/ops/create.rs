@@ -514,6 +514,7 @@ pub async fn handle_workspace_create(
             });
             return Ok(vec![(Frame::res(req_id, op::WORKSPACE_CREATE, payload), None)]);
         }
+        sot_platform::hold_point_async!("rows.create.chat", &project.node);
         if let Some(existing) = project_chat::existing_chat(workspaces, project) {
             let res = WorkspaceCreateRes {
                 workspace_id: existing.workspace_id.clone(),
