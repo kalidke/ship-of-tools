@@ -497,6 +497,20 @@ owned by `docs/CLAUDE.md`.
 
 ## capsule
 
+- **RUN-ID-ORDER-TEST-RED-ONCE** [note] A red once in a whole local gate, 2026-12-20, with no use behind it, on a
+  change that touches neither the capsule nor its dependencies:
+  `supervisor::authority::tests::runs_minted_by_one_supervisor_order_by_time`
+  (`rust/capsule/src/supervisor/authority_tests.rs`), which mints 10,000 ids in a loop with `uuid::Uuid::now_v7`
+  and asserts that each is greater than the last, got `01a29702-4dc6-7021-8000-000a414ac361` after
+  `01a29702-4dc6-7021-bfff-fff2965f261d`: the same millisecond, the same twelve bits after the version, and the
+  bits after the variant wrapped from near their top to near zero. The same gate passed on the same commit when
+  run again. By reading the library (uuid 1.25.0), not by a run: its shared context writes the time below the
+  millisecond into the twelve bits after the version and counts in the thirty after them, and a carry out of those
+  thirty is masked off when the next id falls in the same step of about a quarter microsecond, so ids minted that
+  fast can go backwards, by that reading about once in a hundred thousand runs of this test. A supervisor mints
+  one id for each run, never two inside a quarter microsecond, so no session is known to be able to meet it; the
+  test asserts the library's promise at a rate the product does not use. Fix at capsule's pass: the supervisor's
+  mint keeps its last id and mints again while the new one is not greater, and the test loops over that function.
 - **PARKED-CLIENT-CUT-COUNT** [note] `fe_attach`'s parked-client test asserts "a parked client was cut" from the
   statuses its worker saw since the worker started, but the supervisor's first dial in its start tick can be Unproven
   (guarantee 4's limit), so on a runner with four CPUs the assertion fails about 5 runs in 100, at the base of the fix

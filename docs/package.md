@@ -894,10 +894,26 @@ updates; no person has used the restart); and, since 2026-11-23, a Codex row's w
 the root turn that set it: an interrupted turn releases the row's working state where the row had stayed working, and
 a late event of an older turn no longer clears or completes the newer one, by rules built on what Codex 0.171.0 was
 measured to send to its hooks in a scratch home (CODEX-TURN-OWNERSHIP-LIMITS has the limits; no live row's interrupt
-has been seen). Not built for Codex: a structured question to the person shown red (Codex's hooks cannot carry
-it, CODEX-QUESTION-NOT-SHOWN), a person's reply from a page (CODEX-PAGE-REPLY-NOT-TIED-TO-A-QUESTION), the move of a row
-to another account, a Windows launch, and the three messaging skills and the work-state hooks kept to a row's session
-(CODEX-GLOBAL-SKILLS). Also in progress, since the maintainer asked on 2026-12-08 for the mods of ADR 0051 (accepted
+has been seen). On `main` since 2026-12-20, asked by the maintainer that day (Codex sessions on Windows the same
+way as Claude Code's), built by the Codex session in six landings, each read by a Claude reviewer, and run by no
+real Codex on a Windows computer yet: the candidate that carries it is that first run. A Codex session starts in a
+row on Windows, started by the daemon itself with no launcher process of its own (`codex.exe`, or the npm package
+through its own Node launcher), and the daemon refuses to create the row where it finds no Codex, no Git Bash or no
+Windows PowerShell 5.1; the session's first turn joins the mail network, reads its handoff and checks its mail; its
+hooks, run through Windows PowerShell and Git Bash, tell its work state and check mail at a turn's end; mail filed
+to it at rest asks its conversation to poll through Codex's own queue, with the Sessions list's marks for a session
+mail does not wake and for mail that waits after an interrupt; six row skills reach it through a plugin the
+installer publishes and an update replaces whole (`julia-repl`, `project-log`, `show-result`, `sitrep`,
+`sot-shared`, `sot-status`; `worktree` is left out on Windows); and a person's selection or drawing reaches it at
+each prompt. The manual's page `guide/codex-windows.md` says what the computer needs and what is not yet checked
+live. Proven on Linux and on hosted Windows runners with a stand-in for Codex (its Windows-only cases run in the
+hosted Rust run's Windows jobs); the folder-trust and sandbox screens Codex may show on Windows outside the declared trusted
+prefix are described in that page from one measurement and are a person's to answer. Not built for Codex: a
+structured question to the person shown red (Codex's hooks cannot carry it, CODEX-QUESTION-NOT-SHOWN), a person's
+reply from a page (CODEX-PAGE-REPLY-NOT-TIED-TO-A-QUESTION), the move of a row to another account, and the three
+messaging skills and the work-state hooks kept to a row's session (CODEX-GLOBAL-SKILLS); on Windows also the
+`worktree` skill, a direct copy to the clipboard, and `sot-fe restart` for a session mail does not wake. Also in
+progress, since the maintainer asked on 2026-12-08 for the mods of ADR 0051 (accepted
 for 0.7.Z): `core/` declares the mod surface (`Mod`, `Event`, `react`, `tree_children`, `changed` and a mod's
 three-argument `preview`), and the first mod, the agents view (`julia/mods/AgentsView`: each row's work-state and
 current tool, its subagents, and a timeline of its last two hours drawn with CairoMakie), is built and tested by
