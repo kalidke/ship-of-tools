@@ -4376,3 +4376,16 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       push 1). Not held: no Windows web view was run (the decision is the window's and the same there, the load
       time is not measured); the bound is held by unit tests and two State fixtures and was not run against a
       daemon that really stalls; the reviewer's runs used a recording stand-in for the view, not the real one.
+- The scoped gate's mapping of a change to the comm shell suites, 2026-12-21, one commit by one builder from a written
+    brief. No reviewer: the landing changes the gate's own scripts and its suite, and the whole local gate ran on it.
+    - A change under `agents/sot-fe/` had run only the agents shell suites, though `comm/bin-folders.txt` lists the
+      folders the comm suites stage and scan. A change on the 0.8 line branch that day used a jq variable name
+      that jq 1.6 reserves; the repository's scan for such names failed on it, the scoped gate had not run that
+      suite, and a reviewer found it by running the suite. The mapping now reads that list from the checkout and
+      adds the comm shell suites for a file directly in any folder it names (`CLAUDE.md` excepted, as the staging
+      excepts it), so a folder added to the list is in scope at once. Nine new rows of `test-rc-gate-scope.sh` were
+      red against the old mapping.
+    - The brief was written at 13:03 and the builder reported at 13:10. The branch was moved onto `main`'s tip at
+      13:27 and the whole local gate was green at 13:35; it was moved onto the records commit and pushed at 13:37.
+      No hosted run was started for it: the push's own run on `main` covers it. From the brief to `main`: 34
+      minutes (the build 7, the move 17, the gate 8, the push 2).
