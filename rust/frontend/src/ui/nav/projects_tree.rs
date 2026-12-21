@@ -2,11 +2,12 @@
 //! move over projects. What the hub said and the rows it makes are `projects.rs`'s.
 
 use super::*;
+use crate::net::transport::SharedProjectsReply;
 use std::collections::HashSet;
 
 impl State {
-    /// Enters the mode's view: every computer's session list is asked for again, as entering Sessions asks it, and the rows
-    /// are made from what is held.
+    /// Enters the mode's view: every computer's session list is asked for again, as entering Sessions asks it, the rows
+    /// are made from what is held, and the hub is asked for the project tree.
     pub(in crate::ui) fn start_projects(&mut self) {
         for (host, _) in &self.conns {
             if let Err(e) = self.send_to(host, OutgoingReq::WorkspaceList) {
@@ -14,6 +15,34 @@ impl State {
             }
         }
         self.rebuild_projects_tree();
+        self.read_projects();
+    }
+
+    /// One `shared.projects` read to the hub, carrying the revision held. A declared hub this window does not dial is
+    /// asked nothing: the root row says so.
+    fn read_projects(&self) {
+        let Ok(hub) = self.hub_host() else { return };
+        if let Err(e) = self.send_to(&hub, OutgoingReq::SharedProjects { after: self.projects.revision() }) {
+            tracing::warn!(target: "sot::ui::nav::projects", error = %e, "drop shared.projects request — channel closed");
+        }
+    }
+
+    /// A computer's connection came up while the mode shows (its sessions are listed by `drain_events`' rebuild): a read
+    /// that a connection's end left unanswered gives no event, so the hub is asked again when it is the one that connected.
+    pub(in crate::ui) fn projects_connected(&self, host: &HostKey) {
+        if self.nav.mode() == Mode::Projects && self.hub_host().as_ref() == Ok(host) {
+            self.read_projects();
+        }
+    }
+
+    /// The hub's reply. Only the hub's answer is read; the rows are rebuilt when it changed them and the mode shows.
+    pub(in crate::ui) fn on_shared_projects(&mut self, host: &HostKey, reply: SharedProjectsReply) {
+        if self.hub_host().as_ref() != Ok(host) {
+            return;
+        }
+        if self.projects.told(reply) {
+            self.rebuild_projects_tree();
+        }
     }
 
     /// The active Projects tree made again from what the hub last said, the sessions each connected computer lists and
@@ -26,7 +55,8 @@ impl State {
         if self.nav.tree().rows().is_empty() {
             open.insert(projects::ROOT_ID.to_string());
         }
-        let rows = self.projects.rows(None, &open, self.sandbox_sessions());
+        let hub = self.hub_host();
+        let rows = self.projects.rows(hub.as_ref().err().map(String::as_str), &open, self.sandbox_sessions());
         self.nav.install_projects(rows);
         if let Some(n) = self.nav_cursor.take_initial_selection() {
             self.nav.select_clamped(n);

@@ -193,8 +193,7 @@ impl State {
                 crate::net::transport::IncomingEvt::Update { state } => self.update_mark.told(&event_host, state),
                 crate::net::transport::IncomingEvt::HubLink { down } => self.hub_link_marks.told(&event_host, down),
                 crate::net::transport::IncomingEvt::Chat(evt) => self.on_chat(&event_host, evt),
-                // The Projects mode's owner takes this reply; no view asks for one yet.
-                crate::net::transport::IncomingEvt::SharedProjects { .. } => {}
+                crate::net::transport::IncomingEvt::SharedProjects { reply } => self.on_shared_projects(&event_host, reply),
                 crate::net::transport::IncomingEvt::ChatCounts(counts) => self.post_counts.told(&event_host, counts),
                 crate::net::transport::IncomingEvt::Selection { req, reply } => {
                     self.on_selection_reply(&event_host, &req, reply)

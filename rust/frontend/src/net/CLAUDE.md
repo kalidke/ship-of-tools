@@ -83,7 +83,7 @@ through the channel types below.
   `Unsupported` (a daemon built before the op, by its generic unknown-op answer), `NotJoined(words)` (the daemon's words,
   which name `sotd shared join`, for code `not_joined`), or `Refused(words)` for any other error and for an answer that does
   not parse. A read, so it is replayable and a connection that ends first gives no event: the owner asks again at
-  `Connected`. No view reads the event yet (fe-ui's arm ignores it). Tests (`ops/shared_tests.rs`):
+  `Connected`. The Projects mode reads the event (fe-ui's contract, "Projects mode"). Tests (`ops/shared_tests.rs`):
   `the_request_carries_the_revision_held_and_waits_for_its_reply`,
   `a_tree_answer_is_read_whole_and_a_short_answer_reads_with_defaults`,
   `an_unchanged_answer_names_the_revision_and_holds_no_tree`,

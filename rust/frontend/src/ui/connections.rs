@@ -62,6 +62,19 @@ impl State {
         resolve_monitor_host(&self.conns, self.monitor.hub(), self.selected.host().clone())
     }
 
+    /// The computer the shared workspace and the home page are asked of: the declared hub, and only it; with none
+    /// declared, the window's default computer (`monitor_host`: a computer with no `hosts.toml` is its own hub). A declared
+    /// hub this window does not dial is the error, in the words every surface says it in. The one answer to "which
+    /// computer is the hub" for the home page (`home_drive.rs`) and the Projects mode (`nav/projects_tree.rs`).
+    pub(in crate::ui) fn hub_host(&self) -> Result<HostKey, String> {
+        match self.monitor.hub() {
+            Some(hub) if !self.conns.iter().any(|(host, _)| host == hub) => {
+                Err(format!("the hub {hub} is not connected from this window"))
+            }
+            _ => Ok(self.monitor_host()),
+        }
+    }
+
     /// Every connection in display order (ADR 0042 L2a) — local-first,
     /// then --dial argument order, from `conns` (fixed at startup). Deliberately
     /// NOT filtered to hosts that have answered a `workspace.list` yet: L2's

@@ -279,17 +279,6 @@ fn home_request(path: String, slot: sot_protocol::PageSlot) -> OutgoingReq {
 }
 
 impl State {
-    /// The computer the home page is asked of: the declared hub, and only it; with none declared, the window's default
-    /// computer. A declared hub this window does not dial is said in words.
-    fn home_hub(&self) -> Result<HostKey, String> {
-        match self.monitor.hub() {
-            Some(hub) if !self.conns.iter().any(|(host, _)| host == hub) => {
-                Err(format!("home page \u{b7} the hub {hub} is not connected from this window"))
-            }
-            _ => Ok(self.monitor_host()),
-        }
-    }
-
     /// A computer's hello: whether its daemon keeps a window's page place.
     pub(in crate::ui) fn note_page_slots(&mut self, host: &HostKey, keeps: bool) {
         if keeps {
@@ -306,7 +295,7 @@ impl State {
         if let Some(why) = self.home_view.unavailable() {
             return Some(why.to_string());
         }
-        let hub = self.home_hub().ok()?;
+        let hub = self.hub_host().ok()?;
         (!self.home_slot_hosts.contains(&hub)).then(|| "the hub's daemon is older than this window and keeps no place for the page".to_string())
     }
 
@@ -317,7 +306,7 @@ impl State {
         if self.home_view_unavailable().is_some() {
             return;
         }
-        let Ok(hub) = self.home_hub() else { return };
+        let Ok(hub) = self.hub_host() else { return };
         let Some(path) = page_to_ask(hello_host, &hub, self.settings.home_page.as_deref()).map(str::to_string) else {
             return;
         };
@@ -382,9 +371,9 @@ impl State {
         let Some(path) = self.settings.home_page.clone() else {
             return self.status.set(crate::ui::home::NO_PAGE.to_string());
         };
-        let hub = match self.home_hub() {
+        let hub = match self.hub_host() {
             Ok(hub) => hub,
-            Err(words) => return self.status.set(words),
+            Err(words) => return self.status.set(format!("home page \u{b7} {words}")),
         };
         // A press while the hub is down queues nothing: a browser opening at the next reconnect would be a surprise.
         if self.hosts.host_connected.get(&hub) != Some(&true) {
