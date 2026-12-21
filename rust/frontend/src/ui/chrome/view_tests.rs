@@ -145,6 +145,8 @@ struct NavFrame<'a> {
     update: Option<&'a sot_protocol::Mark>,
     /// The count of new chat posts, drawn after the version stamp and before the update's mark.
     new_posts: crate::ui::drawer::chat::NewPosts,
+    /// The annotation line's text, instead of `c AA06` and `BB06`.
+    concept: Option<&'a str>,
 }
 
 /// `paint_chrome_chat` from `nav`, and the nav pane's rect, the spill's segments and the nav scroll the frame ends
@@ -163,7 +165,7 @@ fn paint_chrome_nav(
     let prompt = nav.alone.is_none().then(|| ("delete AA05\rBB05? [y/N]".to_string(), String::new()));
     let none: Option<String> = None;
     let no_key: Option<KeyCell> = None;
-    let concept = "c AA06\nBB06".to_string();
+    let concept = nav.concept.unwrap_or("c AA06\nBB06").to_string();
     let (preview_name, pinned) = match nav.preview {
         Some((name, pinned)) => (Some(name.to_string()), pinned.then(|| "files:dir".to_string())),
         None => (Some(format!("dir/AA07\nBB07{}.jl", "\nzz".repeat(60))), Some("files:dir".to_string())),
@@ -929,11 +931,77 @@ fn the_spill_names_the_tree_rows_drawn_where_they_are_drawn() {
         for seg in &segs {
             let cells = &shown[(seg.row - nav.y) as usize];
             assert_eq!(seg.x, nav.x);
-            assert!(seg.text.starts_with(cells.as_str()), "{cursor}: {:?} over {cells:?}", seg.text);
+            assert!(seg.text.starts_with(cells.trim_end_matches('\u{2026}')), "{cursor}: {:?} over {cells:?}", seg.text);
         }
         let cursor_row = format!("> · file{cursor:03}");
         assert!(shown.iter().any(|r| r.starts_with(&cursor_row)), "{cursor}: cursor not drawn");
     }
+}
+
+/// A nav row longer than the pane ends at the pane's edge with the mark the border row uses: its marks at the start (the
+/// cursor, the tree's signs, a session's count) stay and its name is cut, in cells, so a double-width letter is never
+/// drawn half and nothing passes the edge. The annotation line is cut the same way, and a row that fits is as it was.
+#[test]
+fn a_row_longer_than_the_pane_ends_at_its_edge_with_the_mark() {
+    let latin = format!("{}_long_name_here.txt", "abcdefghij".repeat(8));
+    let japanese = "日本語のとても長いファイル名のテスト用ファイルですよ.txt";
+    let row = |text: String, selected, count| (text, selected, false, false, None, 0.0, false, false, count);
+    let began = std::time::Instant::now();
+    for size in [(200, 60), (120, 40), (80, 30), (50, 30), (30, 30)] {
+        let named = format!("  . {latin}");
+        let end = named.len();
+        let tree = vec![
+            row(format!("> v {latin}"), true, None),
+            row(format!("  . {latin}"), false, None),
+            row(format!("> . {japanese}"), true, None),
+            row(format!("    . {japanese}"), false, None),
+            row(format!("{named} · idle"), false, Some((end, " #3".to_string()))),
+            row("  . short.txt".to_string(), false, None),
+        ];
+        let kept = std::cell::RefCell::new(None);
+        let (_, nav, ..) = paint_nav(size, "ready", tree, NavFrame { keep: Some(&kept), concept: Some(&format!("annotation: (none) \u{2014} files/{latin}")), ..NavFrame::default() });
+        let buf = kept.borrow().clone().unwrap();
+        // Each row's text, a double-width letter's second cell skipped, as `cells` of the pane's row.
+        let cells: Vec<String> = (nav.y..nav.bottom())
+            .map(|y| {
+                let mut row = String::new();
+                let mut x = nav.x;
+                while x < nav.right() {
+                    let symbol = buf[(x, y)].symbol();
+                    row.push_str(symbol);
+                    x += unicode_width::UnicodeWidthStr::width(symbol).max(1) as u16;
+                }
+                row
+            })
+            .collect();
+        let edge = nav.width as usize;
+        // The six tree rows follow the status and its spacer, a blank row and the annotation line follow them.
+        let first = cells.iter().position(|r| r.starts_with("> v")).unwrap_or_else(|| panic!("{size:?}: no tree in {cells:#?}"));
+        let width_of = |r: &str| unicode_width::UnicodeWidthStr::width(r);
+        for (at, what) in [(0, "a Latin name"), (1, "a Latin name"), (2, "a Japanese name"), (3, "a Japanese name"), (4, "a session's name"), (7, "the annotation")] {
+            let r = cells[first + at].trim_end();
+            // A session's count and glance follow the cut name where there is room for them.
+            let marked = if at == 4 { r.contains('\u{2026}') } else { r.ends_with('\u{2026}') };
+            assert!(marked, "{size:?}: {what}, {r:?}, is not cut with the mark in {edge} cells");
+            assert!(width_of(r) <= edge, "{size:?}: {r:?} passes the pane's {edge} cells");
+        }
+        // The marks at the start stay where the pane has room for them and a few letters of the name.
+        if edge >= 8 {
+            for (at, marks) in [(0, "> v a"), (1, "  . a"), (2, "> . "), (3, "    . "), (4, "  . a")] {
+                assert!(cells[first + at].starts_with(marks), "{size:?}: {:?} lost its marks", cells[first + at]);
+            }
+        }
+        // A session's count stays whole behind a cut name where the pane has room for both.
+        if edge >= 16 {
+            let counted = cells[first + 4].trim_end();
+            assert!(counted.contains('\u{2026}') && counted.ends_with("#3 \u{b7} idle"), "{size:?}: {counted:?}");
+        }
+        // A row that fits is not cut.
+        if edge >= 13 {
+            assert_eq!(cells[first + 5].trim_end(), "  . short.txt", "{size:?}");
+        }
+    }
+    assert!(began.elapsed() < std::time::Duration::from_secs(3), "the sweep took {:?}", began.elapsed());
 }
 
 /// A tree that fits sits where it sat when the status scrolled with it: the status (an empty one is its label

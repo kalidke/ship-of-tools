@@ -1161,7 +1161,13 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   its foot; the tree, then the annotation and key lines, scroll in the rows between, with the cursor (the row the tree
   hands over as selected, so the picker's header rows count) held in the middle third of them and drawn on every
   frame, the scroll a frame ends on standing on the next; the spill's segments are the tree rows drawn there, at the
-  rows they are drawn on (`chrome::view::tests::a_long_tree_keeps_the_status_on_the_panes_first_rows_and_draws_the_cursor`,
+  rows they are drawn on, from the rows whole; what the pane draws of a line wider than the pane is `nav_body::fit_line`'s,
+  which keeps the line's marks (the cursor, the tree's signs, a badge, a session's count) and cuts its widest span, the
+  name, at the pane's edge with the border row's `…` (`border_row::cut`), counting cells so a double-width letter is
+  never drawn half, and ends the line at the edge with the mark where the name would keep fewer than four cells beyond
+  its marks (`chrome::view::tests::a_row_longer_than_the_pane_ends_at_its_edge_with_the_mark`: Latin and Japanese names,
+  a session's count and the annotation line, in panes of 5 to 36 cells; the status and the pinned lines wrap and are not
+  cut) (`chrome::view::tests::a_long_tree_keeps_the_status_on_the_panes_first_rows_and_draws_the_cursor`,
   `the_cursor_is_drawn_every_frame_and_the_scroll_settles`, `the_pickers_cursor_is_drawn_under_its_own_header_rows`,
   `the_spill_names_the_tree_rows_drawn_where_they_are_drawn`, `a_short_tree_sits_under_the_status_as_before`). No
   pointer event maps to a nav row: a press selects text only in the agent pane, the preview and the Chat, and a wheel

@@ -1,6 +1,7 @@
 //! The nav pane's body inside the chrome draw: the header, the tree rows and their colours, the scroll and the spill segments.
 
 use super::*;
+use super::border_row::{cut, Cut, MIN_CUT};
 use super::view::{ChromeView, NavRow};
 
 /// The nav pane's widgets for one frame: the list's height, the rows pinned under it, the status pinned at its top
@@ -10,6 +11,55 @@ pub(super) struct NavBody {
     pub(super) pinned: Vec<String>,
     pub(super) header: (ratatui::layout::Rect, Paragraph<'static>),
     pub(super) tree: (ratatui::layout::Rect, Paragraph<'static>),
+}
+
+/// The cells of a tree row's marks at the start of its text: the cursor's caret, the indent, the disclosure sign and the
+/// space after it (`format_tree_row`'s `{caret} {indent}{disclosure} `). Text of another shape has none.
+fn row_marks(text: &str) -> usize {
+    use unicode_width::UnicodeWidthChar;
+    let mut chars = text.chars();
+    let (Some(caret), Some(' ')) = (chars.next(), chars.next()) else { return 0 };
+    let mut cells = caret.width().unwrap_or(0) + 1;
+    let mut rest = chars.as_str().trim_start_matches(' ');
+    cells += chars.as_str().len() - rest.len();
+    let Some(sign) = rest.chars().next().filter(|c| *c != ' ') else { return 0 };
+    rest = &rest[sign.len_utf8()..];
+    if rest.starts_with(' ') { cells + sign.width().unwrap_or(0) + 1 } else { 0 }
+}
+
+/// `line` within `width` cells. A line that is wider keeps its marks, the cursor, the tree's signs, the badge and a
+/// session's count, and its widest span, the name, is cut with `…` where the border row cuts (a name whose room would
+/// show fewer than `MIN_CUT` cells is not cut alone: the line then ends at the pane's edge with the mark). Cells are
+/// counted by display width, so a double-width letter is never drawn half and never passes the edge.
+fn fit_line(mut line: RtLine<'static>, width: usize) -> RtLine<'static> {
+    use unicode_width::UnicodeWidthStr;
+    let cells = |s: &Span| UnicodeWidthStr::width(s.content.as_ref());
+    let total: usize = line.spans.iter().map(cells).sum();
+    if total <= width {
+        return line;
+    }
+    let widest = (0..line.spans.len()).max_by_key(|&i| (cells(&line.spans[i]), std::cmp::Reverse(i))).unwrap_or(0);
+    let room = width.saturating_sub(total - cells(&line.spans[widest]));
+    if room >= row_marks(line.spans[widest].content.as_ref()) + MIN_CUT {
+        let name = &mut line.spans[widest];
+        name.content = cut(name.content.as_ref(), room, Cut::End).into();
+        return line;
+    }
+    let mut left = width;
+    let mut kept = Vec::new();
+    for mut span in line.spans {
+        let w = cells(&span);
+        if w <= left {
+            left -= w;
+            kept.push(span);
+            continue;
+        }
+        span.content = cut(span.content.as_ref(), left, Cut::End).into();
+        kept.push(span);
+        break;
+    }
+    line.spans = kept;
+    line
 }
 
 /// A plain tree row's style: light yellow on the cursor's row, dim on every other. The nav pane's rows take it when nothing
@@ -102,6 +152,8 @@ impl ChromeView<'_> {
             _ => nav_scroll = 0,
         }
         self.collect_nav_spill(body_rect, preview_rect, nav_scroll, tree_rows_body_start, tree_rows_body_end, &body_lines, nav_spill_segs_out);
+        // The spill above kept the rows whole; what the pane draws ends at the pane's edge.
+        let body_lines: Vec<RtLine<'static>> = body_lines.into_iter().map(|line| fit_line(line, nav_w)).collect();
         self.owed_drawn = owed_drawn;
         self.leaving_drawn = leaving_drawn;
         self.nav_scroll = nav_scroll;
