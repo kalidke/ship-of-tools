@@ -12,7 +12,7 @@ use sot_protocol::reply::HandlerOutput;
 
 use crate::comm::wake::{type_if_free, WakeOutcome};
 use crate::rows::run::headless::HeadlessError;
-use crate::rows::work_state::{write_event, Event};
+use crate::rows::work_state::{write_event_on_host, Event};
 use crate::rows::{handle::bound_handle, Workspaces};
 
 fn answer(req_id: u64, outcome: &str, detail: impl Into<String>) -> HandlerOutput {
@@ -51,7 +51,7 @@ const ANSWERED_LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs(2
 /// known (`unknown`: typed, not confirmed) leaves the card, since a card that stays is the lesser fault: the session's
 /// marker or stamp ends it.
 fn answered(outcome: &str, question: &str) -> Option<Event> {
-    (outcome == "sent" && !question.is_empty()).then(|| Event::Answered(Some(question.to_string())))
+    (outcome == "sent" && !question.is_empty()).then(|| Event::Answered(question.to_string()))
 }
 
 /// One typing attempt through the wake's gate. An unchanged held attempt stays quiet; every final outcome is logged.
@@ -61,7 +61,7 @@ fn answered(outcome: &str, question: &str) -> Option<Event> {
 fn attempt(rows: &Workspaces, workspace_id: &str, handle: &str, line: &str, question: &str, last: Option<&(&'static str, String)>) -> (&'static str, String) {
     let (outcome, detail, row) = attempt_unlogged(rows, workspace_id, handle, line);
     if let Some(event) = answered(outcome, question) {
-        if let Err(error) = write_event(handle, &event, ANSWERED_LOCK_WAIT) {
+        if let Err(error) = write_event_on_host(handle, &crate::rows::store::declared_host(), &event, ANSWERED_LOCK_WAIT) {
             tracing::warn!(target: "page_reply", handle = %handle, error = ?error, "the answered question could not be ended");
         }
     }

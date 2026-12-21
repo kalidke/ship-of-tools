@@ -51,10 +51,10 @@ pub(crate) enum Event {
     /// leaves a standing question as it is.
     Prompt(Origin),
     /// The person's answer to the question reached the session by a door that proves it is one (the daemon typed a card's
-    /// or a decision page's answer into the pane, with the question's text; Claude Code's question dialog was answered,
-    /// with none): the question goes, and with a text only if the row's question still is it, so a question the session
-    /// replaced meanwhile stands.
-    Answered(Option<String>),
+    /// or a decision page's answer into the pane; Claude Code's question dialog was answered), with the text of the
+    /// question it answered: that question goes, only if the row's question still is it, so a question the session
+    /// replaced meanwhile, or one a text-less answer names, stands.
+    Answered(String),
     /// The turn that runs is a machine's, whatever the floor said: sets `floor` to `machine` and clears nothing else. The
     /// Stop hook's correction of a stale `user` floor, and the join of the session whose turn it is, send it.
     MachineTurn,
@@ -151,9 +151,7 @@ pub(crate) fn apply_event(entry: &mut Map<String, Value>, event: &Event, now: &s
             return Ok(true);
         }
         Event::Dialog(text) if text.is_empty() => return Err(Refused),
-        Event::Answered(asked) if !is_set(entry, "question") || asked.as_ref().is_some_and(|a| a.is_empty() || text_of(entry, "question") != a) => {
-            return Ok(false)
-        }
+        Event::Answered(asked) if !is_set(entry, "question") || text_of(entry, "question") != asked => return Ok(false),
         Event::Declare(d @ (Declaration::Blocked | Declaration::Waiting), text) if text.as_deref().unwrap_or("").is_empty() => {
             let own = if *d == Declaration::Blocked { "question" } else { "waiting" };
             if text_of(entry, own).chars().all(|c| c == '\n') {
@@ -308,12 +306,32 @@ fn write_hook_event(
     }
 }
 
+/// The same write as [`write_event`] for an entry of `host` only: the daemon's own writes name the computer whose rows
+/// they are, so a same-named entry of another computer in the shared registry is never touched (`NoEntry`).
+pub(crate) fn write_event_on_host(handle: &str, host: &str, event: &Event, lock_wait: Duration) -> Result<Stamped, StampError> {
+    let now = iso8601_utc_now();
+    match edit_entry(handle, lock_wait, |entry| {
+        if !host_matches(&Value::Object(entry.clone()), host) {
+            return (Ok(Stamped::NoEntry), false);
+        }
+        match apply_event(entry, event, &now) {
+            Ok(true) => (Ok(Stamped::Written), true),
+            Ok(false) => (Ok(Stamped::Unchanged), false),
+            Err(refused) => (Err(refused), false),
+        }
+    }) {
+        Ok(None) => Ok(Stamped::NoEntry),
+        Ok(Some(result)) => result.map_err(|Refused| StampError::Refused),
+        Err(e) => Err(StampError::Registry(e)),
+    }
+}
+
 /// The read-clear's lock bound: `workspace.activate` waits for it inline, so it is short; a person's next look retries.
 const READ_LOCK_WAIT: Duration = Duration::from_secs(1);
 
-/// A person looked at row `ws` (`workspace.activate` with `read: true`): its `done` fact cleared through [`write_event`], on
-/// its bound handle's entry and only an entry of `host`. Best-effort: a held lock or an unreadable registry is a no-op
-/// the next look retries. Blocks: run it on a blocking thread.
+/// A person looked at row `ws` (`workspace.activate` with `read: true`): its `done` fact cleared through
+/// [`write_event_on_host`], on its bound handle's entry and only an entry of `host`. Best-effort: a held lock or an
+/// unreadable registry is a no-op the next look retries. Blocks: run it on a blocking thread.
 pub(crate) fn read_clear(ws: &Workspace, rows: &[Arc<Workspace>], host: &str) {
     let handle = bound_handle(ws, rows);
     if handle.is_empty() {
@@ -326,14 +344,7 @@ pub(crate) fn read_clear(ws: &Workspace, rows: &[Arc<Workspace>], host: &str) {
     if !worth {
         return;
     }
-    let host = host.to_string();
-    let _ = edit_entry(&handle, READ_LOCK_WAIT, |entry| {
-        if !host_matches(&Value::Object(entry.clone()), &host) {
-            return ((), false);
-        }
-        let write = apply_event(entry, &Event::Read, "").unwrap_or(false);
-        ((), write)
-    });
+    let _ = write_event_on_host(&handle, host, &Event::Read, READ_LOCK_WAIT);
 }
 
 /// What the window shows for one row: its state, its summary and the time it was set, each `""` when unknown.

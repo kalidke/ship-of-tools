@@ -442,6 +442,70 @@ case_parked_question_survives_a_foreign_askuserquestion_answer() {
     HBQ                                   # a dialog this row never opened
     expect blocked/-/q/-/- after-foreign-answer && [ "$(summ)" = "the question?" ]
 }
+# The dialog's marker carries its row's name and its question, and its answer ends that question: the card the session
+# stamped before it and the dialog replaced is gone either way, so what is checked is the marker and the consumption.
+askq_markers() { ls "$SOT_COMM_HOME"/state/askq-*.marker 2>/dev/null | wc -l | tr -d ' '; }
+askq_clean() { rm -f "$SOT_COMM_HOME"/state/askq-*.marker; }   # markers earlier cases left behind
+question_text() { jq -r --arg n "$NAME" '.agents[$n].question // ""' "$REGISTRY"; }
+case_a_dialogs_answer_ends_only_its_own_question() {
+    askq_clean
+    seed idle; W "$GENUINE"; B askq-1 "Which file?"
+    [ "$(cat "$SOT_COMM_HOME/state/askq-askq-1.marker")" = "$NAME"$'\n'"Which file?" ] \
+        || { echo "    marker holds '$(cat "$SOT_COMM_HOME/state/askq-askq-1.marker")'"; return 1; }
+    # The session replaced the dialog's question with its own card before the answer arrived.
+    "$ST" blocked "the card?" >/dev/null
+    HBQ askq-1
+    [ "$(question_text)" = "the card?" ] || { echo "    the card is '$(question_text)'"; return 1; }
+    [ "$(askq_markers)" = 0 ] || { echo "    the answered dialog's marker stays"; return 1; }
+}
+# A stamp the row refuses (a question owing a decision page and naming none) and a payload with no question text leave
+# no marker that ends anything: the standing card the session stamped is not the dialog's.
+case_a_refused_or_textless_dialog_ends_nothing() {
+    askq_clean
+    local irrev='Tag it? Irreversible: the tag is public. Options: (a) tag; (b) wait. Recommend (a).'
+    seed idle; W "$GENUINE"; "$ST" blocked "the card?" >/dev/null; floor_now
+    B askq-6 "$irrev"
+    [ "$(askq_markers)" = 0 ] || { echo "    a refused stamp left a marker"; return 1; }
+    HBQ askq-6
+    [ "$(question_text)" = "the card?" ] || { echo "    refused dialog: the card is '$(question_text)'"; return 1; }
+    B askq-5 ""
+    HBQ askq-5
+    [ "$(question_text)" = "the card?" ] || { echo "    textless dialog: the card is '$(question_text)'"; return 1; }
+    [ "$(askq_markers)" = 0 ] || { echo "    the textless dialog's marker stays"; return 1; }
+    # A marker an older script wrote holds nothing at all: it ends nothing and goes.
+    : > "$SOT_COMM_HOME/state/askq-askq-old.marker"
+    HBQ askq-old
+    [ "$(question_text)" = "the card?" ] && [ "$(askq_markers)" = 0 ] || { echo "    an empty marker ended or stayed"; return 1; }
+}
+# Two dialogs of one message: the first one's answer ends the first's question, which is not the one standing, and
+# leaves the second's marker for the second's answer.
+case_two_dialogs_each_end_their_own_question() {
+    askq_clean
+    seed idle; W "$GENUINE"; B askq-1 "First?"; B askq-2 "Second?"
+    HBQ askq-1
+    [ "$(question_text)" = "Second?" ] || { echo "    after the first answer the question is '$(question_text)'"; return 1; }
+    [ "$(askq_markers)" = 1 ] || { echo "    the second dialog's marker is gone"; return 1; }
+    HBQ askq-2
+    [ -z "$(question_text)" ] && [ "$(askq_markers)" = 0 ] || { echo "    the second answer left '$(question_text)'"; return 1; }
+}
+# A dialog the person dismissed leaves its marker; the row's next typed prompt ends the dialog's question if it still
+# stands (the marker is read, never the typed words), and takes only this row's markers and only for a person's prompt.
+case_a_dismissed_dialog_ends_at_the_next_typed_prompt() {
+    askq_clean
+    seed idle; W "$GENUINE"; B askq-1 "Which file?"
+    W "$RELAY"
+    [ "$(question_text)" = "Which file?" ] && [ "$(askq_markers)" = 1 ] || { echo "    a machine prompt took the marker"; return 1; }
+    printf 'someone-else\nWhich file?' > "$SOT_COMM_HOME/state/askq-other.marker"
+    W "$GENUINE"
+    expect working/user/-/-/- dismissed || return 1
+    [ "$(askq_markers)" = 1 ] && [ -f "$SOT_COMM_HOME/state/askq-other.marker" ] \
+        || { echo "    another row's marker was taken, or this row's stayed"; return 1; }
+    rm -f "$SOT_COMM_HOME/state/askq-other.marker"
+    # A card the session stamped after the dialog is not the dialog's question: the prompt consumes the marker and leaves it.
+    askq_clean; seed idle; W "$GENUINE"; B askq-2 "Which file?"; "$ST" blocked "the card?" >/dev/null
+    W "$GENUINE"
+    [ "$(question_text)" = "the card?" ] && [ "$(askq_markers)" = 0 ] || { echo "    the card is '$(question_text)', markers $(askq_markers)"; return 1; }
+}
 case_tool_call_on_floorless_row_changes_nothing() {
     seed idle
     local before after

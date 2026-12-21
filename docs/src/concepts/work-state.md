@@ -21,7 +21,7 @@ the helm in the logo.
   <thead><tr><th>Colour</th><th>State</th><th>Meaning</th><th>What to do</th></tr></thead>
   <tbody>
     <tr><td><span class="sot-state working"></span>green</td><td><strong>working</strong></td><td>a turn is running</td><td>nothing; let it work</td></tr>
-    <tr><td><span class="sot-state question"></span>red</td><td><strong>blocked</strong></td><td>waiting for your answer: a <em>card</em> in your Queue, a decision that parks the agent's work (a merge, a tag, a release, money, public text, a choice only your preference settles)</td><td>answer it; typing into the session clears the red</td></tr>
+    <tr><td><span class="sot-state question"></span>red</td><td><strong>blocked</strong></td><td>waiting for your answer: a <em>card</em> in your Queue, a decision that parks the agent's work (a merge, a tag, a release, money, public text, a choice only your preference settles)</td><td>answer it through the card; typing the answer into the session leaves the card standing, as the paragraph below says</td></tr>
     <tr><td><span class="sot-state waiting"></span>purple</td><td><strong>waiting</strong></td><td>the agent handed off to a peer or a long job and is waiting on the result</td><td>nothing yet; it resumes on its own</td></tr>
     <tr><td><span class="sot-state done"></span>blue</td><td><strong>done</strong></td><td>a turn you started has finished and you have not looked at it</td><td>read the result</td></tr>
     <tr><td><span class="sot-state idle"></span>gray</td><td><strong>idle</strong></td><td>nothing running, nothing pending</td><td>nothing</td></tr>
@@ -56,7 +56,7 @@ is **red**; otherwise a running turn is **green**; otherwise a wait is
 **purple**; otherwise an unread result is **blue**; otherwise **gray**. So red
 always wins. Typing into a session (which starts a turn you own) clears blue and leaves a
 standing question as it is: the row shows green while the turn runs and red again when it ends. A card ends when you answer it
-through the card or its decision page, or when the agent closes a turn with a marker line or stamps a state. If you type the
+through the card or its decision page (or, for a question the agent asked in a question dialog, in that dialog), or when the agent closes a turn with a marker line or stamps a state. If you type the
 answer into the pane instead of using the card, the card stays until the agent does one of those, and the agent is told so. No hook makes a card from a
 question in a reply: a card comes from a question the agent raises by ending its turn with options and a recommendation, on a line that
 opens `SITREP-QUESTION:`, or stamps itself, for a decision that parks its work. An agent that does either for a question

@@ -383,30 +383,54 @@ its name:
 - A question stands through a typed prompt (2026-12-20). A person's prompt drops `done` and sets the floor, and leaves
   `question` as it is: the row shows working while the turn runs, and when the turn ends with neither a stamp nor a
   closing marker (`SITREP:`, `SITREP-WAITING:` or `SITREP-QUESTION:`, each a stamp the Stop hook runs) the question
-  stands as it was, with its options, recommendation, page and clauses, and its card is in the Queue. So does it after an
-  interrupted turn, two typed prompts in a row, a plain reply and a daemon restart (the question lives in the
-  registry file, of which the daemon holds no copy; `work_state::tests::a_question_stands_through_a_typed_prompt_and_its_turn`,
+  stands as it was, with its options, recommendation, page and clauses, and its card is in the Queue. So does it after
+  two typed prompts in a row, a plain reply and a daemon restart (the question lives in the registry file, of which the
+  daemon holds no copy; `work_state::tests::a_question_stands_through_a_typed_prompt_and_its_turn`,
   and the status-floor cases `case_a_typed_prompt_leaves_a_standing_question`,
   `case_a_typed_prompt_then_the_sessions_own_act_ends_the_question` and
-  `case_a_real_prompt_after_a_marker_turn_starts_a_new_turn`). A machine prompt leaves it as it always did. Without
-  the session's own act, a question ends by one of two doors that prove an answer and none that reads text.
-  `Event::Answered(Some(q))` is what the daemon writes when its `page.reply` has typed the card's or a decision page's
-  answer with outcome `sent` (`ops/page_reply.rs`, `answered`), and only if the row's question still is `q`, the one the
-  row declared when the answer was asked (a held reply carries it, and a reply that is not held takes it at the
-  request), so a question the session replaced meanwhile stands. `Event::Answered(None)` (the `answered` verb of
-  `sotd work-state` and of `comm-status.sh`) is what the heartbeat hook sends when it consumes the marker of Claude
-  Code's question dialog for this row, the dialog's own answer. The Queue's request for a decision page types a marked
-  line through the same op, which cannot tell it from an answer by its fields, so it ends the question as a prompt did
-  before. Limits: an outcome of `unknown` (typed, delivery unconfirmed) leaves the card, since a card that stays is the
-  lesser fault and the session's marker or stamp ends it; a held reply that a daemon restart dropped ends nothing;
-  when the person types the answer into the pane instead of using the card, the card stays until the session closes a
-  turn with a marker or stamps a state (the session is told so in its start line, its skill and `AGENTS.md`); and the
-  Stop hook sends a typed turn that ends with no visible reply back once to close with the question line, since it
-  reads a standing question as that turn's own. Tests: `work_state::tests::an_answered_question_goes_only_if_it_still_stands`,
+  `case_a_real_prompt_after_a_marker_turn_starts_a_new_turn`). A machine prompt leaves it as it always did.
+  This bullet is the one statement of what ends `question`; the manual's state table, the work-state reference, "Who may
+  set it" and the Closed defects entry say it in a clause and point here. A question ends by the session's own act (a
+  closing marker line, or a stamp of working, idle, done or waiting; a `blocked` stamp replaces its text) or by one of two
+  answers that prove themselves, and no door reads what a person typed. Each answer names the question it answers, as
+  `Event::Answered(q)`, and ends it only if the row's question still is `q`, so a question the session replaced meanwhile
+  stands, and an answer with no text ends nothing. The card's door: the daemon writes it when its `page.reply` has typed
+  the card's or a decision page's answer with outcome `sent`, on an entry of its own computer (`ops/page_reply.rs`,
+  `answered`; `q` is the row's question as the daemon read it at the request, and a held reply carries it). The
+  dialog's door: Claude Code's question dialog opens through the PreToolUse hook's `blocked` stamp, which writes the
+  row's name and the dialog's question into `state/askq-<tool_use_id>.marker` once the stamp is written (a refused
+  stamp leaves none, and a stamp that kept the standing question's text leaves one with no text); the heartbeat
+  hook, on the dialog's completion, consumes the marker of that id and sends `answered` with the text it holds, and the
+  prompt hook's `prompt` for a person (`COMM_STATUS_SWEEP_DIALOGS=1`) consumes the row's other markers, a dismissed
+  dialog's, the same way, reading the marker and never the typed words. The Queue's request for a decision page types a
+  marked line through the card's op, which cannot tell it from an answer by its fields, so it ends the question as a
+  prompt did before; the session stamps it again with its page (the sot-comm skill says so). Limits: an outcome of
+  `unknown` (typed, delivery unconfirmed) leaves the card, since a card that stays is the lesser fault; a held reply
+  that a daemon restart dropped ends nothing; the write that ends a sent answer waits 2 s for the registry lock and
+  leaves the card when it is held, and the heartbeat removes the dialog's marker before it writes, so neither retries;
+  an answer sent from a card of an older question inside the page's refresh interval ends the newer one, since the
+  reply names no question (the page would have to send the one it showed, which is outside this repository); when the
+  person types the answer into the pane instead of using the card, nothing checks that the session closes the card, so it
+  stays until the session closes a turn with a marker or stamps a state (the session is told so in its start line, its
+  skill and `AGENTS.md`, and told that a typed side question closed with a marker line other than the question line
+  ends the question, since a marker line is its own act); a card carried by a conversation that no longer exists (a new
+  conversation after a restart, a `/clear`) stands until the person's answer through the card or the new session's own
+  act; after a Codex turn is interrupted the card is back at once, and after one on a Claude row, which has no hook for
+  an interrupt, the row shows working until a later turn ends, with the question kept; the Stop hook sends a typed
+  turn that ends with no visible reply back once to close with the question line, since it reads a standing question as
+  that turn's own; on a computer whose `sotd` is older than the hooks and skills in the shared comm home a typed prompt
+  still clears the card, and a newer `sotd` with older hook scripts leaves a dialog's question standing after its
+  answer; what Claude Code sends for a dialog that was dismissed has not been observed, and the prompt's consumption of
+  the marker does not depend on it. A clarifying dialog opened in a side turn replaces the standing card with its own
+  question (`docs/defects.md`, QUESTION-DIALOG-REPLACES-A-STANDING-CARD, open), now the commonest way a card is lost.
+  Tests: `work_state::tests::{an_answered_question_goes_only_if_it_still_stands, the_daemons_answered_write_touches_only_an_entry_of_its_host}`,
   `ops::page_reply::tests::only_a_sent_answer_ends_its_question`, `tests/comm_wake.rs::{a_sent_card_answer_ends_the_question_it_answered,
-  an_answer_that_was_not_sent_leaves_the_question_standing, a_held_answer_ends_its_question_when_typed_and_never_a_replaced_one}`
-  and the status-floor case `case_ask_user_question_within_throttle_window` (`docs/defects.md`,
-  TYPED-SIDE-QUESTION-WITHDRAWS-A-STANDING-CARD, Closed).
+  an_answer_that_was_not_sent_leaves_the_question_standing, a_held_answer_ends_its_question_when_typed_and_never_a_replaced_one,
+  a_sent_card_answer_never_ends_another_computers_entry}` and the status-floor cases `case_ask_user_question_within_throttle_window`,
+  `case_a_dialogs_answer_ends_only_its_own_question`, `case_a_refused_or_textless_dialog_ends_nothing`,
+  `case_two_dialogs_each_end_their_own_question` and `case_a_dismissed_dialog_ends_at_the_next_typed_prompt`; the typed-prompt
+  sentence is compared across its three full statements by `case_the_typed_prompt_sentence_is_the_same_in_the_three_full_statements`
+  (`docs/defects.md`, TYPED-SIDE-QUESTION-WITHDRAWS-A-STANDING-CARD, Closed).
 - What makes a card (2026-12-03). A card is for a decision that parks the work (the kinds and the test for parking are
   the start line's, `start::tests::the_work_state_rule_says_what_makes_a_card_and_what_a_typed_prompt_does`, and the
   work-state reference's and `AGENTS.md`'s, compared by the status-floor case `case_the_kinds_sentence_is_the_same_in_
@@ -468,14 +492,16 @@ its name:
   All 24 distinct turn ids measured on Codex 0.171.0 were UUIDv7s in time order, and other forms pass the age check.
   The Codex prompt and permission hooks each copy their input once before parsing, as the heartbeat and Stop hooks do.
 - Who may set it. The row's own session: its hooks' events (`prompt` with its origin, `stop`, `join`, a Codex `dialog`,
-  `resumed`, the heartbeat's `tick`) and its declarations (`comm-status.sh working|idle|blocked|waiting|done ["text"]`,
-  and the Stop hook's closing markers on its behalf). A second agent inside the session stamps nothing
-  (`sot_require_agent`), and a process outside the row resolves no handle of the row's.
+  `resumed`, the heartbeat's `tick`, and `answered` for a question dialog's answer) and its declarations
+  (`comm-status.sh working|idle|blocked|waiting|done ["text"]`, and the Stop hook's closing markers on its behalf). A
+  second agent inside the session stamps nothing (`sot_require_agent`), and a process outside the row resolves no
+  handle of the row's.
   A refused Codex hook leaves the turn alone. [Messaging](../comm/CLAUDE.md) owns the refusal
   warning. A prompt before registration still saves its mark when the gate admits it.
-  The daemon sets two facts only:
-  the dialog it reads on a Claude row's screen, and a person's read (`workspace.activate` with `read: true`, which the
-  window sends after ten seconds on the row), which clears `done` without restamping the row's time.
+  The daemon sets three facts only: the dialog it reads on a Claude row's screen, a person's read
+  (`workspace.activate` with `read: true`, which the window sends after ten seconds on the row), which clears `done`
+  without restamping the row's time, and the end of the question a card's answer answered (what ends `question` is
+  stated once, in "A question stands through a typed prompt", above).
 - The Stop hook checks directed mail first. On an unmarked human turn, eight calls or five minutes qualify for
   an effort reminder. For Codex the hook matches the payload's `turn_id` to the rollout's `task_started`, counts
   tool-call response items once, and measures elapsed time from the turn's start to its last recorded activity.

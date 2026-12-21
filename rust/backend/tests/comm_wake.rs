@@ -1648,6 +1648,21 @@ async fn a_sent_card_answer_ends_the_question_it_answered() {
     row.env.kill_daemon_bounded().await;
 }
 
+/// The daemon's write that ends an answered question touches only an entry of its own computer: a same-named entry of
+/// another computer in the shared registry keeps its question.
+#[tokio::test]
+async fn a_sent_card_answer_never_ends_another_computers_entry() {
+    let _serial = SERIAL.lock().await;
+    let mut row = start("pr-q-host", None, false).await;
+    prepare_page_reply(&row).await;
+    let question = "Merge? Options: (a) yes; (b) no. Recommend (a).";
+    set_entry(&row.env, serde_json::json!({"host": "another-computer", "workspace_id": row.ws, "state": "blocked", "question": question}));
+    let res = page_reply(&mut row, HANDLE, "[sot-page] (a) yes").await;
+    assert_eq!(res["outcome"], "sent", "{res}");
+    assert_eq!(question_now(&row).as_deref(), Some(question));
+    row.env.kill_daemon_bounded().await;
+}
+
 /// A reply that was not sent leaves the question: refused at a draft or a dialog, typed and not entered, or a row at work.
 #[tokio::test]
 async fn an_answer_that_was_not_sent_leaves_the_question_standing() {

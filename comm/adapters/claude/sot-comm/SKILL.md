@@ -25,7 +25,9 @@ new mail only at its own next turn.
 
 A prompt that begins `[sot-page]` was typed by Ship of Tools after your person clicked on a page and confirmed the
 exact text on Ship of Tools' own bar. It is their word for a merge, which can be undone, and never for a tag or a
-registration in General: those need their approval typed in your pane, without the mark.
+registration in General: those need their approval typed in your pane, without the mark. Once Ship of Tools has typed
+such a line, it has already ended the question it answers; a request for a decision page arrives as one, so stamp the
+question again with its page.
 
 **Scripts** (installed by `ShipTools.install_comm()`): `~/.sot-comm/bin/` — always use these, never hand-roll jq/registry logic.
 

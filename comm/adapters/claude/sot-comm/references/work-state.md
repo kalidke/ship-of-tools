@@ -23,7 +23,9 @@ your person meant, or offers a next step that is none of those kinds, is the rep
 card: two designs are built and your person must pick which one lands. A reply:
 which of two files they meant, or whether to go on to the next item. A prompt
 your person types leaves your open question standing, so when they type the answer instead of using the
-card, close that turn with a marker line or stamp a state, or the card stays.
+card, close that turn with a marker line or stamp a state, or the card stays. If what
+they typed was a side question and the turn closes with a marker line, close with the same
+question line again, since any other marker line ends the question.
 
 A card also comes from a `blocked` stamp you run yourself, and from a question
 dialog Claude Code opens, which stamps the same fact for any question it
@@ -39,7 +41,7 @@ A row is a small SET OF FACTS, not one state you set directly:
 | field | value | set by | cleared by |
 |---|---|---|---|
 | `floor` | `user` \| `machine` | the `prompt` event, to the origin; the `join` event, `machine`, when the join runs inside a turn whose `prompt` came before the row | the `stop` event |
-| `question` | the question text | `blocked "<q>"` | the daemon, when it has typed the person's answer through the card or its decision page (only if the question still is the one answered); `waiting`; explicit `working`/`idle`/`done`. A `prompt` event, a person's or a machine's, leaves it |
+| `question` | the question text | `blocked "<q>"` | the answer to the question, by one of two doors, each ending only the question it answered: the daemon, when it has typed the person's answer through the card or its decision page, and `answered`, when a question dialog was answered (or, if it was dismissed, at the next prompt your person types); `waiting`; explicit `working`/`idle`/`done`. A `prompt` event, a person's or a machine's, leaves it |
 | `waiting` | the wait summary | `waiting "<s>"` | explicit `working`/`idle`/`done` |
 | `done` | `true` | explicit `done`; `stop` (when `floor` was `user` and nothing else is pending) | a `prompt` event with origin `user`; explicit `working`/`idle`/`blocked`/`waiting`; viewing the row |
 | `dialog` | the dialog's text | `dialog "<t>"`: a Codex row's `PermissionRequest` hook; for a Claude row, the daemon, from the row's screen, in its own process | `resumed`; `prompt` and `stop` |
@@ -49,7 +51,7 @@ A row's question survives its next session: the leg's bootstrap prompt answers n
 question, and the session start prints it on an `OPEN QUESTION` line, saying it is already stamped and not to be
 stamped again at that start. A prompt your person types leaves the question standing, and a Stop with no
 marker leaves it standing too: the row shows working while the turn runs and red again when it ends. Only the card's
-answer, or your own marker line or stamp, ends it (the rule above says what to do when your person types the answer
+answer, the answer to a question dialog (for its own question), or your own marker line or stamp, ends it (the rule above says what to do when your person types the answer
 instead). Stamp working, idle or done only once it is answered or moot.
 
 Every write (event or declaration) re-reduces `state` and `summary` from
@@ -119,7 +121,11 @@ project folder too.
 `AskUserQuestion` (Claude) is the session yielding to the owner while the
 harness pauses: its PreToolUse hook sends `blocked` then `stop` — a real turn
 end, not a hold. The answer arrives as that tool's PostToolUse, which sends
-`prompt` with origin `user`, exactly like a fresh turn start.
+`prompt` with origin `user` (a typed prompt leaves a standing question alone) and
+then `answered` with the dialog's question, kept in a marker the PreToolUse hook
+dropped after its stamp: that ends the dialog's own question and no other. A
+dialog that was dismissed leaves its marker, which the next prompt your person
+types consumes the same way.
 
 A permission dialog is the `dialog` fact, which reads red over the running turn
 and touches no other fact. On a Codex row its `PermissionRequest` hook sends
@@ -284,8 +290,8 @@ re-open it, unless the text is the daemon's own `claude dialog ...` (a dialog
 shows on that row's screen, which is expected; one that closed between the
 daemon's read and its write stays red for one more 5-second tick).
 
-Two more limits are known. An AskUserQuestion payload with no question text
-still leaves the answer marker before the stamp is refused (real payloads
-always carry the text; only a matching AskUserQuestion answer consumes the
-marker, so it otherwise stays). A textless marker stamp in a stop-hook continuation still gives the model no
+Two more limits are known. An AskUserQuestion payload with no question text, or
+a stamp that is refused, leaves no marker that ends anything (the marker is
+written after the stamp and holds the question's text; real payloads always
+carry the text). A textless marker stamp in a stop-hook continuation still gives the model no
 feedback: the row simply stays green until the session's next turn stamps it.

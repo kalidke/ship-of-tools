@@ -21,10 +21,13 @@
 #            that runs is a machine's whatever the floor read: the join and
 #            the Stop hook's correction of a stale `user` floor send it.
 #            Row or no row, it writes the turn mark (below).
-#   answered the owner answered the question Claude Code's question dialog
-#            asked (the heartbeat hook's AskUserQuestion branch sends it, after
-#            the dialog's marker proves the dialog was this row's): clears the
-#            `question` that stands. A typed prompt leaves a question alone.
+#   answered ["q"] the owner answered the question Claude Code's question dialog
+#            asked (the heartbeat hook's AskUserQuestion branch sends it with
+#            the question's text from the dialog's marker, which proves the
+#            dialog was this row's; a person's next prompt sends it for a
+#            dialog that was dismissed): clears the `question` that stands only
+#            if it is "q", and with no text clears nothing. A typed prompt
+#            leaves a question alone.
 #   stop     a turn just ended (sent by the Stop that lets the turn end, after
 #            any marker stamp below has already run; a Stop that blocks sends
 #            none): sets `done` when `floor` was `user` and neither `question`
@@ -78,10 +81,12 @@
 #                       no text keeps the question's own text, and with none
 #                       of its own the stamp is refused (rc 2, nothing written).
 #                       With $SOT_COMM_ASKQ_ID set (the AskUserQuestion hook
-#                       passes its tool_use_id) it also creates
-#                       state/askq-<id>.marker, the proof that the matching
-#                       PostToolUse is THIS dialog's answer; a manual
-#                       `blocked` sets no variable and writes no marker
+#                       passes its tool_use_id) it also creates, once the stamp
+#                       is written, state/askq-<id>.marker holding the row's
+#                       name and the question's text: the proof that the
+#                       matching PostToolUse is THIS dialog's answer, and the
+#                       question that answer ends; a manual `blocked` sets no
+#                       variable and writes no marker
 #   waiting ["s"]       sets `waiting` and clears `question` (a wait says
 #                       nothing needs the user); no text keeps the wait's own
 #                       text, and with none of its own the stamp is refused,
@@ -190,13 +195,6 @@ UNREADABLE="FAILED: the registry could not be read; stamp discarded"
 [ -n "${NAME:-}" ] || _no_row
 rc=0; sot_registry_read "$NAME" >/dev/null || rc=$?
 case "$rc" in 0) ;; 1) _no_row ;; *) echo "$UNREADABLE" >&2; exit 1 ;; esac
-# The AskUserQuestion answer marker, behind the gate and the row check above (the
-# id is sanitized: it becomes a filename).
-if [ "$VERB" = blocked ] && [ -n "${SOT_COMM_ASKQ_ID:-}" ]; then
-    mkdir -p "$COMM_HOME/state" 2>/dev/null || true
-    : > "$COMM_HOME/state/askq-$(printf '%s' "$SOT_COMM_ASKQ_ID" | tr -c 'A-Za-z0-9._-' '_').marker" 2>/dev/null || true
-fi
-
 # ${2+set}: distinguish an omitted text (keep the prior note) from an
 # explicit "" (clear it).
 HAVE=0; [ "${2+set}" = set ] && HAVE=1
@@ -220,6 +218,30 @@ if [ "$HAVE" = 1 ]; then printf '%s' "$SUM" | "$SOTD" "$@" --text || rc=$?; else
 [ "$rc" != 3 ] || exit 0  # another turn owns the row; its dialog marker stays
 if [ "$rc" = 2 ] && [ -z "$SUM" ]; then
     case "$VERB" in blocked|waiting) echo "comm-status.sh: $VERB needs its text -- stamp discarded" >&2 ;; esac
+fi
+
+# The AskUserQuestion answer marker, after the `blocked` that committed the dialog's question (a refused stamp leaves
+# none): the row's name on its first line and the question's text after it (the id is sanitized: it becomes a filename).
+# The dialog's answer, or the row's next typed prompt if the dialog was dismissed, ends that question and no other
+# (`answered`, below and in comm-status-heartbeat.sh). A `blocked` with no text kept the question already standing, which
+# is no dialog's: the marker then carries no text, and ends nothing.
+if [ "$rc" = 0 ] && [ "$VERB" = blocked ] && [ -n "${SOT_COMM_ASKQ_ID:-}" ]; then
+    mkdir -p "$COMM_HOME/state" 2>/dev/null || true
+    printf '%s\n%s' "$NAME" "$SUM" > "$COMM_HOME/state/askq-$(printf '%s' "$SOT_COMM_ASKQ_ID" | tr -c 'A-Za-z0-9._-' '_').marker" 2>/dev/null || true
+fi
+
+# A person's next prompt consumes the markers its row's dismissed dialogs left (a dialog that was answered consumed its
+# own in the heartbeat; no prompt is typed while one is open): each ends its own question if it still stands, read from
+# the marker and never from what the person typed. Only the prompt hook asks for it (COMM_STATUS_SWEEP_DIALOGS=1): the
+# heartbeat's `prompt` for one dialog's answer must leave the marker of a second dialog still open.
+if [ "$rc" = 0 ] && [ "$VERB" = prompt ] && [ "$ORIGIN" = user ] && [ "${COMM_STATUS_SWEEP_DIALOGS:-}" = 1 ]; then
+    for _m in "$COMM_HOME"/state/askq-*.marker; do
+        [ -f "$_m" ] || continue
+        [ "$(head -n 1 "$_m" 2>/dev/null)" = "$NAME" ] || continue
+        _asked="$(tail -n +2 "$_m" 2>/dev/null)"
+        rm -f "${_m:?}" 2>/dev/null || true
+        [ -z "$_asked" ] || "$SCRIPT_DIR/comm-status.sh" answered "$_asked" >/dev/null 2>&1 || true
+    done
 fi
 
 # The dialog marker follows the fact, after the write that commits it: `dialog`

@@ -91,7 +91,9 @@ can't see:
   built and your person must pick which one lands. A reply: which of two files
   they meant, or whether to go on to the next item. A prompt your person types
   leaves your open question standing, so when they type the answer instead of using the
-  card, close that turn with a marker line or stamp a state, or the card stays.
+  card, close that turn with a marker line or stamp a state, or the card stays. If what
+  they typed was a side question and the turn closes with a marker line, close with the same
+  question line again, since any other marker line ends the question.
 - You end a turn with a **long job / background process still running**:
   `comm-status.sh waiting "<what you're watching>"` — purple, not idle.
 - When a wait ENDS, explicitly clear it: `comm-status.sh working "<now doing>"`

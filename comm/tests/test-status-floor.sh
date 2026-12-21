@@ -75,7 +75,8 @@ stop_lam() {
 # a fixed tool_use_id so a paired HBQ call in the SAME test can consume the
 # marker it drops; a bare HBQ with no preceding B for that id is exactly the
 # "foreign dialog, no marker" case (see the fix-1 cases below).
-B() { printf '{"tool_name":"AskUserQuestion","tool_use_id":"askq-test","tool_input":{"questions":[{"question":"A question?"}]}}' | bash "$HOOKS_DIR/comm-status-blocked.sh"; }
+# B [ID [QUESTION]]: another dialog of the row has its own id and text; an explicit empty QUESTION is a dialog with no text.
+B() { jq -nc --arg i "${1:-askq-test}" --arg q "${2-A question?}" '{tool_name:"AskUserQuestion",tool_use_id:$i,tool_input:{questions:[{question:$q}]}}' | bash "$HOOKS_DIR/comm-status-blocked.sh"; }
 # HB: a heartbeat tool call (PostToolUse, tool_name=Bash). HBQ: the
 # AskUserQuestion ANSWER's PostToolUse. Both route through FLAT_BIN_DIR so
 # the hook's own NAME resolution (SELF_DIR/comm-context.sh) succeeds. HB
@@ -91,7 +92,7 @@ HB() {
     printf '{"tool_name":"Bash"}' | bash "$FLAT_BIN_DIR/comm-status-heartbeat.sh"
 }
 HBQ() {
-    printf '{"tool_name":"AskUserQuestion","tool_use_id":"askq-test"}' | bash "$FLAT_BIN_DIR/comm-status-heartbeat.sh"
+    jq -nc --arg i "${1:-askq-test}" '{tool_name:"AskUserQuestion",tool_use_id:$i}' | bash "$FLAT_BIN_DIR/comm-status-heartbeat.sh"
 }
 # IT TEXT [stop_hook_active]: Stop with a transcript whose last assistant message is TEXT.
 # ITL TEXT PAYLOAD_MSG — the transcript holds only an earlier text record; the
@@ -244,6 +245,10 @@ check "a turn mark older than five minutes starts no floor, even for its own ses
 check "a nudged session's hand-run join reads working until its stop, under the handle it takes" case_a_nudged_join_is_green_until_its_stop
 check "an AskUserQuestion answer inside the heartbeat throttle window still floors green" case_ask_user_question_within_throttle_window
 check "a parked question survives a foreign AskUserQuestion answer with no marker" case_parked_question_survives_a_foreign_askuserquestion_answer
+check "a dialog's answer ends its own question and no card the session stamped" case_a_dialogs_answer_ends_only_its_own_question
+check "a dialog's marker holds its row and its question, and a refused or textless stamp leaves none that ends anything" case_a_refused_or_textless_dialog_ends_nothing
+check "the first of two dialogs answered leaves the second's question and marker" case_two_dialogs_each_end_their_own_question
+check "a dismissed dialog's question ends at the person's next prompt, and no other row's or card" case_a_dismissed_dialog_ends_at_the_next_typed_prompt
 check "a tool call on a floor-less row writes nothing" case_tool_call_on_floorless_row_changes_nothing
 check "a tool call refreshes a stale stamp only, not a fresh one" case_tool_call_refreshes_old_stamp_only
 check "a fresh stamp holds under a BSD date, which has no -d (macOS)" case_a_fresh_stamp_holds_under_a_bsd_date
@@ -378,6 +383,7 @@ check "the auditor sends its judge no stamp-blocked words and forwards no questi
 check "a caller's SOT_AUDITOR_SKIP cannot switch off the artifact check" case_a_callers_skip_cannot_switch_off_the_artifact_check
 check "a malformed finding does not lose the findings beside it" case_a_malformed_finding_does_not_lose_its_siblings
 check "the kinds sentence is the same in the three full statements of the rule" case_the_kinds_sentence_is_the_same_in_the_three_full_statements
+check "the typed-prompt sentence is the same in the three full statements of the rule" case_the_typed_prompt_sentence_is_the_same_in_the_three_full_statements
 
 echo ""
 . "$(dirname "${BASH_SOURCE[0]}")/status_floor/codex_turn.sh"

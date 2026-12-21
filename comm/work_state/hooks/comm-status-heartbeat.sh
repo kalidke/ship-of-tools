@@ -95,8 +95,9 @@ fi
 # The AskUserQuestion ANSWER (ADR 0044 amendment): this tool's PostToolUse
 # fires once the owner has typed the answer and the harness resumes — the
 # session is no longer yielding. Sends `prompt` (origin user) exactly like a
-# fresh turn start, then `answered`, which ends the dialog's question (a typed
-# prompt leaves a standing question alone; the dialog's own answer is one),
+# fresh turn start, then `answered` with the question the marker holds, which
+# ends the dialog's own question and no other (a typed prompt leaves a standing
+# question alone; the dialog's own answer is one),
 # once per dialog, and skips the heartbeat write below
 # entirely (comm-status.sh takes the spinning lock; a tool-call-rate write
 # here would be the wrong cost model for it). Runs BEFORE the early throttle
@@ -121,9 +122,11 @@ if [ "$tool" = AskUserQuestion ]; then
     _tool_use_id="$(printf '%s' "$_envelope" | jq -r '.tool_use_id // ""' 2>/dev/null || true)"
     _askq_marker="$COMM_HOME/state/askq-$(printf '%s' "$_tool_use_id" | tr -c 'A-Za-z0-9._-' '_').marker"
     if [ -n "$_tool_use_id" ] && [ -f "$_askq_marker" ]; then
+        # The marker's first line is the row's name, the rest the dialog's question: the answer ends that question only.
+        _asked="$(tail -n +2 "$_askq_marker" 2>/dev/null)"
         rm -f "${_askq_marker:?}" 2>/dev/null || true
         COMM_STATUS_ORIGIN=user "$COMM_HOME/bin/comm-status.sh" prompt >/dev/null 2>&1 || true
-        "$COMM_HOME/bin/comm-status.sh" answered >/dev/null 2>&1 || true
+        [ -z "$_asked" ] || "$COMM_HOME/bin/comm-status.sh" answered "$_asked" >/dev/null 2>&1 || true
     fi
     exit 0
 fi

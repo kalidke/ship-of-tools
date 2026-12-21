@@ -496,3 +496,13 @@ case_the_kinds_sentence_is_the_same_in_the_three_full_statements() {
         [ "$n" = 1 ] || { echo "    $f holds the kinds sentence $n times"; return 1; }
     done
 }
+# The typed-prompt sentence and the sentence after it are in the same three places, word for word in each, exactly once,
+# once the wrapped lines of AGENTS.md and the reference are joined.
+case_the_typed_prompt_sentence_is_the_same_in_the_three_full_statements() {
+    local root="$HOOKS_DIR/../../.." f n
+    local typed="A prompt your person types leaves your open question standing, so when they type the answer instead of using the card, close that turn with a marker line or stamp a state, or the card stays. If what they typed was a side question and the turn closes with a marker line, close with the same question line again, since any other marker line ends the question."
+    for f in rust/backend/src/comm/cli/start.rs comm/adapters/claude/sot-comm/references/work-state.md AGENTS.md; do
+        n="$(tr '\n' ' ' < "$root/$f" | tr -s ' ' | grep -oF "$typed" | wc -l | tr -d ' ')"
+        [ "$n" = 1 ] || { echo "    $f holds the typed-prompt sentence $n times"; return 1; }
+    done
+}

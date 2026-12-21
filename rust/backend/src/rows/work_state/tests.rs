@@ -130,30 +130,44 @@ fn a_question_stands_through_a_typed_prompt_and_its_turn() {
     }
 }
 
-/// The daemon's end of a question it typed the answer to: gone when it still is the question that was answered, left
-/// alone when the session replaced it or none stands; a machine's or a person's prompt after it changes nothing of that.
+/// A question's end by the answer that proves it is one (the daemon typed a card's answer, or Claude Code's question dialog
+/// was answered): gone when it still is the question that was answered, left alone when the session replaced it, when
+/// none stands, or when the answer names no text; a machine's or a person's prompt after it changes nothing of that.
 #[test]
 fn an_answered_question_goes_only_if_it_still_stands() {
-    let (e, write) = after(json!({"question": "q", "state": "blocked"}), Event::Answered(Some("q".into())));
+    let (e, write) = after(json!({"question": "q", "state": "blocked"}), Event::Answered("q".into()));
     assert!(write);
     assert_eq!((e.get("question"), shows(&e).0), (None, "idle"));
-    let (e, write) = after(json!({"question": "q", "floor": "user"}), Event::Answered(Some("q".into())));
+    let (e, write) = after(json!({"question": "q", "floor": "user"}), Event::Answered("q".into()));
     assert!(write);
     assert_eq!((e.get("question"), shows(&e).0), (None, "working"), "the turn the answer started goes on");
-    let (e, write) = after(json!({"question": "newer", "state": "blocked"}), Event::Answered(Some("q".into())));
+    let (e, write) = after(json!({"question": "newer", "state": "blocked"}), Event::Answered("q".into()));
     assert_eq!((write, e["question"].as_str()), (false, Some("newer")), "a replaced question stands");
-    let (_, write) = after(json!({"note": "n"}), Event::Answered(Some("q".into())));
+    let (_, write) = after(json!({"note": "n"}), Event::Answered("q".into()));
     assert!(!write, "no question stands");
-    let (_, write) = after(json!({"question": "q"}), Event::Answered(Some(String::new())));
-    assert!(!write, "an empty snapshot answers nothing");
-    // Claude Code's question dialog, answered: no text, the question that stands goes.
-    let (e, write) = after(json!({"question": "anything", "floor": "user"}), Event::Answered(None));
-    assert_eq!((write, e.get("question")), (true, None));
-    let (_, write) = after(json!({"note": "n"}), Event::Answered(None));
-    assert!(!write, "no question stands");
+    // A dialog's answer carries the dialog's own question: it never ends a card the session stamped, whether the dialog's
+    // question was refused, empty or a second dialog's.
+    let (e, write) = after(json!({"question": "the card", "floor": "user"}), Event::Answered("the dialog".into()));
+    assert_eq!((write, e["question"].as_str()), (false, Some("the card")));
+    let (e, write) = after(json!({"question": "the card", "floor": "user"}), Event::Answered(String::new()));
+    assert_eq!((write, e["question"].as_str()), (false, Some("the card")), "an answer with no text ends nothing");
     // The waiting and the done facts are the session's and the person's looks, not the answer's.
-    let (e, _) = after(json!({"question": "q", "waiting": "w", "note": "n"}), Event::Answered(Some("q".into())));
+    let (e, _) = after(json!({"question": "q", "waiting": "w", "note": "n"}), Event::Answered("q".into()));
     assert_eq!(e["waiting"].as_str(), Some("w"));
+}
+
+/// The daemon's own write names the computer whose entry it is: a same-named entry of another host is untouched.
+#[test]
+fn the_daemons_answered_write_touches_only_an_entry_of_its_host() {
+    let home = Home::with(json!({
+        "h": {"host": "host-4", "state": "blocked", "question": "q", "summary": "q"},
+        "g": {"host": "hostB", "state": "blocked", "question": "q", "summary": "q"},
+    }));
+    let ended = Event::Answered("q".into());
+    assert_eq!(write_event_on_host("g", "host-4", &ended, Duration::from_secs(1)), Ok(Stamped::NoEntry));
+    assert_eq!(home.agent("g")["question"].as_str(), Some("q"), "another host's entry stands");
+    assert_eq!(write_event_on_host("h", "host-4", &ended, Duration::from_secs(1)), Ok(Stamped::Written));
+    assert_eq!(home.agent("h").get("question"), None);
 }
 
 /// The floor names who started the running turn: a machine's prompt while it is `user` (a notification Claude Code queued

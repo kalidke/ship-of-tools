@@ -662,9 +662,10 @@ fi
 # floor + let the turn end (one nudge per turn, no infinite continue-loop).
 [ "$(jqget '.stop_hook_active // false')" = "true" ] && { turn_floor; exit 0; }
 
-# A parked end state without its report. The row shows `blocked` or `done`
-# at Stop time only when the MODEL stamped it this turn; on a HUMAN turn
-# that owes the matching closing block. One nudge, then the continuation's
+# A parked end state without its report. The row shows `blocked` at Stop time
+# when the MODEL stamped it this turn or when a question from an earlier turn
+# still stands (a typed prompt leaves it), and `done` only when the model
+# stamped it; on a HUMAN turn that owes the matching closing block. One nudge, then the continuation's
 # marker stamps the row above. A machine wake (relay, Monitor, notification)
 # never nudges: floor and end. A `waiting` fact is NEVER nudged here — it is
 # not this turn's word, and a wait carried over from an earlier turn would

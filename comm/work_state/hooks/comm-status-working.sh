@@ -24,7 +24,8 @@
 # `prompt` event: comm-status.sh sets `floor` to that origin, and a `user`
 # origin also clears a stale `done` (typing reads it) but leaves an open
 # `question` standing: the card's answer ends it, in the daemon that types it
-# (rows' `Event::Answered`). A machine origin clears nothing: the
+# (rows' `Event::Answered`), or the session's own act. A question dialog that was dismissed leaves its marker, which
+# this prompt consumes (comm-status.sh): the dialog's question ends if it still stands. A machine origin clears nothing: the
 # reduction (comm-status.sh) puts `floor` above `waiting`, so a purple row
 # never needs a hold: a machine wake simply paints green for the turn and the
 # closing Stop puts the row back where the still-set facts say it belongs. It
@@ -69,6 +70,6 @@ esac
 if [ "${SOT_AGENT_KIND:-}" = codex ]; then
     COMM_STATUS_ORIGIN="$ORIGIN" "$STATUS" prompt 2>/dev/null || true
 else
-    COMM_STATUS_ORIGIN="$ORIGIN" "$STATUS" prompt >/dev/null 2>&1 || true
+    COMM_STATUS_SWEEP_DIALOGS=1 COMM_STATUS_ORIGIN="$ORIGIN" "$STATUS" prompt >/dev/null 2>&1 || true
 fi
 exit 0
