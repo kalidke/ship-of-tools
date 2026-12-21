@@ -4106,3 +4106,27 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       gate 9, the wait for the hosted run 43, the push 2), past the hour this page's standard gives a code change:
       seven fixes were held in one batch, three of them went through a review and a rework, and the first assembly
       failed the gate.
+- The border row's blank cell and the selection after a delete, 2026-12-20, six commits: two fixes and one more case
+    by one builder from a written brief, a test's fix by the maintaining session, and the records. No reviewer: the
+    maintaining session read the three builds and looked at the builder's pictures of the built window.
+    - The brief was written at 20:08 for the two things the operated window had shown wrong
+      (BORDER-TEXT-TOUCHED-THE-FRAME, DELETE-MOVED-THE-SELECTION-TO-THE-ROOT). The commits were made at 20:12 and
+      20:22 and the builder's report came at 20:28, with pictures of each fix in the window under a virtual
+      display. The maintaining session's read found one case the rule got wrong, a cursor inside a folder that
+      loses its rows while it stays in the tree, which went to the folder's next sibling; that commit was made at
+      20:35.
+    - The commits were moved onto `main` and the records commit made at 20:36. The scoped local gate was green on
+      that tip at 20:44. The branch's hosted Rust run, started at 20:38, ended red at 21:00, 44 jobs of 46, with two
+      Linux jobs red in the same minute on tests the landing does not touch: the end-to-end test of the mark for
+      mail that waits, added that afternoon, which took one look as inside its 800 ms bound
+      (WAKE-MARK-TEST-LOOK-TAKEN-AS-INSIDE-THE-BOUND), and a lane client test that allows 4 s for a span that is
+      2.5 s at best (LANE-CLIENT-SILENT-TEST-BOUND-ON-A-SLOW-RUNNER, a note, not changed).
+    - The mark's test was fixed at 21:03 to read the clock, and run four ways by 21:06: as fixed, with its bound at
+      1 ms so that every look comes late (the fixed test passed, the test as it was failed), and against a daemon
+      made to mark at once (the fixed test failed). The records commit was made at 21:07. The scoped local gate was
+      green on the new tip at 21:16, with the backend crate in its scope, and the tip's hosted Rust run, started at
+      21:09, was green, all 46 jobs, at 21:30; `main` took the six commits by fast-forward and the push ended at
+      21:31. From the brief to `main`: 83 minutes (the build 20, the read and the one more case 8, the move and the
+      records 2, the first hosted run 22, reading it and the test's fix 9, the second gate and hosted run 21, the
+      push 1), past the hour this page's standard gives a code change, by the first hosted run's two reds on tests
+      the change does not touch.
