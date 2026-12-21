@@ -4350,3 +4350,29 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       at 11:05. From the brief's sending to `main`: 109 minutes (the build with its checks and pictures 39, the
       look and the second ask 3, the stop 33, the move, the records and the push of the branch 8, the gate and
       the hosted run 25, the push 1).
+- The page's return and the help chord, 2026-12-21, five commits: four by one builder from a written brief (restarted
+    twice from a continuation brief) and the records. One fresh reviewer read the change before it landed.
+    - The builder started at 09:16. The session's account was moved twice, which ended the builder each time: work
+      stopped from 09:58 to 10:47, and again at 11:16, when it was restarted at once. Both faults were reported
+      built and seen in the built window at 11:57. The first (PANE-PAGE-RETURN-FLASHES-THE-SOURCE-TEXT): the pane
+      owner answers that a wanted page is coming, and the pane draws neither the page nor the file's text for it,
+      so a return, the end of the home page and a link that came back no longer draw the source text; in the built
+      window under a virtual display it was drawn for 16 to 23 ms in all five runs before and in none after. The
+      second (HELP-CHORD-DEAD-ON-A-PAGE): the help context follows what the pane decided, not whether the view is
+      in the window, so the actions box the chord starts stays instead of closing after 13 ms. Each new rule has a
+      test red with its one-line mutant. The records ran from the same run.
+    - The branch was moved onto `main`'s tip with its records at 12:12. The reviewer's report came at 12:19: no
+      blocker, two regressions of the change and a rule with no test. The wait for a page had no end of its own, so
+      a daemon that answers pings while its page open stalls on a file call left every page file of that computer
+      blank with no words, where the text had shown before; it now gives up after 2 s and the page still takes
+      the pane if its answer comes late. A page file the daemon refused blanked the pane at each change; it now
+      keeps its text while it is asked again. The shown-file report's clause had no test, and the return fixture
+      reads it. The first scoped gate was green at 12:23 on a tip the review then changed; the fixes were reported
+      at 12:53, with the records corrected to say the actions box holds its five seconds, not until a key.
+    - The scoped local gate was green on the final tip at 13:00, and the hosted Rust run on it, every job green
+      with the Linux `rest-0` job among them, at about 13:24; `main` took the commits and the push ended at 13:25.
+      From the builder's start to `main`: 249 minutes (building 112, the two interruptions 49, the move and the
+      records 15, the review 7, the first gate 4, the review's fixes 30, the second gate 7, the hosted run 24, the
+      push 1). Not held: no Windows web view was run (the decision is the window's and the same there, the load
+      time is not measured); the bound is held by unit tests and two State fixtures and was not run against a
+      daemon that really stalls; the reviewer's runs used a recording stand-in for the view, not the real one.
