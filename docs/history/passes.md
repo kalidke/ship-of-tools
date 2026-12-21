@@ -4151,3 +4151,23 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
     - `main` took the nineteen commits by fast-forward and the push ended at 22:46. From the ruling to `main`: 66
       minutes (the brief 2, the move 20, the sweep and the wait for the login 5, the hosted run with the two gate
       runs inside it 37, the push 2).
+- The installer's newest release is never a draft, 2026-12-20, two commits and the records: the fix by one builder
+    from a written brief, and two expected lines of its PowerShell suite corrected by the maintaining session. No
+    reviewer; the maintaining session read the shell half.
+    - The brief was written at 21:38 (INSTALLER-NEWEST-TAKES-A-DRAFT) and the commit made at 21:55, its
+      PowerShell half written and never parsed or run, since no build computer has PowerShell. The push waited
+      until 22:03 for the GitHub login; the scoped local gate, run from the shared checkout meanwhile, was green
+      at 22:03.
+    - The hosted Rust run and the release workflow's run without a tag were started at 22:07. The Windows job
+      that runs the PowerShell suite was red at 22:21: thirteen of fifteen listing cases passed, and two expected
+      lines named a stand-in repository where the suite, which loads the installer before it sets that name,
+      prints the default; the installer's words were right. The two lines were corrected at 22:22 and a new
+      hosted Rust run started at 22:23, in which that job passed. The release workflow's run, with its real
+      installs on three systems, was green at 22:35.
+    - After the Codex landing the two commits were moved onto `main` at 22:50, and the scoped local gate was green
+      on the moved tip at 22:57. The second hosted Rust run then stood at 40 jobs green of 46 with one macOS job
+      red on a Rust test of code the change does not touch (DURABLE-WIRE-TEST-DEADLINE-ON-A-SLOW-RUNNER, a note)
+      and five macOS jobs still running; the change holds no Rust file, and the same Rust sources had passed
+      every job at 22:44. `main` took the two commits by fast-forward and the push ended at 22:58, with `main`'s
+      own hosted run left to run on the moved tip. From the brief to `main`: 80 minutes (the build 17, the wait
+      for the login 8, the hosted runs with the PowerShell correction 43, the move and its gate 9, the push 3).

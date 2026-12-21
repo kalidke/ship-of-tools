@@ -329,7 +329,12 @@ with the new border row, and the row now keeps a blank cell wherever its text me
 to the tree's root, which was older, where it now goes to the row that takes the deleted row's place, else to
 the row before it, else to the folder, also when another program removes the file
 (DELETE-MOVED-THE-SELECTION-TO-THE-ROOT, Closed). Each was seen in the built window under a virtual display on
-Linux by the session that built it.
+Linux by the session that built it. Also on `main` since that evening, used by no person: an install that
+follows pre-releases never takes an unpublished draft as the newest release, asks GitHub's listing again without
+its token when the token is refused, and takes the latest stable release, saying so on one line, when the listing
+is refused without one too, where each of the three had failed the run or fetched files that do not exist
+(INSTALLER-NEWEST-TAKES-A-DRAFT, Closed, which has the limit; its shell cases run in the local gate, its
+PowerShell cases on the hosted Windows runner, and the release workflow's real installs passed with it).
 A session that uses the shared workspace reported on 2026-12-17 a fault of it that the second candidate
 carries: between the server's answer to a person's change and the next read, the hub's answers held the change
 nowhere (SHARED-ANSWERED-CHANGE-ABSENT-UNTIL-THE-NEXT-READ, Closed). On `main` since 2026-12-20, used by no person

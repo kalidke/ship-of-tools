@@ -350,6 +350,14 @@ owned by `docs/CLAUDE.md`.
 
 ## rows
 
+- **DURABLE-WIRE-TEST-DEADLINE-ON-A-SLOW-RUNNER** [note] A red once in a hosted run on 2026-12-20, on a macOS
+  runner, with no use behind it, on a change of shell scripts and documentation alone:
+  `rows::spawn::durable::wire::tests::a_later_worker_failure_is_reported_while_an_earlier_one_runs`
+  (`rust/backend/src/rows/spawn/durable/wire_tests.rs`) ended at its own deadline with one worker still waiting
+  and the other failed as the test means it to. The hosted run of the same Rust sources a quarter of an hour
+  earlier passed it on every system. The cause is not read; it is of the kind of the other tests on this list
+  that give a slow runner a fixed time.
+
 - **CODEX-TURN-OWNERSHIP-LIMITS** [note] A Codex row takes work-state ownership at a root prompt with complete
   conversation and turn ids. No state hook reads the binding file or writes on rebind. A switched conversation
   inherits the previous floor until its first prompt, and a join can restore the earlier floor from the ordinary
