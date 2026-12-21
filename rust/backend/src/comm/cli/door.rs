@@ -28,15 +28,106 @@ fn stdin_text() -> String {
 
 /// `require-agent` (`sot_require_agent`): exit 0 when this process may act as its row's handle; else its one reason on
 /// stdout, exit 1 for a second agent inside the session, 2 for an unreadable ancestry or a row it does not run in.
-pub(crate) fn require_agent(env: &Env, _args: &[String]) -> Out {
+/// Only `--codex-hook` can return 3. That is still a refusal, with its warning already delivered.
+pub(crate) fn require_agent(env: &Env, args: &[String]) -> Out {
+    agent_answer(env, args, gate(env))
+}
+
+fn agent_answer(env: &Env, args: &[String], verdict: Result<(), (i32, String)>) -> Out {
     let mut o = Out::default();
-    match gate(env) {
+    if let [flag, session] = args {
+        if flag == "--codex-hook" {
+            match codex_warning(env, session, verdict.is_err()) {
+                Ok(false) if verdict.is_err() => return o.exit(3),
+                Err(e) => o.err(format!("sotd comm: cannot maintain Codex hook warnings: {e}")),
+                _ => {}
+            }
+        }
+    }
+    match verdict {
         Ok(()) => o,
         Err((rc, why)) => {
             o.out(why);
             o.exit(rc)
         }
     }
+}
+
+/// Only a refusal creates anything. Atomic directory creation chooses the one hook that warns.
+/// A successful check forgets its warning. Storage failures leave the original verdict in force.
+fn codex_warning(env: &Env, session: &str, refused: bool) -> std::io::Result<bool> {
+    use std::{fs, io::ErrorKind};
+    let Some(home) = crate::comm::home::comm_home(env) else { return Ok(true) };
+    let dir = home.join("hook-warnings");
+    if refused {
+        fs::create_dir_all(&dir)?;
+    }
+    let meta = match fs::symlink_metadata(&dir) {
+        Err(e) if !refused && e.kind() == ErrorKind::NotFound => return Ok(false),
+        result => result?,
+    };
+    if !warning_directory(&meta) {
+        return Err(std::io::Error::other(format!("expected a directory at {}", dir.display())));
+    }
+    fn key(s: &str, extra: &str, limit: usize) -> String {
+        if !s.is_empty() && s.len() <= limit && s.chars().all(|c| c.is_ascii_alphanumeric() || extra.contains(c)) {
+            s.to_owned()
+        } else {
+            "unknown".into()
+        }
+    }
+    let row = key(&env.text("SOT_WORKSPACE_ID"), "._-", 128);
+    let mark = dir.join(format!("codex-{row}.{}", key(session, "-", 64)));
+    if !refused {
+        match fs::remove_dir(mark) {
+            Err(e) if e.kind() != ErrorKind::NotFound => return Err(e),
+            _ => return Ok(false),
+        }
+    }
+    match fs::create_dir(&mark) {
+        Err(e) if e.kind() == ErrorKind::AlreadyExists && warning_directory(&fs::symlink_metadata(&mark)?) => return Ok(false),
+        result => result?,
+    }
+    sweep_warnings(&dir, &mark)?;
+    Ok(true)
+}
+
+// Check the entry itself. A Windows junction can also present as a directory.
+fn warning_directory(meta: &std::fs::Metadata) -> bool {
+    #[cfg(windows)]
+    if std::os::windows::fs::MetadataExt::file_attributes(meta) & 0x400 != 0 {
+        return false;
+    }
+    meta.is_dir()
+}
+
+/// Keep the new claim and the newest 63 others in the comm home. Never recurse.
+/// Another winning hook or a successful check can have removed a mark first.
+fn sweep_warnings(dir: &std::path::Path, current: &std::path::Path) -> std::io::Result<()> {
+    use std::{fs, io::ErrorKind};
+    let mut older = Vec::new();
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if entry.path() == current || !name.starts_with("codex-") || !name.contains('.') {
+            continue;
+        }
+        match entry.metadata() {
+            Ok(m) if warning_directory(&m) => older.push((m.modified()?, entry.path())),
+            Err(e) if e.kind() != ErrorKind::NotFound => return Err(e),
+            _ => {}
+        }
+    }
+    older.sort_unstable();
+    for (_, path) in older.into_iter().rev().skip(63) {
+        if let Err(e) = fs::remove_dir(path) {
+            if e.kind() != ErrorKind::NotFound {
+                return Err(e);
+            }
+        }
+    }
+    Ok(())
 }
 
 /// `routable <name> <project root>`: exit 0, or its one reason on stdout and exit 1.

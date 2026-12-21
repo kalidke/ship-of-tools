@@ -31,7 +31,7 @@ pub(crate) const USAGE: &str = "usage: sotd comm <verb> [args]
   unread <h>              `<total> <unread>` for the end-of-turn check
   stop-mark <h>           the Stop hook's mark for the wake
   subagent-guard          the PreToolUse hook's decision (input on stdin)
-  require-agent | routable <h> <root> | registry <read|put|del|touch|del-provisional> ... | derive ... |
+  require-agent [--codex-hook <session>] | routable <h> <root> | registry <read|put|del|touch|del-provisional> ... | derive ... |
   self-slot <host> <ws> | row-id | name-part ... | handoff-line <h> | ensure-home
                           the shell door's functions (comm-lib-sotd.sh)";
 

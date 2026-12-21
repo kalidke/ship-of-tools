@@ -194,6 +194,8 @@ if (process.argv[2] === 'selection') {
   const warning = JSON.parse(run(shell, ['-NoProfile', '-Command', commands.UserPromptSubmit[0]], {input, env}));
   assert.deepEqual(Object.keys(warning), ['systemMessage']);
   assert.match(warning.systemMessage, /identity/);
+  // The binding command is refused too. The status command already warned for this row and conversation.
+  assert.equal(run(shell, ['-NoProfile', '-Command', commands.UserPromptSubmit[1]], {input, env}), '');
   assert.ok(!fs.existsSync(join(home, 'state')) || !fs.readdirSync(join(home, 'state')).some(f => f.startsWith('turn-')));
   assert.equal(fire('UserPromptSubmit', early, {prompt: args.at(-1)}), '');
   writes('prompt');

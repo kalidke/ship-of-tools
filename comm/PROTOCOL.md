@@ -28,12 +28,19 @@ shell scripts during an install, so a box on either version shares one comm fold
   self/<host>__<row>.txt   # a session's handle between commands (below)
   state/                   # per-session scratch of the hooks: the end-of-turn check's tick files and
                            # feedback record, rows' turn marks. Bounded per-session litter; nothing sweeps it.
+  hook-warnings/codex-<row>.<session>/  # empty directory claimed by `sotd comm require-agent --codex-hook`
   probe/<handle>/          # a probe row's project root (comm-probe.sh)
 ```
 
 Every entry above except `bin/` and `VERSION` is 0700 (a folder) or 0600 (a file): `sotd comm` runs under umask 077,
 and a join closes what an older release left open (never a folder that is the root, the home or a git checkout). On
 Windows the folder inherits the profile's access list.
+
+In `hook-warnings/` the row is up to 128 ASCII letters, digits, dots, underscores or hyphens.
+The session is up to 64 ASCII letters, digits or hyphens. Missing or invalid components become
+`unknown`. A passing identity check removes the matching directory. A new claim keeps that
+directory and the 63 most recently modified others. Messaging owns creation, removal and the
+sweep. These records suppress repeated warnings only and grant no authority.
 
 ## registry.json
 

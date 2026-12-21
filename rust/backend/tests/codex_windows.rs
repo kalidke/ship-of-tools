@@ -708,14 +708,15 @@ async fn installed_prompt_reads_the_standing_selection_across_reset_and_resume()
     ready_dir(&env, &row).await;
     assert_eq!(fs::read(&binding).unwrap(), first);
     assert_eq!(entry(&env, &row).await["not_woken_by_mail"], true);
+    assert_eq!(set(&mut window, id + 3, &row, new).await, json!({"state":"held"}));
     release("reset");
 
     wait_file(&project, "resumed").await;
-    assert_eq!(set(&mut window, id + 3, &row, old).await, json!({"state":"shared"}));
-    assert_eq!(set(&mut window, id + 4, &row, new).await, json!({"state":"shared"}));
+    assert_eq!(set(&mut window, id + 4, &row, old).await, json!({"state":"shared"}));
+    assert_eq!(set(&mut window, id + 5, &row, new).await, json!({"state":"shared"}));
     release("resumed");
     wait_file(&project, "replaced").await;
-    assert_eq!(set(&mut window, id + 5, &row, None).await, json!({"state":"shared"}));
+    assert_eq!(set(&mut window, id + 6, &row, None).await, json!({"state":"shared"}));
     release("replaced");
     assert!(transcript(&project).await.contains("withdrawal checked"));
     drop(lane);

@@ -443,8 +443,8 @@ its name:
   `resumed`, the heartbeat's `tick`) and its declarations (`comm-status.sh working|idle|blocked|waiting|done ["text"]`,
   and the Stop hook's closing markers on its behalf). A second agent inside the session stamps nothing
   (`sot_require_agent`), and a process outside the row resolves no handle of the row's.
-  A refused Codex hook returns a warning through messaging's `sot_codex_hook_gate` and leaves the
-  turn alone. A prompt before registration still saves its mark when the gate admits it.
+  A refused Codex hook leaves the turn alone. [Messaging](../comm/CLAUDE.md) owns the refusal
+  warning. A prompt before registration still saves its mark when the gate admits it.
   The daemon sets two facts only:
   the dialog it reads on a Claude row's screen, and a person's read (`workspace.activate` with `read: true`, which the
   window sends after ten seconds on the row), which clears `done` without restamping the row's time.

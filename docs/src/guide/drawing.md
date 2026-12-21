@@ -216,8 +216,8 @@ given. A new conversation forgets it.
 A held selection or drawing is saved for the session. The service has yet to confirm that the
 session can receive it.
 
-**For [Codex on Windows](codex-windows.md)**, try a prompt before restarting. The service waits
-for a hook to identify the conversation after the current run starts. A selection can be held
+**For [Codex on Windows](codex-windows.md)**, send a prompt. Restarting begins another run
+that also needs a hook to identify the conversation. A selection can be held
 during startup or after a reset. The next prompt can already receive it. A resumed conversation
 gets the current selection once per prompt. Replace it to send the new one or clear it to send
 nothing. If the message persists on a new selection, check `/hooks`.

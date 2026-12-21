@@ -102,7 +102,8 @@ fn a_refusal_is_shown_and_not_retried() {
     let r = req(go(&mut s, want("abcd")));
     assert_eq!(s.on_reply(&host(), &r, SelectionReply::Done(SelectionState::Other)).as_deref(), Some("selection not shared: unknown answer"));
     let r = req(go(&mut s, want("a")));
-    assert!(s.on_reply(&host(), &r, SelectionReply::Done(SelectionState::Held)).unwrap().starts_with("selection held:"));
+    let held = s.on_reply(&host(), &r, SelectionReply::Done(SelectionState::Held)).unwrap();
+    assert!(held.starts_with("selection held:") && held.contains("Windows Codex") && held.contains("send a prompt"), "{held}");
 }
 
 /// Orderings 8 to 10 and the ended reply: nothing is replayed, the share is sent again after `Connected`.
@@ -254,7 +255,8 @@ fn the_window_shares_its_drawing_and_withdraws_it() {
     // 7: each reply kind has its line, and a refusal is not retried until the revision changes.
     let line = |r: SelectionReply| { let mut s = up(); let q = req(go_ink(&mut s, ink_want("r1", "n", 1), 1)); s.on_reply(&host(), &q, r) };
     let refused = |c: &str| SelectionReply::Refused { code: Some(c.into()), error: "x".into() };
-    assert!(line(SelectionReply::Done(SelectionState::Held)).unwrap().starts_with("drawing held:"));
+    let held = line(SelectionReply::Done(SelectionState::Held)).unwrap();
+    assert!(held.starts_with("drawing held:") && held.contains("Windows Codex") && held.contains("send a prompt"), "{held}");
     assert_eq!(line(refused("too_large")).as_deref(), Some("drawing not shared: the image is over 40 megapixels"));
     assert_eq!(line(refused("not_an_image")).as_deref(), Some("drawing not shared: the daemon cannot read this image"));
     assert_eq!(line(refused("no_agent")).as_deref(), Some("drawing not shared: this row's agent takes none"));

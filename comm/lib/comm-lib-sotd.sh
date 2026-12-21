@@ -1,6 +1,6 @@
 # comm-lib-sotd.sh: messaging's shell door. A script reaches messaging through `sot_comm VERB`, which runs `sotd comm`,
-# the one implementation (rust/backend/src/comm/CLAUDE.md); only Codex's warning latch uses the filesystem here. Three
-# names stay functions because many scripts call them and tests stand in for them: the agent gate, the routable
+# the one implementation (rust/backend/src/comm/CLAUDE.md). Many scripts use three functions that tests can
+# replace with stand-ins. These are the agent gate, the routable
 # identity check and the registry read. Sourced by comm-lib.sh; defines functions and one global, SOT_LOCK_WAIT_SECS.
 
 # _sot_msys_table — on Windows (Git Bash) the Cygwin process table the agent-layer walk needs, as `<this shell's
@@ -34,31 +34,20 @@ SOT_LOCK_WAIT_SECS="${SOT_LOCK_WAIT_SECS:-10}"
 
 # sot_require_agent — 0 when this process may act as its row's handle; else one reason on stdout, and 1 for a second
 # agent inside the session, 2 for an ancestry that cannot be read or a row it is not shown to run inside.
-sot_require_agent() { sot_comm require-agent; }
+# With --codex-hook, a refusal already reported returns 3 with no output.
+sot_require_agent() { sot_comm require-agent "$@"; }
 
 # A Codex hook must not answer a permission request or stop a turn on a failed identity check.
 # Return a warning for the hook host, never a row name, context or a decision to the refused process.
 sot_codex_hook_gate() {
-    local rc=0 reason row="${SOT_WORKSPACE_ID:-}" session="${1:-${SOT_CODEX_HOOK_SESSION:-}}"
-    local dir="${SOT_COMM_HOME:-$HOME/.sot-comm}/hook-warnings" mark
-    # Never use arbitrary hook data as a path. Older events without a session id share a row key.
-    case "$row" in ''|*[!A-Za-z0-9._-]*) row=unknown ;; esac
-    case "$session" in ''|*[!A-Za-z0-9-]*) session=unknown ;; esac
-    mark="$dir/codex-$row.$session"
-    sot_require_agent </dev/null >/dev/null 2>&1 || rc=$?
+    local rc=0 reason
+    sot_require_agent --codex-hook "${1:-${SOT_CODEX_HOOK_SESSION:-unknown}}" </dev/null >/dev/null 2>&1 || rc=$?
     case $rc in
-        0) if [ -d "$mark" ] && ! rmdir -- "$mark" 2>/dev/null && [ -d "$mark" ]; then
-               echo "sot-comm: cannot reset hook warning at $mark" >&2
-           fi
-           return 0 ;;
+        0) return 0 ;;
+        3) return 1 ;; # refused, another hook has already warned
         1) reason="a nested agent has no session identity. Set SOT_COMM_HOOKS=off for a nested run" ;;
         *) reason="the parent processes did not confirm the session identity. Check the row and its installed hooks" ;;
     esac
-    # One winner across simultaneous commands. If the marker cannot be saved, still explain the refusal.
-    [ ! -d "$mark" ] || return 1
-    if ! (umask 077; mkdir -p -- "$dir" && mkdir -- "$mark") 2>/dev/null && [ -d "$mark" ]; then
-        return 1
-    fi
     printf '{"systemMessage":"Ship of Tools skipped a Codex hook because %s."}\n' "$reason"
     return 1
 }

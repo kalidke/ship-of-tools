@@ -53,7 +53,7 @@ case_every_hook_command_starts_its_script() {
     cmds="$(printf '%s' "$settings" | jq -r '.hooks[][].hooks[].command')" || { echo "  unreadable settings: $settings"; return 1; }
     [ "$(printf '%s\n' "$cmds" | grep -c .)" -eq 6 ] || { echo "  want six hook commands: $cmds"; return 1; }
     while IFS= read -r cmd; do
-        bash -c "$cmd" > "$WORK/hook.out" 2>&1 || { echo "  '$cmd' failed: $(cat "$WORK/hook.out")"; return 1; }
+        bash -c "$cmd" </dev/null > "$WORK/hook.out" 2>&1 || { echo "  '$cmd' failed: $(cat "$WORK/hook.out")"; return 1; }
     done <<< "$cmds"
     for name in comm-status-working comm-status-blocked comm-status-heartbeat comm-session-start-hook sot-selection-hook; do
         [ -e "$MARKS/$name" ] || { echo "  $name never ran; commands: $cmds"; return 1; }
@@ -70,7 +70,7 @@ case_a_missing_selection_script_is_a_silent_no_op() {
     cmd="$(printf '%s' "$settings" | jq -r '.hooks[][].hooks[].command | select(contains("sot-selection-hook"))')"
     [ -n "$cmd" ] || { echo "  no selection hook command in: $settings"; return 1; }
     rm -f "$COMM/bin/sot-selection-hook.sh"
-    bash -c "$cmd" > "$WORK/hook.out" 2>&1 || { echo "  '$cmd' exited $?: $(cat "$WORK/hook.out")"; return 1; }
+    bash -c "$cmd" </dev/null > "$WORK/hook.out" 2>&1 || { echo "  '$cmd' exited $?: $(cat "$WORK/hook.out")"; return 1; }
     [ ! -s "$WORK/hook.out" ] || { echo "  printed: $(cat "$WORK/hook.out")"; return 1; }
     # and it reads the whole prompt the host writes, so a long one meets no closed pipe
     head -c 1048576 /dev/zero | tr '\0' a | bash -c "$cmd" > "$WORK/hook.out" 2>&1
@@ -176,6 +176,11 @@ case_codex_hook_refusals() (
     in_row other "$WORK/native" "$staged/sot-codex-session-start-hook.sh" < "$WORK/start" > "$WORK/recover" || exit 1
     wait "$pid" && jq -se 'length == 1 and (.[0] | keys == ["systemMessage"])' "$WORK/bind" "$WORK/recover" >/dev/null || exit 1
     run_hook comm-status-heartbeat && [ ! -s "$WORK/out" ] || exit 1
+    # If storage is unavailable each refusal still explains itself and grants nothing.
+    mv "$SOT_COMM_HOME/hook-warnings" "$WORK/marks-saved" && touch "$SOT_COMM_HOME/hook-warnings" || exit 1
+    for hook in sot-codex-binding-hook comm-status-working; do
+        run_hook "$hook" && jq -se 'length == 1 and (.[0] | keys == ["systemMessage"])' "$WORK/out" >/dev/null || exit 1
+    done
     [ ! -e "$SOT_CODEX_THREAD_FILE" ] && [ ! -e "$SOT_COMM_HOME/state" ] &&
         [ "$(cat "$SOT_COMM_HOME/registry.json")" = '{"agents":{}}' ]
 )

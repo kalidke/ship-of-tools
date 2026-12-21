@@ -120,7 +120,7 @@ binding_comm="$WORK/binding comm"
 mkdir -p "$binding_comm" && cp -R "$BIN" "$binding_comm/bin" || exit 2
 cat > "$WORK/gate" <<'SH'
 #!/bin/sh
-[ "$*" = 'comm require-agent' ] || exit 3
+[ "$1 $2 $3" = 'comm require-agent --codex-hook' ] && [ -n "$4" ] || exit 4
 exit "${GATE_STATUS:-0}"
 SH
 chmod +x "$WORK/gate"
@@ -142,26 +142,17 @@ case_binding_events() (
     export SOT_AGENT_KIND=codex SOT_WORKSPACE_ID=own SOT_COMM_HOOKS=on SOT_CODEX_THREAD_FILE="$WORK/current thread"
     binding_event SessionStart 0 "{\"hook_event_name\":\"SessionStart\",\"session_id\":\"$first\"}" && [ "$(cat "$SOT_CODEX_THREAD_FILE")" = "$first" ] || exit 1
     ln "$SOT_CODEX_THREAD_FILE" "$WORK/previous inode" || exit 1
-    binding_event UserPromptSubmit 1 "{\"hook_event_name\":\"UserPromptSubmit\",\"session_id\":\"$second\",\"agent_id\":\"$first\"}" &&
-        [ "$(cat "$SOT_CODEX_THREAD_FILE")" = "$first" ] &&
-        binding_event UserPromptSubmit 1 "{\"hook_event_name\":\"UserPromptSubmit\",\"session_id\":\"$second\"}" &&
-        [ "$(cat "$WORK/previous inode")" = "$first" ] && [ "$(cat "$SOT_CODEX_THREAD_FILE")" = "$second" ]
-)
-check "both Codex events publish the root id silently and replace the whole file" case_binding_events
-case_windows_binding() (
-    export OS=Windows_NT SOT_AGENT_KIND=codex SOT_WORKSPACE_ID=own SOT_COMM_HOOKS=on SOT_CODEX_THREAD_FILE="$WORK/windows thread"
-    local event
-    event="{\"hook_event_name\":\"SessionStart\",\"session_id\":\"$first\"}"
-    binding_event SessionStart 0 "$event" && [ "$(cat "$SOT_CODEX_THREAD_FILE")" = "$first" ] || exit 1
-    event="{\"hook_event_name\":\"UserPromptSubmit\",\"session_id\":\"$second\"}"
-    binding_event UserPromptSubmit 1 "$(jq -c '.agent_id="child"' <<< "$event")" &&
+    local event="{\"hook_event_name\":\"UserPromptSubmit\",\"session_id\":\"$second\"}"
+    # A child can carry the parent's session id. Even a rewrite of the same id would refresh the binding.
+    binding_event UserPromptSubmit 1 "$(jq -c --arg id "$first" '.session_id=$id | .agent_id="child" | .agent_type="default"' <<< "$event")" &&
+        binding_event UserPromptSubmit 1 "$(jq -c '.agent_id="child"' <<< "$event")" &&
         binding_event UserPromptSubmit 1 "$(jq -c '.agent_type="worker"' <<< "$event")" &&
         binding_event UserPromptSubmit 1 "$(jq -c 'del(.hook_event_name)' <<< "$event")" &&
-        [ "$(cat "$SOT_CODEX_THREAD_FILE")" = "$first" ] &&
+        [ "$SOT_CODEX_THREAD_FILE" -ef "$WORK/previous inode" ] &&
         binding_event UserPromptSubmit 1 "$event" &&
-        [ "$(cat "$SOT_CODEX_THREAD_FILE")" = "$second" ]
+        [ "$(cat "$WORK/previous inode")" = "$first" ] && [ "$(cat "$SOT_CODEX_THREAD_FILE")" = "$second" ]
 )
-check "the Windows binding follows a root prompt and skips children and malformed events" case_windows_binding
+check "only root starts and prompts replace the binding, even when a child names its parent" case_binding_events
 
 case_binding_invalid() (
     export SOT_AGENT_KIND=codex SOT_WORKSPACE_ID=own SOT_COMM_HOOKS=on SOT_CODEX_THREAD_FILE="$WORK/valid binding"

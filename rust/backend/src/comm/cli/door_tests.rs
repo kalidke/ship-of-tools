@@ -6,6 +6,43 @@ fn args(a: &[&str]) -> Vec<String> {
     a.iter().map(|s| s.to_string()).collect()
 }
 
+#[test]
+fn codex_warnings_are_bounded_without_changing_the_gate_or_other_files() {
+    let mut t = TestHome::new();
+    t.set("SOT_WORKSPACE_ID", "own");
+    let dir = t.home.join("hook-warnings");
+    let denied = || Err((2, "wrong row".into()));
+    let refused = |id: &str| agent_answer(&t.env, &args(&["--codex-hook", id]), denied()).code;
+    assert_eq!(refused("first"), 2);
+    assert_eq!(refused("first"), 3);
+    assert_eq!(agent_answer(&t.env, &args(&["--codex-hook", "first"]), Ok(())).code, 0);
+    assert_eq!(refused("first"), 2);
+    assert_eq!(agent_answer(&t.env, &[], denied()).code, 2, "a plain gate never consumes a warning");
+    let other = dir.join("codex-unrelated");
+    std::fs::create_dir(&other).unwrap();
+    for n in 0..200 {
+        assert_eq!(refused(&n.to_string()), 2);
+    }
+    assert!(other.is_dir());
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 65);
+    assert_eq!(refused("199"), 3);
+    assert_eq!(refused("../../outside"), 2);
+    assert_eq!(refused(""), 3);
+    assert!(dir.join("codex-own.unknown").is_dir());
+}
+
+#[test]
+fn unavailable_warning_storage_never_grants_identity_or_hides_a_refusal() {
+    let mut t = TestHome::new();
+    t.set("SOT_WORKSPACE_ID", "own");
+    std::fs::write(t.home.join("hook-warnings"), "keep").unwrap();
+    for _ in 0..2 {
+        let out = agent_answer(&t.env, &args(&["--codex-hook", "a"]), Err((1, "nested".into())));
+        assert_eq!(out.code, 1);
+        assert!(out.stderr.contains("hook warnings"));
+    }
+}
+
 /// The shell door answers as the 0.6.6 functions answered: 0 present, 1 absent, 2 unreadable.
 #[test]
 fn a_registry_read_tells_present_absent_and_unreadable_apart() {

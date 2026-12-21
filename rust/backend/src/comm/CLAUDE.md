@@ -427,16 +427,19 @@ Nested agents:
   The installed hook test records calls in place under a
   ConPTY supervisor. It checks a foreign row is refused before the owning row stamps its turn.
   A row id from the environment alone cannot establish ownership.
-- On every platform a refused Codex hook exits zero. `sot_codex_hook_gate` prints only a
-  `systemMessage` warning, once per row and conversation until an identity check succeeds.
-  It supplies no identity, model context or decision. The first refusal creates an empty directory
-  in the comm home's `hook-warnings` with `mkdir`. Concurrent commands can win it only once.
-  A successful check removes that directory. The warning grants nothing. No refusal writes a stamp,
-  binding, heartbeat tick or mail cursor. If the directory cannot be created the warning can repeat.
-  An abandoned conversation can leave its directory until it next passes a check. Events without
-  a usable session ID share a row key. A malformed event or disabled hook may skip the check.
-  `agents/tests/test-hook-commands.sh` checks all seven scripts, a nested agent, a different capsule,
-  a fresh warning after recovery and both SessionStart commands running together.
+- On every platform a refused Codex hook exits zero. `sot_codex_hook_gate` can print only a
+  `systemMessage` warning. The warning grants no identity, model context or decision. No refusal
+  writes a stamp, binding, heartbeat tick or mail cursor. Disabled or malformed events can skip the check.
+  `sotd comm require-agent --codex-hook <session>` runs the ordinary ancestry check. On refusal,
+  `cli::door::codex_warning` claims the row and conversation with one atomic directory creation.
+  The winner keeps the refusal code (1 nested, 2 unknown ancestry or wrong row). Another refusal
+  returns 3 so its hook stays silent. A passing check removes that mark and keeps status 0.
+  A restart alone keeps the mark. Each new claim sweeps older marks to keep 64 across the comm home,
+  including the new one. Eviction lets a later refusal warn again. If storage fails, hooks still
+  refuse and can warn repeatedly. An older binary ignores the option and can also repeat the warning.
+  Missing or unusable ids use `unknown`. The format is in `comm/PROTOCOL.md`.
+  `agents/tests/test-hook-commands.sh` covers all seven scripts, a nested agent, a different capsule,
+  recovery, simultaneous SessionStart commands and failed storage. `cli/door_tests.rs` checks the sweep.
 
 The registry:
 - Every registry write is one read-decide-write under the registry lock on a fresh read (`registry::lock::acquire`: a
@@ -471,7 +474,7 @@ The install (0.7.0):
   computers move to 0.7 in one sitting. While the install publishes the new files (seconds), an old
   script that loads the new library, or the reverse, can fail; it prints `FAILED` or an error, never `filed`.
 
-Owns: the comm folder (`~/.sot-comm`, or `$SOT_COMM_HOME`): `inbox/`, `read/`, `self/`, `chat/` (the chat listener's lock folder, 0700, made by `home::chat_dir`; one lock per comm folder), `registry.json` with its lock
+Owns: the comm folder (`~/.sot-comm`, or `$SOT_COMM_HOME`): `inbox/`, `read/`, `self/`, `hook-warnings/`, `chat/` (the chat listener's lock folder, 0700, made by `home::chat_dir`; one lock per comm folder), `registry.json` with its lock
 and markers, `inbox-lock-manager`, and in `state/` the end-of-turn check's tick files; the address-book fields of a
 registry entry (`host`, `workspace_id`, `repo`, `root`, `expertise`, `status`, `joined`, `last_seen`, `stop_at`); the
 op `comm.file`; `agent.send` until the frontend pass (the window's notification op, kept beside `comm.file` only

@@ -48,8 +48,9 @@ event, send a prompt there so the next wake goes to it.
 once, including the first prompt after a reset or resume. A drawing gives Codex a line asking
 it to open the PNG. Whether it opens the picture on its own still needs a live check.
 
-If the window says `held`, try a prompt first. The selection is saved. The window reports a
-new selection as shared once a hook has identified the conversation in this run. Replacing or
+If the window says `held`, send a prompt. A restart also needs a hook to identify
+the conversation again. The selection is saved. After the hook runs, the window reports a new
+selection as shared. Replacing or
 clearing a selection before the next prompt keeps the old one out of it.
 
 ## Row skills

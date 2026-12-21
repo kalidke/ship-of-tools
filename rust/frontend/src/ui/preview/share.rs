@@ -183,7 +183,7 @@ impl SelectionShare {
             }
             SelectionReply::Done(SelectionState::Shared) => share.then(|| "selection shared: the agent sees it at its next prompt".into()),
             SelectionReply::Done(SelectionState::Held) => {
-                share.then(|| "selection held: this row's agent started before it could take one; restart the row to share".into())
+                share.then(|| held_line("selection"))
             }
             SelectionReply::Done(SelectionState::Other) => share.then(|| "selection not shared: unknown answer".into()),
             SelectionReply::Unsupported => share.then(|| "selection not shared: this host's daemon does not take selections".into()),
@@ -196,13 +196,18 @@ impl SelectionShare {
     }
 }
 
+// The same reply covers a Windows Codex run awaiting its first binding and older sessions without a hook.
+fn held_line(kind: &str) -> String {
+    format!("{kind} held: in Windows Codex, send a prompt. For other sessions, restart the row.")
+}
+
 /// The status line a reply to a shared drawing earns; `page` is whether it was drawn on a page. A daemon that draws no
 /// pages is never sent one (fe-net answers unsupported), so `not_an_image` on a page is a current daemon's answer: its
 /// kernel did not draw the page, or the file or the page is gone.
 fn drawing_line(reply: SelectionReply, page: bool) -> Option<String> {
     Some(match reply {
         SelectionReply::Done(SelectionState::Shared) => "drawing shared: the agent sees it at its next prompt".into(),
-        SelectionReply::Done(SelectionState::Held) => "drawing held: this row's agent started before it could take one; restart the row to share".into(),
+        SelectionReply::Done(SelectionState::Held) => held_line("drawing"),
         SelectionReply::Done(SelectionState::Other) => "drawing not shared: unknown answer".into(),
         SelectionReply::Unsupported if page => "drawing not shared: this daemon cannot draw on a PDF page; update it".into(),
         SelectionReply::Unsupported => "drawing not shared: this daemon cannot take a drawing; update it".into(),

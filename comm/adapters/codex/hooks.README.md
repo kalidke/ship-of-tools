@@ -20,9 +20,9 @@ On Windows the installer derives the cache plugin's `commandWindows` from this t
 the global plugin alone. A row enables only the cache plugin. Windows PowerShell 5.1 runs Git Bash by
 absolute path, passing the dispatcher path and script name as data. No PowerShell pipeline reads the
 hook's input or output. Without a Codex row the command exits before running Bash.
-On every platform the first failed identity check for a row and conversation returns only a
+[Messaging](../../../rust/backend/src/comm/CLAUDE.md) decides when a failed identity check returns a
 [hook warning](https://developers.openai.com/codex/hooks/#common-output-fields) (`systemMessage`).
-The other commands and later tool returns stay silent until a check succeeds. A nested session
+A nested session
 can run with `SOT_COMM_HOOKS=off`. Otherwise check that the process runs under the right row.
 How Codex displays the warning still needs a live check (`CODEX-WINDOWS-PANE`).
 In `/hooks` expect the five commands above plus four row commands. Both `SessionStart` and
