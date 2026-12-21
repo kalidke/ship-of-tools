@@ -23,6 +23,7 @@ use crate::lifecycle::retire::Participant;
 use crate::rows::handle::bound_handle;
 use crate::rows::Workspaces;
 use crate::pages::site::verbs::{SharedAnswer, SharedCode, SharedOps, SharedRefusal};
+use crate::shared_suggest::{Found, Suggest};
 
 /// The one small file of a joined workspace, beside its key and the store's two files.
 const JOINED: &str = "joined.json";
@@ -74,6 +75,8 @@ pub(crate) struct SharedService {
     closed: AtomicBool,
     /// The running workspace the end let go of, which is retired once nothing holds it.
     ended: Mutex<Weak<Running>>,
+    /// What `git` said of each row's folder, for `shared.projects`' `suggested` (`shared_suggest.rs`).
+    suggest: Suggest,
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -98,6 +101,7 @@ impl SharedService {
             joining: AsyncMutex::new(()),
             closed: AtomicBool::new(false),
             ended: Mutex::new(Weak::new()),
+            suggest: Suggest::new(),
         })
     }
 
@@ -255,14 +259,15 @@ impl SharedService {
         line.replace(char::is_control, " ")
     }
 
-    /// The page verbs' four operations, which answer `not_joined` while nothing is joined.
-    pub(crate) fn ops(self: &Arc<Self>) -> SharedOps {
+    /// The page verbs' four operations, which answer `not_joined` while nothing is joined. `shared.projects` is the window's
+    /// op itself, waited for on the verb's blocking thread, with this daemon's `rows` for its suggestions.
+    pub(crate) fn ops(self: &Arc<Self>, rows: Workspaces) -> SharedOps {
         let (a, b, c, d) = (self.clone(), self.clone(), self.clone(), self.clone());
         SharedOps {
             read: Arc::new(move |after| a.read(after)),
             change: Arc::new(move |sets| b.change(sets)),
             dismiss: Arc::new(move |id| c.dismiss(&id)),
-            projects: Arc::new(move |after| d.projects_held(after)),
+            projects: Arc::new(move |after| Handle::current().block_on(d.projects(after, &rows))),
         }
     }
 
@@ -302,22 +307,19 @@ impl SharedService {
         Ok(Value::Object(answer))
     }
 
-    /// `shared.projects`'s work, for a window: the project tree of the copy for this person (`project_tree`, the crate's one
+    /// `shared.projects`'s work, for a window and for the page verb: the project tree of the copy for this person (`project_tree`, the crate's one
     /// decision of it) with the copy's revision, the revision the server follows (none until a read has told it) and
-    /// whether the link is up, or `unchanged` when the window already holds this revision. Words, with the page verbs'
-    /// codes, while nothing is joined or running.
-    pub(crate) async fn projects(&self, after: Option<u64>) -> SharedAnswer {
+    /// whether the link is up, or `unchanged` when the window already holds this revision. Both carry `suggested`, one
+    /// `{workspace_id, node}` for each of this daemon's rows with no project whose folder the pointers of exactly one
+    /// project hold (`shared_suggest.rs`): it follows the pointers and the rows, which change without the revision, so
+    /// `unchanged` carries it and the revision does not say it. Words, with the page verbs' codes, while nothing is joined
+    /// or running.
+    pub(crate) async fn projects(&self, after: Option<u64>, rows: &Workspaces) -> SharedAnswer {
         let running = self.joined()?;
+        // `git` is asked before the store is held, so a slow checkout never holds the store.
+        let found = self.suggest.found(rows).await;
         let store = timeout(STORE_WAIT, running.link.store().lock()).await.map_err(|_| fault("the store did not answer in time"))?;
-        projects_reply(&store, after, running.link.status().state == LinkState::Connected, &running.workspace)
-    }
-
-    /// The page verb `shared.projects`'s work: the same answer as the window's op for the same `after`, made by
-    /// `projects_reply` from the store held on a blocking thread, as `read` holds it.
-    fn projects_held(&self, after: Option<u64>) -> SharedAnswer {
-        let running = self.joined()?;
-        let store = hold(running.link.store())?;
-        projects_reply(&store, after, running.link.status().state == LinkState::Connected, &running.workspace)
+        projects_reply(&store, after, running.link.status().state == LinkState::Connected, &running.workspace, &found)
     }
 
     fn change(&self, sets: Vec<Value>) -> SharedAnswer {
@@ -568,11 +570,19 @@ fn refusal_words(refused: &Refused, server: Option<u64>) -> String {
 
 /// The answer of `shared.projects`, for the window's op and for the page verb alike: the project tree of the held store with
 /// the copy's revision, the revision the server follows (none until a read has told it), whether the link is up and the
-/// workspace's id, or `unchanged` when `after` is the copy's revision.
-fn projects_reply(store: &Store, after: Option<u64>, connected: bool, workspace: &str) -> SharedAnswer {
+/// workspace's id, or `unchanged` when `after` is the copy's revision; either way with `suggested`, the project whose
+/// pointers hold each folder of `found`.
+fn projects_reply(store: &Store, after: Option<u64>, connected: bool, workspace: &str, found: &[(String, Found)]) -> SharedAnswer {
     let revision = store.revision();
+    let suggested: Vec<Value> = found
+        .iter()
+        .filter_map(|(row, f)| match owner(store, &Place { folder: &f.folder, path: &f.path, remotes: &f.remotes }) {
+            Owner::Node(node) => Some(json!({ "workspace_id": row, "node": node })),
+            Owner::Several(_) | Owner::None => None,
+        })
+        .collect();
     if after == Some(revision) {
-        return Ok(json!({ "ok": true, "revision": revision, "unchanged": true, "connected": connected }));
+        return Ok(json!({ "ok": true, "revision": revision, "unchanged": true, "connected": connected, "suggested": suggested }));
     }
     let Ok(Value::Object(mut answer)) = serde_json::to_value(project_tree(store, store.server_keeps_links())) else {
         return Err(fault("the project tree could not be written as an answer"));
@@ -583,6 +593,7 @@ fn projects_reply(store: &Store, after: Option<u64>, connected: bool, workspace:
         ("server_revision".to_string(), json!(store.server_revision())),
         ("connected".to_string(), json!(connected)),
         ("workspace".to_string(), json!(workspace)),
+        ("suggested".to_string(), json!(suggested)),
     ]);
     // The name the copy gives the workspace's own node, for the window's root row; left out where the person's copy holds no such node.
     if let Some(Field::Text(name)) = store.records_of("node").find(|n| n.id == store.workspace()).and_then(|n| n.fields.get("name")) {
@@ -768,13 +779,13 @@ pub(crate) async fn row_change_op(req_id: u64, payload: Value, service: &SharedS
 /// `shared.projects`: `{"after"?}`, the revision the window holds; the reply is `service.projects`'s, or `{"error", "code"}` with
 /// the page verbs' code for the refusal (`not_joined` while nothing is joined or running), the words with control
 /// characters replaced, since some come from the server.
-pub(crate) async fn projects_op(req_id: u64, payload: Value, service: &SharedService) -> Result<HandlerOutput> {
+pub(crate) async fn projects_op(req_id: u64, payload: Value, service: &SharedService, rows: &Workspaces) -> Result<HandlerOutput> {
     let after = match payload.get("after") {
         None | Some(Value::Null) => Ok(None),
         Some(after) => after.as_u64().map(Some).ok_or_else(|| refusal(SharedCode::BadRequest, "shared.projects takes `after` as a whole number")),
     };
     let reply = match after {
-        Ok(after) => service.projects(after).await,
+        Ok(after) => service.projects(after, rows).await,
         Err(refused) => Err(refused),
     };
     let reply = reply.unwrap_or_else(|refused| json!({ "error": refused.words.replace(char::is_control, " "), "code": refused.code.code() }));

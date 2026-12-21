@@ -248,7 +248,7 @@ pub async fn run(opts: Opts) -> Result<()> {
         }),
         Arc::new(move |owner| page_windows.window_connection(owner)),
         fe_command_tx.clone(),
-    ).with_shared(shared_ws.ops()).with_direct(
+    ).with_shared(shared_ws.ops(workspaces.clone())).with_direct(
         Arc::new(move |workspace_id: String, handle: String, line: String, request_id: String| -> crate::pages::site::verbs::DirectReply {
             let rows = reply_rows.clone();
             Box::pin(async move {

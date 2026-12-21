@@ -1,0 +1,123 @@
+//! The suggestion in `shared.projects`: for each of this daemon's rows that has no project, the project of the shared
+//! workspace whose pointers hold the row's folder, as the crate's one `owner` rule decides. The folder's checkout is read
+//! from `git` once for each row in the life of the daemon; a suggestion places nothing (shared's contract, the daemon's half).
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use sot_shared::{is_folder_address, is_repo_path};
+use tokio::sync::OnceCell;
+
+use crate::rows::{Workspace, Workspaces};
+
+/// How long the two `git` calls of one row may take together before the row is given no suggestion for the daemon's life.
+const GIT_BOUND: Duration = Duration::from_secs(5);
+/// The least a second call is given when the first used nearly all the bound.
+const LEAST_CALL: Duration = Duration::from_millis(250);
+/// The most remotes of one checkout kept, and the longest url, as `shared.row_read`'s `here` takes them.
+const MAX_REMOTES: usize = 32;
+const MAX_REMOTE: usize = 2048;
+
+/// Where a row's folder is in git: the folder with its links resolved, its path from the top of its checkout ("" at the top)
+/// and the url of every remote of the checkout.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Found {
+    pub(crate) folder: String,
+    pub(crate) path: String,
+    pub(crate) remotes: Vec<String>,
+}
+
+type Cell = Arc<OnceCell<Option<Found>>>;
+
+/// What `git` said about each row, kept by row and folder for the life of the daemon, `None` when the folder is no
+/// repository or `git` failed or passed its bound: such a row is not asked again until the daemon starts again.
+pub(crate) struct Suggest {
+    git: PathBuf,
+    bound: Duration,
+    seen: Mutex<HashMap<(String, PathBuf), Cell>>,
+}
+
+impl Suggest {
+    pub(crate) fn new() -> Self {
+        Self::with(PathBuf::from("git"), GIT_BOUND)
+    }
+
+    /// The program and the bound of a row's two calls together, for a test's stand-in.
+    pub(crate) fn with(git: PathBuf, bound: Duration) -> Self {
+        Suggest { git, bound, seen: Mutex::new(HashMap::new()) }
+    }
+
+    fn cell(&self, row: &Workspace) -> Cell {
+        let mut seen = self.seen.lock().unwrap_or_else(|e| e.into_inner());
+        seen.entry((row.workspace_id.clone(), row.project_root.clone())).or_default().clone()
+    }
+
+    /// The rows that may be suggested a project: this daemon's own, never the inert default anchor and never one that has a
+    /// project already.
+    pub(crate) fn candidates(rows: &Workspaces) -> Vec<Arc<Workspace>> {
+        rows.list().into_iter().filter(|w| !rows.is_inert_default_anchor(w) && w.project().is_none()).collect()
+    }
+
+    /// Where each candidate's folder is in git, as far as it is known, each row asked of `git` once (a second reader waits for
+    /// the first's answer) and all the rows at once. The rows that gave nothing are left out.
+    pub(crate) async fn found(&self, rows: &Workspaces) -> Vec<(String, Found)> {
+        let asks = Self::candidates(rows).into_iter().map(|row| {
+            let (cell, git, bound) = (self.cell(&row), self.git.clone(), self.bound);
+            async move {
+                let found = cell
+                    .get_or_init(|| async {
+                        let (id, root) = (row.workspace_id.clone(), row.project_root.clone());
+                        tokio::task::spawn_blocking(move || discover(&git, &id, &root, bound)).await.unwrap_or(None)
+                    })
+                    .await
+                    .clone();
+                found.map(|f| (row.workspace_id.clone(), f))
+            }
+        });
+        futures_util::future::join_all(asks).await.into_iter().flatten().collect()
+    }
+}
+
+/// `git`'s answer for the checkout `root` is in, within `bound` for both calls: the folder (links resolved, an absolute
+/// address), its path from the checkout's top and the checkout's remotes. The same three the session's own command sends
+/// (`sot-fe shared read .`), read the same way. `None` when the folder does not resolve, is no repository, or `git` fails,
+/// cannot start or does not finish in time (its tree is ended at the bound).
+fn discover(git: &Path, row: &str, root: &Path, bound: Duration) -> Option<Found> {
+    let folder = std::fs::canonicalize(root).ok()?.to_str()?.trim_end_matches('/').to_string();
+    if !is_folder_address(&folder) {
+        return None;
+    }
+    sot_platform::hold_point!("shared.suggest.git", row);
+    let deadline = Instant::now() + bound;
+    let run = |args: &[&str]| {
+        let mut cmd = std::process::Command::new(git);
+        cmd.args(args).current_dir(&folder).env("GIT_TERMINAL_PROMPT", "0").env_remove("GIT_DIR").env_remove("GIT_WORK_TREE");
+        let left = deadline.saturating_duration_since(Instant::now()).max(LEAST_CALL);
+        sot_containment::process().output(&mut cmd, left).ok()
+    };
+    let prefix = run(&["rev-parse", "--show-prefix"]).filter(|o| o.status.success())?;
+    let prefix = String::from_utf8(prefix.stdout).ok()?;
+    let path = prefix.trim_end_matches('\n').trim_end_matches('/').to_string();
+    if !(path.is_empty() || is_repo_path(&path)) {
+        return None;
+    }
+    // `--get-regexp` exits 1 when no key matches: a checkout with no remote, which a folder pointer may still hold.
+    let config = run(&["config", "--get-regexp", r"^remote\..*\.url$"])?;
+    if !config.status.success() && !(config.status.code() == Some(1) && config.stdout.is_empty()) {
+        return None;
+    }
+    let config = String::from_utf8(config.stdout).ok()?;
+    let remotes: Vec<String> = config
+        .lines()
+        .filter_map(|line| line.split_once(' ').map(|(_, url)| url.trim().to_string()))
+        .filter(|url| !url.is_empty() && url.len() <= MAX_REMOTE)
+        .take(MAX_REMOTES)
+        .collect();
+    Some(Found { folder, path, remotes })
+}
+
+#[cfg(test)]
+#[path = "shared_suggest_tests.rs"]
+mod tests;

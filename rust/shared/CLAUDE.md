@@ -423,9 +423,9 @@ daemon's own.
     `shared.change` may still have been queued, and is then still sent, which the page's `handler_timeout` says; a
     `shared.change` holds one of the page's four action slots and a read one of the four it shares with `states` for
     at most 6 s, so while the link holds the store the home page's `states` polls can get 503 `server_busy`. The fourth, `shared.projects`
-    (`{after?}`), is answered with what the window's op of guarantee 22 answers for the same `after`: both are made by one function
-    (`projects_reply`, from a held store, the link's state and the workspace's id), the op holding the store asynchronously and
-    the page's operation on a blocking thread as `shared.read` does, so the two differ only in how they hold it. It takes a polling slot
+    (`{after?}`), is answered with what the window's op of guarantee 22 answers for the same `after`, the suggestions included: it is
+    that op's own work (`SharedService::projects`, its answer made by `projects_reply` from a held store, the link's state, the
+    workspace's id and what `git` said of the sessions' folders), waited for on the verb's blocking thread. It takes a polling slot
     as `shared.read` does, and the page answers an `after` that is not a whole number 400 `bad_request` before the operation runs.
 19. **The status is one line, and the daemon's end lets the link go.** `shared.status` answers `{line}`: `shared
     workspace: not joined`, `shared workspace <id>: connecting|connected|stopped` with the link's words in parentheses
@@ -568,10 +568,33 @@ daemon's own.
     this guarantee reads only the daemon's own copy, so a window asks the hub's daemon. The op is a job (`server/dispatch.rs`). The page verb
     `shared.projects` gives the same answer from the same function, as `{ok, ...}` with status 200, or a refusal with the page verbs'
     statuses (`not_joined` 409, `bad_request` 400, `handler_error` 500).
+    Both answers, the full one and `unchanged`, carry `suggested`, a list of `{workspace_id, node}`: for each of this
+    daemon's rows that has no project (never the inert default anchor), the node `owner` gives for the row's folder, and
+    nothing for a row it gives no node or several for. The folder, its path from the checkout's top and the checkout's
+    remotes are what `git` says of the row's folder, read as the session's own `sot-fe shared read .` reads them
+    (`rev-parse --show-prefix`, `config --get-regexp '^remote\..*\.url$'`), through the daemon's contained child call,
+    both together within 5 s (the least a second call gets is 0.25 s) and at most once for each row, and folder, in the
+    life of the daemon (`shared_suggest.rs`): a folder that is no repository, a `git` that cannot start or fails, and one
+    that passes its bound (its tree is ended) give the row nothing, and it is not asked again until the daemon starts
+    again, so a repository made in a folder later is not seen until then; a folder pointer holds only a row that `git`
+    found a checkout for. The rows are asked before the store is held, all at once, so a slow `git` never holds the
+    store, and a first answer waits at most that bound; a page whose first read meets a `git` that uses it all is answered
+    503 `handler_timeout` by the page's own 5 s and reads again. Suggestions are not part of the revision: they follow the rows
+    and the pointers, which change without it, so they are made again for every answer, `unchanged` included, from the
+    pointers of the store held at that moment and the cached `git` facts. A suggestion places nothing and writes nothing: the
+    window shows it and a person's word places a session (`workspace.place`, rows' contract). Limit: a folder's links are
+    resolved once, with the `git` answer. Tests (`shared_suggest_tests.rs`):
+    `a_row_in_a_checkout_has_its_folder_its_path_and_its_remotes_read_from_git`,
+    `a_row_with_a_project_the_anchor_and_a_missing_folder_are_not_asked`,
+    `git_is_asked_once_for_a_row_and_one_that_passes_its_bound_gives_nothing_and_is_not_asked_again` (a held `git` at
+    the hold point `shared.suggest.git`, the bound ending it, no wait in the test),
+    `a_git_that_is_missing_or_fails_gives_the_row_no_suggestion`; and in `shared_service_tests.rs`
+    `a_row_whose_remote_is_a_projects_pointer_is_suggested_that_project_and_a_row_with_a_project_is_not` and
+    `a_folder_in_no_checkout_or_held_equally_by_two_projects_is_suggested_nothing`.
     Daemon tests (`shared_service_tests.rs`):
     `a_window_reads_the_project_tree_of_the_copy_and_the_revision_it_holds_is_answered_short`,
     `the_persons_own_list_is_the_top_level_in_its_order_and_the_servers_revision_is_carried`,
-    `the_page_verb_and_the_windows_op_give_one_answer` (the whole tree, `unchanged`, a later revision and `not_joined`),
+    `the_page_verb_and_the_windows_op_give_one_answer` (the whole tree, `unchanged`, a later revision, a session's suggestion in each and `not_joined`),
     `the_starting_set_follows_whether_the_server_keeps_links_by_the_revision_it_says` (unknown, 8, 9 and 11, each over a copy with its links and one with none) and the store's `the_server_keeps_links_only_when_its_revision_is_known_and_added_them` (unknown, 7 to 11, unknown again),
     `before_a_join_or_while_not_running_the_tree_is_refused_not_joined_with_the_page_verbs_words` and
     `an_after_that_is_not_a_whole_number_is_a_bad_request_and_reads_nothing`, and over a real daemon

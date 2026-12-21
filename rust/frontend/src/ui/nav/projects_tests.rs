@@ -18,6 +18,7 @@ fn answer() -> ProjectsRead {
         chosen: true,
         top: ["delta", "atlas", "ember"].map(String::from).to_vec(),
         others: vec!["flint".to_string()],
+        suggested: vec![],
         nodes: [
             ("atlas", project("Atlas", "project", &["beacon", "cinder"])),
             ("beacon", project("Beacon", "project", &["atlas"])),
@@ -235,7 +236,7 @@ fn an_unchanged_answer_keeps_the_rows_and_the_revision() {
     let mut view = held(answer());
     assert_eq!(view.revision(), Some(7));
     let before = ids(&view.rows(&Hub::Up, &open(&[]), Vec::new())).len();
-    assert!(!view.told(SharedProjectsReply::Unchanged { revision: 7 }), "no rows changed");
+    assert!(!view.told(SharedProjectsReply::Unchanged { revision: 7, suggested: vec![] }), "no rows changed");
     assert_eq!((view.revision(), ids(&view.rows(&Hub::Up, &open(&[]), Vec::new())).len()), (Some(7), before));
     assert!(!view.told(SharedProjectsReply::Tree(answer())), "the same tree again changes nothing");
     assert!(view.told(SharedProjectsReply::Tree(ProjectsRead { revision: 8, ..answer() })));
@@ -243,7 +244,7 @@ fn an_unchanged_answer_keeps_the_rows_and_the_revision() {
     // A refusal drops the tree: the next read carries no revision.
     assert!(view.told(SharedProjectsReply::Refused("no".to_string())));
     assert_eq!(view.revision(), None);
-    assert!(!ProjectsView::default().told(SharedProjectsReply::Unchanged { revision: 3 }), "nothing held, nothing to keep");
+    assert!(!ProjectsView::default().told(SharedProjectsReply::Unchanged { revision: 3, suggested: vec![] }), "nothing held, nothing to keep");
 }
 
 /// Shift+ArrowLeft and Shift+ArrowRight on each kind of row of the opened tree: they move over one sequence in the tree's

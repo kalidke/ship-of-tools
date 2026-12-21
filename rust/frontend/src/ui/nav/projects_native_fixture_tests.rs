@@ -32,6 +32,7 @@ fn answer(revision: u64) -> ProjectsRead {
         chosen: true,
         top: ["delta", "atlas", "ember"].map(String::from).to_vec(),
         others: vec!["flint".to_string()],
+        suggested: vec![],
         nodes: [
             ("atlas", part("Atlas", "project", &["beacon", "cinder"])),
             ("beacon", part("Beacon", "project", &["atlas"])),
@@ -242,7 +243,7 @@ impl State {
             s.enter_mode(Mode::Projects);
             let reads = Self::projects_reads(&mut w.sent[0]);
             anyhow::ensure!(reads == [Some(7)], "the second entry read {reads:?}, not once after revision 7");
-            s.projects_told(w, A, SharedProjectsReply::Unchanged { revision: 7 })?;
+            s.projects_told(w, A, SharedProjectsReply::Unchanged { revision: 7, suggested: vec![] })?;
             anyhow::ensure!(s.projects_rows() == held, "unchanged changed the rows: {:?}", s.projects_rows());
             // The hub's connection coming up asks again, as a read a connection's end left unanswered gives no event.
             let _ = Self::projects_requests(&mut w.sent[0]);

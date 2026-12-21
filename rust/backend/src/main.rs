@@ -27,6 +27,7 @@ mod server;
 mod session;
 mod shared_cli;
 mod shared_service;
+mod shared_suggest;
 mod sidecars;
 mod topology;
 mod update;

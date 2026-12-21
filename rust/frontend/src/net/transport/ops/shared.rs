@@ -30,6 +30,17 @@ pub(crate) struct ProjectsRead {
     /// Every listed node no walk from `top` reaches, by name.
     pub(crate) others: Vec<String>,
     pub(crate) nodes: BTreeMap<String, ProjectNode>,
+    /// The sessions of the daemon with no project whose folder one project's pointers hold (wire guarantee 19's
+    /// `suggested`); the window offers each, and places nothing.
+    pub(crate) suggested: Vec<Suggestion>,
+}
+
+/// One suggestion: the daemon's session (its `workspace_id`) and the node of the project its folder belongs to.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Deserialize)]
+#[serde(default)]
+pub(crate) struct Suggestion {
+    pub(crate) workspace_id: String,
+    pub(crate) node: String,
 }
 
 /// One listed node.
@@ -48,8 +59,9 @@ pub(crate) struct ProjectNode {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum SharedProjectsReply {
     Tree(ProjectsRead),
-    /// The copy is at the revision the request held: nothing to redraw.
-    Unchanged { revision: u64 },
+    /// The copy is at the revision the request held: nothing to redraw but the suggestions, which follow the daemon's
+    /// sessions and the pointers and come with this answer too.
+    Unchanged { revision: u64, suggested: Vec<Suggestion> },
     /// The daemon is older than the op (its generic unknown-op answer, `is_unsupported`): it has no project tree to read.
     Unsupported,
     /// This daemon has joined no shared workspace, or its joined folder is not running; the daemon's words say why and
@@ -91,11 +103,18 @@ fn shared_projects_reply(frame: Frame) -> SharedProjectsReply {
     }
     if frame.payload.get("unchanged").and_then(Value::as_bool) == Some(true) {
         return match frame.payload.get("revision").and_then(Value::as_u64) {
-            Some(revision) => SharedProjectsReply::Unchanged { revision },
+            Some(revision) => SharedProjectsReply::Unchanged { revision, suggested: suggestions(&frame.payload) },
             None => unreadable(),
         };
     }
     serde_json::from_value(frame.payload).map_or_else(|_| unreadable(), SharedProjectsReply::Tree)
+}
+
+/// The answer's `suggested`: each member that reads as a suggestion, none when the member is missing (an older daemon) or
+/// is no list.
+fn suggestions(payload: &Value) -> Vec<Suggestion> {
+    let Some(Value::Array(list)) = payload.get("suggested") else { return Vec::new() };
+    list.iter().filter_map(|s| serde_json::from_value::<Suggestion>(s.clone()).ok()).filter(|s| !s.workspace_id.is_empty() && !s.node.is_empty()).collect()
 }
 
 pub(crate) fn on_shared_projects(frame: Frame, emit: &impl Fn(IncomingEvt)) {

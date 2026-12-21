@@ -147,7 +147,7 @@ async fn on_a_thread<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) 
 }
 
 async fn read(service: &Arc<SharedService>, after: Option<u64>) -> Json {
-    let ops = service.ops();
+    let ops = service.ops(Workspaces::new());
     on_a_thread(move || (ops.read)(after)).await.unwrap_or_else(|e| panic!("read refused: {}", e.words))
 }
 
@@ -258,7 +258,7 @@ async fn a_folder_that_cannot_be_read_is_reported_and_left_as_it_is() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn before_a_join_each_verb_answers_not_joined_naming_the_command() {
     let service = SharedService::new(tempfile::tempdir().unwrap().path().join("shared"));
-    let ops = service.ops();
+    let ops = service.ops(Workspaces::new());
     let answers = on_a_thread(move || [(ops.read)(None), (ops.change)(Vec::new()), (ops.dismiss)("x".into())]).await;
     for answer in answers {
         let Err(refused) = answer else { panic!("answered before a join") };
@@ -273,7 +273,7 @@ async fn a_change_through_the_capability_shows_in_waiting_and_reaches_the_server
     let (_dir, service) = joined(&server).await;
     until("connected", async || read(&service, None).await["connected"] == json!(true)).await;
     let before = read(&service, None).await["revision"].as_u64().unwrap();
-    let ops = service.ops();
+    let ops = service.ops(Workspaces::new());
     let sets = vec![json!({ "kind": "task", "id": TASK, "field": "state", "expected": "open", "value": "done" })];
     let made = on_a_thread(move || (ops.change)(sets)).await.unwrap_or_else(|e| panic!("refused: {}", e.words));
     let id = made["change_id"].as_str().unwrap().to_string();
@@ -285,7 +285,7 @@ async fn a_change_through_the_capability_shows_in_waiting_and_reaches_the_server
     until("the change at the server", async || server.count("/v1/change") > 0).await;
     let sent = server.first("/v1/change").body;
     assert_eq!((sent["change_id"].as_str(), sent["via"].as_str(), sent["for"].as_str(), sent["workspace"].as_str()), (Some(id.as_str()), Some("page"), Some(ME), Some(WS)));
-    let ops = service.ops();
+    let ops = service.ops(Workspaces::new());
     let bad = on_a_thread(move || [(ops.change)(vec![json!("x")]), (ops.change)(vec![json!({ "kind": "nothing", "id": TASK, "field": "f", "expected": null, "value": "v" })])]).await;
     for answer in bad {
         let Err(refused) = answer else { panic!("a bad change was queued") };
@@ -297,7 +297,7 @@ async fn a_change_through_the_capability_shows_in_waiting_and_reaches_the_server
 async fn a_dismiss_of_an_unknown_change_answers_ok() {
     let server = fake(normal).await;
     let (_dir, service) = joined(&server).await;
-    let ops = service.ops();
+    let ops = service.ops(Workspaces::new());
     let answer = on_a_thread(move || (ops.dismiss)("f".repeat(32))).await.unwrap_or_else(|e| panic!("refused: {}", e.words));
     assert_eq!(answer["ok"], json!(true));
     assert!(answer["revision"].as_u64().is_some());
@@ -345,7 +345,7 @@ async fn a_join_opens_a_folder_that_was_put_right_while_the_daemon_ran() {
 async fn while_a_joined_folder_is_not_running_the_page_verbs_say_why() {
     let server = fake(normal).await;
     let (_dir, service, _outbox) = boot_damaged(&server).await;
-    let ops = service.ops();
+    let ops = service.ops(Workspaces::new());
     let answers = on_a_thread(move || [(ops.read)(None), (ops.change)(Vec::new()), (ops.dismiss)("x".into())]).await;
     for answer in answers {
         let Err(refused) = answer else { panic!("answered with nothing running") };
@@ -389,7 +389,7 @@ async fn a_join_again_starts_the_new_link_only_when_no_operation_holds_the_old_o
     let server = fake(normal).await;
     let (_dir, service) = joined(&server).await;
     until("a read held", async || server.count("/v1/read") >= 2).await;
-    let ops = service.ops();
+    let ops = service.ops(Workspaces::new());
     let sets = vec![json!({ "kind": "task", "id": TASK, "field": "state", "expected": "open", "value": "done" })];
     on_a_thread(move || (ops.change)(sets)).await.unwrap_or_else(|e| panic!("refused: {}", e.words));
     until("the change in flight at the server", async || server.count("/v1/change") >= 1).await;
@@ -670,7 +670,7 @@ async fn a_name_is_one_active_node_and_a_name_held_by_two_is_refused_with_both_i
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn before_a_join_or_while_not_running_node_and_invite_answer_with_the_page_verbs_words() {
     let check = |service: Arc<SharedService>, contains: &'static str| async move {
-        let ops = service.ops();
+        let ops = service.ops(Workspaces::new());
         let want = on_a_thread(move || (ops.read)(None)).await.unwrap_err().words;
         assert!(want.contains(contains), "{want}");
         assert_eq!(service.node("project", "Drift", SHORT).await, Err(want.clone()));
@@ -1272,7 +1272,12 @@ fn lab(top_level: Option<Json>) -> Vec<Json> {
 
 /// `shared.projects` through the op, as a window's request reaches it: the reply's payload.
 async fn tree(service: &Arc<SharedService>, payload: Json) -> Json {
-    let frames = projects_op(1, payload, service).await.unwrap();
+    tree_of(service, payload, &Workspaces::new()).await
+}
+
+/// `tree` for a daemon that has these rows.
+async fn tree_of(service: &Arc<SharedService>, payload: Json, rows: &Workspaces) -> Json {
+    let frames = projects_op(1, payload, service, rows).await.unwrap();
     assert_eq!((frames.len(), frames[0].0.op.as_str()), (1, "shared.projects"));
     frames[0].0.payload.clone()
 }
@@ -1324,7 +1329,7 @@ async fn the_persons_own_list_is_the_top_level_in_its_order_and_the_servers_revi
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn before_a_join_or_while_not_running_the_tree_is_refused_not_joined_with_the_page_verbs_words() {
     let check = |service: Arc<SharedService>, contains: &'static str| async move {
-        let ops = service.ops();
+        let ops = service.ops(Workspaces::new());
         let want = on_a_thread(move || (ops.read)(None)).await.unwrap_err().words;
         let said = tree(&service, json!({})).await;
         assert_eq!((said["code"].as_str(), said["error"].as_str()), (Some("not_joined"), Some(want.as_str())), "{said}");
@@ -1440,27 +1445,117 @@ async fn the_answer_says_whether_the_link_is_up() {
 }
 
 /// The page verb and the window's op are one answer made by one function: for the same `after` the verb's operation gives
-/// the op's reply, the whole tree, `unchanged` and, with nothing joined, the same refusal.
+/// the op's reply, the whole tree, `unchanged` and, with nothing joined, the same refusal; the suggestion for a session with
+/// no project is in both.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_page_verb_and_the_windows_op_give_one_answer() {
+    let widget = checkout("https://forge.example/acme/widget.git");
+    let rows = Workspaces::new();
+    let row = row_in(&rows, "widget", widget.path());
     let projects = |service: &Arc<SharedService>, after: Option<u64>| {
-        let ops = service.ops();
+        let ops = service.ops(rows.clone());
         async move { on_a_thread(move || (ops.projects)(after)).await }
     };
     let nothing = SharedService::new(tempfile::tempdir().unwrap().path().join("shared"));
     let said = projects(&nothing, None).await.err().expect("nothing is joined");
-    let op = tree(&nothing, json!({})).await;
+    let op = tree_of(&nothing, json!({}), &rows).await;
     assert_eq!((said.code.code(), op["code"].as_str(), op["error"].as_str()), ("not_joined", Some("not_joined"), Some(said.words.as_str())));
-    let server = fake(recording(whole_with(lab(None)), Arc::new(AtomicBool::new(true)), None)).await;
+    let mut records = lab(None);
+    records.push(record("pointer", POINTER, json!({ "node": NODE_A, "type": "repository", "address": "forge.example/acme/widget" })));
+    let server = fake(recording(whole_with(records), Arc::new(AtomicBool::new(true)), None)).await;
     let (_dir, service) = ready(&server).await;
-    until("connected", async || tree(&service, json!({})).await["connected"] == json!(true)).await;
-    let whole = tree(&service, json!({})).await;
+    until("connected", async || tree_of(&service, json!({}), &rows).await["connected"] == json!(true)).await;
+    let whole = tree_of(&service, json!({}), &rows).await;
     assert_eq!(projects(&service, None).await.ok(), Some(whole.clone()), "the whole tree");
     assert_eq!(whole["workspace_name"], json!("Lab"), "the workspace's name is in the one answer, so the page verb gives it too");
+    let suggestion = vec![(row.workspace_id.clone(), NODE_A.to_string())];
+    assert_eq!(suggested(&whole), suggestion, "the suggestion is in the one answer too");
     let revision = whole["revision"].as_u64().unwrap();
     for after in [Some(revision), Some(revision + 1)] {
         let payload = after.map_or(json!({}), |after| json!({ "after": after }));
-        assert_eq!(projects(&service, after).await.ok(), Some(tree(&service, payload).await), "after {after:?}");
+        assert_eq!(projects(&service, after).await.ok(), Some(tree_of(&service, payload, &rows).await), "after {after:?}");
     }
-    assert_eq!(projects(&service, Some(revision)).await.ok().unwrap()["unchanged"], json!(true));
+    let short = projects(&service, Some(revision)).await.ok().unwrap();
+    assert_eq!((short["unchanged"].clone(), suggested(&short)), (json!(true), suggestion));
+}
+
+/// A checkout in a folder of its own whose `origin` is `url`, made with git itself.
+fn checkout(url: &str) -> tempfile::TempDir {
+    let dir = tempfile::Builder::new().prefix("sot-suggested-").tempdir().unwrap();
+    for args in [vec!["init", "-q"], vec!["remote", "add", "origin", url]] {
+        sot_platform::test_wait::run_within(std::process::Command::new("git").current_dir(dir.path()).args(args), Duration::from_secs(30)).ok();
+    }
+    dir
+}
+
+fn row_in(rows: &Workspaces, label: &str, folder: &std::path::Path) -> Arc<crate::rows::Workspace> {
+    rows.insert(crate::rows::Workspace::from_label(label, folder.to_path_buf(), false, "none".into(), String::new(), String::new()))
+}
+
+fn suggested(answer: &Json) -> Vec<(String, String)> {
+    answer["suggested"].as_array().expect("the answer carries `suggested`").iter().map(|s| (s["workspace_id"].as_str().unwrap().to_string(), s["node"].as_str().unwrap().to_string())).collect()
+}
+
+/// A row with no project whose checkout's remote is a project's repository pointer is suggested that project, in a folder
+/// of the checkout too; a row that has a project, one in no checkout and one whose checkout no pointer names are not; the
+/// answer that says `unchanged` carries the suggestions as the full one does, and they follow the rows without a
+/// new revision; nothing is placed.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_row_whose_remote_is_a_projects_pointer_is_suggested_that_project_and_a_row_with_a_project_is_not() {
+    let server = fake(recording(whole_with(projects()), Arc::new(AtomicBool::new(true)), None)).await;
+    let (_dir, service) = ready(&server).await;
+    let widget = checkout("https://forge.example/acme/widget.git");
+    let below = widget.path().join("src");
+    std::fs::create_dir_all(&below).unwrap();
+    let elsewhere = checkout("https://forge.example/acme/unnamed.git");
+    let plain = tempfile::tempdir().unwrap();
+    let rows = Workspaces::new();
+    let (top, sub, other, none, placed) = (
+        row_in(&rows, "top", widget.path()),
+        row_in(&rows, "sub", &below),
+        row_in(&rows, "other", elsewhere.path()),
+        row_in(&rows, "none", plain.path()),
+        row_in(&rows, "placed", widget.path()),
+    );
+    *placed.project.lock().unwrap() = Some(sot_protocol::ProjectRef { workspace: WS.into(), node: NODE_B.into() });
+
+    let full = tree_of(&service, json!({}), &rows).await;
+    let mut got = suggested(&full);
+    got.sort();
+    let mut want = vec![(top.workspace_id.clone(), NODE_A.to_string()), (sub.workspace_id.clone(), NODE_A.to_string())];
+    want.sort();
+    assert_eq!(got, want, "{full}");
+    assert!(![&other, &none, &placed].iter().any(|r| got.iter().any(|(id, _)| *id == r.workspace_id)));
+    assert_eq!(placed.project().map(|p| p.node), Some(NODE_B.to_string()), "a suggestion places nothing");
+    assert_eq!(top.project(), None);
+
+    // The revision the window holds is answered short, with the suggestions; placing a session changes them, not the revision.
+    let revision = full["revision"].as_u64().unwrap();
+    let short = tree_of(&service, json!({ "after": revision }), &rows).await;
+    assert_eq!((short["unchanged"].clone(), short.get("nodes")), (json!(true), None));
+    let mut again = suggested(&short);
+    again.sort();
+    assert_eq!(again, want);
+    *top.project.lock().unwrap() = Some(sot_protocol::ProjectRef { workspace: WS.into(), node: NODE_A.into() });
+    let after_place = tree_of(&service, json!({ "after": revision }), &rows).await;
+    assert_eq!(suggested(&after_place), vec![(sub.workspace_id.clone(), NODE_A.to_string())], "{after_place}");
+    assert_eq!(after_place["revision"].as_u64(), Some(revision));
+}
+
+/// No row, a folder in no checkout or a checkout no pointer names gives an empty list, and two projects whose pointers hold
+/// the folder equally closely give none: the daemon never chooses between them.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_folder_in_no_checkout_or_held_equally_by_two_projects_is_suggested_nothing() {
+    let mut records = projects();
+    records.push(record("pointer", POINTER_B, json!({ "node": NODE_B, "type": "repository", "address": "forge.example/acme/twin" })));
+    records.push(record("pointer", POINTER_C, json!({ "node": NODE_A, "type": "repository", "address": "forge.example/acme/twin" })));
+    let server = fake(recording(whole_with(records), Arc::new(AtomicBool::new(true)), None)).await;
+    let (_dir, service) = ready(&server).await;
+    assert_eq!(suggested(&tree(&service, json!({})).await), vec![], "no rows");
+    let rows = Workspaces::new();
+    let twin = checkout("git@forge.example:acme/twin.git");
+    let plain = tempfile::tempdir().unwrap();
+    row_in(&rows, "twin", twin.path());
+    row_in(&rows, "plain", plain.path());
+    assert_eq!(suggested(&tree_of(&service, json!({}), &rows).await), vec![]);
 }

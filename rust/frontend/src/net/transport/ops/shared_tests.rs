@@ -55,9 +55,25 @@ fn a_tree_answer_is_read_whole_and_a_short_answer_reads_with_defaults() {
 
 #[test]
 fn an_unchanged_answer_names_the_revision_and_holds_no_tree() {
-    assert_eq!(answer(json!({ "ok": true, "revision": 41, "unchanged": true, "connected": false })), SharedProjectsReply::Unchanged { revision: 41 });
+    assert_eq!(answer(json!({ "ok": true, "revision": 41, "unchanged": true, "connected": false })), SharedProjectsReply::Unchanged { revision: 41, suggested: vec![] });
     // `unchanged` with no revision is not an answer the window can hold on to.
     assert!(matches!(answer(json!({ "ok": true, "unchanged": true })), SharedProjectsReply::Refused(_)));
+}
+
+/// The suggestions come with a whole answer and with an `unchanged` one; an older daemon's answer has none, and a member
+/// that is no suggestion is left out.
+#[test]
+fn the_suggestions_are_read_from_both_answers_and_an_older_daemon_has_none() {
+    let said = json!([{ "workspace_id": "ws-a", "node": "n1" }, { "workspace_id": "ws-b" }, "x", { "workspace_id": "", "node": "n2" }, { "workspace_id": "ws-c", "node": "n3", "later": 1 }]);
+    let want = vec![Suggestion { workspace_id: "ws-a".into(), node: "n1".into() }, Suggestion { workspace_id: "ws-c".into(), node: "n3".into() }];
+    let SharedProjectsReply::Unchanged { suggested, .. } = answer(json!({ "ok": true, "revision": 1, "unchanged": true, "suggested": said })) else { panic!("unchanged") };
+    assert_eq!(suggested, want);
+    let SharedProjectsReply::Tree(tree) = answer(json!({ "ok": true, "revision": 1, "suggested": [{ "workspace_id": "ws-a", "node": "n1" }] })) else { panic!("a tree") };
+    assert_eq!(tree.suggested, vec![Suggestion { workspace_id: "ws-a".into(), node: "n1".into() }]);
+    let SharedProjectsReply::Tree(older) = answer(json!({ "ok": true, "revision": 1 })) else { panic!("a tree") };
+    assert!(older.suggested.is_empty());
+    let SharedProjectsReply::Unchanged { suggested, .. } = answer(json!({ "ok": true, "revision": 1, "unchanged": true, "suggested": "no" })) else { panic!("unchanged") };
+    assert!(suggested.is_empty(), "a member that is no list is no suggestion");
 }
 
 /// An older daemon's unknown-op answer is the window's cue that the hub is older, and no other error reads as it; a daemon

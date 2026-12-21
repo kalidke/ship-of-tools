@@ -171,7 +171,7 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   an entry keeps neither its URL nor its nonce in a cookie and acts on no cookie it reads.
 - Four verbs read and change the person's shared workspace records: `shared.read` (with an optional `after`, a
   revision), `shared.projects` (an optional `after` too: the project tree, answered as the window's op of the same name
-  answers it), `shared.change` (`sets`, a list) and `shared.dismiss` (`change_id`). Pages does not hold the work: the
+  answers it, the suggestions included), `shared.change` (`sets`, a list) and `shared.dismiss` (`change_id`). Pages does not hold the work: the
   server gives `PageVerbs`, by `with_shared`, one optional capability, `SharedOps`, of four operations, each taking the
   request's decoded fields and returning the answer's JSON (`ok` included) or a `SharedRefusal`: a `SharedCode`, the
   closed set `bad_change` and `bad_request` (400), `not_joined` and `outbox_full` (409) and `handler_error` (500, `Fault`:
