@@ -4261,3 +4261,35 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       fast-forward and the push ended at 06:04. From the brief to `main`: 64 minutes (the stop and the reduced
       form 8, the build with its checks 21, the reading and the push of the branch 2, the three gate runs with
       the test's margin and the hosted run 32, the push 1).
+- The preview pane never shows the page it left (Linux), 2026-12-21, three commits: a diagnosis that wrote one
+    item and changed nothing, the fix and its follow-up by one builder from a written brief, one review by a fresh
+    reviewer who ran it, and the records.
+    - The fault had stood since a review of 2026-12-17 measured it, with its cause not found
+      (PANE-PAGE-SHOWS-THE-LAST-PAGE-FOR-A-FRAME). The diagnosis brief was written at 04:26 and the item came at
+      05:01: the fault reached in 43 of 43 page changes with the screen read every 0.2 ms, the cause shown by
+      runs that separate the candidates (WebKitGTK draws nothing while its widget is unmapped and paints the last
+      frame it received at the map), three forms measured, none passing every case, and a test red in 11 of 11
+      page changes. No order of the window's steps removes it, so the item ended as a question of form.
+    - The form was decided and the fix brief written at 05:04: a view between pages stays mapped where no part
+      of it is on the window, a covered view on a page it keeps is hidden as before, and a show takes effect at
+      the first draw after the given page's own load, the loads told apart. The builder, launched at 05:05,
+      found what had failed the diagnosis's closest form (the empty page's load events arrive after the next
+      page is asked for and name its address; the main resource tells them apart) and reported at 05:54 with
+      the test green in three runs and ten page changes seen clean in the built window. A reading of the diff
+      sent it back at 05:58 for a page that redirects, a move inside the held page, and a parked view no show
+      asks for; that came at 06:16.
+    - The branch was moved onto `main` and pushed at 06:18. The scoped local gate, which runs the helper's lint
+      and not its tests under a display, was green at 06:24. A second dispatch of the hosted run, made because
+      the first was not yet listed, cancelled the first, and was itself cancelled; the run started at 06:22 was
+      green on every job at 06:50, the helper's suite with the new tests in its Linux job among them.
+    - The review ran from 06:18 to 07:09 with 23 probes under a virtual display and counted no blocker. It
+      found two orders the rule misses (PANE-PAGE-PARK-MISSES-TWO-ORDERS), fixed times in the new tests and two
+      rules no test pins (NEXT-PAGE-FRAME-TESTS-TIME-A-LOADED-COMPUTER), a deletion, and two inexact sentences
+      of the contract. The two sentences were corrected, the premise the rule rests on stated and the two
+      entries opened in a records commit at 07:10; the rest is the next landing. The gate was green on that tip
+      at 07:17; `main` took the three commits by fast-forward and the push ended at 07:18. From the diagnosis
+      brief to `main`: 172 minutes (the diagnosis 35, the form and the brief 4, the first build 49, the reading
+      4, the follow-up 18, the move 2, the review with the gate and the hosted run inside it 51, the records
+      and their gate 8, the push 1), near three times the hour this page's standard gives a code change: the
+      cause was not known at the start, and the fix is a rule of the engine's behavior that had to be measured
+      at each step.

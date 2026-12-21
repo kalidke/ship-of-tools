@@ -350,6 +350,15 @@ dismissal ends nothing, where the dialog's text had replaced the card and its an
 question left (QUESTION-DIALOG-REPLACES-A-STANDING-CARD, Closed, which has the limits: the second of two dialogs
 open at once with no card standing keeps the first's question; the stamp reads the row's entry and writes in two
 steps). Run by its builder with the built daemon and the staged hook scripts in a scratch home.
+Also on `main` since 2026-12-21, on Linux only and used by no person: when the preview pane goes from one page to
+the next, or returns to a session, the pane holds the window's own frame until the next page has drawn, where the
+view had shown the page it left for 8 to 24 ms and for as long as a slow page took to answer. WebKitGTK draws
+nothing while its view is unmapped and paints the last frame it received when the view is mapped again, so the
+helper keeps a view between pages mapped where no part of it is on the window and moves it in at the next page's
+first draw, or 2 s after the address was given (PANE-PAGE-SHOWS-THE-LAST-PAGE-FOR-A-FRAME, Closed; the web view
+contract has the rule and the premise it rests on). A reviewer ran it under a virtual display with software
+drawing; two orders it misses are open (PANE-PAGE-PARK-MISSES-TWO-ORDERS), and the Windows view, which is other
+code, is unchanged and not measured (PANE-PAGE-SHOWS-THE-LAST-PAGE-ON-WINDOWS, a note).
 A session that uses the shared workspace reported on 2026-12-17 a fault of it that the second candidate
 carries: between the server's answer to a person's change and the next read, the hub's answers held the change
 nowhere (SHARED-ANSWERED-CHANGE-ABSENT-UNTIL-THE-NEXT-READ, Closed). On `main` since 2026-12-20, used by no person
