@@ -77,6 +77,15 @@ impl PaneWeb {
         matches!((&self.held, &self.want), (Some((held, _)), Some((want, _))) if held == want)
     }
 
+    /// The page wanted is on its way: asked or about to be, not yet granted, not refused, and its computer's link is up
+    /// to carry the ask. The pane holds neither the page nor, from the frame that wants it, the file's text, which the
+    /// page is about to replace: the window's own frame for such a file has none of it. Where no page can come (refused,
+    /// its view ended, no view available, its computer's link down) the text shows.
+    pub(in crate::ui) fn coming(&self) -> bool {
+        let Some((page, _)) = &self.want else { return false };
+        !self.shows() && self.refused.as_ref() != Some(page) && !self.down.contains(&page.host)
+    }
+
     /// The view is built at the first grant and stands until it ends: a grant after that navigates it, and a page the pane
     /// drops empties it.
     #[must_use]

@@ -132,7 +132,7 @@ impl State {
                 zoom: self.raster.zoom(),
             };
         }
-        if shows.web {
+        if shows.web || shows.coming {
             return Seen::Page(node.to_string());
         }
         let rect = self.shaped.rect();

@@ -1397,6 +1397,20 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   computer's page, since a daemon that restarted keeps no URL it granted (`Reconnected`). The view ends only when the window
   does or when it reports its own end (`Gone`, which drops it). A refused page, and a view that ended, leave today's text with
   the words in the preview's box, and are not asked again until the file is installed again. `PaneWeb::shows` is true when the page granted is the page wanted;
+  `PaneWeb::coming` is true from the frame that wants a page until it is granted, refused or cannot come (its view ended, no view
+  can be made, or its computer's link is down), and in that time the pane holds neither the page nor the file's text, which the page
+  is about to replace: `layout::shows` then gives `coming` and neither `md` nor `web`, so the window's own frame for such a file
+  holds none of its text from the first frame the pane holds the file again (a return to a session, the home page turned off, a
+  link that came back), where it had drawn the text for the frames until the grant, and the readers of `md` (the text's
+  selection, the wheel, a share of selected text) are off as they are under a page; the shown report names the page from
+  `coming` on. The ask has no timer of its own: it ends by the daemon's reply (the page, or a refusal, whose words and text
+  show), or by its connection's end (`Lost`: the text shows, and nothing is asked until the link is back), which the window's
+  silence bound (three ping intervals, 90 s) brings about for a daemon that goes silent. A daemon that keeps answering pings and
+  never answers this ask is bounded by nothing here: the pane keeps its background until the link ends (not seen). What a
+  person sees on a return is the pane's background for the ask's answer (measured on the example page in a release build
+  under a virtual display: 30 ms from the key to the ask, 20 ms to the grant) and the page's load (260 ms, the engine's:
+  the view is hidden, since a page the pane left is emptied and a return loads it again), then the page. The decision is the
+  window's and is the same with the Windows view, whose load time was not measured;
   it reaches the pane only through `preview::layout::shows`' `web`, which `State::preview_shows` calls and nothing else
   decides: the page takes the text's place and loses to the refused-hello overlay, edit mode, the canvas and a shown
   raster, so everything that gates on `preview_shows().md` (selection, the text's shaping, the wheel) is off while it
@@ -1444,7 +1458,8 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   an_unanswered_ask_of_one_computer_does_not_hold_back_another_and_a_reply_is_of_its_own_computer,
   a_lost_link_loses_its_asks_and_nothing_is_asked_until_it_is_back,
   a_refused_page_falls_back_to_the_text_preview_with_its_words, a_change_of_the_file_reloads_the_page,
-  leaving_the_file_empties_the_view_and_a_return_asks_again, no_view_keeps_todays_text_preview,
+  leaving_the_file_empties_the_view_and_a_return_asks_again,
+  the_page_is_coming_from_the_frame_that_wants_it_until_it_is_granted_or_cannot_come, no_view_keeps_todays_text_preview,
   a_view_that_ends_leaves_the_text_with_its_words_until_the_file_changes,
   a_view_that_ends_while_it_holds_no_page_is_dropped_and_the_next_page_builds_another,
   a_reconnect_empties_a_page_a_restarted_daemon_forgot_and_asks_again}`; `pane::tests::a_preview_is_routed_by_its_mime_an_svg_to_the_picture_not_the_raster_decoder_or_the_text`
@@ -1452,7 +1467,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   `a_new_html_file_asks_the_preview_grant_on_its_rows_host`, `a_refused_page_falls_back_to_the_text_preview_with_its_words`,
   `no_view_keeps_todays_text_preview_in_the_window`, `html_preview_shows_live` (the step's done test: the page in the pane's
   rectangle, the close dialog and a help box hiding it, a change reloading it, a cut back hiding it before the full view shows),
-  `a_row_switch_empties_the_pane_page`, `a_move_between_two_html_files_navigates_the_standing_view`,
+  `a_row_switch_empties_the_pane_page`, `a_return_to_a_page_draws_none_of_its_files_text` (the first frames of a return, after the home base, and after a link came back hold none of the file's text), `a_move_between_two_html_files_navigates_the_standing_view`,
   `the_pane_page_hides_before_the_home_base_shows`, `the_home_base_empties_the_pane_page_and_the_cut_back_asks_again`, `a_reply_of_another_computer_is_dropped`,
   `a_link_that_ended_loses_its_ask_and_the_return_asks_the_file_now_wanted`,
   `the_pane_view_tells_the_window_its_key_and_its_end`, `a_window_chord_from_the_page_runs_its_action` (in `native_children.rs`, which holds the loop's handle), `focus_onto_a_page_pane_gives_the_page_the_keys`, `a_click_on_the_window_takes_the_keys_back`, `a_page_hidden_and_shown_again_gets_the_keys_back`, `a_page_key_runs_through_the_windows_own_wiring` (in `native_children.rs`: a press through `mouse_input`, frames through `redraw_requested`, the focus event), `a_shown_page_reports_its_file_and_no_lines`,

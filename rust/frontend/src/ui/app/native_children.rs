@@ -272,7 +272,7 @@ fn a_close_request_cuts_in_first(
 }
 
 fn run_state_fixtures(state: &mut State) -> Result<()> {
-    let fixtures: [(&str, fn(&mut State) -> Result<()>); 91] = [
+    let fixtures: [(&str, fn(&mut State) -> Result<()>); 92] = [
         // First: the window's start-up picture is still the preview's.
         (
             "primary_u_over_the_start_picture_says_the_preview_shows_no_file",
@@ -437,6 +437,7 @@ fn run_state_fixtures(state: &mut State) -> Result<()> {
         ("no_view_keeps_todays_text_preview_in_the_window", State::no_view_keeps_todays_text_preview_in_the_window),
         ("html_preview_shows_live", State::html_preview_shows_live),
         ("a_row_switch_empties_the_pane_page", State::a_row_switch_empties_the_pane_page),
+        ("a_return_to_a_page_draws_none_of_its_files_text", State::a_return_to_a_page_draws_none_of_its_files_text),
         ("a_move_between_two_html_files_navigates_the_standing_view", State::a_move_between_two_html_files_navigates_the_standing_view),
         ("the_home_base_empties_the_pane_page_and_the_cut_back_asks_again", State::the_home_base_empties_the_pane_page_and_the_cut_back_asks_again),
         ("a_reply_of_another_computer_is_dropped", State::a_reply_of_another_computer_is_dropped),

@@ -111,6 +111,38 @@ fn leaving_the_file_empties_the_view_and_a_return_asks_again() {
     assert_eq!(granted(&mut owner, HUB, URL), [Effect::Navigate(URL.into())], "into the view that stands");
 }
 
+/// The pane holds a file shown as a page from the frame that wants it: its text is not drawn while the page is asked and
+/// loaded, and is again wherever no page can come.
+#[test]
+fn the_page_is_coming_from_the_frame_that_wants_it_until_it_is_granted_or_cannot_come() {
+    let mut owner = PaneWeb::new(true);
+    assert!(!owner.coming(), "no file wanted");
+    let _ = wants(&mut owner, "/p/a.html", 1);
+    assert!(owner.coming() && !owner.shows(), "asked: the page is on its way and the text is not drawn");
+    let _ = granted(&mut owner, HUB, URL);
+    assert!(!owner.coming() && owner.shows(), "granted: the page is the pane's");
+    // a return: the page was dropped, the file wanted again
+    assert_eq!(owner.on(Event::Wants(None)), [Effect::Blank]);
+    assert!(!owner.coming(), "no file wanted: the pane holds something else");
+    let _ = wants(&mut owner, "/p/a.html", 3);
+    assert!(owner.coming(), "the return holds no text of the file from its first frame");
+    // a link that comes back forgets the page and asks again
+    let _ = granted(&mut owner, HUB, URL);
+    assert_eq!(owner.on(Event::Reconnected(HUB.into())), [Effect::Blank, Effect::Ask(page("/p/a.html"))]);
+    assert!(owner.coming());
+    // where no page can come the text shows: refused, its view ended, the link down
+    let _ = owner.on(Event::Granted(HUB.into(), Err("root_relative_links".into())));
+    assert!(!owner.coming(), "refused");
+    let mut owner = shown("/p/a.html");
+    let _ = owner.on(Event::Gone("the page did not load".into()));
+    assert!(!owner.coming(), "the view ended");
+    let mut owner = PaneWeb::new(true);
+    let _ = owner.on(Event::Lost(HUB.into()));
+    let _ = wants(&mut owner, "/p/a.html", 1);
+    assert!(!owner.coming(), "the link is down: nothing is asked, so no page is coming");
+    assert!(!PaneWeb::new(false).coming(), "no view can be made");
+}
+
 #[test]
 fn no_view_keeps_todays_text_preview() {
     let mut owner = PaneWeb::new(false);

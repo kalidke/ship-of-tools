@@ -69,7 +69,11 @@ impl State {
             matches!(asked.as_slice(), [OutgoingReq::DocsOpen { path, direct: sot_protocol::ReplyScope::None, shared: false, slot: sot_protocol::PageSlot::Preview }] if path == FILE),
             "the asks were {asked:?}: one was due, for the file, with no scope and no shared right"
         );
-        anyhow::ensure!(self.preview_shows().md && !self.preview_shows().web, "the text did not show until the grant");
+        anyhow::ensure!(
+            !self.preview_shows().md && !self.preview_shows().web && self.preview_shows().coming,
+            "the pane held the file's text or the page before the grant: {:?}",
+            self.preview_shows()
+        );
         self.on_pane_opened(HUB.to_string(), Ok(URL.to_string()));
         anyhow::ensure!(self.preview_shows().web && !self.preview_shows().md, "the grant did not make the pane decide on the page");
         self.switch_to_workspace(HUB.to_string(), Some("other".into()), None, false);
@@ -194,6 +198,50 @@ impl State {
         Ok(())
     }
 
+    /// The return to a session that shows a page: from the frame that holds the file again until the page is granted, the
+    /// pane holds none of the file's text (`coming`), and the view stays hidden; the grant then shows the page. The same
+    /// after the home base goes away over a page and after a link comes back.
+    #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
+    pub(in crate::ui) fn a_return_to_a_page_draws_none_of_its_files_text(&mut self) -> Result<()> {
+        let (mut sent, _made, probe) = self.pane_page_shown()?;
+        let _ = docs_asks(&mut sent);
+        // the other session has a page of its own, asked and granted while it is shown
+        self.switch_to_workspace(HUB.to_string(), Some("other".into()), None, false);
+        self.preview_source.install("text/html".into(), b"<p>b".to_vec(), Some("files:site/b.html".into()), None, None);
+        self.redraw()?;
+        let asked = docs_asks(&mut sent);
+        anyhow::ensure!(asked.len() == 1, "the other session's page was asked {asked:?}");
+        self.on_pane_opened(HUB.to_string(), Ok(URL.to_string()));
+        self.redraw()?;
+        self.switch_to_workspace(HUB.to_string(), Some("project".into()), None, false);
+        // the return's first frames, before the grant: asked once, no text, the view out of the window
+        for frame in 0..2 {
+            self.redraw()?;
+            let shows = self.preview_shows();
+            anyhow::ensure!(!shows.md && !shows.web && shows.coming, "frame {frame} of the return held the file's text or the page: {shows:?}");
+            anyhow::ensure!(probe.calls().last() != Some(&Call::Show), "the view was shown before its grant: {:?}", probe.calls());
+        }
+        anyhow::ensure!(docs_asks(&mut sent).len() == 1, "the return did not ask for the page once");
+        self.on_pane_opened(HUB.to_string(), Ok(URL.to_string()));
+        self.redraw()?;
+        anyhow::ensure!(
+            self.preview_shows().web && probe.calls().last() == Some(&Call::Show),
+            "the grant did not show the page: {:?} {:?}",
+            self.preview_shows(),
+            probe.calls()
+        );
+
+        // the link comes back: the page is forgotten and asked again, with no text between
+        self.pane_web_event(crate::ui::preview::web::Event::Reconnected(HUB.to_string()));
+        let shows = self.preview_shows();
+        anyhow::ensure!(!shows.md && shows.coming, "after the link came back the pane held the file's text: {shows:?}");
+
+        // a refused page leaves the text, with no wait
+        self.on_pane_opened(HUB.to_string(), Err("root_relative_links".into()));
+        anyhow::ensure!(self.preview_shows().md && !self.preview_shows().coming, "a refused page did not leave the text");
+        Ok(())
+    }
+
     /// A move between two html files navigates the view that stands: no second view is built and none ends, so the window's
     /// thread waits for no helper's end or hello, and the page is drawn when the grant is back.
     #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
@@ -236,6 +284,7 @@ impl State {
         self.home_event(home::Event::Toggle);
         self.redraw()?;
         anyhow::ensure!(docs_asks(&mut sent).len() == 1, "the cut back did not ask for the page again");
+        anyhow::ensure!(!self.preview_shows().md && self.preview_shows().coming, "the cut back drew the file's text until the page came");
         self.on_pane_opened(HUB.to_string(), Ok(URL.to_string()));
         self.redraw()?;
         anyhow::ensure!(made.borrow().len() == 1 && probe.calls().last() == Some(&Call::Show), "the cut back did not show the page in the view that stood");
