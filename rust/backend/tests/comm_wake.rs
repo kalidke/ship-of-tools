@@ -1671,6 +1671,16 @@ async fn mail_mark(row: &mut Row, ws: &str) -> (bool, String) {
     (entry["mail_waits_for_prompt"].as_bool().unwrap_or(false), entry["mail_withheld_reason"].as_str().unwrap_or("").to_string())
 }
 
+/// A mark on row `ws` seen sooner than the bound after `since`, an instant taken before its count could start, is wrong.
+/// The clock is read after the list's answer: a computer slow enough to look only after the bound has passed proves
+/// nothing here and fails nothing, where a look taken as inside the bound by assumption failed on such a computer.
+async fn no_mark_inside_the_bound(row: &mut Row, ws: &str, since: Instant, what: &str) {
+    let seen = mail_mark(row, ws).await;
+    let passed = since.elapsed();
+    assert!(!seen.0 || passed >= Duration::from_millis(WITHHELD_MS), "{ws}: marked {passed:?} after {what}, inside the bound");
+    assert!(seen.0 || seen.1.is_empty(), "{ws}: a reason with no mark: {}", seen.1);
+}
+
 /// Polls the list until row `ws`'s mark is `want` (whatever its reason) or `within` passes, and returns the last answer.
 async fn mark_becomes(row: &mut Row, ws: &str, want: bool, within: Duration) -> (bool, String) {
     let deadline = Instant::now() + within;
@@ -1768,14 +1778,15 @@ async fn a_session_at_rest_with_unread_mail_and_no_wake_typed_is_marked_whatever
     }
     // A turn runs in `wake-turn`: the mail is read at its end, so nothing is withheld however long it lasts.
     support::write_registry(&row.env.comm_root, |doc| doc["agents"]["mk-turn"] = working());
+    let mailed = Instant::now();
     append_mail(&row.env, 1);
     for (handle, _) in ws_of.values() {
         append_mail_to(&row.env, handle, 1);
     }
-    // The count starts at the first refusal at rest; the second look is well inside the bound.
+    // The count starts at the first refusal at rest, which is after the mail came: no mark inside the bound from then.
     two_looks(&row).await;
     for w in std::iter::once(first.clone()).chain(ws_of.values().map(|v| v.1.clone())) {
-        assert_eq!(mail_mark(&mut row, &w).await, (false, String::new()), "{w}: marked before the bound");
+        no_mark_inside_the_bound(&mut row, &w, mailed, "its mail came").await;
     }
     for (w, reason) in [(first.clone(), "cursor not at the prompt"), (ws("wake-read"), "cursor not at the prompt"), (ws("wake-wrap"), "not in an input box"), (ws("wake-newline"), "not in an input box"), (ws("wake-dialog"), "not in an input box")] {
         assert_eq!(mark_becomes(&mut row, &w, true, within).await, (true, reason.to_string()), "{w}: not marked after the bound");
@@ -1797,13 +1808,15 @@ async fn a_session_at_rest_with_unread_mail_and_no_wake_typed_is_marked_whatever
     }
     two_looks(&row).await;
     two_looks(&row).await;
-    // The turn ends and new mail comes: the count starts again from the next refusal, so neither is marked at once.
+    // The turn ends and new mail comes: the count starts again from the next refusal, so neither is marked inside the
+    // bound from here.
+    let again = Instant::now();
     support::write_registry(&row.env.comm_root, |doc| doc["agents"][HANDLE] = at_rest());
     append_mail_to(&row.env, "mk-read", 1);
     std::fs::write(row.env._tmp.path().join("wake-wrap/.stub-ctl/clear-draft"), b"").unwrap();
     two_looks(&row).await;
     for w in [&first, &ws("wake-read")] {
-        assert!(!mail_mark(&mut row, w).await.0, "{w}: marked at once after a turn or for new mail");
+        no_mark_inside_the_bound(&mut row, w, again, "a turn ended or new mail came").await;
     }
     for w in [&first, &ws("wake-read")] {
         assert!(mark_becomes(&mut row, w, true, within).await.0, "{w}: not marked again after the bound");
