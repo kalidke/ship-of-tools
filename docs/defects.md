@@ -1080,6 +1080,10 @@ owned by `docs/CLAUDE.md`.
 
 ## fe-ui
 
+- **OVERVIEW-UNSENT-TEXT-LOST-AT-THE-MODES-END** [session] Text typed into a field of the overview's page and not sent is lost when
+  Projects mode is left: the window then empties the overview's view (`sync_overview`, `PaneView::blank`), and the next
+  entry to the mode loads the page anew. Seen on 2026-12-21 by a session operating a window built from the 0.8 line under X11 with
+  a real overview page.
 - **WINDOWS-VIEW-ASKS-THE-OTHER-ORIGIN** [session] The Windows view's eleven desktop tests ran for the first time on
   2026-12-21, by hand, each alone by name, on a hosted Windows runner (build 10.0.26100, WebView2 runtime
   158.0.4370.61). `windows_view_sends_other_origins_outside` failed: a page's script set its address to another origin
