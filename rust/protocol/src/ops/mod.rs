@@ -205,7 +205,7 @@ pub mod op {
     /// Set or clear the shared-workspace project a session works for, the person's word kept on the row (wire guarantee
     /// 22). Request is `WorkspacePlaceReq {workspace_id, project?}` (`project` absent or null clears); the answer is
     /// `WorkspacePlaceRes {workspace_id, slug, project?}`, a refusal the ordinary `{error, code}` payload
-    /// (`unknown_workspace`, `bad_project`, `persist_failed`). A daemon that predates the op answers its unknown-op error
+    /// (`unknown_workspace`, `bad_project`, `chat_stays`, `persist_failed`). A daemon that predates the op answers its unknown-op error
     /// with no `code`, and its hello does not say `keeps_projects`.
     pub const WORKSPACE_PLACE: &str = "workspace.place";
     /// Accounts brief (v0.6.0): enumerate every account this daemon's

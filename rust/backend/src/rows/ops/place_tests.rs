@@ -77,6 +77,29 @@ async fn place_refuses_a_bad_project_and_an_unknown_row_in_words() {
     assert!(rx.try_recv().is_err(), "a refusal published workspace.changed");
 }
 
+/// A project's chat stays in its project: another project, no project and its own are refused in words, whichever window asks,
+/// so the project keeps its one chat and no other gets a second.
+#[tokio::test]
+async fn place_refuses_a_projects_chat_and_it_stays_its_projects_chat() {
+    let _pin = crate::paths::EnvPinned::fresh();
+    let workspaces = Workspaces::new();
+    let mut chat = mk_ws("chat");
+    chat.project = std::sync::Mutex::new(Some(project("Atlas")));
+    chat.project_chat = true;
+    let id = workspaces.insert(chat).workspace_id.clone();
+    crate::rows::store::save(&workspaces.resolve(Some(&id)).unwrap()).expect("seed save");
+    let toml = || std::fs::read_to_string(crate::rows::store::toml_path_for("chat")).unwrap();
+    let (before, (tx, mut rx)) = (toml(), broadcast::channel(8));
+    for to in [serde_json::json!({"workspace": "ws-1", "node": "Borealis"}), serde_json::Value::Null, serde_json::json!({"workspace": "ws-1", "node": "Atlas"})] {
+        let res = place(&workspaces, &tx, serde_json::json!({"workspace_id": id, "project": to})).await;
+        assert_eq!(res["code"], "chat_stays", "to {to}: {res}");
+        assert_eq!(res["error"], "a project's chat stays in its project");
+    }
+    let chat = crate::rows::ops::project_chat::existing_chat(&workspaces, &project("Atlas")).expect("Atlas still has its chat");
+    assert_eq!((chat.workspace_id.as_str(), toml()), (id.as_str(), before));
+    assert!(rx.try_recv().is_err(), "a refusal published workspace.changed");
+}
+
 /// A place that waits on the row's guard while a destroy removes the row answers `unknown_workspace` and writes no toml.
 #[tokio::test]
 async fn place_after_a_destroy_that_held_the_guard_does_not_bring_the_row_back() {

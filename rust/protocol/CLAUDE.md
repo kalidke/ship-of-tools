@@ -525,8 +525,8 @@ name is in this crate's one op table.
     `workspace.place`, bounded by one function, and offered by one hello flag.** `ops/workspace.rs`, `ops/project_widget.rs`.
     `WorkspaceCreateReq.project` is a `ProjectRef`, defaulted and left out when none. `workspace.place`
     (`WorkspacePlaceReq {workspace_id, project?}`, `project` absent or `null` clearing it) answers `WorkspacePlaceRes
-    {workspace_id, slug, project?}`, or the ordinary `{error, code}` payload with `unknown_workspace`, `bad_project` or
-    `persist_failed`. `ProjectRef::refusal` is the one function of the bound every setter calls: each id is non-empty and
+    {workspace_id, slug, project?}`, or the ordinary `{error, code}` payload with `unknown_workspace`, `bad_project`,
+    `chat_stays` (the session is a project's chat, which no place moves) or `persist_failed`. `ProjectRef::refusal` is the one function of the bound every setter calls: each id is non-empty and
     at most `MAX_PROJECT_ID` (128) characters, and a project past it is refused in words, never cut (an id cut would name
     another project). Nothing here checks a project against the shared workspace; a project of a workspace the hub no
     longer holds is the person's word still. `HelloRes.keeps_projects` says the daemon keeps the project and answers the

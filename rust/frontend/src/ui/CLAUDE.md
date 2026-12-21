@@ -2371,7 +2371,7 @@ with its test:
   that one instead; on the root, `Others` and a computer's row it says what it takes and keeps the hold. The answer
   (`on_workspace_placed`) says `placed <name> in <project>`, `took <name> out of its project` or the daemon's words; the row moves
   with the list the daemon's `workspace.changed` makes the window ask for. The key refuses, in words, a session whose computer's
-  daemon keeps no project, a session marked as a project's chat (a moved chat would give its new project two) and any while no tree
+  daemon keeps no project, a session marked as a project's chat (a moved chat would give its new project two; its daemon refuses the place too) and any while no tree
   is held; a refusal keeps a session held before it. Escape is `input.cancel` while a session is held (`Context::lets_go`) and lets
   it go before it would undo a maximized pane or the wide preview, and does nothing else: in the navigation pane and the preview,
   a page in the overview included, and in any other pane but Help where it would undo a layer; the agent pane and the Terminal with

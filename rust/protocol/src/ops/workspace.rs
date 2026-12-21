@@ -113,7 +113,7 @@ pub struct WorkspacePlaceReq {
 }
 
 /// The answer to `workspace.place`: the row and the project it now has, left out when none. A refusal is the ordinary
-/// `{error, code}` payload (`unknown_workspace`, `bad_project`, `persist_failed`).
+/// `{error, code}` payload (`unknown_workspace`, `bad_project`, `chat_stays`, `persist_failed`).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorkspacePlaceRes {
     pub workspace_id: String,

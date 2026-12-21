@@ -21,7 +21,7 @@ fn refused(req_id: u64, code: &str, error: String) -> HandlerOutput {
 /// shared workspace to place a session. The row changes under its lifecycle guard, as `agent.join` does, and the toml is
 /// written by `store::save`, the one writer. `ok` follows the save: a save that fails puts the memory back as it was and
 /// answers `persist_failed`, so the row in memory never holds a project the disk does not. A row a destroy removed first
-/// is `unknown_workspace`. Publishes `workspace.changed` (action `placed`) so a window lists again.
+/// is `unknown_workspace`, and a project's chat stays where it is (`chat_stays`). Publishes `workspace.changed` (action `placed`) so a window lists again.
 pub async fn handle_workspace_place(
     req_id: u64,
     payload_json: serde_json::Value,
@@ -39,6 +39,10 @@ pub async fn handle_workspace_place(
     let Some(row) = workspaces.resolve(Some(&req.workspace_id)).filter(|row| row.workspace_id == req.workspace_id) else {
         return Ok(unknown());
     };
+    // A moved chat would leave its project none to go to and give the new one two.
+    if row.project_chat {
+        return Ok(refused(req_id, "chat_stays", "a project's chat stays in its project".into()));
+    }
     let Some(before) = workspaces.set_project_on(&row, req.project.clone()) else { return Ok(unknown()) };
     if let Err(e) = crate::rows::store::save(&row) {
         workspaces.set_project_on(&row, before);

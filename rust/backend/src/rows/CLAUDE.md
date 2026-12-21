@@ -53,6 +53,7 @@ Identity:
   session. `work_state::project_of` answers from the row, and `states` and `workspace.list` call it for each entry.
   Tests: `ops/place_tests.rs` (`place_sets_replaces_and_clears_the_project_in_memory_and_in_the_toml`,
   `place_refuses_a_bad_project_and_an_unknown_row_in_words`,
+  `place_refuses_a_projects_chat_and_it_stays_its_projects_chat`,
   `place_after_a_destroy_that_held_the_guard_does_not_bring_the_row_back`);
   `store/tests.rs::save_load_round_trips_the_project_and_an_older_toml_has_none`;
   `work_state/tests.rs::a_session_of_this_daemon_has_the_project_its_row_keeps`; and, through a real daemon started
@@ -62,8 +63,8 @@ Identity:
   One chat per project per computer: the chat of a project is the row marked `project_chat` (a toml key, written only
   when set, and `workspace.list`'s `project_chat`) whose project is that project's, so a second create of it answers that
   row with `existed: true` and makes nothing, whatever name it carries; a claim keyed by the project (`claim_create`,
-  with a `:` no slug holds) makes two creates in flight take turns, the second refused with `chat_being_created`, and a
-  session placed in another project is that project's chat. The folder is `<home>/sot-projects/<name>-<node>` under the
+  with a `:` no slug holds) makes two creates in flight take turns, the second refused with `chat_being_created`, and `workspace.place` refuses a chat's
+  row with `chat_stays`, whatever project it names. The folder is `<home>/sot-projects/<name>-<node>` under the
   account's home (`agents::accounts::account_home`): `<name>` is the request's `project_name` (the only use the daemon
   makes of it) reduced to ASCII letters, digits and hyphens, lowercased, at most 40 characters, `project` when nothing
   is left, and `<node>` the first 8 characters of the node's id through the same filter (`x` when none passes), so no
