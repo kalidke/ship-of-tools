@@ -44,7 +44,7 @@ pub(in crate::ui) fn mouse_input(state: &mut State, event_loop: &ActiveEventLoop
             if dismissed { state.window.request_redraw(); }
             dismissed
         },
-        press_selections,
+        |state| if !state.press_overview() { press_selections(state) },
         |state| { state.agent_pane.release(); state.shaped.release(); state.release_chat(); state.ink_released(); state.words_released(); },
         |state, down| state.ink_right(down));
 }
@@ -143,7 +143,8 @@ struct WheelGeometry {
     cell_h: f32,
     focus: PaneFocus,
     residue: f32,
-    /// The pane shows neither the text nor the editor (the canvas, an image, the overlay): the wheel has nothing to scroll.
+    /// The pane shows neither the text nor the editor (the canvas, an image, the overlay, the overview over it): the wheel has
+    /// nothing to scroll.
     preview_hidden: bool,
 }
 trait WheelContext {
@@ -216,7 +217,7 @@ impl WheelContext for State {
     fn report_wheel_presence(&mut self) { self.report_presence(true); }
     fn wheel_geometry(&mut self) -> WheelGeometry {
         let shows = self.preview_shows();
-        WheelGeometry { cell_w: self.canvas.cell_w(), cell_h: self.canvas.cell_h(), focus: self.focus_prompts.focus(), residue: self.pointer.residue(), preview_hidden: !(shows.edit || shows.md) }
+        WheelGeometry { cell_w: self.canvas.cell_w(), cell_h: self.canvas.cell_h(), focus: self.focus_prompts.focus(), residue: self.pointer.residue(), preview_hidden: !(shows.edit || shows.md) || self.overview_wanted() }
     }
     fn scroll_preview_horizontal(&mut self, pixels: f32) {
         self.md_media.scroll_tables(pixels);

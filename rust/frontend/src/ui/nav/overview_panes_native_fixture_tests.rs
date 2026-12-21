@@ -293,4 +293,52 @@ impl State {
             Ok(())
         })
     }
+
+    /// With a file open in edit mode in the hidden preview, Escape from the page gives the keys back to the tree; with the
+    /// keys taken from the page by a press on the window, a key typed there reaches neither the hidden edit nor the hidden agent.
+    /// The edit is there as it was on the shown session's row.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn under_the_overview_no_key_reaches_the_hidden_edit_or_the_hidden_agent(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        self.overview_wide(|s, _w, made| {
+            s.overview_edit("one\ntwo");
+            s.redraw()?;
+            s.overview_key(event_loop, NamedKey::ArrowRight);
+            s.redraw()?;
+            ensure!(s.overview_shown() && s.overview_has_keys(), "the overview has not the keys");
+            let escape = chord_of(made, sot_webview::ChordKey::Escape).ok_or_else(|| anyhow::anyhow!("the view was not given Escape"))?;
+            made.borrow()[0].events.push(sot_webview::Event::Chord(escape));
+            s.drain_overview_view();
+            s.run_page_chords(event_loop);
+            ensure!(s.focus_prompts.focus() == PaneFocus::NavTree, "Escape left the keys in {:?}", s.focus_prompts.focus());
+
+            s.overview_key(event_loop, NamedKey::ArrowRight);
+            s.redraw()?;
+            // a press on the window's frame, and presses in the overview's own pane where the page has not drawn yet
+            let (preview, llm) = (s.pane_rects.preview, s.pane_rects.llm);
+            let cell = |s: &State, x: u16, y: u16| (s.canvas.origin_x() + (f32::from(x) + 0.5) * s.canvas.cell_w(), s.canvas.origin_y() + (f32::from(y) + 0.5) * s.canvas.cell_h());
+            for (what, (x, y)) in [("the frame", (1, 0)), ("the preview's cells", (preview.x + 2, preview.y + 2)), ("the agent pane's cells", (llm.x + 2, llm.y + 2))] {
+                let at_px = cell(s, x, y);
+                s.pointer.moved_to(at_px);
+                for state in [winit::event::ElementState::Pressed, winit::event::ElementState::Released] {
+                    crate::ui::input::mouse::mouse_input(s, event_loop, state, winit::event::MouseButton::Left);
+                }
+                s.typing_burst.reset();
+                s.held_press.to_program = 0;
+                for key in [Key::Character("X".into()), Key::Named(NamedKey::Backspace), Key::Named(NamedKey::Enter)] {
+                    send_key(s, event_loop, key, Modifiers::default(), false);
+                }
+                ensure!(s.overview_edited().starts_with("one"), "a press on {what}, then keys: the hidden file holds {:?}", s.overview_edited());
+                ensure!(s.held_press.to_program == 0, "a press on {what}, then keys: {} reached the hidden agent", s.held_press.to_program);
+                s.redraw()?;
+                ensure!(s.overview_shown() && s.overview_has_keys(), "a press on {what} took the overview away: {:?}", s.focus_prompts.focus());
+            }
+            // Escape typed on the window is the same key
+            send_key(s, event_loop, Key::Named(NamedKey::Escape), Modifiers::default(), false);
+            ensure!(s.focus_prompts.focus() == PaneFocus::NavTree, "Escape on the window left the keys in {:?}", s.focus_prompts.focus());
+            s.projects_follow_shown_session();
+            s.redraw()?;
+            ensure!(s.preview_shows().edit && s.overview_edited().starts_with("one\ntwo"), "the edit is not as it was: {:?}", s.overview_edited());
+            Ok(())
+        })
+    }
 }

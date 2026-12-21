@@ -317,6 +317,15 @@ fn route_key_layers(state: &mut State, event_loop: &ActiveEventLoop, key: KeyPre
     // otherwise Esc falls through to the pty / edit mode / etc.
     layout_chords(state, key, label.clone())?;
     drawer_chords(state, key, label.clone())?;
+    // The overview's keys are the page's: one that reaches the window acts on no pane beneath it.
+    if state.overview_has_keys() {
+        if key.action == Some(Action::ReturnNav) && !event.repeat {
+            state.set_focus(PaneFocus::NavTree);
+        }
+        state.last_key = Some(label);
+        state.window.request_redraw();
+        return Break(());
+    }
     scroll_line_chords(state, key)?;
     table_scroll_key(state, key)?;
     // Focus-dispatched handling. NavTree = tree nav + mode

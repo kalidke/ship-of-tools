@@ -87,6 +87,22 @@ impl State {
         self.focus_prompts.focus() == PaneFocus::Preview && self.overview_wanted()
     }
 
+    /// A left press inside the overview's cells, which the window gets only where the page is not in it yet or a box hides it: the
+    /// focus goes to the overview, and nothing in the panes beneath it is pressed. False elsewhere.
+    pub(in crate::ui) fn press_overview(&mut self) -> bool {
+        let up = self.overview_wanted();
+        let (cells, (x, y)) = (self.overview_cells().0, self.pointer.at_px());
+        let (x, y) = ((x - self.canvas.origin_x()) / self.canvas.cell_w().max(1.0), (y - self.canvas.origin_y()) / self.canvas.cell_h().max(1.0));
+        let inside = x >= 0.0 && y >= 0.0 && cells.contains(ratatui::layout::Position { x: x as u16, y: y as u16 });
+        if !up || !inside {
+            return false;
+        }
+        self.overview.looked(up);
+        self.set_focus(PaneFocus::Preview);
+        self.window.request_redraw();
+        true
+    }
+
     /// `(None, Some(keys))` for the chrome: the overview is drawn as one pane, and whether it has the keys.
     pub(in crate::ui) fn overview_frame(&self) -> Option<bool> {
         self.overview_wanted().then(|| self.overview_has_keys())

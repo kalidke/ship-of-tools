@@ -15,7 +15,7 @@ impl State {
             PaneFocus::Llm => help::Pane::Agent,
             PaneFocus::Repl => help::Pane::of_drawer(self.layout_help.drawer()),
         };
-        let editing = self.focus_prompts.focus() == PaneFocus::Preview && self.editor.is_editing();
+        let editing = pane == help::Pane::Preview && self.editing_shown();
         let prompt = self.focus_prompts.focus() == PaneFocus::NavTree && self.focus_prompts.prompt().is_some();
         let picker = self.focus_prompts.focus() == PaneFocus::NavTree && self.workspace_picker.is_some();
         let file = if overview { None } else if pane == help::Pane::Preview { self.previewed_files_path() }
@@ -56,8 +56,13 @@ impl State {
         }
     }
 
+    /// An edit is open and the preview's place is not the overview's: under the overview the edit takes no key.
+    fn editing_shown(&self) -> bool {
+        self.editor.is_editing() && !self.overview_has_keys()
+    }
+
     pub(in crate::ui) fn layout_gates(&self) -> layout_help::LayoutGates {
-        layout_help::LayoutGates { editing: self.editor.is_editing(),
+        layout_help::LayoutGates { editing: self.editing_shown(),
             prompt: self.focus_prompts.prompt().is_some(), picker: self.workspace_picker.is_some() }
     }
 

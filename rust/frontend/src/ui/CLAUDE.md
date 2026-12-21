@@ -2369,7 +2369,10 @@ the glue (the ask, the install, expanding a row, the keys). Rules, each with its
   tree is drawn out over it: the cursor's long row ends at the pane's edge with the cut mark (`prepare_overlays`). Rule 7, the keys: `Primary+ArrowRight` from the tree gives the overview the keys and
   `Primary+ArrowLeft` or Escape, as typed in the preview pane (a layer of the layout is undone first), gives them back; the panes
   the overview covers are one column of the focus (`overview_columns`), the preview's; the overview's view passes the preview page's chords (`Context::web_chords`) and no other key, and the help context says a page has
-  the keys. Rule 8, the hub is read (`shared.projects` with the revision held) when the keys leave the overview, in the frame
+  the keys. A key that reaches the window while the overview has the focus (a press on the window took the keys from the page) acts on neither pane
+  beneath it: Escape gives the focus back to the tree and every other key ends there (`route_key_layers`), an open edit is no edit to
+  the help context and the layout's gates (`editing_shown`), the wheel scrolls nothing, and a press in the overview's own cells, where
+  the page is not in the window, focuses the overview and presses nothing (`press_overview`); four letters typed there are the typing burst's. Rule 8, the hub is read (`shared.projects` with the revision held) when the keys leave the overview, in the frame
   that takes them, and after each select the window applies. Rule 11, a page's `select` (the daemon sends the window `projects_select
   {node, open}`; `FeCommand::ProjectsSelect`, which no command file can name) is applied only by the window it is directed at, in this mode,
   while the overview shows: an empty node puts the cursor on the root row; any other opens the way to the node's first path
@@ -2395,6 +2398,7 @@ the glue (the ask, the install, expanding a row, the keys). Rules, each with its
   the overview are, in a layout with an agent pane: the shown session's connection down and up, on the hub and on another computer, an edit in
   the preview, the grant arriving while the person types),
   `with_the_projects_row_closed_a_switch_and_a_sentence_reach_the_shown_session`,
+  `under_the_overview_no_key_reaches_the_hidden_edit_or_the_hidden_agent`,
   `the_page_is_told_where_the_keys_are_in_the_frame_that_moves_them`,
   `the_hub_is_read_when_the_keys_leave_the_overview_and_after_a_select`,
   `a_select_from_the_page_moves_the_cursor_of_its_own_window_only`,
