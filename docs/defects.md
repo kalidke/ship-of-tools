@@ -991,9 +991,16 @@ owned by `docs/CLAUDE.md`.
   warns and never gates a cut, has failed on every commit of `main` read on 2026-11-22 (at least since 2026-11-21), in
   one test of `julia/repl/test/runtests.jl`: the test that the stack an agent's code prints has the shim's frames and
   signatures it had before color finds none of the expected signatures in the printed stack (its `findfirst` answers
-  nothing, and the next line then fails on it). The release leg passes. Not read: which pre-release it is, and whether
-  that Julia prints a stack's frames in another form or the shim's frames are gone from it. To do before that Julia is
-  released: run the test on it, and either follow the new form in the test or fix the shim.
+  nothing, and the next line then fails on it). The release leg passes. Read again on 2026-12-21 from the job's log on
+  `main`: the pre-release is Julia 1.14.0-rc1, and two tests fail there, 6 failures and 2 errors of 310 checks, the
+  same in the plain and the colored case. In the test of an error report's frames the shim's own frames are there and
+  in order (`run_user_code`, then `stream_eval_frames`), and the two frames that differ are the test's own closures,
+  its `do` block and its `helper`, which that Julia names `macro expansion`; the check that no keyword-argument method
+  stands between passes. The test of the printed stack's signatures still finds no line equal to its first expected
+  signature, and the log does not print the lines it read. The REPL program reads no frame by its name, so nothing
+  of the product rests on the form that changed. Not read: the signatures that Julia prints. To do before that Julia
+  is released: run the two tests on it, and follow the new form in them, the test's own closures made named
+  functions outside the test set if that keeps their names.
 - **REPL-CHILD-TEST-WATCHDOG-COLD-CACHES** [note] The REPL suite's child test (`julia/repl/test/shim_child.jl`) ends
   its child after 180 s. In one whole local gate on 2026-11-23 its first test took 3 min 21 s, the watchdog ended the
   child, and the test's next write failed with a broken pipe; alone on the same computer the suite passed, and so did
