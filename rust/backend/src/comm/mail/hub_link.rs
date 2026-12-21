@@ -205,8 +205,8 @@ where
     W: tokio::io::AsyncWrite + Unpin,
     R: tokio::io::AsyncBufRead + Unpin,
 {
-    // The hub reaps the link after 90 s with no frame from it, as it reaps any connection that has pinged, and the
-    // link holds its own deadline for the hub (`SILENT_PINGS`). It answers the hub's `comm.file` requests, each filed in
+    // The hub reaps the link after 90 s with no frame from it, counted from the hello (any other connection's count
+    // starts at its first ping), and the link holds its own deadline for the hub (`SILENT_PINGS`). It answers the hub's `comm.file` requests, each filed in
     // a task of its own so one held lock delays no other answer, and ignores every other frame. The select polls the
     // ping tick first, then the read, then the finished filings, then the deadline, so a burst of frames cannot
     // starve the ping that keeps this link alive on the hub.

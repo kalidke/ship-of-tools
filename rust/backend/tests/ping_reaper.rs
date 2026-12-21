@@ -399,6 +399,28 @@ async fn a_link_connection_that_pings_once_then_goes_silent_is_reaped() {
         .expect("the silent link was not reaped within eight read deadlines");
 }
 
+/// A link's read bound starts at its hello, not at its first ping: a link that sends nothing at all after its hello (a
+/// computer that slept within 30 s of linking) leaves the hub's links at the bound, where a hub that armed the bound
+/// on the first ping held it until the operating system gave up on the connection.
+#[tokio::test]
+async fn a_link_connection_that_never_pings_is_reaped_at_the_bound() {
+    let env = Env::spawn("linknever", Some(TEST_DEADLINE_MS));
+    let (mut conn, _id) = connect_and_hello(&env.socket_path, "linknever-link", sot_protocol::LINK_ROLE).await;
+    let body = async {
+        loop {
+            match codec::read_frame(&mut conn).await {
+                Err(_) => break,
+                Ok((f, _)) if f.kind == Kind::Evt => continue,
+                Ok(other) => panic!("expected the daemon to close the link that never pinged, got: {other:?}"),
+            }
+        }
+        wait_until_absent(&env.socket_path, "linknever-link", Duration::from_secs(5)).await;
+    };
+    tokio::time::timeout(Duration::from_millis(TEST_DEADLINE_MS * 8), body)
+        .await
+        .expect("the link that never pinged was not reaped within eight read deadlines");
+}
+
 /// Regression guard: a clean exit (the client closes its own socket) must
 /// still be reaped immediately -- unaffected by the new deadline
 /// machinery. Spawned with NO deadline override (the real 90s production

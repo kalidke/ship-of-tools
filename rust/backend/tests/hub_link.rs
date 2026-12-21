@@ -33,6 +33,11 @@ struct Env {
 impl Env {
     /// `stub_path`: a directory with a stub `ssh`, put first on the daemon's `PATH`.
     fn start(tag: &str, self_host: &str, stub_path: Option<&Path>) -> Self {
+        Self::start_with(tag, self_host, stub_path, None)
+    }
+
+    /// `deadline_ms`: the daemon's read bound for a link, `SOT_TEST_PING_READ_DEADLINE_MS`.
+    fn start_with(tag: &str, self_host: &str, stub_path: Option<&Path>, deadline_ms: Option<u64>) -> Self {
         let tmp = tempfile::Builder::new().prefix("sot-hublink-").tempdir_in(sot_platform::test_scratch::durable_temp_dir()).expect("tempdir");
         let project_root = tmp.path().join("project");
         let state_root = tmp.path().join("state");
@@ -64,6 +69,9 @@ impl Env {
             .env("SOT_COMM_HOME", &comm_root)
             .env("SOT_HOSTS", &hosts_toml)
             .stdin(Stdio::null());
+        if let Some(ms) = deadline_ms {
+            cmd.env("SOT_TEST_PING_READ_DEADLINE_MS", ms.to_string());
+        }
         if let Some(dir) = stub_path {
             let real = std::env::var_os("PATH").unwrap_or_default();
             cmd.env("PATH", std::env::join_paths(std::iter::once(dir.to_path_buf()).chain(std::env::split_paths(&real))).unwrap());
@@ -272,6 +280,47 @@ async fn a_silent_links_verdict_also_names_the_boxes_that_hold_no_link() {
     let error = answer["error"].as_str().unwrap();
     assert!(error.contains("the daemon on quiet-c did not answer"), "{error}");
     assert!(error.contains("@nobody may still be filed; not linked: win-b (no link since the hub's daemon started, 20"), "{error}");
+}
+
+// A handle a live computer holds is filed at once whatever another link does: the first `ok` is the verdict. This pins
+// the rule; it was not red before the change that gave every link a read bound.
+#[tokio::test]
+async fn a_handle_a_live_computer_holds_is_filed_at_once_beside_a_silent_link() {
+    let stubs = tempfile::tempdir().unwrap();
+    let hub = Env::start("beside", "hub-a", None);
+    write_stub_ssh(stubs.path(), &hub.socket_path, &stubs.path().join("count"));
+    let mut sender = connect_and_hello(&hub.socket_path, "sender-a").await;
+    let guest = Env::start("besideguest", "win-b", Some(stubs.path()));
+    support::write_registry(&guest.comm_root, |doc| *doc = serde_json::json!({"agents": {"live": {"host": "win-b", "last_seen": now_iso(0)}}}));
+    let mut n = 0;
+    wait_for_client(&mut sender, &mut n, "sotd-win-b").await;
+    let _silent = silent_link(&hub.socket_path, "quiet-c").await;
+    n += 1;
+    let began = std::time::Instant::now();
+    assert_eq!(comm_file(&mut sender, n, "live").await, serde_json::json!({"ok": true}));
+    assert!(began.elapsed() < Duration::from_secs(2), "the answer waited on the silent link: {:?}", began.elapsed());
+    assert_eq!(inbox_lines(&guest, "live").len(), 1, "one ok, one line");
+}
+
+// A link that sends nothing after its hello is dropped at the hub's read bound, so a send to a handle no answering
+// computer holds reads that the handle is not here, with the computers that hold no link, where it had named the silent
+// computer for as long as the connection stood.
+#[tokio::test]
+async fn a_link_that_never_pings_is_dropped_and_the_send_then_reads_not_here() {
+    let hub = Env::start_with("neverping", "hub-a", None, Some(500));
+    let mut sender = connect_and_hello(&hub.socket_path, "sender-a").await;
+    let mut silent = silent_link(&hub.socket_path, "quiet-c").await;
+    tokio::time::timeout(BOUND, async {
+        while codec::read_frame(&mut silent).await.is_ok() {}
+    })
+    .await
+    .expect("the hub never dropped the link that sent nothing");
+    let answer = comm_file(&mut sender, 2, "nobody").await;
+    assert_eq!(answer["code"], "not_here", "{answer}");
+    let error = answer["error"].as_str().unwrap();
+    assert!(error.starts_with("no linked box knows that handle: nobody; not linked: "), "{error}");
+    assert!(error.contains("win-b (no link since the hub's daemon started, 20"), "{error}");
+    assert!(!error.contains("did not answer"), "{error}");
 }
 
 #[tokio::test]

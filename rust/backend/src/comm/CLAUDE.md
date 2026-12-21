@@ -70,9 +70,19 @@ Sending:
   a verdict that rests on a silent link also names the boxes that should hold a link and hold none, each with since
   when: `not linked: <box> (no link since 2026-12-20 14:03 UTC)`, or `(no link since the hub's daemon started, <time>)`
   for a box the hub has held no link from since its daemon began ("the hub's", since the sender may be anywhere), on
-  one line, the verdict's form unchanged. An offer still goes
-  to every link, so a silent link on an unrelated box can still leave a send uncertain: the hub does not know which
-  box holds a handle (a stated limit).
+  one line, the verdict's form unchanged. An offer goes
+  to every link, and the first `ok` is the verdict, so a handle an answering computer holds is filed at once whatever
+  another link does. The hub does not know which box holds a handle (a stated limit), so a send no answering computer
+  files reads one of three ways. While a link is silent and still held, the send waits its 3 s and names that computer
+  (`did not answer within 3s; @h may still be filed`): the honest verdict, since the silent computer may hold the
+  handle. A link is held only while the hub hears from it: its read bound of 90 s starts at its hello, not at its first
+  ping (`server/conn.rs`, guarantee 9 of the server's contract), so a silent link, one that never pinged included, is
+  dropped at most 90 s after its last frame, and its computer dials again (`hub_link`). After that the send reads that no
+  linked box knows the handle, with the computers that hold no link. A computer that slept can still be named for up to
+  that bound after its last frame, since the hub cannot tell it from a slow one before then. Tests:
+  `tests/hub_link.rs`: `a_handle_a_live_computer_holds_is_filed_at_once_beside_a_silent_link`,
+  `a_link_that_never_pings_is_dropped_and_the_send_then_reads_not_here`,
+  `a_silent_links_verdict_also_names_the_boxes_that_hold_no_link`.
 - The state of the link to the hub is held in memory by one owner on each side and told on `version.query` as the
   optional `DaemonVersion.hub_link` (protocol guarantee 3; no file, no error words). On the hub, `Links` holds when
   this daemon started and when each computer's link last ended (a link that a newer one of its computer replaced is no

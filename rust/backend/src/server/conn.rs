@@ -371,6 +371,14 @@ where
     let hello_host = hello.hello().host.clone();
     let reads_color = hello.hello().reads_terminal_color;
     let mut link = (hello.hello().role == sot_protocol::LINK_ROLE).then(|| services.links.attach(hello_host.clone().unwrap_or_default()));
+    // A link's read bound starts here, not at its first `ping`: a computer that went to sleep before its link's first ping
+    // (30 s after its hello) would otherwise stay attached, offered every handle and named in every silent verdict, for as
+    // long as the connection stood. Every link since 0.6.6 pings, so the bound never ends an honest link; the opt-in by
+    // ping above stays for the other roles, whose old peers do not ping.
+    if link.is_some() {
+        deadline_armed = true;
+        read_deadline = tokio::time::Instant::now() + ping_read_deadline();
+    }
 
     // Connected-client registry entry (ADR 0010/0013): registered here, after the bus subscriptions above so no
     // event between them is lost and before the hello's reply so `clients_connected` counts this connection, and
