@@ -468,17 +468,6 @@ impl State {
     pub(in crate::ui) fn a_switch_or_a_typing_burst_in_projects_mode_puts_the_cursor_on_the_shown_sessions_row(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
         self.overview_wired(|s, _w, _made| {
             let row_of = |_: &State, id: &str| Some(id.to_string());
-            // a session the window has been in with the mode shown keeps the mode on its return (a first visit is Files'): visit the
-            // two others in this mode, then come back
-            for (host, slug) in [(A, "bravo"), (B, "cobalt")] {
-                s.switch_to_workspace(host.to_string(), Some(slug.into()), None, false);
-                s.enter_mode(Mode::Projects);
-            }
-            s.switch_to_workspace(A.to_string(), Some("ws-bravo-0000".into()), Some("bravo-session".into()), false);
-            s.enter_mode(Mode::Projects);
-            s.switch_to_workspace(A.to_string(), Some("alpha".into()), None, false);
-            s.enter_mode(Mode::Projects);
-            ensure!(s.nav.mode() == Mode::Projects, "the setup left the mode");
             // a switch, with the cursor elsewhere and the Sandbox shut
             s.overview_cursor("projects:t/delta")?;
             s.switch_to_workspace(A.to_string(), Some("bravo".into()), None, false);

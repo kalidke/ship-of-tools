@@ -410,4 +410,31 @@ impl State {
             Ok(())
         })
     }
+
+    /// A switch of session made in the mode keeps it, for a session the window has not been in as for one it was in with another
+    /// mode: the cursor is on the entered session's row and its panes show. A switch made in another mode restores the
+    /// entered session's own mode, as before.
+    #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
+    pub(in crate::ui) fn a_switch_of_session_in_the_mode_keeps_it(&mut self) -> anyhow::Result<()> {
+        self.overview_wired(|s, _w, _made| {
+            s.redraw()?;
+            for (what, host, slug, row) in [
+                ("a first visit", A, "bravo", "sessions:host-a:bravo-session"),
+                ("another computer's session, a first visit", B, "cobalt", "sessions:host-b:cobalt-session"),
+                ("a session entered before", A, "alpha", "sessions:host-a:alpha-session"),
+            ] {
+                s.switch_to_workspace(host.to_string(), Some(slug.into()), None, false);
+                s.redraw()?;
+                ensure!(s.nav.mode() == Mode::Projects && s.projects_cursor() == row, "{what}: {:?}, the cursor on {}", s.nav.mode(), s.projects_cursor());
+                ensure!(!s.overview_shown(), "{what}: the overview is over the session entered");
+            }
+            // left in Files, then entered from this mode
+            s.enter_mode(Mode::Files);
+            s.switch_to_workspace(A.to_string(), Some("bravo".into()), None, false);
+            ensure!(s.nav.mode() == Mode::Projects, "bravo was left in the mode and came back in {:?}", s.nav.mode());
+            s.switch_to_workspace(A.to_string(), Some("alpha".into()), None, false);
+            ensure!(s.nav.mode() == Mode::Projects, "a switch in the mode went to the mode the session was left in: {:?}", s.nav.mode());
+            Ok(())
+        })
+    }
 }

@@ -162,7 +162,7 @@ window is connected to, drawn as the Sessions list draws them, with the same mar
 window lists sessions of more than one computer, the Sandbox opens onto one row for each
 computer, as the Sessions list draws it, and a computer's sessions are under it, so two sessions
 with the same name on two computers are told apart. `Enter` on a session shows it, as it does
-in Sessions mode. A project opens onto one `Subprojects` row with
+in Sessions mode, and Projects mode stays, as it does at every switch of session made in it. A project opens onto one `Subprojects` row with
 its count, and that onto the projects that are part of it; a project with no parts opens onto nothing; a project that is part of two is
 listed under each. A node that is not a project by type, a paper for example, carries its
 type after its name. Everything you open is kept as you leave it when you switch modes.

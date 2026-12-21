@@ -83,16 +83,15 @@ impl State {
         self.set_focus(PaneFocus::NavTree);
         self.typing_burst.reset();
         let result = body(self, &mut wired);
-        // The mode's tree is not parked with this fixture's openings.
-        if self.nav.mode() == Mode::Projects {
-            self.nav.clear_active();
-        }
-        self.enter_mode(Mode::Files);
         self.projects = Default::default();
         for host in [A, B] {
             self.on_workspaces(host.to_string(), Vec::new());
             self.hosts.host_connected.remove(host);
         }
+        // The mode's tree is not parked with this fixture's openings, nor with what the move off its sessions opened.
+        self.enter_mode(Mode::Projects);
+        self.nav.clear_active();
+        self.enter_mode(Mode::Files);
         (self.conns, self.evt_rx, self.monitor) = wired.saved;
         result
     }
@@ -477,12 +476,13 @@ impl State {
                 s.selected.workspace_id(),
                 s.selected.host()
             );
-            // The tree is the person's, not the session's: showing a session leaves the mode (as Enter does in Sessions mode),
-            // and the mode again is as it was, its cursor and what is open kept whatever session is shown.
-            anyhow::ensure!(s.nav.mode() != Mode::Projects, "Enter on a session left the mode shown");
+            // The tree is the person's, not the session's: the mode stays, and another mode and this one again leave it as it
+            // was, its cursor and what is open kept whatever session is shown.
+            anyhow::ensure!(kept(s) == before, "Enter on a session changed the mode or the tree: {before:?} then {:?}", kept(s));
+            s.enter_mode(Mode::Files);
             s.enter_mode(Mode::Projects);
             let after = kept(s);
-            anyhow::ensure!(after == before, "Enter on a session changed the tree: {before:?} then {after:?}");
+            anyhow::ensure!(after == before, "another mode and back changed the tree: {before:?} then {after:?}");
             Ok(())
         });
         self.selected = crate::ui::session::SelectedRow::new(held.0, held.1);

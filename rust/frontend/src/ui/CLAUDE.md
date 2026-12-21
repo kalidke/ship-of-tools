@@ -2313,10 +2313,10 @@ the glue (the ask, the install, expanding a row, the keys). Rules, each with its
   id `projects:sandbox/<computer>`, kind `projects_computer`), and a computer's sessions are beneath it once it is open, so two
   sessions of one label on two computers are told apart; with one computer listing sessions they are beneath the Sandbox
   with no computer row, and a computer that lists none has no row. Enter on a session's row does what Enter does in
-  Sessions mode (`session_enter_key`); Right on it does nothing. No session belongs to a project in this piece, so all are in the
+  Sessions mode (`session_enter_key`), and the mode stays (the overview's rule 12, below); Right on it does nothing. No session belongs to a project in this piece, so all are in the
   Sandbox. A cursor on any row sends no daemon a request: walking every row with Up, Down, Left and Right sends none. Tests:
   `the_sandbox_groups_sessions_by_computer_when_more_than_one_lists_them`, `enter_on_a_sandbox_session_shows_it` (which also holds
-  that the mode, back after the session is shown, keeps its cursor and what is open: red when the tree is keyed per workspace
+  that the mode stays, and that it keeps its cursor and what is open there and after another mode: red when the tree is keyed per workspace
   instead of `TreeScope::Global`), `a_cursor_on_a_projects_row_asks_the_daemon_for_nothing` and the done test, which has two computers each listing a session
   labelled `alpha` and compares the Sandbox's computer rows and session rows with the Sessions tree's.
 - Keys. `mode.projects` is `p` in the Nav scope; `files.pin` is `Shift+p`. Up and Down move by row, Right opens a closed row and goes
@@ -2382,9 +2382,9 @@ the glue (the ask, the install, expanding a row, the keys). Rules, each with its
   in the tree's order (`ProjectsView::select`), sets its row open or closed as asked and puts the cursor on it, without moving the focus;
   a node the held answer does not list moves nothing. Rule 12, in this mode every change of the shown session, a switch or the
   typing burst's move to the agent pane, puts the cursor on its row in the Sandbox, opening the root, the Sandbox and its computer's row
-  (`projects_follow_shown_session`); where the tree lists no row for it the cursor stays. A switch to a session the window has not
-  been in restores that session's mode, which is Files at a first visit, so the cursor follows only where the mode stays
-  Projects. Rule 13, `sot-fe shown` reports the preview covered while the overview shows (`shown_covered`). Tests (native State
+  (`projects_follow_shown_session`); where the tree lists no row for it the cursor stays. A switch made in this mode stays in it, whatever mode
+  the entered session was left in (`switch_to_workspace`; a switch made in another mode restores the entered session's own, as ever), except where
+  the entered session has a result waiting to be shown: showing it reveals the file in the Files tree, as in every mode. Rule 13, `sot-fe shown` reports the preview covered while the overview shows (`shown_covered`). Tests (native State
   fixtures, in `nav/overview_native_fixture_tests.rs`, and the unit tests of `overview_tests.rs`, `projects_tests.rs` and
   `chrome/view_tests.rs`): `the_overview_follows_the_cursor_and_the_shown_sessions_row_shows_its_panes` (the done test),
   `the_fragment_names_the_rows_path_and_whether_it_is_open` (a table, with the `&keys` leg),
@@ -2409,6 +2409,7 @@ the glue (the ask, the install, expanding a row, the keys). Rules, each with its
   `a_select_from_the_page_moves_the_cursor_of_its_own_window_only`,
   `a_select_opens_the_first_path_in_the_trees_order_and_sets_the_row_open_or_closed` (`projects_tests.rs`),
   `a_switch_or_a_typing_burst_in_projects_mode_puts_the_cursor_on_the_shown_sessions_row` (with a session held by its listed identity: red when the row is matched by slug alone),
+  `a_switch_of_session_in_the_mode_keeps_it`,
   `the_shown_report_is_covered_under_the_overview`, and the walk through the real helper under X11,
   `the_overview_follows_the_cursor_through_the_helper_under_x11` (the page is loaded once across the moves, and each
   fragment, `&keys` among them, reaches it as a `hashchange`; skipped where no helper is built, a failure where
