@@ -535,7 +535,7 @@ pub async fn handle_workspace_create(
         }
         req.project_root = folder.to_string_lossy().into_owned();
         if req.label.trim().is_empty() {
-            req.label = project_chat::folder_name(&req.project_name, &project.node);
+            req.label = project_chat::chat_name(&req.project_name, project);
         }
     }
 

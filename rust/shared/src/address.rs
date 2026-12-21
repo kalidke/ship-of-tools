@@ -102,13 +102,31 @@ fn depth(folder: &str) -> usize {
     folder.split('/').filter(|p| !p.is_empty()).count()
 }
 
+/// `remote`'s repository as two are compared: its address, whatever the capitals of the path. Of a stored address too, which
+/// is read as a remote is.
+fn compared(remote: &str) -> Option<String> {
+    repository_address(remote).map(|a| a.to_lowercase())
+}
+
+/// The top folder of a checkout of the repository at `address` among `places`: one with a remote of that address (compared as
+/// `owner` compares them), the folder less its path in the checkout. Of several the first by the bytes of its top, so every
+/// open of one address gives the same; `None` when no place is in a checkout of it.
+pub fn checkout_of(address: &str, places: &[Place]) -> Option<String> {
+    let wanted = compared(address)?;
+    let top = |place: &Place| match place.path {
+        "" => Some(place.folder.to_string()),
+        path => place.folder.strip_suffix(path)?.strip_suffix('/').filter(|top| !top.is_empty()).map(String::from),
+    };
+    places.iter().filter(|p| p.remotes.iter().any(|r| compared(r).as_ref() == Some(&wanted))).filter_map(top).min()
+}
+
 /// The owner of `place` among the copy's pointers, those of a retired or unknown node and the ended ones left out. A folder pointer names its
 /// address, and holds the session's folder when that is the address or inside it. A repository pointer holds it when its
 /// address (read as a remote would be, compared ignoring case) is that of one of the checkout's remotes and its `path`, whole
 /// repository when absent, is the session's path or a parent of it; it names the folder its `path` is in this checkout. The
 /// most specific folder named wins, in the one absolute depth; a tie between two nodes is `Several`, never a choice.
 pub fn owner(store: &Store, place: &Place) -> Owner {
-    let remotes: Vec<String> = place.remotes.iter().filter_map(|r| repository_address(r)).map(|a| a.to_lowercase()).collect();
+    let remotes: Vec<String> = place.remotes.iter().filter_map(|r| compared(r)).collect();
     let session_path: Vec<&str> = place.path.split('/').filter(|p| !p.is_empty()).collect();
     let text = |fields: &std::collections::BTreeMap<String, Value>, name: &str| match fields.get(name) {
         Some(Value::Text(t)) => Some(t.clone()),
@@ -129,7 +147,7 @@ pub fn owner(store: &Store, place: &Place) -> Owner {
                 (is_folder_address(folder) && inside).then(|| depth(folder))
             }
             "repository" => {
-                let Some(wanted) = repository_address(&address).map(|a| a.to_lowercase()) else { continue };
+                let Some(wanted) = compared(&address) else { continue };
                 let path = text(&pointer.fields, "path").unwrap_or_default();
                 let wanted_path: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
                 let held = remotes.contains(&wanted) && session_path.starts_with(&wanted_path);

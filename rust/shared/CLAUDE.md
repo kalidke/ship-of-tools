@@ -358,7 +358,8 @@ restart begins with no correction and no remembered address. The store has no ne
 
 ## The daemon's half
 `rust/backend/src/shared_service.rs` (the service, `SharedService`, one in the daemon's `Services`) and `shared_cli.rs`
-(`sotd shared join`, `node` and `invite`) make the daemon a client of one shared workspace. They are part of `sotd`, not of the crate, and
+(`sotd shared join`, `node` and `invite`), with `shared_suggest.rs` (what `git` says of the sessions' folders) and
+`shared_place.rs` (opening a place), make the daemon a client of one shared workspace. They are part of `sotd`, not of the crate, and
 call the crate only through its public items. The crate's guarantees above hold as the daemon uses them; these are the
 daemon's own.
 15. **One workspace per daemon, in one owner-only folder, and the daemon is the one opener of its store.** The folder is
@@ -612,6 +613,64 @@ daemon's own.
     none, the code left out of a refusal, `server_revision` left out, a tree of the wrong copy, the op left out of the
     dispatch). Limits: the tree is the copy's, which can trail the server by the link's delay; the daemon keeps nothing
     for a window between reads.
+23. **A place of a project is opened only as files of that project's chat, through a link the hub makes beneath the chat's
+    folder following no link.** `shared.open_place` (`{pointer}`, wire's guarantee 19; `SharedService::open_place` and
+    `shared_place.rs`) opens one place that `shared.projects` lists: the pointer is found among the places `project_tree`
+    gives, so there is no second rule of what is listed, and its type, address and path are the stored record's, never
+    the shown text. An unknown id, an ended pointer, a pointer of a node that is not listed and one that fits no group are
+    `not_listed`. The chat is the session rows holds for the pointer's own node in the joined workspace (`existing_chat`); a
+    project with none is `no_chat`, and another project's chat, or a session placed in the project, is never used. The
+    folder is one of this computer alone. A pointer of type `folder` is its address, when it is in the folder form
+    (`is_folder_address`) and the file system says it is a folder here, links followed: one not in the form is
+    `not_a_folder`, one that is no folder here `no_folder`. A pointer of type `repository` is the top folder of a checkout one of this daemon's
+    sessions works in, whatever project that session is in: `checkout_of(address, places)` (`address.rs`, a pure function beside `owner`,
+    which compares addresses as `owner` does) over what `git` said of every session's folder but the inert default anchor's, the
+    cached facts of guarantee 22's suggestion, asked with nothing of the store held; of several checkouts the first top folder by its
+    bytes, so an address opens the same one each time, and with none `no_checkout`. Any other type is `not_a_folder`.
+    The link is `<group>/<name>` in the chat's folder, made by rows (`ops/project_chat.rs`, `place_entry` and `link_place`)
+    through platform's `link_beneath` (its guarantee 17): the name is the chat folder's own filter over the address's last
+    part and the pointer's id, so nothing a member writes reaches it but ASCII letters, digits and hyphens. A link there
+    already naming the folder is left, one naming another is replaced, and what else stands at the name, or a link or a
+    file at the group's folder, is `in_the_way`, with words naming it, and is kept. The answer is the chat's session, the
+    link's node id (`files:<group>/<name>`, a repository pointer's path appended as given) and the folder, to show.
+    The boundary: a place is read only as files of its project's chat, through the files subsystem's own boundary. Its
+    folder is reached by a link the hub makes beneath the chat's root following no link, and every read and write of it is
+    the chat session's ordinary files request, whose resolver refuses `..`, a root and a drive in a node id, follows links
+    on a read and none on a write (files' contract). Nothing here compares a path's text to decide what is inside a root,
+    and no request carries a path: a member of the request other than `pointer` is not read. There is no list of allowed
+    folders: a place's folder is whatever its pointer names, opened only when a person asks, and the tree shows the address
+    before.
+    The look at the folder and the making of the link run on a blocking thread and are waited for 5 s (`FOLDER_BOUND`);
+    past it the answer is `slow`. Nothing is written to the shared workspace: the open reads the copy and writes the link
+    alone. Nothing removes a link: it stays after its pointer ended, its address changed or its folder went, and the next
+    open of a place whose folder changed replaces it. On a Windows hub a listed place of a project with a chat is
+    `not_built`, before its folder is looked at, since platform makes no link there; a refusal of `link_beneath` as
+    unsupported is the same `why`. A refusal of the whole op is `{error, code}` as `shared.projects` gives it: `not_joined`, `bad_request` (no `pointer`
+    as text) or `handler_error` (the store did not answer in 6 s, or the link failed for another reason than what stands
+    in its way).
+    Limits: a file of a place can be read and previewed through the chat's session and not saved from the window's editor,
+    since a write follows no link; the project's chat, an agent in that folder, edits through the link as any program does;
+    a place opens only on the daemon that answers, and only where its project has a chat; two places of one group whose
+    names and first 8 characters of id agree share one link, and the last opened holds it; the watcher never crosses a
+    file system (files' contract), so a place on another file system than the chat's folder is not watched; a folder on a
+    mount that does not answer holds its blocking thread until the system answers, and a link made after the answer `slow`
+    is still made; the first open of a repository waits up to 5 s for `git` where no answer is cached, and a checkout made after its session's
+    folder was asked is not found until the daemon starts again; a checkout whose top folder is gone is `no_checkout`, also when another stands;
+    a folder address with a trailing `/` is not in the form and is `not_a_folder`.
+    Tests, in `shared_service_tests.rs` over the fake server (all but the first two on Unix):
+    `an_open_without_a_pointer_is_a_bad_request_and_before_a_join_it_is_not_joined`,
+    `a_windows_hub_says_an_open_is_not_built` (Windows),
+    `a_place_opens_as_a_link_in_its_projects_chat_and_is_read_there_as_files` (also that the server hears no change),
+    `only_a_place_the_tree_lists_opens_and_only_in_its_own_projects_chat`,
+    `a_folder_place_is_its_address_here_and_a_repository_place_is_a_checkout_among_this_computers_sessions`,
+    `a_place_is_linked_only_beneath_its_projects_chat_and_every_other_spelling_is_refused` (the boundary, a case each),
+    `a_folder_that_does_not_answer_within_its_bound_is_slow` (held at the point `shared.open_place.folder`),
+    `a_link_stays_after_its_pointer_ends_and_one_whose_folder_changed_is_replaced_at_the_next_open`, and in
+    `shared_place_tests.rs` `an_unsupported_link_is_said_not_built`; the crate's
+    `a_repositorys_checkout_is_the_first_top_folder_whose_remotes_hold_its_address` (`src/address_tests.rs`); over a real
+    daemon, the op in `a_daemon_that_has_joined_nothing_answers_the_shared_verbs_not_joined_naming_the_command`
+    (`tests/page_channel.rs`), which proves it is in the dispatch. Each but the Windows one was seen red before the op was
+    built.
 
 ## Daemon tests
 `rust/backend/src/shared_service_tests.rs`, against a fake server of the test's own over loopback TLS 1.3 under the

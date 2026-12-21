@@ -1,5 +1,6 @@
 //! A project's chat, the session `workspace.create` makes for a project with no folder given: where its folder is, how
-//! it is made, and which session already is the project's chat on this computer.
+//! it is made, which session already is the project's chat on this computer, and the links to the project's places that
+//! are made in its folder when a person opens one.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -12,8 +13,8 @@ use crate::rows::{Workspace, Workspaces};
 const CHATS_FOLDER: &str = "sot-projects";
 /// The longest name part of a chat's folder name, in characters.
 const MAX_NAME_SLUG: usize = 40;
-/// How many characters of the node's id end the folder name.
-const NODE_PREFIX: usize = 8;
+/// How many characters of the node's or the pointer's id end the name.
+const ID_PREFIX: usize = 8;
 
 /// Whether `req` asks for a project's chat: it names a project, does not say no (`project_chat`), and gives no folder.
 pub(crate) fn is_project_chat(req: &WorkspaceCreateReq) -> bool {
@@ -28,24 +29,30 @@ fn keep_name_characters(text: &str) -> String {
     kept.trim_matches('-').to_string()
 }
 
-/// The name part of a chat's folder: the project's name through [`keep_name_characters`], at most 40 characters, and
-/// `project` when nothing is left.
-pub(crate) fn name_slug(name: &str) -> String {
+/// The name part of a chat's folder or a place's link: `name` through [`keep_name_characters`], at most 40 characters, and
+/// `or` when nothing is left.
+pub(crate) fn name_slug(name: &str, or: &str) -> String {
     let cut: String = keep_name_characters(name).chars().take(MAX_NAME_SLUG).collect();
     let slug = cut.trim_matches('-');
-    if slug.is_empty() { "project".to_string() } else { slug.to_string() }
+    if slug.is_empty() { or.to_string() } else { slug.to_string() }
 }
 
-/// The folder's name: the name part, a hyphen and the first 8 characters of the node's id that pass the same filter (`x`
-/// when none does), so two projects of one name get two folders.
-pub(crate) fn folder_name(name: &str, node: &str) -> String {
-    let prefix: String = keep_name_characters(node).chars().take(NODE_PREFIX).collect();
-    format!("{}-{}", name_slug(name), if prefix.is_empty() { "x" } else { &prefix })
+/// The name of a project's chat folder, and of a place's link in it: the name part (`or` when nothing is left of it), a
+/// hyphen and the first 8 characters of the node's or the pointer's id that pass the same filter (`x` when none does), so
+/// two of one name get two entries.
+fn folder_name(name: &str, id: &str, or: &str) -> String {
+    let prefix: String = keep_name_characters(id).chars().take(ID_PREFIX).collect();
+    format!("{}-{}", name_slug(name, or), if prefix.is_empty() { "x" } else { &prefix })
+}
+
+/// The name of a project's chat folder: its name's part, `project` when nothing is left, and its node's.
+pub(crate) fn chat_name(name: &str, project: &ProjectRef) -> String {
+    folder_name(name, &project.node, "project")
 }
 
 /// The chat folder of a project under `home`: `<home>/sot-projects/<name slug>-<node prefix>`.
 pub(crate) fn chat_folder(home: &Path, name: &str, project: &ProjectRef) -> PathBuf {
-    home.join(CHATS_FOLDER).join(folder_name(name, &project.node))
+    home.join(CHATS_FOLDER).join(chat_name(name, project))
 }
 
 /// Makes `folder` (a chat folder as `chat_folder` names it) and its parent through platform's one owner-only directory
@@ -62,6 +69,20 @@ pub(crate) fn make_chat_folder(folder: &Path) -> Result<(), String> {
 /// The row that is `project`'s chat on this computer: the marked row whose project it is.
 pub(crate) fn existing_chat(workspaces: &Workspaces, project: &ProjectRef) -> Option<Arc<Workspace>> {
     workspaces.list().into_iter().find(|w| w.project_chat && w.project().as_ref() == Some(project))
+}
+
+/// Where the link of a place goes in its chat's folder: `<group>/<name>`, the name made of the last part of the place's
+/// address and of its pointer's id by the chat folder's own filter, `place` when nothing of the address is left.
+pub(crate) fn place_entry(group: &str, last: &str, pointer: &str) -> String {
+    format!("{group}/{}", folder_name(last, pointer, "place"))
+}
+
+/// Makes the link `entry` (as [`place_entry`] names it) in `chat`'s folder, naming `folder`: beneath the root the chat's files
+/// resolve, following no link, the group's folder made when missing, a link of another folder replaced and a file or a
+/// folder at the name kept (platform's `link_beneath`). Nothing removes a link.
+pub(crate) fn link_place(chat: &Workspace, entry: &str, folder: &Path) -> std::io::Result<()> {
+    let files = chat.files_mode().map_err(|e| std::io::Error::other(format!("{e:#}")))?;
+    sot_platform::host::link_beneath(files.root_path(), entry, folder).map(|_| ())
 }
 
 /// The key of the claim that makes two creates of one project's chat take turns. It holds a `:`, which no slug does, so

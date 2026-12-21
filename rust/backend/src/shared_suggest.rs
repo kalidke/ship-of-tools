@@ -1,6 +1,7 @@
 //! The suggestion in `shared.projects`: for each of this daemon's rows that has no project, the project of the shared
 //! workspace whose pointers hold the row's folder, as the crate's one `owner` rule decides. The folder's checkout is read
 //! from `git` once for each row in the life of the daemon; a suggestion places nothing (shared's contract, the daemon's half).
+//! The same facts, of every row, say which checkouts this computer has for `shared.open_place` (`shared_place.rs`).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -60,10 +61,21 @@ impl Suggest {
         rows.list().into_iter().filter(|w| !rows.is_inert_default_anchor(w) && w.project().is_none()).collect()
     }
 
-    /// Where each candidate's folder is in git, as far as it is known, each row asked of `git` once (a second reader waits for
-    /// the first's answer) and all the rows at once. The rows that gave nothing are left out.
+    /// Where each candidate's folder is in git.
     pub(crate) async fn found(&self, rows: &Workspaces) -> Vec<(String, Found)> {
-        let asks = Self::candidates(rows).into_iter().map(|row| {
+        self.asked(Self::candidates(rows)).await
+    }
+
+    /// Where the folder of every row is in git, whatever its project, the inert default anchor's left out: the checkouts of
+    /// this computer a repository of the shared workspace is looked for among.
+    pub(crate) async fn checkouts(&self, rows: &Workspaces) -> Vec<(String, Found)> {
+        self.asked(rows.list().into_iter().filter(|w| !rows.is_inert_default_anchor(w)).collect()).await
+    }
+
+    /// Where the folder of each of `these` is in git, as far as it is known, each row asked of `git` once (a second reader
+    /// waits for the first's answer) and all the rows at once. The rows that gave nothing are left out.
+    async fn asked(&self, these: Vec<Arc<Workspace>>) -> Vec<(String, Found)> {
+        let asks = these.into_iter().map(|row| {
             let (cell, git, bound) = (self.cell(&row), self.git.clone(), self.bound);
             async move {
                 let found = cell

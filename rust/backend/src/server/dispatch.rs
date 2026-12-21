@@ -393,6 +393,8 @@ async fn serve(frame: Frame, shared: &Shared) -> Result<HandlerOutput> {
         op::SHARED_ROW_CHANGE => crate::shared_service::row_change_op(req_id, payload, shared_ws, workspaces).await,
         // A window's read of the hub's project tree: a job as well, waiting on the store.
         op::SHARED_PROJECTS => crate::shared_service::projects_op(req_id, payload, shared_ws, workspaces).await,
+        // A place opened as files of its project's chat: a job, waiting on the store, on `git` and on a folder that may be a mount.
+        op::SHARED_OPEN_PLACE => crate::shared_service::open_place_op(req_id, payload, shared_ws, workspaces).await,
         other => {
             tracing::warn!(op = %other, "unknown op");
             let payload = serde_json::json!({ "error": format!("unknown op: {other}") });

@@ -644,7 +644,7 @@ async fn a_post_cannot_set_the_shared_right_and_a_page_it_opens_or_embeds_has_no
 
 /// A daemon with nothing joined always has the shared operations: each verb answers `not_joined` from them, with words
 /// naming the command, and the daemon's own ops say so and refuse text that is no invitation; a window's read of the project
-/// tree says it too.
+/// tree and its open of a place say it too.
 #[tokio::test]
 async fn a_daemon_that_has_joined_nothing_answers_the_shared_verbs_not_joined_naming_the_command() {
     let _serial = SERIAL.lock().await;
@@ -667,10 +667,13 @@ async fn a_daemon_that_has_joined_nothing_answers_the_shared_verbs_not_joined_na
         let said = call(&mut a, 32 + n as u64, verb, payload).await;
         assert!(said.payload["error"].as_str().unwrap().contains("sotd shared join"), "{said:?}");
     }
-    // A window's read of the project tree reaches the daemon's own handler (not the unknown-op answer) and says the same.
-    let tree = call(&mut a, 34, op::SHARED_PROJECTS, json!({})).await;
-    assert_eq!(tree.payload["code"], "not_joined", "{tree:?}");
-    assert!(tree.payload["error"].as_str().unwrap().contains("sotd shared join"), "{tree:?}");
+    // A window's read of the project tree and its open of a place reach the daemon's own handlers (not the unknown-op
+    // answer) and say the same.
+    for (n, verb, payload) in [(34, op::SHARED_PROJECTS, json!({})), (35, op::SHARED_OPEN_PLACE, json!({"pointer": "0".repeat(32)}))] {
+        let said = call(&mut a, n, verb, payload).await;
+        assert_eq!(said.payload["code"], "not_joined", "{said:?}");
+        assert!(said.payload["error"].as_str().unwrap().contains("sotd shared join"), "{said:?}");
+    }
 }
 
 /// The page's read of the project tree needs the shared right (403 `no_shared_scope`) and, with nothing joined, says

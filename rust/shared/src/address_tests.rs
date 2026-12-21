@@ -3,7 +3,7 @@
 
 use serde_json::Value as Json;
 
-use crate::{is_folder_address, is_repo_path, owner, repository_address, Owner, Place, Record, Store, Value};
+use crate::{checkout_of, is_folder_address, is_repo_path, owner, repository_address, Owner, Place, Record, Store, Value};
 
 const WS: &str = "0f1e2d3c4b5a69788796a5b4c3d2e1f0";
 const ME: &str = "a1a2a3a4a5a6a7a8a9aaabacadaeaf00";
@@ -167,4 +167,27 @@ fn a_remote_matches_ignoring_the_case_of_its_path_on_either_side() {
     assert_eq!(owner(&store, &at("/p", "", &remotes(&["git@forge.example:acme/widget.jl.git"]))), Owner::Node(a.clone()));
     assert_eq!(owner(&store, &at("/p", "", &remotes(&["ssh://git@FORGE.EXAMPLE/ACME/WIDGET.JL"]))), Owner::Node(a.clone()));
     assert_eq!(owner(&store, &at("/p", "", &remotes(&["git@forge.example:acme/widget.git"]))), Owner::None);
+}
+
+/// A repository's checkout among the sessions' places: one with a remote of the address in any form, whatever its capitals,
+/// given by its top folder also for a session below it; of several the first top folder by its bytes; none otherwise.
+#[test]
+fn a_repositorys_checkout_is_the_first_top_folder_whose_remotes_hold_its_address() {
+    let address = "forge.example/acme/widget";
+    for remote in ["https://forge.example/acme/widget.git", "ssh://git@forge.example:22/acme/widget", "git@Forge.Example:Acme/Widget.git"] {
+        let r = remotes(&["https://forge.example/acme/mirror", remote]);
+        assert_eq!(checkout_of(address, &[at("/work/widget", "", &r)]).as_deref(), Some("/work/widget"), "{remote}");
+        assert_eq!(checkout_of("https://FORGE.example/ACME/widget.git", &[at("/work/widget", "", &r)]).as_deref(), Some("/work/widget"), "{remote}");
+    }
+    let r = remotes(&["https://forge.example/acme/widget"]);
+    assert_eq!(checkout_of(address, &[at("/work/widget/src/deep", "src/deep", &r)]).as_deref(), Some("/work/widget"));
+    let other = remotes(&["https://forge.example/acme/widget2"]);
+    let places = [at("/a/other", "", &other), at("/work/widget-b/src", "src", &r), at("/work/widget-a", "", &r), at("/work/Widget", "", &r), at("/work/widget-a/z", "z", &r)];
+    assert_eq!(checkout_of(address, &places).as_deref(), Some("/work/Widget"), "the first by its bytes, not the first asked");
+    assert_eq!(checkout_of(address, &places[..3]).as_deref(), Some("/work/widget-a"));
+    // No match: another repository, no remote, an address that names no repository, a path that is not the folder's end.
+    assert_eq!(checkout_of(address, &places[..1]), None);
+    assert_eq!(checkout_of(address, &[at("/work/widget", "", &[])]), None);
+    assert_eq!(checkout_of("not a repository", &places), None);
+    assert_eq!(checkout_of(address, &[at("/work/widget", "src", &r)]), None);
 }

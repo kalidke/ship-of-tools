@@ -25,18 +25,19 @@ fn a_create_is_a_project_chat_only_with_a_project_no_folder_and_no_refusal() {
 /// same filter, so nothing a name or an id holds, a separator or a dot dot included, reaches the path.
 #[test]
 fn a_folder_name_holds_only_letters_digits_and_hyphens() {
-    assert_eq!(name_slug("Atlas Run 2"), "atlasrun2");
-    assert_eq!(name_slug("--Atlas--"), "atlas");
-    assert_eq!(name_slug("../../etc"), "etc");
-    assert_eq!(name_slug("\u{e9}\u{4e2d}!"), "project");
-    assert_eq!(name_slug(""), "project");
-    assert_eq!(name_slug(&"a".repeat(80)), "a".repeat(40));
-    assert_eq!(name_slug(&format!("{}-{}", "a".repeat(39), "b")), "a".repeat(39), "a hyphen the cut leaves last is dropped");
-    assert_eq!(folder_name("Atlas", "0123456789abcdef"), "atlas-01234567");
-    assert_eq!(folder_name("Atlas", "AB/../cd-ef.gh0123"), "atlas-abcd-efg");
-    assert_eq!(folder_name("", "///"), "project-x");
+    assert_eq!(name_slug("Atlas Run 2", "project"), "atlasrun2");
+    assert_eq!(name_slug("--Atlas--", "project"), "atlas");
+    assert_eq!(name_slug("../../etc", "project"), "etc");
+    assert_eq!(name_slug("\u{e9}\u{4e2d}!", "project"), "project");
+    assert_eq!(name_slug("", "project"), "project");
+    assert_eq!(name_slug(&"a".repeat(80), "project"), "a".repeat(40));
+    assert_eq!(name_slug(&format!("{}-{}", "a".repeat(39), "b"), "project"), "a".repeat(39), "a hyphen the cut leaves last is dropped");
+    assert_eq!(folder_name("Atlas", "0123456789abcdef", "project"), "atlas-01234567");
+    assert_eq!(folder_name("Atlas", "AB/../cd-ef.gh0123", "project"), "atlas-abcd-efg");
+    assert_eq!(folder_name("", "///", "project"), "project-x");
+    assert_eq!(folder_name("..", "0123456789", "place"), "place-01234567", "a place's link has a word of its own");
     for hostile in ["../x", "a/b", "a\\b", "x\0y", ".."] {
-        let name = folder_name(hostile, hostile);
+        let name = folder_name(hostile, hostile, "place");
         assert!(name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'), "{hostile:?} gave {name:?}");
     }
     let home = Path::new("/home/u");

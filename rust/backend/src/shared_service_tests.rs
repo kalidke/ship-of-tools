@@ -1578,3 +1578,382 @@ async fn a_folder_in_no_checkout_or_held_equally_by_two_projects_is_suggested_no
     row_in(&rows, "plain", plain.path());
     assert_eq!(suggested(&tree_of(&service, json!({}), &rows).await), vec![]);
 }
+
+/// A pointer's id by number, whose first characters are its own, since a place's link is named by them.
+fn pid(n: u32) -> String {
+    format!("{n:08x}{n:024x}")
+}
+
+/// A pointer of `node`, with a role and a path where they are not empty.
+fn place(n: u32, node: &str, kind: &str, role: &str, address: &str, path: &str) -> Json {
+    let mut fields = json!({ "node": node, "type": kind, "address": address });
+    for (name, value) in [("role", role), ("path", path)] {
+        if !value.is_empty() {
+            fields[name] = json!(value);
+        }
+    }
+    record("pointer", &pid(n), fields)
+}
+
+/// Two projects, a retired one, and these pointers, in a service that has read them, with the server it is joined to.
+async fn placed(pointers: Vec<Json>) -> (Fake, tempfile::TempDir, Arc<SharedService>) {
+    let nodes = vec![node(NODE_A, "project", "Atlas", None), node(NODE_B, "project", "Beacon", None), node(NODE_OLD, "project", "Old", Some("retired"))];
+    let server = fake(recording(whole_with([nodes, pointers].concat()), Arc::new(AtomicBool::new(true)), None)).await;
+    let (dir, service) = ready(&server).await;
+    (server, dir, service)
+}
+
+/// The project's chat, a session of these rows in `folder`.
+fn chat_in(rows: &Workspaces, folder: &std::path::Path, node: &str) -> Arc<crate::rows::Workspace> {
+    let mut row = crate::rows::Workspace::from_label(&format!("chat-{node}"), folder.to_path_buf(), false, "none".into(), String::new(), String::new());
+    row.project_chat = true;
+    *row.project.lock().unwrap() = Some(sot_protocol::ProjectRef { workspace: WS.into(), node: node.into() });
+    rows.insert(row)
+}
+
+/// `shared.open_place` through the op, as a window's request reaches it: the reply's payload.
+async fn open(service: &Arc<SharedService>, rows: &Workspaces, payload: Json) -> Json {
+    let frames = open_place_op(1, payload, service, rows).await.unwrap();
+    assert_eq!((frames.len(), frames[0].0.op.as_str()), (1, "shared.open_place"));
+    frames[0].0.payload.clone()
+}
+
+async fn open_it(service: &Arc<SharedService>, rows: &Workspaces, n: u32) -> Json {
+    open(service, rows, json!({ "pointer": pid(n) })).await
+}
+
+fn shut(why: &str) -> Json {
+    json!({ "ok": true, "opened": false, "why": why })
+}
+
+fn scratch() -> (tempfile::TempDir, PathBuf) {
+    let dir = tempfile::Builder::new().prefix("sot-place-").tempdir().unwrap();
+    let path = std::fs::canonicalize(dir.path()).unwrap();
+    (dir, path)
+}
+
+/// Everything under `dir`, no link followed: each entry's path with a file's text, a link's target or nothing for a folder.
+#[cfg(unix)]
+fn standing(dir: &Path) -> Vec<(PathBuf, String)> {
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        let kind = std::fs::symlink_metadata(&path).unwrap().file_type();
+        if kind.is_symlink() {
+            found.push((path.clone(), format!("-> {}", std::fs::read_link(&path).unwrap().display())));
+        } else if kind.is_dir() {
+            found.push((path.clone(), String::new()));
+            found.extend(standing(&path));
+        } else {
+            found.push((path.clone(), String::from_utf8_lossy(&std::fs::read(&path).unwrap()).to_string()));
+        }
+    }
+    found.sort();
+    found
+}
+
+/// What the row's files list at `node_id`, as the window's `tree.children` reads them, or the refusal's words.
+#[cfg(unix)]
+fn listed_at(row: &crate::rows::Workspace, node_id: &str) -> Result<Vec<String>, String> {
+    let children = row.files_mode().unwrap().children_of(node_id).map_err(|e| format!("{e:#}"))?;
+    Ok(children.into_iter().map(|c| c.id).collect())
+}
+
+/// A place of a project opens as a link in the folder of the project's chat and is read there as the chat's own files: a
+/// folder by its address and a repository by the checkout one of this computer's sessions works in; one of another type is
+/// no folder. Opened again it is the same place, nothing outside the chat's folder is written, and the server hears nothing.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_place_opens_as_a_link_in_its_projects_chat_and_is_read_there_as_files() {
+    let ((_a, home), (_b, data)) = (scratch(), scratch());
+    let run = data.join("Run 3");
+    std::fs::create_dir(&run).unwrap();
+    std::fs::write(run.join("frames.txt"), "frames").unwrap();
+    let widget = checkout("git@forge.example:acme/widget.git");
+    std::fs::create_dir(widget.path().join("analysis")).unwrap();
+    std::fs::write(widget.path().join("analysis/fit.jl"), "fit").unwrap();
+    let top = std::fs::canonicalize(widget.path()).unwrap();
+    let (server, _dir, service) = placed(vec![
+        place(1, NODE_A, "folder", "data", run.to_str().unwrap(), ""),
+        place(2, NODE_A, "repository", "", "forge.example/acme/widget", "analysis"),
+        place(3, NODE_A, "web page", "references", "https://forge.example/notes", ""),
+    ])
+    .await;
+    let rows = Workspaces::new();
+    let chat = chat_in(&rows, &home, NODE_A);
+    let works = row_in(&rows, "widget", &widget.path().join("analysis"));
+    *works.project.lock().unwrap() = Some(sot_protocol::ProjectRef { workspace: WS.into(), node: NODE_B.into() });
+    let outside = (standing(&data), standing(&top));
+
+    let folder = open_it(&service, &rows, 1).await;
+    assert_eq!(folder, json!({ "ok": true, "opened": true, "workspace_id": chat.workspace_id, "node_id": "files:data/run3-00000001", "folder": run }));
+    let code = open_it(&service, &rows, 2).await;
+    assert_eq!(code, json!({ "ok": true, "opened": true, "workspace_id": chat.workspace_id, "node_id": "files:code/widget-00000002/analysis", "folder": top }));
+    assert_eq!(open_it(&service, &rows, 3).await, shut("not_a_folder"));
+    assert_eq!(listed_at(&chat, folder["node_id"].as_str().unwrap()), Ok(vec!["files:data/run3-00000001/frames.txt".to_string()]));
+    assert_eq!(listed_at(&chat, code["node_id"].as_str().unwrap()), Ok(vec!["files:code/widget-00000002/analysis/fit.jl".to_string()]));
+
+    let link = home.join("data/run3-00000001");
+    let made = |at: &Path| std::os::unix::fs::MetadataExt::ino(&std::fs::symlink_metadata(at).unwrap());
+    let (before, first) = (standing(&home), made(&link));
+    assert_eq!((open_it(&service, &rows, 1).await, open_it(&service, &rows, 2).await), (folder, code));
+    assert_eq!((standing(&home), made(&link)), (before, first), "a second open leaves the link as it was");
+    assert_eq!(standing(&home).into_iter().map(|(path, _)| path).collect::<Vec<_>>(), ["code", "code/widget-00000002", "data", "data/run3-00000001"].map(|p| home.join(p)));
+    assert_eq!((standing(&data), standing(&top)), outside, "nothing is written outside the chat's folder");
+    assert_eq!(server.count("/v1/change"), 0, "the server is sent no change");
+}
+
+/// A request without a pointer's id as text is a bad request, and with nothing joined every open says so with the page
+/// verbs' words.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_open_without_a_pointer_is_a_bad_request_and_before_a_join_it_is_not_joined() {
+    let service = SharedService::new(tempfile::tempdir().unwrap().path().join("shared"));
+    let rows = Workspaces::new();
+    for payload in [json!({}), json!({ "pointer": 3 }), json!({ "pointer": null })] {
+        let said = open(&service, &rows, payload.clone()).await;
+        assert_eq!((said["code"].as_str(), said.get("ok")), (Some("bad_request"), None), "{payload}: {said}");
+    }
+    let said = open_it(&service, &rows, 1).await;
+    assert_eq!(said["code"], json!("not_joined"), "{said}");
+    assert!(said["error"].as_str().unwrap().contains("sotd shared join"), "{said}");
+}
+
+/// A Windows hub makes no link, so a listed place of a project with a chat is not built there, whatever its address names; one
+/// that is not listed, and one with no chat, are said as anywhere.
+#[cfg(windows)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_windows_hub_says_an_open_is_not_built() {
+    let (_a, home) = scratch();
+    let (_server, _dir, service) = placed(vec![
+        place(1, NODE_A, "folder", "data", "/srv/data/run3", ""),
+        place(2, NODE_A, "repository", "", "forge.example/acme/widget", ""),
+        place(3, NODE_B, "folder", "data", "/srv/data/run3", ""),
+    ])
+    .await;
+    let rows = Workspaces::new();
+    chat_in(&rows, &home, NODE_A);
+    for (n, why) in [(1, "not_built"), (2, "not_built"), (3, "no_chat"), (4, "not_listed")] {
+        assert_eq!(open_it(&service, &rows, n).await, shut(why), "place {n}");
+    }
+    assert_eq!(std::fs::read_dir(&home).unwrap().count(), 0);
+}
+
+/// Only what `shared.projects` lists opens, and only in the chat of the pointer's own project: another project's chat on
+/// the same computer is never used, a session placed in the project is no chat of it, and nothing is made for a refusal.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn only_a_place_the_tree_lists_opens_and_only_in_its_own_projects_chat() {
+    let ((_a, home), (_b, data), (_c, plain)) = (scratch(), scratch(), scratch());
+    let at = data.to_str().unwrap();
+    let mut ended = place(2, NODE_B, "folder", "data", at, "");
+    ended["fields"]["state"] = json!("ended");
+    let (_server, _dir, service) = placed(vec![
+        place(1, NODE_A, "folder", "data", at, ""),
+        ended,
+        place(3, NODE_OLD, "folder", "data", at, ""),
+        place(4, NODE_B, "folder", "", at, ""),
+        place(5, NODE_B, "folder", "data", at, ""),
+    ])
+    .await;
+    let rows = Workspaces::new();
+    let beacon = chat_in(&rows, &home, NODE_B);
+    let member = row_in(&rows, "member", &plain);
+    *member.project.lock().unwrap() = Some(sot_protocol::ProjectRef { workspace: WS.into(), node: NODE_A.into() });
+    for (n, what) in [(9, "an unknown id"), (2, "an ended pointer"), (3, "a retired node's"), (4, "one that fits no group")] {
+        assert_eq!(open_it(&service, &rows, n).await, shut("not_listed"), "{what}");
+    }
+    assert_eq!(open_it(&service, &rows, 1).await, shut("no_chat"), "the project has no chat, though another has one and a session works for it");
+    assert_eq!((standing(&home), standing(&plain)), (vec![], vec![]));
+    let opened = open_it(&service, &rows, 5).await;
+    assert_eq!((opened["opened"].clone(), opened["workspace_id"].as_str()), (json!(true), Some(beacon.workspace_id.as_str())), "{opened}");
+}
+
+/// Where a place's folder is: a folder pointer's own address when it is a folder here, a repository's the top of a checkout
+/// one of this daemon's sessions works in, whatever project that session is in, and the first by its top folder of several.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_folder_place_is_its_address_here_and_a_repository_place_is_a_checkout_among_this_computers_sessions() {
+    let ((_a, home), (_b, data)) = (scratch(), scratch());
+    std::fs::write(data.join("a-file"), "x").unwrap();
+    let under = |name: &str| data.join(name).to_str().unwrap().to_string();
+    let (_server, _dir, service) = placed(vec![
+        place(1, NODE_A, "folder", "data", data.to_str().unwrap(), ""),
+        place(2, NODE_A, "folder", "data", &under("missing"), ""),
+        place(3, NODE_A, "folder", "data", &under("a-file"), ""),
+        place(4, NODE_A, "repository", "", "forge.example/Acme/Widget", ""),
+        place(5, NODE_A, "repository", "", "forge.example/acme/other", ""),
+        place(6, NODE_A, "repository", "", "not a repository", ""),
+    ])
+    .await;
+    let rows = Workspaces::new();
+    chat_in(&rows, &home, NODE_A);
+    let folder = async |n: u32| open_it(&service, &rows, n).await["folder"].clone();
+    assert_eq!(folder(1).await, json!(data));
+    for n in [2, 3] {
+        assert_eq!(open_it(&service, &rows, n).await, shut("no_folder"), "place {n}");
+    }
+    assert_eq!(open_it(&service, &rows, 4).await, shut("no_checkout"), "no session works in it yet");
+    let checkouts = [checkout("https://forge.example/acme/widget.git"), checkout("ssh://git@forge.example/acme/widget")];
+    let mut tops: Vec<PathBuf> = checkouts.iter().map(|c| std::fs::canonicalize(c.path()).unwrap()).collect();
+    tops.sort();
+    // The later one's session first, in a folder below its top, placed in another project.
+    let below = tops[1].join("src");
+    std::fs::create_dir(&below).unwrap();
+    let works = row_in(&rows, "later", &below);
+    *works.project.lock().unwrap() = Some(sot_protocol::ProjectRef { workspace: WS.into(), node: NODE_B.into() });
+    assert_eq!(folder(4).await, json!(tops[1]), "its one checkout, at its top");
+    row_in(&rows, "first", &tops[0]);
+    assert_eq!(folder(4).await, json!(tops[0]), "the first of two by its top folder");
+    for n in [5, 6] {
+        assert_eq!(open_it(&service, &rows, n).await, shut("no_checkout"), "place {n}");
+    }
+}
+
+/// The boundary a place is read through, one case each: what the open makes in the chat's folder, what it answers, and that
+/// nothing outside the chat's folder and the place's is read or written.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_place_is_linked_only_beneath_its_projects_chat_and_every_other_spelling_is_refused() {
+    use std::os::unix::fs::symlink;
+    let ((_a, home), (_b, data), (_c, other)) = (scratch(), scratch(), scratch());
+    std::fs::write(data.join("frames.txt"), "frames").unwrap();
+    std::fs::write(other.join("private.txt"), "private").unwrap();
+    // The checkout has a folder beside it, which a path of `../..` would reach.
+    let (_d, beside) = scratch();
+    let top = beside.join("widget");
+    std::fs::create_dir(&top).unwrap();
+    std::fs::write(beside.join("secret.txt"), "secret").unwrap();
+    std::fs::create_dir(top.join("etc")).unwrap();
+    std::fs::write(top.join("etc/own.txt"), "own").unwrap();
+    for args in [vec!["init", "-q"], vec!["remote", "add", "origin", "https://forge.example/acme/widget.git"]] {
+        sot_platform::test_wait::run_within(std::process::Command::new("git").current_dir(&top).args(args), Duration::from_secs(30)).ok();
+    }
+    // Addresses that name another computer or no absolute folder.
+    let elsewhere = ["//host/share/x", "\\\\host\\share\\x", "host:/srv/x", "file://host/srv/x", "smb://host/x", "srv/x", "/srv/../etc", ""];
+    let mut pointers: Vec<Json> = elsewhere.iter().enumerate().map(|(n, address)| place(n as u32, NODE_A, "folder", "data", address, "")).collect();
+    let paths = ["../..", "/etc", "a/../../.."];
+    pointers.extend(paths.iter().enumerate().map(|(n, path)| place(20 + n as u32, NODE_A, "repository", "", "forge.example/acme/widget", path)));
+    let at = data.to_str().unwrap();
+    pointers.extend([place(30, NODE_A, "folder", "data", at, ""), place(31, NODE_A, "folder", "results", at, ""), place(32, NODE_A, "folder", "references", at, "")]);
+    let (_server, _dir, service) = placed(pointers).await;
+    let rows = Workspaces::new();
+    let chat = chat_in(&rows, &home, NODE_A);
+    row_in(&rows, "widget", &top);
+    let outside = (standing(&data), standing(&other), standing(&beside));
+    let files = chat.files_mode().unwrap();
+
+    for (n, address) in elsewhere.iter().enumerate() {
+        assert_eq!(open_it(&service, &rows, n as u32).await, shut("not_a_folder"), "{address:?}");
+    }
+    assert_eq!(standing(&home), vec![], "an address that is no folder's makes nothing");
+
+    // A repository's path that leads out of it, or is rooted: the node lists nothing outside the checkout or is refused.
+    for (n, path) in paths.iter().enumerate() {
+        let said = open_it(&service, &rows, 20 + n as u32).await;
+        assert_eq!(said["node_id"], json!(format!("files:code/widget-{}/{path}", &pid(20 + n as u32)[..8])), "{said}");
+        match listed_at(&chat, said["node_id"].as_str().unwrap()) {
+            Ok(listed) => assert_eq!((*path, listed.len(), listed[0].ends_with("/etc/own.txt")), ("/etc", 1, true), "{listed:?}"),
+            Err(words) => assert!(path.contains("..") && words.contains("parent-dir"), "{path}: {words}"),
+        }
+    }
+
+    // The group's folder is a link that leads out, or a file; the name holds a file or a folder: all kept, nothing made.
+    symlink(&other, home.join("data")).unwrap();
+    std::fs::write(home.join("results"), "mine").unwrap();
+    let name = |n: u32| format!("{}-{}", crate::rows::ops::project_chat::name_slug(data.file_name().unwrap().to_str().unwrap(), "place"), &pid(n)[..8]);
+    let kept = standing(&home);
+    for (n, entry) in [(30, "data"), (31, "results")] {
+        let said = open_it(&service, &rows, n).await;
+        assert_eq!((said["opened"].clone(), said["why"].as_str()), (json!(false), Some("in_the_way")), "{said}");
+        assert!(said["words"].as_str().unwrap().contains(entry), "{said}");
+    }
+    assert_eq!(standing(&home), kept);
+    let at_name = home.join("references").join(name(32));
+    std::fs::create_dir(home.join("references")).unwrap();
+    for folder in [false, true] {
+        if folder { std::fs::create_dir(&at_name).unwrap() } else { std::fs::write(&at_name, "mine").unwrap() }
+        let kept = standing(&home);
+        let said = open_it(&service, &rows, 32).await;
+        assert_eq!(said["why"], json!("in_the_way"), "{said}");
+        assert!(said["words"].as_str().unwrap().contains(&name(32)), "{said}");
+        assert_eq!(standing(&home), kept);
+        if folder { std::fs::remove_dir(&at_name).unwrap() } else { std::fs::remove_file(&at_name).unwrap() }
+    }
+
+    // A link at the name that leads elsewhere is replaced, and where it led is untouched.
+    symlink(&other, &at_name).unwrap();
+    let asked = json!({ "pointer": pid(32), "row": "other", "workspace_id": "other", "path": "../..", "address": other });
+    let said = open(&service, &rows, asked).await;
+    assert_eq!((said["node_id"].clone(), said["folder"].clone()), (json!(format!("files:references/{}", name(32))), json!(data)), "only the pointer of a request is read");
+    assert_eq!(std::fs::read_link(&at_name).unwrap(), data);
+    // Read through the chat's files the place lists its own, and nothing above it or beside the chat; a save through it writes
+    // nothing (the files contract's rule, held by its own tests, seen here at a place's link).
+    let node = said["node_id"].as_str().unwrap().to_string();
+    assert_eq!(listed_at(&chat, &node), Ok(vec![format!("{node}/frames.txt")]));
+    for spelled in [format!("{node}/../../.."), format!("{node}/.."), "files:/etc".to_string()] {
+        assert!(listed_at(&chat, &spelled).is_err(), "{spelled}");
+    }
+    assert!(files.write(&format!("{node}/notes.txt"), b"x").is_err());
+    assert_eq!((standing(&data), standing(&other), standing(&beside)), outside, "nothing outside the chat's folder is written");
+}
+
+/// A folder that does not answer within its bound is said to be slow, and nothing is waited for past it: the look is held,
+/// with a bound of its own.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_folder_that_does_not_answer_within_its_bound_is_slow() {
+    let ((_a, home), (_b, data)) = (scratch(), scratch());
+    // An id only this test's arrival carries at the hold point.
+    let id = 0x5107;
+    let (_server, _dir, service) = placed(vec![place(id, NODE_A, "folder", "data", data.to_str().unwrap(), "")]).await;
+    let rows = Workspaces::new();
+    chat_in(&rows, &home, NODE_A);
+    let arm = sot_platform::test_hold::Holds::here().arm("shared.open_place.folder").key(pid(id)).hold(1);
+    let said = service.open_place(&pid(id), &rows, Duration::from_millis(50)).await.ok();
+    assert_eq!(said, Some(shut("slow")));
+    arm.reached_async(0).await;
+    assert_eq!(standing(&home), vec![], "nothing was made while the folder did not answer");
+    arm.release(0);
+}
+
+/// A link stays in the chat's folder when its pointer has ended, and the next open of a place whose folder changed replaces
+/// it; nothing about either goes to the server.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_link_stays_after_its_pointer_ends_and_one_whose_folder_changed_is_replaced_at_the_next_open() {
+    let ((_a, home), (_b, data)) = (scratch(), scratch());
+    // Two folders of one name, so the place keeps its link's name when its address changes from one to the other.
+    let folders = ["one/run", "two/run"].map(|f| data.join(f));
+    folders.iter().for_each(|f| std::fs::create_dir_all(f).unwrap());
+    let first = place(1, NODE_A, "folder", "data", folders[0].to_str().unwrap(), "");
+    let moved = place(1, NODE_A, "folder", "data", folders[1].to_str().unwrap(), "");
+    let mut ended = moved.clone();
+    ended["fields"]["state"] = json!("ended");
+    // Each step the test takes lets the server's held read answer with one more record.
+    let step = Arc::new(AtomicUsize::new(0));
+    let (shown, whole) = (step.clone(), whole_with(vec![node(NODE_A, "project", "Atlas", None), first]));
+    let server = fake(move |seen| match (seen.path.as_str(), seen.body["since"].as_str()) {
+        ("/v1/read", None) => Some((200, whole.clone())),
+        ("/v1/read", Some("s1")) if shown.load(Ordering::SeqCst) >= 1 => Some((200, json!({ "since": "s2", "records": [moved] }))),
+        ("/v1/read", Some("s2")) if shown.load(Ordering::SeqCst) >= 2 => Some((200, json!({ "since": "s3", "records": [ended] }))),
+        ("/v1/read", _) => None,
+        _ => normal(seen),
+    })
+    .await;
+    let (_dir, service) = ready(&server).await;
+    let rows = Workspaces::new();
+    chat_in(&rows, &home, NODE_A);
+    let link = home.join("data/run-00000001");
+    assert_eq!(open_it(&service, &rows, 1).await["folder"], json!(folders[0]));
+    assert_eq!(std::fs::read_link(&link).unwrap(), folders[0]);
+    step.store(1, Ordering::SeqCst);
+    until("the pointer's new address", async || tree(&service, json!({})).await["nodes"][NODE_A]["places"][0]["address"] == json!(folders[1])).await;
+    assert_eq!(std::fs::read_link(&link).unwrap(), folders[0], "nothing moves the link but an open");
+    assert_eq!(open_it(&service, &rows, 1).await["folder"], json!(folders[1]));
+    assert_eq!(std::fs::read_link(&link).unwrap(), folders[1]);
+    step.store(2, Ordering::SeqCst);
+    until("the pointer's end", async || tree(&service, json!({})).await["nodes"][NODE_A].get("places").is_none()).await;
+    assert_eq!(open_it(&service, &rows, 1).await, shut("not_listed"));
+    assert_eq!(std::fs::read_link(&link).unwrap(), folders[1], "the link stays");
+    assert_eq!(server.count("/v1/change"), 0);
+}

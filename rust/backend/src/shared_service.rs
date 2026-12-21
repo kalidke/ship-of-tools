@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sot_platform::host::{read_regular, write_durable_private};
 use sot_protocol::reply::HandlerOutput;
-use sot_protocol::{op, Frame};
+use sot_protocol::{op, Frame, ProjectRef};
 use sot_shared::{is_folder_address, is_id, is_repo_path, needs_revision, new_id, owner, project_tree, settable, Owner, Place, Client, Code, Invitation, Joined, Key, Link, LinkState, Offer, Pin, Record, Refusal, Refused, Set, SharedStore, Store, StoreError, Terms};
 use sot_shared::Value as Field;
 use tokio::runtime::Handle;
@@ -23,6 +23,8 @@ use crate::lifecycle::retire::Participant;
 use crate::rows::handle::bound_handle;
 use crate::rows::Workspaces;
 use crate::pages::site::verbs::{SharedAnswer, SharedCode, SharedOps, SharedRefusal};
+use crate::rows::ops::project_chat::existing_chat;
+use crate::shared_place::{listed, opened, Stop, FOLDER_BOUND};
 use crate::shared_suggest::{Found, Suggest};
 
 /// The one small file of a joined workspace, beside its key and the store's two files.
@@ -75,7 +77,7 @@ pub(crate) struct SharedService {
     closed: AtomicBool,
     /// The running workspace the end let go of, which is retired once nothing holds it.
     ended: Mutex<Weak<Running>>,
-    /// What `git` said of each row's folder, for `shared.projects`' `suggested` (`shared_suggest.rs`).
+    /// What `git` said of each row's folder, for `shared.projects`' `suggested` and `shared.open_place` (`shared_suggest.rs`).
     suggest: Suggest,
 }
 
@@ -320,6 +322,28 @@ impl SharedService {
         let found = self.suggest.found(rows).await;
         let store = timeout(STORE_WAIT, running.link.store().lock()).await.map_err(|_| fault("the store did not answer in time"))?;
         projects_reply(&store, after, running.link.status().state == LinkState::Connected, &running.workspace, &found)
+    }
+
+    /// `shared.open_place`'s work: the place `pointer`, one the project tree lists, opened as files of its own project's chat
+    /// among `rows` (`shared_place.rs`), its folder looked at within `bound`; or why it does not open on this computer. It
+    /// reads the copy and writes one link in the chat's folder: nothing is queued for the server.
+    pub(crate) async fn open_place(&self, pointer: &str, rows: &Workspaces, bound: Duration) -> SharedAnswer {
+        let (workspace, asked) = {
+            let running = self.joined()?;
+            let store = timeout(STORE_WAIT, running.link.store().lock()).await.map_err(|_| fault("the store did not answer in time"))?;
+            (running.workspace.clone(), listed(&store, pointer))
+        };
+        let Some(asked) = asked else { return Stop::Shut("not_listed").answer() };
+        let project = ProjectRef { workspace, node: asked.node.clone() };
+        let Some(chat) = existing_chat(rows, &project) else { return Stop::Shut("no_chat").answer() };
+        // A computer whose platform makes no link opens no place, whatever the address names there: said before the look at
+        // the folder, which would otherwise answer first that a folder of another system's form is not there.
+        if cfg!(windows) {
+            return Stop::Shut("not_built").answer();
+        }
+        // `git` is asked with nothing of the store held, and only where a checkout is looked for.
+        let checkouts = if asked.kind == "repository" { self.suggest.checkouts(rows).await } else { Vec::new() };
+        opened(asked, chat, checkouts, bound).await.or_else(Stop::answer)
     }
 
     fn change(&self, sets: Vec<Value>) -> SharedAnswer {
@@ -776,6 +800,12 @@ pub(crate) async fn row_change_op(req_id: u64, payload: Value, service: &SharedS
     Ok(vec![(Frame::res(req_id, op::SHARED_ROW_CHANGE, reply), None)])
 }
 
+/// A window's op's reply: the answer, or `{"error", "code"}` with the page verbs' code, the words with control characters
+/// replaced.
+fn told(answer: SharedAnswer) -> Value {
+    answer.unwrap_or_else(|refused| json!({ "error": refused.words.replace(char::is_control, " "), "code": refused.code.code() }))
+}
+
 /// `shared.projects`: `{"after"?}`, the revision the window holds; the reply is `service.projects`'s, or `{"error", "code"}` with
 /// the page verbs' code for the refusal (`not_joined` while nothing is joined or running), the words with control
 /// characters replaced, since some come from the server.
@@ -788,8 +818,17 @@ pub(crate) async fn projects_op(req_id: u64, payload: Value, service: &SharedSer
         Ok(after) => service.projects(after, rows).await,
         Err(refused) => Err(refused),
     };
-    let reply = reply.unwrap_or_else(|refused| json!({ "error": refused.words.replace(char::is_control, " "), "code": refused.code.code() }));
-    Ok(vec![(Frame::res(req_id, op::SHARED_PROJECTS, reply), None)])
+    Ok(vec![(Frame::res(req_id, op::SHARED_PROJECTS, told(reply)), None)])
+}
+
+/// `shared.open_place`: `{"pointer"}`, a listed place's id, and no other member is read; the reply is `service.open_place`'s,
+/// or `{"error", "code"}` as `shared.projects` answers a refusal.
+pub(crate) async fn open_place_op(req_id: u64, payload: Value, service: &SharedService, rows: &Workspaces) -> Result<HandlerOutput> {
+    let reply = match payload.get("pointer").and_then(Value::as_str) {
+        Some(pointer) => service.open_place(pointer, rows, FOLDER_BOUND).await,
+        None => Err(refusal(SharedCode::BadRequest, "shared.open_place takes a `pointer` as text")),
+    };
+    Ok(vec![(Frame::res(req_id, op::SHARED_OPEN_PLACE, told(reply)), None)])
 }
 
 /// `shared.status`: `{"line": <one line>}`.

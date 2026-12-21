@@ -71,7 +71,12 @@ Identity:
   and the folder, and nothing else), and no code of the daemon passes a row's folder to the shared link (a folder
   reaches the shared workspace only if a person or a session runs a `sot-fe shared` command that names it); and the
   transcript is in the agent's own config folder, which this daemon neither reads nor copies. A chat made and then refused later in the create (no Claude, a refused trust) leaves its empty folder,
-  which the next create of the project uses again. Tests: `ops/project_chat_tests.rs`, `store/tests.rs::
+  which the next create of the project uses again. The chat's folder also holds the links the hub makes when a person opens
+  a place of the project (`link_place`, called by the shared service; `rust/shared/CLAUDE.md`, guarantee 23): each at
+  `code/`, `data/`, `results/` or `references/` with a name from the same filter (`place` when nothing is left of the address), beneath the chat's
+  root as its files resolve it and following no link (platform's `link_beneath`), and nothing removes one. What "not shared"
+  rests on still holds: a link names a folder of this computer, and neither it nor the folder it is made in is written
+  to the shared workspace. Tests: `ops/project_chat_tests.rs`, `store/tests.rs::
   save_load_round_trips_the_project_chat_mark` and, through a real daemon started again on the same state,
   `tests/capsule_workspaces/project.rs::a_project_chat_is_made_owner_only_once_and_a_second_start_goes_to_it`.
 

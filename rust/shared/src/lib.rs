@@ -14,7 +14,7 @@ mod sign;
 mod store;
 mod text;
 
-pub use address::{is_folder_address, is_repo_path, owner, repository_address, Owner, Place};
+pub use address::{checkout_of, is_folder_address, is_repo_path, owner, repository_address, Owner, Place};
 pub use invitation::{Invitation, Offer, Terms};
 pub use key::{Key, KeyError};
 pub use link::{Link, LinkState, SharedStore, Status};
