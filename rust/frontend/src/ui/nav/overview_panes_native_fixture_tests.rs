@@ -341,4 +341,47 @@ impl State {
             Ok(())
         })
     }
+
+    /// Until the page draws, the overview's pane is blank: a frame's pixels inside its rectangle are one color, with a text file
+    /// in the preview and words in the agent pane beneath it; on the shown session's row both are drawn.
+    #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
+    pub(in crate::ui) fn until_the_page_draws_the_overviews_pane_is_blank(&mut self) -> anyhow::Result<()> {
+        self.overview_wide(|s, _w, _made| {
+            s.preview_source.install("text/plain".into(), b"alpha beta gamma\ndelta\n".to_vec(), Some("files:notes.txt".into()), None, None);
+            s.render_preview_source("text/plain", b"alpha beta gamma\ndelta\n");
+            // keys typed to a session that is still attaching are counted in the agent pane's own overlay
+            s.agent_pane.restore_snapshot_target(A.to_string(), Some("alpha-session".into()));
+            s.send_pane_input(b"x");
+            let dir = std::env::temp_dir().join(format!("overview-blank-{}", std::process::id()));
+            std::fs::create_dir_all(&dir)?;
+            let shot = |s: &mut State, name: &str| -> anyhow::Result<[usize; 2]> {
+                let path = dir.join(name);
+                s.capture.request_selfie(path.clone());
+                s.redraw()?;
+                let picture = image::open(&path)?.to_rgba8();
+                let colors = |cells: ratatui::layout::Rect| {
+                    let (cw, ch) = (s.canvas.cell_w(), s.canvas.cell_h());
+                    let (x0, y0) = (s.canvas.origin_x() + f32::from(cells.x) * cw, s.canvas.origin_y() + f32::from(cells.y) * ch);
+                    let (x1, y1) = (x0 + f32::from(cells.width) * cw, y0 + f32::from(cells.height) * ch);
+                    let mut seen = std::collections::HashSet::new();
+                    for (x, y, p) in picture.enumerate_pixels() {
+                        let (x, y) = (x as f32, y as f32);
+                        if x >= x0 + 1.0 && x < x1 - 1.0 && y >= y0 + 1.0 && y < y1 - 1.0 {
+                            seen.insert(p.0);
+                        }
+                    }
+                    seen.len()
+                };
+                Ok([colors(s.pane_rects.preview), colors(s.pane_rects.llm)])
+            };
+            s.projects_follow_shown_session();
+            let panes = shot(s, "panes.png")?;
+            ensure!(!s.overview_shown() && panes.iter().all(|&n| n > 1), "the panes drew nothing to hide: {panes:?} colors");
+            s.overview_cursor("projects:t/delta")?;
+            let covered = shot(s, "overview.png")?;
+            std::fs::remove_dir_all(&dir)?;
+            ensure!(s.overview_shown() && covered == [1, 1], "under the overview the panes were drawn: {covered:?} colors");
+            Ok(())
+        })
+    }
 }

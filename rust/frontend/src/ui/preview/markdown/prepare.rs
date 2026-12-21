@@ -13,7 +13,8 @@ impl State {
         // rasterised yet at the current pane width. Painting happens
         // inside the rpass; do the side-effecty rasterise here
         // while we have &mut self.
-        let media_paint_targets: Vec<(usize, ScreenRect)> = if show_md {
+        let overview = self.overview_wanted();
+        let media_paint_targets: Vec<(usize, ScreenRect)> = if show_md && !overview {
             self.collect_media_paint_targets(md_rect, preview_scroll_px)
         } else {
             Vec::new()
@@ -26,14 +27,14 @@ impl State {
         // across redraws). It also resets
         // the table scroll to 0 whenever buffers are rebuilt, so
         // navigating to a different doc starts at scroll-left.
-        // A covered preview (a full-height drawer or a maximized pane) builds nothing but keeps the set it holds, so
+        // A covered preview (a full-height drawer, a maximized pane or the overview) builds nothing but keeps the set it holds, so
         // uncovering it draws the tables as they were, whatever the set's size. Markdown not shown drops the set (kept
         // when within the budget). The frame that first draws an arriving row, and the first that shows the tables
         // after a frame that showed none, shapes no table; the deferral is taken on every frame. Any other frame
         // shapes the table rows the pane shows, no margin, and, when there were none to shape, rows beyond the view
         // for `BACKGROUND_SHAPING`, asking for the next frame while a row is left.
         let defer = self.md_media.take_defer();
-        if show_md && !self.preview_covered() {
+        if show_md && !self.preview_covered() && !overview {
             let places = table_places(&self.shaped.md().media_blocks, &media_paint_targets);
             self.ensure_table_buffers(defer, &places, preview_rect);
         } else {

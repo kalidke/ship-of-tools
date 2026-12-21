@@ -19,7 +19,7 @@ pub(in crate::ui) fn shows(refused: bool, raster: bool, edit: bool, canvas: bool
 }
 
 /// The pane's decision for a frame, one flag per source; every reader names the one it asks.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(in crate::ui) struct PreviewShows {
     pub(in crate::ui) fatal: bool,
     pub(in crate::ui) png: bool,

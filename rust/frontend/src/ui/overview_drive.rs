@@ -201,7 +201,8 @@ impl State {
 
     /// Run in the frame after the overlays are prepared: the one place any view is placed. The overview fills the rectangle
     /// the preview and the agent pane share, or is hidden where the preview's page would be; a view that shows hides the
-    /// others first, and the preview's page is placed nowhere, and kept, while the overview is wanted.
+    /// others first, and the preview's page is placed nowhere, and kept, while the overview is wanted (the frame then shows
+    /// nothing of the preview, its page included).
     pub(in crate::ui) fn place_views(&mut self, show_web: bool, preview: ScreenRect, overview: ScreenRect, dialog: bool, help: Option<ScreenRect>) {
         let wanted = self.overview_wanted();
         let at = pane_page_bounds(wanted, overview, dialog, help);
@@ -209,7 +210,7 @@ impl State {
             self.pane_page.place(None);
         }
         self.overview_page.settle(pane_rect(overview), at, self.overview_has_keys());
-        self.place_pane_page(show_web && !wanted, preview, dialog, help);
+        self.place_pane_page(show_web, preview, dialog, help);
         self.tell_overview();
     }
 }

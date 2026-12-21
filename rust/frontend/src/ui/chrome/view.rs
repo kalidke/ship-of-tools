@@ -195,7 +195,7 @@ impl ChromeView<'_> {
 
         self.paint_version_stamp(buf, area, idle_title_style);
 
-        self.paint_pane_terminals(buf, llm_rect, repl_rect);
+        self.paint_pane_terminals(buf, llm_rect, repl_rect, overview.is_some_and(|((_, covers), _)| covers));
     }
 
     fn pane_rects(
@@ -499,6 +499,7 @@ impl ChromeView<'_> {
         buf: &mut ratatui::buffer::Buffer,
         llm_rect: ratatui::layout::Rect,
         repl_rect: ratatui::layout::Rect,
+        llm_covered: bool,
     ) {
         let ChromeView { pty_screen, pane_overlay, drawer, term_screen, mut term_size_observed, .. } = *self;
         let pty_size_observed;
@@ -508,8 +509,11 @@ impl ChromeView<'_> {
         // and write into the chrome buffer at the matching
         // (llm_rect.x + col, llm_rect.y + row). The emulator
         // was sized to llm_rect earlier, so the grid fits
-        // exactly.
-        paint_terminal(buf, llm_rect, &pty_screen);
+        // exactly. Under the overview the pane keeps its size and draws nothing: the overview's own pane is blank until its page
+        // has drawn.
+        if !llm_covered {
+            paint_terminal(buf, llm_rect, &pty_screen);
+        }
         // ADR 0030 §8 "Where it is shown", widened by ADR 0045
         // decision 1 (Codex review): overlays the persistent reason
         // line, and under it the discarded-input count, whenever
@@ -520,7 +524,7 @@ impl ChromeView<'_> {
         // real-but-old output), not only the dead-uncheckpointed
         // fallback to the (usually blank, unrelated) tmux screen
         // this originally covered.
-        if llm_rect.width > 2 {
+        if llm_rect.width > 2 && !llm_covered {
             for (row, line) in pane_overlay.iter().enumerate().take(llm_rect.height as usize) {
                 let line = pane_overlay_row(line, llm_rect.width.saturating_sub(2) as usize);
                 write_title(

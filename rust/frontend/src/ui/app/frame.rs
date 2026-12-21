@@ -39,22 +39,24 @@ impl State {
         let preview_rect = cells_to_px(preview_cells);
         // The pane is laid out and the edit buffer fitted to it before the pane decides what it shows: an edit that has
         // no shaped text yet (a row switched to under a full-height drawer) is shaped by now, so its first frame draws it.
+        let held = self.frame_shows(preview_rect);
+        // Under the overview the pane is laid out and scrolled as what it holds, and none of that is drawn.
         let crate::ui::preview::layout::PreviewShows { fatal: show_fatal, png: show_png, edit: show_edit, md: show_md, canvas: show_canvas, web: show_web, coming: _ } =
-            self.frame_shows(preview_rect);
+            if self.overview_wanted() { Default::default() } else { held };
         let (caption_draw, image_rect, png_rect) = self.layout_figure(preview_rect, show_png);
         let md_rect = self.layout_markdown(preview_rect, cell_w, cell_h);
         // The chat's rectangles come back from its layout, so they are this frame's.
         cell_backs.extend(self.layout_drawer_px(cells_to_px, repl_scrollback_cells, repl_window, repl_cells));
         let cell_backs = self.brushes.prepare_backs(&cell_backs, &self.gpu)?;
         self.rebuild_fatal_if_shown(show_fatal);
-        let preview_scroll_px = self.clamp_preview_scroll(show_edit, md_rect, preview_rect);
+        let preview_scroll_px = self.clamp_preview_scroll(held.edit, md_rect, preview_rect);
         // The edit's selection and its cursor are drawn under the glyphs, the bar over the bands.
         let (edit_bands, edit_bar) = if show_edit {
             (self.edit_selection_rects(preview_rect, preview_scroll_px), self.edit_cursor_rect(preview_rect, preview_scroll_px))
         } else {
             (Vec::new(), None)
         };
-        let media_paint_targets = self.prepare_media(show_md, md_rect, preview_rect, preview_scroll_px);
+        let media_paint_targets = self.prepare_media(held.md, md_rect, preview_rect, preview_scroll_px);
         let (scalebar_draw, media_paint_targets) = self.prepare_preview_text(lines, media_paint_targets,
             preview_rect, image_rect, png_rect, md_rect, preview_scroll_px, show_md, show_edit, show_fatal, &caption_draw)?;
         let (help_overlay_rect, dialog_rect, overlay_lines) = self.prepare_overlays()?;
@@ -100,7 +102,7 @@ impl State {
             self.paint_repl_figures(&mut rpass)?;
             self.paint_chat_thumbs(&mut rpass)?;
             self.paint_code_panels(&mut rpass, show_md, preview_rect, md_rect, preview_scroll_px)?;
-            self.paint_text_selections(&mut rpass, llm_selection, show_md, edit_bands, edit_bar)?;
+            self.paint_text_selections(&mut rpass, llm_selection, show_md, show_png, edit_bands, edit_bar)?;
             self.paint_media_blocks(&mut rpass, preview_rect, media_paint_targets)?;
             self.paint_strike_lines(&mut rpass, show_md, preview_rect, md_rect, preview_scroll_px)?;
             self.paint_brand(&mut rpass, strip_logo_rects)?;

@@ -101,7 +101,9 @@ impl State {
         } else {
             None
         };
-        let llm_selection = self.agent_pane.selection();
+        let overview = self.overview_frame();
+        // Neither the agent's screen nor its selection is drawn under the overview.
+        let llm_selection = self.agent_pane.selection().filter(|_| overview.is_none() || !self.overview_cells().1);
         // Captured by the closure and written when the LLM pane's
         // content rect is final; read after the closure to decide
         // whether to fire `pty.open` / `pty.resize`.
@@ -151,7 +153,7 @@ impl State {
         let help_state = self.layout_help.help();
         let help_bindings = &self.bindings;
         let mut view = ChromeView {
-            layout_preset: &layout_preset, drawer_open, drawer_full, maximize_slot, nav_logo_row, focus, overview: self.overview_frame(), mode,
+            layout_preset: &layout_preset, drawer_open, drawer_full, maximize_slot, nav_logo_row, focus, overview, mode,
             nav_prompt_line: &nav_prompt_line, lease_notice, nav_line: &nav_line, owed_line: &owed_line,
             status: &status, status_held: self.status.is_held(std::time::Instant::now()), tree_empty, contrast_dim, concept_status: &concept_status,
             last_key: &last_key, nav_spill_active, preview_name: &preview_name,

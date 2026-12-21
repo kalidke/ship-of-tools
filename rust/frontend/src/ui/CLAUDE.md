@@ -2363,7 +2363,9 @@ the glue (the ask, the install, expanding a row, the keys). Rules, each with its
   is a new fragment of the same document, which moves the page inside itself and does not load it again (webview guarantee 12a).
   Rule 5, every node row opens (above). Rule 6, the rectangle: the overview fills the union of the preview's and the agent
   pane's content rectangles with the one-cell divider between them when they are adjacent and level, else the preview's alone
-  (`overview::overview_rect`); no pane is resized by it (the agent's terminal gets no resize), the chrome draws one
+  (`overview::overview_rect`); no pane is resized by it (the agent's terminal gets no resize), nothing the two panes hold is drawn, so the
+  overview's pane is blank until its page has drawn and while a box hides it (`redraw_at`, `paint_pane_terminals`; each pane keeps what it
+  holds, its scroll included), the chrome draws one
   frame titled `overview` with no divider, and it is hidden wherever the preview's page would be (`pane_page_bounds`: a dialog,
   a help box over it, no area). A message of the preview it hides raises no box over it and goes to the status line, and no row of the
   tree is drawn out over it: the cursor's long row ends at the pane's edge with the cut mark (`prepare_overlays`). Rule 7, the keys: `Primary+ArrowRight` from the tree gives the overview the keys and
@@ -2391,6 +2393,7 @@ the glue (the ask, the install, expanding a row, the keys). Rules, each with its
   `the_overview_is_built_at_first_need_emptied_on_leaving_the_mode_and_built_again_after_its_end`,
   `the_overview_is_hidden_where_the_previews_page_would_be`, `the_owner_gives_each_address_once_and_says_each_cause_once_at_an_entry`,
   `over_the_overview_the_previews_message_goes_to_the_status_line_and_no_row_spills`,
+  `until_the_page_draws_the_overviews_pane_is_blank` (the pixels of a frame),
   `the_overview_is_one_pane_titled_overview_and_resizes_no_terminal`,
   `primary_arrows_move_the_keys_between_the_tree_and_the_overview_and_escape_gives_them_back` (with the `&keys` leg),
   `the_overview_passes_the_preview_pages_chords_and_tab_stays_the_pages`,

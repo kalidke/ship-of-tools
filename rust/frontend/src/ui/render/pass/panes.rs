@@ -84,6 +84,7 @@ impl State {
         mut rpass: &mut wgpu::RenderPass<'_>,
         llm_selection: Option<((u16, u16), (u16, u16))>,
         show_md: bool,
+        show_png: bool,
         edit_bands: Vec<ScreenRect>,
         edit_bar: Option<ScreenRect>,
     ) -> Result<()> {
@@ -94,7 +95,9 @@ impl State {
         // rows are full-width.
         let mut row_rects = if show_md { self.shaped.selection_rects() } else { Vec::new() };
         // The words selected on a PDF page are marked in the same brush and batch.
-        row_rects.extend(self.pdf_select.bands());
+        if show_png {
+            row_rects.extend(self.pdf_select.bands());
+        }
         if let Some(sel) = llm_selection {
             let (a, b) = sel;
             let (start, end) = if a <= b { (a, b) } else { (b, a) };
