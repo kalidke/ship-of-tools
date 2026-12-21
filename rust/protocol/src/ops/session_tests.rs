@@ -176,6 +176,19 @@ mod hello_version_tests {
         assert_eq!(serde_json::to_value(&res).unwrap()["keeps_page_slots"], serde_json::json!(true));
     }
 
+    /// A hello reply says whether the daemon keeps a session's project (`keeps_projects`), a word of its own: a reply
+    /// from before the project reads as keeping none, and false is not written.
+    #[test]
+    fn a_hello_reply_without_keeps_projects_reads_false() {
+        let before = r#"{"session_id":"s1","revision":3,"snapshot_pending":false,"keeps_page_slots":true}"#;
+        let res: HelloRes = serde_json::from_str(before).expect("a reply without the field");
+        assert!(res.keeps_page_slots && !res.keeps_projects);
+        assert_eq!(serde_json::to_value(&res).unwrap().get("keeps_projects"), None, "false is not written");
+        let says = r#"{"session_id":"s1","revision":3,"snapshot_pending":false,"keeps_projects":true}"#;
+        let res: HelloRes = serde_json::from_str(says).expect("a reply with the field");
+        assert_eq!(serde_json::to_value(&res).unwrap()["keeps_projects"], serde_json::json!(true));
+    }
+
     #[test]
     fn proxy_connect_req_round_trips_and_token_is_optional() {
         // ADR 0035 handshake shapes. `token` absent on the wire must parse

@@ -41,6 +41,7 @@ impl Workspaces {
                 );
                 w.runtime = ws.runtime.clone();
                 w.account = Mutex::new(ws.account());
+                w.project = Mutex::new(ws.project());
                 w.agent_handle = ws.agent_handle.copy();
                 w
             }
@@ -240,6 +241,15 @@ impl Workspaces {
             *row.account.lock().unwrap_or_else(|e| e.into_inner()) = account.to_string();
         }
         registered
+    }
+
+    /// Set or clear the project of `row`, only while `row` is still the registered row for its id (the check and the write
+    /// hold the registry's lock, which `insert` needs to replace the row), and give back what it held: `None` when the row was
+    /// replaced or removed, and nothing is written then. The caller holds the row's guard and saves the toml.
+    pub fn set_project_on(&self, row: &Arc<Workspace>, project: Option<sot_protocol::ProjectRef>) -> Option<Option<sot_protocol::ProjectRef>> {
+        let g = self.inner.read().expect("workspaces lock");
+        let registered = g.by_id.get(&row.workspace_id).is_some_and(|w| Arc::ptr_eq(w, row));
+        registered.then(|| std::mem::replace(&mut *row.project.lock().unwrap_or_else(|e| e.into_inner()), project))
     }
 
     /// Resolve an optional workspace_id to a workspace handle. `None`

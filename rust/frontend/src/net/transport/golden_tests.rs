@@ -75,6 +75,11 @@ fn every_request_kind(download_dest: &std::path::Path) -> Vec<OutgoingReq> {
             autostart_claude: true,
             agent: s("wc.agent"),
             account: o("wc.account"),
+            project: Some(sot_protocol::ProjectRef { workspace: s("wc.project.ws"), node: s("wc.project.node") }),
+        },
+        OutgoingReq::WorkspacePlace {
+            workspace_id: s("wp.ws"),
+            project: Some(sot_protocol::ProjectRef { workspace: s("wp.project.ws"), node: s("wp.project.node") }),
         },
         OutgoingReq::WorkspaceList,
         OutgoingReq::AccountsList,

@@ -75,6 +75,15 @@ through the channel types below.
   `IncomingEvt::Connected`'s `keeps_page_slots` and nowhere else: the window asks the home page's grant only of a daemon
   that keeps a place for it (an older one drops the slot and spends one of the window's eight grants at each hello). Test:
   `a_hello_says_whether_the_daemon_keeps_page_places_and_an_old_daemon_does_not`.
+- The hello's `keeps_projects` travels in `IncomingEvt::Connected`'s `keeps_projects` and nowhere else, and is the window's
+  word that it may send a session's project: `OutgoingReq::WorkspaceCreate`'s `project` and `OutgoingReq::WorkspacePlace
+  { workspace_id, project }` (`workspace.place`, wire guarantee 22) are sent only to a daemon whose hello says it keeps
+  one, since an older daemon drops the field without a word and answers the op as unknown. `WorkspacePlace` is
+  replayable, setting a value being no worse for a second write, and its reply is the typed `IncomingEvt::WorkspacePlaced`
+  (the row and its project, or the daemon's words, an older daemon's unknown-op error among them); the window's keys and
+  views that send these are fe-ui's. Tests: `a_hello_says_whether_the_daemon_keeps_projects_and_an_old_daemon_does_not`,
+  `a_place_reply_is_the_row_and_its_project_or_the_daemons_words`, and the golden's `workspace.create` and
+  `workspace.place` lines (`golden_tests.rs`).
 - The hub's project tree is read with `OutgoingReq::SharedProjects { after }` (`shared.projects`, wire's guarantee 19; the
   raw JSON answer is read only in `ops/shared.rs`, which says each member is optional and ignores a member it does not
   know). `after` is the copy's revision the window holds, left out when it holds none. The reply is one
@@ -142,7 +151,7 @@ through the channel types below.
   hello (`run_session`), with the one outcome its kind already gives a connection that ended (`PendingGuard`: `page.reply`
   is `unknown`, an eval its error frame), so a request is never written on a later connection and never reports twice.
   Marked: `page.reply`, `repl.eval`, `repl.run_file`, `chat.post` (`unknown`), `selection.set` (`Ended`), a words request (`Ended`), `chat.watch` and `chat.history` (no event: the chat owner watches again on every `Connected`, and a replayed read could be taken as the new watch's snapshot; the drawer's own page or thread read (B5) is dropped the same way and must ask again on `Connected`), `chat.file` (no event: its owner asks again on `Connected`). Limit: the other writes (`ConceptWrite`, `FileWrite`,
-  `FileDelete`, `DirCreate`, `FileUpload`, `WorkspaceCreate`, `WorkspaceDestroy`, `ToggleHidden`, `AgentSend`,
+  `FileDelete`, `DirCreate`, `FileUpload`, `WorkspaceCreate`, `WorkspacePlace`, `WorkspaceDestroy`, `ToggleHidden`, `AgentSend`,
   `ReplInterrupt`) stay replayable, because a connection's end gives their callers no outcome yet; a request sent during
   the few milliseconds of the next connection's hello and preamble is that connection's. Tests in transport/outbox_tests.rs:
   `a_reply_queued_between_connections_is_not_written_on_the_next`, `a_reply_cut_during_its_write_and_one_behind_it_are_not_written_again`,

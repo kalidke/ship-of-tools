@@ -268,6 +268,7 @@ impl State {
                 repl_text: Vec::new(),
                 posts_as_person: false,
                 keeps_page_slots: false,
+                keeps_projects: false,
             }
         } else {
             IncomingEvt::Disconnected { reason: "the link ended".into(), refused: false }

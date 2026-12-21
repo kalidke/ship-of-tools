@@ -59,6 +59,11 @@ pub struct WorkspaceCreateReq {
     /// the field still deserialize.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub account: Option<String>,
+    /// The shared-workspace project the new session works for, the person's word (wire guarantee 22), kept on the
+    /// row. Defaulted and left out when none; a daemon that does not say `keeps_projects` in its hello drops it, so a
+    /// window sends it only to one that does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<ProjectRef>,
     // NOTE (ADR 0023 §3): the daemon-boot trigger travels as an extra wire field
     // `boot: bool` on this op's payload, but is intentionally NOT a struct field
     // here — `handle_workspace_create` reads it straight off the raw JSON. Adding
@@ -75,6 +80,24 @@ pub struct WorkspaceCreateRes {
     pub label: String,
     pub project_root: String,
     pub session_name: String,
+}
+
+/// `workspace.place`: set or clear the project a session works for (wire guarantee 22). `project` absent or null clears.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct WorkspacePlaceReq {
+    pub workspace_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<ProjectRef>,
+}
+
+/// The answer to `workspace.place`: the row and the project it now has, left out when none. A refusal is the ordinary
+/// `{error, code}` payload (`unknown_workspace`, `bad_project`, `persist_failed`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WorkspacePlaceRes {
+    pub workspace_id: String,
+    pub slug: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<ProjectRef>,
 }
 
 /// `workspace.reauth` (ADR 0046 decision 6): which row, which account it

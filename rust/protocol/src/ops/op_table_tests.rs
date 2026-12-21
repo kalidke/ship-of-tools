@@ -20,3 +20,9 @@ fn the_projects_read_is_a_shared_op_of_the_table() {
     assert_eq!(op::SHARED_PROJECTS, "shared.projects");
     assert!(op::ALL.contains(&op::SHARED_PROJECTS));
 }
+
+#[test]
+fn the_place_of_a_session_in_a_project_is_an_op_of_the_table() {
+    assert_eq!(op::WORKSPACE_PLACE, "workspace.place");
+    assert!(op::ALL.contains(&op::WORKSPACE_PLACE));
+}

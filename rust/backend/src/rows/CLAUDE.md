@@ -31,6 +31,23 @@ Identity:
   (`comm::identity::self_file::pin_row`; no `SOT_COMM_NAME` pin, decision 0031), and the prune's key; it binds a handle only through `bound_handle`.
 - The default row is an inert anchor when its agent is `none`, on every runtime (`anchor::is_inert_default_anchor`, the
   one predicate); its declared handle survives the boot re-seed (`seed_default_row`).
+- A row's project is the person's word, kept on the row, and checked against nothing (wire guarantee 22). It is two
+  toml keys (`project_workspace`, `project_node`), written only when the row has one and read only as a pair of ids
+  within the bound (`ProjectRef::refusal`), so a toml written before the keys, or a hand-edited one, reads as no project.
+  It is set at `workspace.create` (the request's `project`, refused with `bad_project` before any state changes) and
+  changed only by `workspace.place`, through `Workspaces::set_project_on`, which writes the cell only while the row it
+  was given is still the registered one. `workspace.place` takes the row's `capsule_guard` as `agent.join` does,
+  saves with `store::save` (the one writer, whose strip list `TOP_KEYS` holds both keys, or each save would append a
+  second copy), and on a failed save puts the cell back and answers `persist_failed`, so memory never holds a project
+  the disk does not. A same-slug `workspace.create` that replaces a row takes its project from the new request, as it
+  takes the rest of its metadata. No daemon checks a project against the shared workspace, and none reads it to place a
+  session. `work_state::project_of` answers from the row, and `states` and `workspace.list` call it for each entry.
+  Tests: `ops/place_tests.rs` (`place_sets_replaces_and_clears_the_project_in_memory_and_in_the_toml`,
+  `place_refuses_a_bad_project_and_an_unknown_row_in_words`,
+  `place_after_a_destroy_that_held_the_guard_does_not_bring_the_row_back`);
+  `store/tests.rs::save_load_round_trips_the_project_and_an_older_toml_has_none`;
+  `work_state/tests.rs::a_session_of_this_daemon_has_the_project_its_row_keeps`; and, through a real daemon started
+  again on the same state, `tests/capsule_workspaces/project.rs::a_session_placed_in_a_project_keeps_it_after_a_daemon_restart`.
 
 Supervisor:
 - Windows Codex runs directly in ConPTY. At `workspace.create`, `ops/create.rs::check_create_host`
@@ -790,14 +807,14 @@ The project chat reads the registry for the current entry of a canonical row id 
 - `spawn/`: launching a row's `sot-capsule supervise`: state-root checks, the detached spawn per OS, the durable parent,
   the Linux row scope.
 - `store/`: the row toml store, its codec and the boot migrations.
-- `work_state/`: the reduction, `sotd work-state`, the dialog tick and the poll, and the two reads of a session's project and widget for `states` (`session_project.rs`, which answers none until something sets one; `session_widget.rs`, which answers the widget the row's session set; `workspace.list`'s entry carries their answers as `project` and `widget` too, so a window can declare them to another daemon).
+- `work_state/`: the reduction, `sotd work-state`, the dialog tick and the poll, and the two reads of a session's project and widget for `states` (`session_project.rs`, which answers the project the row keeps; `session_widget.rs`, which answers the widget the row's session set; `workspace.list`'s entry carries their answers as `project` and `widget` too, so a window can declare them to another daemon).
 
 ## Files
 - `mod.rs`: the `Workspace`, `Workspaces` and `Inner` structs, `row_or_reply`, the `WorkspaceChanged` event and the
   session name rule.
 - `workspace.rs`: the row's methods, `Phase`, `Observation`, `SupervisorIdentity`, the phase cell, `now_unix`, and the
   REPL's folder and host birth (`repl_folder`, `repl_host_birth`).
-- `registry.rs`: `Workspaces` insert, lookup, removal, observers, buses, the account cell and the per-row guard.
+- `registry.rs`: `Workspaces` insert, lookup, removal, observers, buses, the account and project cells and the per-row guard.
 - `handle.rs`: the declared cell (`Declared`), `bound_handle`, `declared_handle`, the two moves of a handle
   (`set_agent_handle`, `clear_shared_handles`), the page channel's `row_of_handle` and the liveness stamp's choice of handles.
 - `widget.rs`: the row's widget cell (`WidgetCell`), the one place a series grows and a run ends a widget; `ops/widget.rs`: `session.widget`.

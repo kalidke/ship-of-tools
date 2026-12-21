@@ -80,6 +80,9 @@ pub enum IncomingEvt {
         /// places says; an older one drops the slot and spends one of the window's eight
         /// grants at each reconnect, so the window asks it nothing at the hello.
         keeps_page_slots: bool,
+        /// The daemon keeps a session's project (`HelloRes::keeps_projects`): `workspace.create`'s `project` and
+        /// `workspace.place` are sent only to a daemon that says so, since an older one drops the field without a word.
+        keeps_projects: bool,
     },
     Disconnected {
         reason: String,
@@ -474,6 +477,11 @@ pub enum IncomingEvt {
     /// switch the active workspace to the new one.
     WorkspaceCreated {
         result: Result<WorkspaceCreatedInfo, String>,
+    },
+    /// `workspace.place` reply: the session now has this project (or none), or the daemon's refusal in words. The
+    /// chrome lists the daemon's workspaces again, as the daemon's `workspace.changed` also makes it.
+    WorkspacePlaced {
+        result: Result<WorkspacePlacedInfo, String>,
     },
     /// `workspace.list` reply (ADR 0014). The Sessions-mode tree is
     /// rebuilt from this; each row carries label, project_root, the

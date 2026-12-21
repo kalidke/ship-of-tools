@@ -34,7 +34,7 @@ pub use ops::{
     HostLatest, HostSeries, ImageCropReq, ImageCropRes, KernelRequestReq, LaneConnectReq,
     LaneConnectRes, MathRenderReq, MathRenderRes, MonitorHistoryReq, MonitorHistoryRes,
     MonitorSample, MonitorSubscribeReq,
-    MonitorSubscribeRes, MonitorTickEvt, MonitorUnsubscribeReq, PingReq, PingRes, PlutoOpenReq, ProjectRef, SessionWidgetReq, SessionWidgetRes, Widget, WidgetBy, WidgetForm, WidgetSet, MAX_WIDGET_LABEL, MAX_WIDGET_POINTS, MAX_WIDGET_TEXT, MAX_WIDGET_UNIT, PlutoOpenRes,
+    MonitorSubscribeRes, MonitorTickEvt, MonitorUnsubscribeReq, PingReq, PingRes, PlutoOpenReq, ProjectRef, MAX_PROJECT_ID, SessionWidgetReq, SessionWidgetRes, Widget, WidgetBy, WidgetForm, WidgetSet, MAX_WIDGET_LABEL, MAX_WIDGET_POINTS, MAX_WIDGET_TEXT, MAX_WIDGET_UNIT, PlutoOpenRes,
     PreviewGetReq, PreviewGetRes, PreviewSetScaleReq, ProcSample, ProxyConnectReq, ProxyConnectRes,
     PtyCursor, PtyEnter, PtyEvt, PtyInputReq, PtyInputRes, PtyOpenReq, PtyOpenRes, PtyResizeReq,
     PtyScreenReq, PtyScreenRes, PtyScrollReq, PtyWriteReq, QuartoOpenReq, QuartoOpenRes,
@@ -44,7 +44,7 @@ pub use ops::{
     HubLink, LinkDown, Unlinked, Mark, MarkKind, UpdateApplyReq, UpdateApplyRes, UpdateCheckReq, UpdateCheckRes, UpdatePhase, UpdateState, VersionQueryReq,
     VersionQueryRes, VideoOpenReq, VideoOpenRes, WorkspaceActivateReq, WorkspaceActivateRes,
     WorkspaceCreateReq, WorkspaceCreateRes, WorkspaceDestroyReq, WorkspaceDestroyRes,
-    WorkspaceListEntry, WorkspaceListReq, WorkspaceListRes, WorkspaceReauthReq,
+    WorkspaceListEntry, WorkspaceListReq, WorkspaceListRes, WorkspacePlaceReq, WorkspacePlaceRes, WorkspaceReauthReq,
     WorkspaceReauthRes, WorkspaceRestartReq, WorkspaceRestartRes,
 };
 

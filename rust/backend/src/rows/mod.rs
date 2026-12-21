@@ -122,6 +122,10 @@ pub struct Workspace {
     /// resource caches). Read through `account()` outside this module.
     /// An older toml predates this key and loads as `""`, same default.
     pub(crate) account: Mutex<String>,
+    /// The shared-workspace project the person said this session works for, `None` for none. Interior-mutable for the
+    /// same reason `account` is; it changes only through `Workspaces::set_project_on` (`workspace.place`) and is written
+    /// to the row's toml only by `store::save`. An older toml predates the keys and loads as none.
+    pub(crate) project: Mutex<Option<sot_protocol::ProjectRef>>,
     /// The sot-comm handle the session inside this workspace actually
     /// DECLARED via `agent.join` (ADR 0046 decision 1) — distinct from
     /// `agent_name` above, which is only the handle the workspace was

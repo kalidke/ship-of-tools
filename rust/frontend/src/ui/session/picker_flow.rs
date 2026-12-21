@@ -214,6 +214,7 @@ impl State {
                 autostart_claude: agent == "claude",
                 agent: agent.to_string(),
                 account,
+                project: None,
             },
         ) {
             tracing::warn!(target: "sot::ui::session::picker", error = %e, %host, %label, %path, "drop workspace.create — channel closed");

@@ -34,7 +34,7 @@ impl State {
         let hello = || IncomingEvt::Connected {
             session_id: "session".into(), revision: 0, host: None, project_root: None, proxy: false,
             resolved: ResolvedDial::Relay("/nonexistent/relay.sock".into()), backend_version: "test".into(), repl_running: Vec::new(),
-            repl_text: Vec::new(), posts_as_person: true, keeps_page_slots: false,
+            repl_text: Vec::new(), posts_as_person: true, keeps_page_slots: false, keeps_projects: false,
         };
         let label = |state: &mut Self, host: &HostKey| -> anyhow::Result<String> {
             state.drain_events();

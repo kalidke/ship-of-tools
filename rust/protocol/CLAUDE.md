@@ -496,7 +496,8 @@ name is in this crate's one op table.
     `workspace.list` entry (`WorkspaceListEntry`) carries the same two fields, defaulted, left out when none and read the
     same way, so an older daemon's entry reads as none: the window declares its daemon's sessions from its list entries
     (fe-ui's contract), so the two fields travel from a daemon's entry through the window's declaration to the hub's
-    `states`. No op sets a project yet, and every place that builds a declared session gives none. The widget is set by
+    `states`. The project is set by `workspace.create` and `workspace.place` (guarantee 22), and the daemon's list entry and
+    `states` give it from the session's row; every other place that builds a declared session gives none. The widget is set by
     one op, `session.widget` (`op::SESSION_WIDGET`): `{"by": {"row"}, "set": {"label", "form", ...the form's members}}`
     or `{"by": {"row"}, "clear": true}`, reply `{"ok": true}` or `{"error", "code"}`. `by.row` is the asker's own row
     (`$SOT_WORKSPACE_ID`) and the request's one name: no member names another session, and `at` is the daemon's clock at
@@ -509,6 +510,22 @@ name is in this crate's one op table.
     `a_list_entry_with_neither_field_reads_as_none_and_one_with_both_round_trips`,
     `a_project_this_build_cannot_read_reads_as_none_and_its_neighbors_are_read` (a declared list, a client's record and a
     `workspace.list`) and `a_widget_request_names_only_the_askers_row_and_carries_no_time`.
+22. **A session's project is the person's word: set by one defaulted field of `workspace.create` and one op,
+    `workspace.place`, bounded by one function, and offered by one hello flag.** `ops/workspace.rs`, `ops/project_widget.rs`.
+    `WorkspaceCreateReq.project` is a `ProjectRef`, defaulted and left out when none. `workspace.place`
+    (`WorkspacePlaceReq {workspace_id, project?}`, `project` absent or `null` clearing it) answers `WorkspacePlaceRes
+    {workspace_id, slug, project?}`, or the ordinary `{error, code}` payload with `unknown_workspace`, `bad_project` or
+    `persist_failed`. `ProjectRef::refusal` is the one function of the bound every setter calls: each id is non-empty and
+    at most `MAX_PROJECT_ID` (128) characters, and a project past it is refused in words, never cut (an id cut would name
+    another project). Nothing here checks a project against the shared workspace; a project of a workspace the hub no
+    longer holds is the person's word still. `HelloRes.keeps_projects` says the daemon keeps the project and answers the
+    op; it is defaulted and left out when false, and a window sends a project only on a connection whose hello says it,
+    since an older daemon drops the field and answers the op as unknown with no `code`. All of it is defaulted, so
+    `PROTOCOL_VERSION` stays 4 (guarantee 3). Tests: `ops/project_widget_tests.rs`:
+    `a_project_with_an_empty_or_overlong_id_is_refused_in_words`,
+    `place_and_create_requests_carry_the_project_defaulted`; `ops/session_tests.rs`:
+    `a_hello_reply_without_keeps_projects_reads_false`; `ops/op_table_tests.rs`:
+    `the_place_of_a_session_in_a_project_is_an_op_of_the_table`.
 
 ## Owns
 The frame, `Kind` and `PROTOCOL_VERSION` (`lib.rs`); the codec (`codec.rs`); child lines (`child_lines.rs`); the op

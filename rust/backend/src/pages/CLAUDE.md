@@ -241,11 +241,11 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   session has them and neither key when it has none: a declared session's are copied from its declaration, and a session
   of this daemon's gets both from two functions of rows' work-state (`session_project.rs`, `session_widget.rs`). The
   widget is the one the session set with `sot-fe widget` (rows' contract, A session's widget), while that session
-  runs; no session has a project yet. A session of another computer has its widget here only while a window is
+  runs; a session's project is the one its row keeps (set by `workspace.place`, rows' contract). A session of another computer has its widget here only while a window is
   connected to both computers, which copies that daemon's list entry into its declaration (fe-ui's contract), and as late
   as that list and declaration: at most about 3 s of the daemon's poll and the two round trips after the set. The tests
-  are `a_declared_sessions_project_and_widget_are_on_its_states_entry_and_both_keys_are_absent_when_none` and rows'
-  `a_widget_set_by_a_session_is_on_its_states_entry_until_clear`. Rows owns the question parsing and the binding to a local row. States needs no live
+  are `a_declared_sessions_project_and_widget_are_on_its_states_entry_and_both_keys_are_absent_when_none`,
+  `a_session_of_this_daemon_has_the_project_its_row_keeps` and rows' `a_widget_set_by_a_session_is_on_its_states_entry_until_clear`. Rows owns the question parsing and the binding to a local row. States needs no live
   window. An unreadable, missing or malformed registry (including a missing/non-object `agents`) answers JSON
   500 `handler_error`, never a successful empty queue. `goto` resolves a handle fresh and sends
   `goto_workspace {workspace}`. `open` takes only the handle and reads the question's `Page:` fresh. Its absolute

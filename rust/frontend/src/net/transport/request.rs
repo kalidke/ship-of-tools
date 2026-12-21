@@ -331,6 +331,15 @@ pub enum OutgoingReq {
         /// agent's default directory. Sent through to
         /// `sot_protocol::WorkspaceCreateReq.account` verbatim.
         account: Option<String>,
+        /// The shared-workspace project the session works for, sent as `WorkspaceCreateReq.project`; set only for a
+        /// daemon whose hello said `keeps_projects`, since an older one drops it without a word.
+        project: Option<sot_protocol::ProjectRef>,
+    },
+    /// Set or clear the project a session works for (`workspace.place`, wire guarantee 22). Set only for a daemon
+    /// whose hello said `keeps_projects`. Response surfaces as `IncomingEvt::WorkspacePlaced`.
+    WorkspacePlace {
+        workspace_id: String,
+        project: Option<sot_protocol::ProjectRef>,
     },
     /// Enumerate registered workspaces on the daemon (ADR 0014).
     /// Replaces the `tmux.list_sessions` prefix-filter as the source of
@@ -487,7 +496,7 @@ impl OutgoingReq {
     /// ended, or (`ChatWatch`, `ChatHistory`, `ChatFile`) are asked again by their owner on the next connection. The other writes stay replayable
     /// because a connection's end gives their callers no outcome yet, so ending one unsent would leave its caller
     /// waiting; they are queued with their owners (`ConceptWrite`, `FileWrite`, `FileDelete`, `DirCreate`,
-    /// `FileUpload`, `WorkspaceCreate`, `WorkspaceDestroy`, `ToggleHidden`, `AgentSend`, `ReplInterrupt`).
+    /// `FileUpload`, `WorkspaceCreate`, `WorkspacePlace`, `WorkspaceDestroy`, `ToggleHidden`, `AgentSend`, `ReplInterrupt`).
     pub(crate) fn replayable(&self) -> bool {
         match self {
             OutgoingReq::DocsOpen { slot: sot_protocol::PageSlot::Preview, .. } | OutgoingReq::ReturnPreview { .. } | OutgoingReq::PageWords { .. } | OutgoingReq::PageReply { .. } | OutgoingReq::SelectionSet { .. } | OutgoingReq::FeShown(_) | OutgoingReq::ChatPost { .. } | OutgoingReq::ChatPostFile { .. } | OutgoingReq::ChatConnect { .. } | OutgoingReq::ChatPair { .. } | OutgoingReq::ChatWatch { .. } | OutgoingReq::ChatHistory { .. } | OutgoingReq::ChatFile { .. } | OutgoingReq::ReplEval { .. } | OutgoingReq::ReplRunFile { .. } => false,
@@ -517,6 +526,7 @@ impl OutgoingReq {
             | OutgoingReq::PtyOpen { .. }
             | OutgoingReq::DirectoryList { .. }
             | OutgoingReq::WorkspaceCreate { .. }
+            | OutgoingReq::WorkspacePlace { .. }
             | OutgoingReq::WorkspaceList
             | OutgoingReq::VersionQuery
             | OutgoingReq::AccountsList
@@ -584,7 +594,8 @@ pub(super) async fn send_request<W: AsyncWrite + Unpin>(
         OutgoingReq::ReplInterrupt { workspace_id, eval_ids, force } => send_repl_interrupt(&mut tx, id, workspace_id, eval_ids, force).await?,
         OutgoingReq::PtyOpen { cols, rows, target, user_switch } => send_pty_open(&mut tx, pending, id, cols, rows, target, user_switch).await?,
         OutgoingReq::DirectoryList { path, include_hidden } => send_directory_list(&mut tx, pending, id, path, include_hidden).await?,
-        OutgoingReq::WorkspaceCreate { label, project_root, autostart_claude, agent, account } => send_workspace_create(&mut tx, pending, id, label, project_root, autostart_claude, agent, account).await?,
+        OutgoingReq::WorkspaceCreate { label, project_root, autostart_claude, agent, account, project } => send_workspace_create(&mut tx, pending, id, label, project_root, autostart_claude, agent, account, project).await?,
+        OutgoingReq::WorkspacePlace { workspace_id, project } => send_workspace_place(&mut tx, pending, id, workspace_id, project).await?,
         OutgoingReq::WorkspaceList => send_workspace_list(&mut tx, pending, id).await?,
         OutgoingReq::VersionQuery => send_version_query(&mut tx, pending, id).await?,
         OutgoingReq::AccountsList => send_accounts_list(&mut tx, pending, id).await?,

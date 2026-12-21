@@ -758,3 +758,65 @@ fn check_config_dir_refuses_a_windows_start_without_a_base_variable_with_the_sta
     std::env::set_var("LOCALAPPDATA", r"C:\Users\someone\AppData\Local");
     assert_eq!(check_config_dir(), Ok(()));
 }
+
+/// A row's project survives `save` and `load_toml` as two keys, a second save with another project leaves one copy of
+/// each key (they are in the strip list) and the new value, a save with none writes neither, and a toml written before
+/// the keys, or with only one of them, or with ids past the bound, loads as no project.
+#[test]
+fn save_load_round_trips_the_project_and_an_older_toml_has_none() {
+    let _guard = env_guarded();
+    let dir = std::env::temp_dir().join(format!("sot-ws-test-project-{}-{}", std::process::id(), now_unix()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::env::set_var("XDG_CONFIG_HOME", &dir);
+    std::env::set_var("LOCALAPPDATA", &dir);
+    std::env::remove_var("USERPROFILE");
+    std::env::set_var("SOT_SELF_HOST", "project-test");
+
+    let mut ws = Workspace::meta_only(
+        "ws-prj-1".to_string(),
+        "prj-row".to_string(),
+        "Prj.jl".to_string(),
+        PathBuf::from("/home/u/Prj.jl"),
+        "sot-be-prj-row".to_string(),
+        1700000000,
+        false,
+        "claude".to_string(),
+        String::new(),
+        String::new(),
+    );
+    let project = |node: &str| sot_protocol::ProjectRef { workspace: "ws-1".into(), node: node.into() };
+    let toml_path = save(&ws).unwrap();
+    let text = std::fs::read_to_string(&toml_path).unwrap();
+    assert!(!text.contains("project_node") && !text.contains("project_workspace"), "a row with no project writes no project key:\n{text}");
+    assert_eq!(load_toml(&toml_path, false).unwrap().unwrap().project(), None);
+
+    ws.project = Mutex::new(Some(project("Atlas")));
+    save(&ws).unwrap();
+    ws.project = Mutex::new(Some(project("Borealis")));
+    let toml_path = save(&ws).unwrap();
+    let text = std::fs::read_to_string(&toml_path).unwrap();
+    assert_eq!(text.matches("project_workspace").count(), 1, "a save appended a second copy:\n{text}");
+    assert_eq!(text.matches("project_node").count(), 1, "a save appended a second copy:\n{text}");
+    assert_eq!(load_toml(&toml_path, false).unwrap().unwrap().project(), Some(project("Borealis")));
+
+    // A toml written before the keys, with one key only, or with an id past the bound.
+    let lines = |keep: &dyn Fn(&str) -> bool| -> String {
+        text.lines().filter(|l| keep(l)).map(|l| format!("{l}\n")).collect()
+    };
+    for (what, body) in [
+        ("neither key", lines(&|l| !l.trim_start().starts_with("project_node") && !l.trim_start().starts_with("project_workspace"))),
+        ("only the node", lines(&|l| !l.trim_start().starts_with("project_workspace"))),
+        ("only the workspace", lines(&|l| !l.trim_start().starts_with("project_node"))),
+        ("an empty node", text.replace("\"Borealis\"", "\"\"")),
+        ("a node past the bound", text.replace("\"Borealis\"", &format!("\"{}\"", "n".repeat(129)))),
+    ] {
+        std::fs::write(&toml_path, body).unwrap();
+        assert_eq!(load_toml(&toml_path, false).unwrap().unwrap().project(), None, "{what} reads as no project");
+    }
+
+    ws.project = Mutex::new(None);
+    std::fs::write(&toml_path, &text).unwrap();
+    let toml_path = save(&ws).unwrap();
+    assert!(!std::fs::read_to_string(&toml_path).unwrap().contains("project_node"), "clearing left a key behind");
+    let _ = std::fs::remove_dir_all(&dir);
+}

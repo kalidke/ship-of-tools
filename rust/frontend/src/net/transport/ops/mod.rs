@@ -47,5 +47,5 @@ pub(crate) use {
     selection::SelectionReply,
     shared::{ProjectNode, ProjectsRead, SharedProjectsReply},
     tree::DirEntry,
-    workspace::{AccountInfo, WorkspaceCreatedInfo, WorkspaceDestroyedInfo, WorkspaceInfo},
+    workspace::{AccountInfo, WorkspaceCreatedInfo, WorkspaceDestroyedInfo, WorkspaceInfo, WorkspacePlacedInfo},
 };

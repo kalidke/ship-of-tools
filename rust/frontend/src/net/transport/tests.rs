@@ -348,6 +348,46 @@ async fn a_hello_says_whether_the_daemon_keeps_page_places_and_an_old_daemon_doe
     assert_eq!(seen, [("keeps-places", true), ("old-daemon-places", false), ("takes-shown-only", false)]);
 }
 
+/// The hello's word that the daemon keeps a session's project (`keeps_projects`) is the window's word that it may send
+/// one: the `Connected` event says so, and a daemon that predates it reads as keeping none.
+#[tokio::test]
+async fn a_hello_says_whether_the_daemon_keeps_projects_and_an_old_daemon_does_not() {
+    let _env = crate::net::state::test_env::set_test_env();
+    let mut says = hello_ok();
+    says["keeps_projects"] = serde_json::json!(true);
+    let mut seen = Vec::new();
+    for (host, reply) in [("keeps-projects", says), ("old-daemon-projects", hello_ok())] {
+        let events = events_until_the_daemon_closes(host, reply, Vec::new()).await;
+        let flagged = events.iter().any(|e| e.starts_with("Connected") && e.contains("keeps_projects: true"));
+        seen.push((host, flagged));
+    }
+    assert_eq!(seen, [("keeps-projects", true), ("old-daemon-projects", false)]);
+}
+
+/// `workspace.place`'s answer is the row and the project it now has, or the daemon's words; an older daemon's unknown-op
+/// error reads as the refusal it is.
+#[test]
+fn a_place_reply_is_the_row_and_its_project_or_the_daemons_words() {
+    let events = std::cell::RefCell::new(Vec::new());
+    let emit = |e: IncomingEvt| events.borrow_mut().push(e);
+    let res = |payload: serde_json::Value| Frame::res(7, op::WORKSPACE_PLACE, payload);
+    on_workspace_place(res(serde_json::json!({"workspace_id": "ws-a", "slug": "a", "project": {"workspace": "ws-1", "node": "Atlas"}})), &emit);
+    on_workspace_place(res(serde_json::json!({"workspace_id": "ws-a", "slug": "a"})), &emit);
+    on_workspace_place(res(serde_json::json!({"error": "a project's ids are at most 128 characters each", "code": "bad_project"})), &emit);
+    on_workspace_place(res(serde_json::json!({"error": "unknown op workspace.place"})), &emit);
+    let got: Vec<_> = events.borrow().iter().map(|e| match e {
+        IncomingEvt::WorkspacePlaced { result: Ok(i) } => format!("ok {} {:?}", i.workspace_id, i.project.as_ref().map(|p| p.node.as_str())),
+        IncomingEvt::WorkspacePlaced { result: Err(m) } => format!("err {m}"),
+        other => panic!("unexpected {other:?}"),
+    }).collect();
+    assert_eq!(got, [
+        r#"ok ws-a Some("Atlas")"#.to_string(),
+        "ok ws-a None".to_string(),
+        "err a project's ids are at most 128 characters each".to_string(),
+        "err unknown op workspace.place".to_string(),
+    ]);
+}
+
 /// A hello that carries the state of the daemon's update gives it to the window as the one typed event, right after
 /// that connection's `Connected`. A daemon that predates the field gives none, and neither does a hello whose field is
 /// no state: both still connect.

@@ -4,6 +4,8 @@ use serde::Deserializer;
 
 use super::*;
 
+/// The longest id, of a shared workspace or of a node, a `ProjectRef` may carry, in characters.
+pub const MAX_PROJECT_ID: usize = 128;
 /// The longest widget label, in characters.
 pub const MAX_WIDGET_LABEL: usize = 60;
 /// The longest text of a `value` widget, in characters.
@@ -19,6 +21,21 @@ pub const MAX_WIDGET_POINTS: usize = 120;
 pub struct ProjectRef {
     pub workspace: String,
     pub node: String,
+}
+
+impl ProjectRef {
+    /// The words for what makes this project unfit to keep, `None` when it is fit: each id is a non-empty text of at most
+    /// `MAX_PROJECT_ID` characters. A daemon checks nothing more of it (no id is looked up in a shared workspace).
+    pub fn refusal(&self) -> Option<String> {
+        let long = |id: &str| id.chars().count() > MAX_PROJECT_ID;
+        if self.workspace.is_empty() || self.node.is_empty() {
+            Some("a project names its shared workspace and its node, and neither id may be empty".to_string())
+        } else if long(&self.workspace) || long(&self.node) {
+            Some(format!("a project's ids are at most {MAX_PROJECT_ID} characters each"))
+        } else {
+            None
+        }
+    }
 }
 
 /// The shape of a widget, by `form` on the wire. A form this build does not know (a later build adds `picture`) does

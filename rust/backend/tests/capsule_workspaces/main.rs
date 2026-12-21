@@ -81,6 +81,7 @@ mod lane_connect;
 #[cfg(target_os = "linux")]
 mod phase;
 mod platform;
+mod project;
 mod pty;
 #[cfg(target_os = "linux")]
 mod resume;

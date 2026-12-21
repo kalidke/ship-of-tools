@@ -153,6 +153,14 @@ pub struct WorkspaceCreatedInfo {
     pub session_name: String,
 }
 
+/// `workspace.place` reply payload: the row and the project it now has.
+#[derive(Debug, Clone)]
+pub struct WorkspacePlacedInfo {
+    pub workspace_id: String,
+    pub slug: String,
+    pub project: Option<sot_protocol::ProjectRef>,
+}
+
 /// `workspace.destroy` reply payload. `tmux_killed` and `toml_removed`
 /// reflect what the daemon actually did — the chrome surfaces both in
 /// the status line so the user can spot a half-success.
@@ -286,8 +294,9 @@ pub(crate) async fn send_workspace_create<W: AsyncWrite + Unpin>(
     autostart_claude: bool,
     agent: String,
     account: Option<String>,
+    project: Option<sot_protocol::ProjectRef>,
 ) -> Result<()> {
-    tracing::info!(%label, %project_root, autostart_claude, %agent, account = account.as_deref().unwrap_or(""), id, "→ workspace.create");
+    tracing::info!(%label, %project_root, autostart_claude, %agent, account = account.as_deref().unwrap_or(""), placed = project.is_some(), id, "→ workspace.create");
     codec::write_frame(
         &mut tx,
         &Frame::req(
@@ -312,12 +321,31 @@ pub(crate) async fn send_workspace_create<W: AsyncWrite + Unpin>(
                 // behavior on every host.
                 runtime: String::new(),
                 account,
+                project,
             })?,
         ),
         None,
     )
     .await?;
     pending.insert(id, PendingKind::WorkspaceCreate);
+    Ok(())
+}
+
+pub(crate) async fn send_workspace_place<W: AsyncWrite + Unpin>(
+    mut tx: W,
+    pending: &mut HashMap<u64, PendingKind>,
+    id: u64,
+    workspace_id: String,
+    project: Option<sot_protocol::ProjectRef>,
+) -> Result<()> {
+    tracing::info!(%workspace_id, placed = project.is_some(), id, "→ workspace.place");
+    codec::write_frame(
+        &mut tx,
+        &Frame::req(id, op::WORKSPACE_PLACE, serde_json::to_value(sot_protocol::WorkspacePlaceReq { workspace_id, project })?),
+        None,
+    )
+    .await?;
+    pending.insert(id, PendingKind::WorkspacePlace);
     Ok(())
 }
 
@@ -471,6 +499,20 @@ pub(crate) fn on_workspace_create(
         Err(msg)
     };
     emit(IncomingEvt::WorkspaceCreated { result });
+}
+
+/// `workspace.place`'s reply: `WorkspacePlaceRes` when the daemon placed the row, else its `{error, code}` words (an
+/// older daemon's unknown-op error included).
+pub(crate) fn on_workspace_place(frame: Frame, emit: &impl Fn(IncomingEvt)) {
+    let payload = frame.payload;
+    let result = if payload.get("workspace_id").is_some() {
+        serde_json::from_value::<sot_protocol::WorkspacePlaceRes>(payload)
+            .map(|r| WorkspacePlacedInfo { workspace_id: r.workspace_id, slug: r.slug, project: r.project })
+            .map_err(|e| format!("workspace.place res parse: {e}"))
+    } else {
+        Err(payload.get("error").and_then(|v| v.as_str()).unwrap_or("unknown error").to_string())
+    };
+    emit(IncomingEvt::WorkspacePlaced { result });
 }
 
 pub(crate) fn on_workspace_list(

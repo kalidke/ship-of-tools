@@ -221,6 +221,11 @@ pub struct HelloRes {
     /// true. Left out when false. (`takes_shown` is not it: the candidate before the places answers that too.)
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub keeps_page_slots: bool,
+    /// True when this daemon keeps a session's project (`workspace.create`'s `project`, `workspace.place`, wire guarantee
+    /// 22). A daemon built before the field drops a create's `project` without a word, so a window sends a project only
+    /// when this is true. Left out when false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub keeps_projects: bool,
     /// The state of this daemon's update when it is the owner of one (wire guarantee 16), read from memory. Left out
     /// when none; absent from a daemon built before the field. A value that is not an update state reads as none and
     /// never refuses the reply.

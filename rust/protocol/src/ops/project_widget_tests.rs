@@ -222,3 +222,42 @@ fn a_project_this_build_cannot_read_reads_as_none_and_its_neighbors_are_read() {
         assert_eq!((res.workspaces[0].project.clone(), res.workspaces[1].project.clone()), (None, Some(atlas())), "{project}");
     }
 }
+
+/// A project names its shared workspace and its node, each non-empty and at most `MAX_PROJECT_ID` characters; the
+/// words of a refusal are the daemon's `bad_project` error. A character is counted, not a byte.
+#[test]
+fn a_project_with_an_empty_or_overlong_id_is_refused_in_words() {
+    assert_eq!(atlas().refusal(), None);
+    let at_bound = ProjectRef { workspace: "w".repeat(MAX_PROJECT_ID), node: "\u{e9}".repeat(MAX_PROJECT_ID) };
+    assert_eq!(at_bound.refusal(), None, "ids at the bound pass, by characters");
+    for bad in [
+        ProjectRef { workspace: String::new(), node: "n".into() },
+        ProjectRef { workspace: "w".into(), node: String::new() },
+        ProjectRef { workspace: "w".repeat(MAX_PROJECT_ID + 1), node: "n".into() },
+        ProjectRef { workspace: "w".into(), node: "n".repeat(MAX_PROJECT_ID + 1) },
+    ] {
+        let words = bad.refusal().expect("refused");
+        assert!(words.contains("project"), "{words}");
+    }
+}
+
+/// `workspace.place` and `workspace.create` carry a project as a defaulted field: absent or null is none, and none is not
+/// written, so an older peer's request reads and a daemon that predates the field is sent nothing it would drop.
+#[test]
+fn place_and_create_requests_carry_the_project_defaulted() {
+    let place: WorkspacePlaceReq = serde_json::from_value(json!({"workspace_id": "ws-a"})).unwrap();
+    assert_eq!(place.project, None);
+    let cleared: WorkspacePlaceReq = serde_json::from_value(json!({"workspace_id": "ws-a", "project": null})).unwrap();
+    assert_eq!(cleared.project, None);
+    assert_eq!(serde_json::to_value(&place).unwrap(), json!({"workspace_id": "ws-a"}));
+    let set = WorkspacePlaceReq { workspace_id: "ws-a".into(), project: Some(atlas()) };
+    assert_eq!(serde_json::to_value(&set).unwrap(), json!({"workspace_id": "ws-a", "project": {"workspace": "ws-1", "node": "Atlas"}}));
+    let res = WorkspacePlaceRes { workspace_id: "ws-a".into(), slug: "a".into(), project: None };
+    assert_eq!(serde_json::to_value(&res).unwrap(), json!({"workspace_id": "ws-a", "slug": "a"}));
+
+    let old: WorkspaceCreateReq = serde_json::from_value(json!({"label": "l", "project_root": "/p"})).unwrap();
+    assert_eq!(old.project, None);
+    assert!(serde_json::to_value(&old).unwrap().get("project").is_none());
+    let with: WorkspaceCreateReq = serde_json::from_value(json!({"label": "l", "project_root": "/p", "project": {"workspace": "ws-1", "node": "Atlas"}})).unwrap();
+    assert_eq!(with.project, Some(atlas()));
+}

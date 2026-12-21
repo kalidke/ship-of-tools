@@ -427,6 +427,26 @@ fn a_declared_sessions_project_and_widget_are_on_its_states_entry_and_both_keys_
     }
 }
 
+/// A session of this daemon has the project its row keeps, on its `states` entry and from `project_of`, and none where
+/// its row has none or it has no row (wire guarantee 20, rows' contract, Identity).
+#[test]
+fn a_session_of_this_daemon_has_the_project_its_row_keeps() {
+    let project = sot_protocol::ProjectRef { workspace: "ws-1".into(), node: "Atlas".into() };
+    let placed = row("placed-row", "placed", "");
+    let plain = row("plain-row", "plain", "");
+    let rows = [placed.clone(), plain.clone()];
+    assert!(placed.project().is_none() && project_of(Some(&plain)).is_none() && project_of(None).is_none());
+    *placed.project.lock().unwrap() = Some(project.clone());
+    assert_eq!(project_of(Some(&placed)), Some(project));
+    let agents = json!({"placed": {"host": "host-a", "state": "idle"}, "plain": {"host": "host-a", "state": "idle"}, "rowless": {"host": "host-a", "state": "idle"}});
+    let view = states(&rows, agents.as_object().unwrap(), "host-a", &[]);
+    let entry = |h: &str| serde_json::to_value(view.iter().find(|r| r.handle == h).expect("its row")).unwrap();
+    assert_eq!(entry("placed")["project"], json!({"workspace": "ws-1", "node": "Atlas"}));
+    for handle in ["plain", "rowless"] {
+        assert!(entry(handle).get("project").is_none(), "{handle}: {}", entry(handle));
+    }
+}
+
 /// Only a question's `Page:` reaches the page channel: a clause on a done or waiting stamp's summary is left out of the
 /// summary and offers nothing, in the states and in the open verb's lookup (the maintainer, 2026-12-01: the Queue is for
 /// decisions).

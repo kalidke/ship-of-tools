@@ -130,6 +130,7 @@ impl std::fmt::Debug for Workspace {
             .field("task", &self.task)
             .field("runtime", &self.runtime)
             .field("account", &self.account())
+            .field("project", &self.project())
             .field("agent_handle", &crate::rows::handle::declared_handle(self))
             .field("phase", &self.phase())
             .field("watchdog_owner", &self.watchdog_owner())
@@ -175,6 +176,8 @@ impl Workspace {
             // `workspace.create`'s own resolution) sets it after
             // construction. `""` here is the default account.
             account: Mutex::new(String::new()),
+            // None until `workspace.create` or `workspace.place` is told one (`load_toml` reads a stored one).
+            project: Mutex::new(None),
             agent_handle: crate::rows::handle::Declared::default(),
             phase_cell: Mutex::new(PhaseCell::default()),
             watched: Mutex::new(WatchState::default()),
@@ -201,6 +204,12 @@ impl Workspace {
     /// [`Workspaces::set_account`] (ADR 0046 decision 6).
     pub fn account(&self) -> String {
         self.account.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// The shared-workspace project the person placed this session in, as the daemon keeps it (rows' contract, Identity).
+    /// Changes only through [`Workspaces::set_project_on`].
+    pub fn project(&self) -> Option<sot_protocol::ProjectRef> {
+        self.project.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
     pub fn agent_name(&self) -> String {

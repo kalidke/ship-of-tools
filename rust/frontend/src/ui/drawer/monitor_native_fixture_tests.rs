@@ -64,7 +64,7 @@ impl State {
                 repl_running: Vec::new(),
                 repl_text: Vec::new(),
                 posts_as_person: false,
-                keeps_page_slots: false,
+                keeps_page_slots: false, keeps_projects: false,
             };
             events
                 .send((host.clone(), connected))

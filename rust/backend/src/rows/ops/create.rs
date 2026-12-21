@@ -510,6 +510,11 @@ pub async fn handle_workspace_create(
         Ok(agent) => agent,
         Err(out) => return Ok(out),
     };
+    // The project is kept as given, bounded and checked against nothing (wire guarantee 22), before any state changes.
+    if let Some(words) = req.project.as_ref().and_then(sot_protocol::ProjectRef::refusal) {
+        let payload = json!({ "error": words, "code": "bad_project" });
+        return Ok(vec![(Frame::res(req_id, op::WORKSPACE_CREATE, payload), None)]);
+    }
     let (capsule_argv, capsule_state_root, account) =
         match check_create_host(req_id, &req, &agent_kind, &runtime, &project_root) {
             Ok(host) => host,
@@ -525,6 +530,7 @@ pub async fn handle_workspace_create(
     );
     ws_seed.runtime = runtime;
     ws_seed.account = std::sync::Mutex::new(account);
+    ws_seed.project = std::sync::Mutex::new(req.project.clone());
     // The run gate, before the row exists: a refused create leaves nothing
     // to roll back. Held through the start below, so a shutdown that
     // closes the gate meanwhile waits for this create to finish.
