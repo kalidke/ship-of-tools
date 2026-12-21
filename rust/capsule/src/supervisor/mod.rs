@@ -198,6 +198,15 @@ fn supervise_inner(config: SuperviseConfig) -> crate::Result<i32> {
             return Ok(EXIT_AGENT_NOT_STARTED);
         }
     };
+    // The folder the socket is bound in is made here, owner-only and with the platform's checks, by the one process that
+    // binds in it: a daemon on a socket path of its own makes no runtime folder, and a client never makes one.
+    #[cfg(unix)]
+    if let Some(folder) = row_path.parent() {
+        if let Err(e) = sot_platform::host::paths::secure_socket_dir(folder) {
+            note(format_args!("could not bind the row socket: {e}"));
+            return Ok(EXIT_AGENT_NOT_STARTED);
+        }
+    }
     let (watch_tx, watch_rx) = mpsc::channel();
     let row_server = match RowServer::bind_watched(&row_path, Arc::clone(&row), death_event(&watch_tx)) {
         Ok(server) => server,

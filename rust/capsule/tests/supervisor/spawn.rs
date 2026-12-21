@@ -237,6 +237,39 @@ fn a_supervisor_creates_its_own_state_folder() {
     let _ = wait_for_exit(&mut guard, Duration::from_secs(30));
 }
 
+/// The folder a row's socket is bound in is made by the supervisor, owner-only, when nothing made it: a daemon on a
+/// socket path of its own never makes the default runtime folder's `sot` folder.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_supervisor_makes_the_runtime_folder_its_socket_is_bound_in() {
+    use std::os::unix::fs::PermissionsExt;
+    let _serial = serial();
+    let runtime = tempfile::Builder::new().prefix("sot-t").tempdir_in("/tmp").expect("tempdir under /tmp");
+    std::fs::set_permissions(runtime.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+    let (xdg, pinned) = (std::env::var_os("XDG_RUNTIME_DIR"), std::env::var_os("SOT_RUNTIME_DIR"));
+    std::env::remove_var("SOT_RUNTIME_DIR");
+    std::env::set_var("XDG_RUNTIME_DIR", runtime.path());
+    let dir = tempfile::tempdir().unwrap();
+    let state_dir = dir.path().join("state");
+    std::fs::create_dir_all(&state_dir).unwrap();
+    assert!(!runtime.path().join("sot").exists(), "the runtime folder starts with no sot folder");
+
+    let mut guard = spawn_supervisor(&state_dir, "--start", SHELL);
+    let conn = wait_for_lane(&state_dir_hash(&state_dir), Duration::from_secs(30));
+    let mode = std::fs::metadata(runtime.path().join("sot")).expect("the supervisor made the sot folder").permissions().mode();
+    assert_eq!(mode & 0o777, 0o700, "owner-only");
+    let run = wait_for_ready(&conn, Duration::from_secs(90));
+    end_run_and_expect_ended(&conn, &run, "cleanup");
+    stop(&conn);
+    let _ = wait_for_exit(&mut guard, Duration::from_secs(30));
+    for (name, value) in [("XDG_RUNTIME_DIR", xdg), ("SOT_RUNTIME_DIR", pinned)] {
+        match value {
+            Some(v) => std::env::set_var(name, v),
+            None => std::env::remove_var(name),
+        }
+    }
+}
+
 /// The supervisor-epoch rule's whole Linux safety argument, in
 /// executable form: the start-time the DAEMON reads off a freshly
 /// spawned supervisor is bit-identical to the `created` that same

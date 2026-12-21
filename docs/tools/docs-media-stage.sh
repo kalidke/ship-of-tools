@@ -20,8 +20,6 @@ prepare() {
     [ -f "$icd" ] || die "lavapipe ICD not found ($icd) — install mesa-vulkan-drivers"
     mkdir -p "$OUT" "$WORK"/{lib,shim,config/sot,state,runtime,cache,realhome} "$HOSTHOME/.sot-comm/bin"
     chmod 700 "$WORK/runtime"
-    # A session's socket is bound in the runtime folder's sot/, which only a daemon on its default socket makes.
-    mkdir -m 700 "$WORK/runtime/sot"
 
     # winit's X11 backend dlopens libxkbcommon-x11 + libxcb-xkb, which this
     # distro may lack; the Julia artifact store carries both. libxkbcommon-x11
