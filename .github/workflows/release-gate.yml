@@ -475,6 +475,8 @@ jobs:
           bash test-sot-fe-restart.sh
           # shown asks what the window in use shows once, prints it a line a fact, and tells a refusal, an older daemon and no answer apart by words and exit code.
           bash test-sot-fe-shown.sh
+          # widget shows how a job is going on the row it runs in: one request naming only that row, exit 0 when nothing could be kept and 2 for arguments it cannot read.
+          bash test-sot-fe-widget.sh
           # chat post replies for the row it runs in: one resolve, one post, never a second send, free text on stdin.
           bash test-sot-fe-chat.sh
           # shared read and change act for the row they run in: one request each, the row and handle as `by`, no `via` from the session, never a second send of a change.
