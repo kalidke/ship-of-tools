@@ -64,7 +64,7 @@ send_fe_command() {
         esac
     fi
     local ok
-    ok="$(printf '%s' "$resp" | jq -r '.payload.ok // empty' 2>/dev/null || true)"
+    ok="$(printf '%s' "$resp" | sot_jq -r '.payload.ok // empty' 2>/dev/null || true)"
     if [ "$ok" != "true" ]; then
         echo "ERROR: fe.command.send ($fe_cmd) failed via $ENDPOINT" >&2
         [ -n "$resp" ] && printf '  daemon said: %s\n' "$resp" >&2
@@ -77,10 +77,10 @@ send_fe_command() {
     # string shape. Absent means an old daemon that predates the field; only
     # there do we fall back to the previous blind-ack behaviour.
     local has_delivered delivered_to resolved_target away
-    has_delivered="$(printf '%s' "$resp" | jq -r '.payload | has("delivered_to")' 2>/dev/null || true)"
-    delivered_to="$(printf '%s' "$resp" | jq -r '.payload.delivered_to // empty' 2>/dev/null || true)"
-    resolved_target="$(printf '%s' "$resp" | jq -r '.payload.resolved_target // empty' 2>/dev/null || true)"
-    away="$(printf '%s' "$resp" | jq -r '.payload.away // empty' 2>/dev/null || true)"
+    has_delivered="$(printf '%s' "$resp" | sot_jq -r '.payload | has("delivered_to")' 2>/dev/null || true)"
+    delivered_to="$(printf '%s' "$resp" | sot_jq -r '.payload.delivered_to // empty' 2>/dev/null || true)"
+    resolved_target="$(printf '%s' "$resp" | sot_jq -r '.payload.resolved_target // empty' 2>/dev/null || true)"
+    away="$(printf '%s' "$resp" | sot_jq -r '.payload.away // empty' 2>/dev/null || true)"
     if [ "$has_delivered" = "true" ]; then
         # The window the person used last is away (asleep or closed): the daemon sent this to no other window.
         if [ "$delivered_to" = "0" ] && [ -n "$away" ]; then
@@ -196,7 +196,7 @@ _ws_id_or_passthrough() {
     if [ -n "$TIMEOUT" ] && [ "$TIMEOUT" -lt "$cap" ]; then cap="$TIMEOUT"; fi
     row="$(SEND_TIMEOUT="$cap" _ws_row "$want" 2>/dev/null || true)"
     if [ -n "$row" ]; then
-        printf '%s' "$row" | jq -r '.workspace_id'
+        printf '%s' "$row" | sot_jq -r '.workspace_id'
     else
         echo "note: could not resolve '$want' via workspace.list (daemon slow, unreachable, or no such workspace) — sending it to the daemon as-is." >&2
         printf '%s' "$want"

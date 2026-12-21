@@ -263,15 +263,19 @@ fn mail_daemon(tag: &str) -> Env {
 
 async fn exercise(env: &Env, handle: &str, script: &str) -> (String, std::path::PathBuf) {
     let project = env.workspace_project_root.join(format!("folder {handle} & Co"));
+    (exercise_in(env, handle, script, &project).await, project)
+}
+
+async fn exercise_in(env: &Env, handle: &str, script: &str, project: &Path) -> String {
     fs::create_dir_all(project.join("dev/output")).unwrap();
     fs::write(project.join("exercise.ps1"), script).unwrap();
-    let mut req = request(&project);
+    let mut req = request(project);
     req["label"] = json!(handle);
     req["agent_name"] = json!(handle);
     let (mut conn, id) = connect_and_hello(&env.socket_path).await;
     let response = call(&mut conn, id, op::WORKSPACE_CREATE, req).await.payload;
     let row = response["workspace_id"].as_str().unwrap_or_else(|| panic!("{response}"));
-    (row.into(), project)
+    row.into()
 }
 
 async fn transcript(project: &Path) -> String {
@@ -410,6 +414,78 @@ if ($LASTEXITCODE) { throw 'despawn failed' }
     assert_eq!(state["agent_handle"], "sender");
     assert_eq!(state["agent_state"], "idle");
     assert_eq!(state["agent_summary"], "check spaces");
+    env.kill_daemon_bounded().await;
+}
+
+#[tokio::test]
+async fn the_row_overrides_alone_expose_the_five_skills_to_the_codex_prompt_renderer() {
+    let _serial = SERIAL.lock().await;
+    let env = mail_daemon("cxrender");
+    install_hooks(&env);
+    let (_, project) = exercise(&env, "render", "exit 0").await;
+    transcript(&project).await;
+    let received = fs::read_to_string(project.join("received")).unwrap();
+    let args = received.lines().skip(2).collect::<Vec<_>>();
+    let home = env.home_root.join("codex");
+    // Use the real CLI's offline prompt renderer and the -c pairs received through ConPTY.
+    // The hosted shard supplies a pinned npm installation outside PATH.
+    for row in [false, true, false] {
+        let mut render = if let Some(cli) = std::env::var_os("CODEX_TEST_RENDERER") {
+            let mut node = std::process::Command::new("node");
+            node.arg(cli);
+            node
+        } else {
+            std::process::Command::new("codex.exe")
+        };
+        render.current_dir(&project).env("CODEX_HOME", &home)
+            .env("HOME", &env.home_root).env("USERPROFILE", &env.home_root);
+        if row {
+            for pair in args.windows(2).filter(|p| p[0] == "-c") {
+                render.args(pair);
+            }
+        }
+        render.args(["debug", "prompt-input", "example"]);
+        let result = sot_platform::test_wait::run_within(&mut render, BOUND).ok();
+        let prompt: Value = serde_json::from_str(&result.stdout).unwrap_or_else(|e| panic!("{e}: {result}"));
+        assert!(prompt.is_array(), "{result}");
+        let mut found = result.stdout.split("sot-row:").skip(1)
+            .map(|tail| tail.split(':').next().unwrap()).collect::<Vec<_>>();
+        found.sort_unstable();
+        let expected: &[&str] = if row {
+            &["julia-repl", "project-log", "sitrep", "sot-shared", "sot-status"]
+        } else { &[] };
+        assert_eq!(found, expected, "row={row}: {result}");
+    }
+    env.kill_daemon_bounded().await;
+}
+
+#[tokio::test]
+async fn installed_skill_commands_through_windows_powershell_and_git_bash() {
+    let _serial = SERIAL.lock().await;
+    let env = mail_daemon("cxskills");
+    install_hooks(&env);
+    let project = env.workspace_project_root.join(FOLDER);
+    fs::create_dir_all(&project).unwrap();
+    fs::write(project.join("answers.cjs"), include_str!("support/codex_answers.cjs")).unwrap();
+    fs::write(project.join("skills.cjs"), include_str!("support/codex_skills.cjs")).unwrap();
+    let script = r#"
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+if (![IO.Path]::IsPathRooted($env:SOT_GIT_BASH)) { throw 'no absolute Bash' }
+node skills.cjs prepare
+if ($LASTEXITCODE) { throw 'skill setup failed' }
+. .\calls.ps1
+node skills.cjs verify
+if ($LASTEXITCODE) { throw 'skill check failed' }
+"#;
+    exercise_in(&env, "skills", script, &project).await;
+    let result = transcript(&project).await;
+    for marker in ["collected", "fresh-run accepted", "eval interrupted", "broadcast to 1",
+                   "applied 1 of 1", "test-build", "fresh Julia", "https://example.invalid/sample",
+                   "verified skill commands"] {
+        assert!(result.contains(marker), "missing {marker} in {result}");
+    }
+    assert!(result.lines().any(|s| s.len() == 32 && s.bytes().all(|b| b.is_ascii_hexdigit())), "{result}");
     env.kill_daemon_bounded().await;
 }
 

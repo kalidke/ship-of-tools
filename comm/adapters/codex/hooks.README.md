@@ -65,6 +65,35 @@ On Unix `ShipTools.update_comm()` deploys the file into the sot-comm plugin unde
 `$CODEX_HOME` (`codex plugin add` re-copies it on every run, so a repo edit does
 propagate — verified).
 
+## Row skills on Windows
+
+The one cache plugin carries its hooks and five entries from `agents/codex/shared-skills.txt`.
+Only the row supplies the enable flag. A default plain launch gets none of those skills.
+The installer copies each directory from `agents/claude`, including its resources. Add
+a skill to `WINDOWS_ROW_SKILLS` only when its entire command list works. Windows PowerShell
+runs the absolute `SOT_GIT_BASH`. The dispatcher reads text from files, using `--stdin-file`
+for standard input and `--text-file` for the final argument.
+
+| Skill | Command inventory and Windows route |
+|---|---|
+| `julia-repl` | `sot-fe repl eval --stdin` replaces inline `--code`. The same dispatcher runs `run` with timeout, label from a file or `--fresh`, `status` with and without an id, `interrupt` with and without `--force`, and `show-result` for a figure. Standalone `julia -e` and `julia --project` use a script file. Open a separate row for a second persistent kernel. |
+| `project-log` | Git Bash runs the setup (`git rev-parse` or `pwd`), `titleize` and `slugify`, then `init`, `add-experiment`, `add-journal` or `update-assets`. The blocks use shell tests, `printf`, `echo`, `tr`, `awk`, `sed`, `grep`, `date`, `basename`, `dirname`, `mkdir`, `cp`, `mktemp`, `mv`, `rm`, `find`, `sort` and `cat`. Keep the two line-matched resources at LF. |
+| `sitrep` | No shell commands. The session writes the closing marker in its reply. |
+| `sot-shared` | `sot-fe shared read` takes no argument, `.` or a name from a file. `shared change --stdin` reads JSON from a file. Git Bash uses `od` and `tr` for random ids (Unix also uses `head`), `git remote get-url origin` and `git rev-parse --show-prefix`. A local pipe gets the native folder path. |
+| `sot-status` | The dispatcher calls the row's daemon for `status`, `status --json` and `topology status`, and the installed `sot-fe` for `version`. |
+| `show-result` (held) | The wrapper with and without `--caption`, `sot-fe preview`, `shown`, `docs`, `open-url`, `reveal` and `notify` can send requests. The Julia save example needs a separate preview call. The clipboard loop (`ps`, `tr`, `base64`, `printf`, `wc`) writes to a Unix `/dev` terminal. ConPTY provides no such device. |
+| `worktree` (held) | `comm-worktree-new.sh` can run `git worktree add` before `comm-spawn.sh` receives an invalid folder-derived handle. Git Bash can copy a link's contents in place of the link. `comm-worktree-status.sh` and `git worktree list` can show the checkout. `comm-worktree-sync.sh` cannot find that family and `comm-worktree-clean.sh` needs a successful despawn unless told to keep the session. Manual `git worktree remove` and `git branch -d` can remove a merged checkout. `comm-despawn.sh` still needs a valid session. |
+
+On Linux a simulated native jq and daemon exercised the dispatcher, request contents, replies and
+exit codes. A scratch checkout with a validating spawn stand-in reproduced the worktree failure.
+`rust/backend/tests/codex_windows.rs` adds the checks that require Windows. It runs the installed
+examples in PowerShell through Git Bash with a decoy Bash on PATH. The project path has spaces and
+an accented letter. The real row uses an ASCII handle as required by the registry. An opaque
+handle with both characters goes in the recorded hello. The daemon answers are fixtures, so
+no window, external workspace or running kernel is needed. A second test feeds the actual launch
+overrides to the Codex prompt renderer and compares a plain launch before and after. Neither test
+measures skill selection by a model or a resumed conversation.
+
 ## Unix hooks in the row plugin
 
 The separate `sot-row` plugin uses `agents/codex/row-hooks.json`. On `SessionStart` and `UserPromptSubmit` it

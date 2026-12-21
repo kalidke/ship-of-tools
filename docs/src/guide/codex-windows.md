@@ -41,10 +41,23 @@ event, send a prompt there so the next wake goes to it.
 - **`[mail waits]`** means the conversation was interrupted. Type a prompt there. Codex can
   take a stored request when that turn finishes.
 
-Two limits remain on Windows.
+The window cannot share a selection with this session. Paste the text or give Codex a file path.
 
-- The extra row skills available on Unix are absent. The four global Codex skills remain available.
-- The window cannot share a selection with this session. Paste the text or give Codex a file path.
+## Row skills
+
+A Windows row adds `julia-repl`, `project-log`, `sitrep`, `sot-shared` and `sot-status` to
+the four global Codex skills. You can ask it to run a Julia file, add a journal entry,
+summarize the work, read a shared project or check which machines are connected.
+The installer leaves these five out of plain Codex with its default settings.
+
+Two Unix skills are unavailable as a whole.
+
+- `show-result` copies text by writing to a Unix terminal device. A Windows row has no such
+  device. Ask for the text as a reply and type `/copy`. You can still ask to preview a file.
+- `worktree` makes the new session's handle from the folder name. Spaces and accented
+  letters in that name can prevent registration after the checkout is created. Git Bash
+  also cannot guarantee that a copied link stays a link. Open an existing checkout as a
+  separate row in the picker.
 
 ## What the host needs
 

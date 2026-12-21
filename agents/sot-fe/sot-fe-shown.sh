@@ -65,7 +65,7 @@ send_shown() {
         echo "refused $code: $err" >&2
         exit 2
     fi
-    id="$(printf '%s' "$resp" | jq -r '.payload.row.workspace_id // empty' 2>/dev/null || true)"
+    id="$(printf '%s' "$resp" | sot_jq -r '.payload.row.workspace_id // empty' 2>/dev/null || true)"
     who="another session"
     if [ -z "${SOT_WORKSPACE_ID:-}" ]; then
         who="a session of this computer"

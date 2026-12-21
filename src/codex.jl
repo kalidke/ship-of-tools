@@ -196,7 +196,8 @@ end
 const ROW_PLUGIN_VERSION = "0.1.0"
 const ROW_PLUGIN_MANIFEST = """{"name": "sot-row", "version": "$ROW_PLUGIN_VERSION", "skills": "./skills/", "hooks": "./hooks/hooks.json"}\n"""
 
-const WINDOWS_ROW_MANIFEST = """{"name": "sot-row", "version": "$ROW_PLUGIN_VERSION", "hooks": "./hooks/hooks.json"}\n"""
+# The previous Windows installer published only hooks. Recognize that exact manifest on upgrade.
+const WINDOWS_HOOKS_MANIFEST = """{"name": "sot-row", "version": "$ROW_PLUGIN_VERSION", "hooks": "./hooks/hooks.json"}\n"""
 
 # Extend the global work-state table with the two row scripts. No paths or input are interpolated into PowerShell.
 # A native command with inherited handles (no PowerShell pipeline) passes the hook's bytes in both directions.
@@ -309,48 +310,80 @@ function _publish_row_tree(build, dst; windows = Sys.iswindows())
     end
 end
 
-# The first publish installs the whole folder. For this Windows version the manifest is immutable and
-# hooks.json is the only variable file. A single rename commits either case, even across process death.
-function _publish_windows_row(stage, dst)
-    src, target = stage, dst
-    if ispath(_row_entry(dst))
-        refuse(path) = error("row plugin path does not belong to the installer: $path")
-        # Only the fixed manifest and the hooks file belong to us. Leave sibling files alone.
-        root = joinpath(dst, ROW_PLUGIN_VERSION)
-        for dir in (dst, root, joinpath(root, ".codex-plugin"), joinpath(root, "hooks"))
-            isdir(_row_entry(dir)) || refuse(dir)
-        end
-        manifest = joinpath(root, ".codex-plugin", "plugin.json")
-        isfile(_row_entry(manifest)) && read(manifest, String) == WINDOWS_ROW_MANIFEST || refuse(manifest)
-        src, target = (joinpath(dir, ROW_PLUGIN_VERSION, "hooks", "hooks.json") for dir in (stage, dst))
-        installed = _row_entry(target)
-        isfile(installed) || refuse(target)
-        if filesize(installed) == filesize(src) && read(target) == read(src)
-            rm(stage; recursive = true)
-            return
-        end
-    end
+# Under the publisher lock. Never move a live file aside, even when Windows refuses replacement.
+function _row_rename(src, target)
     try
         Base.Filesystem.rename(src, target)
     catch err
         error("cannot rename Windows row plugin into $target: $(sprint(showerror, err))")
     end
-    isdir(stage) && rm(stage; recursive = true)
 end
+
+# Publish a new directory whole. In an installed tree replace changed files individually, so a
+# locked file never disappears, unchanged files stay openable and extra files are left alone.
+# Validate every destination before the first rename. On a hooks-only upgrade the skills folder
+# must be absent or exactly the staged tree (death after its rename but before the manifest).
+function _publish_windows_row(stage, dst)
+    ispath(_row_entry(dst)) || return _row_rename(stage, dst)
+    refuse(path) = error("row plugin path does not belong to the installer: $path")
+    src, root = (joinpath(dir, ROW_PLUGIN_VERSION) for dir in (stage, dst))
+    for dir in (dst, root, joinpath(root, ".codex-plugin"), joinpath(root, "hooks"))
+        isdir(_row_entry(dir)) || refuse(dir)
+    end
+    manifest = joinpath(root, ".codex-plugin", "plugin.json")
+    isfile(_row_entry(manifest)) || refuse(manifest)
+    installed = read(manifest, String)
+    upgrade = installed == WINDOWS_HOOKS_MANIFEST
+    upgrade || installed == ROW_PLUGIN_MANIFEST || refuse(manifest)
+
+    changes = Tuple{String,String}[]
+    function plan(from, to; exact = false)
+        entry = _row_entry(to)
+        if isdir(from)
+            isdir(entry) || refuse(to)
+            names = readdir(from)
+            exact && names != readdir(to) && refuse(to)
+            for name in names
+                plan(joinpath(from, name), joinpath(to, name); exact)
+            end
+        else
+            isfile(entry) || refuse(to)
+            filesize(entry) == filesize(from) && read(to) == read(from) && return
+            exact && refuse(to)
+            push!(changes, (from, to))
+        end
+    end
+    plan(joinpath(src, "hooks"), joinpath(root, "hooks"))
+    skills = joinpath(root, "skills")
+    if upgrade && !ispath(_row_entry(skills))
+        push!(changes, (joinpath(src, "skills"), skills))
+    else
+        plan(joinpath(src, "skills"), skills; exact = upgrade)
+        # The Unix manifest is the same. Do not claim a successful Windows install
+        # over a copied Unix cache, or remove a skill the person put there.
+        for name in setdiff(readdir(skills), WINDOWS_ROW_SKILLS)
+            extra = joinpath(skills, name)
+            isdir(_row_entry(extra)) && ispath(_row_entry(joinpath(extra, "SKILL.md"))) && refuse(extra)
+        end
+    end
+    upgrade && push!(changes, (joinpath(src, ".codex-plugin", "plugin.json"), manifest))
+    for (from, to) in changes
+        _row_rename(from, to)
+    end
+    rm(stage; recursive = true)
+end
+
+# A new Unix skill needs a Windows command check before it joins this list.
+const WINDOWS_ROW_SKILLS = ["julia-repl", "project-log", "sitrep", "sot-shared", "sot-status"]
 
 function _install_row_plugin(home, skillsrc = AGENT_SKILL_SRC; windows = Sys.iswindows())
     _publish_row_tree(joinpath(home, "plugins", "cache", "sot-local", "sot-row"); windows) do stage
         root = joinpath(stage, ROW_PLUGIN_VERSION)
         metadata = mkpath(joinpath(root, ".codex-plugin"))
-        if windows
-            write(joinpath(metadata, "plugin.json"), WINDOWS_ROW_MANIFEST)
-            _write_codex_hooks(joinpath(mkpath(joinpath(root, "hooks")), "hooks.json"), _windows_row_hooks())
-            return
-        end
-        names = readlines(CODEX_ROW_SKILL_LIST)
+        names = windows ? WINDOWS_ROW_SKILLS : readlines(CODEX_ROW_SKILL_LIST)
         write(joinpath(metadata, "plugin.json"), ROW_PLUGIN_MANIFEST)
-        _write_codex_hooks(joinpath(mkpath(joinpath(root, "hooks")), "hooks.json"),
-                           read(joinpath(dirname(CODEX_ROW_SKILL_LIST), "row-hooks.json"), String))
+        hooks = windows ? _windows_row_hooks() : read(joinpath(dirname(CODEX_ROW_SKILL_LIST), "row-hooks.json"), String)
+        _write_codex_hooks(joinpath(mkpath(joinpath(root, "hooks")), "hooks.json"), hooks)
         landed = _install_skills(skillsrc, joinpath(root, "skills"); keep = in(names))
         sort(landed) == sort("/" .* names) || error("row plugin missing a listed skill from $skillsrc")
     end

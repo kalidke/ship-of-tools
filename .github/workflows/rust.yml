@@ -161,6 +161,17 @@ jobs:
           node-version: '22'
           cache: 'npm'
           cache-dependency-path: rust/backend/sidecars/mathjax/package-lock.json
+      # Render the skill inventory offline in a scratch home. Keep the CLI off PATH so the
+      # ConPTY fixtures still resolve only their own native and npm producers.
+      - name: Install the Codex prompt renderer
+        if: runner.os == 'Windows' && contains(matrix.shard, 'sotd-c')
+        timeout-minutes: 3
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'codex-renderer'
+          npm install --prefix $dir --no-save --ignore-scripts --no-audit --no-fund '@openai/codex@0.177.3'
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          "CODEX_TEST_RENDERER=$dir/node_modules/@openai/codex/bin/codex.js" >> $env:GITHUB_ENV
       - name: Install the MathJax helper's modules
         if: contains(matrix.shard, 'sotd') || matrix.shard == 'gate-wgl'
         timeout-minutes: 3
@@ -214,15 +225,15 @@ jobs:
           CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: python3 ${{ github.workspace }}/scripts/tests/test-binary-bound.py 900
         run: |
           python3 ../scripts/tests/shards.py run ${{ matrix.shard }} | tee "$RUNNER_TEMP/shard.log"
-      - name: Require all nine Windows Codex cases
+      - name: Require all eleven Windows Codex cases
         if: runner.os == 'Windows' && contains(matrix.shard, 'sotd-c')
         shell: bash
         run: |
           # Check this target's result, even if a different target passed the same number of cases.
           awk '
             /^shard / { codex = / --test codex_windows / }
-            codex && /^test result: / { print; results++; passed = /^test result: ok\. 9 passed; 0 failed; 0 ignored;/ }
-            END { if (results != 1 || !passed) { print "Expected nine passing codex_windows tests"; exit 1 } }
+            codex && /^test result: / { print; results++; passed = /^test result: ok\. 11 passed; 0 failed; 0 ignored;/ }
+            END { if (results != 1 || !passed) { print "Expected eleven passing codex_windows tests"; exit 1 } }
           ' "$RUNNER_TEMP/shard.log"
       # The owner correction of an elevated install needs an elevated Windows process, which a hosted Windows runner is
       # and a person's login usually is not, so the test is ignored elsewhere and run here by name. Exactly one test must

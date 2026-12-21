@@ -131,7 +131,7 @@ of each.
    choice requesting Administrator rights. A prepared project showed neither screen. The writer changes
    no sandbox setting. The Windows launcher's default trust prefix is the home folder.
    Unix `ccx` still records the launch directory under its own rule until the Unix recipe migration in guarantee 10.
-7. **Plain Claude loads the four onboarding skills. Claude rows and `ccb` add the row layer. Plain Codex with its default settings leaves the row skills to `ccx`.** The
+7. **Plain Claude loads the four onboarding skills. Claude rows and `ccb` add the row layer. Plain Codex with its default settings leaves the row skills to row launches.** The
    installer puts every Claude skill but four under `<comm home>/claude-layer/.claude/skills/`. The four, `sot-gh-auth`,
    `sot-install`, `sot-setup` and `sot-statusline-setup` (`CLAUDE_GLOBAL_SKILLS` in `src/sources.jl`, the one list), are
    what a person runs before any row exists, so they install into the global Claude skills folder as before, which every
@@ -186,7 +186,12 @@ of each.
    The source names and output shape come from the installed Codex 0.171.0 schemas. Live delivery awaits the check
    in `CODEX-ROOT-THREAD-HOOKS`. The binding command runs independently at the same event.
    The installer publishes the plugin in the versioned Codex cache on Unix, replacing the product's whole folder.
-   On Windows the same cache name holds a manifest and an event table without row skills. The installer
+   On Windows the same plugin carries five of those skills (`WINDOWS_ROW_SKILLS` in `src/codex.jl`).
+   A new skill enters that list only when every command works from PowerShell through the row's
+   absolute Git Bash. Keep both forms together in the original source. Pass free text by file.
+   The [command inventory](../comm/adapters/codex/hooks.README.md#row-skills-on-windows) records each
+   route and the two exclusions. `codex_windows.rs` checks discovery with the offline CLI renderer
+   and runs the installed examples with recorded daemon replies. The installer
    extends the five work-state commands in `comm/adapters/codex/hooks.json` with binding at SessionStart
    and UserPromptSubmit and recovery at SessionStart. The row gets `SOT_CODEX_THREAD_FILE` with forward
    slashes. Windows removes inherited nesting keys and any keys supplied by the row or account

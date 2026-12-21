@@ -14,7 +14,8 @@ snapshot(root) = Dict(relpath(joinpath(d, f), root) => read(joinpath(d, f)) for 
                 install()
                 @test !ispath(config) && !ispath(joinpath(home, ".agents"))
                 root = joinpath(cache, only(readdir(cache)))
-                @test readdir(root) == [".codex-plugin", "hooks"]
+                @test readdir(root) == [".codex-plugin", "hooks", "skills"]
+                check_windows_skills(root)
                 @test readdir(joinpath(codex, "skills")) == ["sot-chat-pair", "sot-chat-post", "sot-comm", "sot-session-start"]
                 extra = joinpath(root, "hooks", "personal")
                 write(extra, "leave alone")
@@ -28,6 +29,8 @@ snapshot(root) = Dict(relpath(joinpath(d, f), root) => read(joinpath(d, f)) for 
                 install()
                 @test snapshot(cache) == first && isfile(stamp)
                 @test read(extra, String) == "leave alone"
+                check_windows_upgrade(root, install)
+                @test snapshot(cache) == first
                 rm(extra)
                 @test read(config, String) == personal && read(old, String) == broken
             end
@@ -58,20 +61,22 @@ snapshot(root) = Dict(relpath(joinpath(d, f), root) => read(joinpath(d, f)) for 
                 @test snapshot(cache) == saved && isfile(stamp)
                 @test !ispath(joinpath(scratch, "new"))
             end
-            @testset "an open file refuses the rename with the previous tree intact" begin
-                saved = snapshot(cache)
-                hooks = joinpath(cache, only(readdir(cache)), "hooks", "hooks.json")
-                write(hooks, "{\"hooks\":{}}")
-                previous = snapshot(cache)
-                held = ShipTools._row_lock(hooks)
-                try
-                    @test_throws ["install INCOMPLETE", "rename", "hooks.json"] install()
-                finally
-                    close(held)
+            @testset "locked changed files refuse replacement and retry in place" begin
+                for relative in (("hooks", "hooks.json"), ("skills", "sitrep", "SKILL.md"))
+                    saved = snapshot(cache)
+                    target = joinpath(cache, only(readdir(cache)), relative...)
+                    write(target, "previous")
+                    previous = snapshot(cache)
+                    held = ShipTools._row_lock(target)
+                    try
+                        @test_throws ["install INCOMPLETE", "rename", last(relative)] install()
+                    finally
+                        close(held)
+                    end
+                    @test snapshot(cache) == previous && !isfile(stamp)
+                    install()
+                    @test snapshot(cache) == saved && isfile(stamp)
                 end
-                @test snapshot(cache) == previous && !isfile(stamp)
-                install()
-                @test snapshot(cache) == saved && isfile(stamp)
             end
         end
     end

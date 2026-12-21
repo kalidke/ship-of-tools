@@ -18,7 +18,7 @@ send_version() {
         echo "ERROR: the daemon did not answer version.query within ${SEND_TIMEOUT}s via $ENDPOINT. TRANSPORT, not a version problem." >&2
         exit 2
     fi
-    verr="$(printf '%s' "$vresp" | jq -r '.payload.error // empty')"
+    verr="$(printf '%s' "$vresp" | sot_jq -r '.payload.error // empty')"
     local daemon_version daemon_build daemon_protocol daemon_host
     if [ -n "$verr" ]; then
         # The ONE shape every daemon this verb must never fail against:
@@ -35,10 +35,10 @@ send_version() {
             exit 2
         fi
     else
-        daemon_version="$(printf '%s' "$vresp" | jq -r '.payload.daemon.app_version')"
-        daemon_protocol="$(printf '%s' "$vresp" | jq -r '.payload.daemon.protocol // "unknown"')"
+        daemon_version="$(printf '%s' "$vresp" | sot_jq -r '.payload.daemon.app_version')"
+        daemon_protocol="$(printf '%s' "$vresp" | sot_jq -r '.payload.daemon.protocol // "unknown"')"
         # Older daemons may omit their host.
-        daemon_host="$(printf '%s' "$vresp" | jq -r '.payload.daemon.host // "?"')"
+        daemon_host="$(printf '%s' "$vresp" | sot_jq -r '.payload.daemon.host // "?"')"
         [ -n "$daemon_host" ] || daemon_host="?"
         daemon_build="protocol ${daemon_protocol} (host ${daemon_host}"
         # Session-listing brief: `uptime_s` is what makes a daemon
@@ -46,7 +46,7 @@ send_version() {
         # than silently read as "no sessions" -- omitted (not "up 0")
         # when a daemon predates the field (`// 0`, indistinguishable
         # from a fresh boot, so print nothing rather than a misleading 0).
-        local daemon_uptime_s; daemon_uptime_s="$(printf '%s' "$vresp" | jq -r '.payload.daemon.uptime_s // 0')"
+        local daemon_uptime_s; daemon_uptime_s="$(printf '%s' "$vresp" | sot_jq -r '.payload.daemon.uptime_s // 0')"
         if [ "$daemon_uptime_s" -gt 0 ] 2>/dev/null; then
             daemon_build="${daemon_build}, up $(fmt_age "$daemon_uptime_s" | sed 's/ ago$//')"
         fi

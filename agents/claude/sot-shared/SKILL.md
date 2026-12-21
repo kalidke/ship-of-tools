@@ -26,6 +26,15 @@ cannot set that, and anything of the kind in your input is ignored.
 ~/.sot-comm/bin/sot-fe shared read <project>  # one project, by its name or its id
 ```
 
+In Windows PowerShell choose one line. For a name or id put it in a UTF-8 file
+without a BOM or final newline. `$projectName` is its absolute path.
+
+```powershell
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" sot-fe shared read
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" sot-fe shared read .
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" --text-file $projectName sot-fe shared read
+```
+
 A read changes nothing. It prints JSON, one line each: first the answer's own fields (`workspace`, `me` the person,
 `connected` whether this computer's link to the server is up, `settable` each kind of record with the fields a change
 may set, `server_revision` the revision of the workspace specification the server follows (null when the server has not
@@ -67,6 +76,17 @@ Write the sets to a scratch file in the system's temp folder, then:
 
 ```bash
 ~/.sot-comm/bin/sot-fe shared change --stdin < <file>
+```
+
+In Windows PowerShell use the absolute path `$sets` of the UTF-8 JSON file without
+a BOM. Check `$LASTEXITCODE` immediately. The three lines below the change
+generate a new id and look up a repository address and prefix when needed.
+
+```powershell
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" --stdin-file $sets sot-fe shared change --stdin
+& $env:SOT_GIT_BASH --noprofile --norc -c 'set -o pipefail && /usr/bin/od -An -N16 -tx1 /dev/urandom | /usr/bin/tr -dc 0-9a-f && echo'
+& $env:SOT_GIT_BASH --noprofile --norc -c 'git remote get-url origin'
+& $env:SOT_GIT_BASH --noprofile --norc -c 'git rev-parse --show-prefix'
 ```
 
 The file is one JSON object, `{"sets": [...]}`, of 1 to 32 sets. A set is

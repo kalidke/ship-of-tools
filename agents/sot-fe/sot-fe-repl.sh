@@ -47,7 +47,7 @@ send_repl_execute() {
         end
     '
     local outcome
-    outcome="$(printf '%s' "$resp" | jq -r '.payload.outcome // "error"')"
+    outcome="$(printf '%s' "$resp" | sot_jq -r '.payload.outcome // "error"')"
     [ "$outcome" = "ok" ] || exit 2
 }
 
@@ -119,15 +119,15 @@ send_repl_interrupt() {
         echo "ERROR: no workspace matched '$ws' (tried workspace_id, label and slug). Run \`sot-fe repl status\` to see what exists." >&2
         exit 1
     fi
-    ws_id="$(printf '%s' "$row" | jq -r '.workspace_id')"
-    if [ "$(printf '%s' "$row" | jq 'has("repl_state")')" != "true" ]; then
+    ws_id="$(printf '%s' "$row" | sot_jq -r '.workspace_id')"
+    if [ "$(printf '%s' "$row" | sot_jq 'has("repl_state")')" != "true" ]; then
         # Pre-repl_state daemon (version skew): we cannot pre-check the
         # lifecycle, but repl.interrupt itself predates the field — send, and
         # say why the guard was skipped rather than silently guessing.
         echo "note: this daemon predates repl_state — cannot pre-check the REPL lifecycle; sending the interrupt anyway." >&2
         state="unknown"
     else
-        state="$(printf '%s' "$row" | jq -r '.repl_state')"
+        state="$(printf '%s' "$row" | sot_jq -r '.repl_state')"
     fi
     # Refuse rather than SPAWN. Every submission path calls ensure_supervisor(),
     # which (re)starts a julia child whenever none is live — so an interrupt
@@ -179,7 +179,7 @@ send_repl_interrupt() {
     fi
     # NOT `.payload.interrupted // empty`: jq's // treats false as absent, so
     # the legitimate {interrupted:false} reply would read as garbage.
-    interrupted="$(printf '%s' "$resp" | jq -r '.payload | if has("interrupted") then (.interrupted | tostring) else "missing" end')"
+    interrupted="$(printf '%s' "$resp" | sot_jq -r '.payload | if has("interrupted") then (.interrupted | tostring) else "missing" end')"
     case "$interrupted" in
         true)
             echo "eval interrupted — the running eval got an InterruptException; the kernel is KEPT (compiled packages intact)."
@@ -227,7 +227,7 @@ send_repl_status() {
     # allowlisted category as $WS/$ws_id elsewhere in this file.
     if [ -n "$want" ]; then
         local found
-        found="$(printf '%s' "$resp" | jq -r --arg w "$want" \
+        found="$(printf '%s' "$resp" | sot_jq -r --arg w "$want" \
             '[(.payload.workspaces // [])[] | select(.workspace_id == $w or .label == $w or .slug == $w)] | length')"
         if [ "$found" = "0" ]; then
             echo "ERROR: no workspace matched '$want' (tried workspace_id, label and slug). Run \`sot-fe repl status\` with no argument to see what exists." >&2

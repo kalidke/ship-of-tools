@@ -12,6 +12,10 @@
 # revert it with `git checkout -- <file>` and keep the hand-authored version.
 *.toml text eol=lf
 
+# The project log's Bash recipes match complete lines in these two resources.
+agents/claude/project-log/resources/assets/site.js text eol=lf
+agents/claude/project-log/resources/journal/index.html text eol=lf
+
 # The installer's list of comm folders that install flat into the bin. A CRLF
 # checkout would still parse (the reader strips CR), but the file stays LF.
 comm/bin-folders.txt text eol=lf

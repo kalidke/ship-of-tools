@@ -713,7 +713,8 @@ owned by `docs/CLAUDE.md`.
   On 2026-12-20 the hosted prompt reached its status script inside a supervised row but the identity
   walk could not reach the capsule. The test recorder replaced the first Git Bash process a second
   time. The dispatcher now waits for its child and the recorder runs inside each script.
-  Check both the refusal for a different row and the accepted prompt stamp on Windows. On every
+  On 2026-12-20 the hosted Windows run passed all nine cases including the different-row
+  refusal and the accepted prompt stamp. On every
   platform confirm that a refused Codex hook shows its warning without blocking the turn.
   The hosted stand-in runs the installed commands through Windows PowerShell 5.1. Only a real session
   can prove discovery, shell choice, trust policy and timing. Try a host with pwsh present too.
@@ -813,10 +814,17 @@ owned by `docs/CLAUDE.md`.
   After release, start a row with `--no-daemon` while a shared server is running. Check that the row resumes an
   earlier conversation, that `/resume` lists the project's conversations, and that the session otherwise behaves as before.
 
-- **CODEX-ROW-SKILL-DISCOVERY** [note] The prompt renderer and launcher argv cover fresh processes. After release,
-  compare the skill inventory of a resumed row running with `--no-daemon` with that of a plain Codex session.
-  In the live row, ask in ordinary words to create a project log and check that Codex selects the
-  plugin skill and reads its bundled resources.
+- **CODEX-ROW-SKILL-DISCOVERY** [note] On 2026-12-20 the Codex 0.177.3 prompt renderer on Linux
+  found zero, five and zero row skills in a scratch Windows cache before, during and after the row
+  overrides. A Linux stand-in for native jq reproduced false failures after successful REPL, preview
+  and shared change replies. It also made `shown` report the caller as another session.
+  The shell now strips carriage returns from the fields it compares.
+  The Windows shard checks the installed commands and the prompt inventory separately. The daemon's
+  answers in the command test are fixtures. After release, compare a resumed row running with
+  `--no-daemon` against plain Codex on both systems. In a live Windows row check a REPL result,
+  preview, shared read and system status. Ask in ordinary words to create a project log and verify
+  the skill reads its resources. The [Windows list](src/guide/codex-windows.md#Row-skills)
+  records the missing terminal copy and worktree support.
 
 - **CODEX-ROW-NO-SCROLLBACK** [note] `ccx` passes `--no-alt-screen` on fresh and resumed Codex launches, as verified
   with a stub. Keep open until a person uses a Codex row with this change and checks its scrollback, the view after
@@ -845,7 +853,7 @@ owned by `docs/CLAUDE.md`.
 - **WIN-SKILL-HASH-CRLF** [note] The Windows skill-folder hash: a CRLF checkout's copies differ from the list and are kept.
 - **MEMORY-FLAG-UNGUARANTEED** [note] The auto-memory flag (`memory.rs`, `--settings` key `autoMemoryDirectory`) has no
   guarantee of its own in the agents page; it is owned policy of the recipe, proved by `memory::tests::*`.
-- **CODEX-GLOBAL-SKILLS** [note] The six shared row skills now live in a cache-only plugin enabled by `ccx`.
+- **CODEX-GLOBAL-SKILLS** [note] The seven Unix row skills now live in a cache-only plugin enabled by `ccx`. Windows enables five at launch.
   The three messaging skills and the work-state plugin remain global. Their scope is still open.
 - **CODEX-INSTALL-REENABLES-HOOKS** [note] An installer review in November 2026 found that
   `codex plugin add sot-comm@sot-local` re-enables a work-state plugin disabled in personal settings.

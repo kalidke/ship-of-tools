@@ -1,0 +1,89 @@
+// Run the commands from the installed text. Only the daemon answers are simulated.
+// The real comm handle alphabet excludes spaces and accented letters. Exercise both
+// as opaque caller data in the hello and label, without registering an invalid row.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const {execFileSync} = require('node:child_process');
+const read = file => fs.readFileSync(file, 'utf8').replaceAll('\r\n', '\n');
+const write = (file, data) => fs.writeFileSync(file, data, {mode:0o700});
+const native = file => path.resolve(file).replaceAll('\\', '/');
+const handle = 'session É';
+const text = '/one & two "quoted" $(no command) ` café';
+const row = process.env.SOT_WORKSPACE_ID;
+const skills = path.join(process.env.CODEX_HOME, 'plugins/cache/sot-local/sot-row/0.1.0/skills');
+const skill = name => read(path.join(skills, name, 'SKILL.md'));
+const blocks = (name, lang) => [...skill(name).matchAll(/^ *```(\w+)\n([\s\S]*?)^ *```/gm)]
+  .filter(m => m[1] === lang).map(m => m[2]);
+
+if (process.argv[2] === 'prepare') {
+  execFileSync('git', ['init', '-q']);
+  execFileSync('git', ['remote', 'add', 'origin', 'https://example.invalid/sample']);
+  write('answers', '#!/usr/bin/bash\nexec node answers.cjs "$@"\n');
+  write('line É', text);
+  write('name', handle);
+  write('sets', JSON.stringify({sets:[{value:text}]}));
+  write('figure É.txt', 'figure');
+  write('run É.jl', 'println("fresh Julia")\n');
+  write('fresh.sh', 'exec julia --project="$PROJECT" "$FILE"\n');
+  write('title', 'First entry');
+  write('site', 'Test É');
+  // The verb snippets share variables in a single shell. The result checks below
+  // require the journal row and experiment to survive update-assets.
+  const log = blocks('project-log', 'bash').join('\n')
+    .replace("'<directory of the loaded project-log SKILL.md>'", '"$SKILL_DIR"')
+    .replace('"<the value given after --name>"', '"$(cat site)"')
+    .replace('"<campaign>"', '"demo"').replace('"<page-slug>"', '"one-test"')
+    .replace('"<title>"', '"$(cat title)"');
+  write('record.sh', 'set -eo pipefail\nexport PATH="/usr/bin:$PATH"\n' + log);
+  const calls = ['julia-repl','project-log','sitrep','sot-shared','sot-status']
+    .flatMap(name => blocks(name, 'powershell')).join('\n').split('\n').filter(Boolean);
+  assert.equal(calls.length, 22);
+  // Preview is available independently of the Unix clipboard recipe. A CR on the
+  // reply's row id must not turn the caller's own preview into another session's.
+  calls.push('& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" sot-fe shown');
+  for (const line of calls) assert.ok(line.startsWith('& $env:SOT_GIT_BASH '), line);
+  write('calls.ps1', '\ufeff' + String.raw`
+$env:SOTD_BIN = (Join-Path $PWD 'answers').Replace('\','/')
+$env:NAME = 'session É'
+$env:SKILL_DIR = (Join-Path $env:CODEX_HOME 'plugins/cache/sot-local/sot-row/0.1.0/skills/project-log').Replace('\','/')
+$env:PROJECT = $PWD.Path
+$file = $env:FILE = Join-Path $PWD 'run É.jl'
+$projectName = $origin = Join-Path $PWD 'name'
+$code = Join-Path $PWD 'line É'
+$sets = Join-Path $PWD 'sets'
+$figure = 'figure É.txt'
+$fresh = Join-Path $PWD 'fresh.sh'
+$script = Join-Path $PWD 'record.sh'
+` + calls.map((line,i) => line + '\nif ($LASTEXITCODE) { throw "skill command ' + i + ' failed ($LASTEXITCODE)" }').join('\n'));
+} else {
+  const frames = read('requests').trim().split('\n').map(s => JSON.parse(s));
+  const payloads = op => frames.filter(f => f.op === op).map(f => f.payload);
+  assert.ok(payloads('hello').length > 0);
+  for (const hello of payloads('hello')) assert.equal(hello.name, handle);
+  const runs = payloads('repl.execute');
+  assert.equal(runs.length, 3);
+  for (const run of runs) assert.equal(run.workspace_id, row);
+  assert.deepEqual(runs[0].input, {kind:'eval', code:text});
+  for (const run of runs.slice(1)) assert.deepEqual(run.input, {kind:'run_file', path:native('run É.jl')});
+  assert.equal(runs[2].origin, handle);
+  assert.equal(payloads('repl.run_file')[0].path, native('run É.jl'));
+  assert.equal(payloads('repl.run_file')[0].fresh, true);
+  assert.deepEqual(payloads('repl.interrupt'), [{workspace_id:row}, {workspace_id:row, force:true}]);
+  assert.equal(payloads('workspace.list').length, 5);
+  const [preview] = payloads('fe.command.send');
+  assert.equal(preview.cmd, 'preview');
+  assert.equal(preview.args.path, 'figure É.txt');
+  const reads = payloads('shared.row_read');
+  assert.deepEqual(reads[0], {by:{row}});
+  assert.equal(reads[1].here.folder.toLowerCase(), native('.').toLowerCase());
+  assert.equal(reads[2].project, handle);
+  assert.deepEqual(payloads('shared.row_change'), [{by:{row}, sets:[{value:text}]}]);
+  assert.deepEqual(read('status-calls').trim().split('\n'), ['status', 'status --json', 'topology status']);
+  const site = read('project-log/assets/site.js');
+  assert.ok(site.includes('const SITE_NAME = "Test É";') && site.includes('experiments/demo/one-test.html'));
+  assert.match(read('project-log/experiments/demo/one-test.html'), /<h1>One Test<\/h1>/);
+  const entry = read('project-log/journal/index.html').match(/href="([^"]+-first-entry.html)"/);
+  assert.match(read('project-log/journal/' + entry[1]), /<h1>First entry<\/h1>/);
+  console.log('verified skill commands');
+}

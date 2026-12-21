@@ -19,6 +19,35 @@ sot-fe repl eval "$SOT_WORKSPACE_ID" --code 'using Pkg; Pkg.status()'
 no lookup. `sot-fe repl status` with no argument lists every workspace whose
 REPL has been started.
 
+### In Windows PowerShell
+
+Choose one line and check `$LASTEXITCODE`. Use absolute paths for `$code` (one or two lines
+of Julia in a UTF-8 file without a BOM), `$file` (a saved Julia script) and `$origin` (an
+optional UTF-8 label file without a BOM or final newline). Keep code and labels off the
+PowerShell command line. Read the interrupt and reset warnings below before using either.
+
+```powershell
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" --stdin-file $code sot-fe repl eval $env:SOT_WORKSPACE_ID --stdin
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" sot-fe repl run $env:SOT_WORKSPACE_ID $file --timeout 120
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" --text-file $origin sot-fe repl run $env:SOT_WORKSPACE_ID $file --origin
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" sot-fe repl status
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" sot-fe repl status $env:SOT_WORKSPACE_ID
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" sot-fe repl interrupt $env:SOT_WORKSPACE_ID
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" sot-fe repl interrupt $env:SOT_WORKSPACE_ID --force
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" sot-fe repl run $env:SOT_WORKSPACE_ID $file --fresh
+```
+
+For a returned figure set `$figure` to its workspace-relative path. For a separate process,
+put the Julia code in a file, set `$env:PROJECT` and `$env:FILE` to the absolute paths of the
+checkout and script and write `exec julia --project="$PROJECT" "$FILE"` to a UTF-8 Bash
+file `$fresh` with LF endings. The worktree skill below is Unix only. On Windows use a
+separate process for an existing checkout or open that folder in its own row.
+
+```powershell
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" show-result $figure
+& $env:SOT_GIT_BASH --noprofile --norc $fresh
+```
+
 ## THE RULE — `Main` is shared and forever
 
 The kernel is the **workspace's**, not yours: the owner's REPL drawer, every

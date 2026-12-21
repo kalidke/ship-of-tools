@@ -243,13 +243,17 @@ the Windows Julia job) publishes `sot-row@sot-local` in the effective Codex cach
 stage's lock by exclusive open. A live publisher fails a competitor's install by name. A dead one's
 handle closes and the next install rebuilds the stage. A foreign stage, reparse point, unexpected
 destination or failed rename reports the path and leaves no successful version stamp. A single rename
-publishes the first tree. An update checks the directories, the manifest pinned in `test/codex_tests.jl`
-and the hooks file. It leaves extra files alone and replaces only `hooks/hooks.json` in one rename
-when its bytes change. There is no remove-first fallback. A change to
-the layout or manifest needs a new publication rule before it ships. No Windows marketplace or personal
+publishes the first tree. An update checks all destination paths and one of the two manifests
+pinned in `test/codex_tests.jl` before any rename. A hooks-only upgrade adds the complete skills
+folder and replaces the manifest last. A retry accepts an existing folder only if it matches the
+stage exactly. A refresh refuses an extra skill (including a Unix cache copied to Windows).
+Each changed file lands in one rename. Extra files stay, unchanged
+files keep their identity and there is no remove-first fallback. After an interruption some
+files can be new and others old. Run the installer again. A layout change needs a new publication rule. No Windows marketplace or personal
 plugin setting changes. Unix publication and migration keep their own rules.
-The Windows `sotd-c` shard must report exactly one `codex_windows` summary with nine cases
-passed and none ignored. Update the count in `rust.yml` with any change to that target's case count.
+The Windows `sotd-c` shard must report exactly one `codex_windows` summary with eleven cases
+passed and none ignored. Its pinned npm Codex installation stays outside PATH. Only the offline
+prompt renderer uses it, with a private Codex home. Update the count in `rust.yml` with any change to that target's case count.
 
 Guarantees, each with the mechanism it rests on. Install:
 - One verdict. Every run ends in exactly one line, `PASS: Ship of Tools <v> at <short> on this computer`, `ONE STEP

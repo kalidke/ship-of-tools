@@ -187,7 +187,7 @@ installs the agent integration:
 | `~/.codex/skills/` | the Codex skills `sot-comm`, `sot-session-start`, `sot-chat-post` and `sot-chat-pair` |
 | `~/.codex/AGENTS.md` | the repo's `AGENTS.md`, installed when none is there and replaced only while the installed file holds "Codex sessions in Ship of Tools"; any other file there is left alone and a warning says to merge by hand |
 | `~/.agents/plugins/sot-comm/`, `~/.agents/plugins/marketplace.json` | On Unix the installer writes the Codex work-state plugin and registers it with `codex plugin add sot-comm@sot-local` when Codex is installed. Windows leaves these files alone. |
-| `$CODEX_HOME/plugins/cache/sot-local/sot-row/<version>/` | On Windows the row enables five work-state hooks including the turn-end mail check, plus conversation binding on start and submit and context recovery on start. On Unix, each `ccx` launch enables the cached `sot-row@sot-local` plugin for that session. Its skills are `julia-repl`, `project-log`, `show-result`, `sitrep`, `sot-shared`, `sot-status` and `worktree`. Its selection hook runs at each prompt in a Codex session started by Ship of Tools. Its binding hook records the root conversation ID at session start and on each prompt. |
+| `$CODEX_HOME/plugins/cache/sot-local/sot-row/<version>/` | On Windows the row enables five work-state hooks including the turn-end mail check, plus conversation binding on start and submit, context recovery on start and [five row skills](../guide/codex-windows.md#Row-skills). On Unix, each `ccx` launch enables the cached `sot-row@sot-local` plugin for that session. Its skills are `julia-repl`, `project-log`, `show-result`, `sitrep`, `sot-shared`, `sot-status` and `worktree`. Its selection hook runs at each prompt in a Codex session started by Ship of Tools. Its binding hook records the root conversation ID at session start and on each prompt. |
 
 `~/.claude` and `~/.codex` follow `CLAUDE_CONFIG_DIR` and `CODEX_HOME` when
 those are set; `~/.sot-comm` follows `SOT_COMM_HOME`. The other paths do not
@@ -214,8 +214,11 @@ The four Claude onboarding skills in `~/.claude/skills` and the four global
 Codex skills in `~/.codex/skills` use the same update rule. In each shipped
 skill directory the installer replaces matching files and removes every other file, including files you added, without a backup.
 On Unix the installer replaces the entire `$CODEX_HOME/plugins/cache/sot-local/sot-row/` folder without a backup.
-On Windows the installer publishes a hooks-only plugin in the same cache. It preserves extra files and
-replaces the hooks file in one rename only when its contents change. If another installer or an open file blocks the update, close it and retry. Check the named
+On Windows the installer adds the skills to the same cached plugin. An upgrade from the
+hooks-only version publishes the skills folder before enabling it in the manifest.
+Later updates preserve extra files and replace changed files one at a time. An extra skill
+in that folder stops the update. Keep separate caches on Windows and Unix. If another
+installer or an open file blocks the update, close it and retry. Check the named
 folder for your own files before moving anything. No plugin setting is written to your Codex configuration.
 The Windows row enables `sot-row@sot-local` and disables any earlier `sot-comm@sot-local` for its own launch.
 A plain Codex session runs none of the new hooks. An earlier plugin may still be enabled outside a row.
@@ -223,7 +226,7 @@ An unescaped path such as `C:\Users` made its JSON invalid.
 
 On Unix each `ccx` launch enables the row skills even if your configuration disables the plugin.
 The row plugin has no marketplace entry, so `codex plugin list` omits it and `codex plugin add` cannot enable it globally.
-On Unix a personal configuration that explicitly enables the cached plugin also loads the skills in plain Codex.
+A personal configuration that explicitly enables the cached plugin also loads the skills in plain Codex.
 
 The installer itself edits no shell profile. If no Julia 1.12 or newer is
 found and juliaup is not installed, it runs the juliaup installer, which adds

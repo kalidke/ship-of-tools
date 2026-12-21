@@ -21,6 +21,11 @@ esac
 case "${1:-}" in
     ''|*/*|*\\*) echo "comm-windows: expected an installed command name" >&2; exit 2 ;;
 esac
+# The system status skill uses the daemon executable supplied by this leg.
+if [ "$1" = sotd ]; then
+    shift
+    exec "${SOTD_BIN:?the row did not name its daemon}" "$@"
+fi
 tool="$SOT_COMM_BIN/$1"
 if [ "$1" = show-result ]; then
     bin="$(cd "$SOT_COMM_BIN" && pwd)" || exit 1

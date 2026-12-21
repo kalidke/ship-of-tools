@@ -9,6 +9,16 @@ description: One command for the whole Ship of Tools system — every host, its 
 "${SOTD_BIN:-sotd}" status
 ```
 
+In Windows PowerShell choose one line and check `$LASTEXITCODE`. The first two ask
+for the live report, the third lists declarations and the fourth asks the local daemon.
+
+```powershell
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" sotd status
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" sotd status --json
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" sotd topology status
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" sot-fe version
+```
+
 Declared (from `hosts.toml`, the one list) fused with LIVE (asked of every
 reachable daemon right now): HOST, DECLARED (hub/daemon/frontend/shell/
 sampled/monitor-only), DAEMON (build + up, or unreachable WITH the reason —

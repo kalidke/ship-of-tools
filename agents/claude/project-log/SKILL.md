@@ -26,6 +26,18 @@ Use the directory of the SKILL.md you loaded. Claude supplies the skill's base
 directory. In Codex, resolve its listed file path against the skill root in the
 catalog. Substitute the resulting absolute directory in the assignment below.
 
+In Windows PowerShell, put the setup, helpers and the chosen verb's Bash blocks
+in one UTF-8 file with LF endings and no BOM. Start with `set -eo pipefail` and `export PATH="/usr/bin:$PATH"`.
+Use `PROJECT_LOG_SKILL_DIR="$SKILL_DIR"` and set `$env:SKILL_DIR` to the loaded
+skill's directory with forward slashes. Read a supplied name or title from a
+UTF-8 file inside Bash. Keep free text out of commands and script source.
+Use LF for `assets/site.js` and `journal/index.html` so the line matches work.
+Run the file by absolute path and check `$LASTEXITCODE`.
+
+```powershell
+& $env:SOT_GIT_BASH --noprofile --norc $script
+```
+
 ```bash
 REPO="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
 PROJECT_LOG_SKILL_DIR='<directory of the loaded project-log SKILL.md>'

@@ -46,8 +46,9 @@ end
 
 @testset "codex hooks payload" begin
     check_hooks_payload(ShipTools.CODEX_HOOKS_JSON_SRC, ["UserPromptSubmit", "PostToolUse", "Stop", "Interrupt", "PermissionRequest"])
-    # Every installed Windows copy must remain updatable without replacing its manifest.
-    @test ShipTools.WINDOWS_ROW_MANIFEST == """{"name": "sot-row", "version": "0.1.0", "hooks": "./hooks/hooks.json"}\n"""
+    # Accept the original hooks-only manifest on upgrade, and pin its successor.
+    @test ShipTools.ROW_PLUGIN_MANIFEST == """{"name": "sot-row", "version": "0.1.0", "skills": "./skills/", "hooks": "./hooks/hooks.json"}\n"""
+    @test ShipTools.WINDOWS_HOOKS_MANIFEST == """{"name": "sot-row", "version": "0.1.0", "hooks": "./hooks/hooks.json"}\n"""
     mktempdir() do dir
         bad = joinpath(dir, "bad.json")
         write(bad, raw"""{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"$HOME/.sot-comm/bin/not'a-script.sh"}]}]}}""")
@@ -268,7 +269,8 @@ end
                         publish() = ShipTools._install_row_plugin(ShipTools.codex_home(); windows = true)
                         publish()
                         root = joinpath(cache, only(readdir(cache)))
-                        @test readdir(root) == [".codex-plugin", "hooks"]
+                        @test readdir(root) == [".codex-plugin", "hooks", "skills"]
+                        check_windows_skills(root)
                         hooks = joinpath(root, "hooks", "hooks.json")
                         query = raw""".hooks | to_entries[] | [.key, (.value | length), (.value[].hooks | length),
                             .value[].hooks[].commandWindows] | @tsv"""
@@ -306,7 +308,9 @@ end
                         write(manifest, "different")
                         @test_throws "does not belong" publish()
                         @test read(manifest, String) == "different"
-                        write(manifest, ShipTools.WINDOWS_ROW_MANIFEST)
+                        write(manifest, ShipTools.ROW_PLUGIN_MANIFEST)
+                        check_windows_upgrade(root, publish)
+                        @test plugin_tree(cache) == tree
                         stage = mkpath(joinpath(dirname(cache), ".sot-row.install", "new"))
                         write(joinpath(stage, "stale"), "abandoned publication")
                         with_live_windows_publisher(cache) do

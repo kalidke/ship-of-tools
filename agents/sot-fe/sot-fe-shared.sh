@@ -42,7 +42,8 @@ _shared_failed() {
 # remotes. The match is the daemon's (the crate's `owner`).
 _shared_here() {
     local folder prefix path remotes
-    folder="$(pwd -P)"
+    # A folder pointer is compared by the daemon, which knows C:/... and cannot resolve /c/...
+    folder="$(sot_daemon_path "$(pwd -P)")" || return 1
     prefix="$(git rev-parse --show-prefix 2>/dev/null || true)"
     path="${prefix%/}"
     remotes="$(git config --get-regexp '^remote\..*\.url$' 2>/dev/null | sed 's/^[^ ]* //' || true)"
@@ -103,7 +104,7 @@ send_shared_change() {
     err="$(printf '%s' "$resp" | jq -r '.payload.error // empty')"
     if [ -n "$err" ]; then
         # The daemon queued it and the server has not answered: the one error that is not "nothing was changed".
-        if [ "$(printf '%s' "$resp" | jq -r '.payload.queued // false')" = true ]; then
+        if [ "$(printf '%s' "$resp" | sot_jq -r '.payload.queued // false')" = true ]; then
             echo "unconfirmed: $(printf '%s' "$err" | LC_ALL=C tr '\000-\037\177' ' ')" >&2
             exit 3
         fi
@@ -113,5 +114,5 @@ send_shared_change() {
     printf '%s' "$resp" | jq -r '.payload | "applied \(.applied) of \(.sets) sets in change \(.change_id)",
         (.conflicts[]? | "conflict \(.kind) \(.id) \(.field): you set \(.mine | tojson) and the server holds \(.stored | tojson); nothing of this set was changed")' \
         | LC_ALL=C tr '\000-\011\013-\037\177' ' '
-    [ "$(printf '%s' "$resp" | jq -r '.payload.conflicts | length')" = 0 ] || exit 4
+    [ "$(printf '%s' "$resp" | sot_jq -r '.payload.conflicts | length')" = 0 ] || exit 4
 }
