@@ -382,6 +382,23 @@ past the navigation pane was that pane's spill, a feature the run did not know, 
 the pane's edge with the window's mark for cut text, where it had been clipped with nothing to say so; a double-width
 name's row was seen above the bottom border, at rest and while spilled (NAV-ROW-LONG-NAME-DRAWN-PAST-THE-PANE,
 Closed). Each was seen in the built window under a virtual display on Linux by the session that built it.
+A second session then operated the window built from `main` at the landing of the two page fixes, under a virtual
+display on Linux with real key presses, and saw each of the four fixed there: a return to a session that shows a page,
+and the home page turned off over one, drew no frame of the file's text, and the window's background stood for 0.31 to
+0.34 s before the page; the help chord's box stayed over the page and Escape closed it; the inline formula was whole;
+and a long name's row ended at the navigation pane's edge with the mark, at rest and while spilled, above the bottom
+border. Beside them it saw working a page that cannot come shown as its text with the daemon's words, a refused page
+that changes keeping its text, a page staying shown through a switch to another session and back, edit mode on a page
+shown as text, and the Chat and Monitor drawers and the text size from a page. It saw a page's text box take typed text
+with no caret drawn, a fault closed on `main` since the same day (LINUX-VIEW-PAGE-HEARS-NO-FOCUS, Closed). It saw two
+faults of the window, both closed on `main` since 2026-12-21 and used by no person: the backing under a spilled row let
+the row at rest and the divider show through it, so the letters of a long double-width name overlapped
+(NAV-SPILL-BACKING-SHOWED-WHAT-IS-BENEATH, Closed; the backing is opaque now, as is the close dialog's panel, which
+shares it), and the last-key cell read `=` after `Ctrl+=`, where it now says the chord with its modifiers first,
+`Ctrl+=` (LAST-KEY-CELL-DROPPED-THE-MODIFIERS, Closed).
+Each of the two was seen fixed in the built window under a virtual display on Linux by the session that built it.
+Escape leaving the Monitor drawer open is as the input contract says: an inert tenant takes only the return to
+navigation, which that drawer does not resolve.
 Also on `main` since 2026-12-21, on Linux only and used by no person: a page in the preview pane, or the home page,
 hears of the keys. A session operating the web view helper under a virtual display saw that a page given the keys drew a
 text box with no caret and no `:focus` style while the text typed arrived, that `document.hasFocus()` stayed false and
