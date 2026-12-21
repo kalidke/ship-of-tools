@@ -119,20 +119,25 @@ URL (a URL carries a grant).
    can arrive after the next page was asked for and name that page; a load is the page's when the main resource the
    engine holds at its `Committed` and `Finished` is the address given or an address its load was redirected to (the
    engine's `Redirected` event, which carries the view's new address; measured: a page that redirects drew 20 to 27 ms
-   after the show, and 319 ms with the redirect answered after 300 ms), and the empty page has no main resource, so a
-   view is never moved in on the empty page. An address with a fragment is compared with it (the engine's main resource
+   after the show, and 319 ms with the redirect answered after 300 ms), and the empty page has no main resource, so no
+   load event moves a view in on the empty page (the bound can, for a show asked on the empty page with no address
+   given for 2 s, an order the window does not send). An address with a fragment is compared with it (the engine's main resource
    carries the fragment: measured, a page given with one drew 27 ms after the show), and an address that is the page the
    view holds with a fragment, which WebKit moves to inside the page with no load event, is not awaited and does not
    park the view (measured: shown at once, the page as it is). A `Hide` of a parked view takes back the ask, and the view
    is unmapped, as a covered page is, once its page has drawn; a view that is not parked (shown, or unmapped on a page it keeps under a
    dialog or a drawer) is shown and hidden as before, where WebKit paints the page it holds, which is the page wanted.
+   The rule rests on a premise: WebKitGTK goes on drawing a widget that is mapped wholly outside its parent's area. It
+   held under a virtual display with software drawing; where it does not hold, a view moved in at the bound still shows
+   the page it left. Two orders the rule misses are `docs/defects.md`, PANE-PAGE-PARK-MISSES-TWO-ORDERS.
    Measured under a virtual display (a debug build), with the rectangle read from the X screen: a page that answers at
    once drew 12 to 23 ms after a show a frame after the grant and 30 to 33 ms after a grant and show together; with the
    answer held 400 ms it drew at 420 ms; before it, the rectangle holds the window's frame. A load that fails ends the
    helper (guarantee 18), so no frame of the failed page is shown. A parked view is settled by its page's draw or at `PARK_BOUND`, 2 s after the address last given, one
    timer for both: a page that never finishes loading, an image of it never answered, is moved in as the engine has it
    at the bound if a show asks (read at 2.0 s from the show: the page as far as it has drawn), and one whose main
-   document is never answered is moved in as the empty page's white; a parked view no show asks for is unmapped at the
+   document is never answered is moved in as the engine has it then (read as the empty page's white, and as black in 3
+   of 10 rounds of one run with the answer held 4 s, the cause not found); a parked view no show asks for is unmapped at the
    bound, as a settled one is (a page that asked its server every 50 ms asked about 40 times in the 2 s before the bound
    and about 3 in 3 s after it, as a hidden page does, where a view left mapped let it ask 58 times in 3 s). A show of a
    page that is slow, asked more than 2 s after the address was given, finds the view unmapped with the empty page's frame
