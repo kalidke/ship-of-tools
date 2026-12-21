@@ -1399,3 +1399,32 @@ async fn a_nodes_top_level_is_settable_at_revision_11_and_not_at_10() {
     let said = service.row_change("alpha", top_level_sets(vec![NODE_B, NODE_A]), LONG).await.unwrap_err();
     assert!(said.contains("revision 11") && said.contains("revision 10") && said.contains("the field top_level of a node"), "{said}");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_change_of_the_top_level_is_told_as_possibly_made_against_an_older_server_while_its_revision_is_unknown() {
+    let old = (400, json!({ "refused": "bad_request", "words": "the field top_level is not known" }));
+    let server = fake(recording(whole_with(lab(None)), Arc::new(AtomicBool::new(true)), Some(old))).await;
+    let (_dir, service) = ready(&server).await;
+    let said = service.row_change("alpha", top_level_sets(vec![NODE_B, NODE_A]), LONG).await.unwrap_err();
+    for part in ["may be older than revision 11", "a person's own top level on their node", "update it", "the field top_level is not known"] {
+        assert!(said.contains(part), "{part}: {said}");
+    }
+    assert!(!said.contains("bad_request"), "never a bare code: {said}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_answer_says_whether_the_link_is_up() {
+    let up = fake(recording(whole_with(lab(None)), Arc::new(AtomicBool::new(true)), None)).await;
+    let (_dir, service) = ready(&up).await;
+    until("connected", async || tree(&service, json!({})).await["connected"] == json!(true)).await;
+    // A server that revokes the key: the link stops, and the answer, whole and short, says it is not up.
+    let revoked = (401, json!({ "refused": "revoked", "words": "this key was revoked" }));
+    let down = fake(move |seen| if seen.path == "/v1/read" { Some(revoked.clone()) } else { normal(seen) }).await;
+    let (_dir, service) = joined(&down).await;
+    until("the link stopped", async || service.line().contains("stopped")).await;
+    let answer = tree(&service, json!({})).await;
+    assert_eq!((answer["ok"].clone(), answer["connected"].clone()), (json!(true), json!(false)), "{answer}");
+    let revision = answer["revision"].as_u64().unwrap();
+    let short = tree(&service, json!({ "after": revision })).await;
+    assert_eq!((short["unchanged"].clone(), short["connected"].clone()), (json!(true), json!(false)), "{short}");
+}
