@@ -1004,6 +1004,51 @@ fn a_row_longer_than_the_pane_ends_at_its_edge_with_the_mark() {
     assert!(began.elapsed() < std::time::Duration::from_secs(3), "the sweep took {:?}", began.elapsed());
 }
 
+/// The Projects tree's own rows, made from an answer with a long workspace name, a long status sentence on the root and long
+/// project and part names, end at the pane's edge with the mark in every pane width, and a row that fits is not cut.
+#[test]
+fn a_long_projects_row_ends_at_the_panes_edge_with_the_mark() {
+    use crate::net::transport::{ProjectNode, ProjectsRead, SharedProjectsReply};
+    use crate::ui::nav::{format_tree_row, Hub, ProjectsView};
+    let long = |what: &str| format!("{what} {}", "with a name far longer than any pane of the window is wide ".repeat(2));
+    let node = |name: String, parts: &[&str]| ProjectNode { name, kind: "project".into(), parts: parts.iter().map(|p| p.to_string()).collect() };
+    let mut view = ProjectsView::default();
+    view.told(SharedProjectsReply::Tree(ProjectsRead {
+        revision: 1,
+        connected: false,
+        workspace: "7f3a9c01d5e24b68a0c3f1e9b2d47a56".into(),
+        workspace_name: long("A workspace"),
+        chosen: true,
+        top: vec!["a".into()],
+        nodes: [("a", node(long("A project"), &["b"])), ("b", node(long("A part"), &[]))].into_iter().map(|(id, n)| (id.to_string(), n)).collect(),
+        ..ProjectsRead::default()
+    }));
+    let open: std::collections::HashSet<String> =
+        ["projects:", "projects:t/a", "projects:t/a#subprojects"].into_iter().map(String::from).collect();
+    let rows = view.rows(&Hub::Up, &open, Vec::new());
+    let texts: Vec<String> = rows.iter().enumerate().map(|(i, r)| format_tree_row(r, i == 0, false)).collect();
+    // The root, the project, its group of parts, the part and the Sandbox.
+    assert_eq!(texts.len(), 5, "{texts:#?}");
+    for size in [(200, 60), (120, 40), (80, 30), (50, 30), (30, 30)] {
+        let tree: Vec<NavRow> = texts.iter().enumerate().map(|(i, t)| (t.clone(), i == 0, false, false, None, 0.0, false, false, None)).collect();
+        let (painted, nav, ..) = paint_nav(size, "ready", tree, NavFrame::default());
+        let shown = nav_cells(&painted, nav);
+        let edge = nav.width as usize;
+        let first = shown.iter().position(|r| r.starts_with("> v")).unwrap_or_else(|| panic!("{size:?}: no root row in {shown:#?}"));
+        let width_of = |r: &str| unicode_width::UnicodeWidthStr::width(r);
+        for (at, what) in [(0, "the root row's status sentence"), (1, "the project's name"), (3, "the part's name")] {
+            let r = shown[first + at].trim_end();
+            assert!(r.ends_with('\u{2026}'), "{size:?}: {what}, {r:?}, is not cut with the mark in {edge} cells");
+            assert!(width_of(r) <= edge, "{size:?}: {r:?} passes the pane's {edge} cells");
+        }
+        // The group's row and the Sandbox's fit a pane of this width or are cut the same way, and never pass it.
+        for at in [2, 4] {
+            let r = shown[first + at].trim_end();
+            assert!(width_of(r) <= edge && (width_of(&texts[at]) <= edge) == !r.ends_with('\u{2026}'), "{size:?}: {r:?}");
+        }
+    }
+}
+
 /// A tree that fits sits where it sat when the status scrolled with it: the status (an empty one is its label
 /// alone, one row), a spacer, the tree, then the annotation and key lines, each with a blank row before it.
 #[test]

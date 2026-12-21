@@ -2269,7 +2269,10 @@ the glue (the ask, the install, expanding a row, the keys). Rules, each with its
   read above), so the note is gone with the connection and the answer that follows replaces the tree. The tree is read on
   entry to the mode and on a hub reconnect, and at no other time. Tests: `the_root_row_says_what_the_hub_said_and_with_no_tree_only_the_sandbox_is_beneath_it`,
   `the_hubs_connection_down_keeps_a_held_tree_and_says_so_and_its_return_reads_again` (native State fixture, the connection
-  events through the window's queue), and the native fixture above (its fixtures carry a real-looking id beside a name, so a row that drew the id fails).
+  events through the window's queue), the native fixture above (its fixtures carry a real-looking id beside a name, so a row that drew the id fails), and
+  `a_long_projects_row_ends_at_the_panes_edge_with_the_mark` (`chrome/view_tests.rs`: the mode's own rows with a long workspace
+  name, status sentence, project name and part name, painted at five pane widths, each ending at the pane's edge with the cut mark
+  as every nav row does).
 - The Sandbox holds every session of every connected computer, in the computers' display order, each built by the Sessions
   tree's own row builder (`sessions_tree::session_rows`, shared with that tree), so every mark a session carries there
   (`[mail waits]`, `[not woken by mail]`, a count of new posts) is one implementation. A session's row does not name its
@@ -2280,8 +2283,9 @@ the glue (the ask, the install, expanding a row, the keys). Rules, each with its
   with no computer row, and a computer that lists none has no row. Enter on a session's row does what Enter does in
   Sessions mode (`session_enter_key`); Right on it does nothing. No session belongs to a project in this piece, so all are in the
   Sandbox. A cursor on any row sends no daemon a request: walking every row with Up, Down, Left and Right sends none. Tests:
-  `the_sandbox_groups_sessions_by_computer_when_more_than_one_lists_them`, `enter_on_a_sandbox_session_shows_it`,
-  `a_cursor_on_a_projects_row_asks_the_daemon_for_nothing` and the done test, which has two computers each listing a session
+  `the_sandbox_groups_sessions_by_computer_when_more_than_one_lists_them`, `enter_on_a_sandbox_session_shows_it` (which also holds
+  that the mode, back after the session is shown, keeps its cursor and what is open: red when the tree is keyed per workspace
+  instead of `TreeScope::Global`), `a_cursor_on_a_projects_row_asks_the_daemon_for_nothing` and the done test, which has two computers each listing a session
   labelled `alpha` and compares the Sandbox's computer rows and session rows with the Sessions tree's.
 - Keys. `mode.projects` is `p` in the Nav scope; `files.pin` is `Shift+p`. Up and Down move by row, Right opens a closed row and goes
   into an open one, Left closes an open row and else goes to the parent, and Enter on a row that is not a session is Right.

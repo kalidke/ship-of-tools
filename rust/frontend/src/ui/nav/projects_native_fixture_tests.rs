@@ -462,6 +462,12 @@ impl State {
             })?;
             s.projects_arrow(event_loop, NamedKey::ArrowRight);
             anyhow::ensure!(s.selected.workspace_id().as_deref() != Some("bravo"), "Right on a session switched to it");
+            let kept = |s: &Self| {
+                let tree = s.nav.tree();
+                (s.nav.mode(), s.projects_cursor(), tree.rows().iter().filter(|r| r.expanded).map(|r| r.node.id.clone()).collect::<Vec<_>>())
+            };
+            let before = kept(s);
+            anyhow::ensure!(before.2.len() >= 3, "too little open to show it kept: {before:?}");
             s.projects_arrow(event_loop, NamedKey::Enter);
             anyhow::ensure!(
                 s.selected.host() == A && s.selected.workspace_id().as_deref() == Some("bravo"),
@@ -469,6 +475,12 @@ impl State {
                 s.selected.workspace_id(),
                 s.selected.host()
             );
+            // The tree is the person's, not the session's: showing a session leaves the mode (as Enter does in Sessions mode),
+            // and the mode again is as it was, its cursor and what is open kept whatever session is shown.
+            anyhow::ensure!(s.nav.mode() != Mode::Projects, "Enter on a session left the mode shown");
+            s.enter_mode(Mode::Projects);
+            let after = kept(s);
+            anyhow::ensure!(after == before, "Enter on a session changed the tree: {before:?} then {after:?}");
             Ok(())
         });
         self.selected = crate::ui::session::SelectedRow::new(held.0, held.1);
