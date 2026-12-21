@@ -23,12 +23,15 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$p\repo\versions\$t\scripts
 ```
 
 Run with no options, the installed entry follows the channel the computer runs (a stable release takes the latest
-stable release; a pre-release takes the newest published release of any kind) and never moves the install backwards,
-within two limits. From 0.6.6-rc9.14 on, a pre-release install's entry lists the releases through GitHub's API, which
-answers a shared network address past its hourly limit with `FAIL: target: could not list the releases ... (HTTP 403,
-its rate limit ...)`. And from 0.6.6-rc9.15 on it sends `GITHUB_TOKEN` or `GH_TOKEN` when one is set, so a token GitHub
-refuses ends `FAIL: target: could not list the releases`, and one with push access lists an unpublished draft first,
-whose files cannot be fetched.
+stable release; a pre-release takes the newest published release of any kind) and never moves the install backwards.
+A pre-release install's entry lists the releases through GitHub's API, and it sends `GITHUB_TOKEN` or `GH_TOKEN` when
+one is set. From 0.7.7-rc.3 on it takes the first listed release that is not a draft, asks again without the token
+when GitHub refuses the token, and when GitHub refuses the listing without a token too (its hourly limit for a shared
+network address) it says so on one line and takes the latest stable release instead; an install newer than that
+release is then refused with `FAIL: direction`. The entries of earlier releases (the listing from 0.6.6-rc9.14 on, the token from 0.6.6-rc9.15
+on) end `FAIL: target: could not list the releases ...` when GitHub refuses the token or the address's limit, and with a
+token that has push access they take an unpublished draft first, whose files cannot be fetched; the update route above
+avoids all three.
 
 The Windows entry's options are `-Version`, `-Archive`, `-Hub`, `-Prefix` and `-RestartDaemon`, and it ends in the
 same one line. A

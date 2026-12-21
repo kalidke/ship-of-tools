@@ -291,6 +291,22 @@ Guarantees, each with the mechanism it rests on. Install:
   target `compare_versions` calls older, or one it cannot compare while the installed version is readable (the
   record's, else the installed `sotd --version`'s). A `+` build is told by ancestry (its commit against the pack's
   `COMMIT`, in `repo/base`) which way the newest release moves it, and stops. `--version`/`--archive` moves either way.
+- The newest release. For a run that names no target and follows pre-releases, the prelude (`install.sh`,
+  `install.ps1`) lists the repository's releases through GitHub's API (the first 30) and takes the first entry that is
+  not marked a draft, since a token with push access lists drafts, whose files do not exist by tag. A listing the
+  token was refused for is asked again without it. A listing refused without a token too (the rate limit of a shared
+  network address, or no published entry in the first 30) is replaced by the latest stable release, read from the
+  latest-release redirect as `docs/UPDATE-AGENT.md` reads it, and the prelude says so in one line (`The release
+  listing of <repo> failed (<why>); taking its latest stable release <tag>, not the newest of any kind`); the rule
+  above then decides, so an install newer than that release is refused in the usual words and nothing is written.
+  A run whose listing and redirect both fail ends `FAIL: target: could not list the releases ...`. Every call keeps
+  the bounds below. The token is sent for the hosted runners' sake (the install smokes pass the workflow's token,
+  since GitHub limits anonymous calls per address); with these rules it is an optimization that cannot fail a run.
+  Limit: the first published entry is GitHub's order by creation, and the updater takes the highest version, so the
+  two differ when an older line's release is published after a newer one. Tests: the case
+  `entry_takes_the_newest_published_release` of `tests/installer-entry.sh` (a draft first, drafts only, a refused
+  token, a refused listing, nothing reachable, and with the real `sotd install` a stable release older than the
+  install), and its twin in `tests/test-install-entry.ps1` (section 7, without the direction case).
 - The pin. Only a run's own version or archive argument (`--version`/`--archive`, `-Version`/`-Archive`) names its
   target and pins the install (`"pinned": true`); one that names none removes the pin and is implicit for the
   never-backwards rule too. `SOT_INSTALL_TAG` selects the release's body and never pins it, including when an older

@@ -7,12 +7,12 @@
 # (SotdPath), so a refusal it gives is sotd install's own; the install itself is the install smokes' (install-smoke.ps1).
 
 $saved7 = @{}
-foreach ($n in @('SOT_INSTALL_TAG', 'SOT_INSTALL_IMPLICIT', 'SOT_INSTALL_REPO')) { $saved7[$n] = [Environment]::GetEnvironmentVariable($n) }
+foreach ($n in @('SOT_INSTALL_TAG', 'SOT_INSTALL_IMPLICIT', 'SOT_INSTALL_REPO', 'GITHUB_TOKEN', 'GH_TOKEN')) { $saved7[$n] = [Environment]::GetEnvironmentVariable($n) }
 try {
     Write-Host "`n=== 7. install.ps1: the bootstrap of sotd install ===" -ForegroundColor Cyan
     . (Join-Path $repoRoot 'scripts\install.ps1')
     $env:SOT_INSTALL_REPO = 'o/r'
-    Remove-Item Env:SOT_INSTALL_TAG, Env:SOT_INSTALL_IMPLICIT -ErrorAction SilentlyContinue
+    Remove-Item Env:SOT_INSTALL_TAG, Env:SOT_INSTALL_IMPLICIT, Env:GITHUB_TOKEN, Env:GH_TOKEN -ErrorAction SilentlyContinue
     $rel7 = Join-Path $root 'rel7'
     New-Item -ItemType Directory -Force -Path $rel7 | Out-Null
     $script:Net7 = New-Object System.Collections.ArrayList
@@ -34,10 +34,24 @@ try {
         }
         return 6
     }
+    # The listing answers $script:ApiBody7 (else one entry named $script:Newest7) with the status $script:ApiCode7 for a
+    # request with no token and $script:ApiCodeTok7 for one that carries an Authorization header, and a status outside
+    # 2xx ends as curl -f does: the status after the newline of -w, exit 22. $script:ApiAuth7 counts the requests with a token.
+    $script:ApiBody7 = $null; $script:ApiCode7 = '200'; $script:ApiCodeTok7 = '200'; $script:ApiAuth7 = 0; $script:LatestOk7 = $true
     function Get-UrlText([string[]]$CurlArgs) {
         $url = $CurlArgs[-1]; [void]$script:Net7.Add($url)
-        if ($url -like '*/releases/latest') { return [pscustomobject]@{ Code = 0; Lines = @("https://github.com/o/r/releases/tag/$script:Latest7") } }
-        if ($url -like '*api.github.com*') { return [pscustomobject]@{ Code = 0; Lines = @("[{`"tag_name`": `"$script:Newest7`"}]", '200') } }
+        if ($url -like '*/releases/latest') {
+            if (-not $script:LatestOk7) { return [pscustomobject]@{ Code = 6; Lines = @() } }
+            return [pscustomobject]@{ Code = 0; Lines = @("https://github.com/o/r/releases/tag/$script:Latest7") }
+        }
+        if ($url -like '*api.github.com*') {
+            $tok = @($CurlArgs | Where-Object { $_ -like 'Authorization:*' }).Count -gt 0
+            if ($tok) { $script:ApiAuth7++ }
+            $code = $(if ($tok) { $script:ApiCodeTok7 } else { $script:ApiCode7 })
+            if ($code -notlike '2*') { return [pscustomobject]@{ Code = $(if ($code -eq '000') { 6 } else { 22 }); Lines = @('', $code) } }
+            $body = $(if ($null -ne $script:ApiBody7) { $script:ApiBody7 } else { "[{`"tag_name`": `"$script:Newest7`"}]" })
+            return [pscustomobject]@{ Code = 0; Lines = @($body, $code) }
+        }
         return [pscustomobject]@{ Code = 6; Lines = @() }
     }
     function Invoke-Run7([string[]]$Argv) {
@@ -63,6 +77,30 @@ try {
     Set-Installed7 '2.0.1-dev+abc123'
     Invoke-Run7 @()
     Check '7: a build of the line: the newest published release too' (Test-Said7 'tag-installer v2.1.0-rc1 1') ($script:Lines7 -join ' | ')
+    # ---- the newest release: the first published entry, a refused listing never failing the run -----------------------
+    Set-Installed7 '1.9.0-rc2'
+    $script:ApiBody7 = (@('[', '  {"url": "u/3", "author": {"login": "someone"}, "tag_name": "v2.2.0-rc1", "name": "a title with \"tag_name\": \"v9.9.9\" in it", "draft": true, "prerelease": true, "assets": []},',
+        '  {"url": "u/2", "author": {"login": "someone"}, "tag_name": "v2.1.0-rc1", "name": "v2.1.0-rc1", "draft": false, "prerelease": true, "assets": [{"name": "SHA256SUMS"}]},',
+        '  {"url": "u/1", "tag_name": "v2.0.0", "draft": false, "prerelease": false}', ']') -join "`n")
+    Invoke-Run7 @()
+    Check '7: the first listed entry is a draft: the first published one is taken, and a draft''s tag is never fetched' ((Test-Said7 'tag-installer v2.1.0-rc1 1') -and -not @($script:Net7 | Where-Object { $_ -like '*v2.2.0-rc1/*' }).Count -and $script:Code7 -eq 0) ($script:Lines7 -join ' | ')
+    $script:ApiBody7 = '[{"tag_name": "v2.2.0-rc1", "draft": true}, {"tag_name": "v2.1.9-rc1", "draft": true}]'
+    Invoke-Run7 @()
+    Check '7: a listing of drafts only is no newest release: the latest stable release is taken and the line says so' ((Test-Said7 'tag-installer v2.0.0 1') -and (Test-Said7 'taking its latest stable release v2.0.0') -and $script:Code7 -eq 0) ($script:Lines7 -join ' | ')
+    $script:ApiBody7 = $null
+    $env:GITHUB_TOKEN = 'tok-test'; $script:ApiCodeTok7 = '401'; $script:ApiAuth7 = 0
+    Invoke-Run7 @()
+    Check '7: a token GitHub refuses: the listing is asked again without it and answers' ((Test-Said7 'tag-installer v2.1.0-rc1 1') -and -not (Test-Said7 'latest stable') -and @($script:Net7 | Where-Object { $_ -like '*api.github.com*' }).Count -eq 2 -and $script:ApiAuth7 -eq 1 -and $script:Code7 -eq 0) ($script:Lines7 -join ' | ')
+    $script:ApiCode7 = '403'; $script:ApiAuth7 = 0
+    Invoke-Run7 @()
+    Check '7: a listing refused with the token and without: the latest stable release, run as an implicit run, and the line says why' ((Test-Said7 'tag-installer v2.0.0 1') -and (Test-Said7 'The release listing of o/r failed (HTTP 403); taking its latest stable release v2.0.0, not the newest of any kind') -and @($script:Net7 | Where-Object { $_ -like '*api.github.com*' }).Count -eq 2 -and $script:Code7 -eq 0 -and $script:Verdicts7 -eq 1) ($script:Lines7 -join ' | ')
+    Remove-Item Env:GITHUB_TOKEN -ErrorAction SilentlyContinue
+    Invoke-Run7 @()
+    Check '7: with no token set the listing is asked once, and the fallback is the same' ((Test-Said7 'tag-installer v2.0.0 1') -and @($script:Net7 | Where-Object { $_ -like '*api.github.com*' }).Count -eq 1) ($script:Lines7 -join ' | ')
+    $script:ApiCode7 = '000'; $script:LatestOk7 = $false
+    Invoke-Run7 @()
+    Check '7: the listing and the latest release both unreachable: one FAIL naming the target step' ($script:Code7 -eq 1 -and $script:Verdicts7 -eq 1 -and $script:Last7 -eq 'FAIL: target: could not list the releases of o/r (no answer) or resolve its latest release; retry later, or name the release with -Version <tag>, which needs no listing') "$($script:Code7): $($script:Last7)"
+    $script:ApiCode7 = '200'; $script:LatestOk7 = $true
     Invoke-Run7 @('-Version', 'v1.5.0')
     Check '7: a named version: that tag, told it was named, and no listing' ((Test-Said7 'tag-installer v1.5.0 0 -Version v1.5.0') -and -not @($script:Net7 | Where-Object { $_ -like '*api.github.com*' }).Count) ($script:Lines7 -join ' | ')
     Invoke-Run7 @('-Version')

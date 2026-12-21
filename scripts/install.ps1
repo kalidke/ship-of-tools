@@ -70,24 +70,51 @@ function Get-InstalledVersion([string]$Prefix) {
     }
     return ''
 }
-# The newest published release of any kind. The listing is an API call: it carries GITHUB_TOKEN (or GH_TOKEN) when one is
-# set, since GitHub limits anonymous calls per network address.
-function Get-NewestRelease {
-    $tok = $(if ($env:GITHUB_TOKEN) { $env:GITHUB_TOKEN } else { $env:GH_TOKEN })
+# GitHub's latest stable release (its latest-release page redirects to the tag): its tag, else ''.
+function Get-LatestStable {
+    $r = Get-UrlText @('-fsSLI', '-o', 'NUL', '-w', '%{url_effective}', "https://github.com/$($script:Repo)/releases/latest")
+    if ($r.Code -ne 0) { return '' }
+    return ((($r.Lines -join '') -split '/')[-1]).Trim()
+}
+# One listing of the releases, as the token (empty: none) is allowed to see it: Tag is the first entry that is not a
+# draft (a token with push access lists drafts, whose files do not exist by tag; GitHub lists by creation, so the
+# updater, which takes the highest version, can differ from this when an older line is published after a newer one),
+# else Why says what GitHub answered.
+function Get-ReleaseListing([string]$Tok) {
     $a = @('-fsSL', '-w', '\n%{http_code}', '-H', 'Accept: application/vnd.github+json')
-    if ($tok) { $a += @('-H', "Authorization: Bearer $tok") }
-    $r = Get-UrlText ($a + "https://api.github.com/repos/$($script:Repo)/releases?per_page=1")
+    if ($Tok) { $a += @('-H', "Authorization: Bearer $Tok") }
+    $r = Get-UrlText ($a + "https://api.github.com/repos/$($script:Repo)/releases?per_page=30")
     $http = "$(@($r.Lines)[-1])".Trim()
     if ($r.Code -ne 0) {
-        $why = ''
-        if ($http -eq '403' -or $http -eq '429') {
-            $why = $(if ($tok) { ": GitHub refused the request (HTTP $http, its rate limit) even with the token in GITHUB_TOKEN or GH_TOKEN; retry in an hour, or name the release with -Version <tag>, which needs no listing" }
-                else { ": GitHub refused the anonymous request (HTTP $http, its rate limit for this network address); retry in an hour, set GITHUB_TOKEN to send a token, or name the release with -Version <tag>, which needs no listing" })
-        }
-        Stop-Entry 'target' "could not list the releases of $($script:Repo)$why"
+        return [pscustomobject]@{ Tag = ''; Why = $(if ($http -match '^[1-5][0-9][0-9]$') { "HTTP $http" } else { 'no answer' }) }
     }
-    if (($r.Lines -join "`n") -match '"tag_name"\s*:\s*"([^"]*)"') { return $Matches[1] }
-    return ''
+    # Each entry's tag_name comes before its draft flag; a string never holds an unescaped quote, so these two keys are
+    # read only where they are keys. An entry with no flag is not marked a draft.
+    $tag = ''; $draft = $false; $found = ''
+    foreach ($m in [regex]::Matches(($r.Lines -join "`n"), '"(tag_name|draft)"\s*:\s*("[^"]*"|true|false)')) {
+        if ($m.Groups[1].Value -eq 'tag_name') {
+            if ($tag -and -not $draft) { $found = $tag; break }
+            $tag = $m.Groups[2].Value.Trim('"'); $draft = $false
+        } else { $draft = ($m.Groups[2].Value -eq 'true') }
+    }
+    if (-not $found -and $tag -and -not $draft) { $found = $tag }
+    if (-not $found) { return [pscustomobject]@{ Tag = ''; Why = 'no published release in the first 30 listed' } }
+    return [pscustomobject]@{ Tag = $found; Why = '' }
+}
+# The newest published release of any kind. The listing is an API call that carries GITHUB_TOKEN (or GH_TOKEN) when one
+# is set, since GitHub limits anonymous calls per network address; one the token was refused for is asked again without
+# it. A listing GitHub refuses either way is replaced by its latest stable release, with a line saying so: the
+# never-backwards rule of sotd install then decides whether that moves this install.
+function Get-NewestRelease {
+    $tok = $(if ($env:GITHUB_TOKEN) { $env:GITHUB_TOKEN } else { $env:GH_TOKEN })
+    $l = $null
+    if ($tok) { $l = Get-ReleaseListing $tok }
+    if (-not $l -or -not $l.Tag) { $l = Get-ReleaseListing '' }
+    if ($l.Tag) { return $l.Tag }
+    $stable = Get-LatestStable
+    if (-not $stable) { Stop-Entry 'target' "could not list the releases of $($script:Repo) ($($l.Why)) or resolve its latest release; retry later, or name the release with -Version <tag>, which needs no listing" }
+    Write-EntryLine "The release listing of $($script:Repo) failed ($($l.Why)); taking its latest stable release $stable, not the newest of any kind"
+    return $stable
 }
 
 # The prelude: run the target tag's own install.ps1 with the same arguments and end with its verdict. A child that ends
@@ -170,9 +197,8 @@ function Invoke-Entry([string[]]$Argv, [string]$Scratch) {
             $installed = Get-InstalledVersion $prefix
             if ($installed.Contains('+') -or $installed.Contains('-')) { $tag = Get-NewestRelease }
             else {
-                $r = Get-UrlText @('-fsSLI', '-o', 'NUL', '-w', '%{url_effective}', "https://github.com/$($script:Repo)/releases/latest")
-                if ($r.Code -ne 0) { Stop-Entry 'target' "could not resolve the latest release of $($script:Repo)" }
-                $tag = ((($r.Lines -join '') -split '/')[-1]).Trim()
+                $tag = Get-LatestStable
+                if (-not $tag) { Stop-Entry 'target' "could not resolve the latest release of $($script:Repo)" }
             }
         }
         if ($tag -notmatch '^v[0-9]') { Stop-Entry 'target' "could not resolve a release tag (got '$tag')" }

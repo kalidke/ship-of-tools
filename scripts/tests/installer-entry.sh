@@ -10,7 +10,10 @@
 ENTRY_SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 ENTRY_TOOLS="$WORK/entry-tools"; mk_tools "$ENTRY_TOOLS" tar gzip tr ls
 # One fake release per tag under $d/rel/<tag>/, served by the stub curl; the tag installer a prelude fetches records the
-# environment it was run in.
+# environment it was run in (or, with $d/rel/real-installer, is this tree's own install.sh). The release listing answers
+# the file $d/rel/api-body when there is one, else one entry named by $d/rel/newest; its status is $d/rel/api-code for a
+# request with no token and $d/rel/api-code-token for one that carries an Authorization header (200 when absent), and a
+# status outside 2xx ends as curl -f does: the status after the newline of -w, exit 22.
 entry_fixture() {  # <d>
     local d="$1"
     mkdir -p "$d/home" "$d/stubs" "$d/rel"
@@ -18,12 +21,18 @@ entry_fixture() {  # <d>
     cat > "$d/stubs/curl" <<STUB
 #!/bin/sh
 echo "curl \$*" >> "$d/net.log"
-out=""; url=""
-while [ \$# -gt 0 ]; do case "\$1" in -o) out="\$2"; shift ;; -w|-H) shift ;; http*) url="\$1" ;; esac; shift; done
+out=""; url=""; auth=""
+while [ \$# -gt 0 ]; do case "\$1" in -o) out="\$2"; shift ;; -H) case "\$2" in Authorization*) auth=1 ;; esac; shift ;; -w) shift ;; http*) url="\$1" ;; esac; shift; done
 case "\$url" in
     */releases/latest) printf 'https://github.com/o/r/releases/tag/%s' "\$(cat "$d/rel/latest")" ;;
-    *api.github.com*) printf '[{"tag_name": "%s"}]\n200' "\$(cat "$d/rel/newest")" ;;
-    *raw.githubusercontent.com*/scripts/install.sh) t="\${url%/scripts/install.sh}"; t="\${t##*/}"; printf 'echo "tag-installer \$SOT_INSTALL_TAG \$SOT_INSTALL_IMPLICIT \$*" >> "$d/net.log"; echo "PASS: Ship of Tools %s at x on this computer"\n' "\$t" > "\$out" ;;
+    *api.github.com*)
+        code=200; f="$d/rel/api-code"; [ -z "\$auth" ] || f="$d/rel/api-code-token"
+        [ ! -f "\$f" ] || code="\$(cat "\$f")"
+        case "\$code" in 2*) ;; *) printf '\n%s' "\$code"; exit 22 ;; esac
+        if [ -f "$d/rel/api-body" ]; then cat "$d/rel/api-body"; else printf '[{"tag_name": "%s"}]' "\$(cat "$d/rel/newest")"; fi
+        printf '\n%s' "\$code" ;;
+    *raw.githubusercontent.com*/scripts/install.sh) [ ! -f "$d/rel/real-installer" ] || { cp "$ENTRY_SRC/scripts/install.sh" "\$out"; exit 0; }
+        t="\${url%/scripts/install.sh}"; t="\${t##*/}"; printf 'echo "tag-installer \$SOT_INSTALL_TAG \$SOT_INSTALL_IMPLICIT \$*" >> "$d/net.log"; echo "PASS: Ship of Tools %s at x on this computer"\n' "\$t" > "\$out" ;;
     */releases/download/*) f="\${url##*/download/}"; cp "$d/rel/\$f" "\$out" 2>/dev/null || exit 22 ;;
     *) exit 6 ;;
 esac
@@ -139,6 +148,85 @@ check "a build of the line: the newest published release too (its own sotd insta
 check "a named version: that tag's installer, told it was named" "1 0" "$(logged "$d" 'tag-installer v1.5.0 0 --version v1.5.0 --be-only') $(logged "$d" 'api.github.com')"
 check "every curl call carries the connect and stall bound" "0" \
     "$(grep '^curl ' "$d/net.log" | grep -vc -e '--connect-timeout 15 --speed-limit 1000 --speed-time 60' || true)"
+
+# ---------------------------------------------------------------------------
+# The newest release a pre-release install follows is the first published entry of the listing, and a refused listing
+# never fails the run: it is asked again without the token, and then replaced by the latest stable release.
+case_start "entry_takes_the_newest_published_release"
+d="$WORK/e-list"; entry_fixture "$d"; printf 'v2.0.0\n' > "$d/rel/latest"; record "$d" 1.9.0-rc2
+cat > "$d/rel/api-body" <<'JSON'
+[
+  {
+    "url": "https://api.github.com/repos/o/r/releases/3",
+    "author": {"login": "someone", "type": "User"},
+    "tag_name": "v2.2.0-rc1",
+    "target_commitish": "main",
+    "name": "a title with \"tag_name\": \"v9.9.9\" in it",
+    "draft": true,
+    "prerelease": true,
+    "assets": []
+  },
+  {
+    "url": "https://api.github.com/repos/o/r/releases/2",
+    "author": {"login": "someone", "type": "User"},
+    "tag_name": "v2.1.0-rc1",
+    "target_commitish": "main",
+    "name": "v2.1.0-rc1",
+    "draft": false,
+    "prerelease": true,
+    "assets": [{"name": "SHA256SUMS", "uploader": {"login": "someone"}}]
+  },
+  {
+    "url": "https://api.github.com/repos/o/r/releases/1",
+    "tag_name": "v2.0.0",
+    "draft": false,
+    "prerelease": false
+  }
+]
+JSON
+entry_run "$d"
+check "the first listed entry is a draft: the first published one is taken, and a draft's tag is never fetched" "1 0 0 1" \
+    "$(logged "$d" 'tag-installer v2.1.0-rc1 1') $(logged "$d" 'v2.2.0-rc1/') $ENTRY_RC $(verdicts)"
+printf '[{"tag_name": "v2.2.0-rc1", "draft": true}, {"tag_name": "v2.1.9-rc1", "draft": true}]' > "$d/rel/api-body"; : > "$d/net.log"
+entry_run "$d"
+check "a listing of drafts only is no newest release: the latest stable release is taken and the line says so" "1 0 1 1" \
+    "$(logged "$d" 'tag-installer v2.0.0 1') $ENTRY_RC $(verdicts) $(printf '%s\n' "$ENTRY_OUT" | grep -c 'taking its latest stable release v2.0.0' || true)"
+rm -f "$d/rel/api-body"; printf 'v2.1.0-rc1\n' > "$d/rel/newest"; : > "$d/net.log"
+echo 401 > "$d/rel/api-code-token"
+entry_run "$d" GITHUB_TOKEN=tok-test
+check "a token GitHub refuses: the listing is asked again without it and answers (one call with the header, one without)" "1 2 1 0 1" \
+    "$(logged "$d" 'tag-installer v2.1.0-rc1 1') $(logged "$d" 'api.github.com') $(logged "$d" 'Authorization: Bearer tok-test') $ENTRY_RC $(verdicts)"
+check "and it says nothing of a latest stable release it did not take" "0" "$(printf '%s\n' "$ENTRY_OUT" | grep -c 'latest stable' || true)"
+echo 403 > "$d/rel/api-code"; : > "$d/net.log"
+entry_run "$d" GITHUB_TOKEN=tok-test
+check "a listing refused with the token and without: the latest stable release, run as an implicit run" "1 2 0 1" \
+    "$(logged "$d" 'tag-installer v2.0.0 1') $(logged "$d" 'api.github.com') $ENTRY_RC $(verdicts)"
+check "the one line says that and why" "The release listing of o/r failed (HTTP 403); taking its latest stable release v2.0.0, not the newest of any kind" \
+    "$(printf '%s\n' "$ENTRY_OUT" | grep 'latest stable')"
+check "every curl call of that run carries the connect and stall bound" "0" \
+    "$(grep '^curl ' "$d/net.log" | grep -vc -e '--connect-timeout 15 --speed-limit 1000 --speed-time 60' || true)"
+: > "$d/net.log"; entry_run "$d"
+check "with no token set the listing is asked once, and the fallback is the same" "1 1 0" \
+    "$(logged "$d" 'tag-installer v2.0.0 1') $(logged "$d" 'api.github.com') $ENTRY_RC"
+printf '#!/bin/sh\ncase "$*" in *api.github.com*) printf "\\n000"; exit 6 ;; *) exit 6 ;; esac\n' > "$d/stubs/curl"; chmod +x "$d/stubs/curl"
+entry_run "$d"
+check "the listing and the latest release both unreachable: one FAIL naming the target step" "1 1 FAIL: target: could not list the releases of o/r (no answer) or resolve its latest release; retry later, or name the release with --version <tag>, which needs no listing" \
+    "$ENTRY_RC $(verdicts) $(last)"
+# The refusal that never moves an install backwards decides as it always does: the real sotd as the pack of the latest
+# stable release, an install newer than it, nothing written.
+if ! real_skip "a refused listing with a stable release older than the install"; then
+    d="$WORK/e-list-back"; entry_fixture "$d"; printf 'v%s\n' "$rv" > "$d/rel/latest"; : > "$d/rel/real-installer"; echo 403 > "$d/rel/api-code"
+    top="sot-$rv-$TGT"; r="$d/rel/v$rv"; mkdir -p "$r/x/$top"; cp "$REAL_SOTD" "$r/x/$top/sotd"
+    printf '#!/bin/sh\necho "sot %s (%s 2026-01-01, protocol 3)"\n' "$rv" "$rsha" > "$r/x/$top/sot"; chmod +x "$r/x/$top/sot"
+    tar -cf - -C "$r/x" "$top" | gzip -1 > "$r/$top.tar.gz"; rm -rf "${r:?}/x"
+    printf '%s\n' "$rcommit" > "$r/COMMIT"; ( cd "$r" && sha256_of "$top.tar.gz" COMMIT > SHA256SUMS )
+    record "$d" 9.0.0-rc1; before="$(tree_of "$d/home")"
+    entry_run "$d" PATH="$d/stubs:$ENTRY_TOOLS:$JQ_TOOLS" --be-only --no-service
+    check "a stable release older than the install: refused as a direction (exit 2, one verdict)" "2 1 FAIL: direction" \
+        "$ENTRY_RC $(verdicts) $(last | cut -c1-15)"
+    check "after the line that says which release was taken" "1" "$(printf '%s\n' "$ENTRY_OUT" | grep -c "taking its latest stable release v$rv" || true)"
+    check "nothing under the home changed" "$before" "$(tree_of "$d/home")"
+fi
 
 # ---------------------------------------------------------------------------
 case_start "entry_checks_the_pack_before_anything_of_it_runs"

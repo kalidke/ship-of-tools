@@ -78,23 +78,48 @@ installed_version() {  # <prefix>
     fi
     printf '%s' "$v"
 }
-# The newest published release of any kind: its tag, else a failure that prints why. The listing is an API call; it
-# carries GITHUB_TOKEN (or GH_TOKEN) when one is set, since GitHub limits anonymous calls per network address.
-newest_release() {
-    local out code tok auth=() rc=0
-    tok="${GITHUB_TOKEN:-${GH_TOKEN:-}}"
-    [ -z "$tok" ] || auth=(-H "Authorization: Bearer $tok")
-    out="$(curl "${CURL_BOUND[@]}" -fsSL -w '\n%{http_code}' -H 'Accept: application/vnd.github+json' ${auth[@]+"${auth[@]}"} "https://api.github.com/repos/$REPO/releases?per_page=1")" || rc=$?
+# GitHub's latest stable release (its latest-release page redirects to the tag): its tag, else a failure.
+latest_stable() {
+    local loc
+    loc="$(curl "${CURL_BOUND[@]}" -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/$REPO/releases/latest")" || return 1
+    printf '%s' "${loc##*/}"
+}
+# One listing of the releases, as the token (empty: none) is allowed to see it. On success NEWEST is the tag of its first
+# entry that is not a draft (a token with push access lists drafts, whose files do not exist by tag; GitHub lists by
+# creation, so the updater, which takes the highest version, can differ from this when an older line is published
+# after a newer one); on failure LIST_WHY says what GitHub answered.
+NEWEST="" LIST_WHY=""
+list_releases() {  # <token or empty>
+    local out code rc=0 auth=()
+    [ -z "$1" ] || auth=(-H "Authorization: Bearer $1")
+    out="$(curl "${CURL_BOUND[@]}" -fsSL -w '\n%{http_code}' -H 'Accept: application/vnd.github+json' ${auth[@]+"${auth[@]}"} "https://api.github.com/repos/$REPO/releases?per_page=30")" || rc=$?
     code="${out##*$'\n'}"
     if [ "$rc" != 0 ]; then
-        case "$code" in
-            403|429)
-                if [ -n "$tok" ]; then printf 'GitHub refused the request (HTTP %s, its rate limit) even with the token in GITHUB_TOKEN or GH_TOKEN; retry in an hour, or name the release with --version <tag>, which needs no listing\n' "$code"
-                else printf 'GitHub refused the anonymous request (HTTP %s, its rate limit for this network address); retry in an hour, set GITHUB_TOKEN to send a token, or name the release with --version <tag>, which needs no listing\n' "$code"; fi ;;
-        esac
+        case "$code" in [1-5][0-9][0-9]) LIST_WHY="HTTP $code" ;; *) LIST_WHY="no answer" ;; esac
         return 1
     fi
-    printf '%s\n' "${out%$'\n'*}" | grep -o '"tag_name": *"[^"]*"' | sed -n 1p | sed -E 's/.*: *"([^"]*)"/\1/'
+    # Each entry's tag_name comes before its draft flag; a string never holds an unescaped quote, so these two keys are
+    # read only where they are keys. An entry with no flag is not marked a draft.
+    NEWEST="$(printf '%s\n' "${out%$'\n'*}" | { grep -o -E '"(tag_name|draft)": *("[^"]*"|true|false)' || true; } \
+        | awk '/^"tag_name"/ { if (t != "" && !d && !p) { print t; p = 1 } t = $0; sub(/^[^:]*: *"/, "", t); sub(/"$/, "", t); d = 0 }
+               /^"draft"/ { d = ($0 ~ /true$/) }
+               END { if (t != "" && !d && !p) print t }')"
+    [ -n "$NEWEST" ] || { LIST_WHY="no published release in the first 30 listed"; return 1; }
+}
+# The newest published release of any kind. The listing is an API call that carries GITHUB_TOKEN (or GH_TOKEN) when one
+# is set, since GitHub limits anonymous calls per network address; one the token was refused for is asked again without
+# it. A listing GitHub refuses either way is replaced by its latest stable release, with a line saying so: the
+# never-backwards rule of sotd install then decides whether that moves this install. On failure LIST_WHY is the reason.
+newest_release() {
+    local tok
+    tok="${GITHUB_TOKEN:-${GH_TOKEN:-}}"
+    if [ -n "$tok" ] && list_releases "$tok"; then return 0; fi
+    list_releases "" && return 0
+    NEWEST="$(latest_stable)" || {
+        LIST_WHY="could not list the releases of $REPO ($LIST_WHY) or resolve its latest release; retry later, or name the release with --version <tag>, which needs no listing"
+        return 1
+    }
+    printf 'The release listing of %s failed (%s); taking its latest stable release %s, not the newest of any kind\n' "$REPO" "$LIST_WHY" "$NEWEST"
 }
 
 trap on_exit EXIT
@@ -122,11 +147,9 @@ if [ -z "${SOT_INSTALL_TAG:-}" ] && [ -z "$ARCHIVE" ]; then
         implicit=1
         installed="$(installed_version "$PREFIX")"
         case "$installed" in
-            *+*|*-*) tag="$(newest_release)" || die "could not list the releases of $REPO${tag:+: $tag}" ;;
+            *+*|*-*) newest_release || die "$LIST_WHY"; tag="$NEWEST" ;;
             *)
-                loc="$(curl "${CURL_BOUND[@]}" -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/$REPO/releases/latest")" \
-                    || die "could not resolve the latest release of $REPO"
-                tag="${loc##*/}" ;;
+                tag="$(latest_stable)" || die "could not resolve the latest release of $REPO" ;;
         esac
     fi
     case "$tag" in v[0-9]*) ;; *) die "could not resolve a release tag (got '$tag')" ;; esac
