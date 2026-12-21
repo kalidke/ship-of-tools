@@ -114,8 +114,7 @@ impl State {
 
     /// Run in the frame's upkeep: the overview's view follows the mode. Leaving the mode hides and empties it; in the mode
     /// a cause that keeps it from showing is said once at each entry; where it is wanted its view is made at the first
-    /// need, or sent to the home base's address when that is another than the one it holds. Where the keys left the overview
-    /// the hub is read again.
+    /// need, or sent to the home base's address when that is another than the one it holds.
     pub(in crate::ui) fn sync_overview(&mut self) {
         let up = self.overview_wanted();
         self.overview.looked(up);
@@ -124,9 +123,6 @@ impl State {
                 self.overview_page.blank();
             }
             return;
-        }
-        if self.overview.keys_left(self.overview_page.keys()) {
-            self.read_projects();
         }
         match self.overview_lack() {
             Some(Lack::Says(cause)) => {
@@ -164,9 +160,14 @@ impl State {
         self.overview.gone(words);
     }
 
-    /// Run where the cursor has settled: while the overview shows it is given the fragment of the row the cursor is on, once.
-    pub(in crate::ui) fn give_overview_fragment(&mut self) {
-        if !self.overview_shown() {
+    /// Run once the frame's views are placed, so the frame that moves the keys or shows the overview is the one that says so:
+    /// the hub is read where the keys left the overview, and the overview, while it shows and the cursor has settled, is given
+    /// the fragment of the row the cursor is on, once.
+    fn tell_overview(&mut self) {
+        if self.overview.keys_left(self.overview_page.keys()) {
+            self.read_projects();
+        }
+        if !self.overview_shown() || self.nav_cursor.is_settling() {
             return;
         }
         if let Some(Effect::Navigate(url)) = self.overview.settled(&self.overview_fragment()) {
@@ -193,5 +194,6 @@ impl State {
         }
         self.overview_page.settle(pane_rect(overview), at, self.overview_has_keys());
         self.place_pane_page(show_web && !wanted, preview, dialog, help);
+        self.tell_overview();
     }
 }

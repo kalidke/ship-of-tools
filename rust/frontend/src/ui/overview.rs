@@ -100,7 +100,7 @@ impl Overview {
         None
     }
 
-    /// The cursor has settled, or the keys moved, while the overview shows: the view is given the new fragment, once.
+    /// The cursor has settled, or the keys have moved, while the overview shows: the view is given the new fragment, once.
     #[must_use]
     pub(in crate::ui) fn settled(&mut self, now: &str) -> Option<Effect> {
         let base = self.loaded.as_deref().filter(|_| self.fragment != now)?;

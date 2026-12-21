@@ -2356,8 +2356,10 @@ the glue (the ask, the install, expanding a row, the keys). Rules, each with its
   Sandbox, a computer's row under it and a session's row, and `#project=<path>` on a node's row, its `Subprojects` row or a part
   (the path, ids escaped as a row's identity is, from the top joined by `/`), with `&open` after it where the node's row is open (a
   `Subprojects` row always is). While the overview has the keys the fragment ends in `&keys`; the page may take it out. The
-  address is given when the cursor has settled, as the preview's reads are (`fire_settled_cursor`), only while the overview
-  shows and only when it differs from the last one given: never while the cursor moves, never twice, never while hidden. It
+  address is given at the end of a frame's placing of the views (`tell_overview`), once the cursor has settled, as the preview's reads
+  are, only while the overview shows and only when it differs from the last one given: never while the cursor moves, never twice,
+  never while hidden. So the frame that moves the keys, or shows the overview again after a box or the home page covered it, is the one
+  that tells the page, and a press on the window, which takes the keys between frames, asks for a frame. It
   is a new fragment of the same document, which moves the page inside itself and does not load it again (webview guarantee 12a).
   Rule 5, every node row opens (above). Rule 6, the rectangle: the overview fills the union of the preview's and the agent
   pane's content rectangles with the one-cell divider between them when they are adjacent and level, else the preview's alone
@@ -2366,8 +2368,8 @@ the glue (the ask, the install, expanding a row, the keys). Rules, each with its
   a help box over it, no area). Rule 7, the keys: `Primary+ArrowRight` from the tree gives the overview the keys and
   `Primary+ArrowLeft` or Escape, as typed in the preview pane (a layer of the layout is undone first), gives them back; the panes
   the overview covers are one column of the focus (`overview_columns`), the preview's; the overview's view passes the preview page's chords (`Context::web_chords`) and no other key, and the help context says a page has
-  the keys. Rule 8, the hub is read (`shared.projects` with the revision held) when the keys leave the overview, one frame
-  after, and after each select the window applies. Rule 11, a page's `select` (the daemon sends the window `projects_select
+  the keys. Rule 8, the hub is read (`shared.projects` with the revision held) when the keys leave the overview, in the frame
+  that takes them, and after each select the window applies. Rule 11, a page's `select` (the daemon sends the window `projects_select
   {node, open}`; `FeCommand::ProjectsSelect`, which no command file can name) is applied only by the window it is directed at, in this mode,
   while the overview shows: an empty node puts the cursor on the root row; any other opens the way to the node's first path
   in the tree's order (`ProjectsView::select`), sets its row open or closed as asked and puts the cursor on it, without moving the focus;
@@ -2391,6 +2393,7 @@ the glue (the ask, the install, expanding a row, the keys). Rules, each with its
   the overview are, in a layout with an agent pane: the shown session's connection down and up, on the hub and on another computer, an edit in
   the preview, the grant arriving while the person types),
   `with_the_projects_row_closed_a_switch_and_a_sentence_reach_the_shown_session`,
+  `the_page_is_told_where_the_keys_are_in_the_frame_that_moves_them`,
   `the_hub_is_read_when_the_keys_leave_the_overview_and_after_a_select`,
   `a_select_from_the_page_moves_the_cursor_of_its_own_window_only`,
   `a_select_opens_the_first_path_in_the_trees_order_and_sets_the_row_open_or_closed` (`projects_tests.rs`),
@@ -2406,8 +2409,7 @@ the glue (the ask, the install, expanding a row, the keys). Rules, each with its
   is read, never changed, here. There is no overview on macOS or under Wayland, where no view can be made: the panes show on every row
   and the status line says so once for each entry. A page hears no `focus` or `blur` under the Linux helper in a virtual display with
   no window manager (webview's limits), so the page is told where the keys are by the `&keys` of its address, which a window
-  manager does not change; the page's own use of `focus` is not measured under a window manager. The hub is read one frame after the keys leave the overview,
-  not in the frame that moves them. A connection that comes back brings the shown session's row back and not the cursor, which stays where the
+  manager does not change; the page's own use of `focus` is not measured under a window manager. A connection that comes back brings the shown session's row back and not the cursor, which stays where the
   row's going left it, so the overview is up for another row once the focus is in the tree. The mode lists the shared workspace only: with none joined it holds the status words and the
   Sandbox. The native fixtures run in the hosted run and the release gate, not in the local gate; no person has used
   the overview in a window.

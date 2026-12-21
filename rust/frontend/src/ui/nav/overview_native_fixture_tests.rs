@@ -308,15 +308,13 @@ impl State {
             send_key(s, event_loop, Key::Named(NamedKey::ArrowRight), primary, false);
             ensure!(s.focus_prompts.focus() == PaneFocus::Preview, "the keys went to {:?}", s.focus_prompts.focus());
             s.redraw()?;
-            ensure!(probe.calls().last() == Some(&Call::FocusView), "the overview was not given the keys: {:?}", probe.calls());
-            s.redraw()?;
+            ensure!(probe.calls().contains(&Call::FocusView), "the overview was not given the keys: {:?}", probe.calls());
             ensure!(navigations(&probe).last() == Some(&at("projects&keys")), "the keys' place was not told: {:?}", navigations(&probe));
             // back to the tree
             send_key(s, event_loop, Key::Named(NamedKey::ArrowLeft), primary, false);
             ensure!(s.focus_prompts.focus() == PaneFocus::NavTree, "the keys went to {:?}", s.focus_prompts.focus());
             s.redraw()?;
             ensure!(probe.calls().iter().rev().find(|c| matches!(c, Call::FocusView | Call::FocusParent)) == Some(&Call::FocusParent), "the window did not take the keys back");
-            s.redraw()?;
             ensure!(navigations(&probe).last() == Some(&at("projects")) && navigations(&probe).len() == 2, "the keys' return was not told: {:?}", navigations(&probe));
             // with the agent pane under it the overview is one column: right gives it the keys, and left leaves it for the tree
             // (the fixture's window lays out no agent pane, so the rectangle beside the preview is set, and no frame follows)

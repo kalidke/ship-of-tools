@@ -219,4 +219,45 @@ impl State {
         }
         Ok(())
     }
+
+    /// One frame does both: the frame that gives the page the keys or takes them back tells it so in its address and, at their
+    /// leaving, reads the hub; the frame that shows the overview again tells it the row the cursor went to meanwhile; and a
+    /// press on the window, which takes the keys between frames, asks for the frame that tells the page.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn the_page_is_told_where_the_keys_are_in_the_frame_that_moves_them(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        self.overview_wired(|s, w, made| {
+            s.redraw()?;
+            s.overview_settle()?;
+            let probe = made.borrow()[0].probe.clone();
+            s.overview_key(event_loop, NamedKey::ArrowRight);
+            s.redraw()?;
+            ensure!(probe.calls().ends_with(&[Call::FocusView, Call::Navigate(at("projects&keys"))]), "the frame that gave the keys: {:?}", probe.calls());
+            let _ = Self::overview_reads(w);
+            s.overview_key(event_loop, NamedKey::ArrowLeft);
+            s.redraw()?;
+            ensure!(probe.calls().ends_with(&[Call::FocusParent, Call::Navigate(at("projects"))]), "the frame that took the keys: {:?}", probe.calls());
+            ensure!(Self::overview_reads(w) == [Some(7)], "the frame that took the keys did not read the hub");
+
+            // a press on the window: the keys go at once, and a frame is asked for that tells the page
+            s.overview_key(event_loop, NamedKey::ArrowRight);
+            s.redraw()?;
+            s.pacer.clear_dirty();
+            s.pointer.moved_to((1.0, 1.0));
+            crate::ui::input::mouse::mouse_input(s, event_loop, winit::event::ElementState::Pressed, winit::event::MouseButton::Left);
+            ensure!(s.pacer.is_dirty(), "a press that took the page's keys asked for no frame");
+            s.redraw()?;
+            ensure!(navigations(&probe).last() == Some(&at("projects")), "the page still reads that it has the keys: {:?}", navigations(&probe));
+            s.set_focus(PaneFocus::NavTree);
+            s.redraw()?;
+
+            // the home page over it, the cursor moved and settled there: the frame that shows the overview again tells the row
+            s.home_event(HomeEvent::Toggle);
+            s.overview_cursor("projects:t/ember")?;
+            s.overview_settle()?;
+            s.home_event(HomeEvent::Toggle);
+            s.redraw()?;
+            ensure!(s.overview_shown() && navigations(&probe).last() == Some(&at("project=ember")), "the frame that shows it again told {:?}", navigations(&probe).last());
+            Ok(())
+        })
+    }
 }

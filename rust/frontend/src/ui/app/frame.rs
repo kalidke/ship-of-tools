@@ -195,7 +195,6 @@ impl State {
         } else {
             self.maybe_fire_concept_read();
             self.maybe_fire_preview();
-            self.give_overview_fragment();
         }
     }
 

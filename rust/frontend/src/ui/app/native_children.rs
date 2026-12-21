@@ -171,6 +171,7 @@ impl ApplicationHandler for FixturesDriver {
             ("a_switch_or_a_typing_burst_in_projects_mode_puts_the_cursor_on_the_shown_sessions_row", State::a_switch_or_a_typing_burst_in_projects_mode_puts_the_cursor_on_the_shown_sessions_row),
             ("the_overview_never_comes_up_over_a_pane_that_has_the_keys", State::the_overview_never_comes_up_over_a_pane_that_has_the_keys),
             ("with_the_projects_row_closed_a_switch_and_a_sentence_reach_the_shown_session", State::with_the_projects_row_closed_a_switch_and_a_sentence_reach_the_shown_session),
+            ("the_page_is_told_where_the_keys_are_in_the_frame_that_moves_them", State::the_page_is_told_where_the_keys_are_in_the_frame_that_moves_them),
         ] {
             if self.outcome.as_ref().is_some_and(|r| r.is_ok()) {
                 let result = match self.app.state.as_mut() {
