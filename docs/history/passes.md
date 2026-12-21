@@ -4171,3 +4171,30 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       every job at 22:44. `main` took the two commits by fast-forward and the push ended at 22:58, with `main`'s
       own hosted run left to run on the moved tip. From the brief to `main`: 80 minutes (the build 17, the wait
       for the login 8, the hosted runs with the PowerShell correction 43, the move and its gate 9, the push 3).
+      That run of `main` was green on every job at 23:23.
+- A question card stands through a typed prompt, 2026-12-20 and 21, four commits: the change and a follow-up by one
+    builder from written briefs, one review by a fresh reviewer who built it, and the records.
+    - The brief was written at 20:12 (TYPED-SIDE-QUESTION-WITHDRAWS-A-STANDING-CARD) with the rule as a removal: a
+      typed prompt no longer clears a question. The builder stopped at 20:14 before building, as the brief told it
+      to: a card's answer reaches the session as a typed prompt, and only that prompt had cleared the question, so
+      the plain removal would have left an answered card standing. The form taken, within minutes: the daemon
+      that types a card's answer ends the question itself, when the typing is confirmed and the question is still
+      the one answered. The first build was committed at 21:27.
+    - The review ran from 21:35 to 22:15 with 21 cases of its own through the hook scripts, three through the
+      daemon and six mutants. Two blockers, both sentences in the records that the change had made false. It
+      also found that the verb the build had added for the answer of the agent's own question dialog ended
+      whatever question stood, and that a dismissed dialog left a card only the session could remove. The
+      follow-up brief went out at 22:16: the dialog's answer ends the dialog's own question alone, by its text
+      kept in the dialog's marker, with the same equality rule the card's answer has; a person's next prompt
+      consumes a marker a dismissed dialog left; one owner in the contract for what ends a question; the limits
+      stated. It was committed at 23:33.
+    - `main` had moved by three landings, one of which changed the same hook scripts, so the builder was asked
+      at 23:40 to move the branch. The account's usage limit stopped it from 23:56 to 00:30; the move, with the
+      checks on the moved tip, was reported at 00:55, and the records commit made then.
+    - The scoped local gate was green on the tip at 01:02, and the branch's hosted Rust run, started at 00:57,
+      was green on every job at 01:21; `main` took the four commits by fast-forward and the push ended at 01:23.
+      From the brief to `main`: 311 minutes (the stop and the decision 8, the first build 72, the review 43, the
+      follow-up 82, the move 78, of which 34 stopped by the usage limit, the gate and the hosted run 26, the
+      push 2), five times the hour this page's standard gives a code change: the rule changed form before the
+      build, the review's findings were a second build, and the branch had to be moved over a landing that
+      touched the same scripts.
