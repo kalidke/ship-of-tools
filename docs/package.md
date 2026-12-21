@@ -299,7 +299,7 @@ and state words, the preview's file name and pin and the Monitor's computer had 
 in use; one function fits that row for every pane, in the order of the pane's name, a status word that answers a
 key, the title, the idle status words and the key hint, each cut with a mark where it does not fit and the hint
 whole or absent (CHAT-TITLE-COVERED-WHILE-THE-PANEL-HAS-THE-KEYS, Closed; a reviewer saw it in the built window
-on Linux; the manual's pictures of the Chat setup were taken before it and show the old top line). A page in the
+on Linux). A page in the
 preview pane is laid out at the pane's size from its first view, where the operated window had drawn the
 example page as wide as the window and clipped it until the pane was resized once
 (PANE-PAGE-BUILT-AT-START-UP-SIZE, Closed; seen in the built window on Linux; the Windows view is built by

@@ -36,7 +36,11 @@ else the installed build, else `rust/target/release`, and render through Mesa's
 software Vulkan (lavapipe) into a private Xvfb, `ffmpeg` x11grab records, and a
 small ctypes XTest driver presses the keys. It needs `Xvfb`, `ffmpeg` with
 libx264 and libvpx, `python3`, `jq`, ImageMagick `convert`, and the lavapipe
-ICD (`mesa-vulkan-drivers`). Shoot every published file on one build: check
+ICD (`mesa-vulkan-drivers`). A still that shows a formula (`preview-math`, `chat-setup-panel`) also needs `node` on
+the path and the MathJax helper's modules, installed with `npm ci` in `rust/backend/sidecars/mathjax`, or the formula
+is blank. The preview's proportional text is taken in DejaVu Sans: the window takes `sans-serif` from fontconfig's
+`<alias>` entries, so a computer whose first sans-serif is another font (Noto Sans) needs a `FONTCONFIG_FILE` that
+includes `/etc/fonts/fonts.conf` and then prefers DejaVu Sans for `sans-serif`, or the text wraps differently. Shoot every published file on one build: check
 `sot --version` before and after a pass. The box must let an ordinary user
 make a user namespace and mount inside it: one that restricts unprivileged
 user namespaces refuses the script at its first step.
