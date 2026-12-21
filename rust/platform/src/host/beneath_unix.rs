@@ -1,6 +1,7 @@
-//! The Unix arm of the write and the new folder beneath a root (`write_beneath_at`, `create_dir_beneath_at`): `openat`
-//! relative to the folder before, no link followed; and of a record's write in its own folder (`open_followed`,
-//! `remove_in`, `write_in`), the folder opened once by its path, a link followed, and every step relative to it.
+//! The Unix arm of the write, the new folder and the link beneath a root (`write_beneath_at`, `create_dir_beneath_at`,
+//! `link_beneath_at`): `openat` relative to the folder before, no link followed; and of a record's write in its own folder
+//! (`open_followed`, `remove_in`, `write_in`), the folder opened once by its path, a link followed, and every step relative
+//! to it.
 
 use std::ffi::{CStr, CString, OsStr};
 use std::fs::File;
@@ -74,6 +75,52 @@ pub(super) fn create_dir_beneath_at(root: &Path, rel: &str, mut at: impl FnMut(S
     check(unsafe { libc::mkdirat(dir.as_raw_fd(), last.as_ptr(), 0o777) })?;
     dir.sync_all()?;
     Ok(root.join(rel))
+}
+
+/// The Unix [`super::link_beneath`]: the walk of a write, then the look at the last name, the link under a temporary name and
+/// the rename, each relative to the last folder's handle.
+pub(super) fn link_beneath_at(root: &Path, rel: &str, target: &Path, mut at: impl FnMut(Step) -> io::Result<()>) -> io::Result<PathBuf> {
+    let mut names = names_of(rel)?;
+    let last = names.pop().expect("plain_names returns at least one name");
+    if !target.is_absolute() {
+        return Err(invalid(format!("the link's target {target:?} is not absolute")));
+    }
+    let ctarget = CString::new(target.as_os_str().as_bytes()).map_err(|_| invalid(format!("{target:?} holds a NUL")))?;
+    let temp = CString::new(temp_name(None)?).expect("a temporary name holds no NUL");
+    let dir = walk(root, &names, true, &mut at)?;
+    if names_target(&dir, &last, ctarget.as_bytes())? {
+        return Ok(root.join(rel));
+    }
+    check(unsafe { libc::symlinkat(ctarget.as_ptr(), dir.as_raw_fd(), temp.as_ptr()) })?;
+    // The rename replaces a link and refuses a folder; the look above is what keeps a file.
+    let placed = at(Step::Temp).and_then(|()| check(unsafe { libc::renameat(dir.as_raw_fd(), temp.as_ptr(), dir.as_raw_fd(), last.as_ptr()) }));
+    if let Err(e) = placed {
+        // This call made the temporary name, and a rename that failed left it.
+        unsafe { libc::unlinkat(dir.as_raw_fd(), temp.as_ptr(), 0) };
+        return Err(e);
+    }
+    at(Step::Renamed)?;
+    dir.sync_all()?;
+    Ok(root.join(rel))
+}
+
+/// Whether `name` in `dir` is a link that names `target` already; false for a link that names anything else and for no
+/// entry; a file or a folder there is `AlreadyExists`.
+fn names_target(dir: &File, name: &CStr, target: &[u8]) -> io::Result<bool> {
+    // One byte more than the target, so a longer one it begins is not read as it.
+    let mut read = vec![0u8; target.len() + 1];
+    let n = unsafe { libc::readlinkat(dir.as_raw_fd(), name.as_ptr(), read.as_mut_ptr().cast(), read.len()) };
+    if n >= 0 {
+        return Ok(&read[..n as usize] == target);
+    }
+    match io::Error::last_os_error() {
+        e if e.raw_os_error() == Some(libc::ENOENT) => Ok(false),
+        // Not a link.
+        e if e.raw_os_error() == Some(libc::EINVAL) => {
+            Err(io::Error::new(io::ErrorKind::AlreadyExists, format!("{:?} is a file or a folder, not a link", name.to_string_lossy())))
+        }
+        e => Err(e),
+    }
 }
 
 /// Every name is refused and converted before the root is opened.

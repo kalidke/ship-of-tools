@@ -158,6 +158,12 @@ pub(super) fn create_dir_beneath_at(root: &Path, rel: &str, mut at: impl FnMut(S
     Ok(root.join(rel))
 }
 
+/// The Windows [`super::link_beneath`]: not built, and nothing is touched. A symbolic link there needs a privilege an
+/// ordinary account lacks, and a junction is made by a reparse-point write of its own.
+pub(super) fn link_beneath_at(_root: &Path, _rel: &str, _target: &Path, _at: impl FnMut(Step) -> io::Result<()>) -> io::Result<PathBuf> {
+    Err(io::Error::new(io::ErrorKind::Unsupported, "a link beneath a root is not built on Windows"))
+}
+
 /// Opens the root, then each of `folders` below it, creating the missing ones when `make`; returns the last.
 fn walk(root: &Path, folders: &[&str], make: bool, at: &mut impl FnMut(Step) -> io::Result<()>) -> io::Result<File> {
     absolute_root(root)?;

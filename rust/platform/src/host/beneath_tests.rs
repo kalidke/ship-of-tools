@@ -817,6 +817,108 @@ fn a_parent_swapped_for_a_link_after_its_open_takes_no_folder() {
     }
 }
 
+/// The link's rule, one case each: what stands at the name and at the folders on the way, and what is made of it.
+#[cfg(unix)]
+#[test]
+fn a_link_beneath_a_root_follows_no_link_and_replaces_only_a_link() {
+    let link = |at: PathBuf| std::fs::read_link(at).unwrap();
+    // Missing folders are made and the link names the target as it is given, whether or not it exists.
+    let (_g, root, outside) = setup();
+    std::fs::write(outside.join("keep"), b"x").unwrap();
+    let gone = outside.join("gone");
+    assert_eq!(link_beneath(&root, "a/b/place", &outside).unwrap(), root.join("a/b/place"));
+    assert_eq!(link(root.join("a/b/place")), outside);
+    link_beneath(&root, "to-nothing", &gone).unwrap();
+    assert_eq!(link(root.join("to-nothing")), gone);
+    // The same target again leaves the very link; another target replaces it, and neither target is touched.
+    let inode = |at: &Path| std::os::unix::fs::MetadataExt::ino(&std::fs::symlink_metadata(at).unwrap());
+    let first = inode(&root.join("a/b/place"));
+    link_beneath(&root, "a/b/place", &outside).unwrap();
+    assert_eq!(inode(&root.join("a/b/place")), first, "a link that names the target already is left");
+    link_beneath(&root, "a/b/place", &gone).unwrap();
+    assert_eq!(link(root.join("a/b/place")), gone);
+    // A target the old one begins with, and one that begins with the old one, are other targets.
+    for target in [&outside, &gone, &outside.join("gone-too")] {
+        link_beneath(&root, "a/b/place", target).unwrap();
+        assert_eq!(link(root.join("a/b/place")), *target);
+    }
+    assert_eq!(entries(&root.join("a/b")), ["place"], "no temporary name is left");
+    // A file and a folder at the name are kept.
+    std::fs::write(root.join("file"), b"mine").unwrap();
+    std::fs::create_dir(root.join("folder")).unwrap();
+    for name in ["file", "folder"] {
+        assert_eq!(kind(link_beneath(&root, name, &outside)), io::ErrorKind::AlreadyExists, "{name}");
+    }
+    assert_eq!(std::fs::read(root.join("file")).unwrap(), b"mine");
+    assert!(std::fs::symlink_metadata(root.join("folder")).unwrap().is_dir());
+    // A link or a file at a folder's name is refused, at the first and at a later one, and nothing is made through it.
+    symlink(&outside, root.join("out")).unwrap();
+    symlink(&outside, root.join("a/out")).unwrap();
+    for rel in ["out/place", "a/out/place", "file/place", "a/b/place/x"] {
+        assert_eq!(kind(link_beneath(&root, rel, &outside)), io::ErrorKind::InvalidInput, "{rel}");
+    }
+    assert_eq!(link(root.join("out")), outside);
+    // A relative target, a root that is not its own canonical path and a name that is not plain.
+    let before = entries(&root);
+    let by_link = root.parent().unwrap().join("by-link");
+    symlink(&root, &by_link).unwrap();
+    for (root, rel, target) in [
+        (root.as_path(), "new/place", Path::new("outside")),
+        (root.as_path(), "new/place", Path::new("")),
+        (by_link.as_path(), "new/place", outside.as_path()),
+        (Path::new("root"), "new/place", outside.as_path()),
+        (root.as_path(), "../outside/place", outside.as_path()),
+        (root.as_path(), "", outside.as_path()),
+        (root.as_path(), "new//place", outside.as_path()),
+        (root.as_path(), "/new", outside.as_path()),
+    ] {
+        assert_eq!(kind(link_beneath(root, rel, target)), io::ErrorKind::InvalidInput, "{root:?} {rel:?} {target:?}");
+    }
+    assert_eq!(entries(&root), before, "a refusal makes nothing");
+    assert_eq!((entries(&outside), std::fs::read(outside.join("keep")).unwrap()), (vec!["keep".to_string()], b"x".to_vec()));
+}
+
+/// Between the look at the name and the rename: a folder put there is kept and the link is an error, a link put there is
+/// replaced and not followed; an error at any step leaves no temporary name.
+#[cfg(unix)]
+#[test]
+fn what_is_put_at_the_name_before_the_rename_is_never_followed_and_no_temporary_link_stays() {
+    for what in ["folder", "link"] {
+        let (_g, root, outside) = setup();
+        let made = link_beneath_at(&root, "place", &root.join("target"), |s| {
+            if s == Step::Temp {
+                match what {
+                    "folder" => std::fs::create_dir(root.join("place")).unwrap(),
+                    _ => symlink(&outside, root.join("place")).unwrap(),
+                }
+            }
+            Ok(())
+        });
+        assert_eq!(entries(&root), ["place"], "{what}");
+        assert!(entries(&outside).is_empty(), "{what}");
+        if what == "folder" {
+            assert!(made.is_err() && std::fs::symlink_metadata(root.join("place")).unwrap().is_dir());
+        } else {
+            assert_eq!((made.unwrap(), std::fs::read_link(root.join("place")).unwrap()), (root.join("place"), root.join("target")));
+        }
+    }
+    let (_g, root, outside) = setup();
+    let refused = link_beneath_at(&root, "a/place", &outside, |s| if s == Step::Temp { Err(io::Error::other("injected")) } else { Ok(()) });
+    assert_eq!(refused.unwrap_err().to_string(), "injected");
+    assert!(entries(&root.join("a")).is_empty());
+}
+
+/// Windows has no arm of the link: every call is `Unsupported`, a refusable one too, before anything is made.
+#[cfg(windows)]
+#[test]
+fn a_link_beneath_a_root_is_not_built_on_windows() {
+    let (_g, root, outside) = setup();
+    for rel in ["a/place", ".."] {
+        assert_eq!(kind(link_beneath(&root, rel, &outside)), io::ErrorKind::Unsupported, "{rel}");
+    }
+    assert!(entries(&root).is_empty() && entries(&outside).is_empty());
+}
+
 #[test]
 fn a_folder_swapped_before_the_create_keeps_the_record_in_the_opened_folder() {
     let (_g, root, outside) = setup();

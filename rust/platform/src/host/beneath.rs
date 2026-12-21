@@ -1,6 +1,6 @@
-//! A write or a new folder beneath a root that follows no link: the root is opened once, each folder below it is opened
-//! relative to the one before, and the file is created, renamed and synced (or the folder made) relative to the last
-//! folder. No path is used after the root. A record's write (`write_in_folder`) opens its own folder once by path,
+//! A write, a new folder or a new link beneath a root that follows no link: the root is opened once, each folder below it is opened
+//! relative to the one before, and the file is created, renamed and synced (or the folder or the link made) relative to the
+//! last folder. No path is used after the root. A record's write (`write_in_folder`) opens its own folder once by path,
 //! following a link, and runs the same steps relative to it.
 //! The arms are `beneath_unix.rs` (`openat`) and `beneath_windows.rs` (relative `NtCreateFile`).
 
@@ -14,7 +14,7 @@ mod arm;
 #[path = "beneath_windows.rs"]
 mod arm;
 
-use arm::{create_dir_beneath_at, open_followed, remove_in, write_beneath_at, write_in};
+use arm::{create_dir_beneath_at, link_beneath_at, open_followed, remove_in, write_beneath_at, write_in};
 
 /// The points a test may stop at, each after the step it names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -85,6 +85,15 @@ pub(super) fn write_in_folder_at(
 /// as for [`write_beneath`].
 pub fn create_dir_beneath(root: &Path, rel: &str) -> io::Result<PathBuf> {
     create_dir_beneath_at(root, rel, |_| Ok(()))
+}
+
+/// Makes the symbolic link `rel` beneath `root` naming `target`, creating missing folders and following no link. A link at
+/// the name that names `target` already is left as it is, and one that names anything else is replaced by a rename, so the
+/// name always holds one link; a file or a folder there is `AlreadyExists` and kept. `target` is absolute (`InvalidInput`
+/// otherwise) and is not read: whether it exists, and what it is, is the caller's. `root` and `rel` and the result are as
+/// for [`write_beneath`]. On Windows nothing is made or read and the answer is `Unsupported`.
+pub fn link_beneath(root: &Path, rel: &str, target: &Path) -> io::Result<PathBuf> {
+    link_beneath_at(root, rel, target, |_| Ok(()))
 }
 
 /// Names joined by `/`, each non-empty, not `.` or `..`, none holding a NUL; on Windows also none holding `\` or `:`
