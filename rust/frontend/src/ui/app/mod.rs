@@ -28,7 +28,7 @@ mod native_pane_daemon_tests;
 mod native_pane_route_tests;
 
 #[cfg(all(test, feature = "test-window-progress"))]
-pub(in crate::ui) use handler::owed_frame_due;
+pub(in crate::ui) use handler::{owed_frame_due, window_focused};
 pub(in crate::ui) use dialog::*;
 pub(in crate::ui) use exit::*;
 

@@ -473,4 +473,60 @@ impl State {
             Ok(())
         })
     }
+
+    /// In a layout with the agent pane beside the preview, the overview's view fills both and the divider between them, and the
+    /// window draws them as one pane: one title, `overview`, and no divider; no pane's rectangle changes. The shown
+    /// session's row shows the two panes with their own titles and the divider.
+    #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
+    pub(in crate::ui) fn the_overview_fills_the_preview_and_the_agent_pane_as_one(&mut self) -> anyhow::Result<()> {
+        self.overview_wide(|s, _w, made| {
+            let (preview, llm) = (s.pane_rects.preview, s.pane_rects.llm);
+            let divides = |s: &State| {
+                let (x, y) = (f32::from(llm.x - 1) * 10.0, f32::from(preview.y + 2) * 10.0);
+                s.canvas.chrome().project_border_quads(0.0, 0.0, 10.0, 10.0, 1.0).iter().any(|q| q.x > x && q.x < x + 10.0 && q.y >= y && q.y < y + 10.0)
+            };
+            s.projects_follow_shown_session();
+            s.redraw()?;
+            ensure!(divides(s) && !s.chrome_row(0).contains("overview"), "the shown session's panes: {:?}", s.chrome_row(0));
+            s.overview_cursor("projects:t/delta")?;
+            s.redraw()?;
+            let title = s.chrome_row(0);
+            ensure!(title.matches("overview").count() == 1 && !title.contains("preview"), "the one pane's title: {title:?}");
+            ensure!(!divides(s), "a divider is drawn through the overview");
+            ensure!((s.pane_rects.preview, s.pane_rects.llm) == (preview, llm), "a pane changed its rectangle");
+            let bounds = made.borrow()[0].probe.calls().into_iter().filter_map(|c| if let Call::SetBounds(b) = c { Some(b) } else { None }).last().unwrap_or(made.borrow()[0].bounds);
+            let (cw, ox) = (s.canvas.cell_w(), s.canvas.origin_x());
+            let (left, right) = (ox + f32::from(preview.x) * cw, ox + f32::from(llm.x + llm.width) * cw);
+            ensure!(
+                (bounds.x as f32 - left).abs() <= 1.0 && ((bounds.x as f32 + bounds.width as f32) - right).abs() <= 1.0,
+                "the view stands at {bounds:?}, not from {left} to {right}"
+            );
+            Ok(())
+        })
+    }
+
+    /// The overview's keys as the preview's page has them: a press on the window takes them back, and they stay with the window
+    /// until the focus moves; the window regaining the system's focus gives them to the page where it had them, and not where
+    /// a press had taken them.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn a_press_takes_the_overviews_keys_and_the_windows_focus_gives_them_back(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        self.overview_wired(|s, _w, made| {
+            s.redraw()?;
+            let probe = made.borrow()[0].probe.clone();
+            let times = |call: Call| probe.calls().iter().filter(|c| **c == call).count();
+            s.overview_key(event_loop, NamedKey::ArrowRight);
+            s.redraw()?;
+            ensure!(times(Call::FocusView) == 1, "the overview was not given the keys: {:?}", probe.calls());
+            crate::ui::app::window_focused(s);
+            ensure!(times(Call::FocusView) == 2, "the window's focus back did not give the page its keys: {:?}", probe.calls());
+            let taken = times(Call::FocusParent);
+            s.pointer.moved_to((1.0, 1.0));
+            crate::ui::input::mouse::mouse_input(s, event_loop, winit::event::ElementState::Pressed, winit::event::MouseButton::Left);
+            ensure!(times(Call::FocusParent) == taken + 1, "a press on the window did not take the keys back: {:?}", probe.calls());
+            s.redraw()?;
+            crate::ui::app::window_focused(s);
+            ensure!(times(Call::FocusView) == 2, "the keys went back to the page after a press had taken them: {:?}", probe.calls());
+            Ok(())
+        })
+    }
 }

@@ -2396,7 +2396,9 @@ the glue (the ask, the install, expanding a row, the keys). Rules, each with its
   `the_overview_is_hidden_where_the_previews_page_would_be`, `the_owner_gives_each_address_once_and_says_each_cause_once_at_an_entry`,
   `over_the_overview_the_previews_message_goes_to_the_status_line_and_no_row_spills`,
   `until_the_page_draws_the_overviews_pane_is_blank` (the pixels of a frame),
-  `the_overview_is_one_pane_titled_overview_and_resizes_no_terminal`,
+  `the_overview_is_one_pane_titled_overview_and_resizes_no_terminal` (the chrome alone),
+  `the_overview_fills_the_preview_and_the_agent_pane_as_one` (the window's own frame: the view's rectangle and the one pane drawn),
+  `a_press_takes_the_overviews_keys_and_the_windows_focus_gives_them_back`,
   `primary_arrows_move_the_keys_between_the_tree_and_the_overview_and_escape_gives_them_back` (with the `&keys` leg),
   `the_overview_passes_the_preview_pages_chords_and_tab_stays_the_pages`,
   `the_overview_never_comes_up_over_a_pane_that_has_the_keys` (in `nav/overview_panes_native_fixture_tests.rs`, as the tests of the panes under

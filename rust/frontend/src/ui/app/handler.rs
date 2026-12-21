@@ -157,10 +157,7 @@ impl ApplicationHandler for App {
                 // focus transition so we re-learn from the next
                 // ModifiersChanged event.
                 if focused {
-                    // While the page shows, the keys go back to it.
-                    state.home_event(crate::ui::home::Event::FocusRegained);
-                    state.pane_page.focus_regained();
-                    state.overview_page.focus_regained();
+                    window_focused(state);
                 } else {
                     self.modifiers = winit::keyboard::ModifiersState::empty();
                     state.ink_focus_lost();
@@ -356,6 +353,13 @@ impl ApplicationHandler for App {
         state.window.request_redraw();
         event_loop.set_control_flow(ControlFlow::Wait);
     }
+}
+
+/// The window regained the system's focus: while a page shows, the keys go back to it.
+pub(in crate::ui) fn window_focused(state: &mut State) {
+    state.home_event(crate::ui::home::Event::FocusRegained);
+    state.pane_page.focus_regained();
+    state.overview_page.focus_regained();
 }
 
 fn relaunch_if_requested(state: &mut State, event_loop: &ActiveEventLoop) {
