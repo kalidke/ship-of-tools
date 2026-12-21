@@ -203,8 +203,8 @@ The page is told the row in the address's fragment, once the cursor has stopped,
 again. The fragment is `#projects` on the `Projects` row, `#others` on `Others`, `#sandbox` on the `Sandbox`, a
 computer's row and a session's row, and `#project=<path>` on a project's row, its `Subprojects` row or a part of it, where
 the path is the project's identifiers from the top level joined by `/`, each escaped as in a web address; `&open` follows
-it when the project's row is open. While the overview has the keys, `&keys` follows last, and the page may take it out
-again. A page may ask the window for three things: to go to a session (`goto`), to move the cursor to a project, open
+it when the project's row is open. `&keys` follows last while the overview has the keys, and only then: when they go, the
+page is told the same address without it at once, even where the page is hidden. The page may take it out itself. A page may ask the window for three things: to go to a session (`goto`), to move the cursor to a project, open
 or closed (`select`, which an empty name sends to the `Projects` row), and the projects the hub holds
 (`shared.projects`). `Ctrl+ArrowRight` from the tree gives the overview the keys, and
 `Ctrl+ArrowLeft` or `Escape` gives them back to the tree; the window's own keys still act from inside the page, as they do for a page in the preview.

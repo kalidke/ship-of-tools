@@ -171,6 +171,9 @@ impl ApplicationHandler for FixturesDriver {
             ("a_switch_or_a_typing_burst_in_projects_mode_puts_the_cursor_on_the_shown_sessions_row", State::a_switch_or_a_typing_burst_in_projects_mode_puts_the_cursor_on_the_shown_sessions_row),
             ("the_overview_never_comes_up_over_a_pane_that_has_the_keys", State::the_overview_never_comes_up_over_a_pane_that_has_the_keys),
             ("with_the_projects_row_closed_a_switch_and_a_sentence_reach_the_shown_session", State::with_the_projects_row_closed_a_switch_and_a_sentence_reach_the_shown_session),
+            ("a_switch_of_session_in_the_mode_keeps_it", State::a_switch_of_session_in_the_mode_keeps_it),
+            ("the_address_says_keys_exactly_while_the_page_has_them", State::the_address_says_keys_exactly_while_the_page_has_them),
+            ("the_overview_shows_while_the_cursor_walks_the_tree", State::the_overview_shows_while_the_cursor_walks_the_tree),
             ("the_page_is_told_where_the_keys_are_in_the_frame_that_moves_them", State::the_page_is_told_where_the_keys_are_in_the_frame_that_moves_them),
             ("under_the_overview_no_key_reaches_the_hidden_edit_or_the_hidden_agent", State::under_the_overview_no_key_reaches_the_hidden_edit_or_the_hidden_agent),
             ("a_return_to_the_mode_loads_the_page_on_the_address_that_is_true", State::a_return_to_the_mode_loads_the_page_on_the_address_that_is_true),
@@ -289,7 +292,7 @@ fn a_close_request_cuts_in_first(
 }
 
 fn run_state_fixtures(state: &mut State) -> Result<()> {
-    let fixtures: [(&str, fn(&mut State) -> Result<()>); 109] = [
+    let fixtures: [(&str, fn(&mut State) -> Result<()>); 108] = [
         // First: the window's start-up picture is still the preview's.
         (
             "primary_u_over_the_start_picture_says_the_preview_shows_no_file",
@@ -480,7 +483,6 @@ fn run_state_fixtures(state: &mut State) -> Result<()> {
         ("a_window_that_starts_in_the_mode_says_nothing_until_the_hub_answers", State::a_window_that_starts_in_the_mode_says_nothing_until_the_hub_answers),
         ("over_the_overview_the_previews_message_goes_to_the_status_line_and_no_row_spills", State::over_the_overview_the_previews_message_goes_to_the_status_line_and_no_row_spills),
         ("until_the_page_draws_the_overviews_pane_is_blank", State::until_the_page_draws_the_overviews_pane_is_blank),
-        ("a_switch_of_session_in_the_mode_keeps_it", State::a_switch_of_session_in_the_mode_keeps_it),
         ("coming_back_to_the_mode_by_a_switch_of_session_is_an_entry", State::coming_back_to_the_mode_by_a_switch_of_session_is_an_entry),
         ("the_overview_fills_the_preview_and_the_agent_pane_as_one", State::the_overview_fills_the_preview_and_the_agent_pane_as_one),
         ("the_overview_follows_the_cursor_through_the_helper_under_x11", State::the_overview_follows_the_cursor_through_the_helper_under_x11),

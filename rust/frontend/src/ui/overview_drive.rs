@@ -177,17 +177,19 @@ impl State {
         self.overview.gone(words);
     }
 
-    /// Run once the frame's views are placed, so the frame that moves the keys or shows the overview is the one that says so:
-    /// the hub is read where the keys left the overview, and the overview, while it shows and the cursor has settled, is given
-    /// the fragment of the row the cursor is on, once.
-    fn tell_overview(&mut self) {
+    /// Run once the frame's views are placed, and where the keys are taken outside a frame (a press on the window, the home key), so
+    /// the page is told as the keys move: the hub is read where the keys left the overview, and the overview is given, once, the
+    /// fragment of the row the cursor is on while it shows and the cursor has settled, else the row it holds with the keys' place.
+    pub(in crate::ui) fn tell_overview(&mut self) {
         if self.overview.keys_left(self.overview_page.keys()) {
             self.read_projects();
         }
-        if !self.overview_shown() || self.nav_cursor.is_settling() {
-            return;
-        }
-        if let Some(Effect::Navigate(url)) = self.overview.settled(&self.overview_fragment()) {
+        let told = if self.overview_shown() && !self.nav_cursor.is_settling() {
+            self.overview.settled(&self.overview_fragment())
+        } else {
+            self.overview.keys_are(self.overview_page.keys())
+        };
+        if let Some(Effect::Navigate(url)) = told {
             self.overview_page.navigate(&url);
         }
     }

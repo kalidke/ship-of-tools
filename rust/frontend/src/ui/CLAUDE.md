@@ -2358,9 +2358,11 @@ the glue (the ask, the install, expanding a row, the keys). Rules, each with its
   (the path, ids escaped as a row's identity is, from the top joined by `/`), with `&open` after it where the node's row is open (a
   `Subprojects` row always is). While the overview has the keys the fragment ends in `&keys`; the page may take it out. The
   address is given at the end of a frame's placing of the views (`tell_overview`), once the cursor has settled, as the preview's reads
-  are, only while the overview shows and only when it differs from the last one given: never while the cursor moves, never twice,
-  never while hidden. So the frame that moves the keys, or shows the overview again after a box or the home page covered it, is the one
-  that tells the page, and a press on the window, which takes the keys between frames, asks for a frame. It
+  are, only while the overview shows and only when it differs from the last one given: no row is given while the cursor moves, twice, or
+  while the overview is hidden. The keys' place waits for neither: `&keys` is in the address exactly while the page has the keys, so where they move
+  with no row to give (the cursor settling; the overview hidden by a switch of session, a box or the home page) the row last given
+  is said again without it, or with it (`Overview::keys_are`). The frame that moves the keys is the one that tells the page, and a press on the
+  window and the home key, which take the keys between frames, tell it themselves. It
   is a new fragment of the same document, which moves the page inside itself and does not load it again (webview guarantee 12a).
   Rule 5, every node row opens (above). Rule 6, the rectangle: the overview fills the union of the preview's and the agent
   pane's content rectangles with the one-cell divider between them when they are adjacent and level, else the preview's alone
@@ -2406,12 +2408,13 @@ the glue (the ask, the install, expanding a row, the keys). Rules, each with its
   the preview, the grant arriving while the person types),
   `with_the_projects_row_closed_a_switch_and_a_sentence_reach_the_shown_session`,
   `under_the_overview_no_key_reaches_the_hidden_edit_or_the_hidden_agent`,
-  `the_page_is_told_where_the_keys_are_in_the_frame_that_moves_them`,
+  `the_page_is_told_where_the_keys_are_in_the_frame_that_moves_them`, `the_address_says_keys_exactly_while_the_page_has_them`,
+  `the_overview_shows_while_the_cursor_walks_the_tree`,
   `the_hub_is_read_when_the_keys_leave_the_overview_and_after_a_select`,
   `a_select_from_the_page_moves_the_cursor_of_its_own_window_only`,
   `a_select_opens_the_first_path_in_the_trees_order_and_sets_the_row_open_or_closed` (`projects_tests.rs`),
   `a_switch_or_a_typing_burst_in_projects_mode_puts_the_cursor_on_the_shown_sessions_row` (with a session held by its listed identity: red when the row is matched by slug alone),
-  `a_switch_of_session_in_the_mode_keeps_it`, `coming_back_to_the_mode_by_a_switch_of_session_is_an_entry`,
+  `a_switch_of_session_in_the_mode_keeps_it` (Enter, the page's go-to, a session's own request, the strip's next, previous and end keys, the shown session's end), `coming_back_to_the_mode_by_a_switch_of_session_is_an_entry`,
   `the_shown_report_is_covered_under_the_overview`, and the walk through the real helper under X11,
   `the_overview_follows_the_cursor_through_the_helper_under_x11` (the page is loaded once across the moves, and each
   fragment, `&keys` among them, reaches it as a `hashchange`; skipped where no helper is built, a failure where

@@ -100,6 +100,10 @@ fn the_owner_gives_each_address_once_and_says_each_cause_once_at_an_entry() {
     assert_eq!(o.settled("others"), Some(Effect::Navigate("http://h/a#others".into())));
     assert_eq!(o.settled("others"), None, "once");
     assert_eq!(o.settled("others&keys"), Some(Effect::Navigate("http://h/a#others&keys".into())));
+    assert_eq!(o.keys_are(true), None, "told already");
+    assert_eq!(o.keys_are(false), Some(Effect::Navigate("http://h/a#others".into())), "the row it holds, without the keys");
+    assert_eq!(o.keys_are(false), None, "once");
+    assert_eq!(o.keys_are(true), Some(Effect::Navigate("http://h/a#others&keys".into())));
     assert!(o.left(), "a view holding a page is emptied");
     assert!(!o.left(), "once");
     assert_eq!(o.settled("x"), None, "an empty view is given nothing");

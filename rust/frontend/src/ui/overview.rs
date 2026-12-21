@@ -106,11 +106,22 @@ impl Overview {
         Some(Effect::Navigate(to))
     }
 
+    /// The keys are the overview's or not, with no row to give (the cursor settles, or the overview is hidden): the row last given
+    /// is said again with the keys' place as it is, once, so the address never says `keys` while the page has them not.
+    #[must_use]
+    pub(in crate::ui) fn keys_are(&mut self, keys: bool) -> Option<Effect> {
+        let row = self.fragment.strip_suffix(KEYS).unwrap_or(&self.fragment).to_string();
+        self.settled(&if keys { row + KEYS } else { row })
+    }
+
     /// The mode was left: true when a view stands holding a page, which the glue empties.
     pub(in crate::ui) fn left(&mut self) -> bool {
         self.loaded.take().is_some()
     }
 }
+
+/// What ends the fragment while the overview has the keys; an id's own `&` is escaped, so nothing else ends so.
+const KEYS: &str = "&keys";
 
 /// The overview's address: the home base's with the window's fragment.
 fn address(base: &str, fragment: &str) -> String {
@@ -140,7 +151,7 @@ pub(in crate::ui) fn fragment(row: Option<&TreeRow>, keys: bool) -> String {
         _ => "projects".to_string(),
     };
     if keys {
-        fragment.push_str("&keys");
+        fragment.push_str(KEYS);
     }
     fragment
 }

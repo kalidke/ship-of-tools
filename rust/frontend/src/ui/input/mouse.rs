@@ -23,11 +23,8 @@ pub(in crate::ui) fn mouse_input(state: &mut State, event_loop: &ActiveEventLoop
     if btn_state == ElementState::Pressed {
         state.typing_burst.reset();
         state.pane_page.took_back();
-        if state.overview_page.keys() {
-            // these keys go outside a frame, and the page is told of it in one
-            state.pacer.mark_dirty();
-        }
         state.overview_page.took_back();
+        state.tell_overview();
     }
     pointer_continuation(state, btn_state == ElementState::Pressed, button,
         |state, pressed| state.report_presence(pressed),
