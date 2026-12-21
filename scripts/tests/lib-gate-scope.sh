@@ -109,6 +109,20 @@ gate_scope_piece() {
     gate_tree_pieces "$2"
     gate_suite_pieces "$2"
 }
+# gate_in_bin_folder <checkout> <path>: whether the path is a file directly in a folder of the checkout's comm/bin-folders.txt,
+# the folders comm/tests/stage-bin.sh lays out and the comm shell suites scan (CLAUDE.md excepted, as there). The one list is
+# read, never written again here, so a folder added to it is in scope at once.
+gate_in_bin_folder() {
+    local d=$1 p=$2 line
+    case $p in */*) ;; *) return 1 ;; esac
+    [ "${p##*/}" != CLAUDE.md ] && [ -r "$d/comm/bin-folders.txt" ] || return 1
+    while IFS= read -r line || [ -n "$line" ]; do
+        line=${line//[ $'\r']/}
+        [ "$line" = "${p%/*}" ] && return 0
+    done < "$d/comm/bin-folders.txt"
+    return 1
+}
+
 gate_scope_owner() {
     local d=$1 p=$2 c
     case $p in
@@ -120,7 +134,10 @@ gate_scope_owner() {
         comm/adapters/*|comm/legacy-skills.txt|comm/launcher-hashes.txt) echo "shell comm"; echo "julia root" ;;
         comm/*) echo "shell comm" ;;
         agents/claude/*|agents/codex/*) echo "shell agents"; echo "julia root" ;;
-        agents/*) echo "shell agents" ;;
+        agents/*)
+            echo "shell agents"
+            # a file the comm suites stage and scan (the status floor's jq 1.6 names among them) is theirs too
+            if gate_in_bin_folder "$d" "$p"; then echo "shell comm"; fi ;;
         scripts/tests/test-rc-gate-*|scripts/tests/test-gate-*) echo "whole $p" ;;
         scripts/tests/test-*|scripts/tests/installer-*) echo "shell scripts" ;;
         scripts/tests/*|scripts/setup-publish-guard.sh|scripts/hooks/*|scripts/lib/*) echo "whole $p" ;;

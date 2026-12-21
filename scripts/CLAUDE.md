@@ -45,7 +45,9 @@ Guarantees, each with the mechanism it rests on:
   `julia <package>`, `shell comm|agents|scripts`, `docs`; a Rust path a shell or Julia suite proves through the `sotd`
   binary adds that piece: `backend/src/comm` and `rows` add `shell comm` and `julia root`, `agents` adds `shell agents`,
   `install`, `update`, `topology`, `rust/updater` and `rust/topology` add `shell scripts` and `julia root`, and the
-  daemon's entry and shared command files add all three shell groups), and a path no piece owns widens the run to the whole, never to
+  daemon's entry and shared command files add all three shell groups; a file directly in a folder of `comm/bin-folders.txt`, which
+  the comm suites stage and scan (`CLAUDE.md` excepted), adds `shell comm` beside `shell agents` where it is under `agents/`, the
+  mapping reading that file so a folder added to it is in scope at once), and a path no piece owns widens the run to the whole, never to
   less: `rust/Cargo.toml`, the lock, the clippy configs, a directory under `rust/` that is not a crate, the gate's own
   scripts (`tests/` outside the shell suites, `setup-publish-guard.sh`, `hooks/`, `lib/`), `.github/`, `.claude/`,
   `julia/pluto`, `examples/`, `dev/`, and an empty diff. Docs alone (`docs/`, markdown outside the pieces) select no test.
