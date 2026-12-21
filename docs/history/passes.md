@@ -4211,3 +4211,30 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       was green on every job at 02:38; `main` took the three commits by fast-forward and the push ended at 02:40.
       From the brief to `main`: 72 minutes (the build 17, its checks 27, the gate and the hosted run 26, the
       push 2).
+- Five tests that failed for reasons of their own, 2026-12-21, five commits by one builder from a written brief,
+    one commit a test. No reviewer; the maintaining session read each.
+    - On 2026-12-20 five tests were red once each, in a gate or a hosted run, on changes that did not touch them,
+      and each cost a reading by name and a second run. Each rested on something the test did not own. The brief,
+      written at 02:44, gave each its decided fix: the lane client's second silent-daemon case, the first again
+      inside a span that held a fixed 2.5 s, deleted (LANE-CLIENT-SILENT-TEST-BOUND-ON-A-SLOW-RUNNER); a test's
+      daemon given preview ports of its own by the shared test support, through two knobs the daemon already had,
+      where it had tried two preferred ports for about 6 s when other daemons held them
+      (LEASE-TESTS-TIMED-OUT-ONCE-UNDER-LOAD); the supervisor's own mint of a run id, greater than the last it
+      gave, where the order had been the id library's (RUN-ID-ORDER-TEST-RED-ONCE, the one change to the product);
+      the durable wire test's bound raised from 1 s to 30 s, which a passing run never waits out, its cause read
+      as a worker's end stamped only after its panic has run
+      (DURABLE-WIRE-TEST-DEADLINE-ON-A-SLOW-RUNNER); and the macOS icon test waiting on the log file's last line,
+      not on the exit of the command that opens the app (MAC-ICON-LOG-TEST-OPEN-WAIT-RACE).
+    - The builder was launched at 02:45 and reported at 04:23, its commits final at 04:22. It saw the lease
+      tests red with both ports held in a network namespace of its own (7 s and 38 s to their bounds) and green
+      after (2.6 s and 9.8 s), the mint's new test red with the comparison removed, and the wire test red with
+      the failing worker slowed by 1.5 s. It did not see the lane client's case or the id library's step back
+      red, and could not run the macOS test. Most of its time went to the checks: the daemon's integration tests,
+      run in pieces of at most ten minutes on the build computer.
+    - The scoped local gate was green on the tip at 04:30, and the branch's hosted Rust run, started at 04:24,
+      was green on every job at 04:49. That run was the macOS test's first: it passed on both macOS versions, and
+      the wire test passed there with its panic's backtrace printed, as the cause read says. `main` took the five
+      commits by fast-forward and the push ended at 04:51. From the brief to `main`: 127 minutes (the build with
+      its checks 99, the reading and the push of the branch 1, the gate and the hosted run 26, the push 1), twice
+      the hour this page's standard gives a code change: five changes went as one landing, and the builder ran
+      three crates' whole suites for them.
