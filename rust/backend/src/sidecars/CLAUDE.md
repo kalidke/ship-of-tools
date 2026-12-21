@@ -198,7 +198,7 @@ of each.
     reads the child's environment can read a secret; the guarantee is against another account and against a page that
     guesses.
 17. **A notebook is opened only inside a row's root, with Pluto's header on its first line, and with a path the
-    server's protocol can carry.** `pluto.open` canonicalizes the path once and confines it to any registered row's root
+    server's protocol can carry.** `pluto.open` refuses a notebook in a place of a project (`place_read_only`, files' contract), then canonicalizes the path once and confines it to any registered row's root
     (`canonicalize_within_any_workspace`; else `outside_workspace`); it reads the first 96 bytes and requires
     `### A Pluto.jl notebook ###` somewhere on the first line (else `not_pluto_flavored`); `Pluto::open_notebook`
     refuses a path holding a control character with a `PathRefused` before anything starts or is submitted, since the
@@ -537,7 +537,7 @@ restarts its REPL, or its child ends; the lane is any process of the account's (
 `sot_config_dir`, `SSH_OPTS`), `sot_repl_host` (`client::{attach, Lane, lane_end, LaneEnd}`, `end_all::end_all`, `host::{Launch, Ended,
 EXIT_CONTENDED}`, `wire::{line, INTERRUPT, STDERR, DETACH, DETACHED}`), `sot_protocol` (`ChildLines`, the op names and payloads,
 `page_url::loopback_port_from_url`, `reply::HandlerOutput`), rows (`Workspaces::resolve`, `row_or_reply`,
-`capsule_guard`, for the REPL's ops; `Workspace::repl` gives a REPL its folder and its `HostBirth`), files (`canonicalize_within_any_workspace`, for `pluto.open`; `FilesMode::write`, for `repl.execute`'s figures) and the server's
+`capsule_guard`, for the REPL's ops; `Workspace::repl` gives a REPL its folder and its `HostBirth`), files (`canonicalize_within_any_workspace` and `place_read_only`, for `pluto.open`; `FilesMode::write`, for `repl.execute`'s figures) and the server's
 `Session` (the revision a reply carries). The REPL names no module of pages: its port announcements go through `ports::PortGrants`, which pages implements and the
 daemon installs (R6).
 

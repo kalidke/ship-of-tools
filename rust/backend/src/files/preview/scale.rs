@@ -130,6 +130,10 @@ pub async fn handle_preview_set_scale(
             ),
         );
     }
+    // Through any other link the write goes on, as the next comment says; a place of a project is read-only here.
+    if let Some(words) = crate::files::confine::place_read_only(&path, workspaces) {
+        return err(crate::files::confine::PLACE_READ_ONLY, words);
+    }
     if parse_physical_scale(&req.physical_scale).is_none() {
         return err(
             "bad_scale",

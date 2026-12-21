@@ -1,5 +1,5 @@
 //! Editor file ops: `file.read`, `file.write`, `file.delete`, `dir.create`, each taking the row's `FilesMode` from
-//! `files_mode_or_reply`; all but `dir.create` resolve the node with `resolve_file_node`.
+//! `files_mode_or_reply` and resolving the node with `resolve_file_node`, which refuses a write into a place of a project.
 
 use anyhow::Context;
 use anyhow::Result;
@@ -14,6 +14,7 @@ use sot_protocol::FileReadRes;
 use sot_protocol::FileWriteReq;
 use sot_protocol::FileWriteRes;
 use sot_protocol::Frame;
+use crate::files::confine::{place_read_only, PLACE_READ_ONLY};
 use crate::files::io;
 use crate::files::io::WriteResult;
 use crate::files::tree::FilesMode;
@@ -46,7 +47,7 @@ pub async fn handle_file_read(
         &req.node_id,
         req.workspace_id.as_deref(),
         workspaces,
-        false,
+        Use::Read,
     ) {
         Ok(p) => p,
         Err(out) => return Ok(out),
@@ -113,7 +114,7 @@ pub async fn handle_file_write(
         &req.node_id,
         req.workspace_id.as_deref(),
         workspaces,
-        false,
+        Use::Write,
     ) {
         Ok(p) => p,
         Err(out) => return Ok(out),
@@ -202,7 +203,7 @@ pub async fn handle_file_delete(
         &req.node_id,
         req.workspace_id.as_deref(),
         workspaces,
-        true,
+        Use::Delete,
     ) {
         Ok(p) => p,
         Err(out) => return Ok(out),
@@ -289,6 +290,9 @@ pub async fn handle_dir_create(
         "dir.create"
     );
 
+    if let Err(out) = resolve_file_node(op::DIR_CREATE, req_id, &req.node_id, req.workspace_id.as_deref(), workspaces, Use::Write) {
+        return Ok(out);
+    }
     let files_mode = match files_mode_or_reply(op::DIR_CREATE, req_id, req.workspace_id.as_deref(), workspaces) {
         Ok(fm) => fm,
         Err(reply) => return Ok(reply),
@@ -345,24 +349,38 @@ fn files_mode_or_reply(
     })
 }
 
+/// What a handler resolves a node for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Use {
+    Read,
+    Write,
+    Delete,
+}
+
 /// Shared workspace → FilesMode → safe path resolution for the file.read /
-/// file.write / file.delete handlers. On any failure returns the
+/// file.write / file.delete / dir.create handlers. On any failure returns the
 /// error `HandlerOutput` to send back (tagged with `op`); on success returns
 /// the resolved absolute path. Both resolvers reject `..`/absolute ids;
-/// `confined` selects the confined resolver (`node_id_to_path_confined`, the
-/// symlink escape guard, for `file.delete`) vs the
+/// a delete takes the confined resolver (`node_id_to_path_confined`, the
+/// symlink escape guard) and the others the
 /// READ resolver (follows user symlinks, e.g. NAS mounts — see
-/// files/tree.rs).
+/// files/tree.rs). A write or a delete in a place of a project is refused
+/// first (`confine::place_read_only`).
 fn resolve_file_node(
     op_name: &'static str,
     req_id: u64,
     node_id: &str,
     workspace_id: Option<&str>,
     workspaces: &Workspaces,
-    confined: bool,
+    asked: Use,
 ) -> std::result::Result<std::path::PathBuf, HandlerOutput> {
     let files_mode = files_mode_or_reply(op_name, req_id, workspace_id, workspaces)?;
-    let resolved = if confined {
+    let place = files_mode.node_id_to_path(node_id).ok().filter(|_| asked != Use::Read).and_then(|path| place_read_only(&path, workspaces));
+    if let Some(words) = place {
+        let payload = json!({ "error": words, "code": PLACE_READ_ONLY, "node_id": node_id });
+        return Err(vec![(Frame::res(req_id, op_name, payload), None)]);
+    }
+    let resolved = if asked == Use::Delete {
         files_mode.node_id_to_path_confined(node_id)
     } else {
         files_mode.node_id_to_path(node_id)

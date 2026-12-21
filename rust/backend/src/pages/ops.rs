@@ -751,6 +751,7 @@ pub async fn handle_quarto_open(
     req_id: u64,
     payload_json: serde_json::Value,
     session: &Session,
+    workspaces: &Workspaces,
 ) -> Result<HandlerOutput> {
     let req: QuartoOpenReq = serde_json::from_value(payload_json).context("quarto.open payload")?;
     tracing::info!(path = %req.path, execute = req.execute, "quarto.open");
@@ -773,6 +774,10 @@ pub async fn handle_quarto_open(
     match tokio::fs::metadata(src).await {
         Ok(m) if m.is_file() => {}
         _ => return err(format!("no such file: {}", req.path), "io_error"),
+    }
+    // A render writes beside the document, so none runs in a place of a project.
+    if let Some(words) = crate::files::confine::place_read_only(src, workspaces) {
+        return err(words, crate::files::confine::PLACE_READ_ONLY);
     }
 
     // Render to a unique temp output *file* in the doc's own dir (= cwd), then

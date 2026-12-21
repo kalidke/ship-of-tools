@@ -129,6 +129,12 @@ pub async fn handle_pluto_open(
 
     let raw_path = std::path::Path::new(&req.path);
 
+    // Pluto saves the notebook it opens, so none opens in a place of a project, also where the place is another row's folder.
+    if let Some(words) = crate::files::confine::place_read_only(raw_path, workspaces) {
+        let payload = json!({ "error": words, "code": crate::files::confine::PLACE_READ_ONLY });
+        return Ok(vec![(Frame::res(req_id, op::PLUTO_OPEN, payload), None)]);
+    }
+
     // Confine pluto.open to a KNOWN workspace (security review): accepted if
     // it canonicalizes under ANY currently-registered workspace's project
     // root (not just the default one — a non-default-workspace open would

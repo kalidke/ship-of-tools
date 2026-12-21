@@ -643,8 +643,8 @@ daemon's own.
     link's node id (`files:<group>/<name>`, a repository pointer's path appended as given) and the folder, to show.
     The boundary: a place is read only as files of its project's chat, through the files subsystem's own boundary. Its
     folder is reached by a link the hub makes beneath the chat's root following no link, and every read and write of it is
-    the chat session's ordinary files request, whose resolver refuses `..`, a root and a drive in a node id, follows links
-    on a read and none on a write (files' contract). Nothing here compares a path's text to decide what is inside a root,
+    the chat session's ordinary files request, whose resolver refuses `..`, a root and a drive in a node id and follows links
+    on a read; nothing the daemon writes for a client reaches a place through its link (files' contract, `place_read_only`). Nothing here compares a path's text to decide what is inside a root,
     and the address a request names is compared and never opened: a member of the request other than `place` is not read. There
     is no list of allowed folders: a place's folder is whatever its pointer names, opened only when a person asks, at the
     address the person was shown.
@@ -656,8 +656,8 @@ daemon's own.
     unsupported is the same `why`. A refusal of the whole op is `{error, code}` as `shared.projects` gives it: `not_joined`, `bad_request` (no `place`
     with a `pointer` and an `address` as text) or `handler_error` (the store did not answer in 6 s, or the link failed for another reason than what stands
     in its way).
-    Limits: a file of a place can be read and previewed through the chat's session and not saved from the window's editor,
-    since a write follows no link; the project's chat, an agent in that folder, edits through the link as any program does;
+    Limits: a file of a place can be read and previewed through the chat's session and not changed from the window: no save, new
+    folder, delete, upload, pixel size, Quarto render or Pluto notebook there; the project's chat, an agent in that folder, edits through the link as any program does;
     a place opens only on the daemon that answers, and only where its project has a chat; two places of one group whose
     names and first 8 characters of id agree share one link, and the last opened holds it; the watcher never crosses a
     file system (files' contract), so a place on another file system than the chat's folder is not watched; a folder on a

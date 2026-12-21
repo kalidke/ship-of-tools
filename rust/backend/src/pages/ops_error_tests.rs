@@ -261,7 +261,7 @@ exit 1
         let session = Session::new();
         let replies = rt.block_on(async {
             tokio::time::timeout(Duration::from_secs(5), handle_quarto_open(REQUEST_ID,
-                serde_json::json!({"path": dir.path().join("doc.qmd"), "execute": execute}), &session)).await
+                serde_json::json!({"path": dir.path().join("doc.qmd"), "execute": execute}), &session, &crate::rows::Workspaces::new())).await
         }).unwrap_or_else(|error| panic!(
             "the handler exceeded its five-second bound: {error}; stub entered={}, stderr written={}",
             dir.path().join("invocations").exists(), dir.path().join("completed").exists(),

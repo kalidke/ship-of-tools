@@ -113,6 +113,7 @@ where
 pub async fn handle_file_upload(
     req_id: u64,
     payload_json: serde_json::Value,
+    workspaces: &crate::rows::Workspaces,
 ) -> Result<HandlerOutput> {
     use base64::engine::general_purpose::STANDARD;
     use base64::Engine as _;
@@ -139,6 +140,9 @@ pub async fn handle_file_upload(
     match tokio::fs::metadata(dir).await {
         Ok(m) if m.is_dir() => {}
         _ => return err(format!("upload dir not found: {}", req.dir), "no_dir"),
+    }
+    if let Some(words) = crate::files::confine::place_read_only(&dir.join(name), workspaces) {
+        return err(words, crate::files::confine::PLACE_READ_ONLY);
     }
     let bytes = match STANDARD.decode(req.data_b64.as_bytes()) {
         Ok(b) => b,

@@ -263,8 +263,8 @@ async fn serve(frame: Frame, shared: &Shared) -> Result<HandlerOutput> {
             )
             .await
         }
-        op::QUARTO_OPEN => crate::pages::ops::handle_quarto_open(req_id, payload, session).await,
-        op::FILE_UPLOAD => crate::files::transfer::handle_file_upload(req_id, payload).await,
+        op::QUARTO_OPEN => crate::pages::ops::handle_quarto_open(req_id, payload, session, workspaces).await,
+        op::FILE_UPLOAD => crate::files::transfer::handle_file_upload(req_id, payload, workspaces).await,
         op::KERNEL_REQUEST => crate::sidecars::ops::handle_kernel_request(req_id, payload, session, workspaces).await,
         op::CONCEPT_READ => {
             // Test-only (see `test_slow_concept_read_delay`): a no-op

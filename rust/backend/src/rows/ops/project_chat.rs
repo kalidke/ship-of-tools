@@ -77,6 +77,14 @@ pub(crate) fn existing_chat(workspaces: &Workspaces, project: &ProjectRef) -> Op
     workspaces.list().into_iter().find(|w| w.project_chat && w.project().as_ref() == Some(project))
 }
 
+/// The folders a link of a place can stand in, links resolved: the root of every row that is a project's chat, and the
+/// person's folder of chat folders whole, whose links outlive the rows (nothing removes one).
+pub(crate) fn chat_folders(workspaces: &Workspaces) -> Vec<PathBuf> {
+    let rows = workspaces.list().into_iter().filter(|w| w.project_chat).map(|w| w.project_root.clone());
+    let kept = crate::agents::accounts::account_home().map(|home| home.join(CHATS_FOLDER));
+    rows.chain(kept).filter_map(|folder| folder.canonicalize().ok()).collect()
+}
+
 /// Where the link of a place goes in its chat's folder: `<group>/<name>`, the name made of the last part of the place's
 /// address and of its pointer's id by the chat folder's own filter, `place` when nothing of the address is left.
 pub(crate) fn place_entry(group: &str, last: &str, pointer: &str) -> String {

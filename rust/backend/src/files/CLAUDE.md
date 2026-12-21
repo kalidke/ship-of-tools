@@ -28,6 +28,15 @@ Per workspace row (built in `rows/workspace.rs`):
   canonicalizes and refuses a path outside the root. Tests: `io_tests.rs`: `a_save_through_a_folder_link_takes_no_write`,
   `a_save_at_a_name_that_is_a_link_takes_no_write`, `an_entry_planted_beside_the_file_never_receives_the_save`;
   `io_ops_tests.rs`: `a_save_through_a_folder_link_answers_bad_node_id`, `a_new_folder_through_a_folder_link_answers_bad_node_id`.
+- A place of a project (shared's guarantee 23) is read-only through its link, by one rule, `confine::place_read_only`: no op
+  writes at, or beside, a path whose folder is reached through a link that stands in a project's chat's folder, whatever names
+  the path and in whatever session, a path that comes to that link by another one included. The refusal is `place_read_only`, with words that say where the file really
+  is. A project's chat's folders are those of the rows that are one, and the person's `sot-projects` whole, whose links outlive the rows. The rule is asked by a save, a new folder and a delete (`resolve_file_node`), an
+  image's pixel size, an upload, a Quarto render (it writes beside the document) and a Pluto open (Pluto saves its notebook),
+  each with the path it resolved, before anything else is judged. A note and a crop of a place's file are written in the chat's own folder. In
+  any other session a pixel size and an upload still follow a link, since results on network storage are linked into a project's folder and are sized and filled
+  through it. Limit: a link a program put in a chat's folder itself is read-only the same way. Test:
+  `no_write_reaches_a_place_through_its_link` (`confine_tests.rs`, every one of these ops, three ways to the place).
 - The crop's PNG and a drawing's picture are written under `.sot/captures/` through `FilesMode::write`, which
   follows no link (platform's `write_beneath`, guarantee 17): the folder is created beneath the root and a `.sot` or
   `captures` link, wherever it leads, takes no write. Tested (a symlink, a junction on Windows) by
@@ -135,7 +144,7 @@ Each connection is one row of docs/integration.md, owned by its provider. Provid
 - `io_ops_tests.rs`: the handler-level reply code of a refused save or folder (`io_ops.rs`).
 - `preview/`: preview.get, preview.set_scale, image.crop, `ink.rs` (a drawing's picture).
 - `concept.rs`: the `.concept/` annotation store.
-- `confine.rs`: workspace confinement: whether a path lies under a root, and the canonical form of a path that may not exist yet.
+- `confine.rs`: workspace confinement: whether a path lies under a root, the canonical form of a path that may not exist yet, and whether a write would reach a place of a project.
 - `watcher.rs`: the notify-backed watcher that feeds `preview.changed`.
 - `concept_ops.rs`: concept.read, concept.write, concept.list
 - `io_ops.rs`: file.read, file.write, file.delete, dir.create

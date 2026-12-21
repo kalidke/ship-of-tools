@@ -267,8 +267,9 @@ A place that does not open says why on its row:
 An opened repository says `opened at` and the folder it opened. An answer of the hub that it has joined no workspace, or that it refused,
 is shown in its own words.
 
-Limits: a file of a place can be read in the window but not saved from its editor, because the daemon writes through no link; the
-project's chat can edit it, as any program run in that folder can. A place opens only on the hub's computer and only in its project's chat. Its files
+Limits: a place is read-only in the window. A file of it can be read and previewed, and a save, a new folder, a delete, an upload, an
+image's pixel size, a Quarto render and a Pluto notebook are refused there, each saying that a place is read-only here and where the
+file really is. The project's chat can edit it, as any program run in that folder can. A place opens only on the hub's computer and only in its project's chat. Its files
 are listed when you open a row and not as they change. When the connection to the hub ends the places are closed, and opening one again
 finds the link already made.
 
