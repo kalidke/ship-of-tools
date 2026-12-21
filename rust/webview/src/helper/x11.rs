@@ -1,4 +1,4 @@
-//! What wry has no call for, on the helper's own Xlib connection: a window's background and the input
+//! What wry has no call for, on the helper's own Xlib connection: a window's background, its place and the input
 //! focus.
 
 use x11_dl::xlib::{Display, Xlib};
@@ -23,6 +23,15 @@ impl X {
     pub fn background_none(&self, window: u64) {
         unsafe {
             (self.xlib.XSetWindowBackgroundPixmap)(self.dpy, window, 0);
+            (self.xlib.XSync)(self.dpy, 0);
+        }
+    }
+
+    /// `window` is moved to (`x`, `y`) in its parent at once, which a GTK window that is not mapped does not do: GTK keeps the
+    /// position until it maps the window, and a window mapped by Xlib first appears where it was.
+    pub fn move_to(&self, window: u64, x: i32, y: i32) {
+        unsafe {
+            (self.xlib.XMoveWindow)(self.dpy, window, x, y);
             (self.xlib.XSync)(self.dpy, 0);
         }
     }

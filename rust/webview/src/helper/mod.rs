@@ -8,13 +8,14 @@ use std::cell::{Cell, RefCell};
 use std::io::{BufRead, Write};
 use std::process::ExitCode;
 use std::rc::Rc;
+use std::time::Duration;
 
 use gtk::glib;
 use gtk::prelude::{Cast, ObjectExt, WidgetExt};
 use raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle, WindowHandle, XlibWindowHandle};
 use webkit2gtk::{
-    NavigationPolicyDecision, NavigationPolicyDecisionExt, NetworkError, NetworkProxyMode, NetworkProxySettings, PolicyDecisionExt,
-    PolicyDecisionType, PolicyError, SettingsExt, URIRequestExt, WebContextExt, WebViewExt, WebsiteDataManagerExt,
+    LoadEvent, NavigationPolicyDecision, NavigationPolicyDecisionExt, NetworkError, NetworkProxyMode, NetworkProxySettings, PolicyDecisionExt,
+    PolicyDecisionType, PolicyError, SettingsExt, URIRequestExt, WebContextExt, WebResourceExt, WebViewExt, WebsiteDataManagerExt,
 };
 use wry::WebViewExtUnix;
 
@@ -86,11 +87,50 @@ fn say_outside(url: String) {
     }
 }
 
+/// Where the view stands for the person. WebKitGTK draws nothing while its widget is unmapped and paints the last frame it
+/// received when it is mapped again, so a view that is hidden, emptied and given the next page would show the page it left
+/// for as long as the next page takes to draw. Between pages the view is therefore kept mapped, where no part of it is on
+/// the window, so the engine goes on drawing, and moved in only when the page it was given has drawn.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Stand {
+    /// Hidden by `Hide`, under a dialog or a drawer, say, on a page it keeps: the window is unmapped and WebKit draws
+    /// nothing, so the page is slowed.
+    Unmapped,
+    /// Between pages, from the page given to a hidden view (the empty page first) until that page has drawn: mapped, at a
+    /// place where no part of it is on the window, so the engine goes on drawing.
+    Parked,
+    /// Mapped in the window's rectangle.
+    Shown,
+}
+
+/// How far the page the view was last given has come, from the engine's own events: `Committed` and `Finished` of a load
+/// whose main resource is the address given, and then the first draw of its widget, which carries the page's frame. The
+/// engine marks no load as the one asked for: the empty page's `Committed` and `Finished` can arrive after the next page
+/// was asked for, and report that page's address as the view's. Only the main resource the engine holds says whose they
+/// are, and the empty page has none. The empty page never takes a step, so a view is never settled on it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Step {
+    Given,
+    Committed,
+    Finished,
+    Drawn,
+}
+
+/// The longest a show of a parked view waits for its page, from the show: a page that never finishes loading (an image
+/// that is never answered) is moved in as the engine has it by then, the page as far as it has come, or the empty page's
+/// white where it has none.
+const SHOW_BOUND: Duration = Duration::from_secs(2);
+
+/// Where a parked view is: the rectangle given, moved to this row, which no window of 30000 pixels or fewer reaches.
+const PARKED_Y: i32 = 30000;
+
 /// The built view and the X windows the helper moves the keyboard between.
 struct Live {
     view: wry::WebView,
     x: X,
     parent: u64,
+    /// wry's container window, which the view's rectangle is.
+    container: u64,
     /// WebKit's own window, a child of wry's container.
     inner: u64,
     /// The two GDK windows of the view (wry's container and WebKit's own) with the events each selected: the keys are
@@ -101,6 +141,16 @@ struct Live {
     page: Rc<Page>,
     /// The rectangle last given, by `Open` or `Bounds`.
     bounds: Bounds,
+    stand: Stand,
+    /// The view has been shown once: it has a frame of a page that WebKit would paint again when it is mapped.
+    framed: bool,
+    /// The address last given, the empty page included, and how far its load has come.
+    given: Option<url::Url>,
+    step: Step,
+    /// A `Show` waits for the page given: the view is moved in when it has drawn, or at `SHOW_BOUND`.
+    asked: bool,
+    /// Counts the shows asked, so a bound that was set for an earlier ask does nothing.
+    asks: u64,
 }
 
 /// The X id of a GTK window.
@@ -230,7 +280,16 @@ impl Live {
         x.background_none(container);
         x.background_none(inner);
         let keyed = [(container_window.events(), container_window), (inner_window.events(), inner_window)].map(|(mask, w)| (w, mask));
-        let live = Live { view, x, parent, inner, keyed, origin, page, bounds };
+        // The engine's events of the page's load and its first draw: the view's stand moves on them.
+        wk.connect_load_changed(|w, event| {
+            let resource = w.main_resource().and_then(|r| r.uri()).map(|u| u.to_string());
+            with_live(|l| l.load_changed(event, resource.as_deref()));
+        });
+        wk.connect_draw(|_, _| {
+            with_live(|l| l.drew());
+            glib::Propagation::Proceed
+        });
+        let live = Live { view, x, parent, container, inner, keyed, origin, page, bounds, stand: Stand::Unmapped, framed: false, given: None, step: Step::Given, asked: false, asks: 0 };
         live.keys(false);
         Ok(live)
     }
@@ -246,15 +305,131 @@ impl Live {
         }
     }
 
+    /// The view's rectangle where it is kept while it is parked.
+    fn parked_at(b: Bounds) -> Bounds {
+        Bounds { y: PARKED_Y, ..b }
+    }
+
+    fn show(&mut self) {
+        match self.stand {
+            // a parked view waits for the page it was given
+            Stand::Parked => {
+                self.asked = true;
+                self.asks += 1;
+                let ask = self.asks;
+                glib::timeout_add_local_once(SHOW_BOUND, move || {
+                    with_live(|l| {
+                        if l.asks == ask && l.asked && l.stand == Stand::Parked {
+                            l.move_in();
+                        }
+                    })
+                });
+            }
+            Stand::Unmapped | Stand::Shown => {
+                self.set_visible(true);
+                self.stand = Stand::Shown;
+                self.framed = true;
+                // A view built at another rectangle than the one it is shown at has its page laid out at the build's size after the
+                // show, whatever `Bounds` said meanwhile (measured: built at the window's area, given the pane's, shown); the
+                // same rectangle given again after the show lays it out at the rectangle.
+                let _ = self.view.set_bounds(rect(self.bounds));
+            }
+        }
+    }
+
+    fn hide(&mut self) {
+        match self.stand {
+            // a parked view stays where it is until its page has drawn, and is then unmapped, hidden as a covered page is
+            Stand::Parked => {
+                self.asked = false;
+                self.asks += 1;
+            }
+            Stand::Unmapped | Stand::Shown => {
+                self.set_visible(false);
+                self.stand = Stand::Unmapped;
+            }
+        }
+    }
+
+    /// The view stands mapped where no part of the window is, drawing.
+    fn park(&mut self) {
+        self.stand = Stand::Parked;
+        self.asked = false;
+        let away = Self::parked_at(self.bounds);
+        // moved before it is mapped, or it is mapped for a moment where the page it left was
+        self.x.move_to(self.container, away.x, away.y);
+        let _ = self.view.set_bounds(rect(away));
+        let _ = self.view.set_visible(true);
+    }
+
+    /// The page given has drawn (or its show has waited as long as it will): into the window's rectangle if a show asked,
+    /// and otherwise unmapped, where a page that is wanted later is kept.
+    fn move_in(&mut self) {
+        self.asked = false;
+        self.stand = Stand::Shown;
+        self.framed = true;
+        let _ = self.view.set_bounds(rect(self.bounds));
+    }
+
+    /// The page last given is the one the view keeps from here on.
+    fn settle(&mut self) {
+        if self.stand != Stand::Parked {
+            return;
+        }
+        if self.asked {
+            self.move_in();
+        } else {
+            self.stand = Stand::Unmapped;
+            self.set_visible(false);
+        }
+    }
+
+    /// `url` is given to the view: its load is awaited, and a view that is out of the window and has been shown before is
+    /// parked, since what WebKit holds of the page it had is drawn first when the view is mapped.
+    fn give(&mut self, url: &str) {
+        self.given = url::Url::parse(url).ok();
+        self.step = Step::Given;
+        if self.stand == Stand::Unmapped && self.framed {
+            self.park();
+        }
+    }
+
+    /// A load event of the engine; `resource` is the address of the main resource it holds, which is the page's after it
+    /// commits and none for the empty page.
+    fn load_changed(&mut self, event: LoadEvent, resource: Option<&str>) {
+        let given = self.given.as_ref();
+        let ours = resource.and_then(|r| url::Url::parse(r).ok()).is_some_and(|r| Some(&r) == given);
+        match (event, self.step) {
+            (LoadEvent::Committed, Step::Given) if ours => self.step = Step::Committed,
+            (LoadEvent::Finished, Step::Committed) if ours => self.step = Step::Finished,
+            _ => {}
+        }
+    }
+
+    /// WebKit's widget drew: the first draw after the page's load finished holds the page's frame.
+    fn drew(&mut self) {
+        if self.step != Step::Finished {
+            return;
+        }
+        self.step = Step::Drawn;
+        // never from the draw itself: the view moves in the next turn of the loop
+        if self.stand == Stand::Parked {
+            glib::idle_add_local_once(|| with_live(|l| l.settle()));
+        }
+    }
+
     fn navigate(&mut self, url: &str) {
         if url == BLANK {
+            self.give(url);
             let _ = self.view.load_url(BLANK);
             return;
         }
         let Some(origin) = Origin::of(url) else { return };
         *self.origin.borrow_mut() = origin;
         let current = self.view.webview().uri().map(|u| u.to_string()).unwrap_or_default();
-        let _ = self.view.load_url(&keep_fragment(&current, url));
+        let target = keep_fragment(&current, url);
+        self.give(&target);
+        let _ = self.view.load_url(&target);
     }
 
     /// The keyboard goes to `window`; a key still down was begun elsewhere, and a press of it is not told as a chord here until
@@ -304,7 +479,8 @@ fn handle(command: Command) {
             }
             let built = Origin::of(&url).ok_or("the page's address names no origin".to_string()).and_then(|o| Live::build(parent, bounds, o, chords));
             match built {
-                Ok(live) => {
+                Ok(mut live) => {
+                    live.give(&url);
                     let _ = live.view.load_url(&url);
                     LIVE.with(|slot| *slot.borrow_mut() = Some(live));
                 }
@@ -314,17 +490,11 @@ fn handle(command: Command) {
                 }
             }
         }
-        Command::Show => with_live(|l| {
-            l.set_visible(true);
-            // A view built at another rectangle than the one it is shown at has its page laid out at the build's size after the
-            // show, whatever `Bounds` said meanwhile (measured: built at the window's area, given the pane's, shown); the
-            // same rectangle given again after the show lays it out at the rectangle.
-            let _ = l.view.set_bounds(rect(l.bounds));
-        }),
-        Command::Hide => with_live(|l| l.set_visible(false)),
+        Command::Show => with_live(|l| l.show()),
+        Command::Hide => with_live(|l| l.hide()),
         Command::Bounds(b) => with_live(|l| {
             l.bounds = b;
-            let _ = l.view.set_bounds(rect(b));
+            let _ = l.view.set_bounds(rect(if l.stand == Stand::Parked { Live::parked_at(b) } else { b }));
         }),
         Command::Navigate(url) => with_live(|l| l.navigate(&url)),
         Command::FocusView => with_live(|l| l.focus(l.inner)),

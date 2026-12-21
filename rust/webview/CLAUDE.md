@@ -42,8 +42,9 @@ URL (a URL carries a grant).
    differs between two grants of one page); a fragment the new URL carries is its own. Only the view knows the current URL,
    since the page moves its own fragment, so every view calls it in `navigate`. `navigate(BLANK)` (`about:blank`, which every view
    admits and which names no origin, so the granted origin stays) empties the view: its page stops (no fetch, script or
-   sound), and the view stays for the next page, which the window's thread loads with no helper's end or start. Test:
-   `a_new_url_keeps_the_current_fragment`.
+   sound), and the view stays for the next page, which the window's thread loads with no helper's end or start. In the
+   Linux helper the empty page is the start of a view's time between pages, which guarantee 12 keeps drawn out of the
+   window's sight. Test: `a_new_url_keeps_the_current_fragment`.
 5. **A page reaches this computer's own address only, and no other.** `browser_args()` repeats wry 0.58.2's default
    arguments, which a given set replaces (its autoplay argument is left out on purpose), and adds the `DEAD_PROXY` (a proxy
    that refuses every connection, which the helper sets too) with `127.0.0.1` the one name that bypasses it, `<-loopback>`
@@ -104,6 +105,33 @@ URL (a URL carries a grant).
    its frame and then the helper hiding the view, and the view then shown, 40 cuts read from the X screen show no black
    and no mixed frame (the other order, the view hidden and then the frame presented, shows the window's last picture for
    the time between the two). `Bounds` moves the view, and the page is laid out at the rectangle last given, hidden or shown. Three pieces serve that: `Hide` hides the window and leaves WebKit's own widget shown, unmapped under it, because GTK allocates a hidden widget no size, so a rectangle given while the view was hidden never reached the page (a page loaded into the hidden view then measured the size the view had when it was hidden); the build does the same after its first hide, so a rectangle given before the first show reaches the page; and `Show` gives the last rectangle again after the view is shown, because a view built at another rectangle than the one it is shown at has its page laid out at the build's size after the show (measured with the view built at the window's area and given the pane's). A page that sizes itself once, from a script in its head, reads the size of the rectangle the view has when its script first runs, a few milliseconds after a load begins: the rectangle given to `Open`, or the last `Bounds` before a `Navigate`; the window gives the pane's at both (fe-ui's contract). A rectangle that changes after that reaches the page's layout, not a measurement it took already; `Navigate` keeps the current page's fragment (guarantee 4);
+   A view between pages is parked, so a view shown again never draws the page it left. WebKitGTK draws nothing while its
+   widget is unmapped, and when it is mapped it paints the last frame it received, so a view hidden on one page, emptied
+   and given the next showed the page it left for 8 to 24 ms, and for as long as the next page's answer took (396 ms with
+   the answer held 400 ms; read from the X screen every 0.2 ms, 43 of 43 page changes; PANE-PAGE-SHOWS-THE-LAST-PAGE-FOR-A-FRAME).
+   A view that has been shown once, is hidden, and is given an address (`Navigate`, the empty page included) is parked:
+   WebKit's widget is mapped with its container moved to 30000 pixels below the window's top, where no part of it is on
+   the window, so the engine goes on drawing and the rectangle shows the window's own frame. The container is moved with
+   the X server before it is mapped, since a move through GTK waits for the map and the map shows the old frame at the old
+   place. A `Show` of a parked view is asked, not done: the view moves into its rectangle at the first draw of WebKit's
+   widget after the load of the address given has finished, in the next turn of the loop and never inside the draw. The
+   engine's load events are not told apart by the address they report, since the empty page's `Committed` and `Finished`
+   can arrive after the next page was asked for and name that page; a load is the page's when the main resource the
+   engine holds at its `Committed` and `Finished` is the address given, and the empty page has no main resource, so a
+   view is never moved in on the empty page. A `Hide` of a parked view takes back the ask, and the view is unmapped, as a
+   covered page is, once its page has drawn; a view that is not parked (shown, or unmapped on a page it keeps under a
+   dialog or a drawer) is shown and hidden as before, where WebKit paints the page it holds, which is the page wanted.
+   Measured under a virtual display (a debug build), with the rectangle read from the X screen: a page that answers at
+   once drew 12 to 23 ms after a show a frame after the grant and 30 to 33 ms after a grant and show together; with the
+   answer held 400 ms it drew at 420 ms; before it, the rectangle holds the window's frame. A load that fails ends the
+   helper (guarantee 18), so no frame of the failed page is shown. A page that never finishes loading, an image of it
+   never answered, is moved in as the engine has it at `SHOW_BOUND`, 2 s after the show (read at 2.0 s: the page as far
+   as it has drawn); one whose main document is never answered is moved in at that bound too, as the empty page's white.
+   Limits: a page that redirects commits with a main resource other than the address given and is moved in at the bound
+   (the daemon's pages do not redirect); a view that was never shown has no frame to paint and is not parked; the Windows
+   view is not changed (PANE-PAGE-SHOWS-THE-LAST-PAGE-ON-WINDOWS has what is read of it). In the built window, under a
+   virtual display, ten changes of page read from the screen each went from the page left to the window's frame and
+   then to the next page, with none of the page left after the frame and no white.
    `FocusView` and `FocusParent` each give the X input focus to WebKit's window or to the window's own, so the keys go to
    the page or to the window. X gives a key to the deepest window under the pointer that selects it, at or below the focus
    window, so the view's two X windows select no key event from `Open` until `FocusView` and again after `FocusParent`: a
@@ -113,7 +141,13 @@ URL (a URL carries a grant).
    `helper_built_hidden_shows_nothing_until_shown`, `helper_navigate_keeps_the_fragment`,
    `helper_focus_calls_move_the_keys`, `a_view_without_the_keys_takes_none_under_the_pointer` (a view at an offset rectangle, the
    pointer over it, the window's focus, a key), `a_click_into_the_page_gives_it_the_keys`, `helper_ends_at_stdin_eof`, `a_page_sent_to_about_blank_stops_fetching_and_the_view_loads_the_next`
-   (a hidden page's timers go on, slowed; an emptied one's stop, and the same helper loads the next page).
+   (a hidden page's timers go on, slowed; an emptied one's stop, and the same helper loads the next page), and, in
+   `tests/next_page_frame.rs` (the rectangle read from the X screen at short intervals from the show on),
+   `the_next_page_shows_no_frame_of_the_page_left` (11 page changes: six in the window's order, three with the grant and
+   the show together, two with the next page's answer held 400 ms), `a_hidden_view_given_the_next_page_shows_none_of_the_page_it_left`
+   (no empty page between, as a home page's grant that changed while cut away, and a return after a link came back),
+   `a_view_hidden_while_it_waits_for_its_page_shows_that_page_when_shown_again`, `a_page_whose_load_fails_shows_no_frame_of_the_page_left`
+   and `a_page_that_never_finishes_is_shown_at_the_bound`.
 13. **A computer with the libraries and not their development packages builds the helper.**
    `scripts/build-webview-helper.sh [CARGO ARGS]` writes stand-in link flags and versions for GTK 3 and WebKitGTK
    4.1 from the installed libraries (the versions from the packages that own them) into `webview-sysroot` under cargo's
@@ -222,7 +256,9 @@ no GTK, WebKit or WebView2 code. The helper's tests (`tests/helper_x11.rs`) need
 bus, and each starts a private X server with no window manager and a stand-in window of another process
 (`examples/stand_in_window.rs`, a winit window painting flat frames); the page is a green one with a red and a blue square
 that reports back to a loopback server what the view lets it see, the server of `tests/common/server.rs`, which the
-Windows view's desktop tests use too. The hosted Linux job (`rust.yml`) installs
+Windows view's desktop tests use too. The page-frame tests (`tests/next_page_frame.rs`, about 18 s in all on one thread)
+use a server of their own, whose pages are one flat color, answered at once, after a delay, with a picture that is never
+answered, or with the connection closed after the delay. The hosted Linux job (`rust.yml`) installs
 `libwebkit2gtk-4.1-dev` and runs them. On a computer without the development packages:
 `dbus-run-session -- scripts/build-webview-helper.sh test -p sot-webview --features helper -- --test-threads 1`, which also
 runs the client's test with the real helper (`tests/linux_client.rs`: a winit window of the test, the helper linked beside the

@@ -23,6 +23,10 @@ required-features = ["helper"]
 name = "linux_client"
 required-features = ["helper"]
 
+[[test]]
+name = "next_page_frame"
+required-features = ["helper"]
+
 [[example]]
 name = "stand_in_window"
 required-features = ["helper"]
