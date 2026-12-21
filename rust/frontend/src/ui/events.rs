@@ -14,6 +14,7 @@ impl State {
             self.hosts.last_disconnect.insert(host.clone(), reason.to_string());
             self.row_directory.clear_destroyed(host);
             self.places_link_ended(host);
+            let _ = self.projects.start_over(host);
         }
     }
 

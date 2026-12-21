@@ -61,17 +61,17 @@ impl State {
     }
 
     /// The shown session is waiting for its row, and the cursor is where it was when the wait began: the person's move of it
-    /// ends the wait. Asked at each frame too, so a move there and back ends it.
+    /// ends the wait, and their move of the keys its claim on them. Asked at each frame too, so a move there and back ends it.
     pub(in crate::ui) fn projects_waiting(&mut self) -> bool {
         let tree = self.nav.tree();
         let cursor = tree.rows().get(tree.selected()).map_or("", |r| r.node.id.as_str());
-        self.projects.owes(cursor)
+        self.projects.owes(cursor, self.focus_prompts.focus())
     }
 
     /// The agent pane of the session just shown takes the keys: at once, or in this mode with the cursor's move to the
     /// session's row, so the keys are never in a pane the overview covers.
     pub(in crate::ui) fn give_shown_agent_the_keys(&mut self) {
-        if self.nav.mode() != Mode::Projects || !self.projects.owe_keys() {
+        if self.nav.mode() != Mode::Projects || !self.projects.owe_keys(self.focus_prompts.focus()) {
             self.reveal_shown_agent();
         }
     }

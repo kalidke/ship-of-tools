@@ -149,6 +149,7 @@ impl State {
             return self.say("create failed · channel closed");
         }
         self.selected.note_create_requested(std::time::Instant::now());
+        self.projects.start_asked(hub.clone(), self.focus_prompts.focus());
         self.say(format!("starting the chat for {shown} on {}…", host_label(&self.hosts.declared_host, &hub)));
     }
 

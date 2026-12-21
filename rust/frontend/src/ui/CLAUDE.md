@@ -2390,10 +2390,16 @@ with its test:
   in the root row's words. The answer sends the hub `workspace.create` with an empty label and folder, the agent, the project,
   `project_chat` and the node's name, so the hub names the session by the folder it makes, which carries the node's id, where
   two projects of one name would else ask for one slug. The reply is every create's, with the wait of rule 12 below; one that says
-  the chat existed says so on the status line. On the root, `Others`, the Sandbox and what is beneath it the key says where to
+  the chat existed says so on the status line. While the start is out (`ProjectsView::starting`, from the send to the hub's answer
+  to a create or the end of its connection) a key that types text in a pane that takes none does nothing, so words meant for the
+  chat go neither to the session shown before nor to the tree's own letters (input's contract, the burst paragraph); an arrow, a
+  chord and Escape keep their meaning. The chat's agent takes the keys only from the pane that had them when the start was asked:
+  elsewhere the person has moved them, and they stay. On the root, `Others`, the Sandbox and what is beneath it the key says where to
   put the cursor. Tests (the same file): `primary_enter_asks_before_it_starts_a_projects_chat_on_the_hub_and_then_goes_to_it` (the
-  done test), `primary_enter_goes_to_the_projects_chat_and_gives_its_agent_the_keys` and
-  `a_chat_that_existed_is_shown_and_the_status_line_says_it_was_there`.
+  done test), `primary_enter_goes_to_the_projects_chat_and_gives_its_agent_the_keys`,
+  `a_chat_that_existed_is_shown_and_the_status_line_says_it_was_there`,
+  `words_typed_while_a_chat_is_started_reach_no_other_session` and
+  `a_started_chat_takes_no_keys_from_a_pane_the_person_moved_them_to`.
 - Only a daemon that keeps projects is sent one: the window keeps, for each computer, whether its last hello said
   `keeps_projects` (`ProjectsView::note_keeps`), and no `workspace.place` and no `workspace.create` with a project goes to another
   (`no_project_is_sent_to_a_daemon_whose_hello_does_not_keep_projects`). Both keys are actions of the scope `Projects`, the
@@ -2468,7 +2474,7 @@ with its test:
   Where no computer lists the session yet the cursor stays and goes to its row at the first rebuild that lists it, unless the
   person moves the cursor first, another session is shown or the mode is left (`ProjectsView::owes`); the agent pane's keys, asked
   with the show (a create's, the key to a project's chat, `give_shown_agent_the_keys`), wait the same way and follow the cursor, so the keys never go to an
-  agent pane the overview covers. Rule 13, `sot-fe shown` reports the preview covered while the overview shows (`shown_covered`). Tests (native State
+  agent pane the overview covers; keys the person moves to another pane meanwhile stay there, and the cursor goes to the row all the same. Rule 13, `sot-fe shown` reports the preview covered while the overview shows (`shown_covered`). Tests (native State
   fixtures, in `nav/overview_native_fixture_tests.rs`, and the unit tests of `overview_tests.rs`, `projects_tests.rs` and
   `chrome/view_tests.rs`): `the_overview_follows_the_cursor_and_the_shown_sessions_row_shows_its_panes` (the done test),
   `the_fragment_names_the_rows_path_and_whether_it_is_open` (a table, with the `&keys` leg),

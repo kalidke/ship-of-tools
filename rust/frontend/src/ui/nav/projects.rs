@@ -84,13 +84,14 @@ pub(in crate::ui) enum Hub {
     Undialed(String),
 }
 
-/// The hub's last answer, what is held of the places in it (`places.rs`), what the shown session is still owed, the session held
-/// for placing and the computers whose daemons keep a session's project. Private fields: only `told` changes the answer, and the
+/// The hub's last answer, what is held of the places in it (`places.rs`), the start of a project's chat that is out, what the
+/// shown session is still owed, the session held for placing and the computers whose daemons keep a session's project. Private fields: only `told` changes the answer, and the
 /// rows are made from it, the places and the computers' lists alone.
 #[derive(Default)]
 pub(in crate::ui) struct ProjectsView {
     answer: Answer,
     places: Places,
+    starting: Option<Starting>,
     owed: Option<Owed>,
     held: Option<Held>,
     keepers: HashSet<HostKey>,
@@ -104,11 +105,18 @@ pub(in crate::ui) struct Held {
     pub(in crate::ui) label: String,
 }
 
+/// The start of a project's chat is out: the hub it was asked of and the pane that had the keys then.
+struct Starting {
+    hub: HostKey,
+    focus: PaneFocus,
+}
+
 /// The shown session has no row yet: the cursor goes to its row at the first rebuild that lists it, and with `keys` its agent
-/// pane then takes the keys. `cursor` is the row the cursor was on; a cursor found on another ends the wait.
+/// pane then takes the keys. `cursor` is the row the cursor was on; a cursor found on another ends the wait. `keys` holds the
+/// pane that had the keys when they were asked for; keys found in another are the person's move, and stay where they are.
 struct Owed {
     cursor: String,
-    keys: bool,
+    keys: Option<PaneFocus>,
 }
 
 impl ProjectsView {
@@ -291,18 +299,19 @@ impl ProjectsView {
 
     /// The shown session has no row yet, with the cursor on the row `cursor`: a wait of an earlier one ends.
     pub(in crate::ui) fn owe(&mut self, cursor: String) {
-        self.owed = Some(Owed { cursor, keys: false });
+        self.owed = Some(Owed { cursor, keys: None });
     }
 
-    /// The agent pane is to take the keys with the wait: false when nothing is waited for.
-    pub(in crate::ui) fn owe_keys(&mut self) -> bool {
-        self.owed.as_mut().map(|owed| owed.keys = true).is_some()
+    /// The agent pane is to take the keys, now in `focus`, with the wait: false when nothing is waited for.
+    pub(in crate::ui) fn owe_keys(&mut self, focus: PaneFocus) -> bool {
+        self.owed.as_mut().map(|owed| owed.keys = Some(focus)).is_some()
     }
 
-    /// The wait goes on with the cursor on `cursor`, and ends where the cursor is on another row than it was. Says whether
-    /// one is held.
-    pub(in crate::ui) fn owes(&mut self, cursor: &str) -> bool {
+    /// The wait goes on with the cursor on `cursor` and the keys in `focus`: it ends where the cursor is on another row than it
+    /// was, and takes no keys where they are in another pane than they were. Says whether one is held.
+    pub(in crate::ui) fn owes(&mut self, cursor: &str, focus: PaneFocus) -> bool {
         self.owed.take_if(|owed| owed.cursor != cursor);
+        self.owed.as_mut().and_then(|owed| owed.keys.take_if(|asked| *asked != focus));
         self.owed.is_some()
     }
 
@@ -315,7 +324,23 @@ impl ProjectsView {
 
     /// The wait's end: whether the agent pane was to take the keys.
     pub(in crate::ui) fn end_wait(&mut self) -> bool {
-        self.owed.take().is_some_and(|owed| owed.keys)
+        self.owed.take().is_some_and(|owed| owed.keys.is_some())
+    }
+
+    /// The hub was asked to start a project's chat, with the keys in `focus`.
+    pub(in crate::ui) fn start_asked(&mut self, hub: HostKey, focus: PaneFocus) {
+        self.starting = Some(Starting { hub, focus });
+    }
+
+    /// A chat's start is out: what is typed meanwhile is meant for a session no pane shows yet.
+    pub(in crate::ui) fn starting(&self) -> bool {
+        self.starting.is_some()
+    }
+
+    /// `host` answered a create, or its connection ended with the answer: a start asked of it is out no more. The pane that had
+    /// the keys when it was asked, when it was one.
+    pub(in crate::ui) fn start_over(&mut self, host: &HostKey) -> Option<PaneFocus> {
+        self.starting.take_if(|start| start.hub == *host).map(|start| start.focus)
     }
 }
 

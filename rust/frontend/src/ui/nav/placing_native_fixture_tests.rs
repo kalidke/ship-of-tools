@@ -630,6 +630,97 @@ impl State {
             Ok(())
         })
     }
+
+    /// `words` typed a letter at a time in the pane that has the keys.
+    fn placing_type(&mut self, event_loop: &ActiveEventLoop, words: &str) {
+        for c in words.chars() {
+            let key = if c == ' ' { Key::Named(NamedKey::Space) } else { Key::Character(c.to_string().into()) };
+            send_key(self, event_loop, key, Modifiers::default(), false);
+        }
+    }
+
+    /// The question on Beacon's row answered with Enter: the start of its chat is out, the shown session `alpha` has an agent
+    /// to type to and nothing is typed yet.
+    fn placing_chat_out(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        self.switch_to_workspace(A.to_string(), Some("alpha".into()), None, false);
+        self.set_focus(PaneFocus::NavTree);
+        self.overview_cursor("projects:t/beacon")?;
+        self.typing_burst.reset();
+        self.chat_key(event_loop, false);
+        self.plain_key(event_loop, NamedKey::Enter);
+        ensure!(self.status.text().starts_with("starting the chat for Beacon"), "nothing was started: {:?}", self.status.text());
+        ensure!(self.agent_pane.target().is_some_and(|(_, session)| session == "alpha-session"), "alpha has no agent pane: {:?}", self.agent_pane.target());
+        Ok(())
+    }
+
+    /// Words typed while a project's chat is being started go to no session and run no key of the tree, whatever letters they
+    /// hold; once the chat is shown they go to it. A start that is refused, or whose hub's connection ends, gives the letters
+    /// back to the tree.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn words_typed_while_a_chat_is_started_reach_no_other_session(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        self.placing_wired(|s, w, _made| {
+            s.placing_chat_out(event_loop)?;
+            for words in ["what", " is this project for"] {
+                s.placing_type(event_loop, words);
+                ensure!(
+                    s.focus_prompts.focus() == PaneFocus::NavTree && s.nav.mode() == Mode::Projects && s.projects_cursor() == "projects:t/beacon",
+                    "{words:?}: the keys are in {:?}, the mode {:?}, the cursor on {}", s.focus_prompts.focus(), s.nav.mode(), s.projects_cursor()
+                );
+            }
+            s.placing_created("beacon-1", false);
+            s.placing_type(event_loop, "what");
+            ensure!(s.focus_prompts.focus() == PaneFocus::Llm && s.agent_pane.target().is_some_and(|(_, session)| session == "beacon-1-session"), "after the answer the words went to {:?} in {:?}", s.agent_pane.target(), s.focus_prompts.focus());
+
+            // a refusal, and the hub's connection ending before the answer
+            for refused in [true, false] {
+                s.enter_mode(Mode::Projects);
+                s.placing_chat_out(event_loop)?;
+                if refused {
+                    s.on_workspace_created(A.to_string(), Err("the folder was refused".into()));
+                } else {
+                    s.projects_connection(w, A, false)?;
+                    s.projects_connection(w, A, true)?;
+                    s.projects.note_keeps(&A.to_string(), true);
+                }
+                s.placing_type(event_loop, "f");
+                ensure!(s.nav.mode() == Mode::Files, "refused {refused}: f did nothing in {:?}", s.nav.mode());
+            }
+            Ok(())
+        })
+    }
+
+    /// A chat's agent takes the keys only where the person left them: one who has moved them to another pane since the start was
+    /// asked, before the answer or between it and the list, keeps them there, and the cursor goes to the chat's row all the same.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn a_started_chat_takes_no_keys_from_a_pane_the_person_moved_them_to(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        self.placing_wired(|s, _w, _made| {
+            let row = |slug: &str| format!("projects:t/beacon#chats/host-a/ws-{slug}-0000");
+            for (slug, before) in [("beacon-1", true), ("beacon-2", false)] {
+                s.on_workspaces(A.to_string(), vec![session("alpha", None)]);
+                s.placing_chat_out(event_loop)?;
+                if before {
+                    s.set_focus(PaneFocus::Repl);
+                }
+                s.placing_created(slug, false);
+                s.redraw()?;
+                s.set_focus(PaneFocus::Repl);
+                s.redraw()?;
+                s.placing_chat_listed(slug, "beacon");
+                ensure!(s.projects_cursor() == row(slug) && s.focus_prompts.focus() == PaneFocus::Repl, "moved before the answer {before}: the cursor is on {}, the keys in {:?}", s.projects_cursor(), s.focus_prompts.focus());
+            }
+            // moved and brought back between the answer and the list: the person has the keys in the tree, and keeps them
+            s.on_workspaces(A.to_string(), vec![session("alpha", None)]);
+            s.placing_chat_out(event_loop)?;
+            s.placing_created("beacon-3", false);
+            for focus in [PaneFocus::Repl, PaneFocus::NavTree] {
+                s.set_focus(focus);
+                s.redraw()?;
+            }
+            s.placing_chat_listed("beacon-3", "beacon");
+            ensure!(s.projects_cursor() == row("beacon-3") && s.focus_prompts.focus() == PaneFocus::NavTree, "moved and back: the cursor is on {}, the keys in {:?}", s.projects_cursor(), s.focus_prompts.focus());
+            Ok(())
+        })
+    }
 }
 
 /// The platform's primary modifier.

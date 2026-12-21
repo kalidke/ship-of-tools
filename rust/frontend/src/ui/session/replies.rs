@@ -318,6 +318,7 @@ impl State {
         event_host: HostKey,
         result: Result<crate::net::transport::WorkspaceCreatedInfo, String>,
     ) {
+        let started_from = self.projects.start_over(&event_host);
         match result {
             Ok(info) => {
                 self.workspace_picker = None;
@@ -346,8 +347,12 @@ impl State {
                 // without this every create leaves focus in the
                 // nav tree and costs a Ctrl+Arrow hop. Safe to
                 // set after the switch: focus is global, not
-                // part of the restored workspace UI snapshot.
-                self.give_shown_agent_the_keys();
+                // part of the restored workspace UI snapshot. A project's
+                // chat takes them only from the pane that had them when its
+                // start was asked: elsewhere the person has moved them since.
+                if started_from.is_none_or(|focus| focus == self.focus_prompts.focus()) {
+                    self.give_shown_agent_the_keys();
+                }
                 self.window.request_redraw();
             }
             Err(msg) => {

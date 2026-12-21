@@ -196,7 +196,9 @@ key says so. A project's chat (below) stays in its project.
 
 `Ctrl+Enter` (`Cmd+Enter` on macOS) on a project, or on any row inside one, goes to the project's chat, and its agent has the keys.
 Where the project has none, the window asks on one line whether to start one: `Enter` starts it with Claude, `Ctrl+Enter` with
-Codex, and any other key cancels.
+Codex, and any other key cancels. The chat shows, with its agent holding the keys, once the hub has made it. What you type before
+that goes nowhere, so nothing meant for the chat reaches the session you were in; if you move the keys to another pane meanwhile, they
+stay there.
 
 The chat is a session of its own on your hub, one for each project, in a folder the hub's daemon makes in your
 home folder, `sot-projects`, that only you can open. It is an agent to talk to about the project, and only you see it. It is not the project's Slack channel,

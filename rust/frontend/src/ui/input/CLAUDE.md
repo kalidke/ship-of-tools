@@ -29,7 +29,9 @@ action (so fast use of real bindings, `fmsh` or `nnnp`, is not a sentence), the 
 `set_focus` moves the focus to the agent pane (in Projects mode the cursor then goes to the shown session's first row, under its project or in the Sandbox, as at a switch: `projects_follow_shown_session`, whose tests are `a_switch_or_a_typing_burst_in_projects_mode_puts_the_cursor_on_the_shown_sessions_row` and, with the tree's root closed, `with_the_projects_row_closed_a_switch_and_a_sentence_reach_the_shown_session`; the overview is never over the agent pane while it has the focus), each key's bytes go through `send_pane_input` in its own call (so a session
 still attaching holds one entry per key, as typed keys are held), and the fourth key is `Break`: no binding. Otherwise the
 oldest key leaves and the count slides. The numbers are constants; there is no setting and no new word on screen. With no
-session shown nothing counts. Limits: slower typing than four keys in a second keeps today's behavior (at 400 ms a key,
+session shown nothing counts. While the start of a project's chat is out (`ProjectsView::starting`) every key that would count is
+`Break` and counts for nothing: the words are for a session no pane shows yet, and the shown session and the tree's letters are
+both the wrong place (`words_typed_while_a_chat_is_started_reach_no_other_session`); a standing question still takes its answer. Limits: slower typing than four keys in a second keeps today's behavior (at 400 ms a key,
 `star wars` ran the `s` and typed the rest into the agent pane); keys are timed when the window processes them, so a stalled
 UI thread can clump slow keys into a burst; a workspace picker or the Monitor drawer open before the burst stays open; the
 burst ends the wide preview; only the nav pane's mode is put back, and what a bare key did elsewhere stays (a pin, hidden

@@ -58,11 +58,18 @@ pub(in crate::ui) fn burst_key_of(context: &help::Context, logical: &Key, repeat
 
 impl State {
     /// Called for every key before its binding runs. `Break` at a burst's fourth key: the nav pane's mode is put back to before
-    /// the first key, the focus and the four characters are in the agent pane, and the fourth key runs no binding.
+    /// the first key, the focus and the four characters are in the agent pane, and the fourth key runs no binding. While the
+    /// start of a project's chat is out, every such key is `Break`: the words are for a session no pane shows yet, so they go
+    /// neither to the session shown now nor to the tree's own letters. A question that stands meanwhile takes its answer.
     pub(in crate::ui) fn burst_key(&mut self, key: KeyPress<'_>, context: &help::Context) -> ControlFlow<()> {
         let KeyPress { event, action, ctrl, alt, shift, super_ } = key;
         let target = self.agent_pane.target();
-        let Some(bytes) = burst_key_of(context, &event.logical_key, event.repeat, ctrl, alt, shift, super_).filter(|_| target.is_some()) else {
+        let typed = burst_key_of(context, &event.logical_key, event.repeat, ctrl, alt, shift, super_);
+        if typed.is_some() && self.projects.starting() && self.focus_prompts.prompt().is_none() {
+            self.typing_burst.reset();
+            return Break(());
+        }
+        let Some(bytes) = typed.filter(|_| target.is_some()) else {
             self.typing_burst.reset();
             return Continue(());
         };
