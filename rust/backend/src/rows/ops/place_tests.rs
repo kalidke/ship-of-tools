@@ -120,25 +120,23 @@ async fn place_refuses_a_projects_chat_and_it_stays_its_projects_chat() {
     assert!(rx.try_recv().is_err(), "a refusal published workspace.changed");
 }
 
-/// A place that waits on the row's guard while a destroy removes the row answers `unknown_workspace` and writes no toml.
+/// A place that waits on the row's guard while a destroy removes the row answers `unknown_workspace` and writes no toml. The
+/// guard is the one thing the op waits for, so a first poll that leaves it pending has it waiting there.
 #[tokio::test]
 async fn place_after_a_destroy_that_held_the_guard_does_not_bring_the_row_back() {
     let _pin = crate::paths::EnvPinned::fresh();
-    let workspaces = std::sync::Arc::new(Workspaces::new());
+    let workspaces = Workspaces::new();
     let id = workspaces.insert(mk_ws("gone")).workspace_id.clone();
     crate::rows::store::save(&workspaces.resolve(Some(&id)).unwrap()).expect("seed save");
     let guard = workspaces.capsule_guard(&id).expect("registered");
     let held = guard.lock().await;
     let (tx, _rx) = broadcast::channel(8);
-    let task = tokio::spawn({
-        let (workspaces, id, tx) = (workspaces.clone(), id.clone(), tx.clone());
-        async move { place(&workspaces, &tx, serde_json::json!({"workspace_id": id, "project": {"workspace": "a", "node": "b"}})).await }
-    });
-    assert!(tokio::time::timeout(std::time::Duration::from_millis(200), async { while !task.is_finished() { tokio::task::yield_now().await } }).await.is_err(), "the place did not wait for the guard");
+    let mut placing = Box::pin(place(&workspaces, &tx, serde_json::json!({"workspace_id": id, "project": {"workspace": "a", "node": "b"}})));
+    assert!(futures_util::future::poll_immediate(&mut placing).await.is_none(), "the place did not wait for the guard");
     let _ = std::fs::remove_file(crate::rows::store::toml_path_for("gone"));
     workspaces.remove_by_id(&id);
     drop(held);
-    let res = task.await.unwrap();
+    let res = placing.await;
     assert_eq!(res["code"], "unknown_workspace", "{res}");
     assert!(!crate::rows::store::toml_path_for("gone").exists(), "the place wrote the destroyed row's toml again");
 }
