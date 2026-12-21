@@ -67,7 +67,7 @@ propagate — verified).
 
 ## Row skills on Windows
 
-The one cache plugin carries its hooks and five entries from `agents/codex/shared-skills.txt`.
+The one cache plugin carries its hooks and six entries from `agents/codex/shared-skills.txt`.
 Only the row supplies the enable flag. A default plain launch gets none of those skills.
 The installer copies each directory from `agents/claude`, including its resources. Add
 a skill to `WINDOWS_ROW_SKILLS` only when its entire command list works. Windows PowerShell
@@ -81,7 +81,7 @@ for standard input and `--text-file` for the final argument.
 | `sitrep` | No shell commands. The session writes the closing marker in its reply. |
 | `sot-shared` | `sot-fe shared read` takes no argument, `.` or a name from a file. `shared change --stdin` reads JSON from a file. Git Bash uses `od` and `tr` for random ids (Unix also uses `head`), `git remote get-url origin` and `git rev-parse --show-prefix`. A local pipe gets the native folder path. |
 | `sot-status` | The dispatcher calls the row's daemon for `status`, `status --json` and `topology status`, and the installed `sot-fe` for `version`. |
-| `show-result` (held) | The wrapper with and without `--caption`, `sot-fe preview`, `shown`, `docs`, `open-url`, `reveal` and `notify` can send requests. The Julia save example needs a separate preview call. The clipboard loop (`ps`, `tr`, `base64`, `printf`, `wc`) writes to a Unix `/dev` terminal. ConPTY provides no such device. |
+| `show-result` | The dispatcher runs the wrapper with and without `--caption`, `sot-fe preview`, `shown`, `docs` (including `--fe`), `open-url`, `reveal` and `notify`. Captions, addresses and notices come from files. Run the preview after saving in Julia. The Windows clipboard fallback is a reply and `/copy`. The Unix terminal loop has no ConPTY equivalent. |
 | `worktree` (held) | `comm-worktree-new.sh` can run `git worktree add` before `comm-spawn.sh` receives an invalid folder-derived handle. Git Bash can copy a link's contents in place of the link. `comm-worktree-status.sh` and `git worktree list` can show the checkout. `comm-worktree-sync.sh` cannot find that family and `comm-worktree-clean.sh` needs a successful despawn unless told to keep the session. Manual `git worktree remove` and `git branch -d` can remove a merged checkout. `comm-despawn.sh` still needs a valid session. |
 
 On Linux a simulated native jq and daemon exercised the dispatcher, request contents, replies and

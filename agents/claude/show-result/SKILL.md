@@ -74,6 +74,31 @@ or not they are viewing this session (you cannot tell), e.g. *"It's in this
 session's preview pane (badged on the row if you're elsewhere)."* — only
 after `sot-fe` actually succeeded.
 
+### In a Windows row
+
+Choose one command in PowerShell and check `$LASTEXITCODE`. For `$file` use a
+workspace-relative path with forward slashes, including for the HTML guidance
+above. `$page` is the absolute path for `docs`. Use `$frontend` only when the
+person specifies that computer. `$caption`, `$address` and `$notice` are absolute
+paths to UTF-8 files without a BOM or final newline. Put the words or the public
+URL in those files, never on the PowerShell command line.
+
+```powershell
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" show-result $file
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" --text-file $caption show-result $file --caption
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" sot-fe preview $env:SOT_WORKSPACE_ID $file
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" sot-fe docs $env:SOT_WORKSPACE_ID $page
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" sot-fe docs $env:SOT_WORKSPACE_ID $page --fe $frontend
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" --text-file $address sot-fe open-url
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" sot-fe shown
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" sot-fe reveal $env:SOT_WORKSPACE_ID $file
+& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" --text-file $notice sot-fe notify
+```
+
+After saving in Julia on Windows, call the first or second line immediately from
+PowerShell. The inline Julia shell command at the end is for Unix. For clipboard
+requests on Windows use the `/copy` fallback below.
+
 ## `--caption` — say what the figure IS
 
 Images only, drawn under the figure — write what you'd put under it in a

@@ -1,6 +1,6 @@
 # The same inventory and resource checks run on Unix and on the native Windows installer.
 function check_windows_skills(root)
-    names = ["julia-repl", "project-log", "sitrep", "sot-shared", "sot-status"]
+    names = ["julia-repl", "project-log", "show-result", "sitrep", "sot-shared", "sot-status"]
     @test issubset(names, readlines(ShipTools.CODEX_ROW_SKILL_LIST))
     @test read(joinpath(root, ".codex-plugin", "plugin.json"), String) == ShipTools.ROW_PLUGIN_MANIFEST
     skills = joinpath(root, "skills")
@@ -32,6 +32,11 @@ function check_windows_upgrade(root, publish)
     write(manifest, ShipTools.WINDOWS_HOOKS_MANIFEST)
     publish()
     @test read(manifest, String) == ShipTools.ROW_PLUGIN_MANIFEST
+    # A five-skill Windows install gains the full result skill, including its reference.
+    result = joinpath(skills, "show-result")
+    rm(result; recursive = true)
+    publish()
+    @test isfile(joinpath(result, "references", "from-frontend.md"))
     # A copied Unix cache has the same manifest, but would still offer the held skills.
     other = mkdir(joinpath(skills, "worktree"))
     write(joinpath(other, "SKILL.md"), "personal")

@@ -45,19 +45,16 @@ The window cannot share a selection with this session. Paste the text or give Co
 
 ## Row skills
 
-A Windows row adds `julia-repl`, `project-log`, `sitrep`, `sot-shared` and `sot-status` to
-the four global Codex skills. You can ask it to run a Julia file, add a journal entry,
-summarize the work, read a shared project or check which machines are connected.
-The installer leaves these five out of plain Codex with its default settings.
+A Windows row adds `julia-repl`, `project-log`, `show-result`, `sitrep`, `sot-shared` and
+`sot-status` to the four global Codex skills. Plain Codex with its default settings
+leaves out these six. Ask the row to preview a figure, open a page or tell you which
+file is in view. For a clipboard copy, ask for the text as the whole reply and type
+`/copy`. Direct copying needs a Unix terminal device.
 
-Two Unix skills are unavailable as a whole.
-
-- `show-result` copies text by writing to a Unix terminal device. A Windows row has no such
-  device. Ask for the text as a reply and type `/copy`. You can still ask to preview a file.
-- `worktree` makes the new session's handle from the folder name. Spaces and accented
-  letters in that name can prevent registration after the checkout is created. Git Bash
-  also cannot guarantee that a copied link stays a link. Open an existing checkout as a
-  separate row in the picker.
+The `worktree` skill remains unavailable. It makes a session handle from the folder
+name. Spaces and accented letters can prevent registration after the checkout is
+created. Git Bash also cannot guarantee that a copied link stays a link. Open an
+existing checkout as a separate row in the picker.
 
 ## What the host needs
 

@@ -247,11 +247,11 @@ publishes the first tree. An update checks all destination paths and one of the 
 pinned in `test/codex_tests.jl` before any rename. A hooks-only upgrade adds the complete skills
 folder and replaces the manifest last. A retry accepts an existing folder only if it matches the
 stage exactly. A refresh refuses an extra skill (including a Unix cache copied to Windows).
-Each changed file lands in one rename. Extra files stay, unchanged
+The update from five skills adds the complete `show-result` folder in one rename. Each changed file lands in one rename. Extra files stay, unchanged
 files keep their identity and there is no remove-first fallback. After an interruption some
 files can be new and others old. Run the installer again. A layout change needs a new publication rule. No Windows marketplace or personal
 plugin setting changes. Unix publication and migration keep their own rules.
-The Windows `sotd-c` shard must report exactly one `codex_windows` summary with eleven cases
+The Windows `sotd-c` shard must report exactly one `codex_windows` summary with twelve cases
 passed and none ignored. Its pinned npm Codex installation stays outside PATH. Only the offline
 prompt renderer uses it, with a private Codex home. Update the count in `rust.yml` with any change to that target's case count.
 

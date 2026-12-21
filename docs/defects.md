@@ -816,7 +816,9 @@ owned by `docs/CLAUDE.md`.
 
 - **CODEX-ROW-SKILL-DISCOVERY** [note] On 2026-12-20 the Codex 0.177.3 prompt renderer on Linux
   found zero, five and zero row skills in a scratch Windows cache before, during and after the row
-  overrides. A Linux stand-in for native jq reproduced false failures after successful REPL, preview
+  overrides. With `show-result` added, the same probe found zero, six and zero. The result
+  commands have a separate PowerShell case, with recorded replies from a stand-in. On Windows
+  clipboard copying still needs `/copy`. A Linux stand-in for native jq reproduced false failures after successful REPL, preview
   and shared change replies. It also made `shown` report the caller as another session.
   The shell now strips carriage returns from the fields it compares.
   The Windows shard checks the installed commands and the prompt inventory separately. The daemon's
@@ -824,7 +826,7 @@ owned by `docs/CLAUDE.md`.
   `--no-daemon` against plain Codex on both systems. In a live Windows row check a REPL result,
   preview, shared read and system status. Ask in ordinary words to create a project log and verify
   the skill reads its resources. The [Windows list](src/guide/codex-windows.md#Row-skills)
-  records the missing terminal copy and worktree support.
+  records the clipboard fallback and the reason the worktree skill stays out.
 
 - **CODEX-ROW-NO-SCROLLBACK** [note] `ccx` passes `--no-alt-screen` on fresh and resumed Codex launches, as verified
   with a stub. Keep open until a person uses a Codex row with this change and checks its scrollback, the view after
@@ -853,7 +855,7 @@ owned by `docs/CLAUDE.md`.
 - **WIN-SKILL-HASH-CRLF** [note] The Windows skill-folder hash: a CRLF checkout's copies differ from the list and are kept.
 - **MEMORY-FLAG-UNGUARANTEED** [note] The auto-memory flag (`memory.rs`, `--settings` key `autoMemoryDirectory`) has no
   guarantee of its own in the agents page; it is owned policy of the recipe, proved by `memory::tests::*`.
-- **CODEX-GLOBAL-SKILLS** [note] The seven Unix row skills now live in a cache-only plugin enabled by `ccx`. Windows enables five at launch.
+- **CODEX-GLOBAL-SKILLS** [note] The seven Unix row skills now live in a cache-only plugin enabled by `ccx`. Windows enables six at launch.
   The three messaging skills and the work-state plugin remain global. Their scope is still open.
 - **CODEX-INSTALL-REENABLES-HOOKS** [note] An installer review in November 2026 found that
   `codex plugin add sot-comm@sot-local` re-enables a work-state plugin disabled in personal settings.

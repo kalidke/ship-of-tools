@@ -344,7 +344,14 @@ function _publish_windows_row(stage, dst)
             names = readdir(from)
             exact && names != readdir(to) && refuse(to)
             for name in names
-                plan(joinpath(from, name), joinpath(to, name); exact)
+                child, target = joinpath(from, name), joinpath(to, name)
+                # The first Windows skills release had no result skill. Add its
+                # whole folder in one rename, leaving the other skills live.
+                if !exact && from == joinpath(src, "skills") && name == "show-result" && !ispath(_row_entry(target))
+                    push!(changes, (child, target))
+                else
+                    plan(child, target; exact)
+                end
             end
         else
             isfile(entry) || refuse(to)
@@ -374,7 +381,7 @@ function _publish_windows_row(stage, dst)
 end
 
 # A new Unix skill needs a Windows command check before it joins this list.
-const WINDOWS_ROW_SKILLS = ["julia-repl", "project-log", "sitrep", "sot-shared", "sot-status"]
+const WINDOWS_ROW_SKILLS = ["julia-repl", "project-log", "show-result", "sitrep", "sot-shared", "sot-status"]
 
 function _install_row_plugin(home, skillsrc = AGENT_SKILL_SRC; windows = Sys.iswindows())
     _publish_row_tree(joinpath(home, "plugins", "cache", "sot-local", "sot-row"); windows) do stage

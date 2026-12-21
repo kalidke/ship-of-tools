@@ -418,7 +418,7 @@ if ($LASTEXITCODE) { throw 'despawn failed' }
 }
 
 #[tokio::test]
-async fn the_row_overrides_alone_expose_the_five_skills_to_the_codex_prompt_renderer() {
+async fn the_row_overrides_alone_expose_the_six_skills_to_the_codex_prompt_renderer() {
     let _serial = SERIAL.lock().await;
     let env = mail_daemon("cxrender");
     install_hooks(&env);
@@ -452,7 +452,7 @@ async fn the_row_overrides_alone_expose_the_five_skills_to_the_codex_prompt_rend
             .map(|tail| tail.split(':').next().unwrap()).collect::<Vec<_>>();
         found.sort_unstable();
         let expected: &[&str] = if row {
-            &["julia-repl", "project-log", "sitrep", "sot-shared", "sot-status"]
+            &["julia-repl", "project-log", "show-result", "sitrep", "sot-shared", "sot-status"]
         } else { &[] };
         assert_eq!(found, expected, "row={row}: {result}");
     }
@@ -462,7 +462,26 @@ async fn the_row_overrides_alone_expose_the_five_skills_to_the_codex_prompt_rend
 #[tokio::test]
 async fn installed_skill_commands_through_windows_powershell_and_git_bash() {
     let _serial = SERIAL.lock().await;
-    let env = mail_daemon("cxskills");
+    let result = skill_commands("cxskills", "shared").await;
+    for marker in ["collected", "fresh-run accepted", "eval interrupted", "broadcast to 1",
+                   "applied 1 of 1", "test-build", "fresh Julia", "https://example.invalid/sample",
+                   "verified skill commands"] {
+        assert!(result.contains(marker), "missing {marker} in {result}");
+    }
+    assert!(result.lines().any(|s| s.len() == 32 && s.bytes().all(|b| b.is_ascii_hexdigit())), "{result}");
+}
+
+#[tokio::test]
+async fn installed_result_skill_through_windows_powershell_and_git_bash() {
+    let _serial = SERIAL.lock().await;
+    let result = skill_commands("cxresult", "result").await;
+    for marker in ["opened nothing", "this session", "verified result commands"] {
+        assert!(result.contains(marker), "missing {marker} in {result}");
+    }
+}
+
+async fn skill_commands(tag: &str, suite: &str) -> String {
+    let env = mail_daemon(tag);
     install_hooks(&env);
     let project = env.workspace_project_root.join(FOLDER);
     fs::create_dir_all(&project).unwrap();
@@ -472,21 +491,16 @@ async fn installed_skill_commands_through_windows_powershell_and_git_bash() {
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 if (![IO.Path]::IsPathRooted($env:SOT_GIT_BASH)) { throw 'no absolute Bash' }
-node skills.cjs prepare
+node skills.cjs prepare SUITE
 if ($LASTEXITCODE) { throw 'skill setup failed' }
 . .\calls.ps1
-node skills.cjs verify
+node skills.cjs verify SUITE
 if ($LASTEXITCODE) { throw 'skill check failed' }
 "#;
-    exercise_in(&env, "skills", script, &project).await;
+    exercise_in(&env, "skills", &script.replace("SUITE", suite), &project).await;
     let result = transcript(&project).await;
-    for marker in ["collected", "fresh-run accepted", "eval interrupted", "broadcast to 1",
-                   "applied 1 of 1", "test-build", "fresh Julia", "https://example.invalid/sample",
-                   "verified skill commands"] {
-        assert!(result.contains(marker), "missing {marker} in {result}");
-    }
-    assert!(result.lines().any(|s| s.len() == 32 && s.bytes().all(|b| b.is_ascii_hexdigit())), "{result}");
     env.kill_daemon_bounded().await;
+    result
 }
 
 fn install_hooks(env: &Env) {

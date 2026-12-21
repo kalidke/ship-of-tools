@@ -11,6 +11,8 @@ const native = file => path.resolve(file).replaceAll('\\', '/');
 const handle = 'session É';
 const text = '/one & two "quoted" $(no command) ` café';
 const row = process.env.SOT_WORKSPACE_ID;
+const result = process.argv[3] === 'result';
+const address = 'https://example.invalid/view?first=1&second=%24';
 const skills = path.join(process.env.CODEX_HOME, 'plugins/cache/sot-local/sot-row/0.1.0/skills');
 const skill = name => read(path.join(skills, name, 'SKILL.md'));
 const blocks = (name, lang) => [...skill(name).matchAll(/^ *```(\w+)\n([\s\S]*?)^ *```/gm)]
@@ -36,12 +38,16 @@ if (process.argv[2] === 'prepare') {
     .replace('"<campaign>"', '"demo"').replace('"<page-slug>"', '"one-test"')
     .replace('"<title>"', '"$(cat title)"');
   write('record.sh', 'set -eo pipefail\nexport PATH="/usr/bin:$PATH"\n' + log);
-  const calls = ['julia-repl','project-log','sitrep','sot-shared','sot-status']
+  const names = result ? ['show-result'] : ['julia-repl','project-log','sitrep','sot-shared','sot-status'];
+  const calls = names
     .flatMap(name => blocks(name, 'powershell')).join('\n').split('\n').filter(Boolean);
-  assert.equal(calls.length, 22);
-  // Preview is available independently of the Unix clipboard recipe. A CR on the
-  // reply's row id must not turn the caller's own preview into another session's.
-  calls.push('& $env:SOT_GIT_BASH "$env:SOT_COMM_HOME/bin/comm-windows.sh" sot-fe shown');
+  assert.equal(calls.length, result ? 9 : 22);
+  if (result) {
+    write('page É.html', '<p>test</p>');
+    write('address', address);
+    // An HTML argument to the wrapper explains where the page goes and sends no request.
+    calls.push(calls[0].replace('$file', '$relativePage'));
+  }
   for (const line of calls) assert.ok(line.startsWith('& $env:SOT_GIT_BASH '), line);
   write('calls.ps1', '\ufeff' + String.raw`
 $env:SOTD_BIN = (Join-Path $PWD 'answers').Replace('\','/')
@@ -55,12 +61,34 @@ $sets = Join-Path $PWD 'sets'
 $figure = 'figure É.txt'
 $fresh = Join-Path $PWD 'fresh.sh'
 $script = Join-Path $PWD 'record.sh'
-` + calls.map((line,i) => line + '\nif ($LASTEXITCODE) { throw "skill command ' + i + ' failed ($LASTEXITCODE)" }').join('\n'));
+` + (result ? String.raw`
+$file = $figure
+$relativePage = 'page É.html'
+$page = Join-Path $PWD $relativePage
+$frontend = 'chosen'
+$caption = $notice = $code
+$address = Join-Path $PWD 'address'
+` : '') + calls.map((line,i) => line + '\nif ($LASTEXITCODE) { throw "skill command ' + i + ' failed ($LASTEXITCODE)" }').join('\n'));
 } else {
   const frames = read('requests').trim().split('\n').map(s => JSON.parse(s));
   const payloads = op => frames.filter(f => f.op === op).map(f => f.payload);
   assert.ok(payloads('hello').length > 0);
   for (const hello of payloads('hello')) assert.equal(hello.name, handle);
+  if (result) {
+    const commands = payloads('fe.command.send');
+    assert.deepEqual(commands.map(c => c.cmd),
+      ['preview','preview','preview','docs','docs','open_url','reveal','notify']);
+    for (const i of [0,1,2,6]) assert.equal(commands[i].args.path, 'figure É.txt');
+    assert.equal(commands[1].args.caption, text);
+    assert.equal(commands[2].args.workspace, row);
+    for (const i of [3,4]) assert.equal(commands[i].args.path, native('page É.html'));
+    assert.equal(commands[4].target, 'fe@chosen');
+    assert.equal(commands[5].args.url, address);
+    assert.equal(commands[7].args.text, text);
+    assert.equal(payloads('fe.shown.read').length, 1);
+    console.log('verified result commands');
+    return;
+  }
   const runs = payloads('repl.execute');
   assert.equal(runs.length, 3);
   for (const run of runs) assert.equal(run.workspace_id, row);
