@@ -322,9 +322,14 @@ presses, that evening: each was seen working there (the mark for waiting mail wi
 input box, the sync's words with stand-ins for ssh), and so was everything the first run had seen working. The
 maintaining session ran the dry run of `sotd topology apply` from that build on the hub, and it named no
 change, where the installed candidate's named the three enabled tunnels. No person has used any of the seven.
-That run saw two more things wrong, neither fixed yet: where a pane's title is cut on its top border, the cut's
-mark touches the frame with no blank cell between, which came with the new border row; and after a file is
-deleted in the navigation pane the selection goes to the tree's root, which is older.
+That run saw two more things wrong, both fixed on `main` the same evening and used by no person: where a pane's
+title was cut on its top border, the cut's mark touched the frame with no blank cell between, which had come
+with the new border row, and the row now keeps a blank cell wherever its text meets the frame or the clock
+(BORDER-TEXT-TOUCHED-THE-FRAME, Closed); and after a file was deleted in the navigation pane the selection went
+to the tree's root, which was older, where it now goes to the row that takes the deleted row's place, else to
+the row before it, else to the folder, also when another program removes the file
+(DELETE-MOVED-THE-SELECTION-TO-THE-ROOT, Closed). Each was seen in the built window under a virtual display on
+Linux by the session that built it.
 A session that uses the shared workspace reported on 2026-12-17 a fault of it that the second candidate
 carries: between the server's answer to a person's change and the next read, the hub's answers held the change
 nowhere (SHARED-ANSWERED-CHANGE-ABSENT-UNTIL-THE-NEXT-READ, Closed). On `main` since 2026-12-20, used by no person
