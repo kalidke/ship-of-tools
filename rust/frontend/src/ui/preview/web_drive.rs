@@ -47,19 +47,18 @@ impl PaneView {
     /// Told only at a change, so a click on the window that took them back is not undone.
     fn follow_focus(&mut self, focused: bool) {
         if std::mem::replace(&mut self.focused, focused) != focused {
-            (self.keys, self.clicked_from) = (focused, None);
+            self.keys = focused;
             self.holder.with_view(|v| if focused { v.focus_view() } else { v.focus_parent() });
         }
     }
 
     /// A press on the window outside the page takes the keys back, from a page a click of the person's gave them to as well;
-    /// they stay with the window until the focus moves. Answers the pane such a click had taken the focus from, if any.
-    pub(in crate::ui) fn took_back(&mut self) -> Option<PaneFocus> {
+    /// they stay with the window until the focus moves.
+    pub(in crate::ui) fn took_back(&mut self) {
         self.keys = false;
         if self.shown() {
             self.holder.with_view(|v| v.focus_parent());
         }
-        self.clicked_from.take()
     }
 
     /// The window regained the OS focus: the page has the keys again where it had them.
@@ -83,7 +82,7 @@ impl PaneView {
         let was_shown = std::mem::replace(&mut self.placed, at).is_some();
         if at.is_none() {
             // a hidden view has lost the keys: the frame that shows it again gives them back where the focus is still here
-            (self.focused, self.keys, self.clicked_from) = (false, false, None);
+            (self.focused, self.keys) = (false, false);
         }
         self.holder.with_view(|v| match at {
             Some(_) if was_shown => {}
@@ -211,7 +210,11 @@ impl State {
     pub(in crate::ui) fn place_pane_page(&mut self, decided: bool, preview: ScreenRect, dialog: bool, help: Option<ScreenRect>) {
         self.pane_page.pane_is(pane_rect(preview));
         let at = pane_page_bounds(decided, preview, dialog, help);
-        let focused = at.is_some() && self.focus_prompts.focus() == PaneFocus::Preview;
+        let on_preview = self.focus_prompts.focus() == PaneFocus::Preview;
+        if !on_preview {
+            self.pane_page.clicked_from = None;
+        }
+        let focused = at.is_some() && on_preview;
         if !focused {
             self.pane_page.follow_focus(false);
         }
@@ -253,7 +256,10 @@ impl State {
     /// A press on the window outside the page: the keys are the window's again, and the focus a click into the page moved is back
     /// on the pane it was taken from, where that pane is still drawn; a pane the press is in then takes it as at any press.
     pub(in crate::ui) fn take_keys_from_page(&mut self) {
-        let Some(from) = self.pane_page.took_back() else { return };
+        let from = self.page_clicked_from();
+        self.pane_page.took_back();
+        self.pane_page.clicked_from = None;
+        let Some(from) = from else { return };
         let rects = self.pane_rects;
         let rect = match from {
             PaneFocus::NavTree => rects.nav,
@@ -265,6 +271,17 @@ impl State {
             self.set_focus(from);
             self.window.request_redraw();
         }
+    }
+
+    /// The pane a wheel step over the window scrolls: the focused one, and after a click into the shown page the pane the click
+    /// took the focus from, since a step over the page is the page's and never reaches the window.
+    pub(in crate::ui) fn wheel_pane(&self) -> PaneFocus {
+        self.page_clicked_from().filter(|_| self.pane_page.shown()).unwrap_or(self.focus_prompts.focus())
+    }
+
+    /// The pane a click into the page took the focus from, while the focus is still where the click put it.
+    fn page_clicked_from(&self) -> Option<PaneFocus> {
+        self.pane_page.clicked_from.filter(|_| self.focus_prompts.focus() == PaneFocus::Preview)
     }
 
     /// Runs each window key the page told, as if typed in the preview pane (the window's focus moves there).

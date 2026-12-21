@@ -168,6 +168,9 @@ impl ApplicationHandler for FixturesDriver {
             ("a_repeat_follows_its_press", State::a_repeat_follows_its_press),
             ("the_help_chord_told_from_a_page_shows_the_actions_box_over_it", State::the_help_chord_told_from_a_page_shows_the_actions_box_over_it),
             ("a_click_into_the_page_moves_the_focus_to_its_pane_and_a_click_outside_moves_it_back", State::a_click_into_the_page_moves_the_focus_to_its_pane_and_a_click_outside_moves_it_back),
+            ("a_click_outside_gives_the_focus_back_after_the_page_was_hidden", State::a_click_outside_gives_the_focus_back_after_the_page_was_hidden),
+            ("a_click_into_the_page_is_heard_before_the_press_that_follows_it", State::a_click_into_the_page_is_heard_before_the_press_that_follows_it),
+            ("the_pane_a_click_left_is_forgotten_when_the_focus_moves_and_unused_when_not_drawn", State::the_pane_a_click_left_is_forgotten_when_the_focus_moves_and_unused_when_not_drawn),
             ("the_actions_that_pass_their_key_on", State::the_actions_that_pass_their_key_on),
         ] {
             if self.outcome.as_ref().is_some_and(|r| r.is_ok()) {
@@ -313,7 +316,7 @@ fn a_close_request_cuts_in_first(
 }
 
 fn run_state_fixtures(state: &mut State) -> Result<()> {
-    let fixtures: [(&str, fn(&mut State) -> Result<()>); 95] = [
+    let fixtures: [(&str, fn(&mut State) -> Result<()>); 97] = [
         // First: the window's start-up picture is still the preview's.
         (
             "primary_u_over_the_start_picture_says_the_preview_shows_no_file",
@@ -494,6 +497,8 @@ fn run_state_fixtures(state: &mut State) -> Result<()> {
         ("focus_onto_a_page_pane_gives_the_page_the_keys", State::focus_onto_a_page_pane_gives_the_page_the_keys),
         ("a_click_on_the_window_takes_the_keys_back", State::a_click_on_the_window_takes_the_keys_back),
         ("a_page_hidden_and_shown_again_gets_the_keys_back", State::a_page_hidden_and_shown_again_gets_the_keys_back),
+        ("the_wheel_scrolls_the_pane_a_click_into_the_page_left", State::the_wheel_scrolls_the_pane_a_click_into_the_page_left),
+        ("a_click_into_the_home_page_moves_no_focus", State::a_click_into_the_home_page_moves_no_focus),
     ];
     // Every fixture runs and reports; the child fails after the last if any failed.
     let mut failed = Vec::new();

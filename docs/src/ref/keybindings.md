@@ -56,7 +56,8 @@ F5, and Ctrl+`=`, Ctrl+`-` and Ctrl+`0` (the window's text size, not the page's 
   of this table that sits elsewhere reaches the page.
 - A click into the page moves the focus to the preview pane, and its border lights as with a focus key. A click on the
   window outside the page gives the keyboard back to the window, and the focus back to the pane the click into the page
-  took it from.
+  took it from, where that pane is still on the screen and no key has moved the focus since; otherwise the focus stays
+  where it is. Until the focus moves, the wheel outside the page goes on scrolling the pane the click took it from.
 
 ## Configuration
 

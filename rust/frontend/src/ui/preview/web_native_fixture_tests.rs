@@ -443,49 +443,162 @@ impl State {
     /// is in it. The event from a view that is not shown changes nothing.
     #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
     pub(in crate::ui) fn a_click_into_the_page_moves_the_focus_to_its_pane_and_a_click_outside_moves_it_back(&mut self, event_loop: &winit::event_loop::ActiveEventLoop) -> Result<()> {
-        use winit::event::{ElementState, MouseButton};
         let (_sent, made, probe) = self.pane_page_shown()?;
         self.set_focus(PaneFocus::NavTree);
         self.redraw()?;
         let given = || probe.calls().iter().filter(|c| **c == Call::FocusView).count();
         let before = given();
-        let click_in = |s: &mut Self| {
-            made.borrow()[0].events.push(sot_webview::Event::TookKeys);
-            s.drain_pane_view();
-        };
-        let click_out = |s: &mut Self, pane: ratatui::layout::Rect| {
-            let (x, y) = (pane.x as f32 + pane.width as f32 / 2.0, pane.y as f32 + pane.height as f32 / 2.0);
-            s.pointer.moved_to((s.canvas.origin_x() + x * s.canvas.cell_w(), s.canvas.origin_y() + y * s.canvas.cell_h()));
-            for state in [ElementState::Pressed, ElementState::Released] {
-                crate::ui::input::mouse::mouse_input(s, event_loop, state, MouseButton::Left);
-            }
-        };
         // a second click, with the keys there already, changes nothing
         for click in 1..=2 {
-            click_in(self);
+            self.click_into_the_page(&made);
             anyhow::ensure!(self.focus_prompts.focus() == PaneFocus::Preview, "after click {click} into the page the focus is on {:?}", self.focus_prompts.focus());
             anyhow::ensure!(self.help_context().pane == crate::ui::input::help::Pane::Preview, "the help context did not follow click {click}");
             self.redraw()?;
         }
         anyhow::ensure!(given() == before, "the page, which took the keys itself, was given them again: {:?}", probe.calls());
         // a press on the navigation pane, which starts nothing of its own
-        click_out(self, self.pane_rects.nav);
+        self.press_on(event_loop, self.pane_rects.nav);
         anyhow::ensure!(self.focus_prompts.focus() == PaneFocus::NavTree, "a click outside left the focus on {:?}", self.focus_prompts.focus());
         self.redraw()?;
         anyhow::ensure!(probe.calls().last() == Some(&Call::FocusParent) && given() == before, "a click outside did not give the window the keys: {:?}", probe.calls());
         // a press in the agent pane, which takes the focus at any press
-        click_in(self);
+        self.click_into_the_page(&made);
         self.redraw()?;
         anyhow::ensure!(self.focus_prompts.focus() == PaneFocus::Preview, "a later click into the page left the focus on {:?}", self.focus_prompts.focus());
         self.pane_rects.llm = self.pane_rects.repl; // this window's layout has no agent pane: the press finds one where the drawer is
-        click_out(self, self.pane_rects.llm);
+        self.press_on(event_loop, self.pane_rects.llm);
         anyhow::ensure!(self.focus_prompts.focus() == PaneFocus::Llm, "a click in the agent pane left the focus on {:?}", self.focus_prompts.focus());
         // a view that is not shown tells nothing the window follows
         self.pane_page.place(None);
-        click_in(self);
+        self.click_into_the_page(&made);
         anyhow::ensure!(self.focus_prompts.focus() == PaneFocus::Llm, "a view that is not shown moved the focus to {:?}", self.focus_prompts.focus());
         // the press in the agent pane selected there: one elsewhere leaves the next fixture none
-        click_out(self, self.pane_rects.nav);
+        self.press_on(event_loop, self.pane_rects.nav);
+        Ok(())
+    }
+
+    /// What the view tells of a person's click into the page, heard as the frame hears it.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    fn click_into_the_page(&mut self, made: &Made) {
+        made.borrow()[0].events.push(sot_webview::Event::TookKeys);
+        self.drain_pane_view();
+    }
+
+    /// A left click in the middle of `pane`, through the window's own handler.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    fn press_on(&mut self, event_loop: &winit::event_loop::ActiveEventLoop, pane: ratatui::layout::Rect) {
+        let (x, y) = (pane.x as f32 + pane.width as f32 / 2.0, pane.y as f32 + pane.height as f32 / 2.0);
+        self.pointer.moved_to((self.canvas.origin_x() + x * self.canvas.cell_w(), self.canvas.origin_y() + y * self.canvas.cell_h()));
+        for state in [winit::event::ElementState::Pressed, winit::event::ElementState::Released] {
+            crate::ui::input::mouse::mouse_input(self, event_loop, state, winit::event::MouseButton::Left);
+        }
+    }
+
+    /// The page hidden and shown again after a click into it (another page shown in its place, the close question come and
+    /// gone) leaves the record of the pane the click took the focus from: a press outside gives that pane the focus back.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn a_click_outside_gives_the_focus_back_after_the_page_was_hidden(&mut self, event_loop: &winit::event_loop::ActiveEventLoop) -> Result<()> {
+        let (_sent, made, probe) = self.pane_page_shown()?;
+        let hides = || probe.calls().iter().filter(|c| **c == Call::Hide).count();
+        for hidden_by in ["another page", "the close question"] {
+            self.set_focus(PaneFocus::NavTree);
+            self.redraw()?;
+            self.click_into_the_page(&made);
+            self.redraw()?;
+            let before = hides();
+            if hidden_by == "another page" {
+                self.preview_source.install("text/html".into(), b"<p>b".to_vec(), Some("files:site/b.html".into()), None, None);
+                self.sync_pane_web();
+                self.redraw()?;
+                self.on_pane_opened(HUB.to_string(), Ok(URL.to_string()));
+            } else {
+                anyhow::ensure!(self.focus_prompts.ask_quit(true), "no close question");
+                self.redraw()?;
+                let _ = self.focus_prompts.cancel();
+            }
+            self.redraw()?;
+            anyhow::ensure!(hides() > before && self.pane_page.shown(), "{hidden_by} did not hide the page and show it again: {:?}", probe.calls());
+            anyhow::ensure!(self.focus_prompts.focus() == PaneFocus::Preview, "{hidden_by} moved the focus to {:?}", self.focus_prompts.focus());
+            self.press_on(event_loop, self.pane_rects.nav);
+            anyhow::ensure!(self.focus_prompts.focus() == PaneFocus::NavTree, "after {hidden_by} a click outside left the focus on {:?}", self.focus_prompts.focus());
+        }
+        Ok(())
+    }
+
+    /// The pane a click into the page took the focus from is forgotten once the focus has moved away from the page, and it is
+    /// given nothing where it is no longer drawn: a press on the navigation pane then leaves the focus on the preview.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn the_pane_a_click_left_is_forgotten_when_the_focus_moves_and_unused_when_not_drawn(&mut self, event_loop: &winit::event_loop::ActiveEventLoop) -> Result<()> {
+        let (_sent, made, _probe) = self.pane_page_shown()?;
+        self.set_focus(PaneFocus::NavTree);
+        self.redraw()?;
+        self.click_into_the_page(&made);
+        self.redraw()?;
+        for to in [PaneFocus::NavTree, PaneFocus::Preview] {
+            self.set_focus(to);
+            self.redraw()?;
+        }
+        self.press_on(event_loop, self.pane_rects.nav);
+        anyhow::ensure!(self.focus_prompts.focus() == PaneFocus::Preview, "a pane the focus had left since was given it back: {:?}", self.focus_prompts.focus());
+        // from the drawer, closed while the page has the keys
+        if !self.layout_help.drawer().is_open() {
+            let _ = self.layout_help.toggle_drawer(DrawerContent::Repl, PaneFocus::Preview);
+        }
+        self.set_focus(PaneFocus::Repl);
+        self.redraw()?;
+        self.click_into_the_page(&made);
+        let drawer = self.layout_help.drawer();
+        anyhow::ensure!(drawer.is_open() && self.pane_rects.repl.height > 0, "no drawer was drawn: {drawer:?}");
+        let _ = self.layout_help.toggle_drawer(drawer, PaneFocus::Preview);
+        self.redraw()?;
+        anyhow::ensure!(self.pane_rects.repl.height == 0, "the closed drawer is still drawn: {:?}", self.pane_rects);
+        self.press_on(event_loop, self.pane_rects.nav);
+        anyhow::ensure!(self.focus_prompts.focus() == PaneFocus::Preview, "a pane that is not drawn was given the focus: {:?}", self.focus_prompts.focus());
+        Ok(())
+    }
+
+    /// A click into the page and then one on the window, both before the next frame: the press hears the click's event first, so
+    /// the window ends with the keys and the focus on the pane the click took it from.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn a_click_into_the_page_is_heard_before_the_press_that_follows_it(&mut self, event_loop: &winit::event_loop::ActiveEventLoop) -> Result<()> {
+        let (_sent, made, probe) = self.pane_page_shown()?;
+        self.set_focus(PaneFocus::NavTree);
+        self.redraw()?;
+        made.borrow()[0].events.push(sot_webview::Event::TookKeys);
+        self.press_on(event_loop, self.pane_rects.nav);
+        self.drain_pane_view();
+        self.redraw()?;
+        anyhow::ensure!(self.focus_prompts.focus() == PaneFocus::NavTree, "the click heard after the press left the focus on {:?}", self.focus_prompts.focus());
+        anyhow::ensure!(!self.pane_page.keys && probe.calls().last() == Some(&Call::FocusParent), "the window did not end with the keys: {:?}", probe.calls());
+        Ok(())
+    }
+
+    /// The wheel over the window goes on scrolling the pane a click into the page took the focus from (the Julia drawer here), and
+    /// once the focus is on the page by a key it scrolls none.
+    #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
+    pub(in crate::ui) fn the_wheel_scrolls_the_pane_a_click_into_the_page_left(&mut self) -> Result<()> {
+        let (_sent, made, _probe) = self.pane_page_shown()?;
+        self.a_long_repl_log()?;
+        let mut turned = |s: &mut Self| -> Result<u16> {
+            let before = s.repl_model.scroll();
+            s.pointer.clear_residue();
+            crate::ui::input::mouse::mouse_wheel(s, winit::keyboard::ModifiersState::empty(), winit::event::MouseScrollDelta::LineDelta(0.0, 1.0));
+            for _ in 0..3 {
+                s.redraw()?;
+            }
+            Ok(s.repl_model.scroll() - before)
+        };
+        let rows = turned(self)?;
+        anyhow::ensure!(rows > 0, "the wheel does not scroll the focused drawer");
+        self.click_into_the_page(&made);
+        self.redraw()?;
+        anyhow::ensure!(self.focus_prompts.focus() == PaneFocus::Preview, "the click left the focus on {:?}", self.focus_prompts.focus());
+        anyhow::ensure!(turned(self)? == rows, "after a click into the page the wheel no longer scrolled the drawer");
+        for to in [PaneFocus::NavTree, PaneFocus::Preview] {
+            self.set_focus(to);
+            self.redraw()?;
+        }
+        anyhow::ensure!(turned(self)? == 0, "with the page focused by a key the wheel scrolled the drawer");
         Ok(())
     }
 

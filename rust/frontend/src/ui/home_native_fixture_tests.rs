@@ -395,6 +395,24 @@ impl State {
         Ok(())
     }
 
+    /// A click into the home page, which has the keys while it shows, is nothing to the window: the page stays, the view is told
+    /// nothing, and the pane that has the focus under it keeps it.
+    #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
+    pub(in crate::ui) fn a_click_into_the_home_page_moves_no_focus(&mut self) -> Result<()> {
+        let (_sent, made) = self.home_fixture(None);
+        self.set_focus(PaneFocus::NavTree);
+        self.home_event(home::Event::Granted(Ok(URL.to_string())));
+        self.home_event(home::Event::Toggle);
+        let (events, probe) = (made.borrow()[0].events.clone(), made.borrow()[0].probe.clone());
+        let before = probe.calls();
+        events.push(sot_webview::Event::TookKeys);
+        anyhow::ensure!(self.drain_home_view().is_empty() && self.home.shown(), "the click ended the home page");
+        anyhow::ensure!(probe.calls() == before, "the click told the view something: {:?}", probe.calls());
+        anyhow::ensure!(self.focus_prompts.focus() == PaneFocus::NavTree, "the click moved the focus to {:?}", self.focus_prompts.focus());
+        self.home_event(home::Event::Toggle);
+        Ok(())
+    }
+
     /// On Linux under X11 with the helper built beside this program's target folder, the home base runs through the real
     /// helper: a press starts it and loads the granted page, the cut hides it, the view's end (the helper killed) is told and
     /// the next press starts another, and dropping the view ends the helper. Skipped, saying so, where no helper is built, unless `WEBVIEW_HELPER_REQUIRED` is set, which the hosted job sets after it builds the helper: then a missing helper fails it.
