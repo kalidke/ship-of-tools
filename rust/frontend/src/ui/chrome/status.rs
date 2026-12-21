@@ -201,26 +201,6 @@ pub(in crate::ui) fn nav_pinned_rows(
     (pane_height - rows.len(), rows, drawn)
 }
 
-/// Middle-truncate `s` to at most `max` chars, biasing the tail so a path's
-/// basename + extension stay visible (`src/very/long/Mod…Name.jl`). Returns
-/// `s` unchanged when it already fits. The full name is always recoverable
-/// via Ctrl+C in NavTree (copies the absolute path).
-pub(in crate::ui) fn middle_truncate(s: &str, max: usize) -> String {
-    let chars: Vec<char> = s.chars().collect();
-    if chars.len() <= max {
-        return s.to_string();
-    }
-    if max <= 3 {
-        return chars.iter().take(max).collect();
-    }
-    let keep = max - 1; // one cell for the ellipsis
-    let head = keep / 2; // favour the tail so the extension survives
-    let tail = keep - head;
-    let head_s: String = chars.iter().take(head).collect();
-    let tail_s: String = chars.iter().skip(chars.len() - tail).collect();
-    format!("{head_s}…{tail_s}")
-}
-
 /// Query the OS for the primary battery's charge level and return a short
 /// chrome label like `85%`, or `+85%` while charging (the leading `+` marks a
 /// charging state). Returns `None` when there's no battery (desktop / CI) or

@@ -43,7 +43,7 @@ fn pane_context_controls_actions_and_binding_search() {
     let h = owner.help();
     assert!(h.actions(&b).contains(&Action::PreviewPngZoomIn));
     assert_eq!(h.context(), &c); // searching doesn't replace the origin context
-    assert!(border(&c, &b, 100).contains(&b.first_label(Action::PreviewPngZoomIn)));
+    assert!(border(&c, &b, 100).unwrap().contains(&b.first_label(Action::PreviewPngZoomIn)));
 }
 /// A hidden folder (e.g. a Julia depot) is a legitimate workspace root,
 /// so the picker must offer the same hidden toggle Files mode has --
@@ -79,17 +79,17 @@ fn input_and_pagination_suppress_unrelated_actions() {
     assert!(!c.allows(Action::Quit));
 }
 #[test]
-fn border_keeps_help_and_never_overflows() {
+fn border_is_whole_or_nothing_and_never_overflows() {
     let b = KeyBindings::defaults();
+    // The label is OS-rendered (glyphs on macOS), so derive the expectation.
+    let help = format!("{} Help", b.first_label(Action::ToggleHelp));
+    let help_w = unicode_width::UnicodeWidthStr::width(help.as_str());
     for width in 0..100 {
         let s = border(&Context::default(), &b, width);
-        assert!(unicode_width::UnicodeWidthStr::width(s.as_str()) <= width);
+        assert_eq!(s.is_some(), width >= help_w, "{width} columns");
+        assert!(s.is_none_or(|s| unicode_width::UnicodeWidthStr::width(s.as_str()) <= width));
     }
-    // The label is OS-rendered (glyphs on macOS), so derive the expectation.
-    assert_eq!(
-        border(&Context::default(), &b, 12),
-        format!("{} Help", b.first_label(Action::ToggleHelp))
-    );
+    assert_eq!(border(&Context::default(), &b, help_w), Some(help));
 }
 #[test]
 fn confirmation_help_exposes_only_the_active_decision() {

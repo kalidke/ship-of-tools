@@ -253,29 +253,6 @@ fn narrow_pane_never_cuts_the_choice() {
 }
 
 #[test]
-fn middle_truncate_keeps_short_strings() {
-    assert_eq!(middle_truncate("short.jl", 20), "short.jl");
-    assert_eq!(middle_truncate("exact", 5), "exact");
-}
-
-#[test]
-fn middle_truncate_preserves_extension_in_tail() {
-    let out = middle_truncate("src/very/long/path/MyLongModuleName.jl", 18);
-    assert_eq!(out.chars().count(), 18);
-    assert!(out.contains('…'));
-    // tail-biased: the extension survives the cut
-    assert!(out.ends_with(".jl"), "got {out:?}");
-    assert!(out.starts_with("src/"), "got {out:?}");
-}
-
-#[test]
-fn middle_truncate_degenerate_widths() {
-    assert_eq!(middle_truncate("abcdef", 3), "abc");
-    assert_eq!(middle_truncate("abcdef", 1), "a");
-    assert_eq!(middle_truncate("abcdef", 0), "");
-}
-
-#[test]
 fn version_label_shows_both_halves_even_when_they_match() {
     // Always-both: the matching case must still print `be`, otherwise
     // the field you're watching is invisible exactly when it's healthy.

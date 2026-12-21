@@ -94,6 +94,9 @@ impl StatusLine {
         false
     }
 
+    /// Whether a word holds the line at `now`, as `held` says, without dropping an elapsed hold.
+    pub(in crate::ui) fn is_held(&self, now: Instant) -> bool { self.sticky_until.is_some_and(|until| now < until) }
+
     /// The idle tick: true once, when a hold has elapsed at `now` (the caller rebuilds the line).
     pub(in crate::ui) fn expire_hold(&mut self, now: Instant) -> bool {
         match self.sticky_until {

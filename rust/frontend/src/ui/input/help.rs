@@ -226,16 +226,20 @@ pub use super::layout_help::Help;
 #[cfg(test)]
 use super::layout_help::{PEEK_FADE, PEEK_HOLD};
 
-/// Fit complete hints. Keep the help entry even when the pane is narrow.
-pub fn border(context: &Context, bindings: &KeyBindings, width: usize) -> String {
+/// The hints that fit `width`, the help entry always among them, whole: `None` where even the help entry does not fit, so a
+/// caller never shows a hint cut.
+pub fn border(context: &Context, bindings: &KeyBindings, width: usize) -> Option<String> {
+    let hints = border_hints(context, bindings, width);
+    (unicode_width::UnicodeWidthStr::width(hints.as_str()) <= width).then_some(hints)
+}
+
+/// The hints that fit `width`, and the help entry always, so the text is wider than `width` only where the help entry alone is.
+fn border_hints(context: &Context, bindings: &KeyBindings, width: usize) -> String {
     if context.pane == Pane::Help {
-        return truncate(
-            &format!(
-                "{} Return · {} Scope",
-                bindings.first_label(Action::HelpClose),
-                bindings.first_label(Action::HelpScope)
-            ),
-            width,
+        return format!(
+            "{} Return · {} Scope",
+            bindings.first_label(Action::HelpClose),
+            bindings.first_label(Action::HelpScope)
         );
     }
     let help = format!("{} Help", bindings.first_label(Action::ToggleHelp));
@@ -282,7 +286,7 @@ pub fn border(context: &Context, bindings: &KeyBindings, width: usize) -> String
         }
     }
     hints.push(help);
-    truncate(&hints.join(" · "), width)
+    hints.join(" · ")
 }
 pub fn truncate(s: &str, width: usize) -> String {
     let mut out = String::new();

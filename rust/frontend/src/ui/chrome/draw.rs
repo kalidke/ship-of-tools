@@ -153,7 +153,7 @@ impl State {
         let mut view = ChromeView {
             layout_preset: &layout_preset, drawer_open, drawer_full, maximize_slot, nav_logo_row, focus, mode,
             nav_prompt_line: &nav_prompt_line, lease_notice, nav_line: &nav_line, owed_line: &owed_line,
-            status: &status, tree_empty, contrast_dim, concept_status: &concept_status,
+            status: &status, status_held: self.status.is_held(std::time::Instant::now()), tree_empty, contrast_dim, concept_status: &concept_status,
             last_key: &last_key, nav_spill_active, preview_name: &preview_name,
             pinned_preview_node_id: self.nav_cursor.pinned(), drawer, chat_body: chat_body.as_ref(), chat_title: &chat_title, chat_compose: chat_compose.as_ref(), chat_foot: 0, chat_body_end: (0, 0), monitor_host_connected,
             monitor_host_label: &monitor_host_label, repl_input: &repl_input, repl_lines: &repl_lines,

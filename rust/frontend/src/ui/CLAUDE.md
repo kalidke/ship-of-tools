@@ -1736,11 +1736,10 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   the drawer alone and restores to the full height; the wide-preview key over one hides the agent column, so the
   covered columns are all of them and the drawer fills the window. A full drawer covers the nav pane, which carries the
   status line, so while the nav is not laid out (a full-height or a maximized drawer; a maximized agent pane or preview
-  still shows it nowhere) the status line is drawn on the drawer's own top border (`ChromeView::border_status`): the
+  still shows it nowhere) the status line is drawn on the drawer's own top border by the one function that fits a border row (below): the
   same words, in the one place that owns their holding and rewriting (`StatusLine`), without the nav's `status: `
-  label, as the first row of `status_spans` from the end of the drawer's title (or the focus hint's lead) to the next
-  pane's border, the key hint giving way; the row is wrapped to leave ` …` room, which follows it when more rows do,
-  and a room with no word to show shows nothing. A message longer than that is cut there for good once its 10-second
+  label, as one row (`cell_row`) at the right of the border, cut with `…` where the room is short, and nothing where
+  fewer than 4 cells of it would show. A message longer than that is cut there for good once its 10-second
   hold ends and the connection line replaces it; before that, the drawer at its own height shows it whole in the nav.
   No word ends full height (a refused post's reason, a copy, the REPL's `Primary+l`, a notify). Only an answer that is
   the preview does, decided by what the last frame drew (`State::reveal_preview`: no preview pane drawn, while some
@@ -1753,9 +1752,8 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   column at all (`State::preview_possible`) is the person's choice and has nothing to uncover: the drawer keeps its
   height, `Primary+u` posts as it always did (the file the preview source holds, which follows the nav cursor), and an
   opened picture says `picture not shown: this layout has no preview pane` (`settle_chat_picture`). The border's words
-  take the room from the drawer's title (the focus hint's lead when it has the focus, giving way on its own): with the
-  focus elsewhere the title is cut to its first word where the whole one would leave the words cut or lost
-  (`ChromeView::paint`), so beside the agent pane the words show from about 56 columns on the laptop layout. While Help is over the
+  take the room from the drawer's title only while a word holds the line (`StatusLine::is_held`); the idle connection line
+  is claimed after the title (below). While Help is over the
   drawer the Chat's keys are not live, so none of this is reached. A search of the key and click paths found no other
   that puts something in the preview while the nav, which would move its cursor, is covered; what the daemon or an
   agent sends (`show-result`, a preview command, a changed file) is nobody at this window asking and leaves the height.
@@ -1775,12 +1773,33 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   `an_uncovered_preview_ends_the_full_height_and_maximize_and_the_key_goes_full_again`,
   `chrome::view::tests::{every_tenant_fills_the_rect_a_full_height_drawer_stands_in,
   the_status_line_is_on_the_full_drawers_border_and_in_the_nav_otherwise, a_long_status_is_cut_on_the_border_and_whole_in_the_nav,
-  the_borders_words_fill_their_room_and_keep_their_marker, the_words_on_the_border_take_the_room_from_the_title_beside_the_agent_pane}`
-  (widths 46 to 200; 56 to 70 with the focus on the agent pane) and the native State fixture
+  the_borders_words_fill_their_room_and_keep_their_marker, a_held_word_outranks_the_drawers_title_and_the_idle_line_does_not}`
+  (widths 46 to 200; 56 to 90 with the focus on the agent pane) and the native State fixture
   `a_full_height_drawer_shrinks_only_for_an_answer_that_is_the_preview` (a refused post, a copy, a notify and the REPL's
   `Primary+l` leave the height; `Primary+o`, the picture's arrival after the drawer went full again, and `Primary+u`
   end it, in a full and in a maximized drawer; a drawn preview is not said covered; in a layout with no preview pane a picture asked for leaves the full height and says it
   cannot be shown, and the post key goes on as before).
+- Every pane's top border row is fitted once, by `chrome::border_row::fit`, from the pane's interior cells less the cells the clock
+  and the battery take of the row (`ChromeView::clock_spans`, the one place that measures them), and written by
+  `ChromeView::paint_border_row`; no other painter writes the row, so a cell no piece covers keeps the wireframe's glyph, a
+  junction included. The order of claim: the pane's name (`help::Context::title` with the keys in the pane, its short name
+  without), never cut; a status word that answers a person's action while it holds the line, on the drawer's border where the
+  nav is not laid out; the pane's title (the Chat drawer's step, channel and state, the preview's file and its pin, the
+  Monitor's host; the nav's `mode:` and the REPL's `julia` without the keys); the idle status words, the connection line; the key
+  hint (`help::border`). A piece that does not fit whole is cut from its end with `…`, a file's name from its middle so its end
+  and its pin stay, by one cut (`border_row::cut`) that counts display cells and puts the mark on a cut of any size; a piece is
+  left out where fewer than `MIN_CUT` (4) cells of it would show, which is the least that tells a file's name from its folder;
+  the hint alone is never cut, whole or absent; the status words keep one cell of the frame between them and the pieces at the left. Pinned by `chrome::view::tests::every_panes_border_row_is_fitted_once_by_one_rule`
+  (every pane and drawer, with and without the keys, a plain, a double-width, a pinned and no title, a window at its own
+  height, at full height with the connection line and with a held word, and maximized against the clock, at every fourth width
+  from 40 to 230 columns: the name whole, the order, the hint whole or absent, the mark, the file's end and its pin, no piece
+  under the clock, every uncovered cell the frame's, a cell of it between the status words and the rest) and `border_row::tests`. Limits: below the name's width the name is
+  clamped with no mark; a double-width glyph that does not fit leaves a cell of a cut empty, so a cut can show 3 cells at the
+  floor; with a file shown the preview's own key hints are seldom visible, since the hint is claimed last (the help key shows
+  them); the nav's `mode:` and the REPL's `julia` are not on the line while the pane has the keys, the name saying them; the
+  help drawer's border and every layout that puts a pane at the clock are covered by the sweep, a layout with the preview or the
+  drawer in the last column only through the maximized pane; no person has seen it in a window
+  (CHAT-TITLE-COVERED-WHILE-THE-PANEL-HAS-THE-KEYS).
 - Maximize follows focus, yields to a leave line without clearing, and leaves spatial navigation on the preset.
   Context-admitted restore peels maximize before gated wide restoration. Wide enable bounces only Llm; admitted
   agent reveal clears wide before focus/paste without dismissing prompts. Help resets browsing, saves only the first

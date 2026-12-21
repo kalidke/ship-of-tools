@@ -10,6 +10,7 @@ mod panes;
 mod replies;
 mod spill;
 mod battery_gauge;
+mod border_row;
 mod status;
 mod status_line;
 mod strip;

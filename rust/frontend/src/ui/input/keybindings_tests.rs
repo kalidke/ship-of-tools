@@ -242,7 +242,7 @@ fn enter_and_shift_enter_resolve_in_every_context_and_the_chat_border_names_them
         assert_eq!((resolve(&context, false), resolve(&context, true)), (enter, shift_enter), "{name}");
     }
     let hint = format!("{} {}", b.first_label(Action::ChatSend), Action::ChatSend.spec().label);
-    assert!(border(&pane(Pane::Chat), &b, 100).starts_with(&hint), "the Chat border names Enter first");
+    assert!(border(&pane(Pane::Chat), &b, 100).unwrap().starts_with(&hint), "the Chat border names Enter first");
 }
 
 /// The Primary+c chords belong to the Chat's copy in the Chat tenant alone (K1): the agent pane's, the Terminal's, the
@@ -832,9 +832,9 @@ fn the_chat_border_names_the_chord_and_goes_quiet_while_the_picker_is_open() {
     use crate::ui::input::help::{border, Context, Pane};
     let b = KeyBindings::defaults();
     let chat = Context { pane: Pane::Chat, ..Context::default() };
-    let shown = border(&chat, &b, 200);
+    let shown = border(&chat, &b, 200).unwrap();
     assert!(shown.contains(&format!("{} {}", b.first_label(Action::ChatSetup), Action::ChatSetup.spec().label)), "{shown}");
-    let picking = border(&Context { chat_picking: true, ..chat }, &b, 200);
+    let picking = border(&Context { chat_picking: true, ..chat }, &b, 200).unwrap();
     assert!(!picking.contains("Post") && !picking.contains(&Action::ChatSetup.spec().label.to_string()), "{picking}");
 }
 
@@ -870,7 +870,7 @@ fn no_key_name_in_the_window_has_a_capital_letter_key() {
     }
     // The hint border of every pane, as the Help overlay and drawer name the same chords.
     for pane in [Pane::Nav, Pane::Preview, Pane::Repl, Pane::Agent, Pane::Terminal, Pane::Monitor, Pane::Chat, Pane::Help] {
-        texts.push(border(&Context { pane, ..Context::default() }, &b, 300));
+        texts.push(border(&Context { pane, ..Context::default() }, &b, 300).unwrap());
     }
     // A binding a person spells with capitals is still shown small.
     for spelled in ["Ctrl+K", "Primary+Shift+S", "Shift+D", "R"] {

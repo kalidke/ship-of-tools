@@ -43,12 +43,12 @@ screens write `Cmd`. A letter in a key is always lowercase: `Ctrl+k` is Ctrl and
   What a key did is said on the status line, the line starting `status:` at the top of the navigation tree. A panel
   at full height covers the tree, and the status line then shows at the right of the panel's top line; its
   `connected` is the window's link to the computer that runs the session, not Slack.
-- **The panel's top line.** While the panel has the keys, as it does all through the setup, its top line reads
-  `Chat ·` and keys that work there (`Ctrl+?` opens Help). So no setup screen names its step on that line, and this
-  page names each screen by the words it begins with. The panel's title (`chat ·` and what the panel shows, such as a
-  channel's name or what it is waiting for) shows on that line only while the keys are in another part of the
-  window: with the panel at its first height, `Ctrl+ArrowUp` moves the keys to the part above without closing the
-  panel, and `Ctrl+ArrowDown` brings them back.
+- **The panel's top line.** The panel's top line names the panel and says what it shows: the step of the setup, a
+  channel's name, or what the panel is waiting for. While the panel has the keys, as it does all through the setup, the line
+  reads `Chat ·`, that title and then keys that work there (`Ctrl+?` opens Help). A window too narrow for all of it leaves the keys out first, then cuts the status line's idle words, and only then cuts the
+  title with `…`; the panel's name stays. At full height those idle words (`connected`, the window's link to the computer that
+  runs the session) sit at the right of the same line, and a message answering a key you pressed shows before the title for
+  its ten seconds. This page also names each screen by the words it begins with.
 - **The computer that runs your sessions.** The panel's messages and the rest of this page call the hub that. On each
   of your computers, Ship of Tools' service (`sotd`, a background program apart from the window) runs the sessions
   there, and the hub's also runs the chat. `hosts.toml`, the file that lists your computers, is in `~/.config/sot` on
@@ -545,8 +545,7 @@ The full rules for both files are in [the configuration reference](../ref/config
 
 ## If the panel shows no channel
 
-The panel's title says what is wrong; it shows on the panel's top line while the keys are in another part of the
-window ([Before you start](#Before-you-start) says how to move them). [The project chat](chat.md#What-the-top-line-says)
+The panel's title says what is wrong; it shows on the panel's top line. [The project chat](chat.md#What-the-top-line-says)
 lists every case. The ones met while setting up:
 
 - `no channel`: the project has no channel yet. Press Enter in the panel to pick one. If you wrote `chat.toml` by hand,

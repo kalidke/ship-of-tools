@@ -27,7 +27,7 @@ the height. Help is always at the preset's height, over a full drawer too, and t
 closes. A full drawer is drawn only while the keys are in the drawer or in a pane it leaves visible: moving to a pane it
 hides (Escape gives the navigation tree the keys) shows the drawer at the preset's height, and the next press of its
 key makes it full again. A full drawer, and a maximized one, cover the navigation pane, so the status line, which lives there, is shown on the
-drawer's top border instead, after its title (cut to its first word, when the words would otherwise be lost, as beside the agent pane in a narrow window); a message too long for it is cut with `…`, and its end is lost once the
+drawer's top border instead, at the right of its title (a message answering a key you pressed is shown before the title, and the connection line gives way to the title); a message too long for the room is cut with `…`, and its end is lost once the
 message's ten seconds are over (until then the drawer at its own height shows it whole). Only something that appears in
 the preview brings the panes back, full height and maximize alike: opening a picture from the chat (at the press or
 click, and again when the picture arrives), and `Ctrl+u`, whose first press in a covered Chat shows the preview it would

@@ -5,6 +5,7 @@ use super::*;
 use crate::ui::drawer::repl::presentation::ReplDrawerLayout;
 use super::nav_body::{tree_row_style, NavBody};
 use crate::ui::drawer::chat::Tone;
+use super::border_row::{self, Cut, Title};
 
 // Snapshot per-row chrome strings up-front so the ratatui closure
 // doesn't need to borrow `self.tree` (the closure captures `frame`
@@ -64,6 +65,8 @@ pub(super) struct ChromeView<'a> {
     pub(super) nav_line: &'a Option<String>,
     pub(super) owed_line: &'a Option<String>,
     pub(super) status: &'a String,
+    /// A word answering a person's action holds the status line (`StatusLine::is_held`), so the line outranks the pane's title on a border.
+    pub(super) status_held: bool,
     pub(super) tree_empty: bool,
     pub(super) contrast_dim: bool,
     pub(super) concept_status: &'a String,
@@ -120,7 +123,7 @@ impl ChromeView<'_> {
         tree_lines: Vec<NavRow>,
         nav_spill_segs_out: &mut Vec<NavSpillSeg>,
     ) {
-        let ChromeView { focus, mode, .. } = *self;
+        let ChromeView { focus, .. } = *self;
         let area = frame.area();
         let (geom, nav_frame_rect, nav_rect, preview_rect, llm_rect, repl_rect) = self.pane_rects(area);
 
@@ -133,31 +136,14 @@ impl ChromeView<'_> {
         let focus_title_style = Style::default().fg(Color::LightCyan);
         let idle_title_style = Style::default().fg(Color::DarkGray);
 
-        let nav_focus = focus == PaneFocus::NavTree;
-        let nav_title = format!(
-            " nav · mode: {} {} ",
-            mode.label(),
-            if nav_focus { "· [FOCUS]" } else { "" }
-        );
         let nav_body = self.nav_body(nav_rect, preview_rect, tree_lines, nav_spill_segs_out);
 
-        // Other pane titles + body widgets. No Block / borders
+        // Body widgets. No Block / borders
         // — we paint the frame ourselves below so the math is
         // exact and there are no double walls.
-        let preview_focus = focus == PaneFocus::Preview;
-        let preview_pinned = self.pinned_preview_node_id.is_some();
-        let preview_title = self.preview_title(preview_focus, preview_pinned, preview_rect);
         self.export_pane_rects(nav_frame_rect, preview_rect, llm_rect, repl_rect);
 
-        let llm_focus = focus == PaneFocus::Llm;
-        let llm_title = if llm_focus {
-            " llm · [FOCUS] ".to_string()
-        } else {
-            " llm ".to_string()
-        };
-
         let repl_focus = focus == PaneFocus::Repl;
-        let repl_title = self.drawer_title(repl_focus);
         let (repl_split, scroll_para, input_para) = self.repl_drawer_body(repl_rect, repl_focus);
 
         render_nav_widgets(frame, nav_body, nav_rect, self.nav_prompt_line.is_some());
@@ -177,82 +163,23 @@ impl ChromeView<'_> {
             geom.llm_left_vline,
             border_style,
         );
-        // Titles overlay the top wireframe edge of each
-        // column (and the drawer's top edge when open). Each
-        // title is clamped to its column's interior width so
-        // it can't smear over a divider or the neighbour's
-        // title.
-        let title_style_for = |focused: bool| {
-            if focused {
-                focus_title_style
-            } else {
-                idle_title_style
-            }
-        };
-        let title_w = |rect: ratatui::layout::Rect| rect.width.saturating_sub(2);
-        if nav_frame_rect.width > 0 {
-            write_title(
-                buf,
-                nav_frame_rect.x + 1,
-                nav_frame_rect.y.saturating_sub(1),
-                &nav_title,
-                title_w(nav_frame_rect),
-                title_style_for(nav_focus),
-            );
-        }
-        if preview_rect.width > 0 {
-            write_title(
-                buf,
-                preview_rect.x + 1,
-                preview_rect.y.saturating_sub(1),
-                &preview_title,
-                title_w(preview_rect),
-                title_style_for(preview_focus),
-            );
-        }
-        if llm_rect.width > 0 {
-            write_title(
-                buf,
-                llm_rect.x + 1,
-                llm_rect.y.saturating_sub(1),
-                &llm_title,
-                title_w(llm_rect),
-                title_style_for(llm_focus),
-            );
-        }
-        if repl_rect.width > 0 {
-            write_title(
-                buf,
-                repl_rect.x + 1,
-                repl_rect.y.saturating_sub(1),
-                &repl_title,
-                title_w(repl_rect),
-                title_style_for(repl_focus),
-            );
-        }
-
-        // What the border already says, left of the status: the drawer's title, or the focus hint's lead when it has the focus.
-        let lead = if repl_focus { format!(" {} · ", self.help_context.title()) } else { repl_title.clone() };
-        let status_after = |lead: &str| (nav_frame_rect.width == 0).then(|| self.border_status(area, repl_rect, lead)).flatten();
-        let mut border_status = status_after(&lead);
-        // The words answer a person's action, the title's state words matter less: where the words would be cut or lost
-        // beside the whole title, the title shrinks to its first word (the focused drawer's hint gives way on its own).
-        if !repl_focus && border_status.as_ref().is_none_or(|(_, t)| t.trim_end().ends_with('…')) {
-            let short = format!("{} ", repl_title.split(" · ").next().unwrap_or("").trim_end());
-            if let Some(s) = status_after(&short) {
-                for x in repl_rect.x..repl_rect.x + repl_rect.width {
-                    buf[(x, repl_rect.y.saturating_sub(1))].set_symbol("─").set_style(border_style);
-                }
-                write_title(buf, repl_rect.x + 1, repl_rect.y.saturating_sub(1), &short, title_w(repl_rect), title_style_for(false));
-                border_status = Some(s);
+        // Each pane's top edge is written once, by `paint_border_row`, over the wireframe: a cell no piece covers keeps
+        // the wireframe's glyph, a junction included.
+        let reserved = self.clock_spans(area);
+        let status = (nav_frame_rect.width == 0).then(|| (cell_row(self.status).trim().to_string(), self.status_held)).filter(|(w, _)| !w.is_empty());
+        for (slot, rect) in [
+            (PaneFocus::NavTree, nav_frame_rect),
+            (PaneFocus::Preview, preview_rect),
+            (PaneFocus::Llm, llm_rect),
+            (PaneFocus::Repl, repl_rect),
+        ] {
+            if rect.width > 0 {
+                let status = status.as_ref().filter(|_| slot == PaneFocus::Repl).map(|(w, held)| (w.as_str(), *held));
+                self.paint_border_row(buf, area, rect, slot, &reserved, status, focus_title_style, idle_title_style);
             }
         }
-        self.paint_focus_hint(buf, nav_frame_rect, preview_rect, llm_rect, repl_rect, border_status.as_ref().map(|s| s.0), border_style, focus_title_style);
-        if let Some((x, text)) = border_status {
-            write_title(buf, x, repl_rect.y.saturating_sub(1), &text, repl_rect.x + repl_rect.width - x, Style::default().fg(Color::LightGreen));
-        }
 
-        self.paint_clock(buf, area, idle_title_style);
+        self.paint_clock(buf, area, &reserved, idle_title_style);
 
         self.paint_version_stamp(buf, area, idle_title_style);
 
@@ -309,42 +236,6 @@ impl ChromeView<'_> {
         (geom, nav_frame_rect, nav_rect, preview_rect, llm_rect, repl_rect)
     }
 
-    fn preview_title(
-        &self,
-        preview_focus: bool,
-        preview_pinned: bool,
-        preview_rect: ratatui::layout::Rect,
-    ) -> String {
-        let ChromeView { preview_name, .. } = *self;
-        // T1: surface the full path of the file the preview is showing
-        // (clipped in the narrow nav column) here in the wide title.
-        // Markers go after the name so middle-truncating the name to
-        // fit never drops [FOCUS]/[pinned *].
-        let preview_title = {
-            let mut markers = String::new();
-            if preview_focus {
-                markers.push_str(" · [FOCUS]");
-            }
-            if preview_pinned {
-                markers.push_str(" · [pinned *]");
-            }
-            match preview_name.clone() {
-                Some(name) => {
-                    // Budget the name against the pane width so even an
-                    // over-long title keeps its basename + the markers.
-                    let avail = preview_rect.width.saturating_sub(2) as usize;
-                    let fixed = " preview · ".chars().count() + markers.chars().count() + 1; // trailing space
-                    let name_budget = avail.saturating_sub(fixed).max(1);
-                    // Measured as drawn: one row (`cell_row`), so a line break cannot push the markers off.
-                    let shown = middle_truncate(&cell_row(&name), name_budget);
-                    format!(" preview · {shown}{markers} ")
-                }
-                None => format!(" preview{markers} "),
-            }
-        };
-        preview_title
-    }
-
     fn export_pane_rects(
         &mut self,
         nav_frame_rect: ratatui::layout::Rect,
@@ -372,32 +263,6 @@ impl ChromeView<'_> {
         self.preview_cells = preview_cells;
         self.repl_cells = repl_cells;
         self.new_pane_rects = new_pane_rects;
-    }
-
-    fn drawer_title(&self, repl_focus: bool) -> String {
-        let ChromeView { drawer, monitor_host_connected, monitor_host_label, chat_title, .. } = *self;
-        // G6: the drawer title reflects which content it's showing —
-        // the Julia REPL (Ctrl+J) or the local terminal (Ctrl+T).
-        let repl_title = match (drawer, repl_focus) {
-            (DrawerContent::Terminal, true) => " terminal · [FOCUS] ".to_string(),
-            (DrawerContent::Terminal, false) => " terminal ".to_string(),
-            // 4.3, option (a): names whose record this is — the
-            // resolved host (the hub when it's connected, else the
-            // `default_host` fallback), flagged when that host
-            // isn't actually among today's connections.
-            (DrawerContent::Monitor, _) => {
-                if monitor_host_connected {
-                    format!(" monitor · {monitor_host_label} ")
-                } else {
-                    format!(" monitor · {monitor_host_label} [not connected] ")
-                }
-            }
-            (DrawerContent::Help, _) => " help ".to_string(),
-            (DrawerContent::Chat, _) => chat_title.to_string(),
-            (DrawerContent::Closed | DrawerContent::Repl, true) => " repl · julia · [FOCUS] ".to_string(),
-            (DrawerContent::Closed | DrawerContent::Repl, false) => " repl · julia ".to_string(),
-        };
-        repl_title
     }
 
     fn repl_drawer_body(
@@ -458,110 +323,90 @@ impl ChromeView<'_> {
         }
     }
 
-    fn paint_focus_hint(
+    /// A pane's name and its title for its top border: the name, and what the pane says after it. With the keys in the pane
+    /// the name is the help context's (`Preview · text`) and the title is only what the name does not say (the preview's
+    /// file and its pin, the Monitor's host, the Chat drawer's channel and state); without them it is the pane's own short
+    /// name, and the title also says what the keys' name would (`nav · mode: Files`, `repl · julia`).
+    fn pane_words(&self, slot: PaneFocus) -> (String, Title) {
+        let ChromeView { focus, drawer, mode, preview_name, pinned_preview_node_id, monitor_host_connected, monitor_host_label, chat_title, help_context, .. } = *self;
+        let words = |s: &str| cell_row(s).trim().to_string();
+        let plain = |text: String| Title { text, keep: String::new(), how: Cut::End };
+        let keys = focus == slot;
+        let (short, own) = match slot {
+            PaneFocus::NavTree => ("nav", plain(if keys { String::new() } else { format!("mode: {}", mode.label()) })),
+            PaneFocus::Llm => ("llm", Title::none()),
+            PaneFocus::Preview => {
+                let pinned = pinned_preview_node_id.is_some();
+                ("preview", match preview_name {
+                    Some(name) => Title { text: words(name), keep: if pinned { " · [pinned *]".into() } else { String::new() }, how: Cut::Middle },
+                    None => plain(if pinned { "[pinned *]".into() } else { String::new() }),
+                })
+            }
+            PaneFocus::Repl => match drawer {
+                DrawerContent::Terminal => ("terminal", Title::none()),
+                DrawerContent::Monitor => ("monitor", plain(words(&format!("{monitor_host_label}{}", if monitor_host_connected { "" } else { " [not connected]" })))),
+                DrawerContent::Help => ("help", Title::none()),
+                DrawerContent::Chat => ("chat", plain(words(chat_title.trim_start().strip_prefix("chat · ").unwrap_or(chat_title)))),
+                DrawerContent::Closed | DrawerContent::Repl => ("repl", if keys { Title::none() } else { plain("julia".into()) }),
+            },
+        };
+        if keys { (help_context.title(), own) } else { (short.to_string(), own) }
+    }
+
+    /// One pane's top border row: its name, its title and, with the keys in the pane, the hint of its keys, and for the
+    /// drawer, while the nav pane that carries it is not laid out (a full-height or maximized drawer), the status line. The
+    /// cells are the pane's interior less what `reserved` (the clock and the battery) takes of the row; `border_row::fit`
+    /// says what shows. Nothing is written over a cell no piece covers.
+    fn paint_border_row(
         &self,
         buf: &mut ratatui::buffer::Buffer,
-        nav_frame_rect: ratatui::layout::Rect,
-        preview_rect: ratatui::layout::Rect,
-        llm_rect: ratatui::layout::Rect,
-        repl_rect: ratatui::layout::Rect,
-        status_x: Option<u16>,
-        border_style: Style,
+        area: ratatui::layout::Rect,
+        rect: ratatui::layout::Rect,
+        slot: PaneFocus,
+        reserved: &[(u16, String)],
+        status: Option<(&str, bool)>,
         focus_title_style: Style,
+        idle_title_style: Style,
     ) {
-        let ChromeView { focus, help_context, help_bindings, .. } = *self;
-        let focused_rect = match focus {
-            PaneFocus::NavTree => nav_frame_rect, PaneFocus::Preview => preview_rect,
-            PaneFocus::Llm => llm_rect, PaneFocus::Repl => repl_rect,
-        };
-        if focused_rect.width > 2 {
-            // The drawer's status line, when it carries one, takes the right of the border from the hint.
-            let taken = status_x.filter(|_| focus == PaneFocus::Repl).map_or(0, |x| (focused_rect.x + focused_rect.width).saturating_sub(x));
-            let width = focused_rect.width.saturating_sub(2).saturating_sub(taken) as usize;
-            let title = format!(" {} · ", help_context.title());
-            let title_width = unicode_width::UnicodeWidthStr::width(title.as_str());
-            let hint = help::border(&help_context, help_bindings, width.saturating_sub(title_width));
-            let title = help::truncate(&format!("{title}{hint}"), width);
-            // Clear old title glyphs before writing the shorter dynamic title.
-            for x in focused_rect.x..focused_rect.x + focused_rect.width {
-                buf[(x, focused_rect.y.saturating_sub(1))].set_symbol("─").set_style(border_style);
-            }
-            write_title(buf, focused_rect.x + 1, focused_rect.y.saturating_sub(1),
-                &title, width as u16, focus_title_style);
+        let y = rect.y.saturating_sub(1);
+        let start = rect.x + 1;
+        let mut end = (rect.x + rect.width).saturating_sub(1);
+        if y == area.y {
+            end = reserved.iter().map(|(x, _)| *x).fold(end, u16::min);
+        }
+        let cells = end.saturating_sub(start) as usize;
+        let keys = self.focus == slot;
+        let (name, title) = self.pane_words(slot);
+        let (help_context, help_bindings) = (self.help_context, self.help_bindings);
+        let fitted = border_row::fit(cells, &name, &title, status, |room| keys.then(|| help::border(help_context, help_bindings, room)).flatten());
+        write_title(buf, start, y, &fitted.left, cells as u16, if keys { focus_title_style } else { idle_title_style });
+        if let Some((at, text)) = fitted.status {
+            write_title(buf, start + at as u16, y, &text, cells as u16 - at as u16, Style::default().fg(Color::LightGreen));
         }
     }
 
-    /// The status line on the drawer's top border, while the nav pane that carries it is not laid out (a full-height or
-    /// maximized drawer): where it starts and its text, from the end of the drawer's title to the next pane's border. It is the first
-    /// row of `status_spans` (the owner of how the words are wrapped), `…` after it when more rows follow, so a longer
-    /// word is cut here.
-    fn border_status(&self, area: ratatui::layout::Rect, repl_rect: ratatui::layout::Rect, lead: &str) -> Option<(u16, String)> {
-        let ChromeView { status, clock_now, battery, .. } = *self;
-        if status.is_empty() || repl_rect.width < 12 { return None; }
-        let reserved = clock_label(clock_now, area.width).chars().count() as u16 + 2 + battery.as_deref().map_or(0, |b| b.chars().count() as u16 + 2);
-        let end = (repl_rect.x + repl_rect.width).min((area.x + area.width).saturating_sub(reserved + 1));
-        let lead_cells = unicode_width::UnicodeWidthStr::width(lead) as u16;
-        let room = end.saturating_sub(repl_rect.x + 1 + lead_cells + 1) as usize;
-        // The words only, with no `status: ` label, which is the nav's: the row is wrapped to leave the two cells of ` …` and
-        // the padding either side, so the marker always fits, and a room with no word to show shows nothing.
-        let label = unicode_width::UnicodeWidthStr::width("status: ");
-        let rows = status_spans(status, (room + label).saturating_sub(4), 1);
-        let words = rows.first().and_then(|r| r.spans.get(1))?.content.as_ref();
-        if words.is_empty() { return None; }
-        let text = format!(" {words}{} ", if rows.len() > 1 { " …" } else { "" });
-        let cells = unicode_width::UnicodeWidthStr::width(text.as_str());
-        (cells <= room).then(|| (end - cells as u16, text))
+    /// The clock and the battery as `paint_clock` writes them, each with its first cell: the cells on the top row that no
+    /// other painter may write.
+    fn clock_spans(&self, area: ratatui::layout::Rect) -> Vec<(u16, String)> {
+        let ChromeView { clock_now, battery, .. } = *self;
+        // Right-aligned on the top edge, one cell inside the outer-right corner glyph; none where the window is too narrow
+        // to fit it, and the battery sits left of the clock with a one-cell gap, none where it would meet the left border.
+        let clock = format!(" {} ", clock_label(clock_now, area.width));
+        let clock_cells = clock.chars().count() as u16;
+        if area.width <= clock_cells + 2 {
+            return Vec::new();
+        }
+        let clock_x = area.x + area.width - 1 - clock_cells;
+        let battery = battery.as_deref().map(|b| format!(" {b} ")).filter(|b| clock_x > area.x + b.chars().count() as u16 + 1);
+        let battery_at = battery.as_ref().map(|b| clock_x - b.chars().count() as u16);
+        battery_at.zip(battery).into_iter().chain([(clock_x, clock)]).collect()
     }
 
-    fn paint_clock(&self, buf: &mut ratatui::buffer::Buffer, area: ratatui::layout::Rect, idle_title_style: Style) {
-        let ChromeView { clock_now, battery, .. } = *self;
-        // Live local-time clock, right-aligned on the top edge just
-        // inside the outer-right corner glyph. Same chrome text style
-        // as an idle pane title. Repaints ~1×/second via the
-        // `about_to_wait` WaitUntil scheduling below.
-        {
-            let clock_label = format!(" {} ", clock_label(clock_now, area.width));
-            let clock_cells = clock_label.chars().count() as u16;
-            // Keep the ┐ corner; sit one cell to its left, then back
-            // off by the label width. No-op if the window is too
-            // narrow to fit the clock without colliding with a title.
-            if area.width > clock_cells + 2 {
-                let clock_x = area.x + area.width - 1 - clock_cells;
-                write_title(
-                    buf,
-                    clock_x,
-                    area.y,
-                    &clock_label,
-                    clock_cells,
-                    idle_title_style,
-                );
-
-                // Battery indicator sits immediately left of the clock
-                // with a one-cell gap, same dim chrome style. Painted
-                // only if a battery is present (cached label is `Some`)
-                // AND the window is wide enough to fit it left of the
-                // clock without colliding with the left border. When
-                // it's too narrow we drop the battery and keep the
-                // clock.
-                if let Some(batt) = battery.as_deref() {
-                    let batt_label = format!(" {batt} ");
-                    let batt_cells = batt_label.chars().count() as u16;
-                    // Need: left border (x) + at least one cell, then
-                    // the battery, then the clock. Guard with the same
-                    // ">" slack the clock uses.
-                    if clock_x > area.x + batt_cells + 1 {
-                        let batt_x = clock_x - batt_cells;
-                        write_title(
-                            buf,
-                            batt_x,
-                            area.y,
-                            &batt_label,
-                            batt_cells,
-                            idle_title_style,
-                        );
-                    }
-                }
-            }
+    /// The clock and the battery (`clock_spans`), in the style of an idle pane title; the clock repaints about once a second
+    /// from the idle loop's `about_to_wait` deadline.
+    fn paint_clock(&self, buf: &mut ratatui::buffer::Buffer, area: ratatui::layout::Rect, spans: &[(u16, String)], idle_title_style: Style) {
+        for (x, label) in spans {
+            write_title(buf, *x, area.y, label, label.chars().count() as u16, idle_title_style);
         }
     }
 

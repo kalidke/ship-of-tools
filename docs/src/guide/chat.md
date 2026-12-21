@@ -23,7 +23,10 @@ changed; see [Keybindings](../ref/keybindings.md).
 - **Its top line.** While the keys are in another part of the window (Escape gives them back to the navigation tree),
   the panel's first line reads `chat ·`, the Slack workspace's short name, a colon and the channel's name (`chat · acme:lab-general`; the
   short name is the first part of the workspace's Slack address, or the workspace's name when Slack gave no address).
-  While the panel has the keys, that line reads `Chat ·` and keys that work there instead.
+  While the panel has the keys, that line reads `Chat ·`, the same title and then the keys that work there
+  (`Chat · acme:lab-general · Enter Post · Ctrl+? Help`). At full height the line also carries the connection line at its right,
+  and a window too narrow for all of it drops the keys first, then cuts the connection line, then cuts the title with `…`;
+  `Chat` stays, and a message answering a key you pressed (such as a copy) stays before the title for its ten seconds.
   A hub whose computer is older than this shows the older form, the channel alone, with the workspace's name before it
   when more than one workspace is connected. After the channel it
   says what the panel is waiting for or why it shows nothing; [What the top line says](#What-the-top-line-says) lists

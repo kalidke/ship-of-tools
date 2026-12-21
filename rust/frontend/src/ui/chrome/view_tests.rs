@@ -124,6 +124,18 @@ struct NavFrame<'a> {
     full: bool,
     /// The pane that has the focus; the nav's by default.
     focus: Option<PaneFocus>,
+    /// The focused pane's help context, which names it on its border (`Files` by default).
+    context_pane: Option<crate::ui::input::help::Pane>,
+    /// The Chat drawer's title, instead of `chat · C1 reading…`.
+    chat_title: Option<&'a str>,
+    /// The preview's file and whether it is pinned, instead of a long file name, pinned.
+    preview: Option<(&'a str, bool)>,
+    /// A word answering a key holds the status line.
+    held: bool,
+    /// The pane that fills the window.
+    maximize: Option<crate::ui::persist::settings::Slot>,
+    /// Where to leave the pane rects the frame drew.
+    panes: Option<&'a std::cell::RefCell<PaneRects>>,
     /// The REPL drawer has the focus, and is in pkg mode.
     repl_focused: bool,
     repl_pkg: bool,
@@ -152,13 +164,15 @@ fn paint_chrome_nav(
     let none: Option<String> = None;
     let no_key: Option<KeyCell> = None;
     let concept = "c AA06\nBB06".to_string();
-    let preview_name = Some(format!("dir/AA07\nBB07{}.jl", "\nzz".repeat(60)));
-    let pinned = Some("files:dir".to_string());
+    let (preview_name, pinned) = match nav.preview {
+        Some((name, pinned)) => (Some(name.to_string()), pinned.then(|| "files:dir".to_string())),
+        None => (Some(format!("dir/AA07\nBB07{}.jl", "\nzz".repeat(60))), Some("files:dir".to_string())),
+    };
     let host: HostKey = "local".to_string();
     let (help_state, bindings, context) = (
         help::Help::default(),
         KeyBindings::defaults(),
-        help::Context::default(),
+        nav.context_pane.map(|pane| help::Context { pane, ..help::Context::default() }).unwrap_or_default(),
     );
     let (battery, stamp) = (None, " fe 0 · be 0 ".to_string());
     let screen = crate::ui::agent_pane::blank_pane_screen(80, 24);
@@ -167,15 +181,16 @@ fn paint_chrome_nav(
         layout_preset: &preset,
         drawer_open: true,
         drawer_full: nav.full,
-        maximize_slot: None,
+        maximize_slot: nav.maximize,
         nav_logo_row: false,
-        focus: if nav.repl_focused { PaneFocus::Repl } else { PaneFocus::NavTree },
+        focus: nav.focus.unwrap_or(if nav.repl_focused { PaneFocus::Repl } else { PaneFocus::NavTree }),
         mode: Mode::default(),
         nav_prompt_line: &prompt,
         lease_notice: None,
         nav_line: &none,
         owed_line: &none,
         status: &status,
+        status_held: nav.held,
         tree_empty: tree.is_empty(),
         contrast_dim: false,
         concept_status: &concept,
@@ -185,7 +200,7 @@ fn paint_chrome_nav(
         pinned_preview_node_id: &pinned,
         drawer,
         chat_body: nav.body,
-        chat_title: " chat · C1 reading… ",
+        chat_title: nav.chat_title.unwrap_or(" chat · C1 reading… "),
         chat_compose,
         chat_foot: 0,
         chat_body_end: (0, 0),
@@ -236,6 +251,9 @@ fn paint_chrome_nav(
     let buf = term.backend().buffer();
     if let Some(keep) = nav.keep {
         *keep.borrow_mut() = Some(buf.clone());
+    }
+    if let Some(panes) = nav.panes {
+        *panes.borrow_mut() = view.new_pane_rects;
     }
     let rows = (0..h)
         .map(|y| (0..w).map(|x| buf[(x, y)].symbol()).collect())
@@ -559,7 +577,7 @@ fn the_status_line_is_on_the_full_drawers_border_and_in_the_nav_otherwise() {
             assert!(full || rows.iter().any(|r| r.contains("status: not posted")), "{drawer:?}: the words are in the nav at the drawer's height");
             if full {
                 let (at, end) = (border.find("not posted").unwrap(), border.find('┬').unwrap());
-                assert!(border[..at].contains(" ─") && at < end, "the words are right of the drawer's title and inside its border: {border:?}");
+                assert!(border[..at].contains("──") && at < end, "the words are right of the drawer's title and inside its border: {border:?}");
             }
         }
     }
@@ -585,7 +603,7 @@ fn a_long_status_is_cut_on_the_border_and_whole_in_the_nav() {
 }
 
 /// The border gives the words the room from the end of the drawer's title to the next pane's border, and the marker always
-/// fits: a cut message ends in ` …` (never mid-word with none), a room with no word to show shows nothing, and at 200
+/// fits: a cut message ends in `…` (never mid-word with none), a room with no word to show shows nothing, and at 200
 /// columns a chat refusal fits whole.
 #[test]
 fn the_borders_words_fill_their_room_and_keep_their_marker() {
@@ -600,9 +618,9 @@ fn the_borders_words_fill_their_room_and_keep_their_marker() {
         for width in [46, 60, 80, 100, 120, 200] {
             for (words, start) in [("copied chat text", "copi"), (refusal, "not p")] {
                 let b = border(width, words, focus);
-                let b = b.split('┬').next().unwrap().to_string();
+                let b = b.split('┬').next().unwrap().trim_end_matches('─').trim_end().to_string();
                 if b.contains(start) {
-                    assert!(b.contains(words) || b.trim_end().ends_with('…'), "{width} columns, {focus:?}: cut with no marker: {b}");
+                    assert!(b.contains(words) || b.ends_with('…'), "{width} columns, {focus:?}: cut with no marker: {b}");
                 }
             }
         }
@@ -614,21 +632,20 @@ fn the_borders_words_fill_their_room_and_keep_their_marker() {
     assert!(!border(30, "copied chat text", PaneFocus::Repl).contains("copi"), "30 columns: no room for a word: {}", border(30, "copied chat text", PaneFocus::Repl));
 }
 
-/// With the focus on the agent pane the drawer's title keeps no room the words need: from 56 to 70 columns on the laptop
-/// preset, where the whole title left none, the words show beside a title cut to its first word; where the whole title
-/// leaves room for them whole, it stays whole.
+/// A word that answers a key is claimed before the drawer's title, and the idle connection line after it: beside the agent
+/// pane at 56 to 70 columns the held word shows whole, and the same width with the connection line there keeps the title
+/// whole and cuts the line.
 #[test]
-fn the_words_on_the_border_take_the_room_from_the_title_beside_the_agent_pane() {
-    let border = |width: u16| {
-        let frame = NavFrame { full: true, focus: Some(PaneFocus::Llm), ..NavFrame::default() };
+fn a_held_word_outranks_the_drawers_title_and_the_idle_line_does_not() {
+    let border = |width: u16, held: bool| {
+        let frame = NavFrame { full: true, focus: Some(PaneFocus::Llm), held, ..NavFrame::default() };
         let (rows, _, _, _, cells, ..) = paint_chrome_nav((width, 60), "copied chat text", Vec::new(), (String::new(), Vec::new(), 0, DrawerContent::Chat), None, frame);
         rows[cells.y as usize - 1].split('┬').next().unwrap().to_string()
     };
-    for width in [56, 62, 70] {
-        let b = border(width);
-        assert!(b.contains("copied chat text") && b.contains(" chat ") && !b.contains("reading"), "{width} columns: {b}");
+    for width in [56, 62, 70, 90] {
+        assert!(border(width, true).contains("copied chat text"), "{width} columns, held: {}", border(width, true));
+        assert!(border(width, false).contains(" chat · C1 reading…"), "{width} columns, idle: {}", border(width, false));
     }
-    assert!(border(90).contains("chat · C1 reading…") && border(90).contains("copied chat text"), "90 columns: {}", border(90));
 }
 
 #[test]
@@ -641,6 +658,212 @@ fn the_chat_drawer_title_is_the_one_it_is_given_and_no_other_drawer_shows_it() {
     for other in [DrawerContent::Repl, DrawerContent::Terminal, DrawerContent::Monitor, DrawerContent::Help] {
         assert!(!titled(other), "{other:?}");
     }
+}
+
+/// One pane's border row under test: which pane has the keys, the pane's names and titles with and without them, and the
+/// drawer it stands in.
+struct BorderCase {
+    label: &'static str,
+    slot: PaneFocus,
+    pane: crate::ui::input::help::Pane,
+    drawer: DrawerContent,
+    chat_title: Option<&'static str>,
+    preview: Option<(&'static str, bool)>,
+    /// The name with the keys, the title with them and without them (text, kept tail, last character of a file's name).
+    name_keys: &'static str,
+    name_short: &'static str,
+    title_keys: (&'static str, &'static str),
+    title_short: (&'static str, &'static str),
+}
+
+const CONNECTION: &str = "connected · demo-box:DemoProject · rev 29";
+const HELD: &str = "copied chat text";
+const SETUP: &str = "set up Slack · step 1 of 3: make your Slack app";
+const WIDE: &str = "ファイル名の例の長い名前.md";
+const LONG: &str = "very/long/dir/path/to/a/file_with_a_long_name_0123456789.md";
+
+fn border_cases() -> Vec<BorderCase> {
+    use crate::ui::input::help::Pane;
+    let mode = Mode::default().label();
+    let case = |label, slot, pane, drawer, name_keys, name_short| BorderCase {
+        label, slot, pane, drawer, chat_title: None, preview: None, name_keys, name_short, title_keys: ("", ""), title_short: ("", ""),
+    };
+    let mut cases = vec![
+        BorderCase { title_short: ("mode: ", ""), ..case("nav", PaneFocus::NavTree, Pane::Nav, DrawerContent::Repl, "Files", "nav") },
+        case("agent pane", PaneFocus::Llm, Pane::Agent, DrawerContent::Repl, "Agent", "llm"),
+        BorderCase { title_short: ("julia", ""), ..case("julia drawer", PaneFocus::Repl, Pane::Repl, DrawerContent::Repl, "Julia", "repl") },
+        case("terminal drawer", PaneFocus::Repl, Pane::Terminal, DrawerContent::Terminal, "Terminal", "terminal"),
+        case("help drawer", PaneFocus::Repl, Pane::Help, DrawerContent::Help, "Help", "help"),
+        BorderCase { title_keys: ("local", ""), title_short: ("local", ""), ..case("monitor drawer", PaneFocus::Repl, Pane::Monitor, DrawerContent::Monitor, "Monitor", "monitor") },
+    ];
+    cases[0].title_short.0 = Box::leak(format!("mode: {mode}").into_boxed_str());
+    for (label, title) in [("chat, a setup step", SETUP), ("chat, a channel", "C1"), ("chat, double-width", "日本語のチャンネル名と長い状態の言葉")] {
+        let chat = Box::leak(format!(" chat · {title} ").into_boxed_str());
+        cases.push(BorderCase { chat_title: Some(chat), title_keys: (title, ""), title_short: (title, ""), ..case(label, PaneFocus::Repl, Pane::Chat, DrawerContent::Chat, "Chat", "chat") });
+    }
+    for (label, name, pinned) in [("preview, long name, pinned", LONG, true), ("preview, short name", "a/b.md", false), ("preview, double-width name, pinned", WIDE, true)] {
+        let keep = if pinned { " · [pinned *]" } else { "" };
+        cases.push(BorderCase { preview: Some((name, pinned)), title_keys: (name, keep), title_short: (name, keep), ..case(label, PaneFocus::Preview, Pane::Preview, DrawerContent::Repl, "Preview · text", "preview") });
+    }
+    cases
+}
+
+/// The frame the unfocused window draws, for what a border row's uncovered cells must equal.
+fn bare_frame(size: (u16, u16), full: bool, maximize: Option<crate::ui::persist::settings::Slot>) -> ratatui::buffer::Buffer {
+    let area = ratatui::layout::Rect::new(0, 0, size.0, size.1);
+    let preset = crate::ui::persist::settings::LayoutPreset::default_laptop();
+    let geom = crate::ui::chrome::layout::compute(area, &preset, true, full, maximize);
+    let mut buf = ratatui::buffer::Buffer::empty(area);
+    draw_wireframe(&mut buf, area, &geom.vlines, &geom.hlines, geom.drawer_x_end, geom.llm_left_vline, Style::default());
+    buf
+}
+
+/// Every pane's top border row is fitted once, by one rule, whatever the pane, its title, the state of the window and the
+/// width: the name whole; the pieces in the order of claim (name, the status words a key was answered with, the title, the
+/// idle status words, the hint); the hint a whole entry or absent; a cut piece ends in the mark and a file's name holds it
+/// in the middle, with its end and its pin; nothing under the clock; and every cell no piece covers is the frame's, a
+/// junction included. Swept over every pane and drawer, with and without the keys, each kind of title, a window at its own
+/// height, at full height with the connection line and with a held word, and maximized against the clock, at every fourth
+/// width from 40 to 230 columns.
+#[test]
+fn every_panes_border_row_is_fitted_once_by_one_rule() {
+    use crate::ui::persist::settings::Slot;
+    use unicode_width::UnicodeWidthStr;
+    const GLYPHS: &str = "─│┌┐└┘├┤┬┴┼";
+    let slot_of = |f: PaneFocus| match f { PaneFocus::NavTree => Slot::Nav, PaneFocus::Preview => Slot::Preview, PaneFocus::Llm => Slot::Llm, PaneFocus::Repl => Slot::Repl };
+    let bindings = KeyBindings::defaults();
+    let mut failures: Vec<String> = Vec::new();
+    let mut frames = 0;
+    for case in border_cases() {
+        // (state, full height, maximized, status, held)
+        let states: [(&str, bool, bool, &str, bool); 4] = [
+            ("own height", false, false, CONNECTION, false),
+            ("full height, connection line", true, false, CONNECTION, false),
+            ("full height, held word", true, false, HELD, true),
+            ("maximized", false, true, CONNECTION, false),
+        ];
+        for (state, full, maxed, status, held) in states {
+            if (full && case.slot != PaneFocus::Repl) || (full && maxed) { continue; }
+            for keys in [true, false] {
+                let focus = if keys { case.slot } else if case.slot == PaneFocus::NavTree { PaneFocus::Llm } else { PaneFocus::NavTree };
+                let (name, (title, keep)) = if keys { (case.name_keys, case.title_keys) } else { (case.name_short, case.title_short) };
+                let ctx = help::Context { pane: case.pane, ..help::Context::default() };
+                let hints: Vec<String> = (0..=140).filter_map(|k| help::border(&ctx, &bindings, k)).collect();
+                for width in (40..=230u16).step_by(4) {
+                    let size = (width, 12);
+                    let maximize = maxed.then(|| slot_of(case.slot));
+                    let (buf, panes) = (std::cell::RefCell::new(None), std::cell::RefCell::new(PaneRects::default()));
+                    let frame = NavFrame {
+                        focus: Some(focus), context_pane: keys.then_some(case.pane), chat_title: case.chat_title, preview: case.preview,
+                        full, held, maximize, keep: Some(&buf), panes: Some(&panes), ..NavFrame::default()
+                    };
+                    paint_chrome_nav(size, status, Vec::new(), (String::new(), Vec::new(), 0, case.drawer), None, frame);
+                    frames += 1;
+                    let (buf, panes) = (buf.borrow().clone().unwrap(), *panes.borrow());
+                    let rect = match case.slot { PaneFocus::NavTree => panes.nav, PaneFocus::Preview => panes.preview, PaneFocus::Llm => panes.llm, PaneFocus::Repl => panes.repl };
+                    if rect.width < 3 { continue; }
+                    let reference = bare_frame(size, full, maximize);
+                    let at = format!("{}, {state}, keys {keys}, {width} columns", case.label);
+                    let y = rect.y - 1;
+                    // The cells the clock holds on the top row are not the row's.
+                    let clock_cells = format!(" {} ", clock_label(chrono::NaiveDate::from_ymd_opt(2024, 1, 1).unwrap().and_hms_opt(0, 0, 0).unwrap(), width)).chars().count() as u16;
+                    let limit = if y == 0 && width > clock_cells + 2 { width - 1 - clock_cells } else { u16::MAX };
+                    let end_x = (rect.x + rect.width - 1).min(limit);
+                    let cell = |x: u16| buf[(x, y)].symbol().to_string();
+                    let is_frame = |s: &str| !s.is_empty() && s.chars().all(|c| GLYPHS.contains(c));
+                    // a cell that is not text is the frame's, over the whole width of the pane's row
+                    for x in rect.x..(rect.x + rect.width).min(limit) {
+                        let s = cell(x);
+                        if is_frame(&s) && s != reference[(x, y)].symbol() {
+                            failures.push(format!("{at}: cell {x} is {s:?}, the frame has {:?}", reference[(x, y)].symbol()));
+                        }
+                    }
+                    // the text runs of the interior: the left group, and the status words at the right
+                    let mut runs: Vec<(u16, String)> = Vec::new();
+                    let mut x = rect.x + 1;
+                    while x < end_x {
+                        let s = cell(x);
+                        let w = s.width().max(1) as u16;
+                        if !is_frame(&s) {
+                            match runs.last_mut() { Some((start, t)) if *start as usize + t.width() == x as usize => t.push_str(&s), _ => runs.push((x, s)) }
+                        }
+                        x += w;
+                    }
+                    let name_w = format!(" {name}").width();
+                    let cells = (end_x.saturating_sub(rect.x + 1)) as usize;
+                    if cells < name_w { continue; }
+                    let wants_status = case.slot == PaneFocus::Repl && panes.nav.width == 0;
+                    let Some((first_x, mut left)) = runs.first().cloned() else { failures.push(format!("{at}: no text on the row")); continue };
+                    if runs.len() > 2 { failures.push(format!("{at}: more than two groups: {runs:?}")); }
+                    let mut status_run: Option<(u16, String)> = runs.get(1).cloned();
+                    // the two groups touch where the row is full: the status words end the run, whole or cut at a mark
+                    if wants_status && status_run.is_none() {
+                        let n = status.chars().count();
+                        let piece = (3..=n).rev().map(|k| if k == n { format!(" {status} ") } else { format!(" {}… ", status.chars().take(k).collect::<String>()) }).find(|p| left.ends_with(p.as_str()));
+                        if let Some(p) = piece {
+                            failures.push(format!("{at}: the status words touch the pieces at the left: {left:?}"));
+                            left.truncate(left.len() - p.len());
+                            status_run = Some((end_x - p.width() as u16, p));
+                        }
+                    }
+                    // (c) the name is whole, first
+                    if first_x != rect.x + 1 || !left.starts_with(&format!(" {name}")) { failures.push(format!("{at}: the name is not whole and first: {left:?}")); continue; }
+                    let after = &left[format!(" {name}").len()..];
+                    // (d) the hint is a whole entry or absent, last; the title between
+                    let hint = hints.iter().filter(|h| after.trim_end().ends_with(&format!(" · {h}"))).max_by_key(|h| h.len());
+                    if keys && hint.is_none() && hints.iter().any(|h| h.width() > 0 && after.contains(&h[..h.len().min(6)]) && after.contains("Hel")) {
+                        failures.push(format!("{at}: a hint is shown cut: {after:?}"));
+                    }
+                    if !keys && after.contains(" Help") { failures.push(format!("{at}: a hint without the keys: {after:?}")); }
+                    let title_part = hint.map_or(after.trim_end(), |h| after.trim_end().strip_suffix(&format!(" · {h}")).unwrap());
+                    let hint_w = hint.map_or(0, |h| h.width() + 3);
+                    if title.is_empty() {
+                        if !title_part.is_empty() { failures.push(format!("{at}: a title where there is none: {title_part:?} in {left:?} hint {hint:?}")); }
+                    } else if !title_part.is_empty() {
+                        let whole = format!(" · {title}{keep}");
+                        if title_part != whole {
+                            // a cut one: the mark, the pin, and for a file's name its end
+                            let body = title_part.strip_prefix(" · ").unwrap_or(title_part);
+                            let body = body.strip_suffix(keep).unwrap_or(body);
+                            let head: String = body.chars().take_while(|c| *c != '…').collect();
+                            let last = title.chars().last().unwrap();
+                            if !body.contains('…') || !title.starts_with(&head) || (!keep.is_empty() && !title_part.ends_with(keep)) {
+                                failures.push(format!("{at}: a cut title with no mark or no pin: {title_part:?}"));
+                            }
+                            if case.preview.is_some() && !body.ends_with(last) { failures.push(format!("{at}: the file's end is lost: {title_part:?}")); }
+                            if body.width() + 1 < crate::ui::chrome::border_row::MIN_CUT { failures.push(format!("{at}: a cut of {} cells: {title_part:?}", body.width())); }
+                        }
+                    }
+                    // (e) the status words: on the drawer's border while the nav is not laid out, whole or cut with the mark, at the right
+                    match (wants_status, &status_run) {
+                        (false, Some(r)) => failures.push(format!("{at}: status words where the nav carries them: {r:?}")),
+                        (true, Some((_, t))) => {
+                            let words = t.trim();
+                            if words != status && !(words.ends_with('…') && status.starts_with(&words[..words.len() - '…'.len_utf8()])) {
+                                failures.push(format!("{at}: the status words are neither whole nor cut with the mark: {t:?}"));
+                            }
+                            if !t.starts_with(' ') || !t.ends_with(' ') { failures.push(format!("{at}: status piece unpadded: {t:?}")); }
+                        }
+                        _ => {}
+                    }
+                    let title_w = title_part.width();
+                    let room_after_name = cells - name_w;
+                    // the order of claim
+                    if wants_status && held && status_run.is_none() && room_after_name >= 2 + 4 {
+                        failures.push(format!("{at}: a held word is not shown with {room_after_name} cells free"));
+                    }
+                    let min_title = 3 + (keep.width() + crate::ui::chrome::border_row::MIN_CUT).min(title.width() + keep.width());
+                    if wants_status && !held && !title.is_empty() && title_part.is_empty() && status_run.is_some() && room_after_name >= min_title {
+                        failures.push(format!("{at}: the idle status took the room of a title that would fit"));
+                    }
+                    if wants_status && hint.is_some() && status_run.is_none() && room_after_name - title_w - hint_w >= 2 + 4 {
+                        failures.push(format!("{at}: the hint took the room of the status words"));
+                    }
+                }
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{} failures in {frames} frames, the first 40: {:#?}", failures.len(), &failures[..failures.len().min(40)]);
 }
 
 /// The nav pane's cells of each of its rows, the trailing blanks cut.
