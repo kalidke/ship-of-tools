@@ -161,7 +161,7 @@ fn registry_reinsert_preserves_workspace_id() {
 
 // The default row's boot re-seed (`seed_default_row`) carries the row's
 // declared handle into a fresh `Workspace` and re-inserts it; the
-// same-slug arm used to blank it through `meta_only`.
+// same-slug arm used to blank it.
 #[test]
 fn a_same_slug_reinsert_takes_the_new_rows_declared_handle() {
     let reg = Workspaces::new();
@@ -180,6 +180,28 @@ fn a_same_slug_reinsert_takes_the_new_rows_declared_handle() {
     let fresh = Workspace::from_label("alpha", PathBuf::from("/p/alpha"), false, "none".into(), String::new(), String::new());
     reg.insert(fresh);
     assert_eq!(crate::rows::handle::declared_handle(&reg.resolve(Some("alpha")).unwrap()), "");
+}
+
+/// A same-slug insert, a create of a stopped session's name or the boot's re-seed, keeps the id and takes the project, the
+/// account and the chat mark of the row it is given, whatever the replaced one had.
+#[test]
+fn a_same_slug_reinsert_takes_the_new_rows_project_account_and_chat_mark() {
+    let reg = Workspaces::new();
+    let row = |node: Option<&str>, account: &str, chat: bool| {
+        let mut ws = Workspace::from_label("alpha", PathBuf::from("/p/alpha"), false, "none".into(), String::new(), String::new());
+        ws.project = Mutex::new(node.map(|node| sot_protocol::ProjectRef { workspace: "ws-1".into(), node: node.into() }));
+        ws.account = Mutex::new(account.into());
+        ws.project_chat = chat;
+        ws
+    };
+    let id = reg.insert(row(Some("Atlas"), "first", false)).workspace_id.clone();
+    for (node, account, chat) in [(Some("Borealis"), "second", true), (None, "", false)] {
+        reg.insert(row(node, account, chat));
+        let now = reg.resolve(Some("alpha")).unwrap();
+        assert_eq!(now.workspace_id, id);
+        assert_eq!(now.project().map(|p| p.node).as_deref(), node, "the request's project");
+        assert_eq!((now.account().as_str(), now.project_chat), (account, chat));
+    }
 }
 
 /// ADR 0042 slice L1a: `insert`'s own doc says the id-preserving

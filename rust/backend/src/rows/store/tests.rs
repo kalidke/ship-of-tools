@@ -459,8 +459,7 @@ fn scan_disk_clears_a_handle_two_tomls_declare_when_the_registry_names_neither()
 }
 
 /// R2: the boot sequence, `scan_disk` then `seed_default_row` (`server::run`), keeps the default row's declared
-/// handle in memory and in its toml. It needs both halves: `seed_default_row` carries the handle into the re-seed,
-/// and `insert` keeps the new row's handle.
+/// handle in memory and in its toml.
 #[test]
 fn boot_keeps_the_default_rows_declared_handle() {
     let _guard = env_guarded();
@@ -523,6 +522,53 @@ fn boot_keeps_the_default_rows_creation() {
         let fresh = Workspaces::new();
         scan_disk(&fresh, false).unwrap();
         assert_eq!(fresh.resolve(Some("m5-home")).unwrap().created, 1_700_000_000, "{start} rewrote the creation in the default row's toml");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The boot sequence keeps every fact of a default row that has an agent, a session like any other: its project and its
+/// account beside what the re-seed always kept, in memory and in its toml, at every daemon start. Only what the start itself
+/// says is new: the label's spelling, the folder the daemon was started on and the one runtime there is.
+#[test]
+fn boot_changes_only_the_label_the_folder_and_the_runtime_of_the_default_row() {
+    let _guard = env_guarded();
+    let dir = std::env::temp_dir().join(format!("sot-ws-test-default-facts-{}-{}", std::process::id(), now_unix()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let root = dir.join("m5-home");
+    std::fs::create_dir_all(&root).unwrap();
+    std::env::set_var("XDG_CONFIG_HOME", dir.join("xdg"));
+    std::env::set_var("LOCALAPPDATA", &dir);
+    std::env::remove_var("USERPROFILE");
+    std::env::set_var("SOT_SELF_HOST", "host-4");
+    std::env::set_var("SOT_COMM_HOME", dir.join("comm"));
+    let project = sot_protocol::ProjectRef { workspace: "ws-1".into(), node: "Atlas".into() };
+    let mut row = Workspace::from_label("m5-home", dir.join("elsewhere"), true, "claude".into(), "m5-name".into(), "hello".into());
+    row.runtime = "tmux".into();
+    row.created = 1_700_000_000;
+    row.account = Mutex::new("second".into());
+    row.project = Mutex::new(Some(project.clone()));
+    row.project_chat = true;
+    row.agent_handle = crate::rows::handle::Declared::new("m5-handle".to_string());
+    save(&row).unwrap();
+
+    let opts = crate::Opts { socket: None, project_root: root.clone(), label: Some("M5-Home".into()), adopt_legacy_registry: false };
+    let files_mode = crate::files::tree::FilesMode::new(root.clone()).unwrap();
+    // Two daemon starts, each with a registry of its own, as a process has.
+    for start in ["the first start", "the second start"] {
+        let reg = Workspaces::new();
+        assert_eq!(scan_disk(&reg, false).unwrap(), 1);
+        let seeded = crate::rows::anchor::seed_default_row(&opts, &files_mode, &reg);
+        let fresh = Workspaces::new();
+        scan_disk(&fresh, false).unwrap();
+        for (what, now) in [("in memory", seeded), ("in the toml", fresh.resolve(Some("m5-home")).unwrap())] {
+            assert_eq!(now.project(), Some(project.clone()), "{start}, {what}: the default row's project");
+            assert_eq!(now.account(), "second", "{start}, {what}: the default row's account");
+            assert!(now.project_chat && now.autostart_claude, "{start}, {what}: a mark of the default row went");
+            assert_eq!((now.workspace_id.as_str(), now.session_name.as_str(), now.created), (row.workspace_id.as_str(), row.session_name.as_str(), 1_700_000_000), "{start}, {what}");
+            assert_eq!((now.agent(), now.agent_name(), now.task.as_str()), ("claude".into(), "m5-name".into(), "hello"), "{start}, {what}");
+            assert_eq!(crate::rows::handle::declared_handle(&now), "m5-handle", "{start}, {what}");
+            assert_eq!((now.label.as_str(), now.runtime.as_str(), &now.project_root), ("M5-Home", "capsule", &root), "{start}, {what}: what the start says");
+        }
     }
     let _ = std::fs::remove_dir_all(&dir);
 }

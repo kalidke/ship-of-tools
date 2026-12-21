@@ -20,35 +20,14 @@ impl Workspaces {
     }
 
     /// `insert`, also returning the row of the same slug it replaced.
-    pub fn insert_replacing(&self, ws: Workspace) -> (Arc<Workspace>, Option<Arc<Workspace>>) {
+    pub fn insert_replacing(&self, mut ws: Workspace) -> (Arc<Workspace>, Option<Arc<Workspace>>) {
         let mut g = self.inner.write().expect("workspaces lock");
         let replaced = g.by_slug.get(&ws.slug).cloned().and_then(|id| g.by_id.get(&id).cloned());
-        let preserved_id = replaced.as_ref().map(|w| w.workspace_id.clone());
-        let final_ws = match preserved_id {
-            Some(id) => {
-                // Same slug → keep id, new metadata wins.
-                let mut w = Workspace::meta_only(
-                    id,
-                    ws.slug.clone(),
-                    ws.label.clone(),
-                    ws.project_root.clone(),
-                    ws.session_name.clone(),
-                    ws.created,
-                    ws.autostart_claude,
-                    ws.agent(),
-                    ws.agent_name(),
-                    ws.task.clone(),
-                );
-                w.runtime = ws.runtime.clone();
-                w.account = Mutex::new(ws.account());
-                w.project = Mutex::new(ws.project());
-                w.project_chat = ws.project_chat;
-                w.agent_handle = ws.agent_handle.copy();
-                w
-            }
-            None => ws,
-        };
-        let arc = Arc::new(final_ws);
+        if let Some(replaced) = &replaced {
+            // Same slug → keep id, new metadata wins: the row given is the row kept, so no field of it can be left behind.
+            ws.workspace_id = replaced.workspace_id.clone();
+        }
+        let arc = Arc::new(ws);
         g.by_slug
             .insert(arc.slug.clone(), arc.workspace_id.clone());
         g.by_id.insert(arc.workspace_id.clone(), arc.clone());

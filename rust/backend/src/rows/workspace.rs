@@ -197,6 +197,36 @@ impl Workspace {
         }
     }
 
+    /// A row of the same facts, id and session name among them, with none of its resources built and nothing observed of it:
+    /// what a row registered again starts from. Every field is named, so one added to the row does not build until it is said
+    /// here whether it is a fact of the row.
+    pub(super) fn facts(&self) -> Self {
+        let Workspace {
+            workspace_id, slug, label, project_root, session_name, created, autostart_claude, agent: _, agent_name: _, task, runtime,
+            account: _, project: _, project_chat, agent_handle,
+            phase_cell: _, watched: _, input_at: _, watchdog_owner: _, activation_error: _, start_queued: _, mail_withheld: _,
+            widget: _, files_mode: _, concept: _, kernel: _, repl: _, watcher: _,
+        } = self;
+        let mut facts = Workspace::meta_only(
+            workspace_id.clone(),
+            slug.clone(),
+            label.clone(),
+            project_root.clone(),
+            session_name.clone(),
+            *created,
+            *autostart_claude,
+            self.agent(),
+            self.agent_name(),
+            task.clone(),
+        );
+        facts.runtime = runtime.clone();
+        facts.account = Mutex::new(self.account());
+        facts.project = Mutex::new(self.project());
+        facts.project_chat = *project_chat;
+        facts.agent_handle = agent_handle.copy();
+        facts
+    }
+
     pub fn agent(&self) -> String {
         self.agent.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }

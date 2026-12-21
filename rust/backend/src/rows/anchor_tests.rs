@@ -72,30 +72,18 @@ fn reset_agent_to_none_makes_a_carried_over_default_row_inert_again() {
 /// 2026-09-04 amendment: a genuinely first-ever launch seeds the
 /// default/home row as an INERT ANCHOR — no agent, no autostart — on
 /// EVERY host, not just non-Windows. Runs (and must pass) on every
-/// platform: unlike the corrupted-row case below, this arm no longer
-/// branches on `cfg!(windows)` at all.
+/// platform. What an existing default row keeps is `store/tests.rs`'s
+/// (`boot_changes_only_the_label_the_folder_and_the_runtime_of_the_default_row`).
 #[test]
-fn default_row_launch_seed_first_launch_is_inert_everywhere() {
-    assert_eq!(
-        default_row_launch_seed(None),
-        (false, "none".to_string(), String::new(), String::new())
-    );
-}
-
-/// An existing default row whose on-disk `runtime` is `"capsule"` —
-/// healthy on every platform this function runs on (Windows requires
-/// it; every other host merely permits it) — survives verbatim: its
-/// launch fields are never silently clobbered back to the inert
-/// defaults just because it was re-registered at boot.
-#[test]
-fn default_row_launch_seed_preserves_a_healthy_existing_row() {
-    assert_eq!(
-        default_row_launch_seed(Some((true, "claude", "kal-sot", "hello"))),
-        (
-            true,
-            "claude".to_string(),
-            "kal-sot".to_string(),
-            "hello".to_string()
-        )
-    );
+fn a_first_launch_seeds_an_inert_default_row() {
+    let _pin = crate::paths::EnvPinned::fresh();
+    let root = tempfile::tempdir().unwrap();
+    let reg = Workspaces::new();
+    let opts = crate::Opts { socket: None, project_root: root.path().to_path_buf(), label: Some("home".into()), adopt_legacy_registry: false };
+    let files_mode = FilesMode::new(root.path().to_path_buf()).unwrap();
+    let row = seed_default_row(&opts, &files_mode, &reg);
+    assert!(reg.is_inert_default_anchor(&row) && !row.autostart_claude);
+    assert_eq!((row.agent_name(), row.task.as_str(), row.runtime.as_str()), (String::new(), "", "capsule"));
+    assert_eq!((row.label.as_str(), &row.project_root), ("home", &files_mode.root_path().to_path_buf()));
+    assert!(row.project().is_none() && !row.project_chat);
 }

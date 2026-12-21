@@ -38,43 +38,6 @@ impl Workspaces {
     }
 }
 
-/// The single decision of what LAUNCH FIELDS (`autostart_claude`, `agent`,
-/// `agent_name`, `task`) the daemon's own default/home row gets at boot.
-///
-/// 2026-09-04 amendment: the default/home row is an INERT
-/// ANCHOR, not a session — the workspace the daemon falls back to and
-/// the way to browse this machine's files. A genuinely first-ever launch
-/// (`existing: None`) therefore seeds no agent and no autostart, on
-/// EVERY host alike — no OS branch needed here any more (before this
-/// amendment Windows alone seeded `agent = "claude"`,
-/// `autostart_claude = true`, so pressing Enter on the row silently
-/// started a claude capsule and it looked like every other session).
-///
-/// `existing` survives verbatim UNLESS it is a Windows CORRUPTED row —
-/// `existing.0` (its on-disk `runtime`) is not `"capsule"`: whatever
-/// wrote a stale `"tmux"` there flipped `agent`/`autostart_claude`
-/// alongside it, so preserving them verbatim would boot a capsule with a
-/// corrupted agent. That row re-seeds to the SAME inert defaults a
-/// first-ever launch gets, rather than carrying the corruption forward.
-///
-/// `existing` is `(runtime, autostart_claude, agent, agent_name, task)`
-/// — the persisted row's own fields, read back before `Workspace::from_label`
-/// would otherwise silently replace them (`insert`'s "new metadata wins"
-/// semantics, `server::run`'s own doc).
-pub(crate) fn default_row_launch_seed(
-    existing: Option<(bool, &str, &str, &str)>,
-) -> (bool, String, String, String) {
-    match existing {
-        Some((autostart_claude, agent, agent_name, task)) => (
-            autostart_claude,
-            agent.to_string(),
-            agent_name.to_string(),
-            task.to_string(),
-        ),
-        None => (false, "none".to_string(), String::new(), String::new()),
-    }
-}
-
 /// Seeds the default row from the persisted one, or as the inert anchor on a first launch, saves it and returns it.
 pub(crate) fn seed_default_row(opts: &crate::Opts, files_mode: &FilesMode, workspaces: &Workspaces) -> Arc<Workspace> {
     let default_label = opts
@@ -89,13 +52,9 @@ pub(crate) fn seed_default_row(opts: &crate::Opts, files_mode: &FilesMode, works
         })
         .unwrap_or_else(|| "home".to_string());
     // Rule G (shrink round): `insert`'s own doc ("the rest of the metadata is taken
-    // from the new ws") means whatever `from_label` builds here REPLACES
-    // the persisted row's `agent`/`agent_name`/`autostart_claude`/`task`
-    // on EVERY restart, not just at create time. An existing default
-    // row's persisted launch fields must survive re-registration,
-    // computed here BEFORE
-    // construction rather than patched after, since `from_label` takes
-    // them as constructor args.
+    // from the new ws") means whatever is built here REPLACES the persisted row on
+    // EVERY restart, not just at create time. So an existing default row is seeded from itself
+    // (`Workspace::facts`), and only what this start says is changed.
     let existing_default = workspaces.resolve(Some(&paths::slug(&default_label)));
     // ADR 0042 amendment (2026-09-04) governs a FIRST-EVER row only: the
     // preserve arm below keeps an existing default row's launch fields
@@ -125,52 +84,23 @@ pub(crate) fn seed_default_row(opts: &crate::Opts, files_mode: &FilesMode, works
     // `agent = "claude"`, `autostart_claude = true` here, so pressing
     // Enter on it silently started a claude capsule and the row looked
     // like every other session — the exact confusion this amendment
-    // removes). `default_row_launch_seed`
-    // is the one place this
-    // decision — and the Windows corrupted-row re-seed's OWN identical
-    // fallback — is made, so it stays unit-testable without a live
-    // registry.
-    let existing_agent = existing_default.as_ref().map(|e| e.agent());
-    let existing_agent_name = existing_default.as_ref().map(|e| e.agent_name());
-    let (seed_autostart, seed_agent, seed_agent_name, seed_task) =
-        default_row_launch_seed(existing_default.as_deref().map(|e| {
-            (
-                e.autostart_claude,
-                existing_agent.as_deref().unwrap_or_default(),
-                existing_agent_name.as_deref().unwrap_or_default(),
-                e.task.as_str(),
-            )
-        }));
-    let mut default_ws_seed = Workspace::from_label(
-        &default_label,
-        files_mode.root_path().to_path_buf(),
-        seed_autostart,
-        seed_agent,
-        seed_agent_name,
-        seed_task,
-    );
+    // removes).
+    let mut default_ws_seed = match &existing_default {
+        Some(existing) => existing.facts(),
+        None => Workspace::from_label(&default_label, PathBuf::new(), false, "none".to_string(), String::new(), String::new()),
+    };
+    default_ws_seed.label = default_label.clone();
+    default_ws_seed.project_root = files_mode.root_path().to_path_buf();
+    default_ws_seed.runtime = "capsule".to_string();
     if let Some(existing) = &existing_default {
         if cfg!(windows) && existing.runtime != "capsule" {
             tracing::info!(
                 workspace_id = %existing.workspace_id,
                 on_disk_runtime = %existing.runtime,
                 "default workspace runtime on Windows must be capsule (ADR 0042 L1a); \
-                 correcting a stale on-disk value and re-seeding its agent/autostart \
-                 to the inert anchor defaults (a corrupted row's launch fields, not \
-                 just its runtime)"
+                 correcting a stale on-disk value"
             );
         }
-    }
-    // (S16, Codex finding S16): carry the existing row's
-    // declared `agent_handle` (ADR 0046 decision 1's `agent.join`)
-    // forward — `from_label` seeds a
-    // fresh row with none at all, so without this every boot silently
-    // wiped a default row's already-joined handle on the very next save.
-    if let Some(existing) = &existing_default {
-        default_ws_seed.agent_handle = existing.agent_handle.copy();
-        // The row's creation too: `from_label` gives the re-seed this start's time, and a row's last activity counts
-        // its creation, so a default row with an agent would read as newly active after every daemon start.
-        default_ws_seed.created = existing.created;
     }
     workspaces.insert(default_ws_seed);
     let default_ws = workspaces

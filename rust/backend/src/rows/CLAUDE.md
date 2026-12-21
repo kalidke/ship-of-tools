@@ -30,7 +30,16 @@ Identity:
   row was created with, written into its pinned self file at its start when that file names nothing yet
   (`comm::identity::self_file::pin_row`; no `SOT_COMM_NAME` pin, decision 0031), and the prune's key; it binds a handle only through `bound_handle`.
 - The default row is an inert anchor when its agent is `none`, on every runtime (`anchor::is_inert_default_anchor`, the
-  one predicate); its declared handle survives the boot re-seed (`seed_default_row`).
+  one predicate). Every daemon start registers the default row again (`seed_default_row`), and one already on disk is
+  seeded from itself: `Workspace::facts` copies every fact of a row and names every field, so a field added to the row does
+  not build until it is said there whether it goes along, and the start changes only the label's spelling, the project root
+  it was given and the runtime, which is `capsule`. So a default row that has an agent, a session like any other, keeps its project, its account,
+  its declared handle and its creation. `Workspaces::insert` keeps the row it is given whole and changes its id alone, so a
+  same-slug insert leaves no field behind either. Tests: `store/tests.rs`:
+  `boot_changes_only_the_label_the_folder_and_the_runtime_of_the_default_row`,
+  `boot_keeps_the_default_rows_declared_handle`, `boot_keeps_the_default_rows_creation`; `anchor_tests.rs`:
+  `a_first_launch_seeds_an_inert_default_row`; `registry_tests.rs`:
+  `a_same_slug_reinsert_takes_the_new_rows_project_account_and_chat_mark`.
 - A row's project is the person's word, kept on the row, and checked against nothing (wire guarantee 22). It is two
   toml keys (`project_workspace`, `project_node`), written only when the row has one and read only as a pair of ids
   within the bound (`ProjectRef::refusal`), so a toml written before the keys, or a hand-edited one, reads as no project.
@@ -40,7 +49,7 @@ Identity:
   saves with `store::save` (the one writer, whose strip list `TOP_KEYS` holds both keys, or each save would append a
   second copy), and on a failed save puts the cell back and answers `persist_failed`, so memory never holds a project
   the disk does not. A same-slug `workspace.create` that replaces a row takes its project from the new request, as it
-  takes the rest of its metadata. No daemon checks a project against the shared workspace, and none reads it to place a
+  takes the rest of its metadata, and a daemon start keeps the default row's (above). No daemon checks a project against the shared workspace, and none reads it to place a
   session. `work_state::project_of` answers from the row, and `states` and `workspace.list` call it for each entry.
   Tests: `ops/place_tests.rs` (`place_sets_replaces_and_clears_the_project_in_memory_and_in_the_toml`,
   `place_refuses_a_bad_project_and_an_unknown_row_in_words`,
@@ -853,7 +862,7 @@ The project chat reads the registry for the current entry of a canonical row id 
 - `widget.rs`: the row's widget cell (`WidgetCell`), the one place a series grows and a run ends a widget; `ops/widget.rs`: `session.widget`.
 - `end.rs`: the end API lifecycle calls: `end_every`, `forget`, `EndReport`.
 - `gate.rs`: `RunGate`, `StartPermit`, `begin_start`, `close_gate_and_settle`.
-- `anchor.rs`: the inert default anchor rule, `reset_agent_to_none`, `end_default_row_run`, `default_row_launch_seed`,
+- `anchor.rs`: the inert default anchor rule, `reset_agent_to_none`, `end_default_row_run`,
   `seed_default_row`.
 - `state_folder.rs`: `close_row_folder`, the start sweep (`sweep_with`, `sweep_state_folders`), `retire`, `finish_retired_voyages`,
   `is_row_folder_name`, `AGE_FLOOR`.
