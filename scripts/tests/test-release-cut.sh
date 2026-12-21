@@ -50,7 +50,7 @@ payload "$REPO"
 
 # first_refusal <branch>: the first `preflight:` line release.sh prints for a cut from <branch>, empty when there is none.
 first_refusal() {
-    (cd "$REPO" && git checkout -q -B "$1" && bash scripts/release.sh 0.6.6 2>&1) | grep -m1 '^preflight:' || true
+    (cd "$REPO" && git checkout -q -B "$1" && bash scripts/release.sh 0.6.6 2>&1) | grep '^preflight:' | sed -n 1p || true
 }
 
 echo "  release.sh branch guard"
@@ -113,7 +113,7 @@ cut_out() {
     shift
     (cd "$CUT" && env PATH="$STUBS:$PATH" ${envs[@]+"${envs[@]}"} bash scripts/release.sh "$@" 2>&1; echo "exit $?")
 }
-first() { printf '%s\n' "$1" | grep -m1 "^$2" || true; }
+first() { printf '%s\n' "$1" | grep "^$2" | sed -n 1p || true; }
 tree_state() { (cd "$CUT" && git status --porcelain | tr '\n' ' '); }
 stamp_of() { sed -n 's/^version = "\(.*\)"$/\1/p'; }
 

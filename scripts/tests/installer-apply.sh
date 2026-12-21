@@ -181,7 +181,7 @@ mk_pointer_sotd() {  # <dir> <exit> <line>
     printf '#!/bin/sh\n[ "$1 $2" = "update pointer" ] || exit 1\necho "%s"\nexit %s\n' "$3" "$2" > "$1/prefix/bin/sotd"
     chmod 0755 "$1/prefix/bin/sotd"
 }
-installed_tag() { sed -n 's/^ *"tag": *"\([^"]*\)".*/\1/p' "$1/prefix/install.json" | head -1; }
+installed_tag() { sed -n 's/^ *"tag": *"\([^"]*\)".*/\1/p' "$1/prefix/install.json" | sed -n 1p; }
 armed() { [ -f "$1/prefix/updates/pending-$TGT.json" ] && echo armed || echo gone; }
 
 case_start "a_refused_pointer_is_dropped_and_nothing_is_applied"
@@ -247,7 +247,7 @@ real_apply() {  # <name> <installed tag> <pointer version> [<over-version> <over
     mv "$u/v9.9.9-$TGT/sot-v9.9.9-$TGT.tar.gz" "$u/v9.9.9-$TGT/sot-$3-$TGT.tar.gz"
     mv "$u/v9.9.9-$TGT/sot-v9.9.9-$TGT" "$u/v9.9.9-$TGT/sot-$3-$TGT"
     [ "$3" = 9.9.9 ] || mv "$u/v9.9.9-$TGT" "$u/v$3-$TGT"
-    f() { sed -n 's/^ *"'"$1"'": *"\([^"]*\)".*/\1/p' "$u/pending-$TGT.json" | head -1; }
+    f() { sed -n 's/^ *"'"$1"'": *"\([^"]*\)".*/\1/p' "$u/pending-$TGT.json" | sed -n 1p; }
     local sha co cm; sha="$(f asset_sha256)"; co="$(f checkout)"; cm="$(f commit)"
     printf '{\n  "schema": 1,\n  "repo": "kalidke/ship-of-tools",\n  "tag": "v%s",\n  "version": "%s",\n  "target": "%s",\n  "asset": "sot-%s-%s.tar.gz",\n  "asset_sha256": "%s",\n  "checkout": "%s",\n  "commit": "%s",\n  "armed_at": 1' \
         "$3" "$3" "$TGT" "$3" "$TGT" "$sha" "$co" "$cm" > "$u/pending-$TGT.json"
@@ -508,7 +508,7 @@ chmod +x "$d/bin/sotd"
 : > "$d/log"
 ( STUB_LOG="$d/log" "$d/bin/sotd" --socket "$d/s.sock" --project-root "$d/home" --label sot >/dev/null 2>&1 & )
 for _ in $(seq 1 100); do grep -q '^daemon ' "$d/log" && break; sleep 0.05; done
-old="$(sed -n 's/^daemon //p' "$d/log" | head -1)"
+old="$(sed -n 's/^daemon //p' "$d/log" | sed -n 1p)"
 # Before it, a daemon (a pid no process has) on a socket that only begins with this one, which must be left alone.
 printf '999999999 sotd %s/bin/sotd --socket %s/s.sock.old\n%s sotd %s/bin/sotd --socket %s/s.sock --project-root %s/home --label sot\n' \
     "$d" "$d" "$old" "$d" "$d" "$d" > "$d/pslist"
@@ -587,7 +587,7 @@ printf '[Service]\nExecStart=%s/oprefix/bin/sotd --x\n' "$d" > "$d/home/.config/
 : > "$d/log"
 ( STUB_LOG="$d/log" "$d/bin/sotd" --socket "$d/s.sock" --project-root "$d/home" --label sot >/dev/null 2>&1 & )
 for _ in $(seq 1 100); do grep -q '^daemon ' "$d/log" && break; sleep 0.05; done
-old="$(sed -n 's/^daemon //p' "$d/log" | head -1)"
+old="$(sed -n 's/^daemon //p' "$d/log" | sed -n 1p)"
 cat > "$d/bin/systemctl" <<SC
 #!/bin/sh
 echo "\$*" >> "$d/sc.log"
@@ -661,7 +661,7 @@ pack_check "nothing was packed" "gone" "$([ -e "$d/out" ] && echo exists || echo
 case_start "pack_build_passes_the_glibc_gate_at_the_floor"
 d="$WORK/pk-ok"; mk_pack_fixture "$d" 2.31; run_pack "$d"
 pack_check "the glibc gate does not refuse" "0" "$(printf '%s\n' "$PK_OUT" | grep -c 'newer than the fleet' || true)"
-pack_check "it goes on to the tree checks, which this git-less PATH stops" "yes" "$(printf '%s\n' "$PK_OUT" | grep -q 'git' && echo yes || echo no)"
+pack_check "it goes on to the tree checks, which this git-less PATH stops" "yes" "$(grep -q 'git' <<<"$PK_OUT" && echo yes || echo no)"
 case_start "pack_build_names_an_unreadable_glibc_without_musl"
 d="$WORK/pk-bad-getconf"; mk_pack_fixture "$d" 2.31; printf '#!/bin/sh\nexit 1\n' > "$d/bin/getconf"; run_pack "$d"
 pack_check "the pack exits non-zero when getconf fails" "yes" "$([ "$PK_RC" -ne 0 ] && echo yes || echo no)"
@@ -677,7 +677,7 @@ done
 case_start "pack_build_takes_the_musl_branch_when_a_musl_compiler_is_present"
 d="$WORK/pk-musl"; mk_pack_fixture "$d" 2.39; printf '#!/bin/sh\nexit 0\n' > "$d/bin/musl-gcc"; chmod 0755 "$d/bin/musl-gcc"; run_pack "$d"
 pack_check "with a musl compiler the glibc gate does not refuse 2.39" "0" "$(printf '%s\n' "$PK_OUT" | grep -c 'newer than the fleet' || true)"
-pack_check "it goes on to the tree checks, which this git-less PATH stops" "yes" "$(printf '%s\n' "$PK_OUT" | grep -q 'git' && echo yes || echo no)"
+pack_check "it goes on to the tree checks, which this git-less PATH stops" "yes" "$(grep -q 'git' <<<"$PK_OUT" && echo yes || echo no)"
 
 # shellcheck source=installer-handoff.sh
 . "$(dirname "$0")/installer-handoff.sh"

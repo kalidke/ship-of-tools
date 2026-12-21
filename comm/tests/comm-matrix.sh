@@ -177,6 +177,13 @@ matrix_nonce() {
     printf '%s\n' "$n"
 }
 
+# matrix_fe_line OUT BOX — the first line of `sot-fe version`'s OUT that names BOX's frontend, empty when none does. It
+# reads the whole of OUT: a reader that stopped at its first match (`grep -m1`) can close the pipe under the writer,
+# which under pipefail fails the substitution and reads as no frontend, about one run in five on a long output.
+matrix_fe_line() {
+    printf '%s\n' "$1" | awk -v want="fe@$2" '$1 == want && !seen { print; seen = 1 }'
+}
+
 matrix_preflight() {
     local expect="$1" boxes="$2" self="${3:-}" out box line ver bad=0
     echo "== preflight: attached frontends and this hub =="
@@ -188,7 +195,7 @@ matrix_preflight() {
     printf '%s\n' "$out" | grep -E '^(fe@|unix:|tcp:|pipe:|npipe:)' || true
     [ -n "$expect" ] || { echo; return 0; }
     for box in ${boxes//,/ }; do
-        line="$(printf '%s\n' "$out" | grep -m1 "^fe@$box[[:space:]]")" || line=""
+        line="$(matrix_fe_line "$out" "$box")"
         if [ -z "$line" ]; then
             echo "PREFLIGHT FAIL: no frontend attached for $box — nothing can say which build it runs" >&2
             bad=$((bad + 1)); continue

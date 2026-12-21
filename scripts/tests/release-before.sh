@@ -63,6 +63,6 @@ done < <(jq -r '.[] | select(.draft == false) | .tag_name' "$LIST")
 have="$(jq -r --arg t "$best" '.[] | select(.tag_name == $t) | .assets[].name' "$LIST")"
 ver="${best#v}"
 for want in SHA256SUMS COMMIT "sot-$ver-linux-x86_64.tar.gz" "sot-$ver-macos-aarch64.tar.gz" "sot-$ver-windows-x86_64.zip"; do
-    printf '%s\n' "$have" | grep -qxF "$want" || die "$best, the newest release older than $VERSION, has no asset $want"
+    grep -qxF "$want" <<<"$have" || die "$best, the newest release older than $VERSION, has no asset $want"
 done
 printf '%s\n' "$best"

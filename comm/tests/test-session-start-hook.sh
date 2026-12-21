@@ -113,7 +113,7 @@ case_a_failing_start_exits_zero_and_shows_why() {
     printf '#!/usr/bin/env bash\necho "the start says why" >&2\nexit 7\n' > "$d/comm-session-start.sh"; chmod +x "$d/comm-session-start.sh"
     out="$(run_hook "$d/comm-session-start-hook.sh")"; rc=$?
     [ "$rc" -eq 0 ] || { echo "  exit $rc"; return 1; }
-    printf '%s\n' "$out" | grep -q "the start says why" || { echo "  stderr did not reach stdout: $out"; return 1; }
+    grep -q "the start says why" <<<"$out" || { echo "  stderr did not reach stdout: $out"; return 1; }
 }
 check "a start that fails leaves the hook at exit 0 with its stderr on stdout" case_a_failing_start_exits_zero_and_shows_why
 

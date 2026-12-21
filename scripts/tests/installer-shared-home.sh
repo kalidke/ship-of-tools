@@ -26,7 +26,7 @@ STUBEOF
     chmod +x "$d/prefix/bin/sotd" "$d/stubs/systemctl" "$d/stubs/loginctl"
 }
 # The line number of the first log line equal to <line>, or 0.
-at() { grep -n -x -F -- "$2" "$1/log" | head -1 | cut -d: -f1 || true; }
+at() { grep -n -x -F -- "$2" "$1/log" | sed -n 1p | cut -d: -f1 || true; }
 PIN_LINE() { printf 'sotd topology pin --dir %s/home/.config/systemd/user' "$1"; }
 
 # ---------------------------------------------------------------------------

@@ -161,6 +161,19 @@ inbox_reset
 check "reverse: nothing back at all is a SKIP, not a verdict" "SKIP" \
     "$(state_of "$(matrix_reverse_verdict "$INBOX" "$ME" "$NONCE")")"
 
+# --- the preflight's frontend line ---------------------------------------------
+
+# An output far past the pipe's 64 KiB with the match first: a reader that stops at its first match leaves the writer
+# to die of the closed pipe, and the line reads empty.
+long_out="$(printf 'fe@box-a 0.7.7 attached\n'; for _ in $(seq 4000); do echo 'unix:/run/user/1000/sot/session-0123456789abcdef.sock padding'; done)"
+empty=0; start=$SECONDS
+for _ in $(seq 300); do [ -n "$(matrix_fe_line "$long_out" box-a)" ] || empty=$((empty + 1)); done
+check "the preflight's frontend line is never read empty from an output longer than the pipe" "0" "$empty"
+check "the preflight's frontend line is the box's own line" "fe@box-a 0.7.7 attached" "$(matrix_fe_line "$long_out" box-a)"
+check "a box with no frontend line reads empty" "" "$(matrix_fe_line "$long_out" box-b)"
+[ $((SECONDS - start)) -le 20 ] && r=within || r="took $((SECONDS - start)) s"
+check "the preflight's 300 matches run within their time budget" "within" "$r"
+
 echo
 echo "$PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]
