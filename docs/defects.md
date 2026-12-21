@@ -1096,7 +1096,9 @@ owned by `docs/CLAUDE.md`.
 - **NAV-ROW-LONG-NAME-DRAWN-PAST-THE-PANE** [session] The same run: a file whose name is longer than the navigation
   pane is wide (88 letters; also a long Japanese name) has its row drawn past the pane's right edge, across the
   divider and into the preview pane, and the Japanese row over the bottom border; a page shown in the preview covers
-  it. A row ends at its pane's edge, with the mark the window uses for cut text.
+  it. Read the same day against the window's contract: a row floated at its full text over the preview's edge while
+  the cursor moves is the navigation pane's spill (`[nav] spill_ms`), a feature, which the run took for a fault. What
+  is left to settle is the double-width row over the bottom border.
 - **INLINE-MATH-CUT-AT-THE-PANE-EDGE** [session] The same run: in the preview of
   `examples/preview/markdown/math_sample.md` at the ordinary pane width (743 px), the inline formula of the line under
   the heading Inline is cut at the pane's right edge, its last term not drawn, and the next line starts with a gap;

@@ -366,11 +366,12 @@ presses, with stand-ins for an agent, for Codex and for ssh: of 53 things looked
 page changes in the preview pane, the border's blank cell, the selection after a delete, a question that stands
 through a typed prompt and through a dialog with the hooks run by hand, a send beside a silent link, and what the
 two runs of 2026-12-20 had seen), two were not seen (the Queue page, which is not this repository's, and the text
-a copy from a PDF page puts on a clipboard), and four were seen wrong and are open: a return to a session draws a
-page's file as text for a frame before its page (PANE-PAGE-RETURN-FLASHES-THE-SOURCE-TEXT), the help chord does
-nothing with the keys on a page (HELP-CHORD-DEAD-ON-A-PAGE), a long file name's row is drawn past the navigation
-pane (NAV-ROW-LONG-NAME-DRAWN-PAST-THE-PANE), and an inline formula is cut at the pane's edge
-(INLINE-MATH-CUT-AT-THE-PANE-EDGE).
+a copy from a PDF page puts on a clipboard), and four were reported wrong. Three are open: a return to a session
+draws a page's file as text for a frame before its page (PANE-PAGE-RETURN-FLASHES-THE-SOURCE-TEXT), the help chord
+does nothing with the keys on a page (HELP-CHORD-DEAD-ON-A-PAGE), and an inline formula is cut at the pane's edge
+(INLINE-MATH-CUT-AT-THE-PANE-EDGE). The fourth, a long file name's row drawn past the navigation pane, is that
+pane's spill, a feature the run did not know; one part of it, a double-width name's row over the bottom border, is
+still to be settled (NAV-ROW-LONG-NAME-DRAWN-PAST-THE-PANE).
 A session that uses the shared workspace reported on 2026-12-17 a fault of it that the second candidate
 carries: between the server's answer to a person's change and the next read, the hub's answers held the change
 nowhere (SHARED-ANSWERED-CHANGE-ABSENT-UNTIL-THE-NEXT-READ, Closed). On `main` since 2026-12-20, used by no person
