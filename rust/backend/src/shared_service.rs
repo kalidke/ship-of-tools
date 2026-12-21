@@ -255,13 +255,14 @@ impl SharedService {
         line.replace(char::is_control, " ")
     }
 
-    /// The page verbs' three operations, which answer `not_joined` while nothing is joined.
+    /// The page verbs' four operations, which answer `not_joined` while nothing is joined.
     pub(crate) fn ops(self: &Arc<Self>) -> SharedOps {
-        let (a, b, c) = (self.clone(), self.clone(), self.clone());
+        let (a, b, c, d) = (self.clone(), self.clone(), self.clone(), self.clone());
         SharedOps {
             read: Arc::new(move |after| a.read(after)),
             change: Arc::new(move |sets| b.change(sets)),
             dismiss: Arc::new(move |id| c.dismiss(&id)),
+            projects: Arc::new(move |after| d.projects_held(after)),
         }
     }
 
@@ -308,26 +309,15 @@ impl SharedService {
     pub(crate) async fn projects(&self, after: Option<u64>) -> SharedAnswer {
         let running = self.joined()?;
         let store = timeout(STORE_WAIT, running.link.store().lock()).await.map_err(|_| fault("the store did not answer in time"))?;
-        let connected = running.link.status().state == LinkState::Connected;
-        let revision = store.revision();
-        if after == Some(revision) {
-            return Ok(json!({ "ok": true, "revision": revision, "unchanged": true, "connected": connected }));
-        }
-        let Ok(Value::Object(mut answer)) = serde_json::to_value(project_tree(&store, store.server_keeps_links())) else {
-            return Err(fault("the project tree could not be written as an answer"));
-        };
-        answer.extend([
-            ("ok".to_string(), json!(true)),
-            ("revision".to_string(), json!(revision)),
-            ("server_revision".to_string(), json!(store.server_revision())),
-            ("connected".to_string(), json!(connected)),
-            ("workspace".to_string(), json!(running.workspace)),
-        ]);
-        // The name the copy gives the workspace's own node, for the window's root row; left out where the person's copy holds no such node.
-        if let Some(Field::Text(name)) = store.records_of("node").find(|n| n.id == store.workspace()).and_then(|n| n.fields.get("name")) {
-            answer.insert("workspace_name".to_string(), json!(name));
-        }
-        Ok(Value::Object(answer))
+        projects_reply(&store, after, running.link.status().state == LinkState::Connected, &running.workspace)
+    }
+
+    /// The page verb `shared.projects`'s work: the same answer as the window's op for the same `after`, made by
+    /// `projects_reply` from the store held on a blocking thread, as `read` holds it.
+    fn projects_held(&self, after: Option<u64>) -> SharedAnswer {
+        let running = self.joined()?;
+        let store = hold(running.link.store())?;
+        projects_reply(&store, after, running.link.status().state == LinkState::Connected, &running.workspace)
     }
 
     fn change(&self, sets: Vec<Value>) -> SharedAnswer {
@@ -574,6 +564,31 @@ fn refusal_words(refused: &Refused, server: Option<u64>) -> String {
     let Some(revision) = refused.sets.iter().filter_map(needs_revision).max() else { return words };
     let added = REVISION_ADDED.iter().find(|(n, _)| *n == revision).map_or("kinds and fields it lists", |(_, what)| what);
     format!("the server may be older than revision {revision} of the protocol, which added {added}, and refuses what it does not know; if its own words name another cause, that is the cause, and if not, ask whoever runs the server to update it. Its own words: {words}")
+}
+
+/// The answer of `shared.projects`, for the window's op and for the page verb alike: the project tree of the held store with
+/// the copy's revision, the revision the server follows (none until a read has told it), whether the link is up and the
+/// workspace's id, or `unchanged` when `after` is the copy's revision.
+fn projects_reply(store: &Store, after: Option<u64>, connected: bool, workspace: &str) -> SharedAnswer {
+    let revision = store.revision();
+    if after == Some(revision) {
+        return Ok(json!({ "ok": true, "revision": revision, "unchanged": true, "connected": connected }));
+    }
+    let Ok(Value::Object(mut answer)) = serde_json::to_value(project_tree(store, store.server_keeps_links())) else {
+        return Err(fault("the project tree could not be written as an answer"));
+    };
+    answer.extend([
+        ("ok".to_string(), json!(true)),
+        ("revision".to_string(), json!(revision)),
+        ("server_revision".to_string(), json!(store.server_revision())),
+        ("connected".to_string(), json!(connected)),
+        ("workspace".to_string(), json!(workspace)),
+    ]);
+    // The name the copy gives the workspace's own node, for the window's root row; left out where the person's copy holds no such node.
+    if let Some(Field::Text(name)) = store.records_of("node").find(|n| n.id == store.workspace()).and_then(|n| n.fields.get("name")) {
+        answer.insert("workspace_name".to_string(), json!(name));
+    }
+    Ok(Value::Object(answer))
 }
 
 /// The store's lock, waited for at most `STORE_WAIT`; the caller is on a blocking thread.

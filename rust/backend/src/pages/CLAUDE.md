@@ -163,15 +163,16 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   never has it, and nothing a page sends (a body, a query) sets or raises it. `states.shared` reports it for the
   requesting document, and the page channel hands it to the verbs beside the reply scope as a plain bool (`site/mod.rs`
   to `PageVerbs::serve` and `dispatch`). Confinement is `docs.open`'s, unchanged: a page outside every known workspace is
-  refused whether or not it asks for the right. The three shared verbs below, and `select`, check it. Limits the home page keeps: every entry that holds a right shares one origin (the rights listener's) with
+  refused whether or not it asks for the right. The shared verbs below, and `select`, check it. Limits the home page keeps: every entry that holds a right shares one origin (the rights listener's) with
   every other, so a page holding the right opens other pages only through the `open` verb, never `window.open` (an
   opened page would hold `opener`), and keeps its own URL, which holds its nonce, out of storage that other entries
   with a right read. A page the person opens plainly is at the plain port, another origin, and shares none of its storage
   or its scripts' reach, but cookies ignore ports: every page at `127.0.0.1` reads and sets a cookie any other can, so
   an entry keeps neither its URL nor its nonce in a cookie and acts on no cookie it reads.
-- Three verbs read and change the person's shared workspace records: `shared.read` (with an optional `after`, a
-  revision), `shared.change` (`sets`, a list) and `shared.dismiss` (`change_id`). Pages does not hold the work: the
-  server gives `PageVerbs`, by `with_shared`, one optional capability, `SharedOps`, of three operations, each taking the
+- Four verbs read and change the person's shared workspace records: `shared.read` (with an optional `after`, a
+  revision), `shared.projects` (an optional `after` too: the project tree, answered as the window's op of the same name
+  answers it), `shared.change` (`sets`, a list) and `shared.dismiss` (`change_id`). Pages does not hold the work: the
+  server gives `PageVerbs`, by `with_shared`, one optional capability, `SharedOps`, of four operations, each taking the
   request's decoded fields and returning the answer's JSON (`ok` included) or a `SharedRefusal`: a `SharedCode`, the
   closed set `bad_change` and `bad_request` (400), `not_joined` and `outbox_full` (409) and `handler_error` (500, `Fault`:
   the store could not be written or did not answer), with words. A page set without the capability (a test's) answers each
@@ -182,18 +183,18 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   checks every verb passes (the site's capability, Origin, a live grant), a shared verb from a document without the right
   answers 403 `no_shared_scope`, its words naming the home page setting (`[home] page`) as the only page the verbs
   answer, and calls nothing. A request pages can see is wrong calls nothing: `shared.dismiss` without a non-empty
-  `change_id` and a non-numeric `after` answer 400 `bad_request`, and a `shared.change` whose `sets` is not a list 400
+  `change_id` and a non-numeric `after` (of `shared.read` or `shared.projects`) answer 400 `bad_request`, and a `shared.change` whose `sets` is not a list 400
   `bad_change`; the sets' count and contents are the operation's to judge. An operation's refusal keeps its words.
   Each operation may block, so it runs on a blocking thread that keeps the verb's slot until it ends, as `states` does,
-  and must bound its own waits: a stalled operation holds its slot until it returns. `shared.read` takes a polling
+  and must bound its own waits: a stalled operation holds its slot until it returns. `shared.read` and `shared.projects` take a polling
   slot, shared with `states`, so four stalled reads also refuse `states` to every page of the daemon; `shared.change`
   and `shared.dismiss` take action slots, so four stalled changes leave reads answering and four stalled reads leave
   changes answering. As `reply` does, a change or a dismissal checks the grant before its operation and answers what the
-  operation made, even if the grant ended meanwhile, so a change made is never answered as refused; a read is checked
+  operation made, even if the grant ended meanwhile, so a change made is never answered as refused; a read (`shared.read` or `shared.projects`) is checked
   again before its answer, and a grant that ended is answered 403 `forbidden`. Every verb but `reply` has the 5 s
   `HANDLER_BOUND`: a shared change or dismissal past it answers 503 `handler_timeout` with words saying it may still
   be made, so the page must not send it again but read and look in `waiting` and `refused`; a read's words say to read
-  again. A JSON answer, a shared read's whole view included, is written in `READ_CHUNK` pieces, each under the 30 s write bound, as a file is.
+  again. Tests (`site/verbs_tests.rs`): `the_shared_projects_verb_passes_after_and_takes_a_polling_slot`, and `tests/page_channel.rs::the_shared_projects_verb_needs_the_shared_right_and_says_not_joined`. A JSON answer, a shared read's whole view included, is written in `READ_CHUNK` pieces, each under the 30 s write bound, as a file is.
 - The verb `select`, `{node?, open?}`, moves the project tree of the window that opened the page and is a power of the shared
   right: a document without it is refused 403 `no_shared_scope` first, as a shared verb is, and calls nothing. Then the
   fields: `node`, when present and not null, must be text and `open`, when present and not null, true or false, else 400
@@ -201,7 +202,8 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   action slot and goes by `goto`'s route: the window command `projects_select {node, open}` to the owner's newest live named
   connection (`PageVerbs.window`), by its serial alone, so no other window hears it; 202, or 503 `window_gone` when none is
   live. It needs no shared operation, so a daemon without them still sends it. The home base's document and the project
-  overview's are two documents of one grant, and a `select` from either is applied by the window while the overview shows. Tests: `site/verbs_tests.rs::a_select_needs_the_shared_right_and_well_formed_fields`,
+  overview's are two documents of one grant: both poll the hub within the same four polling slots, and a `select` from either
+  is applied by the window while the overview shows. Tests: `site/verbs_tests.rs::a_select_needs_the_shared_right_and_well_formed_fields`,
   `a_select_with_no_window_is_window_gone` and `tests/page_channel.rs::a_select_reaches_only_the_window_that_opened_the_page`.
 - A site's POST channel admits a live site capability first (prefix nonce or explicit pool secret), then requires
   `Origin` to equal `http://` plus the request's own `Host`. Missing, null, repeated or foreign origins are refused
@@ -223,7 +225,7 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   including after a bad JSON object or verb. Verb answers are JSON with `Cache-Control: no-store`: success has
   `ok: true`, refusal has `error` and `code`.
 - One `PageVerbs` supplies three bounded budgets shared by all prefix and pool listeners: four POST body readers,
-  four `states` handlers and four action handlers (`goto`, `open`, `reply`, `select`), each `MAX_IN_FLIGHT`. The body
+  four polling handlers (`states`, `shared.read`, `shared.projects`) and four action handlers (`goto`, `open`, `reply`, `select`, `shared.change`, `shared.dismiss`), each `MAX_IN_FLIGHT`. The body
   reader releases its slot once it has consumed the bounded body, before the decoded verb takes its own handler
   slot. Excess work answers 503 `server_busy`: a body admission refusal closes without reading, while a handler
   admission refusal has consumed its body and keeps the connection unless requested closed. A handler waits at most

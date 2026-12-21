@@ -96,7 +96,7 @@ pub(crate) struct SharedRefusal {
 
 pub(crate) type SharedAnswer = std::result::Result<Value, SharedRefusal>;
 
-/// The shared workspace's three operations, each given the request's decoded fields and returning the answer's JSON
+/// The shared workspace's four operations, each given the request's decoded fields and returning the answer's JSON
 /// (`ok` included) or a refusal. Pages knows nothing of what is behind them. Each may block, so it is called on a blocking
 /// thread that holds the verb's slot until the operation returns: each must bound its own waits. A daemon without these
 /// does not serve the shared workspace at all (every verb answers `not_joined`); the daemon always has them and answers
@@ -108,6 +108,8 @@ pub(crate) struct SharedOps {
     pub change: Arc<dyn Fn(Vec<Value>) -> SharedAnswer + Send + Sync>,
     /// `shared.dismiss`, with a non-empty `change_id`.
     pub dismiss: Arc<dyn Fn(String) -> SharedAnswer + Send + Sync>,
+    /// `shared.projects`, with the revision the page last read: the answer the window's op of the same name gives.
+    pub projects: Arc<dyn Fn(Option<u64>) -> SharedAnswer + Send + Sync>,
 }
 
 /// The four capabilities the server gives the page listeners at boot.
@@ -207,7 +209,7 @@ impl PageVerbs {
         // A blocked action must not spend polling capacity.
         let verb = body.get("verb").and_then(Value::as_str).unwrap_or("").to_string();
         let verb = verb.as_str();
-        let budget = if matches!(verb, "states" | "shared.read") {
+        let budget = if matches!(verb, "states" | "shared.read" | "shared.projects") {
             &self.states_in_flight
         } else {
             &self.actions_in_flight
@@ -230,7 +232,7 @@ impl PageVerbs {
                 "shared.change" | "shared.dismiss" => format!(
                     "the shared workspace did not answer within {} s; the change may still be made: do not send it again, read and look for it in waiting or refused",
                     bound.as_secs()),
-                "shared.read" => format!("the shared workspace did not answer within {} s; read again", bound.as_secs()),
+                "shared.read" | "shared.projects" => format!("the shared workspace did not answer within {} s; read again", bound.as_secs()),
                 _ => format!("the page handler exceeded its {} s deadline; a direct reply's outcome is in states' replies", bound.as_secs()),
             }))
         };
@@ -251,7 +253,7 @@ impl PageVerbs {
             if !capability.live() { return Ok(grant_gone()); }
             return Ok(("200 OK", json!({"ok": true, "rows": rows, "reply_scope": reply_scope, "shared": shared, "replies": (self.receipts)()})));
         }
-        if matches!(verb, "shared.read" | "shared.change" | "shared.dismiss") {
+        if matches!(verb, "shared.read" | "shared.projects" | "shared.change" | "shared.dismiss") {
             return self.shared_verb(capability, shared, verb, body, permit).await;
         }
         if verb == "select" {
@@ -371,7 +373,7 @@ impl PageVerbs {
         };
         let bad = |code: SharedCode, words: &str| Ok((code.status(), error(code.code(), words)));
         let work: Box<dyn FnOnce() -> SharedAnswer + Send> = match verb {
-            "shared.read" => {
+            "shared.read" | "shared.projects" => {
                 let after = match body.get("after").filter(|v| !v.is_null()) {
                     None => None,
                     Some(v) => match v.as_u64() {
@@ -379,7 +381,7 @@ impl PageVerbs {
                         None => return bad(SharedCode::BadRequest, "after must be a revision number the last read gave"),
                     },
                 };
-                let read = ops.read.clone();
+                let read = if verb == "shared.read" { ops.read.clone() } else { ops.projects.clone() };
                 Box::new(move || read(after))
             }
             "shared.change" => {
@@ -398,7 +400,7 @@ impl PageVerbs {
             }
         };
         let answered = tokio::task::spawn_blocking(move || { let _permit = permit; work() }).await?;
-        if verb == "shared.read" && !capability.live() { return Ok(grant_gone()); }
+        if matches!(verb, "shared.read" | "shared.projects") && !capability.live() { return Ok(grant_gone()); }
         Ok(match answered {
             Ok(answer) => ("200 OK", answer),
             Err(SharedRefusal { code, words }) => (code.status(), error(code.code(), &words)),

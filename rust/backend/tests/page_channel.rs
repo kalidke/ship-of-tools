@@ -673,6 +673,23 @@ async fn a_daemon_that_has_joined_nothing_answers_the_shared_verbs_not_joined_na
     assert!(tree.payload["error"].as_str().unwrap().contains("sotd shared join"), "{tree:?}");
 }
 
+/// The page's read of the project tree needs the shared right (403 `no_shared_scope`) and, with nothing joined, says
+/// `not_joined` (409) with words naming the command to join, as the other shared verbs do; a malformed `after` is a 400.
+#[tokio::test]
+async fn the_shared_projects_verb_needs_the_shared_right_and_says_not_joined() {
+    let _serial = SERIAL.lock().await;
+    let (env, mut a) = setup("page-projects-not-joined").await;
+    queue(&env, &mut a).await.post(json!({"verb": "shared.projects"})).await.code(403, "no_shared_scope");
+    let page = queue_shared(&env, &mut a).await;
+    for request in [json!({"verb": "shared.projects"}), json!({"verb": "shared.projects", "after": 3})] {
+        let res = page.post(request.clone()).await;
+        let answer = res.json();
+        assert_eq!((res.status, answer["code"].as_str()), (409, Some("not_joined")), "{request}: {answer}");
+        assert!(answer["error"].as_str().unwrap().contains("sotd shared join"), "{answer}");
+    }
+    page.post(json!({"verb": "shared.projects", "after": "3"})).await.code(400, "bad_request");
+}
+
 async fn queue_shared(env: &Env, conn: &mut Conn) -> SiteUrl {
     open_shared(conn, &env.daemon_project_root.join("queue/index.html"), json!({"scope": "none"})).await
 }

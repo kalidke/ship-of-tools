@@ -1438,3 +1438,29 @@ async fn the_answer_says_whether_the_link_is_up() {
     let short = tree(&service, json!({ "after": revision })).await;
     assert_eq!((short["unchanged"].clone(), short["connected"].clone()), (json!(true), json!(false)), "{short}");
 }
+
+/// The page verb and the window's op are one answer made by one function: for the same `after` the verb's operation gives
+/// the op's reply, the whole tree, `unchanged` and, with nothing joined, the same refusal.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_page_verb_and_the_windows_op_give_one_answer() {
+    let projects = |service: &Arc<SharedService>, after: Option<u64>| {
+        let ops = service.ops();
+        async move { on_a_thread(move || (ops.projects)(after)).await }
+    };
+    let nothing = SharedService::new(tempfile::tempdir().unwrap().path().join("shared"));
+    let said = projects(&nothing, None).await.err().expect("nothing is joined");
+    let op = tree(&nothing, json!({})).await;
+    assert_eq!((said.code.code(), op["code"].as_str(), op["error"].as_str()), ("not_joined", Some("not_joined"), Some(said.words.as_str())));
+    let server = fake(recording(whole_with(lab(None)), Arc::new(AtomicBool::new(true)), None)).await;
+    let (_dir, service) = ready(&server).await;
+    until("connected", async || tree(&service, json!({})).await["connected"] == json!(true)).await;
+    let whole = tree(&service, json!({})).await;
+    assert_eq!(projects(&service, None).await.ok(), Some(whole.clone()), "the whole tree");
+    assert_eq!(whole["workspace_name"], json!("Lab"), "the workspace's name is in the one answer, so the page verb gives it too");
+    let revision = whole["revision"].as_u64().unwrap();
+    for after in [Some(revision), Some(revision + 1)] {
+        let payload = after.map_or(json!({}), |after| json!({ "after": after }));
+        assert_eq!(projects(&service, after).await.ok(), Some(tree(&service, payload).await), "after {after:?}");
+    }
+    assert_eq!(projects(&service, Some(revision)).await.ok().unwrap()["unchanged"], json!(true));
+}

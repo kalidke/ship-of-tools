@@ -407,7 +407,7 @@ daemon's own.
     the daemon runs joins without a restart, and one still not usable refuses the join with the words. Limit: the first
     `joined.json` found is the workspace; two are not expected and not checked for.
 18. **The page verbs always have their capability, and it answers from the store with the page's own deadlines.** The
-    server gives `PageVerbs` the three operations in every daemon (`SharedService::ops`). Nothing joined: each answers
+    server gives `PageVerbs` the four operations in every daemon (`SharedService::ops`): `shared.read`, `shared.change`, `shared.dismiss` and `shared.projects`. Nothing joined: each answers
     `not_joined` with words naming `sotd shared join`. `shared.read` locks the store, and answers
     `{ok, revision, unchanged, connected}` when `after` equals the store's revision, else the whole view
     (`Store::view`) with `ok`, `revision`, `connected` and `connection_changed_at` from the link's status, `workspace`
@@ -422,7 +422,11 @@ daemon's own.
     6 s (a little past the page's 5 s answer), is `Fault`, which the page answers 500 `handler_error`. Limits: a timed-out
     `shared.change` may still have been queued, and is then still sent, which the page's `handler_timeout` says; a
     `shared.change` holds one of the page's four action slots and a read one of the four it shares with `states` for
-    at most 6 s, so while the link holds the store the home page's `states` polls can get 503 `server_busy`.
+    at most 6 s, so while the link holds the store the home page's `states` polls can get 503 `server_busy`. The fourth, `shared.projects`
+    (`{after?}`), is answered with what the window's op of guarantee 22 answers for the same `after`: both are made by one function
+    (`projects_reply`, from a held store, the link's state and the workspace's id), the op holding the store asynchronously and
+    the page's operation on a blocking thread as `shared.read` does, so the two differ only in how they hold it. It takes a polling slot
+    as `shared.read` does, and the page answers an `after` that is not a whole number 400 `bad_request` before the operation runs.
 19. **The status is one line, and the daemon's end lets the link go.** `shared.status` answers `{line}`: `shared
     workspace: not joined`, `shared workspace <id>: connecting|connected|stopped` with the link's words in parentheses
     (and the words of a copy that cannot be written), or `shared workspace: not running (<why>)` for a folder that could
@@ -561,10 +565,13 @@ daemon's own.
     `after` that is not a whole number is refused `bad_request`, and while nothing is joined or running every answer is the
     page verbs' (`not_joined`, with the words naming `sotd shared join` or why the workspace is not running), each as
     `{error, code}`, the words with control characters replaced; a computer whose daemon has joined nothing answers so, and
-    this guarantee reads only the daemon's own copy, so a window asks the hub's daemon. The op is a job (`server/dispatch.rs`).
+    this guarantee reads only the daemon's own copy, so a window asks the hub's daemon. The op is a job (`server/dispatch.rs`). The page verb
+    `shared.projects` gives the same answer from the same function, as `{ok, ...}` with status 200, or a refusal with the page verbs'
+    statuses (`not_joined` 409, `bad_request` 400, `handler_error` 500).
     Daemon tests (`shared_service_tests.rs`):
     `a_window_reads_the_project_tree_of_the_copy_and_the_revision_it_holds_is_answered_short`,
     `the_persons_own_list_is_the_top_level_in_its_order_and_the_servers_revision_is_carried`,
+    `the_page_verb_and_the_windows_op_give_one_answer` (the whole tree, `unchanged`, a later revision and `not_joined`),
     `the_starting_set_follows_whether_the_server_keeps_links_by_the_revision_it_says` (unknown, 8, 9 and 11, each over a copy with its links and one with none) and the store's `the_server_keeps_links_only_when_its_revision_is_known_and_added_them` (unknown, 7 to 11, unknown again),
     `before_a_join_or_while_not_running_the_tree_is_refused_not_joined_with_the_page_verbs_words` and
     `an_after_that_is_not_a_whole_number_is_a_bad_request_and_reads_nothing`, and over a real daemon

@@ -438,7 +438,7 @@ type Calls = Arc<std::sync::Mutex<Vec<String>>>;
 
 fn stand_in(calls: &Calls, refusal: Option<(verbs::SharedCode, &'static str)>) -> verbs::SharedOps {
     let refuse = move || refusal.map(|(code, words)| verbs::SharedRefusal { code, words: words.into() });
-    let (a, b, c) = (calls.clone(), calls.clone(), calls.clone());
+    let (a, b, c, d) = (calls.clone(), calls.clone(), calls.clone(), calls.clone());
     verbs::SharedOps {
         read: Arc::new(move |after| {
             a.lock().unwrap().push(format!("read {after:?}"));
@@ -451,6 +451,10 @@ fn stand_in(calls: &Calls, refusal: Option<(verbs::SharedCode, &'static str)>) -
         dismiss: Arc::new(move |id| {
             c.lock().unwrap().push(format!("dismiss {id}"));
             refuse().map_or_else(|| Ok(json!({"ok": true, "revision": 19})), Err)
+        }),
+        projects: Arc::new(move |after| {
+            d.lock().unwrap().push(format!("projects {after:?}"));
+            refuse().map_or_else(|| Ok(json!({"ok": true, "revision": 20, "after": after})), Err)
         }),
     }
 }
@@ -470,6 +474,7 @@ async fn the_shared_verbs_need_the_right_and_the_operations_and_pass_their_field
     let shared = set_root_scoped(OWNER, site(), "index.html", ReplyScope::None, true).unwrap();
     let requests = [
         json!({"verb": "shared.read"}),
+        json!({"verb": "shared.projects"}),
         json!({"verb": "shared.change", "sets": [{"kind": "task"}]}),
         json!({"verb": "shared.dismiss", "change_id": "c1"}),
     ];
@@ -528,7 +533,7 @@ async fn a_refusal_from_a_shared_operation_keeps_its_code_and_words_and_takes_it
     for (refusal, code, status) in [(BadChange, "bad_change", 400), (NotJoined, "not_joined", 409), (OutboxFull, "outbox_full", 409), (BadRequest, "bad_request", 400), (Fault, "handler_error", 500)] {
         let calls: Calls = Arc::default();
         let addr = serve_posts(Arc::new(plain_verbs().with_shared(stand_in(&calls, Some((refusal, "words of the operation")))))).await;
-        for request in [json!({"verb": "shared.read"}), json!({"verb": "shared.change", "sets": []}), json!({"verb": "shared.dismiss", "change_id": "c"})] {
+        for request in [json!({"verb": "shared.read"}), json!({"verb": "shared.projects"}), json!({"verb": "shared.change", "sets": []}), json!({"verb": "shared.dismiss", "change_id": "c"})] {
             let (got, answer) = post_json(addr, &shared, request.clone()).await;
             assert_eq!((got, answer["code"].as_str(), answer["error"].as_str()), (status, Some(code), Some("words of the operation")), "{request}");
         }
@@ -595,6 +600,7 @@ async fn stalled_shared_changes_do_not_stop_reads_and_stalled_reads_do_not_stop_
             read: Arc::new(move |_| { if reads_stalled { read_stall(); } Ok(json!({"ok": true})) }),
             change: Arc::new(move |_| { if !reads_stalled { change_stall(); } Ok(json!({"ok": true})) }),
             dismiss: Arc::new(|_| Ok(json!({"ok": true}))),
+            projects: Arc::new(|_| Ok(json!({"ok": true}))),
         };
         let root = tempfile::tempdir().unwrap();
         std::fs::write(root.path().join("index.html"), "<p>page</p>").unwrap();
@@ -637,6 +643,7 @@ async fn a_grant_that_ends_during_a_shared_operation_hears_a_change_but_not_a_re
         read: Arc::new(move |_| read()),
         change: Arc::new(move |_| change()),
         dismiss: Arc::new(move |_| dismiss()),
+        projects: Arc::new(|_| Ok(json!({"ok": true}))),
     };
     let addr = serve_posts(Arc::new(plain_verbs().with_shared(ops))).await;
     for (request, status, code) in [
@@ -672,6 +679,7 @@ async fn a_shared_change_past_its_deadline_says_it_may_still_be_made() {
         read: Arc::new(|_| Ok(json!({"ok": true}))),
         change: Arc::new(move |_| { c(); Ok(json!({"ok": true})) }),
         dismiss: Arc::new(move |_| { d(); Ok(json!({"ok": true})) }),
+        projects: Arc::new(|_| Ok(json!({"ok": true}))),
     };
     let root = tempfile::tempdir().unwrap();
     std::fs::write(root.path().join("index.html"), "<p>page</p>").unwrap();
@@ -707,6 +715,7 @@ async fn only_a_reply_gets_the_longer_deadline_on_a_grant_with_a_reply_scope() {
         read: Arc::new(move |_| { stall_read(); Ok(json!({"ok": true})) }),
         change: Arc::new(|_| Ok(json!({"ok": true}))),
         dismiss: Arc::new(|_| Ok(json!({"ok": true}))),
+        projects: Arc::new(|_| Ok(json!({"ok": true}))),
     };
     let verbs = PageVerbs::new(
         Arc::new(move || { stall_states(); Ok(Vec::new()) }),
@@ -800,5 +809,67 @@ async fn a_select_with_no_window_is_window_gone() {
     let addr = serve_posts(Arc::new(plain_verbs())).await;
     let (status, answer) = post_json(addr, &shared, json!({"verb": "select", "node": "n1"})).await;
     assert_eq!((status, answer["code"].as_str()), (503, Some("window_gone")), "{answer}");
+    remove_root(OWNER);
+}
+
+/// `shared.projects` is answered only to a document holding the right, passes `after` as `shared.read` does, refuses a
+/// malformed one before the operation, and takes a polling slot: four stalled calls leave a change answering and refuse a
+/// fifth, as four stalled reads do.
+#[tokio::test]
+async fn the_shared_projects_verb_passes_after_and_takes_a_polling_slot() {
+    use std::sync::{Condvar, Mutex};
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("index.html"), "<p>page</p>").unwrap();
+    const OWNER: u64 = 8_000_000_093;
+    let site = || Site::plain(root.path().to_path_buf());
+    let ordinary = set_root(OWNER, site()).unwrap();
+    let shared = set_root_scoped(OWNER, site(), "index.html", ReplyScope::None, true).unwrap();
+    let calls: Calls = Arc::default();
+    let verbs = Arc::new(plain_verbs().with_shared(stand_in(&calls, None)));
+    let (addr, plain) = (serve_posts(verbs.clone()).await, serve_plain_posts(verbs).await);
+    let (status, answer) = post_json(plain, &ordinary, json!({"verb": "shared.projects"})).await;
+    assert_eq!((status, answer["code"].as_str()), (403, Some("no_shared_scope")), "{answer}");
+    assert!(calls.lock().unwrap().is_empty(), "a document without the right reached the operation");
+    for (request, after) in [(json!({"verb": "shared.projects"}), None), (json!({"verb": "shared.projects", "after": null}), None), (json!({"verb": "shared.projects", "after": 16}), Some(16))] {
+        let (status, answer) = post_json(addr, &shared, request.clone()).await;
+        assert_eq!((status, answer["revision"].clone(), answer["after"].clone()), (200, json!(20), json!(after)), "{request}: {answer}");
+    }
+    assert_eq!(calls.lock().unwrap().clone(), ["projects None", "projects None", "projects Some(16)"]);
+    calls.lock().unwrap().clear();
+    for after in [json!("17"), json!(-1), json!(1.5)] {
+        let (status, answer) = post_json(addr, &shared, json!({"verb": "shared.projects", "after": after})).await;
+        assert_eq!((status, answer["code"].as_str()), (400, Some("bad_request")), "{after}: {answer}");
+    }
+    assert!(calls.lock().unwrap().is_empty(), "a malformed request reached the operation");
+    // The polling slots: four stalled projects reads, a fifth refused, a change still answered.
+    let gate = Arc::new((Mutex::new(false), Condvar::new()));
+    let _release = ReleaseWorkers(gate.clone());
+    let started = Arc::new(AtomicUsize::new(0));
+    let s = started.clone();
+    let ops = verbs::SharedOps {
+        read: Arc::new(|_| Ok(json!({"ok": true}))),
+        change: Arc::new(|_| Ok(json!({"ok": true}))),
+        dismiss: Arc::new(|_| Ok(json!({"ok": true}))),
+        projects: Arc::new(move |_| {
+            s.fetch_add(1, SeqCst);
+            let mut released = gate.0.lock().unwrap();
+            while !*released { released = gate.1.wait(released).unwrap(); }
+            Ok(json!({"ok": true}))
+        }),
+    };
+    let addr = serve_posts(Arc::new(plain_verbs().with_shared(ops))).await;
+    let requests: Vec<_> = (0..4).map(|_| { let nonce = shared.clone(); tokio::spawn(async move { post_json(addr, &nonce, json!({"verb": "shared.projects"})).await }) }).collect();
+    tokio::time::timeout(Duration::from_secs(3), async {
+        while started.load(SeqCst) != 4 { tokio::time::sleep(Duration::from_millis(10)).await; }
+    }).await.expect("four stalled calls admitted");
+    let (status, answer) = tokio::time::timeout(Duration::from_secs(1), post_json(addr, &shared, json!({"verb": "shared.projects"}))).await.expect("refused at once");
+    assert_eq!((status, answer["code"].as_str()), (503, Some("server_busy")), "{answer}");
+    let (status, answer) = tokio::time::timeout(Duration::from_secs(1), post_json(addr, &shared, json!({"verb": "shared.change", "sets": []}))).await.expect("a change answers");
+    assert_eq!(status, 200, "{answer}");
+    for request in requests {
+        let (status, answer) = tokio::time::timeout(Duration::from_secs(7), request).await.expect("handler deadline").unwrap();
+        assert_eq!((status, answer["code"].as_str()), (503, Some("handler_timeout")), "{answer}");
+        assert!(answer["error"].as_str().unwrap().contains("read again"), "{answer}");
+    }
     remove_root(OWNER);
 }

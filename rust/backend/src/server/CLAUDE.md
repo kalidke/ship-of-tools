@@ -209,7 +209,7 @@ of each.
     and the server-owned modules at the crate root (`clients*`, `session`, `daemon_log`, `paths`): the services take
     `Session` (the revision ring's handle) as an argument, and no longer take the roster: pages is given the window's key
     and the away windows as a closure, and `PageVerbs` with the states, handle and window lookups, the fe-command bus and the
-    three operations of the shared page verbs (`SharedService::ops`, given in every daemon; they answer `not_joined` while
+    four operations of the shared page verbs (`SharedService::ops`, given in every daemon; they answer `not_joined` while
     nothing is joined);
     the updater the count of attached windows and the owner of the update's state (`update::Status`, distribution's,
     made in `run` and kept in `Services`; `version.query` and `update.check` are handed the same one, and each
