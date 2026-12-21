@@ -368,16 +368,20 @@ presses, with stand-ins for an agent, for Codex and for ssh: of 53 things looked
 page changes in the preview pane, the border's blank cell, the selection after a delete, a question that stands
 through a typed prompt and through a dialog with the hooks run by hand, a send beside a silent link, and what the
 two runs of 2026-12-20 had seen), two were not seen (the Queue page, which is not this repository's, and the text
-a copy from a PDF page puts on a clipboard), and four were reported wrong. Two are open: a return to a session
-draws a page's file as text for a frame before its page (PANE-PAGE-RETURN-FLASHES-THE-SOURCE-TEXT), and the help
-chord does nothing with the keys on a page (HELP-CHORD-DEAD-ON-A-PAGE). Two are closed on `main` since the same
-day, used by no person: an inline formula that does not fit what is left of its line goes to the next line whole,
-where it had been cut at the pane's edge (INLINE-MATH-CUT-AT-THE-PANE-EDGE, Closed); and the fourth, a long file
-name's row drawn past the navigation pane, was that pane's spill, a feature the run did not know, and the same row
-at rest now ends at the pane's edge with the window's mark for cut text, where it had been clipped with nothing to
-say so; a double-width name's row was seen above the bottom border, at rest and while spilled
-(NAV-ROW-LONG-NAME-DRAWN-PAST-THE-PANE, Closed). Each was seen in the built window under a virtual display on Linux
-by the session that built it.
+a copy from a PDF page puts on a clipboard), and four were reported wrong, all four closed on `main` since the
+same day and used by no person. A return to a session that shows a page, and the home page turned off over one, drew
+the page's file as text for a frame, then the window's background, then the page; now the pane draws neither the
+text nor the page while the page is on its way, so the window's background shows for about 0.3 s until the page's
+first draw, and a daemon that answers pings and never answers the ask leaves the pane without the page until its
+link ends (PANE-PAGE-RETURN-FLASHES-THE-SOURCE-TEXT, Closed). The help chord, with the keys on a page, seemed to do
+nothing; now the actions box it opens stays over the page and a second press opens the Help drawer, and the Windows
+view's telling of the chord is read from code and not run (HELP-CHORD-DEAD-ON-A-PAGE, Closed). The other two: an
+inline formula that does not fit what is left of its line goes to the next line whole, where it had been cut at the
+pane's edge (INLINE-MATH-CUT-AT-THE-PANE-EDGE, Closed); and a long file name's row drawn past the navigation pane was
+that pane's spill, a feature the run did not know, and the same row at rest now ends at the pane's edge with the
+window's mark for cut text, where it had been clipped with nothing to say so; a double-width name's row was seen
+above the bottom border, at rest and while spilled (NAV-ROW-LONG-NAME-DRAWN-PAST-THE-PANE, Closed). Each was seen in
+the built window under a virtual display on Linux by the session that built it.
 A session that uses the shared workspace reported on 2026-12-17 a fault of it that the second candidate
 carries: between the server's answer to a person's change and the next read, the hub's answers held the change
 nowhere (SHARED-ANSWERED-CHANGE-ABSENT-UNTIL-THE-NEXT-READ, Closed). On `main` since 2026-12-20, used by no person
