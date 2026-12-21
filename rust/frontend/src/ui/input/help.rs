@@ -55,7 +55,9 @@ pub struct Context {
     pub alternate_screen: bool,
     /// The Chat drawer shows a modal screen (the channel picker or the Connect step), whose own words name its keys.
     pub chat_picking: bool,
-    /// A web page fills the preview and holds the keys while it is focused: of its keys only the window's own (Global and
+    /// A web page is the preview's content (`PreviewShows::web`, whether or not the view is out of the window at this moment:
+    /// a box over the preview hides it, and a context that followed the view would change under the box that was started
+    /// for it) and holds the keys while it is focused: of its keys only the window's own (Global and
     /// Quit) and the preview pane's Escape (Restore, then Reading) run, which is also what the view takes from the page
     /// (`web_chords`).
     pub web_page: bool,

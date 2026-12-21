@@ -266,6 +266,26 @@ fn every_default_window_chord_maps_to_a_view_chord() {
     assert_eq!(bindings.view_chords_where(|a| context.allows(a)), each);
 }
 
+/// A chord the view tells from the page runs the action that names it: for every chord of every action a page in the
+/// preview lets run (the chords the pane's border and the Help text name for it), the key the window builds from the told
+/// chord (`Pressed::of_chord`) resolves, in the page's context, to an action that holds that chord. A symbol typed with
+/// Shift (`Ctrl+?`) is the case that reads the key through the layout's pairs.
+#[test]
+fn every_chord_a_page_tells_runs_an_action_that_names_it() {
+    let (bindings, context) = (KeyBindings::defaults(), help::Context::web_chords());
+    let mut told = 0;
+    for spec in ACTIONS.iter().filter(|s| context.allows(s.action)) {
+        for chord in bindings.view_chords(spec.action) {
+            let (pressed, mods) = Pressed::of_chord(chord).expect("a view chord is a key the table names");
+            let resolved = bindings.resolve(&pressed.logical_key, Some(&pressed.key_without_modifiers()), mods, false, |a| context.allows(a));
+            let holds = resolved.is_some_and(|a| bindings.view_chords(a).contains(&chord));
+            assert!(holds, "{} told as {chord:?} resolved to {resolved:?}", spec.name);
+            told += 1;
+        }
+    }
+    assert!(told >= 20, "only {told} chords were told");
+}
+
 /// A page in the preview pane takes Escape from its view, as the preview pane's own, and runs it as the pane's Escape (it
 /// undoes the maximized pane, then the wide preview, and with nothing to undo leaves the pane); the home page's view takes
 /// only the home key, so its page keeps Escape.

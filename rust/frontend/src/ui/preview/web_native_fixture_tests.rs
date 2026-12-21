@@ -393,6 +393,35 @@ impl State {
         self.pane_page.chords.iter().position(|c| Some(c) == self.bindings.view_chords(action).first())
     }
 
+    /// The help chord pressed with the keys on a page: the page tells it, the window starts the pane's actions box over the
+    /// preview, and the box stays while the page is out of the way (the page, hidden for it, is not the context the box was
+    /// started for). A second press opens the Help drawer, as it does from any pane.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn the_help_chord_told_from_a_page_shows_the_actions_box_over_it(&mut self, event_loop: &winit::event_loop::ActiveEventLoop) -> Result<()> {
+        let (_sent, made, probe) = self.pane_page_shown()?;
+        self.focus_prompts.set_focus(PaneFocus::Preview);
+        self.redraw()?;
+        anyhow::ensure!(probe.calls().last() == Some(&Call::FocusView), "the page did not have the keys: {:?}", probe.calls());
+        let help = self.pane_chord_of(Action::ToggleHelp).ok_or_else(|| anyhow::anyhow!("the view was not given the help chord"))?;
+        let press = |s: &mut Self| -> Result<()> {
+            made.borrow()[0].events.push(sot_webview::Event::Chord(help));
+            s.drain_pane_view();
+            s.run_page_chords(event_loop);
+            Ok(())
+        };
+        press(self)?;
+        anyhow::ensure!(self.layout_help.peek().is_some(), "the help chord from the page started no box");
+        for frame in 0..3 {
+            self.redraw()?;
+            anyhow::ensure!(self.layout_help.peek().is_some(), "the box was gone after frame {frame}: the page's hiding changed its context");
+        }
+        anyhow::ensure!(probe.calls().last() == Some(&Call::Hide), "the box did not take the page's place: {:?}", probe.calls());
+        press(self)?;
+        self.redraw()?;
+        anyhow::ensure!(self.layout_help.drawer() == DrawerContent::Help, "the second press did not open the Help drawer");
+        Ok(())
+    }
+
     /// A page hidden and shown again (the home key twice, a blank canvas) while the preview pane keeps the window's focus has
     /// the keys again, where the hide had taken them.
     #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]

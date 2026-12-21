@@ -157,6 +157,7 @@ impl ApplicationHandler for FixturesDriver {
             ("a_held_key_that_is_no_window_chord_still_repeats", State::a_held_key_that_is_no_window_chord_still_repeats),
             ("held_repeating_actions_act_again", State::held_repeating_actions_act_again),
             ("a_repeat_follows_its_press", State::a_repeat_follows_its_press),
+            ("the_help_chord_told_from_a_page_shows_the_actions_box_over_it", State::the_help_chord_told_from_a_page_shows_the_actions_box_over_it),
             ("the_actions_that_pass_their_key_on", State::the_actions_that_pass_their_key_on),
         ] {
             if self.outcome.as_ref().is_some_and(|r| r.is_ok()) {
