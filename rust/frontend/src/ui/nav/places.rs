@@ -137,7 +137,6 @@ impl Places {
                 "no_checkout" => format!("no session on the hub {hub} works in a checkout of it"),
                 "slow" => format!("its folder did not answer on the hub {hub}; {chord} tries again"),
                 "in_the_way" => format!("something in the chat's folder is in the way: {}", one_line(words)),
-                "not_built" => format!("places do not open on the hub {hub} yet"),
                 why => format!("does not open here: {}", one_line(why)),
             }),
             Some(OpenPlaceReply::Unsupported) => Some("the hub's daemon is older than this window and opens no place".to_string()),

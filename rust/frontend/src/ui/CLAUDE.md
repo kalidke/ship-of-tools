@@ -2575,7 +2575,7 @@ with its test:
     `opening_a_place_shows_its_chat_and_leaves_the_cursor_on_the_place`.
   - Limits: a file of a place is read and previewed in the window and not saved from the window's editor, since a write follows no link
     (files' contract), while the project's chat, an agent in that folder, edits through the link as any program does. A place
-    opens only on the hub, only in its project's chat, and not on a hub on Windows (`not_built`). Its rows are read at each
+    opens only on the hub, only in its project's chat, so not on a hub on Windows, which makes no project's chat. Its rows are read at each
     open of a row and not as its files change. An opened repository's row keeps saying where it opened, so a refusal of
     its listing shows as no rows beneath it and is not said. What the window holds of an open lasts until the hub's
     connection ends; the next open finds the link the hub made and writes nothing. No person has opened a place in a window.

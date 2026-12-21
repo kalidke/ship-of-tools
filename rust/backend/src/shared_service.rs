@@ -339,11 +339,6 @@ impl SharedService {
         };
         let project = ProjectRef { workspace, node: asked.node.clone() };
         let Some(chat) = existing_chat(rows, &project) else { return Stop::Shut("no_chat").answer() };
-        // A computer whose platform makes no link opens no place, whatever the address names there: said before the look at
-        // the folder, which would otherwise answer first that a folder of another system's form is not there.
-        if cfg!(windows) {
-            return Stop::Shut("not_built").answer();
-        }
         // `git` is asked with nothing of the store held, and only where a checkout is looked for.
         let checkouts = if asked.kind == "repository" { self.suggest.checkouts(rows).await } else { Vec::new() };
         opened(asked, chat, checkouts, bound).await.or_else(Stop::answer)

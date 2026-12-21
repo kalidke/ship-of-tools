@@ -255,13 +255,12 @@ A place that does not open says why on its row:
 | `does not open as files` | It is a web address, or another kind of pointer that is no folder or repository. |
 | `opens on the hub <hub>, which is not connected` | The window has no connection to the hub's daemon now. |
 | `opening` | The hub has been asked and has not answered. |
-| `no chat yet; Ctrl+Enter starts one`, `no chat on the hub <hub> yet; ...` | The project has no chat for the place to open in. |
+| `no chat yet; Ctrl+Enter starts one`, `no chat on the hub <hub> yet; ...` | The project has no chat for the place to open in. Where the hub runs Windows none can be started, so no place opens there. |
 | `no folder at this address on the hub <hub>; it may be gone or on another computer` | The hub's computer has no such folder. |
 | `not a folder the hub <hub> can open` | The address is a file, names another computer, or may not be opened. |
 | `no session on the hub <hub> works in a checkout of it` | A repository opens at the folder of a session that works in it; start one there. |
 | `its folder did not answer on the hub <hub>; Ctrl+Enter tries again` | A folder on a network drive did not answer in time. |
 | `something in the chat's folder is in the way: ...` | A file or folder of that name is where the link would go; it is kept. |
-| `places do not open on the hub <hub> yet` | The hub runs Windows, where opening places is not built. |
 | `the hub's daemon is older than this window and opens no place` | Update the hub. |
 | `no longer listed on the hub; reading it again` | The place was taken out of the project; the tree is read again. |
 | `opened in a chat this window has not listed yet; Ctrl+Enter again` | The chat was just made; press the key again. |

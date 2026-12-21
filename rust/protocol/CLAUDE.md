@@ -477,7 +477,7 @@ name is in this crate's one op table.
     list with an ordinary `tree.children`, and the folder of the daemon's computer it leads to; `{ok, opened: false, why,
     words?}` for a place that does not open there, `why` one of `not_listed`, `changed` (the record's address or path is no longer the
     one the request names; the answer carries `address` and `path?` as they are now), `no_chat`, `not_a_folder`, `no_folder`,
-    `no_checkout`, `slow`, `in_the_way` (the one with `words`) and `not_built`, a reader keeping one it does not know as it is; or
+    `no_checkout`, `slow` and `in_the_way` (the one with `words`), a reader keeping one it does not know as it is; or
     `{error, code}` with the page verbs' `not_joined`, `bad_request` or `handler_error`), declared in `ops/mod.rs` with no typed struct, as `agent.join` is;
     every member of `shared.projects`'s answer is optional to its reader and a member it does not know is ignored, so
     the op adds no protocol number, and a daemon built before it answers `{"error": "unknown op: shared.projects"}`, as one

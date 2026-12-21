@@ -651,9 +651,8 @@ daemon's own.
     The look at the folder and the making of the link run on a blocking thread and are waited for 5 s (`FOLDER_BOUND`);
     past it the answer is `slow`. Nothing is written to the shared workspace: the open reads the copy and writes the link
     alone. Nothing removes a link: it stays after its pointer ended, its address changed or its folder went, and the next
-    open of a place whose folder changed replaces it. On a Windows hub a listed place of a project with a chat is
-    `not_built`, before its folder is looked at, since platform makes no link there; a refusal of `link_beneath` as
-    unsupported is the same `why`. A refusal of the whole op is `{error, code}` as `shared.projects` gives it: `not_joined`, `bad_request` (no `place`
+    open of a place whose folder changed replaces it. On a Windows hub every place is
+    `no_chat`, since no project's chat is made there (rows' contract); platform makes no link there either. A refusal of the whole op is `{error, code}` as `shared.projects` gives it: `not_joined`, `bad_request` (no `place`
     with a `pointer` and an `address` as text) or `handler_error` (the store did not answer in 6 s, or the link failed for another reason than what stands
     in its way).
     Limits: a file of a place can be read and previewed through the chat's session and not changed from the window: no save, new
@@ -665,9 +664,8 @@ daemon's own.
     is still made; the first open of a repository waits up to 5 s for `git` where no answer is cached, and a checkout made after its session's
     folder was asked is not found until the daemon starts again; a checkout whose top folder is gone is `no_checkout`, also when another stands;
     a folder address with a trailing `/` is not in the form and is `not_a_folder`.
-    Tests, in `shared_service_tests.rs` over the fake server (all but the first two on Unix):
+    Tests, in `shared_service_tests.rs` over the fake server (all but the first on Unix):
     `an_open_without_a_place_and_its_address_is_a_bad_request_and_before_a_join_it_is_not_joined`,
-    `a_windows_hub_says_an_open_is_not_built` (Windows),
     `a_place_opens_as_a_link_in_its_projects_chat_and_is_read_there_as_files` (also that the server hears no change),
     `a_place_opens_only_at_the_address_its_row_showed` (a changed address and path, and an address no row can show),
     `git_is_asked_for_a_repository_alone_and_no_wait_of_an_open_holds_the_store`,
@@ -676,11 +674,11 @@ daemon's own.
     `a_place_is_linked_only_beneath_its_projects_chat_and_every_other_spelling_is_refused` (the boundary, a case each),
     `a_folder_that_does_not_answer_within_its_bound_is_slow` (held at the point `shared.open_place.folder`),
     `a_link_stays_after_its_pointer_ends_and_one_whose_folder_changed_is_replaced_at_the_next_open`, and in
-    `shared_place_tests.rs` `an_unsupported_link_is_said_not_built`; the crate's
+    `shared_place_tests.rs` `a_link_that_was_not_made_is_an_entry_in_the_way_or_a_fault`; the crate's
     `a_repositorys_checkout_is_the_first_top_folder_whose_remotes_hold_its_address` (`src/address_tests.rs`); over a real
     daemon, the op in `a_daemon_that_has_joined_nothing_answers_the_shared_verbs_not_joined_naming_the_command`
-    (`tests/page_channel.rs`), which proves it is in the dispatch. Each but the Windows one was seen red before the op was
-    built.
+    (`tests/page_channel.rs`), which proves it is in the dispatch. Each was seen red before what it holds was
+    built, or by a mutant of it.
 
 ## Daemon tests
 `rust/backend/src/shared_service_tests.rs`, against a fake server of the test's own over loopback TLS 1.3 under the

@@ -129,7 +129,6 @@ fn a_places_row_says_in_plain_words_why_it_does_not_open() {
         ("no checkout", chat(), Some(shut("no_checkout")), "p-widget", "no session on the hub host-a works in a checkout of it"),
         ("slow", chat(), Some(shut("slow")), "p-run3", "its folder did not answer on the hub host-a; Ctrl+Enter tries again"),
         ("in the way", chat(), Some(shut("in_the_way")), "p-run3", "something in the chat's folder is in the way: a file stands at data/x"),
-        ("not built", chat(), Some(shut("not_built")), "p-run3", "places do not open on the hub host-a yet"),
         ("a later daemon's reason", chat(), Some(shut("a_later_reason")), "p-run3", "does not open here: a_later_reason"),
         ("an older daemon", chat(), Some(OpenPlaceReply::Unsupported), "p-run3", "the hub's daemon is older than this window and opens no place"),
         ("nothing joined", chat(), Some(OpenPlaceReply::NotJoined("no shared workspace\nis joined".to_string())), "p-run3", "no shared workspace is joined"),

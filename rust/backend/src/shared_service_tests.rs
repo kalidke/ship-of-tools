@@ -1585,6 +1585,7 @@ fn pid(n: u32) -> String {
 }
 
 /// A pointer of `node`, with a role and a path where they are not empty.
+#[cfg(unix)]
 fn place(n: u32, node: &str, kind: &str, role: &str, address: &str, path: &str) -> Json {
     let mut fields = json!({ "node": node, "type": kind, "address": address });
     for (name, value) in [("role", role), ("path", path)] {
@@ -1596,6 +1597,7 @@ fn place(n: u32, node: &str, kind: &str, role: &str, address: &str, path: &str) 
 }
 
 /// Two projects, a retired one, and these pointers, in a service that has read them, with the server it is joined to.
+#[cfg(unix)]
 async fn placed(pointers: Vec<Json>) -> (Fake, tempfile::TempDir, Arc<SharedService>) {
     let nodes = vec![node(NODE_A, "project", "Atlas", None), node(NODE_B, "project", "Beacon", None), node(NODE_OLD, "project", "Old", Some("retired"))];
     let server = fake(recording(whole_with([nodes, pointers].concat()), Arc::new(AtomicBool::new(true)), None)).await;
@@ -1604,6 +1606,7 @@ async fn placed(pointers: Vec<Json>) -> (Fake, tempfile::TempDir, Arc<SharedServ
 }
 
 /// The project's chat, a session of these rows in `folder`.
+#[cfg(unix)]
 fn chat_in(rows: &Workspaces, folder: &std::path::Path, node: &str) -> Arc<crate::rows::Workspace> {
     let mut row = crate::rows::Workspace::from_label(&format!("chat-{node}"), folder.to_path_buf(), false, "none".into(), String::new(), String::new());
     row.project_chat = true;
@@ -1638,10 +1641,12 @@ async fn open_it(service: &Arc<SharedService>, rows: &Workspaces, n: u32) -> Jso
     open(service, rows, json!({ "place": on_its_row(service, n).await })).await
 }
 
+#[cfg(unix)]
 fn shut(why: &str) -> Json {
     json!({ "ok": true, "opened": false, "why": why })
 }
 
+#[cfg(unix)]
 fn scratch() -> (tempfile::TempDir, PathBuf) {
     let dir = tempfile::Builder::new().prefix("sot-place-").tempdir().unwrap();
     let path = std::fs::canonicalize(dir.path()).unwrap();
@@ -1786,26 +1791,6 @@ async fn a_place_opens_only_at_the_address_its_row_showed() {
     assert_eq!(standing(&home), vec![], "nothing was made");
     assert_eq!(ask(1, &at("private/run3"), None).await["folder"], json!(at("private/run3")));
     assert_eq!(ask(2, widget, Some("keys")).await["opened"], json!(true));
-}
-
-/// A Windows hub makes no link, so a listed place of a project with a chat is not built there, whatever its address names; one
-/// that is not listed, and one with no chat, are said as anywhere.
-#[cfg(windows)]
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_windows_hub_says_an_open_is_not_built() {
-    let (_a, home) = scratch();
-    let (_server, _dir, service) = placed(vec![
-        place(1, NODE_A, "folder", "data", "/srv/data/run3", ""),
-        place(2, NODE_A, "repository", "", "forge.example/acme/widget", ""),
-        place(3, NODE_B, "folder", "data", "/srv/data/run3", ""),
-    ])
-    .await;
-    let rows = Workspaces::new();
-    chat_in(&rows, &home, NODE_A);
-    for (n, why) in [(1, "not_built"), (2, "not_built"), (3, "no_chat"), (4, "not_listed")] {
-        assert_eq!(open_it(&service, &rows, n).await, shut(why), "place {n}");
-    }
-    assert_eq!(std::fs::read_dir(&home).unwrap().count(), 0);
 }
 
 /// Only what `shared.projects` lists opens, and only in the chat of the pointer's own project: another project's chat on

@@ -141,10 +141,10 @@ pub(crate) async fn opened(asked: Asked, chat: Arc<Workspace>, checkouts: Vec<(S
 }
 
 /// What a link that was not made is said as: platform's refusal of what stands at the name or on the way to it names the
-/// entry, a computer whose platform has no such call has not built it, and any other error is a fault.
+/// entry, and any other error is a fault, among them that of a computer whose platform makes no link: Windows, where no
+/// project has a chat either (`project_chat::not_made_here`), so no open comes this far.
 fn refused(e: Error, entry: &str) -> Stop {
     match e.kind() {
-        ErrorKind::Unsupported => Stop::Shut("not_built"),
         ErrorKind::AlreadyExists | ErrorKind::InvalidInput => Stop::InTheWay(format!("the link {entry} cannot be made in the folder of the project's chat: {e}")),
         _ => Stop::Fault(format!("the link {entry} could not be made in the folder of the project's chat: {e}")),
     }
