@@ -493,3 +493,7 @@ impl State {
 #[cfg(test)]
 #[path = "update_mark_native_fixture_tests.rs"]
 mod update_mark_native_fixture_tests;
+
+#[cfg(test)]
+#[path = "spill_native_fixture_tests.rs"]
+mod spill_native_fixture_tests;

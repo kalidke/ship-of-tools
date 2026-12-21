@@ -1154,7 +1154,12 @@ The remaining concepts below still reach shared fields through `impl State` bloc
 - `NavSpill` privately owns the nav spill (`[nav] spill_ms`): each frame's cursor is observed, and only a user's
   move (same mode, workspace and tree generation, another cursor) arms the deadline; boot, loads, restores and
   switches move the baseline without arming. The draw publishes the overflowing rows it collected; the idle tick
-  expires the deadline once, with a repaint.
+  expires the deadline once, with a repaint. A spilled row's backing strip is opaque (`overlay_back_quad`, the one brush
+  of the spill's strips and the close dialog's panel): the at-rest row, the divider and the preview beneath it do not
+  show through, where a backing at a lower alpha had let a double-width name's at-rest letters show between the
+  spilled ones. Pinned by the State fixture `a_spilled_rows_backing_hides_what_is_beneath_it`, which reads the pixels
+  of the overlay pass over two surfaces and runs only under a display; the strip's width is counted in cells, and the
+  overlay's text is not laid out on them, so a double-width letter's spilled and at-rest positions differ.
 - The nav pane's list (`chrome::nav_body`): the status lines (half the list's rows but never fewer than three,
   `status_spans`; an empty status is its label's one row) and a spacer are pinned at its top, cut from their foot to
   leave the tree one row, and `nav_pinned_rows` (the lease notice, the not-ended or leaving line, the open prompt) at

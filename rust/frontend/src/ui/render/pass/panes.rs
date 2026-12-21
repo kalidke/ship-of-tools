@@ -219,7 +219,7 @@ impl State {
         // Nav-spill overlay, close dialog and help peek — the ONLY draws
         // above the main text pass. (A web view's rectangle, which is the system's, is above all of these, so what would
         // draw over a page hides it instead, or is not drawn: `place_pane_page`, `prepare_overlays`.)
-        // Backing strips first (near-opaque surface navy, one cell row
+        // Backing strips first (opaque surface navy, one cell row
         // tall, from the nav left edge across the border cell to the
         // spilled text's end + 1 cell pad), then the overlay glyphs on
         // top via the overlay text layer. Draw order inside the pass

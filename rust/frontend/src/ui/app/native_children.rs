@@ -273,7 +273,7 @@ fn a_close_request_cuts_in_first(
 }
 
 fn run_state_fixtures(state: &mut State) -> Result<()> {
-    let fixtures: [(&str, fn(&mut State) -> Result<()>); 94] = [
+    let fixtures: [(&str, fn(&mut State) -> Result<()>); 95] = [
         // First: the window's start-up picture is still the preview's.
         (
             "primary_u_over_the_start_picture_says_the_preview_shows_no_file",
@@ -450,6 +450,7 @@ fn run_state_fixtures(state: &mut State) -> Result<()> {
         ("the_pane_page_hides_before_the_home_base_shows", State::the_pane_page_hides_before_the_home_base_shows),
         ("preview_notices_go_to_the_status_line_over_a_page", State::preview_notices_go_to_the_status_line_over_a_page),
         ("the_nav_spill_is_not_drawn_over_a_shown_page", State::the_nav_spill_is_not_drawn_over_a_shown_page),
+        ("a_spilled_rows_backing_hides_what_is_beneath_it", State::a_spilled_rows_backing_hides_what_is_beneath_it),
         ("focus_onto_a_page_pane_gives_the_page_the_keys", State::focus_onto_a_page_pane_gives_the_page_the_keys),
         ("a_click_on_the_window_takes_the_keys_back", State::a_click_on_the_window_takes_the_keys_back),
         ("a_page_hidden_and_shown_again_gets_the_keys_back", State::a_page_hidden_and_shown_again_gets_the_keys_back),
