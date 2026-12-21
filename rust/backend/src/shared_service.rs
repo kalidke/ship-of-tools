@@ -13,7 +13,7 @@ use serde_json::{json, Value};
 use sot_platform::host::{read_regular, write_durable_private};
 use sot_protocol::reply::HandlerOutput;
 use sot_protocol::{op, Frame};
-use sot_shared::{is_folder_address, is_id, is_repo_path, needs_revision, new_id, owner, settable, Owner, Place, Client, Code, Invitation, Joined, Key, Link, LinkState, Offer, Pin, Record, Refusal, Refused, Set, SharedStore, Store, StoreError, Terms};
+use sot_shared::{is_folder_address, is_id, is_repo_path, needs_revision, new_id, owner, project_tree, settable, Owner, Place, Client, Code, Invitation, Joined, Key, Link, LinkState, Offer, Pin, Record, Refusal, Refused, Set, SharedStore, Store, StoreError, Terms};
 use sot_shared::Value as Field;
 use tokio::runtime::Handle;
 use tokio::sync::Mutex as AsyncMutex;
@@ -297,6 +297,31 @@ impl SharedService {
             ("me".to_string(), json!({ "member": member, "name": name })),
             ("settable".to_string(), settable(store.server_revision())),
             ("server_revision".to_string(), json!(store.server_revision())),
+        ]);
+        Ok(Value::Object(answer))
+    }
+
+    /// `shared.projects`'s work, for a window: the project tree of the copy for this person (`project_tree`, the crate's one
+    /// decision of it) with the copy's revision, the revision the server follows (none until a read has told it) and
+    /// whether the link is up, or `unchanged` when the window already holds this revision. Words, with the page verbs'
+    /// codes, while nothing is joined or running.
+    pub(crate) async fn projects(&self, after: Option<u64>) -> SharedAnswer {
+        let running = self.joined()?;
+        let store = timeout(STORE_WAIT, running.link.store().lock()).await.map_err(|_| fault("the store did not answer in time"))?;
+        let connected = running.link.status().state == LinkState::Connected;
+        let revision = store.revision();
+        if after == Some(revision) {
+            return Ok(json!({ "ok": true, "revision": revision, "unchanged": true, "connected": connected }));
+        }
+        let Ok(Value::Object(mut answer)) = serde_json::to_value(project_tree(&store)) else {
+            return Err(fault("the project tree could not be written as an answer"));
+        };
+        answer.extend([
+            ("ok".to_string(), json!(true)),
+            ("revision".to_string(), json!(revision)),
+            ("server_revision".to_string(), json!(store.server_revision())),
+            ("connected".to_string(), json!(connected)),
+            ("workspace".to_string(), json!(running.workspace)),
         ]);
         Ok(Value::Object(answer))
     }
@@ -719,6 +744,22 @@ pub(crate) async fn row_change_op(req_id: u64, payload: Value, service: &SharedS
         reply["queued"] = json!(true);
     }
     Ok(vec![(Frame::res(req_id, op::SHARED_ROW_CHANGE, reply), None)])
+}
+
+/// `shared.projects`: `{"after"?}`, the revision the window holds; the reply is `service.projects`'s, or `{"error", "code"}` with
+/// the page verbs' code for the refusal (`not_joined` while nothing is joined or running), the words with control
+/// characters replaced, since some come from the server.
+pub(crate) async fn projects_op(req_id: u64, payload: Value, service: &SharedService) -> Result<HandlerOutput> {
+    let after = match payload.get("after") {
+        None | Some(Value::Null) => Ok(None),
+        Some(after) => after.as_u64().map(Some).ok_or_else(|| refusal(SharedCode::BadRequest, "shared.projects takes `after` as a whole number")),
+    };
+    let reply = match after {
+        Ok(after) => service.projects(after).await,
+        Err(refused) => Err(refused),
+    };
+    let reply = reply.unwrap_or_else(|refused| json!({ "error": refused.words.replace(char::is_control, " "), "code": refused.code.code() }));
+    Ok(vec![(Frame::res(req_id, op::SHARED_PROJECTS, reply), None)])
 }
 
 /// `shared.status`: `{"line": <one line>}`.

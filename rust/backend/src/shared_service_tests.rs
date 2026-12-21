@@ -1242,3 +1242,98 @@ async fn the_older_server_words_are_told_only_while_the_servers_revision_is_unkn
     let words = shown["refused"][0]["words"].as_str().unwrap();
     assert!(!words.contains("older") && words.contains("the field title is not known"), "{words}");
 }
+
+const NODE_C: &str = "d1d2d3d4d5d6d7d8d9dadbdcdddedf06";
+const NODE_PERSON: &str = "d1d2d3d4d5d6d7d8d9dadbdcdddedf05";
+const NODE_OWN: &str = "d1d2d3d4d5d6d7d8d9dadbdcdddedf04";
+
+/// The records of a small lab as the person sees it: the workspace, three projects (one part of the workspace with another
+/// part of it, one part of nothing), a retired one, another member's node of type person, and the person's own node, which
+/// holds `top_level` when one is given.
+fn lab(top_level: Option<Json>) -> Vec<Json> {
+    let mut own = json!({ "type": "person", "name": "person-a", "member": ME });
+    if let Some(list) = top_level {
+        own["top_level"] = list;
+    }
+    let link = |n: u32, node: &str, to: &str| record("link", &format!("{n:032x}"), json!({ "node": node, "to": to, "type": "part_of" }));
+    vec![
+        node(WS, "workspace", "Lab", None),
+        node(NODE_A, "project", "Drift", None),
+        node(NODE_B, "project", "Other", None),
+        node(NODE_C, "project", "Loose", None),
+        node(NODE_OLD, "project", "Old", Some("retired")),
+        node(NODE_PERSON, "person", "person-b", None),
+        record("node", NODE_OWN, own),
+        link(1, NODE_A, WS),
+        link(2, NODE_B, NODE_A),
+        link(3, NODE_OLD, WS),
+    ]
+}
+
+/// `shared.projects` through the op, as a window's request reaches it: the reply's payload.
+async fn tree(service: &Arc<SharedService>, payload: Json) -> Json {
+    let frames = projects_op(1, payload, service).await.unwrap();
+    assert_eq!((frames.len(), frames[0].0.op.as_str()), (1, "shared.projects"));
+    frames[0].0.payload.clone()
+}
+
+fn texts(v: &Json) -> Vec<&str> {
+    v.as_array().unwrap().iter().map(|t| t.as_str().unwrap()).collect()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_window_reads_the_project_tree_of_the_copy_and_the_revision_it_holds_is_answered_short() {
+    let server = fake(recording(whole_with(lab(None)), Arc::new(AtomicBool::new(true)), None)).await;
+    let (_dir, service) = ready(&server).await;
+    until("connected", async || tree(&service, json!({})).await["connected"] == json!(true)).await;
+    let answer = tree(&service, json!({})).await;
+    assert_eq!((answer["ok"].clone(), answer["workspace"].as_str(), answer["chosen"].clone()), (json!(true), Some(WS), json!(false)));
+    assert_eq!((texts(&answer["top"]), texts(&answer["others"])), (vec![NODE_A], vec![NODE_C]), "the starting set, and the project that is part of nothing");
+    assert_eq!(answer["nodes"].as_object().unwrap().keys().map(String::as_str).collect::<Vec<_>>(), vec![NODE_A, NODE_B, NODE_C], "no retired node, no person, not the workspace and not the person's own");
+    assert_eq!(answer["nodes"][NODE_A], json!({ "name": "Drift", "type": "project", "parts": [NODE_B] }));
+    assert!(answer["server_revision"].is_null(), "a server that does not say its revision: {answer}");
+    // The revision the window holds is answered short; any other gets the whole tree.
+    let revision = answer["revision"].as_u64().unwrap();
+    let short = tree(&service, json!({ "after": revision })).await;
+    assert_eq!((short["unchanged"].clone(), short["revision"].as_u64(), short.get("nodes")), (json!(true), Some(revision), None));
+    assert!(tree(&service, json!({ "after": revision + 1 })).await.get("nodes").is_some());
+    assert!(tree(&service, json!({ "after": null })).await.get("nodes").is_some());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_persons_own_list_is_the_top_level_in_its_order_and_the_servers_revision_is_carried() {
+    let mut first = whole_with(lab(Some(json!([NODE_B, "gone", NODE_A]))));
+    first["revision"] = json!(10);
+    let server = fake(recording(first, Arc::new(AtomicBool::new(true)), None)).await;
+    let (_dir, service) = ready(&server).await;
+    let answer = tree(&service, json!({})).await;
+    assert_eq!((answer["chosen"].clone(), texts(&answer["top"]), texts(&answer["others"])), (json!(true), vec![NODE_B, NODE_A], vec![NODE_C]));
+    assert_eq!(answer["server_revision"], json!(10));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn before_a_join_or_while_not_running_the_tree_is_refused_not_joined_with_the_page_verbs_words() {
+    let check = |service: Arc<SharedService>, contains: &'static str| async move {
+        let ops = service.ops();
+        let want = on_a_thread(move || (ops.read)(None)).await.unwrap_err().words;
+        let said = tree(&service, json!({})).await;
+        assert_eq!((said["code"].as_str(), said["error"].as_str()), (Some("not_joined"), Some(want.as_str())), "{said}");
+        assert!(want.contains(contains), "{want}");
+        assert!(said.get("nodes").is_none() && said.get("ok").is_none(), "{said}");
+    };
+    check(SharedService::new(tempfile::tempdir().unwrap().path().join("shared")), "sotd shared join").await;
+    let server = fake(normal).await;
+    let (_dir, damaged, _outbox) = boot_damaged(&server).await;
+    check(damaged, "outbox.json").await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_after_that_is_not_a_whole_number_is_a_bad_request_and_reads_nothing() {
+    let server = fake(recording(whole_with(lab(None)), Arc::new(AtomicBool::new(true)), None)).await;
+    let (_dir, service) = ready(&server).await;
+    for after in [json!("3"), json!(-1), json!(1.5), json!([3])] {
+        let said = tree(&service, json!({ "after": after })).await;
+        assert_eq!(said["code"], json!("bad_request"), "{after}: {said}");
+        assert!(said["error"].as_str().unwrap().contains("`after`") && said.get("ok").is_none(), "{said}");
+    }
+}

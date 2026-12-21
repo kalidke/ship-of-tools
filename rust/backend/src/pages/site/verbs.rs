@@ -63,7 +63,7 @@ pub(crate) enum SharedCode {
 }
 
 impl SharedCode {
-    fn code(self) -> &'static str {
+    pub(crate) fn code(self) -> &'static str {
         match self {
             Self::BadChange => "bad_change",
             Self::NotJoined => "not_joined",

@@ -548,8 +548,27 @@ daemon's own.
     folded). Limits: nothing here is built on the server's own `top_level` yet, which is a draft; the person's node is found
     by its `member` field alone, so a copy without it has no list and the starting set stands; a person with no right on the
     workspace's node sees no link to it, so they get every project they see as their starting set, and a workspace that
-    holds no `part_of` link at all gives every project too; `parts` is one level, a cycle is the caller's to stop; no daemon
-    op answers from it yet.
+    holds no `part_of` link at all gives every project too; `parts` is one level, a cycle is the caller's to stop.
+    The daemon answers a window's `shared.projects` (`{after?}`, wire's guarantee 19) from it: `SharedService::projects` holds
+    the store (at most `STORE_WAIT`, 6 s), makes the tree for the person the store was opened for and answers `{ok, revision,
+    server_revision, connected, workspace, chosen, top, others, nodes}`, `nodes` by id with `name`, `type` and `parts`;
+    `server_revision` is the revision the server follows, null until a read has told it, and `connected` is whether the link
+    is up. When `after` is the copy's revision the answer is `{ok, revision, unchanged: true, connected}` and no tree is
+    made; the copy's revision moves with a change of the link's state, so a window never keeps a stale `connected`. An
+    `after` that is not a whole number is refused `bad_request`, and while nothing is joined or running every answer is the
+    page verbs' (`not_joined`, with the words naming `sotd shared join` or why the workspace is not running), each as
+    `{error, code}`, the words with control characters replaced; a computer whose daemon has joined nothing answers so, and
+    this guarantee reads only the daemon's own copy, so a window asks the hub's daemon. The op is a job (`server/dispatch.rs`).
+    Daemon tests (`shared_service_tests.rs`):
+    `a_window_reads_the_project_tree_of_the_copy_and_the_revision_it_holds_is_answered_short`,
+    `the_persons_own_list_is_the_top_level_in_its_order_and_the_servers_revision_is_carried`,
+    `before_a_join_or_while_not_running_the_tree_is_refused_not_joined_with_the_page_verbs_words` and
+    `an_after_that_is_not_a_whole_number_is_a_bad_request_and_reads_nothing`, and over a real daemon
+    `a_daemon_that_has_joined_nothing_answers_the_shared_verbs_not_joined_naming_the_command` (`tests/page_channel.rs`,
+    which proves the op is in the dispatch). Each was seen red by a mutant (the unchanged answer removed, an `after` read as
+    none, the code left out of a refusal, `server_revision` left out, a tree of the wrong copy, the op left out of the
+    dispatch). Limits: the tree is the copy's, which can trail the server by the link's delay; the daemon keeps nothing
+    for a window between reads.
 
 ## Daemon tests
 `rust/backend/src/shared_service_tests.rs`, against a fake server of the test's own over loopback TLS 1.3 under the

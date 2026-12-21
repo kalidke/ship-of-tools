@@ -470,8 +470,8 @@ name is in this crate's one op table.
     unchanged: true}` when `after` is the copy's revision, or `{error, code?}`), declared in `ops/mod.rs` with no typed struct, as `agent.join` is;
     every member of `shared.projects`'s answer is optional to its reader and a member it does not know is ignored, so
     the op adds no protocol number, and a daemon built before it answers `{"error": "unknown op: shared.projects"}`.
-    The handlers of the other six are the daemon's shared service's (`rust/shared/CLAUDE.md`, guarantees 16, 19, 20 and 21);
-    `shared.projects` has none yet (a daemon answers it as an unknown op), and the table's
+    The handlers of all seven are the daemon's shared service's (`rust/shared/CLAUDE.md`, guarantees 16, 19, 20, 21 and 22);
+    `shared.projects` answers `{error, code}` with the page verbs' `not_joined` while nothing is joined or running, and the table's
     first-frame test covers all seven with every other op (`ops/op_table_tests.rs`: `the_projects_read_is_a_shared_op_of_the_table`). Limit: no decoder here bounds the invitation; the CLI reads at most
     8 KiB and the service decodes it with the crate's grammar.
 
