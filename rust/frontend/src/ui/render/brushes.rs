@@ -113,12 +113,11 @@ pub(in crate::ui) struct Brushes {
     /// The edit view's selection bands and its cursor's bar (`Solid::EditSelectionBg`, `Solid::EditBar`).
     edit_selection_bg: Quad,
     edit_bar: Quad,
-    /// A 1×1 near-opaque surface-navy RGBA texture: the backing strip
+    /// A 1×1 opaque surface-navy RGBA texture: the backing strip
     /// under nav-spill overlay rows. Rendered AFTER the main text pass
     /// (so it covers preview glyphs and images alike), then the overlay
-    /// text layer draws the row text on top. Alpha slightly under full
-    /// so an image preview barely ghosts through — reads as "floating
-    /// above", not "hole cut into the preview".
+    /// text layer draws the row text on top. Fully opaque: nothing of
+    /// the at-rest row, the divider or the preview shows through.
     overlay_back: Quad,
     /// A 1×1 dark slate RGBA texture used as the markdown-preview code
     /// bg — both inline `<code>` and fenced code blocks render against

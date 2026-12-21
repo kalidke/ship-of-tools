@@ -119,6 +119,15 @@ impl ApplicationHandler for FixturesDriver {
             }
             self.outcome = Some(result);
         }
+        // The return from another program after a click into the page, which the App's own event handler tells.
+        if self.outcome.as_ref().is_some_and(|r| r.is_ok()) {
+            let result = the_page_a_click_gave_the_keys_has_them_again_when_the_window_regains_the_focus(&mut self.app, event_loop);
+            println!("state-fixture name=the_page_a_click_gave_the_keys_has_them_again_when_the_window_regains_the_focus ok={}", result.is_ok());
+            if let Err(e) = &result {
+                println!("state-fixture name=the_page_a_click_gave_the_keys_has_them_again_when_the_window_regains_the_focus: {e}");
+            }
+            self.outcome = Some(result);
+        }
         // The fixture that needs the App's own event handler, after the State's, on the State they left.
         if self.outcome.as_ref().is_some_and(|r| r.is_ok()) {
             let result = a_loss_of_focus_ends_a_drag_over_a_pdf_page(&mut self.app, event_loop);
@@ -158,6 +167,10 @@ impl ApplicationHandler for FixturesDriver {
             ("held_repeating_actions_act_again", State::held_repeating_actions_act_again),
             ("a_repeat_follows_its_press", State::a_repeat_follows_its_press),
             ("the_help_chord_told_from_a_page_shows_the_actions_box_over_it", State::the_help_chord_told_from_a_page_shows_the_actions_box_over_it),
+            ("a_click_into_the_page_moves_the_focus_to_its_pane_and_a_click_outside_moves_it_back", State::a_click_into_the_page_moves_the_focus_to_its_pane_and_a_click_outside_moves_it_back),
+            ("a_click_outside_gives_the_focus_back_after_the_page_was_hidden", State::a_click_outside_gives_the_focus_back_after_the_page_was_hidden),
+            ("a_click_into_the_page_is_heard_before_the_press_that_follows_it", State::a_click_into_the_page_is_heard_before_the_press_that_follows_it),
+            ("the_pane_a_click_left_is_forgotten_when_the_focus_moves_and_unused_when_not_drawn", State::the_pane_a_click_left_is_forgotten_when_the_focus_moves_and_unused_when_not_drawn),
             ("the_actions_that_pass_their_key_on", State::the_actions_that_pass_their_key_on),
             ("a_projects_mode_lists_the_persons_top_level_then_other_projects_then_every_session_in_the_sandbox", State::a_projects_mode_lists_the_persons_top_level_then_other_projects_then_every_session_in_the_sandbox),
             ("a_cycle_is_opened_by_key_presses_and_no_further_by_itself", State::a_cycle_is_opened_by_key_presses_and_no_further_by_itself),
@@ -206,8 +219,8 @@ impl ApplicationHandler for FixturesDriver {
 }
 
 /// A window key told by a page in the preview, a press on the window and the window's regained focus, each through the
-/// handler's own path (`redraw_requested`, `mouse_input`, `WindowEvent::Focused`): with the page given the keys by a click the window
-/// did not see, the Julia drawer key from the page opens the Julia drawer and takes the keys back; a press takes them back; the regained
+/// handler's own path (`redraw_requested`, `mouse_input`, `WindowEvent::Focused`): with another pane focused as the page tells
+/// its key, the Julia drawer key from the page opens the Julia drawer and takes the keys back; a press takes them back; the regained
 /// focus gives them to the page again where the pane is focused.
 fn a_page_key_runs_through_the_windows_own_wiring(app: &mut App, event_loop: &winit::event_loop::ActiveEventLoop) -> Result<()> {
     use crate::ui::home_drive::recorder::Call;
@@ -225,7 +238,7 @@ fn a_page_key_runs_through_the_windows_own_wiring(app: &mut App, event_loop: &wi
         crate::ui::app::handler::redraw_requested(state, event_loop);
         Ok(())
     };
-    // the navigation pane is focused: a click into the page gave it the keys and the window does not know
+    // the navigation pane is focused as the page tells a chord: the page has the keys, whatever the window recorded
     anyhow::ensure!(state.help_context().web_page, "the help context does not know a page is shown");
     let ctrl_j = state.pane_chord_of(Action::ToggleReplDrawer);
     made.borrow()[0].events.push(sot_webview::Event::Chord(ctrl_j.ok_or_else(|| anyhow::anyhow!("no chord for the Julia drawer"))?));
@@ -252,6 +265,36 @@ fn a_page_key_runs_through_the_windows_own_wiring(app: &mut App, event_loop: &wi
     let state = app.state.as_mut().ok_or_else(|| anyhow::anyhow!("no State"))?;
     anyhow::ensure!(probe.calls().iter().filter(|c| **c == Call::FocusView).count() == given + 1, "the regained focus did not give the page the keys: {:?}", probe.calls());
     let _ = state;
+    Ok(())
+}
+
+/// With the navigation pane focused, a click into the page (`TookKeys`), then another program and back, through the real focus
+/// events: the window gives the page the keys again, once, since its record says the page has them; after a press on the window
+/// has taken them back, a return gives the page none.
+fn the_page_a_click_gave_the_keys_has_them_again_when_the_window_regains_the_focus(app: &mut App, event_loop: &ActiveEventLoop) -> Result<()> {
+    use crate::ui::home_drive::recorder::Call;
+    let state = app.state.as_mut().ok_or_else(|| anyhow::anyhow!("no State"))?;
+    let id = state.window.id();
+    let (_sent, made, probe) = state.pane_page_shown()?;
+    state.set_focus(PaneFocus::NavTree);
+    state.redraw()?;
+    made.borrow()[0].events.push(sot_webview::Event::TookKeys);
+    state.drain_pane_view();
+    state.redraw()?;
+    let given = || probe.calls().iter().filter(|c| **c == Call::FocusView).count();
+    let before = given();
+    let away_and_back = |app: &mut App| {
+        for focused in [false, true] {
+            app.window_event(event_loop, id, WindowEvent::Focused(focused));
+        }
+    };
+    away_and_back(app);
+    anyhow::ensure!(given() == before + 1, "the return gave the clicked page the keys {} times: {:?}", given() - before, probe.calls());
+    let state = app.state.as_mut().ok_or_else(|| anyhow::anyhow!("no State"))?;
+    anyhow::ensure!(state.focus_prompts.focus() == PaneFocus::Preview, "the return moved the focus to {:?}", state.focus_prompts.focus());
+    state.take_keys_from_page();
+    away_and_back(app);
+    anyhow::ensure!(given() == before + 1, "the return gave the page keys a press had taken back: {:?}", probe.calls());
     Ok(())
 }
 
@@ -292,7 +335,7 @@ fn a_close_request_cuts_in_first(
 }
 
 fn run_state_fixtures(state: &mut State) -> Result<()> {
-    let fixtures: [(&str, fn(&mut State) -> Result<()>); 108] = [
+    let fixtures: [(&str, fn(&mut State) -> Result<()>); 111] = [
         // First: the window's start-up picture is still the preview's.
         (
             "primary_u_over_the_start_picture_says_the_preview_shows_no_file",
@@ -470,6 +513,7 @@ fn run_state_fixtures(state: &mut State) -> Result<()> {
         ("the_pane_page_hides_before_the_home_base_shows", State::the_pane_page_hides_before_the_home_base_shows),
         ("preview_notices_go_to_the_status_line_over_a_page", State::preview_notices_go_to_the_status_line_over_a_page),
         ("the_nav_spill_is_not_drawn_over_a_shown_page", State::the_nav_spill_is_not_drawn_over_a_shown_page),
+        ("a_spilled_rows_backing_hides_what_is_beneath_it", State::a_spilled_rows_backing_hides_what_is_beneath_it),
         ("focus_onto_a_page_pane_gives_the_page_the_keys", State::focus_onto_a_page_pane_gives_the_page_the_keys),
         ("a_click_on_the_window_takes_the_keys_back", State::a_click_on_the_window_takes_the_keys_back),
         ("a_page_hidden_and_shown_again_gets_the_keys_back", State::a_page_hidden_and_shown_again_gets_the_keys_back),
@@ -486,6 +530,8 @@ fn run_state_fixtures(state: &mut State) -> Result<()> {
         ("coming_back_to_the_mode_by_a_switch_of_session_is_an_entry", State::coming_back_to_the_mode_by_a_switch_of_session_is_an_entry),
         ("the_overview_fills_the_preview_and_the_agent_pane_as_one", State::the_overview_fills_the_preview_and_the_agent_pane_as_one),
         ("the_overview_follows_the_cursor_through_the_helper_under_x11", State::the_overview_follows_the_cursor_through_the_helper_under_x11),
+        ("the_wheel_scrolls_the_pane_a_click_into_the_page_left", State::the_wheel_scrolls_the_pane_a_click_into_the_page_left),
+        ("a_click_into_the_home_page_moves_no_focus", State::a_click_into_the_home_page_moves_no_focus),
     ];
     // Every fixture runs and reports; the child fails after the last if any failed.
     let mut failed = Vec::new();

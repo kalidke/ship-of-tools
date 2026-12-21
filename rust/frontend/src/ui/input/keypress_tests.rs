@@ -184,12 +184,64 @@ fn typed_keys_are_never_logged_or_shown() {
         (Key::Named(NamedKey::Backspace), false, false, false, false), (Key::Named(NamedKey::Compose), false, false, false, true),
     ];
     for (key, ctrl, alt, super_, typed) in rows {
-        let (label, logged) = key_texts(&key, ctrl, alt, super_);
-        if typed {
-            assert_eq!((label.text(), logged.is_some()), ("<typed>", false), "{key:?} {ctrl} {alt} {super_}");
-        } else {
-            assert_eq!(label.text(), key_label(&key), "{key:?} {ctrl} {alt} {super_}");
-            assert_eq!(logged.map(|l| l.key), Some(format!("{key:?}")), "{key:?} {ctrl} {alt} {super_}");
+        // Shift changes nothing in the rule: each row is held with it and without it.
+        for shift in [false, true] {
+            let (label, logged) = key_texts(&key, Modifiers { ctrl, alt, shift, super_ });
+            if typed {
+                assert_eq!((label.text(), logged.is_some()), ("<typed>", false), "{key:?} {ctrl} {alt} {shift} {super_}");
+            } else {
+                assert_eq!(logged.as_ref().map(|l| l.label.as_str()), Some(key_label(&key).as_str()), "{key:?} {ctrl} {alt} {shift} {super_}");
+                assert_eq!(logged.map(|l| l.key), Some(format!("{key:?}")), "{key:?} {ctrl} {alt} {shift} {super_}");
+            }
+        }
+    }
+}
+
+/// What the last-key cell says of a key that types no text: the chord, its held modifiers first as the key tables write
+/// them, so Ctrl+= does not read as a bare `=`. A key that types text says `<typed>` whatever else is held with it, and
+/// Shift alone never makes a typed character a chord.
+#[test]
+fn the_cell_says_the_whole_chord_of_a_key_that_types_no_text() {
+    use winit::keyboard::{Key, NamedKey};
+    let ch = |c: &str| Key::Character(c.into());
+    let named = |n: NamedKey| Key::Named(n);
+    let none = Modifiers::default();
+    let m = |ctrl, alt, shift, super_| Modifiers { ctrl, alt, shift, super_ };
+    let rows: Vec<(Key, Modifiers, &str)> = vec![
+        // bare keys that type text, with Shift or without: never the text itself
+        (ch("a"), none, "<typed>"), (ch("A"), m(false, false, true, false), "<typed>"), (ch("7"), none, "<typed>"),
+        (ch("="), none, "<typed>"), (ch("+"), m(false, false, true, false), "<typed>"), (named(NamedKey::Space), none, "<typed>"),
+        // a character chord with Alt or with Ctrl and Alt types too (Option, AltGr)
+        (ch("e"), m(false, true, false, false), "<typed>"), (ch("q"), m(true, true, false, false), "<typed>"),
+        // chords with each modifier
+        (ch("="), m(true, false, false, false), "Ctrl+="), (ch("-"), m(true, false, false, false), "Ctrl+-"),
+        (ch("k"), m(true, false, true, false), "Ctrl+Shift+k"), (ch("K"), m(true, false, true, false), "Ctrl+Shift+k"),
+        (named(NamedKey::Space), m(true, false, false, false), "Ctrl+Space"),
+        // named keys, bare and with modifiers
+        (named(NamedKey::Enter), none, "Enter"), (named(NamedKey::Escape), none, "Escape"), (named(NamedKey::ArrowUp), none, "Up"),
+        (named(NamedKey::ArrowLeft), m(false, false, true, false), "Shift+Left"),
+        (named(NamedKey::ArrowRight), m(true, false, false, false), "Ctrl+Right"),
+        (named(NamedKey::ArrowUp), m(true, true, true, false), "Ctrl+Alt+Shift+Up"),
+        (named(NamedKey::F5), m(false, true, false, false), "Alt+F5"),
+        (named(NamedKey::Tab), m(false, false, true, false), "Shift+Tab"),
+    ];
+    // The chord rows are written in the key tables' words off a Mac; a Mac's glyphs are made by `chord_words`, below.
+    for (key, mods, want) in rows {
+        if want != "<typed>" && cfg!(target_os = "macos") { continue; }
+        let (cell, _) = key_texts(&key, mods);
+        assert_eq!(cell.text(), want, "{key:?} {mods:?}");
+    }
+    // A Super chord types on Linux and Windows and is the Command chord on a Mac.
+    let (cell, logged) = key_texts(&ch("x"), m(false, false, false, true));
+    if cfg!(target_os = "macos") { assert_eq!((cell.text(), logged.is_some()), ("\u{2318}x", true)); } else { assert_eq!((cell.text(), logged.is_some()), ("<typed>", false)); }
+    // The words and the glyphs of a chord, from the one function that makes them.
+    assert_eq!(chord_words(m(true, true, true, false), "x".into(), false), "Ctrl+Alt+Shift+x");
+    assert_eq!(chord_words(m(true, false, true, false), "x".into(), true), "\u{2303}\u{21e7}x");
+    // A chord's cell is never the character: no row above that types text shows one.
+    for typed in ["a", "A", "7", "=", "+"] {
+        for shift in [false, true] {
+            let (cell, logged) = key_texts(&ch(typed), Modifiers { shift, ..none });
+            assert_eq!((cell.text(), logged.is_some()), ("<typed>", false), "{typed} {shift}");
         }
     }
 }

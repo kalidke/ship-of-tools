@@ -246,6 +246,35 @@ async fn a_direct_row_open_refuses_a_page_in_another_known_workspace() {
     assert_eq!(missing.payload["code"], "unknown_workspace");
 }
 
+/// A page reached through a symbolic link is confined by the link's target, not by where the link sits: a link under a
+/// workspace's root whose target lies under no registered workspace is refused `outside_workspace` for an ordinary open
+/// (the shared right adds none), and one whose target lies under another registered workspace is opened.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_page_through_a_link_is_confined_by_its_target() {
+    let _serial = SERIAL.lock().await;
+    let (env, mut a) = setup("page-link-target").await;
+    let outside = env._runtime_tmp.path().join("outside.html");
+    std::fs::write(&outside, "<p>Outside</p>").unwrap();
+    let out_link = env.workspace_project_root.join("out.html");
+    std::os::unix::fs::symlink(&outside, &out_link).unwrap();
+    for shared in [false, true] {
+        let refused = call(&mut a, 11, op::DOCS_OPEN, json!({"path": out_link, "shared": shared})).await;
+        assert_eq!(refused.payload["code"], "outside_workspace", "{refused:?}");
+        assert_eq!(
+            refused.payload["error"],
+            format!("{} is outside every known workspace root", out_link.display()),
+            "the words name the link as asked"
+        );
+        assert!(refused.payload.get("url").is_none());
+    }
+    let other = env.daemon_project_root.join("queue/index.html");
+    let in_link = env.workspace_project_root.join("queue.html");
+    std::os::unix::fs::symlink(&other, &in_link).unwrap();
+    let opened = open(&mut a, &in_link).await;
+    assert_eq!(opened.raw("GET", None, "", "").await.status, 200, "a link to a page of another registered workspace is served");
+}
+
 #[tokio::test]
 async fn the_open_verb_always_grants_the_targets_row_and_never_all() {
     let _serial = SERIAL.lock().await;

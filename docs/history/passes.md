@@ -4350,3 +4350,86 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       at 11:05. From the brief's sending to `main`: 109 minutes (the build with its checks and pictures 39, the
       look and the second ask 3, the stop 33, the move, the records and the push of the branch 8, the gate and
       the hosted run 25, the push 1).
+- The page's return and the help chord, 2026-12-21, five commits: four by one builder from a written brief (restarted
+    twice from a continuation brief) and the records. One fresh reviewer read the change before it landed.
+    - The builder started at 09:16. The session's account was moved twice, which ended the builder each time: work
+      stopped from 09:58 to 10:47, and again at 11:16, when it was restarted at once. Both faults were reported
+      built and seen in the built window at 11:57. The first (PANE-PAGE-RETURN-FLASHES-THE-SOURCE-TEXT): the pane
+      owner answers that a wanted page is coming, and the pane draws neither the page nor the file's text for it,
+      so a return, the end of the home page and a link that came back no longer draw the source text; in the built
+      window under a virtual display it was drawn for 16 to 23 ms in all five runs before and in none after. The
+      second (HELP-CHORD-DEAD-ON-A-PAGE): the help context follows what the pane decided, not whether the view is
+      in the window, so the actions box the chord starts stays instead of closing after 13 ms. Each new rule has a
+      test red with its one-line mutant. The records ran from the same run.
+    - The branch was moved onto `main`'s tip with its records at 12:12. The reviewer's report came at 12:19: no
+      blocker, two regressions of the change and a rule with no test. The wait for a page had no end of its own, so
+      a daemon that answers pings while its page open stalls on a file call left every page file of that computer
+      blank with no words, where the text had shown before; it now gives up after 2 s and the page still takes
+      the pane if its answer comes late. A page file the daemon refused blanked the pane at each change; it now
+      keeps its text while it is asked again. The shown-file report's clause had no test, and the return fixture
+      reads it. The first scoped gate was green at 12:23 on a tip the review then changed; the fixes were reported
+      at 12:53, with the records corrected to say the actions box holds its five seconds, not until a key.
+    - The scoped local gate was green on the final tip at 13:00, and the hosted Rust run on it, every job green
+      with the Linux `rest-0` job among them, at about 13:24; `main` took the commits and the push ended at 13:25.
+      From the builder's start to `main`: 249 minutes (building 112, the two interruptions 49, the move and the
+      records 15, the review 7, the first gate 4, the review's fixes 30, the second gate 7, the hosted run 24, the
+      push 1). Not held: no Windows web view was run (the decision is the window's and the same there, the load
+      time is not measured); the bound is held by unit tests and two State fixtures and was not run against a
+      daemon that really stalls; the reviewer's runs used a recording stand-in for the view, not the real one.
+- The scoped gate's mapping of a change to the comm shell suites, 2026-12-21, one commit by one builder from a written
+    brief. No reviewer: the landing changes the gate's own scripts and its suite, and the whole local gate ran on it.
+    - A change under `agents/sot-fe/` had run only the agents shell suites, though `comm/bin-folders.txt` lists the
+      folders the comm suites stage and scan. A change on the 0.8 line branch that day used a jq variable name
+      that jq 1.6 reserves; the repository's scan for such names failed on it, the scoped gate had not run that
+      suite, and a reviewer found it by running the suite. The mapping now reads that list from the checkout and
+      adds the comm shell suites for a file directly in any folder it names (`CLAUDE.md` excepted, as the staging
+      excepts it), so a folder added to the list is in scope at once. Nine new rows of `test-rc-gate-scope.sh` were
+      red against the old mapping.
+    - The brief was written at 13:03 and the builder reported at 13:10. The branch was moved onto `main`'s tip at
+      13:27 and the whole local gate was green at 13:35; it was moved onto the records commit and pushed at 13:37.
+      No hosted run was started for it: the push's own run on `main` covers it. From the brief to `main`: 34
+      minutes (the build 7, the move 17, the gate 8, the push 2).
+- A page's focus, two faults of the operated window and the click into a page, 2026-12-21, nine commits in three
+    parts, each part by one builder. Two fresh reviewers ran the first and the third part; the second part's three
+    commits, and the fixes the reviews asked for, were in no review. A session then operated the window built from
+    the last commit.
+    - The Linux view's focus, two commits. The first was built by 14:01: a page in the preview pane, or the home
+      page, hears `focus` and `blur` when the window moves the keys, so a text box draws its caret
+      (LINUX-VIEW-PAGE-HEARS-NO-FOCUS), and a view hidden with the keys gives them up
+      (LINUX-VIEW-SHOWN-AGAIN-TAKES-KEYS-UNDER-THE-POINTER). Its scoped local gate was green at 14:10 (380 s, on a
+      loaded computer). The review ran from 14:14 to 14:34, with probes of the helper under a virtual display beside
+      the parent commit's: no blocker, four things to fix. The second commit, built from 14:36 to 14:52, has a view
+      hidden while it is parked give up the keys at once, where they had stayed on it for up to 2 s, adds the test
+      the unmap at the bound lacked, and corrects two statements of the records. The review's fourth thing, a caret
+      still drawn after a return from another program while the keys went to the window, was the third part's to close.
+    - The second look's fixes, three commits, built by 14:09 and moved onto the first part by 14:55: the backing under
+      a spilled navigation row is opaque, and the quit question's panel with it
+      (NAV-SPILL-BACKING-SHOWED-WHAT-IS-BENEATH); the last-key cell says a chord with its modifiers
+      (LAST-KEY-CELL-DROPPED-THE-MODIFIERS); and a test pins that a page reached through a link is confined by the
+      link's target, with no change of product code.
+    - The click into a page, four commits. The event and the focus it moves were built by 14:47 and the tests of a
+      return from another program by 15:04, and the four earlier commits' tip was under them by 15:16
+      (CLICK-INTO-A-PAGE-LEFT-THE-BORDERS-ON-ANOTHER-PANE). The scoped local gate on that tip was green at 15:24
+      (336 s). The review ran from 15:18 to 15:40 and counted one blocker: with the click on record, a page hidden and
+      shown again while the person typed in another program took the rest of the typing. It found two more things a
+      person would meet (after a hide, a click on the navigation pane no longer gave that pane the focus; the wheel over
+      the pane the click left scrolled nothing) and six rules the code did not keep, the records did not state or no
+      test held. The fixes were built from 15:40 to 16:10: the helper moves the keys for the window only where the
+      window's own program has them, the pane the click left is forgotten in one place, a press hears the click that
+      came before it, and the wheel scrolls the pane the click left. Left as they were, two limits the review ran into:
+      a click made in the one frame after a focus key pressed in the page is dropped, and a press outside while the
+      preview is maximized uses up the record of the pane the click left.
+    - The scoped local gate was green on the final tip at 16:17 (334 s). It compiles the tests that need a display and
+      does not run them; the builders ran the helper's suite under a virtual display and the State fixtures on that
+      tip. The operated window's run, from 16:14 to 16:40, under a virtual display with no window manager and then
+      with one, saw 19 of 21 things working, the three parts together among them, and two wrong that are in none of the
+      three: HOME-PAGE-FIRST-KEY-LOST-AT-A-SHOW-AGAIN, the same in a window built from the commit before this
+      landing, and TABLE-CELL-FORMULA-NOT-DRAWN, not compared with an older build. No hosted run was started for the
+      branch: the local gate decided. `main` took the nine commits by fast-forward and the push ended at 16:43. From
+      the first part's build to `main`: 162 minutes (its gate 9, its review with the wait before it 24, its review's
+      items 18, the moves and the return's tests 24, the click's review with the gate inside it 24, that review's fixes
+      30, the last gate and the operated run 30, the push 3), near three times the hour this page's standard gives a
+      code change: three changes went as one landing, two of them reviewed in turn. When the three builds began is not
+      in this record.
+      Not proven: the Windows view's half, which is compiled and has not run on Windows, with a desktop test no one has
+      run; a real person's desktop, a window drawn by hardware, and macOS.

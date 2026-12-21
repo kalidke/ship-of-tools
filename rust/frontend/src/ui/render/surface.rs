@@ -295,16 +295,16 @@ pub(in crate::ui) fn build_solid_quads(
     let selection_bg_quad =
         Quad::from_rgba8(&device, &queue, &quad_pipeline, &super::brushes::SELECTION_BG_RGBA, 1, 1)
             .context("failed to build selection_bg_quad")?;
-    // Nav-spill overlay backing: the surface's deep-navy tone
-    // ((0.020, 0.035, 0.090) visible-srgb ≈ (5, 9, 23) u8) at
-    // NAV_SPILL_BACK_ALPHA so the strip reads as the nav background
-    // continuing over the preview, with imagery barely ghosting
-    // through. Alpha is a tune-by-eye knob.
+    // Overlay backing (the nav spill's strips, the close dialog's panel): the surface's deep-navy tone
+    // ((0.020, 0.035, 0.090) visible-srgb ≈ (5, 9, 23) u8), fully opaque. The strip reads as the nav background
+    // continuing over the preview and hides what is beneath it: the at-rest row it repeats, the divider and the
+    // preview. At an alpha under full, 5% of those showed, and a double-width name's two sets of letters did not
+    // line up.
     let overlay_back_quad = Quad::from_rgba8(
         &device,
         &queue,
         &quad_pipeline,
-        &[5, 9, 23, NAV_SPILL_BACK_ALPHA],
+        &[5, 9, 23, 255],
         1,
         1,
     )

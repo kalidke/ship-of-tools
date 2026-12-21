@@ -161,7 +161,7 @@ lock; Windows: jobs and console groups); server (Unix: peer uid at accept; Windo
 and inbound buffer); capsule (pty on Unix, ConPTY on Windows); sidecars (Linux only: the per-child X display, the REPL
 host's guard and the local monitor sampler; a REPL outlives its daemon on all three, on Windows only where every job
 above the daemon allows its host to break away); web views (the system's own: WebView2 on Windows, built in
-`sot-webview` and checked in the gate only by compiling; its thirteen desktop tests are in no gate, and eleven of them were run once, by
+`sot-webview` and checked in the gate only by compiling; its fourteen desktop tests are in no gate, and eleven of them were run once, by
 hand, on a hosted Windows runner on 2026-12-21 and on no person's desktop: eight passed, the two chord tests saw no key,
 and one failed, WINDOWS-VIEW-ASKS-THE-OTHER-ORIGIN, open; on Linux under X11 a WebKitGTK helper
 process of its own that the window starts, tested under a virtual display and not yet used by a person at a window; none on
@@ -382,6 +382,60 @@ past the navigation pane was that pane's spill, a feature the run did not know, 
 the pane's edge with the window's mark for cut text, where it had been clipped with nothing to say so; a double-width
 name's row was seen above the bottom border, at rest and while spilled (NAV-ROW-LONG-NAME-DRAWN-PAST-THE-PANE,
 Closed). Each was seen in the built window under a virtual display on Linux by the session that built it.
+A second session then operated the window built from `main` at the landing of the two page fixes, under a virtual
+display on Linux with real key presses, and saw each of the four fixed there: a return to a session that shows a page,
+and the home page turned off over one, drew no frame of the file's text, and the window's background stood for 0.31 to
+0.34 s before the page; the help chord's box stayed over the page and Escape closed it; the inline formula was whole;
+and a long name's row ended at the navigation pane's edge with the mark, at rest and while spilled, above the bottom
+border. Beside them it saw working a page that cannot come shown as its text with the daemon's words, a refused page
+that changes keeping its text, a page staying shown through a switch to another session and back, edit mode on a page
+shown as text, and the Chat and Monitor drawers and the text size from a page. It saw a page's text box take typed text
+with no caret drawn, a fault closed on `main` since the same day (LINUX-VIEW-PAGE-HEARS-NO-FOCUS, Closed). It saw two
+faults of the window, both closed on `main` since 2026-12-21 and used by no person: the backing under a spilled row let
+the row at rest and the divider show through it, so the letters of a long double-width name overlapped
+(NAV-SPILL-BACKING-SHOWED-WHAT-IS-BENEATH, Closed; the backing is opaque now, as is the close dialog's panel, which
+shares it), and the last-key cell read `=` after `Ctrl+=`, where it now says the chord with its modifiers first,
+`Ctrl+=` (LAST-KEY-CELL-DROPPED-THE-MODIFIERS, Closed).
+Each of the two was seen fixed in the built window under a virtual display on Linux by the session that built it.
+Escape leaving the Monitor drawer open is as the input contract says: an inert tenant takes only the return to
+navigation, which that drawer does not resolve.
+Also on `main` since 2026-12-21, on Linux only and used by no person: a page in the preview pane, or the home page,
+hears of the keys. A session operating the web view helper under a virtual display saw that a page given the keys drew a
+text box with no caret and no `:focus` style while the text typed arrived, that `document.hasFocus()` stayed false and
+that the page heard no `focus` or `blur`; now a text box clicked into draws its caret and its `:focus` style, the page
+hears `focus` when the window gives it the keys and `blur` when they are taken back, and a view hidden with the keys
+gives them up, so a view shown again takes no key, a pointer resting over it included, until it is given the keys or
+clicked (LINUX-VIEW-PAGE-HEARS-NO-FOCUS and LINUX-VIEW-SHOWN-AGAIN-TAKES-KEYS-UNDER-THE-POINTER, Closed; the web view
+contract's guarantee 12 has the rule). A page is still not told when another program takes the keys while it holds them
+(LINUX-VIEW-PAGE-NOT-TOLD-ANOTHER-PROGRAM-HAS-THE-KEYS, open, with its two forms of fix). The first was seen in the
+built window under a virtual display on Linux by the session that built it, a text box with its caret and style while the
+page had the keys and neither after the keys were given back; the second was run only in the helper's test. The
+Windows view is other code. The same landing changes it in one thing: it tells the window that it took the keys, from
+WebView2's own focus callback, for the click into a page told next. That is compiled and has never run on Windows. Its
+limit there: a callback that arrives after the window has taken the keys back moves the window's focus and its border to
+the preview pane, so the keys typed next go there until the next press or focus move; and whether giving that view the
+keys takes the keyboard from another program is not measured.
+Also on `main` since 2026-12-21, used by no person: a click into a page in the preview pane moves the window's focus to
+that pane at once, so its border lights, where the page had taken the keys while the borders still showed another pane
+as the one that has them; and a press on the window outside the page returns the focus to the pane the click took it
+from, where that pane is still drawn and the focus has not moved since (a press in the agent pane or the chat focuses
+that pane, as any press there does). After a click into a page and a return from another program the page has the keys
+again, where the typed keys had gone to the window's focused pane. On Linux the window never takes the keyboard from
+another program when it gives a page the keys or takes them back, where a page that had the keys, hidden and shown
+again while the person typed in another program, had taken the rest of the typing. And the wheel over the pane the click
+left goes on scrolling that pane until the focus moves (CLICK-INTO-A-PAGE-LEFT-THE-BORDERS-ON-ANOTHER-PANE, Closed,
+which covers all four; the manual's page of keys has the rule). The click, the return and the other program's keys were
+seen in the built window under a virtual display on Linux by the session that built them, with a second program's window.
+A session then operated the window built from the landing's last commit, with real key presses, clicks and wheel steps,
+under a virtual display on Linux, first with no window manager and then under mutter as one, and saw the three fixes of
+that landing working together, a page's focus, the two faults of the second session's run and the click: of 21 things
+looked at 19 were seen working. The letters typed into a second program's window through three page changes all arrived
+there and none in a page, the wheel scrolled the agent pane after a click into the page, and a page shown again with the
+pointer over it took no key. While the other program has the keys the page still draws its caret, as the open entry
+named above says. Two things were seen wrong, neither from the three fixes and both open: after the home page is shown
+again by its key the first key pressed is lost, the same in a window built from the commit before the landing
+(HOME-PAGE-FIRST-KEY-LOST-AT-A-SHOW-AGAIN), and a formula inside a markdown table's cell is not drawn, which was not
+compared with an older build (TABLE-CELL-FORMULA-NOT-DRAWN).
 A session that uses the shared workspace reported on 2026-12-17 a fault of it that the second candidate
 carries: between the server's answer to a person's change and the next read, the hub's answers held the change
 nowhere (SHARED-ANSWERED-CHANGE-ABSENT-UNTIL-THE-NEXT-READ, Closed). On `main` since 2026-12-20, used by no person

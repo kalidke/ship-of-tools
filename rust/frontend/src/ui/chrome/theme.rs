@@ -33,12 +33,6 @@ pub(in crate::ui) fn scale_rgb(rgb: (u8, u8, u8), f: f32) -> (u8, u8, u8) {
 /// from (stronger than) the existing wilt/idle ~0.65 dim.
 pub(in crate::ui) const CONTRAST_DIM_FACTOR: f32 = 0.55;
 
-/// Alpha of the nav-spill overlay's backing strip (0–255). Near-opaque:
-/// high enough that spilled row text reads crisply over any preview
-/// content, low enough that an image preview barely ghosts through —
-/// signalling "floating above the preview", not "the preview has a hole".
-/// Tune by eye on a real image preview.
-pub(in crate::ui) const NAV_SPILL_BACK_ALPHA: u8 = 242;
 /// Brightness multiplier applied to the *selected* coloured session name
 /// under the "bright" lever, so the active row's tone reads clearly brighter
 /// than non-selected coloured rows (which keep their full tone).

@@ -223,6 +223,21 @@ impl State {
         Ok(())
     }
 
+    /// The Julia drawer, open and focused, over a log longer than it, with a wheel step carried out whole at the next frame.
+    #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
+    pub(in crate::ui) fn a_long_repl_log(&mut self) -> Result<()> {
+        self.settings.smooth_scroll_ms = 0;
+        self.repl_model = ReplModel::default();
+        let row = self.active_ws_key();
+        closed(&mut self.repl_model, &row, &(0..200).map(|n| format!("out {n}\n")).collect::<String>());
+        if self.layout_help.drawer() != DrawerContent::Repl {
+            let effect = self.layout_help.toggle_drawer(DrawerContent::Repl, self.focus_prompts.focus());
+            effect.apply(self, None);
+        }
+        self.set_focus(PaneFocus::Repl);
+        self.redraw()
+    }
+
     /// A wheel tick over the REPL's log rolls it a row at a time through the real frame: nothing moves at the event,
     /// each frame short of the last row asks for the next, the frame that shows the last row does not, and the rest
     /// is the tick's three rows.

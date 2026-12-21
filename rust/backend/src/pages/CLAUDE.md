@@ -57,6 +57,10 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   rides the prefix server only (`root_relative_links` refuses a root-relative page: the pool mints its secret anew
   at each open), is confined as an ordinary open (`outside_workspace`) and is refused with a `sot-page:` path
   (`page_grant_in_slot`). An older daemon ignores the field and opens an ordinary grant, which eight later opens evict.
+  An ordinary open of a path reached through a symbolic link is confined by the link's target, which is canonicalized
+  before the check: a target under no registered workspace is `outside_workspace` whatever workspace holds the link,
+  and one under another registered workspace is opened
+  (`tests/page_channel.rs::a_page_through_a_link_is_confined_by_its_target`).
   Limits: only the window's own slot opens are kept by later opens. An ordinary open, which is what the home page's
   browser path makes today on every platform, is one of the eight and ends with the ninth later open; so does a page
   the home page asks the window to open with the `open` verb. A page inside the slot's site folder is the same grant,

@@ -22,7 +22,9 @@ pub(in crate::ui) fn mouse_input(state: &mut State, event_loop: &ActiveEventLoop
     // a press the window got is not in the page: the keys are the window's again
     if btn_state == ElementState::Pressed {
         state.typing_burst.reset();
-        state.pane_page.took_back();
+        // a click into the page that came before this press is heard before it
+        state.drain_pane_view();
+        state.take_keys_from_page();
         state.overview_page.took_back();
         state.tell_overview();
     }
@@ -214,7 +216,7 @@ impl WheelContext for State {
     fn report_wheel_presence(&mut self) { self.report_presence(true); }
     fn wheel_geometry(&mut self) -> WheelGeometry {
         let shows = self.preview_shows();
-        WheelGeometry { cell_w: self.canvas.cell_w(), cell_h: self.canvas.cell_h(), focus: self.focus_prompts.focus(), residue: self.pointer.residue(), preview_hidden: !(shows.edit || shows.md) || self.overview_wanted() }
+        WheelGeometry { cell_w: self.canvas.cell_w(), cell_h: self.canvas.cell_h(), focus: self.wheel_pane(), residue: self.pointer.residue(), preview_hidden: !(shows.edit || shows.md) || self.overview_wanted() }
     }
     fn scroll_preview_horizontal(&mut self, pixels: f32) {
         self.md_media.scroll_tables(pixels);
@@ -225,7 +227,7 @@ impl WheelContext for State {
 }
 
 fn route_wheel_rows(state: &mut State, rows_above: i32) {
-    if let Some(effect) = state.layout_help.help_wheel(rows_above, state.focus_prompts.focus(), &state.bindings) {
+    if let Some(effect) = state.layout_help.help_wheel(rows_above, state.wheel_pane(), &state.bindings) {
         effect.apply(state, None);
         return;
     }
@@ -234,7 +236,7 @@ fn route_wheel_rows(state: &mut State, rows_above: i32) {
     // and LLM's are the tail — sign flip lives in each
     // pane's apply step so a single positive `rows_above`
     // feels like "show content above" everywhere.
-    match state.focus_prompts.focus() {
+    match state.wheel_pane() {
         PaneFocus::Repl => match help::DrawerInput::of(state.layout_help.drawer()) {
             help::DrawerInput::Terminal => wheel_terminal(state, rows_above),
             help::DrawerInput::Repl => {

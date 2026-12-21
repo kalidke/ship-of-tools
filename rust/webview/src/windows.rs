@@ -12,7 +12,7 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED,
 };
 use webview2_com::{
-    AcceleratorKeyPressedEventHandler, NavigationCompletedEventHandler, ProcessFailedEventHandler,
+    AcceleratorKeyPressedEventHandler, FocusChangedEventHandler, NavigationCompletedEventHandler, ProcessFailedEventHandler,
     WindowCloseRequestedEventHandler,
 };
 use windows::core::{BOOL, HRESULT};
@@ -162,6 +162,15 @@ pub(crate) fn open(window: &dyn HasWindowHandle, spec: Spec) -> Result<WindowsVi
             Ok(())
         }
     }));
+    // The controller takes the focus when a person clicks into the page, and when the window's own `focus_view` gives it;
+    // the window drops the second, which it holds already.
+    let on_focus = FocusChangedEventHandler::create(Box::new({
+        let events = events.clone();
+        move |_, _| {
+            events.push(Event::TookKeys);
+            Ok(())
+        }
+    }));
     let on_close = WindowCloseRequestedEventHandler::create(Box::new(move |_, _| {
         events.push(Event::Gone("the page closed its window".into()));
         Ok(())
@@ -171,6 +180,7 @@ pub(crate) fn open(window: &dyn HasWindowHandle, spec: Spec) -> Result<WindowsVi
     let registered = unsafe {
         controller
             .add_AcceleratorKeyPressed(&on_key, &mut token)
+            .and_then(|()| controller.add_GotFocus(&on_focus, &mut token))
             .and_then(|()| core.add_NavigationCompleted(&on_loaded, &mut token))
             .and_then(|()| core.add_ProcessFailed(&on_process_failed, &mut token))
             .and_then(|()| core.add_WindowCloseRequested(&on_close, &mut token))

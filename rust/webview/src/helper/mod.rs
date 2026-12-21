@@ -11,6 +11,7 @@ use std::process::ExitCode;
 use std::rc::Rc;
 
 use gtk::glib;
+use gtk::glib::translate::{from_glib_full, ToGlibPtr};
 use gtk::prelude::{Cast, ObjectExt, WidgetExt};
 use raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle, WindowHandle, XlibWindowHandle};
 use webkit2gtk::{
@@ -223,8 +224,12 @@ impl Live {
             glib::Propagation::Proceed
         });
         // A press in the page is a person going to type there: the keyboard goes to the page, as the window's own call gives it.
-        wk.connect_button_press_event(|_, _| {
-            with_live(|l| l.focus(l.inner));
+        // The window is told of each press, once: GTK follows a second press of a double click with a pseudo event of its own.
+        wk.connect_button_press_event(|_, press| {
+            with_live(|l| l.focus_from_press());
+            if press.event_type() == gtk::gdk::EventType::ButtonPress {
+                say(&Event::TookKeys);
+            }
             glib::Propagation::Proceed
         });
         // wry's container and WebKit's window both paint black when mapped; with no background the server keeps what is
@@ -278,6 +283,8 @@ impl Live {
     }
 
     fn hide(&mut self) {
+        // whatever becomes of the view: a parked one stays mapped, and X would leave it the keys until its unmap
+        self.give_up_keys();
         if self.parking.hide() {
             self.set_visible(false);
         }
@@ -310,7 +317,11 @@ impl Live {
             Settle::MoveIn => {
                 let _ = self.view.set_bounds(rect(self.bounds));
             }
-            Settle::Unmap => self.set_visible(false),
+            Settle::Unmap => {
+                // a parked view can be given the keys with no show asked
+                self.give_up_keys();
+                self.set_visible(false);
+            }
             Settle::Nothing => {}
         }
     }
@@ -342,15 +353,65 @@ impl Live {
         let _ = self.view.load_url(&target);
     }
 
-    /// The keyboard goes to `window`; a key still down was begun elsewhere, and a press of it is not told as a chord here until
+    /// The window moves the keyboard to the view or takes it back (`FocusView`, `FocusParent`), which it may do only with the
+    /// keyboard its own program has: a person typing in another program keeps it there, whatever the window does with the view
+    /// meanwhile. A view refused the keyboard is as it was, and the window gives it again when a person comes back to it; a view
+    /// it is taken from gives up what it has.
+    fn focus_from_window(&mut self, window: u64) {
+        if self.x.focus_from_inside(self.parent, window) {
+            self.moved(window);
+        } else if window != self.inner {
+            self.give_up_keys();
+        }
+    }
+
+    /// A person pressed in the page: the keyboard goes there, from another program too.
+    fn focus_from_press(&mut self) {
+        self.x.focus(self.inner);
+        self.moved(self.inner);
+    }
+
+    /// The keyboard went to `window`; a key still down was begun elsewhere, and a press of it is not told as a chord here until
     /// it has been released, so a chord the window took is not taken again by the page it opens. X gives a key to the
     /// deepest window under the pointer that selects it, at or below the focus window, so a view the keys are not given
     /// to selects none: a pointer resting over the page does not take the window's keys.
-    fn focus(&mut self, window: u64) {
+    fn moved(&mut self, window: u64) {
         self.page.held.set(0);
         self.page.down_at_focus.set(if window == self.inner { self.x.keys_down() } else { [0; 32] });
         self.keys(window == self.inner);
-        self.x.focus(window);
+        self.tell_gtk(window == self.inner);
+    }
+
+    /// A view that leaves the window's sight holds no keys. The X focus goes to the window where the view has it, and stays where it
+    /// is where another program does. GTK is told, or it would give the page the focus again at the next show, with the keys at the
+    /// window. The view's windows select no key event either, as after `FocusParent`: a view shown again takes no key under the
+    /// pointer until it is given the keys or clicked.
+    fn give_up_keys(&self) {
+        if self.x.focused() == self.inner {
+            self.x.focus(self.parent);
+        }
+        self.keys(false);
+        self.tell_gtk(false);
+    }
+
+    /// GTK is told whether the view holds the keys, by the one focus change GDK gives a window of its own. wry's container is
+    /// a window GDK did not make (a foreign one), and GDK follows the X focus of its own toplevels only, so a move of the X
+    /// focus reaches no part of GTK: the GTK window is never active, WebKit's view never has the focus, and the page hears no
+    /// `focus` or `blur` and its `document.hasFocus()` stays false, though its keys arrive. Given the change, the GTK window
+    /// turns active or not, and its focus widget, WebKit's view, gets or loses the focus, as for a window GDK made.
+    fn tell_gtk(&self, held: bool) {
+        let Some(top) = self.view.webview().toplevel() else { return };
+        let Some(window) = top.window() else { return };
+        // SAFETY: `gdk_event_new` returns an event this code owns, given to `from_glib_full`, whose drop frees it with the
+        // reference to `window` that `to_glib_full` added; the fields set are those of a focus change.
+        let event: gtk::gdk::Event = unsafe {
+            let event = gtk::gdk::ffi::gdk_event_new(gtk::gdk::ffi::GDK_FOCUS_CHANGE);
+            (*event).focus_change.window = window.to_glib_full();
+            (*event).focus_change.send_event = 1;
+            (*event).focus_change.in_ = i16::from(held);
+            from_glib_full(event)
+        };
+        top.event(&event);
     }
 
     /// The view's windows select key events, or none.
@@ -407,8 +468,8 @@ fn handle(command: Command) {
             let _ = l.view.set_bounds(rect(if l.parking.stand() == Stand::Parked { Live::parked_at(b) } else { b }));
         }),
         Command::Navigate(url) => with_live(|l| l.navigate(&url)),
-        Command::FocusView => with_live(|l| l.focus(l.inner)),
-        Command::FocusParent => with_live(|l| l.focus(l.parent)),
+        Command::FocusView => with_live(|l| l.focus_from_window(l.inner)),
+        Command::FocusParent => with_live(|l| l.focus_from_window(l.parent)),
         Command::Zoom(scale) => with_live(|l| l.zoom(scale)),
     }
 }

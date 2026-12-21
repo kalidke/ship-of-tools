@@ -45,6 +45,47 @@ impl X {
         }
     }
 
+    /// The keyboard goes to `window` only where the program of `top` has it: it is on `top` or on a window inside it (another
+    /// view of that window), or on no window. Answers whether it went. The server is held between the look and the move, so no
+    /// other program takes the keyboard in between, and the window that has it cannot be gone when its parents are asked for.
+    pub fn focus_from_inside(&self, top: u64, window: u64) -> bool {
+        const NO_WINDOW: std::ops::RangeInclusive<u64> = 0..=1; // None, and PointerRoot
+        unsafe { (self.xlib.XGrabServer)(self.dpy) };
+        let mut at = self.focused();
+        let nowhere = NO_WINDOW.contains(&at);
+        while at != top && at != 0 && !nowhere {
+            at = self.parent_of(at);
+        }
+        let inside = nowhere || at == top;
+        if inside {
+            self.focus(window);
+        }
+        unsafe {
+            (self.xlib.XUngrabServer)(self.dpy);
+            (self.xlib.XSync)(self.dpy, 0);
+        }
+        inside
+    }
+
+    /// The parent of `window`, 0 for the root.
+    fn parent_of(&self, window: u64) -> u64 {
+        let (mut root, mut parent, mut children, mut n) = (0, 0, std::ptr::null_mut(), 0);
+        unsafe {
+            (self.xlib.XQueryTree)(self.dpy, window, &mut root, &mut parent, &mut children, &mut n);
+            if !children.is_null() {
+                (self.xlib.XFree)(children.cast());
+            }
+        }
+        parent
+    }
+
+    /// The window that has the keyboard.
+    pub fn focused(&self) -> u64 {
+        let (mut window, mut revert) = (0, 0);
+        unsafe { (self.xlib.XGetInputFocus)(self.dpy, &mut window, &mut revert) };
+        window
+    }
+
     /// The keys down on the keyboard now, one bit per hardware key.
     pub fn keys_down(&self) -> [u8; 32] {
         let mut keys = [0 as std::os::raw::c_char; 32];

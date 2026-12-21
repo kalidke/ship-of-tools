@@ -197,7 +197,7 @@ impl State {
     /// The frame's drain of what the overview's view said: a chord is one of the window's own keys pressed inside the page,
     /// which `run_page_chords` runs once the frame is done, and its end is the cause of the panes showing again.
     pub(in crate::ui) fn drain_overview_view(&mut self) {
-        for words in self.overview_page.drain() {
+        for words in self.overview_page.drain().0 {
             self.overview_gone(words);
         }
     }

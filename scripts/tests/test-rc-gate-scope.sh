@@ -19,6 +19,7 @@ check() { if (eval "$2"); then echo "PASS: $1"; else echo "FAIL: $1"; fail=$((fa
 # ---- the path-to-piece table, over a checkout with two crates
 co=$work/co
 mkdir -p "$co/rust/platform" "$co/rust/backend" "$co/rust/updater" "$co/rust/frontend" "$co/rust/shared" "$co/rust/clippy-tests"
+mkdir -p "$co/comm" && cp "$here/../../comm/bin-folders.txt" "$co/comm/bin-folders.txt"
 : > "$co/rust/shared/Cargo.toml"; : > "$co/rust/frontend/Cargo.toml"; : > "$co/rust/platform/Cargo.toml"; : > "$co/rust/backend/Cargo.toml"; : > "$co/rust/updater/Cargo.toml"
 table=(
     "rust/platform/src/lib.rs|rust platform;tree rust;gate scope-suite"
@@ -52,7 +53,14 @@ table=(
     "comm/adapters/codex/skills/sot-comm/SKILL.md|shell comm;julia root"
     "comm/legacy-skills.txt|shell comm;julia root"
     "comm/launcher-hashes.txt|shell comm;julia root"
-    "agents/spawn|shell agents;tree stage-bin"
+    "agents/sot-gh-auth.sh|shell agents;shell comm;tree stage-bin"
+    "agents/sot-fe/sot-fe|shell agents;shell comm;tree stage-bin"
+    "agents/spawn/comm-spawn.sh|shell agents;shell comm;tree stage-bin"
+    "agents/worktree/comm-worktree-new.sh|shell agents;shell comm;tree stage-bin"
+    "agents/sot-fe/CLAUDE.md|shell agents"
+    "agents/tests/test-x.sh|shell agents"
+    "agents/sot-fe/deeper/x.sh|shell agents;tree stage-bin"
+    "agents/claude/bin/sot-fe-x|shell agents;julia root"
     "scripts/install.sh|shell scripts"
     "scripts/CLAUDE.md|shell scripts"
     "scripts/tests/installer-state.sh|shell scripts;gate scope-suite"
@@ -90,6 +98,20 @@ for row in "${table[@]}"; do
     p=${row%%|*} want_line=${row#*|}
     check "pieces of $p are $want_line" '[ "$(gate_scope_piece "$co" "$p" | sort | tr "\n" ";")" = "$(tr ";" "\n" <<< "$want_line" | sort | tr "\n" ";")" ]'
 done
+# comm/bin-folders.txt is the one list of the folders the comm suites stage and scan: a file directly in each folder it names
+# (the real file's, here copied into the table's checkout) is in the comm shell suites' scope, the mapping holds no second list,
+# and a folder added to the file is in scope with no change to the mapping.
+bin_list=$here/../../comm/bin-folders.txt
+check "the folder list is read and names the agents folders a jq 1.6 scan was missed in" 'grep -qx agents/sot-fe "$bin_list" && grep -qx agents "$bin_list" && [ "$(wc -l < "$bin_list")" -ge 8 ]'
+while IFS= read -r folder; do
+    [ -n "$folder" ] || continue
+    check "a file directly in $folder, a folder of comm/bin-folders.txt, runs the comm shell suites" 'gate_scope_piece "$co" "$folder/probe.sh" | grep -qx "shell comm"'
+    case $folder in agents*) check "a CLAUDE.md in $folder is no staged file, so no comm shell suite is run for it" '! gate_scope_piece "$co" "$folder/CLAUDE.md" | grep -qx "shell comm"' ;; esac
+done < "$bin_list"
+co2=$work/co2
+mkdir -p "$co2/comm" "$co2/rust" && printf 'agents/newfolder\r\n' > "$co2/comm/bin-folders.txt"
+check "a folder added to the list is in scope, one not added is not, and a file nested in it is not" '[ "$(gate_scope_owner "$co2" agents/newfolder/x.sh | sort | tr "\n" ";")" = "shell agents;shell comm;" ] && [ "$(gate_scope_owner "$co2" agents/sot-fe/x.sh | tr "\n" ";")" = "shell agents;" ] && [ "$(gate_scope_owner "$co2" agents/newfolder/sub/x.sh | tr "\n" ";")" = "shell agents;" ]'
+check "with no list to read, an agents path is the agents suites' alone" '[ "$(gate_scope_owner "$work/none" agents/sot-fe/sot-fe | tr "\n" ";")" = "shell agents;" ]'
 
 # ---- the scope of a real diff: sorted pieces, widening at the first path no piece owns, an empty diff is whole
 repo=$work/repo

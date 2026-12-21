@@ -24,11 +24,13 @@ pub(in crate::ui) struct PaneView {
     /// The window's focus is on the page (the preview pane focused, the page shown), and the page has the keys.
     focused: bool,
     keys: bool,
+    /// The pane a click into the page took the focus from, until the focus moves again: a press outside the page gives it back.
+    clicked_from: Option<PaneFocus>,
 }
 
 impl PaneView {
     pub(in crate::ui) fn of_window(window: &MainWindow, wake: &MainWake) -> Self {
-        Self { holder: ViewHolder::of_window(window, wake), placed: None, rect: None, given: None, chords: Vec::new(), told: Vec::new(), focused: false, keys: false }
+        Self { holder: ViewHolder::of_window(window, wake), placed: None, rect: None, given: None, chords: Vec::new(), told: Vec::new(), focused: false, keys: false, clicked_from: None }
     }
 
     #[cfg(test)]
@@ -68,28 +70,32 @@ impl PaneView {
     }
 
     /// What the view said since the last frame: its chords are kept to run (`take_told`), and the words of its end are
-    /// returned. A page in a pane sends nothing to the browser: an address off its origin is refused in the view and what it
-    /// says of it is not heard.
-    pub(in crate::ui) fn drain(&mut self) -> Vec<String> {
-        let mut ended = Vec::new();
+    /// returned, with whether a click into the page gave it the keys. A page in a pane sends nothing to the browser: an address
+    /// off its origin is refused in the view and what it says of it is not heard.
+    pub(in crate::ui) fn drain(&mut self) -> (Vec<String>, bool) {
+        let (mut ended, mut took_keys) = (Vec::new(), false);
         for event in self.holder.take_events(false) {
             match event {
                 sot_webview::Event::Chord(index) => self.told.push(index),
                 sot_webview::Event::Gone(words) => ended.push(words),
+                sot_webview::Event::TookKeys => took_keys = true,
                 sot_webview::Event::Outside(_) => {}
             }
         }
-        ended
+        (ended, took_keys)
     }
 
-    /// The window keys the page told since the last call, which run as if typed in the preview pane. The page has the keys
-    /// (a click may have given them unseen), so the frame that follows the focus away takes them back.
-    pub(in crate::ui) fn take_told(&mut self) -> Vec<sot_webview::Chord> {
-        let told: Vec<sot_webview::Chord> = std::mem::take(&mut self.told).into_iter().filter_map(|index| self.chords.get(index).copied()).collect();
-        if !told.is_empty() {
-            (self.focused, self.keys) = (true, true);
+    /// The next window key the page told, which runs as if typed in the preview pane. The page has the keys (a chord came from
+    /// it), so the frame that follows the focus away takes them back.
+    pub(in crate::ui) fn take_told(&mut self) -> Option<sot_webview::Chord> {
+        while !self.told.is_empty() {
+            let index = self.told.remove(0);
+            if let Some(chord) = self.chords.get(index).copied() {
+                (self.focused, self.keys) = (true, true);
+                return Some(chord);
+            }
         }
-        told
+        None
     }
 
     /// One frame's placing of the view: `rect` is the pane's rectangle (kept for the next build), `at` where it shows or
@@ -97,6 +103,9 @@ impl PaneView {
     /// view shows.
     pub(in crate::ui) fn settle(&mut self, rect: Option<Bounds>, at: Option<Bounds>, focus_here: bool) {
         self.pane_is(rect);
+        if !focus_here {
+            self.clicked_from = None;
+        }
         let focused = at.is_some() && focus_here;
         if !focused {
             self.follow_focus(false);
@@ -278,14 +287,64 @@ impl State {
     /// origin, a new window and a download are refused in the view, and what it says of them is not heard (`o` opens the
     /// file in the browser).
     pub(in crate::ui) fn drain_pane_view(&mut self) {
-        for words in self.pane_page.drain() {
+        let (ended, took_keys) = self.pane_page.drain();
+        for words in ended {
             self.pane_web_event(Event::Gone(words));
         }
+        if took_keys {
+            self.pane_page_took_keys();
+        }
+    }
+
+    /// A person's click into the shown page gave it the keys: the focus moves to the preview pane, as the window's own key moves
+    /// it, and the page is not given the keys again.
+    fn pane_page_took_keys(&mut self) {
+        // a view that is not shown has none to take, and one that holds them already (the next click, and on Windows the
+        // view's word of the keys the window gave it) moves nothing
+        if !self.pane_page.shown() || self.pane_page.keys {
+            return;
+        }
+        (self.pane_page.focused, self.pane_page.keys) = (true, true);
+        self.pane_page.clicked_from = Some(self.focus_prompts.focus()).filter(|from| *from != PaneFocus::Preview);
+        self.set_focus(PaneFocus::Preview);
+        self.window.request_redraw();
+    }
+
+    /// A press on the window outside the page: the keys are the window's again, and the focus a click into the page moved is back
+    /// on the pane it was taken from, where that pane is still drawn; a pane the press is in then takes it as at any press.
+    pub(in crate::ui) fn take_keys_from_page(&mut self) {
+        let from = self.page_clicked_from();
+        self.pane_page.took_back();
+        self.pane_page.clicked_from = None;
+        let Some(from) = from else { return };
+        let rects = self.pane_rects;
+        let rect = match from {
+            PaneFocus::NavTree => rects.nav,
+            PaneFocus::Preview => rects.preview,
+            PaneFocus::Llm => rects.llm,
+            PaneFocus::Repl => rects.repl,
+        };
+        if rect.width > 0 && rect.height > 0 {
+            self.set_focus(from);
+            self.window.request_redraw();
+        }
+    }
+
+    /// The pane a wheel step over the window scrolls: the focused one, and after a click into the shown page the pane the click
+    /// took the focus from, since a step over the page is the page's and never reaches the window.
+    pub(in crate::ui) fn wheel_pane(&self) -> PaneFocus {
+        self.page_clicked_from().filter(|_| self.pane_page.shown()).unwrap_or(self.focus_prompts.focus())
+    }
+
+    /// The pane a click into the page took the focus from, while the focus is still where the click put it.
+    fn page_clicked_from(&self) -> Option<PaneFocus> {
+        self.pane_page.clicked_from.filter(|_| self.focus_prompts.focus() == PaneFocus::Preview)
     }
 
     /// Runs each window key the page told, as if typed in the preview pane (the window's focus moves there).
     pub(in crate::ui) fn run_page_chords(&mut self, event_loop: &ActiveEventLoop) {
-        for chord in self.pane_page.take_told().into_iter().chain(self.overview_page.take_told()) {
+        // one at a time: the page has the keys as each of its chords runs, whatever the one before it did with the focus
+        while let Some(chord) = self.pane_page.take_told().or_else(|| self.overview_page.take_told()) {
             self.focus_prompts.set_focus(PaneFocus::Preview);
             crate::ui::input::keypress::page_chord(self, event_loop, chord);
         }
@@ -306,7 +365,7 @@ impl PaneView {
 
     fn recording_with(unable: Option<&'static str>) -> (Self, std::rc::Rc<std::cell::RefCell<Vec<crate::ui::home_drive::Made>>>) {
         let (holder, made) = ViewHolder::recording(unable);
-        (Self { holder, placed: None, rect: None, given: None, chords: Vec::new(), told: Vec::new(), focused: false, keys: false }, made)
+        (Self { holder, placed: None, rect: None, given: None, chords: Vec::new(), told: Vec::new(), focused: false, keys: false, clicked_from: None }, made)
     }
 }
 
