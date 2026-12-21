@@ -4293,3 +4293,22 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       and their gate 8, the push 1), near three times the hour this page's standard gives a code change: the
       cause was not known at the start, and the fix is a rule of the engine's behavior that had to be measured
       at each step.
+- What the review of the parked view left, 2026-12-21, two commits: the change by the builder of the landing
+    before it, from a written brief that named the review's items and no others, and the records. No second
+    review: the review had given each fix its shape and its test.
+    - The brief was written at 07:11, while the landing before waited on its last gate, and sent at 07:22. The
+      report came at 07:58. The two orders the rule missed are closed (PANE-PAGE-PARK-MISSES-TWO-ORDERS): an
+      equal address with an equal fragment is a load, and a settle queued by a draw acts only for the address it
+      was queued for, the second held by a unit test of the rule's state, which was moved to a file of its own
+      that needs no toolkit, since no run under a display hits a gap of a tenth of a millisecond. Of the review's
+      two deletions one was made and one disproved: with the park of the empty page removed, a page that
+      measures itself once read the old size in 7 of 8 runs, so it stays and the contract says why. The two rules
+      no test pinned each have a test red with its one-line mutant, and every fixed time of the new tests is a
+      margin of 1.5 s with the tight time printed (NEXT-PAGE-FRAME-TESTS-TIME-A-LOADED-COMPUTER). The helper's
+      suite is 135 s on one thread, from about 128 s. The built window was run again under a virtual display:
+      ten page changes and a file changed under a dialog, none showing the page left, its old version or white.
+    - The records commit was made and the branch pushed at 08:00. The scoped local gate was green at 08:06, and
+      the branch's hosted Rust run, started at 08:01, was green on every job at 08:22, the eleven tests of the
+      new file among them in its Linux job; `main` took the two commits by fast-forward and the push ended at
+      08:24. From the brief's sending to `main`: 62 minutes (the build with its checks and the window run 36,
+      the reading, the records and the push of the branch 2, the gate and the hosted run 22, the push 2).
