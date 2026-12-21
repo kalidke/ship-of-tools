@@ -275,28 +275,66 @@ fn control_characters_in_a_name_or_type_are_replaced() {
     assert_eq!((got.nodes["a"].name.as_str(), got.nodes["a"].kind.as_str()), ("Al [31mpha beta", "project [2J"));
 }
 
-/// The function over a copy of 2,000 nodes, a link for each and the person's list, within 50 ms on one thread. The best of
-/// five runs is taken, since one run on a loaded computer can be stopped for longer than the function takes.
-#[test]
-fn a_copy_of_2000_nodes_is_made_into_a_tree_within_50_ms() {
+/// A store of `size` nodes, a link for each, and the person's list: a tree of fan-out 5 under 50 roots, part of the
+/// workspace, with every tenth node also part of a second parent.
+fn large_store(size: usize) -> (tempfile::TempDir, Store) {
     let mut more = Vec::new();
-    for n in 0..2000 {
-        more.push(node(&format!("n{n:04}"), "project", &format!("Project {}", (n * 7919) % 2000)));
-        // A tree of fan-out 5 under 50 roots, part of the workspace, and every tenth node also part of a second parent.
-        let whole = if n < 50 { WS.to_string() } else { format!("n{:04}", n / 5) };
-        more.push(part_of(&format!("l{n:04}"), &format!("n{n:04}"), &whole));
+    for n in 0..size {
+        more.push(node(&format!("n{n:05}"), "project", &format!("Project {}", (n * 7919) % size)));
+        let whole = if n < 50 { WS.to_string() } else { format!("n{:05}", n / 5) };
+        more.push(part_of(&format!("l{n:05}"), &format!("n{n:05}"), &whole));
         if n % 10 == 0 && n >= 50 {
-            more.push(part_of(&format!("m{n:04}"), &format!("n{n:04}"), &format!("n{:04}", n / 7)));
+            more.push(part_of(&format!("m{n:05}"), &format!("n{n:05}"), &format!("n{:05}", n / 7)));
         }
     }
-    let list: Vec<String> = (0..40).map(|n| format!("n{:04}", n * 3)).collect();
+    let list: Vec<String> = (0..40).map(|n| format!("n{:05}", n * 3)).collect();
     let borrowed: Vec<&str> = list.iter().map(String::as_str).collect();
-    let (_dir, store) = store_of(copy(Some(&borrowed), more));
-    let best = (0..5).map(|_| { let t = Instant::now(); let got = project_tree(&store, true); (t.elapsed(), got.nodes.len()) }).min().unwrap();
-    assert_eq!(best.1, 2000);
-    assert!(best.0 < Duration::from_millis(50), "took {:?}", best.0);
-    let got = project_tree(&store, true);
-    assert_every_node_is_on_a_row(&got, "2,000 nodes");
+    store_of(copy(Some(&borrowed), more))
+}
+
+const SMALL: usize = 2000;
+const LARGE: usize = 8000;
+/// What the work on `LARGE` may cost as a multiple of the work on `SMALL`, four times the nodes: a linear or near-linear
+/// function costs about 4 times (n log n about 4.7), and a quadratic one 16.
+const ALLOWED_MULTIPLE: u32 = 10;
+
+/// The best of `runs` timings of `work` over a store of `SMALL` nodes and over one of `LARGE`, each run's count checked
+/// to be the store's node count. The best is taken since one run on a loaded computer can be stopped for longer than the
+/// work takes.
+fn times_of(work: impl Fn(&Store) -> usize, runs: usize) -> (Duration, Duration) {
+    let best = |size: usize| {
+        let (_dir, store) = large_store(size);
+        (0..runs).map(|_| { let t = Instant::now(); let count = work(&store); let took = t.elapsed(); assert_eq!(count, size); took }).min().unwrap()
+    };
+    (best(SMALL), best(LARGE))
+}
+
+/// The tree of a large copy is made without a cost that grows faster than its size: the work on four times the nodes costs
+/// at most `ALLOWED_MULTIPLE` times the work on 2,000, whatever the speed of the computer, on one thread.
+#[test]
+fn the_cost_of_a_tree_grows_no_faster_than_the_copys_size() {
+    let (small, large) = times_of(|store| project_tree(store, true).nodes.len(), 5);
+    assert!(large <= small * ALLOWED_MULTIPLE, "{SMALL} nodes took {small:?} and {LARGE} took {large:?}, over {ALLOWED_MULTIPLE} times");
+    assert_every_node_is_on_a_row(&project_tree(&large_store(SMALL).1, true), "2,000 nodes");
+}
+
+/// The bound above is one a quadratic function does not meet: a stand-in whose work is in the square of the node count takes
+/// about 16 times as long on four times the nodes. Its count is the copy's nodes less the workspace's and the person's own.
+#[test]
+fn the_growth_bound_rejects_a_quadratic_stand_in() {
+    let quadratic = |store: &Store| {
+        let n = store.records_of("node").count() - 2;
+        let mut sum = 0usize;
+        for i in 0..n {
+            for j in 0..n {
+                sum = std::hint::black_box(sum.wrapping_add(i ^ j));
+            }
+        }
+        std::hint::black_box(sum);
+        n
+    };
+    let (small, large) = times_of(quadratic, 2);
+    assert!(large > small * ALLOWED_MULTIPLE, "{SMALL} nodes took {small:?} and {LARGE} took {large:?}: not over {ALLOWED_MULTIPLE} times");
 }
 
 /// A person's top level set through the hub: the change is queued at a server of revision 11, and the read that brings the
