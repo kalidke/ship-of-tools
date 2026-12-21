@@ -306,7 +306,7 @@ example page as wide as the window and clipped it until the pane was resized onc
 other code, unchanged and not run with it). At a question the window asks in one line, the letters the line
 names answer it, where in a pane that takes text they had been read as typed text since 2026-09-06, so `y` did
 not discard an edit at the editor's question (QUESTION-LETTER-KEYS-WERE-TEXT, Closed; seen wrong in the
-operated window, the fix not yet seen there). A Claude session at rest whose unread mail has had no wake typed
+operated window before the fix). A Claude session at rest whose unread mail has had no wake typed
 for two minutes is marked `[mail waits]` in the Sessions list, whatever kept the daemon from typing the wake
 (text waiting unsent in its input box, a dialog, a screen it cannot read), and `sotd status` names it with the
 reason and what to do (WAKE-WITHHELD-BY-TEXT-IN-THE-BOX-UNSHOWN, Closed, which has the limits; not seen on a
@@ -317,6 +317,14 @@ where on systemd 249 it had named every tunnel (TOPOLOGY-APPLY-LISTS-ENABLED-TUN
 daemon started on a socket path of its own starts sessions, since a session's supervisor makes the folder its
 socket is bound in (ROW-SOCKET-FOLDER-NOT-MADE, Closed), and the comm matrix's first check reads its whole
 input, with the scan for that mistake now covering the test scripts (MATRIX-PREFLIGHT-SIGPIPE, Closed).
+A session then operated the window built with all seven, under a virtual display on Linux with real key
+presses, that evening: each was seen working there (the mark for waiting mail with a stand-in for the agent's
+input box, the sync's words with stand-ins for ssh), and so was everything the first run had seen working. The
+maintaining session ran the dry run of `sotd topology apply` from that build on the hub, and it named no
+change, where the installed candidate's named the three enabled tunnels. No person has used any of the seven.
+That run saw two more things wrong, neither fixed yet: where a pane's title is cut on its top border, the cut's
+mark touches the frame with no blank cell between, which came with the new border row; and after a file is
+deleted in the navigation pane the selection goes to the tree's root, which is older.
 A session that uses the shared workspace reported on 2026-12-17 a fault of it that the second candidate
 carries: between the server's answer to a person's change and the next read, the hub's answers held the change
 nowhere (SHARED-ANSWERED-CHANGE-ABSENT-UNTIL-THE-NEXT-READ, Closed). On `main` since 2026-12-20, used by no person

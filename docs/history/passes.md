@@ -4067,3 +4067,42 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       From the fix's brief to `main`: 113 minutes (the build 21, the review 37, the follow-ups 12, the records 1,
       the wait for the hosted run 39, the push and its checks 3), past the hour this page's standard gives a code
       change, by the review and the second hosted run that the follow-ups needed.
+- The faults found by reading the defects list and operating the window, 2026-12-20, ten commits: seven fixes by six
+    builders from written briefs, three of them reviewed by fresh reviewers who built the window, and the records.
+    - The maintainer asked at 16:35 and at 16:50 why the candidates put to him were not ready to become the release.
+      The maintaining session had one agent read every open entry of the defects list (brief at 16:40, report at
+      16:48: 366 open entries, 45 of them met by a person or a session, 18 of those faults) and another operate the
+      built window under a virtual display with real key presses (brief at 16:47, report at 17:12: twelve things
+      seen working and two seen wrong, the example page laid out at the window's width
+      (PANE-PAGE-BUILT-AT-START-UP-SIZE) and `y` taken as text at the editor's discard question
+      (QUESTION-LETTER-KEYS-WERE-TEXT)).
+    - Four briefs went out at 16:52: the border row (CHAT-TITLE-COVERED-WHILE-THE-PANEL-HAS-THE-KEYS), the mark for
+      mail no wake was typed for (WAKE-WITHHELD-BY-TEXT-IN-THE-BOX-UNSHOWN), the two topology faults
+      (TOPOLOGY-APPLY-LISTS-ENABLED-TUNNELS, HOSTS-SYNC-TIMEOUT) and the socket folder with the matrix's reader
+      (ROW-SOCKET-FOLDER-NOT-MADE, MATRIX-PREFLIGHT-SIGPIPE); two more at 17:13, for what the operated window had
+      shown. The topology commits were made at 16:57 and 16:59, the socket folder's and the readers' from 17:15 to
+      17:22, the question letters' at 17:24; those three builds were read by the maintaining session and had no
+      reviewer.
+    - Three reviews, each by a fresh reviewer who built the window. The border row's came at 17:48 with one
+      blocker, that at full height the Chat panel's border still showed no step title at any ordinary width, the
+      case the fault was reported in, and four failures of its rule, all from a row fitted in pieces by code that
+      counted differently in each place; the rework fits the row once by one function (brief at 17:49, final commit
+      at 19:05). The mark's came at 18:03 with two blockers; a simpler rule was taken in place of a repair, that the
+      mark asks only whether unread mail has had no wake for two minutes and never why (brief at 18:04, commit at
+      19:13). The page layout's had no blocker, and its items were one small commit (19:05).
+    - The first assembly of the batch failed the whole local gate at 19:22 on two tests no builder had run: an
+      integration test that still expected the old words of the sync's failure, and the platform's source scan,
+      which rejected the shape of the mark's new test file. Each was corrected inside its own commit and the batch
+      assembled again at 19:23; the whole local gate was green on that tip at 19:32 (120 jobs, 410 s).
+    - The branch's hosted Rust run, started at 19:33, was green, all 46 jobs, at 20:15, and the release workflow's
+      run on the branch without a tag was green at 20:03. A session operated the built window on the batch (brief
+      at 19:16, report at 20:02): each of the seven fixes was seen working with real keys, the twelve things of the
+      first run worked again, and two things were wrong, a cut title touching the frame on a border row, from this
+      batch, and the selection jumping to the tree's root after a file is deleted, which is older; both go to the
+      next landing. At 20:10 the maintaining session ran the dry run of `sotd topology apply` from a build of the
+      batch on the hub: it named no change, where the installed candidate's named the three enabled tunnels.
+    - `main` took the ten commits by fast-forward and the push ended at 20:17. From the first briefs to `main`: 205
+      minutes (the first builds 32, the reviews and reworks 110, the first gate and its correction 9, the second
+      gate 9, the wait for the hosted run 43, the push 2), past the hour this page's standard gives a code change:
+      seven fixes were held in one batch, three of them went through a review and a rework, and the first assembly
+      failed the gate.

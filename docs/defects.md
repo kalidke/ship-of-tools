@@ -249,8 +249,14 @@ owned by `docs/CLAUDE.md`.
   five when read), `second_daemon_waits_for_lock` (`rust/backend/tests/window_lease/lock.rs`) ran out of its 5 s
   for the second daemon to bind after the unlock, and `converge_lease_survives_daemon_restart`
   (`rust/backend/tests/window_start.rs`) out of its 30 s for the daemon to accept, once each in one run; both
-  passed twice on unchanged reruns and in the run after. The cause is not found; whether either bound is met only
-  on an idle computer is not measured.
+  passed twice on unchanged reruns and in the run after. The cause was found the same day by a session that ran
+  the tests in a network namespace of their own, and it is not load: a daemon tries each of its two preferred
+  preview ports ten times, 300 ms apart, before it falls back to a free one, so on a computer where other daemons
+  hold both ports a test's daemon starts about 6 s late. With only those two ports taken,
+  `second_daemon_waits_for_lock` and `restart_with_holders_resumes_at_once` (`window_start.rs`) each timed out in
+  the one run made, and with the ports free both passed. So these tests pass only where no other daemon holds the
+  preview ports, which a build server that several sessions use does not promise. No fix is decided: the tests'
+  daemons could be given ports of their own, or a daemon could answer before its port retries end.
 - **SHUTDOWN-BOUND-TAIL** [note] The backstop starts the terminal at `SHUTDOWN_BOUND`, the terminal's fire and folder
   waits add up to 4 s, and the backstop is armed after the listener's teardown (`lifecycle/shutdown.rs`,
   `server/listen.rs`). Charge the tail inside the bound, with a test of the process's exit
@@ -1307,7 +1313,8 @@ owned by `docs/CLAUDE.md`.
   -W` exited 1 with `Unable to block on applications (initial call to kevent() failed: No such process)`. Read as a
   race in the test, not in the launch wrapper: the test's app ends at once, and `open -W` can register its wait on a
   process that has already ended. Fix at distribution's pass: the test waits on the log file's line, not on `open -W`'s
-  exit.
+  exit. Red a second time, the same way and again on a macOS 27 runner, in a hosted run of 2026-12-20 on a branch
+  that changes nothing the test reads.
 - **RELEASE-STAMPS-NO-MOD** [note] `scripts/release.sh` stamps the product version into the Julia projects its
   `JULIA_TOMLS` lists, and `julia/mods/*/Project.toml` is not among them (the agents view's has no version). Nothing
   ships a mod yet; the landing that ships the mod host adds the mods' projects to the list and gives each the version.
@@ -1564,7 +1571,10 @@ owned by `docs/CLAUDE.md`.
 - **HOSTED-WEBKITGTK-INSTALL-MET-ITS-BOUND** [note] The hosted Linux job that tests the web view helper installs the
   WebKitGTK development files with `apt-get` under a 150 s bound (`rust.yml`, the step named for that install). On
   2026-12-17 one run's first attempt ended red at that step, read then as the bound met, and its second attempt passed
-  with nothing changed, so the bound rests on the runner's package mirror being fast. No fix is decided.
+  with nothing changed, so the bound rests on the runner's package mirror being fast. No fix is decided. The same
+  class in another step on 2026-12-20: the Linux job that installs the software renderer and the virtual display
+  (`apt-get` under a 120 s bound) ended red when the download of one 23 MB package from the runner's mirror had not
+  ended after 116 s.
 
 ## chat
 
