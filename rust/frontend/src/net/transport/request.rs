@@ -334,6 +334,11 @@ pub enum OutgoingReq {
         /// The shared-workspace project the session works for, sent as `WorkspaceCreateReq.project`; set only for a
         /// daemon whose hello said `keeps_projects`, since an older one drops it without a word.
         project: Option<sot_protocol::ProjectRef>,
+        /// With a `project` and an empty `project_root`, the daemon makes the project's chat (wire guarantee 22);
+        /// `false` makes an ordinary create. Sent only to a daemon whose hello said `keeps_projects`.
+        project_chat: bool,
+        /// The project's name, for the chat's folder name only.
+        project_name: String,
     },
     /// Set or clear the project a session works for (`workspace.place`, wire guarantee 22). Set only for a daemon
     /// whose hello said `keeps_projects`. Response surfaces as `IncomingEvt::WorkspacePlaced`.
@@ -594,7 +599,7 @@ pub(super) async fn send_request<W: AsyncWrite + Unpin>(
         OutgoingReq::ReplInterrupt { workspace_id, eval_ids, force } => send_repl_interrupt(&mut tx, id, workspace_id, eval_ids, force).await?,
         OutgoingReq::PtyOpen { cols, rows, target, user_switch } => send_pty_open(&mut tx, pending, id, cols, rows, target, user_switch).await?,
         OutgoingReq::DirectoryList { path, include_hidden } => send_directory_list(&mut tx, pending, id, path, include_hidden).await?,
-        OutgoingReq::WorkspaceCreate { label, project_root, autostart_claude, agent, account, project } => send_workspace_create(&mut tx, pending, id, label, project_root, autostart_claude, agent, account, project).await?,
+        OutgoingReq::WorkspaceCreate { label, project_root, autostart_claude, agent, account, project, project_chat, project_name } => send_workspace_create(&mut tx, pending, id, label, project_root, autostart_claude, agent, account, project, project_chat, project_name).await?,
         OutgoingReq::WorkspacePlace { workspace_id, project } => send_workspace_place(&mut tx, pending, id, workspace_id, project).await?,
         OutgoingReq::WorkspaceList => send_workspace_list(&mut tx, pending, id).await?,
         OutgoingReq::VersionQuery => send_version_query(&mut tx, pending, id).await?,

@@ -126,6 +126,10 @@ pub struct Workspace {
     /// same reason `account` is; it changes only through `Workspaces::set_project_on` (`workspace.place`) and is written
     /// to the row's toml only by `store::save`. An older toml predates the keys and loads as none.
     pub(crate) project: Mutex<Option<sot_protocol::ProjectRef>>,
+    /// True for the session `workspace.create` made as its project's chat: its folder is one the daemon made for it,
+    /// owner-only, in the person's home (`ops/project_chat.rs`). Fixed at creation and stored in the row's toml; the
+    /// project it serves is `project`, so the chat of a project is the marked row whose project it is.
+    pub(crate) project_chat: bool,
     /// The sot-comm handle the session inside this workspace actually
     /// DECLARED via `agent.join` (ADR 0046 decision 1) — distinct from
     /// `agent_name` above, which is only the handle the workspace was

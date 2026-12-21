@@ -92,6 +92,7 @@ fn ws(phase: Option<&str>, account: &str) -> WorkspaceListEntry {
         mail_withheld_reason: String::new(),
         project: None,
         widget: None,
+        project_chat: false,
     }
 }
 

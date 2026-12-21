@@ -42,6 +42,7 @@ impl Workspaces {
                 w.runtime = ws.runtime.clone();
                 w.account = Mutex::new(ws.account());
                 w.project = Mutex::new(ws.project());
+                w.project_chat = ws.project_chat;
                 w.agent_handle = ws.agent_handle.copy();
                 w
             }

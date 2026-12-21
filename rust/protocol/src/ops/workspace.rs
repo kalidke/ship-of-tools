@@ -64,6 +64,16 @@ pub struct WorkspaceCreateReq {
     /// window sends it only to one that does.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project: Option<ProjectRef>,
+    /// With a `project` and an empty `project_root`, the daemon makes the project's chat: the session's folder, in the
+    /// person's home, owner-only, and one such session per project per computer (wire guarantee 22). `false` makes the
+    /// create an ordinary one. Defaulted to true and left out when true; a folder given makes it an ordinary create
+    /// whatever this says.
+    #[serde(default = "default_true", skip_serializing_if = "is_true")]
+    pub project_chat: bool,
+    /// The project's name, for the chat's folder name only; the daemon reads it from nowhere else. Defaulted and left out
+    /// when empty (the folder is then named for `project`).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub project_name: String,
     // NOTE (ADR 0023 §3): the daemon-boot trigger travels as an extra wire field
     // `boot: bool` on this op's payload, but is intentionally NOT a struct field
     // here — `handle_workspace_create` reads it straight off the raw JSON. Adding
@@ -73,6 +83,14 @@ pub struct WorkspaceCreateReq {
     // stays additive. Fold `boot` into the struct once the FE is unfrozen.
 }
 
+fn default_true() -> bool {
+    true
+}
+
+fn is_true(b: &bool) -> bool {
+    *b
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorkspaceCreateRes {
     pub workspace_id: String,
@@ -80,6 +98,10 @@ pub struct WorkspaceCreateRes {
     pub label: String,
     pub project_root: String,
     pub session_name: String,
+    /// True when the create was a project's chat and this computer already had one: the answer names that session and
+    /// nothing was made (wire guarantee 22). Defaulted and left out when false.
+    #[serde(default, skip_serializing_if = "crate::chat::is_false")]
+    pub existed: bool,
 }
 
 /// `workspace.place`: set or clear the project a session works for (wire guarantee 22). `project` absent or null clears.
@@ -317,6 +339,9 @@ pub struct WorkspaceListEntry {
     pub project: Option<ProjectRef>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "super::project_widget::lenient_widget")]
     pub widget: Option<Widget>,
+    /// True for the session the daemon made as its project's chat (wire guarantee 22). Defaulted and left out when false.
+    #[serde(default, skip_serializing_if = "crate::chat::is_false")]
+    pub project_chat: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

@@ -44,5 +44,6 @@ pub(in crate::ui) fn ws_info(slug: &str, session_name: &str) -> crate::net::tran
         mail_waits_for_prompt: false,
         project: None,
         widget: None,
+        project_chat: false,
     }
 }

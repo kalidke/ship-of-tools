@@ -261,3 +261,35 @@ fn place_and_create_requests_carry_the_project_defaulted() {
     let with: WorkspaceCreateReq = serde_json::from_value(json!({"label": "l", "project_root": "/p", "project": {"workspace": "ws-1", "node": "Atlas"}})).unwrap();
     assert_eq!(with.project, Some(atlas()));
 }
+
+/// A project's chat is asked for by two more defaulted fields of `workspace.create` and told by two more of its answers:
+/// `project_chat` defaults to true and is written only when false, `project_name` is written only when set, `existed`
+/// and a list entry's `project_chat` only when true. An older peer's JSON reads with the defaults.
+#[test]
+fn the_chat_fields_default_and_are_written_only_when_they_differ() {
+    let older: WorkspaceCreateReq = serde_json::from_value(json!({"label": "l", "project_root": ""})).unwrap();
+    assert!(older.project_chat && older.project_name.is_empty(), "absent reads as a chat, with no name");
+    let wire = serde_json::to_value(&older).unwrap();
+    assert!(wire.get("project_chat").is_none() && wire.get("project_name").is_none(), "{wire}");
+    let plain = WorkspaceCreateReq { project_chat: false, project_name: "Atlas".into(), ..older };
+    let wire = serde_json::to_value(&plain).unwrap();
+    assert_eq!((wire["project_chat"].clone(), wire["project_name"].clone()), (json!(false), json!("Atlas")));
+    let back: WorkspaceCreateReq = serde_json::from_value(wire).unwrap();
+    assert!(!back.project_chat && back.project_name == "Atlas");
+
+    let res = |extra: serde_json::Value| {
+        let mut base = json!({"workspace_id": "w", "slug": "s", "label": "l", "project_root": "/p", "session_name": "n"});
+        base.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        serde_json::from_value::<WorkspaceCreateRes>(base).unwrap()
+    };
+    let (made, existed) = (res(json!({})), res(json!({"existed": true})));
+    assert!(!made.existed && existed.existed);
+    assert!(serde_json::to_value(&made).unwrap().get("existed").is_none());
+    assert_eq!(serde_json::to_value(&existed).unwrap()["existed"], json!(true));
+
+    let entry = |chat: bool| WorkspaceListEntry { project_chat: chat, ..serde_json::from_value(list_entry(json!({}))).unwrap() };
+    assert!(serde_json::to_value(entry(false)).unwrap().get("project_chat").is_none());
+    let wire = serde_json::to_value(entry(true)).unwrap();
+    assert_eq!(wire["project_chat"], json!(true));
+    assert!(serde_json::from_value::<WorkspaceListEntry>(wire).unwrap().project_chat);
+}

@@ -1,0 +1,127 @@
+use super::*;
+
+fn project(node: &str) -> ProjectRef {
+    ProjectRef { workspace: "ws-1".into(), node: node.into() }
+}
+
+fn create_req(value: serde_json::Value) -> WorkspaceCreateReq {
+    let mut base = serde_json::json!({"label": "", "project_root": ""});
+    base.as_object_mut().unwrap().extend(value.as_object().unwrap().clone());
+    serde_json::from_value(base).expect("a create request")
+}
+
+/// Only a create that names a project, does not say no and gives no folder is a project's chat.
+#[test]
+fn a_create_is_a_project_chat_only_with_a_project_no_folder_and_no_refusal() {
+    let atlas = serde_json::json!({"workspace": "ws-1", "node": "Atlas"});
+    assert!(is_project_chat(&create_req(serde_json::json!({"project": atlas}))), "the flag defaults to true");
+    assert!(!is_project_chat(&create_req(serde_json::json!({}))), "no project");
+    assert!(!is_project_chat(&create_req(serde_json::json!({"project": atlas, "project_root": "/p"}))), "a folder given");
+    assert!(!is_project_chat(&create_req(serde_json::json!({"project": atlas, "project_chat": false}))), "asked not to");
+}
+
+/// The name part keeps ASCII letters, digits and hyphens, lowercased, at most 40 characters, with no hyphen at either end,
+/// and is `project` when nothing is left; the whole folder name ends with the node's first 8 characters passed through the
+/// same filter, so nothing a name or an id holds, a separator or a dot dot included, reaches the path.
+#[test]
+fn a_folder_name_holds_only_letters_digits_and_hyphens() {
+    assert_eq!(name_slug("Atlas Run 2"), "atlasrun2");
+    assert_eq!(name_slug("--Atlas--"), "atlas");
+    assert_eq!(name_slug("../../etc"), "etc");
+    assert_eq!(name_slug("\u{e9}\u{4e2d}!"), "project");
+    assert_eq!(name_slug(""), "project");
+    assert_eq!(name_slug(&"a".repeat(80)), "a".repeat(40));
+    assert_eq!(name_slug(&format!("{}-{}", "a".repeat(39), "b")), "a".repeat(39), "a hyphen the cut leaves last is dropped");
+    assert_eq!(folder_name("Atlas", "0123456789abcdef"), "atlas-01234567");
+    assert_eq!(folder_name("Atlas", "AB/../cd-ef.gh0123"), "atlas-abcd-efg");
+    assert_eq!(folder_name("", "///"), "project-x");
+    for hostile in ["../x", "a/b", "a\\b", "x\0y", ".."] {
+        let name = folder_name(hostile, hostile);
+        assert!(name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'), "{hostile:?} gave {name:?}");
+    }
+    let home = Path::new("/home/u");
+    assert_eq!(chat_folder(home, "Atlas", &project("0123456789")), home.join("sot-projects").join("atlas-01234567"));
+}
+
+#[cfg(unix)]
+mod folder {
+    use super::*;
+    use std::os::unix::fs::{symlink, MetadataExt, PermissionsExt};
+
+    fn mode(p: &Path) -> u32 {
+        std::fs::symlink_metadata(p).unwrap().mode() & 0o777
+    }
+
+    fn scratch() -> tempfile::TempDir {
+        tempfile::Builder::new().prefix("sot-chat-folder-").tempdir().unwrap()
+    }
+
+    /// A folder is made owner-only, with its parent, and made again it is the same folder.
+    #[test]
+    fn a_chat_folder_is_made_owner_only_and_made_again_is_the_same() {
+        let home = scratch();
+        let folder = chat_folder(home.path(), "Atlas", &project("0123456789"));
+        make_chat_folder(&folder).expect("made");
+        assert_eq!((mode(&folder), mode(folder.parent().unwrap())), (0o700, 0o700));
+        std::fs::write(folder.join("kept"), "x").unwrap();
+        make_chat_folder(&folder).expect("made again");
+        assert!(folder.join("kept").exists(), "the second call did not touch what was there");
+    }
+
+    /// A folder that is a link, a file, wide open or under a link is refused with words, and nothing is made by the
+    /// refusal (no parent either, where there was none to verify).
+    #[test]
+    fn a_chat_folder_that_is_not_a_private_directory_is_refused_and_nothing_is_made() {
+        let home = scratch();
+        let chats = home.path().join("sot-projects");
+        let other = home.path().join("elsewhere");
+        std::fs::create_dir(&other).unwrap();
+        std::fs::create_dir(&chats).unwrap();
+        std::fs::set_permissions(&chats, std::fs::Permissions::from_mode(0o700)).unwrap();
+
+        let wide = chats.join("wide-00000001");
+        std::fs::create_dir(&wide).unwrap();
+        std::fs::set_permissions(&wide, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let linked = chats.join("linked-00000002");
+        symlink(&other, &linked).unwrap();
+        let file = chats.join("file-00000003");
+        std::fs::write(&file, "x").unwrap();
+        for (what, folder) in [("a wide folder", &wide), ("a link", &linked), ("a file", &file)] {
+            let words = make_chat_folder(folder).expect_err(what);
+            assert!(words.contains("refusing") && words.contains(&folder.display().to_string()), "{what}: {words}");
+        }
+        assert_eq!(mode(&wide), 0o755, "the wide folder was not changed");
+        assert_eq!(std::fs::read_dir(&other).unwrap().count(), 0, "nothing was made through the link");
+
+        // The parent itself a link, or wide open: refused before the leaf is touched.
+        let home2 = scratch();
+        symlink(&other, home2.path().join("sot-projects")).unwrap();
+        make_chat_folder(&home2.path().join("sot-projects").join("x-00000004")).expect_err("a parent that is a link");
+        assert_eq!(std::fs::read_dir(&other).unwrap().count(), 0, "nothing was made through the parent link");
+        let home3 = scratch();
+        std::fs::create_dir(home3.path().join("sot-projects")).unwrap();
+        std::fs::set_permissions(home3.path().join("sot-projects"), std::fs::Permissions::from_mode(0o755)).unwrap();
+        make_chat_folder(&home3.path().join("sot-projects").join("x-00000005")).expect_err("a wide parent");
+        assert_eq!(std::fs::read_dir(home3.path().join("sot-projects")).unwrap().count(), 0);
+    }
+}
+
+/// The one chat of a project is the marked row whose project it is: an unmarked row of the project and a marked row of
+/// another are not it.
+#[test]
+fn the_chat_of_a_project_is_the_marked_row_with_that_project() {
+    let workspaces = Workspaces::new();
+    let row = |label: &str, node: &str, chat: bool| {
+        let mut ws = Workspace::from_label(label, PathBuf::from("/p"), false, "none".into(), String::new(), String::new());
+        ws.project = std::sync::Mutex::new(Some(project(node)));
+        ws.project_chat = chat;
+        workspaces.insert(ws)
+    };
+    row("plain", "Atlas", false);
+    row("other", "Borealis", true);
+    assert!(existing_chat(&workspaces, &project("Atlas")).is_none());
+    let chat = row("chat", "Atlas", true);
+    assert_eq!(existing_chat(&workspaces, &project("Atlas")).unwrap().workspace_id, chat.workspace_id);
+    assert_eq!(claim_key(&project("Atlas")), "project-chat:ws-1:Atlas");
+    assert!(claim_key(&project("Atlas")).contains(':'), "a slug holds no colon, so a claim key never meets a label's");
+}

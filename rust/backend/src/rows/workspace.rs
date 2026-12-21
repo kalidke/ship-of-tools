@@ -131,6 +131,7 @@ impl std::fmt::Debug for Workspace {
             .field("runtime", &self.runtime)
             .field("account", &self.account())
             .field("project", &self.project())
+            .field("project_chat", &self.project_chat)
             .field("agent_handle", &crate::rows::handle::declared_handle(self))
             .field("phase", &self.phase())
             .field("watchdog_owner", &self.watchdog_owner())
@@ -178,6 +179,7 @@ impl Workspace {
             account: Mutex::new(String::new()),
             // None until `workspace.create` or `workspace.place` is told one (`load_toml` reads a stored one).
             project: Mutex::new(None),
+            project_chat: false,
             agent_handle: crate::rows::handle::Declared::default(),
             phase_cell: Mutex::new(PhaseCell::default()),
             watched: Mutex::new(WatchState::default()),

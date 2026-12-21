@@ -388,6 +388,25 @@ fn a_place_reply_is_the_row_and_its_project_or_the_daemons_words() {
     ]);
 }
 
+/// `workspace.create`'s answer says whether the project's chat existed (wire guarantee 22): an answer without the word is
+/// a session made, and one that carries it names the session that was there.
+#[test]
+fn a_create_reply_says_whether_the_projects_chat_existed() {
+    let seen = std::cell::RefCell::new(Vec::new());
+    let emit = |e: IncomingEvt| match e {
+        IncomingEvt::WorkspaceCreated { result: Ok(i) } => seen.borrow_mut().push((i.workspace_id, i.existed)),
+        other => panic!("unexpected {other:?}"),
+    };
+    let res = |extra: serde_json::Value| {
+        let mut base = serde_json::json!({"workspace_id": "ws-a", "slug": "a", "label": "a", "project_root": "/p", "session_name": "s"});
+        base.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+        Frame::res(3, op::WORKSPACE_CREATE, base)
+    };
+    on_workspace_create(res(serde_json::json!({})), &emit);
+    on_workspace_create(res(serde_json::json!({"existed": true})), &emit);
+    assert_eq!(*seen.borrow(), [("ws-a".to_string(), false), ("ws-a".to_string(), true)]);
+}
+
 /// A hello that carries the state of the daemon's update gives it to the window as the one typed event, right after
 /// that connection's `Connected`. A daemon that predates the field gives none, and neither does a hello whose field is
 /// no state: both still connect.

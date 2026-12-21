@@ -81,7 +81,10 @@ through the channel types below.
   one, since an older daemon drops the field without a word and answers the op as unknown. `WorkspacePlace` is
   replayable, setting a value being no worse for a second write, and its reply is the typed `IncomingEvt::WorkspacePlaced`
   (the row and its project, or the daemon's words, an older daemon's unknown-op error among them); the window's keys and
-  views that send these are fe-ui's. Tests: `a_hello_says_whether_the_daemon_keeps_projects_and_an_old_daemon_does_not`,
+  views that send these are fe-ui's. `WorkspaceCreate` also carries `project_chat` and `project_name` (a project's chat,
+  made by the daemon when no folder is given), `WorkspaceCreatedInfo.existed` says the daemon answered the project's
+  chat that was already there, and `WorkspaceInfo.project_chat` the session's mark; a daemon that predates them leaves
+  them false. Tests: `a_create_reply_says_whether_the_projects_chat_existed`, `a_hello_says_whether_the_daemon_keeps_projects_and_an_old_daemon_does_not`,
   `a_place_reply_is_the_row_and_its_project_or_the_daemons_words`, and the golden's `workspace.create` and
   `workspace.place` lines (`golden_tests.rs`).
 - The hub's project tree is read with `OutgoingReq::SharedProjects { after }` (`shared.projects`, wire's guarantee 19; the

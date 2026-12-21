@@ -84,6 +84,7 @@ pub(super) fn strip_canonical_top_and_kernel(text: &str) -> String {
         // A row's project, two keys, written only when it has one.
         "project_workspace",
         "project_node",
+        "project_chat",
     ];
     let mut out = String::new();
     let mut in_top = true;

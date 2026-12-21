@@ -520,10 +520,16 @@ name is in this crate's one op table.
     another project). Nothing here checks a project against the shared workspace; a project of a workspace the hub no
     longer holds is the person's word still. `HelloRes.keeps_projects` says the daemon keeps the project and answers the
     op; it is defaulted and left out when false, and a window sends a project only on a connection whose hello says it,
-    since an older daemon drops the field and answers the op as unknown with no `code`. All of it is defaulted, so
-    `PROTOCOL_VERSION` stays 4 (guarantee 3). Tests: `ops/project_widget_tests.rs`:
+    since an older daemon drops the field and answers the op as unknown with no `code`. A project's chat is asked for by
+    `workspace.create` with a `project`, an empty `project_root` and `project_chat` (defaulted true, written only when
+    false); `project_name` (defaulted empty) names the chat's folder and nothing else; the answer is `WorkspaceCreateRes`
+    with `existed: true` (defaulted, left out when false) when this computer already had the project's chat, and
+    `WorkspaceListEntry.project_chat` (the same) marks the session. A refusal of the folder is `chat_folder_refused`, of a
+    second create of the same chat in flight `chat_being_created`. All of it is defaulted, so `PROTOCOL_VERSION` stays 4
+    (guarantee 3). Tests: `ops/project_widget_tests.rs`:
     `a_project_with_an_empty_or_overlong_id_is_refused_in_words`,
-    `place_and_create_requests_carry_the_project_defaulted`; `ops/session_tests.rs`:
+    `place_and_create_requests_carry_the_project_defaulted`, `the_chat_fields_default_and_are_written_only_when_they_differ`;
+    `ops/session_tests.rs`:
     `a_hello_reply_without_keeps_projects_reads_false`; `ops/op_table_tests.rs`:
     `the_place_of_a_session_in_a_project_is_an_op_of_the_table`.
 

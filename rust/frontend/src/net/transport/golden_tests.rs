@@ -76,6 +76,8 @@ fn every_request_kind(download_dest: &std::path::Path) -> Vec<OutgoingReq> {
             agent: s("wc.agent"),
             account: o("wc.account"),
             project: Some(sot_protocol::ProjectRef { workspace: s("wc.project.ws"), node: s("wc.project.node") }),
+            project_chat: false,
+            project_name: s("wc.project.name"),
         },
         OutgoingReq::WorkspacePlace {
             workspace_id: s("wp.ws"),

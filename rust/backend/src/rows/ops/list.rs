@@ -101,6 +101,7 @@ pub async fn handle_workspace_list(
                 mail_withheld_reason: match mail { Some(MailMark::Withheld(why)) => why.to_string(), _ => String::new() },
                 project: project_of(Some(ws)),
                 widget: widget_of(Some(ws)),
+                project_chat: ws.project_chat,
             }
         })
         .collect();

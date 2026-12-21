@@ -255,7 +255,7 @@ impl State {
                 slug: "created".into(),
                 label: "created".into(),
                 project_root: "<root>".into(),
-                session_name: "created-target".into(),
+                session_name: "created-target".into(), existed: false,
             }),
         );
         anyhow::ensure!(std::iter::from_fn(|| a_rx.try_recv().ok()).any(|r|
@@ -1544,7 +1544,7 @@ impl State {
                 slug: "n".into(),
                 label: "n".into(),
                 project_root: "/projects/n".into(),
-                session_name: "n-session".into(),
+                session_name: "n-session".into(), existed: false,
             }),
         );
         let at_reply = keys(self);
@@ -1906,7 +1906,7 @@ impl State {
         go(self, "s1");
         self.on_workspace_created(a.clone(), Ok(crate::net::transport::WorkspaceCreatedInfo {
             workspace_id: "id-s3".into(), slug: "s3".into(), label: "s3".into(), project_root: "/tmp/s3".into(),
-            session_name: "s3-session".into(),
+            session_name: "s3-session".into(), existed: false,
         }));
         self.probe_expect_frame(own(DrawerContent::Closed), "the row just created")?;
         go(self, "s1");

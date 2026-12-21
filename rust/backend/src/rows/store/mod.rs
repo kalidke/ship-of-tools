@@ -250,6 +250,7 @@ fn load_toml(path: &Path, legacy_ok: bool) -> Result<Option<Workspace>> {
         if let Some(a) = kv.get("account") {
             ws.account = Mutex::new(a.clone());
         }
+        ws.project_chat = kv.get("project_chat").is_some_and(|v| v == "true");
         // A project is two keys, both or neither; an older toml has neither and reads as no project, and so does a
         // hand-written pair no op would have kept (`ProjectRef::refusal`).
         if let (Some(workspace), Some(node)) = (kv.get("project_workspace"), kv.get("project_node")) {
@@ -361,6 +362,9 @@ pub fn save(ws: &Workspace) -> Result<PathBuf> {
     if let Some(project) = ws.project() {
         body.push_str(&format!("project_workspace = {}\n", toml_quote(&project.workspace)));
         body.push_str(&format!("project_node  = {}\n", toml_quote(&project.node)));
+    }
+    if ws.project_chat {
+        body.push_str("project_chat  = true\n");
     }
 
     let final_text = if preserved.trim().is_empty() {

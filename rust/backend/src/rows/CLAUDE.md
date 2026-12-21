@@ -48,6 +48,32 @@ Identity:
   `store/tests.rs::save_load_round_trips_the_project_and_an_older_toml_has_none`;
   `work_state/tests.rs::a_session_of_this_daemon_has_the_project_its_row_keeps`; and, through a real daemon started
   again on the same state, `tests/capsule_workspaces/project.rs::a_session_placed_in_a_project_keeps_it_after_a_daemon_restart`.
+- A project's chat is the session `workspace.create` makes for a project when no folder is given (the request has a
+  `project`, an empty `project_root` and `project_chat` not false; wire guarantee 22). `ops/project_chat.rs` owns it.
+  One chat per project per computer: the chat of a project is the row marked `project_chat` (a toml key, written only
+  when set, and `workspace.list`'s `project_chat`) whose project is that project's, so a second create of it answers that
+  row with `existed: true` and makes nothing, whatever name it carries; a claim keyed by the project (`claim_create`,
+  with a `:` no slug holds) makes two creates in flight take turns, the second refused with `chat_being_created`, and a
+  session placed in another project is that project's chat. The folder is `<home>/sot-projects/<name>-<node>` under the
+  account's home (`agents::accounts::account_home`): `<name>` is the request's `project_name` (the only use the daemon
+  makes of it) reduced to ASCII letters, digits and hyphens, lowercased, at most 40 characters, `project` when nothing
+  is left, and `<node>` the first 8 characters of the node's id through the same filter (`x` when none passes), so no
+  other character a name or an id holds reaches the path. It is made, with `sot-projects`, by platform's one owner-only
+  directory call (`secure_private_dir`): on Unix a folder that is already there must be a real directory, the account's
+  own, with no group or other bits, and the one that is a link, a file or open to the group or others is refused with
+  its words (`chat_folder_refused`) before any row is made and with nothing created by the refusal; a folder that is
+  there and private is used again. On Windows the call creates the folder and checks nothing, so the folder has the
+  profile folder's access rules, which an owner-only guarantee does not rest on there (platform's guarantee 11). The row
+  is created in that folder by the ordinary create path, so the ordinary gates apply (the root's one-session rule, the
+  label's slug, the agent's folder trust). Not shared, and what that rests on: the folder is in the person's home and,
+  on Unix, owner-only; the session runs under the person's own OS account; nothing in the daemon writes a project's
+  chat, its folder or its transcript to the shared workspace (the create reads and writes the registry, the row's toml
+  and the folder, and nothing else), and no code of the daemon passes a row's folder to the shared link (a folder
+  reaches the shared workspace only if a person or a session runs a `sot-fe shared` command that names it); and the
+  transcript is in the agent's own config folder, which this daemon neither reads nor copies. A chat made and then refused later in the create (no Claude, a refused trust) leaves its empty folder,
+  which the next create of the project uses again. Tests: `ops/project_chat_tests.rs`, `store/tests.rs::
+  save_load_round_trips_the_project_chat_mark` and, through a real daemon started again on the same state,
+  `tests/capsule_workspaces/project.rs::a_project_chat_is_made_owner_only_once_and_a_second_start_goes_to_it`.
 
 Supervisor:
 - Windows Codex runs directly in ConPTY. At `workspace.create`, `ops/create.rs::check_create_host`

@@ -8,6 +8,7 @@ use sot_protocol::Frame;
 use crate::paths::valid_name;
 use sot_protocol::reply::HandlerOutput;
 use crate::session::Session;
+use crate::rows::ops::project_chat;
 use crate::rows::WorkspaceChanged;
 use crate::rows::Workspaces;
 use tokio::sync::broadcast;
@@ -487,9 +488,56 @@ pub async fn handle_workspace_create(
         .get("boot")
         .and_then(serde_json::Value::as_bool)
         .unwrap_or(false);
-    let req: WorkspaceCreateReq =
+    let mut req: WorkspaceCreateReq =
         serde_json::from_value(payload_json).context("workspace.create payload")?;
     tracing::info!(label = %req.label, project_root = %req.project_root, boot, "workspace.create");
+
+    // The project is kept as given, bounded and checked against nothing (wire guarantee 22), before any state changes.
+    if let Some(words) = req.project.as_ref().and_then(sot_protocol::ProjectRef::refusal) {
+        let payload = json!({ "error": words, "code": "bad_project" });
+        return Ok(vec![(Frame::res(req_id, op::WORKSPACE_CREATE, payload), None)]);
+    }
+    // A project's chat: one per project on this computer, in a folder the daemon makes (rows' contract, Identity).
+    // The claim makes two creates of one project take turns, so the second finds the first's row.
+    let chat = project_chat::is_project_chat(&req);
+    let mut _chat_claim = None;
+    if let Some(project) = req.project.as_ref().filter(|_| chat) {
+        _chat_claim = workspaces.claim_create(&project_chat::claim_key(project));
+        if _chat_claim.is_none() {
+            let payload = json!({
+                "error": "this project's chat is being created: wait for that to finish",
+                "code": "chat_being_created",
+            });
+            return Ok(vec![(Frame::res(req_id, op::WORKSPACE_CREATE, payload), None)]);
+        }
+        if let Some(existing) = project_chat::existing_chat(workspaces, project) {
+            let res = WorkspaceCreateRes {
+                workspace_id: existing.workspace_id.clone(),
+                slug: existing.slug.clone(),
+                label: existing.label.clone(),
+                project_root: existing.project_root.to_string_lossy().into_owned(),
+                session_name: existing.session_name.clone(),
+                existed: true,
+            };
+            tracing::info!(workspace_id = %existing.workspace_id, "workspace.create: the project's chat exists; nothing made");
+            return Ok(vec![(Frame::res(req_id, op::WORKSPACE_CREATE, serde_json::to_value(res)?), None)]);
+        }
+        let refused = |code: &str, words: String| {
+            let payload = json!({ "error": words, "code": code });
+            Ok(vec![(Frame::res(req_id, op::WORKSPACE_CREATE, payload), None)])
+        };
+        let Some(home) = crate::agents::accounts::account_home() else {
+            return refused("chat_folder_refused", "the account has no home folder to make the project's chat folder in".into());
+        };
+        let folder = project_chat::chat_folder(&home, &req.project_name, project);
+        if let Err(words) = project_chat::make_chat_folder(&folder) {
+            return refused("chat_folder_refused", format!("the project's chat folder {} was refused: {words}", folder.display()));
+        }
+        req.project_root = folder.to_string_lossy().into_owned();
+        if req.label.trim().is_empty() {
+            req.label = project_chat::folder_name(&req.project_name, &project.node);
+        }
+    }
 
     // One create per slug at a time, from before the gates: a second one is refused, so a rollback never meets
     // another create's in-flight row. The startup Cleanup holds the slugs of the rows it ends the same way.
@@ -510,11 +558,6 @@ pub async fn handle_workspace_create(
         Ok(agent) => agent,
         Err(out) => return Ok(out),
     };
-    // The project is kept as given, bounded and checked against nothing (wire guarantee 22), before any state changes.
-    if let Some(words) = req.project.as_ref().and_then(sot_protocol::ProjectRef::refusal) {
-        let payload = json!({ "error": words, "code": "bad_project" });
-        return Ok(vec![(Frame::res(req_id, op::WORKSPACE_CREATE, payload), None)]);
-    }
     let (capsule_argv, capsule_state_root, account) =
         match check_create_host(req_id, &req, &agent_kind, &runtime, &project_root) {
             Ok(host) => host,
@@ -531,6 +574,7 @@ pub async fn handle_workspace_create(
     ws_seed.runtime = runtime;
     ws_seed.account = std::sync::Mutex::new(account);
     ws_seed.project = std::sync::Mutex::new(req.project.clone());
+    ws_seed.project_chat = chat;
     // The run gate, before the row exists: a refused create leaves nothing
     // to roll back. Held through the start below, so a shutdown that
     // closes the gate meanwhile waits for this create to finish.
@@ -584,6 +628,7 @@ pub async fn handle_workspace_create(
         label: ws_handle.label.clone(),
         project_root: ws_handle.project_root.to_string_lossy().into_owned(),
         session_name: ws_handle.session_name.clone(),
+        existed: false,
     };
     let rev = session
         .bump(

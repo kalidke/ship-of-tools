@@ -215,6 +215,8 @@ impl State {
                 agent: agent.to_string(),
                 account,
                 project: None,
+                project_chat: false,
+                project_name: String::new(),
             },
         ) {
             tracing::warn!(target: "sot::ui::session::picker", error = %e, %host, %label, %path, "drop workspace.create — channel closed");

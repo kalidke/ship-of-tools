@@ -107,6 +107,9 @@ pub struct WorkspaceInfo {
     /// None from a daemon that predates them. Only the window's declaration of its sessions reads them.
     pub project: Option<sot_protocol::ProjectRef>,
     pub widget: Option<sot_protocol::Widget>,
+    /// The wire's `project_chat` (wire guarantee 22): the session is its project's chat, which the daemon made. False
+    /// from a daemon that predates the field.
+    pub project_chat: bool,
 }
 
 impl WorkspaceInfo {
@@ -151,6 +154,9 @@ pub struct WorkspaceCreatedInfo {
     pub label: String,
     pub project_root: String,
     pub session_name: String,
+    /// The create was a project's chat and this computer already had one: this is that session and nothing was made
+    /// (wire guarantee 22).
+    pub existed: bool,
 }
 
 /// `workspace.place` reply payload: the row and the project it now has.
@@ -295,8 +301,10 @@ pub(crate) async fn send_workspace_create<W: AsyncWrite + Unpin>(
     agent: String,
     account: Option<String>,
     project: Option<sot_protocol::ProjectRef>,
+    project_chat: bool,
+    project_name: String,
 ) -> Result<()> {
-    tracing::info!(%label, %project_root, autostart_claude, %agent, account = account.as_deref().unwrap_or(""), placed = project.is_some(), id, "→ workspace.create");
+    tracing::info!(%label, %project_root, autostart_claude, %agent, account = account.as_deref().unwrap_or(""), placed = project.is_some(), project_chat, id, "→ workspace.create");
     codec::write_frame(
         &mut tx,
         &Frame::req(
@@ -322,6 +330,8 @@ pub(crate) async fn send_workspace_create<W: AsyncWrite + Unpin>(
                 runtime: String::new(),
                 account,
                 project,
+                project_chat,
+                project_name,
             })?,
         ),
         None,
@@ -487,6 +497,7 @@ pub(crate) fn on_workspace_create(
                 label: r.label,
                 project_root: r.project_root,
                 session_name: r.session_name,
+                existed: r.existed,
             }),
             Err(e) => Err(format!("workspace.create res parse: {e}")),
         }
@@ -551,6 +562,7 @@ pub(crate) fn on_workspace_list(
                     mail_waits_for_prompt: w.mail_waits_for_prompt,
                     project: w.project,
                     widget: w.widget,
+                    project_chat: w.project_chat,
                 })
                 .collect();
             emit(IncomingEvt::Workspaces { workspaces });

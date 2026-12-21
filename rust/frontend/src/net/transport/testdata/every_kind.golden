@@ -25,7 +25,7 @@
 > {"v":4,"id":26,"kind":"req","op":"repl.interrupt","payload":{"eval_ids":[205,1099511627776],"workspace_id":"ri.ws"}}
 > {"v":4,"id":27,"kind":"req","op":"pty.open","payload":{"cols":114,"rows":115,"target":"po.target","user_switch":true}}
 > {"v":4,"id":28,"kind":"req","op":"directory.list","payload":{"include_hidden":true,"path":"dl.path"}}
-> {"v":4,"id":29,"kind":"req","op":"workspace.create","payload":{"account":"wc.account","agent":"wc.agent","agent_name":"","autostart_claude":true,"label":"wc.label","project":{"node":"wc.project.node","workspace":"wc.project.ws"},"project_root":"wc.root","runtime":"","task":""}}
+> {"v":4,"id":29,"kind":"req","op":"workspace.create","payload":{"account":"wc.account","agent":"wc.agent","agent_name":"","autostart_claude":true,"label":"wc.label","project":{"node":"wc.project.node","workspace":"wc.project.ws"},"project_chat":false,"project_name":"wc.project.name","project_root":"wc.root","runtime":"","task":""}}
 > {"v":4,"id":30,"kind":"req","op":"workspace.place","payload":{"project":{"node":"wp.project.node","workspace":"wp.project.ws"},"workspace_id":"wp.ws"}}
 > {"v":4,"id":31,"kind":"req","op":"workspace.list","payload":{}}
 > {"v":4,"id":32,"kind":"req","op":"accounts.list","payload":{}}

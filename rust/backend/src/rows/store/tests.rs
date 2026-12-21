@@ -820,3 +820,39 @@ fn save_load_round_trips_the_project_and_an_older_toml_has_none() {
     assert!(!std::fs::read_to_string(&toml_path).unwrap().contains("project_node"), "clearing left a key behind");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The mark of a project's chat is one toml key, written only when set, kept once across saves, and read as false where
+/// the key is absent (an older toml).
+#[test]
+fn save_load_round_trips_the_project_chat_mark() {
+    let _guard = env_guarded();
+    let dir = std::env::temp_dir().join(format!("sot-ws-test-chat-mark-{}-{}", std::process::id(), now_unix()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::env::set_var("XDG_CONFIG_HOME", &dir);
+    std::env::set_var("LOCALAPPDATA", &dir);
+    std::env::remove_var("USERPROFILE");
+    std::env::set_var("SOT_SELF_HOST", "chat-mark-test");
+
+    let mut ws = Workspace::meta_only(
+        "ws-chat-1".to_string(),
+        "chat-row".to_string(),
+        "Chat".to_string(),
+        PathBuf::from("/home/u/Chat"),
+        "sot-be-chat-row".to_string(),
+        1700000000,
+        false,
+        "none".to_string(),
+        String::new(),
+        String::new(),
+    );
+    let toml_path = save(&ws).unwrap();
+    assert!(!std::fs::read_to_string(&toml_path).unwrap().contains("project_chat"));
+    assert!(!load_toml(&toml_path, false).unwrap().unwrap().project_chat, "an older toml is no chat");
+    ws.project_chat = true;
+    save(&ws).unwrap();
+    let toml_path = save(&ws).unwrap();
+    let text = std::fs::read_to_string(&toml_path).unwrap();
+    assert_eq!(text.matches("project_chat").count(), 1, "a save appended a second copy:\n{text}");
+    assert!(load_toml(&toml_path, false).unwrap().unwrap().project_chat);
+    let _ = std::fs::remove_dir_all(&dir);
+}
