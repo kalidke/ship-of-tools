@@ -1479,7 +1479,10 @@ owned by `docs/CLAUDE.md`.
   and its next start applied it, with no agent having updated it. The runbook's stop tells the
   person not to restart the window or the daemon until the named computers are updated. Fix: the daemon applies a staged
   update only when no daemon it serves would be left on another protocol, or the staging stays off until the group is
-  updated; a design for review.
+  updated; a design for review. Read on 2026-12-21 at the release tags: the wire's protocol number is 3 in 0.6.6 and 4
+  in 0.7.0 and in every release and candidate since, so two computers on the 0.7 line share that number whichever of
+  them updates first, and the split by protocol is met only by an install older than 0.7 that moves alone. The fix is
+  owed before that number next changes.
 - **UPDATE-OTHER-COMPUTERS-BY-SSH** [feature] When step 2 of the update runbook finds older daemons on other computers it
   stops and names them, and an agent on each computer runs the same runbook. Updating them from the one run, over ssh
   with each person's yes, is not built: it needs a proof per system (a Windows daemon over ssh has none) and ends the
