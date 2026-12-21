@@ -167,8 +167,8 @@ Normal text entry and terminal-application controls retain their own input handl
 | `focus.pane_right` | `Primary+ArrowRight` | Move keyboard focus to the pane on the right. |
 | `focus.pane_up` | `Primary+ArrowUp` | Move keyboard focus to the pane above. |
 | `focus.pane_down` | `Primary+ArrowDown` | Move keyboard focus to the drawer or pane below. |
-| `workspace.cycle_next` | `Shift+ArrowRight` | Switch to the next workspace. |
-| `workspace.cycle_prev` | `Shift+ArrowLeft` | Switch to the previous workspace. |
+| `workspace.cycle_next` | `Shift+ArrowRight` | Switch to the next workspace. In Projects mode, with the navigation cursor on a project or inside one, move it to the next top-level project instead. |
+| `workspace.cycle_prev` | `Shift+ArrowLeft` | Switch to the previous workspace. In Projects mode, with the navigation cursor on a project or inside one, move it to the previous top-level project instead. |
 | `workspace.first` | `Ctrl+Alt+ArrowLeft` | Switch to the first session of the shown session's computer in the session strip, in the order the strip shows. |
 | `workspace.last` | `Ctrl+Alt+ArrowRight` | Switch to the last session of the shown session's computer in the session strip, in the order the strip shows. |
 | `chat.next_posts` | `Primary+Shift+n` | Switch to the next session in the session strip whose Slack channel has new posts, wrapping round to the shown session last, and show its Chat drawer. |
@@ -203,8 +203,9 @@ Normal text entry and terminal-application controls retain their own input handl
 | `mode.files` | `f` | Browse project files. |
 | `mode.modules` | `m` | Browse Julia modules and methods. |
 | `mode.sessions` | `s` | Browse workspaces and agent sessions. |
-| `files.pin` | `p` | Keep the selected file in preview while browsing. Unpin returns to the pinned file. |
+| `files.pin` | `Shift+p` | Keep the selected file in preview while browsing. Unpin returns to the pinned file. |
 | `mode.hosts` | `h` | Browse backend hosts. |
+| `mode.projects` | `p` | Browse the shared workspace's projects, with a Sandbox holding every session. |
 | `files.toggle_hidden` | `.` | Show or hide dotfiles. |
 | `session.destroy` | `Primary+Shift+x` | Press twice to destroy the selected session. Any other command cancels confirmation. Destroying the session in view moves the view to the next session in the Sessions list, which runs across computers: the one below it, else the one above, or the empty default view when no session remains. |
 | `file.open` | `Primary+o` | Open HTML, video or an interactive document in the browser; Julia files open in Pluto. |

@@ -95,8 +95,8 @@ actions! {
     FocusPaneRight, "focus.pane_right", ["Primary+ArrowRight"], "Focus right", "Move keyboard focus to the pane on the right.", "Window", Global;
     FocusPaneUp, "focus.pane_up", ["Primary+ArrowUp"], "Focus above", "Move keyboard focus to the pane above.", "Window", Global;
     FocusPaneDown, "focus.pane_down", ["Primary+ArrowDown"], "Focus below", "Move keyboard focus to the drawer or pane below.", "Window", Global;
-    WorkspaceCycleNext, "workspace.cycle_next", ["Shift+ArrowRight"], "Next session", "Switch to the next workspace.", "Window", Workspace;
-    WorkspaceCyclePrev, "workspace.cycle_prev", ["Shift+ArrowLeft"], "Previous session", "Switch to the previous workspace.", "Window", Workspace;
+    WorkspaceCycleNext, "workspace.cycle_next", ["Shift+ArrowRight"], "Next session", "Switch to the next workspace. In Projects mode, with the navigation cursor on a project or inside one, move it to the next top-level project instead.", "Window", Workspace;
+    WorkspaceCyclePrev, "workspace.cycle_prev", ["Shift+ArrowLeft"], "Previous session", "Switch to the previous workspace. In Projects mode, with the navigation cursor on a project or inside one, move it to the previous top-level project instead.", "Window", Workspace;
     WorkspaceFirst, "workspace.first", ["Ctrl+Alt+ArrowLeft"], "First session", "Switch to the first session of the shown session's computer in the session strip, in the order the strip shows.", "Window", Workspace;
     WorkspaceLast, "workspace.last", ["Ctrl+Alt+ArrowRight"], "Last session", "Switch to the last session of the shown session's computer in the session strip, in the order the strip shows.", "Window", Workspace;
     ChatNextPosts, "chat.next_posts", ["Primary+Shift+n"], "Next session with new posts", "Switch to the next session in the session strip whose Slack channel has new posts, wrapping round to the shown session last, and show its Chat drawer.", "Window", Workspace;
@@ -131,8 +131,9 @@ actions! {
     ModeFiles, "mode.files", ["f"], "Files mode", "Browse project files.", "Navigation", Nav;
     ModeModules, "mode.modules", ["m"], "Modules mode", "Browse Julia modules and methods.", "Navigation", Nav;
     ModeSessions, "mode.sessions", ["s"], "Sessions mode", "Browse workspaces and agent sessions.", "Navigation", Nav;
-    TogglePin, "files.pin", ["p"], "Pin or unpin preview", "Keep the selected file in preview while browsing. Unpin returns to the pinned file.", "Files", Files;
+    TogglePin, "files.pin", ["Shift+p"], "Pin or unpin preview", "Keep the selected file in preview while browsing. Unpin returns to the pinned file.", "Files", Files;
     ModeHosts, "mode.hosts", ["h"], "Hosts mode", "Browse backend hosts.", "Navigation", Nav;
+    ModeProjects, "mode.projects", ["p"], "Projects mode", "Browse the shared workspace's projects, with a Sandbox holding every session.", "Navigation", Nav;
     ToggleHidden, "files.toggle_hidden", ["."], "Hidden files", "Show or hide dotfiles here or in the folder picker (a hidden folder can be a workspace root).", "Files", FilesOrPicker;
     SessionDestroy, "session.destroy", ["Primary+Shift+x"], "Destroy session", "Press twice to destroy the selected session. Any other command cancels confirmation.", "Sessions", Session;
     OpenExternal, "file.open", ["Primary+o"], "Open externally", "Open HTML, video or an interactive document in the browser; Julia files open in Pluto.", "Files", File;

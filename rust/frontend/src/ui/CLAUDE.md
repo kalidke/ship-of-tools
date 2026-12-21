@@ -1294,7 +1294,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   no battery or on an error (never a fake reading), and every frame between queries reuses it.
 - `HomeBase` (`home.rs`, private fields, no `impl State`; its glue is `home_drive.rs`) owns what the window knows of the one web
   page that fills it: the URL the hub granted, why a grant was refused, whether a view stands and whether it shows. The
-  window's `[home] page` setting is the page; at each hello of the hub (`State::home_hub`: the declared hub, and only it;
+  window's `[home] page` setting is the page; at each hello of the hub (`State::hub_host`: the declared hub, and only it;
   with none declared, `monitor_host`'s default; a declared hub this window does not dial is asked nothing and named at the
   press; another computer's hello asks nothing, `home::page_to_ask`), and only where a view can be made at all
   (`sot_webview::available`, asked once: where none can be, the hub holds no grant for the window) and only of a daemon that
@@ -2211,6 +2211,71 @@ Uses: `DaemonLaneEndpoint`, `fe.lease`, `fe.leaving`, `fe.notice_seen`, `rust/fr
 `OutgoingReq`, `IncomingEvt`, `HostTable`, `lane_dial`, `LinkHandle`, `ResolvedDial`, `--socket`, `--dial`, `--relaunched`,
 `relaunch.request`, `spawn_watcher`, `rust/frontend/src/relaunch.rs`, sot_protocol::annotation::split_frontmatter, sot_protocol::annotation::synced_against, sot_protocol::physical_scale::PhysicalScale, sot_protocol::physical_scale::parse_physical_scale, sot_protocol::video_path::video_mime, lease_notice, handle_fe_command_send relay diagnostics.
 
+## Projects mode
+`Mode::Projects` (`nav/tree_store.rs`) is the navigation pane's fifth mode: the shared workspace's projects as a tree, then a
+`Sandbox`. It is keyed `TreeScope::Global` as Sessions and Hosts are, so the tree store keeps its cursor and what is open
+across a mode switch and a workspace switch; a window restart keeps the mode only (`initial_mode` takes `"projects"`, as
+`--start-mode projects` and `fe.command mode projects` do), as it keeps no other mode's cursor, and the tree opens at its root. Its
+owner is `nav/projects.rs` (`ProjectsView`, private fields, no `impl State`): it holds the hub's last answer
+(`Awaiting`, a tree, `Unsupported`, `NotJoined(words)`, `Refused(words)`) and makes every row from it; `nav/projects_tree.rs` is
+the glue (the ask, the install, expanding a row, the keys). Rules, each with its test:
+- Entering the mode (`p`, `fe.command mode projects`, or a switch back to it) asks every connected computer for its session list as
+  entering Sessions does, makes the rows from what is held and sends the hub one `shared.projects` carrying the revision held
+  (none while the held answer is not a tree). The read goes to `State::hub_host` (`connections.rs`), the one answer to which computer is
+  the hub, which the home page's ask also uses: the declared hub, and only it; with none declared, the window's default computer;
+  a declared hub this window does not dial is asked nothing and the root row says `the hub <name> is not connected from this
+  window`. Only the hub's reply is read; a computer's connection coming up asks again when it is the hub, since a read a
+  connection's end left unanswered gives no event. An `unchanged` reply keeps the rows. Tests:
+  `the_root_row_says_why_the_hub_gave_no_tree_and_unchanged_keeps_the_rows` (native State fixture), and
+  `an_unchanged_answer_keeps_the_rows_and_the_revision`.
+- The rows, in order: the root `Projects` with its status word; the answer's `top` in the answer's order; `Other projects`
+  holding the answer's `others` (absent when there are none); the `Sandbox`. A node's row opens onto one group row,
+  `Subprojects (n)`, which opens onto the answer's `parts` in its order; a node with no parts does not open. A node of another type
+  than project carries its type word. A node that is part of two is listed under each, each row with its own identity: a
+  row's id is its path from the top (`projects:t/<id>/<id>`, `projects:o/...` under `Other projects`, each id escaped for `/`,
+  `#` and `%`), so a node open in two places keeps two cursors apart, and rows are made only for what the person has opened, so a cycle
+  in the answer is never followed beyond the keys that opened it. An id the answer does not hold has no row and is not counted;
+  one listed twice has one. The other five groups of the plan (Chats, Code, Data, Results, References) are not drawn: a group
+  appears with the piece that fills it. An answer with an empty `top` and nothing chosen, whose `others` holds the projects,
+  is the root, `Other projects` and the Sandbox. Tests:
+  `a_projects_mode_lists_the_persons_top_level_then_other_projects_then_every_session_in_the_sandbox` (the done test),
+  `the_rows_follow_the_answers_order_and_a_paper_carries_its_type`,
+  `an_open_node_lists_its_parts_under_one_group_and_a_node_part_of_two_is_listed_under_each`,
+  `a_cycle_has_rows_only_as_far_as_it_is_open`, `an_id_the_answer_does_not_hold_has_no_row_and_a_repeated_one_is_listed_once`,
+  `an_ids_separators_are_escaped_in_its_rows_identity`, `an_answer_with_no_top_level_has_the_root_other_projects_and_the_sandbox`,
+  and `a_cycle_is_opened_by_key_presses_and_no_further_by_itself` (the cycle opened three levels deep by Right, and left alone by a
+  computer's list and by the hub's answer repeated).
+- The status word on the root row says, in plain words, what the hub said: `reading the hub` until the first answer (the Sandbox
+  is already there); the workspace's name, with `the hub's link to the server is down; this may be out of date` when the
+  answer says its link is down; `the hub's daemon is older than this mode` for the unsupported answer; the daemon's own words,
+  on one line, when no workspace is joined or the server refused (the tree then holds only the Sandbox); the hub-not-dialed
+  words above. Tests: `the_root_row_says_what_the_hub_said_and_with_no_tree_only_the_sandbox_is_beneath_it`, and the native
+  fixture above.
+- The Sandbox holds every session of every connected computer, in the computers' display order, each built by the Sessions
+  tree's own row builder (`sessions_tree::session_rows`, shared with that tree), so every mark a session carries there
+  (`[mail waits]`, `[not woken by mail]`, a count of new posts) is one implementation. Enter on a session's row does what Enter does in
+  Sessions mode (`session_enter_key`); Right on it does nothing. No session belongs to a project in this piece, so all are in the
+  Sandbox. A cursor on any row sends no daemon a request: walking every row with Up, Down, Left and Right sends none. Tests:
+  `enter_on_a_sandbox_session_shows_it`, `a_cursor_on_a_projects_row_asks_the_daemon_for_nothing` and the done test, which compares the
+  Sandbox's rows with the Sessions tree's.
+- Keys. `mode.projects` is `p` in the Nav scope; `files.pin` is `Shift+p`. Up and Down move by row, Right opens a closed row and goes
+  into an open one, Left closes an open row and else goes to the parent, and Enter on a row that is not a session is Right.
+  `Shift+Left` and `Shift+Right` stay the one binding `workspace.cycle_prev` and `_next`; in the navigation pane in Projects mode
+  (`State::projects_cycle_key`, called by `navigation_chords` before the cycle) its act is chosen by the cursor's row
+  (`projects::project_step`): on a project's row, its `Subprojects` row or a row inside a project it moves the cursor to the
+  previous or next top-level project by the rows' order (from a row inside a top-level project, the one before and the one after
+  that project; from a row under `Other projects`, the previous is the last top-level project and there is no next; where there is
+  none the cursor stays); on a session's row and on the root, `Other projects` and `Sandbox` rows it is the session cycle. Outside
+  Projects mode, or with another pane holding the keys, nothing changes. Tests:
+  `p_is_the_projects_mode_and_shift_p_is_the_pin`, `p_enters_the_projects_mode_and_shift_p_pins`,
+  `shift_arrows_choose_a_top_level_project_on_project_rows_and_decline_on_the_rest`,
+  `shift_arrows_choose_a_top_level_project_in_the_projects_tree`. A typed key is never logged (`enter_mode`'s one line names the mode).
+- Limits: the panes to the right do not change with the cursor (the overview page is a later piece); the tree sends nothing to
+  the daemon but the session lists and the read; it has no `select`, no page verb, no session placed in a project, no chats or
+  places, no `Primary+Enter`, `Primary+n`, `Primary+Shift+p` or `Primary+o` in this mode; the person's top level is read, never
+  changed, here. The mode lists the shared workspace only: with none joined it holds the status words and the Sandbox. The native
+  fixtures run in the hosted run and the release gate, not in the local gate; none of this has been used by a person in a window.
+
 ## Chat owner
 `ChatOwner` (`drawer/chat/`) holds one watched channel (its host, target, fill: `Needed`, `Reading`, `Complete` or `Gap`, and
 its records), the one post in flight and the last post's outcome. It sends nothing itself and replays no mutation: each method
@@ -2940,7 +3005,7 @@ under it, as it reaches a text preview's selection and the drawing
   tells the hub once, none of the three draws the count of the channel the drawer reads before the hub answers, a post that names the person fills the badge in all three places (cream pixels read back), the hub's next state takes the count off, and the next-posts key, pressed through the bindings, goes to the one session still counted and shows the Chat drawer, with none stays, opens nothing and says so, and with a counted session whose row cannot be attached is refused and opens nothing.
 - `input/`: FocusPrompts, LayoutHelp, the action catalog, key and mouse routing, help and clipboard paste.
 - `nav/`: the navigation pane's trees: `Navigation` (active tree, mode, scroll, store), `TreeView`, `NavCursor`, the
-  Modules, Sessions and Hosts trees.
+  Modules, Sessions, Hosts and Projects trees (Projects mode: its own section above).
 - `nav/files/`: Files mode's prompts, reveal walk, transfers and re-lists.
 - `session/`: `RowDirectory` owns listings/identity, `RowPresentation` owns metadata/order/flashes, `ResultLedger`
   owns owed results/attempts, `ParkedViews` the parked row views and `SelectedRow` the selected row and its read

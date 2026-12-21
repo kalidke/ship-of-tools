@@ -158,6 +158,12 @@ impl ApplicationHandler for FixturesDriver {
             ("held_repeating_actions_act_again", State::held_repeating_actions_act_again),
             ("a_repeat_follows_its_press", State::a_repeat_follows_its_press),
             ("the_actions_that_pass_their_key_on", State::the_actions_that_pass_their_key_on),
+            ("a_projects_mode_lists_the_persons_top_level_then_other_projects_then_every_session_in_the_sandbox", State::a_projects_mode_lists_the_persons_top_level_then_other_projects_then_every_session_in_the_sandbox),
+            ("a_cycle_is_opened_by_key_presses_and_no_further_by_itself", State::a_cycle_is_opened_by_key_presses_and_no_further_by_itself),
+            ("p_enters_the_projects_mode_and_shift_p_pins", State::p_enters_the_projects_mode_and_shift_p_pins),
+            ("shift_arrows_choose_a_top_level_project_in_the_projects_tree", State::shift_arrows_choose_a_top_level_project_in_the_projects_tree),
+            ("enter_on_a_sandbox_session_shows_it", State::enter_on_a_sandbox_session_shows_it),
+            ("a_cursor_on_a_projects_row_asks_the_daemon_for_nothing", State::a_cursor_on_a_projects_row_asks_the_daemon_for_nothing),
         ] {
             if self.outcome.as_ref().is_some_and(|r| r.is_ok()) {
                 let result = match self.app.state.as_mut() {
@@ -272,7 +278,7 @@ fn a_close_request_cuts_in_first(
 }
 
 fn run_state_fixtures(state: &mut State) -> Result<()> {
-    let fixtures: [(&str, fn(&mut State) -> Result<()>); 91] = [
+    let fixtures: [(&str, fn(&mut State) -> Result<()>); 92] = [
         // First: the window's start-up picture is still the preview's.
         (
             "primary_u_over_the_start_picture_says_the_preview_shows_no_file",
@@ -403,6 +409,7 @@ fn run_state_fixtures(state: &mut State) -> Result<()> {
             "a_hub_link_mark_is_drawn_for_a_computer_whose_link_is_down",
             State::a_hub_link_mark_is_drawn_for_a_computer_whose_link_is_down,
         ),
+        ("the_root_row_says_why_the_hub_gave_no_tree_and_unchanged_keeps_the_rows", State::the_root_row_says_why_the_hub_gave_no_tree_and_unchanged_keeps_the_rows),
         ("a_return_checks_its_parked_file_once", State::a_return_checks_its_parked_file_once),
         ("what_the_preview_shows_is_reported_to_the_daemon", State::what_the_preview_shows_is_reported_to_the_daemon),
         ("a_return_keeps_equal_bytes_and_replaces_changed_bytes", State::a_return_keeps_equal_bytes_and_replaces_changed_bytes),

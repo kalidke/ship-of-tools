@@ -191,11 +191,11 @@ through a run's plots keeps your framing.
 
 ### Pin a file
 
-In Files mode, `p` pins a file to keep it in the preview pane while you browse
+In Files mode, `Shift+p` pins a file to keep it in the preview pane while you browse
 elsewhere; it still updates as it changes on disk.
 
 ```@raw html
-<DemoLoop name="pin" caption="Pressing p pins the preview to src/DemoProject.jl while the cursor moves on; pressing p again unpins it; the cursor returns to the pinned file, and the preview then follows the cursor." />
+<DemoLoop name="pin" caption="Pressing Shift+p pins the preview to src/DemoProject.jl while the cursor moves on; pressing Shift+p again unpins it; the cursor returns to the pinned file, and the preview then follows the cursor." />
 ```
 
 ### Edit a file yourself

@@ -275,12 +275,16 @@ pub(in crate::ui) fn navigation_chords(state: &mut State, key: KeyPress<'_>, lab
     // keep it disjoint from Ctrl+Arrow (pane focus) above.
     if !state.editor.is_editing() {
         if action == Some(Action::WorkspaceCycleNext) {
-            state.cycle_workspace(1, true);
+            if !state.projects_cycle_key(true) {
+                state.cycle_workspace(1, true);
+            }
             state.last_key = Some(label);
             return Break(());
         }
         if action == Some(Action::WorkspaceCyclePrev) {
-            state.cycle_workspace(-1, true);
+            if !state.projects_cycle_key(false) {
+                state.cycle_workspace(-1, true);
+            }
             state.last_key = Some(label);
             return Break(());
         }

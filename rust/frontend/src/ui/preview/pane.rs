@@ -201,10 +201,10 @@ pub(in crate::ui) fn preview_route(mime: &str) -> PreviewRoute {
 }
 
 impl State {
-    /// C2 pin-and-leave toggle. If a preview is pinned, `p` (from any row)
+    /// C2 pin-and-leave toggle. If a preview is pinned, `Shift+p` (from any row)
     /// UNPINS it and jumps the cursor to the formerly-pinned row, so the user
     /// lands back on it instead of having to hunt the tree for the pinned node
-    /// to clear it. If nothing is pinned, `p` pins the cursor row and the
+    /// to clear it. If nothing is pinned, `Shift+p` pins the cursor row and the
     /// preview then stays put as the cursor roams. Pinning is `files:`-only —
     /// modules/sessions rows have no backend preview, so pinning them would be
     /// a confusing no-op.

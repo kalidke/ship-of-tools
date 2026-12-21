@@ -128,7 +128,7 @@ pub struct Cli {
     /// `--capture` harness verify a cycle without a key-injection rig.
     /// `0` (default) leaves the active workspace untouched.
     pub capture_cycle: i32,
-    /// C2 pin-and-leave: simulate one press of `p` on the cursored row
+    /// C2 pin-and-leave: simulate one press of `Shift+p` on the cursored row
     /// after the initial `tree.root` lands (so `--start-selected` has
     /// already moved the cursor). Lets the `--capture` harness verify
     /// the pin sigil and the `[pinned *]` preview-title chrome without

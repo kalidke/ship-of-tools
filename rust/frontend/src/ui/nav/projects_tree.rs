@@ -3,7 +3,9 @@
 
 use super::*;
 use crate::net::transport::SharedProjectsReply;
+use crate::ui::session::keys::session_enter_key;
 use std::collections::HashSet;
+use std::ops::ControlFlow;
 
 impl State {
     /// Enters the mode's view: every computer's session list is asked for again, as entering Sessions asks it, the rows
@@ -85,4 +87,48 @@ impl State {
         self.rebuild_projects_tree();
         true
     }
+
+    /// Right on a row that is open goes in: the cursor takes its first row beneath.
+    fn projects_go_in(&mut self) {
+        let tree = self.nav.tree();
+        let at = tree.selected();
+        let Some(row) = tree.rows().get(at) else { return };
+        if row.expanded && tree.rows().get(at + 1).is_some_and(|next| next.depth > row.depth) {
+            self.nav.select(at + 1);
+        }
+    }
+
+    /// Shift+ArrowLeft (`forward` false) and Shift+ArrowRight in the navigation pane in Projects mode: on a project's row, or
+    /// a row inside a project, the cursor moves to the previous or next top-level project, and stays where there is none.
+    /// True when the keys were taken so; false on every other row, where they are the session cycle.
+    pub(in crate::ui) fn projects_cycle_key(&mut self, forward: bool) -> bool {
+        if self.nav.mode() != Mode::Projects || self.focus_prompts.focus() != PaneFocus::NavTree || self.workspace_picker.is_some() {
+            return false;
+        }
+        let Some(target) = project_step(self.nav.tree().rows(), self.nav.tree().selected(), forward) else { return false };
+        if let Some(row) = target {
+            self.nav.select(row);
+        }
+        self.window.request_redraw();
+        true
+    }
 }
+
+/// Enter and Right in the Projects tree. Enter on a session's row does what Enter does in Sessions mode; on any other row
+/// Enter is Right, which opens a closed row and goes into an open one.
+pub(in crate::ui) fn projects_enter_key(state: &mut State, is_enter: bool) -> ControlFlow<()> {
+    let on_session = state.nav.tree().rows().get(state.nav.tree().selected()).is_some_and(|r| r.node.kind == "session");
+    if on_session {
+        return if is_enter { session_enter_key(state) } else { ControlFlow::Continue(()) };
+    }
+    if !state.try_expand_projects_row() {
+        state.projects_go_in();
+    }
+    ControlFlow::Continue(())
+}
+
+/// The mode's State fixtures: a `State` exists only inside a native window, so they run in the window_minimized target's
+/// fixtures child (`ui/app/native_children.rs`).
+#[cfg(all(test, feature = "test-window-progress"))]
+#[path = "projects_native_fixture_tests.rs"]
+mod native_fixture_tests;

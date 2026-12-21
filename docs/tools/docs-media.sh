@@ -298,7 +298,7 @@ FEATURES=(
   "pdf|$PDF_WIDTHS|$PDF_CROP|$DATA;sleep 3;key Down;sleep 1;key Down;sleep 15;key ctrl+Right;sleep 1;key n;sleep 8;key n;sleep 8;key p;sleep 2;key p;sleep 3|sleep 1;key n;sleep 3.5;key p;sleep 1.5;key =;sleep 1;key =;sleep 3;key Down;sleep 1.5;key Down;sleep 4"
   "zoom||$PREVIEW_CROP|$DRAWER_OPEN;$TRACK|sleep 1.5;$ZOOM_IN;key Right;sleep 0.8;key Up;sleep 1.5;key Escape;sleep 1;key Down;sleep 4"
   "help||$HELP_CROP|key ctrl+?;sleep 1;key ctrl+?;sleep 2|sleep 1.5;key Tab;sleep 2;type zoom;sleep 2.5;key Down;sleep 2.5;key Down;sleep 3"
-  "pin||$NAVPREV_CROP|$TRACK;$TRACK_TO_SRC|sleep 1.5;key p;sleep 2.5;key Up;sleep 0.5;key Up;sleep 0.5;key Up;sleep 0.5;key Up;sleep 4;key p;sleep 3;key Up;sleep 0.5;key Up;sleep 0.5;key Up;sleep 0.5;key Up;sleep 4"
+  "pin||$NAVPREV_CROP|$TRACK;$TRACK_TO_SRC|sleep 1.5;key shift+p;sleep 2.5;key Up;sleep 0.5;key Up;sleep 0.5;key Up;sleep 0.5;key Up;sleep 4;key shift+p;sleep 3;key Up;sleep 0.5;key Up;sleep 0.5;key Up;sleep 0.5;key Up;sleep 4"
 )
 feature_row() {  # feature_row <name> — prints the FEATURES row, or nothing
     local row; for row in "${FEATURES[@]}"; do [ "${row%%|*}" = "$1" ] && printf '%s' "$row"; done; return 0

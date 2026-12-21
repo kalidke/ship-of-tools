@@ -100,7 +100,10 @@ fn nav_action_key(state: &mut State, key: KeyPress<'_>, was_destroy_pending: Opt
         {
             state.enter_mode(Mode::Sessions);
         }
-        // C2 pin-and-leave: `p` toggles pin on the
+        Some(Action::ModeProjects) if !event.repeat => {
+            state.enter_mode(Mode::Projects);
+        }
+        // C2 pin-and-leave: `Shift+p` toggles pin on the
         // cursor row. Only meaningful in Files mode
         // — `toggle_pin` filters rows whose id
         // doesn't start with `files:`.
@@ -160,6 +163,9 @@ fn nav_enter_key(state: &mut State, key: KeyPress<'_>) -> ControlFlow<()> {
     // re-targeting the BL pane.
     let is_enter =
         action == Some(Action::NavOpen);
+    if matches!(state.nav.mode(), Mode::Projects) {
+        return projects_enter_key(state, is_enter);
+    }
     if is_enter && matches!(state.nav.mode(), Mode::Hosts) {
         // ADR 0015: persist the selected host
         // so the next launcher run targets

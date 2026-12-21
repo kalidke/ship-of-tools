@@ -10,8 +10,8 @@ you left each one.
 <DemoLoop name="modules" caption="Modules mode: the cursor moves through a module's definitions, with docstring and source in the preview." />
 ```
 
-The four navigation modes are native Rust views in the frontend: Files, Modules,
-Sessions and Hosts. Files, Sessions and Hosts are built in Rust; the Modules tree
+The five navigation modes are native Rust views in the frontend: Files, Modules,
+Sessions, Hosts and Projects. Files, Sessions, Hosts and Projects are built in Rust; the Modules tree
 comes from the Julia kernel. The former `Mode` extension type has been removed
 from core. [ADR 0051](https://github.com/kalidke/ship-of-tools/blob/main/docs/history/adr/0051-mods.md#the-mod)
 specifies future view extensions as `Mod` subtypes with `tree_children` and the
@@ -28,7 +28,7 @@ is *what* the tree enumerates and what the preview pane shows for the cursored n
 
 ## The nav modes bound today
 
-The frontend binds four navigation modes. Each is a single-character chord that is
+The frontend binds five navigation modes. Each is a single-character chord that is
 active **only in navigation focus** — in the pty panes, the editor, or a prompt,
 those characters stay literal text.
 
@@ -38,9 +38,14 @@ those characters stay literal text.
 | `m` | Modules | modules and their definitions (types, functions, macros and submodules), read-only, from `JuliaSyntax.jl` |
 | `s` | Sessions | workspaces — the projects this backend is hosting |
 | `h` | Hosts | the remote hosts you can target |
+| `p` | Projects | the projects of the shared workspace, and a Sandbox holding every session |
 
 Files and Modules navigate the project. Sessions and Hosts navigate the deployment
-surface: which project and which machine.
+surface: which project and which machine. Projects lists the projects of the
+[shared workspace](shared-workspace.md).
+
+In Files mode the key that pins a file in the preview is `Shift+p`, since the bare `p`
+enters Projects mode.
 
 ### Sessions mode (`s`)
 
@@ -137,13 +142,41 @@ moves the Sessions view to that host's group; there is nothing to relaunch.
 The launcher's primary host is the hub unless `SOT_HOST_NAME` (or `SOT_HOST`)
 names another.
 
+### Projects mode (`p`)
+
+Projects mode shows the shared workspace your hub's daemon has joined as a tree. The first
+row, `Projects`, carries a status word: the workspace's name, or why there is no tree. Beneath
+it come your top-level projects in your own order, then `Other projects` (left out when there
+are none) and last the `Sandbox`. The Sandbox holds every session of every computer this
+window is connected to, drawn as the Sessions list draws them, with the same marks; `Enter`
+on one shows it, as it does in Sessions mode. A project opens onto one `Subprojects` row with
+its count, and that onto the projects that are part of it; a project that is part of two is
+listed under each. A project that is not a project by type, a paper for example, carries its
+type after its name. Everything you open is kept as you leave it when you switch modes.
+
+The keys are the tree's own: `ArrowUp` and `ArrowDown` move by row, `ArrowRight` opens a row and,
+on an open one, goes in, `ArrowLeft` closes an open row and otherwise goes to its parent, and
+`Enter` on a row that is not a session does what `ArrowRight` does. `Shift+ArrowLeft` and
+`Shift+ArrowRight` move the cursor to the previous and next top-level project when it is on a
+project or inside one; on a session, the `Projects` row, `Other projects` and the `Sandbox` they
+switch session as everywhere.
+
+When no shared workspace is joined on the hub, the `Projects` row says so in the words of the
+daemon, which name the command that joins one, and the tree holds only the Sandbox. The same
+holds while the hub has not yet answered (the row says it is reading the hub), when the hub's
+daemon is older than this mode, when the server refused the read, and when `hosts.toml` names a
+hub this window does not connect to (the row names it). In this release the panes to the right
+do not change with the cursor in this mode, no session belongs to a project, and the mode only
+reads the workspace; a session reads and changes it with the commands described in
+[Shared workspace](shared-workspace.md).
+
 ## Switching, focus, and layout keys
 
 Mode switches share the keymap with pane focus and layout. The relevant chords:
 
 | Chord | Action |
 |-------|--------|
-| `f` / `m` / `s` / `h` | switch nav mode (nav focus only) |
+| `f` / `m` / `s` / `h` / `p` | switch nav mode (nav focus only) |
 | `Shift+ArrowLeft` / `Shift+ArrowRight` | cycle the active workspace |
 | `Ctrl+Alt+ArrowLeft` / `Ctrl+Alt+ArrowRight` | go to the first / last session of the shown session's computer |
 | `Ctrl+ArrowLeft/Right/Up/Down` | move pane focus (4-way, spatial) |

@@ -1109,3 +1109,16 @@ fn no_default_chord_is_shadowed_by_another_action_in_an_overlapping_scope() {
     let found: Vec<String> = seen.into_keys().collect();
     assert!(found.is_empty(), "shadowed chords: {found:#?}");
 }
+
+/// `p` enters the Projects mode and Shift+p is the pin: the unshifted letter is no pin and the shifted one is no mode key.
+#[test]
+fn p_is_the_projects_mode_and_shift_p_is_the_pin() {
+    let bindings = KeyBindings::defaults();
+    let p = Key::Character("p".into());
+    let any = |_: Action| true;
+    let none = Modifiers::default();
+    let shift = Modifiers { shift: true, ..none };
+    assert_eq!(bindings.resolve(&p, Some(&p), none, false, any), Some(Action::ModeProjects));
+    assert_eq!(bindings.resolve(&Key::Character("P".into()), Some(&p), shift, false, any), Some(Action::TogglePin));
+    assert_eq!(bindings.resolve(&p, Some(&p), none, true, any), None, "a bare letter types where the pane takes text");
+}

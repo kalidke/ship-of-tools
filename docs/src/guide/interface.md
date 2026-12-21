@@ -165,7 +165,7 @@ modes. Details of each built-in mode are on the [Modes](modes.md) page.
 | Move up/down the tree | `↑` / `↓` |
 | Descend into the cursored node | `→` |
 | Back up a level | `←` |
-| Switch nav mode | `f` / `m` / `s` / `h` |
+| Switch nav mode | `f` / `m` / `s` / `h` / `p` |
 | Focus this pane from elsewhere | `Ctrl+Arrow` (spatial) |
 | Copy the cursored file's path to the clipboard | `Ctrl+c` |
 
@@ -252,12 +252,12 @@ The full table — every built-in type and its MIME — is on the
 
 ### Beyond static rendering
 
-- **Pin a file.** `p` keeps a file in the preview pane while you browse
-  elsewhere in the tree; `p` again unpins it and the cursor returns to it. A
+- **Pin a file.** `Shift+p` keeps a file in the preview pane while you browse
+  elsewhere in the tree; `Shift+p` again unpins it and the cursor returns to it. A
   pinned preview still updates as the file changes on disk.
 
 ```@raw html
-<DemoLoop name="pin" caption="Pressing p pins the preview to src/DemoProject.jl while the cursor moves on; pressing p again unpins it; the cursor returns to the pinned file, and the preview then follows the cursor." />
+<DemoLoop name="pin" caption="Pressing Shift+p pins the preview to src/DemoProject.jl while the cursor moves on; pressing Shift+p again unpins it; the cursor returns to the pinned file, and the preview then follows the cursor." />
 ```
 
 - **HTML shows live, and `Ctrl+o` opens it in the browser.** An `.html` file shows as the
