@@ -21,7 +21,8 @@ acts as that session.
   project has a pointer to a repository the folder is a checkout of (any remote of the checkout counts), or to a folder
   that holds it, and the most specific pointer wins. A pointer marked ended is not used. When no project points at the
   folder, or two point at it equally closely, the session says so and asks which project you mean. A project may point
-  at nothing, and then you name it.
+  at nothing, and then you name it. The window's [Projects mode](modes.md#Place-a-session-in-a-project) uses the same rule to suggest a
+  project for a session of the hub that has none; only you place the session there.
 - **Add and change goals, tasks, notes and pointers.** Ask "add these two goals and five tasks to this project", "mark
   the drift task done", or "point this project at this repository". To say a pointer is no longer used, the session
   marks it ended; a pointer is never removed.

@@ -2262,7 +2262,8 @@ across a mode switch and a workspace switch; a window restart keeps the mode onl
 `--start-mode projects` and `fe.command mode projects` do), as it keeps no other mode's cursor, and the tree opens at its root. Its
 owner is `nav/projects.rs` (`ProjectsView`, private fields, no `impl State`): it holds the hub's last answer
 (`Awaiting`, a tree, `Unsupported`, `NotJoined(words)`, `Refused(words)`) and makes every row from it; `nav/projects_tree.rs` is
-the glue (the ask, the install, expanding a row, the keys). Rules, each with its test:
+the glue (the ask, the install, expanding a row, the keys), and `nav/projects_keys.rs` the two keys that reach a daemon. Rules, each
+with its test:
 - Entering the mode (`p`, `fe.command mode projects`, or a switch of session from another mode to a session left in this one; one function, `start_projects`) asks every connected computer for its session list as
   entering Sessions does, makes the rows from what is held and sends the hub one `shared.projects` carrying the revision held
   (none while the held answer is not a tree). The read goes to `State::hub_host` (`connections.rs`), the one answer to which computer is
@@ -2361,6 +2362,45 @@ the glue (the ask, the install, expanding a row, the keys). Rules, each with its
   `p_is_the_projects_mode_and_shift_p_is_the_pin`, `p_enters_the_projects_mode_and_shift_p_pins`,
   `shift_arrows_move_over_the_top_level_then_others_and_decline_on_the_rest`,
   `shift_arrows_choose_a_top_level_project_in_the_projects_tree` (the fixture keeps its name). A typed key is never logged (`enter_mode`'s one line names the mode).
+- Placing a session (`projects.place`, `Primary+Shift+p`; `State::projects_place_key`). On a session's row, in the Sandbox or under
+  a project, the key holds the session (`ProjectsView::held`): the cursor goes to the first row of the project it is suggested,
+  as its row shows it, else of its own project, else stays; the navigation pane's title on its top border says `placing <name>`
+  in place of the mode's words; and the status line names the keys that place it, take it out and let it go. With one held, the
+  key on a node's row or any group row of a node asks the session's own computer, once, for `workspace.place` with that node and the
+  answer's workspace, on the `Sandbox` row for one with no project, and lets the session go; on another session's row it holds
+  that one instead; on the root, `Others` and a computer's row it says what it takes and keeps the hold. The answer
+  (`on_workspace_placed`) says `placed <name> in <project>`, `took <name> out of its project` or the daemon's words; the row moves
+  with the list the daemon's `workspace.changed` makes the window ask for. The key refuses, in words, a session whose computer's
+  daemon keeps no project, a session marked as a project's chat (a moved chat would give its new project two) and any while no tree
+  is held; a refusal keeps a session held before it. Escape is `input.cancel` while a session is held (`Context::lets_go`) and lets
+  it go before it would undo a maximized pane or the wide preview, and does nothing else: in the navigation pane and the preview,
+  a page in the overview included, and in any other pane but Help where it would undo a layer; the agent pane and the Terminal with
+  no layer to undo keep it for their program, and the drawers' own Escape is as it was. A mode switch, and the session leaving
+  every connected computer's list, let it go too. Every other key keeps its meaning. Only a node of the held tree is offered, and no
+  daemon checks it. Tests (native State fixtures, `nav/placing_native_fixture_tests.rs`):
+  `a_session_is_placed_from_the_tree_and_listed_under_its_project` (the done test),
+  `the_place_key_on_a_session_holds_it_and_puts_the_cursor_on_its_suggestion`,
+  `escape_lets_a_held_session_go_before_it_undoes_a_layer`, and `a_held_session_is_the_navigation_panes_title` (`chrome/view_tests.rs`).
+- A project's chat (`projects.chat`, `Primary+Enter`; `State::projects_chat_key`). On a node's row or any row inside one, a session's
+  beneath it included, the key acts for that node (`projects::project_node`, the node the overview is told). Where the hub's list
+  holds a session marked as that node's chat, the window shows it with the switch Enter makes, the cursor goes to its row and its
+  agent pane takes the keys. Where it holds none, the window asks on one line, `start a chat for <name> on <hub>?` with the keys for
+  Claude and Codex (`NavPrompt::StartChat`, `Confirmation::ChatStart`): Enter and `Primary+Enter` answer, any other key cancels and
+  sends nothing, and the held chord's repeats answer nothing, since they follow the press that asked. It asks only while the hub is
+  connected, its hello kept projects and a tree is held (`ProjectsView::no_chat`, asked again at the answer); otherwise it says why,
+  in the root row's words. The answer sends the hub `workspace.create` with an empty label and folder, the agent, the project,
+  `project_chat` and the node's name, so the hub names the session by the folder it makes, which carries the node's id, where
+  two projects of one name would else ask for one slug. The reply is every create's, with the wait of rule 12 below; one that says
+  the chat existed says so on the status line. On the root, `Others`, the Sandbox and what is beneath it the key says where to
+  put the cursor. Tests (the same file): `primary_enter_asks_before_it_starts_a_projects_chat_on_the_hub_and_then_goes_to_it` (the
+  done test), `primary_enter_goes_to_the_projects_chat_and_gives_its_agent_the_keys` and
+  `a_chat_that_existed_is_shown_and_the_status_line_says_it_was_there`.
+- Only a daemon that keeps projects is sent one: the window keeps, for each computer, whether its last hello said
+  `keeps_projects` (`ProjectsView::note_keeps`), and no `workspace.place` and no `workspace.create` with a project goes to another
+  (`no_project_is_sent_to_a_daemon_whose_hello_does_not_keep_projects`). Both keys are actions of the scope `Projects`, the
+  navigation pane in this mode with no picker or prompt, a session held or not, and the question's two answers of a scope of
+  their own (`ChatStart`); each acts once, and none passes from a page
+  (`the_projects_keys_are_primary_chords_of_the_projects_tree_and_act_once`, `input/keybindings_tests.rs`).
 - The overview (`overview.rs`, the owner, no `impl State`; `overview_drive.rs`, the glue). Beside the tree the panes show a page, the
   home base's own `[home] page`, loaded a second time in a view of its own (a third view with the home base's and the preview
   page's; each kept to one `PaneView`). Rule 1, the decider: on every row of this mode but the shown session's own, the panes
@@ -2428,7 +2468,7 @@ the glue (the ask, the install, expanding a row, the keys). Rules, each with its
   every mode. The session's own Files or Modules tree comes at `f` or `m`.
   Where no computer lists the session yet the cursor stays and goes to its row at the first rebuild that lists it, unless the
   person moves the cursor first, another session is shown or the mode is left (`ProjectsView::owes`); the agent pane's keys, asked
-  with the show (a create's, `give_shown_agent_the_keys`), wait the same way and follow the cursor, so the keys never go to an
+  with the show (a create's, the key to a project's chat, `give_shown_agent_the_keys`), wait the same way and follow the cursor, so the keys never go to an
   agent pane the overview covers. Rule 13, `sot-fe shown` reports the preview covered while the overview shows (`shown_covered`). Tests (native State
   fixtures, in `nav/overview_native_fixture_tests.rs`, and the unit tests of `overview_tests.rs`, `projects_tests.rs` and
   `chrome/view_tests.rs`): `the_overview_follows_the_cursor_and_the_shown_sessions_row_shows_its_panes` (the done test),
@@ -2469,8 +2509,10 @@ the glue (the ask, the install, expanding a row, the keys). Rules, each with its
   `WEBVIEW_HELPER_REQUIRED` is set).
 - Limits: the overview is the home base's page and no page of its own is built here; `Primary+o`, places and widgets, and the
   fragment forms `&group`, `&session` and `&view` are later pieces. The tree sends the daemon
-  the session lists, the read, and the page verbs are the page's (`goto`, `select`, `shared.projects`); it has no places and no
-  `Primary+n` in this mode; the person's top level is read, never changed, here. A session first shown from this mode has nothing in
+  the session lists, the read, a place and a project's chat's create, and the page verbs are the page's (`goto`, `select`,
+  `shared.projects`); it has no places and no `Primary+n` in this mode, places one session at a time, asks nothing about a project
+  when a session is started elsewhere, and has one chat for a project on the hub; a hub on Windows refuses the chat (rows' contract), and
+  its words come to the status line as every create's do; the person's top level is read, never changed, here. A session first shown from this mode has nothing in
   its preview until a file of it is shown (its Files tree is read at `f`), and a session with a result waiting for it (a
   preview another program asked for) still goes to Files mode to show it, so there the cursor of this tree does not follow. There is no overview on macOS or under Wayland, where no view can be made: the panes show on every row
   and the status line says so once for each entry. The page is told where the keys are by the `&keys` of its address, which is what a

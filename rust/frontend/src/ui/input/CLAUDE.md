@@ -34,7 +34,8 @@ session shown nothing counts. Limits: slower typing than four keys in a second k
 UI thread can clump slow keys into a burst; a workspace picker or the Monitor drawer open before the burst stays open; the
 burst ends the wide preview; only the nav pane's mode is put back, and what a bare key did elsewhere stays (a pin, hidden
 files, a preview's zoom, page, drawing, canvas or table position), which is all a bare key can do: every action that
-leaves the window's view (a run, a download, an upload, a browser page, a copy, a capture, an execute, ending a session)
+leaves the window's view (a run, a download, an upload, a browser page, a copy, a capture, an execute, ending a session, placing a
+session in a project, starting a project's chat)
 takes a `Primary` chord and no bare key, so no first key of a burst starts one; the first three keys have already run when the fourth arrives, so a person sees them act first. Tests:
 `typing_burst_tests.rs` (the count, on explicit instants) and `typing_burst_native_fixture_tests.rs`, State fixtures that
 send keys through `page_chord` (the window's key path) in the window_minimized target's `child fixtures`.
@@ -44,7 +45,8 @@ A repeat follows its press. `HeldPress` (`keypress.rs`, one field of `State`) is
 action. A repeat of that key is the window's whatever the scope has become: it acts again only if the action it resolves to now
 is one that repeats (`Action::repeats`), and otherwise ends in `route_key_layers`, after the help drawer's own keys and before
 any chord or pane, reaching no agent pane, Terminal or REPL drawer, text field or page; so Escape held after it restored a
-maximized pane does not reach the agent. A repeat of a key whose press the window did not take, or with no press seen, ends
+maximized pane does not reach the agent. While Projects mode holds a session for placing, Escape is `input.cancel`, which lets it
+go before Escape would undo a layer (`Context::lets_go`; fe-ui's contract, "Projects mode"). A repeat of a key whose press the window did not take, or with no press seen, ends
 only if it resolves to a window action that acts once; a key that is no window action there repeats into the program, and so
 does a held key whose press went to the program (a held `Ctrl+q` in the agent pane, whose first press goes there). The list of
 actions that repeat is pinned by `held_chord_tests::the_actions_that_repeat_are_exactly_these`: scrolls, moves, zoom and pan, page

@@ -24,6 +24,8 @@ pub enum Scope {
     Quit,
     FileNav,
     Files,
+    /// The navigation pane in Projects mode, a session held for placing or not.
+    Projects,
     Navigation,
     Session,
     File,
@@ -49,6 +51,8 @@ pub enum Scope {
     HalfScroll,
     Help,
     DeleteConfirm,
+    /// The question that starts a project's chat stands.
+    ChatStart,
     DiscardConfirm,
     StaleEdit,
 }
@@ -134,6 +138,8 @@ actions! {
     TogglePin, "files.pin", ["Shift+p"], "Pin or unpin preview", "Keep the selected file in preview while browsing. Unpin returns to the pinned file.", "Files", Files;
     ModeHosts, "mode.hosts", ["h"], "Hosts mode", "Browse backend hosts.", "Navigation", Nav;
     ModeProjects, "mode.projects", ["p"], "Projects mode", "Browse the shared workspace's projects with your sessions in them, and a Sandbox holding every other session.", "Navigation", Nav;
+    ProjectsPlace, "projects.place", ["Primary+Shift+p"], "Place session", "Hold the session under the cursor to place it in a project; with one held, place it in the project under the cursor, or on the Sandbox take it out of its project. Escape lets it go.", "Navigation", Projects;
+    ProjectsChat, "projects.chat", ["Primary+Enter"], "Project's chat", "Go to the chat of the project the cursor is on or inside; where it has none, ask to start one on the hub.", "Navigation", Projects;
     ToggleHidden, "files.toggle_hidden", ["."], "Hidden files", "Show or hide dotfiles here or in the folder picker (a hidden folder can be a workspace root).", "Files", FilesOrPicker;
     SessionDestroy, "session.destroy", ["Primary+Shift+x"], "Destroy session", "Press twice to destroy the selected session. Any other command cancels confirmation.", "Sessions", Session;
     OpenExternal, "file.open", ["Primary+o"], "Open externally", "Open HTML, video or an interactive document in the browser; Julia files open in Pluto.", "Files", File;
@@ -195,6 +201,8 @@ actions! {
     HelpCheatSheet, "help.cheatsheet", ["Primary+p"], "Print cheat sheet", "Write a printable page of every listed action and its loaded shortcuts, and open it in the browser (print or save as PDF there).", "Help", Help;
     HelpClose, "help.close", ["Escape"], "Return to work", "Return to work in the Help drawer.", "Help", Help;
     DeleteConfirm, "files.confirm_delete", ["y", "Shift+y"], "Confirm deletion", "Delete the file named in the confirmation prompt. Any other key cancels.", "Input", DeleteConfirm;
+    ProjectsChatClaude, "projects.chat_claude", ["Enter"], "Start with Claude", "Start the project's chat with Claude Code. Any key the question does not name cancels.", "Input", ChatStart;
+    ProjectsChatCodex, "projects.chat_codex", ["Primary+Enter"], "Start with Codex", "Start the project's chat with Codex. Any key the question does not name cancels.", "Input", ChatStart;
     DiscardConfirm, "edit.confirm_discard", ["y", "Shift+y", "Escape", "Primary+e"], "Discard edits", "Discard unsaved edits and close the editor. Another key returns to editing.", "Editor", DiscardConfirm;
     StaleReload, "edit.reload", ["r", "Shift+r"], "Reload from disk", "Discard this edit buffer and reload the externally changed file.", "Editor", StaleEdit;
     StaleKeep, "edit.keep", ["k", "Shift+k"], "Keep editing", "Dismiss the external-change warning and continue editing.", "Editor", StaleEdit;

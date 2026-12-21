@@ -103,6 +103,13 @@ fn nav_action_key(state: &mut State, key: KeyPress<'_>, was_destroy_pending: Opt
         Some(Action::ModeProjects) if !event.repeat => {
             state.enter_mode(Mode::Projects);
         }
+        // Both reach a daemon: a session's row is changed there, or a session is started.
+        Some(Action::ProjectsPlace) if !event.repeat => {
+            state.projects_place_key();
+        }
+        Some(Action::ProjectsChat) if !event.repeat => {
+            state.projects_chat_key();
+        }
         // C2 pin-and-leave: `Shift+p` toggles pin on the
         // cursor row. Only meaningful in Files mode
         // — `toggle_pin` filters rows whose id

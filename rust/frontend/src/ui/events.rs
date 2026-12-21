@@ -55,11 +55,11 @@ impl State {
                     // Read into the Chat drawer with the link's coming up, below.
                     posts_as_person: _,
                     keeps_page_slots,
-                    // Read by the window's placing of a session in a project (a later piece).
-                    keeps_projects: _,
+                    keeps_projects,
                 } => {
                     self.on_repl_running(&event_host, repl_running, &repl_text);
                     self.note_page_slots(&event_host, keeps_page_slots);
+                    self.projects.note_keeps(&event_host, keeps_projects);
                     self.on_connected(event_host, session_id, revision, project_root, proxy, resolved, backend_version)
                 }
                 crate::net::transport::IncomingEvt::Disconnected { reason, refused } => {
@@ -252,9 +252,9 @@ impl State {
                 crate::net::transport::IncomingEvt::WorkspaceCreated { result } => {
                     self.on_workspace_created(event_host, result)
                 }
-                // Read by the window's placing of a session in a project (a later piece); the daemon's `workspace.changed`
-                // already makes the window list again, so the reply alone changes nothing here.
-                crate::net::transport::IncomingEvt::WorkspacePlaced { .. } => {}
+                crate::net::transport::IncomingEvt::WorkspacePlaced { result } => {
+                    self.on_workspace_placed(&event_host, result)
+                }
                 crate::net::transport::IncomingEvt::WorkspaceDestroyed { result } => {
                     self.on_workspace_destroyed(event_host, result)
                 }

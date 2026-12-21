@@ -172,7 +172,8 @@ pub(in crate::ui) enum InputRoute<P> { Prompt(QuitPromptStep), Next(Option<Actio
 
 fn prepare_keyboard_input(state: &mut State, modifiers: Modifiers, event: &Pressed) -> (Option<Action>, (KeyTexts, help::Context, Option<WsKey>)) {
     // Escape can restore layout before reaching the preview's pane handler.
-    if state.focus_prompts.focus() == PaneFocus::Preview && event.logical_key == Key::Named(NamedKey::Escape) {
+    // While a session is held for placing, Escape lets it go and does nothing else.
+    if state.projects.held().is_none() && state.focus_prompts.focus() == PaneFocus::Preview && event.logical_key == Key::Named(NamedKey::Escape) {
         state.shaped.clear_selection();
         state.pdf_select.clear();
     }
@@ -305,6 +306,12 @@ fn route_key_layers(state: &mut State, event_loop: &ActiveEventLoop, key: KeyPre
             super_,
             "key pressed"
         );
+    }
+    if key.action == Some(Action::Cancel) && context.lets_go() && state.projects.let_go() {
+        state.status.set("placing · let go");
+        state.last_key = Some(label);
+        state.window.request_redraw();
+        return Break(());
     }
     window_chords(state, key, label.clone())?;
     quit_chord(state, event_loop, key, context)?;

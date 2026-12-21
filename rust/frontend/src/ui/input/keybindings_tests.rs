@@ -205,7 +205,7 @@ fn primary_k_opens_the_chat_drawer_and_primary_shift_k_chooses_its_channel_in_th
 #[test]
 fn preview_reference_rows_match_catalog() {
     let manual = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/src/ref/keybindings.md"));
-    for name in ["agent.copy", "agent.copy_line", "preview.copy_selection", "preview.capture", "preview.capture_copy", "preview.draw", "preview.ink_undo", "preview.ink_clear", "drawer.chat", "chat.latest", "chat.mark_older", "chat.mark_newer", "chat.thread_open", "chat.thread_close", "chat.open_image", "chat.copy_selection", "chat.setup", "chat.send", "chat.newline", "workspace.first", "workspace.last", "chat.next_posts", "home.toggle"] {
+    for name in ["agent.copy", "agent.copy_line", "preview.copy_selection", "preview.capture", "preview.capture_copy", "preview.draw", "preview.ink_undo", "preview.ink_clear", "drawer.chat", "chat.latest", "chat.mark_older", "chat.mark_newer", "chat.thread_open", "chat.thread_close", "chat.open_image", "chat.copy_selection", "chat.setup", "chat.send", "chat.newline", "workspace.first", "workspace.last", "chat.next_posts", "home.toggle", "mode.projects", "projects.place", "projects.chat", "projects.chat_claude", "projects.chat_codex"] {
         let spec = ACTIONS.iter().find(|s| s.name == name).expect("preview action");
         let row = manual.lines().find(|line| line.starts_with(&format!("| `{name}` |"))).expect("manual row");
         let shortcuts = spec.defaults.iter().map(|s| format!("`{s}`")).collect::<Vec<_>>().join(" / ");
@@ -1029,7 +1029,8 @@ fn the_keys_that_act_outside_the_window_are_primary_chords_and_their_bare_keys_r
         b.resolve(&Key::Character(key.into()), None, m, c.consumes_text(), |a| c.allows(a)).map(|a| a.spec().name)
     };
     // (context, action, its chord's key, with Shift)
-    let table: [(&Context, &str, &str, bool); 11] = [
+    let projects = Context { mode: Mode::Projects, file: None, ..jl.clone() };
+    let table: [(&Context, &str, &str, bool); 12] = [
         (&jl, "files.run_fresh", "r", false),
         (&jl, "files.run_current", "R", true),
         (&jl, "files.download", "D", true),
@@ -1038,6 +1039,7 @@ fn the_keys_that_act_outside_the_window_are_primary_chords_and_their_bare_keys_r
         (&qmd, "file.execute", "G", true),
         (&jl, "file.docs", "W", true),
         (&sessions, "session.destroy", "X", true),
+        (&projects, "projects.place", "P", true),
         (&png, "preview.capture", "A", true),
         (&text, "preview.copy_code", "y", false),
         (&jl, "files.copy_path", "c", false),
@@ -1048,18 +1050,20 @@ fn the_keys_that_act_outside_the_window_are_primary_chords_and_their_bare_keys_r
         let spec = ACTIONS.iter().find(|s| s.name == name).unwrap();
         assert!(spec.defaults.iter().all(|d| d.starts_with("Primary+")), "{name}: {:?}", spec.defaults);
     }
+    let enter = |m: Modifiers| b.resolve(&Key::Named(winit::keyboard::NamedKey::Enter), None, m, false, |a| projects.allows(a)).map(|a| a.spec().name);
+    assert_eq!((enter(primary()), enter(none)), (Some("projects.chat"), Some("nav.open")), "the key to a project's chat, and its bare key");
     // The capture belongs to the image scope: a text preview has no such chord.
     assert_eq!(resolve(&text, "A", primary_shift), None);
     for (c, key, m) in [(&jl, "r", none), (&jl, "R", shift), (&jl, "d", none), (&jl, "u", none), (&jl, "o", none),
                         (&jl, "W", shift), (&jl, "c", none), (&qmd, "O", shift), (&png, "c", none), (&text, "y", none),
-                        (&sessions, "D", shift)] {
+                        (&sessions, "D", shift), (&projects, "P", shift)] {
         assert_eq!(resolve(c, key, m), None, "bare {key} in {c:?}");
     }
 }
 
 /// No two actions that share a default chord are allowed in one context, so the catalog's order never decides between
 /// them, except three older pairs that are named here. Contexts are every pane, nav mode, file kind and confirmation with
-/// the flags that gate scopes.
+/// the flags that gate scopes: at most 8 x 5 x 3 x 5 x 2048 of them, all but 483 skipped before the check.
 #[test]
 fn no_default_chord_is_shadowed_by_another_action_in_an_overlapping_scope() {
     use crate::ui::input::help::{Confirmation, Context, Pane};
@@ -1074,10 +1078,10 @@ fn no_default_chord_is_shadowed_by_another_action_in_an_overlapping_scope() {
     by_chord.retain(|_, actions| actions.len() > 1);
     let mut seen: BTreeMap<String, ()> = BTreeMap::new();
     for pane in [Pane::Nav, Pane::Preview, Pane::Repl, Pane::Terminal, Pane::Monitor, Pane::Chat, Pane::Agent, Pane::Help] {
-        for mode in [Mode::Files, Mode::Modules, Mode::Sessions, Mode::Hosts] {
+        for mode in [Mode::Files, Mode::Modules, Mode::Sessions, Mode::Hosts, Mode::Projects] {
             for file in [None, Some("a.jl"), Some("a.qmd")] {
-                for confirmation in [Confirmation::None, Confirmation::Delete, Confirmation::Discard, Confirmation::Stale] {
-                    for bits in 0u32..512 {
+                for confirmation in [Confirmation::None, Confirmation::Delete, Confirmation::ChatStart, Confirmation::Discard, Confirmation::Stale] {
+                    for bits in 0u32..2048 {
                         let on = |i: u32| bits & (1 << i) != 0;
                         // A flag only holds in the pane it belongs to: the preview's, the navigation pane's.
                         let preview_flags = on(0) || on(1) || on(2) || on(3) || on(6) || on(7);
@@ -1086,14 +1090,17 @@ fn no_default_chord_is_shadowed_by_another_action_in_an_overlapping_scope() {
                             || (on(6) && (on(0) || on(1) || on(2) || on(3) || on(4) || on(5)))
                             || (on(1) && !on(0) && !on(2)) || (on(2) && on(0)) || (on(4) && on(5))
                             || (confirmation != Confirmation::None && bits != 0)
-                            || (pane != Pane::Nav && mode != Mode::Files)
+                            // A session is held in Projects mode only, whatever pane has the keys; a layer to undo is swept with it
+                            // alone (outside it, and in Help, `pane.restore` comes before the pane's own Escape).
+                            || (on(9) && (mode != Mode::Projects || on(4) || on(5) || on(6))) || (on(10) && (!on(9) || pane == Pane::Help))
+                            || (pane != Pane::Nav && mode != Mode::Files && !on(9))
                         {
                             continue;
                         }
                         let c = Context {
                             pane, mode, file: file.map(Into::into), confirmation,
                             image: on(0), drawing: on(1), canvas: on(2), pages: on(3), picker: on(4), prompt: on(5),
-                            editing: on(6), editable: on(7), session: on(8), ..Context::default()
+                            editing: on(6), editable: on(7), session: on(8), placing: on(9), restore: on(10), ..Context::default()
                         };
                         for (chord, actions) in &by_chord {
                             let allowed: Vec<&str> = actions.iter().filter(|a| c.allows(**a)).map(|a| a.spec().name).collect();
@@ -1121,4 +1128,60 @@ fn p_is_the_projects_mode_and_shift_p_is_the_pin() {
     assert_eq!(bindings.resolve(&p, Some(&p), none, false, any), Some(Action::ModeProjects));
     assert_eq!(bindings.resolve(&Key::Character("P".into()), Some(&p), shift, false, any), Some(Action::TogglePin));
     assert_eq!(bindings.resolve(&p, Some(&p), none, true, any), None, "a bare letter types where the pane takes text");
+}
+
+/// The place key and the key to a project's chat are primary chords of the navigation pane in Projects mode, with a session
+/// held or not, and of nothing else: no other mode, no other pane, no page in the overview, no picker and no prompt. A held
+/// chord acts once. The question that starts a chat has its two answers and Escape, and nothing else of the pane's.
+#[test]
+fn the_projects_keys_are_primary_chords_of_the_projects_tree_and_act_once() {
+    use crate::ui::input::help::{Confirmation, Context, Pane};
+    use crate::ui::nav::Mode;
+    use winit::keyboard::NamedKey;
+    let b = KeyBindings::defaults();
+    let none = Modifiers::default();
+    let enter = Key::Named(NamedKey::Enter);
+    let (p, big_p) = (Key::Character("p".into()), Key::Character("P".into()));
+    let at = |c: &Context, key: &Key, base: &Key, m: Modifiers| c.resolve(&b, key, Some(base), m).map(|a| a.spec().name);
+    let keys = |c: &Context| (at(c, &big_p, &p, Modifiers { shift: true, ..primary() }), at(c, &enter, &enter, primary()));
+    let tree = Context { pane: Pane::Nav, mode: Mode::Projects, ..Context::default() };
+    let both = (Some("projects.place"), Some("projects.chat"));
+    assert_eq!(keys(&tree), both);
+    assert_eq!(keys(&Context { placing: true, ..tree.clone() }), both, "with a session held");
+    for (what, c) in [
+        ("Files mode", Context { mode: Mode::Files, ..tree.clone() }),
+        ("Sessions mode", Context { mode: Mode::Sessions, ..tree.clone() }),
+        ("a page in the overview", Context { mode: Mode::Projects, ..Context::web_chords() }),
+        ("the preview", Context { pane: Pane::Preview, ..tree.clone() }),
+        ("the agent pane", Context { pane: Pane::Agent, ..tree.clone() }),
+        ("a prompt", Context { prompt: true, ..tree.clone() }),
+    ] {
+        assert_eq!(keys(&c), (None, None), "{what}");
+    }
+    assert_eq!(keys(&Context { picker: true, ..tree.clone() }), (None, Some("session.create_codex")), "the picker keeps its own");
+    let actions = [Action::ProjectsPlace, Action::ProjectsChat, Action::ProjectsChatClaude, Action::ProjectsChatCodex];
+    assert!(actions.iter().all(|a| !a.repeats()), "a held chord acts once");
+    // the question
+    let question = Context { prompt: true, confirmation: Confirmation::ChatStart, ..tree.clone() };
+    assert_eq!(at(&question, &enter, &enter, none), Some("projects.chat_claude"));
+    assert_eq!(at(&question, &enter, &enter, primary()), Some("projects.chat_codex"));
+    let escape = Key::Named(NamedKey::Escape);
+    assert_eq!(at(&question, &escape, &escape, none), Some("input.cancel"));
+    for key in [&p, &Key::Character("y".into()), &Key::Named(NamedKey::ArrowDown)] {
+        assert_eq!(at(&question, key, key, none), None, "{key:?} is no answer");
+    }
+    // Escape while a session is held: the tree's and the preview's, a page there included, and wherever a layer would go
+    let held = Context { placing: true, ..tree.clone() };
+    let page = Context { placing: true, mode: Mode::Projects, ..Context::web_chords() };
+    for (what, c, want) in [
+        ("nothing held", tree.clone(), None),
+        ("the tree", held.clone(), Some("input.cancel")),
+        ("the tree, a layer to undo", Context { restore: true, ..held.clone() }, Some("input.cancel")),
+        ("a page in the overview", page, Some("input.cancel")),
+        ("the agent pane", Context { pane: Pane::Agent, ..held.clone() }, None),
+        ("the agent pane maximized", Context { pane: Pane::Agent, restore: true, ..held.clone() }, Some("input.cancel")),
+        ("the question over it", Context { placing: true, ..question.clone() }, Some("input.cancel")),
+    ] {
+        assert_eq!(at(&c, &escape, &escape, none), want, "{what}");
+    }
 }

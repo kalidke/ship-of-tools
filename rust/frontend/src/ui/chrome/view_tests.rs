@@ -151,6 +151,8 @@ struct NavFrame<'a> {
     overview: Option<bool>,
     /// The bottom drawer is closed, so the preview and the agent pane stand side by side at one height.
     drawer_closed: bool,
+    /// The words of a session held for placing.
+    placing: Option<&'a str>,
 }
 
 /// `paint_chrome_chat` from `nav`, and the nav pane's rect, the spill's segments and the nav scroll the frame ends
@@ -169,6 +171,7 @@ fn paint_chrome_nav(
     let prompt = nav.alone.is_none().then(|| ("delete AA05\rBB05? [y/N]".to_string(), String::new()));
     let none: Option<String> = None;
     let no_key: Option<KeyCell> = None;
+    let placing = nav.placing.map(String::from);
     let concept = nav.concept.unwrap_or("c AA06\nBB06").to_string();
     let (preview_name, pinned) = match nav.preview {
         Some((name, pinned)) => (Some(name.to_string()), pinned.then(|| "files:dir".to_string())),
@@ -192,6 +195,7 @@ fn paint_chrome_nav(
         focus: nav.focus.unwrap_or(if nav.repl_focused { PaneFocus::Repl } else { PaneFocus::NavTree }),
         overview: nav.overview,
         mode: Mode::default(),
+        placing: &placing,
         nav_prompt_line: &prompt,
         lease_notice: None,
         nav_line: &none,
@@ -1337,4 +1341,20 @@ fn the_overview_is_one_pane_titled_overview_and_resizes_no_terminal() {
     // the agent pane maximized leaves no preview: the overview has no rectangle and draws nothing
     let (rows, ..) = paint(Some(false), nav, true, Some(crate::ui::persist::settings::Slot::Llm));
     assert!(!rows[0].contains("overview"), "no overview over a window with no preview: {}", rows[0]);
+}
+
+/// A session held for placing in Projects mode is the navigation pane's title on its top border, with the keys in the pane and
+/// without them, in place of the mode's words.
+#[test]
+fn a_held_session_is_the_navigation_panes_title() {
+    let top = |placing: Option<&str>, focus: PaneFocus| {
+        let nav = NavFrame { placing, focus: Some(focus), drawer_closed: true, ..NavFrame::default() };
+        let (rows, ..) = paint_chrome_nav((200, 50), "ready", Vec::new(), (String::new(), Vec::new(), 0, DrawerContent::Repl), None, nav);
+        rows[0].clone()
+    };
+    for focus in [PaneFocus::NavTree, PaneFocus::Preview] {
+        assert!(top(Some("placing alpha"), focus).contains("placing alpha"), "{focus:?}: {:?}", top(Some("placing alpha"), focus));
+        assert!(!top(Some("placing alpha"), focus).contains("mode:") && !top(None, focus).contains("placing"), "{focus:?}");
+    }
+    assert!(top(None, PaneFocus::Preview).contains("mode: files"), "{:?}", top(None, PaneFocus::Preview));
 }

@@ -63,6 +63,8 @@ pub(super) struct ChromeView<'a> {
     /// says whether it has the keys.
     pub(super) overview: Option<bool>,
     pub(super) mode: Mode,
+    /// The words of the session held for placing in Projects mode, which the navigation pane's title says.
+    pub(super) placing: &'a Option<String>,
     pub(super) nav_prompt_line: &'a Option<(String, String)>,
     pub(super) lease_notice: Option<&'static str>,
     pub(super) nav_line: &'a Option<String>,
@@ -337,15 +339,19 @@ impl ChromeView<'_> {
 
     /// A pane's name and its title for its top border: the name, and what the pane says after it. With the keys in the pane
     /// the name is the help context's (`Preview · text`) and the title is only what the name does not say (the preview's
-    /// file and its pin, the Monitor's host, the Chat drawer's channel and state); without them it is the pane's own short
-    /// name, and the title also says what the keys' name would (`nav · mode: Files`, `repl · julia`).
+    /// file and its pin, the Monitor's host, the Chat drawer's channel and state, the session held for placing); without them
+    /// it is the pane's own short name, and the title also says what the keys' name would (`nav · mode: Files`, `repl · julia`).
     fn pane_words(&self, slot: PaneFocus) -> (String, Title) {
-        let ChromeView { focus, drawer, mode, preview_name, pinned_preview_node_id, monitor_host_connected, monitor_host_label, chat_title, help_context, .. } = *self;
+        let ChromeView { focus, drawer, mode, preview_name, pinned_preview_node_id, monitor_host_connected, monitor_host_label, chat_title, help_context, placing, .. } = *self;
         let words = |s: &str| cell_row(s).trim().to_string();
         let plain = |text: String| Title { text, keep: String::new(), how: Cut::End };
         let keys = focus == slot;
         let (short, own) = match slot {
-            PaneFocus::NavTree => ("nav", plain(if keys { String::new() } else { format!("mode: {}", mode.label()) })),
+            PaneFocus::NavTree => ("nav", plain(match placing {
+                Some(held) => words(held),
+                None if keys => String::new(),
+                None => format!("mode: {}", mode.label()),
+            })),
             PaneFocus::Llm => ("llm", Title::none()),
             PaneFocus::Preview => {
                 let pinned = pinned_preview_node_id.is_some();

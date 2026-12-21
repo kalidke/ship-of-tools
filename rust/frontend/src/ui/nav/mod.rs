@@ -8,6 +8,7 @@ mod hosts_tree;
 pub(in crate::ui) mod keys;
 mod modules;
 mod projects;
+mod projects_keys;
 mod projects_tree;
 mod replies;
 mod sessions_tree;

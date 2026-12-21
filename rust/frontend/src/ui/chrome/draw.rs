@@ -59,6 +59,7 @@ impl State {
         let mode = self.nav.mode();
         let focus = self.focus_prompts.focus();
         let help_context = self.help_context();
+        let placing = self.placing_words();
         let maximize_slot =
             self.layout_help.maximize_slot(focus, self.leaving.as_ref().and_then(|l| l.line()).is_some());
         // State-nav selected-session contrast lever, snapshotted for the draw
@@ -153,7 +154,7 @@ impl State {
         let help_state = self.layout_help.help();
         let help_bindings = &self.bindings;
         let mut view = ChromeView {
-            layout_preset: &layout_preset, drawer_open, drawer_full, maximize_slot, nav_logo_row, focus, overview, mode,
+            layout_preset: &layout_preset, drawer_open, drawer_full, maximize_slot, nav_logo_row, focus, overview, mode, placing: &placing,
             nav_prompt_line: &nav_prompt_line, lease_notice, nav_line: &nav_line, owed_line: &owed_line,
             status: &status, status_held: self.status.is_held(std::time::Instant::now()), tree_empty, contrast_dim, concept_status: &concept_status,
             last_key: &last_key, nav_spill_active, preview_name: &preview_name,
@@ -211,6 +212,7 @@ impl State {
             Some(NavPrompt::ConfirmDelete { label, .. }) => Some((format!("delete {label}? [y/N]"), String::new())),
             Some(NavPrompt::ScaleEntry { input, .. }) => Some((format!("pixel size (nm): {input}▏"), String::new())),
             Some(NavPrompt::ConfirmQuit { keep }) => Some(quit_prompt_line(*keep)),
+            Some(NavPrompt::StartChat { line, .. }) => Some((line.clone(), String::new())),
             None => None,
         };
         // The counts owed, read once: this frame draws their sum, and the frame that

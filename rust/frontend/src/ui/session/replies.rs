@@ -321,10 +321,11 @@ impl State {
         match result {
             Ok(info) => {
                 self.workspace_picker = None;
-                self.status.set(format!(
-                    "workspace created · '{}' @ {}",
-                    info.label, info.project_root
-                ));
+                self.status.set(if info.existed {
+                    format!("the project's chat '{}' was already there; showing it", info.label)
+                } else {
+                    format!("workspace created · '{}' @ {}", info.label, info.project_root)
+                });
                 // The reply arrived over the same connection the
                 // `workspace.create` request targeted (ADR 0042
                 // L2a) — `event_host` IS the new workspace's host.

@@ -1,11 +1,12 @@
 //! Sessions placed in projects, on the window's real `State` and the wiring of the overview's fixtures: a project's rows and
-//! what the right side shows on them, the cursor and the keys that follow the shown session. A `State` exists only inside a
+//! what the right side shows on them, the cursor and the keys that follow the shown session, the place key and the key to a
+//! project's chat. A `State` exists only inside a
 //! native window; these run in the window_minimized target's fixtures child (`ui/app/native_children.rs`).
 
 use super::native_fixture_tests::{Wired, A, B};
 use super::overview_fixture_tests::{at, navigations, Views};
 use super::*;
-use crate::net::transport::{ProjectNode, ProjectsRead, SharedProjectsReply, Suggestion, WorkspaceCreatedInfo, WorkspaceInfo};
+use crate::net::transport::{IncomingEvt, ProjectNode, ProjectsRead, SharedProjectsReply, Suggestion, WorkspaceCreatedInfo, WorkspaceInfo, WorkspacePlacedInfo};
 use crate::ui::input::keybindings::Modifiers;
 use crate::ui::input::keypress::{page_chord, send_key};
 use anyhow::ensure;
@@ -57,6 +58,9 @@ impl State {
             s.on_workspaces(A.to_string(), vec![session("alpha", None)]);
             s.on_workspaces(B.to_string(), vec![session("bravo", Some("cinder"))]);
             s.projects_told(w, A, SharedProjectsReply::Tree(answer()))?;
+            for host in [A, B] {
+                s.projects.note_keeps(&host.to_string(), true);
+            }
             s.nav.select(0);
             for sent in &mut w.sent {
                 let _ = Self::projects_requests(sent);
@@ -219,4 +223,416 @@ impl State {
             Ok(())
         })
     }
+
+    /// The place key, as pressed in the navigation pane.
+    fn placing_key(&mut self, event_loop: &ActiveEventLoop) {
+        send_key(self, event_loop, Key::Character("p".into()), Modifiers { shift: true, ..primary() }, false);
+    }
+
+    /// The key to a project's chat.
+    fn chat_key(&mut self, event_loop: &ActiveEventLoop, repeat: bool) {
+        send_key(self, event_loop, Key::Named(NamedKey::Enter), primary(), repeat);
+    }
+
+    fn plain_key(&mut self, event_loop: &ActiveEventLoop, key: NamedKey) {
+        send_key(self, event_loop, Key::Named(key), Modifiers::default(), false);
+    }
+
+    /// The done test. A session of another computer placed in Cinder is under both of Cinder's rows with its computer's name;
+    /// the place key on the hub's suggested session opens the way to Cinder and puts the cursor there; the key again asks the
+    /// session's own computer, once, to place it; and the list that follows moves its row out of the Sandbox to both rows.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn a_session_is_placed_from_the_tree_and_listed_under_its_project(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        self.placing_wired(|s, w, _made| {
+            let two_places = [
+                "projects:t/atlas", "projects:t/atlas#subprojects", "projects:t/atlas/cinder", UNDER_ATLAS,
+                "projects:t/beacon", "projects:t/beacon#subprojects", "projects:t/beacon/cinder", UNDER_BEACON,
+            ];
+            // a second session of host-a in Cinder, so its Chats holds two computers' and names them
+            s.on_workspaces(A.to_string(), vec![session("alpha", None), session("golf", Some("cinder"))]);
+            s.placing_open(&two_places);
+            for group in [UNDER_ATLAS, UNDER_BEACON] {
+                let label = s.placing_label(&format!("{group}/host-b/ws-bravo-0000"));
+                ensure!(label.as_deref() == Some("bravo · host-b · /projects/bravo"), "bravo under {group}: {label:?}");
+            }
+            s.on_workspaces(A.to_string(), vec![session("alpha", None)]);
+            for id in ["projects:t/atlas", "projects:t/beacon"] {
+                s.overview_cursor(id)?;
+                s.nav.collapse_selected();
+            }
+            s.rebuild_projects_tree();
+            s.placing_open(&["projects:sandbox"]);
+            // bravo is placed and lists no row there, so the Sandbox holds host-a's row alone
+            ensure!(s.placing_label("projects:sandbox/host-b").is_none(), "the Sandbox lists a computer with no session in it: {:?}", s.projects_rows());
+            s.placing_open(&["projects:sandbox/host-a"]);
+            let alpha = "sessions:host-a:alpha-session";
+            ensure!(s.placing_label(alpha).as_deref() == Some("alpha · suggested Cinder · /projects/alpha"), "alpha: {:?}", s.placing_label(alpha));
+
+            s.overview_cursor(alpha)?;
+            s.placing_key(event_loop);
+            ensure!(s.projects_cursor() == "projects:t/atlas/cinder", "held: the cursor is on {}", s.projects_cursor());
+            let open = |s: &State, id: &str| s.nav.tree().rows().iter().any(|r| r.node.id == id && r.expanded);
+            ensure!(open(s, "projects:t/atlas") && open(s, "projects:t/atlas#subprojects") && !open(s, "projects:t/atlas/cinder"), "the way to it: {:?}", s.projects_rows());
+            let places = |sent: &mut _| -> Vec<(String, Option<ProjectRef>)> {
+                Self::projects_requests(sent).into_iter().filter_map(|r| if let OutgoingReq::WorkspacePlace { workspace_id, project } = r { Some((workspace_id, project)) } else { None }).collect()
+            };
+            ensure!(places(&mut w.sent[0]).is_empty(), "holding a session sent a place");
+            s.placing_key(event_loop);
+            let sent = (places(&mut w.sent[0]), places(&mut w.sent[1]));
+            ensure!(sent == (vec![("ws-alpha-0000".to_string(), in_project("cinder"))], vec![]), "the drop sent {sent:?}");
+            ensure!(s.projects.held().is_none(), "the drop kept the hold");
+            s.placing_told(w, A, IncomingEvt::WorkspacePlaced { result: Ok(WorkspacePlacedInfo { workspace_id: "ws-alpha-0000".into(), slug: "alpha".into(), project: in_project("cinder") }) })?;
+            ensure!(s.status.text() == "placed alpha in Cinder", "the answer said {:?}", s.status.text());
+
+            s.on_workspaces(A.to_string(), vec![session("alpha", Some("cinder"))]);
+            s.placing_open(&two_places);
+            for group in [UNDER_ATLAS, UNDER_BEACON] {
+                ensure!(s.placing_label(&format!("{group}/host-a/ws-alpha-0000")).is_some(), "alpha is not under {group}: {:?}", s.projects_rows());
+            }
+            ensure!(s.placing_label(alpha).is_none(), "alpha is still in the Sandbox");
+            ensure!(s.nav.tree().rows().last().is_some_and(|r| r.node.id == "projects:sandbox" && !r.node.has_children), "the Sandbox is not empty: {:?}", s.projects_rows());
+
+            // taken out again: held on its own project, dropped on the Sandbox
+            s.overview_cursor(&format!("{UNDER_BEACON}/host-a/ws-alpha-0000"))?;
+            s.placing_key(event_loop);
+            s.overview_cursor("projects:sandbox")?;
+            s.placing_key(event_loop);
+            let sent = places(&mut w.sent[0]);
+            ensure!(sent == [("ws-alpha-0000".to_string(), None)], "the Sandbox sent {sent:?}");
+            let answered = |project| IncomingEvt::WorkspacePlaced { result: Ok(WorkspacePlacedInfo { workspace_id: "ws-alpha-0000".into(), slug: "alpha".into(), project }) };
+            s.placing_told(w, A, answered(None))?;
+            ensure!(s.status.text() == "took alpha out of its project", "the answer said {:?}", s.status.text());
+            s.placing_told(w, A, IncomingEvt::WorkspacePlaced { result: Err("the session is not known here".into()) })?;
+            ensure!(s.status.text() == "the session is not known here", "a refusal said {:?}", s.status.text());
+            Ok(())
+        })
+    }
+
+    /// An event of a computer through the window's own queue.
+    fn placing_told(&mut self, wired: &Wired, host: &str, event: IncomingEvt) -> anyhow::Result<()> {
+        wired.tell(host, event)?;
+        self.drain_events();
+        Ok(())
+    }
+
+    /// The place key on a session holds it, says so on the pane's border and how to place it on the status line, and puts the
+    /// cursor on the project it is suggested, else on its own, else leaves it. It refuses a session whose daemon keeps no
+    /// project, a project's chat, and any while no tree is held; on another session it holds that one; and on a row that is no
+    /// project it says what it takes and keeps the hold.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn the_place_key_on_a_session_holds_it_and_puts_the_cursor_on_its_suggestion(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        self.placing_wired(|s, w, _made| {
+            let mut chat = session("charlie", Some("beacon"));
+            chat.project_chat = true;
+            s.on_workspaces(A.to_string(), vec![session("alpha", None), session("delta", None), chat]);
+            s.placing_open(&["projects:t/beacon", "projects:t/beacon#chats", "projects:t/beacon#subprojects", "projects:t/beacon/cinder", UNDER_BEACON, "projects:sandbox", "projects:sandbox/host-a"]);
+            let held = |s: &State| s.projects.held().map(|h| (h.host.clone(), h.workspace_id.clone()));
+            let (alpha, delta) = ("sessions:host-a:alpha-session", "sessions:host-a:delta-session");
+            let (bravo, charlie) = (format!("{UNDER_BEACON}/host-b/ws-bravo-0000"), "projects:t/beacon#chats/host-a/ws-charlie-0000");
+
+            // a suggestion, and a second press on another session
+            s.overview_cursor(alpha)?;
+            s.placing_key(event_loop);
+            ensure!(held(s) == Some((A.into(), "ws-alpha-0000".into())) && s.projects_cursor() == "projects:t/atlas/cinder", "suggested: {:?}, cursor {}", held(s), s.projects_cursor());
+            ensure!(s.placing_words().as_deref() == Some("placing alpha"), "the border says {:?}", s.placing_words());
+            let [place, let_go] = [Action::ProjectsPlace, Action::Cancel].map(|a| s.bindings.first_label(a));
+            let said = s.status.text().to_string();
+            ensure!(said.starts_with("placing alpha: ") && said.contains(&place) && said.contains(&let_go) && said.contains("Sandbox"), "the status says {said:?}");
+            // its own project and no suggestion: the first of the project's rows
+            s.overview_cursor(&bravo)?;
+            s.placing_key(event_loop);
+            ensure!(held(s) == Some((B.into(), "ws-bravo-0000".into())) && s.projects_cursor() == "projects:t/atlas/cinder", "its own project: {:?}, cursor {}", held(s), s.projects_cursor());
+            // neither: the cursor stays
+            s.overview_cursor(delta)?;
+            s.placing_key(event_loop);
+            ensure!(held(s) == Some((A.into(), "ws-delta-0000".into())) && s.projects_cursor() == delta, "neither: {:?}, cursor {}", held(s), s.projects_cursor());
+
+            // rows that are no project keep the hold and send nothing
+            for sent in &mut w.sent {
+                let _ = Self::projects_requests(sent);
+            }
+            for row in ["projects:", "projects:sandbox/host-a"] {
+                s.overview_cursor(row)?;
+                s.placing_key(event_loop);
+                ensure!(held(s).is_some() && s.status.text().starts_with("put the cursor on a project"), "{row}: {:?} {:?}", held(s), s.status.text());
+            }
+            ensure!(w.sent.iter_mut().all(|sent| Self::projects_requests(sent).is_empty()), "a row that is no project sent something");
+            s.projects.let_go();
+            s.overview_cursor("projects:")?;
+            s.placing_key(event_loop);
+            ensure!(held(s).is_none() && s.status.text().starts_with("put the cursor on a session"), "nothing held on the root: {:?}", s.status.text());
+
+            // the refusals: nothing is held
+            s.overview_cursor(charlie)?;
+            s.placing_key(event_loop);
+            ensure!(held(s).is_none() && s.status.text() == "a project's chat stays in its project", "a chat: {:?} {:?}", held(s), s.status.text());
+            s.projects.note_keeps(&B.to_string(), false);
+            s.overview_cursor(&bravo)?;
+            s.placing_key(event_loop);
+            ensure!(held(s).is_none() && s.status.text() == "host-b's daemon is older than this window and keeps no project for a session", "an older daemon: {:?} {:?}", held(s), s.status.text());
+            s.projects_told(w, A, SharedProjectsReply::Unsupported)?;
+            s.placing_open(&["projects:sandbox", "projects:sandbox/host-a"]);
+            s.overview_cursor(alpha)?;
+            s.placing_key(event_loop);
+            ensure!(held(s).is_none() && s.status.text() == "no projects are listed to place it in", "no tree: {:?} {:?}", held(s), s.status.text());
+            Ok(())
+        })
+    }
+
+    /// Escape lets a held session go and does nothing else, from the navigation pane, from the maximized preview and from the
+    /// page of the overview, and undoes the layer at the next press; the other keys keep their meaning while it is held; a
+    /// mode switch and the session leaving every list let it go too.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn escape_lets_a_held_session_go_before_it_undoes_a_layer(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        self.placing_wired(|s, _w, made| {
+            let hold = |s: &mut State| -> anyhow::Result<()> {
+                s.set_focus(PaneFocus::NavTree);
+                s.placing_open(&["projects:sandbox", "projects:sandbox/host-a"]);
+                s.overview_cursor("sessions:host-a:alpha-session")?;
+                s.placing_key(event_loop);
+                ensure!(s.projects.held().is_some(), "nothing was held: {:?}", s.status.text());
+                Ok(())
+            };
+            while s.layout_help.restore_available(PaneFocus::NavTree, s.layout_gates()) {
+                s.plain_key(event_loop, NamedKey::Escape);
+            }
+            // the tree's own keys keep their meaning
+            hold(s)?;
+            let at = s.projects_cursor();
+            for key in [NamedKey::ArrowRight, NamedKey::ArrowDown, NamedKey::ArrowUp, NamedKey::ArrowLeft] {
+                s.plain_key(event_loop, key);
+            }
+            ensure!(s.projects.held().is_some() && s.projects_cursor() == at, "the arrows: {:?}, cursor {} from {at}", s.projects.held(), s.projects_cursor());
+            // in the preview, maximized: the hold first, then the layer
+            send_key(s, event_loop, Key::Character("=".into()), Modifiers { alt: true, ..Modifiers::default() }, false);
+            s.set_focus(PaneFocus::Preview);
+            ensure!(s.layout_help.maximized(), "the pane is not maximized");
+            s.plain_key(event_loop, NamedKey::Escape);
+            ensure!(s.projects.held().is_none() && s.layout_help.maximized() && s.focus_prompts.focus() == PaneFocus::Preview, "Escape with a layer: {:?}, maximized {}", s.projects.held(), s.layout_help.maximized());
+            s.plain_key(event_loop, NamedKey::Escape);
+            ensure!(!s.layout_help.maximized() && s.focus_prompts.focus() == PaneFocus::Preview, "the next Escape did not undo the layer alone");
+            // in the navigation pane
+            hold(s)?;
+            s.plain_key(event_loop, NamedKey::Escape);
+            ensure!(s.projects.held().is_none() && s.focus_prompts.focus() == PaneFocus::NavTree, "Escape in the tree: {:?}", s.projects.held());
+            // told by the overview's page, which has the keys: they stay in it
+            hold(s)?;
+            s.redraw()?;
+            s.set_focus(PaneFocus::Preview);
+            s.redraw()?;
+            let escape = made.borrow()[0].chords.iter().position(|c| c.key == sot_webview::ChordKey::Escape).ok_or_else(|| anyhow::anyhow!("the view was not given Escape"))?;
+            made.borrow()[0].events.push(sot_webview::Event::Chord(escape));
+            s.drain_overview_view();
+            s.run_page_chords(event_loop);
+            ensure!(s.projects.held().is_none() && s.focus_prompts.focus() == PaneFocus::Preview, "Escape from the page: {:?}, the keys in {:?}", s.projects.held(), s.focus_prompts.focus());
+            // a program's pane keeps its Escape
+            hold(s)?;
+            s.set_focus(PaneFocus::Llm);
+            let to_program = s.held_press.to_program;
+            s.projects_follow_shown_session();
+            s.plain_key(event_loop, NamedKey::Escape);
+            ensure!(s.projects.held().is_some() && s.held_press.to_program == to_program + 1, "Escape in the agent pane: {:?}", s.projects.held());
+            // a mode switch
+            hold(s)?;
+            s.enter_mode(Mode::Files);
+            s.enter_mode(Mode::Projects);
+            ensure!(s.projects.held().is_none(), "another mode and back kept the hold");
+            // the session's row leaving its list, and its computer's connection ending
+            hold(s)?;
+            s.on_workspaces(A.to_string(), vec![session("golf", None)]);
+            ensure!(s.projects.held().is_none(), "a session no list holds is still held");
+            s.on_workspaces(A.to_string(), vec![session("alpha", None)]);
+            hold(s)?;
+            s.hosts.host_connected.insert(A.to_string(), false);
+            s.rebuild_projects_tree();
+            ensure!(s.projects.held().is_none(), "a session of a computer not connected is still held");
+            s.hosts.host_connected.insert(A.to_string(), true);
+            Ok(())
+        })
+    }
+
+    /// The hub's list with `slug` marked as `node`'s chat beside the shown session.
+    fn placing_chat_listed(&mut self, slug: &str, node: &str) {
+        let chat = WorkspaceInfo { project_chat: true, ..session(slug, Some(node)) };
+        self.on_workspaces(A.to_string(), vec![session("alpha", None), chat]);
+    }
+
+    /// The key to a project's chat, on the project's row and on any row inside it, shows the hub's session marked as its chat,
+    /// puts the cursor on its row and gives its agent pane the keys; a chat of another computer is not the hub's; elsewhere the
+    /// key says where to put the cursor.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn primary_enter_goes_to_the_projects_chat_and_gives_its_agent_the_keys(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        self.placing_wired(|s, w, _made| {
+            s.placing_chat_listed("charlie", "beacon");
+            s.placing_open(&["projects:t/beacon", "projects:t/beacon#subprojects", "projects:t/beacon#chats", "projects:sandbox", "projects:sandbox/host-a"]);
+            let row = "projects:t/beacon#chats/host-a/ws-charlie-0000";
+            for from in ["projects:t/beacon", "projects:t/beacon#subprojects", "projects:t/beacon#chats", row] {
+                s.switch_to_workspace(A.to_string(), Some("alpha".into()), None, false);
+                s.set_focus(PaneFocus::NavTree);
+                s.overview_cursor(from)?;
+                s.chat_key(event_loop, false);
+                ensure!(
+                    s.selected.host() == A && s.selected.workspace_id().as_deref() == Some("charlie") && s.projects_cursor() == row,
+                    "from {from}: showed {:?}, cursor {}, said {:?}", s.selected.workspace_id(), s.projects_cursor(), s.status.text()
+                );
+                ensure!(s.focus_prompts.focus() == PaneFocus::Llm && !s.overview_wanted() && s.focus_prompts.prompt().is_none(), "from {from}: the keys are in {:?}", s.focus_prompts.focus());
+            }
+            // a held key's repeat reaches no program
+            let to_program = s.held_press.to_program;
+            s.chat_key(event_loop, true);
+            ensure!(s.held_press.to_program == to_program, "the held key's repeat reached the agent");
+            s.set_focus(PaneFocus::NavTree);
+            for from in ["projects:", "projects:sandbox", "projects:sandbox/host-a", "sessions:host-a:alpha-session"] {
+                s.overview_cursor(from)?;
+                s.chat_key(event_loop, false);
+                ensure!(s.status.text() == "put the cursor on a project to go to its chat" && s.focus_prompts.prompt().is_none(), "{from}: {:?}", s.status.text());
+            }
+            // another computer's chat of the project is not the hub's: the key asks
+            let mut far = session("bravo", Some("cinder"));
+            far.project_chat = true;
+            s.on_workspaces(B.to_string(), vec![far]);
+            s.placing_open(&["projects:t/beacon/cinder", UNDER_BEACON]);
+            s.overview_cursor(&format!("{UNDER_BEACON}/host-b/ws-bravo-0000"))?;
+            s.chat_key(event_loop, false);
+            ensure!(matches!(s.focus_prompts.prompt(), Some(NavPrompt::StartChat { .. })) && s.selected.workspace_id().as_deref() == Some("charlie"), "another computer's chat was taken for the hub's");
+            s.cancel_nav_prompt();
+            // the hub not connected: the root row's words
+            s.placing_told(w, A, IncomingEvt::Disconnected { reason: "the link ended".into(), refused: false })?;
+            s.overview_cursor("projects:t/beacon")?;
+            s.chat_key(event_loop, false);
+            ensure!(s.status.text() == "the hub host-a is not connected" && s.focus_prompts.prompt().is_none(), "the hub down: {:?}", s.status.text());
+            s.hosts.host_connected.insert(A.to_string(), true);
+            Ok(())
+        })
+    }
+
+    /// The creates among a computer's requests, as they were sent.
+    fn placing_creates(sent: &mut tokio::sync::mpsc::UnboundedReceiver<OutgoingReq>) -> Vec<String> {
+        Self::projects_requests(sent).into_iter().filter(|r| matches!(r, OutgoingReq::WorkspaceCreate { .. })).map(|r| format!("{r:?}")).collect()
+    }
+
+    /// The done test. On a project with no chat the key asks; any other key cancels and sends nothing, and the held key's
+    /// repeats answer nothing; Enter sends the hub one create with no label and no folder, and the primary key with Enter one
+    /// for Codex. The create's answer shows the session and moves neither the cursor nor the keys until the list that holds
+    /// it, which puts the cursor on its row, shows its panes and gives its agent the keys; the key then goes to it unasked.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn primary_enter_asks_before_it_starts_a_projects_chat_on_the_hub_and_then_goes_to_it(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        self.placing_wired(|s, w, _made| {
+            let asked = |s: &State| if let Some(NavPrompt::StartChat { line, .. }) = s.focus_prompts.prompt() { Some(line.clone()) } else { None };
+            s.set_focus(PaneFocus::NavTree);
+            s.overview_cursor("projects:t/beacon")?;
+            s.chat_key(event_loop, false);
+            let [claude, codex] = [Action::ProjectsChatClaude, Action::ProjectsChatCodex].map(|a| s.bindings.first_label(a));
+            let line = format!("start a chat for Beacon on host-a? {claude}: Claude · {codex}: Codex · any other key cancels");
+            ensure!(asked(s).as_deref() == Some(line.as_str()), "the question: {:?}, said {:?}", asked(s), s.status.text());
+            for _ in 0..3 {
+                s.chat_key(event_loop, true);
+            }
+            ensure!(asked(s).is_some(), "the held key answered its own question");
+            for key in [Key::Character("x".into()), Key::Named(NamedKey::Escape), Key::Named(NamedKey::ArrowDown)] {
+                if asked(s).is_none() {
+                    s.chat_key(event_loop, false);
+                }
+                send_key(s, event_loop, key.clone(), Modifiers::default(), false);
+                ensure!(asked(s).is_none() && s.projects_cursor() == "projects:t/beacon", "{key:?} did not cancel alone: {:?}, cursor {}", asked(s), s.projects_cursor());
+            }
+            ensure!(Self::placing_creates(&mut w.sent[0]).is_empty() && Self::placing_creates(&mut w.sent[1]).is_empty(), "a cancel sent a create");
+
+            // Codex, on a project whose node has no name
+            let want = |agent: &str, node: &str, name: &str| {
+                format!("{:?}", OutgoingReq::WorkspaceCreate {
+                    label: String::new(), project_root: String::new(), autostart_claude: agent == "claude", agent: agent.into(), account: None,
+                    project: in_project(node), project_chat: true, project_name: name.into(),
+                })
+            };
+            let mut nameless = answer();
+            nameless.revision = 10;
+            nameless.nodes.get_mut("atlas").unwrap().name = String::new();
+            s.projects_told(w, A, SharedProjectsReply::Tree(nameless))?;
+            s.overview_cursor("projects:t/atlas")?;
+            s.chat_key(event_loop, false);
+            ensure!(asked(s).is_some_and(|l| l.starts_with("start a chat for atlas on host-a?")), "a nameless node: {:?}", asked(s));
+            s.chat_key(event_loop, false);
+            let sent = (Self::placing_creates(&mut w.sent[0]), Self::placing_creates(&mut w.sent[1]));
+            ensure!(sent == (vec![want("codex", "atlas", "")], vec![]), "Codex: {sent:?}");
+
+            // Claude
+            s.overview_cursor("projects:t/beacon")?;
+            s.chat_key(event_loop, false);
+            s.plain_key(event_loop, NamedKey::Enter);
+            let sent = (Self::placing_creates(&mut w.sent[0]), Self::placing_creates(&mut w.sent[1]));
+            ensure!(sent == (vec![want("claude", "beacon", "Beacon")], vec![]) && asked(s).is_none(), "Claude: {sent:?}");
+            s.placing_created("beacon-1", false);
+            s.redraw()?;
+            ensure!(s.selected.workspace_id().as_deref() == Some("beacon-1") && s.projects_cursor() == "projects:t/beacon", "the answer: shown {:?}, cursor {}", s.selected.workspace_id(), s.projects_cursor());
+            ensure!(s.overview_wanted() && s.focus_prompts.focus() == PaneFocus::NavTree, "the keys went to a covered pane: {:?}", s.focus_prompts.focus());
+            s.placing_chat_listed("beacon-1", "beacon");
+            let row = "projects:t/beacon#chats/host-a/ws-beacon-1-0000";
+            ensure!(s.projects_cursor() == row && !s.overview_wanted() && s.focus_prompts.focus() == PaneFocus::Llm, "listed: cursor {}, the keys in {:?}", s.projects_cursor(), s.focus_prompts.focus());
+            ensure!(s.placing_label(row).as_deref() == Some("beacon-1 · chat · /projects/beacon-1"), "its row: {:?}", s.placing_label(row));
+
+            // again: straight to it
+            s.switch_to_workspace(A.to_string(), Some("alpha".into()), None, false);
+            s.set_focus(PaneFocus::NavTree);
+            s.overview_cursor("projects:t/beacon")?;
+            s.chat_key(event_loop, false);
+            ensure!(asked(s).is_none() && s.projects_cursor() == row && s.focus_prompts.focus() == PaneFocus::Llm, "again: {:?}, cursor {}", asked(s), s.projects_cursor());
+            ensure!(Self::placing_creates(&mut w.sent[0]).is_empty(), "going to the chat sent a create");
+            Ok(())
+        })
+    }
+
+    /// The hub answers a create with the project's chat it already had: that session is shown, and the status line says so
+    /// where a created one's says created.
+    #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
+    pub(in crate::ui) fn a_chat_that_existed_is_shown_and_the_status_line_says_it_was_there(&mut self) -> anyhow::Result<()> {
+        self.placing_wired(|s, _w, _made| {
+            s.placing_created("beacon-1", true);
+            ensure!(s.selected.workspace_id().as_deref() == Some("beacon-1"), "it showed {:?}", s.selected.workspace_id());
+            ensure!(s.status.text() == "the project's chat 'beacon-1' was already there; showing it", "the status says {:?}", s.status.text());
+            s.placing_created("beacon-2", false);
+            ensure!(s.status.text().starts_with("workspace created"), "a new one: {:?}", s.status.text());
+            Ok(())
+        })
+    }
+
+    /// No place and no create with a project goes to a computer whose hello did not say it keeps projects, and both go to
+    /// one whose hello did: each hello comes through the window's own queue.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn no_project_is_sent_to_a_daemon_whose_hello_does_not_keep_projects(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        self.placing_wired(|s, w, _made| {
+            for keeps in [false, true, false] {
+                s.placing_told(w, A, IncomingEvt::Connected {
+                    session_id: "session".into(), revision: 0, host: None, project_root: None, proxy: false,
+                    resolved: crate::net::transport::ResolvedDial::Local, backend_version: "test".into(), repl_running: Vec::new(),
+                    repl_text: Vec::new(), posts_as_person: false, keeps_page_slots: true, keeps_projects: keeps,
+                })?;
+                s.set_focus(PaneFocus::NavTree);
+                s.placing_open(&["projects:sandbox", "projects:sandbox/host-a"]);
+                s.overview_cursor("sessions:host-a:alpha-session")?;
+                s.placing_key(event_loop);
+                s.overview_cursor("projects:t/beacon")?;
+                s.placing_key(event_loop);
+                s.chat_key(event_loop, false);
+                let said = s.status.text().to_string();
+                s.plain_key(event_loop, NamedKey::Enter);
+                let sent: Vec<bool> = Self::projects_requests(&mut w.sent[0])
+                    .into_iter()
+                    .filter_map(|r| match r {
+                        OutgoingReq::WorkspacePlace { .. } => Some(false),
+                        OutgoingReq::WorkspaceCreate { project, .. } => Some(project.is_some()),
+                        _ => None,
+                    })
+                    .collect();
+                ensure!(sent == if keeps { vec![false, true] } else { vec![] }, "a hello that says {keeps}: {sent:?}");
+                ensure!(keeps || said == "the hub's daemon is older than this window and makes no project's chat", "the key said {said:?}");
+            }
+            Ok(())
+        })
+    }
+}
+
+/// The platform's primary modifier.
+fn primary() -> Modifiers {
+    Modifiers { ctrl: !cfg!(target_os = "macos"), super_: cfg!(target_os = "macos"), ..Modifiers::default() }
 }

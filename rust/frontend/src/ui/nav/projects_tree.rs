@@ -77,7 +77,7 @@ impl State {
     }
 
     /// Which computer the tree is asked of, as the rows take its state.
-    fn projects_hub(&self) -> Hub {
+    pub(super) fn projects_hub(&self) -> Hub {
         match self.hub_host() {
             Err(words) => Hub::Undialed(words),
             Ok(hub) if self.hosts.host_connected.get(&hub) != Some(&true) => Hub::Down(host_label(&self.hosts.declared_host, &hub).to_string()),
@@ -105,6 +105,7 @@ impl State {
         }
         let hub = self.projects_hub();
         let computers = self.projects_computers();
+        self.projects.listed_now(&computers);
         let cursor = self.projects_cursor_id();
         self.nav.install_projects(self.projects.rows(&hub, &open, computers.clone()));
         // A row showing collapsed keeps its collapse through an install, so each row a select opens is marked open in what
@@ -117,6 +118,12 @@ impl State {
             self.nav.select_clamped(n);
         }
         self.window.request_redraw();
+    }
+
+    /// The cursor on a selection's row, the way to it opened.
+    pub(super) fn projects_open_to(&mut self, way: &Selection) {
+        self.rebuild_projects_rows(&way.open, None);
+        let _ = self.projects_cursor_on_row(&way.row);
     }
 
     /// A page's select (`projects_select`): an empty node puts the cursor on the root row; any other opens the way to the node's
@@ -170,7 +177,7 @@ impl State {
 
     /// Each connected computer that lists a session, with its row as the Sessions tree draws it and its sessions' rows built
     /// as that tree builds them, in the computers' display order.
-    fn projects_computers(&self) -> Vec<Computer> {
+    pub(super) fn projects_computers(&self) -> Vec<Computer> {
         let hub = self.hub_host().ok();
         self.ordered_hosts()
             .into_iter()

@@ -84,12 +84,23 @@ pub(in crate::ui) enum Hub {
     Undialed(String),
 }
 
-/// The hub's last answer, and what the shown session is still owed. Private fields: only `told` changes the answer, and the
-/// rows are made from it and the computers' lists alone.
+/// The hub's last answer, what the shown session is still owed, the session held for placing and the computers whose daemons
+/// keep a session's project. Private fields: only `told` changes the answer, and the rows are made from it and the computers'
+/// lists alone.
 #[derive(Default)]
 pub(in crate::ui) struct ProjectsView {
     answer: Answer,
     owed: Option<Owed>,
+    held: Option<Held>,
+    keepers: HashSet<HostKey>,
+}
+
+/// A session held for placing: its computer, its workspace id and the name it is said by.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(in crate::ui) struct Held {
+    pub(in crate::ui) host: HostKey,
+    pub(in crate::ui) workspace_id: String,
+    pub(in crate::ui) label: String,
 }
 
 /// The shown session has no row yet: the cursor goes to its row at the first rebuild that lists it, and with `keys` its agent
@@ -289,6 +300,89 @@ impl ProjectsView {
     }
 }
 
+impl ProjectsView {
+    /// A computer's hello: whether its daemon keeps the project a session is given.
+    pub(in crate::ui) fn note_keeps(&mut self, host: &HostKey, keeps: bool) {
+        if keeps {
+            self.keepers.insert(host.clone());
+        } else {
+            self.keepers.remove(host);
+        }
+    }
+
+    /// The daemon may be sent a project: an older one would drop it without a word.
+    pub(in crate::ui) fn keeps(&self, host: &HostKey) -> bool {
+        self.keepers.contains(host)
+    }
+
+    pub(in crate::ui) fn hold(&mut self, held: Held) {
+        self.held = Some(held);
+    }
+
+    pub(in crate::ui) fn held(&self) -> Option<&Held> {
+        self.held.as_ref()
+    }
+
+    /// Lets the held session go, and says whether one was held.
+    pub(in crate::ui) fn let_go(&mut self) -> bool {
+        self.held.take().is_some()
+    }
+
+    /// The mode was left: nothing is held or waited for in another.
+    pub(in crate::ui) fn left(&mut self) {
+        (self.held, self.owed) = (None, None);
+    }
+
+    /// The computers list what they list now: a held session none of them lists is let go.
+    pub(in crate::ui) fn listed_now(&mut self, computers: &[Computer]) {
+        self.held.take_if(|held| !computers.iter().any(|c| c.host == held.host && c.sessions.iter().any(|s| s.workspace_id() == held.workspace_id)));
+    }
+
+    /// Whether the tree lists projects to place a session in.
+    pub(in crate::ui) fn lists_projects(&self, hub: &Hub) -> bool {
+        self.tree(hub).is_some()
+    }
+
+    /// The node a session held for placing is aimed at: the one it is suggested, as its row shows it, else its own project's.
+    pub(in crate::ui) fn aim(&self, hub: &Hub, computers: &[Computer], host: &HostKey, workspace_id: &str) -> Option<String> {
+        let tree = self.tree(hub)?;
+        let computer = computers.iter().find(|c| c.host == *host)?;
+        let session = computer.sessions.iter().find(|s| s.workspace_id() == workspace_id)?;
+        let own = match place_of(session.project.as_ref(), Some(tree)) {
+            Place::Project(node) => Some(node),
+            Place::Sandbox { .. } => None,
+        };
+        suggested_node(tree, computer.hub, session).or(own).map(String::from)
+    }
+
+    /// A listed node as a daemon is told it, with its name (empty when it has none).
+    pub(in crate::ui) fn project(&self, hub: &Hub, node: &str) -> Option<(ProjectRef, String)> {
+        let tree = self.tree(hub)?;
+        let name = tree.nodes.get(node)?.name.clone();
+        Some((ProjectRef { workspace: tree.workspace.clone(), node: node.to_string() }, name))
+    }
+
+    /// The name a project is said by: its node's in the held tree, else the node's id.
+    pub(in crate::ui) fn name_of(&self, project: &ProjectRef) -> String {
+        match &self.answer {
+            Answer::Tree(tree) if tree.workspace == project.workspace => node_name(tree, &project.node).to_string(),
+            _ => project.node.clone(),
+        }
+    }
+
+    /// Why no project's chat can be started on the hub, in the words the root row uses, or `None` when one can: the hub is
+    /// connected, its tree is held and its daemon keeps projects.
+    pub(in crate::ui) fn no_chat(&self, hub: &Hub, host: Option<&HostKey>) -> Option<String> {
+        match hub {
+            Hub::Down(name) => Some(format!("the hub {name} is not connected")),
+            Hub::Up if self.tree(hub).is_some() => {
+                (!host.is_some_and(|host| self.keeps(host))).then(|| "the hub's daemon is older than this window and makes no project's chat".to_string())
+            }
+            _ => self.status(hub),
+        }
+    }
+}
+
 /// The sessions placed in each node of `tree`, as the node's `Chats` lists them: those marked as its chat first, the hub's
 /// before another computer's, then the others in the computers' order and each computer's own.
 fn placed<'a>(tree: &ProjectsRead, computers: &'a [Computer]) -> HashMap<&'a str, Vec<(&'a Computer, &'a Listed)>> {
@@ -366,6 +460,12 @@ pub(in crate::ui) fn project_row(rows: &[TreeRow], at: usize) -> Option<&TreeRow
     let row = rows.get(at)?;
     let named = if row.node.kind == "session" { rows[..at].iter().rfind(|r| r.depth < row.depth)? } else { row };
     matches!(named.node.kind.as_str(), "project" | "project_group").then_some(named)
+}
+
+/// The id of the node the row at `at` is, or is inside (`project_row`).
+pub(in crate::ui) fn project_node(rows: &[TreeRow], at: usize) -> Option<String> {
+    let path = project_row(rows, at)?.node.payload.get("path")?.as_array()?;
+    path.last()?.as_str().map(String::from)
 }
 
 /// What the cursor's Shift+ArrowLeft and Shift+ArrowRight do on the row at `at` in the Projects tree: `None` when the row

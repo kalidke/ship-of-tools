@@ -54,6 +54,13 @@ pub(super) struct Wired {
     saved: (Vec<(HostKey, tokio::sync::mpsc::UnboundedSender<OutgoingReq>)>, std::sync::mpsc::Receiver<(HostKey, IncomingEvt)>, crate::ui::drawer::monitor::MonitorPane),
 }
 
+impl Wired {
+    /// An event of a computer into the window's queue, for the next drain.
+    pub(super) fn tell(&self, host: &str, event: IncomingEvt) -> anyhow::Result<()> {
+        self.events.send((host.to_string(), event)).map_err(|_| anyhow::anyhow!("the event queue closed"))
+    }
+}
+
 impl State {
     /// Two connected computers, `host-a` listing two sessions and `host-b` two, one labelled as one of `host-a`'s, the declared hub `hub` (a computer the
     /// window dials or not), the navigation pane holding the keys; `body` runs and the window is put back as it was.

@@ -35,6 +35,15 @@ pub(in crate::ui) fn nav_prompt_key(state: &mut State, key: KeyPress<'_>) -> Con
                 }
             }
         }
+        // StartChat names its two answers; every other key cancels, as at a delete.
+        if matches!(state.focus_prompts.prompt(), Some(NavPrompt::StartChat { .. })) {
+            match action {
+                Some(Action::ProjectsChatClaude) => state.start_projects_chat("claude"),
+                Some(Action::ProjectsChatCodex) => state.start_projects_chat("codex"),
+                _ => state.cancel_nav_prompt(),
+            }
+            return Break(());
+        }
         match &event.logical_key {
             _ if action == Some(Action::Confirm) && !event.repeat => {
                 // Route Enter to whichever text prompt is open.

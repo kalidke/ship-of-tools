@@ -195,6 +195,12 @@ impl ApplicationHandler for FixturesDriver {
             ("a_press_takes_the_overviews_keys_and_the_windows_focus_gives_them_back", State::a_press_takes_the_overviews_keys_and_the_windows_focus_gives_them_back),
             ("a_switch_to_a_placed_session_puts_the_cursor_on_its_first_row_under_its_project", State::a_switch_to_a_placed_session_puts_the_cursor_on_its_first_row_under_its_project),
             ("a_session_shown_before_it_is_listed_takes_the_cursor_and_the_keys_when_it_is_listed_and_not_after_a_move", State::a_session_shown_before_it_is_listed_takes_the_cursor_and_the_keys_when_it_is_listed_and_not_after_a_move),
+            ("a_session_is_placed_from_the_tree_and_listed_under_its_project", State::a_session_is_placed_from_the_tree_and_listed_under_its_project),
+            ("the_place_key_on_a_session_holds_it_and_puts_the_cursor_on_its_suggestion", State::the_place_key_on_a_session_holds_it_and_puts_the_cursor_on_its_suggestion),
+            ("escape_lets_a_held_session_go_before_it_undoes_a_layer", State::escape_lets_a_held_session_go_before_it_undoes_a_layer),
+            ("primary_enter_goes_to_the_projects_chat_and_gives_its_agent_the_keys", State::primary_enter_goes_to_the_projects_chat_and_gives_its_agent_the_keys),
+            ("primary_enter_asks_before_it_starts_a_projects_chat_on_the_hub_and_then_goes_to_it", State::primary_enter_asks_before_it_starts_a_projects_chat_on_the_hub_and_then_goes_to_it),
+            ("no_project_is_sent_to_a_daemon_whose_hello_does_not_keep_projects", State::no_project_is_sent_to_a_daemon_whose_hello_does_not_keep_projects),
         ] {
             if self.outcome.as_ref().is_some_and(|r| r.is_ok()) {
                 let result = match self.app.state.as_mut() {
@@ -339,7 +345,7 @@ fn a_close_request_cuts_in_first(
 }
 
 fn run_state_fixtures(state: &mut State) -> Result<()> {
-    let fixtures: [(&str, fn(&mut State) -> Result<()>); 112] = [
+    let fixtures: [(&str, fn(&mut State) -> Result<()>); 113] = [
         // First: the window's start-up picture is still the preview's.
         (
             "primary_u_over_the_start_picture_says_the_preview_shows_no_file",
@@ -537,6 +543,7 @@ fn run_state_fixtures(state: &mut State) -> Result<()> {
         ("the_wheel_scrolls_the_pane_a_click_into_the_page_left", State::the_wheel_scrolls_the_pane_a_click_into_the_page_left),
         ("a_click_into_the_home_page_moves_no_focus", State::a_click_into_the_home_page_moves_no_focus),
         ("under_a_project_the_overview_names_the_project_open_and_the_shown_sessions_row_shows_its_panes", State::under_a_project_the_overview_names_the_project_open_and_the_shown_sessions_row_shows_its_panes),
+        ("a_chat_that_existed_is_shown_and_the_status_line_says_it_was_there", State::a_chat_that_existed_is_shown_and_the_status_line_says_it_was_there),
     ];
     // Every fixture runs and reports; the child fails after the last if any failed.
     let mut failed = Vec::new();

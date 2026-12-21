@@ -1,0 +1,166 @@
+//! The Projects mode's keys that reach a daemon: placing a session in a project, and going to a project's chat or asking to
+//! start one. What is held and which daemons keep projects are `projects.rs`'s.
+
+use super::*;
+use crate::net::transport::{WorkspaceInfo, WorkspacePlacedInfo};
+
+/// The words where the place key finds no project to offer.
+const NO_PROJECTS: &str = "no projects are listed to place it in";
+
+impl State {
+    /// The words over the navigation pane while a session is held for placing.
+    pub(in crate::ui) fn placing_words(&self) -> Option<String> {
+        self.projects.held().map(|held| format!("placing {}", held.label))
+    }
+
+    /// `projects.place`. On a session's row it holds that session; with one held, a project's row or a row inside it places it
+    /// there, and the Sandbox takes it out of its project. Any other row says what the key takes and changes nothing.
+    pub(in crate::ui) fn projects_place_key(&mut self) {
+        let (rows, at) = (self.nav.tree().rows(), self.nav.tree().selected());
+        let Some(row) = rows.get(at) else { return };
+        if row.node.kind == "session" {
+            let field = |key| row.node.payload.get(key).and_then(|v| v.as_str()).unwrap_or_default().to_string();
+            return self.hold_session(field("host"), field("workspace_id"));
+        }
+        let project = match project_node(rows, at) {
+            Some(node) => Some(node),
+            None if row.node.kind == "projects_sandbox" => None,
+            None => {
+                let what = self.projects.held().map_or("put the cursor on a session to hold it for placing".to_string(), |held| {
+                    format!("put the cursor on a project to place {} there, or on the Sandbox to take it out of its project", held.label)
+                });
+                return self.say(what);
+            }
+        };
+        let Some(held) = self.projects.held().cloned() else { return self.say("put the cursor on a session to hold it for placing") };
+        let project = match project.map(|node| self.projects.project(&self.projects_hub(), &node)) {
+            Some(None) => return self.say(NO_PROJECTS),
+            found => found.flatten().map(|(project, _)| project),
+        };
+        let sent = self.send_to(&held.host, OutgoingReq::WorkspacePlace { workspace_id: held.workspace_id, project });
+        self.projects.let_go();
+        if let Err(e) = sent {
+            tracing::warn!(target: "sot::ui::nav::projects", error = %e, host = %held.host, "drop workspace.place request; channel closed");
+            return self.say(format!("{} was not placed · channel closed", held.label));
+        }
+        self.window.request_redraw();
+    }
+
+    /// Holds a listed session for placing and puts the cursor on the project it is suggested, else on its own; a refusal says
+    /// why and leaves what was held.
+    fn hold_session(&mut self, host: HostKey, workspace_id: String) {
+        let computers = self.projects_computers();
+        let Some((label, chat)) = self.listed_session(&host, &workspace_id).map(|w| (shown_name(w).to_string(), w.project_chat)) else { return };
+        if !self.projects.keeps(&host) {
+            let computer = host_label(&self.hosts.declared_host, &host);
+            return self.say(format!("{computer}'s daemon is older than this window and keeps no project for a session"));
+        }
+        if chat {
+            return self.say("a project's chat stays in its project");
+        }
+        let hub = self.projects_hub();
+        if !self.projects.lists_projects(&hub) {
+            return self.say(NO_PROJECTS);
+        }
+        let [place, let_go] = [Action::ProjectsPlace, Action::Cancel].map(|a| self.bindings.first_label(a));
+        self.say(format!("placing {label}: {place} on a project places it there, on the Sandbox takes it out of its project; {let_go} lets it go"));
+        if let Some(way) = self.projects.aim(&hub, &computers, &host, &workspace_id).and_then(|node| self.projects.select(&node, false)) {
+            self.projects_open_to(&way);
+        }
+        self.projects.hold(Held { host, workspace_id, label });
+    }
+
+    /// The daemon's answer to a place: what was done, or its words. The session's row moves with the list its
+    /// `workspace.changed` asks for.
+    pub(in crate::ui) fn on_workspace_placed(&mut self, host: &HostKey, result: Result<WorkspacePlacedInfo, String>) {
+        let info = match result {
+            Ok(info) => info,
+            Err(words) => return self.say(words),
+        };
+        let label = self.listed_session(host, &info.workspace_id).map_or(info.slug.clone(), |w| shown_name(w).to_string());
+        self.say(match info.project {
+            Some(project) => format!("placed {label} in {}", self.projects.name_of(&project)),
+            None => format!("took {label} out of its project"),
+        });
+    }
+
+    /// `projects.chat`: to the chat of the project the cursor is on or inside, its agent pane taking the keys, or the question
+    /// that starts one on the hub.
+    pub(in crate::ui) fn projects_chat_key(&mut self) {
+        let Some(node) = project_node(self.nav.tree().rows(), self.nav.tree().selected()) else {
+            return self.say("put the cursor on a project to go to its chat");
+        };
+        let state = self.projects_hub();
+        let (Ok(hub), Some((project, name))) = (self.hub_host(), self.projects.project(&state, &node)) else {
+            return self.say(self.projects.no_chat(&state, None).unwrap_or_default());
+        };
+        if state == Hub::Up {
+            let chat = self.row_directory.rows(&hub).and_then(|rows| rows.iter().find(|w| w.project_chat && w.project.as_ref() == Some(&project)));
+            if let Some(id) = chat.map(|w| w.workspace_id.clone()) {
+                match self.row_directory.resolve(&hub, &id) {
+                    Ok(target) => {
+                        self.switch_to_resolved_workspace(target, true);
+                        self.give_shown_agent_the_keys();
+                    }
+                    Err(reason) => self.refuse_result(&reason),
+                }
+                return;
+            }
+        }
+        if let Some(words) = self.projects.no_chat(&state, Some(&hub)) {
+            return self.say(words);
+        }
+        let [claude, codex] = [Action::ProjectsChatClaude, Action::ProjectsChatCodex].map(|a| self.bindings.first_label(a));
+        let line = format!(
+            "start a chat for {} on {}? {claude}: Claude · {codex}: Codex · any other key cancels",
+            if name.is_empty() { &node } else { &name },
+            host_label(&self.hosts.declared_host, &hub),
+        );
+        let effect = self.focus_prompts.open_chat_start(ChatStart { hub, project, name }, line);
+        self.apply_prompt_effect(effect);
+    }
+
+    /// The question's answer: the hub is asked to make the project's chat with this agent, in a folder it names itself, so the
+    /// request carries no folder and no label. What the key checked is checked again, since the hub may have gone meanwhile.
+    pub(in crate::ui) fn start_projects_chat(&mut self, agent: &str) {
+        let Some(ChatStart { hub, project, name }) = self.focus_prompts.take_chat_start() else { return };
+        if let Some(words) = self.projects.no_chat(&self.projects_hub(), Some(&hub)) {
+            return self.say(words);
+        }
+        let shown = if name.is_empty() { project.node.clone() } else { name.clone() };
+        let sent = self.send_to(
+            &hub,
+            OutgoingReq::WorkspaceCreate {
+                label: String::new(),
+                project_root: String::new(),
+                autostart_claude: agent == "claude",
+                agent: agent.to_string(),
+                account: None,
+                project: Some(project),
+                project_chat: true,
+                project_name: name,
+            },
+        );
+        if let Err(e) = sent {
+            tracing::warn!(target: "sot::ui::nav::projects", error = %e, %hub, "drop workspace.create request; channel closed");
+            return self.say("create failed · channel closed");
+        }
+        self.selected.note_create_requested(std::time::Instant::now());
+        self.say(format!("starting the chat for {shown} on {}…", host_label(&self.hosts.declared_host, &hub)));
+    }
+
+    /// The session a computer lists by this id.
+    fn listed_session(&self, host: &HostKey, workspace_id: &str) -> Option<&WorkspaceInfo> {
+        self.row_directory.rows(host)?.iter().find(|w| w.workspace_id == workspace_id)
+    }
+
+    fn say(&mut self, words: impl Into<String>) {
+        self.status.set(words.into());
+        self.window.request_redraw();
+    }
+}
+
+/// The name a session is said by: its label, or its slug when it has none.
+fn shown_name(w: &WorkspaceInfo) -> &str {
+    if w.label.is_empty() { &w.slug } else { &w.label }
+}

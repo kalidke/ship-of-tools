@@ -9,8 +9,18 @@ pub(in crate::ui) enum NavPrompt {
     CreateFile { dir_node_id: String, input: String },
     ConfirmDelete { node_id: String, label: String },
     ConfirmQuit { keep: bool },
+    /// Start a project's chat: its answers are Claude and Codex, and `line` is the question with their keys.
+    StartChat { start: ChatStart, line: String },
     /// The raw/original pixel size in nanometers, sent without conversion.
     ScaleEntry { node_id: String, input: String },
+}
+
+/// The chat a question asks to start: the hub, the project as it is told and its name (empty when it has none).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::ui) struct ChatStart {
+    pub(in crate::ui) hub: HostKey,
+    pub(in crate::ui) project: sot_protocol::ProjectRef,
+    pub(in crate::ui) name: String,
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -62,6 +72,18 @@ impl FocusPrompts {
         let effect = PromptEffect::message(format!("delete {label}? [y/N]"));
         self.nav_prompt = Some(NavPrompt::ConfirmDelete { node_id, label });
         effect
+    }
+    pub(in crate::ui) fn open_chat_start(&mut self, start: ChatStart, line: String) -> PromptEffect {
+        let effect = PromptEffect::message(line.clone());
+        self.nav_prompt = Some(NavPrompt::StartChat { start, line });
+        effect
+    }
+    /// The chat the standing question asks to start, the question closed.
+    pub(in crate::ui) fn take_chat_start(&mut self) -> Option<ChatStart> {
+        match self.nav_prompt.take_if(|p| matches!(p, NavPrompt::StartChat { .. })) {
+            Some(NavPrompt::StartChat { start, .. }) => Some(start),
+            _ => None,
+        }
     }
     pub(in crate::ui) fn push_char(&mut self, c: char) -> bool {
         match self.nav_prompt.as_mut() {
@@ -130,6 +152,7 @@ impl FocusPrompts {
             Some(NavPrompt::ConfirmDelete { .. }) => "delete · cancelled",
             Some(NavPrompt::ConfirmQuit { .. }) => "quit · cancelled",
             Some(NavPrompt::ScaleEntry { .. }) => "pixel size · cancelled",
+            Some(NavPrompt::StartChat { .. }) => "project's chat · cancelled",
             _ => "new file · cancelled",
         };
         self.nav_prompt = None;

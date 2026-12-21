@@ -179,6 +179,30 @@ placed in a project that is not in the list the hub gave, one you can no longer 
 `Enter` on a session shows it, wherever it is listed, and the window stays in Projects mode; `f` shows
 the session's files.
 
+#### Place a session in a project
+
+Which project a session works for is yours to say; nothing places a session by itself. Put the cursor on the session
+and press `Ctrl+Shift+p` (`Cmd+Shift+p` on macOS). The border of the pane says `placing` and the session's name, and the cursor goes to the project
+the hub suggests for it, or to the project it is in. Move to the project you want and press the same key again: the session
+is then listed under that project's `Chats`. On the `Sandbox` row the key takes the session out of its project. `Escape` lets the
+session go and changes nothing, and so does leaving the mode; every other key works as usual meanwhile. The
+session's own computer keeps its project, so it is the same after that computer's daemon restarts and in
+every window.
+
+A session of a computer whose daemon is older than this stays in the Sandbox, since that daemon cannot keep a project for it, and the
+key says so. A project's chat (below) stays in its project.
+
+#### A project's chat
+
+`Ctrl+Enter` (`Cmd+Enter` on macOS) on a project, or on any row inside one, goes to the project's chat, and its agent has the keys.
+Where the project has none, the window asks on one line whether to start one: `Enter` starts it with Claude, `Ctrl+Enter` with
+Codex, and any other key cancels.
+
+The chat is a session of its own on your hub, one for each project, in a folder the hub's daemon makes in your
+home folder, `sot-projects`, that only you can open. It is an agent to talk to about the project, and only you see it. It is not the project's Slack channel,
+which the [Chat drawer](chat.md) shows. Where your hub is a Windows computer, no project's chat is made yet, because its
+folder cannot yet be made yours alone there; the status line says so.
+
 The keys are the tree's own: `ArrowUp` and `ArrowDown` move by row, `ArrowRight` opens a row and,
 on an open one, goes in, `ArrowLeft` closes an open row and otherwise goes to its parent, and
 `Enter` on a row that is not a session does what `ArrowRight` does. `Shift+ArrowLeft` and

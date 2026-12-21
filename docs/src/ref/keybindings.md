@@ -213,6 +213,8 @@ Normal text entry and terminal-application controls retain their own input handl
 | `files.pin` | `Shift+p` | Keep the selected file in preview while browsing. Unpin returns to the pinned file. |
 | `mode.hosts` | `h` | Browse backend hosts. |
 | `mode.projects` | `p` | Browse the shared workspace's projects with your sessions in them, and a Sandbox holding every other session. |
+| `projects.place` | `Primary+Shift+p` | Hold the session under the cursor to place it in a project; with one held, place it in the project under the cursor, or on the Sandbox take it out of its project. Escape lets it go. |
+| `projects.chat` | `Primary+Enter` | Go to the chat of the project the cursor is on or inside; where it has none, ask to start one on the hub. |
 | `files.toggle_hidden` | `.` | Show or hide dotfiles. |
 | `session.destroy` | `Primary+Shift+x` | Press twice to destroy the selected session. Any other command cancels confirmation. Destroying the session in view moves the view to the next session in the Sessions list, which runs across computers: the one below it, else the one above, or the empty default view when no session remains. |
 | `file.open` | `Primary+o` | Open HTML, video or an interactive document in the browser; Julia files open in Pluto. |
@@ -274,6 +276,8 @@ Normal text entry and terminal-application controls retain their own input handl
 | `help.cheatsheet` | `Primary+p` | Write a printable page of every listed action and its loaded shortcuts, and open it in the browser (print or save as PDF there). |
 | `help.close` | `Escape` | Return to work in the Help drawer. |
 | `files.confirm_delete` | `y` / `Shift+y` | Delete the file named in the confirmation prompt. Any other key cancels. |
+| `projects.chat_claude` | `Enter` | Start the project's chat with Claude Code. Any key the question does not name cancels. |
+| `projects.chat_codex` | `Primary+Enter` | Start the project's chat with Codex. Any key the question does not name cancels. |
 | `edit.confirm_discard` | `y` / `Shift+y` / `Escape` / `Primary+e` | Discard unsaved edits and close the editor. Another key returns to editing. |
 | `edit.reload` | `r` / `Shift+r` | Discard this edit buffer and reload the externally changed file. |
 | `edit.keep` | `k` / `Shift+k` | Dismiss the external-change warning and continue editing. |

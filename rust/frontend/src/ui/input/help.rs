@@ -28,6 +28,7 @@ pub enum Confirmation {
     #[default]
     None,
     Delete,
+    ChatStart,
     Discard,
     Stale,
 }
@@ -61,6 +62,8 @@ pub struct Context {
     /// Quit) and the preview pane's Escape (Restore, then Reading) run, which is also what the view takes from the page
     /// (`web_chords`).
     pub web_page: bool,
+    /// The Projects mode holds a session for placing.
+    pub placing: bool,
 }
 /// Who the drawer's keys, paste, wheel and line scroll reach: the one decision every handler matches, with no
 /// wildcard. Only `Repl` reaches the REPL's draft and scrollback; `Chat` reaches the chat's reading keys and its draft;
@@ -96,6 +99,13 @@ impl Context {
     pub fn web_chords() -> Self {
         Self { pane: Pane::Preview, web_page: true, restore: true, ..Self::default() }
     }
+    /// `input.cancel` lets the held session go here, before `pane.restore` and the pane's own way back: in the navigation pane
+    /// and the preview's, a page there included, and in any other pane but Help where a layer would be undone. A program's
+    /// pane with nothing to undo, an editor, a prompt and the picker keep their own Escape.
+    pub fn lets_go(&self) -> bool {
+        self.placing && !(self.editing || self.prompt || self.picker)
+            && (matches!(self.pane, Pane::Nav | Pane::Preview) || self.restore && self.pane != Pane::Help)
+    }
     pub fn allows(&self, action: Action) -> bool {
         use Scope::*;
         if self.confirmation != Confirmation::None {
@@ -103,11 +113,19 @@ impl Context {
                 Global => true,
                 Workspace => !self.editing && !self.workspace_locked,
                 DeleteConfirm => self.confirmation == Confirmation::Delete,
+                ChatStart => self.confirmation == Confirmation::ChatStart,
                 DiscardConfirm => self.confirmation == Confirmation::Discard,
                 StaleEdit => self.confirmation == Confirmation::Stale,
-                Modal => self.confirmation == Confirmation::Delete,
+                Modal => matches!(self.confirmation, Confirmation::Delete | Confirmation::ChatStart),
                 _ => false,
             };
+        }
+        if self.lets_go() {
+            match action {
+                Action::Cancel => return true,
+                Action::RestoreLayout | Action::ReturnNav => return false,
+                _ => {}
+            }
         }
         if self.web_page && self.pane == Pane::Preview && !matches!(action.spec().scope, Global | Quit | Restore | Reading) {
             return false;
@@ -130,6 +148,7 @@ impl Context {
             Quit => !self.editing && !self.picker && !self.prompt && !matches!(self.pane, Pane::Agent | Pane::Terminal),
             FileNav => nav && file,
             Files => nav && self.mode == Mode::Files,
+            Projects => nav && self.mode == Mode::Projects,
             FilesOrPicker => (nav && self.mode == Mode::Files) || (self.pane == Pane::Nav && self.picker),
             Navigation => nav || self.picker,
             Session => nav && self.mode == Mode::Sessions && self.session,
@@ -156,7 +175,7 @@ impl Context {
             Modal => self.editing || self.picker || self.prompt,
             Prompt => self.prompt,
             Help => self.pane == Pane::Help,
-            DeleteConfirm | DiscardConfirm | StaleEdit => false,
+            DeleteConfirm | ChatStart | DiscardConfirm | StaleEdit => false,
         }
     }
     /// Does the focused pane consume typed characters? Agent, terminal and
@@ -211,6 +230,7 @@ impl Context {
     pub fn note(&self) -> &'static str {
         match self.confirmation {
             Confirmation::Delete => return "Confirm deletion of the named file, or press another key to cancel.",
+            Confirmation::ChatStart => return "Start the project's chat with the agent of your choice, or press another key to cancel.",
             Confirmation::Discard => return "Confirm discarding unsaved edits, or press another key to keep editing.",
             Confirmation::Stale => return "The file changed on disk. Reload it or keep editing before other editor commands are available.",
             Confirmation::None => {}
