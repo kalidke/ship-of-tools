@@ -4312,3 +4312,19 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       new file among them in its Linux job; `main` took the two commits by fast-forward and the push ended at
       08:24. From the brief's sending to `main`: 62 minutes (the build with its checks and the window run 36,
       the reading, the records and the push of the branch 2, the gate and the hosted run 22, the push 2).
+- The manual's five pictures of the Chat setup, taken again, 2026-12-21, one commit by one builder from a written
+    brief. No reviewer; the maintaining session looked at each picture.
+    - The five stills dated from before a pane's title stayed on its top border while the pane has the keys
+      (CHAT-TITLE-COVERED-WHILE-THE-PANEL-HAS-THE-KEYS), and the manual's page tells its screens apart by that
+      line. The brief was written at 08:27 and the builder reported at 08:40 with the stills taken by the
+      manual's own script from a release build, and no sentence of the page changed, since its words already
+      fit. Four stills were right. The one that shows the preview pane had lost the README's formula and
+      changed its font, both from the build computer: a fresh checkout has no modules for the math helper, and
+      that computer's first sans-serif font is another. It was sent back at 08:43 and came at 08:46 with both
+      set for the run, the still matching the old one but for the border, and the two requirements written
+      into the page that says how the stills are taken.
+    - The scoped local gate was green at 08:52; a change of pictures and pages starts no hosted Rust run. `main`
+      took the commit by fast-forward and the push ended at 08:53. From the brief to `main`: 26 minutes (the
+      first take 13, the look 3, the second take 3, the sweep and the push of the branch 1, the gate 5, the
+      push 1). Not done: the manual's own build was not run on the build computer, and the stills were not
+      passed through the image optimizer.
