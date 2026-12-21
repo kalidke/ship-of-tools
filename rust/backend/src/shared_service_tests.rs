@@ -1479,6 +1479,25 @@ async fn the_page_verb_and_the_windows_op_give_one_answer() {
     assert_eq!((short["unchanged"].clone(), suggested(&short)), (json!(true), suggestion));
 }
 
+/// The answer's nodes carry their places as the crate's one function lists them: the first project's repository, nothing for
+/// a node with none, and none in the answer that says `unchanged`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_projects_answer_carries_each_nodes_places() {
+    let mut records = projects();
+    records.push(record("pointer", POINTER_B, json!({ "node": NODE_A, "type": "folder", "role": "data", "address": "/srv/data/run3" })));
+    records.push(record("pointer", POINTER_C, json!({ "node": NODE_A, "type": "folder", "role": "data", "address": "/srv/data/run2", "state": "ended" })));
+    let server = fake(recording(whole_with(records), Arc::new(AtomicBool::new(true)), None)).await;
+    let (_dir, service) = ready(&server).await;
+    let full = tree(&service, json!({})).await;
+    assert_eq!(full["nodes"][NODE_A]["places"], json!([
+        { "pointer": POINTER, "group": "code", "type": "repository", "address": "forge.example/acme/widget", "opens": true },
+        { "pointer": POINTER_B, "group": "data", "type": "folder", "address": "/srv/data/run3", "opens": true },
+    ]), "{full}");
+    assert_eq!((full["nodes"][NODE_B]["name"].as_str(), full["nodes"][NODE_B].get("places")), (Some("Other"), None));
+    let short = tree(&service, json!({ "after": full["revision"] })).await;
+    assert_eq!((short["unchanged"].clone(), short.get("nodes")), (json!(true), None));
+}
+
 /// A checkout in a folder of its own whose `origin` is `url`, made with git itself.
 fn checkout(url: &str) -> tempfile::TempDir {
     let dir = tempfile::Builder::new().prefix("sot-suggested-").tempdir().unwrap();

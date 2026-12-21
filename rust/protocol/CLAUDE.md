@@ -458,23 +458,33 @@ name is in this crate's one op table.
     contract) has a word of its own: `HelloRes.keeps_page_slots`, defaulted and left out when false, since the candidate before
     the places answers `takes_shown` and drops the slot (`a_hello_reply_without_keeps_page_slots_reads_false`).
 
-19. **The shared workspace's seven ops are in the one table, their payloads raw JSON.** `shared.join` (`{"invitation"}`, an
+19. **The shared workspace's eight ops are in the one table, their payloads raw JSON.** `shared.join` (`{"invitation"}`, an
     invitation's text; the reply `{ok, workspace, member}` or `{error}` with words that never hold the invitation),
     `shared.status` (`{}`; the reply `{line}`), `shared.node` (`{type, name}`; the reply `{ok, node}` or `{error}`) and
     `shared.invite` (`{node, level, name, days?}`; the reply `{ok, invitation}`, which holds the invitation's one-time
     code and is never logged, or `{error}`), and a session's two, `shared.row_read` (`{by: {row}, project?, here?}`; the reply
     `{ok, workspace, me, connected, settable, server_revision, records, names, waiting, conflicts, refused}` or `{error}`) and `shared.row_change`
     (`{by: {row}, sets}`; the reply `{ok, change_id, sets, applied, conflicts}`, or `{error}` with `queued: true` for
-    a change sent and not yet answered), and a window's one, `shared.projects` (`{after?}`, the revision the asker holds;
+    a change sent and not yet answered), and a window's two, `shared.projects` (`{after?}`, the revision the asker holds;
     the reply `{ok, revision, server_revision, connected, workspace, workspace_name?, chosen, top, others, nodes, suggested}`, `{ok, revision,
     unchanged: true, connected, suggested}` when `after` is the copy's revision, or `{error, code?}`; `suggested` is a list of
     `{workspace_id, node}`, a daemon's own sessions with no project paired with the project that holds their folder, and is
-    missing from an older daemon's answer), declared in `ops/mod.rs` with no typed struct, as `agent.join` is;
+    missing from an older daemon's answer; a node of `nodes` is `{name, type, parts, places?}`, `places` left out when it has
+    none, each place `{pointer, group, type, address, path?, opens}`: the pointer's id, the group `code`, `data`, `results` or
+    `references`, the pointer's type, address and path as shown text, and whether a pointer of that type can open as a folder at
+    all) and `shared.open_place` (`{pointer}`, a listed place's pointer id; the
+    reply `{ok, opened: true, workspace_id, node_id, folder}`, the session that is the project's chat, the node its files
+    list with an ordinary `tree.children`, and the folder of the daemon's computer it leads to; `{ok, opened: false, why,
+    words?}` for a place that does not open there, `why` one of `not_listed`, `no_chat`, `not_a_folder`, `no_folder`,
+    `no_checkout`, `slow`, `in_the_way` (the one with `words`) and `not_built`, a reader keeping one it does not know as it is; or
+    `{error, code}` with the page verbs' `not_joined`, `bad_request` or `handler_error`), declared in `ops/mod.rs` with no typed struct, as `agent.join` is;
     every member of `shared.projects`'s answer is optional to its reader and a member it does not know is ignored, so
-    the op adds no protocol number, and a daemon built before it answers `{"error": "unknown op: shared.projects"}`.
-    The handlers of all seven are the daemon's shared service's (`rust/shared/CLAUDE.md`, guarantees 16, 19, 20, 21 and 22);
+    the op adds no protocol number, and a daemon built before it answers `{"error": "unknown op: shared.projects"}`, as one
+    built before `shared.open_place` answers `{"error": "unknown op: shared.open_place"}`, which is also what this daemon answers
+    until its handler lands.
+    The handlers of the other seven are the daemon's shared service's (`rust/shared/CLAUDE.md`, guarantees 16, 19, 20, 21 and 22);
     `shared.projects` answers `{error, code}` with the page verbs' `not_joined` while nothing is joined or running, and the table's
-    first-frame test covers all seven with every other op (`ops/op_table_tests.rs`: `the_projects_read_is_a_shared_op_of_the_table`). Limit: no decoder here bounds the invitation; the CLI reads at most
+    first-frame test covers all eight with every other op (`ops/op_table_tests.rs`: `the_projects_read_is_a_shared_op_of_the_table`, `the_open_place_op_is_a_shared_op_of_the_table`). Limit: no decoder here bounds the invitation; the CLI reads at most
     8 KiB and the service decodes it with the crate's grammar.
 20. **A session's project and widget are two defaulted fields of a declared session, each type with its one bound function.**
     `ops/project_widget.rs`. `ProjectRef {workspace, node}` names a project of a shared workspace by the workspace's id

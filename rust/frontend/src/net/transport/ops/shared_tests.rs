@@ -41,13 +41,13 @@ fn a_tree_answer_is_read_whole_and_a_short_answer_reads_with_defaults() {
     assert_eq!((tree.revision, tree.server_revision, tree.connected, tree.workspace.as_str(), tree.chosen), (41, Some(10), true, "w1", true));
     assert_eq!(tree.workspace_name, "Lab");
     assert_eq!((tree.top.as_slice(), tree.others.as_slice()), (["b".to_string(), "a".to_string()].as_slice(), ["z".to_string()].as_slice()));
-    assert_eq!(tree.nodes["a"], ProjectNode { name: "Alpha".into(), kind: "project".into(), parts: vec!["c".into()] });
+    assert_eq!(tree.nodes["a"], ProjectNode { name: "Alpha".into(), kind: "project".into(), parts: vec!["c".into()], places: vec![] });
     assert_eq!(tree.nodes["b"].kind, "paper");
     // What an older or a later peer leaves out reads as its default, and a member it adds is ignored.
     let SharedProjectsReply::Tree(short) = answer(json!({ "ok": true, "revision": 3, "top": ["a"], "added_later": [1], "nodes": { "a": { "name": "A", "extra": 1 } } })) else { panic!("a tree") };
     assert_eq!((short.revision, short.server_revision, short.connected, short.chosen, short.workspace.as_str()), (3, None, false, false, ""));
     assert_eq!(short.workspace_name, "", "a daemon that sends no name, or a copy that holds none");
-    assert_eq!(short.nodes["a"], ProjectNode { name: "A".into(), kind: String::new(), parts: vec![] });
+    assert_eq!(short.nodes["a"], ProjectNode { name: "A".into(), kind: String::new(), parts: vec![], places: vec![] });
     // A server revision the hub has not been told is null.
     let SharedProjectsReply::Tree(unknown) = answer(json!({ "ok": true, "revision": 3, "server_revision": null })) else { panic!("a tree") };
     assert_eq!(unknown.server_revision, None);
@@ -74,6 +74,72 @@ fn the_suggestions_are_read_from_both_answers_and_an_older_daemon_has_none() {
     assert!(older.suggested.is_empty());
     let SharedProjectsReply::Unchanged { suggested, .. } = answer(json!({ "ok": true, "revision": 1, "unchanged": true, "suggested": "no" })) else { panic!("unchanged") };
     assert!(suggested.is_empty(), "a member that is no list is no suggestion");
+}
+
+/// A place is read member by member of the list: one that does not read is no place, and its neighbors, its node and the
+/// other nodes read as before; a list that is no list is none.
+#[test]
+fn a_place_that_does_not_read_is_skipped_and_its_neighbors_are_read() {
+    let good = json!({ "pointer": "p1", "group": "code", "type": "repository", "address": "forge.example/acme/widget", "path": "analysis", "opens": true });
+    let last = json!({ "pointer": "p2", "group": "later-group", "type": "web page", "address": "https://forge.example/x", "opens": false, "later": 1 });
+    let mut broken = vec![json!("x"), json!(null), json!({})];
+    for (member, wrong) in [("pointer", json!(1)), ("group", json!([])), ("type", json!(null)), ("address", json!({})), ("path", json!(3)), ("opens", json!("yes"))] {
+        let mut place = good.clone();
+        place[member] = wrong;
+        broken.push(place);
+        if member != "path" {
+            let mut place = good.clone();
+            place.as_object_mut().unwrap().remove(member);
+            broken.push(place);
+        }
+    }
+    let places: Vec<_> = [vec![good], broken, vec![last]].concat();
+    let SharedProjectsReply::Tree(tree) = answer(json!({ "ok": true, "revision": 1, "nodes": {
+        "a": { "name": "Atlas", "type": "project", "parts": ["b"], "places": places },
+        "b": { "name": "Beacon", "type": "project", "places": "no" },
+        "c": { "name": "Crane", "places": null },
+    } })) else { panic!("a tree") };
+    assert_eq!(tree.nodes["a"], ProjectNode { name: "Atlas".into(), kind: "project".into(), parts: vec!["b".into()], places: vec![
+        ProjectPlace { pointer: "p1".into(), group: "code".into(), kind: "repository".into(), address: "forge.example/acme/widget".into(), path: Some("analysis".into()), opens: true },
+        ProjectPlace { pointer: "p2".into(), group: "later-group".into(), kind: "web page".into(), address: "https://forge.example/x".into(), path: None, opens: false },
+    ] });
+    assert_eq!((tree.nodes["b"].name.as_str(), tree.nodes["b"].places.as_slice()), ("Beacon", [].as_slice()));
+    assert_eq!((tree.nodes["c"].name.as_str(), tree.nodes["c"].places.as_slice()), ("Crane", [].as_slice()));
+}
+
+/// The open's reply, through the event that names the pointer asked: opened with all three members, shut with the daemon's
+/// reason whatever it is, an older daemon, one with nothing joined, and any other error or shape in words.
+#[test]
+fn an_open_place_reply_reads_as_opened_shut_older_or_refused() {
+    let opened = |payload: serde_json::Value| {
+        let (evt_tx, evt_rx) = std::sync::mpsc::channel();
+        let mut pending = HashMap::from([(1, PendingKind::SharedOpenPlace { pointer: "p1".into() })]);
+        handle_response_frame(Frame::res(1, op::SHARED_OPEN_PLACE, payload), None, &mut pending, &evt_tx, &"h".to_string());
+        let mut events: Vec<_> = evt_rx.try_iter().collect();
+        match (events.pop(), events.len()) {
+            (Some((host, IncomingEvt::SharedOpenPlace { pointer, reply })), 0) if host == "h" && pointer == "p1" => reply,
+            other => panic!("one event for the pointer: {other:?}"),
+        }
+    };
+    let whole = json!({ "ok": true, "opened": true, "workspace_id": "ws-a", "node_id": "files:data/run3-1a2b3c4d", "folder": "/srv/data/run3", "later": 1 });
+    assert_eq!(opened(whole.clone()), OpenPlaceReply::Opened { workspace_id: "ws-a".into(), node_id: "files:data/run3-1a2b3c4d".into(), folder: "/srv/data/run3".into() });
+    let shut = |why: &str, words: &str| OpenPlaceReply::Shut { why: why.into(), words: words.into() };
+    assert_eq!(opened(json!({ "ok": true, "opened": false, "why": "no_folder" })), shut("no_folder", ""));
+    assert_eq!(opened(json!({ "ok": true, "opened": false, "why": "in_the_way", "words": "a file stands at data/x" })), shut("in_the_way", "a file stands at data/x"));
+    assert_eq!(opened(json!({ "ok": true, "opened": false, "why": "a_later_reason" })), shut("a_later_reason", ""));
+    assert_eq!(opened(json!({ "error": "unknown op: shared.open_place" })), OpenPlaceReply::Unsupported);
+    assert_eq!(opened(json!({ "error": "no shared workspace", "code": "not_joined" })), OpenPlaceReply::NotJoined("no shared workspace".into()));
+    assert_eq!(opened(json!({ "error": "shared.open_place takes a `pointer` as text", "code": "bad_request" })), OpenPlaceReply::Refused("shared.open_place takes a `pointer` as text [bad_request]".into()));
+    let mut unreadable = vec![json!({}), json!({ "ok": true }), json!({ "ok": true, "opened": false }), json!({ "ok": false, "opened": false, "why": "no_folder" })];
+    for member in ["workspace_id", "node_id", "folder"] {
+        let mut short = whole.clone();
+        short.as_object_mut().unwrap().remove(member);
+        unreadable.push(short);
+    }
+    for payload in unreadable {
+        let OpenPlaceReply::Refused(words) = opened(payload.clone()) else { panic!("refused: {payload}") };
+        assert!(words.contains("shared.open_place could not be read"), "{payload}: {words}");
+    }
 }
 
 /// An older daemon's unknown-op answer is the window's cue that the hub is older, and no other error reads as it; a daemon

@@ -22,6 +22,12 @@ fn the_projects_read_is_a_shared_op_of_the_table() {
 }
 
 #[test]
+fn the_open_place_op_is_a_shared_op_of_the_table() {
+    assert_eq!(op::SHARED_OPEN_PLACE, "shared.open_place");
+    assert!(op::ALL.contains(&op::SHARED_OPEN_PLACE));
+}
+
+#[test]
 fn the_place_of_a_session_in_a_project_is_an_op_of_the_table() {
     assert_eq!(op::WORKSPACE_PLACE, "workspace.place");
     assert!(op::ALL.contains(&op::WORKSPACE_PLACE));

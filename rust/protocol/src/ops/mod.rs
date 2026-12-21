@@ -601,6 +601,11 @@ pub mod op {
     /// or `{"ok": true, "revision", "unchanged": true}` when `after` is the copy's revision, or `{"error": <words>,
     /// "code"?}` (`not_joined` while nothing is joined or running). Every member of an answer is optional to its reader.
     pub const SHARED_PROJECTS: &str = "shared.projects";
+    /// A window opens one place of a project, a pointer that `shared.projects` listed, as files of the project's chat:
+    /// payload `{"pointer"}`, the pointer's id. Reply `{"ok": true, "opened": true, "workspace_id", "node_id", "folder"}`,
+    /// the chat's session and the node its files list; `{"ok": true, "opened": false, "why", "words"?}` for a place that
+    /// does not open on this computer; or `{"error": <words>, "code"}` with the page verbs' codes.
+    pub const SHARED_OPEN_PLACE: &str = "shared.open_place";
 
     /// The frame behind a `handoff` hello on a dedicated lease connection: the window claims this
     /// daemon. Payload [`crate::ops::FeLeaseReq`]; reply [`crate::ops::FeLeaseRes`].

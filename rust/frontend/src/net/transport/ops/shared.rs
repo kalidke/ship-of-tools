@@ -1,6 +1,8 @@
 //! shared.projects: the window's read of the hub's project tree (wire's guarantee 19). The request carries the revision the
 //! window holds; the reply is one `IncomingEvt::SharedProjects`. The payloads are raw JSON, as the other shared ops' are, so
 //! this file is the window's one reader of the answer: every member is optional and one it does not know is ignored.
+//! shared.open_place: the window's ask that the hub open one place of a project as files of the project's chat; the reply is
+//! one `IncomingEvt::SharedOpenPlace`.
 
 use super::*;
 use std::collections::BTreeMap;
@@ -53,6 +55,34 @@ pub(crate) struct ProjectNode {
     pub(crate) kind: String,
     /// The ids of its parts, in order.
     pub(crate) parts: Vec<String>,
+    /// Its places, in the order the daemon lists them; none from an older daemon.
+    #[serde(deserialize_with = "lenient_places")]
+    pub(crate) places: Vec<ProjectPlace>,
+}
+
+/// One place of a node: a pointer of the shared workspace, in one of the daemon's groups.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+pub(crate) struct ProjectPlace {
+    /// The pointer's id, to send in a `shared.open_place`.
+    pub(crate) pointer: String,
+    /// `code`, `data`, `results` or `references`.
+    pub(crate) group: String,
+    /// The pointer's type word, such as `folder` or `repository`.
+    #[serde(rename = "type")]
+    pub(crate) kind: String,
+    pub(crate) address: String,
+    /// The folder of a repository it names, none for the whole.
+    #[serde(default)]
+    pub(crate) path: Option<String>,
+    /// Whether a place of this type can be opened at all; whether this one opens is the answer of the open.
+    pub(crate) opens: bool,
+}
+
+/// A node's `places`, each member of the list that reads as a place: one this window cannot read (a member missing or of the
+/// wrong type) is no place and never fails its neighbors, its node or the tree. A member that is no list is none.
+fn lenient_places<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Vec<ProjectPlace>, D::Error> {
+    let Value::Array(list) = serde::Deserialize::deserialize(from)? else { return Ok(Vec::new()) };
+    Ok(list.into_iter().filter_map(|place| serde_json::from_value(place).ok()).collect())
 }
 
 /// What a `shared.projects` came to.
@@ -87,15 +117,22 @@ pub(crate) async fn send_shared_projects<W: AsyncWrite + Unpin>(
     Ok(())
 }
 
-fn shared_projects_reply(frame: Frame) -> SharedProjectsReply {
+/// An error reply of either op as its reply type says it: a daemon older than the op, a workspace that is not joined or not
+/// running (the daemon's words alone), or any other refusal in words. `None` for a reply that is no error.
+fn failed<R>(frame: &Frame, unsupported: R, not_joined: fn(String) -> R, refused: fn(String) -> R) -> Option<R> {
     if is_unsupported(&frame.op, &frame.payload) {
-        return SharedProjectsReply::Unsupported;
+        return Some(unsupported);
     }
-    if let Some(words) = error_text(&frame.payload) {
-        return match frame.payload.get("code").and_then(Value::as_str) {
-            Some(NOT_JOINED) => SharedProjectsReply::NotJoined(frame.payload.get("error").and_then(Value::as_str).unwrap_or_default().to_string()),
-            _ => SharedProjectsReply::Refused(words),
-        };
+    let words = error_text(&frame.payload)?;
+    Some(match frame.payload.get("code").and_then(Value::as_str) {
+        Some(NOT_JOINED) => not_joined(frame.payload.get("error").and_then(Value::as_str).unwrap_or_default().to_string()),
+        _ => refused(words),
+    })
+}
+
+fn shared_projects_reply(frame: Frame) -> SharedProjectsReply {
+    if let Some(reply) = failed(&frame, SharedProjectsReply::Unsupported, SharedProjectsReply::NotJoined, SharedProjectsReply::Refused) {
+        return reply;
     }
     let unreadable = || SharedProjectsReply::Refused("the daemon's answer to shared.projects could not be read".to_string());
     if frame.payload.get("ok").and_then(Value::as_bool) != Some(true) {
@@ -119,6 +156,54 @@ fn suggestions(payload: &Value) -> Vec<Suggestion> {
 
 pub(crate) fn on_shared_projects(frame: Frame, emit: &impl Fn(IncomingEvt)) {
     emit(IncomingEvt::SharedProjects { reply: shared_projects_reply(frame) });
+}
+
+/// What a `shared.open_place` came to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum OpenPlaceReply {
+    /// The place is files of its project's chat: the chat's session, the node to list there (`tree.children`), and the
+    /// folder of the daemon's computer it leads to, to show.
+    Opened { workspace_id: String, node_id: String, folder: String },
+    /// The place does not open on that computer: why, one of the daemon's words for a reason, kept as sent so a later
+    /// daemon's reason reads as itself, and the daemon's words where it gives any (empty where not).
+    Shut { why: String, words: String },
+    /// The daemon is older than the op.
+    Unsupported,
+    /// Nothing is joined or running there, in the daemon's words.
+    NotJoined(String),
+    /// Any other error reply, or an answer that does not parse, in words.
+    Refused(String),
+}
+
+pub(crate) async fn send_shared_open_place<W: AsyncWrite + Unpin>(
+    mut tx: W,
+    pending: &mut HashMap<u64, PendingKind>,
+    id: u64,
+    pointer: String,
+) -> Result<()> {
+    tracing::debug!(id, %pointer, "→ shared.open_place");
+    let payload = serde_json::json!({ "pointer": pointer });
+    pending.insert(id, PendingKind::SharedOpenPlace { pointer });
+    codec::write_frame(&mut tx, &Frame::req(id, op::SHARED_OPEN_PLACE, payload), None).await?;
+    Ok(())
+}
+
+fn open_place_reply(frame: Frame) -> OpenPlaceReply {
+    if let Some(reply) = failed(&frame, OpenPlaceReply::Unsupported, OpenPlaceReply::NotJoined, OpenPlaceReply::Refused) {
+        return reply;
+    }
+    let text = |member: &str| frame.payload.get(member).and_then(Value::as_str).map(str::to_string);
+    let said = |member: &str| frame.payload.get(member).and_then(Value::as_bool);
+    let reply = match (said("ok"), said("opened")) {
+        (Some(true), Some(true)) => (|| Some(OpenPlaceReply::Opened { workspace_id: text("workspace_id")?, node_id: text("node_id")?, folder: text("folder")? }))(),
+        (Some(true), Some(false)) => text("why").map(|why| OpenPlaceReply::Shut { why, words: text("words").unwrap_or_default() }),
+        _ => None,
+    };
+    reply.unwrap_or_else(|| OpenPlaceReply::Refused("the daemon's answer to shared.open_place could not be read".to_string()))
+}
+
+pub(crate) fn on_shared_open_place(frame: Frame, emit: &impl Fn(IncomingEvt), pointer: String) {
+    emit(IncomingEvt::SharedOpenPlace { pointer, reply: open_place_reply(frame) });
 }
 
 #[cfg(test)]

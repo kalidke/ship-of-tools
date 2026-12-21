@@ -3,7 +3,7 @@ use crate::net::transport::{ProjectNode, ProjectsRead, SharedProjectsReply};
 use std::collections::HashSet;
 
 fn project(name: &str, kind: &str, parts: &[&str]) -> ProjectNode {
-    ProjectNode { name: name.to_string(), kind: kind.to_string(), parts: parts.iter().map(|p| p.to_string()).collect() }
+    ProjectNode { name: name.to_string(), kind: kind.to_string(), parts: parts.iter().map(|p| p.to_string()).collect(), places: Vec::new() }
 }
 
 /// A made-up answer: the person's top level is Delta, Atlas and Ember (a paper); Atlas and Beacon are parts of each other (a

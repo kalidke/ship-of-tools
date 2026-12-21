@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use serde_json::Value as Json;
 
 use crate::projects::tree_of;
-use crate::{project_tree, ProjectTree, ReadAnswer, Record, Set, Store, Value};
+use crate::{project_tree, ListedPlace, ProjectTree, ReadAnswer, Record, Set, Store, Value};
 
 const WS: &str = "ws";
 /// The person's member id; their own node has an id of its own and names the member in its `member` field.
@@ -37,6 +37,11 @@ fn part_of(id: &str, node: &str, whole: &str) -> Record {
     record("link", id, &[("node", node), ("to", whole), ("type", "part_of")])
 }
 
+/// A pointer of the node `of`, of this type at this address.
+fn pointer(id: &str, of: &str, kind: &str, address: &str, more: &[(&str, &str)]) -> Record {
+    record("pointer", id, &[&[("node", of), ("type", kind), ("address", address)], more].concat())
+}
+
 /// A member's own node: a node of type `person` that names the member in its `member` field.
 fn own_node(id: &str, member: &str) -> Record {
     let mut r = node(id, "person", member);
@@ -59,8 +64,8 @@ fn tree(records: &[Record]) -> ProjectTree {
 }
 
 fn tree_on(server_keeps_links: bool, records: &[Record]) -> ProjectTree {
-    let (nodes, links): (Vec<&Record>, Vec<&Record>) = records.iter().partition(|r| r.kind == "node");
-    tree_of(WS, ME, server_keeps_links, nodes.into_iter(), links.into_iter())
+    let of = |kind: &'static str| records.iter().filter(move |r| r.kind == kind);
+    tree_of(WS, ME, server_keeps_links, of("node"), of("link"), of("pointer"))
 }
 
 fn store_of(records: Vec<Record>) -> (tempfile::TempDir, Store) {
@@ -255,15 +260,68 @@ fn a_copy_with_no_link_to_the_workspaces_node_on_a_server_that_keeps_links_has_a
     assert_eq!((got.chosen, got.top.as_slice(), got.others.as_slice()), (false, ["a".to_string()].as_slice(), [].as_slice()));
 }
 
-/// What is answered is a form the window and the page read: `type` for a node's kind, every node by id.
+/// A node's places are its pointers that have not ended, each once, in the first of the four groups it fits, group by group
+/// and by address within one; a pointer that fits none and one of a node that is not listed are on no row.
+#[test]
+fn a_nodes_places_are_its_active_pointers_in_the_first_of_four_groups_they_fit() {
+    let got = tree(&copy(None, vec![
+        node("a", "project", "Atlas"),
+        node("b", "project", "Beacon"),
+        record("node", "old", &[("type", "project"), ("name", "Old"), ("state", "retired")]),
+        pointer("p-ref", "a", "web page", "https://forge.example/notes", &[("role", "references")]),
+        pointer("p-out", "a", "folder", "/srv/out", &[("role", "results")]),
+        pointer("p-b", "a", "folder", "/srv/Beta", &[("role", "data")]),
+        pointer("p-a", "a", "folder", "/srv/alpha", &[("role", "data"), ("state", "active")]),
+        pointer("p-B", "a", "folder", "/srv/beta", &[("role", "data")]),
+        pointer("p-2", "a", "folder", "/srv/alpha", &[("role", "data")]),
+        // A repository is code whatever its role.
+        pointer("p-code", "a", "repository", "forge.example/acme/widget", &[("role", "data"), ("path", "analysis")]),
+        pointer("p-odd", "a", "folder", "/srv/run\u{1b}[2J", &[("role", "references"), ("path", "x\ny")]),
+        // On no row: a role that is no group, no role, an ended pointer, and pointers of nodes that are not listed.
+        pointer("p-role", "a", "folder", "/srv/other", &[("role", "scratch")]),
+        pointer("p-none", "a", "folder", "/srv/none", &[]),
+        pointer("p-ended", "a", "folder", "/srv/ended", &[("role", "data"), ("state", "ended")]),
+        pointer("p-old", "old", "folder", "/srv/old", &[("role", "data")]),
+        pointer("p-gone", "no-such-node", "folder", "/srv/gone", &[("role", "data")]),
+        pointer("p-ws", WS, "repository", "forge.example/acme/lab", &[]),
+    ]));
+    let place = |pointer: &str, group: &'static str, kind: &str, address: &str, path: Option<&str>, opens: bool| ListedPlace {
+        pointer: pointer.into(), group, kind: kind.into(), address: address.into(), path: path.map(String::from), opens,
+    };
+    assert_eq!(got.nodes["a"].places, [
+        place("p-code", "code", "repository", "forge.example/acme/widget", Some("analysis"), true),
+        place("p-2", "data", "folder", "/srv/alpha", None, true),
+        place("p-a", "data", "folder", "/srv/alpha", None, true),
+        place("p-b", "data", "folder", "/srv/Beta", None, true),
+        place("p-B", "data", "folder", "/srv/beta", None, true),
+        place("p-out", "results", "folder", "/srv/out", None, true),
+        place("p-odd", "references", "folder", "/srv/run [2J", Some("x y"), true),
+        place("p-ref", "references", "web page", "https://forge.example/notes", None, false),
+    ]);
+    assert_eq!(got.nodes["b"].places, []);
+    assert_eq!(got.nodes.len(), 2);
+}
+
+/// What is answered is a form the window and the page read: `type` for a node's kind and a place's, every node by id, no
+/// `places` for a node that has none and no `path` for a place that names none.
 #[test]
 fn the_tree_serializes_as_the_answer_names_it() {
-    let got = tree(&copy(None, vec![node("a", "project", "Alpha"), node("c", "project", "Gamma"), part_of("l1", "a", WS), part_of("l2", "c", "a")]));
+    let got = tree(&copy(None, vec![
+        node("a", "project", "Alpha"),
+        node("c", "project", "Gamma"),
+        part_of("l1", "a", WS),
+        part_of("l2", "c", "a"),
+        pointer("p1", "c", "repository", "forge.example/acme/widget", &[("path", "analysis")]),
+        pointer("p2", "c", "folder", "/srv/data/run3", &[("role", "data")]),
+    ]));
     assert_eq!(
         serde_json::to_value(&got).unwrap(),
         serde_json::json!({
             "chosen": false, "top": ["a"], "others": [],
-            "nodes": { "a": { "name": "Alpha", "type": "project", "parts": ["c"] }, "c": { "name": "Gamma", "type": "project", "parts": [] } },
+            "nodes": { "a": { "name": "Alpha", "type": "project", "parts": ["c"] }, "c": { "name": "Gamma", "type": "project", "parts": [], "places": [
+                { "pointer": "p1", "group": "code", "type": "repository", "address": "forge.example/acme/widget", "path": "analysis", "opens": true },
+                { "pointer": "p2", "group": "data", "type": "folder", "address": "/srv/data/run3", "opens": true },
+            ] } },
         })
     );
 }
@@ -275,7 +333,7 @@ fn control_characters_in_a_name_or_type_are_replaced() {
     assert_eq!((got.nodes["a"].name.as_str(), got.nodes["a"].kind.as_str()), ("Al [31mpha beta", "project [2J"));
 }
 
-/// A store of `size` nodes, a link for each, and the person's list: a tree of fan-out 5 under 50 roots, part of the
+/// A store of `size` nodes, a link and a pointer for each, and the person's list: a tree of fan-out 5 under 50 roots, part of the
 /// workspace, with every tenth node also part of a second parent.
 fn large_store(size: usize) -> (tempfile::TempDir, Store) {
     let mut more = Vec::new();
@@ -283,6 +341,7 @@ fn large_store(size: usize) -> (tempfile::TempDir, Store) {
         more.push(node(&format!("n{n:05}"), "project", &format!("Project {}", (n * 7919) % size)));
         let whole = if n < 50 { WS.to_string() } else { format!("n{:05}", n / 5) };
         more.push(part_of(&format!("l{n:05}"), &format!("n{n:05}"), &whole));
+        more.push(pointer(&format!("p{n:05}"), &format!("n{n:05}"), "folder", &format!("/srv/{}", (n * 7919) % size), &[("role", "data")]));
         if n % 10 == 0 && n >= 50 {
             more.push(part_of(&format!("m{n:05}"), &format!("n{n:05}"), &format!("n{:05}", n / 7)));
         }
@@ -315,7 +374,9 @@ fn times_of(work: impl Fn(&Store) -> usize, runs: usize) -> (Duration, Duration)
 fn the_cost_of_a_tree_grows_no_faster_than_the_copys_size() {
     let (small, large) = times_of(|store| project_tree(store, true).nodes.len(), 5);
     assert!(large <= small * ALLOWED_MULTIPLE, "{SMALL} nodes took {small:?} and {LARGE} took {large:?}, over {ALLOWED_MULTIPLE} times");
-    assert_every_node_is_on_a_row(&project_tree(&large_store(SMALL).1, true), "2,000 nodes");
+    let tree = project_tree(&large_store(SMALL).1, true);
+    assert_every_node_is_on_a_row(&tree, "2,000 nodes");
+    assert_eq!(tree.nodes.values().map(|n| n.places.len()).sum::<usize>(), SMALL, "a place of each node");
 }
 
 /// The bound above is one a quadratic function does not meet: a stand-in whose work is in the square of the node count takes

@@ -23,7 +23,7 @@ pub use messages::{
     Refusal, Removed, Set, SetResult, Value,
 };
 pub use pin::{Client, Error, Pin, MAX_ANSWER, REQUEST_WITHIN};
-pub use projects::{project_tree, ListedNode, ProjectTree};
+pub use projects::{project_tree, ListedNode, ListedPlace, ProjectTree};
 pub use sign::{Request, Signed};
 pub use store::{needs_revision, settable, Conflict, OwnWork, Refused, Store, StoreError, View};
 pub use text::{code_hash, is_id, new_id, right_id, Words};

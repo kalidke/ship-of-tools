@@ -417,6 +417,10 @@ pub enum OutgoingReq {
     /// is `IncomingEvt::SharedProjects`, `Unchanged` when nothing moved. A read: replayable, and a connection that ends
     /// first gives no event, so the owner asks again at `Connected`.
     SharedProjects { after: Option<u64> },
+    /// Open one place of a project (`shared.open_place`, wire's guarantee 19), named by its pointer's id, as files of the
+    /// project's chat: the reply is `IncomingEvt::SharedOpenPlace`. Opening again opens the same place, so it is replayable,
+    /// and a connection that ends before the reply yields no event.
+    SharedOpenPlace { pointer: String },
     /// The window's selection or drawing for a row, or its clear (`SelectionSetReq`). Not replayable: a request waiting
     /// or unanswered when its connection ends yields one `SelectionReply::Ended`, and the window's share, the one
     /// sender, sets its current state again after a reconnect. Reply surfaces as `IncomingEvt::Selection`.
@@ -543,6 +547,7 @@ impl OutgoingReq {
             | OutgoingReq::ChatResolve { .. }
             | OutgoingReq::ChatWorkspaces
             | OutgoingReq::SharedProjects { .. }
+            | OutgoingReq::SharedOpenPlace { .. }
             | OutgoingReq::ChatChannels { .. }
             | OutgoingReq::ChatUnwatch { .. }
             | OutgoingReq::ChatSeen { .. }
@@ -654,6 +659,7 @@ pub(super) async fn send_request<W: AsyncWrite + Unpin>(
             send_chat(&mut tx, pending, id, op::CHAT_PAIR, sot_protocol::ops::ChatPairReq { row, workspace, channel }, Some(kind)).await?
         }
         OutgoingReq::SharedProjects { after } => send_shared_projects(&mut tx, pending, id, after).await?,
+        OutgoingReq::SharedOpenPlace { pointer } => send_shared_open_place(&mut tx, pending, id, pointer).await?,
         OutgoingReq::QuartoOpen { path, execute } => send_quarto_open(&mut tx, pending, id, path, execute).await?,
         OutgoingReq::ReplRunFile { eval_id, path, fresh, workspace_id } => send_repl_run_file(&mut tx, pending, id, eval_id, path, fresh, workspace_id).await?,
         OutgoingReq::FileDownload { path, dest } => send_file_download(&mut tx, pending, id, path, dest).await?,

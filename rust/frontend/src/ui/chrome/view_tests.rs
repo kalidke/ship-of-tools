@@ -1011,7 +1011,7 @@ fn a_long_projects_row_ends_at_the_panes_edge_with_the_mark() {
     use crate::net::transport::{ProjectNode, ProjectsRead, SharedProjectsReply};
     use crate::ui::nav::{format_tree_row, Hub, ProjectsView};
     let long = |what: &str| format!("{what} {}", "with a name far longer than any pane of the window is wide ".repeat(2));
-    let node = |name: String, parts: &[&str]| ProjectNode { name, kind: "project".into(), parts: parts.iter().map(|p| p.to_string()).collect() };
+    let node = |name: String, parts: &[&str]| ProjectNode { name, kind: "project".into(), parts: parts.iter().map(|p| p.to_string()).collect(), places: Vec::new() };
     let mut view = ProjectsView::default();
     view.told(SharedProjectsReply::Tree(ProjectsRead {
         revision: 1,

@@ -1,5 +1,5 @@
 //! The project tree of the copy: which nodes a person sees, which of them are at their top level and in what order, and
-//! which are part of which. The one decision of it, so the window and the page never compute it twice.
+//! which are part of which, and each node's places (its pointers, in four groups). The one decision of it, so the window and the page never compute it twice.
 //!
 //! The copy holds only what the person may see, so a node they hold no right on is not here and is never listed. A node
 //! is listed unless it is retired, is the workspace's own node, is the person's own node (the one whose `member` field names them), or is of type `person`. A
@@ -36,13 +36,37 @@ pub struct ListedNode {
     /// The ids of its parts, by name. A node part of two is listed under each. A cycle is listed one level per node here,
     /// and a caller that walks it keeps what it has visited.
     pub parts: Vec<String>,
+    /// Its places, group by group in the order of `GROUPS` and by address within a group; left out of the answer when none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub places: Vec<ListedPlace>,
+}
+
+/// The groups a place is listed in, in the order they are shown and in the order a pointer is tried against them.
+const GROUPS: [&str; 4] = ["code", "data", "results", "references"];
+
+/// One place of a node: a pointer of it that has not ended. Its type, address and path are shown text, control characters
+/// replaced as in a name; what opens it reads the record.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct ListedPlace {
+    /// The pointer's id.
+    pub pointer: String,
+    /// The first of `GROUPS` it fits.
+    pub group: &'static str,
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub address: String,
+    /// The folder of the repository it names, none when it names the whole.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    /// Whether a pointer of this type can be opened as a folder at all; whether this one opens is found when it is opened.
+    pub opens: bool,
 }
 
 /// The project tree of `store`'s copy for the person it was opened for. `server_keeps_links` says whether the server keeps
 /// the record `link` at all (the caller reads it from what the hub's change check takes at the server's revision); it is
 /// never inferred from the copy, which holds no link to the workspace's node for a person with no right on it.
 pub fn project_tree(store: &Store, server_keeps_links: bool) -> ProjectTree {
-    tree_of(store.workspace(), store.member(), server_keeps_links, store.records_of("node"), store.records_of("link"))
+    tree_of(store.workspace(), store.member(), server_keeps_links, store.records_of("node"), store.records_of("link"), store.records_of("pointer"))
 }
 
 fn text<'a>(record: &'a Record, field: &str) -> Option<&'a str> {
@@ -56,15 +80,38 @@ fn tidy(text: &str) -> String {
     text.replace(char::is_control, " ")
 }
 
+/// `pointer` as a place, in the first of `GROUPS` it fits: a repository is `code` whatever its role, and anything else goes
+/// by its role, which names one of the other three groups. `None` for one that fits none.
+fn place_of(pointer: &Record) -> Option<ListedPlace> {
+    let kind = text(pointer, "type").unwrap_or_default();
+    let [code, by_role @ ..] = GROUPS;
+    let group = if kind == "repository" { code } else { by_role.into_iter().find(|group| text(pointer, "role") == Some(group))? };
+    Some(ListedPlace {
+        pointer: pointer.id.clone(),
+        group,
+        kind: tidy(kind),
+        address: tidy(text(pointer, "address").unwrap_or_default()),
+        path: text(pointer, "path").filter(|path| !path.is_empty()).map(tidy),
+        opens: matches!(kind, "folder" | "repository"),
+    })
+}
+
 /// A listed node while the tree is made.
 struct Listed {
     node: ListedNode,
     is_project: bool,
 }
 
-/// `project_tree` over the copy's node and link records, with the workspace's id (its node has that id) and the person's
+/// `project_tree` over the copy's node, link and pointer records, with the workspace's id (its node has that id) and the person's
 /// member id (their own node is the one whose `member` field names them, under an id of its own).
-pub(crate) fn tree_of<'a>(workspace: &str, member: &str, server_keeps_links: bool, nodes: impl Iterator<Item = &'a Record>, links: impl Iterator<Item = &'a Record>) -> ProjectTree {
+pub(crate) fn tree_of<'a>(
+    workspace: &str,
+    member: &str,
+    server_keeps_links: bool,
+    nodes: impl Iterator<Item = &'a Record>,
+    links: impl Iterator<Item = &'a Record>,
+    pointers: impl Iterator<Item = &'a Record>,
+) -> ProjectTree {
     let mut top_level: Option<&[String]> = None;
     let mut listed: BTreeMap<&str, Listed> = BTreeMap::new();
     for node in nodes {
@@ -78,7 +125,7 @@ pub(crate) fn tree_of<'a>(workspace: &str, member: &str, server_keeps_links: boo
             continue;
         }
         let kind = text(node, "type").unwrap_or_default();
-        let entry = ListedNode { name: tidy(text(node, "name").unwrap_or_default()), kind: tidy(kind), parts: Vec::new() };
+        let entry = ListedNode { name: tidy(text(node, "name").unwrap_or_default()), kind: tidy(kind), parts: Vec::new(), places: Vec::new() };
         listed.insert(&node.id, Listed { node: entry, is_project: kind == "project" });
     }
     // By name without regard to case, then by the name as written, then by id, so the order is the same on every reader.
@@ -144,6 +191,16 @@ pub(crate) fn tree_of<'a>(workspace: &str, member: &str, server_keeps_links: boo
     for (id, mut ids) in parts {
         in_order(&mut ids);
         listed.get_mut(id).expect("a whole is listed").node.parts = ids.into_iter().map(String::from).collect();
+    }
+    for pointer in pointers {
+        let Some(of) = text(pointer, "node").and_then(|node| listed.get_mut(node)) else { continue };
+        if text(pointer, "state") != Some("ended") {
+            of.node.places.extend(place_of(pointer));
+        }
+    }
+    // As names sort: without regard to case, then as written, then by id.
+    for of in listed.values_mut() {
+        of.node.places.sort_by_cached_key(|p| (GROUPS.iter().position(|g| *g == p.group), p.address.to_lowercase(), p.address.clone(), p.pointer.clone()));
     }
     let own = |ids: Vec<&str>| ids.into_iter().map(String::from).collect();
     ProjectTree { chosen, top: own(top), others: own(others), nodes: listed.into_iter().map(|(id, l)| (id.to_string(), l.node)).collect() }

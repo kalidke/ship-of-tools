@@ -91,19 +91,29 @@ through the channel types below.
   raw JSON answer is read only in `ops/shared.rs`, which says each member is optional and ignores a member it does not
   know). `after` is the copy's revision the window holds, left out when it holds none. The reply is one
   `IncomingEvt::SharedProjects { reply }`: `Tree(ProjectsRead)` (`revision`, `server_revision`, `connected`, `workspace`, `workspace_name`,
-  `chosen`, `top`, `others`, `nodes` by id with `name`, `type` and `parts`, and `suggested`, the `{workspace_id, node}`
+  `chosen`, `top`, `others`, `nodes` by id with `name`, `type`, `parts` and `places`, and `suggested`, the `{workspace_id, node}`
   pairs the daemon offers for its sessions with no project, each defaulted; a member that is no suggestion is left out, and
   the daemon sends `suggested` with the `unchanged` answer too, since it follows the sessions and not the revision), `Unchanged { revision, suggested }`,
   `Unsupported` (a daemon built before the op, by its generic unknown-op answer), `NotJoined(words)` (the daemon's words,
   which name `sotd shared join`, for code `not_joined`), or `Refused(words)` for any other error and for an answer that does
-  not parse. A read, so it is replayable and a connection that ends first gives no event: the owner asks again at
+  not parse. A node's `places` are `ProjectPlace {pointer, group, kind, address, path, opens}` (`kind` from the JSON's `type`),
+  read one member of the list at a time: one with a member missing or of the wrong type is no place, and its neighbors, its
+  node and the tree read as before; an older daemon's node has none. A read, so it is replayable and a connection that ends first gives no event: the owner asks again at
   `Connected`. The Projects mode reads the event (fe-ui's contract, "Projects mode"). Tests (`ops/shared_tests.rs`):
   `the_request_carries_the_revision_held_and_waits_for_its_reply`,
   `a_tree_answer_is_read_whole_and_a_short_answer_reads_with_defaults`,
   `an_unchanged_answer_names_the_revision_and_holds_no_tree`,
   `the_suggestions_are_read_from_both_answers_and_an_older_daemon_has_none`,
   `an_older_daemons_answer_and_the_daemons_refusals_read_as_the_words_the_window_shows`, `a_reply_becomes_one_typed_event`,
+  `a_place_that_does_not_read_is_skipped_and_its_neighbors_are_read`,
   and the golden's `shared.projects` row in `every_request_kind_and_its_error_reply_match_the_golden`.
+- One place of a project is opened with `OutgoingReq::SharedOpenPlace { pointer }` (`shared.open_place`, the same guarantee),
+  the pointer's id and nothing else. The reply is one `IncomingEvt::SharedOpenPlace { pointer, reply }` naming the pointer
+  asked: `Opened { workspace_id, node_id, folder }`, `Shut { why, words }` (`why` as the daemon sent it, so a later daemon's
+  reason reads as itself; `words` empty when the answer has none), `Unsupported`, `NotJoined(words)` or `Refused(words)`, the last
+  also for an answer that does not parse. Opening again opens the same place, so it is replayable, and a connection that ends
+  first gives no event. No view asks for it yet. Tests: `an_open_place_reply_reads_as_opened_shut_older_or_refused` and the
+  golden's `shared.open_place` row.
 - The reconnect memory, `session-<host>.json` (`state::state_path`, `load`, `save`), and the throttle that writes it
   (`StateSaveGate`, `SessionState`).
 - The only writes of each remote host's `sot_topology::link::LinkHandle`: up at an accepted hello (`run_session`), down
