@@ -476,3 +476,26 @@ fn a_removed_root_level_row_in_a_reseeded_root_hands_the_cursor_to_its_sibling()
     t.set_root(node("r:", "r", true), vec![node("r:a", "a", false), node("r:c", "c", false)]);
     cursor_on(&t, "r:c");
 }
+
+#[test]
+fn a_cursor_inside_a_folder_whose_rows_were_dropped_goes_to_that_folder_not_its_siblings() {
+    let mut t = TreeView::new();
+    t.set_root(node("r:", "r", true), vec![node("r:a", "a", false), node("r:d", "d", true), node("r:z", "z", false)]);
+    t.rows[2].expanded = true;
+    listing(&mut t, "r:d", &["x", "y"]);
+    t.selected = 4; // on d's second child, y
+    // d stays but is no longer a container, so its rows go with the refresh
+    t.apply_children("r:", vec![node("r:a", "a", false), node("r:d", "d", false), node("r:z", "z", false)]);
+    cursor_on(&t, "r:d");
+}
+
+#[test]
+fn a_reseeded_root_that_drops_a_folders_rows_gives_the_cursor_to_that_folder() {
+    let mut t = TreeView::new();
+    t.set_root(node("r:", "r", true), vec![node("r:a", "a", false), node("r:d", "d", true), node("r:z", "z", false)]);
+    t.rows[2].expanded = true;
+    listing(&mut t, "r:d", &["x", "y"]);
+    t.selected = 4;
+    t.set_root(node("r:", "r", true), vec![node("r:a", "a", false), node("r:d", "d", false), node("r:z", "z", false)]);
+    cursor_on(&t, "r:d");
+}

@@ -57,11 +57,16 @@ fn children_around(rows: &[TreeRow], lo: usize, hi: usize, child_depth: usize, s
     Some((order, at))
 }
 
-/// Where the cursor goes when its row left the tree: the next sibling that is still there (the row that now stands in its
-/// place), else the previous sibling, else `None` and the caller falls back to the parent folder.
+/// Where the cursor goes when its row left the tree: the child of the run that held it, when that child is still there (the
+/// nearest surviving ancestor, whose own siblings are not the cursor's), else the next sibling that is still there (the row
+/// that now stands in its place), else the previous sibling, else `None` and the caller falls back to the parent folder.
 fn heir(around: &Option<(Vec<String>, usize)>, position: impl Fn(&str) -> Option<usize>) -> Option<usize> {
     let (order, at) = around.as_ref()?;
-    order[at + 1..].iter().chain(order[..*at].iter().rev()).find_map(|id| position(id))
+    position(&order[*at]).or_else(|| heir_sibling(order, *at, position))
+}
+
+fn heir_sibling(order: &[String], at: usize, position: impl Fn(&str) -> Option<usize>) -> Option<usize> {
+    order[at + 1..].iter().chain(order[..at].iter().rev()).find_map(|id| position(id))
 }
 
 /// Rebuild a children run in the NEW reply's order, re-attaching each
