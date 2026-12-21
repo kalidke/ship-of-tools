@@ -361,6 +361,16 @@ drawing and found two orders it missed, both closed the same day: a file that ch
 shows as it changed at the uncover, and a page's draw moves the view in only for the address it was drawn for
 (PANE-PAGE-PARK-MISSES-TWO-ORDERS, Closed). The Windows view, which is other code, is unchanged and not measured
 (PANE-PAGE-SHOWS-THE-LAST-PAGE-ON-WINDOWS, a note).
+A session then operated the window built from `main` that morning, under a virtual display on Linux with real key
+presses, with stand-ins for an agent, for Codex and for ssh: of 53 things looked at, 47 were seen working (the
+page changes in the preview pane, the border's blank cell, the selection after a delete, a question that stands
+through a typed prompt and through a dialog with the hooks run by hand, a send beside a silent link, and what the
+two runs of 2026-12-20 had seen), two were not seen (the Queue page, which is not this repository's, and the text
+a copy from a PDF page puts on a clipboard), and four were seen wrong and are open: a return to a session draws a
+page's file as text for a frame before its page (PANE-PAGE-RETURN-FLASHES-THE-SOURCE-TEXT), the help chord does
+nothing with the keys on a page (HELP-CHORD-DEAD-ON-A-PAGE), a long file name's row is drawn past the navigation
+pane (NAV-ROW-LONG-NAME-DRAWN-PAST-THE-PANE), and an inline formula is cut at the pane's edge
+(INLINE-MATH-CUT-AT-THE-PANE-EDGE).
 A session that uses the shared workspace reported on 2026-12-17 a fault of it that the second candidate
 carries: between the server's answer to a person's change and the next read, the hub's answers held the change
 nowhere (SHARED-ANSWERED-CHANGE-ABSENT-UNTIL-THE-NEXT-READ, Closed). On `main` since 2026-12-20, used by no person

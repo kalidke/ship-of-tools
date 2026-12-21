@@ -1080,6 +1080,28 @@ owned by `docs/CLAUDE.md`.
 
 ## fe-ui
 
+- **PANE-PAGE-RETURN-FLASHES-THE-SOURCE-TEXT** [session] A session operating the built window under a virtual display
+  on 2026-12-21, with real key presses and the screen read about every 15 ms: with a page shown in the preview pane, a
+  switch to another session and back draws, for one frame of 15 to 20 ms, the page's file as source text in the pane,
+  then the pane's empty background for about 0.3 s, then the page. The same after the home page is turned off over a
+  page; turning the home page on does not do it. Since the same day the Linux view is kept out of the window until the
+  next page has drawn, so the window's own frame shows through meanwhile, and on these two paths that frame holds the
+  file's text for its first turn. Not looked at: whether the text was drawn under the view before that change, and
+  the Windows view. A page is wanted for the file from the moment the pane holds it again, so the window's frame for
+  it has no text.
+- **HELP-CHORD-DEAD-ON-A-PAGE** [session] The same run: with the keys on a page in the preview pane, the pane's top
+  border reads `Ctrl+? Help` and the chord does nothing (the last-key cell does not change); `F1` opens the Help
+  drawer there, and the chord works from the navigation pane. Not read: whether the view tells the window that chord
+  at all, and what the Windows view does.
+- **NAV-ROW-LONG-NAME-DRAWN-PAST-THE-PANE** [session] The same run: a file whose name is longer than the navigation
+  pane is wide (88 letters; also a long Japanese name) has its row drawn past the pane's right edge, across the
+  divider and into the preview pane, and the Japanese row over the bottom border; a page shown in the preview covers
+  it. A row ends at its pane's edge, with the mark the window uses for cut text.
+- **INLINE-MATH-CUT-AT-THE-PANE-EDGE** [session] The same run: in the preview of
+  `examples/preview/markdown/math_sample.md` at the ordinary pane width (743 px), the inline formula of the line under
+  the heading Inline is cut at the pane's right edge, its last term not drawn, and the next line starts with a gap;
+  with the preview widened the line holds it whole. An inline formula that does not fit the rest of its line goes to
+  the next line whole.
 - **SELECTION-SHARE-ASSUMES-THE-TEXT-IS-THE-FILES** [note] A text selection is shared with the agent as lines or text of the
   file whenever the buffer's origin says so (`ShapedPreview::released_selection`), whether or not the text shown is the
   file's own: a selection in an HDF5 file's summary, a PDF's or video's note, a folder's page or the window's own note for
