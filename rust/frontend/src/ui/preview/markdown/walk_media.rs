@@ -38,6 +38,11 @@ pub(super) fn walk_table<'a>(node: &'a AstNode<'a>, ctx: Ctx, out: &mut Vec<(Str
     });
 }
 
+/// Joins the placeholder and its spacers into one word. Without it the line breaker breaks after the placeholder (class CB)
+/// and after every em space, and cosmic-text lays each space out as a blank that may hang past the line's width, so a formula
+/// that did not fit the rest of its line was cut at the pane's edge with its tail of spaces on the next line.
+const WORD_JOINER: char = '\u{2060}';
+
 pub(super) fn walk_math(ctx: Ctx, m: NodeMath, out: &mut Vec<(String, Attrs<'static>)>, media: &mut Vec<MediaBlock>, metrics: &MathMetricsMap) {
     let cached = metrics.get(&(m.literal.clone(), m.display_math)).copied();
     if m.display_math {
@@ -94,11 +99,13 @@ pub(super) fn walk_math(ctx: Ctx, m: NodeMath, out: &mut Vec<(String, Attrs<'sta
             .family(Family::SansSerif)
             .color(Color::rgba(0, 0, 0, 0))
             .metrics(Metrics::new(body_em_px, line_h_px));
-        let mut s = String::with_capacity(1 + em_spaces * 3);
+        let mut s = String::with_capacity(1 + em_spaces * 6 + 3);
         s.push(MATH_PLACEHOLDER);
         for _ in 0..em_spaces {
+            s.push(WORD_JOINER);
             s.push('\u{2003}');
         }
+        s.push(WORD_JOINER);
         out.push((s, placeholder_attrs));
         media.push(MediaBlock::Math {
             latex: m.literal,

@@ -1046,7 +1046,17 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   nothing; it needs no reset, since the next paint asks again under the new generation. A batch the worker refuses at
   submit (a full queue) leaves its snippets asked, so they are not sent again each frame. The window keeps only the
   upload (`on_math_settled`). An inline math raster is sized to fit the preview pane's width and its reservation's
-  height, never wider than the pane (`a_formula_wider_than_the_pane_rasterizes_at_the_pane_width`). Tests, in
+  height, never wider than the pane (`a_formula_wider_than_the_pane_rasterizes_at_the_pane_width`). An inline formula's
+  reservation, its placeholder and the em spaces that hold its width, is one word to the line breaker, joined by
+  U+2060 word joiners (`walk_media::WORD_JOINER`): a line breaks before it and never inside it, so a formula that does not fit
+  the rest of its line starts the next, and one wider than the pane starts a line at its left edge, where its raster is
+  scaled to the pane's width as a display formula's is (`markdown::tests::an_inline_formula_that_does_not_fit_the_line_goes_to_the_next_whole`,
+  every pane width from 120 to 897 px in steps of 3, a list item and a heading among the lines, about 0.3 s in a debug
+  build). Without the joiners the breaker broke after the placeholder and after each em space, and cosmic-text lets one
+  blank hang past a line's width, so the placeholder stayed at the line's end with its picture cut at the pane's edge and
+  the spaces on the next line. Limits: a formula wider than the pane keeps its whole reservation, so the lines of spaces
+  below its scaled picture stay blank; a formula in a table cell is text, not a picture; and a copy of text over a formula
+  carries its spaces and joiners (as it carried the spaces). Tests, in
   media_store_tests.rs (a stand-in draw): `a_math_snippet_is_submitted_once`,
   `a_refused_math_snippet_is_not_submitted_on_later_frames`, `the_snippets_of_a_frame_go_to_the_worker_together`,
   `a_departed_generations_outcome_does_not_undo_a_new_ask`,

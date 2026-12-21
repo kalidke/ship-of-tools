@@ -657,3 +657,46 @@ fn a_table_whose_first_row_in_view_is_shaped_draws_its_rows_up_to_the_first_not_
     lazy.show(&mut fs, rows.clone(), false);
     assert_eq!(lazy.drawn_top(place.y, &rows), None);
 }
+
+/// An inline formula is one unit of its line: where it does not fit what is left of the line it goes to the next line
+/// whole, so the picture drawn at its first glyph never reaches past the pane's right edge. Its reserved width is a run of
+/// spaces after the placeholder, and a line may not hang trailing spaces past its width for it. One wider than the pane
+/// starts its own line at the pane's left edge, where the paint pass scales its picture to the pane's width, as it does a
+/// display formula's.
+#[test]
+fn an_inline_formula_that_does_not_fit_the_line_goes_to_the_next_whole() {
+    let scale = 1.5;
+    let src = "Euler's identity, $e^{i\\pi} + 1 = 0$, packs five fundamental constants into a single equation, and a \
+               sum like $\\sum_k k$ shows up everywhere.\n\n\
+               - an item with $e^{i\\pi} + 1 = 0$ in it\n\n## A heading with $e^{i\\pi} + 1 = 0$ in it\n";
+    let widths = [("e^{i\\pi} + 1 = 0", 150.0), ("\\sum_k k", 45.0)];
+    let mut math: MathMetricsMap = HashMap::new();
+    for (latex, width_px) in widths {
+        math.insert((latex.to_string(), false), MathMetrics { width_px, height_px: 20.0, baseline_drop_px: 2.0 });
+    }
+    let highlight = crate::ui::preview::markdown::highlight::HighlightService::new().expect("highlight service init");
+    let mut fs = FontSystem::new();
+    let mut p = MarkdownPreview::new(&mut fs, src, 900.0, 600.0, scale, &math, &FigureMetricsMap::new(), &highlight, &HashMap::new(), false);
+    let begun = std::time::Instant::now();
+    let mut laid = 0;
+    // From a pane narrower than the widest formula to a wide one, in steps that visit every way the first line can break.
+    for width in (120..900).step_by(3) {
+        p.resize(&mut fs, width as f32, 600.0);
+        let mut formula = 0;
+        for run in p.buffer.layout_runs() {
+            for g in run.glyphs.iter().filter(|g| run.text[g.start..g.end.min(run.text.len())] == *"\u{FFFC}") {
+                let MediaBlock::Math { latex, .. } = &p.media_blocks[formula] else { panic!("a math block") };
+                let wide = widths.iter().find(|(l, _)| l == latex).unwrap().1 * scale;
+                if wide > width as f32 {
+                    assert_eq!(g.x, 0.0, "at width {width} `{latex}` ({wide} px) is wider than the pane and starts at {}", g.x);
+                } else {
+                    assert!(g.x + wide <= width as f32 + 0.5, "at width {width} `{latex}` ({wide} px) starts at {} and passes the edge", g.x);
+                }
+                formula += 1;
+                laid += 1;
+            }
+        }
+    }
+    assert!(laid > 500, "the sweep laid out {laid} formulas");
+    assert!(begun.elapsed() < std::time::Duration::from_secs(5), "the sweep took {:?}", begun.elapsed());
+}
