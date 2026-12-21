@@ -806,17 +806,28 @@ of each.
   `send_widget`) shows how a session's job is going, through one `session.widget` (wire guarantee 20; rows' contract, A
   session's widget), never sent twice (a series adds its points to the one before it). It works only for the row it
   runs in: `by.row` is `$SOT_WORKSPACE_ID` and no argument names another session. It reads its own arguments before the
-  dispatcher's flag loop (`--unit`, `--label`, `--endpoint`, `--timeout <s>`, `--`; a negative number is an argument,
-  a text that starts with `-` follows `--`, a number is a plain decimal with an optional exponent and finite), so a form
-  that does not fit, a flag a form does not take and a number that is not one are exit 2 with the usage on standard
-  error and nothing sent. It prints nothing on success, and exits 0 whenever the arguments were well formed, so a job may call it in its
-  loop and go on: when no widget was kept it says why on one line of standard error, `widget not kept: ...` (outside a session; no
-  daemon found; no answer within the timeout, 10 s by default; a daemon that answers `unknown op`, `the computer that runs
-  your sessions runs an older Ship of Tools, which has no widget`; a refusal such as `not_running`, in the daemon's words
-  with each control byte a space). The window draws no widget; a page that reads `states` does. Bash 3.2 and
-  Git Bash safe (a number's regex is held in a variable, no empty array is expanded). `tests/test-sot-fe-widget.sh`,
-  against a stub daemon, covers each form's request, free text, the exit-2 cases, the older daemon's words, no answer, a
-  native jq's line endings; it is in the hermetic agents step of the Linux slow-checks job of `release-gate.yml`, and no hosted Windows job runs it.
+  dispatcher's flag loop (`--unit`, `--label`, `--endpoint`, `--timeout <s>`, `--`; a negative number, `-inf` and `-nan` are
+  arguments, a text that starts with `-` follows `--`). Exit 2 with the usage on standard error and nothing sent is for a
+  command line it cannot read and nothing else: an unknown form or flag, a missing or extra argument, a flag a form does not
+  take. What a job measured is content and never ends it (a job runs this under `set -e`): a number is a plain decimal with an
+  optional exponent, and any other word, `nan` and `inf` among them, is not one; a series leaves such a word out, as the
+  wire's rule does for a point that is not finite, and says so in one line after it is kept; a progress with one is not kept; a
+  `value` takes any text, and an empty text is not sent; a number outside the range of a double is left out the same way. A
+  series sends its last 120 numbers (the daemon keeps no more), and the numbers are read by one jq process however many
+  there are (`case_many_numbers_cost_one_jq_process_and_the_last_120_are_sent`; 120 numbers took 0.28 s end to end, 0.23 s
+  for `clear`, on jq 1.6). The jq program uses no name jq 1.6 reserves (`comm/tests/test-status-floor.sh` scans the staged
+  scripts for them). It prints nothing when the widget was kept, and exits 0 whenever the command line was readable, so a job may
+  call it in its loop and go on. When no widget was kept it says why in exactly one line of standard error, `widget not kept: ...`,
+  with a reason that is true: outside a session; no daemon found; no daemon reached (`could not reach the daemon at <endpoint>:`
+  and the transport's reason, said at once, never "within n s"); no answer within the timeout (10 s by default, the whole call's
+  bound); the daemon refused the connection; a daemon that answers `unknown op` (`the computer that runs your sessions runs an
+  older Ship of Tools, which has no widget`); or a refusal in the daemon's words with each control byte a space, a row it does
+  not know named as written (`unknown workspace: ws-nope`) and `not_running` among them. The window draws no widget; a page that
+  reads `states` does. Bash 3.2 and Git Bash safe (a number's regex is held in a variable, no empty array is expanded).
+  `tests/test-sot-fe-widget.sh`, against a stub daemon, covers each form's request, free text, the exit-2 cases, what a job
+  measured, the older daemon's words, no answer, a socket nobody listens on, a row the daemon does not know and a native jq's
+  line endings; it is in the hermetic agents step of the Linux slow-checks job of `release-gate.yml`, and no hosted Windows job
+  runs it.
 - `sot-fe shared read [<project> | .]` and `sot-fe shared change --stdin` (`sot-fe/sot-fe-shared.sh`, `send_shared_read` and
   `send_shared_change`) are a session's access to the shared workspace of the person whose computer runs it, with that
   person's rights, through one `shared.row_read` or one `shared.row_change` (shared's contract, guarantee 21). Both work

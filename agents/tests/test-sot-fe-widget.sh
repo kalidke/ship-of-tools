@@ -190,19 +190,14 @@ case_arguments_it_cannot_read_are_exit_2_and_send_nothing() {
 value
 value one two
 progress 3
-progress 3 x
 progress 1 2 3
 progress 1 2 --unit GB
 series
-series 1 two 3
-series 1 nan
-series 1 1e999999
-series 0x10
 clear now
 clear --label l
 frobnicate 1
 --unit nm
-value ok --colour red
+value ok --color red
 value ok --unit
 value ok --timeout abc
 ARGS
@@ -220,6 +215,65 @@ case_no_argument_and_help_need_no_daemon() {
     [ "$rc" = 2 ] && contains "$err" "name a form" && contains "$err" "usage: sot-fe widget value" || { echo "bare: rc=$rc err=$err"; return 1; }
     err="$(env -u SOT_WORKSPACE_ID "$SOT_FE" widget -h 2>&1)"; rc=$?
     [ "$rc" = 0 ] && contains "$err" "sot-fe widget value" || { echo "help: rc=$rc err=$err"; return 1; }
+}
+
+# What a job measured is content, never a reason to end it: a word that is not a finite number in a series is left out (the
+# daemon's own rule for a point), a progress with one is not kept, an empty text is not sent; each exits 0 with at most one
+# line on standard error. A text is any text, `nan` and `inf` included. Table: args | requests sent | stderr | points sent.
+case_what_a_job_measured_never_ends_it() {
+    local bad=0 row args want_n want_err want_pts n got
+    local q="'"
+    local rows=(
+        'value ""|0|widget not kept: the text is empty.|'
+        'value nan|1||'
+        'value inf --label x|1||'
+        "progress 5 inf|0|widget not kept: a progress takes two finite numbers, and ${q}inf${q} is not one.|"
+        "progress x 3|0|widget not kept: a progress takes two finite numbers, and ${q}x${q} is not one.|"
+        'progress 1 1e999|0|widget not kept: a progress takes finite numbers, and a number outside the range of a double is not one.|'
+        "series nan inf|0|widget not kept: a series takes finite numbers, and ${q}nan${q} is not one.|"
+        'series 1e999|0|widget not kept: a series takes finite numbers, and a number outside the range of a double is not one.|'
+        "series 1 nan 3|1|widget kept without 1 word(s) that are not finite numbers (the first is ${q}nan${q}).|[1,3]"
+        "series 1 two 3 -inf|1|widget kept without 2 word(s) that are not finite numbers (the first is ${q}two${q}).|[1,3]"
+        "series 0x10 2|1|widget kept without 1 word(s) that are not finite numbers (the first is ${q}0x10${q}).|[2]"
+        'series 1 1e999 2|1||[1,2]'
+    )
+    for row in "${rows[@]}"; do
+        args="${row%%|*}"; row="${row#*|}"; want_n="${row%%|*}"; row="${row#*|}"; want_err="${row%%|*}"; want_pts="${row#*|}"
+        stage_reply session.widget "$(reply "$OK_REPLY")"; start_stub_daemon
+        eval "run_widget SOT_WORKSPACE_ID=$ROW_ID -- $args"
+        n="$(sent_widget)"; got="$(last_payload | jq -c '.set.points // empty' 2>/dev/null)"; stop_stub_daemon
+        [ "$SH_RC" = 0 ] && [ -z "$SH_OUT" ] && [ "$n" = "$want_n" ] && [ "$SH_ERR" = "$want_err" ] && [ "$got" = "$want_pts" ] \
+            || { echo "$args: rc=$SH_RC sent=$n (want $want_n) err=$SH_ERR (want $want_err) points=$got (want $want_pts)"; bad=1; }
+    done
+    # Under set -e a job survives them.
+    stage_reply session.widget "$(reply "$OK_REPLY")"; start_stub_daemon
+    ( set -e
+      env SOT_WORKSPACE_ID=$ROW_ID "$SOT_FE" widget --endpoint "unix:$SOCK" --timeout 3 series 1 nan 2 2>/dev/null
+      env SOT_WORKSPACE_ID=$ROW_ID "$SOT_FE" widget --endpoint "unix:$SOCK" --timeout 3 value "" 2>/dev/null
+      echo survived ) > "$WORK/errexit" 2>&1
+    stop_stub_daemon
+    [ "$(cat "$WORK/errexit")" = survived ] || { echo "a job under set -e ended: $(cat "$WORK/errexit")"; bad=1; }
+    [ "$bad" = 0 ]
+}
+
+# One jq process turns all the numbers into the request, however many there are, and only the last 120 are sent (the daemon
+# keeps no more). A shim in front of jq counts the calls that read numbers.
+case_many_numbers_cost_one_jq_process_and_the_last_120_are_sent() {
+    local shim="$WORK/jqshim" count="$WORK/jqcount" nums n got calls
+    mkdir -p "$shim"; : > "$count"
+    cat > "$shim/jq" <<SH
+#!/usr/bin/env bash
+case "\$*" in *tonumber*) echo call >> "$count" ;; esac
+exec "$(command -v jq)" "\$@"
+SH
+    chmod +x "$shim/jq"
+    nums="$(seq 1 150 | tr '\n' ' ')"
+    stage_reply session.widget "$(reply "$OK_REPLY")"; start_stub_daemon
+    # shellcheck disable=SC2086
+    run_widget SOT_WORKSPACE_ID=$ROW_ID PATH="$shim:$PATH" -- series $nums --label many
+    n="$(sent_widget)"; got="$(last_payload | jq -c '.set.points | [length, .[0], .[-1]]')"; stop_stub_daemon
+    calls="$(wc -l < "$count" | tr -d ' ')"
+    [ "$SH_RC" = 0 ] && [ "$n" = 1 ] && [ "$calls" = 1 ] && [ "$got" = "[120,31,150]" ] || { echo "rc=$SH_RC sent=$n jq calls=$calls points=$got err=$SH_ERR"; return 1; }
 }
 
 # An older daemon, a refusal and a reply nobody understands each print one line on standard error and exit 0; the daemon's
@@ -245,10 +299,11 @@ case_a_widget_that_was_not_kept_says_why_and_exits_0() {
     [ "$bad" = 0 ]
 }
 
-# No answer is one request (a series would add its points twice if it were sent again) and exit 0; outside a session nothing
-# is sent at all.
-case_no_answer_is_one_request_and_outside_a_session_sends_nothing() {
-    local bad=0 n
+# Whatever fails prints exactly one line, with a reason that is true, and exits 0. No answer is one request (a series would add
+# its points twice if it were sent again); a dead socket fails at once and says so, not "within 3 s"; a row the daemon does
+# not know is named in plain words; outside a session nothing is sent at all.
+case_every_failure_is_one_true_line_and_exit_0() {
+    local bad=0 n lines t0 t1 dead
     start_stub_daemon   # nothing staged: the stub never answers
     run_widget SOT_WORKSPACE_ID=$ROW_ID -- series 1 2; n="$(sent_widget)"
     [ "$SH_RC" = 0 ] && [ "$n" = 1 ] && [ "$SH_ERR" = "widget not kept: no answer from the computer that runs your sessions within 3 s (via unix:$SOCK)." ] \
@@ -256,6 +311,21 @@ case_no_answer_is_one_request_and_outside_a_session_sends_nothing() {
     run_widget --  value ok; n="$(sent_widget)"
     [ "$SH_RC" = 0 ] && [ "$n" = 1 ] && contains "$SH_ERR" "widget not kept: SOT_WORKSPACE_ID is unset" || { echo "outside: rc=$SH_RC sent=$n err=$SH_ERR"; bad=1; }
     stop_stub_daemon
+    # A socket nobody listens on, and a path under no folder: one line, at once, naming where it looked.
+    for dead in "unix:$WORK/nobody-listens.sock" "unix:$WORK/no/such/folder/x.sock"; do
+        t0=$SECONDS
+        run_widget SOT_WORKSPACE_ID=$ROW_ID -- value ok --endpoint "$dead"
+        t1=$SECONDS
+        lines="$(printf '%s\n' "$SH_ERR" | wc -l | tr -d ' ')"
+        if [ "$SH_RC" = 0 ] && [ -z "$SH_OUT" ] && [ "$lines" = 1 ] && [ $((t1 - t0)) -lt 3 ] \
+            && contains "$SH_ERR" "widget not kept: could not reach the daemon at $dead: " && ! contains "$SH_ERR" "within"; then :; else
+            echo "dead $dead: rc=$SH_RC lines=$lines took=$((t1 - t0)) err=$SH_ERR"; bad=1
+        fi
+    done
+    # A row the daemon does not know, in the daemon's own plain words.
+    stage_reply session.widget "$(reply '{"error":"unknown workspace: ws-nope","code":"unknown_workspace"}')"; start_stub_daemon
+    run_widget SOT_WORKSPACE_ID=ws-nope -- value ok; stop_stub_daemon
+    [ "$SH_RC" = 0 ] && [ "$SH_ERR" = "widget not kept: unknown workspace: ws-nope" ] || { echo "unknown row: rc=$SH_RC err=$SH_ERR"; bad=1; }
     [ "$bad" = 0 ]
 }
 
@@ -281,7 +351,9 @@ check "free text arrives as typed"                                              
 check "arguments it cannot read are exit 2 and send nothing"                     case_arguments_it_cannot_read_are_exit_2_and_send_nothing
 check "no argument is exit 2 and -h is the usage"                               case_no_argument_and_help_need_no_daemon
 check "a widget that was not kept says why and exits 0"                          case_a_widget_that_was_not_kept_says_why_and_exits_0
-check "no answer is one request; outside a session nothing is sent"              case_no_answer_is_one_request_and_outside_a_session_sends_nothing
+check "what a job measured never ends it"                                        case_what_a_job_measured_never_ends_it
+check "many numbers cost one jq process and the last 120 are sent"               case_many_numbers_cost_one_jq_process_and_the_last_120_are_sent
+check "every failure is one true line and exit 0"                                case_every_failure_is_one_true_line_and_exit_0
 check "native jq line endings change nothing"                                    case_widget_with_native_jq
 
 echo ""

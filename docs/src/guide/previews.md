@@ -301,10 +301,12 @@ gone when the session ends or that computer's daemon restarts; its time is that 
 The window draws no widget. A page that reads `states` (see [A page that acts](#A-page-that-acts)) finds it on the
 session's entry, as `{label, at, form, ...}` with `at` in Unix seconds, and draws it itself. For a session on
 another computer, the entry reaches the hub's `states` only while a window is connected to both computers, and it can be
-about 3 seconds behind plus the time of two round trips. The command prints nothing and exits 0 when it was called with
-arguments it can read, also when no widget was kept (outside a session, no daemon answering, a computer on a release
-older than this one, a session that has ended); it then says why in one line on standard error. It exits 2, with the
-usage, for arguments it cannot read, such as a text that is not a number where a number is wanted.
+about 3 seconds behind plus the time of two round trips. The command prints nothing when the widget was kept. It exits 2,
+with the usage, only for a command line it cannot read, such as an unknown form or a missing argument. Everything else exits
+0, so a job under `set -e` is never ended by what it measured: a word that is not a finite number (`nan`, `inf`) is left out of
+a series, a `progress` with one is not kept, an empty `value` is not sent, and a `value` takes any text. When nothing was kept
+(outside a session, no daemon answering, a computer on a release older than this one, a session that has ended) or a series
+left words out, the command says why in one line on standard error.
 
 ## Messages about the preview
 

@@ -293,11 +293,14 @@
 #              the session already has under the same label and unit, and any other set, or `clear`, starts it over. A longer
 #              text, label or unit is cut and a series keeps its last 120 numbers: nothing is refused for how often it is set or
 #              how long it is, so a job may call it in its loop (the daemon keeps it in memory, until the session ends or the
-#              daemon restarts, and its time is the daemon's). A number may be negative and is read as JSON reads one; a text that
-#              starts with `-` follows `--`. The window draws no widget: a page that reads `states` does. Prints nothing and
-#              exits 0 when the arguments were well formed, also when no widget was kept (no session row, no daemon answering, a
-#              daemon older than this op, or a row no session runs in), and then says why in one line on standard error;
-#              exits 2 with the usage for arguments it cannot read, with nothing sent. Waits 10 s (--timeout <s> changes it).
+#              daemon restarts, and its time is the daemon's). A number is a plain decimal with an optional exponent and may be
+#              negative; a text that starts with `-` follows `--`. The window draws no widget: a page that reads `states` does.
+#              Exits 2 with the usage, and sends nothing, only for a command line it cannot read (an unknown form or flag, a
+#              missing argument); everything else is exit 0, so a job under `set -e` is never ended by what it measured: a word that
+#              is not a finite number (`nan`, `inf`) is left out of a series, a progress with one is not kept, an empty text is not
+#              sent, and a `value` takes any text. It prints nothing when the widget was kept, and one line on standard error
+#              when it was not (no session row, no daemon reached or answering, a daemon older than this op, a row the daemon does
+#              not know or no session runs in) or when a series left words out. Waits 10 s (--timeout <s> changes it).
 #   version  — what build the daemon at --endpoint is, plus every attached
 #              frontend and every capsule row's own PHASE, verbatim (ADR
 #              0030 §8 decision 31, ADR 0043 decision 31). One
