@@ -1459,7 +1459,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   `preview_notices_go_to_the_status_line_over_a_page`, `the_nav_spill_is_not_drawn_over_a_shown_page`);
   `web_drive::tests::the_pane_page_shows_only_when_nothing_covers_it`; `keypress::tests::{every_default_window_chord_maps_to_a_view_chord, a_page_chord_resolves_to_the_action_it_came_from, the_preview_pages_view_takes_escape_and_the_home_pages_does_not}`, `help::tests::a_web_page_pane_allows_only_the_window_keys`, and the State fixture `an_escape_from_the_page_undoes_the_maximized_pane_then_the_wide_preview` (in `native_children.rs`, which holds the loop's handle). Not covered by a test: the web view of either engine
   in the window (`sot-webview`'s own tests cover the offset rectangle under X11; the Windows view builds in the gate's cross-check and its
-  desktop tests have not run).
+  desktop tests are in no gate: they ran once on a hosted Windows runner, which the web view's contract tells with what passed).
 - In Sessions, `sessions_tree::build_session_row` shows `[mail waits]` after the phase for a Codex
   conversation with `mail_waits_for_prompt`, and for a Claude session at rest whose unread mail the daemon's wake has typed no line for in two minutes, whatever
   refused it (the same field; the window does not tell the causes apart, `sotd status` does). The longer wording, `[mail waits for a prompt]`, is 13 columns longer: the four-letter test

@@ -109,7 +109,7 @@ Without a web view (macOS, a Wayland window, a daemon older than the window) the
 preview shows the file's text as before. `Ctrl+o` opens the file in the browser from the
 navigation pane, and in every case where the preview shows text; while a page holds the
 preview's keys it is the page's, so click the navigation pane first. A click into the page
-gives it the keyboard (measured on Linux; on Windows written and not yet run), so a field in
+gives it the keyboard (measured on Linux; on Windows written and not yet seen working), so a field in
 it can be typed in, and the window's own keys still act from the page ([Keybindings](../ref/keybindings.md)
 lists which). On Windows a page that moved its own place in the file (its `#`
 part) may not load again when the file changes. A page is laid out at the pane's width and height from

@@ -4328,3 +4328,25 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       first take 13, the look 3, the second take 3, the sweep and the push of the branch 1, the gate 5, the
       push 1). Not done: the manual's own build was not run on the build computer, and the stills were not
       passed through the image optimizer.
+- Two faults of text drawn past its place, 2026-12-21, three commits: two by one builder from a written brief,
+    and the records. No reviewer: the maintaining session read the diff and looked at the built window's
+    pictures before and after.
+    - The brief was written at 09:15 from the operated window's report and sent at 09:16. It named a long file
+      name's row drawn into the preview pane as a fault. The builder asked at 09:18, before building: that row
+      is the navigation pane's spill, which the window's contract states and tests. The rule was changed to keep
+      the spill, and `main`'s records were corrected in the same minute. The builder reported at 09:55. An
+      inline formula that does not fit the rest of its line goes to the next line whole
+      (INLINE-MATH-CUT-AT-THE-PANE-EDGE): the walk's reservation of a formula's width, a placeholder and its
+      spaces, is joined into one word, held by a test over every pane width from 120 to 897 px in steps of 3,
+      red before. A row wider than the navigation pane ends at the pane's edge with the border row's cut mark,
+      counted in display cells, and so does the annotation line under the tree
+      (NAV-ROW-LONG-NAME-DRAWN-PAST-THE-PANE, closed as the feature it was, with the cut mark as what changed).
+      A long name of double-width letters was looked at in the built window at rest and while spilled: it sits
+      above the bottom border in both, so nothing was changed there.
+    - The maintaining session was stopped from 09:58 to 10:31. The branch was then moved onto `main` (two
+      conflicts in the defects list, both in the two entries' own lines), the records commit made, and the
+      branch pushed at 10:39. The scoped local gate was green at 10:45, and the branch's hosted Rust run, started
+      at 10:39, was green on every job at 11:04; `main` took the three commits by fast-forward and the push ended
+      at 11:05. From the brief's sending to `main`: 109 minutes (the build with its checks and pictures 39, the
+      look and the second ask 3, the stop 33, the move, the records and the push of the branch 8, the gate and
+      the hosted run 25, the push 1).

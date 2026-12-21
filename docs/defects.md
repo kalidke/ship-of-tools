@@ -1093,6 +1093,17 @@ owned by `docs/CLAUDE.md`.
   border reads `Ctrl+? Help` and the chord does nothing (the last-key cell does not change); `F1` opens the Help
   drawer there, and the chord works from the navigation pane. Not read: whether the view tells the window that chord
   at all, and what the Windows view does.
+- **WINDOWS-VIEW-ASKS-THE-OTHER-ORIGIN** [session] The Windows view's eleven desktop tests ran for the first time on
+  2026-12-21, by hand, each alone by name, on a hosted Windows runner (build 10.0.26100, WebView2 runtime
+  158.0.4370.61). `windows_view_sends_other_origins_outside` failed: a page's script set its address to another origin
+  (the same loopback address, another port); the view told that address outside and stayed on its page, as the web
+  view's contract says it does, and the other origin's server had one request for the page, which the test holds is
+  never sent. Not diagnosed: whether the engine sends the request before the refusal of its navigation takes effect or
+  something of the runner sent it, and whether a person's desktop does the same. A page's own script can already ask a
+  loopback address, so the request gives a page no reach it lacks. Of the other ten, eight passed, and the two chord
+  tests (`windows_view_passes_every_window_chord`, `windows_view_takes_its_chord_before_the_page`) saw no event in their
+  bound, the keys they post having reached no view on the runner: a chord from a page on Windows is still seen by no
+  test.
 - **SELECTION-SHARE-ASSUMES-THE-TEXT-IS-THE-FILES** [note] A text selection is shared with the agent as lines or text of the
   file whenever the buffer's origin says so (`ShapedPreview::released_selection`), whether or not the text shown is the
   file's own: a selection in an HDF5 file's summary, a PDF's or video's note, a folder's page or the window's own note for

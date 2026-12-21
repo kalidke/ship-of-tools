@@ -301,7 +301,12 @@ test program for its length); the client's stand-in helpers are in `cargo test -
 window's own tests hold a recorder of the `View` trait (`ui/home_drive.rs`), since only the window needs one.
 
 The Windows view's desktop tests (`src/windows_tests.rs`) need a logged-in Windows 11 session, since an ssh session has no
-desktop, and open a window; each is `#[ignore]`d and run by name, one process each. They have not been run yet: until a
-session has run them on a Windows computer, the Windows view is checked only by `cargo check` and clippy for
-`x86_64-pc-windows-gnu`, which the local gate's Windows lines run over this crate (`scripts/tests/rc-gate.sh`), and by
-`cargo check` for `x86_64-pc-windows-msvc`.
+desktop, and open a window; each is `#[ignore]`d and run by name, one process each. They are in no gate. They were run
+once, by hand, on 2026-12-21, on a hosted Windows runner (build 10.0.26100, WebView2 runtime 158.0.4370.61, an
+interactive console session), and on no person's desktop. Eight of the eleven passed. The two chord tests
+(`windows_view_passes_every_window_chord`, `windows_view_takes_its_chord_before_the_page`) saw no event in their bound:
+the keys they post reached no view there, so no test has yet seen a chord pass on Windows. And
+`windows_view_sends_other_origins_outside` failed: the view told the address outside and stayed on its page, and the other
+origin's server had one request for the page (`docs/defects.md`, WINDOWS-VIEW-ASKS-THE-OTHER-ORIGIN). In every gate the
+Windows view is checked only by `cargo check` and clippy for `x86_64-pc-windows-gnu`, which the local gate's Windows lines
+run over this crate (`scripts/tests/rc-gate.sh`), and by `cargo check` for `x86_64-pc-windows-msvc`.

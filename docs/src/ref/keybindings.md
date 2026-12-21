@@ -33,7 +33,7 @@ browser; print it or save it as PDF there.
 ## Keys from a page in the preview
 
 When the preview shows a web page (an `.html` file), the page has the keys while the preview pane is focused, and a click
-into it gives it the keyboard too (measured on Linux; on Windows the code is written and its test has not yet run). The
+into it gives it the keyboard too (measured on Linux; on Windows the code is written and no test has seen it work yet). The
 window's own keys still act from inside the page: the Help keys, F5 and F11, the text size keys, the focus moves between
 panes, `Alt+=` and `Alt++` for the layout, the screenshot, the session order, the home page key, the four drawers, the
 quit key and Escape. Each does what it does when typed in the preview pane, and a key that moves the focus (a drawer, a focus move)
@@ -47,7 +47,7 @@ F5, and Ctrl+`=`, Ctrl+`-` and Ctrl+`0` (the window's text size, not the page's 
   navigation tree. The home page, which fills the window, keeps Escape. A page therefore never sees Escape while it is in
   the preview pane: it no longer closes the page's own dialog, menu or full-screen video, and no longer cancels typing in an
   input method there. With nothing to undo the keys go to the navigation pane, so the next arrow key moves the selected
-  file. The Windows conversion of Escape has not run on a Windows desktop, and nothing of this was run on macOS.
+  file. The Windows conversion of Escape has not been seen working on Windows, and nothing of this was run on macOS.
 - The keys that act on workspaces (`Shift+ArrowLeft` and `Shift+ArrowRight`, `Ctrl+Alt+ArrowLeft` and
   `Ctrl+Alt+ArrowRight`, `Primary+Shift+n`) and `Primary+o` are not passed from a page, and do not run while the preview is
   focused with a page shown: click the navigation pane first.

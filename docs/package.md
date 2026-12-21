@@ -161,7 +161,9 @@ lock; Windows: jobs and console groups); server (Unix: peer uid at accept; Windo
 and inbound buffer); capsule (pty on Unix, ConPTY on Windows); sidecars (Linux only: the per-child X display, the REPL
 host's guard and the local monitor sampler; a REPL outlives its daemon on all three, on Windows only where every job
 above the daemon allows its host to break away); web views (the system's own: WebView2 on Windows, built in
-`sot-webview` and checked only by compiling, its desktop tests not yet run; on Linux under X11 a WebKitGTK helper
+`sot-webview` and checked in the gate only by compiling; its eleven desktop tests are in no gate and were run once, by
+hand, on a hosted Windows runner on 2026-12-21 and on no person's desktop: eight passed, the two chord tests saw no key,
+and one failed, WINDOWS-VIEW-ASKS-THE-OTHER-ORIGIN, open; on Linux under X11 a WebKitGTK helper
 process of its own that the window starts, tested under a virtual display and not yet used by a person at a window; none on
 macOS or Wayland);
 distribution (sh and systemd on Linux, sh on macOS, PowerShell 5.1 and a launch supervisor on
