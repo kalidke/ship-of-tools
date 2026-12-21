@@ -65,7 +65,7 @@ the source file and the region, with the crop attached.
 Text selected with the mouse in a markdown, source or plain text preview is
 given to the session's agent at its next prompt, labeled with the file and its
 line numbers, and words selected on a page of a PDF are given with the file and
-the page. Text selection is built for Claude Code sessions and for Codex sessions on Unix.
+the page. Claude Code and Codex sessions accept text selections.
 Delivery in a real Codex session still needs checking. See
 [Selecting text](guide/drawing.md#Selecting-text).
 
@@ -145,7 +145,7 @@ a page of a PDF: the left mouse button draws and the right one erases. The
 session's agent is given the image or the page with the drawing on it at its
 next prompt. `Shift+d` shows a
 blank canvas to draw on, which the agent is given the same way. Drawings reach
-Claude Code sessions and, on Unix, Codex sessions. See [Drawing and selecting for the agent](guide/drawing.md).
+Claude Code and Codex sessions. See [Drawing and selecting for the agent](guide/drawing.md).
 
 ## Navigation and previews
 

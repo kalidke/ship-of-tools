@@ -473,8 +473,11 @@ its name:
 - `workspace.list` marks a Ready Unix Codex capsule row `not_woken_by_mail` when messaging's
   `wake::codex::not_woken_by_mail` holds for its state folder (no `selection-hook` marker, so its agent was launched
   without the row's hooks, and a binding that names no conversation). On Windows a Ready Codex capsule row
-  receives the mark whenever it lacks a readable binding newer than the observer's run. `Workspace::observed_run`
-  reads the phase cell without a supervisor trip. A missing run cannot qualify a binding. A reset can show
+  receives the mark whenever it lacks a readable binding newer than the observer's run. `Workspace::observed_ready_run`
+  reads phase and run together without a supervisor trip. A missing run or a resting row's last run
+  cannot qualify a binding (`a_resting_rows_last_run_cannot_qualify_its_binding`). Agents use the same
+  check for `selection.set` on Windows Codex. Text, PDF words and drawings stay published as `held`
+  until a share finds a fresh binding and answers `shared`. A reset preserves the window's selection. A reset can show
   the preceding state until the observer catches up. The field is absent from every other entry, so an
   older reader reads false and an older daemon marks nothing. The marker and bounded binding reads share the
   blocking task that reads the registry once for the list. The window shows the

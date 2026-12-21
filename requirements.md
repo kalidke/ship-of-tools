@@ -65,14 +65,14 @@ A keyboard-driven Julia development environment built to be driven by AI agents:
 
 - Text the user selects in a view of a project file is known to the agent of that project's session: the file, the lines and the text, without copying, pasting or typing a reference. Clearing the selection, selecting in another file or session, or closing the window withdraws it. The agent is told only what the file holds at those lines.
 - An agent with no such channel is told nothing, and the window says the selection was not shared.
-  *Status: built for Claude rows and Unix Codex rows in the text preview, as source lines in a rendered Markdown preview, and on a PDF page as the selected words with their page, which the daemon checks against the page's words its kernel reads (no person has used the PDF share yet). Package, launcher and Linux daemon tests with stub agents cover sharing and withdrawal. A real window still needs to verify delivery in fresh and resumed Codex sessions and in Claude Code. Windows remains unverified. The default row shares nothing and says nothing.*
+  *Status: built for Claude and Codex rows in the text preview, as source lines in a rendered Markdown preview, and on a PDF page as the selected words with their page, which the daemon checks against the page's words its kernel reads (no person has used the PDF share yet). Package, launcher and Linux daemon tests with stub agents cover sharing and withdrawal. A real window still needs to verify delivery in fresh and resumed Codex sessions and in Claude Code. Windows remains unverified. The default row shares nothing and says nothing.*
 
 #### The agent sees what the user draws
 
 - The user can draw in the preview pane: on a blank canvas, or over an image the pane shows (a figure, a plot, a photograph of an optical setup, a page of a PDF) to explain it. The ink stays where it was drawn on the image when the user zooms or pans.
 - The agent of that project's session sees the drawing without copying, pasting or typing a reference: over an image, as one picture of the image with the ink on it; over a PDF page, as one picture of that page with the ink on it, with the file and the page named. Erasing the drawing, showing another file, switching session or closing the window stops it being shared with the agent's later messages; showing the image or the canvas again shares it again.
 - Drawing is done with the mouse: holding the left button down draws, and holding the right button down erases; turning drawing on and off, undo and clearing all the ink have keys. An agent that cannot take a drawing is told nothing, and the window says the drawing was not shared.
-  *Status: built in the window, the daemon and the wire for Claude Code rows and, since 2026-11-22, Codex rows on Unix; proved by the unit tests of each side, not yet through a real window and a real agent. A PDF page is built the same way (2026-11-23), with one drawing per session as for pictures, and no person has drawn on one yet.*
+  *Status: built in the window, the daemon and the wire for Claude Code and Codex rows. Tests cover each side. A live window and agent still need to confirm delivery on each platform. A PDF page is built the same way (2026-11-23), with one drawing per session as for pictures, and no person has drawn on one yet.*
 
 #### The project chat
 

@@ -172,7 +172,7 @@ pub fn row_self_file(workspace_id: &str) -> Option<(String, String)> {
 /// reads the self-file back.
 /// `SOTD_BIN` is this daemon's own start path ([`own_sotd_bin`]), so the session's comm shell bridges with the daemon's
 /// own binary; empty when that path is not a runnable file ([`sotd_bin_pair`]). `SOT_SELECTION_FILE` is the row's
-/// selection file in `state_dir` ([`row_file_value`]), omitted on Windows Codex.
+/// selection file in `state_dir` ([`row_file_value`]).
 /// Codex also names its root conversation binding. A `claude` row alone gets
 /// `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1`. Every row launch (create, attach, boot resume, reauth, the trust restart,
 /// the watchdog's restart) builds its leg's pairs here, through `rows::spawn::detach::spawn_detached_supervisor`.
@@ -202,9 +202,7 @@ pub fn capsule_supervisor_env(
             env.push(("CODEX_POWERSHELL_PATH".into(), shell.to_string_lossy().into_owned()));
         }
     }
-    if !(super::CODEX_TERMINAL_ONLY && agent_kind == "codex") {
-        env.push(("SOT_SELECTION_FILE".to_string(), row_file_value(state_dir, crate::agents::selection::FILE_NAME, cfg!(windows))));
-    }
+    env.push(("SOT_SELECTION_FILE".to_string(), row_file_value(state_dir, crate::agents::selection::FILE_NAME, cfg!(windows))));
     if agent_kind == "codex" {
         env.push(("SOT_CODEX_THREAD_FILE".to_string(), row_file_value(state_dir, CODEX_THREAD_FILE, cfg!(windows))));
     }

@@ -5,7 +5,7 @@ drawing on a blank canvas, or text you select, in a file or on a page of a PDF. 
 you can circle a peak in a figure and ask what it is, or select a paragraph and ask for a shorter one. This page calls
 a drawing or a selection *shared* while the agent is given it.
 
-Claude Code sessions and Codex sessions on Unix accept text and drawings. Sharing a drawing replaces any text
+Claude Code and Codex sessions accept text and drawings. Sharing a drawing replaces any text
 selection. Sharing text replaces the drawing.
 
 ## Before you start
@@ -143,7 +143,7 @@ stroke clears the selected words.
 
 When you release a selection or a stroke, the window tells Ship of Tools' service on the computer that runs the
 session. At your next prompt Claude Code shows one line in the agent pane: its own words `UserPromptSubmit says:`,
-then a label of what was shared. On Unix the Codex prompt hook supplies the labels and content below. For a
+then a label of what was shared. The Codex prompt hook supplies the labels and content below. For a
 drawing it asks the agent to open the marked PNG. The visible notice and the agent reading the marks still need
 checking in a live Codex window.
 
@@ -213,11 +213,17 @@ given. A new conversation forgets it.
 
 ## When the window says `held`
 
-`selection held: this row's agent started before it could take one; restart the row to share`, and the same words
-for a drawing, mean the session's agent was started without the part of Ship of Tools that hands it a selection or a
-drawing. Every session started on 0.7.0 stays in this state after the update to 0.7.1. On an updated service,
-a Codex session launched without the selection hook answers `held` for either text or a drawing.
+A held selection or drawing is saved for the session. The service has yet to confirm that the
+session can receive it.
 
+**For [Codex on Windows](codex-windows.md)**, try a prompt before restarting. The service waits
+for a hook to identify the conversation after the current run starts. A selection can be held
+during startup or after a reset. The next prompt can already receive it. A resumed conversation
+gets the current selection once per prompt. Replace it to send the new one or clear it to send
+nothing. If the message persists on a new selection, check `/hooks`.
+
+**For Claude Code on any system or Codex on Linux or macOS**, the session may have started without
+the selection hook, as happens when a session started on 0.7.0 stays open after the update to 0.7.1.
 End the session (`Ctrl+Shift+x` twice on it in Sessions mode) and start a new one in the same folder, then select or draw
 again. For a Linux or macOS Codex session marked `[not woken by mail]`, `sot-fe restart <session>` on the computer that runs it does the same
 without a new session (see [Messaging](messaging.md)). Use `/resume` in the new session to return to an earlier conversation. If a new session still says `held`,
@@ -236,7 +242,7 @@ over a picture that is not an image file is under [What is not built](#What-is-n
 | `the drawing is full: undo or clear` | The drawing holds no more ink. Undo or clear to draw more. |
 | `Can't draw here: there is no image file to draw on.` | `d` where the preview shows no image file. |
 | `Can't draw while the connection notice covers the preview.` | The preview is covered by a notice that this window and Ship of Tools on the session's computer cannot work together, usually because one of them needs updating. The notice says why; nothing can be drawn until it is gone. |
-| `selection not shared: this row's agent takes none`, `drawing not shared: this row's agent takes none` | Use a Claude Code session or, on Unix, a Codex session. |
+| `selection not shared: this row's agent takes none`, `drawing not shared: this row's agent takes none` | Use a Claude Code or Codex session. |
 | `selection not shared: this host's daemon does not take selections`, `drawing not shared: this daemon cannot take a drawing; update it` | The computer that runs the session has an older Ship of Tools. Update it. |
 | `selection not shared: this daemon cannot share text from a PDF page; update it` | The computer that runs the session has an older Ship of Tools, which shares text from files only. Update it. |
 | `selection not shared: the page's text changed or could not be read` | The PDF was written again after the preview read the page, or the computer that runs the session could not read the page's words. Select again. |

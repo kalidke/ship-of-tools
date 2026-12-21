@@ -3,6 +3,8 @@
 //! Scratch daemons only. Neither producer needs an account or contacts a model.
 #[allow(dead_code)]
 mod support;
+#[path = "support/window_selection.rs"]
+mod window_selection;
 
 use serde_json::{json, Value};
 use sot_protocol::op;
@@ -223,6 +225,10 @@ if ($LASTEXITCODE) { throw 'second poll failed' }
 
 fn mail_daemon(tag: &str) -> Env {
     let mut env = Env::new(tag);
+    if tag == "cxselect" {
+        env.state_root.push(FOLDER);
+        fs::create_dir_all(&env.state_root).unwrap();
+    }
     env.comm_root = env.home_root.join("comm with spaces");
     let bin = env.comm_root.join("bin");
     fs::create_dir_all(&bin).unwrap();
@@ -652,6 +658,71 @@ async fn installed_hooks_bind_start_prompt_clear_and_resume_without_input_or_cur
     ready_dir(&env, &row).await;
     assert_eq!(entry(&env, &row).await["not_woken_by_mail"], true);
     assert!(!project.join(format!("asked-{stale}")).exists());
+    drop(lane);
+    env.kill_daemon_bounded().await;
+}
+
+/// A real window connection owns the share across both legs. Only the Codex producer is a stand-in.
+#[tokio::test]
+async fn installed_prompt_reads_the_standing_selection_across_reset_and_resume() {
+    use sot_protocol::ops::{Drawing, InkBase, SelectionSetReq};
+    use window_selection::{connect_as_window, set};
+
+    let _serial = SERIAL.lock().await;
+    let env = mail_daemon("cxselect");
+    install_hooks(&env);
+    let project = env.workspace_project_root.join(FOLDER);
+    fs::create_dir_all(&project).unwrap();
+    fs::write(project.join("hooks.cjs"), include_str!("support/codex_hooks.cjs")).unwrap();
+    fs::write(project.join("a.txt"), "rosemary\nsaffron É\n").unwrap();
+    let script = format!("{START}\nnode.exe hooks.cjs selection\nexit $LASTEXITCODE");
+    let row = exercise_in(&env, "selection", &script, &project).await;
+    let (mut window, id) = connect_as_window(&env).await;
+    let release = |name: &str| fs::write(project.join(format!("{name}.seen")), "").unwrap();
+    let old = Some((0, "rosemary"));
+    let new = Some((1, "saffron É"));
+
+    wait_file(&project, "unbound").await;
+    let dir = ready_dir(&env, &row).await;
+    let marker = dir.join("selection-hook");
+    fs::write(&marker, "").unwrap();
+    assert_eq!(set(&mut window, id, &row, old).await, json!({"state":"held"}));
+    fs::remove_file(&marker).unwrap();
+    release("unbound");
+    wait_file(&project, "selected").await;
+    let drawing = Drawing { base: InkBase::Canvas, strokes: vec![vec![[10000, 20000], [30000, 40000]]] };
+    let req = SelectionSetReq { workspace_id: row.clone(), selection: None, drawing: Some(drawing), words: None };
+    let reply = call(&mut window, id + 1, op::SELECTION_SET, serde_json::to_value(req).unwrap()).await.payload;
+    assert_eq!(reply, json!({"state":"shared"}));
+    release("selected");
+    assert!(transcript(&project).await.contains("drawing checked"));
+
+    let hash = sot_platform::host::state_dir::state_dir_hash(&dir);
+    let socket = sot_capsule::row::row_socket_path(&hash).unwrap();
+    let mut lane = sot_capsule::row::RowClient::connect(&socket, "selection-test", BOUND).unwrap();
+    let status = lane.call("row.status", json!({}), BOUND).unwrap().payload;
+    assert_eq!(lane.call("row.end_run", json!({"run":status["run"],"reason":"test"}), BOUND).unwrap().payload["outcome"], "ended");
+    // Hold a new selection while the session is down. Leave the old binding in place for the next leg.
+    let binding = dir.join("codex-thread");
+    let first = fs::read(&binding).unwrap();
+    fs::File::options().write(true).open(&binding).unwrap().set_modified(std::time::UNIX_EPOCH + Duration::from_secs(1_700_000_000)).unwrap();
+    assert_eq!(set(&mut window, id + 2, &row, new).await, json!({"state":"held"}));
+    for name in ["received", "result"] { fs::remove_file(project.join(name)).unwrap(); }
+    assert_eq!(lane.call("row.reset", json!({}), BOUND).unwrap().payload["outcome"], "reset");
+    wait_file(&project, "reset").await;
+    ready_dir(&env, &row).await;
+    assert_eq!(fs::read(&binding).unwrap(), first);
+    assert_eq!(entry(&env, &row).await["not_woken_by_mail"], true);
+    release("reset");
+
+    wait_file(&project, "resumed").await;
+    assert_eq!(set(&mut window, id + 3, &row, old).await, json!({"state":"shared"}));
+    assert_eq!(set(&mut window, id + 4, &row, new).await, json!({"state":"shared"}));
+    release("resumed");
+    wait_file(&project, "replaced").await;
+    assert_eq!(set(&mut window, id + 5, &row, None).await, json!({"state":"shared"}));
+    release("replaced");
+    assert!(transcript(&project).await.contains("withdrawal checked"));
     drop(lane);
     env.kill_daemon_bounded().await;
 }

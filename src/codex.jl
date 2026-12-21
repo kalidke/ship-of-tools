@@ -199,7 +199,7 @@ const ROW_PLUGIN_MANIFEST = """{"name": "sot-row", "version": "$ROW_PLUGIN_VERSI
 # The previous Windows installer published only hooks. Recognize that exact manifest on upgrade.
 const WINDOWS_HOOKS_MANIFEST = """{"name": "sot-row", "version": "$ROW_PLUGIN_VERSION", "hooks": "./hooks/hooks.json"}\n"""
 
-# Extend the global work-state table with the two row scripts. No paths or input are interpolated into PowerShell.
+# Extend the global work-state table with the row scripts. No paths or input are interpolated into PowerShell.
 # A native command with inherited handles (no PowerShell pipeline) passes the hook's bytes in both directions.
 function _windows_row_hooks(source = CODEX_HOOKS_JSON_SRC)
     prefix = raw"""
@@ -212,7 +212,7 @@ function _windows_row_hooks(source = CODEX_HOOKS_JSON_SRC)
     def row_hook($name): {type:"command", command:("$HOME/.sot-comm/bin/" + $name + ".sh"), timeout:10};
     row_hook("sot-codex-binding-hook") as $bind |
     .hooks.SessionStart = [{hooks:[$bind, row_hook("sot-codex-session-start-hook")]}] |
-    .hooks.UserPromptSubmit[0].hooks += [$bind] |
+    .hooks.UserPromptSubmit[0].hooks += [$bind, row_hook("sot-selection-hook")] |
     .hooks[][].hooks[] |= (
       (.command | split("/") | last) as $script |
       if (.type != "command" or (.command != ("$HOME/.sot-comm/bin/" + $script))

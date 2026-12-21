@@ -34,10 +34,6 @@ fn every_row_leg_names_its_selection_file() {
         let binding = env.iter().find(|(k, _)| k == "SOT_CODEX_THREAD_FILE");
         assert_eq!(binding.map(|(_, path)| Path::new(path)), (kind == "codex").then_some(Path::new("/state/ws-1/codex-thread")));
         let named: Vec<_> = env.iter().filter(|(k, _)| k == "SOT_SELECTION_FILE").collect();
-        if cfg!(windows) && kind == "codex" {
-            assert!(named.is_empty());
-            continue;
-        }
         assert_eq!(named.len(), 1, "{kind}: {env:?}");
         assert!(!cfg!(windows) || !named[0].1.contains('\\'), "{kind}: a Git Bash shell reads forward slashes");
         assert_eq!(named[0].1.replace('\\', "/"), "/state/ws-1/selection.json", "{kind}");

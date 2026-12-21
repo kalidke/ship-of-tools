@@ -57,7 +57,7 @@ of each.
    `SOT_COMM_SELF_FILE` (the row's pinned self file, so a capsule never falls to the shared no-pane slot),
    on a Windows Codex leg `SOT_GIT_BASH` and `CODEX_POWERSHELL_PATH` (the absolute paths to Git Bash
    and the system Windows PowerShell 5.1),
-   `SOT_SELECTION_FILE` (the row's `selection.json` in its state folder, on Windows with forward slashes and no verbatim `\\?\` prefix, except on a Windows Codex leg, which receives only the binding path; the hook that reads it is `agents/sot-selection-hook.sh`, guarantee 7),
+   `SOT_SELECTION_FILE` (the row's `selection.json` in its state folder, on Windows with forward slashes and no verbatim `\\?\` prefix; the hook that reads it is `agents/sot-selection-hook.sh`, guarantee 7),
    `SOTD_BIN` (this daemon's own start path, made absolute; it is checked to be a regular file, executable on Unix, and is not run; a bare name is looked up on `PATH` the same way), `CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY=1` and
    `CLAUDE_CODE_DISABLE_AGENT_VIEW=1`, for a Claude leg alone `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1` (Claude Code's
    classic renderer on the main screen, over the person's `tui` setting, so the window's scroll and selection of the
@@ -193,8 +193,9 @@ of each.
    route and the worktree exclusion. `codex_windows.rs` checks discovery with the offline CLI renderer
    and runs the installed examples with recorded daemon replies. The installer
    extends the five work-state commands in `comm/adapters/codex/hooks.json` with binding at SessionStart
-   and UserPromptSubmit and recovery at SessionStart. The row gets `SOT_CODEX_THREAD_FILE` with forward
-   slashes. Windows removes inherited nesting keys and any keys supplied by the row or account
+   and UserPromptSubmit, recovery at SessionStart and `sot-selection-hook.sh` on UserPromptSubmit.
+   The row gets `SOT_CODEX_THREAD_FILE` and `SOT_SELECTION_FILE` with forward slashes. Git Bash reads
+   the latter directly from the environment. Neither the path nor the selection enters PowerShell source. Windows removes inherited nesting keys and any keys supplied by the row or account
    regardless of ASCII case before adding the row's pairs. The binding hook on Windows also checks both event names and skips `agent_id` or `agent_type`
    child events. `sot_jq` strips native jq's carriage return. A failed replace leaves the previous binding.
    A reset leaves that file in place. Messaging compares the open file's write time with the winning
@@ -405,9 +406,13 @@ of each.
   never further than the preview reads; it reads at most the preview's 2 MiB (`PREVIEW_BYTE_CAP`) of a regular file (a
   directory, a pipe or device, a missing or unreadable file is `not_file_text`), then `check_selection` and
   `render_selection`. An accepted selection is published by platform's durable publish (a whole file or none) and
-  answers `shared` when the marker `<row state folder>/selection-hook` exists (the row's current agent was started with
-  the hook) and `held` when it does not; Claude and Unix Codex rows (`TAKES_SELECTION`) take text. Any other
-  kind answers `no_agent` and loses its file; a clear removes the file and answers `shared` for any row; every refusal
+  answers `shared` with evidence of the hook, `held` without it. Claude and Codex take text (`TAKES_SELECTION`).
+  For Claude and Unix Codex, `selection_hooked` checks the launch marker `<row state folder>/selection-hook`.
+  For Windows Codex it ignores markers and uses messaging's `codex_binding`. The observer must report a Ready
+  run and the binding must name a valid conversation and have been written after that run began. A reset can
+  show the previous state until the observer catches up. The binding establishes that a hook ran. It cannot
+  prove delivery to a model or detect a missing selection script. A held selection stays published.
+  Any other kind answers `no_agent` and loses its file; a clear removes the file and answers `shared` for any row; every refusal
   (`not_file_text`, `bad_node_id`, `no_agent`) and a failed publish (`publish_failed`) removes it first. A removal that fails
   answers `publish_failed` in place of the refusal's own code, and the old file stays. A request the wire refuses at
   decode (a start not before the end, a `len` outside 1 to 2 MiB, an over-long id) is answered `handler_error` and
@@ -422,7 +427,7 @@ of each.
   supervisor then exits 70 on the held fence has written the marker from its own argv over the live leg's, which is wrong
   only when the two argvs differ): it exists exactly when the row's kind is `claude`, the leg's
   environment carries `SOT_SELECTION_FILE` and its argv's `--settings` carries the selection hook on UserPromptSubmit
-  (`layer::carries_selection_hook`); it is removed otherwise. `selection::leg_hooked` is the one reading of the marker's meaning, that the row's current leg was launched with the row's hooks. `publish` reads it only to choose `shared` or `held` for an accepted selection (a kind that takes none answers `no_agent` whatever the marker says); the second reader is messaging's `wake::codex::not_woken_by_mail`, which marks a Ready Codex row whose leg has neither the marker nor a binding.
+  (`layer::carries_selection_hook`); it is removed otherwise. `selection::leg_hooked` is the one reading of the marker's meaning, that the row's current leg was launched with the row's hooks. `selection_hooked` reads it for Claude and Unix Codex. Messaging's `wake::codex::not_woken_by_mail` marks a Ready Unix Codex row whose leg has neither the marker nor a binding.
   A supervisor started before the release has no marker. The marker describes the last launch: between a leg's exit and
   its restart, or after a downgrade and an upgrade that adopts the older supervisor, it can describe another leg; and a
   failed write or removal (logged as not brought up to date) leaves the earlier launch's marker. A reset Claude leg in the same supervisor runs with that supervisor's
@@ -471,8 +476,8 @@ of each.
   share made before the walk reaches its row stays. Once the walk is done every file names a selection a live
   connection of this process set. A poisoned lock is taken as it is (each change to the map is one insert or remove).
   A drawing (`SelectionSetReq.drawing`) is the same slot: after the window check, the state root and the row, the handler
-  checks `takes_drawing` (Claude on all
-  supported hosts and Codex on Unix; other kinds answer `no_agent`, and their kernel is asked nothing), has files' `page_png` ask the row's kernel for the page when the base names one (a PDF's page; before the lock, so a wait for one row's kernel, at most its 10 s bound, holds no other connection's drawing; a page not drawn is `not_an_image`, and so, with the kernel never asked, are page 0 and a node that is no regular file whose path ends in `.pdf`: files' contract), then on the blocking pool (off the connection's loop) resolves the figure again and renders the hook's output with `render_drawing` (the digest is `selection_digest` of
+  checks `takes_drawing` (Claude and Codex on all supported hosts, with the same evidence as text.
+  Other kinds answer `no_agent` and their kernel is asked nothing), has files' `page_png` ask the row's kernel for the page when the base names one (a PDF's page; before the lock, so a wait for one row's kernel, at most its 10 s bound, holds no other connection's drawing; a page not drawn is `not_an_image`, and so, with the kernel never asked, are page 0 and a node that is no regular file whose path ends in `.pdf`: files' contract), then on the blocking pool (off the connection's loop) resolves the figure again and renders the hook's output with `render_drawing` (the digest is `selection_digest` of
   the drawing's JSON as the wire serializes it), and has files' `compose` write the picture beside the row's picture
   under a name of its own (platform's `write_beneath_then`). Only once that write is whole does it take the setter
   lock and read the live flag: live, the picture is renamed over the row's picture and the file published through the
@@ -500,8 +505,8 @@ of each.
   walk are a text selection's. The published text is the page's words at the read; a PDF rewritten later leaves that
   snapshot until the window clears it. A kernel that does not answer within its bound, a missing `pdftotext` and a
   rewritten file are all `not_file_text`, and the window asks again only for other words, so the person selects again
-  whatever the cause; the line that tells them apart (`render_words`) is at debug. Windows Codex refuses
-  both text and page words with `no_agent`. The kernel's read holds that window's
+  whatever the cause; the line that tells them apart (`render_words`) is at debug. Windows Codex uses the same
+  binding check for page words, text and drawings. The kernel's read holds that window's
   later shares, never its connection's loop (server's guarantee 10). Test: `selection::tests::a_words_selection_is_published_from_the_rows_kernel_or_refused`
   (Unix, a stand-in kernel: the file names the page, the file and the text, the kernel is asked the page and `words`
   alone, another text, another page and a note in place of words are refused and withdraw the file, the setter's end
@@ -521,6 +526,9 @@ of each.
   `tests/selection.rs::codex_selection_follows_the_launcher_across_resets` covers the older and current launchers,
   contention, text and drawing replacement, a marked PNG at the path printed by the hook, drawing withdrawal,
   a held drawing on the older launcher and the exhausted restarts after a marker cannot be cleared.
+  `tests/codex_windows.rs::installed_prompt_reads_the_standing_selection_across_reset_and_resume`
+  drives the installed Windows hooks with a recording producer and a window connection, including a
+  stale binding, an irrelevant marker, a held share across reset, replacement and withdrawal on resume.
   In `tests/test-ccx-launch.sh`, the `selection marker at native exec` cases exercise each stamp condition, an
   unwritable marker and a failed exec. `tests/test-ccx-resume-default.sh` checks the marker for both explicit resume
   and continue, with and without flag support. In `test/codex_tests.jl`, `installed ccx marks the installer's row

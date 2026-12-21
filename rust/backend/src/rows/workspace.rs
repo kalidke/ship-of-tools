@@ -250,9 +250,11 @@ impl Workspace {
         self.phase_cell.lock().unwrap_or_else(|e| e.into_inner()).phase
     }
 
-    /// The observer's run for this supervisor. Listing must never wait on a live status query.
-    pub(crate) fn observed_run(&self) -> Option<uuid::Uuid> {
-        self.phase_cell.lock().unwrap_or_else(|e| e.into_inner()).run
+    /// Only a Ready row can use its binding. A resting supervisor still names its last run.
+    /// Read both facts together without a status query on the listing or selection path.
+    pub(crate) fn observed_ready_run(&self) -> Option<uuid::Uuid> {
+        let cell = self.phase_cell.lock().unwrap_or_else(|e| e.into_inner());
+        if cell.phase == Phase::Ready { cell.run } else { None }
     }
 
     /// The way `phase_cell.supervisor` changes (beside an empty cell's first prover). Resets phase/run/failure-count

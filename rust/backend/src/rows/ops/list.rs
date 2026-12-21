@@ -138,7 +138,7 @@ fn listed_work(rows: &[Arc<Workspace>], root: Option<&std::path::Path>, agents: 
             let session = work.interrupted_session.as_deref();
             let bound = if cfg!(windows) {
                 // No launch marker. Only this run's binding can satisfy either mark.
-                match crate::comm::wake::codex_binding(&dir, ws.observed_run()) {
+                match crate::comm::wake::codex_binding(&dir, ws.observed_ready_run()) {
                     Ok(id) => id,
                     Err(_) => return Some(MailMark::Unbound),
                 }

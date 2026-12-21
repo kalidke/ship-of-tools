@@ -27,7 +27,7 @@ assert.match(shell, /[\\/]WindowsPowerShell[\\/]v1\.0[\\/]powershell\.exe$/i);
 for (const name of ['sot-comm', 'sot-row']) {
   const flags = args.filter(s => s.startsWith('plugins.' + name + '@sot-local.enabled='));
   assert.equal(flags.length, 1);
-  if (flags[0].endsWith('=false') && process.argv[2] === 'wake') continue;
+  if (flags[0].endsWith('=false') && ['wake', 'selection'].includes(process.argv[2])) continue;
   const folder = join(cache, name);
   const version = fs.readdirSync(folder);
   assert.equal(version.length, 1);
@@ -41,7 +41,7 @@ for (const name of ['sot-comm', 'sot-row']) {
 }
 assert.deepEqual(Object.keys(commands).sort(), [...Object.keys(scripts), 'SessionStart'].sort());
 for (const [event, list] of Object.entries(commands)) {
-  assert.equal(list.length, ['SessionStart', 'UserPromptSubmit'].includes(event) ? 2 : 1);
+  assert.equal(list.length, event === 'UserPromptSubmit' ? 3 : event === 'SessionStart' ? 2 : 1);
 }
 assert.equal(commands.SessionStart[0], commands.UserPromptSubmit[1]);
 const early = '01990000-0001-7000-8000-000000000001', late = '01990000-0002-7000-8000-000000000001';
@@ -89,7 +89,63 @@ function fire(event, turn_id, extra = {}, probe = false) {
 const facts = () => json(join(home, 'registry.json')).agents.hooks;
 const writes = verb => assert.equal(read('writes'), verb ? verb + '\n' : '');
 const tool = (...args) => run(bash, ['--noprofile', '--norc', home + '/bin/comm-windows.sh', ...args]);
-if (process.argv[2] === 'wake') {
+if (process.argv[2] === 'selection') {
+  const file = process.env.SOT_SELECTION_FILE;
+  assert.equal(file, process.env.SOT_CODEX_THREAD_FILE.replace(/codex-thread$/, 'selection.json'));
+  assert.ok(file.includes("one's & %PATH% É/") && !file.includes('\\'), file);
+  assert.match(commands.UserPromptSubmit[2], /'sot-selection-hook\.sh'/);
+  for (const cmd of Object.values(commands).flat()) assert.ok(!cmd.includes(file));
+  const hook = (cmd, input) => run(shell, ['-NoProfile', '-Command', cmd], {input});
+  const start = source => {
+    const input = JSON.stringify({hook_event_name:'SessionStart', session_id:session, source});
+    const output = commands.SessionStart.map(cmd => hook(cmd, input)).join('');
+    if (source === 'startup') return assert.equal(output, '');
+    const context = JSON.parse(output).hookSpecificOutput.additionalContext;
+    assert.match(context, /^BOOTSTRAP-ARM handle=selection identity=ok/);
+    assert.doesNotMatch(context, /rosemary|saffron|The user drew/);
+  };
+  const prompt = word => {
+    const input = JSON.stringify({hook_event_name:'UserPromptSubmit', session_id:session,
+      turn_id: require('node:crypto').randomUUID(), prompt:'é'.repeat(70000)});
+    const expected = word ? read(file) : '';
+    const outputs = commands.UserPromptSubmit.map(cmd => hook(cmd, input));
+    assert.deepEqual(outputs, ['', '', expected]);
+    if (!word) return;
+    const {hookEventName, additionalContext: text} = JSON.parse(expected).hookSpecificOutput;
+    assert.equal(hookEventName, 'UserPromptSubmit');
+    assert.ok(text.includes("one's & %PATH% É"), text);
+    if (word === 'drawing') {
+      const [, png] = text.match(/The sketch is the image (.+) \(drawing [0-9a-f]{16}\)/);
+      assert.equal(fs.realpathSync(png), fs.realpathSync(join('.sot', 'captures', 'ink-' + process.env.SOT_WORKSPACE_ID + '.png')));
+      assert.equal(fs.readFileSync(png).subarray(0,8).toString('hex'), '89504e470d0a1a0a');
+      assert.doesNotMatch(text, /rosemary/);
+    } else {
+      assert.equal(text.split('\n')[1], word);
+      assert.equal(text.split(word).length, 2);
+      assert.doesNotMatch(text, word === 'rosemary' ? /saffron/ : /rosemary/);
+    }
+  };
+  if (!fs.existsSync('unbound')) {
+    observed('unbound');
+    start('startup');
+    prompt('rosemary');
+    prompt('rosemary');
+    observed('selected');
+    prompt('drawing');
+    console.log('drawing checked');
+  } else {
+    observed('reset');
+    start('resume');
+    prompt('saffron É');
+    observed('resumed');
+    start('resume');
+    prompt('saffron É');
+    observed('replaced');
+    start('resume');
+    prompt(null);
+    console.log('withdrawal checked');
+  }
+} else if (process.argv[2] === 'wake') {
   const file = process.env.SOT_CODEX_THREAD_FILE;
   const pin = read(process.env.SOT_COMM_SELF_FILE);
   const cursor = join(home, 'read/wake.cursor');

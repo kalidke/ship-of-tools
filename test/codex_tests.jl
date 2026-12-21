@@ -285,7 +285,7 @@ end
                             else
                                 source = ShipTools.CODEX_HOOKS_JSON_SRC
                                 script = basename(readchomp(`jq -r --arg e $event '.hooks[$e][0].hooks[0].command' $source`))
-                                event == "UserPromptSubmit" ? [script, "sot-codex-binding-hook.sh"] : [script]
+                                event == "UserPromptSubmit" ? [script, "sot-codex-binding-hook.sh", "sot-selection-hook.sh"] : [script]
                             end
                             @test length(scripts) == parse(Int, count) == length(commands)
                             for (script, command) in zip(scripts, commands)

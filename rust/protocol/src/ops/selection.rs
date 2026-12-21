@@ -219,7 +219,7 @@ impl TryFrom<RawSelectionSetReq> for SelectionSetReq {
     }
 }
 
-/// `shared`: published and the row's agent takes it; `held`: published, the agent started without the hook.
+/// `shared`: published with evidence of a prompt hook, or cleared. `held`: published without that evidence.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SelectionState {

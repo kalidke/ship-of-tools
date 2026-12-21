@@ -36,6 +36,20 @@ fn phase_obs(phase: Phase, supervisor: SupervisorIdentity) -> Observation {
 }
 
 #[test]
+fn a_resting_rows_last_run_cannot_qualify_its_binding() {
+    let supervisor = identity(1, 100);
+    let ws = seeded_capsule_row(supervisor);
+    let run = Some(uuid::Uuid::now_v7());
+    let report = |phase| observe(&ws, Observation::Phase { phase, supervisor, run });
+    observe(&ws, phase_obs(Phase::Ready, supervisor));
+    assert_eq!(ws.observed_ready_run(), None);
+    report(Phase::Ready);
+    assert_eq!(ws.observed_ready_run(), run);
+    report(Phase::EndedNoRespawn);
+    assert_eq!(ws.observed_ready_run(), None);
+}
+
+#[test]
 fn begin_supervisor_epoch_resets_phase_run_and_failures() {
     let a = identity(1, 100);
     let ws = seeded_capsule_row(a);

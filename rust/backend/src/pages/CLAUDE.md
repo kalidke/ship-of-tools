@@ -146,6 +146,9 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   logs one INFO line (target `page_reply`, "page reply answered": the handle, the entry's scope, the status and the
   answer), whether it was offered to the bar, given a receipt or refused, so an answer that never landed can be found
   (`site/verbs_tests.rs::a_scoped_reply_is_delivered_directly_and_a_row_scope_answers_only_its_row`).
+  A selection in the window's preview follows agents' `selection.set` contract separately from page replies.
+  For Windows Codex a `held` selection is already in the prompt hook's file. A `shared` answer for text
+  or a drawing requires a binding from the current Ready run. Neither answer creates a page receipt.
 - A window may also set `DocsOpenReq.shared`, the right to the shared-workspace page verbs (false when absent, so an
   older window grants none; independent of `direct`). It names a page the person chose, not the person's presence: the
   window grants it only to the page `[home] page` names in its `settings.toml` (a `docs` command for any other page is

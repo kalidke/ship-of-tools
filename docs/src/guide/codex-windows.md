@@ -41,7 +41,15 @@ event, send a prompt there so the next wake goes to it.
 - **`[mail waits]`** means the conversation was interrupted. Type a prompt there. Codex can
   take a stored request when that turn finishes.
 
-The window cannot share a selection with this session. Paste the text or give Codex a file path.
+## Selections and drawings
+
+[Select text or draw in the preview](drawing.md). Each prompt carries the current selection
+once, including the first prompt after a reset or resume. A drawing gives Codex a line asking
+it to open the PNG. Whether it opens the picture on its own still needs a live check.
+
+If the window says `held`, try a prompt first. The selection is saved. The window reports a
+new selection as shared once a hook has identified the conversation in this run. Replacing or
+clearing a selection before the next prompt keeps the old one out of it.
 
 ## Row skills
 
@@ -77,8 +85,8 @@ Git Bash through Git's `cmd`, `bin` or `usr/bin` folders on that path, then in
 Add Git's `cmd` folder to the daemon's `PATH` if it is installed elsewhere. The hooks
 require Windows PowerShell 5.1. The row supplies its path in `CODEX_POWERSHELL_PATH`
 and refuses to start if the shell is missing. Which shell Codex chooses when pwsh is
-also installed remains unverified. In `/hooks` look for two commands each for `SessionStart`
-and `UserPromptSubmit`, and one each for `PermissionRequest`, `PostToolUse`, `Stop` and `Interrupt`.
+also installed remains unverified. In `/hooks` look for two commands for `SessionStart`,
+three for `UserPromptSubmit` and one each for `PermissionRequest`, `PostToolUse`, `Stop` and `Interrupt`.
 For automatic wake, `codex queue --help` must list `--thread` and `--message`. Delivery in
 an installed Windows session still needs a live check.
 See [Install details](../start/install.md) for plugin files and removal.

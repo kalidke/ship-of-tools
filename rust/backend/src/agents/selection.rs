@@ -37,7 +37,8 @@ pub(crate) fn leg_hooked(state_dir: &Path) -> bool {
 
 /// Records, in the row's state folder, whether the leg just started hears a selection: the marker exists when the row's
 /// agent is Claude, the leg carries `SOT_SELECTION_FILE` in `env`, and its `argv` carries the selection hook; it is
-/// removed otherwise. A Codex leg clears its marker in the producer and ccx owns its write at native exec.
+/// removed otherwise. Unix Codex clears its marker in the producer and ccx writes it at native exec.
+/// Windows Codex ignores the marker.
 pub(crate) fn write_marker(state_dir: &Path, agent_kind: &str, env: &[(String, String)], argv: &[String]) -> std::io::Result<()> {
     if agent_kind == "codex" {
         return Ok(());
@@ -55,7 +56,16 @@ pub(crate) fn write_marker(state_dir: &Path, agent_kind: &str, env: &[(String, S
 }
 
 /// The agent kinds that take a selection; every other kind answers `no_agent`.
-const TAKES_SELECTION: &[&str] = if super::CODEX_TERMINAL_ONLY { &["claude"] } else { &["claude", "codex"] };
+const TAKES_SELECTION: &[&str] = &["claude", "codex"];
+
+/// Windows Codex has no launch marker. As for mail, require a binding written in the current run.
+fn selection_hooked(ws: &Workspace, folder: &Path) -> bool {
+    if cfg!(windows) && ws.agent() == "codex" {
+        crate::comm::wake::codex_binding(folder, ws.observed_ready_run()).is_ok()
+    } else {
+        leg_hooked(folder)
+    }
+}
 
 /// The rows whose file a live connection set: row id to the setting connection's roster serial and the file's path.
 /// Every publish and removal of a selection file holds the lock, and no holder awaits.
@@ -118,7 +128,7 @@ pub(crate) fn clear_unowned(state_root: &Path, row: &str) -> bool {
 }
 
 /// `selection.set`: one reply. `window` is whether the connection is a window's, the server's one definition
-/// (`clients::window_name`); `setter` is the connection (`ClientGuard::selection`). An accepted selection answers `shared` when the row's agent was started with the hook and `held` when it was not; a clear answers `shared`.
+/// (`clients::window_name`); `setter` is the connection (`ClientGuard::selection`). An accepted selection answers `shared` when the row shows evidence of the hook and `held` otherwise; a clear answers `shared`.
 pub(crate) async fn handle_selection_set(
     req_id: u64, payload: serde_json::Value, state_root: Option<&Path>, workspaces: &Workspaces, window: bool, setter: &Setter,
 ) -> Result<HandlerOutput> {
@@ -162,7 +172,7 @@ fn set_selection(
     let checked = req.selection.as_ref().map(|sel| {
         if takes_selection(&ws.agent()) { render(&ws, sel) } else { Err(selection_code::NO_AGENT) }
     });
-    publish(&ws.workspace_id, &folder, setter, checked)
+    publish(&ws, &folder, setter, checked)
 }
 
 /// Applies a PDF page's selected words to its row's file. After the row's checks and its agent's (a kind that takes text
@@ -173,7 +183,7 @@ async fn set_words(
 ) -> Result<SelectionState, &'static str> {
     let (ws, folder) = row_of(state_root, workspaces, window, workspace)?;
     let checked = if takes_selection(&ws.agent()) { render_words(&ws, setter, words).await } else { Err(selection_code::NO_AGENT) };
-    publish(&ws.workspace_id, &folder, setter, Some(checked))
+    publish(&ws, &folder, setter, Some(checked))
 }
 
 /// Applies a drawing to its row's file. After the row's checks and its agent's, a base that names a page has the row's
@@ -230,8 +240,8 @@ fn draw(
         Ok(render_drawing(figure, &picture.to_string_lossy(), drawing.strokes.len(), digest))
     });
     let result = match held {
-        Some(map) => publish_under(map, row, folder, setter.serial, Some(checked)),
-        None => publish(row, folder, setter, Some(checked)),
+        Some(map) => publish_under(map, ws, folder, setter.serial, Some(checked)),
+        None => publish(ws, folder, setter, Some(checked)),
     };
     sot_platform::hold_point!("agents.selection.drawn", row);
     result
@@ -240,25 +250,27 @@ fn draw(
 /// The file after `checked` (`None` for a clear), under the setter lock, for a setter whose connection is live; one
 /// whose connection has ended changes nothing.
 fn publish(
-    row: &str, folder: &Path, setter: &Setter, checked: Option<Result<String, &'static str>>,
+    ws: &Workspace, folder: &Path, setter: &Setter, checked: Option<Result<String, &'static str>>,
 ) -> Result<SelectionState, &'static str> {
     let map = setters();
     if !setter.live() {
         // its connection's end withdrew what it set, and nobody reads this answer
         return Err(selection_code::PUBLISH_FAILED);
     }
-    publish_under(map, row, folder, setter.serial, checked)
+    publish_under(map, ws, folder, setter.serial, checked)
 }
 
 /// The file after `checked`, under `map`, the setter lock, held since the setter `serial` was found live; then records
 /// that setter for a request that sets something (`checked` is `Some`) and drops it otherwise.
 fn publish_under(
-    mut map: MutexGuard<'static, HashMap<String, (u64, PathBuf)>>, row: &str, folder: &Path, serial: u64,
+    mut map: MutexGuard<'static, HashMap<String, (u64, PathBuf)>>, ws: &Workspace, folder: &Path, serial: u64,
     checked: Option<Result<String, &'static str>>,
 ) -> Result<SelectionState, &'static str> {
+    let row = &ws.workspace_id;
     let sets = checked.is_some();
     let file = folder.join(FILE_NAME);
-    let result = apply(&file, checked, leg_hooked(folder));
+    let hooked = matches!(checked, Some(Ok(_))) && selection_hooked(ws, folder);
+    let result = apply(&file, checked, hooked);
     match (&result, sets) {
         (Ok(_), true) => map.insert(row.to_string(), (serial, file)),
         // a removal that failed leaves the file and its setter's entry, so that setter's end or a later clear retries it

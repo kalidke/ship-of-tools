@@ -2744,6 +2744,9 @@ start, end, `len` and the text's digest (`the_want_carries_what_the_daemon_check
 - During a drag the view wants nothing, so a press that starts a drag clears a held share
   (`flowed_selection_tests.rs::the_released_range_is_ordered_and_absent_during_a_drag`).
 - A reply earns one status line per kind (`shared`, `held`, `not_file_text`, `no_agent`, any other refusal, an old daemon).
+  For Windows Codex the daemon answers `shared` for a selection only with a fresh binding in the current
+  Ready run. Its `held` reply also means it published the file. The window never resends on a prompt or
+  a reset. The prompt hook reads the standing share once each time, including after resume.
   A refused share is kept as `refused`, so it is not asked again until the view wants something else (`a_refusal_is_shown_and_not_retried`).
 - fe-net does not replay the request. A failed send, an ended reply or a lost link marks the host down and forgets what it
   held (the daemon withdrew it at the connection's end); the state is sent again after `Connected`. A reply that does not

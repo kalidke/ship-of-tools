@@ -245,13 +245,9 @@ fn the_reply_says_who_will_hear() {
         assert_eq!(ask(true, &id, None), Ok(SelectionState::Shared), "row 2: a clear for {kind:?}");
     }
 
-    // 3. an accepted selection is shared when the marker exists and held when it does not
+    // 3. Only Windows Codex ignores a marker. Without a run and a fresh binding its selection stays held.
     insert("ws-codex", "codex");
     for id in ["ws-claude", "ws-codex"] {
-        if cfg!(windows) && id == "ws-codex" {
-            assert_eq!(ask(true, id, good()), Err(selection_code::NO_AGENT));
-            continue;
-        }
         let marker = state_dir_for(state.path(), id).join(MARKER_NAME);
         assert_eq!(
             ask(true, id, good()),
@@ -261,7 +257,7 @@ fn the_reply_says_who_will_hear() {
         std::fs::write(&marker, "").unwrap();
         assert_eq!(
             ask(true, id, good()),
-            Ok(SelectionState::Shared),
+            Ok(if cfg!(windows) && id == "ws-codex" { SelectionState::Held } else { SelectionState::Shared }),
             "{id}: marker"
         );
         std::fs::remove_file(marker).unwrap();
@@ -316,11 +312,10 @@ fn the_marker_follows_the_leg_that_wrote_it() {
     // The daemon may finish spawning before or after ccx stamps the Codex leg.
     let marker = folder("ws-mk-codex").join(MARKER_NAME);
     launch("ws-mk-codex", "codex", &var, &hooked);
-    let codex_answer = |state| if cfg!(windows) { Err(selection_code::NO_AGENT) } else { Ok(state) };
-    assert_eq!(answer("ws-mk-codex"), codex_answer(SelectionState::Held));
+    assert_eq!(answer("ws-mk-codex"), Ok(SelectionState::Held));
     std::fs::write(&marker, "").unwrap();
     launch("ws-mk-codex", "codex", &[], &plain);
-    assert_eq!(answer("ws-mk-codex"), codex_answer(SelectionState::Shared));
+    assert_eq!(answer("ws-mk-codex"), Ok(if cfg!(windows) { SelectionState::Held } else { SelectionState::Shared }));
     // 4. a folder the supervisor has not made yet is made for the marker
     let fresh = folder("ws-mk-fresh").join("nested");
     write_marker(&fresh, "claude", &var, &hooked).unwrap();
@@ -333,9 +328,9 @@ fn a_setters_end_or_the_start_up_walk_withdraws_only_stale_selections() {
     let project = tempfile::tempdir().unwrap();
     let workspaces = Workspaces::new();
     for (id, kind) in [
-        ("ws-wd-1", if cfg!(windows) { "claude" } else { "codex" }),
+        ("ws-wd-1", "codex"),
         ("ws-wd-2", "claude"),
-        ("ws-wd-3", if cfg!(windows) { "claude" } else { "codex" }),
+        ("ws-wd-3", "codex"),
     ] {
         let mut row = Workspace::from_label(
             id,
@@ -463,12 +458,10 @@ fn digest_of(d: &Drawing) -> String {
 #[tokio::test]
 async fn a_drawing_is_the_rows_selection_until_it_is_withdrawn() {
     check_drawing_lifetime("claude").await;
-    #[cfg(unix)]
     check_drawing_lifetime("codex").await;
 
     let d = drawing(InkBase::Canvas, 30_000);
-    let refused: &[&str] = if cfg!(unix) { &["none", ""] } else { &["codex", "none", ""] };
-    for &kind in refused {
+    for kind in ["none", ""] {
         let (state, project, workspaces, folder) = drawing_row(kind, "ws-dr-k");
         std::fs::write(folder.join(FILE_NAME), "old").unwrap();
         let got = set_drawing(Some(state.path()), &workspaces, true, &Setter::new(9_003_005), "ws-dr-k", &d).await;
@@ -498,7 +491,8 @@ async fn check_drawing_lifetime(kind: &str) {
     let doc: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
     assert_eq!(doc["systemMessage"], "Drawing: fig.png (1 stroke)", "row 1: the message");
     std::fs::write(folder.join(MARKER_NAME), "").unwrap();
-    assert_eq!(draw(9_003_001, "ws-dr-1", d.clone()).await, Ok(SelectionState::Shared), "row 1: marker");
+    let marked = if cfg!(windows) && kind == "codex" { SelectionState::Held } else { SelectionState::Shared };
+    assert_eq!(draw(9_003_001, "ws-dr-1", d.clone()).await, Ok(marked), "row 1: marker");
     let canvas = drawing(InkBase::Canvas, 10_000);
     assert!(draw(9_003_001, "ws-dr-1", canvas.clone()).await.is_ok());
     assert_eq!(named_by(&file).1, digest_of(&canvas), "row 1: a canvas replaces it");

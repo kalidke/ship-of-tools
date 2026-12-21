@@ -24,12 +24,20 @@ The dispatcher waits for the hook to preserve the chain back to the row's superv
 On every platform, a failed identity check returns a [hook warning](https://developers.openai.com/codex/hooks/#common-output-fields)
 (`systemMessage`). It supplies no session context or permission decision and does not hold or restart the turn.
 Check that the process runs under the right session before relying on work state or mail wake.
-In `/hooks` expect the five commands above plus three row commands. Both `SessionStart` and
+In `/hooks` expect the five commands above plus four row commands. Both `SessionStart` and
 `UserPromptSubmit` run `sot-codex-binding-hook.sh` for the current root conversation. An invalid
 or child event leaves the file alone. `SessionStart` also runs `sot-codex-session-start-hook.sh`.
 Only clear, compact and resume return the successful read-only bootstrap as context. A session that
 loads a conversation without a start event refreshes its binding on the next prompt. The daemon
 requires a binding newer than this run. Global registration and `ccx` below describe Unix.
+
+The third `UserPromptSubmit` command runs `sot-selection-hook.sh`. It drains the prompt, then
+prints the file named by `SOT_SELECTION_FILE` through Git Bash. PowerShell receives only the
+script name as a dispatcher argument. A drawing supplies the path to its PNG. While the
+selection stands, the hook prints it once per prompt, including after a reset or resume.
+Only a Ready Windows Codex session with a fresh binding earns `shared`. Without that evidence
+the selection stays in the file and the answer is `held`. Clearing removes the file. The
+Windows fixture checks the installed commands' output. A live model opening the PNG is unverified.
 
 In a row, a root prompt records its conversation and turn ids with its working state. A late permission,
 tool return or Stop with a UUIDv7 timestamp earlier than the recorded turn leaves the current turn alone. A held Stop keeps the owner
