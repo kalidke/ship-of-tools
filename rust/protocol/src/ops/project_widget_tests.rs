@@ -195,3 +195,30 @@ fn a_widget_request_names_only_the_askers_row_and_carries_no_time() {
     // A form this build does not know is not a set.
     assert!(serde_json::from_value::<SessionWidgetReq>(json!({"by": {"row": "r"}, "set": {"form": "picture", "label": "l"}})).is_err());
 }
+
+/// Rule 2 for the project: one this build cannot read (a text, a member missing or of the wrong type, a shape a later build
+/// gives it, `null`) reads as no project in a declared session, in a client's declared list and in a `workspace.list`
+/// entry, and the entries beside it are read as before.
+#[test]
+fn a_project_this_build_cannot_read_reads_as_none_and_its_neighbors_are_read() {
+    let bad = [json!("Atlas"), json!({"workspace": "ws-1"}), json!({"workspace": 3, "node": "Atlas"}), json!({"workspace": ["ws-1"], "node": {"id": "Atlas"}}), json!(null)];
+    for project in bad {
+        let answer = json!({"sessions": [
+            declared(json!({"handle": "a@host-a", "project": project})),
+            declared(json!({"handle": "b@host-a", "project": {"workspace": "ws-1", "node": "Atlas"}})),
+        ]});
+        let req: FeSessionsReq = serde_json::from_value(answer.clone()).unwrap_or_else(|e| panic!("{project}: never fails the read: {e}"));
+        assert_eq!((req.sessions[0].project.clone(), req.sessions[1].project.clone()), (None, Some(atlas())), "{project}");
+        let version: ClientVersion = serde_json::from_value(json!({
+            "client_id": "c1", "app_version": "0.7.7", "protocol": 4, "role": "fe", "sessions": answer["sessions"],
+        }))
+        .unwrap_or_else(|e| panic!("{project}: the record that holds it still reads: {e}"));
+        assert_eq!(version.sessions.unwrap().len(), 2);
+        let res: WorkspaceListRes = serde_json::from_value(json!({"workspaces": [
+            list_entry(json!({"project": project})),
+            list_entry(json!({"slug": "beside", "project": {"workspace": "ws-1", "node": "Atlas"}})),
+        ], "pluto_server_up": false}))
+        .unwrap_or_else(|e| panic!("{project}: never fails the listing: {e}"));
+        assert_eq!((res.workspaces[0].project.clone(), res.workspaces[1].project.clone()), (None, Some(atlas())), "{project}");
+    }
+}

@@ -487,7 +487,10 @@ name is in this crate's one op table.
     point, before it keeps its last ones, and a progress with such a number is no widget (`bounded` answers `None`).
     `DeclaredSession` (the entry of `fe.sessions` and of a client's declared list) gains `project` and `widget`, each
     defaulted and left out when none, so a peer that predates them reads as none and one that does not know them ignores
-    them, and `PROTOCOL_VERSION` stays 4 (guarantee 3). The widget is read leniently (`deserialize_with`): a form this
+    them, and `PROTOCOL_VERSION` stays 4 (guarantee 3). The project is read leniently as the widget is, by one
+    function (`lenient_project`, `deserialize_with` on a declared session's and a list entry's field): a project this build
+    cannot read (a text, a member missing or of the wrong type, `null`) is no project and never fails the record or the
+    list that holds it. The widget is read leniently (`deserialize_with`): a form this
     build does not know (a later build adds `picture`), a member missing or of the wrong type, or `null` is no widget,
     and never fails the record that holds it, so the other sessions of the same answer are read as before. A
     `workspace.list` entry (`WorkspaceListEntry`) carries the same two fields, defaulted, left out when none and read the
@@ -504,7 +507,8 @@ name is in this crate's one op table.
     `a_widget_past_each_bound_is_cut_and_not_refused`, `a_number_json_cannot_carry_never_reaches_the_wire`,
     `a_widget_form_this_build_does_not_know_reads_as_no_widget_and_its_neighbors_are_read`,
     `a_list_entry_with_neither_field_reads_as_none_and_one_with_both_round_trips`,
-    `a_widget_request_names_only_the_askers_row_and_carries_no_time`.
+    `a_project_this_build_cannot_read_reads_as_none_and_its_neighbors_are_read` (a declared list, a client's record and a
+    `workspace.list`) and `a_widget_request_names_only_the_askers_row_and_carries_no_time`.
 
 ## Owns
 The frame, `Kind` and `PROTOCOL_VERSION` (`lib.rs`); the codec (`codec.rs`); child lines (`child_lines.rs`); the op

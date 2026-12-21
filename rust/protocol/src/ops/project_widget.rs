@@ -138,6 +138,14 @@ pub(crate) fn lenient_widget<'de, D: Deserializer<'de>>(d: D) -> Result<Option<W
     Ok(raw.and_then(|v| serde_json::from_value::<Widget>(v).ok()).and_then(Widget::bounded))
 }
 
+/// `deserialize_with` for a record's project, read as the widget is: a project this build cannot read (a text, a
+/// member missing or of the wrong type, a shape a later build gives it) is no project, so it never fails the record that
+/// holds it nor the answer that holds the record.
+pub(crate) fn lenient_project<'de, D: Deserializer<'de>>(d: D) -> Result<Option<ProjectRef>, D::Error> {
+    let raw = Option::<serde_json::Value>::deserialize(d)?;
+    Ok(raw.and_then(|v| serde_json::from_value::<ProjectRef>(v).ok()))
+}
+
 #[cfg(test)]
 #[path = "project_widget_tests.rs"]
 mod project_widget_tests;

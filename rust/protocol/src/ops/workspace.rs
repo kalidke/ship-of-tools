@@ -290,7 +290,7 @@ pub struct WorkspaceListEntry {
     /// The session's project and its widget (wire guarantee 20), each defaulted and left out when none, so an older
     /// daemon's entry reads as none; the widget is read as a declared session's is. The window copies both into its
     /// declaration of its daemon's sessions.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "super::project_widget::lenient_project")]
     pub project: Option<ProjectRef>,
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "super::project_widget::lenient_widget")]
     pub widget: Option<Widget>,

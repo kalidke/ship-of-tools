@@ -360,7 +360,7 @@ pub struct DeclaredSession {
     pub status_at: String,
     /// The shared-workspace project the session belongs to (wire guarantee 20). Defaulted and left out when none, so a
     /// peer that predates it reads as none and one that does not know it ignores it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "super::project_widget::lenient_project")]
     pub project: Option<ProjectRef>,
     /// The session's widget (wire guarantee 20), defaulted and left out when none; one this build cannot read is none.
     #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "super::project_widget::lenient_widget")]
