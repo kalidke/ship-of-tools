@@ -196,9 +196,6 @@ end
 const ROW_PLUGIN_VERSION = "0.1.0"
 const ROW_PLUGIN_MANIFEST = """{"name": "sot-row", "version": "$ROW_PLUGIN_VERSION", "skills": "./skills/", "hooks": "./hooks/hooks.json"}\n"""
 
-# The previous Windows installer published only hooks. Recognize that exact manifest on upgrade.
-const WINDOWS_HOOKS_MANIFEST = """{"name": "sot-row", "version": "$ROW_PLUGIN_VERSION", "hooks": "./hooks/hooks.json"}\n"""
-
 # Extend the global work-state table with the row scripts. No paths or input are interpolated into PowerShell.
 # A native command with inherited handles (no PowerShell pipeline) passes the hook's bytes in both directions.
 function _windows_row_hooks(source = CODEX_HOOKS_JSON_SRC)
@@ -286,21 +283,28 @@ function _publish_row_tree(build, dst; windows = Sys.iswindows())
     isnothing(lock) && return @info "Skipping row plugin: another install is publishing the same release"
     stage, previous = joinpath(scratch, "new"), joinpath(scratch, "previous")
     present(p) = ispath(lstat(p))
-    restore() = !present(dst) && present(previous) && Base.Filesystem.rename(previous, dst)
+    move(from, to) = windows ? _row_rename(from, to) : Base.Filesystem.rename(from, to)
+    restore() = !present(dst) && present(previous) && move(previous, dst)
     try
         if windows
-            _row_entry(stage)
-            rm(stage; force = true, recursive = true)
-            build(stage)
-            return _publish_windows_row(stage, dst)
+            # Recovery and cleanup must not traverse junctions, including in an abandoned stage.
+            for path in (stage, previous, dst)
+                present(path) && _check_windows_tree(path)
+            end
+            installed = present(dst) ? dst : previous
+            if present(installed)
+                manifest = joinpath(installed, ROW_PLUGIN_VERSION, ".codex-plugin", "plugin.json")
+                isfile(manifest) && read(manifest, String) == ROW_PLUGIN_MANIFEST ||
+                    error("row plugin path does not belong to the installer: $installed")
+            end
         end
         restore()
         rm(previous; force = true, recursive = true)
         rm(stage; force = true, recursive = true)
         build(stage)
-        present(dst) && Base.Filesystem.rename(dst, previous)
+        present(dst) && move(dst, previous)
         try
-            Base.Filesystem.rename(stage, dst)
+            move(stage, dst)
         finally
             restore()
         end
@@ -310,74 +314,22 @@ function _publish_row_tree(build, dst; windows = Sys.iswindows())
     end
 end
 
-# Under the publisher lock. Never move a live file aside, even when Windows refuses replacement.
+# Refuse links and Windows reparse points before moving or recursively removing a tree.
+function _check_windows_tree(path)
+    entry = _row_entry(path)
+    isfile(entry) && return
+    isdir(entry) || error("row plugin path does not belong to the installer: $path")
+    for child in readdir(path; join = true)
+        _check_windows_tree(child)
+    end
+end
+
 function _row_rename(src, target)
     try
         Base.Filesystem.rename(src, target)
     catch err
-        error("cannot rename Windows row plugin into $target: $(sprint(showerror, err))")
+        error("cannot rename Windows row plugin from $src to $target: $(sprint(showerror, err))")
     end
-end
-
-# Publish a new directory whole. In an installed tree replace changed files individually, so a
-# locked file never disappears, unchanged files stay openable and extra files are left alone.
-# Validate every destination before the first rename. On a hooks-only upgrade the skills folder
-# must be absent or exactly the staged tree (death after its rename but before the manifest).
-function _publish_windows_row(stage, dst)
-    ispath(_row_entry(dst)) || return _row_rename(stage, dst)
-    refuse(path) = error("row plugin path does not belong to the installer: $path")
-    src, root = (joinpath(dir, ROW_PLUGIN_VERSION) for dir in (stage, dst))
-    for dir in (dst, root, joinpath(root, ".codex-plugin"), joinpath(root, "hooks"))
-        isdir(_row_entry(dir)) || refuse(dir)
-    end
-    manifest = joinpath(root, ".codex-plugin", "plugin.json")
-    isfile(_row_entry(manifest)) || refuse(manifest)
-    installed = read(manifest, String)
-    upgrade = installed == WINDOWS_HOOKS_MANIFEST
-    upgrade || installed == ROW_PLUGIN_MANIFEST || refuse(manifest)
-
-    changes = Tuple{String,String}[]
-    function plan(from, to; exact = false)
-        entry = _row_entry(to)
-        if isdir(from)
-            isdir(entry) || refuse(to)
-            names = readdir(from)
-            exact && names != readdir(to) && refuse(to)
-            for name in names
-                child, target = joinpath(from, name), joinpath(to, name)
-                # The first Windows skills release had no result skill. Add its
-                # whole folder in one rename, leaving the other skills live.
-                if !exact && from == joinpath(src, "skills") && name == "show-result" && !ispath(_row_entry(target))
-                    push!(changes, (child, target))
-                else
-                    plan(child, target; exact)
-                end
-            end
-        else
-            isfile(entry) || refuse(to)
-            filesize(entry) == filesize(from) && read(to) == read(from) && return
-            exact && refuse(to)
-            push!(changes, (from, to))
-        end
-    end
-    plan(joinpath(src, "hooks"), joinpath(root, "hooks"))
-    skills = joinpath(root, "skills")
-    if upgrade && !ispath(_row_entry(skills))
-        push!(changes, (joinpath(src, "skills"), skills))
-    else
-        plan(joinpath(src, "skills"), skills; exact = upgrade)
-        # The Unix manifest is the same. Do not claim a successful Windows install
-        # over a copied Unix cache, or remove a skill the person put there.
-        for name in setdiff(readdir(skills), WINDOWS_ROW_SKILLS)
-            extra = joinpath(skills, name)
-            isdir(_row_entry(extra)) && ispath(_row_entry(joinpath(extra, "SKILL.md"))) && refuse(extra)
-        end
-    end
-    upgrade && push!(changes, (joinpath(src, ".codex-plugin", "plugin.json"), manifest))
-    for (from, to) in changes
-        _row_rename(from, to)
-    end
-    rm(stage; recursive = true)
 end
 
 # A new Unix skill needs a Windows command check before it joins this list.

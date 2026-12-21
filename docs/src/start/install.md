@@ -213,13 +213,12 @@ turns the Claude Code hooks off entirely.
 The four Claude onboarding skills in `~/.claude/skills` and the four global
 Codex skills in `~/.codex/skills` use the same update rule. In each shipped
 skill directory the installer replaces matching files and removes every other file, including files you added, without a backup.
-On Unix the installer replaces the entire `$CODEX_HOME/plugins/cache/sot-local/sot-row/` folder without a backup.
-On Windows the installer adds the skills to the same cached plugin. An upgrade from the
-hooks-only version publishes the skills folder before enabling it in the manifest.
-Later updates preserve extra files and replace changed files one at a time. An extra skill
-in that folder stops the update. Keep separate caches on Windows and Unix. If another
-installer or an open file blocks the update, close it and retry. Check the named
-folder for your own files before moving anything. No plugin setting is written to your Codex configuration.
+On both systems the installer replaces the entire `$CODEX_HOME/plugins/cache/sot-local/sot-row/`
+folder without a backup. Keep your own files elsewhere and use separate caches for Windows and Unix.
+The folder can be briefly absent during replacement. If an installer stops there, run it again
+to restore the previous version and retry. On Windows, close any program blocking the rename first.
+If the installer does not recognize the folder, check the named path for your files before moving it.
+The Windows installer leaves your Codex configuration alone.
 The Windows row enables `sot-row@sot-local` and disables any earlier `sot-comm@sot-local` for its own launch.
 A plain Codex session runs none of the new hooks. An earlier plugin may still be enabled outside a row.
 An unescaped path such as `C:\Users` made its JSON invalid.

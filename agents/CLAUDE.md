@@ -187,13 +187,14 @@ of each.
    leaves only that check a channel to the host. Messaging owns that check.
    The source names and output shape come from the installed Codex 0.171.0 schemas. Live delivery awaits the check
    in `CODEX-ROOT-THREAD-HOOKS`. The binding command runs independently at the same event.
-   The installer publishes the plugin in the versioned Codex cache on Unix, replacing the product's whole folder.
+   The installer replaces the product's whole folder in the versioned Codex cache on both systems.
    On Windows the same plugin carries six of those skills (`WINDOWS_ROW_SKILLS` in `src/codex.jl`).
    A new skill enters that list only when every command works from PowerShell through the row's
    absolute Git Bash. Keep both forms together in the original source. Pass free text by file.
    The [command inventory](../comm/adapters/codex/hooks.README.md#row-skills-on-windows) records each
-   route and the worktree exclusion. `codex_windows.rs` checks discovery with the offline CLI renderer
-   and runs the installed examples with recorded daemon replies. The installer
+   route and the worktree exclusion. `test/codex_publisher.jl` checks the installed PowerShell
+   forms on Linux too. Only `sitrep` has no commands. `codex_windows.rs` runs the installed examples
+   with recorded daemon replies. Its offline discovery case runs in a separate manual job. The installer
    extends the five work-state commands in `comm/adapters/codex/hooks.json` with binding at SessionStart
    and UserPromptSubmit, recovery at SessionStart and `sot-selection-hook.sh` on UserPromptSubmit.
    The row gets `SOT_CODEX_THREAD_FILE` and `SOT_SELECTION_FILE` with forward slashes. Git Bash reads
@@ -206,7 +207,7 @@ of each.
    Earlier Windows installs substituted a raw home path. The `\U` in `C:\Users` invalidates the JSON.
    A plain session cannot run those invalid definitions. A valid older copy can still run if enabled
    and trusted. The row disables that plugin for itself. The cache command exits outside a Codex row.
-   Distribution's contract covers the Windows lock and atomic publish. The following rules describe Unix.
+   Distribution's contract covers the Windows lock and recovery between renames. The following rules describe Unix.
    With no cached plugin, Codex 0.171.0 rendered the prompt with the ccx override,
    zero row skills and no warning. A retry restores a displaced tree.
    Only this publish takes a nonblocking lock. A dead holder releases it. A live holder makes a competing install
@@ -214,8 +215,7 @@ of each.
    error and ends the install as INCOMPLETE in about three seconds in the measured cases, without removing personal files.
    The installer leaves the row plugin out of the
    marketplace and the personal configuration. Fresh, resume and continue launches by `ccx` enable it even over
-   a personal false setting. Codex 0.171.0 listed zero, six, then zero row skills before, during and after the
-   override with a default configuration. An explicit personal true setting also enables it in plain Codex. The plugin listing omitted it.
+   a personal false setting. An explicit personal true setting also enables it in plain Codex.
    Where the installed command supports `--no-daemon`, `ccx` starts the row in its own process even with a shared
    background server running. Discovery from a plain request in a live row awaits a check after release (`CODEX-ROW-SKILL-DISCOVERY`).
    Tests: `test/codex_tests.jl` (installation, contention and recovery), `tests/test-ccx-launch.sh` and

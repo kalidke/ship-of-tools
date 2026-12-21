@@ -17,8 +17,6 @@ snapshot(root) = Dict(relpath(joinpath(d, f), root) => read(joinpath(d, f)) for 
                 @test readdir(root) == [".codex-plugin", "hooks", "skills"]
                 check_windows_skills(root)
                 @test readdir(joinpath(codex, "skills")) == ["sot-chat-pair", "sot-chat-post", "sot-comm", "sot-session-start"]
-                extra = joinpath(root, "hooks", "personal")
-                write(extra, "leave alone")
                 first = snapshot(cache)
                 personal = "[plugins.\"sot-comm@sot-local\"]\nenabled = true\n"
                 write(config, personal)
@@ -28,10 +26,8 @@ snapshot(root) = Dict(relpath(joinpath(d, f), root) => read(joinpath(d, f)) for 
                 @test !success(pipeline(`jq empty $old`; stderr = devnull))
                 install()
                 @test snapshot(cache) == first && isfile(stamp)
-                @test read(extra, String) == "leave alone"
-                check_windows_upgrade(root, install)
+                check_windows_refresh(root, install)
                 @test snapshot(cache) == first
-                rm(extra)
                 @test read(config, String) == personal && read(old, String) == broken
             end
             @testset "a folder in place of the cache belongs to the user" begin
@@ -61,22 +57,23 @@ snapshot(root) = Dict(relpath(joinpath(d, f), root) => read(joinpath(d, f)) for 
                 @test snapshot(cache) == saved && isfile(stamp)
                 @test !ispath(joinpath(scratch, "new"))
             end
-            @testset "locked changed files refuse replacement and retry in place" begin
-                for relative in (("hooks", "hooks.json"), ("skills", "sitrep", "SKILL.md"))
-                    saved = snapshot(cache)
-                    target = joinpath(cache, only(readdir(cache)), relative...)
-                    write(target, "previous")
-                    previous = snapshot(cache)
-                    held = ShipTools._row_lock(target)
-                    try
-                        @test_throws ["install INCOMPLETE", "rename", last(relative)] install()
-                    finally
-                        close(held)
-                    end
-                    @test snapshot(cache) == previous && !isfile(stamp)
-                    install()
-                    @test snapshot(cache) == saved && isfile(stamp)
+            @testset "a locked directory leaves the old tree intact until retry" begin
+                saved = snapshot(cache)
+                write(joinpath(cache, "obsolete"), "old")
+                previous = snapshot(cache)
+                # Open the directory itself without FILE_SHARE_DELETE. A child lock need not block a directory move.
+                handle = ccall((:CreateFileW, "kernel32"), stdcall, Ptr{Cvoid},
+                               (Cwstring, UInt32, UInt32, Ptr{Cvoid}, UInt32, UInt32, Ptr{Cvoid}),
+                               cache, 0x80000000, 3, C_NULL, 3, 0x02000000, C_NULL)
+                handle == Ptr{Cvoid}(-1) && error("could not open the row plugin directory")
+                try
+                    @test_throws ["install INCOMPLETE", "rename", "sot-row"] install()
+                finally
+                    close(ShipTools._RowHandle(handle))
                 end
+                @test snapshot(cache) == previous && !isfile(stamp)
+                install()
+                @test snapshot(cache) == saved && isfile(stamp)
             end
         end
     end

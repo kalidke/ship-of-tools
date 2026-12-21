@@ -76,7 +76,8 @@ propagate — verified).
 
 ## Row skills on Windows
 
-The one cache plugin carries its hooks and six entries from `agents/codex/shared-skills.txt`.
+The cache plugin carries its hooks and the six skills named by `WINDOWS_ROW_SKILLS` in
+`src/codex.jl`. That list is a subset of the seven entries in `agents/codex/shared-skills.txt`.
 Only the row supplies the enable flag. A default plain launch gets none of those skills.
 The installer copies each directory from `agents/claude`, including its resources. Add
 a skill to `WINDOWS_ROW_SKILLS` only when its entire command list works. Windows PowerShell
@@ -93,15 +94,16 @@ for standard input and `--text-file` for the final argument.
 | `show-result` | The dispatcher runs the wrapper with and without `--caption`, `sot-fe preview`, `shown`, `docs` (including `--fe`), `open-url`, `reveal` and `notify`. Captions, addresses and notices come from files. Run the preview after saving in Julia. The Windows clipboard fallback is a reply and `/copy`. The Unix terminal loop has no ConPTY equivalent. |
 | `worktree` (held) | `comm-worktree-new.sh` can run `git worktree add` before `comm-spawn.sh` receives an invalid folder-derived handle. Git Bash can copy a link's contents in place of the link. `comm-worktree-status.sh` and `git worktree list` can show the checkout. `comm-worktree-sync.sh` cannot find that family and `comm-worktree-clean.sh` needs a successful despawn unless told to keep the session. Manual `git worktree remove` and `git branch -d` can remove a merged checkout. `comm-despawn.sh` still needs a valid session. |
 
-On Linux a simulated native jq and daemon exercised the dispatcher, request contents, replies and
-exit codes. A scratch checkout with a validating spawn stand-in reproduced the worktree failure.
-`rust/backend/tests/codex_windows.rs` adds the checks that require Windows. It runs the installed
-examples in PowerShell through Git Bash with a decoy Bash on PATH. The project path has spaces and
-an accented letter. The real row uses an ASCII handle as required by the registry. An opaque
-handle with both characters goes in the recorded hello. The daemon answers are fixtures, so
-no window, external workspace or running kernel is needed. A second test feeds the actual launch
-overrides to the Codex prompt renderer and compares a plain launch before and after. Neither test
-measures skill selection by a model or a resumed conversation.
+On Linux `test/codex_publisher.jl` checks each installed skill for a PowerShell form, except
+the command-free `sitrep`. The suites in `agents/tests` cover CRLF output from jq
+(`test-sot-fe-shown.sh`), the native path sent over a pipe (`test-sot-fe-shared.sh`)
+and the row's daemon path, arguments and status (`test-hook-commands.sh`).
+
+`rust/backend/tests/codex_windows.rs` runs the installed examples through Windows PowerShell
+and Git Bash with a decoy Bash on PATH, a project path with spaces and an accented letter,
+and recorded daemon replies. The separate manual `codex-discovery` job runs the offline
+CLI renderer with the row's launch overrides and with plain launches before and after.
+Selection by a model and discovery on resume still need live checks.
 
 ## Unix hooks in the row plugin
 

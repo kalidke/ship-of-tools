@@ -60,6 +60,14 @@ leaves out these six. Ask the row to preview a figure, open a page or tell you w
 file is in view. For a clipboard copy, ask for the text as the whole reply and type
 `/copy`. Direct copying needs a Unix terminal device.
 
+Some commands take a file for a label, caption or other text. When the skill asks for UTF-8
+without a byte order mark or a final newline, set `$path` to the full file name and `$text`
+to the exact text. Windows PowerShell 5.1 can write it without adding either.
+
+```powershell
+[IO.File]::WriteAllText($path, $text, [Text.UTF8Encoding]::new($false))
+```
+
 The `worktree` skill remains unavailable. It makes a session handle from the folder
 name. Spaces and accented letters can prevent registration after the checkout is
 created. Git Bash also cannot guarantee that a copied link stays a link. Open an
@@ -83,7 +91,8 @@ checked with Codex 0.179.0.
 Install Git for Windows and put `jq.exe` on the daemon's `PATH`. The daemon looks for
 Git Bash through Git's `cmd`, `bin` or `usr/bin` folders on that path, then in
 `%ProgramFiles%\Git`. If the daemon cannot find Git Bash, it refuses to create the row.
-Add Git's `cmd` folder to the daemon's `PATH` if it is installed elsewhere. The hooks
+The skills that run Git commands need `git.exe` on the inherited `PATH` even when the daemon
+finds Bash in its standard location. Add Git's `cmd` folder to the daemon's `PATH`. The hooks
 require Windows PowerShell 5.1. The row supplies its path in `CODEX_POWERSHELL_PATH`
 and refuses to start if the shell is missing. Which shell Codex chooses when pwsh is
 also installed remains unverified. In `/hooks` look for two commands for `SessionStart`,

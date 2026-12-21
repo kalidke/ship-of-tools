@@ -53,6 +53,7 @@
 # Node sidecars — package.json + render scripts are committed; installed
 # trees are not.
 /rust/backend/sidecars/*/node_modules/
+/.github/codex-renderer/node_modules/
 
 # Idle counter for /loop /bus-sync (per-machine state)
 /.claude-bus/.idle-*

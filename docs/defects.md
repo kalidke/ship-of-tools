@@ -817,16 +817,13 @@ owned by `docs/CLAUDE.md`.
   After release, start a row with `--no-daemon` while a shared server is running. Check that the row resumes an
   earlier conversation, that `/resume` lists the project's conversations, and that the session otherwise behaves as before.
 
-- **CODEX-ROW-SKILL-DISCOVERY** [note] On 2026-12-20 the Codex 0.177.3 prompt renderer on Linux
-  found zero, five and zero row skills in a scratch Windows cache before, during and after the row
-  overrides. With `show-result` added, the same probe found zero, six and zero. The result
-  commands have a separate PowerShell case, with recorded replies from a stand-in. On Windows
-  clipboard copying still needs `/copy`. A Linux stand-in for native jq reproduced false failures after successful REPL, preview
-  and shared change replies. It also made `shown` report the caller as another session.
-  The shell now strips carriage returns from the fields it compares.
-  The Windows shard checks the installed commands and the prompt inventory separately. The daemon's
-  answers in the command test are fixtures. After release, compare a resumed row running with
-  `--no-daemon` against plain Codex on both systems. In a live Windows row check a REPL result,
+- **CODEX-ROW-SKILL-DISCOVERY** [note] The Windows `codex_windows` suite runs the installed
+  PowerShell examples with recorded daemon replies. A manual dispatch of `rust.yml` with
+  `codex_discovery=true` checks that the locked CLI's offline renderer lists six skills with
+  the row overrides and none in plain launches before and after. On Linux `test-sot-fe-shown.sh`
+  checks that native jq line endings preserve the session id. After release, compare a resumed
+  row running with `--no-daemon` against plain Codex on both systems. In a live Windows row
+  check standalone Julia through a juliaup alias, a REPL result,
   preview, shared read and system status. Ask in ordinary words to create a project log and verify
   the skill reads its resources. The [Windows list](src/guide/codex-windows.md#Row-skills)
   records the clipboard fallback and the reason the worktree skill stays out.

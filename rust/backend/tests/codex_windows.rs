@@ -424,6 +424,7 @@ if ($LASTEXITCODE) { throw 'despawn failed' }
 }
 
 #[tokio::test]
+#[ignore = "the manual discovery job supplies the locked Codex prompt renderer"]
 async fn the_row_overrides_alone_expose_the_six_skills_to_the_codex_prompt_renderer() {
     let _serial = SERIAL.lock().await;
     let env = mail_daemon("cxrender");
@@ -434,16 +435,10 @@ async fn the_row_overrides_alone_expose_the_six_skills_to_the_codex_prompt_rende
     let args = received.lines().skip(2).collect::<Vec<_>>();
     let home = env.home_root.join("codex");
     // Use the real CLI's offline prompt renderer and the -c pairs received through ConPTY.
-    // The hosted shard supplies a pinned npm installation outside PATH.
+    let cli = std::env::var_os("CODEX_TEST_RENDERER").expect("set CODEX_TEST_RENDERER to the locked codex.js");
     for row in [false, true, false] {
-        let mut render = if let Some(cli) = std::env::var_os("CODEX_TEST_RENDERER") {
-            let mut node = std::process::Command::new("node");
-            node.arg(cli);
-            node
-        } else {
-            std::process::Command::new("codex.exe")
-        };
-        render.current_dir(&project).env("CODEX_HOME", &home)
+        let mut render = std::process::Command::new("node");
+        render.arg(&cli).current_dir(&project).env("CODEX_HOME", &home)
             .env("HOME", &env.home_root).env("USERPROFILE", &env.home_root);
         if row {
             for pair in args.windows(2).filter(|p| p[0] == "-c") {

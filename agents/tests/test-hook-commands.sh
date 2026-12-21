@@ -101,6 +101,18 @@ case_codex_silent_without_script_or_selection() {
 check "the serialized Codex command drains stdin silently without a row or an installed script" case_codex_silent_without_script_or_selection
 
 staged=$(guard_stage_bin "$WORK") || exit 2
+
+case_windows_dispatcher_uses_row_daemon() (
+    local rc=0
+    export SOT_COMM_HOME="$COMM" SOTD_BIN="$WORK/row daemon"
+    printf '%s\n' '#!/bin/sh' '[ "$#" = 2 ] && [ "$1" = status ] && [ "$2" = --json ] && exit 23' > "$SOTD_BIN"
+    chmod +x "$SOTD_BIN" || exit 1
+    printf 'exit 42\n' > "$COMM/bin/sotd"
+    bash "$staged/comm-windows.sh" sotd status --json || rc=$?
+    [ "$rc" = 23 ]
+)
+check "the Windows dispatcher passes status arguments to the row daemon and returns its exit code" case_windows_dispatcher_uses_row_daemon
+
 cat > "$WORK/native" <<'SH'
 #!/usr/bin/env bash
 exec -a codex bash -c '"$@"; exit $?' _ "$@"

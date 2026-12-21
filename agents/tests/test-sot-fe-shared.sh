@@ -159,6 +159,18 @@ APPLIED='{"ok":true,"change_id":"c1c2c3c4c5c6c7c8c9cacbcccdcecf01","sets":1,"app
 
 # --- cases -----------------------------------------------------------------
 
+# A Windows daemon needs the drive path in the request, even when Bash sees a Unix path.
+case_pipe_read_uses_native_folder() (
+    . "$SCRIPTS_DIR/comm-lib.sh" || exit 1
+    . "$SCRIPTS_DIR/sot-fe-shared.sh" || exit 1
+    cd "$WORK" || exit 1
+    cygpath() { [ "$*" = "-m -l $(pwd -P)" ] && printf '%s\n' 'C:/a folder'; }
+    _need_endpoint() { ENDPOINT=pipe:test; }
+    sot_send() { printf '%s\n' "$1" > "$WORK/read-request"; reply shared.row_read '{"ok":true}'; }
+    SOT_WORKSPACE_ID="$ROW" send_shared_read . >/dev/null || exit 1
+    jq -e '.payload.here.folder == "C:/a folder"' "$WORK/read-request" >/dev/null || exit 1
+)
+
 case_outside_a_session_both_verbs_are_refused_before_an_endpoint() {
     local bad="" n
     stage_reply shared.row_read "$(reply shared.row_read '{"ok":true}')"; start_stub_daemon
@@ -365,6 +377,7 @@ case_each_wait_is_past_the_daemons_own_bounds() {
 }
 
 check "outside a session both verbs send nothing"                                              case_outside_a_session_both_verbs_are_refused_before_an_endpoint
+check "a pipe read sends the native project folder"                                            case_pipe_read_uses_native_folder
 check "a read is one shared.row_read with the row and the handle, and a project only when named" case_a_read_is_one_request_with_the_row_and_handle_and_a_project_only_when_named
 check "a read prints a header, each record and each own change on one ASCII line"             case_a_read_prints_the_header_then_one_line_for_each_record_and_each_own_change
 check "a read refusal prints its words with exit 2, and an older daemon is told so"           case_a_read_refusal_has_its_words_and_exit_2_and_an_older_daemon_is_told_so

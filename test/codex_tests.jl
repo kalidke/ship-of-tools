@@ -46,9 +46,8 @@ end
 
 @testset "codex hooks payload" begin
     check_hooks_payload(ShipTools.CODEX_HOOKS_JSON_SRC, ["UserPromptSubmit", "PostToolUse", "Stop", "Interrupt", "PermissionRequest"])
-    # Accept the original hooks-only manifest on upgrade, and pin its successor.
+    # Windows uses the installed manifest to recognize the folder it owns.
     @test ShipTools.ROW_PLUGIN_MANIFEST == """{"name": "sot-row", "version": "0.1.0", "skills": "./skills/", "hooks": "./hooks/hooks.json"}\n"""
-    @test ShipTools.WINDOWS_HOOKS_MANIFEST == """{"name": "sot-row", "version": "0.1.0", "hooks": "./hooks/hooks.json"}\n"""
     mktempdir() do dir
         bad = joinpath(dir, "bad.json")
         write(bad, raw"""{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"$HOME/.sot-comm/bin/not'a-script.sh"}]}]}}""")
@@ -293,13 +292,8 @@ end
                                 @test !occursin(home, command)
                             end
                         end
-                        for dir in (cache, root, dirname(hooks), joinpath(root, ".codex-plugin"))
-                            write(joinpath(dir, "personal"), "keep")
-                        end
                         tree = plugin_tree(cache)
-                        original = stat(hooks)
-                        publish()
-                        @test Base.Filesystem.samefile(original, stat(hooks))
+                        check_windows_refresh(root, publish)
                         @test plugin_tree(cache) == tree
                         write(hooks, "previous")
                         publish()
@@ -309,9 +303,22 @@ end
                         @test_throws "does not belong" publish()
                         @test read(manifest, String) == "different"
                         write(manifest, ShipTools.ROW_PLUGIN_MANIFEST)
-                        check_windows_upgrade(root, publish)
+                        scratch = joinpath(dirname(cache), ".sot-row.install")
+                        # Death between the two renames. Restore the last release even if rebuilding fails.
+                        mv(cache, joinpath(scratch, "previous"))
+                        @test_throws "stop build" ShipTools._publish_row_tree(cache; windows = true) do _
+                            error("stop build")
+                        end
                         @test plugin_tree(cache) == tree
-                        stage = mkpath(joinpath(dirname(cache), ".sot-row.install", "new"))
+                        if Sys.isunix()
+                            write(joinpath(home, "outside"), "keep")
+                            link = joinpath(root, "skills", "foreign")
+                            symlink(joinpath(home, "outside"), link)
+                            @test_throws "does not belong" publish()
+                            @test read(link, String) == "keep"
+                            rm(link)
+                        end
+                        stage = mkpath(joinpath(scratch, "new"))
                         write(joinpath(stage, "stale"), "abandoned publication")
                         with_live_windows_publisher(cache) do
                             @test readdir(stage) == ["partial"]

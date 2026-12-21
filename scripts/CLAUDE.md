@@ -150,7 +150,7 @@ Guarantees, each with the mechanism it rests on:
   Each job is bound by `timeout-minutes`, with a check in the Linux and Windows `rest-0` jobs that every test of a
   named target runs in exactly one shard (`tests/shards.py check`), in five to seven minutes; macOS runs no such
   check (`docs/defects.md`, CI-MAC-SHARD-CHECK-BOUND, Closed, says why and its limit). In the build+test job every step has its own
-  bound and the job's is their sum plus two minutes, so a slow runner fails in the step it slowed, named, never as a
+  bound and the job allows at least two minutes beyond their sum, so a slow runner fails in the step it slowed, named, never as a
   job ceiling with every step green (seen 2026-11-03 on a macOS runner at a quarter speed). The preview plugins' suites use stand-ins and run a real tool only where the runner has it, so CI.yml installs none; the `preview-tools` job runs the real fetch of Julia's poppler and ffmpeg and a real page and poster through it on all three systems. The agents view's suite runs in the `agents-view` job, on Julia 1.12 alone, not in the job of the other Julia packages: with Pkg.test's first build of CairoMakie the suite took 10.4 minutes on a runner with no cache, most of that job's 12. Every CI.yml job, and each release-gate.yml job that restores a Julia depot cache, builds Julia's package images for the `generic` CPU (`JULIA_CPU_TARGET` in the workflow's or the job's `env`): Julia's default builds them for the runner's own CPU model and rejects them on a runner that lacks one of its features, and the hosted Linux and Windows runners' models change from run to run, so a restored depot cache was built again in full. release-gate.yml, dispatched by hand at the
   release gate (pass 11 and before each final release), never on a tag, holds the rest: the `gate-*` shards (the tests
   that sleep, the WGL page test with its depot), the native window proofs (minimized, closed, pane timing), the daemon
@@ -241,19 +241,23 @@ where every rule of install lives once for all three systems.
 Windows Codex installation (`src/adapters.jl` and `src/codex.jl`, tested by `test/codex_windows.jl` in
 the Windows Julia job) publishes `sot-row@sot-local` in the effective Codex cache. It takes the marked
 stage's lock by exclusive open. A live publisher fails a competitor's install by name. A dead one's
-handle closes and the next install rebuilds the stage. A foreign stage, reparse point, unexpected
-destination or failed rename reports the path and leaves no successful version stamp. A single rename
-publishes the first tree. An update checks all destination paths and one of the two manifests
-pinned in `test/codex_tests.jl` before any rename. A hooks-only upgrade adds the complete skills
-folder and replaces the manifest last. A retry accepts an existing folder only if it matches the
-stage exactly. A refresh refuses an extra skill (including a Unix cache copied to Windows).
-The update from five skills adds the complete `show-result` folder in one rename. Each changed file lands in one rename. Extra files stay, unchanged
-files keep their identity and there is no remove-first fallback. After an interruption some
-files can be new and others old. Run the installer again. A layout change needs a new publication rule. No Windows marketplace or personal
-plugin setting changes. Unix publication and migration keep their own rules.
-The Windows `sotd-c` shard must report exactly one `codex_windows` summary with thirteen cases
-passed and none ignored. Its pinned npm Codex installation stays outside PATH. Only the offline
-prompt renderer uses it, with a private Codex home. Update the count in `rust.yml` with any change to that target's case count.
+handle closes on exit. Before replacing an install, the publisher checks the manifest pinned
+in `test/codex_tests.jl` and rejects reparse points in the installed tree and both staging trees.
+A foreign folder or failed rename reports the path and leaves no successful version stamp.
+The installer owns the whole published tree. The first install renames the completed stage into place.
+An update moves the old tree to `previous` and the new one into place, then removes `previous`.
+This retires files, folders and skills absent from the release. The cache path can be absent between
+renames. A failed second rename attempts to restore the old tree. After an interruption, the next
+install restores a displaced tree under the same lock before building. Windows leaves marketplace
+registration and personal plugin settings alone.
+
+The Windows `sotd-c` shard requires one `codex_windows` summary with twelve passes and one ignored
+discovery case. Its step bounds total 60 minutes and the job allows 62. Keep the count and bounds
+in `rust.yml` current. To run the discovery case too, use
+`gh workflow run rust.yml --ref <branch> -f codex_discovery=true`. This adds a separate Windows job
+that installs the CLI off PATH with `npm ci` from `.github/codex-renderer`. Commit both the package
+and its integrity lockfile on a version change. Only the offline prompt renderer runs in the test,
+with a private Codex home. The exact filter must run one case.
 
 Guarantees, each with the mechanism it rests on. Install:
 - One verdict. Every run ends in exactly one line, `PASS: Ship of Tools <v> at <short> on this computer`, `ONE STEP
