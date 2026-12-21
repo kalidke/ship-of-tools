@@ -1,0 +1,125 @@
+use super::*;
+use serde_json::json;
+
+fn declared(extra: serde_json::Value) -> serde_json::Value {
+    let mut base = json!({"handle": "agent@host-a", "state": "working", "summary": "", "status_at": "2026-12-21T00:00:00Z"});
+    base.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+    base
+}
+
+fn atlas() -> ProjectRef {
+    ProjectRef { workspace: "ws-1".into(), node: "Atlas".into() }
+}
+
+/// Rule 3: both fields are defaulted and left out when none, so an older peer's declaration (no such keys) is read and
+/// one with both round-trips, in the shape another repository's page reads.
+#[test]
+fn a_declared_session_with_neither_field_reads_as_none_and_one_with_both_round_trips() {
+    let older: DeclaredSession = serde_json::from_value(declared(json!({}))).expect("an older peer's declaration reads");
+    assert_eq!((older.project.clone(), older.widget.clone()), (None, None));
+    let wire = serde_json::to_value(&older).unwrap();
+    assert!(wire.get("project").is_none() && wire.get("widget").is_none(), "neither key is written when none: {wire}");
+
+    let both = DeclaredSession {
+        project: Some(atlas()),
+        widget: Some(Widget {
+            label: "epoch".into(),
+            at: 1_767_225_600,
+            form: WidgetForm::Progress { value: 3.0, of: 10.0 },
+        }),
+        ..older
+    };
+    let wire = serde_json::to_value(&both).unwrap();
+    assert_eq!(wire["project"], json!({"workspace": "ws-1", "node": "Atlas"}));
+    assert_eq!(wire["widget"], json!({"form": "progress", "label": "epoch", "at": 1_767_225_600u64, "value": 3.0, "of": 10.0}));
+    let back: DeclaredSession = serde_json::from_value(wire).unwrap();
+    assert_eq!(back, both);
+
+    // Each form's JSON, as a reader sees it.
+    for (form, json) in [
+        (WidgetForm::Value { text: "ok".into(), unit: Some("GB".into()) }, json!({"form": "value", "text": "ok", "unit": "GB"})),
+        (WidgetForm::Value { text: "ok".into(), unit: None }, json!({"form": "value", "text": "ok"})),
+        (WidgetForm::Series { points: vec![1.0, 2.5], unit: None }, json!({"form": "series", "points": [1.0, 2.5]})),
+    ] {
+        let widget = Widget { label: "l".into(), at: 7, form };
+        let mut want = json!({"label": "l", "at": 7});
+        want.as_object_mut().unwrap().extend(json.as_object().unwrap().clone());
+        assert_eq!(serde_json::to_value(&widget).unwrap(), want);
+        assert_eq!(serde_json::from_value::<Widget>(want).unwrap(), widget);
+    }
+    // A key this build does not know is ignored.
+    let newer: DeclaredSession = serde_json::from_value(declared(json!({"hue": "x"}))).unwrap();
+    assert_eq!(newer.project, None);
+}
+
+/// Rule 2: a widget past a bound is cut on a character boundary and never refused, for each form.
+#[test]
+fn a_widget_past_each_bound_is_cut_and_not_refused() {
+    // Two-byte characters: a cut by bytes would split one, or keep half as many characters.
+    let wide = |n: usize| "é".repeat(n);
+    let cases = [
+        (
+            WidgetForm::Value { text: wide(MAX_WIDGET_TEXT + 5), unit: Some(wide(MAX_WIDGET_UNIT + 5)) },
+            WidgetForm::Value { text: wide(MAX_WIDGET_TEXT), unit: Some(wide(MAX_WIDGET_UNIT)) },
+        ),
+        (
+            WidgetForm::Series { points: (0..MAX_WIDGET_POINTS + 30).map(|i| i as f64).collect(), unit: Some(wide(MAX_WIDGET_UNIT + 1)) },
+            WidgetForm::Series { points: (30..MAX_WIDGET_POINTS + 30).map(|i| i as f64).collect(), unit: Some(wide(MAX_WIDGET_UNIT)) },
+        ),
+        (WidgetForm::Progress { value: 1.0, of: 2.0 }, WidgetForm::Progress { value: 1.0, of: 2.0 }),
+    ];
+    for (form, want) in cases {
+        let big = Widget { label: wide(MAX_WIDGET_LABEL + 9), at: 5, form };
+        let cut = big.clone().bounded().expect("a cut is not a refusal");
+        assert_eq!(cut, Widget { label: wide(MAX_WIDGET_LABEL), at: 5, form: want });
+        // A reader of a peer's oversized widget cuts it the same way, and does not drop the session.
+        let session: DeclaredSession =
+            serde_json::from_value(declared(json!({"widget": serde_json::to_value(&big).unwrap()}))).unwrap();
+        assert_eq!(session.widget, Some(cut));
+    }
+    let exact = Widget { label: wide(MAX_WIDGET_LABEL), at: 1, form: WidgetForm::Value { text: wide(MAX_WIDGET_TEXT), unit: None } };
+    assert_eq!(exact.clone().bounded(), Some(exact), "a widget at its bounds is kept whole");
+}
+
+/// Rule 2: a number JSON cannot carry never reaches the wire.
+#[test]
+fn a_number_json_cannot_carry_never_reaches_the_wire() {
+    let series = Widget {
+        label: "l".into(),
+        at: 1,
+        form: WidgetForm::Series { points: vec![1.0, f64::NAN, 2.0, f64::INFINITY, f64::NEG_INFINITY, 3.0], unit: None },
+    };
+    let WidgetForm::Series { points, .. } = series.bounded().unwrap().form else { panic!("still a series") };
+    assert_eq!(points, [1.0, 2.0, 3.0], "a point that is not finite is dropped");
+    for (value, of) in [(f64::NAN, 1.0), (1.0, f64::INFINITY)] {
+        let progress = Widget { label: "l".into(), at: 1, form: WidgetForm::Progress { value, of } };
+        assert_eq!(progress.bounded(), None, "a progress with such a number is no widget");
+    }
+}
+
+/// Rule 2: a form this build does not know reads as no widget, and the sessions beside it are read as before.
+#[test]
+fn a_widget_form_this_build_does_not_know_reads_as_no_widget_and_its_neighbors_are_read() {
+    let answer = json!({"sessions": [
+        declared(json!({"handle": "a@host-a", "widget": {"form": "picture", "label": "l", "at": 1, "src": "x.png"}})),
+        declared(json!({"handle": "b@host-a", "project": {"workspace": "ws-1", "node": "Atlas"},
+                        "widget": {"form": "value", "label": "l", "at": 1, "text": "ok"}})),
+        declared(json!({"handle": "c@host-a", "widget": {"form": "progress", "label": "l", "at": 1}})),
+        declared(json!({"handle": "d@host-a", "widget": null})),
+    ]});
+    let req: FeSessionsReq = serde_json::from_value(answer.clone()).expect("an unknown form never fails the read");
+    let by = |h: &str| req.sessions.iter().find(|s| s.handle == h).unwrap();
+    assert_eq!(req.sessions.len(), 4);
+    assert_eq!(by("a@host-a").widget, None, "an unknown form is no widget");
+    assert_eq!(by("c@host-a").widget, None, "a widget that lacks a member is no widget");
+    assert_eq!(by("d@host-a").widget, None);
+    assert_eq!(by("b@host-a").project, Some(atlas()));
+    assert!(matches!(by("b@host-a").widget, Some(Widget { form: WidgetForm::Value { .. }, .. })));
+
+    // The same inside a client's declared list, the record that reaches the hub.
+    let version: ClientVersion = serde_json::from_value(json!({
+        "client_id": "c1", "app_version": "0.7.7", "protocol": 4, "role": "fe", "sessions": answer["sessions"],
+    }))
+    .expect("the record that holds an unknown form still reads");
+    assert_eq!(version.sessions.unwrap().len(), 4);
+}

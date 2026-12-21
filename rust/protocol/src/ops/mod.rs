@@ -626,6 +626,9 @@ mod op_table_tests;
 mod session;
 pub use session::*;
 
+mod project_widget;
+pub use project_widget::*;
+
 mod browse;
 pub use browse::*;
 

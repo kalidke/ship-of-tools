@@ -226,7 +226,11 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   window's computer declared that the registry does not hold, sorted by handle. Foreign and unknown-host registry
   entries are omitted. A declared session carries its computer as `host` and no row, options or page, so its card is
   read only and its answer is given on that computer; a computer whose window is not connected declares nothing, and
-  such a session has no card. Rows owns the question parsing and the binding to a local row. States needs no live
+  such a session has no card. Each entry carries `project` (`{workspace, node}`) and `widget` (wire guarantee 20) when its
+  session has them and neither key when it has none: a declared session's are copied from its declaration, and a session
+  of this daemon's gets both from two functions of rows' work-state (`session_project.rs`, `session_widget.rs`) that
+  answer none, so no session has either yet and nothing sets them; the test is
+  `a_declared_sessions_project_and_widget_are_on_its_states_entry_and_both_keys_are_absent_when_none`. Rows owns the question parsing and the binding to a local row. States needs no live
   window. An unreadable, missing or malformed registry (including a missing/non-object `agents`) answers JSON
   500 `handler_error`, never a successful empty queue. `goto` resolves a handle fresh and sends
   `goto_workspace {workspace}`. `open` takes only the handle and reads the question's `Page:` fresh. Its absolute

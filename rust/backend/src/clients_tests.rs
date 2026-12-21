@@ -83,6 +83,8 @@
             state: state.to_string(),
             summary: String::new(),
             status_at: String::new(),
+            project: None,
+            widget: None,
         }
     }
 
@@ -447,6 +449,8 @@ mod fe_sessions_tests {
                 state: "working".into(),
                 summary: String::new(),
                 status_at: String::new(),
+                project: None,
+                widget: None,
             }],
         );
 
@@ -460,6 +464,8 @@ mod fe_sessions_tests {
                 state: "idle".into(),
                 summary: String::new(),
                 status_at: String::new(),
+                project: None,
+                widget: None,
             }],
         );
         drop(g2);

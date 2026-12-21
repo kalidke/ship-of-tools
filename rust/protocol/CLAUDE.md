@@ -474,6 +474,27 @@ name is in this crate's one op table.
     `shared.projects` answers `{error, code}` with the page verbs' `not_joined` while nothing is joined or running, and the table's
     first-frame test covers all seven with every other op (`ops/op_table_tests.rs`: `the_projects_read_is_a_shared_op_of_the_table`). Limit: no decoder here bounds the invitation; the CLI reads at most
     8 KiB and the service decodes it with the crate's grammar.
+20. **A session's project and widget are two defaulted fields of a declared session, each type with its one bound function.**
+    `ops/project_widget.rs`. `ProjectRef {workspace, node}` names a project of a shared workspace by the workspace's id
+    and the node's id, both text, so a project of a workspace a hub no longer holds reads as unknown and never as another
+    workspace's project. `Widget {label, at, form}` is one session's widget, `at` the Unix second of its last set, with
+    the form's own members beside them on the wire: `{"form":"value","label":..,"at":..,"text":..,"unit"?:..}`,
+    `{"form":"progress","label":..,"at":..,"value":..,"of":..}` and `{"form":"series","label":..,"at":..,"points":[..],
+    "unit"?:..}`. `Widget::bounded` is the one function of its bounds, which every setter calls and every reader of a
+    peer's widget applies: a label is cut to `MAX_WIDGET_LABEL` (60) characters, a text to `MAX_WIDGET_TEXT` (40), a unit
+    to `MAX_WIDGET_UNIT` (16), a series keeps its last `MAX_WIDGET_POINTS` (120) points; a cut is on a character
+    boundary and never a refusal. A number JSON cannot carry (not finite) never reaches the wire: a series drops that
+    point, before it keeps its last ones, and a progress with such a number is no widget (`bounded` answers `None`).
+    `DeclaredSession` (the entry of `fe.sessions` and of a client's declared list) gains `project` and `widget`, each
+    defaulted and left out when none, so a peer that predates them reads as none and one that does not know them ignores
+    them, and `PROTOCOL_VERSION` stays 4 (guarantee 3). The widget is read leniently (`deserialize_with`): a form this
+    build does not know (a later build adds `picture`), a member missing or of the wrong type, or `null` is no widget,
+    and never fails the record that holds it, so the other sessions of the same answer are read as before. Both fields
+    are carried and set by nothing yet: no op sets a project or a widget, and every place that builds a declared session
+    gives none. Tests `ops/project_widget_tests.rs`:
+    `a_declared_session_with_neither_field_reads_as_none_and_one_with_both_round_trips`,
+    `a_widget_past_each_bound_is_cut_and_not_refused`, `a_number_json_cannot_carry_never_reaches_the_wire`,
+    `a_widget_form_this_build_does_not_know_reads_as_no_widget_and_its_neighbors_are_read`.
 
 ## Owns
 The frame, `Kind` and `PROTOCOL_VERSION` (`lib.rs`); the codec (`codec.rs`); child lines (`child_lines.rs`); the op
@@ -534,7 +555,7 @@ Same on all three; the blocking codec is the one the ssh bridge and shell wrappe
 - `src/ink.rs`: the drawing's one raster (guarantee 14): `raster_dims`, `ink_radius`, `paint_segment`, `segments`, `mask`.
 - `src/ir.rs`: the wire's tree and preview payload types
 - `src/lib.rs`: `Frame`, `Kind`, `PROTOCOL_VERSION` and the crate's re-exports
-- `src/ops/`: the op names and payload types, one file per family; `ops/chat.rs` is the chat family (guarantee 12), `ops/selection.rs` the selection op (guarantee 13), `ops/update.rs` the update ops and the update's state (guarantee 16), `ops/page_words.rs` a PDF page's words (guarantee 17), `ops/shown.rs` what a window shows (guarantee 18)
+- `src/ops/`: the op names and payload types, one file per family; `ops/chat.rs` is the chat family (guarantee 12), `ops/selection.rs` the selection op (guarantee 13), `ops/update.rs` the update ops and the update's state (guarantee 16), `ops/page_words.rs` a PDF page's words (guarantee 17), `ops/shown.rs` what a window shows (guarantee 18), `ops/project_widget.rs` a session's project and widget (guarantee 20)
 - `src/pipe.rs`: `pipe_bidirectional`, the raw byte pipe after a connect frame (the daemon's `proxy.connect` and `lane.connect`)
 - `src/reply.rs`: `HandlerOutput`, the bounded frame write and the error frame for a refused connect
 - `src/physical_scale.rs`: PhysicalScale, ScaleAxis and parse_physical_scale, shared by preview reads, writes and display.

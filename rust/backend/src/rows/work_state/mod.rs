@@ -6,6 +6,8 @@ pub(crate) mod cli;
 pub(crate) mod dialog;
 pub(crate) mod poll;
 pub(crate) mod question;
+mod session_project;
+mod session_widget;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -404,13 +406,14 @@ pub(crate) fn states(
         // Only a question's own `Page:` is a page the Queue opens; a clause on any other line (a done or waiting
         // summary) is dropped from the summary and offers nothing (the maintainer, 2026-12-01: the Queue is for decisions).
         let summary = question::split_page(&field("summary")).0.trim().to_string();
-        let row = rows.iter().find(|ws| bound_handle(ws, rows) == *handle)
-            .map(|ws| ws.workspace_id.clone()).unwrap_or_default();
+        let ws = rows.iter().find(|ws| bound_handle(ws, rows) == *handle);
+        let row = ws.map(|ws| ws.workspace_id.clone()).unwrap_or_default();
         out.push(crate::pages::site::verbs::PageRow {
             handle: handle.clone(), host: field("host"), repo: field("repo"), row,
             state: field("state"), summary, question: parts.question,
             options: parts.options, recommend: parts.recommend, page: parts.page,
             waiting: field("waiting"), status_at: field("status_at"), last_seen: field("last_seen"),
+            project: session_project::project_of(ws.map(|ws| &**ws)), widget: session_widget::widget_of(ws.map(|ws| &**ws)),
         });
     }
     for (computer, session) in declared {
@@ -422,6 +425,7 @@ pub(crate) fn states(
             state: session.state.clone(), summary: summary.trim().to_string(), question,
             options: Vec::new(), recommend: String::new(), page: String::new(),
             waiting: String::new(), status_at: session.status_at.clone(), last_seen: String::new(),
+            project: session.project.clone(), widget: session.widget.clone(),
         });
     }
     out.sort_by(|a, b| a.handle.cmp(&b.handle));

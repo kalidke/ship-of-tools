@@ -30,6 +30,8 @@ fn every_request_kind(download_dest: &std::path::Path) -> Vec<OutgoingReq> {
             state: s("fs.state"),
             summary: s("fs.summary"),
             status_at: s("fs.at"),
+            project: None,
+            widget: None,
         }]),
         OutgoingReq::ProjectScan { workspace_id: o("ps.ws"), generation: 101 },
         OutgoingReq::MarkdownTokenize { lang: s("mt.lang"), source_hash: 102, source: s("mt.source") },

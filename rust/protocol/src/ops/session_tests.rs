@@ -695,6 +695,8 @@ mod fe_presence_and_command_tests {
                 state: "working".into(),
                 summary: "reading a brief".into(),
                 status_at: "2026-09-28T00:00:00Z".into(),
+                project: None,
+                widget: None,
             }],
         };
         let json = serde_json::to_value(&req).unwrap();

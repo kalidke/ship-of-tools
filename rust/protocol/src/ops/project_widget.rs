@@ -1,0 +1,102 @@
+// a session's project and its widget (wire guarantee 20): two optional fields of a declared session
+
+use serde::Deserializer;
+
+use super::*;
+
+/// The longest widget label, in characters.
+pub const MAX_WIDGET_LABEL: usize = 60;
+/// The longest text of a `value` widget, in characters.
+pub const MAX_WIDGET_TEXT: usize = 40;
+/// The longest unit of a `value` or `series` widget, in characters.
+pub const MAX_WIDGET_UNIT: usize = 16;
+/// The most points a `series` widget keeps: its last ones.
+pub const MAX_WIDGET_POINTS: usize = 120;
+
+/// A project of a shared workspace: the workspace's id beside the node's id, so a project of a workspace a hub no
+/// longer holds reads as unknown and never as another workspace's project.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProjectRef {
+    pub workspace: String,
+    pub node: String,
+}
+
+/// The shape of a widget, by `form` on the wire. A form this build does not know (a later build adds `picture`) does
+/// not decode, and a reader of a record that holds one reads it as no widget (`lenient_widget`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "form", rename_all = "snake_case")]
+pub enum WidgetForm {
+    Value {
+        text: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        unit: Option<String>,
+    },
+    Progress {
+        value: f64,
+        of: f64,
+    },
+    Series {
+        points: Vec<f64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        unit: Option<String>,
+    },
+}
+
+/// One session's widget: a labeled value, progress or series, and the Unix second it was last set. On the wire the
+/// form's own members sit beside `label` and `at`, for example
+/// `{"form":"progress","label":"epoch","at":1767225600,"value":3,"of":10}`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Widget {
+    pub label: String,
+    pub at: u64,
+    #[serde(flatten)]
+    pub form: WidgetForm,
+}
+
+/// The first `max` characters of `s`: a cut is on a character boundary.
+fn cut(s: String, max: usize) -> String {
+    match s.char_indices().nth(max) {
+        Some((end, _)) => s[..end].to_string(),
+        None => s,
+    }
+}
+
+impl Widget {
+    /// The widget as the wire may carry it: the one function of its bounds, which every setter calls and every reader
+    /// of a peer's widget applies. A label is cut to `MAX_WIDGET_LABEL` characters, a text to `MAX_WIDGET_TEXT`, a unit
+    /// to `MAX_WIDGET_UNIT`, and a series keeps its last `MAX_WIDGET_POINTS` points; a cut is never a refusal. A number
+    /// JSON cannot carry (not finite) never reaches the wire: a series drops that point (before it keeps its last ones)
+    /// and a progress with such a number is no widget, so `None`.
+    pub fn bounded(self) -> Option<Widget> {
+        let form = match self.form {
+            WidgetForm::Value { text, unit } => {
+                WidgetForm::Value { text: cut(text, MAX_WIDGET_TEXT), unit: unit.map(|u| cut(u, MAX_WIDGET_UNIT)) }
+            }
+            WidgetForm::Progress { value, of } => {
+                if !value.is_finite() || !of.is_finite() {
+                    return None;
+                }
+                WidgetForm::Progress { value, of }
+            }
+            WidgetForm::Series { mut points, unit } => {
+                points.retain(|p| p.is_finite());
+                let extra = points.len().saturating_sub(MAX_WIDGET_POINTS);
+                points.drain(..extra);
+                WidgetForm::Series { points, unit: unit.map(|u| cut(u, MAX_WIDGET_UNIT)) }
+            }
+        };
+        Some(Widget { label: cut(self.label, MAX_WIDGET_LABEL), at: self.at, form })
+    }
+}
+
+/// `deserialize_with` for a record's widget: a widget this build cannot read (a form it does not know, a member missing
+/// or of the wrong type) is no widget, so it never fails the record that holds it nor the answer that holds the record,
+/// and one it can read is bounded as a setter's is.
+pub(crate) fn lenient_widget<'de, D: Deserializer<'de>>(d: D) -> Result<Option<Widget>, D::Error> {
+    let raw = Option::<serde_json::Value>::deserialize(d)?;
+    Ok(raw.and_then(|v| serde_json::from_value::<Widget>(v).ok()).and_then(Widget::bounded))
+}
+
+#[cfg(test)]
+#[path = "project_widget_tests.rs"]
+mod project_widget_tests;

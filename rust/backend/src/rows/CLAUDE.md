@@ -755,7 +755,7 @@ The project chat reads the registry for the current entry of a canonical row id 
 - `spawn/`: launching a row's `sot-capsule supervise`: state-root checks, the detached spawn per OS, the durable parent,
   the Linux row scope.
 - `store/`: the row toml store, its codec and the boot migrations.
-- `work_state/`: the reduction, `sotd work-state`, the dialog tick and the poll.
+- `work_state/`: the reduction, `sotd work-state`, the dialog tick and the poll, and the two reads of a session's project and widget for `states` (`session_project.rs`, `session_widget.rs`, which answer none until something sets either).
 
 ## Files
 - `mod.rs`: the `Workspace`, `Workspaces` and `Inner` structs, `row_or_reply`, the `WorkspaceChanged` event and the

@@ -22,6 +22,8 @@ pub(in crate::ui) fn declared_sessions_from(
             state: w.agent_state.clone(),
             summary: w.agent_summary.clone(),
             status_at: w.agent_status_at.clone(),
+            project: None,
+            widget: None,
         })
         .collect()
 }
