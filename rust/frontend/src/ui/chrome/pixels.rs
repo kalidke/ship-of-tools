@@ -102,9 +102,9 @@ impl State {
         } else { None };
         let prepared = self.layout_help.prepare_peek(dialog.is_some(), inputs, &self.bindings);
         // The system's view of a page is above everything this pass draws, so over a page the spill is not drawn and the
-        // preview's notice goes to the status line, where it can be read (`place_pane_page` hides the page where the peek
-        // or the dialog covers it).
-        let over_a_page = self.preview_shows().web;
+        // preview's notice goes to the status line, where it can be read (`place_views` hides the page where the peek or the
+        // dialog covers it). The overview is such a page whether or not its view is in the window yet.
+        let over_a_page = self.preview_shows().web || self.overview_wanted();
         if prepared.clear_spill || over_a_page { self.nav_spill.clear_segments(); }
         if over_a_page {
             if let Some(text) = self.preview_notice.text().map(str::to_owned) {

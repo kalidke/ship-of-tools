@@ -260,4 +260,37 @@ impl State {
             Ok(())
         })
     }
+
+    /// Over the overview, as over a page of the preview's, the hidden preview's message goes to the status line and no box hides
+    /// the page; and no row of the tree is drawn out over it, so a long name ends at the pane's edge with its mark.
+    #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
+    pub(in crate::ui) fn over_the_overview_the_previews_message_goes_to_the_status_line_and_no_row_spills(&mut self) -> anyhow::Result<()> {
+        self.overview_wide(|s, w, _made| {
+            let mut long = answer(8);
+            long.nodes.get_mut("delta").expect("delta").name = "Calibration of the long instrument ".repeat(6);
+            s.projects_told(w, A, SharedProjectsReply::Tree(long))?;
+            s.redraw()?;
+            s.set_focus(PaneFocus::Preview);
+            s.redraw()?;
+            ensure!(s.overview_shown() && s.overview_has_keys(), "the overview has not the keys");
+            s.preview_notice.show("the figure could not be drawn".into(), std::time::Instant::now());
+            s.redraw()?;
+            ensure!(s.overview_shown() && s.overview_has_keys(), "the hidden preview's message took the overview away");
+            ensure!(s.status.text() == "the figure could not be drawn", "the message is not on the status line: {:?}", s.status.text());
+            s.set_focus(PaneFocus::NavTree);
+            s.redraw()?;
+            s.overview_cursor("projects:t/delta")?;
+            s.redraw()?;
+            ensure!(s.nav_spill.segments().is_empty(), "the cursor's row is drawn out under the page");
+            let row = (0..40).map(|y| s.chrome_row(y)).find(|r| r.contains("Calibration")).unwrap_or_default();
+            let inside: String = row.chars().take((s.pane_rects.nav.x + s.pane_rects.nav.width) as usize).collect();
+            ensure!(inside.trim_end().ends_with('\u{2026}'), "the long name ends with no mark: {inside:?}");
+            // on the shown session's row the panes show, and the message has its box again
+            s.projects_follow_shown_session();
+            s.preview_notice.show("another".into(), std::time::Instant::now());
+            s.redraw()?;
+            ensure!(s.preview_notice.text() == Some("another"), "with the panes showing the message left its box");
+            Ok(())
+        })
+    }
 }

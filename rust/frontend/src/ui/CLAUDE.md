@@ -1460,7 +1460,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   page on Windows is not measured; a page that holds the keys by a click is not known to the window until a press on the window or a chord of its own that moves
   the focus (`run_page_chords` marks the page as holding them, so the next frame takes them back); a page hidden loses the keys and is given them again where the
   pane stays focused; the workspace-scope keys and `Primary+o` do not pass from a page and do not run while the preview is focused with a page
-  shown (`allows`, `web_page`, which follows what the pane decided, `preview_shows().web`, and never whether the view is in the window at that moment: the box a chord told from the page starts hides the view, and a context that followed the view changed under the box that was started for it and closed it in the next frame, so the help chord, pressed with the keys on a page, seemed to do nothing); symbols are the US layout's on both systems; a keybindings change does not reach a view that stands. A system web view is above every pixel the window draws, so over a shown page `prepare_overlays` draws no
+  shown (`allows`, `web_page`, which follows what the pane decided, `preview_shows().web`, and never whether the view is in the window at that moment: the box a chord told from the page starts hides the view, and a context that followed the view changed under the box that was started for it and closed it in the next frame, so the help chord, pressed with the keys on a page, seemed to do nothing); symbols are the US layout's on both systems; a keybindings change does not reach a view that stands. A system web view is above every pixel the window draws, so over a shown page, the preview's or the Projects overview, `prepare_overlays` draws no
   nav spill and moves the preview's message to the status line, where it is not covered; `render/pass/panes.rs` says the same where
   it lists what draws above the text. A row switch drops the page with the source, so the owner empties its view. Every press of the home key hides the preview's page and the Projects overview first
   (`State::home_event`; on Windows a pane-sized view made after the full one stays above it), whether or not the press shows
@@ -2365,7 +2365,8 @@ the glue (the ask, the install, expanding a row, the keys). Rules, each with its
   pane's content rectangles with the one-cell divider between them when they are adjacent and level, else the preview's alone
   (`overview::overview_rect`); no pane is resized by it (the agent's terminal gets no resize), the chrome draws one
   frame titled `overview` with no divider, and it is hidden wherever the preview's page would be (`pane_page_bounds`: a dialog,
-  a help box over it, no area). Rule 7, the keys: `Primary+ArrowRight` from the tree gives the overview the keys and
+  a help box over it, no area). A message of the preview it hides raises no box over it and goes to the status line, and no row of the
+  tree is drawn out over it: the cursor's long row ends at the pane's edge with the cut mark (`prepare_overlays`). Rule 7, the keys: `Primary+ArrowRight` from the tree gives the overview the keys and
   `Primary+ArrowLeft` or Escape, as typed in the preview pane (a layer of the layout is undone first), gives them back; the panes
   the overview covers are one column of the focus (`overview_columns`), the preview's; the overview's view passes the preview page's chords (`Context::web_chords`) and no other key, and the help context says a page has
   the keys. Rule 8, the hub is read (`shared.projects` with the revision held) when the keys leave the overview, in the frame
@@ -2386,6 +2387,7 @@ the glue (the ask, the install, expanding a row, the keys). Rules, each with its
   `a_window_that_starts_in_the_mode_says_nothing_until_the_hub_answers`,
   `the_overview_is_built_at_first_need_emptied_on_leaving_the_mode_and_built_again_after_its_end`,
   `the_overview_is_hidden_where_the_previews_page_would_be`, `the_owner_gives_each_address_once_and_says_each_cause_once_at_an_entry`,
+  `over_the_overview_the_previews_message_goes_to_the_status_line_and_no_row_spills`,
   `the_overview_is_one_pane_titled_overview_and_resizes_no_terminal`,
   `primary_arrows_move_the_keys_between_the_tree_and_the_overview_and_escape_gives_them_back` (with the `&keys` leg),
   `the_overview_passes_the_preview_pages_chords_and_tab_stays_the_pages`,
