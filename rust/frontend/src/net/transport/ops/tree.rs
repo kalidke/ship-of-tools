@@ -1,4 +1,5 @@
 //! tree.children, tree.root, nav.toggle_hidden, directory.list: the requests (send_<op>: write the frame, then record its PendingKind).
+//! tree.children is asked for the Files tree, for a result's reveal and for a place of a project, each with a reply event of its own.
 //! Their replies (on_<op>: the reply frame becomes an IncomingEvt).
 
 use super::*;
@@ -78,6 +79,30 @@ pub(crate) fn on_result_tree(
     };
     let reply = parsed.unwrap_or_else(|error| ResultTreeReply::Failed { request, error });
     emit(IncomingEvt::ResultTree { attempt, reply });
+}
+
+pub(crate) async fn send_place_children<W: AsyncWrite + Unpin>(
+    mut tx: W,
+    pending: &mut HashMap<u64, PendingKind>,
+    id: u64,
+    workspace_id: String,
+    node_id: String,
+) -> Result<()> {
+    tracing::debug!(%node_id, %workspace_id, id, "→ tree.children for a place");
+    let frame = tree_children_frame(id, node_id.clone(), Some(workspace_id.clone()))?;
+    pending.insert(id, PendingKind::PlaceChildren { workspace_id, node_id });
+    codec::write_frame(&mut tx, &frame, None).await?;
+    Ok(())
+}
+
+pub(crate) fn on_place_children(frame: Frame, emit: &impl Fn(IncomingEvt), workspace_id: String, node_id: String) {
+    let reply = match frame.payload.get("error").and_then(|v| v.as_str()) {
+        Some(words) => Err(words.to_string()),
+        None => serde_json::from_value::<TreeChildrenRes>(frame.payload)
+            .map(|res| res.children)
+            .map_err(|error| format!("the daemon's listing could not be read: {error}")),
+    };
+    emit(IncomingEvt::PlaceChildren { workspace_id, node_id, reply });
 }
 
 /// One row of the `directory.list` response, mirrored here so the

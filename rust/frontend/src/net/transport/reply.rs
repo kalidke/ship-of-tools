@@ -163,6 +163,7 @@ pub(super) enum PendingKind {
     SharedProjects,
     /// A `shared.open_place`, with the pointer it asked. No event when its connection ends.
     SharedOpenPlace { pointer: String },
+    PlaceChildren { workspace_id: String, node_id: String },
     /// A `chat.channels`, with the workspace it asked (none: `chat.toml`'s), so a refusal, which holds no list, still
     /// says which list it was.
     ChatChannels {
@@ -430,6 +431,7 @@ pub(super) fn handle_response_frame(
             PendingKind::ChatWorkspaces => on_chat_workspaces(frame, &emit),
             PendingKind::SharedProjects => on_shared_projects(frame, &emit),
             PendingKind::SharedOpenPlace { pointer } => on_shared_open_place(frame, &emit, pointer),
+            PendingKind::PlaceChildren { workspace_id, node_id } => on_place_children(frame, &emit, workspace_id, node_id),
             PendingKind::ChatChannels { workspace } => on_chat_channels(frame, &emit, workspace),
             PendingKind::ChatPair { row, channel } => on_chat_pair(frame, &emit, row, channel),
             PendingKind::ReplRunFile { eval_id, path, fresh } => {

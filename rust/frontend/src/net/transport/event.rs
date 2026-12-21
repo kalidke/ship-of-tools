@@ -603,6 +603,9 @@ pub enum IncomingEvt {
     /// A `shared.open_place`'s reply, for the pointer that was asked (`ops/shared.rs`): the chat's session and the node to
     /// list, or why the place does not open.
     SharedOpenPlace { pointer: String, reply: OpenPlaceReply },
+    /// A `PlaceChildren`'s reply, for the row and the node that were asked (`ops/tree.rs`): the folder's entries, or the
+    /// daemon's refusal in words. Only the Projects mode reads it.
+    PlaceChildren { workspace_id: String, node_id: String, reply: Result<Vec<TreeNode>, String> },
     /// A `chat.counts` evt: the hub's counts of new posts, the latest state of every channel that has any (never a
     /// change), one per daemon, tagged with the host it came from. A daemon that predates it sends none.
     ChatCounts(sot_protocol::ops::ChatCounts),

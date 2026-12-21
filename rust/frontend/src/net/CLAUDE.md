@@ -114,6 +114,13 @@ through the channel types below.
   also for an answer that does not parse. Opening again opens the same place, so it is replayable, and a connection that ends
   first gives no event. No view asks for it yet. Tests: `an_open_place_reply_reads_as_opened_shut_older_or_refused` and the
   golden's `shared.open_place` row.
+- A folder of an opened place is listed with `OutgoingReq::PlaceChildren { workspace_id, node_id }`: on the wire the ordinary
+  `tree.children` of the chat's row, under a pending kind of its own, as a result's reveal has one. The reply is one
+  `IncomingEvt::PlaceChildren { workspace_id, node_id, reply }` naming the row and the node asked, `reply` the entries or the
+  daemon's words (or words saying the reply does not parse), and never the Files tree's `TreeChildren` or its failure, so no
+  listing of a place reaches the Files tree. A read, so it is replayable, and a connection that ends first gives no event. No
+  view asks for it yet. Tests: `a_place_listing_is_its_own_request_and_its_reply_its_own_event` and the golden's last
+  `tree.children` row.
 - The reconnect memory, `session-<host>.json` (`state::state_path`, `load`, `save`), and the throttle that writes it
   (`StateSaveGate`, `SessionState`).
 - The only writes of each remote host's `sot_topology::link::LinkHandle`: up at an accepted hello (`run_session`), down

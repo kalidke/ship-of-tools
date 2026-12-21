@@ -631,6 +631,45 @@ async fn result_tree_loss_fails_pending_requests_once() {
     assert_eq!(lost, vec![attempt("id-a", 1, 1), attempt("id-a", 4, 5)]);
 }
 
+/// A place's listing is the ordinary tree request on the wire, naming the chat's row, and its reply is an event of its own
+/// that names the row and the node asked: never the Files tree's `TreeChildren` nor its failure, and one event for one
+/// request. A refusal and a reply that does not read come in words.
+#[tokio::test]
+async fn a_place_listing_is_its_own_request_and_its_reply_its_own_event() {
+    let (evt_tx, evt_rx) = std::sync::mpsc::channel();
+    let mut driver = ResultTreeTestDriver::new("test-host".to_string(), &evt_tx);
+    let place = |node: &str| OutgoingReq::PlaceChildren { workspace_id: "id-a".to_string(), node_id: node.to_string() };
+    assert!(place("files:data/run3").replayable());
+    let first = written(20, place("files:data/run3"), &mut driver).await;
+    let ordinary = OutgoingReq::TreeChildren { parent_id: "files:data/run3".to_string(), workspace_id: Some("id-a".to_string()) };
+    let ordinary = written(21, ordinary, &mut driver).await;
+    assert_eq!((first.op.as_str(), &first.payload), (op::TREE_CHILDREN, &ordinary.payload));
+    written(22, place("files:data/run3/raw"), &mut driver).await;
+    written(23, place("files:data/gone"), &mut driver).await;
+    let listed = |id: u64| Frame::res(id, op::TREE_CHILDREN, serde_json::json!({ "children": [tree_node("files:data/run3/notes.txt")] }));
+    driver.reply(Frame::res(22, op::TREE_CHILDREN, serde_json::json!({ "error": "no such folder", "code": "not_found" })));
+    driver.reply(listed(20));
+    driver.reply(listed(20));
+    driver.reply(Frame::res(23, op::TREE_CHILDREN, serde_json::json!({ "nonsense": 1 })));
+    let events: Vec<String> = evt_rx
+        .try_iter()
+        .filter_map(|(host, evt)| match evt {
+            IncomingEvt::PlaceChildren { workspace_id, node_id, reply } => {
+                let reply = reply.map(|children| children.into_iter().map(|c| c.id).collect::<Vec<_>>());
+                Some(format!("{host} {workspace_id} {node_id} {reply:?}"))
+            }
+            // The repeated reply answers no request.
+            IncomingEvt::Event { .. } => None,
+            other => panic!("another event: {other:?}"),
+        })
+        .collect();
+    assert_eq!(events[..2], [
+        r#"test-host id-a files:data/run3/raw Err("no such folder")"#.to_string(),
+        r#"test-host id-a files:data/run3 Ok(["files:data/run3/notes.txt"])"#.to_string(),
+    ]);
+    assert!(events.len() == 3 && events[2].starts_with("test-host id-a files:data/gone Err(\"the daemon's listing could not be read"), "{events:?}");
+}
+
 /// A `bus.lost` evt reaches the window as the typed event, not the generic one; a payload that omits the count (a
 /// writer that cannot say) reads as 0.
 #[test]
