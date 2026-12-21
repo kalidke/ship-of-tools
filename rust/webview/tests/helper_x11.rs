@@ -588,6 +588,96 @@ fn a_view_hidden_with_the_keys_takes_none_under_the_pointer_when_shown_again() {
     rig.server.wait_report("key", |k| k == "z", 10.0);
 }
 
+/// A view hidden while it is parked gives up the keys it was given there, before it is unmapped: a session left for one whose
+/// page is slow (an image of it is never answered), and that one left before its page has come. The page that had the keys
+/// hears `blur`, the X focus is on the window and a typed key reaches it, with the view still parked, so none of it waits for
+/// the unmap at the bound.
+#[test]
+fn a_view_hidden_while_parked_gives_up_the_keys_at_once() {
+    let mut rig = Rig::start(None);
+    let url = rig.page_url("/focus");
+    rig.open_helper(&url);
+    rig.tell(Tell::Show);
+    rig.server.wait_report("focusload", |_| true, 30.0);
+    rig.wait_page(RECT);
+    let container = rig.screen.children(rig.xid)[0];
+    let inner = rig.screen.children(container)[0];
+    rig.screen.motion(1500, 900); // the pointer rests outside the window
+    rig.tell(Tell::FocusView);
+    heard_more(&rig, "focus", 0, "no focus after FocusView");
+
+    rig.tell(Tell::Hide);
+    rig.tell(Tell::Navigate("about:blank".into()));
+    rig.tell(Tell::Navigate(rig.page_url("/focus?slow")));
+    rig.tell(Tell::Show);
+    rig.tell(Tell::FocusView);
+    rig.server.wait_report("focusload", |held| held == "true", 30.0);
+    assert_eq!(rig.screen.focus(), inner, "the parked view was not given the keys");
+    let blur = rig.server.reports("blur").len();
+    rig.tell(Tell::Hide);
+    while rig.server.reports("blur").len() == blur {
+        assert!(rig.screen.mapped(container), "the page heard no blur before the hidden view was unmapped at its bound");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(rig.screen.focus(), rig.xid, "the X focus stayed on a view that was hidden while it was parked");
+    assert!(rig.screen.mapped(container), "the view gave up the keys only when it was unmapped at its bound");
+    rig.tell(Tell::Navigate("about:blank".into()));
+    rig.screen.key("a", &[]);
+    assert_eq!(host_keys(&mut rig).len(), 1, "the window did not get a key typed after the parked view was hidden");
+}
+
+/// A hide takes the X focus from the view alone: where another program has taken the keys from the page, they stay with it.
+#[test]
+fn a_hide_leaves_the_keys_with_another_program_that_took_them() {
+    let mut rig = Rig::start(None);
+    let url = rig.page_url("/focus");
+    rig.open_helper(&url);
+    rig.tell(Tell::Show);
+    rig.wait_page(RECT);
+    rig.tell(Tell::FocusView);
+    heard_more(&rig, "focus", 0, "no focus after FocusView");
+    let other = rig.screen.other_window_takes_the_keys(1500, 900);
+    assert_eq!(rig.screen.focus(), other, "the other program was not given the keys");
+    rig.tell(Tell::Hide);
+    heard_more(&rig, "blur", 0, "no blur when the view was hidden");
+    assert_eq!(rig.screen.focus(), other, "the hide took the keys from the other program");
+}
+
+/// A parked view given the keys that no show asks for gives them up when it is unmapped at its bound: the next page shown in
+/// it loads with the document not focused, and the window takes the key typed with the pointer over that page.
+#[test]
+fn a_parked_view_unmapped_at_its_bound_gives_up_the_keys() {
+    let mut rig = Rig::start(None);
+    let url = rig.page_url("/page");
+    rig.open_helper(&url);
+    rig.tell(Tell::Show);
+    loaded(&mut rig);
+    rig.wait_page(RECT);
+    let container = rig.screen.children(rig.xid)[0];
+    let inner = rig.screen.children(container)[0];
+    rig.tell(Tell::Hide);
+    rig.tell(Tell::Navigate("about:blank".into()));
+    rig.tell(Tell::FocusView);
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(rig.screen.focus(), inner, "the parked view was not given the keys");
+    let end = Instant::now() + Duration::from_secs(20);
+    while rig.screen.mapped(container) {
+        assert!(Instant::now() < end, "the parked view was never unmapped");
+        std::thread::sleep(Duration::from_millis(30));
+    }
+    assert_eq!(rig.screen.focus(), rig.xid, "the X focus is on the window after the unmap");
+
+    rig.tell(Tell::Navigate(rig.page_url("/focus")));
+    rig.tell(Tell::Show);
+    let focused = rig.server.wait_report("focusload", |_| true, 30.0);
+    assert_eq!(focused, "false", "the next page loaded with its document focused, with the keys at the window");
+    rig.wait_page(RECT);
+    rig.screen.motion(RECT.width as i32 / 2, RECT.height as i32 / 2);
+    std::thread::sleep(Duration::from_millis(150));
+    rig.screen.key("y", &[]);
+    assert_eq!(host_keys(&mut rig).len(), 1, "the window did not get a key typed over a view that gave up the keys at its unmap");
+}
+
 /// Every key the window's own table takes from a page, in the forms the window sends them (a symbol is its unshifted key with
 /// Shift held), is told from the page as its chord and never reaches it: the text size, the help, the function keys, the
 /// focus moves, the drawers and the preview pane's Escape, on the US layout.

@@ -253,14 +253,6 @@ impl Live {
     }
 
     fn set_visible(&mut self, on: bool) {
-        if !on {
-            // X gives the keys back to the window when it unmaps the view that holds them, and tells GTK nothing of it, so
-            // GTK is told here; otherwise GTK would give the page the focus again at the next show, with the keys at the window.
-            // The view's windows select no key event either, as after `FocusParent`: a view shown again takes no key under the
-            // pointer until it is given the keys or clicked.
-            self.tell_gtk(false);
-            self.keys(false);
-        }
         let _ = self.view.set_visible(on);
         // wry hides WebKit's widget with the window, and GTK allocates a hidden widget no size, so a rectangle given while the
         // view is hidden never reached the page (it kept the size it had when it was hidden, and a page that loaded then
@@ -287,6 +279,8 @@ impl Live {
     }
 
     fn hide(&mut self) {
+        // whatever becomes of the view: a parked one stays mapped, and X would leave it the keys until its unmap
+        self.give_up_keys();
         if self.parking.hide() {
             self.set_visible(false);
         }
@@ -319,7 +313,11 @@ impl Live {
             Settle::MoveIn => {
                 let _ = self.view.set_bounds(rect(self.bounds));
             }
-            Settle::Unmap => self.set_visible(false),
+            Settle::Unmap => {
+                // a parked view can be given the keys with no show asked
+                self.give_up_keys();
+                self.set_visible(false);
+            }
             Settle::Nothing => {}
         }
     }
@@ -361,6 +359,18 @@ impl Live {
         self.keys(window == self.inner);
         self.x.focus(window);
         self.tell_gtk(window == self.inner);
+    }
+
+    /// A view that leaves the window's sight holds no keys. The X focus goes to the window where the view has it, and stays where it
+    /// is where another program does. GTK is told, or it would give the page the focus again at the next show, with the keys at the
+    /// window. The view's windows select no key event either, as after `FocusParent`: a view shown again takes no key under the
+    /// pointer until it is given the keys or clicked.
+    fn give_up_keys(&self) {
+        if self.x.focused() == self.inner {
+            self.x.focus(self.parent);
+        }
+        self.keys(false);
+        self.tell_gtk(false);
     }
 
     /// GTK is told whether the view holds the keys, by the one focus change GDK gives a window of its own. wry's container is

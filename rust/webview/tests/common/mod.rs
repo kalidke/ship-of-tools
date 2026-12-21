@@ -301,6 +301,25 @@ impl Screen {
         w
     }
 
+    /// Whether `window` is mapped (a parked view is, out of the window's sight).
+    pub fn mapped(&self, window: u64) -> bool {
+        unsafe {
+            let mut a: xlib::XWindowAttributes = std::mem::zeroed();
+            (self.xlib.XGetWindowAttributes)(self.dpy, window, &mut a) != 0 && a.map_state != xlib::IsUnmapped
+        }
+    }
+
+    /// Another program's window takes the keyboard: a small one of this connection, mapped at (`x`, `y`) of the screen.
+    pub fn other_window_takes_the_keys(&self, x: i32, y: i32) -> u64 {
+        unsafe {
+            let w = (self.xlib.XCreateSimpleWindow)(self.dpy, self.root, x, y, 50, 50, 0, 0, 0);
+            (self.xlib.XMapWindow)(self.dpy, w);
+            (self.xlib.XSetInputFocus)(self.dpy, w, xlib::RevertToParent, xlib::CurrentTime);
+            (self.xlib.XSync)(self.dpy, 0);
+            w
+        }
+    }
+
     pub fn children(&self, window: u64) -> Vec<u64> {
         let (mut root, mut up, mut kids, mut n) = (0, 0, std::ptr::null_mut(), 0u32);
         let mut out = Vec::new();

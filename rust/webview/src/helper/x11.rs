@@ -45,6 +45,13 @@ impl X {
         }
     }
 
+    /// The window that has the keyboard.
+    pub fn focused(&self) -> u64 {
+        let (mut window, mut revert) = (0, 0);
+        unsafe { (self.xlib.XGetInputFocus)(self.dpy, &mut window, &mut revert) };
+        window
+    }
+
     /// The keys down on the keyboard now, one bit per hardware key.
     pub fn keys_down(&self) -> [u8; 32] {
         let mut keys = [0 as std::os::raw::c_char; 32];

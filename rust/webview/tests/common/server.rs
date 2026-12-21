@@ -38,7 +38,7 @@ pub struct Server {
 impl Server {
     /// On every IPv4 address of this computer, so a request that left the loopback would arrive.
     /// Serves `/page` (PAGE_HTML), the pages the guards tests load, `/download`, `/redirect?to=`, `/link?to=` and
-    /// `/frames?to=`, `/close`, and `/rep/<name>?v=<value>` and `/probe?via=<name>` for what pages report.
+    /// `/frames?to=`, `/close`, `/hang` (never answered while a test runs), and `/rep/<name>?v=<value>` and `/probe?via=<name>` for what pages report.
     pub fn start() -> Server {
         let listener = std::net::TcpListener::bind("0.0.0.0:0").unwrap();
         listener.set_nonblocking(true).unwrap();
@@ -58,6 +58,9 @@ impl Server {
                         let path = head.split(' ').nth(1).unwrap_or("/").to_string();
                         let host = head.lines().find_map(|l| l.strip_prefix("Host: ")).unwrap_or("").trim().to_string();
                         kept.lock().unwrap().push(Req { host, path: path.clone() });
+                        if path.starts_with("/hang") {
+                            tokio::time::sleep(Duration::from_secs(120)).await;
+                        }
                         let reply = page_for(&path, lan_address().as_deref());
                         let _ = stream.write_all(reply.as_bytes()).await;
                         let _ = stream.shutdown().await;
@@ -167,11 +170,13 @@ fn page_for(path: &str, lan: Option<&str>) -> String {
         // a page that goes on by itself, as a page with a timer, a poll or a sound does
         ("text/html", "", "<!doctype html><script>setInterval(function(){fetch('/rep/tick?v=1',{cache:'no-store'})},100)</script>".to_string())
     } else if path.starts_with("/focus") {
-        // a page that reports each `focus` and `blur` its document hears, with what `document.hasFocus()` says then
+        // a page that reports each `focus` and `blur` its document hears, with what `document.hasFocus()` says then; as
+        // `/focus?slow` it holds an image that is never answered, so its load does not finish
         let body = "<!doctype html><meta charset=utf-8><style>html,body{margin:0;height:100%;background:#00aa00}</style><script>\
              function rep(k){fetch('/rep/'+k+'?v='+document.hasFocus(),{cache:'no-store'})}rep('focusload');\
              addEventListener('focus',function(){rep('focus')});addEventListener('blur',function(){rep('blur')})</script>";
-        ("text/html", "", body.to_string())
+        let image = if path.ends_with("?slow") { "<img src='/hang' width=1 height=1>" } else { "" };
+        ("text/html", "", format!("{body}{image}"))
     } else if path.starts_with("/measure") {
         // a page that sizes itself once, as a figure sizes its canvas: it reads the view's size from a script in its head, the
         // earliest a script runs, and again when it has loaded

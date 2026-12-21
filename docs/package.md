@@ -392,8 +392,7 @@ clicked (LINUX-VIEW-PAGE-HEARS-NO-FOCUS and LINUX-VIEW-SHOWN-AGAIN-TAKES-KEYS-UN
 contract's guarantee 12 has the rule). A page is still not told when another program takes the keys while it holds them
 (LINUX-VIEW-PAGE-NOT-TOLD-ANOTHER-PROGRAM-HAS-THE-KEYS, open, with its two forms of fix). The first was seen in the
 built window under a virtual display on Linux by the session that built it, a text box with its caret and style while the
-page had the keys and neither after the keys were given back; the second is seen only in the helper's test, since the
-window gives the keys back with the show of the next page. The Windows view is other code, unchanged and not run.
+page had the keys and neither after the keys were given back; the second was run only in the helper's test. The Windows view is other code, unchanged and not run.
 A session that uses the shared workspace reported on 2026-12-17 a fault of it that the second candidate
 carries: between the server's answer to a person's change and the next read, the hub's answers held the change
 nowhere (SHARED-ANSWERED-CHANGE-ABSENT-UNTIL-THE-NEXT-READ, Closed). On `main` since 2026-12-20, used by no person

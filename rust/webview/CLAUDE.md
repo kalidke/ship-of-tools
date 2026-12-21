@@ -106,16 +106,16 @@ URL (a URL carries a grant).
    (guarantee 12a);
    `FocusView` and `FocusParent` each give the X input focus to WebKit's window or to the window's own, so the keys go to
    the page or to the window, and tell GTK the same by the one focus change GDK gives a window it made: wry's container is
-   a window GDK did not make, and GDK follows the X focus of its own toplevels only, so the X focus alone reached no part of
-   GTK, and the page heard no `focus` or `blur`, its `document.hasFocus()` stayed false, and a text box clicked into took
-   the keys typed with no caret drawn and no `:focus` style. With the change the GTK window turns active and WebKit's view
+   a window GDK did not make, and GDK follows the X focus of its own toplevels only, so the X focus alone reaches no part of
+   GTK. With the change the GTK window turns active and WebKit's view
    takes the focus, so the page hears `focus` when it is given the keys and `blur` when they are taken back (WebKit tells
    `focus` two or three times at once, for the view's focus, its window's activation and the first time its frame, as for
-   any window whose activation and focus come in one change). A hide, and a parked view's unmap at its bound, tell GTK the
-   keys are gone, since X gives them back to the window when it unmaps the view that holds them; otherwise GTK gives the
-   page the focus again at the next show, with the keys at the window. The same hide takes the key selection off the view's
-   windows, as `FocusParent` does, so a view shown again takes no key, a pointer resting over it included, until the window
-   gives it the keys or a click does. X gives a key to the deepest window under the pointer that selects it, at or below the focus
+   any window whose activation and focus come in one change). A view gives up the keys at every hide, a parked view's that
+   stays mapped included, and at a parked view's unmap at its bound (it can be given the keys with no show asked): the X
+   focus goes to the window where the view has it, and stays where it is where another program has it; GTK is told the keys
+   are gone, since otherwise it gives the page the focus again at the next show, with the keys at the window; and the key
+   selection comes off the view's windows, as at `FocusParent`, so a view shown again takes no key, a pointer resting over
+   it included, until the window gives it the keys or a click does. X gives a key to the deepest window under the pointer that selects it, at or below the focus
    window, so the view's two X windows select no key event from `Open` until `FocusView` and again after `FocusParent`: a
    pointer resting over a view that does not hold the keys takes none of the window's. A press in the page gives the view the keyboard (the
    helper's button-press handler, no window manager needed), and the window gives it back with `FocusParent`. The helper ends when its standard input ends (the window's end is the end of its pipe) and
@@ -127,7 +127,11 @@ URL (a URL carries a grant).
    into the page: each blur heard with the document not focused, each focus with it focused),
    `a_page_hidden_with_the_keys_hears_blur_and_no_focus_at_the_next_show`,
    `a_view_hidden_with_the_keys_takes_none_under_the_pointer_when_shown_again` (the keys given, a hide with no `FocusParent`, a show,
-   the pointer over the view: the window gets the key and the page does not), `helper_ends_at_stdin_eof`, `a_page_sent_to_about_blank_stops_fetching_and_the_view_loads_the_next`
+   the pointer over the view: the window gets the key and the page does not),
+   `a_view_hidden_while_parked_gives_up_the_keys_at_once` (the page hears `blur`, and the X focus and a typed key are the
+   window's, with the view still mapped), `a_hide_leaves_the_keys_with_another_program_that_took_them`,
+   `a_parked_view_unmapped_at_its_bound_gives_up_the_keys` (the next page loads with its document not focused, and the window
+   gets a key typed with the pointer over it), `helper_ends_at_stdin_eof`, `a_page_sent_to_about_blank_stops_fetching_and_the_view_loads_the_next`
    (a hidden page's timers go on, slowed; an emptied one's stop, and the same helper loads the next page).
 12a. **A view between pages is parked, so a view shown again never draws the page it left.** WebKitGTK draws nothing
    while its widget is unmapped, and when it is mapped it paints the last frame it received, so a view hidden on one page,
@@ -282,7 +286,11 @@ is guarantee 10, and the helper's, from GDK key values, guarantee 15. Escape is 
 Limits of the helper: a shifted digit
 or other symbol is not a chord on Linux (GDK reports its symbol). A page hears of the keys only from the window's
 `FocusView` and `FocusParent`, a click into it and a hide: when another program takes the keys while the page holds them,
-the page hears no `blur` and `document.hasFocus()` stays true until the window moves the keys
+the page hears no `blur`, keeps its caret and its `:focus` style, and `document.hasFocus()` stays true until the window
+next gives or takes the keys or hides the view. The return from the other program ends it only where the window gave the page
+the keys, since the window then gives them again; of a click into the page the window does not know, so after such a click the
+page still draws its caret when the window has the X focus again, while typed keys go to the window's focused pane (to the page
+while the pointer is over it)
 (LINUX-VIEW-PAGE-NOT-TOLD-ANOTHER-PROGRAM-HAS-THE-KEYS; seen once by hand under mutter 50.1 as the X window manager of its
 Xwayland, where the page's `focus` and `blur` at `FocusView` and `FocusParent` were as under Xvfb). A link a person clicks inside a page's own frame, to another
 origin, is said as `Outside` like one in the page. Not measured: that WebKitGTK marks a touch or a keyboard activation of a link as started by a person, a window manager
