@@ -2343,7 +2343,9 @@ the glue (the ask, the install, expanding a row, the keys). Rules, each with its
   cover the panes show on every row, and with the focus on the preview what was up when the focus came there stays
   (`Overview::is_up`; `looked` keeps what each frame and each move of the focus found). The focus back in the tree, or in the drawer,
   brings the overview up. Where no overview can be shown the panes show on every row and the status line says why once for each entry to the mode: no view can be made on this window, no `[home] page`, the hub's daemon keeps
-  no place for a page, the grant is not given or was refused, the view could not be made, or the view ended (`overview_unavailable`).
+  no place for a page, the grant is not given or was refused (in the hub's words), the view could not be made, or the view ended (`overview_lack`). What the hub's
+  daemon keeps is known from its hello, so until that is answered nothing is said of it (`Lack::Unanswered`; the root row says that the hub is not connected); a second cause in one entry is
+  said too, and the words leave the status line when an overview can show.
   Rule 2, one view at a time: the home base's page, the preview's page and the overview never show together, and each show hides
   the other two first (`State::place_views` is the one place any of them is placed; the home key hides the other two before the
   owner decides). Rule 3, the view's life: it is made at the first frame that needs it, at the home base's granted address and the
@@ -2379,6 +2381,7 @@ the glue (the ask, the install, expanding a row, the keys). Rules, each with its
   `the_fragment_names_the_rows_path_and_whether_it_is_open` (a table, with the `&keys` leg),
   `every_show_of_a_view_hides_the_other_two_first`,
   `where_no_overview_can_be_shown_the_panes_show_on_every_row_and_the_status_says_why`,
+  `a_window_that_starts_in_the_mode_says_nothing_until_the_hub_answers`,
   `the_overview_is_built_at_first_need_emptied_on_leaving_the_mode_and_built_again_after_its_end`,
   `the_overview_is_hidden_where_the_previews_page_would_be`, `the_owner_gives_each_address_once_and_says_each_cause_once_at_an_entry`,
   `the_overview_is_one_pane_titled_overview_and_resizes_no_terminal`,

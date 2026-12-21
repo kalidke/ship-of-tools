@@ -110,10 +110,12 @@ fn the_owner_gives_each_address_once_and_says_each_cause_once_at_an_entry() {
     assert_eq!(o.wanted("http://h/b", "projects"), Some(Effect::Build("http://h/b#projects".into())), "a view made again");
     o.entered();
     assert_eq!(o.ended(), None);
-    assert_eq!(o.say_once(None), None, "no cause, nothing said and nothing used up");
-    assert_eq!(o.say_once(Some("why".into())), Some("why".into()));
-    assert_eq!(o.say_once(Some("why".into())), None, "once");
+    assert_eq!(o.say_once("why".into()), Some("why".into()));
+    assert_eq!(o.say_once("why".into()), None, "once");
+    assert_eq!(o.say_once("another why".into()), Some("another why".into()), "another cause in the same entry is said");
+    assert_eq!(o.said(), Some("another why"));
     o.entered();
-    assert_eq!(o.say_once(Some("why".into())), Some("why".into()), "again at the next entry");
+    assert_eq!(o.said(), None);
+    assert_eq!(o.say_once("another why".into()), Some("another why".into()), "again at the next entry");
     assert!(!o.keys_left(false) && !o.keys_left(true) && o.keys_left(false) && !o.keys_left(false));
 }

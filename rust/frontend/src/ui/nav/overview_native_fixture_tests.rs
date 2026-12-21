@@ -198,7 +198,7 @@ impl State {
             ("the home page's grant was refused", |s| {
                 s.home = crate::ui::home::HomeBase::new();
                 s.home_event(crate::ui::home::Event::Granted(Err("the page is outside every session".into())));
-            }, "has not granted the home page"),
+            }, "the page is outside every session"),
             ("the view cannot be made", |s| s.overview_page = PaneView::recording_unable("the engine would not start"), "the engine would not start"),
             ("the view ended", |_| {}, "the engine ended"),
         ];

@@ -70,6 +70,11 @@ impl HomeBase {
         self.url.as_deref()
     }
 
+    /// Why the last grant was refused, while no later one was given.
+    pub(in crate::ui) fn refusal(&self) -> Option<&str> {
+        self.refusal.as_deref()
+    }
+
     #[must_use]
     pub(in crate::ui) fn on(&mut self, event: Event) -> Vec<Effect> {
         match event {

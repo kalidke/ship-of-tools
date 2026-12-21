@@ -285,7 +285,7 @@ fn a_close_request_cuts_in_first(
 }
 
 fn run_state_fixtures(state: &mut State) -> Result<()> {
-    let fixtures: [(&str, fn(&mut State) -> Result<()>); 103] = [
+    let fixtures: [(&str, fn(&mut State) -> Result<()>); 104] = [
         // First: the window's start-up picture is still the preview's.
         (
             "primary_u_over_the_start_picture_says_the_preview_shows_no_file",
@@ -473,6 +473,7 @@ fn run_state_fixtures(state: &mut State) -> Result<()> {
         ("the_hub_is_read_when_the_keys_leave_the_overview_and_after_a_select", State::the_hub_is_read_when_the_keys_leave_the_overview_and_after_a_select),
         ("a_select_from_the_page_moves_the_cursor_of_its_own_window_only", State::a_select_from_the_page_moves_the_cursor_of_its_own_window_only),
         ("the_shown_report_is_covered_under_the_overview", State::the_shown_report_is_covered_under_the_overview),
+        ("a_window_that_starts_in_the_mode_says_nothing_until_the_hub_answers", State::a_window_that_starts_in_the_mode_says_nothing_until_the_hub_answers),
         ("the_overview_follows_the_cursor_through_the_helper_under_x11", State::the_overview_follows_the_cursor_through_the_helper_under_x11),
     ];
     // Every fixture runs and reports; the child fails after the last if any failed.

@@ -26,8 +26,8 @@ pub(in crate::ui) struct Overview {
     built: bool,
     /// The view's end, with the engine's words, until the mode is entered again.
     ended: Option<String>,
-    /// Why no overview shows has been said since the mode was entered.
-    said: bool,
+    /// Why no overview shows, as last said since the mode was entered.
+    said: Option<String>,
     /// The overview had the keys at the last look.
     keys: bool,
     /// The right side was the overview's when the window last looked: a focus on the preview is then the overview's.
@@ -38,7 +38,7 @@ impl Overview {
     /// The mode was entered: a view that ended is made again at the next need, and a cause is said again.
     pub(in crate::ui) fn entered(&mut self) {
         self.ended = None;
-        self.said = false;
+        self.said = None;
     }
 
     /// The view ended or could not be made.
@@ -72,10 +72,17 @@ impl Overview {
         std::mem::replace(&mut self.keys, now) && !now
     }
 
-    /// The first time `cause` is given since the mode was entered, the words to say; none after.
-    pub(in crate::ui) fn say_once(&mut self, cause: Option<String>) -> Option<String> {
-        let words = cause?;
-        (!std::mem::replace(&mut self.said, true)).then_some(words)
+    /// The words to say for `cause`, once: none while it is the one last said since the mode was entered.
+    pub(in crate::ui) fn say_once(&mut self, cause: String) -> Option<String> {
+        if self.said.as_ref() == Some(&cause) {
+            return None;
+        }
+        Some(self.said.insert(cause).clone())
+    }
+
+    /// Why no overview shows, as last said since the mode was entered: no longer true once one can.
+    pub(in crate::ui) fn said(&self) -> Option<&str> {
+        self.said.as_deref()
     }
 
     /// The overview is wanted at `base` with the cursor's fragment `now`: the first need makes the view at the address of

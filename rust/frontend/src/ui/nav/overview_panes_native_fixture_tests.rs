@@ -184,4 +184,39 @@ impl State {
             Ok(())
         })
     }
+
+    /// A window that starts in the mode says nothing of the overview until the hub's hello: the words then are true of what the
+    /// hub answered, each cause once, and they leave the line when the overview shows.
+    #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
+    pub(in crate::ui) fn a_window_that_starts_in_the_mode_says_nothing_until_the_hub_answers(&mut self) -> anyhow::Result<()> {
+        for refused in [false, true] {
+            self.overview_wired(|s, w, _made| {
+                s.home = crate::ui::home::HomeBase::new();
+                s.hosts.host_connected.remove(A);
+                s.note_page_slots(&A.to_string(), false);
+                s.overview = Default::default();
+                s.status.set("before".to_string());
+                s.redraw()?;
+                s.redraw()?;
+                ensure!(s.status.text() == "before" && !s.overview_wanted(), "before the hub's hello the status says {:?}", s.status.text());
+                s.projects_connection(w, A, true)?;
+                s.redraw()?;
+                ensure!(s.status.text().contains("has not granted the home page"), "after the hello the status says {:?}", s.status.text());
+                if refused {
+                    s.home_event(HomeEvent::Granted(Err("the page is outside every session".into())));
+                    s.redraw()?;
+                    ensure!(s.status.text().contains("the page is outside every session"), "the refusal's own cause was not said: {:?}", s.status.text());
+                    s.status.set("later".to_string());
+                    s.redraw()?;
+                    ensure!(s.status.text() == "later", "the cause was said again: {:?}", s.status.text());
+                } else {
+                    s.home_event(HomeEvent::Granted(Ok(URL.to_string())));
+                    s.redraw()?;
+                    ensure!(s.overview_shown() && !s.status.text().contains("overview"), "the overview shows and the status still says {:?}", s.status.text());
+                }
+                Ok(())
+            })?;
+        }
+        Ok(())
+    }
 }
