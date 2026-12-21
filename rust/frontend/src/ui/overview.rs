@@ -85,19 +85,16 @@ impl Overview {
         self.said.as_deref()
     }
 
-    /// The overview is wanted at `base` with the cursor's fragment `now`: the first need makes the view at the address of
-    /// that row; a view that stands empty, or holds another grant's address, is sent to `base` with the fragment last given.
+    /// The overview is wanted at `base` with the fragment `now`, the cursor's row and the keys' place as they are: the first need
+    /// makes the view on that address, and a view that stands empty, or holds another grant's address, is sent to it.
     #[must_use]
     pub(in crate::ui) fn wanted(&mut self, base: &str, now: &str) -> Option<Effect> {
-        if !self.built {
-            (self.built, self.loaded, self.fragment) = (true, Some(base.to_string()), now.to_string());
-            return Some(Effect::Build(address(base, now)));
+        if self.built && self.loaded.as_deref() == Some(base) {
+            return None;
         }
-        if self.loaded.as_deref() != Some(base) {
-            self.loaded = Some(base.to_string());
-            return Some(Effect::Navigate(address(base, &self.fragment)));
-        }
-        None
+        (self.loaded, self.fragment) = (Some(base.to_string()), now.to_string());
+        let to = address(base, now);
+        Some(if std::mem::replace(&mut self.built, true) { Effect::Navigate(to) } else { Effect::Build(to) })
     }
 
     /// The cursor has settled, or the keys have moved, while the overview shows: the view is given the new fragment, once.

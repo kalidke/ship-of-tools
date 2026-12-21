@@ -240,8 +240,8 @@ impl State {
     }
 
     /// The view is made at the first need and never at the window's start; leaving the mode hides it and empties it; the next
-    /// entry sends it to the page with the fragment last given; a new grant's address reaches the next show with the last
-    /// fragment; after the view's end it is made again at the next entry.
+    /// entry sends it to the page with the cursor's own fragment; a new grant's address reaches the next show with the
+    /// fragment of its row; after the view's end it is made again at the next entry.
     #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
     pub(in crate::ui) fn the_overview_is_built_at_first_need_emptied_on_leaving_the_mode_and_built_again_after_its_end(&mut self) -> anyhow::Result<()> {
         self.overview_wired(|s, _w, made| {
@@ -263,12 +263,12 @@ impl State {
             ensure!(calls.ends_with(&[Call::Hide, Call::Navigate(sot_webview::BLANK.to_string())]), "leaving the mode: {calls:?}");
             s.redraw()?;
             ensure!(probe.calls() == calls, "the empty view was driven again outside the mode");
-            // the next entry: the page, with the fragment last given
+            // the next entry: the page, with the fragment of the cursor's row
             s.enter_mode(Mode::Projects);
             s.redraw()?;
             ensure!(made.borrow().len() == 1 && navigations(&probe).last() == Some(&at("others")) && s.overview_shown(), "the next entry: {:?}", probe.calls());
 
-            // a new grant is given at the next show with the last fragment: hidden on the shown session's row, then shown
+            // a new grant is given at the next show with the fragment of its row: hidden on the shown session's row, then shown
             s.projects_follow_shown_session();
             s.redraw()?;
             ensure!(!s.overview_shown(), "the shown session's row kept the overview");
@@ -277,7 +277,7 @@ impl State {
             ensure!(navigations(&probe).last() == Some(&at("others")), "a hidden view was sent the new grant before its show");
             s.overview_cursor("projects:t/delta")?;
             s.redraw()?;
-            ensure!(navigations(&probe).last() == Some(&format!("{moved}#others")) && s.overview_shown(), "the new grant at the next show: {:?}", navigations(&probe));
+            ensure!(navigations(&probe).last() == Some(&format!("{moved}#project=delta")) && s.overview_shown(), "the new grant at the next show: {:?}", navigations(&probe));
 
             // the view's end: the panes show, and the next entry makes another
             made.borrow()[0].events.push(sot_webview::Event::Gone("the engine ended".into()));

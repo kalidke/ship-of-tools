@@ -173,6 +173,7 @@ impl ApplicationHandler for FixturesDriver {
             ("with_the_projects_row_closed_a_switch_and_a_sentence_reach_the_shown_session", State::with_the_projects_row_closed_a_switch_and_a_sentence_reach_the_shown_session),
             ("the_page_is_told_where_the_keys_are_in_the_frame_that_moves_them", State::the_page_is_told_where_the_keys_are_in_the_frame_that_moves_them),
             ("under_the_overview_no_key_reaches_the_hidden_edit_or_the_hidden_agent", State::under_the_overview_no_key_reaches_the_hidden_edit_or_the_hidden_agent),
+            ("a_return_to_the_mode_loads_the_page_on_the_address_that_is_true", State::a_return_to_the_mode_loads_the_page_on_the_address_that_is_true),
         ] {
             if self.outcome.as_ref().is_some_and(|r| r.is_ok()) {
                 let result = match self.app.state.as_mut() {

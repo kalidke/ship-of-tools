@@ -384,4 +384,30 @@ impl State {
             Ok(())
         })
     }
+
+    /// A return to the mode loads the page on the address of the cursor's row and the keys' own place: left with the keys in the
+    /// page and entered with the keys in the tree, it is not told that it has them; entered on another row, it is told that row.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn a_return_to_the_mode_loads_the_page_on_the_address_that_is_true(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        self.overview_wired(|s, _w, made| {
+            s.redraw()?;
+            s.overview_settle()?;
+            let probe = made.borrow()[0].probe.clone();
+            s.overview_key(event_loop, NamedKey::ArrowRight);
+            s.redraw()?;
+            s.redraw()?;
+            ensure!(navigations(&probe).last() == Some(&at("projects&keys")), "the keys were not told: {:?}", navigations(&probe));
+            s.enter_mode(Mode::Files);
+            s.redraw()?;
+            s.set_focus(PaneFocus::NavTree);
+            let sent = navigations(&probe).len();
+            s.enter_mode(Mode::Projects);
+            s.overview_cursor("projects:t/delta")?;
+            s.redraw()?;
+            ensure!(navigations(&probe)[sent..] == [at("project=delta")], "the return loaded {:?}", &navigations(&probe)[sent..]);
+            s.overview_settle()?;
+            ensure!(navigations(&probe).len() == sent + 1, "the return's address was corrected: {:?}", &navigations(&probe)[sent..]);
+            Ok(())
+        })
+    }
 }

@@ -2350,7 +2350,8 @@ the glue (the ask, the install, expanding a row, the keys). Rules, each with its
   the other two first (`State::place_views` is the one place any of them is placed; the home key hides the other two before the
   owner decides). Rule 3, the view's life: it is made at the first frame that needs it, at the home base's granted address and the
   cursor row's fragment, never at the window's start; leaving the mode hides it and sends it `about:blank`; the next entry sends it
-  the address and the last fragment again; a new grant reaches the next show; after the view's end (`Gone`) the panes show and
+  the address with the fragment of the cursor's row and the keys as they are then, since every address is a full statement of the state; a new grant
+  reaches the next show in the same way; after the view's end (`Gone`) the panes show and
   the next entry makes another. Rule 4, the address: the page is told the cursor's row in the address's fragment, by the one
   function `overview::fragment`, in four forms: `#projects` on the root row or none, `#others` on `Others`, `#sandbox` on the
   Sandbox, a computer's row under it and a session's row, and `#project=<path>` on a node's row, its `Subprojects` row or a part
@@ -2391,6 +2392,7 @@ the glue (the ask, the install, expanding a row, the keys). Rules, each with its
   `where_no_overview_can_be_shown_the_panes_show_on_every_row_and_the_status_says_why`,
   `a_window_that_starts_in_the_mode_says_nothing_until_the_hub_answers`,
   `the_overview_is_built_at_first_need_emptied_on_leaving_the_mode_and_built_again_after_its_end`,
+  `a_return_to_the_mode_loads_the_page_on_the_address_that_is_true`,
   `the_overview_is_hidden_where_the_previews_page_would_be`, `the_owner_gives_each_address_once_and_says_each_cause_once_at_an_entry`,
   `over_the_overview_the_previews_message_goes_to_the_status_line_and_no_row_spills`,
   `until_the_page_draws_the_overviews_pane_is_blank` (the pixels of a frame),
