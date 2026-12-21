@@ -146,16 +146,25 @@ names another.
 
 Projects mode shows the shared workspace your hub's daemon has joined as a tree. The first
 row, `Projects`, carries the workspace's name, or why there is no tree; a workspace whose name
-your copy does not hold leaves the row as `Projects`. Beneath
-it come your top-level projects in your own order, then `Others` (left out when there
-are none) and last the `Sandbox`. The Sandbox holds every session of every computer this
+your copy does not hold leaves the row as `Projects`. Beneath it come your top-level projects,
+then `Others` (left out when there are none) and last the `Sandbox`.
+
+Which projects are at the top level depends on whether you have a list of your own. Until you
+have one, the top level is the starting set, in alphabetical order of name: the projects (nodes
+of type `project`) that are part of the workspace itself, or, where the server keeps no links at
+all, every project that is part of no other project. A list of your own, when one exists, is
+shown in its order; this window only reads it and cannot change it yet. `Others` holds every
+other node you can see, of any type (a paper or an instrument as well as a project), that is not
+under a top-level project, which is why it is not called projects.
+
+The Sandbox holds every session of every computer this
 window is connected to, drawn as the Sessions list draws them, with the same marks; when the
 window lists sessions of more than one computer, the Sandbox opens onto one row for each
 computer, as the Sessions list draws it, and a computer's sessions are under it, so two sessions
 with the same name on two computers are told apart. `Enter` on a session shows it, as it does
 in Sessions mode. A project opens onto one `Subprojects` row with
 its count, and that onto the projects that are part of it; a project that is part of two is
-listed under each. A project that is not a project by type, a paper for example, carries its
+listed under each. A node that is not a project by type, a paper for example, carries its
 type after its name. Everything you open is kept as you leave it when you switch modes.
 
 The keys are the tree's own: `ArrowUp` and `ArrowDown` move by row, `ArrowRight` opens a row and,

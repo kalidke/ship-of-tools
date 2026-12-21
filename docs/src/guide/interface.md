@@ -153,6 +153,7 @@ and back lands you where you left each one. The modes bound today:
 | `m` | Modules | modules and their definitions (types, functions, macros and submodules), read-only, from `JuliaSyntax.jl` |
 | `s` | Sessions | the workspaces this backend is hosting |
 | `h` | Hosts | the remote hosts you can target |
+| `p` | Projects | the shared workspace's projects as a tree, then a Sandbox of every session |
 
 The mode keys are plain single characters, so they are **scoped to navigation
 focus**: typing `f` into the REPL or a prompt inserts an `f`, it does not switch
@@ -212,7 +213,7 @@ modes. Details of each built-in mode are on the [Modes](modes.md) page.
 - The bottom border of the window shows the frontend (`fe`) and backend (`be`)
   versions.
 
-The four navigation modes above are built into the frontend and backend.
+The five navigation modes above are built into the frontend and backend.
 [ADR 0051](https://github.com/kalidke/ship-of-tools/blob/main/docs/history/adr/0051-mods.md#the-mod)
 specifies future view extensions as mods with `tree_children` and the
 three-argument `preview`, shown in a generic Mods navigation mode. The mod system
