@@ -41,7 +41,7 @@ takes the keyboard from the page. Every other key is the page's, `Primary+e` too
 unless it is one a page view cannot name (Enter, Tab, Space, Home and the like): that one is not passed on.
 
 The Projects overview (the page that fills the preview and the agent pane in Projects mode, [Modes](../guide/modes.md#The-overview)) takes the same
-keys the same way: it has them from the moment you give them until you take them back; `Ctrl+ArrowRight` from the navigation pane gives them to it,
+keys the same way: it has them from the moment you give them until you take them back; `Ctrl+ArrowRight` from the navigation pane gives them to it, as does a click into it,
 and `Ctrl+ArrowLeft` or `Escape` gives them back to the tree. The two covered panes are one stop for the arrow keys that move the focus, and
 while the focus is on the agent pane the overview does not cover it.
 

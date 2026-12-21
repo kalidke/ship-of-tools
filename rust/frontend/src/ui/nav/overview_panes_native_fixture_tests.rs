@@ -318,6 +318,61 @@ impl State {
         })
     }
 
+    /// What the overview's view tells of a person's click into its page, heard as the frame hears it.
+    fn click_into_the_overview(&mut self, made: &Views) {
+        made.borrow()[0].events.push(sot_webview::Event::TookKeys);
+        self.drain_overview_view();
+    }
+
+    /// A left press on the first cell of the navigation pane, through the window's own handler.
+    fn press_the_tree(&mut self, event_loop: &ActiveEventLoop) {
+        let nav = self.pane_rects.nav;
+        self.pointer.moved_to((self.canvas.origin_x() + (f32::from(nav.x) + 0.5) * self.canvas.cell_w(), self.canvas.origin_y() + (f32::from(nav.y) + 0.5) * self.canvas.cell_h()));
+        for state in [winit::event::ElementState::Pressed, winit::event::ElementState::Released] {
+            crate::ui::input::mouse::mouse_input(self, event_loop, state, winit::event::MouseButton::Left);
+        }
+    }
+
+    /// A click into the overview's page, which gave it the keys by itself: the focus and the record of the keys are the overview's at
+    /// once and its address says so, it stays up and is not given the keys again; a second click changes nothing; a press on
+    /// the window gives the keys back, the focus with them to the pane the click took it from, and the address says that. A
+    /// click that came before the press is heard before it, and one told by a view that no longer shows moves nothing.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn a_click_into_the_overview_gives_it_the_keys_and_the_address_says_so(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        self.overview_wide(|s, _w, made| {
+            s.redraw()?;
+            s.overview_settle()?;
+            let probe = made.borrow()[0].probe.clone();
+            for click in 1..=2 {
+                s.click_into_the_overview(made);
+                ensure!(s.focus_prompts.focus() == PaneFocus::Preview && s.overview_page.keys(), "after click {click} the focus is on {:?}", s.focus_prompts.focus());
+                ensure!(navigations(&probe) == [at("projects&keys")], "after click {click} the page was told {:?}", navigations(&probe));
+                s.redraw()?;
+                ensure!(s.overview_shown() && s.overview_has_keys() && s.help_context().web_page, "after click {click} the overview is not up with the keys");
+            }
+            ensure!(!given(&probe), "the page, which took the keys itself, was given them: {:?}", probe.calls());
+            ensure!(s.wheel_pane() == PaneFocus::NavTree, "the wheel over the window scrolls {:?}, not the pane the click left", s.wheel_pane());
+            s.press_the_tree(event_loop);
+            ensure!(s.focus_prompts.focus() == PaneFocus::NavTree && !s.overview_page.keys(), "a press on the tree left the focus on {:?}", s.focus_prompts.focus());
+            ensure!(navigations(&probe).last() == Some(&at("projects")) && probe.calls().contains(&Call::FocusParent), "the press was not told: {:?}", probe.calls());
+            s.redraw()?;
+            ensure!(s.overview_shown() && !given(&probe), "after the press the overview is not up without the keys: {:?}", probe.calls());
+
+            // the click and the press before one frame
+            made.borrow()[0].events.push(sot_webview::Event::TookKeys);
+            s.press_the_tree(event_loop);
+            s.redraw()?;
+            ensure!(s.focus_prompts.focus() == PaneFocus::NavTree && !s.overview_page.keys(), "a click heard after the press that followed it: {:?}", s.focus_prompts.focus());
+
+            // the panes show: a late word of the hidden view moves nothing
+            s.projects_follow_shown_session();
+            s.redraw()?;
+            s.click_into_the_overview(made);
+            ensure!(s.focus_prompts.focus() == PaneFocus::NavTree && !s.overview_page.keys(), "a view that does not show moved the focus to {:?}", s.focus_prompts.focus());
+            Ok(())
+        })
+    }
+
     /// With the focus in the tree the overview shows on every row but the shown session's own as the cursor walks them all, down and
     /// up, and is never given the keys.
     #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]

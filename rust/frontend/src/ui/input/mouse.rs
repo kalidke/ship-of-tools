@@ -22,11 +22,10 @@ pub(in crate::ui) fn mouse_input(state: &mut State, event_loop: &ActiveEventLoop
     // a press the window got is not in the page: the keys are the window's again
     if btn_state == ElementState::Pressed {
         state.typing_burst.reset();
-        // a click into the page that came before this press is heard before it
+        // a click into a page that came before this press is heard before it
         state.drain_pane_view();
+        state.drain_overview_view();
         state.take_keys_from_page();
-        state.overview_page.took_back();
-        state.tell_overview();
     }
     pointer_continuation(state, btn_state == ElementState::Pressed, button,
         |state, pressed| state.report_presence(pressed),

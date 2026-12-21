@@ -206,8 +206,8 @@ the path is the project's identifiers from the top level joined by `/`, each esc
 it when the project's row is open. `&keys` follows last while the overview has the keys, and only then: when they go, the
 page is told the same address without it at once, even where the page is hidden. The page may take it out itself. A page may ask the window for three things: to go to a session (`goto`), to move the cursor to a project, open
 or closed (`select`, which an empty name sends to the `Projects` row), and the projects the hub holds
-(`shared.projects`). `Ctrl+ArrowRight` from the tree gives the overview the keys, and
-`Ctrl+ArrowLeft` or `Escape` gives them back to the tree; the window's own keys still act from inside the page, as they do for a page in the preview.
+(`shared.projects`). `Ctrl+ArrowRight` from the tree, or a click into the page, gives the overview the keys, and
+`Ctrl+ArrowLeft`, `Escape` or a click on the window gives them back; the window's own keys still act from inside the page, as they do for a page in the preview.
 
 Where the window cannot show a web view (macOS, and Linux under Wayland), where no `[home] page` is set, where the hub's daemon is too old to serve
 the page, or after the view has ended, the preview and the agent pane show on every row, and the status line says why, once each time you enter

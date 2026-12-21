@@ -186,6 +186,7 @@ impl ApplicationHandler for FixturesDriver {
             ("with_the_projects_row_closed_a_switch_and_a_sentence_reach_the_shown_session", State::with_the_projects_row_closed_a_switch_and_a_sentence_reach_the_shown_session),
             ("a_switch_of_session_in_the_mode_keeps_it", State::a_switch_of_session_in_the_mode_keeps_it),
             ("the_address_says_keys_exactly_while_the_page_has_them", State::the_address_says_keys_exactly_while_the_page_has_them),
+            ("a_click_into_the_overview_gives_it_the_keys_and_the_address_says_so", State::a_click_into_the_overview_gives_it_the_keys_and_the_address_says_so),
             ("the_overview_shows_while_the_cursor_walks_the_tree", State::the_overview_shows_while_the_cursor_walks_the_tree),
             ("the_page_is_told_where_the_keys_are_in_the_frame_that_moves_them", State::the_page_is_told_where_the_keys_are_in_the_frame_that_moves_them),
             ("under_the_overview_no_key_reaches_the_hidden_edit_or_the_hidden_agent", State::under_the_overview_no_key_reaches_the_hidden_edit_or_the_hidden_agent),

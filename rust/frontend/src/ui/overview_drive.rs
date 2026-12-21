@@ -195,10 +195,20 @@ impl State {
     }
 
     /// The frame's drain of what the overview's view said: a chord is one of the window's own keys pressed inside the page,
-    /// which `run_page_chords` runs once the frame is done, and its end is the cause of the panes showing again.
+    /// which `run_page_chords` runs once the frame is done, its end is the cause of the panes showing again, and a person's
+    /// click into the page gave it the keys: the focus goes to the preview's place, where the overview is up, and the page is told
+    /// at once; it is not given the keys again.
     pub(in crate::ui) fn drain_overview_view(&mut self) {
-        for words in self.overview_page.drain().0 {
+        let (ended, took_keys) = self.overview_page.drain();
+        for words in ended {
             self.overview_gone(words);
+        }
+        if took_keys && self.overview_page.clicked(self.focus_prompts.focus()) {
+            // the click was in the shown overview, so it is the overview the focus finds in the preview's place (`Overview::is_up`)
+            self.overview.looked(true);
+            self.set_focus(PaneFocus::Preview);
+            self.tell_overview();
+            self.window.request_redraw();
         }
     }
 
