@@ -193,8 +193,7 @@ fn prepare_keyboard_input(state: &mut State, modifiers: Modifiers, event: &Press
     let texts = key_texts(&event.logical_key, ctrl, alt, super_);
     let base_key = event.key_without_modifiers();
     let context = state.help_context();
-    let action = state.bindings.resolve(&event.logical_key, Some(&base_key),
-        Modifiers { ctrl, alt, shift, super_ }, context.consumes_text(), |a| context.allows(a));
+    let action = context.resolve(&state.bindings, &event.logical_key, Some(&base_key), Modifiers { ctrl, alt, shift, super_ });
     (action, (texts, context, was_destroy_pending))
 }
 

@@ -1721,3 +1721,21 @@ fn edit_keys_on_a_big_file() {
     }
     println!("{:>16}: {:8.3} ms", "index rebuild", started.elapsed().as_secs_f64() * 1000.0 / 20.0);
 }
+
+#[test]
+fn y_and_shift_y_answer_the_discard_question_through_the_window_s_resolution() {
+    use crate::ui::input::help::{Confirmation, Context, Pane};
+    use crate::ui::input::keybindings::KeyBindings;
+    let b = KeyBindings::defaults();
+    let plain = crate::ui::Modifiers { ctrl: false, alt: false, shift: false, super_: false };
+    for (letter, m) in [("y", plain), ("Y", crate::ui::Modifiers { shift: true, ..plain })] {
+        let mut h = Harness::new("alpha\nbeta", 40);
+        h.press_key(None, Some("x"));
+        assert!(matches!(h.press_key(Some(Action::Cancel), None), Some(EditorKey::ConfirmDiscard)));
+        let ctx = Context { pane: Pane::Preview, editing: true, confirmation: Confirmation::Discard, ..Context::default() };
+        let key = winit::keyboard::Key::Character(letter.into());
+        let action = ctx.resolve(&b, &key, Some(&key), m);
+        assert!(matches!(h.press_key(action, Some(letter)), Some(EditorKey::Closed)), "{letter}: {action:?}");
+        assert!(!h.editor.is_editing());
+    }
+}

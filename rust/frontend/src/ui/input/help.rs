@@ -166,6 +166,18 @@ impl Context {
             || self.prompt
             || matches!(self.pane, Pane::Agent | Pane::Terminal | Pane::Repl | Pane::Help | Pane::Chat)
     }
+    /// Whether a bare printable chord stays typed text (`KeyBindings::resolve`'s `literal_text`): the pane consumes
+    /// text, except while a one-line question stands. The question names its keys (`y`, `r`, `k`), which are bare
+    /// printable chords bound only for it (`allows`), and every other key answers it, so none is text there. The
+    /// pane's text is not reached either way: the editor and the nav prompt take every key at a question.
+    pub fn literal_text(&self) -> bool {
+        self.consumes_text() && self.confirmation == Confirmation::None
+    }
+    /// The action a key press resolves to in this context: the window's one resolution, which the key path and the
+    /// tests both call.
+    pub fn resolve(&self, bindings: &KeyBindings, key: &winit::keyboard::Key, base: Option<&winit::keyboard::Key>, m: crate::ui::Modifiers) -> Option<Action> {
+        bindings.resolve(key, base, m, self.literal_text(), |a| self.allows(a))
+    }
     pub fn title(&self) -> String {
         let pane = match self.pane {
             Pane::Nav => match self.mode {
@@ -250,7 +262,7 @@ pub fn border(context: &Context, bindings: &KeyBindings, width: usize) -> String
     };
     let mut hints = Vec::new();
     for &a in preferred.iter().filter(|a| context.allows(**a)) {
-        let keys = bindings.active_labels(a, context.consumes_text(), |a| context.allows(a));
+        let keys = bindings.active_labels(a, context.literal_text(), |a| context.allows(a));
         let Some(key) = keys.first() else {
             continue;
         };
@@ -294,7 +306,7 @@ pub fn peek_lines(context: &Context, bindings: &KeyBindings) -> Vec<String> {
         context.allows(s.action)
             && !matches!(s.scope, Scope::Global | Scope::Workspace | Scope::Restore)
     }) {
-        let keys = bindings.active_labels(spec.action, context.consumes_text(), |a| context.allows(a));
+        let keys = bindings.active_labels(spec.action, context.literal_text(), |a| context.allows(a));
         if !keys.is_empty() {
             lines.push(format!("{}  ·  {}", keys.join(" / "), spec.label));
         }

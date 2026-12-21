@@ -265,3 +265,36 @@ fn a_web_page_pane_allows_only_the_window_keys() {
     assert!(page.allows(Action::ReturnNav) && page.allows(Action::RestoreLayout));
     assert!(!Context { restore: false, ..Context::web_chords() }.allows(Action::RestoreLayout), "no layer to undo, nothing to restore");
 }
+
+/// The one-line questions name bare letters (`y`, `r`, `k`), and the panes that raise them (the editor, the navigation
+/// pane's prompt) consume text, where a bare printable chord is kept as typed text. A standing question takes its own
+/// keys through `Context::resolve`, the key path's one resolution, and answers every other key by not resolving it.
+#[test]
+fn a_standing_question_resolves_the_keys_its_line_names() {
+    use winit::keyboard::{Key, NamedKey};
+    let b = KeyBindings::defaults();
+    let plain = crate::ui::Modifiers { ctrl: false, alt: false, shift: false, super_: false };
+    let shift = crate::ui::Modifiers { shift: true, ..plain };
+    let primary = crate::ui::Modifiers { ctrl: !cfg!(target_os = "macos"), super_: cfg!(target_os = "macos"), ..plain };
+    let editing = Context { pane: Pane::Preview, editing: true, file: Some("a.txt".into()), editable: true, ..Context::default() };
+    let discard = Context { confirmation: Confirmation::Discard, ..editing.clone() };
+    let stale = Context { confirmation: Confirmation::Stale, ..editing.clone() };
+    let delete = Context { pane: Pane::Nav, prompt: true, confirmation: Confirmation::Delete, ..Context::default() };
+    let ch = |s: &str| Key::Character(s.into());
+    let at = |c: &Context, key: Key, m| c.resolve(&b, &key, Some(&key), m);
+    for (c, answers) in [
+        (&discard, vec![(ch("y"), plain, Action::DiscardConfirm), (ch("Y"), shift, Action::DiscardConfirm),
+            (Key::Named(NamedKey::Escape), plain, Action::DiscardConfirm), (ch("e"), primary, Action::DiscardConfirm)]),
+        (&stale, vec![(ch("r"), plain, Action::StaleReload), (ch("R"), shift, Action::StaleReload),
+            (ch("k"), plain, Action::StaleKeep), (ch("K"), shift, Action::StaleKeep)]),
+        (&delete, vec![(ch("y"), plain, Action::DeleteConfirm), (ch("Y"), shift, Action::DeleteConfirm)]),
+    ] {
+        for (key, m, want) in answers { assert_eq!(at(c, key.clone(), m), Some(want), "{:?} {key:?}", c.confirmation); }
+        // Another letter is no answer, so the question's own code keeps editing or cancels.
+        assert_eq!(at(c, ch("x"), plain), None, "{:?}", c.confirmation);
+    }
+    // With no question standing, the editor keeps the same letters as text.
+    for key in ["y", "r", "k"] { assert_eq!(at(&editing, ch(key), plain), None, "{key}"); }
+    assert!(editing.literal_text() && !discard.literal_text() && !stale.literal_text() && !delete.literal_text());
+    assert!(discard.consumes_text(), "the fast-typing redirect still sees these panes as taking text");
+}
