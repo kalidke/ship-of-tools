@@ -518,6 +518,39 @@ daemon's own.
     trail the server by the link's delay; a revision 7 server's refusal of a field it does not know is told as older only
     for the kinds, fields and values `needs_revision` names.
 
+22. **One function says which nodes a person sees as projects, which are at their top level in what order, and which
+    are part of which.** `project_tree(&Store)` (`projects.rs`, with the pure `tree_of` over the copy's node and link
+    records) reads only the copy, which holds just what the person may see, so a node they hold no right on is never
+    listed. A node is listed unless its state is `retired`, it is the workspace's own node (the node with the workspace's
+    id), it is the person's own node (the node whose `member` field names them, under an id of its own), or its type is
+    `person`; its name and type have control characters replaced by spaces, since a window draws them in cells. A node's
+    `parts` are the listed nodes with an active `part_of` link to it (a link is active unless its state is `ended`), by
+    name; a node part of two is listed under each, and a link to or from a node not listed is no part. The top level,
+    `top`, is the person's own list when their own node holds `top_level` as a list (`chosen` true; the field is a draft of the
+    protocol, read when present and never required, and a value that is not a list is no list), that list in its order,
+    keeping only the ids the copy lists and each once; an empty list is a choice of none. Where the node holds none,
+    `chosen` is false and `top` is the starting set: the listed nodes of type `project` with an active `part_of` link to
+    the workspace's own node, by name, and where the copy holds no `part_of` link of any state, every listed node of type
+    `project`, since none is then part of another. `others` is every listed node that no walk down from `top` through
+    `parts` reaches, by name, so every node the person sees is on a row, under `top` or among `others`, and none is both.
+    Names sort without regard to case, then as written, then by id, so every reader gets one order. The function lists
+    one level of parts per node and never follows a cycle (a node may be its own part), and the caller that draws rows
+    walks with what it has visited. Tests: `src/projects_tests.rs`, over written cases in `src/fixtures/project_tree_cases.json`
+    (the rules, one case each) and `src/fixtures/project_tree_vectors.json` (a made-up lab asked as two people),
+    both read by `the_written_cases_hold`, which runs every case and names each that fails; `every_node_the_person_sees_is_on_a_row`
+    (about 1,500 generated graphs: the list absent, empty, partial and naming ids the copy lacks, the link kind present and
+    absent, cycles, ended links, retired nodes), `a_stores_tree_is_made_for_the_member_it_was_opened_for`,
+    `the_tree_serializes_as_the_answer_names_it`, `control_characters_in_a_name_or_type_are_replaced` and
+    `a_copy_of_2000_nodes_is_made_into_a_tree_within_50_ms` (best of five runs under 50 ms on one thread). Each rule was seen
+    red by a mutant of the finished function (retired, workspace, person type or the person's node kept, an ended link
+    counted, no fallback without the link kind, a list not deduplicated, an empty list not a choice, a sort by id, a walk that
+    does not follow parts, a starting set of every type, control characters kept, the person's node found by id, case not
+    folded). Limits: nothing here is built on the server's own `top_level` yet, which is a draft; the person's node is found
+    by its `member` field alone, so a copy without it has no list and the starting set stands; a person with no right on the
+    workspace's node sees no link to it, so they get every project they see as their starting set, and a workspace that
+    holds no `part_of` link at all gives every project too; `parts` is one level, a cycle is the caller's to stop; no daemon
+    op answers from it yet.
+
 ## Daemon tests
 `rust/backend/src/shared_service_tests.rs`, against a fake server of the test's own over loopback TLS 1.3 under the
 crate's test certificate (`src/fixtures/a.pem`, `a.key`, included by path; the gate runs these tests when a fixture

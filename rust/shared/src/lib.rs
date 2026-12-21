@@ -9,6 +9,7 @@ mod key;
 mod link;
 mod messages;
 mod pin;
+mod projects;
 mod sign;
 mod store;
 mod text;
@@ -22,6 +23,7 @@ pub use messages::{
     Refusal, Removed, Set, SetResult, Value,
 };
 pub use pin::{Client, Error, Pin, MAX_ANSWER, REQUEST_WITHIN};
+pub use projects::{project_tree, ListedNode, ProjectTree};
 pub use sign::{Request, Signed};
 pub use store::{needs_revision, settable, Conflict, OwnWork, Refused, Store, StoreError, View};
 pub use text::{code_hash, is_id, new_id, right_id, Words};
@@ -32,6 +34,8 @@ mod address_tests;
 mod invite_tests;
 #[cfg(test)]
 mod link_tests;
+#[cfg(test)]
+mod projects_tests;
 #[cfg(test)]
 mod protocol_tests;
 #[cfg(test)]

@@ -1,0 +1,128 @@
+{
+ "about": "Written cases of the project tree, made-up names only. The workspace's node is `ws` and the person's own node is `own-me`, a node whose `member` field names the member `me`, both added by the runner (`projects_tests.rs`); the own node holds `top_level` when a case gives one, and the key left out means the person chose none. A node is [id, type, name] and a fifth member `retired` retires it; a link is [node, to, type] with a fourth member `ended`. `expect.top` and `expect.others` are in order; `expect.parts` names the parts of some nodes, in order; `expect.listed` is the ids the tree holds, sorted.",
+ "cases": [
+  {
+   "name": "the starting set is the projects that are part of the workspace, by name, with their parts; the rest are others",
+   "nodes": [["b", "project", "Beta"], ["a", "project", "Alpha"], ["c", "project", "Gamma"], ["d", "project", "Delta"], ["p", "paper", "A paper"]],
+   "links": [["a", "ws", "part_of"], ["b", "ws", "part_of"], ["c", "a", "part_of"], ["p", "ws", "part_of"]],
+   "expect": {"chosen": false, "top": ["a", "b"], "others": ["p", "d"], "parts": {"a": ["c"], "b": [], "d": []}, "listed": ["a", "b", "c", "d", "p"]}
+  },
+  {
+   "name": "with no part_of link in the copy every project is at the top, by name without regard to case, and other types are others",
+   "nodes": [["a", "project", "beta"], ["b", "project", "Alpha"], ["c", "project", "Gamma"], ["i", "instrument", "Zeta scope"]],
+   "links": [["a", "c", "depends_on"]],
+   "expect": {"chosen": false, "top": ["b", "a", "c"], "others": ["i"], "listed": ["a", "b", "c", "i"]}
+  },
+  {
+   "name": "the copy holds part_of links but none to the workspace: the starting set is empty and every node is an other",
+   "nodes": [["a", "project", "Alpha"], ["b", "project", "Beta"]],
+   "links": [["b", "a", "part_of"]],
+   "expect": {"chosen": false, "top": [], "others": ["a", "b"], "parts": {"a": ["b"]}, "listed": ["a", "b"]}
+  },
+  {
+   "name": "an ended link is no part, and a copy whose only part_of links ended still holds the link kind",
+   "nodes": [["a", "project", "Alpha"], ["b", "project", "Beta"]],
+   "links": [["a", "ws", "part_of", "ended"], ["b", "a", "part_of", "ended"]],
+   "expect": {"chosen": false, "top": [], "others": ["a", "b"], "parts": {"a": []}, "listed": ["a", "b"]}
+  },
+  {
+   "name": "a retired node, the workspace's node, the person's node and a person are not listed, and a part of a retired node has no parent row",
+   "nodes": [["a", "project", "Alpha"], ["r", "project", "Old", "retired"], ["u", "person", "person-b"], ["c", "project", "Child of old"]],
+   "links": [["a", "ws", "part_of"], ["r", "ws", "part_of"], ["c", "r", "part_of"], ["u", "ws", "part_of"], ["a", "own-me", "part_of"]],
+   "expect": {"chosen": false, "top": ["a"], "others": ["c"], "parts": {"a": []}, "listed": ["a", "c"]}
+  },
+  {
+   "name": "the person's list is the top level in its own order, naming a node the copy lacks, a retired one, a person, the workspace, themselves and one twice",
+   "nodes": [["a", "project", "Alpha"], ["b", "project", "Beta"], ["c", "project", "Gamma"], ["r", "project", "Old", "retired"], ["u", "person", "person-b"]],
+   "links": [["a", "ws", "part_of"], ["b", "ws", "part_of"], ["c", "b", "part_of"]],
+   "top_level": ["c", "missing", "r", "u", "ws", "own-me", "a", "c"],
+   "expect": {"chosen": true, "top": ["c", "a"], "others": ["b"], "parts": {"b": ["c"]}, "listed": ["a", "b", "c"]}
+  },
+  {
+   "name": "an empty list is a choice of none: every node is an other",
+   "nodes": [["a", "project", "Alpha"], ["b", "project", "Beta"]],
+   "links": [["a", "ws", "part_of"], ["b", "a", "part_of"]],
+   "top_level": [],
+   "expect": {"chosen": true, "top": [], "others": ["a", "b"], "parts": {"a": ["b"]}, "listed": ["a", "b"]}
+  },
+  {
+   "name": "a list that names no node the copy lists is a choice with an empty top",
+   "nodes": [["a", "project", "Alpha"]],
+   "links": [["a", "ws", "part_of"]],
+   "top_level": ["gone"],
+   "expect": {"chosen": true, "top": [], "others": ["a"], "listed": ["a"]}
+  },
+  {
+   "name": "a person may choose a node of another type for the top",
+   "nodes": [["p", "paper", "A paper"], ["a", "project", "Alpha"]],
+   "links": [["a", "ws", "part_of"]],
+   "top_level": ["p"],
+   "expect": {"chosen": true, "top": ["p"], "others": ["a"], "listed": ["a", "p"]}
+  },
+  {
+   "name": "a cycle off the top is others, and a cycle the top reaches is walked once",
+   "nodes": [["a", "project", "Alpha"], ["b", "project", "Beta"], ["x", "project", "Xray"], ["y", "project", "Yankee"]],
+   "links": [["x", "ws", "part_of"], ["a", "b", "part_of"], ["b", "a", "part_of"], ["y", "x", "part_of"], ["x", "y", "part_of"]],
+   "expect": {"chosen": false, "top": ["x"], "others": ["a", "b"], "parts": {"a": ["b"], "b": ["a"], "x": ["y"], "y": ["x"]}, "listed": ["a", "b", "x", "y"]}
+  },
+  {
+   "name": "a list that reaches into a cycle leaves nothing of it in others",
+   "nodes": [["a", "project", "Alpha"], ["b", "project", "Beta"]],
+   "links": [["a", "b", "part_of"], ["b", "a", "part_of"]],
+   "top_level": ["a"],
+   "expect": {"chosen": true, "top": ["a"], "others": [], "listed": ["a", "b"]}
+  },
+  {
+   "name": "a node that is its own part lists itself once and ends the walk",
+   "nodes": [["a", "project", "Alpha"]],
+   "links": [["a", "ws", "part_of"], ["a", "a", "part_of"]],
+   "expect": {"chosen": false, "top": ["a"], "others": [], "parts": {"a": ["a"]}, "listed": ["a"]}
+  },
+  {
+   "name": "a node that is part of two is listed under each, and the same link twice lists it once",
+   "nodes": [["a", "project", "Alpha"], ["b", "project", "Beta"], ["c", "project", "Gamma"]],
+   "links": [["a", "ws", "part_of"], ["b", "ws", "part_of"], ["c", "a", "part_of"], ["c", "b", "part_of"], ["c", "b", "part_of"]],
+   "expect": {"chosen": false, "top": ["a", "b"], "others": [], "parts": {"a": ["c"], "b": ["c"], "c": []}, "listed": ["a", "b", "c"]}
+  },
+  {
+   "name": "parts, top and others sort by name without regard to case, then by the name as written, then by id",
+   "nodes": [["k", "project", "same"], ["j", "project", "Same"], ["i", "project", "same"], ["h", "project", "Zed"], ["g", "project", "alpha"], ["p", "project", "parent"]],
+   "links": [["p", "ws", "part_of"], ["k", "p", "part_of"], ["j", "p", "part_of"], ["i", "p", "part_of"], ["h", "p", "part_of"], ["g", "p", "part_of"]],
+   "expect": {"chosen": false, "top": ["p"], "others": [], "parts": {"p": ["g", "j", "i", "k", "h"]}, "listed": ["g", "h", "i", "j", "k", "p"]}
+  },
+  {
+   "name": "a link of another type, a link with a node or a whole missing and a link to an unlisted node are no part",
+   "nodes": [["a", "project", "Alpha"], ["b", "project", "Beta"]],
+   "links": [["a", "ws", "part_of"], ["b", "a", "depends_on"], ["b", "zz", "part_of"], ["zz", "a", "part_of"]],
+   "expect": {"chosen": false, "top": ["a"], "others": ["b"], "parts": {"a": []}, "listed": ["a", "b"]}
+  },
+  {
+   "name": "a person with no node of their own in the copy has the starting set",
+   "no_member_node": true,
+   "nodes": [["a", "project", "Alpha"]],
+   "links": [["a", "ws", "part_of"]],
+   "expect": {"chosen": false, "top": ["a"], "others": [], "listed": ["a"]}
+  },
+  {
+   "name": "another member's own node and its list are not the person's: only the node that names the person's member is read",
+   "nodes": [["a", "project", "Alpha"], ["b", "project", "Beta"]],
+   "links": [["a", "ws", "part_of"], ["b", "ws", "part_of"]],
+   "other_members": {"you": ["b"]},
+   "expect": {"chosen": false, "top": ["a", "b"], "others": [], "listed": ["a", "b"]}
+  },
+  {
+   "name": "another member's own node with a list, beside the person's own list: the person's list is the top level",
+   "nodes": [["a", "project", "Alpha"], ["b", "project", "Beta"]],
+   "links": [["a", "ws", "part_of"], ["b", "ws", "part_of"]],
+   "top_level": ["a"],
+   "other_members": {"you": ["b"]},
+   "expect": {"chosen": true, "top": ["a"], "others": ["b"], "listed": ["a", "b"]}
+  },
+  {
+   "name": "an empty copy has an empty tree",
+   "nodes": [],
+   "links": [],
+   "expect": {"chosen": false, "top": [], "others": [], "listed": []}
+  }
+ ]
+}
