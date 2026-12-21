@@ -8,3 +8,4 @@ pub(crate) mod list;
 pub(crate) mod page_reply;
 pub(crate) mod pty;
 pub(crate) mod restart;
+pub(crate) mod widget;

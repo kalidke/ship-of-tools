@@ -183,6 +183,7 @@ impl Workspace {
             activation_error: Mutex::new(None),
             start_queued: std::sync::atomic::AtomicBool::new(false),
             mail_withheld: Mutex::new(None),
+            widget: widget::WidgetCell::default(),
             files_mode: OnceLock::new(),
             concept: OnceLock::new(),
             kernel: OnceLock::new(),
@@ -255,6 +256,23 @@ impl Workspace {
     pub(crate) fn observed_ready_run(&self) -> Option<uuid::Uuid> {
         let cell = self.phase_cell.lock().unwrap_or_else(|e| e.into_inner());
         if cell.phase == Phase::Ready { cell.run } else { None }
+    }
+
+    /// The widget this row's session set, while that session runs (rows' contract, Widget).
+    pub(crate) fn widget(&self) -> Option<sot_protocol::Widget> {
+        self.widget.get(self.observed_ready_run())
+    }
+
+    /// Keeps the widget `set` makes at the Unix second `now` for the session now running in this row; `Err` when no
+    /// session runs here (the row is not Ready, or has named no run), and `Ok(None)` for a progress with a number JSON
+    /// cannot carry, which changes nothing.
+    pub(crate) fn set_widget(&self, set: sot_protocol::WidgetSet, now: u64) -> std::result::Result<Option<sot_protocol::Widget>, widget::NoSession> {
+        let run = self.observed_ready_run().ok_or(widget::NoSession)?;
+        Ok(self.widget.set(run, set, now))
+    }
+
+    pub(crate) fn clear_widget(&self) {
+        self.widget.clear();
     }
 
     /// The way `phase_cell.supervisor` changes (beside an empty cell's first prover). Resets phase/run/failure-count

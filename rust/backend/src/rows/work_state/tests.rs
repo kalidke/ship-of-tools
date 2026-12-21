@@ -400,7 +400,7 @@ fn a_session_another_computer_declared_reaches_states_with_no_row() {
 }
 
 /// A session another computer declared with a project and a widget carries both on its `states` entry, copied from its
-/// declaration; every other entry has neither key, and no session of this daemon has either yet (wire guarantee 20).
+/// declaration; every other entry has neither key, and a session of this daemon that set no widget has none (wire guarantee 20).
 #[test]
 fn a_declared_sessions_project_and_widget_are_on_its_states_entry_and_both_keys_are_absent_when_none() {
     let project = sot_protocol::ProjectRef { workspace: "ws-1".into(), node: "Atlas".into() };

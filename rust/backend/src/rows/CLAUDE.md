@@ -567,7 +567,7 @@ its name:
   any row shows changed (`work_state::poll`), or a row's input time did (Activity, below).
   `work_state::states` supplies pages with this host's registry sessions, sorted by handle, including sessions
   outside any row. It exposes `handle`, `host`, `repo`, `row`, `state`, `summary`, `question`, `options`, `recommend`,
-  `page`, `waiting`, `status_at` and `last_seen`; absent strings are empty. `page` is the page the row's question offered (`question::parts`): its `Page:` and no other. A
+  `page`, `waiting`, `status_at`, `last_seen`, and `project` and `widget` where the session has them (neither key when it has none); absent strings are empty. `page` is the page the row's question offered (`question::parts`): its `Page:` and no other. A
   `Page:` clause on a done or waiting line's summary (a `SITREP:` or `SITREP-WAITING:` line, a wait, a note) offers
   nothing and is left out of `summary`, so no path shows as if it opened (the maintainer, 2026-12-01: the Queue is for
   decisions; a result or a report goes into the repo's project log, or its path is named when there is none). `row_of_handle` serves the same page.
@@ -658,6 +658,37 @@ wilt and the window's state order read it, never the new time.
   (`work_state::poll::changed`), and publishes the same `workspace.changed` (action `agent_state`) when either changed:
   at most one event every 1.5 s from all causes, and from typing at most one a row every 10 s. The input times are
   compared on a tick whose registry cannot be read too, so a computer with no registry still tells its windows.
+- **A session's widget** (wire guarantee 20; `widget.rs`, `ops/widget.rs`). A session shows how a job is going with
+  `session.widget`, which sets or clears the one widget of the row it names: `{"by": {"row"}, "set": {label, form,
+  ...}}` or `{"by": {"row"}, "clear": true}`. The request's only name is the asker's own row (`$SOT_WORKSPACE_ID`), so it
+  has no member that names another session; the daemon does not check who sent it, as a chat post's name is not
+  checked (attribution among one account's programs, not a security boundary). The daemon keeps the latest widget in
+  memory in the row (`Workspace::widget`, a `WidgetCell` behind its own lock), beside the work-state and not in it:
+  nothing writes it to a file or to the registry, which is not written at a job's pace, and a set or a clear changes no
+  work-state, mark, card, notice, input time (the recent order) or phase. `at` is the daemon's clock at the set, never the
+  caller's. No set is refused for its pace or its length: the wire type's one function of bounds
+  (`Widget::bounded`) cuts it and it is kept. A `series` adds its points to the series the session already has under
+  the same label and unit, keeping the last 120; a different label or unit, another form, or a clear starts a new one,
+  and a `value` or a `progress` replaces. The widget belongs to one run of the row's agent: it is answered (by
+  `work_state::widget_of`, the one read that `states` and the `workspace.list` entry both make) only while the row is
+  Ready on the run it was set under (`observed_ready_run`), so it is gone when the session ends, when its agent runs
+  again as a new run (a restart of the agent starts one) and when the row is removed, and nothing sweeps it; a set for a
+  row no session runs in is refused `not_running`. It is also gone at a daemon restart, and a row replaced under its slug
+  by `insert` starts with none. The refusals are `bad_request` (not exactly one of `set` and `clear`, a form or a
+  member this build cannot read), `unknown_workspace` and `not_running`. The op runs in the connection's loop
+  (server guarantee 10), so sets apply in the order sent. The work-state poll compares each row's widget every
+  second tick (3 s) and publishes the same `workspace.changed` (action `agent_state`) when one changed, so a window
+  lists the computer again at most once in 3 s for a session that sets faster: that list is how a widget set on
+  another computer reaches the hub's `states`, through the window's declaration (fe-ui's contract), and so it is on the
+  hub only while a window is connected to both computers. Tests (`ops/widget_tests.rs`):
+  `a_widget_set_by_a_session_is_on_its_states_entry_until_clear`, `a_session_cannot_set_another_sessions_widget`,
+  `a_thousand_sets_in_a_row_are_none_refused_and_the_last_is_kept`,
+  `a_series_grows_to_its_last_120_and_starts_over_when_label_unit_form_or_clear_changes`,
+  `a_widget_is_gone_after_the_session_ends_or_runs_again_and_at_the_rows_removal`,
+  `a_request_that_is_not_exactly_a_set_or_a_clear_is_refused` and `a_set_changes_no_work_state_and_no_recent_order`
+  (the poll's widget comparison included). Limits: a row that passes through a phase other than Ready on one run (the
+  supervisor unreachable for a moment) shows none for that time and its widget returns with the same run; a series is
+  lost with the daemon, and a job's next set starts it again.
 - Limits: a row whose supervisor was started by an install older than the capsule's field reports no input time and is
   placed by its creation and stamp until its supervisor next starts (a reset of its agent keeps the supervisor, so
   it does not count); a reboot, and the last window's `Close` (lifecycle's guarantee 3), end the capsules, so every
@@ -677,7 +708,7 @@ wilt and the window's state order read it, never the new time.
 Owns: the registry (`Workspaces`) and the row (`Workspace`) with its phase cell, guards, run gate and the default row's
 rule; on disk `<config>/workspaces-<host>/<slug>.toml`, `<state>/workspaces/<id>/` with its tombstones, and
 `workspaces/.registries-of`; the ops `workspace.create`, `workspace.destroy`, `workspace.list`, `workspace.activate`,
-`workspace.reauth`, `workspace.restart`, `agent.join`, `pty.open`, `pty.input`, `pty.screen`, `page.reply` and `lane.connect` (which pipes the row's one socket, `row-<h>`, after resuming an absent one), and the `workspace.changed`
+`workspace.reauth`, `workspace.restart`, `agent.join`, `session.widget`, `pty.open`, `pty.input`, `pty.screen`, `page.reply` and `lane.connect` (which pipes the row's one socket, `row-<h>`, after resuming an absent one), and the `workspace.changed`
 event; the supervisor's launch (state root, detached spawn per OS, durable parent, the Linux row scope), its start,
 watchdog, observer, end and boot resume (`spawn/`, `run/`); the daemon's headless attach adapter (`run/headless.rs`,
 using the capsule client under its guarantees 6 and 7), which the wake and page replies use too; the liveness stamp's choice of
@@ -755,7 +786,7 @@ The project chat reads the registry for the current entry of a canonical row id 
 - `spawn/`: launching a row's `sot-capsule supervise`: state-root checks, the detached spawn per OS, the durable parent,
   the Linux row scope.
 - `store/`: the row toml store, its codec and the boot migrations.
-- `work_state/`: the reduction, `sotd work-state`, the dialog tick and the poll, and the two reads of a session's project and widget for `states` (`session_project.rs`, `session_widget.rs`, which answer none until something sets either; `workspace.list`'s entry carries their answers as `project` and `widget` too, so a window can declare them to another daemon).
+- `work_state/`: the reduction, `sotd work-state`, the dialog tick and the poll, and the two reads of a session's project and widget for `states` (`session_project.rs`, which answers none until something sets one; `session_widget.rs`, which answers the widget the row's session set; `workspace.list`'s entry carries their answers as `project` and `widget` too, so a window can declare them to another daemon).
 
 ## Files
 - `mod.rs`: the `Workspace`, `Workspaces` and `Inner` structs, `row_or_reply`, the `WorkspaceChanged` event and the
@@ -765,6 +796,7 @@ The project chat reads the registry for the current entry of a canonical row id 
 - `registry.rs`: `Workspaces` insert, lookup, removal, observers, buses, the account cell and the per-row guard.
 - `handle.rs`: the declared cell (`Declared`), `bound_handle`, `declared_handle`, the two moves of a handle
   (`set_agent_handle`, `clear_shared_handles`), the page channel's `row_of_handle` and the liveness stamp's choice of handles.
+- `widget.rs`: the row's widget cell (`WidgetCell`), the one place a series grows and a run ends a widget; `ops/widget.rs`: `session.widget`.
 - `end.rs`: the end API lifecycle calls: `end_every`, `forget`, `EndReport`.
 - `gate.rs`: `RunGate`, `StartPermit`, `begin_start`, `close_gate_and_settle`.
 - `anchor.rs`: the inert default anchor rule, `reset_agent_to_none`, `end_default_row_run`, `default_row_launch_seed`,

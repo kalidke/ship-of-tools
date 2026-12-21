@@ -565,6 +565,10 @@ pub mod op {
     /// Any client asks for what the window in use shows (`ops/shown.rs`): [`crate::ops::FeShownReadReq`], reply
     /// [`crate::ops::FeShownReadRes`], or a refusal with a `shown_code`.
     pub const FE_SHOWN_READ: &str = "fe.shown.read";
+    /// A session sets or clears its own widget, from `sot-fe widget` (`ops/project_widget.rs`):
+    /// [`crate::ops::SessionWidgetReq`], reply [`crate::ops::SessionWidgetRes`] or `{"error", "code"}`. The daemon makes
+    /// the widget's time; no member of the request names a session but the row the asker runs in.
+    pub const SESSION_WIDGET: &str = "session.widget";
 
     /// Join the shared workspace an invitation names, from `sotd shared join`: payload `{"invitation": <text>}`, reply
     /// `{"ok": true, "workspace", "member"}` or `{"error": <words>}`. The invitation's code is a one-time secret: it is

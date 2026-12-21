@@ -41,6 +41,7 @@ pub(super) const INLINE: &[(&str, &str)] = &[
     (op::FE_PRESENCE, "it stamps this connection's person-input time as it arrives"),
     (op::FE_SESSIONS, "a later declaration replaces an earlier one"),
     (op::FE_SHOWN, "memory only; a later report replaces an earlier one"),
+    (op::SESSION_WIDGET, "memory only; a series adds to the one before it, so sets apply in the order they were sent"),
     (op::PTY_OPEN, "it writes its reply on the loop's writer"),
     (op::WORKSPACE_REAUTH, "its reply goes out on the loop's writer before its effect runs (ADR 0046 decision 6)"),
     (op::FILE_DOWNLOAD, "it streams its chunks on the loop's writer, in order"),
@@ -324,6 +325,7 @@ async fn serve(frame: Frame, shared: &Shared) -> Result<HandlerOutput> {
         op::FE_SESSIONS => crate::clients::handle_fe_sessions(req_id, payload, clients, Some(shared.serial)).await,
         op::FE_SHOWN => crate::clients::shown::handle_fe_shown(req_id, clients, shared.serial, shared.window, payload),
         op::FE_SHOWN_READ => crate::clients::shown::handle_fe_shown_read(req_id, clients, workspaces),
+        op::SESSION_WIDGET => crate::rows::ops::widget::handle_session_widget(req_id, payload, workspaces),
         op::UPDATE_CHECK => crate::update::handle_update_check(req_id, update).await,
         op::UPDATE_APPLY => crate::update::handle_update_apply(req_id, fe_command_tx, leases).await,
         op::VERSION_QUERY => {

@@ -25,6 +25,8 @@ fn the_lists_are_disjoint_and_reasoned() {
     for name in [op::CHAT_WATCH, op::CHAT_UNWATCH] {
         assert_eq!(place(name), Place::Inline, "{name}");
     }
+    // A widget set waits on memory alone and a series adds to the one before it: in the loop, in the order sent.
+    assert_eq!(place(op::SESSION_WIDGET), Place::Inline, "session.widget");
     // Selections apply in the order sent, a later one replacing an earlier one, and off the loop: a share can wait on its
     // row's kernel.
     assert_eq!(place(op::SELECTION_SET), Place::Ordered, "selection.set");

@@ -34,7 +34,7 @@ pub use ops::{
     HostLatest, HostSeries, ImageCropReq, ImageCropRes, KernelRequestReq, LaneConnectReq,
     LaneConnectRes, MathRenderReq, MathRenderRes, MonitorHistoryReq, MonitorHistoryRes,
     MonitorSample, MonitorSubscribeReq,
-    MonitorSubscribeRes, MonitorTickEvt, MonitorUnsubscribeReq, PingReq, PingRes, PlutoOpenReq, ProjectRef, Widget, WidgetForm, MAX_WIDGET_LABEL, MAX_WIDGET_POINTS, MAX_WIDGET_TEXT, MAX_WIDGET_UNIT, PlutoOpenRes,
+    MonitorSubscribeRes, MonitorTickEvt, MonitorUnsubscribeReq, PingReq, PingRes, PlutoOpenReq, ProjectRef, SessionWidgetReq, SessionWidgetRes, Widget, WidgetBy, WidgetForm, WidgetSet, MAX_WIDGET_LABEL, MAX_WIDGET_POINTS, MAX_WIDGET_TEXT, MAX_WIDGET_UNIT, PlutoOpenRes,
     PreviewGetReq, PreviewGetRes, PreviewSetScaleReq, ProcSample, ProxyConnectReq, ProxyConnectRes,
     PtyCursor, PtyEnter, PtyEvt, PtyInputReq, PtyInputRes, PtyOpenReq, PtyOpenRes, PtyResizeReq,
     PtyScreenReq, PtyScreenRes, PtyScrollReq, PtyWriteReq, QuartoOpenReq, QuartoOpenRes,

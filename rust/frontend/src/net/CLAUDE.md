@@ -162,7 +162,7 @@ through the channel types below.
   See `ops/workspace_tests.rs::a_listing_carries_each_rows_last_activity`.
 - `on_workspace_list` also copies each row's `project` and `widget` (wire guarantee 20) into `WorkspaceInfo`; an older
   daemon's entry has neither and reads as none, and a widget this build cannot read is none. No view reads them: only the
-  window's declaration does (fe-ui's contract), and nothing sets either yet. Test
+  window's declaration does (fe-ui's contract), and no daemon sets a project yet. Test
   `ops/workspace_tests.rs::a_listing_carries_each_rows_project_and_widget`.
 - The state of a daemon's own link to the hub (`DaemonVersion.hub_link`, wire guarantee 3) is asked for with the typed
   request `OutgoingReq::VersionQuery` (replayable, a read) and told as one typed event per answer, `IncomingEvt::HubLink

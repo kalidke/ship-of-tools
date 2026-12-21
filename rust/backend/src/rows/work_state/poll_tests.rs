@@ -53,21 +53,21 @@ fn a_rows_input_time_alone_publishes_a_change_even_with_no_registry() {
     let rows = rows();
     let shown = |state: &str| Some(project(&rows, Some(&agents("hostA", state, "1")), "hostA"));
     let mut seen = Seen::default();
-    assert!(!changed(&mut seen, shown("idle"), typed_of(&rows)), "the first tick has nothing to compare with");
-    assert!(!changed(&mut seen, shown("idle"), typed_of(&rows)), "nothing moved");
+    assert!(!changed(&mut seen, shown("idle"), typed_of(&rows), None), "the first tick has nothing to compare with");
+    assert!(!changed(&mut seen, shown("idle"), typed_of(&rows), None), "nothing moved");
     rows[0].note_input(100);
-    assert!(changed(&mut seen, shown("idle"), typed_of(&rows)), "the row's input time moved");
-    assert!(!changed(&mut seen, shown("idle"), typed_of(&rows)), "told once");
+    assert!(changed(&mut seen, shown("idle"), typed_of(&rows), None), "the row's input time moved");
+    assert!(!changed(&mut seen, shown("idle"), typed_of(&rows), None), "told once");
     rows[0].note_input(200);
-    assert!(changed(&mut seen, None, typed_of(&rows)), "the input time moved on a tick whose registry could not be read");
-    assert!(!changed(&mut seen, None, typed_of(&rows)), "an unreadable registry alone is no change");
-    assert!(changed(&mut seen, shown("working"), typed_of(&rows)), "a state change is compared with the last tick that read");
+    assert!(changed(&mut seen, None, typed_of(&rows), None), "the input time moved on a tick whose registry could not be read");
+    assert!(!changed(&mut seen, None, typed_of(&rows), None), "an unreadable registry alone is no change");
+    assert!(changed(&mut seen, shown("working"), typed_of(&rows), None), "a state change is compared with the last tick that read");
     // A daemon that never had a registry.
     let mut seen = Seen::default();
-    assert!(!changed(&mut seen, None, typed_of(&rows)));
+    assert!(!changed(&mut seen, None, typed_of(&rows), None));
     rows[0].note_input(300);
-    assert!(changed(&mut seen, None, typed_of(&rows)), "typing is told with no registry at all");
-    assert!(!changed(&mut seen, None, typed_of(&rows)));
+    assert!(changed(&mut seen, None, typed_of(&rows), None), "typing is told with no registry at all");
+    assert!(!changed(&mut seen, None, typed_of(&rows), None));
 }
 
 #[test]

@@ -244,7 +244,16 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   `workspace_list::tests::canonical_translation_includes_a_host_outside_ordered_hosts`.
 - The window's declaration of its daemon's sessions (`fe.sessions`, `declared_sessions_from`) is made from that daemon's
   list entries alone: the four registry facts, and the entry's `project` and `widget` (wire guarantee 20) copied as they
-  came, none from an older daemon. The window reads neither field itself, and no daemon sets either yet. Test
+  came, none from an older daemon. The window reads neither field itself, and no daemon sets a project yet. A widget
+  a session sets (`sot-fe widget`, rows' contract) reaches the hub's `states` from another computer through this
+  declaration alone, so only while this window is connected to both computers, and only for the computer this window
+  runs on (the declaration is made from the list of the daemon of the window's own computer and sent to every other
+  connection). It is as late as the window's next list of that daemon and its declaration: the daemon's poll
+  compares widgets every 3 s and publishes `workspace.changed` when one changed, the window lists the computer again
+  on that event (`control/replies.rs`, `on_event`) and sends the declaration when it differs from the last
+  (`replies.rs`, `on_workspaces`), so a widget set on that computer is on the hub within about 3 s plus two round
+  trips, and a series that grows each second changes the hub's copy once in 3 s. No view of the window reads a
+  widget, so the list that follows one is the list every work-state change brings. Test
   `workspace_list::tests::a_declaration_carries_the_list_entrys_project_and_widget`.
 - `RowDirectory::prepare_replace` reports canonical identities retired by one host's authoritative listing without
   changing the installed rows; same-slug canonical replacement retires the old identity, while unchanged rows and

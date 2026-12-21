@@ -11,6 +11,7 @@ pub(crate) mod run;
 pub(crate) mod spawn;
 pub(crate) mod state_folder;
 pub(crate) mod store;
+pub(crate) mod widget;
 pub(crate) mod work_state;
 pub(crate) mod workspace;
 
@@ -166,6 +167,8 @@ pub struct Workspace {
     /// for `wake::WITHHELD_AFTER` without a break (messaging's contract, Waking); cleared when a wake is typed, the mail
     /// is read, a turn starts or the row is not Ready. Never persisted.
     mail_withheld: Mutex<Option<&'static str>>,
+    /// The widget the row's session set, in memory only, answered while that session's run lasts ([`widget`]).
+    widget: widget::WidgetCell,
     files_mode: OnceLock<Arc<FilesMode>>,
     concept: OnceLock<Arc<ConceptStore>>,
     kernel: OnceLock<Kernel>,

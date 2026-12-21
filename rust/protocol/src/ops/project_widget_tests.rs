@@ -161,3 +161,37 @@ fn a_list_entry_with_neither_field_reads_as_none_and_one_with_both_round_trips()
     assert_eq!(res.workspaces[0].widget, None);
     assert!(res.workspaces[1].widget.is_some());
 }
+
+/// Rule 1 by the request's form: a `session.widget` request names only the row the asker runs in. A member that would name
+/// another session, or a time, is no member of it, so it is read as nothing; the widget's time is the daemon's.
+#[test]
+fn a_widget_request_names_only_the_askers_row_and_carries_no_time() {
+    assert!(op::ALL.contains(&op::SESSION_WIDGET));
+    let req: SessionWidgetReq = serde_json::from_value(json!({
+        "by": {"row": "ws-a", "handle": "other@host-a", "slug": "other"},
+        "set": {"form": "progress", "label": "epoch", "value": 3, "of": 10, "at": 5, "handle": "other@host-a", "workspace_id": "ws-b"},
+        "handle": "other@host-a", "session": "ws-b", "for": "ws-b",
+    }))
+    .expect("members that name no one's session are read as nothing");
+    assert_eq!(req.by, WidgetBy { row: "ws-a".into() });
+    let set = req.set.expect("a set");
+    assert_eq!(set.label, "epoch");
+    assert_eq!(set.at(99).unwrap().at, 99, "the time is the daemon's, whatever the request said");
+    assert!(!req.clear);
+    // The request's own JSON holds the asker's row and the set or the clear, nothing else.
+    let clear = SessionWidgetReq { by: WidgetBy { row: "ws-a".into() }, set: None, clear: true };
+    assert_eq!(serde_json::to_value(&clear).unwrap(), json!({"by": {"row": "ws-a"}, "clear": true}));
+    let set = SessionWidgetReq {
+        by: WidgetBy { row: "ws-a".into() },
+        set: Some(WidgetSet { label: "loss".into(), form: WidgetForm::Series { points: vec![1.0, 2.0], unit: Some("nm".into()) } }),
+        clear: false,
+    };
+    assert_eq!(
+        serde_json::to_value(&set).unwrap(),
+        json!({"by": {"row": "ws-a"}, "set": {"label": "loss", "form": "series", "points": [1.0, 2.0], "unit": "nm"}})
+    );
+    // No `by` is no request: nothing is set for a session that names no row.
+    assert!(serde_json::from_value::<SessionWidgetReq>(json!({"clear": true})).is_err());
+    // A form this build does not know is not a set.
+    assert!(serde_json::from_value::<SessionWidgetReq>(json!({"by": {"row": "r"}, "set": {"form": "picture", "label": "l"}})).is_err());
+}

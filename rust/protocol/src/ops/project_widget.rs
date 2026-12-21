@@ -89,6 +89,47 @@ impl Widget {
     }
 }
 
+/// What a session sets: a widget's label and form, with no time (`at` is the daemon's clock at the set, so a member
+/// of that name in a request is ignored).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WidgetSet {
+    pub label: String,
+    #[serde(flatten)]
+    pub form: WidgetForm,
+}
+
+impl WidgetSet {
+    /// The widget this set makes at the Unix second `at`, as the wire may carry it (`Widget::bounded`); `None` for a
+    /// progress with a number JSON cannot carry.
+    pub fn at(self, at: u64) -> Option<Widget> {
+        Widget { label: self.label, at, form: self.form }.bounded()
+    }
+}
+
+/// The row the asking session runs in (its `$SOT_WORKSPACE_ID`): the one name a `session.widget` request carries, so
+/// the widget is that row's and no request can name another session (attribution among one account's programs, as a
+/// chat post's, not a security boundary).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WidgetBy {
+    pub row: String,
+}
+
+/// `session.widget` request: exactly one of `set` and `clear: true`; anything else is refused `bad_request`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SessionWidgetReq {
+    pub by: WidgetBy,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub set: Option<WidgetSet>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub clear: bool,
+}
+
+/// `session.widget` reply: the widget was kept (a set) or is gone (a clear).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SessionWidgetRes {
+    pub ok: bool,
+}
+
 /// `deserialize_with` for a record's widget: a widget this build cannot read (a form it does not know, a member missing
 /// or of the wrong type) is no widget, so it never fails the record that holds it nor the answer that holds the record,
 /// and one it can read is bounded as a setter's is.
