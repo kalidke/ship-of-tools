@@ -117,18 +117,28 @@ URL (a URL carries a grant).
    widget after the load of the address given has finished, in the next turn of the loop and never inside the draw. The
    engine's load events are not told apart by the address they report, since the empty page's `Committed` and `Finished`
    can arrive after the next page was asked for and name that page; a load is the page's when the main resource the
-   engine holds at its `Committed` and `Finished` is the address given, and the empty page has no main resource, so a
-   view is never moved in on the empty page. A `Hide` of a parked view takes back the ask, and the view is unmapped, as a
-   covered page is, once its page has drawn; a view that is not parked (shown, or unmapped on a page it keeps under a
+   engine holds at its `Committed` and `Finished` is the address given or an address its load was redirected to (the
+   engine's `Redirected` event, which carries the view's new address; measured: a page that redirects drew 20 to 27 ms
+   after the show, and 319 ms with the redirect answered after 300 ms), and the empty page has no main resource, so a
+   view is never moved in on the empty page. An address with a fragment is compared with it (the engine's main resource
+   carries the fragment: measured, a page given with one drew 27 ms after the show), and an address that is the page the
+   view holds with a fragment, which WebKit moves to inside the page with no load event, is not awaited and does not
+   park the view (measured: shown at once, the page as it is). A `Hide` of a parked view takes back the ask, and the view
+   is unmapped, as a covered page is, once its page has drawn; a view that is not parked (shown, or unmapped on a page it keeps under a
    dialog or a drawer) is shown and hidden as before, where WebKit paints the page it holds, which is the page wanted.
    Measured under a virtual display (a debug build), with the rectangle read from the X screen: a page that answers at
    once drew 12 to 23 ms after a show a frame after the grant and 30 to 33 ms after a grant and show together; with the
    answer held 400 ms it drew at 420 ms; before it, the rectangle holds the window's frame. A load that fails ends the
-   helper (guarantee 18), so no frame of the failed page is shown. A page that never finishes loading, an image of it
-   never answered, is moved in as the engine has it at `SHOW_BOUND`, 2 s after the show (read at 2.0 s: the page as far
-   as it has drawn); one whose main document is never answered is moved in at that bound too, as the empty page's white.
-   Limits: a page that redirects commits with a main resource other than the address given and is moved in at the bound
-   (the daemon's pages do not redirect); a view that was never shown has no frame to paint and is not parked; the Windows
+   helper (guarantee 18), so no frame of the failed page is shown. A parked view is settled by its page's draw or at `PARK_BOUND`, 2 s after the address last given, one
+   timer for both: a page that never finishes loading, an image of it never answered, is moved in as the engine has it
+   at the bound if a show asks (read at 2.0 s from the show: the page as far as it has drawn), and one whose main
+   document is never answered is moved in as the empty page's white; a parked view no show asks for is unmapped at the
+   bound, as a settled one is (a page that asked its server every 50 ms asked about 40 times in the 2 s before the bound
+   and about 3 in 3 s after it, as a hidden page does, where a view left mapped let it ask 58 times in 3 s). A show of a
+   page that is slow, asked more than 2 s after the address was given, finds the view unmapped with the empty page's frame
+   or the page as far as it had come, and shows that, where a show within the bound waits for the page's draw.
+   Limits: a redirect the view's policy refuses (another origin) cancels the load, which tells nothing, and the view is
+   moved in at the bound with what the engine has; a view that was never shown has no frame to paint and is not parked; the Windows
    view is not changed (PANE-PAGE-SHOWS-THE-LAST-PAGE-ON-WINDOWS has what is read of it). In the built window, under a
    virtual display, ten changes of page read from the screen each went from the page left to the window's frame and
    then to the next page, with none of the page left after the frame and no white.
@@ -144,7 +154,10 @@ URL (a URL carries a grant).
    (a hidden page's timers go on, slowed; an emptied one's stop, and the same helper loads the next page), and, in
    `tests/next_page_frame.rs` (the rectangle read from the X screen at short intervals from the show on),
    `the_next_page_shows_no_frame_of_the_page_left` (11 page changes: six in the window's order, three with the grant and
-   the show together, two with the next page's answer held 400 ms), `a_hidden_view_given_the_next_page_shows_none_of_the_page_it_left`
+   the show together, two with the next page's answer held 400 ms), `a_page_that_redirects_is_shown_at_its_draw_and_not_at_the_bound`
+   (also after 300 ms and with a fragment), `an_address_with_a_fragment_is_shown_at_its_draw_and_not_at_the_bound`,
+   `a_navigation_inside_the_same_page_is_shown_at_once`, `a_parked_view_that_no_show_asks_for_is_unmapped_at_the_bound`
+   (counts a page's asks of its server), `a_hidden_view_given_the_next_page_shows_none_of_the_page_it_left`
    (no empty page between, as a home page's grant that changed while cut away, and a return after a link came back),
    `a_view_hidden_while_it_waits_for_its_page_shows_that_page_when_shown_again`, `a_page_whose_load_fails_shows_no_frame_of_the_page_left`
    and `a_page_that_never_finishes_is_shown_at_the_bound`.
@@ -256,9 +269,9 @@ no GTK, WebKit or WebView2 code. The helper's tests (`tests/helper_x11.rs`) need
 bus, and each starts a private X server with no window manager and a stand-in window of another process
 (`examples/stand_in_window.rs`, a winit window painting flat frames); the page is a green one with a red and a blue square
 that reports back to a loopback server what the view lets it see, the server of `tests/common/server.rs`, which the
-Windows view's desktop tests use too. The page-frame tests (`tests/next_page_frame.rs`, about 18 s in all on one thread)
-use a server of their own, whose pages are one flat color, answered at once, after a delay, with a picture that is never
-answered, or with the connection closed after the delay. The hosted Linux job (`rust.yml`) installs
+Windows view's desktop tests use too. The page-frame tests (`tests/next_page_frame.rs`, about 30 s in all on one thread)
+use a server of their own, whose pages are one flat color, answered at once, after a delay, redirected, with a picture that
+is never answered, with a script that asks the server every 50 ms, or with the connection closed after the delay. The hosted Linux job (`rust.yml`) installs
 `libwebkit2gtk-4.1-dev` and runs them. On a computer without the development packages:
 `dbus-run-session -- scripts/build-webview-helper.sh test -p sot-webview --features helper -- --test-threads 1`, which also
 runs the client's test with the real helper (`tests/linux_client.rs`: a winit window of the test, the helper linked beside the

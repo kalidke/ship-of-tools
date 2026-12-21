@@ -116,13 +116,23 @@ enum Step {
     Drawn,
 }
 
-/// The longest a show of a parked view waits for its page, from the show: a page that never finishes loading (an image
-/// that is never answered) is moved in as the engine has it by then, the page as far as it has come, or the empty page's
-/// white where it has none.
-const SHOW_BOUND: Duration = Duration::from_secs(2);
+/// The longest a view stays parked, from the address it was last given: a page that never finishes loading (an image that
+/// is never answered) is then moved in as the engine has it if a show asks, the page as far as it has come, or the empty
+/// page's white where it has none, and is unmapped, as a settled view is, if none does.
+const PARK_BOUND: Duration = Duration::from_secs(2);
 
 /// Where a parked view is: the rectangle given, moved to this row, which no window of 30000 pixels or fewer reaches.
 const PARKED_Y: i32 = 30000;
+
+/// Whether loading `target` where the view holds `current` is a move inside the page held: the same address but for a
+/// fragment the target carries, which WebKit does with no load and so with no event to await.
+fn same_document(current: &str, target: &str) -> bool {
+    let (Ok(mut current), Ok(mut target)) = (url::Url::parse(current), url::Url::parse(target)) else { return false };
+    let moves = target.fragment().is_some();
+    current.set_fragment(None);
+    target.set_fragment(None);
+    moves && current == target
+}
 
 /// The built view and the X windows the helper moves the keyboard between.
 struct Live {
@@ -144,13 +154,15 @@ struct Live {
     stand: Stand,
     /// The view has been shown once: it has a frame of a page that WebKit would paint again when it is mapped.
     framed: bool,
-    /// The address last given, the empty page included, and how far its load has come.
+    /// The address last given, the empty page included, with the addresses its load was redirected to, and how far the
+    /// load has come.
     given: Option<url::Url>,
+    redirects: Vec<url::Url>,
     step: Step,
-    /// A `Show` waits for the page given: the view is moved in when it has drawn, or at `SHOW_BOUND`.
+    /// A `Show` waits for the page given: the view is moved in when it has drawn, or at `PARK_BOUND`.
     asked: bool,
-    /// Counts the shows asked, so a bound that was set for an earlier ask does nothing.
-    asks: u64,
+    /// Counts the addresses given, so a bound that was set for an earlier one does nothing.
+    gives: u64,
 }
 
 /// The X id of a GTK window.
@@ -283,13 +295,14 @@ impl Live {
         // The engine's events of the page's load and its first draw: the view's stand moves on them.
         wk.connect_load_changed(|w, event| {
             let resource = w.main_resource().and_then(|r| r.uri()).map(|u| u.to_string());
-            with_live(|l| l.load_changed(event, resource.as_deref()));
+            let now = w.uri().map(|u| u.to_string());
+            with_live(|l| l.load_changed(event, now.as_deref(), resource.as_deref()));
         });
         wk.connect_draw(|_, _| {
             with_live(|l| l.drew());
             glib::Propagation::Proceed
         });
-        let live = Live { view, x, parent, container, inner, keyed, origin, page, bounds, stand: Stand::Unmapped, framed: false, given: None, step: Step::Given, asked: false, asks: 0 };
+        let live = Live { view, x, parent, container, inner, keyed, origin, page, bounds, stand: Stand::Unmapped, framed: false, given: None, redirects: Vec::new(), step: Step::Given, asked: false, gives: 0 };
         live.keys(false);
         Ok(live)
     }
@@ -312,19 +325,8 @@ impl Live {
 
     fn show(&mut self) {
         match self.stand {
-            // a parked view waits for the page it was given
-            Stand::Parked => {
-                self.asked = true;
-                self.asks += 1;
-                let ask = self.asks;
-                glib::timeout_add_local_once(SHOW_BOUND, move || {
-                    with_live(|l| {
-                        if l.asks == ask && l.asked && l.stand == Stand::Parked {
-                            l.move_in();
-                        }
-                    })
-                });
-            }
+            // a parked view waits for the page it was given, at most until its bound
+            Stand::Parked => self.asked = true,
             Stand::Unmapped | Stand::Shown => {
                 self.set_visible(true);
                 self.stand = Stand::Shown;
@@ -340,10 +342,7 @@ impl Live {
     fn hide(&mut self) {
         match self.stand {
             // a parked view stays where it is until its page has drawn, and is then unmapped, hidden as a covered page is
-            Stand::Parked => {
-                self.asked = false;
-                self.asks += 1;
-            }
+            Stand::Parked => self.asked = false,
             Stand::Unmapped | Stand::Shown => {
                 self.set_visible(false);
                 self.stand = Stand::Unmapped;
@@ -362,7 +361,7 @@ impl Live {
         let _ = self.view.set_visible(true);
     }
 
-    /// The page given has drawn (or its show has waited as long as it will): into the window's rectangle if a show asked,
+    /// The page given has drawn (or its bound has come): into the window's rectangle if a show asked,
     /// and otherwise unmapped, where a page that is wanted later is kept.
     fn move_in(&mut self) {
         self.asked = false;
@@ -371,7 +370,7 @@ impl Live {
         let _ = self.view.set_bounds(rect(self.bounds));
     }
 
-    /// The page last given is the one the view keeps from here on.
+    /// The page last given is the one the view keeps from here on (it has drawn, or its bound has come).
     fn settle(&mut self) {
         if self.stand != Stand::Parked {
             return;
@@ -385,20 +384,31 @@ impl Live {
     }
 
     /// `url` is given to the view: its load is awaited, and a view that is out of the window and has been shown before is
-    /// parked, since what WebKit holds of the page it had is drawn first when the view is mapped.
+    /// parked, since what WebKit holds of the page it had is drawn first when the view is mapped. A parked view is settled
+    /// when its page has drawn or `PARK_BOUND` after the address last given, whichever comes first.
     fn give(&mut self, url: &str) {
         self.given = url::Url::parse(url).ok();
+        self.redirects.clear();
         self.step = Step::Given;
+        self.gives += 1;
         if self.stand == Stand::Unmapped && self.framed {
             self.park();
         }
+        if self.stand == Stand::Parked {
+            let given = self.gives;
+            glib::timeout_add_local_once(PARK_BOUND, move || with_live(|l| if l.gives == given { l.settle() }));
+        }
     }
 
-    /// A load event of the engine; `resource` is the address of the main resource it holds, which is the page's after it
-    /// commits and none for the empty page.
-    fn load_changed(&mut self, event: LoadEvent, resource: Option<&str>) {
-        let given = self.given.as_ref();
-        let ours = resource.and_then(|r| url::Url::parse(r).ok()).is_some_and(|r| Some(&r) == given);
+    /// A load event of the engine; `now` is the address the view holds, and `resource` the address of the main resource it
+    /// holds, which is the page's after it commits and none for the empty page. A redirect of the load in flight makes
+    /// its new address one the page's own load may carry.
+    fn load_changed(&mut self, event: LoadEvent, now: Option<&str>, resource: Option<&str>) {
+        let parse = |a: Option<&str>| a.and_then(|a| url::Url::parse(a).ok());
+        if let (LoadEvent::Redirected, Some(to)) = (event, parse(now)) {
+            self.redirects.push(to);
+        }
+        let ours = parse(resource).is_some_and(|r| self.given.as_ref() == Some(&r) || self.redirects.contains(&r));
         match (event, self.step) {
             (LoadEvent::Committed, Step::Given) if ours => self.step = Step::Committed,
             (LoadEvent::Finished, Step::Committed) if ours => self.step = Step::Finished,
@@ -428,7 +438,10 @@ impl Live {
         *self.origin.borrow_mut() = origin;
         let current = self.view.webview().uri().map(|u| u.to_string()).unwrap_or_default();
         let target = keep_fragment(&current, url);
-        self.give(&target);
+        // A fragment on the page the view holds moves inside it, with no load: nothing is awaited, and nothing is parked.
+        if !same_document(&current, &target) {
+            self.give(&target);
+        }
         let _ = self.view.load_url(&target);
     }
 

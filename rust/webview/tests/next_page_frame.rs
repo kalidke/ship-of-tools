@@ -1,10 +1,11 @@
 //! What the view's rectangle shows between a `Show` and the next page, read off the X screen: a view that stands, hidden,
 //! emptied and given the next page, as the preview pane does with it, shows the window's own frame until the next page has
 //! drawn, never the page it left and never white; and what it shows of a page that fails, and of one that never finishes
-//! loading. Run as the helper's tests are:
+//! loading, of a page that redirects, of an address with a fragment and of a navigation inside the page held, and what
+//! becomes of a parked view no show asks for. Run as the helper's tests are:
 //! `scripts/build-webview-helper.sh test -p sot-webview --features helper --test next_page_frame -- --test-threads 1`
-//! (the stand-in window is built with them; alone, build it first with `--example stand_in_window`). The five tests take
-//! about 18 seconds in all, of one thread.
+//! (the stand-in window is built with them; alone, build it first with `--example stand_in_window`). The nine tests take
+//! about 30 seconds in all, of one thread.
 #![cfg(target_os = "linux")]
 
 mod common;
@@ -12,7 +13,7 @@ mod common;
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::net::TcpListener;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -29,14 +30,18 @@ fn hex(c: [u8; 3]) -> String {
 }
 
 /// A page server of this test's own: `/c/RRGGBB?delay=MS` answers, after MS, a page all of that color, which with `&img=hang`
-/// holds an image that is never answered (the page draws, and its load never finishes), and with `&drop=1` closes the
-/// connection after the delay with no answer (the load fails).
-fn serve() -> u16 {
+/// holds an image that is never answered (the page draws, and its load never finishes), with `&beat=1` asks `/beat` every
+/// 50 ms from a script (the count of those asks is the returned counter), and with `&drop=1` closes the connection after the
+/// delay with no answer (the load fails). `/r/RRGGBB?delay=MS` answers, after MS, a redirect to the page `/c/RRGGBB`.
+fn serve() -> (u16, Arc<AtomicUsize>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
+    let beats = Arc::new(AtomicUsize::new(0));
+    let counted = beats.clone();
     std::thread::spawn(move || {
         for stream in listener.incoming() {
             let Ok(mut s) = stream else { continue };
+            let beats = counted.clone();
             std::thread::spawn(move || {
                 let mut buf = [0u8; 4096];
                 let n = s.read(&mut buf).unwrap_or(0);
@@ -47,13 +52,23 @@ fn serve() -> u16 {
                 if path.contains("drop=1") {
                     return;
                 }
-                let color = path.strip_prefix("/c/").and_then(|p| p.get(..6)).unwrap_or("ffffff").to_string();
+                if path.starts_with("/beat") {
+                    beats.fetch_add(1, Ordering::SeqCst);
+                    let _ = write!(s, "HTTP/1.1 204 No Content\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n");
+                    return;
+                }
                 if path.starts_with("/hang") {
                     std::thread::sleep(Duration::from_secs(120));
                     return;
                 }
+                let color = path.get(3..9).unwrap_or("ffffff").to_string();
+                if path.starts_with("/r/") {
+                    let _ = write!(s, "HTTP/1.1 302 Found\r\nLocation: /c/{color}?n={}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", path.len());
+                    return;
+                }
                 let img = if path.contains("img=hang") { format!("<img src='/hang?n={}' width=1 height=1>", path.len()) } else { String::new() };
-                let body = format!("<!doctype html><html style='background:#{color}'><body style='margin:0;background:#{color}'>{img}</body></html>");
+                let beat = if path.contains("beat=1") { "<script>setInterval(() => fetch('/beat?t=' + Date.now()), 50)</script>" } else { "" };
+                let body = format!("<!doctype html><html style='background:#{color}'><body style='margin:0;background:#{color}'>{img}{beat}</body></html>");
                 let _ = write!(
                     s,
                     "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n{body}",
@@ -62,7 +77,7 @@ fn serve() -> u16 {
             });
         }
     });
-    port
+    (port, beats)
 }
 
 /// What the rectangle's middle row reads: `left` (the page the pane left), `next`, `white`, `frame` (the window's own),
@@ -204,11 +219,11 @@ fn page_change(rig: &mut Rig, port: u16, left: [u8; 3], next: [u8; 3], gap: u64,
     reads.faults(shown, true)
 }
 
-/// A rig whose view shows the page `ONE`, with the page server's port.
-fn rig_on_one() -> (Rig, u16) {
-    let port = serve();
+/// A rig whose view shows the page `ONE` (at the address `tail` follows), with the page server's port and its count of beats.
+fn rig_on_one_at(tail: &str) -> (Rig, u16, Arc<AtomicUsize>) {
+    let (port, beats) = serve();
     let mut rig = Rig::start(None);
-    rig.open_helper_with(&[], RECT, &format!("http://127.0.0.1:{port}/c/{}", hex(ONE)), vec![]);
+    rig.open_helper_with(&[], RECT, &format!("http://127.0.0.1:{port}/c/{}{tail}", hex(ONE)), vec![]);
     rig.tell(Tell::Show);
     let end = Instant::now() + Duration::from_secs(30);
     while !row_is(&rig, ONE) {
@@ -216,6 +231,12 @@ fn rig_on_one() -> (Rig, u16) {
         std::thread::sleep(Duration::from_millis(10));
     }
     std::thread::sleep(Duration::from_millis(500));
+    (rig, port, beats)
+}
+
+/// A rig whose view shows the page `ONE`, with the page server's port.
+fn rig_on_one() -> (Rig, u16) {
+    let (rig, port, _) = rig_on_one_at("");
     (rig, port)
 }
 
@@ -347,4 +368,82 @@ fn a_page_that_never_finishes_is_shown_at_the_bound() {
     assert!(reads.seen[hidden..].iter().all(|(_, s)| s != "left"), "the page left showed: {:?}", reads.seen);
     let at = reads.first(shown, "white").expect("the empty page was never shown");
     assert!((1900.0..3000.0).contains(&at), "the empty page was shown at {at:.0} ms from the show, not at the bound of 2000: {:?}", reads.seen);
+}
+
+/// One page change in the window's order to `address` (the page `next`): the row reads the window's frame until the
+/// next page, which it reads within 600 ms of the show where the bound is 2000, so the page's own load told the helper.
+fn change_is_shown_by_its_load(rig: &mut Rig, left: [u8; 3], next: [u8; 3], address: &str, what: &str) {
+    let (reads, shown) = observe(rig, left, next, |rig| {
+        rig.tell(Tell::Hide);
+        rig.tell(Tell::Navigate("about:blank".into()));
+        std::thread::sleep(Duration::from_millis(20));
+        rig.tell(Tell::Navigate(address.to_string()));
+        std::thread::sleep(Duration::from_millis(8));
+        let shown = Instant::now();
+        rig.tell(Tell::Show);
+        wait_row(rig, next, 6);
+        shown
+    });
+    let bad = reads.faults(shown, true);
+    assert!(bad.is_empty(), "{what}: {}", bad.join(", "));
+    let at = reads.first(shown, "next").expect("shown");
+    assert!(at < 600.0, "{what}: the page was at the rectangle {at:.0} ms from the show, not by its load (the bound is 2000)");
+    println!("{what}: the page was at the rectangle {at:.0} ms from the show");
+}
+
+/// A page that redirects (a redirect of the load in flight, as a person's page may answer) is moved in at its own draw,
+/// not at the bound, with the window's frame before it, also when the redirect is answered after 300 ms and when the
+/// address given has a fragment.
+#[test]
+fn a_page_that_redirects_is_shown_at_its_draw_and_not_at_the_bound() {
+    let (mut rig, port) = rig_on_one();
+    change_is_shown_by_its_load(&mut rig, ONE, TWO, &format!("http://127.0.0.1:{port}/r/{}", hex(TWO)), "a redirect");
+    change_is_shown_by_its_load(&mut rig, TWO, ONE, &format!("http://127.0.0.1:{port}/r/{}?delay=300", hex(ONE)), "a redirect after 300 ms");
+    change_is_shown_by_its_load(&mut rig, ONE, TWO, &format!("http://127.0.0.1:{port}/r/{}?n=3#section", hex(TWO)), "a redirect, with a fragment");
+}
+
+/// An address given with a fragment (the window keeps the fragment of the page it returns to): the engine's main resource
+/// may carry none, and the page is moved in at its draw all the same.
+#[test]
+fn an_address_with_a_fragment_is_shown_at_its_draw_and_not_at_the_bound() {
+    let (mut rig, port) = rig_on_one();
+    change_is_shown_by_its_load(&mut rig, ONE, TWO, &format!("http://127.0.0.1:{port}/c/{}?n=1#section", hex(TWO)), "a fragment");
+}
+
+/// A navigation inside the page the view holds (the same address with a fragment, which the engine does with no load) of
+/// a hidden view, then shown: the page, as it is, at once, never the window's frame for the bound.
+#[test]
+fn a_navigation_inside_the_same_page_is_shown_at_once() {
+    let (mut rig, port, _) = rig_on_one_at("?n=0#start");
+    let (reads, shown) = observe(&mut rig, ONE, ONE, |rig| {
+        rig.tell(Tell::Hide);
+        rig.tell(Tell::Navigate(format!("http://127.0.0.1:{port}/c/{}?n=0#elsewhere", hex(ONE))));
+        std::thread::sleep(Duration::from_millis(30));
+        let shown = Instant::now();
+        rig.tell(Tell::Show);
+        wait_row(rig, ONE, 6);
+        shown
+    });
+    let at = reads.first(shown, "left").expect("the page never showed");
+    assert!(at < 300.0, "the page was at the rectangle {at:.0} ms from the show, not at once: {:?}", reads.seen);
+}
+
+/// A parked view no show asks for (its page given while the pane is covered, and the page never finishing) does not stay
+/// mapped for ever: at the bound it is unmapped as a settled one is, and a page that asks the server every 50 ms is slowed
+/// as a hidden page is (about once a second), where a mapped view lets it ask about 40 times in 2 seconds.
+#[test]
+fn a_parked_view_that_no_show_asks_for_is_unmapped_at_the_bound() {
+    let (mut rig, port, beats) = rig_on_one_at("");
+    rig.tell(Tell::Hide);
+    rig.tell(Tell::Navigate("about:blank".into()));
+    std::thread::sleep(Duration::from_millis(20));
+    rig.tell(Tell::Navigate(format!("http://127.0.0.1:{port}/c/{}?img=hang&beat=1", hex(TWO))));
+    // the page draws and asks while the view is parked, and is unmapped at 2 s
+    std::thread::sleep(Duration::from_millis(3000));
+    let from = beats.load(Ordering::SeqCst);
+    std::thread::sleep(Duration::from_millis(3000));
+    let after = beats.load(Ordering::SeqCst) - from;
+    println!("the page asked {from} times in the first 3 s (2 s parked) and {after} times in the next 3 s");
+    assert!(from > 10, "the page asked only {from} times while the view was parked: it was not drawing");
+    assert!(after <= 12, "the page asked {after} times in 3 seconds after the bound: the view is still mapped");
 }
