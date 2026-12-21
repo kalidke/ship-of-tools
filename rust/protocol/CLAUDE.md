@@ -472,15 +472,19 @@ name is in this crate's one op table.
     missing from an older daemon's answer; a node of `nodes` is `{name, type, parts, places?}`, `places` left out when it has
     none, each place `{pointer, group, type, address, path?, opens}`: the pointer's id, the group `code`, `data`, `results` or
     `references`, the pointer's type, address and path as shown text, and whether a pointer of that type can open as a folder at
-    all) and `shared.open_place` (`{pointer}`, a listed place's pointer id; the
-    reply `{ok, opened: true, workspace_id, node_id, folder}`, the session that is the project's chat, the node its files
+    all) and `shared.open_place` (`{place: {pointer, address, path?}}`, a listed place's pointer id with the address and path
+    its row showed, as the tree gave them; the reply `{ok, opened: true, workspace_id, node_id, folder}`, the session that is the project's chat, the node its files
     list with an ordinary `tree.children`, and the folder of the daemon's computer it leads to; `{ok, opened: false, why,
-    words?}` for a place that does not open there, `why` one of `not_listed`, `no_chat`, `not_a_folder`, `no_folder`,
+    words?}` for a place that does not open there, `why` one of `not_listed`, `changed` (the record's address or path is no longer the
+    one the request names; the answer carries `address` and `path?` as they are now), `no_chat`, `not_a_folder`, `no_folder`,
     `no_checkout`, `slow`, `in_the_way` (the one with `words`) and `not_built`, a reader keeping one it does not know as it is; or
     `{error, code}` with the page verbs' `not_joined`, `bad_request` or `handler_error`), declared in `ops/mod.rs` with no typed struct, as `agent.join` is;
     every member of `shared.projects`'s answer is optional to its reader and a member it does not know is ignored, so
     the op adds no protocol number, and a daemon built before it answers `{"error": "unknown op: shared.projects"}`, as one
-    built before `shared.open_place` answers `{"error": "unknown op: shared.open_place"}`.
+    built before `shared.open_place` answers `{"error": "unknown op: shared.open_place"}`. The pointer is a member of `place` and
+    not of the request, so neither side opens a place whose row's address it does not know: a daemon that read a request's own
+    `pointer`, and opened whatever its record named, finds none in this request, and this daemon finds no `place` in that
+    window's; each answers `bad_request` and opens nothing.
     The handlers of all eight are the daemon's shared service's (`rust/shared/CLAUDE.md`, guarantees 16, 19, 20, 21, 22 and 23);
     `shared.projects` answers `{error, code}` with the page verbs' `not_joined` while nothing is joined or running, and the table's
     first-frame test covers all eight with every other op (`ops/op_table_tests.rs`: `the_projects_read_is_a_shared_op_of_the_table`, `the_open_place_op_is_a_shared_op_of_the_table`). Limit: no decoder here bounds the invitation; the CLI reads at most

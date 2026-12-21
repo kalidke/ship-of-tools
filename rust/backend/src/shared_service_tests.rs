@@ -1618,8 +1618,24 @@ async fn open(service: &Arc<SharedService>, rows: &Workspaces, payload: Json) ->
     frames[0].0.payload.clone()
 }
 
+/// The place as a window's request names it: its pointer with the address and path the tree lists, which its row shows; one
+/// the tree does not list has no row, and any address.
+async fn on_its_row(service: &Arc<SharedService>, n: u32) -> Json {
+    let answer = tree(service, json!({})).await;
+    let mut places = answer["nodes"].as_object().into_iter().flatten().flat_map(|(_, node)| node["places"].as_array().into_iter().flatten());
+    let mut shown = json!({ "pointer": pid(n), "address": "/srv/not/listed" });
+    if let Some(place) = places.find(|p| p["pointer"] == json!(pid(n))) {
+        for member in ["address", "path"] {
+            if let Some(text) = place.get(member) {
+                shown[member] = text.clone();
+            }
+        }
+    }
+    shown
+}
+
 async fn open_it(service: &Arc<SharedService>, rows: &Workspaces, n: u32) -> Json {
-    open(service, rows, json!({ "pointer": pid(n) })).await
+    open(service, rows, json!({ "place": on_its_row(service, n).await })).await
 }
 
 fn shut(why: &str) -> Json {
@@ -1703,19 +1719,73 @@ async fn a_place_opens_as_a_link_in_its_projects_chat_and_is_read_there_as_files
     assert_eq!(server.count("/v1/change"), 0, "the server is sent no change");
 }
 
-/// A request without a pointer's id as text is a bad request, and with nothing joined every open says so with the page
-/// verbs' words.
+/// A request that does not say which place at which address, both as text, is a bad request, among them the pointer alone that
+/// an earlier window sent; and with nothing joined every open says so with the page verbs' words.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn an_open_without_a_pointer_is_a_bad_request_and_before_a_join_it_is_not_joined() {
+async fn an_open_without_a_place_and_its_address_is_a_bad_request_and_before_a_join_it_is_not_joined() {
     let service = SharedService::new(tempfile::tempdir().unwrap().path().join("shared"));
     let rows = Workspaces::new();
-    for payload in [json!({}), json!({ "pointer": 3 }), json!({ "pointer": null })] {
+    let short = [
+        json!({}),
+        json!({ "pointer": pid(1) }),
+        json!({ "place": pid(1) }),
+        json!({ "place": { "pointer": pid(1) } }),
+        json!({ "place": { "pointer": 3, "address": "/srv/x" } }),
+        json!({ "place": { "pointer": pid(1), "address": null } }),
+        json!({ "place": { "pointer": pid(1), "address": "/srv/x", "path": 3 } }),
+    ];
+    for payload in short {
         let said = open(&service, &rows, payload.clone()).await;
         assert_eq!((said["code"].as_str(), said.get("ok")), (Some("bad_request"), None), "{payload}: {said}");
     }
     let said = open_it(&service, &rows, 1).await;
     assert_eq!(said["code"], json!("not_joined"), "{said}");
     assert!(said["error"].as_str().unwrap().contains("sotd shared join"), "{said}");
+}
+
+/// A place opens only at the address and path its row showed: where a member has changed the record since, nothing is opened or
+/// made and the answer gives the address and path it has now, at which the next open opens it. An address the row cannot show
+/// as it is, here one with a newline in it, opens nothing, nor does the folder it looks like.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_place_opens_only_at_the_address_its_row_showed() {
+    let ((_a, home), (_b, data)) = (scratch(), scratch());
+    let at = |name: &str| data.join(name).to_str().unwrap().to_string();
+    for name in ["shown/run3", "private/run3", "a b", "a\nb"] {
+        std::fs::create_dir_all(data.join(name)).unwrap();
+    }
+    let widget = checkout("https://forge.example/acme/widget.git");
+    let (_server, _dir, service) = placed(vec![
+        place(1, NODE_A, "folder", "data", &at("private/run3"), ""),
+        place(2, NODE_A, "repository", "", "forge.example/acme/widget", "keys"),
+        place(3, NODE_A, "folder", "data", &at("a\nb"), ""),
+    ])
+    .await;
+    let rows = Workspaces::new();
+    chat_in(&rows, &home, NODE_A);
+    row_in(&rows, "widget", widget.path());
+
+    let changed = |address: &str, path: Option<&str>| {
+        let mut answer = shut("changed");
+        answer["address"] = json!(address);
+        path.into_iter().for_each(|path| answer["path"] = json!(path));
+        answer
+    };
+    let ask = async |n: u32, address: &str, path: Option<&str>| {
+        let mut named = json!({ "pointer": pid(n), "address": address });
+        path.into_iter().for_each(|path| named["path"] = json!(path));
+        open(&service, &rows, json!({ "place": named })).await
+    };
+    let widget = "forge.example/acme/widget";
+    assert_eq!(ask(1, &at("shown/run3"), None).await, changed(&at("private/run3"), None), "the row showed another folder");
+    assert_eq!(ask(1, &at("private/run3"), Some("x")).await, changed(&at("private/run3"), None), "the row showed a path");
+    assert_eq!(ask(2, widget, Some("analysis")).await, changed(widget, Some("keys")), "the row showed another folder of the repository");
+    assert_eq!(ask(2, widget, None).await, changed(widget, Some("keys")), "the row showed no path");
+    assert_eq!(on_its_row(&service, 3).await["address"], json!(at("a b")), "the newline is shown as a space");
+    assert_eq!(open_it(&service, &rows, 3).await, shut("not_a_folder"), "an address no row can show");
+    assert_eq!(standing(&home), vec![], "nothing was made");
+    assert_eq!(ask(1, &at("private/run3"), None).await["folder"], json!(at("private/run3")));
+    assert_eq!(ask(2, widget, Some("keys")).await["opened"], json!(true));
 }
 
 /// A Windows hub makes no link, so a listed place of a project with a chat is not built there, whatever its address names; one
@@ -1882,9 +1952,9 @@ async fn a_place_is_linked_only_beneath_its_projects_chat_and_every_other_spelli
 
     // A link at the name that leads elsewhere is replaced, and where it led is untouched.
     symlink(&other, &at_name).unwrap();
-    let asked = json!({ "pointer": pid(32), "row": "other", "workspace_id": "other", "path": "../..", "address": other });
+    let asked = json!({ "place": on_its_row(&service, 32).await, "pointer": pid(1), "row": "other", "workspace_id": "other", "path": "../..", "address": other });
     let said = open(&service, &rows, asked).await;
-    assert_eq!((said["node_id"].clone(), said["folder"].clone()), (json!(format!("files:references/{}", name(32))), json!(data)), "only the pointer of a request is read");
+    assert_eq!((said["node_id"].clone(), said["folder"].clone()), (json!(format!("files:references/{}", name(32))), json!(data)), "only the place of a request is read");
     assert_eq!(std::fs::read_link(&at_name).unwrap(), data);
     // Read through the chat's files the place lists its own, and nothing above it or beside the chat; a save through it writes
     // nothing (the files contract's rule, held by its own tests, seen here at a place's link).
@@ -1909,11 +1979,44 @@ async fn a_folder_that_does_not_answer_within_its_bound_is_slow() {
     let rows = Workspaces::new();
     chat_in(&rows, &home, NODE_A);
     let arm = sot_platform::test_hold::Holds::here().arm("shared.open_place.folder").key(pid(id)).hold(1);
-    let said = service.open_place(&pid(id), &rows, Duration::from_millis(50)).await.ok();
+    let shown = Shown::of(&json!({ "place": on_its_row(&service, id).await })).unwrap();
+    let said = service.open_place(shown, &rows, Duration::from_millis(50)).await.ok();
     assert_eq!(said, Some(shut("slow")));
     arm.reached_async(0).await;
     assert_eq!(standing(&home), vec![], "nothing was made while the folder did not answer");
     arm.release(0);
+}
+
+/// `git` is asked for a repository's checkout alone, and neither it nor the look at a place's folder holds the store: while
+/// each is held, the tree is read, and with `git` held a folder's place opens.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn git_is_asked_for_a_repository_alone_and_no_wait_of_an_open_holds_the_store() {
+    let ((_a, home), (_b, data)) = (scratch(), scratch());
+    let widget = checkout("https://forge.example/acme/widget.git");
+    // An id only this test's arrival carries at the hold point.
+    let held = 0x5108;
+    let (_server, _dir, service) = placed(vec![
+        place(1, NODE_A, "folder", "data", data.to_str().unwrap(), ""),
+        place(2, NODE_A, "repository", "", "forge.example/acme/widget", ""),
+        place(held, NODE_A, "folder", "results", data.to_str().unwrap(), ""),
+    ])
+    .await;
+    let rows = Arc::new(Workspaces::new());
+    chat_in(&rows, &home, NODE_A);
+    let works = row_in(&rows, "widget", widget.path());
+    let holds = sot_platform::test_hold::Holds::here();
+    for (point, key, n) in [("shared.suggest.folder", works.workspace_id.clone(), 2), ("shared.open_place.folder", pid(held), held)] {
+        let arm = holds.arm(point).key(&key).hold(1);
+        let (its_service, its_rows) = (service.clone(), rows.clone());
+        let waits = tokio::spawn(async move { open_it(&its_service, &its_rows, n).await });
+        arm.reached_async(0).await;
+        assert!(tree(&service, json!({})).await["nodes"].is_object(), "the store is held at {point}");
+        assert_eq!(open_it(&service, &rows, 1).await["opened"], json!(true), "a folder's place waits at {point}");
+        assert!(!waits.is_finished(), "the open went past {point}");
+        arm.release(0);
+        assert_eq!(waits.await.unwrap()["opened"], json!(true), "{point}");
+    }
 }
 
 /// A link stays in the chat's folder when its pointer has ended, and the next open of a place whose folder changed replaces

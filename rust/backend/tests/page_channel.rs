@@ -698,7 +698,7 @@ async fn a_daemon_that_has_joined_nothing_answers_the_shared_verbs_not_joined_na
     }
     // A window's read of the project tree and its open of a place reach the daemon's own handlers (not the unknown-op
     // answer) and say the same.
-    for (n, verb, payload) in [(34, op::SHARED_PROJECTS, json!({})), (35, op::SHARED_OPEN_PLACE, json!({"pointer": "0".repeat(32)}))] {
+    for (n, verb, payload) in [(34, op::SHARED_PROJECTS, json!({})), (35, op::SHARED_OPEN_PLACE, json!({"place": {"pointer": "0".repeat(32), "address": "/srv/data/run3"}}))] {
         let said = call(&mut a, n, verb, payload).await;
         assert_eq!(said.payload["code"], "not_joined", "{said:?}");
         assert!(said.payload["error"].as_str().unwrap().contains("sotd shared join"), "{said:?}");

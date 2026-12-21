@@ -618,10 +618,14 @@ daemon's own.
     dispatch). Limits: the tree is the copy's, which can trail the server by the link's delay; the daemon keeps nothing
     for a window between reads.
 23. **A place of a project is opened only as files of that project's chat, through a link the hub makes beneath the chat's
-    folder following no link.** `shared.open_place` (`{pointer}`, wire's guarantee 19; `SharedService::open_place` and
-    `shared_place.rs`) opens one place that `shared.projects` lists: the pointer is found among the places `project_tree`
-    gives, so there is no second rule of what is listed, and its type, address and path are the stored record's, never
-    the shown text. An unknown id, an ended pointer, a pointer of a node that is not listed and one that fits no group are
+    folder following no link, and only at the address its row showed.** `shared.open_place` (`{place: {pointer, address,
+    path?}}`, wire's guarantee 19; `SharedService::open_place` and `shared_place.rs`) opens one place that `shared.projects`
+    lists: the pointer is found among the places `project_tree` gives, so there is no second rule of what is listed. The address
+    and path the request names are the ones its row showed, and the place opens only where the record's are still the same: a
+    member can change a pointer at any time, so where they differ nothing is opened or made and the answer is `changed`, with
+    the address and path as they are listed now. A record whose address or path the tree cannot show as it is (a control
+    character, shown as a space) is `not_a_folder`, since no row showed it. A request that names no address, as an earlier
+    window's, is `bad_request` and opens nothing. An unknown id, an ended pointer, a pointer of a node that is not listed and one that fits no group are
     `not_listed`. The chat is the session rows holds for the pointer's own node in the joined workspace (`existing_chat`); a
     project with none is `no_chat`, and another project's chat, or a session placed in the project, is never used. The
     folder is one of this computer alone. A pointer of type `folder` is its address, when it is in the folder form
@@ -641,16 +645,16 @@ daemon's own.
     folder is reached by a link the hub makes beneath the chat's root following no link, and every read and write of it is
     the chat session's ordinary files request, whose resolver refuses `..`, a root and a drive in a node id, follows links
     on a read and none on a write (files' contract). Nothing here compares a path's text to decide what is inside a root,
-    and no request carries a path: a member of the request other than `pointer` is not read. There is no list of allowed
-    folders: a place's folder is whatever its pointer names, opened only when a person asks, and the tree shows the address
-    before.
+    and the address a request names is compared and never opened: a member of the request other than `place` is not read. There
+    is no list of allowed folders: a place's folder is whatever its pointer names, opened only when a person asks, at the
+    address the person was shown.
     The look at the folder and the making of the link run on a blocking thread and are waited for 5 s (`FOLDER_BOUND`);
     past it the answer is `slow`. Nothing is written to the shared workspace: the open reads the copy and writes the link
     alone. Nothing removes a link: it stays after its pointer ended, its address changed or its folder went, and the next
     open of a place whose folder changed replaces it. On a Windows hub a listed place of a project with a chat is
     `not_built`, before its folder is looked at, since platform makes no link there; a refusal of `link_beneath` as
-    unsupported is the same `why`. A refusal of the whole op is `{error, code}` as `shared.projects` gives it: `not_joined`, `bad_request` (no `pointer`
-    as text) or `handler_error` (the store did not answer in 6 s, or the link failed for another reason than what stands
+    unsupported is the same `why`. A refusal of the whole op is `{error, code}` as `shared.projects` gives it: `not_joined`, `bad_request` (no `place`
+    with a `pointer` and an `address` as text) or `handler_error` (the store did not answer in 6 s, or the link failed for another reason than what stands
     in its way).
     Limits: a file of a place can be read and previewed through the chat's session and not saved from the window's editor,
     since a write follows no link; the project's chat, an agent in that folder, edits through the link as any program does;
@@ -662,9 +666,11 @@ daemon's own.
     folder was asked is not found until the daemon starts again; a checkout whose top folder is gone is `no_checkout`, also when another stands;
     a folder address with a trailing `/` is not in the form and is `not_a_folder`.
     Tests, in `shared_service_tests.rs` over the fake server (all but the first two on Unix):
-    `an_open_without_a_pointer_is_a_bad_request_and_before_a_join_it_is_not_joined`,
+    `an_open_without_a_place_and_its_address_is_a_bad_request_and_before_a_join_it_is_not_joined`,
     `a_windows_hub_says_an_open_is_not_built` (Windows),
     `a_place_opens_as_a_link_in_its_projects_chat_and_is_read_there_as_files` (also that the server hears no change),
+    `a_place_opens_only_at_the_address_its_row_showed` (a changed address and path, and an address no row can show),
+    `git_is_asked_for_a_repository_alone_and_no_wait_of_an_open_holds_the_store`,
     `only_a_place_the_tree_lists_opens_and_only_in_its_own_projects_chat`,
     `a_folder_place_is_its_address_here_and_a_repository_place_is_a_checkout_among_this_computers_sessions`,
     `a_place_is_linked_only_beneath_its_projects_chat_and_every_other_spelling_is_refused` (the boundary, a case each),
