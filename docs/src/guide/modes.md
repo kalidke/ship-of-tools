@@ -172,8 +172,11 @@ window lists sessions of more than one computer, the Sandbox opens onto one row 
 computer, as the Sessions list draws it, and a computer's sessions are under it, so two sessions
 with the same name on two computers are told apart. A session there can say, after its name,
 `suggested` and a project's name: a project points at the session's folder, by the same rule a
-session uses to [find its own project](shared-workspace.md), and it is only a suggestion. The hub gives
-these for its own sessions, when the window reads the projects. `project not seen` means the session is
+session uses to [find its own project](shared-workspace.md), and it is only a suggestion. It needs one thing that rule does not:
+the session's folder must be in a `git` checkout, so a data folder outside any checkout gets no suggestion, even where a project
+points at it. The hub gives
+these for its own sessions, when the window reads the projects, and looks at each session's folder once: a repository or a remote
+you add there later counts only after the hub's daemon has started again. `project not seen` means the session is
 placed in a project that is not in the list the hub gave, one you can no longer see for example.
 
 `Enter` on a session shows it, wherever it is listed, and the window stays in Projects mode; `f` shows
