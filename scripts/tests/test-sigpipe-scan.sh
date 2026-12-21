@@ -12,6 +12,7 @@ want() {  # <name> <hits> <script line>
 want "grep -q after a pipe" 1 'printf "%s" "$v" | grep -q x'
 want "grep -m1 after a pipe" 1 'x="$(cmd | grep -m1 x)"'
 want "head after a pipe" 1 'cmd | head -n 1'
+# sigpipe-ok: the pipelines below are text for the scan, not run
 want "head at the start of a pipeline's second line" 1 $'cmd \\\n    | head -1'
 want "a trailing pipe joins the reader" 1 $'cmd |\n    head -1'
 want "awk with exit in a quoted program on later lines" 1 $'printf "%s" "$1" | awk \'\n  $1 == a { exit }\n\''
@@ -24,4 +25,8 @@ want "head of a file is no pipeline reader" 0 'head -n 1 "$f"'
 want "a comment line" 0 '# cmd | head -1'
 want "an alternation in single quotes" 0 "grep -E 'a|head' file"
 want "awk without exit" 0 $'cmd | awk \'\n  { n++ }\n  END { print n }\n\''
+want "a sigpipe-ok comment on the line before passes it" 0 $'# sigpipe-ok: the awk exits in END\ncmd | awk \'END { exit }\''
+want "a sigpipe-ok comment beside it passes it" 0 'cmd | head -1  # sigpipe-ok: a stub run by sh'
+want "a sigpipe-ok comment two lines before does not" 1 $'# sigpipe-ok: stale\ntrue\ncmd | head -1'
+want "a sigpipe-ok comment with no reason does not" 1 $'# sigpipe-ok:\ncmd | head -1'
 exit "$fail"

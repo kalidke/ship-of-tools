@@ -106,6 +106,7 @@ case "$("$SMOKE/x/$TOP/sotd" --version)" in
 esac
 # The packed apply is the staged release's own: the installed apply hands off to it only when it is executable, and the
 # archive carries the mode of the file the runner checked out.
+# sigpipe-ok: the awk's exit is in END, after it has read all its input
 tar -tvzf "$TARBALL" | awk -v want="$TOP/sot-apply" '$NF == want { found = 1; if (substr($1, 4, 1) == "x") ok = 1 } END { exit !(found && ok) }' \
     || die "$TARBALL packs sot-apply without its execute bit: no installed apply could hand off to it"
 NAME="sot-$VER-$TARGET"

@@ -307,6 +307,7 @@ cat > "$d/stubs/cat" <<'CAT'
 #!/bin/sh
 # A disk that fills mid-write: half the text lands, then the write fails.
 in="$(head -c 1000000)"
+# sigpipe-ok: a stub run by sh (no pipefail), whose short write is the fault it plays
 printf '%s' "$in" | head -c "$((${#in} / 2))"
 exit 1
 CAT

@@ -125,6 +125,7 @@ sleep_unlisted() {
         <(printf '%s\n' "$SLEEP_ALLOWED") "$1"
 }
 printf 'x\n%s 5\n' "sle""ep" > "$T/test-synthetic3.sh"
+# sigpipe-ok: `-eq` is the test operator, and grep -c reads all its input
 [ "$(sleep_unlisted <(sleep_counts "$T/test-synthetic3.sh") | grep -c '^unlisted: ')" -eq 1 ] || { echo "FAIL: the bare sleep scan does not find a synthetic sleep"; exit 1; }
 rc=0
 sleep_hits="$(sleep_unlisted <(sleep_counts "${sleep_files[@]}"))"

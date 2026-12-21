@@ -52,7 +52,19 @@ while IFS= read -r f; do
     while IFS= read -r hit; do
         echo "under-bash: FAIL bare-in-place-sed $f:$hit"; failed=$((failed + 1))
     done < <(grep -nIE '(^|[^[:alnum:]_])sed( +-[[:alpha:]]+)* +(--in-place(=[^ ]*)?|-[[:alpha:]]*i)( |$)' "$f" || true)
-    case "$f" in */tests/*) continue ;; esac
+    # Suites under comm/tests/ and scripts/tests/ get only the early-reader scan, and only when they set pipefail (one that
+    # never does has no pipeline for a closed pipe to fail); a line that reads its whole input, or runs where no
+    # pipefail reaches, carries a `sigpipe-ok:` comment with its reason. Their own run parses them.
+    case "$f" in
+        comm/tests/*.sh|scripts/tests/*.sh)
+            if grep -q pipefail "$f"; then
+                while IFS= read -r hit; do
+                    echo "under-bash: FAIL early-reader ${hit:0:200}"; failed=$((failed + 1))
+                done < <(awk -f "$PWD/scripts/tests/sigpipe-scan.awk" "$f")
+            fi
+            continue ;;
+        */tests/*) continue ;;
+    esac
     case "$f" in *.sh) ;; *) l=""; IFS= read -r l < "$f"; case "$l" in '#!'*bash*) ;; *) continue ;; esac ;; esac
     n=$((n + 1))
     "$want" -n "$f" || { echo "under-bash: FAIL parse $f"; failed=$((failed + 1)); }
