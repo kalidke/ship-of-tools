@@ -14,8 +14,27 @@ use sot_protocol::TreeRootReq;
 use sot_protocol::TreeRootRes;
 use crate::session::Session;
 use crate::rows::row_or_reply;
-use crate::rows::Workspaces;
+use crate::rows::{Workspace, Workspaces};
 use sot_protocol::reply::HandlerOutput;
+use sot_protocol::TreeNode;
+use std::sync::Arc;
+use std::time::Duration;
+
+/// How long a folder's listing is waited for. The folder may be on a network drive that has stopped answering; the thread
+/// that asked it is left behind until the system answers.
+const LISTING_BOUND: Duration = Duration::from_secs(10);
+
+/// The rows of the folder `node_id` of `ws`, read on a blocking thread and waited for at most `bound`.
+async fn listed(ws: Arc<Workspace>, node_id: String, bound: Duration) -> Result<Vec<TreeNode>> {
+    let reading = tokio::task::spawn_blocking(move || {
+        sot_platform::hold_point!("files.listing", ws.workspace_id.as_str());
+        ws.files_mode()?.children_of(&node_id)
+    });
+    match tokio::time::timeout(bound, reading).await {
+        Err(_) => anyhow::bail!("the folder did not answer within {} s", bound.as_secs()),
+        Ok(rows) => rows.context("the listing did not finish")?,
+    }
+}
 
 pub async fn handle_tree_root(
     req_id: u64,
@@ -61,9 +80,7 @@ pub async fn handle_tree_root(
         }
     };
     let root = files_mode.root_node();
-    let children = files_mode
-        .children_of(&root.id)
-        .context("listing project root")?;
+    let children = listed(ws, root.id.clone(), LISTING_BOUND).await.context("listing project root")?;
     let res = TreeRootRes {
         node: root,
         children,
@@ -102,8 +119,7 @@ pub async fn handle_tree_children(
         Ok(ws) => ws,
         Err(reply) => return Ok(reply),
     };
-    let files_mode = ws.files_mode().context("files_mode init")?;
-    let children = match files_mode.children_of(&req.node_id) {
+    let children = match listed(ws, req.node_id.clone(), LISTING_BOUND).await {
         Ok(c) => c,
         Err(e) => {
             let payload = json!({
@@ -272,3 +288,7 @@ pub async fn handle_directory_list(
         }
     }
 }
+
+#[cfg(test)]
+#[path = "tree_ops_tests.rs"]
+mod tests;

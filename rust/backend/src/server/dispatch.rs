@@ -20,7 +20,7 @@ pub(super) enum Place {
     /// A job holding one of the connection's `OFFLOOP_CONCURRENCY` permits, its reply written by the loop
     /// ([`POOLED`]).
     Pooled,
-    /// A job without a permit that starts once the connection's previous ordered job has ended ([`ORDERED`]).
+    /// A job without a permit that starts once the connection's previous job of its own queue has ended ([`ORDERED`]).
     Ordered,
     /// A job without a permit, its reply written by the loop: every op the three lists do not name.
     Job,
@@ -57,8 +57,6 @@ pub(super) const INLINE: &[(&str, &str)] = &[
     (op::CONCEPT_WRITE, "a later request on this connection sees the annotation"),
     (op::PREVIEW_SET_SCALE, "a preview.get sent after it sees the new scale"),
     (op::NAV_TOGGLE_HIDDEN, "a tree read sent after it sees the flag"),
-    (op::TREE_ROOT, "the window applies tree replies newest-wins and relies on request order (`ui/nav/tree_store.rs`)"),
-    (op::TREE_CHILDREN, "the window applies tree replies newest-wins and relies on request order (`ui/nav/tree_store.rs`)"),
     (op::DIRECTORY_LIST, "the picker applies the listing that echoes its path, and a `.` toggle sends two for one path"),
     (op::WORKSPACE_LIST, "the Sessions strip keeps the last list (`ui/control/replies.rs`)"),
     (op::CHAT_WATCH, "its reply is written before the loop reads another chat event, so no `chat.changed` for the channel precedes it; \
@@ -67,11 +65,26 @@ pub(super) const INLINE: &[(&str, &str)] = &[
 ];
 
 /// The ops a control session runs off its loop one at a time, each with its reason: each starts once the one read before
-/// it on the connection has ended (`Jobs::spawn_ordered`), so they take effect in the order sent and the loop waits on none.
+/// it in its queue ([`queue`]) on the connection has ended (`Jobs::spawn_ordered`), so they take effect in the order sent and
+/// the loop waits on none.
 pub(super) const ORDERED: &[(&str, &str)] = &[
     (op::SELECTION_SET, "a later selection replaces an earlier one, so they apply in the order sent; a page's drawing or \
      selected words wait on the row's kernel, up to its 10 s bound behind a busy or starting kernel"),
+    (op::TREE_ROOT, "the window applies tree replies newest-wins and relies on request order (`ui/nav/tree_store.rs`); the folder \
+     may be on a network drive that has stopped answering, up to the listing's 10 s bound"),
+    (op::TREE_CHILDREN, "as `tree.root`"),
 ];
+
+/// The queue of an ordered op: a row's tree reads wait for that row's alone, so a folder that does not answer holds no other
+/// row's tree and no selection; every other op has one queue of its own on the connection.
+pub(super) fn queue(op: &str, payload: &serde_json::Value, rows: &crate::rows::Workspaces) -> String {
+    if !matches!(op, op::TREE_ROOT | op::TREE_CHILDREN) {
+        return op.to_string();
+    }
+    // A row is named by its id or its slug, or left out for the default one: one queue whichever it is named by.
+    let row = rows.resolve(payload.get("workspace_id").and_then(serde_json::Value::as_str));
+    format!("tree {}", row.map(|row| row.workspace_id.clone()).unwrap_or_default())
+}
 
 const COSTLY: &str = "costly work, a kernel call or an image decode: one connection's burst must not starve the runtime";
 
@@ -199,7 +212,8 @@ where
             Place::Inline => serve(frame, shared).await,
             Place::Ordered => {
                 let shared = shared.clone();
-                jobs.spawn_ordered(out_tx.clone(), req_id, op_name, async move { serve(frame, &shared).await });
+                let queue = queue(&op_name, &frame.payload, &shared.services.workspaces);
+                jobs.spawn_ordered(queue, out_tx.clone(), req_id, op_name, async move { serve(frame, &shared).await });
                 return Ok(());
             }
             off_loop => {

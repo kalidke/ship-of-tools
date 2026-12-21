@@ -16,6 +16,13 @@ Per workspace row (built in `rows/workspace.rs`):
 ## Promises
 - Node ids are `files:<rel>` with `/` on every OS; an id holding `..` or an absolute path is refused
   (`FilesMode::path_to_node_id`, `compose_node_path`).
+- A folder's listing (`tree.root`, `tree.children`) is bounded in size and in time. Its rows, folders first and by name, take
+  at most three quarters of a frame's envelope (`LISTING_BYTES`; about 5,000 entries of ordinary names), and where there are
+  more a last row says how many are left out and after which name, its id no node's, so a window of any age draws it and
+  nothing opens it (`tree_tests.rs`: `a_folder_larger_than_a_frame_is_listed_in_part_and_says_what_is_left_out`). The folder is
+  read on a blocking thread and waited for 10 s, then answered in words (`tree_ops_tests.rs`:
+  `a_folder_that_does_not_answer_is_given_up_at_the_bound`), off the connection's loop (server's guarantee 10). Limits: nothing
+  lists what was left out; a folder that never answers keeps a thread for each time it was asked.
 - Reads follow links (`node_id_to_path`). `file.write` writes through `FilesMode::write`, beneath the root and
   following no link: a save at a name that is a link, or through a link at a folder of its path, wherever the link
   leads, is refused `bad_node_id` and writes nothing. Its version check runs first, through the read resolver, so a
@@ -149,7 +156,7 @@ Each connection is one row of docs/integration.md, owned by its provider. Provid
 - `concept_ops.rs`: concept.read, concept.write, concept.list
 - `io_ops.rs`: file.read, file.write, file.delete, dir.create
 - `transfer.rs`: file.download and file.upload
-- `tree_ops.rs`: tree.root, tree.children, nav.toggle_hidden, directory.list (any directory on this host)
+- `tree_ops.rs`: tree.root, tree.children (both bounded), nav.toggle_hidden, directory.list (any directory on this host)
 
 ## Start here
 `tree.rs` `FilesMode::write` before any change that writes a file, `FilesMode::node_id_to_path_confined` before one that deletes; `watcher.rs` `Watcher::spawn` for change

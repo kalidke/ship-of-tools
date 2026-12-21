@@ -241,3 +241,31 @@ fn mime_for_path_recognises_html() {
     assert_eq!(mime_for_path(Path::new("foo.htm")), "text/html");
     assert_eq!(mime_for_path(Path::new("FOO.HTML")), "text/html");
 }
+
+/// A folder whose listing is larger than a frame is listed as far as the bound holds, folders first and by name, and ends with
+/// a row that says how many are left out and after which; its id is no node's. One that fits is listed whole, with no such row.
+#[tokio::test]
+async fn a_folder_larger_than_a_frame_is_listed_in_part_and_says_what_is_left_out() {
+    let dir = Tmp::new();
+    let many = dir.path().join("many");
+    std::fs::create_dir_all(many.join("raw")).unwrap();
+    let name = |n: usize| format!("{n:05}-{}.png", "f".repeat(180));
+    for n in 0..3000 {
+        std::fs::File::create(many.join(name(n))).unwrap();
+    }
+    let fm = FilesMode::new(dir.path().to_path_buf()).unwrap();
+    let children = fm.children_of("files:many").unwrap();
+    let (last, listed) = children.split_last().unwrap();
+    assert!(listed.len() > 1000 && listed.len() < 3001, "{} rows", listed.len());
+    assert_eq!(listed[0].label, "raw/");
+    for (n, row) in listed[1..].iter().enumerate() {
+        assert_eq!(row.id, format!("files:many/{}", name(n)));
+    }
+    let left = 3001 - listed.len();
+    assert_eq!(last.label, format!("{left} of 3001 entries are not listed, those after {}", listed.last().unwrap().label));
+    assert!(!last.has_children && fm.node_id_to_path(&last.id).is_err() && !last.id.starts_with(ID_PREFIX), "{last:?}");
+    let reply = sot_protocol::Frame::res(1, sot_protocol::op::TREE_CHILDREN, serde_json::json!({ "children": children }));
+    sot_protocol::codec::write_frame(&mut Vec::new(), &reply, None).await.expect("the reply fits a frame");
+
+    assert_eq!(fm.children_of("files:").unwrap().into_iter().map(|row| row.id).collect::<Vec<_>>(), ["files:many"]);
+}

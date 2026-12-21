@@ -41,6 +41,13 @@ pub struct FilesMode {
 
 pub(crate) const ID_PREFIX: &str = "files:";
 
+/// The most bytes the rows of one listing take on the wire: three quarters of a frame's envelope, which holds every listing
+/// whole up to about 5,000 entries and leaves room for the root's own row and the reply around them.
+const LISTING_BYTES: usize = sot_protocol::codec::MAX_ENVELOPE_BYTES / 4 * 3;
+/// The kind of the row that ends a listing cut at `LISTING_BYTES`, and the start of its id, which is no node's: nothing
+/// is previewed, opened or changed at it, in a window of any age.
+const LEFT_OUT: &str = "left_out";
+
 impl FilesMode {
     pub fn new(root: PathBuf) -> Result<Self> {
         // simplify_verbatim: canonicalize yields `\\?\` verbatim paths on
@@ -262,6 +269,8 @@ impl FilesMode {
     }
 }
 
+/// The rows of `dir`, folders first, as many as `LISTING_BYTES` holds; where it holds fewer than there are, a last row says how
+/// many are left out and after which name.
 fn list_dir(dir: &Path, root: &Path, show_hidden: bool) -> Result<Vec<TreeNode>> {
     let mut entries: Vec<(PathBuf, bool, String)> = Vec::new();
     for entry in std::fs::read_dir(dir).with_context(|| format!("read_dir {dir:?}"))? {
@@ -293,7 +302,8 @@ fn list_dir(dir: &Path, root: &Path, show_hidden: bool) -> Result<Vec<TreeNode>>
         _ => a.2.to_lowercase().cmp(&b.2.to_lowercase()),
     });
 
-    let mut out = Vec::with_capacity(entries.len());
+    let count = entries.len();
+    let (mut out, mut bytes) = (Vec::with_capacity(count), 0);
     for (path, is_dir, name) in entries {
         let rel = path
             .strip_prefix(root)
@@ -305,14 +315,29 @@ fn list_dir(dir: &Path, root: &Path, show_hidden: bool) -> Result<Vec<TreeNode>>
             kind_for_extension(&path)
         };
         let label = if is_dir { format!("{name}/") } else { name };
-        out.push(TreeNode {
+        let node = TreeNode {
             id: format!("{ID_PREFIX}{rel}"),
             label,
             kind: kind.to_string(),
             has_children: is_dir,
             badges: Vec::new(),
             payload: serde_json::Map::new(),
-        });
+        };
+        bytes += serde_json::to_vec(&node)?.len() + 1;
+        if bytes > LISTING_BYTES {
+            let after = out.last().map_or("the start", |last: &TreeNode| last.label.as_str());
+            let left_out = TreeNode {
+                id: format!("{LEFT_OUT}:{rel}"),
+                label: format!("{} of {count} entries are not listed, those after {after}", count - out.len()),
+                kind: LEFT_OUT.to_string(),
+                has_children: false,
+                badges: Vec::new(),
+                payload: serde_json::Map::new(),
+            };
+            out.push(left_out);
+            break;
+        }
+        out.push(node);
     }
     Ok(out)
 }

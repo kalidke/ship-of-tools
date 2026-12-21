@@ -178,3 +178,35 @@ async fn a_share_that_finishes_after_its_connections_end_publishes_nothing() {
     drop((tx, rx));
     tokio::time::timeout(BOUND, task).await.unwrap().unwrap().unwrap();
 }
+
+/// A folder that does not answer holds its own row's tree reads, which are answered in the order sent once it does, and
+/// nothing else of the connection: a ping and another row's tree sent behind it are answered while it is held.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_folder_that_does_not_answer_holds_its_own_rows_tree_alone() {
+    let (root, folders) = (tempfile::tempdir().unwrap(), [tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap()]);
+    let services = Services::for_test("tree-order", root.path());
+    let ids = [0, 1].map(|n| {
+        std::fs::create_dir(folders[n].path().join("raw")).unwrap();
+        let row = crate::rows::Workspace::from_label(&format!("tree-order-{n}"), folders[n].path().to_path_buf(), false, "none".into(), String::new(), String::new());
+        services.workspaces.insert(row).workspace_id.clone()
+    });
+    let arm = Holds::here().arm("files.listing").key(&ids[0]).hold(1);
+    let (mut tx, mut rx, task) = window(&services).await;
+
+    send(&mut tx, 2, op::TREE_CHILDREN, json!({ "node_id": "files:raw", "workspace_id": ids[0] })).await;
+    arm.reached_async(0).await;
+    // The same row by its slug is the same queue.
+    send(&mut tx, 3, op::TREE_ROOT, json!({ "mode": "files", "workspace_id": "tree-order-0" })).await;
+    send(&mut tx, 4, op::PING, json!({})).await;
+    send(&mut tx, 5, op::TREE_ROOT, json!({ "mode": "files", "workspace_id": ids[1] })).await;
+    let mut before = [reply(&mut rx).await.id, reply(&mut rx).await.id];
+    before.sort_unstable();
+    assert_eq!(before, [4, 5], "answered while the folder is held");
+    arm.release(0);
+    let after = [reply(&mut rx).await, reply(&mut rx).await];
+    assert_eq!(after.each_ref().map(|r| r.id), [2, 3], "the row's own reads keep their order");
+    assert!(after.iter().all(|r| r.payload.get("error").is_none()), "{after:?}");
+
+    drop((tx, rx));
+    tokio::time::timeout(BOUND, task).await.unwrap().unwrap().unwrap();
+}

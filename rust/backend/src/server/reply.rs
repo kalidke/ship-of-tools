@@ -112,21 +112,22 @@ const OFFLOOP_QUEUE_TIMEOUT: std::time::Duration = std::time::Duration::from_sec
 #[derive(Default)]
 pub(super) struct Jobs {
     set: JoinSet<()>,
-    /// The end of the last ordered job (`spawn_ordered`), which the next one waits for.
-    last_ordered: Option<tokio::sync::oneshot::Receiver<()>>,
+    /// The end of the last job of each queue (`spawn_ordered`) that has one unfinished, which the queue's next one waits for.
+    last_ordered: std::collections::HashMap<String, tokio::sync::oneshot::Receiver<()>>,
 }
 
 impl Jobs {
-    /// Spawns `fut` as a job without a permit that starts once the previous ordered job has ended, in the order fixed
+    /// Spawns `fut` as a job without a permit that starts once the previous job of `queue` has ended, in the order fixed
     /// here, before the loop reads again; a job ends its turn however it ends (`turn` is dropped with it, in a panic too).
     /// A job that waits `OFFLOOP_QUEUE_TIMEOUT` for its turn is answered with the timeout and never runs, and hands its
     /// turn on only once the job before it has ended, so no later job overtakes that one.
-    pub(super) fn spawn_ordered<F>(&mut self, out_tx: OutTx, req_id: u64, op_name: String, fut: F)
+    pub(super) fn spawn_ordered<F>(&mut self, queue: String, out_tx: OutTx, req_id: u64, op_name: String, fut: F)
     where
         F: std::future::Future<Output = Result<HandlerOutput>> + Send + 'static,
     {
         let (turn, next) = tokio::sync::oneshot::channel::<()>();
-        let before = self.last_ordered.replace(next);
+        self.last_ordered.retain(|_, last| last.try_recv() == Err(tokio::sync::oneshot::error::TryRecvError::Empty));
+        let before = self.last_ordered.insert(queue, next);
         let name = op_name.clone();
         spawn_job(&mut self.set, None, out_tx, req_id, op_name, async move {
             if let Some(mut before) = before {

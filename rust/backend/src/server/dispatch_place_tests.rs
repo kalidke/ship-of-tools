@@ -30,4 +30,8 @@ fn the_lists_are_disjoint_and_reasoned() {
     // Selections apply in the order sent, a later one replacing an earlier one, and off the loop: a share can wait on its
     // row's kernel.
     assert_eq!(place(op::SELECTION_SET), Place::Ordered, "selection.set");
+    // A tree read waits on a folder that may be on a network drive, so it is off the loop too, in its row's order.
+    for name in [op::TREE_ROOT, op::TREE_CHILDREN] {
+        assert_eq!(place(name), Place::Ordered, "{name}");
+    }
 }

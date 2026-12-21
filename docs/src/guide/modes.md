@@ -47,6 +47,10 @@ surface: which project and which machine. Projects lists the projects of the
 In Files mode the key that pins a file in the preview is `Shift+p`, since the bare `p`
 enters Projects mode.
 
+A folder with more entries than one listing holds, about 5,000 with ordinary names, is listed in part: its last row says how
+many entries are not listed and after which name. A folder that does not answer within 10 seconds, on a network drive that has
+stopped for example, is said not to have answered.
+
 ### Sessions mode (`s`)
 
 Sessions mode lists the workspaces the backend knows about and lets you commit a

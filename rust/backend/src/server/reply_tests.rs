@@ -44,15 +44,15 @@ async fn an_ordered_job_that_waits_ten_seconds_is_answered_and_never_runs_and_th
         }
     };
     let (end_first, first_ends) = tokio::sync::oneshot::channel();
-    jobs.spawn_ordered(out_tx.clone(), 1, "probe.op".to_string(), job(1, Some(first_ends)));
-    jobs.spawn_ordered(out_tx.clone(), 2, "probe.op".to_string(), job(2, None));
+    jobs.spawn_ordered("probe".to_string(), out_tx.clone(), 1, "probe.op".to_string(), job(1, Some(first_ends)));
+    jobs.spawn_ordered("probe".to_string(), out_tx.clone(), 2, "probe.op".to_string(), job(2, None));
     let started = tokio::time::Instant::now();
     let reply = tokio::time::timeout(OFFLOOP_QUEUE_TIMEOUT * 6, out_rx.recv()).await.expect("answered within the bound").unwrap();
     assert_eq!(reply.0.id, 2);
     assert!(reply.0.payload["error"].as_str().is_some_and(|e| e.contains("probe.op timed out after")), "{}", reply.0.payload);
     assert!(started.elapsed() >= OFFLOOP_QUEUE_TIMEOUT, "answered before the bound: {:?}", started.elapsed());
 
-    jobs.spawn_ordered(out_tx, 3, "probe.op".to_string(), job(3, None));
+    jobs.spawn_ordered("probe".to_string(), out_tx, 3, "probe.op".to_string(), job(3, None));
     tokio::time::advance(std::time::Duration::from_secs(1)).await;
     assert!(ran.lock().unwrap().is_empty(), "the third ran before the first ended");
     end_first.send(()).unwrap();
