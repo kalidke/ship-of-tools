@@ -195,7 +195,9 @@ Beside the tree, the preview and the agent pane are replaced by one pane, titled
 home page (`[home] page`, [Configuration](../ref/config.md)) a second time, in a web view of its own, and tells it where the
 cursor is. The terminal of the agent pane is not resized and goes on running under it. On the row of the session you are in
 (the Sandbox holds it, and the cursor goes to it when you switch to it or start typing into it) the preview and the agent
-pane show as usual; on every other row the overview shows.
+pane show as usual; on every other row the overview shows. It never comes up over a pane you are typing in: while the keys
+are in the agent pane, or in the preview when it was showing, those panes stay, and the overview shows once the keys are
+back in the tree.
 
 The page is told the row in the address's fragment, once the cursor has stopped, and moves inside itself without loading
 again. The fragment is `#projects` on the `Projects` row, `#others` on `Others`, `#sandbox` on the `Sandbox`, a

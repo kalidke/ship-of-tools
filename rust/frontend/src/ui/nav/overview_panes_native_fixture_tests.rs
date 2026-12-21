@@ -1,0 +1,187 @@
+//! The overview and the panes it stands over, on the wiring of its own fixtures (`overview_wired`), most of them in a layout
+//! that has an agent pane beside the preview: what the overview covers and what it never comes up over, whose keys are whose,
+//! what the panes beneath it draw, what the page is told and when. A `State` exists only inside a native window; these run in
+//! the window_minimized target's fixtures child (`ui/app/native_children.rs`).
+
+use super::native_fixture_tests::{answer, Wired, A, B};
+use super::overview_fixture_tests::{at, chord_of, navigations, Views};
+use super::*;
+use crate::net::transport::SharedProjectsReply;
+use crate::ui::home::Event as HomeEvent;
+use crate::ui::home_drive::{native_fixture::URL, recorder::{Call, Probe}};
+use crate::ui::input::keybindings::Modifiers;
+use crate::ui::input::keypress::{page_chord, send_key};
+use crate::ui::persist::settings::PresetMode;
+use anyhow::ensure;
+use winit::event_loop::ActiveEventLoop;
+use winit::keyboard::{Key, NamedKey};
+
+const PRIMARY: Modifiers = Modifiers { ctrl: true, alt: false, shift: false, super_: false };
+
+/// The keys were given to the page at some point.
+fn given(probe: &Probe) -> bool {
+    probe.calls().contains(&Call::FocusView)
+}
+
+/// The first view's calls, or none where no view was made.
+fn probe_of(made: &Views) -> Option<Probe> {
+    made.borrow().first().map(|m| m.probe.clone())
+}
+
+impl State {
+    /// `overview_wired` in a layout with the navigation pane, the preview and the agent pane side by side: the laptop preset at
+    /// half the text size, which the fixtures' small window has the columns for.
+    fn overview_wide(&mut self, body: impl FnOnce(&mut Self, &mut Wired, &Views) -> anyhow::Result<()>) -> anyhow::Result<()> {
+        self.overview_wired(|s, w, made| {
+            let (preset, scale) = (s.settings.preset, s.canvas.text_scale_mult());
+            s.settings.preset = PresetMode::Laptop;
+            s.apply_text_scale(0.5);
+            s.projects_follow_shown_session();
+            let laid = s.redraw().and_then(|()| {
+                let (preview, llm) = (s.pane_rects.preview, s.pane_rects.llm);
+                ensure!(preview.width > 0 && llm.width > 0 && preview.x + preview.width + 1 == llm.x, "no agent pane beside the preview: {preview:?} {llm:?}");
+                ensure!(made.borrow().is_empty(), "the shown session's row made the overview's view");
+                Ok(())
+            });
+            s.nav.select(0);
+            let result = laid.and_then(|()| body(s, w, made));
+            s.settings.preset = preset;
+            s.apply_text_scale(scale);
+            result
+        })
+    }
+
+    /// One row of the chrome's text as the last frame drew it.
+    fn chrome_row(&self, row: u16) -> String {
+        let mut cells: Vec<(usize, String)> =
+            self.canvas.chrome().project_lines(0.0, 0.0, 1.0, 1.0).into_iter().filter(|l| l.y == f32::from(row)).map(|l| (l.x as usize, l.text)).collect();
+        cells.sort();
+        let mut text = String::new();
+        for (x, words) in cells {
+            let have = text.chars().count();
+            text.push_str(&" ".repeat(x.saturating_sub(have)));
+            text.push_str(&words);
+        }
+        text
+    }
+
+    /// A press of a window key through the window's key path.
+    fn overview_key(&mut self, event_loop: &ActiveEventLoop, key: NamedKey) {
+        send_key(self, event_loop, Key::Named(key), PRIMARY, false);
+    }
+
+    /// The row's file open in edit mode, with `text` in the buffer.
+    fn overview_edit(&mut self, text: &str) {
+        self.editor.arm_file("files:notes.txt".into());
+        let _ = self.editor.open_file("files:notes.txt", true, text.into(), "v".into());
+        self.rebuild_edit_preview();
+    }
+
+    /// The edit's text as the window shaped it.
+    fn overview_edited(&self) -> String {
+        self.editor.shaped().map(|s| s.buffer.lines.iter().map(|l| l.text().to_string()).collect::<Vec<_>>().join("\n")).unwrap_or_default()
+    }
+
+    /// The overview never comes up over a pane that has the keys: with the focus on the agent pane, or on the preview with a file
+    /// being edited in it, the panes stay and no page is given the keys, when the shown session's row goes with its computer's
+    /// connection (the hub, or another computer) and comes back, and when the home page's grant arrives with the cursor on a
+    /// project's row. The keys back in the tree bring the overview up, without them.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn the_overview_never_comes_up_over_a_pane_that_has_the_keys(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        for (what, host, slug, focus) in [
+            ("the hub's own session, the agent pane", A, "alpha", PaneFocus::Llm),
+            ("another computer's session, the agent pane", B, "cobalt", PaneFocus::Llm),
+            ("an edit in the preview", A, "alpha", PaneFocus::Preview),
+        ] {
+            self.overview_wide(|s, w, made| {
+                s.switch_to_workspace(host.to_string(), Some(slug.into()), None, false);
+                s.enter_mode(Mode::Projects);
+                s.projects_follow_shown_session();
+                if focus == PaneFocus::Preview {
+                    s.overview_edit("one\ntwo");
+                }
+                s.set_focus(focus);
+                s.redraw()?;
+                ensure!(!s.overview_shown(), "{what}: the shown session's row showed the overview");
+                let own = s.projects_cursor();
+                let mut still = |s: &mut State, when: &str| -> anyhow::Result<()> {
+                    s.redraw()?;
+                    s.redraw()?;
+                    ensure!(!s.overview_shown() && s.focus_prompts.focus() == focus, "{what}, {when}: the overview came up, the focus on {:?}", s.focus_prompts.focus());
+                    ensure!(!probe_of(made).is_some_and(|p| given(&p)), "{what}, {when}: a page was given the keys");
+                    ensure!(!s.chrome_row(0).contains("overview"), "{what}, {when}: the panes are titled {:?}", s.chrome_row(0));
+                    Ok(())
+                };
+                s.projects_connection(w, host, false)?;
+                ensure!(s.projects_cursor() != own, "{what}: the row stayed, so nothing is tried: {own}");
+                still(s, "the connection down")?;
+                s.projects_connection(w, host, true)?;
+                still(s, "the connection back")?;
+                s.editor.close();
+                s.set_focus(PaneFocus::NavTree);
+                s.overview_cursor("projects:t/delta")?;
+                s.redraw()?;
+                ensure!(s.overview_shown() && !probe_of(made).is_some_and(|p| given(&p)), "{what}: the keys back in the tree did not bring the overview up without them");
+                Ok(())
+            })?;
+        }
+        // the grant arriving while the person types to the agent, the cursor on a project's row
+        self.overview_wide(|s, _w, made| {
+            s.home = crate::ui::home::HomeBase::new();
+            s.overview_cursor("projects:t/delta")?;
+            s.set_focus(PaneFocus::Llm);
+            s.redraw()?;
+            s.home_event(HomeEvent::Granted(Ok(URL.to_string())));
+            s.redraw()?;
+            s.redraw()?;
+            ensure!(!s.overview_shown() && !probe_of(made).is_some_and(|p| given(&p)), "the grant brought the overview up over the agent pane");
+            // from the agent pane to the preview beside it, which stays, and to the tree, where the overview comes up
+            s.overview_key(event_loop, NamedKey::ArrowLeft);
+            s.redraw()?;
+            ensure!(s.focus_prompts.focus() == PaneFocus::Preview && !s.overview_shown(), "the move to the preview put the overview over it: {:?}", s.focus_prompts.focus());
+            s.overview_key(event_loop, NamedKey::ArrowLeft);
+            s.redraw()?;
+            ensure!(s.focus_prompts.focus() == PaneFocus::NavTree && s.overview_shown(), "the tree's focus did not bring the overview up: {:?}", s.focus_prompts.focus());
+            // the keys given to it are its own, in the frame that moves them and after
+            s.overview_key(event_loop, NamedKey::ArrowRight);
+            s.redraw()?;
+            s.redraw()?;
+            ensure!(s.overview_shown() && s.overview_has_keys() && s.focus_prompts.focus() == PaneFocus::Preview, "the overview went when it was given the keys");
+            Ok(())
+        })
+    }
+
+    /// With the `Projects` row closed, a switch of session and the typing burst open the way to the shown session's row as they do
+    /// with it open: the panes show, and every letter of the sentence goes to the agent.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn with_the_projects_row_closed_a_switch_and_a_sentence_reach_the_shown_session(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        self.overview_wide(|s, _w, made| {
+            for slug in ["bravo", "alpha"] {
+                s.switch_to_workspace(A.to_string(), Some(slug.into()), None, false);
+                s.enter_mode(Mode::Projects);
+            }
+            let shut = |s: &mut State| -> anyhow::Result<()> {
+                s.nav.select(0);
+                ensure!(s.nav.collapse_selected() && s.nav.tree().rows().len() == 1, "the root did not close: {:?}", s.projects_rows());
+                s.redraw()
+            };
+            shut(s)?;
+            s.switch_to_workspace(A.to_string(), Some("bravo".into()), None, false);
+            s.redraw()?;
+            ensure!(s.projects_cursor() == "sessions:host-a:bravo-session" && !s.overview_shown(), "after a switch the cursor is on {}", s.projects_cursor());
+
+            shut(s)?;
+            s.agent_pane.restore_snapshot_target(A.to_string(), Some("bravo-session".into()));
+            s.typing_burst.reset();
+            s.held_press.to_program = 0;
+            for c in "xyzzwvu".chars() {
+                page_chord(s, event_loop, sot_webview::Chord { ctrl: false, alt: false, shift: false, super_: false, key: sot_webview::ChordKey::Char(c) });
+                s.redraw()?;
+            }
+            ensure!(s.held_press.to_program == 3, "{} of the 3 letters after the burst went to the agent", s.held_press.to_program);
+            ensure!(s.projects_cursor() == "sessions:host-a:bravo-session", "after the sentence the cursor is on {}", s.projects_cursor());
+            ensure!(!s.overview_shown() && !probe_of(made).is_some_and(|p| given(&p)), "the page came up over the sentence, or was given the keys");
+            Ok(())
+        })
+    }
+}

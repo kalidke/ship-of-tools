@@ -4,6 +4,7 @@
 //! view. No `impl State` lives here (`overview_drive.rs`).
 
 use crate::ui::nav::TreeRow;
+use crate::ui::PaneFocus;
 use ratatui::layout::Rect;
 
 /// What the window does with the overview's view.
@@ -29,6 +30,8 @@ pub(in crate::ui) struct Overview {
     said: bool,
     /// The overview had the keys at the last look.
     keys: bool,
+    /// The right side was the overview's when the window last looked: a focus on the preview is then the overview's.
+    up: bool,
 }
 
 impl Overview {
@@ -46,6 +49,22 @@ impl Overview {
     /// Why the view ended or could not be made, until the mode is entered again.
     pub(in crate::ui) fn ended(&self) -> Option<&str> {
         self.ended.as_deref()
+    }
+
+    /// Whether the right side is the overview's, on a row that asks for it: it comes up only while the focus is in neither pane
+    /// it would cover, so never over a pane that has the keys. The agent pane it covers is never the overview's, and the
+    /// preview is where the overview was already up when the focus came there.
+    pub(in crate::ui) fn is_up(&self, focus: PaneFocus, covers_agent: bool) -> bool {
+        match focus {
+            PaneFocus::Preview => self.up,
+            PaneFocus::Llm => !covers_agent,
+            PaneFocus::NavTree | PaneFocus::Repl => true,
+        }
+    }
+
+    /// What the right side is `now`, which a focus that then goes to the preview keeps.
+    pub(in crate::ui) fn looked(&mut self, now: bool) {
+        self.up = now;
     }
 
     /// The overview's keys are `now`: true when they have just left it.

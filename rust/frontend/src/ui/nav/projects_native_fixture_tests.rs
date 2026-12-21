@@ -255,7 +255,7 @@ impl State {
     }
 
     /// A computer's connection going down or coming up, through the window's own event queue.
-    fn projects_connection(&mut self, wired: &Wired, host: &str, up: bool) -> anyhow::Result<()> {
+    pub(super) fn projects_connection(&mut self, wired: &Wired, host: &str, up: bool) -> anyhow::Result<()> {
         let event = if up {
             IncomingEvt::Connected {
                 session_id: "session".into(),
@@ -268,7 +268,7 @@ impl State {
                 repl_running: Vec::new(),
                 repl_text: Vec::new(),
                 posts_as_person: false,
-                keeps_page_slots: false,
+                keeps_page_slots: true,
                 keeps_projects: false,
             }
         } else {

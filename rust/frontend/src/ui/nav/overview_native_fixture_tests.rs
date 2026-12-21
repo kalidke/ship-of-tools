@@ -16,21 +16,21 @@ use anyhow::ensure;
 use winit::event_loop::ActiveEventLoop;
 use winit::keyboard::{Key, NamedKey};
 
-type Views = std::rc::Rc<std::cell::RefCell<Vec<Made>>>;
+pub(super) type Views = std::rc::Rc<std::cell::RefCell<Vec<Made>>>;
 
 /// The page of the preview's `a.html`, as the grant gave it.
 const PAGE: &str = "http://127.0.0.1:1236/nonce/a.html";
 
 /// Every address the view was sent, in order.
-fn navigations(probe: &Probe) -> Vec<String> {
+pub(super) fn navigations(probe: &Probe) -> Vec<String> {
     probe.calls().into_iter().filter_map(|c| if let Call::Navigate(url) = c { Some(url) } else { None }).collect()
 }
 
-fn at(fragment: &str) -> String {
+pub(super) fn at(fragment: &str) -> String {
     format!("{URL}#{fragment}")
 }
 
-fn chord_of(made: &Views, key: sot_webview::ChordKey) -> Option<usize> {
+pub(super) fn chord_of(made: &Views, key: sot_webview::ChordKey) -> Option<usize> {
     made.borrow()[0].chords.iter().position(|c| c.key == key && !c.ctrl && !c.alt && !c.shift && !c.super_)
 }
 
@@ -38,7 +38,7 @@ impl State {
     /// Projects mode on `host-a`, the hub, with the home page granted, the tree's answer held, the cursor on the root row with
     /// the keys in the navigation pane, `alpha` of `host-a` the shown session and a recording view for the overview, which
     /// no frame has yet asked for. `body` runs and the window is put back as it was.
-    fn overview_wired(&mut self, body: impl FnOnce(&mut Self, &mut Wired, &Views) -> anyhow::Result<()>) -> anyhow::Result<()> {
+    pub(super) fn overview_wired(&mut self, body: impl FnOnce(&mut Self, &mut Wired, &Views) -> anyhow::Result<()>) -> anyhow::Result<()> {
         self.projects_wired(A, |s, w| {
             s.note_page_slots(&A.to_string(), true);
             s.home_event(crate::ui::home::Event::Granted(Ok(URL.to_string())));
@@ -58,7 +58,7 @@ impl State {
     }
 
     /// The cursor on the row with this id.
-    fn overview_cursor(&mut self, id: &str) -> anyhow::Result<()> {
+    pub(super) fn overview_cursor(&mut self, id: &str) -> anyhow::Result<()> {
         ensure!(
             self.projects_cursor_on_row(id),
             "no row {id}: {:?}",
@@ -68,13 +68,13 @@ impl State {
     }
 
     /// A frame after the cursor has sat still for the debounce: what is given at a settle is given now.
-    fn overview_settle(&mut self) -> anyhow::Result<()> {
+    pub(super) fn overview_settle(&mut self) -> anyhow::Result<()> {
         self.nav_cursor.settled((self.nav.mode(), self.nav.tree().selected()), std::time::Duration::ZERO);
         self.redraw()
     }
 
     /// The reads of the project tree the hub was sent, each with the revision it carried.
-    fn overview_reads(w: &mut Wired) -> Vec<Option<u64>> {
+    pub(super) fn overview_reads(w: &mut Wired) -> Vec<Option<u64>> {
         Self::projects_reads(&mut w.sent[0])
     }
 
@@ -293,7 +293,7 @@ impl State {
     }
 
     /// `Primary+ArrowRight` from the navigation pane gives the overview the keys, which the page is told in its address;
-    /// `Primary+ArrowLeft` and Escape give them back, and a focus on the agent pane under the overview is the overview's keys.
+    /// `Primary+ArrowLeft` and Escape give them back, and the two panes under it are one step of the focus.
     #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
     pub(in crate::ui) fn primary_arrows_move_the_keys_between_the_tree_and_the_overview_and_escape_gives_them_back(
         &mut self,
@@ -318,15 +318,17 @@ impl State {
             ensure!(probe.calls().iter().rev().find(|c| matches!(c, Call::FocusView | Call::FocusParent)) == Some(&Call::FocusParent), "the window did not take the keys back");
             s.redraw()?;
             ensure!(navigations(&probe).last() == Some(&at("projects")) && navigations(&probe).len() == 2, "the keys' return was not told: {:?}", navigations(&probe));
-            // the agent pane under the overview is the overview's: the page has the keys, and the left arrow leaves it for the tree
+            // with the agent pane under it the overview is one column: right gives it the keys, and left leaves it for the tree
             // (the fixture's window lays out no agent pane, so the rectangle beside the preview is set, and no frame follows)
             let preview = s.pane_rects.preview;
             s.pane_rects.llm = ratatui::layout::Rect { x: preview.x + preview.width + 1, width: 30, ..preview };
-            s.set_focus(PaneFocus::Llm);
-            ensure!(s.overview_has_keys(), "a focus on the covered agent pane is not the overview's keys");
+            send_key(s, event_loop, Key::Named(NamedKey::ArrowRight), primary, false);
+            ensure!(s.focus_prompts.focus() == PaneFocus::Preview && s.overview_has_keys(), "the right arrow over the two panes went to {:?}", s.focus_prompts.focus());
             ensure!(s.help_context().web_page && s.help_context().pane == crate::ui::input::help::Pane::Preview, "the help context does not say a page has the keys");
+            send_key(s, event_loop, Key::Named(NamedKey::ArrowRight), primary, false);
+            ensure!(s.focus_prompts.focus() == PaneFocus::Preview, "the right arrow from the overview went to the pane under it: {:?}", s.focus_prompts.focus());
             send_key(s, event_loop, Key::Named(NamedKey::ArrowLeft), primary, false);
-            ensure!(s.focus_prompts.focus() == PaneFocus::NavTree, "the left arrow from the covered agent pane went to {:?}", s.focus_prompts.focus());
+            ensure!(s.focus_prompts.focus() == PaneFocus::NavTree, "the left arrow from the overview went to {:?}", s.focus_prompts.focus());
             s.pane_rects.llm = ratatui::layout::Rect::default();
             // Escape told by the page, the keys in it
             s.set_focus(PaneFocus::Preview);

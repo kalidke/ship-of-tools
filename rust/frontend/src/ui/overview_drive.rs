@@ -29,9 +29,14 @@ impl State {
     }
 
     /// The decider: in Projects mode, with an overview that can show, the right side shows it on every row but the shown
-    /// session's own, where it shows the panes.
+    /// session's own, where it shows the panes; and it never comes up over a pane that has the keys (`Overview::is_up`).
     pub(in crate::ui) fn overview_wanted(&self) -> bool {
-        self.nav.mode() == Mode::Projects && self.overview_unavailable().is_none() && !self.cursor_on_shown_session()
+        // A layout with no preview (the agent pane maximized) counts as covered, so its end shows the panes from its first frame.
+        let (cells, covers_agent) = self.overview_cells();
+        self.nav.mode() == Mode::Projects
+            && self.overview.is_up(self.focus_prompts.focus(), covers_agent || cells.width == 0)
+            && self.overview_unavailable().is_none()
+            && !self.cursor_on_shown_session()
     }
 
     /// The overview's view shows now.
@@ -61,13 +66,9 @@ impl State {
         overview::overview_rect(self.pane_rects.preview, self.pane_rects.llm)
     }
 
-    /// The overview has the keys while the focus is on a pane it covers.
+    /// The overview has the keys while the focus is on the preview's place, which is the overview's while it is up.
     pub(in crate::ui) fn overview_has_keys(&self) -> bool {
-        self.overview_wanted() && self.overview_covers(self.focus_prompts.focus())
-    }
-
-    fn overview_covers(&self, focus: PaneFocus) -> bool {
-        focus == PaneFocus::Preview || (focus == PaneFocus::Llm && self.overview_cells().1)
+        self.focus_prompts.focus() == PaneFocus::Preview && self.overview_wanted()
     }
 
     /// `(None, Some(keys))` for the chrome: the overview is drawn as one pane, and whether it has the keys.
@@ -76,18 +77,17 @@ impl State {
     }
 
     /// The spatial columns as the focus moves over them: the panes the overview covers are one column, where the first of them
-    /// stands, so the focus is on the preview's slot there (a focus on the agent pane under the overview moves to it).
+    /// stands, so the focus is on the preview's slot there. What is up as the focus moves is what a move to the preview finds.
     pub(in crate::ui) fn overview_columns(&mut self, mut columns: Vec<crate::ui::persist::settings::Slot>) -> Vec<crate::ui::persist::settings::Slot> {
         use crate::ui::persist::settings::Slot;
-        if !self.overview_wanted() || !self.overview_cells().1 || !columns.contains(&Slot::Preview) {
+        let up = self.overview_wanted();
+        self.overview.looked(up);
+        if !up || !self.overview_cells().1 || !columns.contains(&Slot::Preview) {
             return columns;
         }
         let first = columns.iter().position(|s| matches!(s, Slot::Preview | Slot::Llm)).unwrap_or(0);
         columns.retain(|s| !matches!(s, Slot::Preview | Slot::Llm));
         columns.insert(first, Slot::Preview);
-        if self.focus_prompts.focus() == PaneFocus::Llm {
-            self.set_focus(PaneFocus::Preview);
-        }
         columns
     }
 
@@ -101,6 +101,8 @@ impl State {
     /// need, or sent to the home base's address when that is another than the one it holds. Where the keys left the overview
     /// the hub is read again.
     pub(in crate::ui) fn sync_overview(&mut self) {
+        let up = self.overview_wanted();
+        self.overview.looked(up);
         if self.nav.mode() != Mode::Projects {
             if self.overview.left() {
                 self.overview_page.blank();
@@ -162,8 +164,7 @@ impl State {
         if at.is_some() {
             self.pane_page.place(None);
         }
-        let focus_here = wanted && self.overview_covers(self.focus_prompts.focus());
-        self.overview_page.settle(pane_rect(overview), at, focus_here);
+        self.overview_page.settle(pane_rect(overview), at, self.overview_has_keys());
         self.place_pane_page(show_web && !wanted, preview, dialog, help);
     }
 }

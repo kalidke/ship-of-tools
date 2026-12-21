@@ -102,8 +102,8 @@ impl State {
         self.window.request_redraw();
     }
 
-    /// In this mode the cursor goes to the row of the session the window shows, in the Sandbox, which opens (and the
-    /// computer's row beneath it), so its panes show. Where the tree lists no row for the session the cursor stays.
+    /// In this mode the cursor goes to the row of the session the window shows, in the Sandbox, which opens (with the root
+    /// above it and the computer's row beneath it), so its panes show. Where the tree lists no row for the session the cursor stays.
     pub(in crate::ui) fn projects_follow_shown_session(&mut self) {
         if self.nav.mode() != Mode::Projects {
             return;
@@ -113,7 +113,7 @@ impl State {
             Some((computer.row.id.clone(), session.id.clone()))
         });
         let Some((computer, session)) = found else { return };
-        self.rebuild_projects_rows(&[projects::SANDBOX_ID.to_string(), computer], None);
+        self.rebuild_projects_rows(&[projects::ROOT_ID.to_string(), projects::SANDBOX_ID.to_string(), computer], None);
         self.projects_cursor_on_row(&session);
     }
 
@@ -199,3 +199,8 @@ mod native_fixture_tests;
 #[cfg(all(test, feature = "test-window-progress"))]
 #[path = "overview_native_fixture_tests.rs"]
 mod overview_fixture_tests;
+
+/// The overview and the panes it stands over, in a layout that has an agent pane.
+#[cfg(all(test, feature = "test-window-progress"))]
+#[path = "overview_panes_native_fixture_tests.rs"]
+mod overview_panes_fixture_tests;

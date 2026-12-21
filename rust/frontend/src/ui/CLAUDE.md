@@ -2337,7 +2337,12 @@ the glue (the ask, the install, expanding a row, the keys). Rules, each with its
   page's; each kept to one `PaneView`). Rule 1, the decider: on every row of this mode but the shown session's own, the panes
   the overview covers show the overview, and on the shown session's row they show the session's panes
   (`State::overview_wanted`: the mode is Projects, an overview can be shown, and the cursor is not on a session row whose host and
-  slug, or host and listed identity, are the shown session's, since the window holds it by either, `is_shown_session`). Where no overview can be shown the panes show on every row and the status line says why once for each entry to the mode: no view can be made on this window, no `[home] page`, the hub's daemon keeps
+  slug, or host and listed identity, are the shown session's, since the window holds it by either, `is_shown_session`). It never comes
+  up over a pane that has the keys, whatever moved the cursor's row or made an overview possible (a computer's connection that ended
+  took the row away, the home page's grant arrived, a sentence typed in the tree moved the focus): with the focus on the agent pane it would
+  cover the panes show on every row, and with the focus on the preview what was up when the focus came there stays
+  (`Overview::is_up`; `looked` keeps what each frame and each move of the focus found). The focus back in the tree, or in the drawer,
+  brings the overview up. Where no overview can be shown the panes show on every row and the status line says why once for each entry to the mode: no view can be made on this window, no `[home] page`, the hub's daemon keeps
   no place for a page, the grant is not given or was refused, the view could not be made, or the view ended (`overview_unavailable`).
   Rule 2, one view at a time: the home base's page, the preview's page and the overview never show together, and each show hides
   the other two first (`State::place_views` is the one place any of them is placed; the home key hides the other two before the
@@ -2358,15 +2363,14 @@ the glue (the ask, the install, expanding a row, the keys). Rules, each with its
   frame titled `overview` with no divider, and it is hidden wherever the preview's page would be (`pane_page_bounds`: a dialog,
   a help box over it, no area). Rule 7, the keys: `Primary+ArrowRight` from the tree gives the overview the keys and
   `Primary+ArrowLeft` or Escape, as typed in the preview pane (a layer of the layout is undone first), gives them back; the panes
-  the overview covers are one column of the focus (`overview_columns`), a focus on the agent pane under it is the overview's keys,
-  the overview's view passes the preview page's chords (`Context::web_chords`) and no other key, and the help context says a page has
+  the overview covers are one column of the focus (`overview_columns`), the preview's; the overview's view passes the preview page's chords (`Context::web_chords`) and no other key, and the help context says a page has
   the keys. Rule 8, the hub is read (`shared.projects` with the revision held) when the keys leave the overview, one frame
   after, and after each select the window applies. Rule 11, a page's `select` (the daemon sends the window `projects_select
   {node, open}`; `FeCommand::ProjectsSelect`, which no command file can name) is applied only by the window it is directed at, in this mode,
   while the overview shows: an empty node puts the cursor on the root row; any other opens the way to the node's first path
   in the tree's order (`ProjectsView::select`), sets its row open or closed as asked and puts the cursor on it, without moving the focus;
   a node the held answer does not list moves nothing. Rule 12, in this mode every change of the shown session, a switch or the
-  typing burst's move to the agent pane, puts the cursor on its row in the Sandbox, opening the Sandbox and its computer's row
+  typing burst's move to the agent pane, puts the cursor on its row in the Sandbox, opening the root, the Sandbox and its computer's row
   (`projects_follow_shown_session`); where the tree lists no row for it the cursor stays. A switch to a session the window has not
   been in restores that session's mode, which is Files at a first visit, so the cursor follows only where the mode stays
   Projects. Rule 13, `sot-fe shown` reports the preview covered while the overview shows (`shown_covered`). Tests (native State
@@ -2380,6 +2384,10 @@ the glue (the ask, the install, expanding a row, the keys). Rules, each with its
   `the_overview_is_one_pane_titled_overview_and_resizes_no_terminal`,
   `primary_arrows_move_the_keys_between_the_tree_and_the_overview_and_escape_gives_them_back` (with the `&keys` leg),
   `the_overview_passes_the_preview_pages_chords_and_tab_stays_the_pages`,
+  `the_overview_never_comes_up_over_a_pane_that_has_the_keys` (in `nav/overview_panes_native_fixture_tests.rs`, as the tests of the panes under
+  the overview are, in a layout with an agent pane: the shown session's connection down and up, on the hub and on another computer, an edit in
+  the preview, the grant arriving while the person types),
+  `with_the_projects_row_closed_a_switch_and_a_sentence_reach_the_shown_session`,
   `the_hub_is_read_when_the_keys_leave_the_overview_and_after_a_select`,
   `a_select_from_the_page_moves_the_cursor_of_its_own_window_only`,
   `a_select_opens_the_first_path_in_the_trees_order_and_sets_the_row_open_or_closed` (`projects_tests.rs`),
@@ -2396,7 +2404,8 @@ the glue (the ask, the install, expanding a row, the keys). Rules, each with its
   and the status line says so once for each entry. A page hears no `focus` or `blur` under the Linux helper in a virtual display with
   no window manager (webview's limits), so the page is told where the keys are by the `&keys` of its address, which a window
   manager does not change; the page's own use of `focus` is not measured under a window manager. The hub is read one frame after the keys leave the overview,
-  not in the frame that moves them. The mode lists the shared workspace only: with none joined it holds the status words and the
+  not in the frame that moves them. A connection that comes back brings the shown session's row back and not the cursor, which stays where the
+  row's going left it, so the overview is up for another row once the focus is in the tree. The mode lists the shared workspace only: with none joined it holds the status words and the
   Sandbox. The native fixtures run in the hosted run and the release gate, not in the local gate; no person has used
   the overview in a window.
 
