@@ -640,7 +640,8 @@ Launch (`launch-sot.sh`, the rendered `sot-launch`, `lib/sot-daemon.sh`, `launch
   remote texts and the detached start. Where the kernel refuses that namespace, as a container may, those cases print
   SKIP and only the forced cases and the macOS test stand. The real trigger on macOS is proven only by
   `unix_tests::an_icon_started_by_macos_leaves_the_windows_output_in_the_log_file`, which runs on the hosted macOS jobs:
-  `open -n -W` on a bundle made from `app_bundle`'s own texts starts the real rendered wrapper, and a direct start and a
+  `open -n` on a bundle made from `app_bundle`'s own texts starts the real rendered wrapper (the test waits on the log
+  file's last line, not on `open -W`, which fails for an app that has already ended), and a direct start and a
   detached start of the same wrapper leave the caller's output alone. No person's Mac has run it. On Linux the
   desktop entry's program keeps its streams as the desktop gives them, the desktop session's log, and rotating that is
   out of scope.

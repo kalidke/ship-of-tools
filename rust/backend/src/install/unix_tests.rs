@@ -495,7 +495,7 @@ fn read(p: &Path) -> String {
     std::fs::read_to_string(p).unwrap_or_default()
 }
 
-/// The icon, as macOS runs it, and the trigger itself (no forcing): `open -W` on a bundle that holds `app_bundle`'s own
+/// The icon, as macOS runs it, and the trigger itself (no forcing): `open -n` on a bundle that holds `app_bundle`'s own
 /// program and Info.plist starts the real rendered wrapper from LaunchServices, which gives it the app's identifier
 /// in `__CFBundleIdentifier` and launchd as its parent (`exec` keeps both through the stand-in `sot-launch`), and the
 /// window's output ends in the log file beside the daemon's log. The same wrapper started directly by this test has
@@ -534,9 +534,15 @@ fn an_icon_started_by_macos_leaves_the_windows_output_in_the_log_file() {
     assert_eq!(read(&caller), "window out\nwindow err\n", "a detached start keeps its output in the caller's file");
     assert!(!state.join("frontend.log").exists(), "and leaves no log file");
     // `-n`: a new instance of this bundle, whatever else is registered under its identifier.
-    let opened = sot_platform::test_wait::run_within(Command::new("open").arg("-n").arg("-W").arg(&app), std::time::Duration::from_secs(90));
-    opened.ok();
-    assert_eq!(read(&state.join("frontend.log")), "window out\nwindow err\n", "an icon start leaves its log beside the daemon's");
+    // Not `open -W`: the app ends at once, and `-W` fails when it registers its wait on a process that has already ended.
+    // The log file's last line is the event waited on.
+    sot_platform::test_wait::run_within(Command::new("open").arg("-n").arg(&app), std::time::Duration::from_secs(90)).ok();
+    let log = state.join("frontend.log");
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(90);
+    while !read(&log).contains("window err\n") && std::time::Instant::now() < until {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    assert_eq!(read(&log), "window out\nwindow err\n", "an icon start leaves its log beside the daemon's");
 }
 
 /// The web view helper is in a Linux pack only: a pack that has it puts it beside `sot` (and keeps the one it replaces as
