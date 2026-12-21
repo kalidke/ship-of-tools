@@ -6,7 +6,7 @@ use sot_protocol::op;
 use sot_protocol::reply::HandlerOutput;
 use sot_protocol::{Frame, SessionWidgetReq, SessionWidgetRes};
 
-use crate::rows::{row_or_reply, Workspaces};
+use crate::rows::Workspaces;
 
 fn refused(req_id: u64, code: &str, words: &str) -> HandlerOutput {
     vec![(Frame::res(req_id, op::SESSION_WIDGET, json!({ "error": words, "code": code })), None)]
@@ -28,9 +28,9 @@ pub(crate) fn handle_session_widget(req_id: u64, payload: serde_json::Value, wor
         Ok(req) => req,
         Err(e) => return Ok(refused(req_id, "bad_request", &format!("session.widget: {e}"))),
     };
-    let ws = match row_or_reply(workspaces, Some(&req.by.row), req_id, op::SESSION_WIDGET) {
-        Ok(ws) => ws,
-        Err(reply) => return Ok(reply),
+    // The row's name in words, as the caller wrote it: `row_or_reply` would print the `Option` it was given.
+    let Some(ws) = workspaces.resolve(Some(&req.by.row)) else {
+        return Ok(refused(req_id, "unknown_workspace", &format!("unknown workspace: {}", req.by.row)));
     };
     match (req.set, req.clear) {
         (Some(set), false) => match ws.set_widget(set, now_secs()) {

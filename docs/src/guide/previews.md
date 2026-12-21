@@ -153,7 +153,8 @@ const answer = await response.json();
 `handle`, `host`, `repo`, `row`, `state`, `summary`, `question`, `options` (objects with `key` and `text`), `recommend`,
 `page`, `waiting`, `status_at` and `last_seen`, and a `widget` while the session has one ([A session's job on a page](#A-session's-job-on-a-page)). An absent string is empty, and `row` is empty for a session outside any
 row. A question's `Options:`, `Recommend` and `Page:` parts are separated into those fields; `page` is only a question's decision page, and a `Page:` on any other line offers nothing. Only this daemon's host
-entries are listed. An unreadable or damaged registry answers 500 `handler_error`; an empty `rows` array means a
+entries are listed, and then each session of another computer that a window connected to both computers declared: its
+`host` is that computer, its `row` is empty and it carries no question parts. An unreadable or damaged registry answers 500 `handler_error`; an empty `rows` array means a
 successful read found no sessions of this daemon.
 
 Post `{verb: "goto", handle: "session-handle"}` to switch the window that opened the page to that row. Post
@@ -299,8 +300,20 @@ is refused for how often a job sets it. The widget is kept in memory by the comp
 gone when the session ends or that computer's daemon restarts; its time is that computer's clock.
 
 The window draws no widget. A page that reads `states` (see [A page that acts](#A-page-that-acts)) finds it on the
-session's entry, as `{label, at, form, ...}` with `at` in Unix seconds, and draws it itself. For a session on
-another computer, the entry reaches the hub's `states` only while a window is connected to both computers, and it can be
+session's entry as `widget`, and draws it itself. A widget has a `label`, the daemon's clock at the last set as `at` in Unix
+seconds, a `form`, and the members of its form:
+
+| `form` | members | what it is |
+|---|---|---|
+| `value` | `text`, and `unit` when one was given | a short text, at most 40 characters |
+| `progress` | `value` and `of`, both numbers | how far a job is; `of` may be 0, so a page divides with care |
+| `series` | `points`, and `unit` when one was given | the last 120 numbers in the order they were added; the list may be shorter |
+
+For example `{"form": "progress", "label": "epoch", "at": 1767225600, "value": 3, "of": 10}`. A later release may add a form: draw
+the forms you know and skip a widget whose `form` you do not. The entry has no `widget` key when the session has set none
+or has cleared it.
+
+For a session on another computer, the entry reaches the hub's `states` only while a window is connected to both computers, and it can be
 about 3 seconds behind plus the time of two round trips. The command prints nothing when the widget was kept. It exits 2,
 with the usage, only for a command line it cannot read, such as an unknown form or a missing argument. Everything else exits
 0, so a job under `set -e` is never ended by what it measured: a word that is not a finite number (`nan`, `inf`) is left out of

@@ -185,3 +185,30 @@ async fn the_list_says_each_rows_last_activity() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// The widget a session set is on its row's `workspace.list` entry, which is what a window declares to another computer's
+/// daemon, and on no other row's; a row no session runs in has none.
+#[tokio::test]
+async fn the_list_entry_carries_the_widget_a_session_set() {
+    use crate::rows::workspace::{Observation, Phase, SupervisorIdentity};
+    use sot_protocol::{WidgetForm, WidgetSet};
+    let _guard = guarded();
+    let dir = std::env::temp_dir().join(format!("sot-list-widget-test-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::env::set_var("SOT_COMM_HOME", &dir);
+    let workspaces = Workspaces::new();
+    let running = workspaces.insert(Workspace::from_label("running", std::path::PathBuf::from("/p/running"), false, "claude".into(), "running-h".into(), String::new()));
+    workspaces.insert(Workspace::from_label("idle", std::path::PathBuf::from("/p/idle"), false, "claude".into(), "idle-h".into(), String::new()));
+    let observation = Observation::Phase { phase: Phase::Ready, supervisor: SupervisorIdentity { pid: 7, created: 7 }, run: Some(uuid::Uuid::from_u128(1)) };
+    assert!(running.apply_phase_observation(observation));
+    let set = WidgetSet { label: "epoch".into(), form: WidgetForm::Progress { value: 3.0, of: 10.0 } };
+    assert!(running.set_widget(set, 1_700_000_000).expect("a running session").is_some());
+
+    let out = handle_workspace_list(1, json!({}), &workspaces, &no_pluto()).await.expect("handler must not error");
+    let payload = out[0].0.payload.clone();
+    let entries = payload["workspaces"].as_array().unwrap();
+    let entry = |slug: &str| entries.iter().find(|e| e["slug"] == slug).unwrap_or_else(|| panic!("{slug} is listed"));
+    assert_eq!(entry("running")["widget"], json!({"form": "progress", "label": "epoch", "at": 1_700_000_000u64, "value": 3.0, "of": 10.0}));
+    assert!(entry("idle").get("widget").is_none(), "a row no session runs in has none: {}", entry("idle"));
+    let _ = std::fs::remove_dir_all(&dir);
+}

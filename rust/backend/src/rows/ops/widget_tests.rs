@@ -214,6 +214,15 @@ fn a_widget_is_gone_after_the_session_ends_or_runs_again_and_at_the_rows_removal
     assert_eq!(ask(&rows, json!({"by": {"row": ""}, "clear": true}))["code"], "unknown_workspace", "an empty name is no row, never the default");
 }
 
+/// A name no row holds is refused in plain words, naming it as the caller wrote it (a job meets this line after its row was
+/// removed and made again).
+#[test]
+fn a_set_for_a_row_that_is_not_there_names_it_plainly() {
+    let rows = Workspaces::new();
+    let reply = ask(&rows, json!({"by": {"row": "ws-nope"}, "set": {"form": "value", "label": "l", "text": "t"}}));
+    assert_eq!(reply, json!({"error": "unknown workspace: ws-nope", "code": "unknown_workspace"}));
+}
+
 /// What the handler refuses by its form: neither or both of `set` and `clear`, and a form it does not know.
 #[test]
 fn a_request_that_is_not_exactly_a_set_or_a_clear_is_refused() {

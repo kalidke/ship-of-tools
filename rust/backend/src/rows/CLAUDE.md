@@ -663,7 +663,7 @@ wilt and the window's state order read it, never the new time.
   ...}}` or `{"by": {"row"}, "clear": true}`. The request's only name is the asker's own row (`$SOT_WORKSPACE_ID`), so it
   has no member that names another session; the daemon does not check who sent it, as a chat post's name is not
   checked (attribution among one account's programs, not a security boundary). The daemon keeps the latest widget in
-  memory in the row (`Workspace::widget`, a `WidgetCell` behind its own lock), beside the work-state and not in it:
+  memory in the row (`Workspace::widget`, a `WidgetCell` behind its own lock: the row's guard serializes its start and end, which an inline op must not wait on), beside the work-state and not in it:
   nothing writes it to a file or to the registry, which is not written at a job's pace, and a set or a clear changes no
   work-state, mark, card, notice, input time (the recent order) or phase. `at` is the daemon's clock at the set, never the
   caller's. No set is refused for its pace or its length: the wire type's one function of bounds
@@ -685,8 +685,12 @@ wilt and the window's state order read it, never the new time.
   `a_thousand_sets_in_a_row_are_none_refused_and_the_last_is_kept`,
   `a_series_grows_to_its_last_120_and_starts_over_when_label_unit_form_or_clear_changes`,
   `a_widget_is_gone_after_the_session_ends_or_runs_again_and_at_the_rows_removal`,
-  `a_request_that_is_not_exactly_a_set_or_a_clear_is_refused` and `a_set_changes_no_work_state_and_no_recent_order`
-  (the poll's widget comparison included). Limits: a row that passes through a phase other than Ready on one run (the
+  `a_request_that_is_not_exactly_a_set_or_a_clear_is_refused`, `a_set_for_a_row_that_is_not_there_names_it_plainly` (a
+  name no row holds is refused as `unknown workspace: <name>`, the name as the caller wrote it) and
+  `a_set_changes_no_work_state_and_no_recent_order` (the poll's widget comparison included); the widget on the
+  `workspace.list` entry, which is what a window declares to another computer's daemon, by `ops/list.rs`'s
+  `agent_str_host_filter_tests::the_list_entry_carries_the_widget_a_session_set`; and the pace, by the poll's
+  `a_widget_set_before_every_tick_is_told_once_in_two_ticks` (`poll::compares_widgets`). Limits: a row that passes through a phase other than Ready on one run (the
   supervisor unreachable for a moment) shows none for that time and its widget returns with the same run; a series is
   lost with the daemon, and a job's next set starts it again.
 - Limits: a row whose supervisor was started by an install older than the capsule's field reports no input time and is

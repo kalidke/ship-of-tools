@@ -20,6 +20,11 @@ const EVERY: Duration = Duration::from_millis(1500);
 /// window list the computer again.
 const WIDGET_EVERY_TICKS: u64 = 2;
 
+/// Whether the poll's `tick`th tick (counted from 1) compares widgets: every [`WIDGET_EVERY_TICKS`]th.
+pub(crate) fn compares_widgets(tick: u64) -> bool {
+    tick % WIDGET_EVERY_TICKS == 0
+}
+
 /// What each of `rows` shows, by id: the one read ([`shown_of`]) the list makes too, so the poll publishes exactly when
 /// what the window would show changed, and never for another host's entry or a field the window does not show.
 pub(crate) fn project(rows: &[Arc<Workspace>], agents: Option<&Value>, host: &str) -> Vec<(String, Shown)> {
@@ -79,7 +84,7 @@ pub(crate) async fn run(workspaces: Workspaces, tx: broadcast::Sender<WorkspaceC
             Ok(Some(agents)) => Some(project(&rows, Some(&agents), &crate::rows::store::declared_host())),
             _ => None,
         };
-        let widgets = (ticks % WIDGET_EVERY_TICKS == 0).then(|| widgets_of(&rows));
+        let widgets = compares_widgets(ticks).then(|| widgets_of(&rows));
         if changed(&mut seen, shown, typed_of(&rows), widgets) {
             let _ = tx.send(WorkspaceChanged { action: "agent_state".into(), slug: String::new(), workspace_id: String::new() });
         }

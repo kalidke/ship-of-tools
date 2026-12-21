@@ -83,3 +83,16 @@ fn the_wakes_withheld_mark_alone_refreshes_the_list() {
     rows[0].set_mail_withheld(None);
     assert_eq!(before, project(&rows, Some(&entry), "here"));
 }
+
+/// A job that sets its widget before every tick (a change each 1.5 s) tells its windows at most once in 3 s: only every
+/// second tick compares widgets, the first of those taking the baseline, and the ticks between them tell nothing.
+#[test]
+fn a_widget_set_before_every_tick_is_told_once_in_two_ticks() {
+    use sot_protocol::{Widget, WidgetForm};
+    let widget_at = |tick: u64| vec![("x".to_string(), Some(Widget { label: "l".into(), at: tick, form: WidgetForm::Progress { value: tick as f64, of: 100.0 } }))];
+    let mut seen = Seen::default();
+    let told: Vec<u64> = (1..=8)
+        .filter(|&tick| changed(&mut seen, None, vec![("x".into(), 0)], compares_widgets(tick).then(|| widget_at(tick))))
+        .collect();
+    assert_eq!(told, vec![4, 6, 8], "ticks 2, 4, 6 and 8 compare; 2 takes the baseline");
+}
