@@ -4130,3 +4130,24 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       records 2, the first hosted run 22, reading it and the test's fix 9, the second gate and hosted run 21, the
       push 1), past the hour this page's standard gives a code change, by the first hosted run's two reds on tests
       the change does not touch.
+- Codex sessions on Windows, 2026-12-20, nineteen commits: eighteen by the Codex session in a row of its own, built
+    over the day in six landings from written briefs, each read by a Claude reviewer with no blocker left open,
+    and the records. The building of the six landings is not timed here; what follows is the landing.
+    - The work stood on a branch cut before the day's other landings, green in the hosted Rust and Julia runs,
+      and run by no real Codex on a Windows computer. The maintaining session asked the maintainer how its first
+      real run should happen, and he ruled at 21:40 that finished work goes into the candidate, which is the
+      real-world test. The brief to move the branch onto `main` went out at 21:42; 23 files had changed on both
+      sides, among them the wake, the session list, the workspace op and the status words. The Codex session's
+      report came at 22:02: all eighteen commits kept, none squashed, with what it kept of each side and its
+      checks on Linux.
+    - GitHub refused the login stored on the shared home from some time between 21:33 and 21:54 until the
+      maintainer authorized a new one at 22:03, so the moved branch was pushed at 22:07, and its hosted Rust run,
+      with the discovery job on, and its Julia run were started then.
+    - The whole local gate's first run, from the shared checkout, ended red at 22:12 on one job of 120: a
+      capsule test of the order of run ids, on a change that touches neither the capsule nor its dependencies
+      (RUN-ID-ORDER-TEST-RED-ONCE, a note). Its second run on the same commit was green at 22:21, and the records
+      commit was made then. The Julia run ended at 22:23 with only the job that is red on `main` too, and the
+      hosted Rust run was green, all 47 jobs, at 22:44.
+    - `main` took the nineteen commits by fast-forward and the push ended at 22:46. From the ruling to `main`: 66
+      minutes (the brief 2, the move 20, the sweep and the wait for the login 5, the hosted run with the two gate
+      runs inside it 37, the push 2).
