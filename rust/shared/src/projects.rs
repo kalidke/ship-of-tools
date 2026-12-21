@@ -5,7 +5,7 @@
 //! is listed unless it is retired, is the workspace's own node, is the person's own node (the one whose `member` field names them), or is of type `person`. A
 //! node's parts are the listed nodes with an active `part_of` link to it. The top level is the person's own list when
 //! their node holds one (`top_level`, a draft of the protocol: read when present, never required) and otherwise the
-//! starting set. Every listed node is reachable from `top` or is in `others`, so every node a person sees is on a row.
+//! starting set, which depends on one fact the caller gives, whether the server keeps links at all. Every listed node is reachable from `top` or is in `others`, so every node a person sees is on a row.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -38,9 +38,11 @@ pub struct ListedNode {
     pub parts: Vec<String>,
 }
 
-/// The project tree of `store`'s copy for the person it was opened for.
-pub fn project_tree(store: &Store) -> ProjectTree {
-    tree_of(store.workspace(), store.member(), store.records_of("node"), store.records_of("link"))
+/// The project tree of `store`'s copy for the person it was opened for. `server_keeps_links` says whether the server keeps
+/// the record `link` at all (the caller reads it from what the hub's change check takes at the server's revision); it is
+/// never inferred from the copy, which holds no link to the workspace's node for a person with no right on it.
+pub fn project_tree(store: &Store, server_keeps_links: bool) -> ProjectTree {
+    tree_of(store.workspace(), store.member(), server_keeps_links, store.records_of("node"), store.records_of("link"))
 }
 
 fn text<'a>(record: &'a Record, field: &str) -> Option<&'a str> {
@@ -62,7 +64,7 @@ struct Listed {
 
 /// `project_tree` over the copy's node and link records, with the workspace's id (its node has that id) and the person's
 /// member id (their own node is the one whose `member` field names them, under an id of its own).
-pub(crate) fn tree_of<'a>(workspace: &str, member: &str, nodes: impl Iterator<Item = &'a Record>, links: impl Iterator<Item = &'a Record>) -> ProjectTree {
+pub(crate) fn tree_of<'a>(workspace: &str, member: &str, server_keeps_links: bool, nodes: impl Iterator<Item = &'a Record>, links: impl Iterator<Item = &'a Record>) -> ProjectTree {
     let mut top_level: Option<&[String]> = None;
     let mut listed: BTreeMap<&str, Listed> = BTreeMap::new();
     for node in nodes {
@@ -89,12 +91,11 @@ pub(crate) fn tree_of<'a>(workspace: &str, member: &str, nodes: impl Iterator<It
 
     let mut parts: HashMap<&str, Vec<&str>> = HashMap::new();
     let mut of_workspace: Vec<&str> = Vec::new();
-    let mut holds_part_of = false;
+    let mut part_of_another: HashSet<&str> = HashSet::new();
     for link in links {
         if text(link, "type") != Some("part_of") {
             continue;
         }
-        holds_part_of = true;
         let (Some(node), Some(whole)) = (text(link, "node"), text(link, "to")) else { continue };
         if text(link, "state") == Some("ended") || !listed.contains_key(node) {
             continue;
@@ -103,6 +104,9 @@ pub(crate) fn tree_of<'a>(workspace: &str, member: &str, nodes: impl Iterator<It
             of_workspace.push(node);
         } else if listed.contains_key(whole) {
             parts.entry(whole).or_default().push(node);
+            if whole != node {
+                part_of_another.insert(node);
+            }
         }
     }
     let in_order = |ids: &mut Vec<&str>| {
@@ -118,11 +122,11 @@ pub(crate) fn tree_of<'a>(workspace: &str, member: &str, nodes: impl Iterator<It
             let mut seen = HashSet::new();
             ids.iter().filter_map(|id| listed.get_key_value(id.as_str()).map(|(id, _)| *id)).filter(|id| seen.insert(*id)).collect()
         }
-        // The starting set: the projects that are part of the workspace itself; and where the copy holds no `part_of`
-        // link at all (a server older than the link record, or a workspace that has made none), every project, since
-        // none is then part of another.
+        // The starting set: the projects that are part of the workspace itself. Only where the server keeps no link at all
+        // is it every project that is part of no other, and that is the caller's fact: a person with no right on the
+        // workspace's node sees no link to it on a server that keeps links, and then has none, every project being an other.
         None => {
-            let mut set: Vec<&str> = if holds_part_of { of_workspace } else { listed.keys().copied().collect() };
+            let mut set: Vec<&str> = if server_keeps_links { of_workspace } else { listed.keys().copied().filter(|id| !part_of_another.contains(id)).collect() };
             set.retain(|id| listed[id].is_project);
             in_order(&mut set);
             set

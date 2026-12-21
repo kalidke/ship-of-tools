@@ -53,9 +53,14 @@ fn copy(top_level: Option<&[&str]>, more: Vec<Record>) -> Vec<Record> {
     [vec![node(WS, "workspace", "Lab"), me], more].concat()
 }
 
+/// The tree of a copy on a server that keeps links.
 fn tree(records: &[Record]) -> ProjectTree {
+    tree_on(true, records)
+}
+
+fn tree_on(server_keeps_links: bool, records: &[Record]) -> ProjectTree {
     let (nodes, links): (Vec<&Record>, Vec<&Record>) = records.iter().partition(|r| r.kind == "node");
-    tree_of(WS, ME, nodes.into_iter(), links.into_iter())
+    tree_of(WS, ME, server_keeps_links, nodes.into_iter(), links.into_iter())
 }
 
 fn store_of(records: Vec<Record>) -> (tempfile::TempDir, Store) {
@@ -92,7 +97,8 @@ fn strings(v: &Json) -> Vec<String> {
 }
 
 /// One written case as records, run, and compared with what it expects. A case holds its `nodes` and `links` itself or
-/// names a `world` of its file that does; `expect` names only what the case is held to, `chosen`, `top`, `others`, the
+/// names a `world` of its file that does; `server_keeps_links` (true when left out) is the one fact the function takes from
+/// its caller; `expect` names only what the case is held to, `chosen`, `top`, `others`, the
 /// `parts` of some nodes and the nodes `listed`.
 fn run_case(world: &Json, case: &Json) {
     let name = case["name"].as_str().expect("a name");
@@ -130,7 +136,7 @@ fn run_case(world: &Json, case: &Json) {
     } else {
         records.push(node(WS, "workspace", "Lab"));
     }
-    let got = tree(&records);
+    let got = tree_on(case["server_keeps_links"].as_bool() != Some(false), &records);
     assert_every_node_is_on_a_row(&got, name);
     let want = &case["expect"];
     if let Some(chosen) = want.get("chosen") {
@@ -148,9 +154,10 @@ fn run_case(world: &Json, case: &Json) {
     }
 }
 
-/// The rules of the tree, one case each: the starting set with and without the link kind, the person's list, what is left
+/// The rules of the tree, one case each: the starting set on a server that keeps links and on one that keeps none, the person's list, what is left
 /// out, a cycle, a node part of two, the order. Every case of every file runs, and the failures are named together, each
-/// with its file and case, so one read of a failing run shows every case that is wrong.
+/// with its file and case, so one read of a failing run shows every case that is wrong. Left out of the vectors file is the
+/// answer of a page that keeps no top level of its own, which this function never serves.
 #[test]
 fn the_written_cases_hold() {
     let mut failed = Vec::new();
@@ -180,7 +187,7 @@ impl Lcg {
 }
 
 /// Every node the person sees is on a row, for graphs of every shape: the person's list absent, empty, partial and naming
-/// ids the copy lacks; the workspace link kind present and absent; cycles, a node part of several, ended links and retired
+/// ids the copy lacks; the server keeping links and not; cycles, a node part of several, ended links and retired
 /// nodes. About 1,500 small graphs, on one thread, in well under a second.
 #[test]
 fn every_node_the_person_sees_is_on_a_row() {
@@ -196,8 +203,8 @@ fn every_node_the_person_sees_is_on_a_row() {
             }
             more.push(r);
         }
-        let holds_links = rng.next(4) != 0;
-        for l in 0..(if holds_links { rng.next(size * 2 + 1) } else { 0 }) {
+        let keeps_links = rng.next(4) != 0;
+        for l in 0..rng.next(size * 2 + 1) {
             let whole = if rng.next(3) == 0 { WS.to_string() } else { format!("n{}", rng.next(size + 1)) };
             let mut link = part_of(&format!("l{l}"), &format!("n{}", rng.next(size + 1)), &whole);
             if rng.next(6) == 0 {
@@ -211,7 +218,7 @@ fn every_node_the_person_sees_is_on_a_row() {
             _ => Some((0..rng.next(size + 3)).map(|_| format!("n{}", rng.next(size + 2))).collect()),
         };
         let borrowed: Option<Vec<&str>> = list.as_ref().map(|l| l.iter().map(String::as_str).collect());
-        let got = tree(&copy(borrowed.as_deref(), more));
+        let got = tree_on(keeps_links, &copy(borrowed.as_deref(), more));
         assert_every_node_is_on_a_row(&got, &format!("graph {graph} with list {list:?}"));
         assert_eq!(got.chosen, list.is_some(), "graph {graph}");
     }
@@ -225,15 +232,27 @@ fn a_stores_tree_is_made_for_the_member_it_was_opened_for() {
         Some(&["b", "a"]),
         vec![node("a", "project", "Alpha"), node("b", "project", "Beta"), node("u", "person", "person-b"), part_of("l1", "a", WS), part_of("l2", "b", "a")],
     ));
-    let got = project_tree(&store);
+    let got = project_tree(&store, true);
     assert_eq!((got.chosen, got.top.as_slice(), got.others.as_slice()), (true, ["b".to_string(), "a".to_string()].as_slice(), [].as_slice()));
     assert_eq!(got.nodes.keys().map(String::as_str).collect::<Vec<_>>(), ["a", "b"], "neither the workspace, the person nor a person is listed");
     // A list that is not a list of texts is no list: the starting set stands.
     let mut me = own_node(OWN, ME);
     me.fields.insert("top_level".into(), Value::Int(3));
     let (_dir, store) = store_of(vec![node(WS, "workspace", "Lab"), me, node("a", "project", "Alpha"), part_of("l1", "a", WS)]);
-    let got = project_tree(&store);
+    let got = project_tree(&store, true);
     assert_eq!((got.chosen, got.top), (false, vec!["a".to_string()]));
+}
+
+/// The starting set rests on what the server keeps, not on what the copy happens to hold: a person with no right on the
+/// workspace's node sees no link to it, on a server that keeps links, and has an empty starting set with every project
+/// they see among the others. Only a server that keeps no link gives every project that is part of no other.
+#[test]
+fn a_copy_with_no_link_to_the_workspaces_node_on_a_server_that_keeps_links_has_an_empty_starting_set() {
+    let records = copy(None, vec![node("a", "project", "Alpha"), node("b", "project", "Beta"), part_of("l1", "b", "a")]);
+    let got = tree_on(true, &records);
+    assert_eq!((got.chosen, got.top.as_slice(), got.others.as_slice()), (false, [].as_slice(), ["a".to_string(), "b".to_string()].as_slice()));
+    let got = tree_on(false, &records);
+    assert_eq!((got.chosen, got.top.as_slice(), got.others.as_slice()), (false, ["a".to_string()].as_slice(), [].as_slice()));
 }
 
 /// What is answered is a form the window and the page read: `type` for a node's kind, every node by id.
@@ -273,9 +292,9 @@ fn a_copy_of_2000_nodes_is_made_into_a_tree_within_50_ms() {
     let list: Vec<String> = (0..40).map(|n| format!("n{:04}", n * 3)).collect();
     let borrowed: Vec<&str> = list.iter().map(String::as_str).collect();
     let (_dir, store) = store_of(copy(Some(&borrowed), more));
-    let best = (0..5).map(|_| { let t = Instant::now(); let got = project_tree(&store); (t.elapsed(), got.nodes.len()) }).min().unwrap();
+    let best = (0..5).map(|_| { let t = Instant::now(); let got = project_tree(&store, true); (t.elapsed(), got.nodes.len()) }).min().unwrap();
     assert_eq!(best.1, 2000);
     assert!(best.0 < Duration::from_millis(50), "took {:?}", best.0);
-    let got = project_tree(&store);
+    let got = project_tree(&store, true);
     assert_every_node_is_on_a_row(&got, "2,000 nodes");
 }

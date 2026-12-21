@@ -1,5 +1,5 @@
 {
- "about": "Written cases of the project tree, made-up names only. The workspace's node is `ws` and the person's own node is `own-me`, a node whose `member` field names the member `me`, both added by the runner (`projects_tests.rs`); the own node holds `top_level` when a case gives one, and the key left out means the person chose none. A node is [id, type, name] and a fifth member `retired` retires it; a link is [node, to, type] with a fourth member `ended`. `expect.top` and `expect.others` are in order; `expect.parts` names the parts of some nodes, in order; `expect.listed` is the ids the tree holds, sorted.",
+ "about": "Written cases of the project tree, made-up names only. The workspace's node is `ws` and the person's own node is `own-me`, a node whose `member` field names the member `me`, both added by the runner (`projects_tests.rs`); the own node holds `top_level` when a case gives one, and the key left out means the person chose none. A node is [id, type, name] and a fourth member `retired` retires it; a link is [node, to, type] with a fourth member `ended`. `server_keeps_links` is false for a server that keeps no link and true when left out; `expect.top` and `expect.others` are in order; `expect.parts` names the parts of some nodes, in order; `expect.listed` is the ids the tree holds, sorted.",
  "cases": [
   {
    "name": "the starting set is the projects that are part of the workspace, by name, with their parts; the rest are others",
@@ -8,10 +8,24 @@
    "expect": {"chosen": false, "top": ["a", "b"], "others": ["p", "d"], "parts": {"a": ["c"], "b": [], "d": []}, "listed": ["a", "b", "c", "d", "p"]}
   },
   {
-   "name": "with no part_of link in the copy every project is at the top, by name without regard to case, and other types are others",
+   "name": "on a server that keeps no link every project is at the top, by name without regard to case, and other types are others",
+   "server_keeps_links": false,
    "nodes": [["a", "project", "beta"], ["b", "project", "Alpha"], ["c", "project", "Gamma"], ["i", "instrument", "Zeta scope"]],
-   "links": [["a", "c", "depends_on"]],
+   "links": [],
    "expect": {"chosen": false, "top": ["b", "a", "c"], "others": ["i"], "listed": ["a", "b", "c", "i"]}
+  },
+  {
+   "name": "on a server that keeps links, a copy with no link to the workspace's node has an empty starting set and every project is an other",
+   "nodes": [["a", "project", "Alpha"], ["b", "project", "Beta"], ["c", "project", "Gamma"]],
+   "links": [],
+   "expect": {"chosen": false, "top": [], "others": ["a", "b", "c"], "listed": ["a", "b", "c"]}
+  },
+  {
+   "name": "on a server that keeps no link, a project is at the top unless it is part of another: the links a copy holds are still read",
+   "server_keeps_links": false,
+   "nodes": [["a", "project", "Alpha"], ["b", "project", "Beta"], ["c", "project", "Gamma"], ["p", "paper", "A paper"]],
+   "links": [["a", "ws", "part_of"], ["b", "a", "part_of"], ["c", "b", "depends_on"], ["p", "c", "part_of"]],
+   "expect": {"chosen": false, "top": ["a", "c"], "others": [], "parts": {"a": ["b"], "c": ["p"]}, "listed": ["a", "b", "c", "p"]}
   },
   {
    "name": "the copy holds part_of links but none to the workspace: the starting set is empty and every node is an other",
@@ -20,7 +34,7 @@
    "expect": {"chosen": false, "top": [], "others": ["a", "b"], "parts": {"a": ["b"]}, "listed": ["a", "b"]}
   },
   {
-   "name": "an ended link is no part, and a copy whose only part_of links ended still holds the link kind",
+   "name": "an ended link is no part, and where every part_of link ended on a server that keeps links the starting set is empty",
    "nodes": [["a", "project", "Alpha"], ["b", "project", "Beta"]],
    "links": [["a", "ws", "part_of", "ended"], ["b", "a", "part_of", "ended"]],
    "expect": {"chosen": false, "top": [], "others": ["a", "b"], "parts": {"a": []}, "listed": ["a", "b"]}

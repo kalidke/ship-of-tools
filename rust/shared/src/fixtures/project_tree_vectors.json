@@ -1,5 +1,5 @@
 {
- "about": "Written cases of the project tree on a made-up lab (projects with subprojects, a paper, an instrument, a package and a data set) asked as two people, who see different parts of it. A world is the copy one person gets from a server: their nodes and the links whose two ends they see, the workspace's own node (`ws`) and their own node being added by the runner (`projects_tests.rs`). A node is [id, type, name] with a fourth member `retired` where retired, and a link is [node, to, type] with a fourth member `ended`. `top_level` is the list on the person's own node and its absence means none chosen. `expect` names what the case is held to: `top` and `others` in order, `chosen`, and the `parts` of some nodes.",
+ "about": "Written cases of the project tree on a made-up lab (projects with subprojects, a paper, an instrument, a package and a data set) asked as several people, who see different parts of it. A world is the copy one person gets from a server: their nodes and the links whose two ends they see, the workspace's own node (`ws`) and their own node being added by the runner (`projects_tests.rs`). A node is [id, type, name] with a fourth member `retired` where retired, and a link is [node, to, type] with a fourth member `ended`. `top_level` is the list on the person's own node and its absence means none chosen. `server_keeps_links` is false for a server that keeps no link and true when left out. `expect` names what the case is held to: `top` and `others` in order, `chosen`, and the `parts` of some nodes.",
  "worlds": {
   "the_lab_as_a_postdoc_sees_it": {
    "nodes": [["membrane", "project", "Membrane clusters"], ["labeling", "project", "Labeling efficiency"], ["clusters", "project", "Cluster statistics"], ["paper", "paper", "Cluster sizes paper"], ["tracking", "project", "Live tracking"], ["dyes", "project", "Dye survey"], ["kestrel", "instrument", "Kestrel microscope"], ["larkfit", "package", "Larkfit"], ["beads", "data set", "Bead images, 2026"]],
@@ -56,15 +56,22 @@
      ["larkfit", "beads", "tested_on"],
      ["dyes", "beads", "depends_on"],
      ["tracking", "dyes", "depends_on", "ended"]]
+  },
+  "the_lab_as_a_collaborator_with_one_project_sees_it": {
+   "nodes": [["pairs", "project", "Pair detector"]],
+   "links": []
   }
  },
  "cases": [
   {"name": "The starting set: until a person chooses, their top level is the projects that are part of the workspace itself, by name; an instrument or a body of code part of it is among the others", "world": "the_lab_as_a_postdoc_sees_it", "expect": {"chosen": false, "top": ["dyes", "tracking", "membrane"], "others": ["beads", "kestrel", "larkfit"]}},
+  {"name": "Where the server keeps no link, nothing can say that a project is part of the workspace itself: the starting set is then every project the person sees that is part of no other, and the view says so", "world": "the_lab_as_a_postdoc_sees_it", "server_keeps_links": false, "expect": {"chosen": false, "top": ["dyes", "tracking", "membrane"]}},
+  {"name": "A hub from before it said what it takes keeps no link either, and the starting set is the same", "world": "the_lab_as_a_postdoc_sees_it", "server_keeps_links": false, "expect": {"chosen": false, "top": ["dyes", "tracking", "membrane"]}},
   {"name": "The person's own order: the top level as chosen, in that order, each with its subprojects, then the others by name; any kind of node may be at it", "world": "the_lab_as_a_postdoc_sees_it", "top_level": ["kestrel", "membrane", "dyes"], "expect": {"chosen": true, "top": ["kestrel", "membrane", "dyes"], "others": ["beads", "larkfit", "tracking"], "parts": {"membrane": ["paper", "clusters", "labeling"]}}},
   {"name": "A subproject put at the top level stands there in full, and under its project a row says where it is listed", "world": "the_lab_as_a_postdoc_sees_it", "top_level": ["membrane", "labeling"], "expect": {"chosen": true, "top": ["membrane", "labeling"]}},
   {"name": "A project the person may not see is never at their top level, whatever the list says, and is named nowhere; an act on it is not offered", "world": "the_lab_as_a_postdoc_sees_it", "top_level": ["pairs", "membrane"], "expect": {"chosen": true, "top": ["membrane"]}},
   {"name": "A second person is unaffected: person A's list leaves person B on their own starting set", "world": "the_lab_as_a_student_sees_it", "expect": {"chosen": false, "top": ["dyes", "membrane"]}},
   {"name": "Once made, the new project is at the end of the person's top level, and its making says so", "world": "the_postdoc_with_a_new_project", "top_level": ["dyes", "tracking", "membrane", "new-1"], "expect": {"chosen": true, "top": ["dyes", "tracking", "membrane", "new-1"]}},
+  {"name": "A person with no right on the workspace starts with nothing at the top level, and may put there the project they hold", "world": "the_lab_as_a_collaborator_with_one_project_sees_it", "expect": {"chosen": false, "top": [], "others": ["pairs"]}},
   {"name": "A list emptied by the person is theirs: nothing is at the top level, and the starting set does not come back", "world": "the_lab_as_a_postdoc_sees_it", "top_level": [], "expect": {"chosen": true, "top": []}},
   {"name": "Where the server keeps the list (settable lists top_level for a node), a person who has not chosen gets the starting set, and the answer says the record keeps the list", "world": "the_lab_as_a_postdoc_sees_it", "expect": {"chosen": false, "top": ["dyes", "tracking", "membrane"]}},
   {"name": "The list on the person's own node is their top level, in its order, with no page keeping one", "world": "the_lab_as_a_postdoc_sees_it", "top_level": ["membrane", "dyes"], "expect": {"chosen": true, "top": ["membrane", "dyes"]}},

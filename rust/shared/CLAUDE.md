@@ -530,27 +530,30 @@ daemon's own.
     protocol, read when present and never required, and a value that is not a list is no list), that list in its order,
     keeping only the ids the copy lists and each once; an empty list is a choice of none. Where the node holds none,
     `chosen` is false and `top` is the starting set: the listed nodes of type `project` with an active `part_of` link to
-    the workspace's own node, by name, and where the copy holds no `part_of` link of any state, every listed node of type
-    `project`, since none is then part of another. `others` is every listed node that no walk down from `top` through
+    the workspace's own node, by name, and, only where the server keeps no link at all, every listed node of type
+    `project` that is not part of another listed node by an active `part_of` link. Whether the server keeps links is
+    one fact the caller gives (`project_tree`'s `server_keeps_links`, never inferred from the records, since a person with
+    no right on the workspace's node sees no link to it on a server that keeps links: their starting set is empty and every
+    project they see is among `others`). `others` is every listed node that no walk down from `top` through
     `parts` reaches, by name, so every node the person sees is on a row, under `top` or among `others`, and none is both.
     Names sort without regard to case, then as written, then by id, so every reader gets one order. The function lists
     one level of parts per node and never follows a cycle (a node may be its own part), and the caller that draws rows
     walks with what it has visited. Tests: `src/projects_tests.rs`, over written cases in `src/fixtures/project_tree_cases.json`
-    (the rules, one case each) and `src/fixtures/project_tree_vectors.json` (a made-up lab asked as two people),
+    (the rules, one case each) and `src/fixtures/project_tree_vectors.json` (a made-up lab asked as several people),
     both read by `the_written_cases_hold`, which runs every case and names each that fails; `every_node_the_person_sees_is_on_a_row`
-    (about 1,500 generated graphs: the list absent, empty, partial and naming ids the copy lacks, the link kind present and
-    absent, cycles, ended links, retired nodes), `a_stores_tree_is_made_for_the_member_it_was_opened_for`,
+    (about 1,500 generated graphs: the list absent, empty, partial and naming ids the copy lacks, the server keeping links and not,
+    cycles, ended links, retired nodes), `a_copy_with_no_link_to_the_workspaces_node_on_a_server_that_keeps_links_has_an_empty_starting_set`,
+    `a_stores_tree_is_made_for_the_member_it_was_opened_for`,
     `the_tree_serializes_as_the_answer_names_it`, `control_characters_in_a_name_or_type_are_replaced` and
     `a_copy_of_2000_nodes_is_made_into_a_tree_within_50_ms` (best of five runs under 50 ms on one thread). Each rule was seen
     red by a mutant of the finished function (retired, workspace, person type or the person's node kept, an ended link
-    counted, no fallback without the link kind, a list not deduplicated, an empty list not a choice, a sort by id, a walk that
+    counted, a starting set that ignores the server's flag, a list not deduplicated, an empty list not a choice, a sort by id, a walk that
     does not follow parts, a starting set of every type, control characters kept, the person's node found by id, case not
     folded). Limits: nothing here is built on the server's own `top_level` yet, which is a draft; the person's node is found
     by its `member` field alone, so a copy without it has no list and the starting set stands; a person with no right on the
-    workspace's node sees no link to it, so they get every project they see as their starting set, and a workspace that
-    holds no `part_of` link at all gives every project too; `parts` is one level, a cycle is the caller's to stop.
+    workspace's node sees no link to it, so on a server that keeps links their starting set is empty; `parts` is one level, a cycle is the caller's to stop.
     The daemon answers a window's `shared.projects` (`{after?}`, wire's guarantee 19) from it: `SharedService::projects` holds
-    the store (at most `STORE_WAIT`, 6 s), makes the tree for the person the store was opened for and answers `{ok, revision,
+    the store (at most `STORE_WAIT`, 6 s), makes the tree for the person the store was opened for (`server_keeps_links` is whether `settable(server revision)`, the table the change check reads, names `link`) and answers `{ok, revision,
     server_revision, connected, workspace, chosen, top, others, nodes}`, `nodes` by id with `name`, `type` and `parts`;
     `server_revision` is the revision the server follows, null until a read has told it, and `connected` is whether the link
     is up. When `after` is the copy's revision the answer is `{ok, revision, unchanged: true, connected}` and no tree is
@@ -562,6 +565,7 @@ daemon's own.
     Daemon tests (`shared_service_tests.rs`):
     `a_window_reads_the_project_tree_of_the_copy_and_the_revision_it_holds_is_answered_short`,
     `the_persons_own_list_is_the_top_level_in_its_order_and_the_servers_revision_is_carried`,
+    `the_starting_set_follows_whether_the_server_keeps_links_by_the_revision_it_says`,
     `before_a_join_or_while_not_running_the_tree_is_refused_not_joined_with_the_page_verbs_words` and
     `an_after_that_is_not_a_whole_number_is_a_bad_request_and_reads_nothing`, and over a real daemon
     `a_daemon_that_has_joined_nothing_answers_the_shared_verbs_not_joined_naming_the_command` (`tests/page_channel.rs`,

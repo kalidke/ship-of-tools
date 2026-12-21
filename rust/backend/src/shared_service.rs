@@ -313,7 +313,10 @@ impl SharedService {
         if after == Some(revision) {
             return Ok(json!({ "ok": true, "revision": revision, "unchanged": true, "connected": connected }));
         }
-        let Ok(Value::Object(mut answer)) = serde_json::to_value(project_tree(&store)) else {
+        // Whether the server keeps links is what the hub's change check takes at the server's revision: it reads the same
+        // table the page's `settable` answer does, and names no second reading of the revision.
+        let keeps_links = settable(store.server_revision()).get("link").is_some();
+        let Ok(Value::Object(mut answer)) = serde_json::to_value(project_tree(&store, keeps_links)) else {
             return Err(fault("the project tree could not be written as an answer"));
         };
         answer.extend([

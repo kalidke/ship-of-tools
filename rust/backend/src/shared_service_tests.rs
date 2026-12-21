@@ -1337,3 +1337,23 @@ async fn an_after_that_is_not_a_whole_number_is_a_bad_request_and_reads_nothing(
         assert!(said["error"].as_str().unwrap().contains("`after`") && said.get("ok").is_none(), "{said}");
     }
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_starting_set_follows_whether_the_server_keeps_links_by_the_revision_it_says() {
+    // A server of revision 8 keeps no link (the hub's change check leaves the kind out): every project part of no other.
+    let mut older = whole_with(lab(None));
+    older["revision"] = json!(8);
+    let server = fake(recording(older, Arc::new(AtomicBool::new(true)), None)).await;
+    let (_dir, service) = ready(&server).await;
+    until("connected", async || tree(&service, json!({})).await["connected"] == json!(true)).await;
+    let answer = tree(&service, json!({})).await;
+    assert_eq!((texts(&answer["top"]), texts(&answer["others"])), (vec![NODE_A, NODE_C], vec![]), "{answer}");
+    // One of revision 9 or later keeps them: the projects part of the workspace's own node, the rest among the others.
+    let mut newer = whole_with(lab(None));
+    newer["revision"] = json!(9);
+    let server = fake(recording(newer, Arc::new(AtomicBool::new(true)), None)).await;
+    let (_dir, service) = ready(&server).await;
+    until("connected", async || tree(&service, json!({})).await["connected"] == json!(true)).await;
+    let answer = tree(&service, json!({})).await;
+    assert_eq!((texts(&answer["top"]), texts(&answer["others"])), (vec![NODE_A], vec![NODE_C]), "{answer}");
+}
