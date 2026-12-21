@@ -28,7 +28,7 @@ fn the_fragment_names_the_rows_path_and_whether_it_is_open() {
         ("a Subprojects row stands for its node, open", Some(row("project_group", &["atlas"], false)), "project=atlas&open"),
         ("a node under Others", Some(row("project", &["flint", "beacon"], true)), "project=flint/beacon&open"),
         ("ids holding / & # %", Some(row("project", &["a/b", "c&d", "e#f", "100%"], false)), "project=a%2Fb/c%26d/e%23f/100%25"),
-        ("a letter outside ASCII and a space", Some(row("project", &["Zoë x", "A-b._~9"], true)), "project=Zo%C3%AB%20x/A-b._~9&open"),
+        ("a letter outside ASCII and a space", Some(row("project", &["naïve x", "A-b._~9"], true)), "project=na%C3%AFve%20x/A-b._~9&open"),
         ("the unreserved set is left as it is", Some(row("project", &["AZaz09-._~"], false)), "project=AZaz09-._~"),
         ("an empty id", Some(row("project", &[""], false)), "project="),
     ];
