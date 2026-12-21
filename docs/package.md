@@ -341,11 +341,15 @@ question was lost unless the session stamped it again. A question ends by the ca
 ends once it has typed the answer and the typing is confirmed, or by the session's own closing marker line or
 stamp; and the answer to one of Claude Code's own question dialogs ends that dialog's question alone, a dismissed
 dialog's at the person's next prompt (TYPED-SIDE-QUESTION-WITHDRAWS-A-STANDING-CARD, Closed, which has the limits:
-an answer typed into the pane leaves the card until the session closes a turn with a marker line; after an
-interrupt a Claude session's card is hidden until a later turn ends; and a dialog opened in a side turn still
-replaces a standing card, QUESTION-DIALOG-REPLACES-A-STANDING-CARD, open). Run with the built daemon and the
+an answer typed into the pane leaves the card until the session closes a turn with a marker line; and after an
+interrupt a Claude session's card is hidden until a later turn ends). Run with the built daemon and the
 installed hook scripts in a scratch home by its builder and by a reviewer; sessions load their hooks and skills from
-their computer's install, so it reaches them with a release.
+their computer's install, so it reaches them with a release. Also since that day, used by no person: a question
+dialog the agent opens while a session's card stands leaves the card exactly as it is, and the dialog's answer or
+dismissal ends nothing, where the dialog's text had replaced the card and its answer had then ended the one
+question left (QUESTION-DIALOG-REPLACES-A-STANDING-CARD, Closed, which has the limits: the second of two dialogs
+open at once with no card standing keeps the first's question; the stamp reads the row's entry and writes in two
+steps). Run by its builder with the built daemon and the staged hook scripts in a scratch home.
 A session that uses the shared workspace reported on 2026-12-17 a fault of it that the second candidate
 carries: between the server's answer to a person's change and the next read, the hub's answers held the change
 nowhere (SHARED-ANSWERED-CHANGE-ABSENT-UNTIL-THE-NEXT-READ, Closed). On `main` since 2026-12-20, used by no person
