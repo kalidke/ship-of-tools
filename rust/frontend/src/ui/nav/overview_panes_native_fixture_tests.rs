@@ -373,6 +373,43 @@ impl State {
         })
     }
 
+    /// The mode left with the keys in the overview (a command does it, or the page's own go-to): the window has the keys again before
+    /// the view hides, and an entry with the focus in the tree shows the page without them, so the next arrow key is the tree's.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn the_mode_left_with_the_keys_in_the_overview_gives_them_back(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        for by in ["the window's key", "a click"] {
+            self.overview_wired(|s, _w, made| {
+                s.redraw()?;
+                s.overview_settle()?;
+                let probe = made.borrow()[0].probe.clone();
+                if by == "a click" {
+                    s.click_into_the_overview(made);
+                } else {
+                    s.overview_key(event_loop, NamedKey::ArrowRight);
+                }
+                s.redraw()?;
+                ensure!(s.overview_page.keys(), "{by} did not give the overview the keys");
+                let before = probe.calls().len();
+                s.enter_mode(Mode::Files);
+                s.redraw()?;
+                let left = probe.calls()[before..].to_vec();
+                ensure!(left == [Call::FocusParent, Call::Hide, Call::Navigate(sot_webview::BLANK.to_string())], "{by}, then the mode left: {left:?}");
+                s.set_focus(PaneFocus::NavTree);
+                let before = probe.calls().len();
+                s.enter_mode(Mode::Projects);
+                s.redraw()?;
+                s.redraw()?;
+                let entered = probe.calls()[before..].to_vec();
+                ensure!(s.overview_shown() && !entered.contains(&Call::FocusView) && !s.overview_page.keys(), "{by}, then the mode entered: {entered:?}");
+                let was = s.projects_cursor();
+                send_key(s, event_loop, Key::Named(NamedKey::ArrowDown), Modifiers::default(), false);
+                ensure!(s.projects_cursor() != was, "the arrow key moved no cursor from {was}");
+                Ok(())
+            })?;
+        }
+        Ok(())
+    }
+
     /// With the focus in the tree the overview shows on every row but the shown session's own as the cursor walks them all, down and
     /// up, and is never given the keys.
     #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]

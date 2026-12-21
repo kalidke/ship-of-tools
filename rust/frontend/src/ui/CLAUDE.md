@@ -2383,7 +2383,8 @@ the glue (the ask, the install, expanding a row, the keys). Rules, each with its
   preview's page does (`PaneView::clicked`, which both views share): the view tells the window (`TookKeys`), the focus goes to the preview's place, the
   overview is recorded as what is up there (rule 1's one memory of whose the preview's focus is) and the address says `&keys` at once, with
   no frame between; a press on the window gives the keys back and the focus to the pane the click took it from
-  (`State::take_keys_from_page`, one for both views), and the wheel over the window scrolls that pane. A key that reaches the window while the overview has the focus (a press on the window took the keys from the page) acts on neither pane
+  (`State::take_keys_from_page`, one for both views), and the wheel over the window scrolls that pane. A view that hides while it has the
+  keys gives them to the window first (`PaneView::place`), so the mode left with the keys in the overview leaves none in it. A key that reaches the window while the overview has the focus (a press on the window took the keys from the page) acts on neither pane
   beneath it: Escape gives the focus back to the tree and every other key ends there (`route_key_layers`), an open edit is no edit to
   the help context and the layout's gates (`editing_shown`), the wheel scrolls nothing, and a press in the overview's own cells, where
   the page is not in the window, focuses the overview and presses nothing (`press_overview`); four letters typed there are the typing burst's. Rule 8, the hub is read (`shared.projects` with the revision held) when the keys leave the overview, in the frame
@@ -2419,6 +2420,7 @@ the glue (the ask, the install, expanding a row, the keys). Rules, each with its
   `under_the_overview_no_key_reaches_the_hidden_edit_or_the_hidden_agent`,
   `the_page_is_told_where_the_keys_are_in_the_frame_that_moves_them`, `the_address_says_keys_exactly_while_the_page_has_them`,
   `the_overview_shows_while_the_cursor_walks_the_tree`, `a_click_into_the_overview_gives_it_the_keys_and_the_address_says_so`,
+  `the_mode_left_with_the_keys_in_the_overview_gives_them_back`,
   `the_hub_is_read_when_the_keys_leave_the_overview_and_after_a_select`,
   `a_select_from_the_page_moves_the_cursor_of_its_own_window_only`,
   `a_select_opens_the_first_path_in_the_trees_order_and_sets_the_row_open_or_closed` (`projects_tests.rs`),

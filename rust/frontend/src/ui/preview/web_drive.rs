@@ -166,6 +166,10 @@ impl PaneView {
         }
         let was_shown = std::mem::replace(&mut self.placed, at).is_some();
         if at.is_none() {
+            if self.keys {
+                // said and not left to the hide, which gives them up in the Linux helper; the Windows view's says nothing of them
+                self.holder.with_view(|v| v.focus_parent());
+            }
             // a hidden view has lost the keys: the frame that shows it again gives them back where the focus is still here
             (self.focused, self.keys) = (false, false);
         }
