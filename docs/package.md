@@ -335,6 +335,17 @@ its token when the token is refused, and takes the latest stable release, saying
 is refused without one too, where each of the three had failed the run or fetched files that do not exist
 (INSTALLER-NEWEST-TAKES-A-DRAFT, Closed, which has the limit; its shell cases run in the local gate, its
 PowerShell cases on the hosted Windows runner, and the release workflow's real installs passed with it).
+On `main` since 2026-12-21, used by no person: a prompt a person types into a session leaves its standing question,
+and the card in the person's list of questions, as they are, where any typed prompt had withdrawn the card and the
+question was lost unless the session stamped it again. A question ends by the card's own answer, which the daemon
+ends once it has typed the answer and the typing is confirmed, or by the session's own closing marker line or
+stamp; and the answer to one of Claude Code's own question dialogs ends that dialog's question alone, a dismissed
+dialog's at the person's next prompt (TYPED-SIDE-QUESTION-WITHDRAWS-A-STANDING-CARD, Closed, which has the limits:
+an answer typed into the pane leaves the card until the session closes a turn with a marker line; after an
+interrupt a Claude session's card is hidden until a later turn ends; and a dialog opened in a side turn still
+replaces a standing card, QUESTION-DIALOG-REPLACES-A-STANDING-CARD, open). Run with the built daemon and the
+installed hook scripts in a scratch home by its builder and by a reviewer; sessions load their hooks and skills from
+their computer's install, so it reaches them with a release.
 A session that uses the shared workspace reported on 2026-12-17 a fault of it that the second candidate
 carries: between the server's answer to a person's change and the next read, the hub's answers held the change
 nowhere (SHARED-ANSWERED-CHANGE-ABSENT-UNTIL-THE-NEXT-READ, Closed). On `main` since 2026-12-20, used by no person
@@ -466,8 +477,8 @@ session's Julia REPL no longer gets the REPL program's own `serve` in its `Main`
 (REPL-EXPORTS-SERVE-INTO-MAIN, Closed). The second: no hook infers a red card from a question mark, and the rule a
 session reads says a card is for a decision that parks the work, with the start line for a kept question saying it is
 already stamped; sessions load their skills and hooks from their computer's install, so the new words reach them with
-a release (QUESTION-IN-CONVERSATION-MADE-A-CARD, Closed; a typed side question still withdraws a standing card,
-TYPED-SIDE-QUESTION-WITHDRAWS-A-STANDING-CARD, open). Also in 0.7.6, on `main` since 2026-12-07, on the maintainer's word that
+a release (QUESTION-IN-CONVERSATION-MADE-A-CARD, Closed; in 0.7.6 a typed side question still withdraws a standing
+card, TYPED-SIDE-QUESTION-WITHDRAWS-A-STANDING-CARD, Closed on `main` since 2026-12-21, as this page says above). Also in 0.7.6, on `main` since 2026-12-07, on the maintainer's word that
 day after a session measured the cost for him: the monitor's sampler reads a computer's GPUs from one `nvidia-smi` it
 keeps running, where it had started one for each sample, which on a computer whose GPU nothing else holds open started
 and stopped the GPU each time (MONITOR-POLL-STARTS-THE-GPU, Closed); it takes effect when a hub's daemon runs it. The
