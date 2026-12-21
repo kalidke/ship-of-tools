@@ -157,8 +157,8 @@ shown in its order; this window only reads it and cannot change it yet. `Others`
 other node you can see, of any type (a paper or an instrument as well as a project), that is not
 under a top-level project, which is why it is not called projects.
 
-A project opens onto two rows, each with the number of rows it holds; one that holds none says 0 and does not
-open. `Subprojects` opens onto the projects that are part of it; a project that is part of two is
+A project opens onto six rows, each with the number of rows it holds; one that holds none says 0 and does not
+open. The last four, `Code`, `Data`, `Results` and `References`, hold its [places](@ref projects-places), below. `Subprojects` opens onto the projects that are part of it; a project that is part of two is
 listed under each. `Chats` opens onto your sessions that are placed in the project, of every computer
 this window is connected to: first the project's own chat (marked `chat`), then the others. It says
 `only you` because only you see them: which project a session works for is kept by the computer that runs
@@ -225,20 +225,28 @@ selection the page makes, and at no other time. The mode only
 reads the workspace; a session reads and changes it with the commands described in
 [Shared workspace](shared-workspace.md).
 
+#### [A project's places](@id projects-places)
+
+An open project lists the folders and repositories its members point at, in four groups, each with its count: `Code`, `Data`,
+`Results` and `References`. A place is in the first group it fits: a repository in `Code`, anything else by the role it was given. Each
+is shown by its address, and a repository of which a folder was named by that folder too.
+
+Opening a place from the tree comes later.
+
 #### The overview
 
 Beside the tree, the preview and the agent pane are replaced by one pane, titled `overview`, which shows your
 home page (`[home] page`, [Configuration](../ref/config.md)) a second time, in a web view of its own, and tells it where the
 cursor is. The terminal of the agent pane is not resized and goes on running under it. On the row of the session you are in,
 under its project's `Chats` or in the Sandbox, the preview and the agent pane show as usual; on every other row the overview
-shows. The cursor goes to that row when you switch to the session or start typing into it. The overview never comes up over a pane
+shows. The cursor goes to the session's row when you switch to the session or start typing into it. The overview never comes up over a pane
 you are typing in: while the keys are in the agent pane, or in the preview when it was showing, those panes stay, and the overview
 shows once the keys are back in the tree.
 
 The page is told the row in the address's fragment, once the cursor has stopped, and moves inside itself without loading
 again. The fragment is `#projects` on the `Projects` row, `#others` on `Others`, `#sandbox` on the `Sandbox`, a
-computer's row and a session's row there, and `#project=<path>` on a project's row, its `Subprojects` and `Chats` rows, a
-session under `Chats` or a part of it, where
+computer's row and a session's row there, and `#project=<path>` on a project's row, on any of its six rows and on a
+session, a place or a part under them, where
 the path is the project's identifiers from the top level joined by `/`, each escaped as in a web address; `&open` follows
 it when the project's row is open. `&keys` follows last while the overview has the keys, and only then: when they go, the
 page is told the same address without it at once, even where the page is hidden. The page may take it out itself. A page may ask the window for three things: to go to a session (`goto`), to move the cursor to a project, open

@@ -73,12 +73,17 @@ fn open(ids: &[&str]) -> HashSet<String> {
     ids.iter().map(|id| id.to_string()).chain(std::iter::once(ROOT_ID.to_string())).collect()
 }
 
+/// The rows but the four groups of a node's places, which every open node has and `places_tests.rs` holds.
+fn but_places(rows: &[TreeRow]) -> impl Iterator<Item = &TreeRow> {
+    rows.iter().filter(|r| !["#code", "#data", "#results", "#references"].iter().any(|group| r.node.id.ends_with(group)))
+}
+
 fn ids(rows: &[TreeRow]) -> Vec<&str> {
-    rows.iter().map(|r| r.node.id.as_str()).collect()
+    but_places(rows).map(|r| r.node.id.as_str()).collect()
 }
 
 fn labels(rows: &[TreeRow]) -> Vec<String> {
-    rows.iter().map(|r| format!("{}{}", "  ".repeat(r.depth), r.node.label)).collect()
+    but_places(rows).map(|r| format!("{}{}", "  ".repeat(r.depth), r.node.label)).collect()
 }
 
 /// The root row says, in plain words, what the hub said or that the window has not heard; with no tree the Sandbox is the
@@ -214,7 +219,7 @@ fn an_open_node_lists_its_parts_under_one_group_and_a_node_part_of_two_is_listed
 fn a_cycle_has_rows_only_as_far_as_it_is_open() {
     let view = held(answer());
     let mut all = open(&["projects:t/atlas", "projects:t/atlas#subprojects"]);
-    assert_eq!(view.rows(&Hub::Up, &all, Vec::new()).len(), 10, "the root, three top-level rows, Atlas's two groups and its two parts, Others and the Sandbox");
+    assert_eq!(ids(&view.rows(&Hub::Up, &all, Vec::new())).len(), 10, "the root, three top-level rows, Atlas's two groups and its two parts, Others and the Sandbox");
     for id in ["projects:t/atlas/beacon", "projects:t/atlas/beacon#subprojects"] {
         all.insert(id.to_string());
     }
@@ -282,12 +287,23 @@ fn shift_arrows_move_over_the_top_level_then_others_and_decline_on_the_rest() {
     let mut two = answer();
     two.others = vec!["flint".to_string(), "gamma".to_string()];
     two.nodes.insert("gamma".to_string(), project("Gamma", "paper", &[]));
-    let view = held(two);
+    // Atlas has a place, opened, holding one file.
+    let run3 = crate::net::transport::ProjectPlace { pointer: "run3".to_string(), group: "data".to_string(), kind: "folder".to_string(), address: "/srv/data/run3".to_string(), path: None, opens: true };
+    two.nodes.get_mut("atlas").unwrap().places.push(run3);
+    let mut view = held(two);
+    view.places().see(HubFacts { connected: true, ..HubFacts::default() });
+    view.places().ask("run3", "");
+    let opened = crate::net::transport::OpenPlaceReply::Opened { workspace_id: "id-chat".to_string(), node_id: "files:data/run3".to_string(), folder: "/srv/data/run3".to_string() };
+    view.places().told("run3", opened);
+    view.places().list("id-chat", "files:data/run3");
+    view.places().listed("id-chat".to_string(), "files:data/run3".to_string(), Ok(vec![plain("files:data/run3/a.txt", "file", "a.txt".to_string(), false)]));
     let all = open(&[
         "projects:t/delta",
         "projects:t/delta#subprojects",
         "projects:t/atlas",
         "projects:t/atlas#subprojects",
+        "projects:t/atlas#data",
+        "projects:t/atlas#data/run3",
         "projects:t/atlas/beacon",
         "projects:t/atlas/beacon#subprojects",
         "projects:others",
@@ -309,6 +325,13 @@ fn shift_arrows_move_over_the_top_level_then_others_and_decline_on_the_rest() {
         ("projects:t/atlas", Some(Some(delta)), Some(Some(ember))),
         ("projects:t/atlas/beacon", Some(Some(delta)), Some(Some(ember))),
         ("projects:t/atlas/beacon/atlas", Some(Some(delta)), Some(Some(ember))),
+        // A group of places, a place and a file of it are inside their node.
+        ("projects:t/atlas#code", Some(Some(delta)), Some(Some(ember))),
+        ("projects:t/atlas#data", Some(Some(delta)), Some(Some(ember))),
+        ("projects:t/atlas#results", Some(Some(delta)), Some(Some(ember))),
+        ("projects:t/atlas#references", Some(Some(delta)), Some(Some(ember))),
+        ("projects:t/atlas#data/run3", Some(Some(delta)), Some(Some(ember))),
+        ("projects:t/atlas#data/run3/files:data%2Frun3%2Fa.txt", Some(Some(delta)), Some(Some(ember))),
         // The last top-level row goes on to the first row under Others, and back.
         ("projects:t/ember", Some(Some(atlas)), Some(Some(flint))),
         ("projects:o/flint", Some(Some(ember)), Some(Some(gamma))),

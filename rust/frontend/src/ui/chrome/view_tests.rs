@@ -1036,9 +1036,9 @@ fn a_long_projects_row_ends_at_the_panes_edge_with_the_mark() {
         ["projects:", "projects:t/a", "projects:t/a#subprojects"].into_iter().map(String::from).collect();
     let rows = view.rows(&Hub::Up, &open, Vec::new());
     let texts: Vec<String> = rows.iter().enumerate().map(|(i, r)| format_tree_row(r, i == 0, false)).collect();
-    // The root, the project, its group of parts, the part, its group of chats and the Sandbox.
-    assert_eq!(texts.len(), 6, "{texts:#?}");
-    for size in [(200, 60), (120, 40), (80, 30), (50, 30), (30, 30)] {
+    // The root, the project, its group of parts, the part, its groups of chats and of places and the Sandbox.
+    assert_eq!(texts.len(), 10, "{texts:#?}");
+    for size in [(200, 60), (120, 40), (80, 40), (50, 40), (30, 40)] {
         let tree: Vec<NavRow> = texts.iter().enumerate().map(|(i, t)| (t.clone(), i == 0, false, false, None, 0.0, false, false, None)).collect();
         let (painted, nav, ..) = paint_nav(size, "ready", tree, NavFrame::default());
         let shown = nav_cells(&painted, nav);
@@ -1051,7 +1051,7 @@ fn a_long_projects_row_ends_at_the_panes_edge_with_the_mark() {
             assert!(width_of(r) <= edge, "{size:?}: {r:?} passes the pane's {edge} cells");
         }
         // The groups' rows and the Sandbox's fit a pane of this width or are cut the same way, and never pass it.
-        for at in [2, 4, 5] {
+        for at in [2, 4, 5, 6, 7, 8, 9] {
             let r = shown[first + at].trim_end();
             assert!(width_of(r) <= edge && (width_of(&texts[at]) <= edge) == !r.ends_with('\u{2026}'), "{size:?}: {r:?}");
         }

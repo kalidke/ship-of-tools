@@ -2278,16 +2278,15 @@ with its test:
   holding the answer's `others` (absent when there are none); the `Sandbox`. The group is named `Others`, not for projects: it
   holds every node the person sees that is at no top level, of any type, and the overview page's own group of them is headed
   `Other projects you can see` for the same set, so the window does not use that word for rows that may be papers or
-  instruments. A node's row opens onto two group rows, in this order: `Subprojects (n)`, which opens onto the answer's `parts` in
-  its order, and `Chats (n) · only you`, which opens onto the project's sessions (below), `n` being the number of rows the group holds;
+  instruments. A node's row opens onto its group rows, in this order: `Subprojects (n)`, which opens onto the answer's `parts` in
+  its order, and `Chats (n) · only you`, which opens onto the project's sessions (below), then the four groups of its places (below), `n` being the number of rows the group holds;
   a group with nothing in it is drawn with 0 and does not open. So every node's row opens, whatever it holds: its open state is the
   person's to set and the overview page is told it (the `&open` of the fragment below). A node of another type
   than project carries its type word. A node that is part of two is listed under each, each row with its own identity: a
   row's id is its path from the top (`projects:t/<id>/<id>`, `projects:o/...` under `Others`, each id escaped for `/`,
   `#` and `%`), so a node open in two places keeps two cursors apart, and rows are made only for what the person has opened, so a cycle
   in the answer is never followed beyond the keys that opened it. An id the answer does not hold has no row and is not counted;
-  one listed twice has one. The other four groups of the plan (Code, Data, Results, References) are not drawn: a group
-  appears with the piece that fills it. An answer with an empty `top` and nothing chosen, whose `others` holds the projects,
+  one listed twice has one. An answer with an empty `top` and nothing chosen, whose `others` holds the projects,
   is the root, `Others` and the Sandbox. Tests:
   `a_projects_mode_lists_the_persons_top_level_then_other_projects_then_every_session_in_the_sandbox` (the done test),
   `the_rows_follow_the_answers_order_and_a_paper_carries_its_type` (every node row has children),
@@ -2353,7 +2352,7 @@ with its test:
   into an open one, Left closes an open row and else goes to the parent, and Enter on a row that is not a session is Right.
   `Shift+Left` and `Shift+Right` stay the one binding `workspace.cycle_prev` and `_next`; in the navigation pane in Projects mode
   (`State::projects_cycle_key`, called by `navigation_chords` before the cycle) its act is chosen by the cursor's row
-  (`projects::project_step`): on a node's row, its group rows or a node's row inside a node it moves the cursor over one
+  (`projects::project_step`): on a node's row, its group rows, a place, a row beneath one or a node's row inside a node it moves the cursor over one
   sequence in the tree's order, the node rows at the top level and then, while `Others` is open, the node rows under it, of
   whatever type; a row inside a node counts as that node, so from there the keys go to the node before and the one after it,
   and at either end of the sequence the cursor stays; on a session's row, under a project as in the Sandbox, and on the root, `Others` and `Sandbox` rows it is the
@@ -2425,7 +2424,7 @@ with its test:
   the next entry makes another. Rule 4, the address: the page is told the cursor's row in the address's fragment, by the one
   function `overview::fragment`, in four forms: `#projects` on the root row or none, `#others` on `Others`, `#sandbox` on the
   Sandbox, a computer's row under it and a session's row there, and `#project=<path>` on a node's row, its group rows, a session's
-  row beneath one (`projects::project_row`) or a part (the path, ids escaped as a row's identity is, from the top joined by `/`),
+  row beneath one, a place, a row beneath a place (`projects::project_row`) or a part (the path, ids escaped as a row's identity is, from the top joined by `/`),
   with `&open` after it where the node's row is open (a group's row and what is beneath it always are). While the overview has the keys the fragment ends in `&keys`; the page may take it out. The
   address is given at the end of a frame's placing of the views (`tell_overview`), once the cursor has settled, as the preview's reads
   are, only while the overview shows and only when it differs from the last one given: no row is given while the cursor moves, twice, or
@@ -2507,10 +2506,26 @@ with its test:
   `the_overview_follows_the_cursor_through_the_helper_under_x11` (the page is loaded once across the moves, and each
   fragment, `&keys` among them, reaches it as a `hashchange`; skipped where no helper is built, a failure where
   `WEBVIEW_HELPER_REQUIRED` is set).
-- Limits: the overview is the home base's page and no page of its own is built here; `Primary+o`, places and widgets, and the
+- Places: a project's repositories and folders. The owner is `nav/places.rs` (`Places`, a private
+  field of `ProjectsView`, no `impl State`): what the hub said of each open, the listings of what is open, and every word and row
+  made of them; `nav/places_tree.rs` is the glue. Nothing in the window opens a place yet. Rules, each with its test:
+  - An open node's row has last beneath it `Code (n)`, `Data (n)`, `Results (n)` and `References (n)`, in this order (kind
+    `project_group`, ids the node row's with `#code`, `#data`, `#results`, `#references`), `n` the node's places of that
+    group; one with none is drawn with 0 and does not open. Beneath an open one is a row for each place in the answer's order (kind
+    `place`, id the group's, `/` and the pointer's id escaped), its label the address, then its path in the repository
+    where it names one. A node listed in two places has its places at both. A place of a group this window does not know is
+    not drawn. Test: `an_open_project_lists_its_four_place_groups_after_chats_each_place_by_its_address` (`places_tests.rs`).
+  - A place's row says why it does not open, in the window's plain words after the address, the first that holds (`Places::words`): its
+    type does not open (`opens` false in the answer); the hub is not connected; the open is out; what the hub answered (a
+    repository says the folder it opened at, an opened folder nothing); the listing refused, with the daemon's words; the
+    hub lists no chat for the project. None is an error and none goes to the status line. A folder's row beneath a place says its
+    refused listing the same way. What the hub answered is held across reads of the tree for the places still listed. Whether a place opens is
+    to be found when it is opened, never by a look at every folder. Test: `a_places_row_says_in_plain_words_why_it_does_not_open` (a table,
+    one line for each word).
+- Limits: the overview is the home base's page and no page of its own is built here; `Primary+o` and widgets, and the
   fragment forms `&group`, `&session` and `&view` are later pieces. The tree sends the daemon
-  the session lists, the read, a place and a project's chat's create, and the page verbs are the page's (`goto`, `select`,
-  `shared.projects`); it has no places and no `Primary+n` in this mode, places one session at a time, asks nothing about a project
+  the session lists, the read, a session's place and a project's chat's create, and the page verbs are the page's (`goto`, `select`,
+  `shared.projects`); it opens no place and has no `Primary+n` in this mode, places one session at a time, asks nothing about a project
   when a session is started elsewhere, and has one chat for a project on the hub; a hub on Windows refuses the chat (rows' contract), and
   its words come to the status line as every create's do; the person's top level is read, never changed, here. A session first shown from this mode has nothing in
   its preview until a file of it is shown (its Files tree is read at `f`), and a session with a result waiting for it (a

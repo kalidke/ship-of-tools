@@ -1,5 +1,5 @@
 //! The Projects mode's owner: what the hub last said of the shared workspace's project tree, and the rows that answer
-//! makes. It holds no `impl State`; `projects_tree.rs` is the glue that asks the hub, installs the rows and reads the keys.
+//! makes (a node's places and what was opened of them are `places.rs`'s). It holds no `impl State`; `projects_tree.rs` is the glue that asks the hub, installs the rows and reads the keys.
 
 use super::*;
 use crate::net::transport::{ProjectsRead, SharedProjectsReply};
@@ -84,12 +84,13 @@ pub(in crate::ui) enum Hub {
     Undialed(String),
 }
 
-/// The hub's last answer, what the shown session is still owed, the session held for placing and the computers whose daemons
-/// keep a session's project. Private fields: only `told` changes the answer, and the rows are made from it and the computers'
-/// lists alone.
+/// The hub's last answer, what is held of the places in it (`places.rs`), what the shown session is still owed, the session held
+/// for placing and the computers whose daemons keep a session's project. Private fields: only `told` changes the answer, and the
+/// rows are made from it, the places and the computers' lists alone.
 #[derive(Default)]
 pub(in crate::ui) struct ProjectsView {
     answer: Answer,
+    places: Places,
     owed: Option<Owed>,
     held: Option<Held>,
     keepers: HashSet<HostKey>,
@@ -119,6 +120,17 @@ impl ProjectsView {
         }
     }
 
+    /// The id of the workspace the held tree is of.
+    pub(in crate::ui) fn workspace(&self) -> Option<&str> {
+        if let Answer::Tree(tree) = &self.answer { Some(&tree.workspace) } else { None }
+    }
+
+    /// Whether the held tree lists the place and its type opens at all.
+    pub(in crate::ui) fn place_opens(&self, pointer: &str) -> bool {
+        let Answer::Tree(tree) = &self.answer else { return false };
+        tree.nodes.values().flat_map(|n| &n.places).any(|p| p.pointer == pointer && p.opens)
+    }
+
     /// Takes the hub's reply and says whether the rows it makes have changed. `Unchanged` keeps what is held: the copy is at
     /// the revision the read named, which only a held tree could have sent; its suggestions replace those held.
     pub(in crate::ui) fn told(&mut self, reply: SharedProjectsReply) -> bool {
@@ -134,7 +146,14 @@ impl ProjectsView {
             SharedProjectsReply::NotJoined(words) => Answer::NotJoined(words),
             SharedProjectsReply::Refused(words) => Answer::Refused(words),
         };
-        std::mem::replace(&mut self.answer, answer) != self.answer
+        let changed = std::mem::replace(&mut self.answer, answer) != self.answer;
+        let nodes = if let Answer::Tree(tree) = &self.answer { Some(&tree.nodes) } else { None };
+        self.places.keep_listed(nodes.into_iter().flat_map(|nodes| nodes.values()));
+        changed
+    }
+
+    pub(in crate::ui) fn places(&mut self) -> &mut Places {
+        &mut self.places
     }
 
     /// The root row's status words, in plain words: what the hub said, or that it has not yet. A tree's is the workspace's
@@ -180,7 +199,7 @@ impl ProjectsView {
         }
         let tree = self.tree(hub);
         if let Some(tree) = tree {
-            let mut walk = Walk { tree, open, placed: placed(tree, &computers), rows: &mut rows };
+            let mut walk = Walk { tree, places: &self.places, open, placed: placed(tree, &computers), rows: &mut rows };
             for id in distinct(&tree.top, tree) {
                 walk.node(TOP, &mut vec![id], 1);
             }
@@ -454,12 +473,12 @@ fn first_path<'a>(tree: &'a ProjectsRead, target: &str, path: &mut Vec<&'a str>,
     None
 }
 
-/// The row that names the project the row at `at` is inside: a node's row and its group rows themselves, and for a session
+/// The row that names the project the row at `at` is inside: a node's row, its group rows and its places' rows themselves, and for a session
 /// beneath a group the group's row. `None` on the root, `Others` and the Sandbox and what is beneath it.
 pub(in crate::ui) fn project_row(rows: &[TreeRow], at: usize) -> Option<&TreeRow> {
     let row = rows.get(at)?;
     let named = if row.node.kind == "session" { rows[..at].iter().rfind(|r| r.depth < row.depth)? } else { row };
-    matches!(named.node.kind.as_str(), "project" | "project_group").then_some(named)
+    matches!(named.node.kind.as_str(), "project" | "project_group" | "place" | "place_entry").then_some(named)
 }
 
 /// The id of the node the row at `at` is, or is inside (`project_row`).
@@ -476,7 +495,7 @@ pub(in crate::ui) fn project_node(rows: &[TreeRow], at: usize) -> Option<String>
 /// the node before and the one after it.
 pub(in crate::ui) fn project_step(rows: &[TreeRow], at: usize, forward: bool) -> Option<Option<usize>> {
     let scope = |r: &TreeRow| r.node.payload.get("scope").and_then(|v| v.as_str()).unwrap_or_default().to_string();
-    rows.get(at).filter(|r| matches!(r.node.kind.as_str(), "project" | "project_group"))?;
+    rows.get(at).filter(|r| matches!(r.node.kind.as_str(), "project" | "project_group" | "place" | "place_entry"))?;
     let heads: Vec<usize> = rows
         .iter()
         .enumerate()
@@ -490,15 +509,16 @@ pub(in crate::ui) fn project_step(rows: &[TreeRow], at: usize, forward: bool) ->
 /// One walk of the answer's nodes into rows.
 struct Walk<'a> {
     tree: &'a ProjectsRead,
+    places: &'a Places,
     open: &'a HashSet<String>,
     placed: HashMap<&'a str, Vec<(&'a Computer, &'a Listed)>>,
     rows: &'a mut Vec<TreeRow>,
 }
 
 impl<'a> Walk<'a> {
-    /// The row of the node `path` ends at, `depth` deep, and, while it is open, its two groups' rows, each with its count and
-    /// opening onto its parts or its sessions. A node the answer does not hold has no row, and a part it does not hold is not
-    /// counted.
+    /// The row of the node `path` ends at, `depth` deep, and, while it is open, its groups' rows, each with its count and
+    /// opening onto its parts, its sessions or its places. A node the answer does not hold has no row, and a part it does not
+    /// hold is not counted.
     fn node(&mut self, scope: &str, path: &mut Vec<&'a str>, depth: usize) {
         let tree: &'a ProjectsRead = self.tree;
         let id = *path.last().expect("a path names a node");
@@ -510,8 +530,9 @@ impl<'a> Walk<'a> {
         // Every node's row opens.
         let mut project = plain(&row_id, "project", label, true);
         project.payload.insert("scope".to_string(), scope.into());
-        project.payload.insert("node".to_string(), id.into());
         project.payload.insert("path".to_string(), path.clone().into());
+        let inside = project.payload.clone();
+        project.payload.insert("node".to_string(), id.into());
         let opened = self.open.contains(&row_id);
         self.rows.push(TreeRow { node: project, depth, expanded: opened });
         if !opened {
@@ -535,6 +556,7 @@ impl<'a> Walk<'a> {
                 self.rows.push(TreeRow { node, depth: depth + 2, expanded: false });
             }
         }
+        self.places.rows(&row_id, id, node, &inside, depth + 1, self.open, self.rows);
     }
 
     /// One group row of the node `path` ends at; says whether it is open. A group with nothing in it does not open.
@@ -566,15 +588,15 @@ pub(super) fn segment(id: &str) -> String {
 }
 
 /// A status word is one line however many the daemon's words take.
-fn one_line(words: &str) -> String {
+pub(super) fn one_line(words: &str) -> String {
     words.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-fn plain(id: &str, kind: &str, label: String, has_children: bool) -> TreeNode {
+pub(super) fn plain(id: &str, kind: &str, label: String, has_children: bool) -> TreeNode {
     TreeNode { id: id.to_string(), label, kind: kind.to_string(), has_children, badges: Vec::new(), payload: Default::default() }
 }
 
-fn row(node: TreeNode, depth: usize, open: &HashSet<String>) -> TreeRow {
+pub(super) fn row(node: TreeNode, depth: usize, open: &HashSet<String>) -> TreeRow {
     let expanded = node.has_children && open.contains(&node.id);
     TreeRow { node, depth, expanded }
 }

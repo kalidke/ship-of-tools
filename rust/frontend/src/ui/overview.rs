@@ -129,15 +129,15 @@ fn address(base: &str, fragment: &str) -> String {
 }
 
 /// The fragment for the cursor's row (`None` where the tree has none): `projects` for the root, `others` for `Others`,
-/// `sandbox` for the Sandbox, a computer's row under it and a session, and `project=<id>/<id>/...` for a node's row or its
-/// `Subprojects` row, the path running from the top-level node, or from the node listed under `Others`, down to the node
+/// `sandbox` for the Sandbox, a computer's row under it and a session, and `project=<id>/<id>/...` for a node's row, a group's
+/// row of it, a place in one or a row beneath a place, the path running from the top-level node, or from the node listed under `Others`, down to the node
 /// (each id's bytes outside `A-Z a-z 0-9 - . _ ~` written as `%XX`), ending `&open` when the node's row is open or the cursor
 /// is on a row inside it. `&keys` ends the fragment while the overview has the keys.
 pub(in crate::ui) fn fragment(row: Option<&TreeRow>, keys: bool) -> String {
     let mut fragment = match row.map(|r| (r.node.kind.as_str(), r)) {
         Some(("projects_others", _)) => "others".to_string(),
         Some(("projects_sandbox" | "projects_computer" | "session", _)) => "sandbox".to_string(),
-        Some((kind @ ("project" | "project_group"), row)) => {
+        Some((kind @ ("project" | "project_group" | "place" | "place_entry"), row)) => {
             let path: Vec<String> = row
                 .node
                 .payload
