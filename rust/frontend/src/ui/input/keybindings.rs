@@ -122,7 +122,7 @@ actions! {
     Quit, "quit", ["Primary+q"], "Quit SoT", "Close the window from any pane but the agent and the Terminal drawer, whose programs keep Ctrl+q, asking whether to keep the daemon and sessions running.", "Navigation", Quit;
     CopyPath, "files.copy_path", ["Primary+c"], "Copy path", "Copy the selected file's backend path to the clipboard.", "Files", FileNav;
     NewFile, "files.new", ["Primary+n"], "New file or folder", "Create a file, or a folder when the name ends with /, in the selected directory.", "Files", Files;
-    DeleteFile, "files.delete", ["Primary+d"], "Delete file", "Delete the selected file after confirmation. Directories are refused.", "Files", FileNav;
+    DeleteFile, "files.delete", ["Primary+d"], "Delete file", "Delete the selected file after confirmation. Directories are refused. The selection moves to the next row in the folder, else the previous one, else the folder.", "Files", FileNav;
     NavDown, "nav.down", ["ArrowDown"], "Move down", "Select the next row.", "Navigation", Navigation;
     NavUp, "nav.up", ["ArrowUp"], "Move up", "Select the previous row.", "Navigation", Navigation;
     NavExpand, "nav.expand", ["ArrowRight"], "Expand", "Expand the selected node or descend into a folder.", "Navigation", Navigation;

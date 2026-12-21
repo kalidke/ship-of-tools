@@ -194,7 +194,7 @@ Normal text entry and terminal-application controls retain their own input handl
 | `quit` | `Primary+q` | Close the window from any pane but the agent and the Terminal drawer, whose programs keep Ctrl+q, asking whether to keep the daemon and sessions running. |
 | `files.copy_path` | `Primary+c` | Copy the selected file's backend path to the clipboard. |
 | `files.new` | `Primary+n` | Create a file, or a folder when the name ends with /, in the selected directory. |
-| `files.delete` | `Primary+d` | Delete the selected file after confirmation. Directories are refused. |
+| `files.delete` | `Primary+d` | Delete the selected file after confirmation. Directories are refused. The selection moves to the next row in the folder, else the previous one, else the folder. |
 | `nav.down` | `ArrowDown` | Select the next row. |
 | `nav.up` | `ArrowUp` | Select the previous row. |
 | `nav.expand` | `ArrowRight` | Expand the selected node or descend into a folder. |

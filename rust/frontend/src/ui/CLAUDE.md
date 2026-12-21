@@ -484,6 +484,14 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   reports the host a failure must come from (the file's, else the batch's between files). A failed send or read, a
   backend failure and a reconnect end the upload and its batch; a local open failure ends only the batch. State sends,
   refreshes the destination listing and writes the status.
+  When the cursored row leaves a listing the window refreshes (a Ctrl+d delete, another program's removal, or a folder
+  with its rows open), `TreeView::apply_children` and a same-root `set_root` give the cursor to the row that now stands in
+  its place (the next remaining sibling), else the previous sibling, else the parent folder, never the root by default.
+  Pinned by `tree::tests::a_removed_row_in_the_middle_hands_the_cursor_to_the_row_that_takes_its_place`,
+  `a_removed_last_row_hands_the_cursor_to_the_one_before_it`, `a_removed_only_row_hands_the_cursor_to_its_folder`,
+  `a_removed_folder_with_open_rows_hands_the_cursor_to_its_sibling` and
+  `a_removed_root_level_row_in_a_reseeded_root_hands_the_cursor_to_its_sibling`. Limits: `set_flat` (the project scan's tree)
+  and a root re-seed to a different root still fall back to the first row.
 - `DriftCheck` privately owns the active row's drift cache: each `.jl` file's `file.parse` hash, the one-shot parse
   latch and failed parses' backoff records. A view takes the latch (re-armed after a failure's backoff, never past
   `FILE_PARSE_MAX_RETRIES`); a reply installs only into a latched, unforgotten path; a failure counts an attempt and

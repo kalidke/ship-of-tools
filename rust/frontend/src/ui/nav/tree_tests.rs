@@ -245,13 +245,13 @@ fn apply_children_merge_drops_vanished_childs_subtree() {
     t.apply_children("a", vec![node("a/1", "a1", false)]);
     t.selected = 2; // on a/1
                     // `a` vanished from the fresh listing: its subtree goes with it,
-                    // and the orphaned cursor falls back to the refreshed parent.
+                    // and the orphaned cursor goes to the sibling that takes `a`'s place.
     t.apply_children("r", vec![node("b", "b", false)]);
     assert_eq!(
         t.rows.iter().map(|r| r.node.id.clone()).collect::<Vec<_>>(),
         vec!["r", "b"]
     );
-    assert_eq!(t.selected, 0);
+    assert_eq!(t.selected, 1);
 }
 
 #[test]
@@ -413,4 +413,66 @@ fn apply_children_falls_back_to_parent_when_cursored_child_disappears() {
     // user stays anchored to the surrounding context.
     assert_eq!(t.rows[t.selected].node.id, "a");
     assert_eq!(t.selected, 1);
+}
+
+// The cursor of a row that leaves the tree goes to the row that now stands in its place, else the one before it, else the
+// parent folder. A delete from the window and a removal by another program reach the tree as the same refreshed listing
+// (`tree.children`), so these cases are both.
+fn listing(t: &mut TreeView, parent: &str, names: &[&str]) {
+    t.apply_children(parent, names.iter().map(|n| node(&format!("{parent}{n}"), n, false)).collect());
+}
+
+fn cursor_on(t: &TreeView, id: &str) {
+    t.rows[t.selected].node.id.as_str().eq(id).then_some(()).unwrap_or_else(|| panic!("cursor on {:?}, wanted {id:?}", t.rows[t.selected].node.id));
+}
+
+#[test]
+fn a_removed_row_in_the_middle_hands_the_cursor_to_the_row_that_takes_its_place() {
+    let mut t = TreeView::new();
+    t.set_root(node("r:", "r", true), Vec::new());
+    listing(&mut t, "r:", &["a", "b", "c", "d"]);
+    t.selected = 3; // on c
+    listing(&mut t, "r:", &["a", "b", "d"]);
+    cursor_on(&t, "r:d");
+}
+
+#[test]
+fn a_removed_last_row_hands_the_cursor_to_the_one_before_it() {
+    let mut t = TreeView::new();
+    t.set_root(node("r:", "r", true), Vec::new());
+    listing(&mut t, "r:", &["a", "b", "c"]);
+    t.selected = 3; // on c, the last
+    listing(&mut t, "r:", &["a", "b"]);
+    cursor_on(&t, "r:b");
+}
+
+#[test]
+fn a_removed_only_row_hands_the_cursor_to_its_folder() {
+    let mut t = TreeView::new();
+    t.set_root(node("r:", "r", true), vec![node("r:d", "d", true)]);
+    t.rows[1].expanded = true;
+    listing(&mut t, "r:d", &["only"]);
+    t.selected = 2;
+    listing(&mut t, "r:d", &[]);
+    cursor_on(&t, "r:d");
+}
+
+#[test]
+fn a_removed_folder_with_open_rows_hands_the_cursor_to_its_sibling() {
+    let mut t = TreeView::new();
+    t.set_root(node("r:", "r", true), vec![node("r:a", "a", false), node("r:d", "d", true), node("r:z", "z", false)]);
+    t.rows[2].expanded = true;
+    listing(&mut t, "r:d", &["x", "y"]);
+    t.selected = 4; // on d's second child, y
+    t.apply_children("r:", vec![node("r:a", "a", false), node("r:z", "z", false)]);
+    cursor_on(&t, "r:z");
+}
+
+#[test]
+fn a_removed_root_level_row_in_a_reseeded_root_hands_the_cursor_to_its_sibling() {
+    let mut t = TreeView::new();
+    t.set_root(node("r:", "r", true), vec![node("r:a", "a", false), node("r:b", "b", false), node("r:c", "c", false)]);
+    t.selected = 2; // on b
+    t.set_root(node("r:", "r", true), vec![node("r:a", "a", false), node("r:c", "c", false)]);
+    cursor_on(&t, "r:c");
 }

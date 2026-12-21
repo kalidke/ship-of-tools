@@ -45,6 +45,25 @@ fn harvest_child_state(
     saved
 }
 
+/// The direct children (at `child_depth`) of the run `rows[lo..hi]` in order, and the place among them of the one whose subtree
+/// holds row `sel`; `None` when `sel` is outside the run. Taken before a refresh replaces the run, so that a selected row that
+/// leaves the tree can be given to the row that stands in its place (`heir`).
+fn children_around(rows: &[TreeRow], lo: usize, hi: usize, child_depth: usize, sel: usize) -> Option<(Vec<String>, usize)> {
+    if sel < lo || sel >= hi {
+        return None;
+    }
+    let order: Vec<String> = rows[lo..hi].iter().filter(|r| r.depth == child_depth).map(|r| r.node.id.clone()).collect();
+    let at = rows[lo..=sel].iter().filter(|r| r.depth == child_depth).count().checked_sub(1)?;
+    Some((order, at))
+}
+
+/// Where the cursor goes when its row left the tree: the next sibling that is still there (the row that now stands in its
+/// place), else the previous sibling, else `None` and the caller falls back to the parent folder.
+fn heir(around: &Option<(Vec<String>, usize)>, position: impl Fn(&str) -> Option<usize>) -> Option<usize> {
+    let (order, at) = around.as_ref()?;
+    order[at + 1..].iter().chain(order[..*at].iter().rev()).find_map(|id| position(id))
+}
+
 /// Rebuild a children run in the NEW reply's order, re-attaching each
 /// surviving child's saved (expanded, descendants) — but only when the fresh
 /// node is still a compatible container (same kind, has_children): an
@@ -230,6 +249,7 @@ impl TreeView {
             .map(|r| r.node.id == root.id)
             .unwrap_or(false);
         let root_collapsed = same_root && !self.rows[0].expanded;
+        let around = if same_root { children_around(&self.rows, 1, self.rows.len(), 1, self.selected) } else { None };
         let mut saved = if same_root {
             let old: Vec<TreeRow> = self.rows.drain(1..).collect();
             harvest_child_state(old, 1)
@@ -255,6 +275,7 @@ impl TreeView {
         self.selected = prev_id
             .as_deref()
             .and_then(|id| self.rows.iter().position(|r| r.node.id == id))
+            .or_else(|| heir(&around, |id| self.rows.iter().position(|r| r.node.id == id)))
             .unwrap_or(0);
         tracing::info!(
             prev_id = ?prev_id,
@@ -308,6 +329,7 @@ impl TreeView {
         while end < self.rows.len() && self.rows[end].depth > pdepth {
             end += 1;
         }
+        let around = children_around(&self.rows, pidx + 1, end, pdepth + 1, self.selected);
         // MERGE, don't wipe (2026-08-18 regression fix): the old drain-and-
         // reinsert collapsed every expanded subtree under the parent and
         // kicked a nested cursor to the parent row. Harmless while the
@@ -329,9 +351,12 @@ impl TreeView {
         self.rows.extend(rebuilt);
         self.rows.extend(tail);
         let prev_selected = self.selected;
+        // A cursor whose row left the listing (deleted here or by another program, or inside a folder that was) goes to the
+        // row that now stands in its place, else the one before it, else the parent folder.
         self.selected = prev_id
             .as_deref()
             .and_then(|id| self.rows.iter().position(|r| r.node.id == id))
+            .or_else(|| heir(&around, |id| self.rows.iter().position(|r| r.node.id == id)))
             .unwrap_or(pidx);
         tracing::info!(
             parent_id,
