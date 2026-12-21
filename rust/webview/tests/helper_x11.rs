@@ -561,6 +561,35 @@ fn a_press_in_the_page_tells_the_window_it_took_the_keys_and_focuses_the_page() 
     assert_eq!(rig.server.reports("blur").len(), 1, "a press took the focus from the page");
 }
 
+/// A person clicks into the page, goes to another program and comes back: the window manager puts the keys on the window, and
+/// the window, which the press told, gives them to the view again (`FocusView`): the next key typed is the page's.
+#[test]
+fn a_page_clicked_into_takes_the_keys_again_after_the_window_was_given_them_from_outside() {
+    let mut rig = Rig::start(None);
+    let url = rig.page_url("/page");
+    let pane = sot_webview::Bounds { x: 40, y: 30, width: 400, height: 300 };
+    rig.open_helper_with(&[], pane, &url, vec![]);
+    rig.tell(Tell::Show);
+    loaded(&mut rig);
+    std::thread::sleep(Duration::from_millis(500));
+    rig.screen.click(pane.x + pane.width as i32 / 2, pane.y + pane.height as i32 / 2);
+    rig.helper().wait_event(|e| *e == Event::TookKeys, 10.0);
+    rig.screen.key("a", &[]);
+    rig.server.wait_report("key", |k| k == "a", 10.0);
+    // the return: the pointer outside the page, the keys on the window, where a key goes until the window gives them on
+    rig.screen.motion(pane.x + pane.width as i32 + 40, pane.y + 20);
+    rig.screen.other_window_takes_the_keys(1500, 900);
+    rig.screen.focus_on(rig.xid);
+    host_keys(&mut rig);
+    rig.screen.key("b", &[]);
+    assert_eq!(host_keys(&mut rig).len(), 1, "the window given the keys from outside did not get one");
+    rig.tell(Tell::FocusView);
+    std::thread::sleep(Duration::from_millis(150));
+    rig.screen.key("c", &[]);
+    rig.server.wait_report("key", |k| k == "c", 10.0);
+    assert_eq!(rig.server.reports("key"), ["a", "c"], "the page took a key typed while the window had them");
+}
+
 /// A view hidden while it holds the keys gives them back, as X gives the window the focus when it unmaps the view: its page
 /// hears `blur`, and a show with no `FocusView` after it gives the page no `focus`, since the keys are the window's.
 #[test]

@@ -320,6 +320,14 @@ impl Screen {
         }
     }
 
+    /// Puts the keyboard on `window`, as a window manager does when a person comes back to it.
+    pub fn focus_on(&self, window: u64) {
+        unsafe {
+            (self.xlib.XSetInputFocus)(self.dpy, window, xlib::RevertToParent, xlib::CurrentTime);
+            (self.xlib.XSync)(self.dpy, 0);
+        }
+    }
+
     pub fn children(&self, window: u64) -> Vec<u64> {
         let (mut root, mut up, mut kids, mut n) = (0, 0, std::ptr::null_mut(), 0u32);
         let mut out = Vec::new();

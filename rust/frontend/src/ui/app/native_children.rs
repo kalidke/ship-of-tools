@@ -119,6 +119,15 @@ impl ApplicationHandler for FixturesDriver {
             }
             self.outcome = Some(result);
         }
+        // The return from another program after a click into the page, which the App's own event handler tells.
+        if self.outcome.as_ref().is_some_and(|r| r.is_ok()) {
+            let result = the_page_a_click_gave_the_keys_has_them_again_when_the_window_regains_the_focus(&mut self.app, event_loop);
+            println!("state-fixture name=the_page_a_click_gave_the_keys_has_them_again_when_the_window_regains_the_focus ok={}", result.is_ok());
+            if let Err(e) = &result {
+                println!("state-fixture name=the_page_a_click_gave_the_keys_has_them_again_when_the_window_regains_the_focus: {e}");
+            }
+            self.outcome = Some(result);
+        }
         // The fixture that needs the App's own event handler, after the State's, on the State they left.
         if self.outcome.as_ref().is_some_and(|r| r.is_ok()) {
             let result = a_loss_of_focus_ends_a_drag_over_a_pdf_page(&mut self.app, event_loop);
@@ -234,6 +243,36 @@ fn a_page_key_runs_through_the_windows_own_wiring(app: &mut App, event_loop: &wi
     let state = app.state.as_mut().ok_or_else(|| anyhow::anyhow!("no State"))?;
     anyhow::ensure!(probe.calls().iter().filter(|c| **c == Call::FocusView).count() == given + 1, "the regained focus did not give the page the keys: {:?}", probe.calls());
     let _ = state;
+    Ok(())
+}
+
+/// With the navigation pane focused, a click into the page (`TookKeys`), then another program and back, through the real focus
+/// events: the window gives the page the keys again, once, since its record says the page has them; after a press on the window
+/// has taken them back, a return gives the page none.
+fn the_page_a_click_gave_the_keys_has_them_again_when_the_window_regains_the_focus(app: &mut App, event_loop: &ActiveEventLoop) -> Result<()> {
+    use crate::ui::home_drive::recorder::Call;
+    let state = app.state.as_mut().ok_or_else(|| anyhow::anyhow!("no State"))?;
+    let id = state.window.id();
+    let (_sent, made, probe) = state.pane_page_shown()?;
+    state.set_focus(PaneFocus::NavTree);
+    state.redraw()?;
+    made.borrow()[0].events.push(sot_webview::Event::TookKeys);
+    state.drain_pane_view();
+    state.redraw()?;
+    let given = || probe.calls().iter().filter(|c| **c == Call::FocusView).count();
+    let before = given();
+    let away_and_back = |app: &mut App| {
+        for focused in [false, true] {
+            app.window_event(event_loop, id, WindowEvent::Focused(focused));
+        }
+    };
+    away_and_back(app);
+    anyhow::ensure!(given() == before + 1, "the return gave the clicked page the keys {} times: {:?}", given() - before, probe.calls());
+    let state = app.state.as_mut().ok_or_else(|| anyhow::anyhow!("no State"))?;
+    anyhow::ensure!(state.focus_prompts.focus() == PaneFocus::Preview, "the return moved the focus to {:?}", state.focus_prompts.focus());
+    state.take_keys_from_page();
+    away_and_back(app);
+    anyhow::ensure!(given() == before + 1, "the return gave the page keys a press had taken back: {:?}", probe.calls());
     Ok(())
 }
 

@@ -126,6 +126,7 @@ URL (a URL carries a grant).
    `helper_focus_calls_move_the_keys`, `a_view_without_the_keys_takes_none_under_the_pointer` (a view at an offset rectangle, the
    pointer over it, the window's focus, a key), `a_click_into_the_page_gives_it_the_keys`,
    `a_press_in_the_page_tells_the_window_it_took_the_keys_and_focuses_the_page` (none at the window's own calls, one for a press, two for a double click),
+   `a_page_clicked_into_takes_the_keys_again_after_the_window_was_given_them_from_outside` (the X focus put on the window, as a window manager does at a return: a key goes to the window until `FocusView`, then to the page),
    `helper_page_hears_focus_and_blur_when_the_window_moves_the_keys` (two rounds of `FocusView` and `FocusParent` and a click
    into the page: each blur heard with the document not focused, each focus with it focused),
    `a_page_hidden_with_the_keys_hears_blur_and_no_focus_at_the_next_show`,
