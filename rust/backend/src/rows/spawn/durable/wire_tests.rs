@@ -368,7 +368,10 @@ fn a_stalled_exchange_reports_its_phase_within_the_deadline() {
 /// change the verdict.
 #[test]
 fn a_later_worker_failure_is_reported_while_an_earlier_one_runs() {
-    let mut exchange = Exchange::new(Duration::from_secs(1));
+    // The deadline never decides this test: the failure ends the wait when it arrives, however late a loaded computer
+    // delivers it (its end is stamped after the panic has run, and a report stamped after the deadline cannot pass),
+    // and only a hidden failure waits the bound out.
+    let mut exchange = Exchange::new(Duration::from_secs(30));
     let (silent, waiting) = exchange.pair();
     exchange.spawn("waiting", move |worker| {
         worker.phase("waiting");
