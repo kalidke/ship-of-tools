@@ -63,6 +63,15 @@ package and has it report back to you over the comm relay. Combined with
 [agent messaging](messaging.md), one session can fan work out to several
 others and collect their answers.
 
+To start the session on another computer, add `--endpoint ssh:<that computer>`
+and give the folder as an absolute path on that computer, for example
+`comm-spawn.sh /home/me/MyPackage --endpoint ssh:workstation`, or
+`'C:\Users\me\MyPackage'` in quotes for a Windows computer. The folder need
+not exist on yours: that computer checks it, and the command prints what it
+refuses. A relative path or a quoted `~` is refused, since it names a folder
+of your own computer. Messages reach a session on another computer once it
+has joined there, so send its task then instead of passing `--task`.
+
 If the new row does not appear in `comm-list.sh` within a minute, open the
 row: its agent may be waiting for a login. A ready row does not promise that
 its agent has joined comm.

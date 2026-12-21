@@ -98,7 +98,8 @@ contains() { case "$1" in *"$2"*) return 0 ;; *) return 1 ;; esac; }
 # start_stub_daemon VHOST WSID SLUG LIST_REPLY... — VHOST is the host this
 # stub daemon DECLARES in its version.query reply (the whole point of this
 # suite). LIST_REPLY... answer successive workspace.list calls in order;
-# the last one repeats.
+# the last one repeats. CREATE_PAYLOAD, when set, is the payload it answers
+# workspace.create with (a refusal); PRE_CREATE_LIST the rows it lists before.
 SOCK=""
 REQLOG=""
 STUBN=0
@@ -118,6 +119,7 @@ start_stub_daemon() {
         '{v:1,id:1,kind:"res",op:"version.query",payload:{daemon:{app_version:"0.0.0-test",protocol:1,lane_build:"test",lane_proto:1,host:$h,hosts_toml_hash:""},clients:[]}}')"
     create_reply="$(jq -nc --arg id "$wsid" --arg slug "$slug" --arg root "$REPO_PATH" \
         '{v:1,id:1,kind:"res",op:"workspace.create",payload:{workspace_id:$id,slug:$slug,label:$slug,project_root:$root}}')"
+    [ -z "${CREATE_PAYLOAD:-}" ] || create_reply="{\"v\":1,\"id\":1,\"kind\":\"res\",\"op\":\"workspace.create\",\"payload\":$CREATE_PAYLOAD}"
 
     exec 3<>"$fifo"
     trap - EXIT; set -m   # each step leads a process group of its own, which end_group (lib-wait.sh) ends whole
@@ -321,6 +323,88 @@ case_undeclared_host_stays_local() {
     return 0
 }
 
+# spawn_at HOST FOLDER [ARGS...]: one spawn of FOLDER through a stand-in daemon that declares HOST.
+spawn_at() {
+    local host="$1" folder="$2"; shift 2
+    start_stub_daemon "$host" ws-at at1 "$(entry ws-at at1 ready)"
+    REPO_PATH="$folder" SOT_COMM_SPAWN_CAPSULE_WAIT=10 run_spawn "$@"
+    stop_stub_daemon
+}
+# created_with ROOT LABEL: the one workspace.create carried exactly these; never_created: there was none.
+created_with() {
+    jq -se --arg want "$1|$2" \
+        '[.[] | select(.op == "workspace.create") | .payload.project_root + "|" + .payload.label] == [$want]' "$REQLOG" >/dev/null ||
+        { echo "  want one create with '$1|$2': rc $SPAWN_RC, $SPAWN_ERR"; grep workspace.create "$REQLOG"; return 1; }
+}
+never_created() {
+    jq -se 'all(.[]; .op != "workspace.create")' "$REQLOG" >/dev/null || { echo "  workspace.create was sent"; return 1; }
+}
+nothing_written() {
+    { [ ! -e "$SPAWN_HOME/registry.json" ] || jq -e '(.agents // {}) == {}' "$SPAWN_HOME/registry.json" >/dev/null; } &&
+        [ -z "$(ls "$SPAWN_HOME/inbox" 2>/dev/null)" ] || { echo "  something was written here for a refused spawn"; return 1; }
+}
+
+# (g) A folder of another computer goes to its daemon as typed (less one trailing slash) and is never looked at here:
+#     one this computer does not have, and one that is a link here, which this computer's links must not turn into
+#     another folder.
+case_far_folder_reaches_the_far_daemon_as_typed() {
+    ln -sfn "$WORK/repo" "$WORK/link"
+    spawn_at "$OTHER_HOST_NAME" /only/there/farpkg
+    [ "$SPAWN_RC" -eq 0 ] && created_with /only/there/farpkg farpkg && created_as claude "farpkg-$OTHER_HOST_NAME" || return 1
+    spawn_at "$OTHER_HOST_NAME" /only/there/farpkg/
+    [ "$SPAWN_RC" -eq 0 ] && created_with /only/there/farpkg farpkg || return 1
+    spawn_at "$OTHER_HOST_NAME" "$WORK/link"
+    [ "$SPAWN_RC" -eq 0 ] && created_with "$WORK/link" link
+}
+
+# (h) What the far daemon refuses, it refuses in its own words, a folder it already lists among them; nothing is
+#     written here.
+case_far_daemons_refusal_is_the_spawns() {
+    local code
+    for code in no_such_path duplicate_root; do
+        PRE_CREATE_LIST='[{"workspace_id":"ws-held","slug":"held","label":"held","project_root":"/only/there/farpkg","agent":"claude"}]' \
+            CREATE_PAYLOAD="{\"error\":\"the far daemon's words for $code\",\"code\":\"$code\"}" \
+            spawn_at "$OTHER_HOST_NAME" /only/there/farpkg
+        [ "$SPAWN_RC" -eq 1 ] && contains "$SPAWN_ERR" "the far daemon's words for $code" ||
+            { echo "  $code: rc $SPAWN_RC: $SPAWN_ERR"; return 1; }
+        created_with /only/there/farpkg farpkg && nothing_written || return 1
+    done
+}
+
+# (i) A far folder is an absolute path of that computer: a relative one, ~ included, names a folder of this computer
+#     and is refused before any create, naming the computer. `repo` exists in the folder the spawn runs from.
+case_far_folder_must_be_absolute() {
+    local folder
+    for folder in repo ./repo '~/repo' 'C:repo'; do
+        spawn_at "$OTHER_HOST_NAME" "$folder"
+        [ "$SPAWN_RC" -eq 1 ] && contains "$SPAWN_ERR" "'$folder' is not an absolute path" &&
+            contains "$SPAWN_ERR" "absolute path on $OTHER_HOST_NAME" ||
+            { echo "  $folder: rc $SPAWN_RC: $SPAWN_ERR"; return 1; }
+        never_created && nothing_written || return 1
+    done
+}
+
+# (j) A Windows folder, typed with either slash, goes with forward slashes; its last part is the label and the handle.
+case_far_windows_folder() {
+    local folder
+    for folder in 'C:\Users\me\winpkg' 'C:/Users/me/winpkg'; do
+        spawn_at "$OTHER_HOST_NAME" "$folder"
+        [ "$SPAWN_RC" -eq 0 ] && created_with C:/Users/me/winpkg winpkg && created_as claude "winpkg-$OTHER_HOST_NAME" || return 1
+    done
+}
+
+# (k) With this computer's daemon the folder is judged here, as before: one that is missing is refused before any
+#     create, and one named through a link is sent resolved.
+case_local_folder_is_judged_here() {
+    ln -sfn "$WORK/repo" "$WORK/link"
+    spawn_at "$SELF_HOST_NAME" /only/there/farpkg
+    [ "$SPAWN_RC" -eq 1 ] && contains "$SPAWN_ERR" "repo path not found: /only/there/farpkg" ||
+        { echo "  rc $SPAWN_RC: $SPAWN_ERR"; return 1; }
+    never_created && nothing_written || return 1
+    spawn_at "$SELF_HOST_NAME" "$WORK/link"
+    [ "$SPAWN_RC" -eq 0 ] && created_with "$(realpath "$REPO_PATH")" link
+}
+
 # --- run -----------------------------------------------------------------
 
 check "daemon declares ANOTHER host: no local registry row, no local inbox" \
@@ -346,6 +430,16 @@ check "FAILED remote spawn: no rollback verdict on a row that was never written"
     case_failed_remote_spawn_reports_no_rollback
 check "daemon declares NO host: the spawn stays local, writes its row and says it assumed this box" \
     case_undeclared_host_stays_local
+check "a folder of another computer goes to its daemon as typed, never looked at here" \
+    case_far_folder_reaches_the_far_daemon_as_typed
+check "the far daemon's refusal ends the spawn with its words, and nothing is written here" \
+    case_far_daemons_refusal_is_the_spawns
+check "a relative folder for another computer is refused before any create, naming that computer" \
+    case_far_folder_must_be_absolute
+check "a Windows folder of another computer goes with forward slashes, its last part the label and the handle" \
+    case_far_windows_folder
+check "with this computer's daemon a missing folder is still refused here and a link still resolved" \
+    case_local_folder_is_judged_here
 
 echo ""
 echo "$PASS passed, $FAIL failed"

@@ -10,6 +10,16 @@ ${SOT_BACKEND_LABEL:-sot}`. Override with `--endpoint unix:/path/to/sot.sock`
 or `--endpoint ssh:target[/host]`. It waits up to
 `SOT_COMM_SPAWN_CAPSULE_WAIT` seconds (default 90) for the new row to reach phase `ready`.
 
+## A folder on another computer
+
+With `--endpoint ssh:target` the folder is one of the target's: give its
+absolute path as that computer spells it (`/home/me/pkg`, or
+`'C:\Users\me\pkg'` in quotes). It need not exist here and is never looked at
+here; the target's daemon checks it, and the spawn prints its refusal
+(`no_such_path`, `duplicate_root`). A relative path or a quoted `~` is
+refused. The new session is addressable from here once it has joined there,
+so send its task then instead of passing `--task`.
+
 ## A durable peer instead of a task agent
 
 `comm-spawn.sh` is for delegation with a report-back-and-despawn lifecycle.

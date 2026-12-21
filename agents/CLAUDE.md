@@ -265,7 +265,15 @@ of each.
    and `ssh:` (an explicit value it refuses is fatal; the hub's `sot_relay_endpoint` takes no argument or variable and
    never falls back to the local daemon; messaging's `comm/tests/test-endpoint-gate.sh`). In this folder the worktree
    scripts read the registry as `sotd comm registry read` answers, the probe counts its inbox with `sotd comm unread`,
-   and the spawn leaves the inbox to the daemon's first append. Limits: a tool keeps files of its own in the comm folder
+   and the spawn leaves the inbox to the daemon's first append. `comm-spawn.sh` asks the daemon which computer it is
+   on before it looks at the folder, and that computer alone judges the folder: with this computer's daemon it must
+   exist here, its links are resolved, and no row may hold it; a daemon elsewhere gets the path as typed, never looked
+   at here, and its refusal ends the spawn with its words and nothing written here. A far folder is an absolute path as
+   that computer spells it (a Windows one with either slash, sent with forward slashes; one trailing slash is dropped);
+   a relative one, `~` included, is refused before any create. Limits of a far spawn: the endpoint must reach that
+   computer; a daemon that does not answer which computer it is on is taken for this one's; a folder named through a
+   link there gets no auto-memory flag; a row there with the same label that was never started is taken over, by the
+   daemon's own rule for a repeated create. Limits: a tool keeps files of its own in the comm folder
    (`bin/`, written by the installer; `probe/`; `gh-device-auth.json`), and `sot-fe version` prints the install's
    `VERSION` file; `ccx` reads and appends to Codex's own `config.toml`, which is Codex's and not the daemon's; the
    tools' hello is checked by the server (messaging's and the server's contracts), not here. `sot-fe version` prints
@@ -286,7 +294,7 @@ of each.
    do not exist, and a stand-in `sotd` answers the registry and the unread count; worktree status and sync and the
    probe's responder, through one delivered mail and its report, give the daemon's answers and leave the comm folder's
    whole tree as it was), `tests/test-spawn-remote-no-local-row.sh` (a local spawn writes its row through the daemon
-   and no inbox file), and `tests/test-sot-fe-endpoint-once.sh` (a `sot-fe` run asks `sotd` for the socket once,
+   and no inbox file; the folder rules of a far spawn, and a folder missing here refused with this computer's daemon), and `tests/test-sot-fe-endpoint-once.sh` (a `sot-fe` run asks `sotd` for the socket once,
    whichever verb). The other tools are read, not run, by it: their routes are the ones listed.
 10. **The daemon builds Windows Codex's argv. Unix Codex uses `ccx`.** On Windows the supervisor receives
     the program and leading arguments of guarantee 3 followed by `--dangerously-bypass-approvals-and-sandbox`,
