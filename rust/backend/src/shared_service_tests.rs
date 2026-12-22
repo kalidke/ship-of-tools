@@ -250,6 +250,7 @@ async fn a_restart_opens_the_joined_store_and_starts_its_link() {
     let restarted = SharedService::boot(dir.path().join("shared")).await;
     assert!(restarted.line().starts_with(&format!("shared workspace {WS}:")), "{}", restarted.line());
     until("the records after the restart", async || !read(&restarted, None).await["records"].as_array().unwrap().is_empty()).await;
+    until("the reads", async || server.count("/v1/read") >= 2).await;
     assert_eq!(server.count("/v1/join"), 1, "a restart joins nothing");
     let reads: Vec<Seen> = lock(&server.seen).iter().filter(|s| s.path == "/v1/read").cloned().collect();
     assert!(reads.len() >= 2 && reads.iter().all(|r| r.keyid == key), "the restarted link signs with the joined key");
