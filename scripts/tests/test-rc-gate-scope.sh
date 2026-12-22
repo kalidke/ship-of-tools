@@ -230,13 +230,16 @@ cp "$work/target/debug/sotd" "$work/target/debug/sot-capsule"; chmod +x "$work/t
 cat > "$work/sm/scripts/tests/install-smoke.sh" <<'STUB'
 #!/bin/bash
 { echo "args $*"; echo "depot ${JULIA_DEPOT_PATH-unset}"; echo "tmp $TMPDIR"; echo "rewrite $GIT_CONFIG_COUNT $GIT_CONFIG_KEY_0=$GIT_CONFIG_VALUE_0"
-  tar -tzf "$2"/sot-1.2.3-linux-x86_64.tar.gz; } > "$(dirname "$0")/../../smoke.rec"
-echo "install-smoke: FAIL: stand-in"; exit 7
+  tar -tzf "$2"/sot-1.2.3-linux-x86_64.tar.gz; } >> "$(dirname "$0")/../../smoke.rec"
+[ "$1" != "$(cat "$(dirname "$0")/../../smoke.fail")" ] || { echo "install-smoke: FAIL: stand-in"; exit 7; }
 STUB
+echo fresh-local > "$work/sm/smoke.fail"
 JULIA_DEPOT_PATH=/depot-from-env pipeline sm - ""
 check "install smoke job: the pack holds the built binaries, the unit and the apply" 'grep -q "^args fresh-local .*/pack $work/sm$" "$work/sm/smoke.rec" && grep -q "sot-1.2.3-linux-x86_64/sotd$" "$work/sm/smoke.rec" && grep -q "/sotd.service$" "$work/sm/smoke.rec" && grep -q "/sot-apply$" "$work/sm/smoke.rec"'
 check "install smoke job: it gets the gate's depot, a TMPDIR of its own and the url rewrite to the checkout" 'grep -qx "depot /depot-from-env" "$work/sm/smoke.rec" && grep -q "^tmp $work/run/rc-gate-smoke-.*/tmp$" "$work/sm/smoke.rec" && grep -qx "rewrite 1 url.$work/sm.insteadOf=https://github.com/kalidke/ship-of-tools" "$work/sm/smoke.rec"'
 check "install smoke job: a failing smoke is the step's rc, named in the summary, and its folder is gone" '[ "$(rcof sm steps/install-smoke)" = 7 ] && grep -qx "install-smoke rc=7 " "$work/L-sm/summary.txt" && grep -q "FAIL: stand-in" "$work/L-sm/install-smoke.log" && ! ls -d "$work"/run/rc-gate-smoke-* > /dev/null 2>&1'
+echo pair > "$work/sm/smoke.fail"; rm -f "$work/sm/smoke.rec"; pipeline sm - ""
+check "install smoke job: a pair is installed after the fresh install, on the same pack, and its failure is the step's" '[ "$(grep "^args " "$work/sm/smoke.rec" | cut -d" " -f2 | tr "\n" " ")" = "fresh-local pair " ] && [ "$(grep "^args " "$work/sm/smoke.rec" | cut -d" " -f3 | sort -u | wc -l)" = 1 ] && [ "$(rcof sm steps/install-smoke)" = 7 ]'
 
 fixture sc5; pipeline sc5 b $'rust backend'
 check "scoped: a binary-only crate is asked no doc test and has no doc result" '[ "$(rcof sc5 rust/bin-backend)" = 0 ] && ! grep -q -- "--doc" "$work/tools/cargo.log" && [ ! -e "$work/L-sc5/rust/doc.rc" ]'

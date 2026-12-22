@@ -132,7 +132,10 @@ Guarantees, each with the mechanism it rests on:
   `installer-publish-guard.py` for `fresh` and `repair`, each with its own log, result and named summary line.
   `tests/test-rc-gate-installer.sh` proves both jobs execute and retain their own status through the real pipeline.
   The `install-smoke` job runs `install-smoke.sh fresh-local` (a fresh install, then a repair run, each judged by its
-  verdict line, so a `ONE STEP LEFT` fails it) on a pack the job makes from the gate's own build of the checkout: the
+  verdict line, so a `ONE STEP LEFT` fails it), then `install-smoke.sh pair` (a window's computer and its server, two
+  scratch homes with a stand-in ssh between them, installed by the manual's two commands in both orders with no
+  `hosts.toml`: the first ends `ONE STEP LEFT` naming the server until the server's daemon runs, every later one `PASS`
+  because that daemon answered, and the installed launcher starts a stand-in window with the one dial) on a pack the job makes from the gate's own build of the checkout: the
   three binaries, the unit and `sot-apply`, under the built `sotd`'s version. The smoke installs into a scratch home in a
   folder of the job's own (its `TMPDIR`), removed when the job ends; where that folder is on tmpfs or ramfs, which the
   daemon refuses a state root on, the smoke puts its scratch under `/var/tmp` instead and removes it at its own exit, so
@@ -143,8 +146,8 @@ Guarantees, each with the mechanism it rests on:
   job. A scoped run does it when the scope selects the `shell scripts` piece, which `lib-gate-scope.sh` gives every
   `scripts/` path (the gate's own scripts widen the run to whole) and the Rust paths the installer is built from
   (`install`, `update`, `topology`, `updater`, `main.rs` and the files beside it); a change only to the pack's own
-  inputs, such as `rust/capsule` or `rust/platform`, does not trigger it. Measured on a warm depot: 2 minutes of its own,
-  run beside the other jobs. Its limit: it is a debug build on the gate host's libc, not the release archive, and
+  inputs, such as `rust/capsule` or `rust/platform`, does not trigger it. Measured on a warm depot: 2 minutes for the fresh
+  install and 1 to 3 for the pair, run beside the other jobs. Its limit: it is a debug build on the gate host's libc, not the release archive, and
   `fresh-be-only`, the update scenarios and the Windows smoke stay in release.yml.
 - The hosted runs are two. rust.yml, on main after each batch of merges (since 2026-10-26, the maintainer's decision; a
   red run is fixed forward in the next landing or its landing reverted), is the build and the unit tests sharded on all three systems by
@@ -420,7 +423,8 @@ Guarantees, each with the mechanism it rests on. Install:
   `FAIL: enroll`. On Windows the launcher dials the recorded `-Hub` the same way, and the install asks the hub nothing
   beyond its sync, so a hub that does not answer is a printed line there and no step. Tests:
   `unix_tests::a_pair_is_judged_by_its_servers_answer`, `tests/installer-wrapper.sh` (`a_backend_wrapper_dials_its_alias`),
-  `tests/test-topology-plan.sh` and `.ps1`, `rust/backend/tests/topology_plan.rs`.
+  `tests/test-topology-plan.sh` and `.ps1`, `rust/backend/tests/topology_plan.rs`, and the whole of it, both computers
+  installed, `tests/install-smoke.sh pair`.
 - A window on the old version is a step. On every completed install or repair, Unix and Windows use one shared check to ask this computer's own daemon
   once through `version.query`, within 3 s. A connected `fe` whose declared host is this computer and whose
   nonempty `app_version` differs from the installed version adds a restart step naming both versions, regardless

@@ -484,7 +484,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [fresh-local, fresh-be-only, update-entry, update-apply, update-implicit]
+        scenario: [fresh-local, fresh-be-only, pair, update-entry, update-apply, update-implicit]
     steps:
       - name: Install what a bare container lacks
         shell: bash

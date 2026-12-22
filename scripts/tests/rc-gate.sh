@@ -243,7 +243,7 @@ job_installer_publish() {
 }
 
 # job_install_smoke: the release run's Linux install smoke (install-smoke.sh, fresh-local: a fresh install and a repair run,
-# each judged by its verdict line) on a pack made here from the gate's own build of this checkout: the three binaries the
+# each judged by its verdict line; then pair: a window's computer and its server, in both orders) on a pack made here from the gate's own build of this checkout: the three binaries the
 # main flow built, the unit, and the checkout's sot-apply, under the version the built sotd says. The smoke's installs go
 # to a scratch home under the job's own folder (TMPDIR), which goes with the job (where that folder is tmpfs the smoke
 # moves its scratch to /var/tmp and removes it at its own exit); the git fetch of the pack's commit comes
@@ -264,7 +264,7 @@ job_install_smoke() {
       cp "$t/debug/sotd" "$t/debug/sot" "$t/debug/sot-capsule" "$d/deploy/sotd.service" "$w/stage/$n/"
       cp "$d/scripts/sot-apply.sh" "$w/stage/$n/sot-apply"
       tar -czf "$w/pack/$n.tar.gz" -C "$w/stage" "$n"
-      bash "$d/scripts/tests/install-smoke.sh" fresh-local "$w/pack" "$d"' _ "$D" "$w" "$CARGO_TARGET_DIR"
+      for s in fresh-local pair; do bash "$d/scripts/tests/install-smoke.sh" "$s" "$w/pack" "$d"; done' _ "$D" "$w" "$CARGO_TARGET_DIR"
   r=$?
   rm -rf "${w:?}"
   fin "$key" $r

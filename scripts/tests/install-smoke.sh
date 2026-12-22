@@ -16,6 +16,10 @@
 #                  lab box runs it: the channel resolves to BEFORE-TAG itself (this run's release is still a draft), so the
 #                  run is a repair run at BEFORE-TAG that clears the pin; then the run's release, staged by the new sotd,
 #                  must say `newer` and arm. The run's artifacts reach only that stage.
+#   pair           a window's computer and its server (Linux): two scratch homes with a stand-in ssh between them, installed by
+#                  the manual's two commands (docs/src/start/remote.md) in both orders, with no hosts.toml on either. The
+#                  window's computer first ends ONE STEP LEFT naming the server, and PASS at its next run; installed
+#                  second it ends PASS; and the installed launcher gives the window the one dial, to the server.
 # Every install but update-implicit's one run names its target: --archive <folder> for the run's artifacts, --version
 # for BEFORE-TAG (the fetch of that tag's own installer is the entry's prelude). The folder --archive takes is made here from the artifacts:
 # SHA256SUMS, COMMIT and the tarball, which keeps its name when that carries the binaries' own version and is repacked
@@ -36,7 +40,7 @@ CHECKOUT="$(cd "$3" && pwd)" || die "no such checkout: $3"
 BEFORE="${4:-}"
 [ -f "$CHECKOUT/scripts/install.sh" ] || die "$CHECKOUT holds no scripts/install.sh"
 case "$SCENARIO" in
-    fresh-local|fresh-be-only) ;;
+    fresh-local|fresh-be-only|pair) ;;
     update-entry|update-apply|update-implicit) [ -n "$BEFORE" ] || die "$SCENARIO needs BEFORE-TAG (scripts/tests/release-before.sh names it)" ;;
     *) die "unknown scenario '$SCENARIO'" ;;
 esac
@@ -47,7 +51,7 @@ case "$(uname -s)-$(uname -m)" in
     *) die "no release artifact for $(uname -s)-$(uname -m)" ;;
 esac
 [ "$SCENARIO" != fresh-be-only ] || ROLE_FLAGS="--be-only --no-service"
-[ "$SCENARIO" != fresh-be-only ] || [ "$TARGET" = linux-x86_64 ] || die "fresh-be-only is a Linux scenario"
+case "$SCENARIO:$TARGET" in fresh-be-only:linux-x86_64|pair:linux-x86_64) ;; fresh-be-only:*|pair:*) die "$SCENARIO is a Linux scenario" ;; esac
 
 # Nothing of the caller's own reaches the install: its SOT_ variables (the comm home, a pinned tag) and XDG folders would
 # send the files somewhere other than the scratch $HOME.
@@ -67,22 +71,28 @@ mkdir -p "$HOME"
 HOME="$(cd "$HOME" && pwd)"
 export SOT_INSTALL_REPO="${SOT_SMOKE_REPO:-${GITHUB_REPOSITORY:-kalidke/ship-of-tools}}"
 PREFIX="$HOME/.local/share/sot"
+PAIR_RUN="" PAIR_DAEMON=""
 cleanup() {
+    [ -z "$PAIR_DAEMON" ] || { kill "$PAIR_DAEMON" 2> /dev/null; wait "$PAIR_DAEMON" 2> /dev/null; } || true
+    [ -z "$PAIR_RUN" ] || rm -rf "${PAIR_RUN:?}"
     [ "${SOT_SMOKE_KEEP:-0}" = 1 ] || rm -rf "${SMOKE:?}"
 }
 trap cleanup EXIT
 
-# This fixture provisions only synthetic policy. It never opens or replaces an existing private list.
-mkdir -p "$HOME/.config/sot"
-( set -C; printf '# synthetic install smoke policy\nsmoke-denied-publication\n' > "$HOME/.config/sot/publish-list.txt" ) \
-    || die 'scratch config already has a publish list or cannot provision its synthetic policy'
-
-# A stand-in Claude Code, which the runners lack: a daemon role's check finds claude by agents' resolver (an executable
+# What a scratch home holds before an install: a synthetic policy, never an existing private list opened or replaced, and
+# a stand-in Claude Code, which the runners lack: a daemon role's check finds claude by agents' resolver (an executable
 # file in its search folders, never run), and a missing one is a step, the ONE STEP LEFT this script judges a FAIL.
-mkdir -p "$HOME/.local/bin"
-( set -C; printf '#!/bin/sh\nexit 0\n' > "$HOME/.local/bin/claude" ) \
-    || die 'scratch home already has a claude or cannot provision the stand-in'
-chmod +x "$HOME/.local/bin/claude"
+provision_home() {
+    mkdir -p "$HOME/.config/sot" "$HOME/.local/bin"
+    ( set -C; printf '# synthetic install smoke policy\nsmoke-denied-publication\n' > "$HOME/.config/sot/publish-list.txt" ) \
+        || die 'scratch config already has a publish list or cannot provision its synthetic policy'
+    ( set -C; printf '#!/bin/sh\nexit 0\n' > "$HOME/.local/bin/claude" ) \
+        || die 'scratch home already has a claude or cannot provision the stand-in'
+    chmod +x "$HOME/.local/bin/claude"
+    # git's own housekeeping of a fresh clone stays in the foreground, so nothing writes under a home this script removes.
+    printf '[gc]\n\tautoDetach = false\n[maintenance]\n\tautoDetach = false\n' > "$HOME/.gitconfig"
+}
+provision_home
 
 sha_of() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$@"; else shasum -a 256 "$@"; fi; }
 
@@ -197,7 +207,73 @@ repair_run() {
     grep -q 'a repair run' "$SMOKE/repair.out" || die "repair: the run did not say it is a repair run"
 }
 
+# ---- a pair: the server `labbox`, which ssh on the window's computers knows as `srv` and by no other name -------------
+# as_computer <home> <host name> <runtime folder> <command...>: the command on that computer, its ssh the stand-in.
+as_computer() {
+    ( export HOME="$1" SOT_SELF_HOST="$2" XDG_RUNTIME_DIR="$3" PATH="$PAIR_RUN/bin:$PATH"; shift 3; "$@" )
+}
+pair_setup() {
+    PAIR_RUN="$(mktemp -d /tmp/sot-pair.XXXXXX)" # short, so the server's socket path fits, and private
+    PAIR_SRV="$SMOKE/server"
+    mkdir -p "$PAIR_RUN/bin" "$PAIR_RUN/srv" "$PAIR_RUN/win" "$PAIR_SRV"
+    chmod 700 "$PAIR_RUN/srv" "$PAIR_RUN/win"
+    # The remote command runs in the server's own environment, as sshd runs it, with nothing of the caller's.
+    cat > "$PAIR_RUN/bin/ssh" <<SSH
+#!/bin/bash
+while [ \$# -gt 0 ]; do case "\$1" in -o) shift 2 ;; -*) shift ;; *) break ;; esac; done
+host="\$1"; shift
+[ "\$host" = srv ] || { echo "ssh: Could not resolve hostname \$host: Name or service not known" >&2; exit 255; }
+cd "$PAIR_SRV" && exec env -i HOME="$PAIR_SRV" USER="\${USER:-}" PATH=/usr/bin:/bin XDG_RUNTIME_DIR="$PAIR_RUN/srv" SOT_SELF_HOST=labbox /bin/sh -c "\$*"
+SSH
+    chmod +x "$PAIR_RUN/bin/ssh"
+}
+pair_server() {
+    ( export HOME="$PAIR_SRV"; provision_home )
+    run server as_computer "$PAIR_SRV" labbox "$PAIR_RUN/srv" entry --archive "$PACK" --be-only --no-service
+    verdict server "$VER"
+    # What the unit's ExecStart runs; a container has no user manager for the unit. Started with no subshell between, so
+    # the pid the cleanup ends is the daemon's own.
+    env HOME="$PAIR_SRV" SOT_SELF_HOST=labbox XDG_RUNTIME_DIR="$PAIR_RUN/srv" "$PAIR_SRV/.local/share/sot/bin/sotd" --project-root "$PAIR_SRV" --label sot \
+        > "$SMOKE/server-daemon.out" 2>&1 < /dev/null &
+    PAIR_DAEMON=$!
+    local n=0
+    while [ ! -S "$PAIR_RUN/srv/sot/sessions/sot.sock" ]; do
+        n=$((n + 1)); [ "$n" -le 300 ] || die "server: no daemon socket: $(cat "$SMOKE/server-daemon.out")"
+        sleep 0.1
+    done
+}
+# pair_window <label> <home> [install.sh args...]: a run on a window's computer; its last line is LAST.
+pair_window() {
+    local label="$1" home="$2"; shift 2
+    [ -d "$home" ] || { mkdir -p "$home"; ( export HOME="$home"; provision_home ); }
+    run "$label" as_computer "$home" "${home##*/}" "$PAIR_RUN/win" entry --archive "$PACK" "$@"
+}
+# pair_works <label> <home>: the install passed because the server's daemon answered, and the launcher it wrote, over a
+# stand-in window, gives the window one dial, to the server.
+pair_works() {
+    local out
+    verdict "$1" "$VER"
+    grep -q "ok: the daemon on 'srv' answers this computer (it runs $VER)" "$SMOKE/$1.out" || die "$1: PASS, and nothing says that the server's daemon answered"
+    printf '#!/bin/sh\necho "window: $*"\n' > "$2/.local/share/sot/bin/sot.new"; chmod +x "$2/.local/share/sot/bin/sot.new"
+    mv -f "$2/.local/share/sot/bin/sot.new" "$2/.local/share/sot/bin/sot"
+    out="$(as_computer "$2" "${2##*/}" "$PAIR_RUN/win" "$2/.local/bin/sot-launch" 2>&1)" || die "$1: sot-launch failed: $out"
+    expect_eq "$1: what the launcher starts the window with" "$(printf '%s\n' "$out" | grep '^window:')" "window: --dial srv=ssh:srv"
+    [ ! -e "$2/.config/sot/hosts.toml" ] && [ ! -e "$PAIR_SRV/.config/sot/hosts.toml" ] || die "$1: a hosts.toml was written"
+}
+
 case "$SCENARIO" in
+    pair)
+        pair_setup
+        pair_window window-first "$SMOKE/laptop" --backend srv
+        case "$RC:$LAST" in
+            "0:ONE STEP LEFT: on 'srv', install Ship of Tools with --be-only"*) ;;
+            *) die "window-first: the last line is '$LAST' (exit $RC), not ONE STEP LEFT naming the server" ;;
+        esac
+        pair_server
+        pair_window window-again "$SMOKE/laptop"
+        pair_works window-again "$SMOKE/laptop"
+        pair_window window-second "$SMOKE/desktop" --backend srv
+        pair_works window-second "$SMOKE/desktop" ;;
     fresh-local|fresh-be-only)
         # shellcheck disable=SC2086
         run fresh entry --archive "$PACK" $ROLE_FLAGS
