@@ -1001,6 +1001,13 @@ fn a_page_hears_nothing_of_the_pointer_over_it_or_of_a_grab_of_the_keyboard() {
         rig.screen.grab_the_keys(held);
         assert_eq!(heard(&rig), before, "the page was told of a grab of the keyboard (held: {held})");
     }
+
+    // a window manager's switcher moves the focus while it holds its grab: that is a move, told when it is made
+    rig.screen.grab_the_keys(true);
+    rig.screen.other_window_takes_the_keys(1500, 900);
+    heard_more(&rig, "blur", before.1, "no blur when the keys were moved during a grab");
+    rig.screen.grab_the_keys(false);
+    assert_eq!(heard(&rig), (before.0, before.1 + 1), "the page was told of the end of a grab");
 }
 
 /// A hide takes the X focus from the view alone: where another program has taken the keys from the page, they stay with it.

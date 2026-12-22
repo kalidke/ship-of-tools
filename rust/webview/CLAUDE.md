@@ -154,7 +154,7 @@ URL (a URL carries a grant).
    window and `FocusView` or straight to the view, what a give of the window's tells),
    `a_page_whose_keys_pass_through_the_window_hears_only_where_they_end` (the keys put on the window and given back by a click or `FocusView`, kept by it, and
    taken from it by another program), `the_view_takes_keys_only_while_its_page_is_told_it_has_them`,
-   `a_page_hears_nothing_of_the_pointer_over_it_or_of_a_grab_of_the_keyboard`,
+   `a_page_hears_nothing_of_the_pointer_over_it_or_of_a_grab_of_the_keyboard` (and one `blur` for a move made during a grab),
    `a_page_hidden_with_the_keys_hears_blur_and_no_focus_at_the_next_show`,
    `a_page_hidden_and_shown_at_once_hears_one_blur_and_no_focus`,
    `a_view_hidden_with_the_keys_takes_none_under_the_pointer_when_shown_again` (the keys given, a hide with no `FocusParent`, a show,
