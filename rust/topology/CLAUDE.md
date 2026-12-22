@@ -150,7 +150,8 @@ of each.
     route to the computer and a refused login; so the words say that a daemon is usually not running there, that the
     others close the same way (the ssh server answered in some of them, which is why the words claim only that no daemon did), and that the reason is in the relay's journal, `journalctl --user -u
     'sot-host-relay-<host>@*'`, whoever gave it. Where this process ran the ssh child itself, the child's last stderr
-    line, the bridge's or ssh's, follows the codec's words and is shown as it came. A
+    line, the bridge's or ssh's, follows the codec's words and is shown as it came; the dial waits for the end of that
+    stderr, for at most 2 s, which only a process the child left holding it uses up (`dial.rs`, `ended_hint`). A
     connection that ended partway through a hello and a timeout keep their own words. The words come from the one
     function `unreachable_words`, so the table and `--json` say the same. Limit: it reads the dial's error text,
     pinned by a test built from the codec's own error.

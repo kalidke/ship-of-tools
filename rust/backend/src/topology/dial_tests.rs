@@ -133,7 +133,7 @@ fn a_dropped_dial_takes_its_ssh_tree() {
     assert!(descendant.gone(), "the dial's ssh left a descendant alive");
 }
 
-/// ROUND-3 BLOCKER: no error path may WAIT on the ssh child's stderr.
+/// ROUND-3 BLOCKER: no error path may WAIT on the ssh child's stderr without a bound.
 /// The stub below leaves a background `sleep` holding that pipe after
 /// exiting itself -- the shape a `ControlMaster` mux or a
 /// `ProxyCommand` child has on a real box, and the shape
@@ -143,9 +143,9 @@ fn a_dropped_dial_takes_its_ssh_tree() {
 /// holder did, failing the assertion below; the
 /// bound asserted is 10s against a holder that lives 30s, so the failure
 /// mode is a failed assertion rather than a suite that hangs. The folded line
-/// itself is deliberately NOT asserted: it is a hint the drain thread
-/// may or may not have parked by the time the read half EOFs, and a
-/// test of a race is worth less than the bound this one proves.
+/// itself is deliberately NOT asserted here: the drain thread never ends while
+/// the holder lives, so this one proves the bound (`STDERR_END_BOUND`), and
+/// `a_reason_written_after_stdout_ended_is_in_the_error` proves the line.
 #[cfg(unix)]
 #[test]
 fn a_dead_child_whose_grandchild_holds_stderr_still_returns_promptly() {
@@ -185,6 +185,20 @@ fn a_dead_child_whose_grandchild_holds_stderr_still_returns_promptly() {
         "the error must name the endpoint and the step that failed, got: {err}"
     );
     assert!(holder.gone(), "the refused login's descendant outlived the error path");
+}
+
+/// An ssh child's two outputs are two pipes, and its complaint may come after its stdout has ended: the error waits for
+/// the end of its stderr, so it always says why.
+#[cfg(unix)]
+#[test]
+fn a_reason_written_after_stdout_ended_is_in_the_error() {
+    let _serial = crate::paths::ENV_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let _path_guard = EnvGuard::capture("PATH");
+    let dir = tempfile::tempdir().expect("tempdir");
+    write_ssh_script(dir.path(), "exec >&-\nsleep 0.3\necho 'Permission denied (publickey).' >&2\nexit 255\n");
+    prepend_to_path(dir.path());
+    let err = dial_and_call("ssh:hub", "selfbox", "topology.set", serde_json::json!({}), std::time::Duration::from_secs(60)).unwrap_err();
+    assert!(err.contains("ssh:hub") && err.ends_with("Permission denied (publickey)."), "{err}");
 }
 
 /// A forwarded call is cut short by its own timeout or by the shutdown signal, and either way the ssh child dies

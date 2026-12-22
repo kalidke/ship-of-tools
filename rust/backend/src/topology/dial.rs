@@ -68,7 +68,9 @@ impl std::io::Write for PipeIo {
 /// as the generic "no reply to topology.set within 5s" -- ssh's own
 /// line ("Permission denied", "Could not resolve hostname") is what
 /// `stderr_hint` below folds into the caller's error instead. That line arrives through the drain thread
-/// `split()` spawns and is only ever READ here, never waited for: a
+/// `split()` spawns, on a pipe of its own, so it may arrive after the child's stdout has ended: a call whose
+/// connection ended waits for the end of the stderr too ([`ended_hint`](Self::ended_hint)), for at most
+/// [`STDERR_END_BOUND`] and never without a bound. A
 /// `read_to_string` on the child's stderr returns when EVERY write end of
 /// that pipe is closed, and killing this child closes none of the ends its
 /// own children inherited -- an operator's `ProxyCommand` entry applies,
@@ -78,10 +80,28 @@ impl std::io::Write for PipeIo {
 struct ChildGuard {
     /// Shared with a [`Track`] so a cancel kills the child through this same handle.
     child: std::sync::Arc<std::sync::Mutex<sot_containment::ContainedStd>>,
-    last_stderr: std::sync::Arc<std::sync::Mutex<Option<String>>>,
+    last_stderr: std::sync::Arc<LastStderr>,
     /// Set for a forwarded call that a caller may cut short; see [`Track`].
     track: Option<std::sync::Arc<Track>>,
 }
+
+/// What the drain thread has read of an ssh child's stderr.
+#[derive(Default)]
+struct LastStderr {
+    said: std::sync::Mutex<Said>,
+    ended: std::sync::Condvar,
+}
+
+/// The last line that is not blank, and whether the pipe has ended, so that no later line comes.
+#[derive(Default)]
+struct Said {
+    line: Option<String>,
+    ended: bool,
+}
+
+/// The longest an error waits for the end of an ssh child's stderr. The child that ended closes it at once; only a
+/// process that child left behind, holding the pipe, makes a call wait this long.
+const STDERR_END_BOUND: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// How a forwarding caller reaches the ssh child a dial thread owns: the
 /// child itself while its guard holds it unreaped, and a flag that tells a
@@ -116,10 +136,17 @@ impl Track {
 impl ChildGuard {
     /// The child's own complaint, as far as its drain thread has read one:
     /// a clause that EXPLAINS an error the record could not, never a
-    /// verdict of its own, and so never worth blocking for. A line the
-    /// thread has not reached yet is simply absent.
+    /// verdict of its own. A line the thread has not reached yet is simply absent, so this is for an error that says its
+    /// own reason; one that says only that the connection ended asks [`ended_hint`](Self::ended_hint).
     fn stderr_hint(&self) -> Option<String> {
-        self.last_stderr.lock().ok().and_then(|line| line.clone())
+        self.last_stderr.said.lock().ok().and_then(|said| said.line.clone())
+    }
+
+    /// [`stderr_hint`](Self::stderr_hint) once the child's stderr has ended, or [`STDERR_END_BOUND`] has passed.
+    fn ended_hint(&self) -> Option<String> {
+        let said = self.last_stderr.said.lock().ok()?;
+        let (said, _) = self.last_stderr.ended.wait_timeout_while(said, STDERR_END_BOUND, |said| !said.ended).ok()?;
+        said.line.clone()
     }
 
     /// Hand this guard's child to `track`; true when the track was cancelled before this.
@@ -174,18 +201,22 @@ impl Conn {
                 // blocking). The thread outlives the call and is never joined:
                 // it holds one pipe and ends at EOF, whereas waiting for that
                 // EOF is precisely the hang `ChildGuard`'s doc describes.
-                let last_stderr = std::sync::Arc::new(std::sync::Mutex::new(None::<String>));
+                let last_stderr = std::sync::Arc::new(LastStderr::default());
                 if let Some(stderr) = child.stderr.take() {
                     let sink = std::sync::Arc::clone(&last_stderr);
                     std::thread::spawn(move || {
                         for line in sot_protocol::child_lines::blocking_child_lines(stderr).map_while(Result::ok) {
                             let line = line.trim();
                             if !line.is_empty() {
-                                if let Ok(mut slot) = sink.lock() {
-                                    *slot = Some(line.to_string());
+                                if let Ok(mut said) = sink.said.lock() {
+                                    said.line = Some(line.to_string());
                                 }
                             }
                         }
+                        if let Ok(mut said) = sink.said.lock() {
+                            said.ended = true;
+                        }
+                        sink.ended.notify_all();
                     });
                 }
                 Ok((Box::new(stdin), Box::new(stdout), Some(ChildGuard { child: std::sync::Arc::new(std::sync::Mutex::new(child)), last_stderr, track: None })))
@@ -320,12 +351,13 @@ fn dial_and_call_tracked(
     // within 5s" -- the daemon looking mute when `ssh` was the
     // thing that failed. A no-op for unix:/pipe: (`guard` is `None`
     // there, nothing to fold) and safe to call after every kind of
-    // failure: it reads a value the drain thread parked, so no error path
-    // can block on a pipe whose other writers this process does not
+    // failure: it reads a value the drain thread parked, and waits for that
+    // thread's end under a bound alone, so no error path
+    // can hang on a pipe whose other writers this process does not
     // control (round-3 blocker). The child itself is killed and reaped by
     // `ChildGuard`'s `Drop`, on this path and every other.
     let fold = |guard: &Option<ChildGuard>, msg: String| -> String {
-        match guard.as_ref().and_then(ChildGuard::stderr_hint) {
+        match guard.as_ref().and_then(ChildGuard::ended_hint) {
             Some(line) => format!("{msg}: {line}"),
             None => msg,
         }
@@ -339,7 +371,9 @@ fn dial_and_call_tracked(
     // the closed link.
     if let Some(error) = reply.payload.get("error") {
         let error = error.as_str().map_or_else(|| error.to_string(), str::to_string);
-        return Err(fold(&guard, format!("{endpoint}: hello refused: {error}")));
+        // The refusal is the reason, and the connection may still be open: nothing is waited for.
+        let hint = guard.as_ref().and_then(ChildGuard::stderr_hint).map(|line| format!(": {line}")).unwrap_or_default();
+        return Err(format!("{endpoint}: hello refused: {error}{hint}"));
     }
 
     const REQ_ID: u64 = 1;
