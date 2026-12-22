@@ -153,6 +153,8 @@ struct NavFrame<'a> {
     drawer_closed: bool,
     /// The words of a session held for placing.
     placing: Option<&'a str>,
+    /// The words of the cursor's row of a place.
+    row_words: Option<&'a str>,
 }
 
 /// `paint_chrome_chat` from `nav`, and the nav pane's rect, the spill's segments and the nav scroll the frame ends
@@ -172,6 +174,7 @@ fn paint_chrome_nav(
     let none: Option<String> = None;
     let no_key: Option<KeyCell> = None;
     let placing = nav.placing.map(String::from);
+    let row_words = nav.row_words.map(String::from);
     let concept = nav.concept.unwrap_or("c AA06\nBB06").to_string();
     let (preview_name, pinned) = match nav.preview {
         Some((name, pinned)) => (Some(name.to_string()), pinned.then(|| "files:dir".to_string())),
@@ -196,6 +199,7 @@ fn paint_chrome_nav(
         overview: nav.overview,
         mode: Mode::default(),
         placing: &placing,
+        row_words: &row_words,
         nav_prompt_line: &prompt,
         lease_notice: None,
         nav_line: &none,
@@ -1357,4 +1361,20 @@ fn a_held_session_is_the_navigation_panes_title() {
         assert!(!top(Some("placing alpha"), focus).contains("mode:") && !top(None, focus).contains("placing"), "{focus:?}");
     }
     assert!(top(None, PaneFocus::Preview).contains("mode: files"), "{:?}", top(None, PaneFocus::Preview));
+}
+
+/// In a pane 36 cells wide the cursor's row of a place is cut, so the words it says, why the place does not open, are read whole
+/// under the status; a row that fits says them itself and nothing is added.
+#[test]
+fn a_cut_places_words_are_read_under_the_status() {
+    let words = "no folder at this address on the hub host-a; it may be gone or on another computer";
+    let paint = |text: &str, words: &str| {
+        let row: NavRow = (text.to_string(), true, false, false, None, 0.0, false, false, None);
+        let lines = paint_nav((0, 0), "ready", vec![row], NavFrame { alone: Some(30), row_words: Some(words), ..NavFrame::default() }).0;
+        lines.join(" ").split_whitespace().collect::<Vec<_>>().join(" ")
+    };
+    let cut = paint(&format!(">       . /mnt/storage/lab/Projects/atlas/2026/run3 · {words}"), words);
+    assert!(cut.starts_with(&format!("status: ready {words}")), "{cut}");
+    let fits = paint("> . /srv/x · opening", "opening");
+    assert_eq!(fits.matches("opening").count(), 1, "{fits}");
 }

@@ -108,7 +108,7 @@ fn an_open_project_lists_its_four_place_groups_after_chats_each_place_by_its_add
 }
 
 /// What a place's row says after its address, one row of the table for each line of the rule, in the order that decides: the
-/// first that holds is said, and an opened folder says nothing.
+/// first that holds is said, and an opened folder says nothing. The row's payload holds the words too.
 #[test]
 fn a_places_row_says_in_plain_words_why_it_does_not_open() {
     let chat = || facts(&["id-chat"], &["atlas"]);
@@ -140,6 +140,8 @@ fn a_places_row_says_in_plain_words_why_it_does_not_open() {
     let label = |view: &ProjectsView, pointer: &str| {
         let rows = rows(view, &open);
         let row = rows.iter().find(|r| r.node.payload.get("pointer").is_some_and(|p| p == pointer)).expect("the place's row");
+        let words = row.node.payload.get("words").and_then(|w| w.as_str());
+        assert_eq!(row.node.label.split_once(" · ").map(|(_, words)| words), words, "the payload's words");
         (row.node.label.clone(), row.node.has_children)
     };
     for (what, hub, reply, pointer, words) in table {
@@ -160,7 +162,12 @@ fn a_places_row_says_in_plain_words_why_it_does_not_open() {
     assert_eq!(label(&view, "p-run3").0, "/srv/data/run3 · opening");
     assert_eq!(view.places().told("p-run3", opened("files:data/run3")).as_deref(), Some("a row"));
     assert_eq!(view.places().told("p-run3", shut("slow")), None, "a reply nobody waits for");
-    // A listing refused is said on the place's row, and on a folder's beneath it.
+    // A listing refused is said on the place's row, a repository's over where it opened, and on a folder's beneath it.
+    told(&mut view, "p-widget", opened("files:code/widget/gone"));
+    view.places().list("id-chat", "files:code/widget/gone");
+    assert_eq!(label(&view, "p-widget").0, "forge.example/acme/widget · opened at /home/u/widget");
+    assert!(view.places().listed("id-chat".to_string(), "files:code/widget/gone".to_string(), Err("not a directory".to_string())));
+    assert_eq!(label(&view, "p-widget").0, "forge.example/acme/widget · could not be read: not a directory");
     view.places().list("id-chat", "files:data/run3");
     assert!(view.places().listed("id-chat".to_string(), "files:data/run3".to_string(), Err("no such\nfolder".to_string())));
     assert_eq!(label(&view, "p-run3").0, "/srv/data/run3 · could not be read: no such folder");

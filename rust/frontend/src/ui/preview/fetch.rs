@@ -135,7 +135,8 @@ impl State {
         let node_id = if row.node.id.starts_with("files:") {
             Some(row.node.id.clone())
         } else if let Some(node) = self.shown_place_node(&row.node) {
-            Some(node.to_string())
+            // The row that says what a long listing left out is no file.
+            Some(node).filter(|node| node.starts_with("files:")).map(str::to_string)
         } else if let Some(file) = row.node.payload.get("file").and_then(|v| v.as_str()) {
             if file.is_empty() {
                 None

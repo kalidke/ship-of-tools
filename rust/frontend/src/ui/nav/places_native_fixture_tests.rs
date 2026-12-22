@@ -210,13 +210,13 @@ impl State {
         })
     }
 
-    /// Right and Enter on a place not opened send nothing and say which key opens it. On an opened one Left closes its row, Right opens it on a new listing and then goes in; Enter
+    /// Right and Enter on a place not opened send nothing and say which key opens it, or on one of a type that does not open that it does not. On an opened one Left closes its row, Right opens it on a new listing and then goes in; Enter
     /// is Right on a place and on a folder beneath it, and does nothing on a file, as in the Files tree.
     #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
     pub(in crate::ui) fn right_on_an_opened_place_lists_it_again_and_on_one_not_opened_says_how_to_open_it(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
         self.places_wired(Self::three_places(), |s, w| {
             let how = format!("{} opens this place in the project's chat", s.bindings.first_label(crate::ui::input::keybindings::Action::ProjectsChat));
-            for id in [RUN3, GEAR, PAGE] {
+            for (id, how) in [(RUN3, how.as_str()), (GEAR, how.as_str()), (PAGE, "this place does not open as files")] {
                 for key in [NamedKey::ArrowRight, NamedKey::Enter] {
                     s.overview_cursor(id)?;
                     s.status.set("before");
@@ -434,6 +434,30 @@ impl State {
             s.selected = crate::ui::session::SelectedRow::new(A.to_string(), Some("alpha".to_string()));
             s.projects_follow_shown_session();
             ensure!(s.projects_cursor() == "sessions:host-a:alpha-session", "with alpha shown the cursor is on {}", s.projects_cursor());
+            Ok(())
+        })
+    }
+    /// The words of the cursor's row of a place are given to the pane, which shows them where the row is too narrow, and no other
+    /// row's; and the row that says what a long listing left out is no file: nothing is previewed on it.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn a_places_words_are_given_to_the_pane_and_a_cut_listings_last_row_previews_nothing(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        self.places_wired(Self::three_places(), |s, w| {
+            for (id, words) in [(PAGE, Some("does not open as files")), (RUN3, None), (ATLAS, None)] {
+                s.overview_cursor(id)?;
+                ensure!(s.cursor_words().as_deref() == words, "on {id} the pane is given {:?}", s.cursor_words());
+            }
+            s.places_open_run3(w, event_loop)?;
+            let mut listed = entries(NODE);
+            listed.push(crate::ui::nav::node("left_out:data/run3-1a2b3c4d/x.txt", "7 of 9 entries are not listed, those after raw/", false));
+            s.projects_arrow(event_loop, NamedKey::ArrowLeft);
+            s.projects_arrow(event_loop, NamedKey::ArrowRight);
+            s.places_listed(w, NODE, Ok(listed))?;
+            s.overview_cursor(&format!("{RUN3}/left_out:data%2Frun3-1a2b3c4d%2Fx.txt"))?;
+            let _ = previews(w);
+            s.overview_settle()?;
+            s.overview_settle()?;
+            let sent = previews(w);
+            ensure!(sent.is_empty() && !s.overview_wanted(), "on the last row {sent:?} was previewed, the overview wanted: {}", s.overview_wanted());
             Ok(())
         })
     }

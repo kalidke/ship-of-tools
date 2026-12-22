@@ -60,6 +60,7 @@ impl State {
         let focus = self.focus_prompts.focus();
         let help_context = self.help_context();
         let placing = self.placing_words();
+        let row_words = self.cursor_words();
         let maximize_slot =
             self.layout_help.maximize_slot(focus, self.leaving.as_ref().and_then(|l| l.line()).is_some());
         // State-nav selected-session contrast lever, snapshotted for the draw
@@ -154,7 +155,7 @@ impl State {
         let help_state = self.layout_help.help();
         let help_bindings = &self.bindings;
         let mut view = ChromeView {
-            layout_preset: &layout_preset, drawer_open, drawer_full, maximize_slot, nav_logo_row, focus, overview, mode, placing: &placing,
+            layout_preset: &layout_preset, drawer_open, drawer_full, maximize_slot, nav_logo_row, focus, overview, mode, placing: &placing, row_words: &row_words,
             nav_prompt_line: &nav_prompt_line, lease_notice, nav_line: &nav_line, owed_line: &owed_line,
             status: &status, status_held: self.status.is_held(std::time::Instant::now()), tree_empty, contrast_dim, concept_status: &concept_status,
             last_key: &last_key, nav_spill_active, preview_name: &preview_name,

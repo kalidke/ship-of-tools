@@ -127,8 +127,9 @@ impl Places {
             Some(OpenPlaceReply::Opened { workspace_id, .. }) if !sessions.contains(workspace_id) => {
                 Some(format!("opened in a chat this window has not listed yet; {chord} again"))
             }
-            Some(OpenPlaceReply::Opened { folder, .. }) if place.kind == "repository" => Some(format!("opened at {folder}")),
-            Some(OpenPlaceReply::Opened { workspace_id, node_id, .. }) => self.unread(workspace_id, node_id),
+            Some(OpenPlaceReply::Opened { workspace_id, node_id, folder }) => {
+                self.unread(workspace_id, node_id).or_else(|| (place.kind == "repository").then(|| format!("opened at {folder}")))
+            }
             Some(OpenPlaceReply::Shut { why, words }) => Some(match why.as_str() {
                 "not_listed" => "no longer listed on the hub; reading it again".to_string(),
                 "no_chat" => format!("no chat on the hub {hub} yet; {chord} starts one"),
@@ -165,10 +166,10 @@ impl Places {
 
     /// One place's row and, while it is open, the hub's listing of it.
     fn place(&self, group_id: &str, id: &str, place: &ProjectPlace, inside: &Payload, depth: usize, open: &HashSet<String>, rows: &mut Vec<TreeRow>) {
-        let label = [Some(place.address.clone()), place.path.clone(), self.words(id, place)].into_iter().flatten().collect::<Vec<_>>().join(" · ");
+        let shown = [Some(place.address.as_str()), place.path.as_deref()].into_iter().flatten().collect::<Vec<_>>().join(" · ");
         let opened = self.opened(&place.pointer);
-        let mut node = plain(&format!("{group_id}/{}", segment(&place.pointer)), "place", label, opened.is_some());
-        node.payload = inside.clone();
+        let row_id = format!("{group_id}/{}", segment(&place.pointer));
+        let mut node = said(&row_id, "place", shown, self.words(id, place), opened.is_some(), inside);
         node.payload.extend([("node", id), ("pointer", place.pointer.as_str())].map(|(key, value)| (key.to_string(), value.into())));
         if let Some((workspace_id, node_id)) = opened {
             node.payload.extend(self.listing_keys(workspace_id, node_id));
@@ -184,9 +185,7 @@ impl Places {
         let Some(key) = asked.filter(|_| expanded) else { return };
         let Some(Some(Ok(entries))) = self.listings.get(&key) else { return };
         for entry in entries {
-            let label = [Some(entry.label.clone()), self.unread(&key.0, &entry.id)].into_iter().flatten().collect::<Vec<_>>().join(" · ");
-            let mut node = plain(&format!("{id}/{}", segment(&entry.id)), "place_entry", label, entry.has_children);
-            node.payload = inside.clone();
+            let mut node = said(&format!("{id}/{}", segment(&entry.id)), "place_entry", entry.label.clone(), self.unread(&key.0, &entry.id), entry.has_children, inside);
             node.payload.extend(self.listing_keys(&key.0, &entry.id));
             self.folder(row(node, depth + 1, open), inside, open, rows);
         }
@@ -198,6 +197,16 @@ impl Places {
 }
 
 type Payload = serde_json::Map<String, serde_json::Value>;
+
+/// A row of a place or beneath one: its name, then the words it says, which its payload holds too, so that the navigation pane
+/// can show them where the row is too narrow for them (`State::cursor_words`).
+fn said(id: &str, kind: &str, name: String, words: Option<String>, has_children: bool, inside: &Payload) -> TreeNode {
+    let label = words.iter().fold(name, |name, words| format!("{name} · {words}"));
+    let mut node = plain(id, kind, label, has_children);
+    node.payload = inside.clone();
+    node.payload.extend(words.map(|words| ("words".to_string(), words.into())));
+    node
+}
 
 /// The computer, the chat's row id and the node id that the row of an opened place, or of an entry beneath one, is listed and
 /// previewed by, each as the hub gave it; `None` on every other row.

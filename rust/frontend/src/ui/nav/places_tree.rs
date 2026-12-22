@@ -50,6 +50,13 @@ impl State {
         true
     }
 
+    /// The words the cursor's row says after its name, on a place's row or one beneath a place, for a pane too narrow to show
+    /// them on the row.
+    pub(in crate::ui) fn cursor_words(&self) -> Option<String> {
+        let node = &self.nav.tree().rows().get(self.nav.tree().selected())?.node;
+        matches!(node.kind.as_str(), "place" | "place_entry").then(|| node.payload.get("words")?.as_str().map(String::from)).flatten()
+    }
+
     /// The hub's reply to an open. An opened place's row opens on its listing and the window shows the chat it is in, the
     /// cursor and the keys staying in the tree; a person who has left the mode meanwhile finds the place opened and is moved
     /// nowhere. A place the hub no longer lists has the tree read again.
@@ -98,15 +105,17 @@ impl State {
         }
     }
 
-    /// Right and Enter on a place that is not opened send nothing: the status line says which key opens it.
+    /// Right and Enter on a place that is not opened send nothing: the status line says which key opens it, or that none does.
     pub(super) fn say_how_a_place_opens(&mut self) -> bool {
-        let shut = self.cursored_place().is_some_and(|(row, ..)| !row.has_children);
-        if shut {
+        let Some((_, _, pointer)) = self.cursored_place().filter(|(row, ..)| !row.has_children) else { return false };
+        if !self.projects.place_opens(pointer) {
+            self.status.set("this place does not open as files");
+        } else {
             let chord = self.bindings.first_label(Action::ProjectsChat);
             self.status.set(format!("{chord} opens this place in the project's chat"));
-            self.window.request_redraw();
         }
-        shut
+        self.window.request_redraw();
+        true
     }
 
     /// The window shows the session of `host` whose row id is `workspace_id`.

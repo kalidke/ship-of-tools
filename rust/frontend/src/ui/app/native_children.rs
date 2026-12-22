@@ -217,6 +217,7 @@ impl ApplicationHandler for FixturesDriver {
             ("inside_a_place_the_panes_show_while_its_chat_is_shown_and_the_overview_otherwise", State::inside_a_place_the_panes_show_while_its_chat_is_shown_and_the_overview_otherwise),
             ("the_preview_follows_the_cursor_onto_a_places_file_only_while_its_chat_is_shown", State::the_preview_follows_the_cursor_onto_a_places_file_only_while_its_chat_is_shown),
             ("opening_a_place_shows_its_chat_and_leaves_the_cursor_on_the_place", State::opening_a_place_shows_its_chat_and_leaves_the_cursor_on_the_place),
+            ("a_places_words_are_given_to_the_pane_and_a_cut_listings_last_row_previews_nothing", State::a_places_words_are_given_to_the_pane_and_a_cut_listings_last_row_previews_nothing),
         ] {
             if self.outcome.as_ref().is_some_and(|r| r.is_ok()) {
                 let result = match self.app.state.as_mut() {
