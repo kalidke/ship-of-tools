@@ -67,6 +67,8 @@ pub(in crate::ui) struct Places {
     awaited: Option<String>,
     /// The places whose whole address the last frame drew, by pointer: on their rows, and in the question.
     drawn: HashMap<String, At>,
+    /// The words the status line was last given about a place: true until a place is asked for or the hub answers.
+    said: Option<String>,
 }
 
 /// What a reply is to do: the row its open was asked from, and whether the person still waits for it.
@@ -80,6 +82,16 @@ impl Places {
     /// What the hub is now, for the rows made next.
     pub(in crate::ui) fn see(&mut self, hub: HubFacts) {
         self.hub = hub;
+    }
+
+    /// The status line was given these words about a place.
+    pub(in crate::ui) fn note_said(&mut self, words: &str) {
+        self.said = Some(words.to_string());
+    }
+
+    /// A place is asked for, or the hub answered: the words last said of a place are true no more.
+    pub(in crate::ui) fn take_said(&mut self) -> Option<String> {
+        self.said.take()
     }
 
     /// The places whose whole address this frame drew, in place of the last frame's.

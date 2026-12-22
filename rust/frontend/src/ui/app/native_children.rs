@@ -219,6 +219,7 @@ impl ApplicationHandler for FixturesDriver {
             ("opening_a_place_shows_its_chat_and_leaves_the_cursor_on_the_place", State::opening_a_place_shows_its_chat_and_leaves_the_cursor_on_the_place),
             ("a_place_opens_only_once_its_whole_address_was_drawn", State::a_place_opens_only_once_its_whole_address_was_drawn),
             ("a_place_whose_address_changed_is_not_opened_and_its_row_says_so", State::a_place_whose_address_changed_is_not_opened_and_its_row_says_so),
+            ("the_status_lines_words_about_a_place_go_when_it_opens", State::the_status_lines_words_about_a_place_go_when_it_opens),
             ("a_late_reply_changes_the_rows_words_and_nothing_else", State::a_late_reply_changes_the_rows_words_and_nothing_else),
             ("a_place_in_a_chat_that_cannot_be_shown_stays_closed_and_the_reason_is_said", State::a_place_in_a_chat_that_cannot_be_shown_stays_closed_and_the_reason_is_said),
             ("the_cursors_row_is_read_whole_whatever_it_is_of_and_a_cut_listings_last_row_previews_nothing", State::the_cursors_row_is_read_whole_whatever_it_is_of_and_a_cut_listings_last_row_previews_nothing),

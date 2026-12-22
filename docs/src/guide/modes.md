@@ -254,7 +254,8 @@ the window stays as it is, and the row says that the place is opened.
 Any member of the workspace who may edit a place can point it at any folder of the hub's computer, and no list says which folders
 are allowed. So only this key opens a place, and only after the window has shown you its whole address: check it. Where the
 row shows the address whole, the key opens the place at once. Where the row is too narrow for it, the key shows the whole
-address in a question at the foot of the pane, and `y` opens the place; any other key leaves it unopened. If the address
+address in a question at the foot of the pane, and `y` opens the place; any other key leaves it unopened, and the status line says so until
+you open a place. If the address
 was changed after your window read it, nothing is opened: the row shows the new address and says so, and the key opens that
 one if you want it.
 

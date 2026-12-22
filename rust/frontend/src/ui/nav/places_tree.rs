@@ -41,7 +41,7 @@ impl State {
         let Some(place) = self.projects.place(pointer) else { return false };
         let (opens, at, pointer, row, facts) = (place.opens, At::of(place), pointer.to_string(), row.id.clone(), self.hub_facts());
         if !opens {
-            self.status.set("this place does not open as files");
+            self.say_of_place("this place does not open as files");
         } else if !facts.connected || !facts.chats.contains(node) {
             return false;
         } else if self.projects.places().was_drawn(&pointer, &at) {
@@ -54,17 +54,39 @@ impl State {
         true
     }
 
+    /// The status line's words about a place. They go when the next place is asked for and when the hub answers
+    /// (`place_words_over`), so none stands beside a tree that shows otherwise.
+    fn say_of_place(&mut self, words: impl Into<String>) {
+        self.status.set(words);
+        self.projects.places().note_said(self.status.text());
+        self.window.request_redraw();
+    }
+
+    /// Takes the words last said of a place off the status line, where they still stand.
+    fn place_words_over(&mut self) {
+        if self.projects.places().take_said().as_deref() == Some(self.status.text()) {
+            self.status.clear();
+            self.rebuild_connection_status();
+        }
+    }
+
+    /// Any answer to the question but yes.
+    pub(in crate::ui) fn leave_place_unopened(&mut self) {
+        self.cancel_nav_prompt();
+        self.projects.places().note_said(self.status.text());
+    }
+
     /// The question's yes. It opens the place at the address it showed, and nothing where the pane was too small to draw that
     /// address whole or the hub has gone since.
     pub(in crate::ui) fn open_place_answer(&mut self) {
         let Some(open) = self.focus_prompts.take_place_open() else { return };
         let (at, facts) = (At { address: open.address.clone(), path: open.path.clone() }, self.hub_facts());
         if !facts.connected {
-            self.status.set(format!("the hub {} is not connected; the place was not opened", facts.name));
+            self.say_of_place(format!("the hub {} is not connected; the place was not opened", facts.name));
         } else if self.projects.places().was_drawn(&open.pointer, &at) {
             self.ask_open_place(open);
         } else {
-            self.status.set("this pane is too small to show the place's whole address, so it was not opened");
+            self.say_of_place("this pane is too small to show the place's whole address, so it was not opened");
         }
         self.window.request_redraw();
     }
@@ -73,6 +95,7 @@ impl State {
     fn ask_open_place(&mut self, open: PlaceOpen) {
         let PlaceOpen { pointer, address, path, row } = open;
         let Ok(hub) = self.hub_host() else { return };
+        self.place_words_over();
         if self.projects.places().ask(&pointer, At { address: address.clone(), path: path.clone() }, &row) {
             if let Err(e) = self.send_to(&hub, OutgoingReq::SharedOpenPlace { pointer, address, path }) {
                 tracing::warn!(target: "sot::ui::nav::projects", error = %e, "drop shared.open_place request; channel closed");
@@ -119,6 +142,7 @@ impl State {
         let gone = matches!(&reply, OpenPlaceReply::Shut { why, .. } if why == "not_listed");
         let moved = if let OpenPlaceReply::Changed { address, path } = &reply { Some(At { address: address.clone(), path: path.clone() }) } else { None };
         let Some(Told { row, awaited }) = self.projects.places().told(pointer, reply) else { return };
+        self.place_words_over();
         if let Some(at) = &moved {
             self.projects.place_moved(pointer, at);
         }
@@ -171,12 +195,11 @@ impl State {
     pub(super) fn say_how_a_place_opens(&mut self) -> bool {
         let Some((_, _, pointer)) = self.cursored_place().filter(|(row, ..)| !row.has_children) else { return false };
         if self.projects.place(pointer).is_some_and(|place| !place.opens) {
-            self.status.set("this place does not open as files");
+            self.say_of_place("this place does not open as files");
         } else {
             let chord = self.bindings.first_label(Action::ProjectsChat);
-            self.status.set(format!("{chord} opens this place in the project's chat"));
+            self.say_of_place(format!("{chord} opens this place in the project's chat"));
         }
-        self.window.request_redraw();
         true
     }
 

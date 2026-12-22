@@ -486,6 +486,7 @@ impl State {
                 y(s);
                 let sent = asked(w, 0);
                 ensure!(sent == [asked_for], "`y` sent {sent:?}");
+                ensure!(!s.status.text().contains("not opened"), "with the place asked for the line says {:?}", s.status.text());
             }
             // No question in this pane holds this one.
             let deep = "projects:t/atlas#data/deep";
@@ -538,6 +539,40 @@ impl State {
             s.places_chord(event_loop, false)?;
             let sent = asked(w, 0);
             ensure!(sent == ["open run3 /srv/new/run3"], "the key then sent {sent:?}");
+            Ok(())
+        })
+    }
+
+    /// The words the status line has about a place go at once when a place is asked for, and when the hub answers: the refusal at
+    /// the question, answered `y` the next time, and the key that Right names, pressed meanwhile or before. Words another action
+    /// said stand.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn the_status_lines_words_about_a_place_go_when_it_opens(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        let long = format!("/mnt/storage/lab/Projects/atlas/{}/run3", "2026/".repeat(40));
+        let places = vec![place("run3", "data", "folder", &long), place("run4", "data", "folder", "/srv/data/run4")];
+        self.places_wired(places, |s, w| {
+            let how = format!("{} opens this place in the project's chat", s.bindings.first_label(crate::ui::input::keybindings::Action::ProjectsChat));
+            s.overview_cursor(RUN3)?;
+            s.places_chord(event_loop, false)?;
+            s.projects_arrow(event_loop, NamedKey::Enter);
+            ensure!(s.status.text() == "the place was not opened", "the refused question says {:?}", s.status.text());
+            s.places_chord(event_loop, false)?;
+            s.redraw()?;
+            send_key(s, event_loop, Key::Character("y".into()), Modifiers::default(), false);
+            ensure!(!s.status.text().contains("not opened"), "asked for, the line says {:?}", s.status.text());
+            s.projects_arrow(event_loop, NamedKey::ArrowRight);
+            s.places_told(w, "run3", opened(NODE))?;
+            ensure!(!s.status.text().contains("opens this place"), "opened, the line says {:?}", s.status.text());
+
+            let run4 = "projects:t/atlas#data/run4";
+            s.overview_cursor(run4)?;
+            s.projects_arrow(event_loop, NamedKey::ArrowRight);
+            ensure!(s.status.text() == how, "Right says {:?}", s.status.text());
+            s.places_chord(event_loop, false)?;
+            ensure!(s.status.text() != how, "asked for, the line says {:?}", s.status.text());
+            s.status.set("another action's words");
+            s.places_told(w, "run4", opened("files:data/run4-1a2b3c4d"))?;
+            ensure!(s.status.text() == "another action's words", "the reply took another action's words: {:?}", s.status.text());
             Ok(())
         })
     }

@@ -2583,6 +2583,10 @@ with its test:
     `a_place_opens_as_its_files_with_the_projects_chat_in_the_agent_pane`, `a_late_reply_changes_the_rows_words_and_nothing_else`,
     `a_place_in_a_chat_that_cannot_be_shown_stays_closed_and_the_reason_is_said` and
     `a_chat_already_shown_is_not_switched_to_again`.
+  - The status line's words about a place, an address question answered no or the key that Right names among them, are true at every
+    moment: they go when the next place is asked for and when the hub answers (`State::say_of_place`, which is how every one of them is
+    said, and `place_words_over`), and the row says the rest. Words another action said stand. Test:
+    `the_status_lines_words_about_a_place_go_when_it_opens`.
   - On an opened place Right opens the row, asking its listing again, and goes in when it is open, Left closes it, and Enter is Right, as
     on a folder's row beneath it; Enter on a file's row does nothing, as in the Files tree. On a place not opened Right and
     Enter send nothing and the status line names the chord, or says of a type that does not open that it does not. Test:

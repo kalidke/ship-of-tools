@@ -48,7 +48,7 @@ pub(in crate::ui) fn nav_prompt_key(state: &mut State, key: KeyPress<'_>) -> Con
         if matches!(state.focus_prompts.prompt(), Some(NavPrompt::OpenPlace { .. })) {
             match action {
                 Some(Action::ProjectsOpenPlace) => state.open_place_answer(),
-                _ => state.cancel_nav_prompt(),
+                _ => state.leave_place_unopened(),
             }
             return Break(());
         }
