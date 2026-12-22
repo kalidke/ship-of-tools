@@ -1610,8 +1610,8 @@ fn a_form_says_which_box_is_to_be_filled_in() {
     wait_until("no words were drawn over the box", || page(&rig) < 300 * 55 - 1000);
 }
 
-/// A date's calendar has every key too: a chord of the window's closes it and is told once, and the
-/// arrows, those with Ctrl too, Space and Escape are its own. That it is closed is told by Escape, which is the window's then.
+/// A date's calendar has every key too: a chord of the window's closes it and is told once, one with an arrow too, which enters no
+/// date; the arrows alone, Space and Escape are its own. That it is closed is told by Escape, which is the window's then.
 #[test]
 fn a_window_chord_closes_a_dates_calendar_which_keeps_its_own_keys() {
     let mut rig = page_with_lists();
@@ -1620,17 +1620,17 @@ fn a_window_chord_closes_a_dates_calendar_which_keeps_its_own_keys() {
         rig.screen.click(400, 50);
         std::thread::sleep(Duration::from_millis(600));
     };
-    for _ in 0..3 {
+    for (key, index) in [("h", 0), ("Left", 3), ("h", 0)] {
         open(&rig);
-        rig.screen.key("h", &["Control_L"]);
+        rig.screen.key(key, &["Control_L"]);
         std::thread::sleep(Duration::from_millis(400));
         rig.screen.key("Escape", &[]);
-        want.extend([0, 1]);
+        want.extend([index, 1]);
         assert_eq!(chords_told(&mut rig), want, "a chord, and Escape after it, with a calendar open");
     }
     open(&rig);
     let picked = rig.server.reports("picked").len();
-    rig.screen.key("Left", &["Control_L"]);
+    assert_eq!(picked, 0, "a chord entered a date");
     rig.screen.key("Right", &[]);
     rig.screen.key("space", &[]);
     wait_until("the calendar picked no day", || rig.server.reports("picked").len() > picked);

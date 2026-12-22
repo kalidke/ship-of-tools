@@ -580,10 +580,9 @@ impl Opened {
     }
 
     /// Whether it has a use for `chord`: for every key with no Ctrl, Alt or Super held but the function keys, so for Escape too, which
-    /// is a chord of the preview pane's page; and a calendar for Ctrl with the arrows, which change its month and year.
-    fn uses(&self, chord: &Chord) -> bool {
-        let plain = !(chord.ctrl || chord.alt || chord.super_ || matches!(chord.key, ChordKey::Function(_)));
-        plain || (matches!(self, Opened::Calendar(_)) && matches!(chord.key, ChordKey::Arrow(_)) && !chord.alt)
+    /// is a chord of the preview pane's page.
+    fn uses(chord: &Chord) -> bool {
+        !(chord.ctrl || chord.alt || chord.super_ || matches!(chord.key, ChordKey::Function(_)))
     }
 
     /// Closes it as Escape does, which gives up its grabs.
@@ -613,7 +612,7 @@ impl Opened {
 fn before_gtk(key: &gtk::gdk::EventKey) -> bool {
     let Some(page) = LIVE.with(|live| live.borrow().as_ref().map(|l| l.page.clone())) else { return false };
     let (Some(index), Some(opened)) = (page.chord(key), Opened::now()) else { return false };
-    if opened.uses(&page.chords[index]) {
+    if Opened::uses(&page.chords[index]) {
         return false;
     }
     page.tell_chord(index, key, || opened.close());

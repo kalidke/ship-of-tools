@@ -263,9 +263,9 @@ URL (a URL carries a grant).
    release that went to the window while the focus passed through it). A key that was down before the view selected key events and still is once the X server has that
    selection was begun elsewhere: a press of it is stopped and not said until its release, so a chord the window took is not taken again by the page it opens.
    Read once, a chord let go between the reading and the selection counted as held, and its next press was taken and told to no one.
-   A list the page opened (a select box's), a right click's menu and a date's calendar take GTK's grab and the keyboard's, so no press reaches the view while one is
+   A list the page opened (a select box's) and a right click's menu take GTK's grab and the keyboard's, and a date's calendar GTK's alone, so no press reaches the view while one is
    open. The helper's handler of GDK's events, which runs before GTK gives a press to the grab, reads the presses then: a chord with Ctrl, Alt or Super held, or a function
-   key, closes what is open and is said once, as from the page. Every other key stays its own, Escape among them, and a calendar's are also Ctrl with the arrows. Only what
+   key, closes what is open and is said once, as from the page. Every other key stays its own, Escape among them. Only what
    WebKit attached to the page's widget counts, so a file chooser and a script's dialog keep their keys. `Hide` and `FocusParent` close it too, since one left open keeps the keyboard.
    A calendar is a popover, which GTK places when it lays the toplevel out; wry's container has no frame clock to do that at, so the helper gives the layout itself while the
    view is mapped and a popover is there, and at no other time, since one just after a show paints black. Without it the calendar has the keys and is not drawn.
