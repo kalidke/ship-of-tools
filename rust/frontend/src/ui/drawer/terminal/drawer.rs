@@ -22,19 +22,12 @@ pub(in crate::ui) struct TerminalDrawer {
     repo_dir: Option<std::path::PathBuf>,
     /// A person's wheel and page keys over the local ring, eased in whole rows; typing ends what is owed.
     roll: RingRoll,
-}
-
-/// One frame's pump of the shell: what the status line needs when the pane looks wrong.
-pub(in crate::ui) struct PumpReport {
-    pub(in crate::ui) processed: bool,
-    pub(in crate::ui) dead: bool,
-    pub(in crate::ui) has_content: bool,
-    pub(in crate::ui) cols: u16,
-    pub(in crate::ui) rows: u16,
+    /// The person was told that the shell has ended, so no later frame says it again.
+    end_told: bool,
 }
 
 impl TerminalDrawer {
-    pub(in crate::ui) fn new(repo_dir: Option<std::path::PathBuf>) -> Self { Self { term: None, size: None, repo_dir, roll: RingRoll::default() } }
+    pub(in crate::ui) fn new(repo_dir: Option<std::path::PathBuf>) -> Self { Self { term: None, size: None, repo_dir, roll: RingRoll::default(), end_told: false } }
 
     pub(in crate::ui) fn is_spawned(&self) -> bool { self.term.is_some() }
     pub(in crate::ui) fn screen(&self) -> Option<&vt100::Screen> { self.term.as_ref().map(|t| t.screen()) }
@@ -53,26 +46,16 @@ impl TerminalDrawer {
         Ok(())
     }
 
-    /// Drain pending output into the parser before the draw borrows the screen; `None` with no shell.
-    pub(in crate::ui) fn pump(&mut self) -> Option<PumpReport> {
-        let t = self.term.as_mut()?;
-        let processed = t.pump();
-        let dead = t.is_dead();
-        let screen = t.screen();
-        let (rows, cols) = screen.size();
-        let mut has_content = false;
-        'scan: for r in 0..rows {
-            for c in 0..cols {
-                if let Some(cell) = screen.cell(r, c) {
-                    if !cell.contents().is_empty() {
-                        has_content = true;
-                        break 'scan;
-                    }
-                }
-            }
-        }
-        Some(PumpReport { processed, dead, has_content, cols, rows })
+    /// Drain pending output into the parser before the draw borrows the screen. True when a person must be told that the
+    /// shell has ended: once while the drawer shows, and again after a key or a paste sent into it.
+    pub(in crate::ui) fn pump(&mut self) -> bool {
+        let Some(t) = self.term.as_mut() else { return false };
+        t.pump();
+        t.is_dead() && !std::mem::replace(&mut self.end_told, true)
     }
+
+    /// The drawer is not shown: its next opening tells again of a shell that has ended.
+    pub(in crate::ui) fn hidden(&mut self) { self.end_told = false; }
 
     /// The drawer rect in cells: the pty is resized when it differs from the size last given (at least 2x2).
     pub(in crate::ui) fn fit(&mut self, cols: u16, rows: u16) {
@@ -109,6 +92,7 @@ impl TerminalDrawer {
             t.send_input(bytes);
             t.screen_mut().set_scrollback(0);
             self.roll.stop();
+            self.end_told = false;
         }
     }
 

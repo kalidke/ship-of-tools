@@ -149,9 +149,10 @@ pub struct WorkspaceCreatedInfo {
     pub session_name: String,
 }
 
-/// `workspace.destroy` reply payload. `tmux_killed` and `toml_removed`
-/// reflect what the daemon actually did — the chrome surfaces both in
-/// the status line so the user can spot a half-success.
+/// `workspace.destroy` reply payload. `toml_removed`
+/// reflects what the daemon actually did; the chrome surfaces it in
+/// the status line so the user can spot a half-success. (The daemon
+/// always answers the wire's `tmux_killed` with false, so it is not kept.)
 #[derive(Debug, Clone)]
 pub struct WorkspaceDestroyedInfo {
     #[allow(dead_code)] // mirrors WorkspaceCreatedInfo; future routing
@@ -160,7 +161,6 @@ pub struct WorkspaceDestroyedInfo {
     pub workspace_id: String,
     pub slug: String,
     pub label: String,
-    pub tmux_killed: bool,
     pub toml_removed: bool,
     /// `Some(detail)` when the backend kept the row instead of removing
     /// it (the default workspace's capsule run was ended in place — see
@@ -551,7 +551,6 @@ pub(crate) fn on_workspace_destroy(
                 workspace_id: r.workspace_id,
                 slug: r.slug,
                 label: r.label,
-                tmux_killed: r.tmux_killed,
                 toml_removed: r.toml_removed,
                 kept: r.kept,
             }),

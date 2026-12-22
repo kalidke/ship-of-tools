@@ -359,7 +359,7 @@ impl LocalTerminal {
     }
 
     /// Returns `true` once the child shell has exited or the PTY has closed.
-    /// Checked by the pane manager to show a "Process exited" overlay.
+    /// Checked at each pump, for the status line's words.
     /// Polls the child handle (non-blocking) in addition to the reader
     /// thread's EOF/error flag.
     pub fn is_dead(&mut self) -> bool {

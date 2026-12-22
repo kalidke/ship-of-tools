@@ -145,7 +145,7 @@ impl<C: PaneClient> AgentPane<C> {
 
     pub(in crate::ui) fn finish_open(&mut self, open: PaneOpen, sent: bool) -> Option<String> {
         if !sent { return None; }
-        let status = format!("attached BL → {}", open.target.1);
+        let status = format!("attached · {}", open.target.1);
         self.bl_pane_target = Some(open.target);
         Some(status)
     }
@@ -191,7 +191,7 @@ impl<C: PaneClient> AgentPane<C> {
             },
         };
         PendingAttach { client: Some(client), effect: AttachEffect {
-            status: format!("attached BL → {target} (capsule, corrected)"), trace,
+            status: format!("attached · {target}"), trace,
         } }
     }
 

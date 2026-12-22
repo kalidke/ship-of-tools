@@ -82,3 +82,25 @@ fn a_reshape_stops_a_roll_and_a_program_on_the_alternate_screen_is_moved_at_once
     d.scroll(8, t, LENGTH);
     assert!(!d.roll.moving());
 }
+
+#[test]
+fn a_silent_shell_tells_nothing_and_an_ended_one_is_told_once_until_a_key_or_a_new_opening() {
+    // `cat` waits for input and prints nothing.
+    let mut d = TerminalDrawer::new(None);
+    d.spawn(&ResolvedShell { program: "cat".to_string(), args: vec![] }, Box::new(|| {})).expect("spawn cat");
+    assert!((0..5).all(|_| !d.pump()), "a shell that has only just opened was told of");
+
+    let mut d = TerminalDrawer::new(None);
+    assert!(!d.pump(), "no shell");
+    d.spawn(&ResolvedShell { program: "true".to_string(), args: vec![] }, Box::new(|| {})).expect("spawn true");
+    let give_up = Instant::now() + Duration::from_secs(5);
+    while !d.pump() {
+        assert!(Instant::now() < give_up, "the shell's end was never told");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!((0..5).all(|_| !d.pump()), "a later frame told it again");
+    d.type_input(b"x");
+    assert!(d.pump() && !d.pump(), "a key typed into it tells it once more");
+    d.hidden();
+    assert!(d.pump() && !d.pump(), "an opening of the drawer tells it once more");
+}

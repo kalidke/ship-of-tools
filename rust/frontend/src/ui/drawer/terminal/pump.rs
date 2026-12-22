@@ -2,7 +2,10 @@
 //! and the scrollback ring's step.
 
 use crate::ui::*;
-use super::drawer::PumpReport;
+
+/// The status line's words for a shell that has ended. The drawer keeps its last screen, and only a new window starts
+/// another shell.
+const SHELL_ENDED: &str = "the terminal's shell has ended · for a new one, close the window and open it again";
 
 /// A person's scroll of the Terminal drawer's local ring, asked as every scroll is; the wheel and the page keys share it.
 pub(in crate::ui) fn scroll_drawer_ring(state: &mut State, delta: i32) {
@@ -34,19 +37,13 @@ impl State {
                     }
                 }
             }
-            // Diagnostic surfaced on the status line so a blank pane is
-            // debuggable without RUST_LOG: parser size, dead flag, and
-            // whether the screen currently holds any non-blank cell.
-            // Only written when the pane actually looks wrong (dead / no
-            // content), and as a state line: it repeats every frame, so it
-            // never replaces words held on the line (pin/unpin, a notify).
-            if let Some(PumpReport { processed, dead, has_content, cols: scols, rows: srows }) = self.term_drawer.pump() {
-                if dead || !has_content {
-                    self.status.show_state(format!(
-                        "term: {scols}x{srows} content={has_content} dead={dead} pumped={processed}"
-                    ));
-                }
+            // The one thing the drawer says of its shell. A shell that has printed nothing yet is not wrong, so an empty
+            // screen says nothing.
+            if self.term_drawer.pump() {
+                self.status.set(SHELL_ENDED);
             }
+        } else {
+            self.term_drawer.hidden();
         }
         // After the pump, shown or not, so a scroll left over a closed drawer still comes to rest.
         if self.term_drawer.spend_scroll(std::time::Instant::now()) {

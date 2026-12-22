@@ -402,6 +402,11 @@ height to closed, and pressing another swaps it in place.
 
 `Ctrl+t` opens the Terminal drawer, a shell in the project root.
 
+When the shell ends (`exit`, or `Ctrl+d` at its prompt), the drawer keeps its last screen and the status line says that
+the shell has ended; it says so again when you type into the drawer or open it again. The window starts one shell and
+does not start another: for a new one, close the window and open it again. Your sessions keep running if you answer Yes
+when the window asks.
+
 | Key | Drawer closed | Showing this content | Showing this content, full height | Showing other content |
 |-----|---------------|----------------------|-----------------------------------|-----------------------|
 | `Ctrl+t` | → Terminal | → full height | → closed | → Terminal, at the same height |

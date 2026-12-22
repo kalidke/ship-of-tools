@@ -1176,7 +1176,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   disconnect drained in one frame both show, and an Enter a second after a
   presented frame puts one `PageReply` with the line on B's connection and none on A's).
 - `TerminalDrawer` privately owns the Terminal drawer's local shell (G2/G3) and its scroll motion: spawned the first time the drawer is
-  shown, at 80x24 in the repo root; pumped before each draw (the report says when the pane looks wrong); its pty
+  shown, at 80x24 in the repo root; pumped before each draw; its pty
   resized only when the drawer's cell size changes (at least 2x2). Typed and pasted input returns the view to the
   live tail (and ends what a scroll still owes); a wheel the shell's app tracks is forwarded as is. A person's wheel and
   PageUp/PageDown over the local ring ask its `RingRoll` (`State::scroll_ask`; a program on the alternate screen is moved
@@ -1184,7 +1184,15 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   curve has reached. Typing and a reshape (`fit`) stop it
   (`drawer::terminal::drawer::tests::a_page_scrolls_the_ring_a_row_at_a_time_and_typing_returns_at_once`,
   `a_reshape_stops_a_roll_and_a_program_on_the_alternate_screen_is_moved_at_once`, on a real shell, Unix only; a reshape
-  does not snap the drawer to live, as the agent pane's does).
+  does not snap the drawer to live, as the agent pane's does). The one thing the drawer writes on the status line of
+  a shell it started is that the shell has ended, a word (`pump::SHELL_ENDED`) that says how to get a new one: `pump`
+  asks for it once while the drawer shows, again after a key or a paste sent into the ended shell, and again when the
+  drawer is opened on it. A shell that has printed nothing yet is not wrong and says nothing, and no size, count or flag
+  of the terminal goes to the line or the log
+  (`drawer::terminal::drawer::tests::a_silent_shell_tells_nothing_and_an_ended_one_is_told_once_until_a_key_or_a_new_opening`,
+  Unix only, and the native State fixture `the_terminal_drawer_says_only_that_its_shell_has_ended`, which does nothing on
+  Windows). Limits: no shell is started after the first ends, so a new one takes a new window; a shell's
+  end that the pty's output does not tell of is found at the next frame drawn (`is_dead` polls the child).
 - `MonitorPane` privately owns the Monitor drawer (ADR 0020): its chart model, the raster, the drawer rect, the
   readings' dirty mark, the subscription this window holds and the declared hub it asks. The chart is the one SVG the
   window still draws in its own process (`quad_from_own_svg`): the window's process draws only SVG it composes, and
@@ -1230,7 +1238,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   older one at once and its hold runs from its own write; the same words written again while they hold the line keep
   their first hold, and the same words after their hold ended hold it again (a person's second press). A state line
   (`show_state`: the connection line `rebuild_connection_status` writes, a disconnect with nothing to carry, the agent
-  pane's attach lines and its pump's client line, the Terminal drawer's diagnostic, the refused hello's mirror, and a
+  pane's attach lines and its pump's client line, the refused hello's mirror, and a
   transfer's progress lines, `upload · …` and `download · …` at each chunk, after the start's words) is written only
   while no hold is live and holds nothing. A line re-said by a timer, a frame, a redial, a re-list or a transfer's
   chunks is a state line. What a re-render or a re-fetch the person did not ask for raises goes to the preview's box
@@ -1272,7 +1280,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   upload's start words through `begin_uploads`, ahead of its first progress line),
   `primary_u_over_a_chat_picture_keeps_its_words_through_a_relist_until_the_hold_ends` (the key's words through a
   re-list, then the connection line at the hold's end) and `a_reconnect_ends_a_disconnect_line_that_carried_a_word`
-  (the reconnect, then a switch to the other computer's row); the attach, pump, Terminal, hello and download-progress
+  (the reconnect, then a switch to the other computer's row); the attach, pump, hello and download-progress
   sites, `on_math_render_failed`'s call of the equation route, `apply_svg_step`'s call of `say_svg_not_drawn` (a drawing
   runs in the worker's child, which no fixture starts) and `start_upload`'s call of `begin_uploads` (it waits on the
   system's file dialog) rest on reading; a fixture runs the calls from `install_preview_failure` and the two re-fetches.

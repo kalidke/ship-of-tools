@@ -327,7 +327,6 @@ fn destroyed(slug: &str, kept: bool) -> Result<WorkspaceDestroyedInfo, String> {
         workspace_id: format!("id-{slug}"),
         slug: slug.into(),
         label: slug.into(),
-        tmux_killed: true,
         toml_removed: true,
         kept: kept.then(|| "run ended".to_string()),
     })
