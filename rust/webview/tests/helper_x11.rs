@@ -1309,6 +1309,71 @@ fn helper_does_not_tell_the_repeats_of_a_chord_the_window_took() {
     rig.helper().wait_event(|e| *e == Event::Chord(0), 5.0);
 }
 
+/// A chord the window took is let go in the moment the view is given the keys, at steps of ten microseconds after the X focus is on
+/// the view: whichever of the helper's readings the release falls between, the chord's next press in the page is a new one and is
+/// told, once, and the press the window took is not.
+#[test]
+fn a_chord_let_go_as_the_view_is_given_the_keys_is_told_at_its_next_press() {
+    let mut rig = Rig::start(None);
+    let url = rig.page_url("/page");
+    rig.open_helper_with(&[], RECT, &url, held_chords());
+    rig.tell(Tell::Show);
+    loaded(&mut rig);
+    rig.wait_page(RECT);
+    let inner = rig.screen.children(rig.screen.children(rig.xid)[0])[0];
+    rig.screen.motion(1500, 900);
+    let chords = |rig: &mut Rig| rig.helper().events.iter().filter(|e| matches!(e, Event::Chord(_))).count();
+    for round in 0..90 {
+        let step = round % 30;
+        rig.tell(Tell::FocusParent);
+        std::thread::sleep(Duration::from_millis(30));
+        ["Control_L", "Shift_L", "h"].iter().for_each(|k| rig.screen.key_event(k, true));
+        rig.tell(Tell::FocusView);
+        let end = Instant::now() + Duration::from_secs(20);
+        while rig.screen.focus() != inner {
+            assert!(Instant::now() < end, "the view was not given the keys");
+        }
+        let given = Instant::now();
+        while given.elapsed() < Duration::from_micros(10 * step) {}
+        ["h", "Shift_L", "Control_L"].iter().for_each(|k| rig.screen.key_event(k, false));
+        std::thread::sleep(Duration::from_millis(30));
+        rig.screen.key("h", &["Control_L", "Shift_L"]);
+        let end = Instant::now() + Duration::from_secs(5);
+        while chords(&mut rig) <= round as usize {
+            assert!(Instant::now() < end, "the chord pressed again was lost, let go {} us after the give", 10 * step);
+            rig.helper().drain_for(0.01);
+        }
+    }
+    assert_eq!(told(&mut rig), 90, "a chord the window took was told, or one was told twice");
+}
+
+/// A chord told from the page is held while a window manager puts the focus on the window for a moment, as at a click, and let go
+/// there: the hold is over with the release the view did not see, and the next press of the chord is told.
+#[test]
+fn a_chord_let_go_while_the_keys_pass_through_the_window_is_told_at_its_next_press() {
+    let mut rig = Rig::start(None);
+    let url = rig.page_url("/page");
+    rig.open_helper_with(&[], RECT, &url, held_chords());
+    rig.tell(Tell::Show);
+    loaded(&mut rig);
+    rig.wait_page(RECT);
+    rig.screen.motion(1500, 900);
+    rig.tell(Tell::FocusView);
+    std::thread::sleep(Duration::from_millis(300));
+    let keys = ["Control_L", "Shift_L", "h"];
+    for round in 1..=2 {
+        keys.iter().for_each(|k| rig.screen.key_event(k, true));
+        assert_eq!(told(&mut rig), 2 * round - 1, "the chord pressed in the page was not told in round {round}");
+        rig.screen.focus_on(rig.xid);
+        std::thread::sleep(Duration::from_millis(100));
+        keys.iter().rev().for_each(|k| rig.screen.key_event(k, false));
+        rig.tell(Tell::FocusView);
+        std::thread::sleep(Duration::from_millis(300));
+        rig.screen.key("h", &["Control_L", "Shift_L"]);
+        assert_eq!(told(&mut rig), 2 * round, "the chord pressed again was lost in round {round}");
+    }
+}
+
 /// A navigation off the granted origin, a new window and a download are refused and told to the window with their
 /// addresses when a person started them; none of them reaches the network, and none replaces the page.
 #[test]

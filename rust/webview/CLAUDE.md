@@ -258,14 +258,18 @@ URL (a URL carries a grant).
    handler on the WebKit widget, which runs before WebKit's own, converts a key (GDK's key value and the modifiers held,
    `from_gdk_key`: letters, digits, the US layout's punctuation, F1 to F24, the arrows and Escape; GDK reports a letter held with Shift as its capital and a shifted key as its symbol, which the form names by the unshifted key with Shift held, as the Windows view does) and, when
    it is one of the chords of `Open`, stops it, so the page does not see it, and says `Chord(index)` once while the key is
-   held (the X server's repeats are stopped and not said; the release, or a `FocusView` or `FocusParent`, ends the hold).
+   held (the X server's repeats are stopped and not said; the release ends the hold, and so does the view's losing the keys, or a
+   release that went to the window while the focus passed through it). A key that was down before the view selected key events and still is once the X server has that
+   selection was begun elsewhere: a press of it is stopped and not said until its release, so a chord the window took is not taken again by the page it opens.
+   Read once, a chord let go between the reading and the selection counted as held, and its next press was taken and told to no one.
    The helper's own `decide-policy` admits a navigation to the granted origin (`Origin::admits`, moved by `Navigate`)
    and a page's own `about:blank` and `about:srcdoc`, which reach no network, and refuses every other navigation and every
    new window; a refusal is said as `Outside(url)` only when WebKit marks it as started by the person (a click), so a
    frame, a script or a redirect that goes elsewhere is refused and says nothing, and a download is said as `Outside`, each only when its address is
    `http` or `https` (a `data` page, a `mailto` link or any other scheme is refused and told to no one).
    Tests: `gdk_keys_convert_to_chords`, `a_symbol_is_its_unshifted_key_with_shift_on_both_engines`, `helper_takes_its_chord_before_the_page`, `helper_passes_every_window_chord`, `helper_tells_a_held_chord_once`,
-   `helper_sends_other_origins_outside`, `helper_tells_only_web_addresses_outside`,
+   `helper_does_not_tell_the_repeats_of_a_chord_the_window_took`, `a_chord_let_go_as_the_view_is_given_the_keys_is_told_at_its_next_press` (90 releases, from none to 0.29 ms after the focus is on the view),
+   `a_chord_let_go_while_the_keys_pass_through_the_window_is_told_at_its_next_press`, `helper_sends_other_origins_outside`, `helper_tells_only_web_addresses_outside`,
    `helper_refuses_what_no_person_started_and_says_nothing`.
 16. **The page lays out at the window's scale.** WebKitGTK already lays a page out at the scale of the resource database's
    `Xft.dpi`, so `Zoom(scale)` sets the view's zoom to the scale over `gtk-xft-dpi / 1024 / 96` (a zoom of the scale itself

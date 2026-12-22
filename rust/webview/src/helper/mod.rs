@@ -78,6 +78,16 @@ impl Page {
         }
     }
 
+    /// Forgets the keys not in `down`: their release went elsewhere.
+    fn only_down(&self, down: [u8; 32]) {
+        let was = self.down_at_focus.get();
+        self.down_at_focus.set(std::array::from_fn(|i| was[i] & down[i]));
+        let held = self.held.get() as usize;
+        if down[held / 8] >> (held % 8) & 1 == 0 {
+            self.held.set(0);
+        }
+    }
+
     /// WebKit is about to be given the press made at `time`. It is given a press a second time when its page has not taken it, and
     /// newer ones may have been typed meanwhile: such a press is never newer than the newest.
     fn given(&self, time: u32) {
@@ -392,9 +402,8 @@ impl Live {
     /// meanwhile. A view refused the keyboard is as it was, and the window gives it again when a person comes back to it; a view
     /// it is taken from gives up what it has.
     fn focus_from_window(&mut self, window: u64) {
-        if self.x.focus_from_inside(self.parent, window) {
-            self.moved(window);
-        } else if window != self.inner {
+        self.x.focus_from_inside(self.parent, window);
+        if window != self.inner {
             self.give_up_keys();
         }
     }
@@ -402,19 +411,6 @@ impl Live {
     /// A person pressed in the page: the keyboard goes there, from another program too.
     fn focus_from_press(&mut self) {
         self.x.focus(self.inner);
-        self.moved(self.inner);
-    }
-
-    /// The keyboard went to `window`; a key still down was begun elsewhere, and a press of it is not told as a chord here until
-    /// it has been released, so a chord the window took is not taken again by the page it opens. X gives a key to the
-    /// deepest window under the pointer that selects it, at or below the focus window, so a view the keys are not given
-    /// to selects none: a pointer resting over the page does not take the window's keys.
-    fn moved(&mut self, window: u64) {
-        self.page.held.set(0);
-        self.page.down_at_focus.set(if window == self.inner { self.x.keys_down() } else { [0; 32] });
-        if window != self.inner {
-            self.holds = false;
-        }
     }
 
     /// A view that leaves the window's sight holds no keys. The X focus goes to the window where the view has it, and stays where it
@@ -434,15 +430,38 @@ impl Live {
     /// click into the page, and the press, or the window's `FocusView`, gives it back; the page is told nothing of that, and the
     /// window that keeps it says so (`FocusParent`, or a hide).
     fn tell_page(&mut self) {
-        if self.x.focus_moved() {
+        let moved = self.x.focus_moved();
+        if moved {
             let at = self.x.focused();
             self.holds = at == self.inner || (self.holds && at == self.parent);
         }
         if self.holds != self.told {
             self.told = self.holds;
-            self.keys(self.holds);
+            self.page.held.set(0);
+            self.page.down_at_focus.set(if self.holds { self.take_keys() } else { [0; 32] });
+            if !self.holds {
+                self.keys(false);
+            }
             self.tell_gtk(self.holds);
+        } else if moved && self.holds {
+            // a key may have been released while the focus was on the window, where its release went
+            self.page.only_down(self.x.keys_down());
         }
+    }
+
+    /// The view selects key events, and the keys that were down before it did and still are: each was begun elsewhere, and a press
+    /// of it is not told as a chord here until it has been released, so a chord the window took is not taken again by the page it
+    /// opens. X gives a key to the deepest window under the pointer that selects it, at or below the focus window, so a view the
+    /// keys are not given to selects none: a pointer resting over the page does not take the window's keys.
+    ///
+    /// Read once, a key let go between the reading and the selection would count as down for good: its release reaches no one, and
+    /// its next press, a new one, would be taken and not told. So the server has the selection before the second reading.
+    fn take_keys(&self) -> [u8; 32] {
+        let before = self.x.keys_down();
+        self.keys(true);
+        self.keyed[0].0.display().sync();
+        let now = self.x.keys_down();
+        std::array::from_fn(|i| before[i] & now[i])
     }
 
     /// GTK is told whether the view holds the keys, by the one focus change GDK gives a window of its own. wry's container is

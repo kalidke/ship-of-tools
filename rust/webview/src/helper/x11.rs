@@ -48,9 +48,9 @@ impl X {
     }
 
     /// The keyboard goes to `window` only where the program of `top` has it: it is on `top` or on a window inside it (another
-    /// view of that window), or on no window. Answers whether it went. The server is held between the look and the move, so no
+    /// view of that window), or on no window. The server is held between the look and the move, so no
     /// other program takes the keyboard in between, and the window that has it cannot be gone when its parents are asked for.
-    pub fn focus_from_inside(&self, top: u64, window: u64) -> bool {
+    pub fn focus_from_inside(&self, top: u64, window: u64) {
         const NO_WINDOW: std::ops::RangeInclusive<u64> = 0..=1; // None, and PointerRoot
         unsafe { (self.xlib.XGrabServer)(self.dpy) };
         let mut at = self.focused();
@@ -58,15 +58,13 @@ impl X {
         while at != top && at != 0 && !nowhere {
             at = self.parent_of(at);
         }
-        let inside = nowhere || at == top;
-        if inside {
+        if nowhere || at == top {
             self.focus(window);
         }
         unsafe {
             (self.xlib.XUngrabServer)(self.dpy);
             (self.xlib.XSync)(self.dpy, 0);
         }
-        inside
     }
 
     /// This connection is told each move of the keyboard to and from `window` (`focus_moved`).
