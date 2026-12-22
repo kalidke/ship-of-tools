@@ -210,7 +210,7 @@ the install command. Never add it to get past an error you did not understand.
 For (b): the alias is a plain name (lower case letters, digits, `.`, `_` and
 `-`). The installer refuses any other, such as `me@host` or one with a capital
 letter; a `Host` entry in `~/.ssh/config` gives the server a plain one.
-Verify key-based SSH first — `ssh -o BatchMode=yes <alias> true`.
+Verify key-based SSH first: `ssh -o BatchMode=yes <alias> true`.
 If it fails, walk the human through `ssh-keygen` + `ssh-copy-id`, then
 recheck. The *remote* machine also needs a `--be-only` install (offer to do
 it over SSH after this one). Until it has one, this install ends `ONE STEP LEFT`
@@ -251,7 +251,8 @@ A Windows computer that already holds Ship of Tools files but no `install.json` 
 start, an old `sot.exe` alone in `%LOCALAPPDATA%\sot\bin`) is not a fresh install: follow `docs/UPDATE-AGENT.md`
 step 1, which owns that case. What follows is for a Windows computer with neither.
 
-Windows is a first-class *frontend* host (the backend stays on Linux). `scripts\install.ps1` is the whole install, and
+A Windows computer runs the window and a daemon of its own, which runs sessions there; the headless server role stays on
+Linux, and this section connects the two. `scripts\install.ps1` is the whole install, and
 the update (`docs/UPDATE-AGENT.md`). A fresh box has no checkout yet, so fetch the installer of the latest stable release
 (`<tag>`) and run it with no version; it takes the latest stable release itself:
 

@@ -50,7 +50,7 @@ The setup question that matters most is *which role this machine plays*. A
 Linux frontend is first-class, same as Windows or a Mac; the split that
 matters is backend vs. frontend, not one OS vs. another:
 
-- **The backend runs on Linux.** The daemon and the Julia kernel run on a
+- **A server runs Linux.** The daemon and the Julia kernel run on a
   Linux server (for example `myserver`, `host-b`, or `host-c`). The daemon
   runs under the `systemd --user` unit `sotd.service`, and each session runs
   in its own capsule, so both survive SSH drops.
@@ -67,9 +67,9 @@ The Q&A asks which of three roles the machine fills:
 
 | Role | What runs here | Typical machine |
 |------|----------------|-----------------|
-| **frontend-local** | the frontend only; backend is on a remote | Windows laptop / workstation |
+| **frontend-local** | the frontend, and a daemon of its own for sessions here unless it was installed with `--backend`; the main backend is on a remote | Windows laptop / workstation |
 | **backend-remote** | the backend + kernel, reached over SSH | Linux server |
-| **all-local** | frontend and backend on one machine | a single Linux box for offline work |
+| **all-local** | frontend and backend on one machine | a single Linux or Windows box for offline work |
 
 For **frontend-local**, the flow also records this machine as a `frontend`
 host and the backend server as a `daemon` host in `hosts.toml` (the hub's

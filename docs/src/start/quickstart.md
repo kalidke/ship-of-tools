@@ -10,8 +10,8 @@ to pin one).
 ## Before you start
 
 - **Linux x86_64** with **glibc 2.35 or newer** (Ubuntu 22.04 or newer) for the
-  window. Windows and macOS run as frontends to a Linux backend (macOS is
-  experimental). See [Platforms](install.md#platforms).
+  window. This page is for Linux; Windows has an installer of its own, and macOS
+  runs as a frontend to a Linux backend (experimental). See [Platforms](install.md#platforms).
 - A **desktop session with a display** (X11 or Wayland): the window draws
   figures, PDFs and typeset math itself, so it needs a graphical desktop, not
   a terminal. It renders through Vulkan on Linux (Metal on macOS, DirectX 12

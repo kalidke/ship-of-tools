@@ -311,8 +311,8 @@ The setup is in [Going remote](start/remote.md).
 
 - **A remote backend.** The backend daemon runs where your GPUs and data are;
   the window runs on your laptop or desktop and reaches it over SSH. The
-  backend can also run locally, on Linux. Windows and macOS run as frontends
-  to a Linux backend (macOS is experimental). See
+  backend can also run locally, on Linux and on Windows. A headless server runs
+  on Linux only, and macOS runs as a frontend to a Linux backend (experimental). See
   [Platforms](start/install.md#platforms).
 - **Several frontends.** A desktop and a laptop can attach to the same backend
   at once and see the same sessions, work-state colours and REPLs. See

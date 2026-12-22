@@ -14,7 +14,7 @@ alias:
 curl -fsSL https://raw.githubusercontent.com/kalidke/ship-of-tools/main/scripts/install.sh | bash -s -- --backend myserver
 ```
 
-(On Windows, use the release zip and `scripts\install-shortcut.ps1`; see [Install](../start/install.md).)
+(On Windows, run `install.ps1 -Hub myserver`; see [Install](../start/install.md).)
 Launch it with `sot-launch`; it spawns its own `ssh` child and connects as one
 more client of the daemon. Nothing on the server changes.
 

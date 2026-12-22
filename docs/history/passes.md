@@ -4507,47 +4507,64 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
     - The times of the briefs, the builds and the reviews were not kept, so this record gives no minutes. Not proven: all
       behavior on Windows, the PowerShell scripts among it, which no one has run or parsed; macOS; a real pair, a session on
       a real second computer, a real desktop and a window drawn by hardware; and a window with the whole landing in it,
-      which no session has operated.
-- A terminal with fewer rows keeps its newest lines, 2026-12-21 and 2026-12-22, five commits by one builder, the first
-    three from a diagnosis and its patch, and this record. One fresh reviewer read the first commit and ran it.
-    - b153af948 is the rule (TERMINAL-FEWER-ROWS-CUT-THE-NEWEST-LINES): the vt100 fork's `Grid::set_size` takes the rows
-      below the cursor first and then moves the top rows to the scrollback, and a restart puts the cursor on the last row in
-      use before it sets its size. It differs from the patch in one thing: the alternate screen keeps its cut at the bottom.
-      Its tests were red on the old grid, and the alternate screen's on the patch. Because a session's supervisor outlives an
-      update, the built window ran over the session in all four pairings of this change and the commit before it, with a
-      shell and three stand-ins, as the driver and not.
-    - The review counted four things a person would meet (class A), five of rules, records and tests (B) and eight notes (C).
-      Its one blocker was in the records: they said that no line shows twice and that a window that is not the driver is
-      right again at its next key. Done with A: the box rows a program leaves behind are stated in the contract; the window
-      that is not the driver, with its likeliest case, a session on Windows, is WATCHING-WINDOW-RESIZED-DRAWS-ON-OTHER-ROWS;
-      and c8b355655 drops the agent pane's selection where a resize moves rows. Done with B: 22b22fca8 corrects the three
-      sentences and adds the test of the rule's two halves, red with a mutant that moves one row too many, which also pins
-      the cursor's row the pairings rest on. Of C, two are fixes that would be landings of their own (a window that takes the
-      session's input back when its pane changes size, and an answer to a program's cursor position query); six asked
-      nothing. The second and third commits were in no review.
-    - The change was first held back for a run with real programs. The same bytes and sizes were then given to tmux 3.6 and
+      which no session had operated when it landed (one did that night, as the next record says).
+- The faults left open that had a fix, 2026-12-22, thirteen commits in three parts, put in one stack on b641854ca by one
+    agent, which built the third, and this record. The parts are named in the order they stand in the stack.
+    - A terminal with fewer rows keeps its newest lines, six commits, b153af948 to 41c2e0845, the first three from a
+      diagnosis and its patch. b153af948 is the rule (TERMINAL-FEWER-ROWS-CUT-THE-NEWEST-LINES): the vt100 fork's
+      `Grid::set_size` takes the rows below the cursor first and then moves the top rows to the scrollback, and a restart puts
+      the cursor on the last row in use before it sets its size. It differs from the patch in one thing: the alternate screen
+      keeps its cut at the bottom. Its tests were red on the old grid, and the alternate screen's on the patch.
+      Its review counted four things a person would meet (class A), five of rules, records and tests (B) and eight notes (C),
+      with one blocker, in the records: they said that no line shows twice and that a window that is not the driver is right
+      again at its next key. Done with A: the box rows a program leaves behind are stated in the contract; the window that is
+      not the driver, with its likeliest case, a session on Windows, is WATCHING-WINDOW-RESIZED-DRAWS-ON-OTHER-ROWS; and
+      c8b355655 drops the agent pane's selection where a resize moves rows. Done with B: 22b22fca8 corrects the three
+      sentences and adds the test of the rule's two halves, red with a mutant that moves one row too many, which also pins the
+      cursor's row that mixed releases rest on. Of C, two are fixes that would be landings of their own (a window that takes
+      the session's input back when its pane changes size, and an answer to a program's cursor position query); six asked
+      nothing. 05e020aca is the branch's records.
+      The change was first held back for a run with real programs. The same bytes and sizes were then given to tmux 3.6 and
       VTE 0.84, in ten orders of sizes and output: at every loss of rows they left the same box rows as this grid. At a gain
       they bring lines back from the scrollback, which in those orders left out two of the newest lines or put them out of
-      order, so that was not taken over. tmux shows a smaller client a part of its window, which this window does not. With
-      that the change went onto `main`, its first run with a real agent program left to a candidate's use.
-    - The three commits were moved onto b641854ca. On them: the workspace build; the fork's 195 tests, the capsule's 249, the
-      window's 1787 unit tests and 32 of its other test binary, the daemon's `capsule_workspaces` (65) and `comm_wake` (49);
-      the two lint lines; the compile checks for Windows and macOS; the defects check and the gate's scope check. In the
-      built window under a virtual display, with real key presses: the text larger and smaller, a drawer at full height and
-      closed, a switch to a session and back at a smaller pane, the Terminal drawer leaving full height, a selection held
-      while the pane got shorter, and a stand-in's box as the driver and not.
-    - That run showed one thing more, a copy chord that interrupted the program once the selection was dropped, and the
-      fourth, 970601b20, fixes it (COPY-CHORD-AFTER-A-DROPPED-SELECTION-INTERRUPTS). Its State
-      fixture was red in the agent pane, the Terminal drawer, the REPL drawer and the preview. On it: the workspace build, the
-      window's 1787 unit tests and 32 of its other test binary, its 124 State fixtures under a virtual display, the lint
-      lines, the compile checks, the defects check and the gate's scope check, and the built window again.
-    - A second reviewer read the fourth commit and ran it: one thing a person would meet (A), three of sentences and tests
-      (B), five notes (C). Done in the fifth commit, the one that carries this paragraph: the chord held with Shift let go
-      first, which still interrupted, is the window's to its end, by comparing the held key without its modifiers; its State
-      fixture, over every letter chord that acts once, was red in 29 of 53 holds, the screenshot's, the session order's and
-      the next new posts' chords among them; and the contract's sentences follow. Seen in the built window. Left: `Ctrl+Shift+v`
-      pastes nowhere and reaches a program as `Ctrl+v`, since the key table of v0.6.0, a landing of its own; and a copy that
-      works says nothing on the status line. The fifth commit was in no review.
+      order, so that was not taken over. tmux shows a smaller client a part of its window, which this window does not. With that
+      the change went into the landing, its first run with a real agent program left to a candidate's use.
+      Because a session's supervisor outlives an update, the builder ran the built window over the session in all four
+      pairings of this change and the commit before it, with a shell and three stand-ins, as the driver and not; and on
+      b641854ca again, with real key presses, the text larger and smaller, a drawer at full height and closed, a switch to a
+      session and back at a smaller pane, the Terminal drawer leaving full height, a selection held while the pane got shorter,
+      and a stand-in's box. That run showed a copy chord that interrupted the program once the selection was dropped, which
+      970601b20 fixes (COPY-CHORD-AFTER-A-DROPPED-SELECTION-INTERRUPTS), its State fixture red in four panes. A second
+      reviewer read that commit alone and ran it: one thing a person would meet, three of sentences and tests with one
+      blocker, five notes. 41c2e0845 answers it: a chord held with Shift let go first, which still interrupted, is the
+      window's to its end; its State fixture, over every letter chord that acts once, was red in 29 of 53 holds. Seen in the
+      built window, both copy chords held for 2 s. Two of the notes are filed, PASTE-CHORDS-SHIFT-FORM-REACHES-THE-PROGRAM and
+      COPY-THAT-WORKS-SAYS-NOTHING. c8b355655, 22b22fca8, 05e020aca and 41c2e0845 were in no review.
+    - The Linux web view helper, five commits, 2f83b2112 to aa4184b6f. 2f83b2112 lets a window chord act while a page's list
+      or menu is open (HOME-KEY-DEAD-WHILE-A-PAGES-LIST-IS-OPEN). Its review ran the helper at a display, with no window
+      manager and under mutter, and counted four things a person would meet, all older than the commit, four of sentences and
+      tests with three blockers, all three in the records, and six notes. 980e34781 takes the calendar's own use of Ctrl with
+      an arrow away, b52dfda05 gives a key held across a list to who took its press (HELD-KEY-CROSSES-A-PAGES-LIST), and
+      aa4184b6f lets nothing open over a view without the keys (LIST-OPENED-LATE-KEEPS-THE-KEYBOARD), which closes the four and
+      the sentences with them. ce9b9b502, a date box's calendar drawn (DATE-BOX-CALENDAR-NOT-DRAWN-TAKES-THE-KEYS), is a fault
+      the builder met beside the first. Only the first commit was reviewed when this record was written.
+      The builder saw in the built window, the same counts with no window manager and under mutter: the home page's key with a
+      list open, 30 of 30 presses; `Ctrl+q` with a menu open, 10 of 10; a day clicked and a date typed, 10 of 10 rounds; the
+      home page's key with the calendar open, 10 of 10; `Ctrl+ArrowLeft` over a calendar, 10 of 10; Escape held over a list,
+      10 of 10; and a list a busy page opened late, 10 of 10. LINUX-VIEW-SUGGESTIONS-DRAWN-OFF-THEIR-BOX is what it left open.
+    - A first copy of `hosts.toml` is taken only under the name it gives its hub, two commits
+      (PAIR-TAKES-A-FILE-WHOSE-HUB-NAME-IS-ANOTHER-COMPUTER and LAUNCHER-SYNCS-TWICE-AT-EVERY-START). Six commits before them,
+      which asked the far computer what it calls itself and compared the files under both names, were built and reviewed and
+      then replaced before this landing by a removal. e6f5f8204 is the removal: the second login of a first sync is gone, and
+      a file fetched by another name than its hub's is refused, where a pair's window had been moved to the other name. Of
+      the six it keeps the far side's words shown as one bounded line and two corrected messages. bf5f241c3 reads the topology
+      once per start of a launcher, after any build. The fault's own case, a computer with a daemon alone, and the
+      launcher's count of syncs were red before. Neither commit was in a review. This part shows nothing in a window.
+    - Before this landing a session operated the window of the landing before it, built from its last product commit: 55
+      things seen working, 1 seen wrong, the terminal's, which this landing closes, and 4 not seen. No session has operated
+      a window with this landing in it.
     - GATE: to be filled.
-    - The times of the briefs, the builds and the review were not kept, so this record gives no minutes. Not proven: Windows
-      and macOS, where it is compiled alone; a real Codex or Claude Code session; two windows on one session at once.
+    - The times of the briefs, the builds and the reviews were not kept, so this record gives no minutes. Not proven: Windows,
+      where the terminal and the Rust of the pair are compiled alone, the PowerShell has been neither parsed nor run and the
+      web view, which is other code, was not looked at; macOS, compiled alone; a real Codex or Claude Code session, or two
+      windows on one session at once, at a terminal made shorter; a real ssh login; and a real desktop.

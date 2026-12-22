@@ -457,19 +457,8 @@ moves the keys (LINUX-VIEW-PAGE-NOT-TOLD-ANOTHER-PROGRAM-HAS-THE-KEYS, Closed). 
 was given the keys a moment before is no longer swallowed once in a while, a fault on `main` since 2026-12-20 and in no
 candidate (CHORD-FROM-A-PAGE-LOST-AFTER-A-QUICK-RETURN, Closed: in the built window 4 of 750 presses were lost before the
 fix and none of 880 after it). The last three were seen fixed in the built window under a virtual display on Linux by the
-session that built each, the one about another program also under mutter.
-Also on `main` since 2026-12-22, on Linux only and used by no person: with a list a page opened (a select box's) or a
-right click's menu showing, the home page's key and the window's chords with Control, Alt or Super close it and act, where
-every key had gone to it until Escape closed it; the arrows, Enter, letters and Escape stay the list's
-(HOME-KEY-DEAD-WHILE-A-PAGES-LIST-IS-OPEN, Closed). It was seen in the built window under a virtual display by the session
-that built it, with no window manager and under mutter. Also since that day, on Linux only and used by no person: a click into a page's
-date box shows its calendar, where one that was not drawn had taken the keys, so what was typed was lost until Escape
-(DATE-BOX-CALENDAR-NOT-DRAWN-TAKES-THE-KEYS, Closed), and the words over a box a form needs filled in are drawn. Seen in
-the same way, the words in the helper alone. A review of the two saw three older faults, fixed since that day and used by
-no person: Escape held over a list closed it and then acted on the window too, a chord let go inside a list was dead there
-until the list closed (HELD-KEY-CROSSES-A-PAGES-LIST, Closed), and a list that a busy page opened after the window had
-hidden it stood over the window with every key (LIST-OPENED-LATE-KEEPS-THE-KEYBOARD, Closed). The suggestions under a page's text box are drawn off their place
-(LINUX-VIEW-SUGGESTIONS-DRAWN-OFF-THEIR-BOX, open).
+session that built each, the one about another program also under mutter. That landing left every key going to a list or a
+menu a page has open; the landing of 2026-12-22, told below, closes it.
 Also since that night, used by no person, in the preview of a markdown file: a formula in a table's cell or header is
 drawn, and its row and its column grow to hold it, where the cell was empty, in v0.7.6 too (TABLE-CELL-FORMULA-NOT-DRAWN,
 Closed). A formula written more than once on a page is drawn at each place, where only the last in view was drawn
@@ -497,15 +486,8 @@ launch. And a login that ended without an answer now waits for ssh's own reason 
 (SSH-REASON-LOST-WHERE-STDOUT-ENDED-FIRST, Closed). The session that built it and two reviews ran it between scratch homes
 on one Linux computer with a stand-in for ssh, and the local gate's install smoke now installs such a pair, both computers,
 in that way. Not run: every PowerShell change and all behavior on Windows, where the scripts are read against their shell
-twins and the rest is compiled; a Mac; and a real pair, with a real ssh login and a real service on the server. A
-computer takes a first copy of its server's `hosts.toml` only under the name that file gives its hub; a pair asked under
-another name goes on as it was and is told what to do once, where it had taken the file also when ssh had another computer
-under the hub's name, and then dialed that one (PAIR-TAKES-A-FILE-WHOSE-HUB-NAME-IS-ANOTHER-COMPUTER, Closed on `main`
-since 2026-12-22, which has the limits). And a start of the window asks for the file once, after any build in a
-checkout, where every start had asked twice, so a hub's name that times out in ssh holds the window back 10 s and not 20 on
-Linux and macOS; the Windows launcher, which then makes a login of its own to see that the server's daemon runs, is held 20 s
-and not 30, from reading (LAUNCHER-SYNCS-TWICE-AT-EVERY-START, Closed on `main` since 2026-12-22; its Windows half has not
-run).
+twins and the rest is compiled; a Mac; and a real pair, with a real ssh login and a real service on the server. Two faults of a
+pair that landing left are closed by the landing of 2026-12-22, told below.
 Also since that night, used by no person: opening the Terminal drawer writes nothing on the status line, where it had
 written the terminal's size and three of the program's own flags (TERMINAL-DRAWER-DEBUG-WORDS, Closed). When the drawer's
 shell has ended, the line says so in plain words with the key to press, the shell's last screen stays to be read, and the
@@ -539,25 +521,36 @@ and a click on another program's window with no window manager. Of the six seen 
 each seen fixed in the built window by the session that fixed it: the white bar of a formula with a mistake, the indented
 words after a wide formula, the one `Ctrl+h` from a page that did nothing, and the last-key cell, which did not follow the
 keys that move a wide table sideways (LAST-KEY-CELL-SKIPPED-THE-SCROLL-KEYS, Closed). The fifth is the home page's key
-while a page's list is open, fixed on `main` since 2026-12-22, as told above. The sixth, older than the landing and in
-v0.7.6 too, is that making the text larger over a full shell in the agent pane removed its newest lines for good; the
-next landing, told next, closes it. No session has gone through the whole of that landing in a window: the pair, the
-Terminal drawer, the log's line and the fixes of what that run saw came after it, and a later run, told next, had all of
-it and looked at the terminals alone.
-On `main` since 2026-12-22, used by no person: a terminal that gets fewer rows keeps its newest lines, in the agent pane,
-in the Terminal drawer and in the session's own screen, where a larger text size, a shorter window, a switch from a
-larger pane, the Terminal drawer leaving full height and a session's restart had each cut them for good
+while a page's list is open. The sixth, older than the landing and in v0.7.6 too, is that making the text larger over a
+full shell in the agent pane removed its newest lines for good. The next landing, told below, closes both.
+A session operated the window with the whole of that landing in it on 2026-12-22, built from its last product commit, under
+a virtual display on Linux with no window manager and then under mutter: 55 things were seen working, 1 was seen wrong and
+4 were not seen. Working were the four fixes of the run before, all it had seen working once more, the Terminal drawer
+through its shell's end, a key typed after it, a reopening and a switch of session, and a page with fonts and pictures from
+a local disk and from a network file system. The one seen wrong is the sixth fault above, the terminal's. Not seen: the
+close question over the home page, a click on another program's window with no window manager, a paste into the Terminal
+drawer after its shell had ended, and the log's line about a slow file, since no wait there was long. The pair, its
+installs and the start of a session on another computer show nothing in that window and were not run in it.
+It noted two things more: the Terminal drawer's shell, in a window started without the launcher, starts in the home folder
+and not in the project's, as the manual had said (TERMINAL-DRAWER-STARTS-OUTSIDE-THE-PROJECT, open), and the status line
+goes on calling a file an agent showed pending once it is drawn (SHOWN-FILE-LINE-READS-PENDING-AFTER-IT-SHOWS, open).
+On `main` since 2026-12-22, in a landing of three changes used by no person, the first: a terminal that gets fewer rows
+keeps its newest lines, in the agent pane, in the Terminal drawer and in the session's own screen, where a larger text
+size, a shorter window, a switch from a larger pane, the Terminal drawer leaving full height and a session's restart had
+each cut them for good
 (TERMINAL-FEWER-ROWS-CUT-THE-NEWEST-LINES, Closed). The rows below the cursor go first, then the top rows move to the
 scrollback; when the terminal gets more rows again they are blank ones below, and the oldest lines stay one scroll up. A
 full-screen program's screen is still cut at the bottom, and it draws itself again. A narrower terminal still cuts the
 right end of every line for good (TERMINAL-FEWER-COLUMNS-CUT-LINES, open). A selection in the agent pane is dropped when
 the pane gets fewer rows, where a copy would have given other text. The copy key with nothing selected (`Ctrl+Shift+c`)
 sends the program nothing and the status line says that no text is selected, in the agent pane and in the Terminal and
-Julia drawers, where it had been a `Ctrl+c` to the program, which interrupts it, or a letter in the Julia drawer's input
-(COPY-CHORD-AFTER-A-DROPPED-SELECTION-INTERRUPTS, Closed; seen in the built window over a shell, not in an agent's pane). The session that built it saw each of those ways to
+Julia drawers, where it had been a `Ctrl+c` to the program, which interrupts it, or a letter in the Julia drawer's input;
+and a chord of the window's held after its Shift is let go sends the program nothing either, where each repeat of the copy
+key had interrupted it (COPY-CHORD-AFTER-A-DROPPED-SELECTION-INTERRUPTS, Closed; both seen in the built window over a
+shell, not in an agent's pane). The session that built it saw each of those ways to
 fewer rows keep the lines in the built window under a virtual display on Linux with real key presses, with a window and a
 session of this change and of the commit before it in each pairing, since a running session keeps its old program through
-an update: neither pairing loses more than before, and a session started before the update cuts its own screen until it is
+an update: no pairing loses more than before, and a session started before the update cuts its own screen until it is
 started again. A reviewer, with a stand-in for a program that keeps a box at the foot of the screen and draws it at rows
 it names by number, saw old rows of that box stay in the conversation for good after a loss of rows. tmux 3.6 and VTE
 0.84, given the same bytes and the same sizes, leave the same rows, so that is how terminals behave, and the capsule's
@@ -566,6 +559,32 @@ wake typed for mail until its next key, such a program draws on other rows while
 (WATCHING-WINDOW-RESIZED-DRAWS-ON-OTHER-ROWS, a note). No one has run a real Codex session or a session on a Windows
 computer made shorter by ten rows or more and taller again, by the window that sets the size and after a mail wake: the
 candidate's first use is that run.
+The second change of that landing: a computer takes a first copy of its server's `hosts.toml` only under the name the file
+gives its hub. A window paired with the server under another alias goes on as it was, and the launcher and the installer say
+what a person does once, which is to give ssh the hub's name and run one `sotd topology sync` by it; before, it took the file
+also when ssh had another computer under that name, and then dialed that one
+(PAIR-TAKES-A-FILE-WHOSE-HUB-NAME-IS-ANOTHER-COMPUTER, Closed, which has the limits). So no computer takes the file by itself
+any more where its alias is not the hub's name, where one whose ssh knew both names did. The far computer's words in these
+messages are one bounded line with control characters spelled out. A start of the window asks for the file once, after any
+build in a checkout, where every start had asked twice, so a hub's name that times out in ssh holds the window back 10 s and
+not 20 on Linux and macOS; the Windows launcher, which then makes a login of its own to see that the server's daemon runs, is
+held 20 s and not 30, from reading (LAUNCHER-SYNCS-TWICE-AT-EVERY-START, Closed). It was run by the session that built it,
+between scratch homes on one Linux computer with a stand-in for ssh. Not run: a real ssh login, a Mac, and all of it on
+Windows, where the Rust is compiled and the PowerShell is read and has been neither parsed nor run.
+The third, on Linux only: with a list a page opened (a select box's), a right click's menu or a date box's calendar
+showing, the home page's key and the window's chords with Control, Alt or Super close it and act, where every key had gone
+to it until Escape closed it; the arrows, Enter, letters and Escape stay its own
+(HOME-KEY-DEAD-WHILE-A-PAGES-LIST-IS-OPEN, Closed). A click into a page's date box shows its calendar, where one that was
+not drawn had taken the keys, so what was typed was lost until Escape (DATE-BOX-CALENDAR-NOT-DRAWN-TAKES-THE-KEYS, Closed),
+and the words over a box a form needs filled in are drawn. A review saw older faults beside them, fixed in the same landing:
+Escape held over a list closed it and then acted on the window too, a chord let go inside a list was dead there until the
+list closed (HELD-KEY-CROSSES-A-PAGES-LIST, Closed), and a list that a busy page opened after the window had hidden it stood
+over the window with every key (LIST-OPENED-LATE-KEEPS-THE-KEYBOARD, Closed). All were seen fixed in the built window under
+a virtual display, with no window manager and under mutter, by the session that built them, but for the words over a form's
+box and the chord let go inside a list, seen in the helper alone. The suggestions under a page's text box are drawn off
+their place (LINUX-VIEW-SUGGESTIONS-DRAWN-OFF-THEIR-BOX, open). The Windows view is other code, and nobody has looked at
+what it does with a list open.
+No session has operated a window with the whole of this landing in it.
 A session that uses the shared workspace reported on 2026-12-17 a fault of it that the second candidate
 carries: between the server's answer to a person's change and the next read, the hub's answers held the change
 nowhere (SHARED-ANSWERED-CHANGE-ABSENT-UNTIL-THE-NEXT-READ, Closed). On `main` since 2026-12-20, used by no person

@@ -20,7 +20,7 @@ hero:
 <div class="sot-section sot-hero-media">
   <DemoLoop name="hero" caption="Asked for a bar chart of the route legs, a Claude Code session edits scripts/route.jl, runs it in the shared Julia REPL and shows the chart in the preview (navigation column cropped, sped up)." />
   <p class="sot-why">A desktop window, drawn on the GPU, with a keyboard-driven layout: a navigation tree, a file preview, an agent pane and a Julia REPL drawer.</p>
-  <p class="sot-why">CairoMakie figures appear inline; interactive WGLMakie figures and Pluto notebooks open in your browser. Because the window draws all of this itself, it needs a graphical desktop, not a terminal. Linux; Windows and macOS run as frontends to a Linux backend (macOS is experimental). See <a href="./start/install#platforms">Platforms</a>.</p>
+  <p class="sot-why">CairoMakie figures appear inline; interactive WGLMakie figures and Pluto notebooks open in your browser. Because the window draws all of this itself, it needs a graphical desktop, not a terminal. Linux and Windows; a headless server runs on Linux only, and macOS runs as a frontend to a Linux backend (experimental). See <a href="./start/install#platforms">Platforms</a>.</p>
 </div>
 
 <div class="sot-section">
@@ -107,6 +107,6 @@ Install Ship of Tools: fetch https://raw.githubusercontent.com/kalidke/ship-of-t
     <li><a href="./guide/architecture">Architecture</a> — the frontend, the daemon, the Julia kernel and the agent sessions.</li>
     <li><a href="./design/roadmap">Roadmap</a> — what is built, and what is planned.</li>
   </ul>
-  <p class="sot-why">Status: in active development and used daily with a Linux backend and a Windows frontend (installed from the release zip, no installer script yet).</p>
+  <p class="sot-why">Status: in active development and used daily with a Linux backend and a Windows frontend.</p>
 </div>
 ```

@@ -40,8 +40,8 @@ SSH alias (the one you use for `ssh myserver`):
 curl -fsSL https://raw.githubusercontent.com/kalidke/ship-of-tools/main/scripts/install.sh | bash -s -- --backend myserver
 ```
 
-On Windows, use the release zip and `scripts\install-shortcut.ps1`, as
-described under [Install](install.md).
+On Windows, run `install.ps1 -Hub myserver`, as described under
+[Install](install.md).
 
 The window dials the server by that alias; neither computer needs a
 `hosts.toml`, and the alias need not be the server's own host name. It has to
