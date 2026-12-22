@@ -1401,6 +1401,204 @@ fn a_chord_let_go_while_the_keys_pass_through_the_window_is_told_at_its_next_pre
     }
 }
 
+/// The two things a page or a person opens that hold the keyboard until they close.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Opened {
+    /// A select box's list, by a click on the box.
+    List,
+    /// A right click's menu.
+    Menu,
+}
+
+impl Opened {
+    fn open(self, rig: &Rig) {
+        match self {
+            Opened::List => rig.screen.click(170, 50),
+            Opened::Menu => rig.screen.click_with(3, 400, 300),
+        }
+        wait_until(&format!("the {self:?} did not open"), || rig.screen.popup_shows());
+        std::thread::sleep(Duration::from_millis(300)); // it takes the keyboard as it shows
+    }
+}
+
+/// A rig on a page with a select box and a date's, whose view has the keys and takes Ctrl+H, Escape, F1 and Ctrl+Left, as the
+/// preview pane's does.
+fn page_with_lists() -> Rig {
+    let mut rig = Rig::start(None);
+    let url = rig.page_url("/lists");
+    let chord = |ctrl, key| Chord { ctrl, alt: false, shift: false, super_: false, key };
+    rig.open_helper_with(&[], RECT, &url, vec![chord(true, ChordKey::Char('h')), chord(false, ChordKey::Escape), chord(false, ChordKey::Function(1)), chord(true, ChordKey::Arrow(Arrow::Left))]);
+    rig.tell(Tell::Show);
+    loaded(&mut rig);
+    rig.wait_page(RECT);
+    rig.tell(Tell::FocusView);
+    std::thread::sleep(Duration::from_millis(300));
+    rig
+}
+
+/// The chords told so far, by their index, after what is still arriving.
+fn chords_told(rig: &mut Rig) -> Vec<usize> {
+    rig.helper().drain_for(0.4);
+    rig.helper().events.iter().filter_map(|e| if let Event::Chord(i) = e { Some(*i) } else { None }).collect()
+}
+
+/// A chord of the window's pressed while a select box's list or a right click's menu is open closes it and is told, once, held or
+/// let go at once, and the page has the keys as before; and the window that hides the page at the chord gets the next key.
+#[test]
+fn a_window_chord_closes_a_pages_list_or_menu_and_is_told_once() {
+    let mut rig = page_with_lists();
+    let mut want = Vec::new();
+    for opened in [Opened::List, Opened::Menu, Opened::List, Opened::Menu] {
+        for held in [false, true] {
+            opened.open(&rig);
+            for (name, down) in [("Control_L", true), ("h", true)] {
+                rig.screen.key_event(name, down);
+            }
+            if held {
+                std::thread::sleep(Duration::from_millis(1200)); // into the X server's repeats
+            }
+            for name in ["h", "Control_L"] {
+                rig.screen.key_event(name, false);
+            }
+            want.push(0);
+            assert_eq!(chords_told(&mut rig), want, "{opened:?}, held: {held}");
+            wait_until(&format!("the {opened:?} stayed open"), || !rig.screen.popup_shows());
+            // with nothing open the same chord is told again, and a letter is the page's
+            rig.screen.key("h", &["Control_L"]);
+            want.push(0);
+            assert_eq!(chords_told(&mut rig), want, "the chord after the {opened:?} closed, held: {held}");
+        }
+        let typed = rig.server.reports("key").iter().filter(|k| *k == "z").count();
+        rig.screen.key("z", &[]);
+        wait_until("the page did not get a letter after its list closed", || rig.server.reports("key").iter().filter(|k| *k == "z").count() == typed + 1);
+        // the other chords the list has no use for: one with no Ctrl, and an arrow with it
+        for (name, mods, index) in [("F1", vec![], 2), ("Left", vec!["Control_L"], 3)] {
+            opened.open(&rig);
+            rig.screen.key(name, &mods);
+            want.push(index);
+            assert_eq!(chords_told(&mut rig), want, "{name} with the {opened:?} open");
+        }
+        // the window's answer to a chord that hides the page
+        opened.open(&rig);
+        rig.screen.key("h", &["Control_L"]);
+        want.push(0);
+        assert_eq!(chords_told(&mut rig), want);
+        rig.tell(Tell::FocusParent);
+        rig.tell(Tell::Hide);
+        std::thread::sleep(Duration::from_millis(300));
+        host_keys(&mut rig);
+        rig.screen.key("y", &[]);
+        assert_eq!(host_keys(&mut rig).len(), 1, "the window did not get a key after the page was hidden from its {opened:?}");
+        rig.tell(Tell::Show);
+        rig.tell(Tell::FocusView);
+        rig.wait_page(RECT);
+        std::thread::sleep(Duration::from_millis(300));
+    }
+    assert!(!rig.server.reports("key").iter().any(|k| k == "Ch"), "the page saw a chord's key");
+}
+
+/// The keys a list or a menu has a use for stay its own, those that are chords of the window too among them: the arrows and Enter
+/// pick an item, a letter goes to it, and Escape closes it and is not told.
+#[test]
+fn a_pages_list_or_menu_keeps_its_own_keys() {
+    let mut rig = page_with_lists();
+    Opened::List.open(&rig);
+    rig.screen.key("Down", &[]);
+    rig.screen.key("Down", &[]);
+    rig.screen.key("Return", &[]);
+    rig.server.wait_report("picked", |v| v == "three", 10.0);
+    wait_until("the list stayed open after Enter", || !rig.screen.popup_shows());
+    Opened::List.open(&rig);
+    rig.screen.key("f", &[]);
+    rig.screen.key("Return", &[]);
+    rig.server.wait_report("picked", |v| v == "four", 10.0);
+    for opened in [Opened::List, Opened::Menu] {
+        opened.open(&rig);
+        rig.screen.key("Down", &[]);
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(rig.screen.popup_shows(), "an arrow closed the {opened:?}");
+        rig.screen.key("Escape", &[]);
+        wait_until(&format!("Escape did not close the {opened:?}"), || !rig.screen.popup_shows());
+        assert!(chords_told(&mut rig).is_empty(), "the window was told a key of the {opened:?}");
+    }
+    assert!(rig.server.reports("key").is_empty(), "the page saw a key of its list: {:?}", rig.server.reports("key"));
+    // with nothing open Escape is the window's, as before
+    rig.screen.key("Escape", &[]);
+    assert_eq!(chords_told(&mut rig), [1]);
+}
+
+/// A chord held as a list or a menu opens and let go in it, where its release goes, is over: the next press of it is told.
+#[test]
+fn a_chord_let_go_in_a_pages_list_or_menu_is_told_at_its_next_press() {
+    let mut rig = page_with_lists();
+    let mut want = Vec::new();
+    for opened in [Opened::List, Opened::Menu] {
+        ["Control_L", "h"].iter().for_each(|k| rig.screen.key_event(k, true));
+        want.push(0);
+        assert_eq!(chords_told(&mut rig), want, "the chord before the {opened:?}");
+        rig.screen.key_event("Control_L", false);
+        opened.open(&rig);
+        rig.screen.key_event("h", false);
+        rig.screen.key("Escape", &[]);
+        wait_until(&format!("Escape did not close the {opened:?}"), || !rig.screen.popup_shows());
+        rig.screen.key("h", &["Control_L"]);
+        want.push(0);
+        assert_eq!(chords_told(&mut rig), want, "the chord after the {opened:?}");
+    }
+}
+
+/// A date's calendar has every key too, though no picture shows it here: a chord of the window's closes it and is told once, and the
+/// arrows, those with Ctrl too, Space and Escape are its own. That it is closed is told by Escape, which is the window's then.
+#[test]
+fn a_window_chord_closes_a_dates_calendar_which_keeps_its_own_keys() {
+    let mut rig = page_with_lists();
+    let mut want = Vec::new();
+    let open = |rig: &Rig| {
+        rig.screen.click(400, 50);
+        std::thread::sleep(Duration::from_millis(600));
+    };
+    for _ in 0..3 {
+        open(&rig);
+        rig.screen.key("h", &["Control_L"]);
+        std::thread::sleep(Duration::from_millis(400));
+        rig.screen.key("Escape", &[]);
+        want.extend([0, 1]);
+        assert_eq!(chords_told(&mut rig), want, "a chord, and Escape after it, with a calendar open");
+    }
+    open(&rig);
+    let picked = rig.server.reports("picked").len();
+    rig.screen.key("Left", &["Control_L"]);
+    rig.screen.key("Right", &[]);
+    rig.screen.key("space", &[]);
+    wait_until("the calendar picked no day", || rig.server.reports("picked").len() > picked);
+    rig.screen.key("Escape", &[]);
+    assert_eq!(chords_told(&mut rig), want, "the window was told a key of the calendar's");
+    std::thread::sleep(Duration::from_millis(400));
+    rig.screen.key("Escape", &[]);
+    want.push(1);
+    assert_eq!(chords_told(&mut rig), want, "the calendar stayed open after its Escape");
+}
+
+/// A page hidden by the window while its list or menu is open leaves nothing open and no hold on the keyboard.
+#[test]
+fn a_page_hidden_with_its_list_open_lets_go_of_the_keyboard() {
+    let mut rig = page_with_lists();
+    for opened in [Opened::List, Opened::Menu] {
+        opened.open(&rig);
+        rig.tell(Tell::FocusParent);
+        rig.tell(Tell::Hide);
+        wait_until(&format!("the {opened:?} stayed open over a hidden page"), || !rig.screen.popup_shows());
+        std::thread::sleep(Duration::from_millis(300));
+        host_keys(&mut rig);
+        rig.screen.key("y", &[]);
+        assert_eq!(host_keys(&mut rig).len(), 1, "the window did not get a key after the page was hidden with its {opened:?} open");
+        rig.tell(Tell::Show);
+        rig.tell(Tell::FocusView);
+        rig.wait_page(RECT);
+        std::thread::sleep(Duration::from_millis(300));
+    }
+}
+
 /// A navigation off the granted origin, a new window and a download are refused and told to the window with their
 /// addresses when a person started them; none of them reaches the network, and none replaces the page.
 #[test]

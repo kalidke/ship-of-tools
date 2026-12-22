@@ -457,9 +457,14 @@ moves the keys (LINUX-VIEW-PAGE-NOT-TOLD-ANOTHER-PROGRAM-HAS-THE-KEYS, Closed). 
 was given the keys a moment before is no longer swallowed once in a while, a fault on `main` since 2026-12-20 and in no
 candidate (CHORD-FROM-A-PAGE-LOST-AFTER-A-QUICK-RETURN, Closed: in the built window 4 of 750 presses were lost before the
 fix and none of 880 after it). The last three were seen fixed in the built window under a virtual display on Linux by the
-session that built each, the one about another program also under mutter. A limit, stated in the manual: while
-a list a page opened (a select box's) or a right click's menu is showing, every key goes to it, the home page's key and
-the window's chords included, until Escape closes it (HOME-KEY-DEAD-WHILE-A-PAGES-LIST-IS-OPEN, open).
+session that built each, the one about another program also under mutter.
+Also on `main` since 2026-12-22, on Linux only and used by no person: with a list a page opened (a select box's) or a
+right click's menu showing, the home page's key and the window's chords with Control, Alt or Super close it and act, where
+every key had gone to it until Escape closed it; the arrows, Enter, letters and Escape stay the list's
+(HOME-KEY-DEAD-WHILE-A-PAGES-LIST-IS-OPEN, Closed). It was seen in the built window under a virtual display by the session
+that built it, with no window manager and under mutter. That session saw a fault older than it: a click into a page's date
+box gives the keys to a calendar that is not drawn, so what is typed is lost until Escape
+(DATE-BOX-CALENDAR-NOT-DRAWN-TAKES-THE-KEYS, open).
 Also since that night, used by no person, in the preview of a markdown file: a formula in a table's cell or header is
 drawn, and its row and its column grow to hold it, where the cell was empty, in v0.7.6 too (TABLE-CELL-FORMULA-NOT-DRAWN,
 Closed). A formula written more than once on a page is drawn at each place, where only the last in view was drawn
@@ -525,11 +530,11 @@ and a click on another program's window with no window manager. Of the six seen 
 each seen fixed in the built window by the session that fixed it: the white bar of a formula with a mistake, the indented
 words after a wide formula, the one `Ctrl+h` from a page that did nothing, and the last-key cell, which did not follow the
 keys that move a wide table sideways (LAST-KEY-CELL-SKIPPED-THE-SCROLL-KEYS, Closed). The fifth is the home page's key
-while a page's list is open, stated above as a limit. The sixth, older than the landing and in v0.7.6 too, is
-that making the text larger over a full shell in the agent pane removed its newest lines for good; the next landing, told
-next, closes it. No session has gone through the whole of that landing in a window: the pair, the Terminal drawer, the
-log's line and the fixes of what that run saw came after it, and a later run, told next, had all of it and looked at the
-terminals alone.
+while a page's list is open, fixed on `main` since 2026-12-22, as told above. The sixth, older than the landing and in
+v0.7.6 too, is that making the text larger over a full shell in the agent pane removed its newest lines for good; the
+next landing, told next, closes it. No session has gone through the whole of that landing in a window: the pair, the
+Terminal drawer, the log's line and the fixes of what that run saw came after it, and a later run, told next, had all of
+it and looked at the terminals alone.
 On `main` since 2026-12-22, used by no person: a terminal that gets fewer rows keeps its newest lines, in the agent pane,
 in the Terminal drawer and in the session's own screen, where a larger text size, a shorter window, a switch from a
 larger pane, the Terminal drawer leaving full height and a session's restart had each cut them for good

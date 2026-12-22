@@ -115,9 +115,8 @@ the page shows that session in the native window. Closing the window while the p
 first, then closes as it always does. Coming back to the window after another program had the keys (Alt+Tab) gives the
 page the keys again, and a session you were looking at for less than ten seconds before you opened the page is not marked
 read; the session shown when you come back is marked read after ten seconds, as after a switch. While the page shows, the
-home key brings the native window back, even when the page has lost the keys. One case is different, on Linux: while a list
-the page opened (a select box's) or a right click's menu is showing, every key goes to it, the home key too; Escape closes it, and the
-home key works again. A session you ask what you are looking at is told that the preview is covered while the page shows.
+home key brings the native window back, even when the page has lost the keys, and on Linux also while a list the page
+opened (a select box's) or a right click's menu is showing, which it closes. A session you ask what you are looking at is told that the preview is covered while the page shows.
 
 Limits: while the page has the keys the window sees none of your keys, mouse or wheel, so a session's command that picks
 the window you used last may pick another window. On Windows the window's last picture shows for a moment (30 to 50 ms, measured once with a Windows web view at scale 2)

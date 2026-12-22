@@ -61,8 +61,11 @@ F5, and Ctrl+`=`, Ctrl+`-` and Ctrl+`0` (the window's text size, not the page's 
 - Symbol keys (`?`, `=`, `+`, `-`, `_`) are read as the US keyboard layout has them, on Windows and on Linux. On another
   layout a key that is one of those symbols there is taken as a window key and withheld from the page, and a symbol key
   of this table that sits elsewhere reaches the page.
-- On Linux, while a list the page opened (a select box's) or a right click's menu is showing, every key goes to it and none of the
-  window's keys acts; Escape closes it, and they act again. It is the same on the home page, for its own key.
+- On Linux, while a list the page opened (a select box's) or a right click's menu is showing, a key of the window's with
+  Control, Alt or Super held, or a function key, closes it and acts, the home page's own key too. Every other key is the list's:
+  the arrows, Enter and the letters pick an item, and Escape closes the list and does nothing else.
+- On Linux, a click into a date's box of a page gives the keys to a calendar that is not drawn: Escape closes it, and the
+  box then takes what you type.
 - A click into the page moves the focus to the preview pane, and its border lights as with a focus key. A click on the
   window outside the page gives the keyboard back to the window, and the focus back to the pane the click into the page
   took it from, where that pane is still on the screen and no key has moved the focus since; otherwise the focus stays

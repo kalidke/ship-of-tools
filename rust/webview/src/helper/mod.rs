@@ -12,8 +12,8 @@ use std::rc::Rc;
 
 use gtk::glib;
 use gtk::glib::prelude::ToValue;
-use gtk::glib::translate::{from_glib_full, ToGlibPtr};
-use gtk::prelude::{Cast, ObjectExt, WidgetExt};
+use gtk::glib::translate::{from_glib_borrow, from_glib_full, ToGlibPtr};
+use gtk::prelude::{Cast, GtkMenuExt, GtkWindowExt, MenuShellExt, ObjectExt, PopoverExt, WidgetExt};
 use raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle, WindowHandle, XlibWindowHandle};
 use webkit2gtk::{
     NavigationPolicyDecision, NavigationPolicyDecisionExt, NetworkError, NetworkProxyMode, NetworkProxySettings, PolicyDecisionExt,
@@ -24,7 +24,7 @@ use wry::WebViewExtUnix;
 use crate::chord::from_gdk_key;
 use crate::wire::{Command, Hello, PROTOCOL};
 use crate::rules::{keep_fragment, BLANK, DEAD_PROXY};
-use crate::{Bounds, Chord, Event, Origin};
+use crate::{Bounds, Chord, ChordKey, Event, Origin};
 
 use parking::{same_document, Give, Parking, Settle, Show, Stand, PARKED_Y, PARK_BOUND};
 use x11::X;
@@ -57,6 +57,8 @@ fn rect(b: Bounds) -> wry::Rect {
 /// What the view's handlers share, all on the GTK thread.
 #[derive(Default)]
 struct Page {
+    /// The window's chords, which it is told by their index here.
+    chords: Vec<Chord>,
     /// `Gone` has been told and the helper is ending.
     ended: Cell<bool>,
     /// The hardware key of the chord last told, while it is held: its repeats are taken and not told again.
@@ -75,6 +77,31 @@ impl Page {
         if !self.ended.replace(true) {
             say(&Event::Gone(words.into()));
             gtk::main_quit();
+        }
+    }
+
+    /// Which of the window's chords `key` is.
+    fn chord(&self, key: &gtk::gdk::EventKey) -> Option<usize> {
+        use gtk::gdk::ModifierType as Held;
+        let state = key.state();
+        let chord = from_gdk_key(
+            *key.keyval(),
+            state.contains(Held::CONTROL_MASK),
+            state.contains(Held::MOD1_MASK),
+            state.contains(Held::SHIFT_MASK),
+            state.contains(Held::SUPER_MASK),
+        )?;
+        self.chords.iter().position(|taken| *taken == chord)
+    }
+
+    /// The window is told of its chord at the press that begins it: not at a repeat of a held key, nor at a press of one that was down
+    /// before the view had the keys.
+    fn tell_chord(&self, index: usize, key: &gtk::gdk::EventKey, first: impl FnOnce()) {
+        let code = key.hardware_keycode();
+        let begun_elsewhere = self.down_at_focus.get()[code as usize / 8] >> (code % 8) & 1 == 1;
+        if !begun_elsewhere && self.held.replace(code) != code {
+            first();
+            say(&Event::Chord(index));
         }
     }
 
@@ -148,7 +175,7 @@ impl Live {
     fn build(parent: u64, bounds: Bounds, origin: Origin, chords: Vec<Chord>) -> Result<Live, String> {
         let x = X::open()?;
         let origin = Rc::new(RefCell::new(origin));
-        let page = Rc::new(Page::default());
+        let page = Rc::new(Page { chords, ..Page::default() });
         let view = wry::WebViewBuilder::new()
             .with_bounds(rect(bounds))
             // Nothing is mapped before the first show: wry maps its container window, painted black, at the build
@@ -215,31 +242,14 @@ impl Live {
         // A chord of the window's is taken before the page: GTK runs this handler before the widget's own, and stopping
         // it keeps the key from the page. A held chord is told once.
         let held = page.clone();
-        wk.connect_key_press_event(move |_, key| {
-            use gtk::gdk::ModifierType as Held;
-            let state = key.state();
-            let chord = from_gdk_key(
-                *key.keyval(),
-                state.contains(Held::CONTROL_MASK),
-                state.contains(Held::MOD1_MASK),
-                state.contains(Held::SHIFT_MASK),
-                state.contains(Held::SUPER_MASK),
-            );
-            match chord.and_then(|c| chords.iter().position(|taken| *taken == c)) {
-                Some(index) => {
-                    let (byte, bit) = (key.hardware_keycode() as usize / 8, key.hardware_keycode() % 8);
-                    if held.down_at_focus.get()[byte] >> bit & 1 == 1 {
-                        return glib::Propagation::Stop;
-                    }
-                    if held.held.replace(key.hardware_keycode()) != key.hardware_keycode() {
-                        say(&Event::Chord(index));
-                    }
-                    glib::Propagation::Stop
-                }
-                None => {
-                    held.given(key.time());
-                    glib::Propagation::Proceed
-                }
+        wk.connect_key_press_event(move |_, key| match held.chord(key) {
+            Some(index) => {
+                held.tell_chord(index, key, || ());
+                glib::Propagation::Stop
+            }
+            None => {
+                held.given(key.time());
+                glib::Propagation::Proceed
             }
         });
         // WebKit lets a press pass by, and this handler runs, as the second pass of a key (or under a script's dialog, where a press
@@ -519,6 +529,94 @@ fn with_live(f: impl FnOnce(&mut Live)) {
     });
 }
 
+/// What a page or a person opened over the page that has every key until it closes: it holds GTK's grab, and WebKit has attached
+/// it to the page's widget.
+enum Opened {
+    /// A select box's list, a window of WebKit's.
+    List(gtk::Window),
+    /// A right click's menu, the first where a menu of an item of it is open.
+    Menu(gtk::Menu),
+    /// A date's calendar.
+    Calendar(gtk::Popover),
+}
+
+impl Opened {
+    fn now() -> Option<Opened> {
+        let view = LIVE.with(|live| live.borrow().as_ref().map(|l| l.view.webview().upcast::<gtk::Widget>()));
+        let grab = gtk::grab_get_current()?;
+        let (over, opened) = if let Some(menu) = grab.downcast_ref::<gtk::Menu>() {
+            let mut first = menu.clone();
+            while let Some(menu) = first.parent_shell().and_then(|m| m.downcast::<gtk::Menu>().ok()) {
+                first = menu;
+            }
+            (first.attach_widget(), Opened::Menu(first))
+        } else if let Some(calendar) = grab.downcast_ref::<gtk::Popover>() {
+            (calendar.relative_to(), Opened::Calendar(calendar.clone()))
+        } else {
+            let list = grab.downcast::<gtk::Window>().ok()?;
+            (list.attached_to(), Opened::List(list))
+        };
+        (view.is_some() && over == view).then_some(opened)
+    }
+
+    /// Whether it has a use for `chord`: for every key with no Ctrl, Alt or Super held but the function keys, so for Escape too, which
+    /// is a chord of the preview pane's page; and a calendar for Ctrl with the arrows, which change its month and year.
+    fn uses(&self, chord: &Chord) -> bool {
+        let plain = !(chord.ctrl || chord.alt || chord.super_ || matches!(chord.key, ChordKey::Function(_)));
+        plain || (matches!(self, Opened::Calendar(_)) && matches!(chord.key, ChordKey::Arrow(_)) && !chord.alt)
+    }
+
+    /// Closes it as Escape does, which gives up its grabs.
+    fn close(&self) {
+        match self {
+            Opened::Menu(menu) => menu.cancel(),
+            Opened::Calendar(calendar) => calendar.popdown(),
+            Opened::List(list) => {
+                let Some(window) = list.window() else { return };
+                // SAFETY: `gdk_event_new` returns an event this code owns, given to `from_glib_full`, whose drop frees it with the
+                // reference to `window` that `to_glib_full` added. WebKit's handler reads the key's value and its time alone.
+                let escape: gtk::gdk::Event = unsafe {
+                    let event = gtk::gdk::ffi::gdk_event_new(gtk::gdk::ffi::GDK_KEY_PRESS);
+                    (*event).key.window = window.to_glib_full();
+                    (*event).key.send_event = 1;
+                    (*event).key.keyval = *gtk::gdk::keys::constants::Escape;
+                    from_glib_full(event)
+                };
+                list.event(&escape);
+            }
+        }
+    }
+}
+
+/// A press before GTK gives it to a widget; whether it ends here. While the page has something open that has every key, a chord of the
+/// window's that it has no use for closes it and is told, as from the page.
+fn before_gtk(key: &gtk::gdk::EventKey) -> bool {
+    let Some(page) = LIVE.with(|live| live.borrow().as_ref().map(|l| l.page.clone())) else { return false };
+    let (Some(index), Some(opened)) = (page.chord(key), Opened::now()) else { return false };
+    if opened.uses(&page.chords[index]) {
+        return false;
+    }
+    page.tell_chord(index, key, || opened.close());
+    true
+}
+
+/// Every event of this process passes here before GTK, whose grabs decide only after it: the presses are looked at, and all but a chord
+/// taken from a list go on to GTK as they came.
+fn watch_keys() {
+    use gtk::gdk::ffi::{gdk_event_handler_set, GdkEvent, GdkEventKey, GDK_KEY_PRESS};
+    unsafe extern "C" fn came(event: *mut GdkEvent, _: glib::ffi::gpointer) {
+        // SAFETY: GDK gives a valid event, which stays its own; a key press is a `GdkEventKey`.
+        unsafe {
+            if (*event).type_ == GDK_KEY_PRESS && before_gtk(&from_glib_borrow(event.cast::<GdkEventKey>())) {
+                return;
+            }
+            gtk::ffi::gtk_main_do_event(event);
+        }
+    }
+    // SAFETY: called on GTK's thread after GTK has started, which set its own handler, the one `came` goes on to.
+    unsafe { gdk_event_handler_set(Some(came), std::ptr::null_mut(), None) };
+}
+
 /// Has the main loop tell the page of a move of the keys that comes while nothing uses the view: `with_live` does, whatever it
 /// is given. The helper ends with the view, so the watch is never taken back.
 fn watch(socket: std::os::fd::RawFd) {
@@ -555,14 +653,21 @@ fn handle(command: Command) {
             }
         }
         Command::Show => with_live(|l| l.show()),
-        Command::Hide => with_live(|l| l.hide()),
+        // a list left open over a hidden page, or as the window takes the keys, would keep the keyboard
+        Command::Hide => {
+            Opened::now().inspect(Opened::close);
+            with_live(|l| l.hide());
+        }
         Command::Bounds(b) => with_live(|l| {
             l.bounds = b;
             let _ = l.view.set_bounds(rect(if l.parking.stand() == Stand::Parked { Live::parked_at(b) } else { b }));
         }),
         Command::Navigate(url) => with_live(|l| l.navigate(&url)),
         Command::FocusView => with_live(|l| l.focus_from_window(l.inner)),
-        Command::FocusParent => with_live(|l| l.focus_from_window(l.parent)),
+        Command::FocusParent => {
+            Opened::now().inspect(Opened::close);
+            with_live(|l| l.focus_from_window(l.parent));
+        }
         Command::Zoom(scale) => with_live(|l| l.zoom(scale)),
     }
 }
@@ -607,6 +712,7 @@ pub fn main() -> ExitCode {
     if let Some(display) = gtk::gdk::Display::default().and_then(|d| d.downcast::<gdkx11::X11Display>().ok()) {
         display.set_window_scale(1);
     }
+    watch_keys();
     std::thread::spawn(read_commands);
     gtk::main();
     // The helper's own end destroys the view too, and nobody is listening for it.

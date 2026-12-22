@@ -263,8 +263,10 @@ URL (a URL carries a grant).
    release that went to the window while the focus passed through it). A key that was down before the view selected key events and still is once the X server has that
    selection was begun elsewhere: a press of it is stopped and not said until its release, so a chord the window took is not taken again by the page it opens.
    Read once, a chord let go between the reading and the selection counted as held, and its next press was taken and told to no one.
-   While a list the page opened (a select box's) or a right click's menu is showing, the keys are its own: WebKit and GTK give its window a grab of the
-   keyboard, so no press reaches the view and no chord is said until it closes, as Escape does (HOME-KEY-DEAD-WHILE-A-PAGES-LIST-IS-OPEN).
+   A list the page opened (a select box's), a right click's menu and a date's calendar take GTK's grab and the keyboard's, so no press reaches the view while one is
+   open. The helper's handler of GDK's events, which runs before GTK gives a press to the grab, reads the presses then: a chord with Ctrl, Alt or Super held, or a function
+   key, closes what is open and is said once, as from the page. Every other key stays its own, Escape among them, and a calendar's are also Ctrl with the arrows. Only what
+   WebKit attached to the page's widget counts, so a file chooser and a script's dialog keep their keys. `Hide` and `FocusParent` close it too, since one left open keeps the keyboard.
    The helper's own `decide-policy` admits a navigation to the granted origin (`Origin::admits`, moved by `Navigate`)
    and a page's own `about:blank` and `about:srcdoc`, which reach no network, and refuses every other navigation and every
    new window; a refusal is said as `Outside(url)` only when WebKit marks it as started by the person (a click), so a
@@ -272,7 +274,9 @@ URL (a URL carries a grant).
    `http` or `https` (a `data` page, a `mailto` link or any other scheme is refused and told to no one).
    Tests: `gdk_keys_convert_to_chords`, `a_symbol_is_its_unshifted_key_with_shift_on_both_engines`, `helper_takes_its_chord_before_the_page`, `helper_passes_every_window_chord`, `helper_tells_a_held_chord_once`,
    `helper_does_not_tell_the_repeats_of_a_chord_the_window_took`, `a_chord_let_go_as_the_view_is_given_the_keys_is_told_at_its_next_press` (90 releases, from none to 0.29 ms after the focus is on the view),
-   `a_chord_let_go_while_the_keys_pass_through_the_window_is_told_at_its_next_press`, `helper_sends_other_origins_outside`, `helper_tells_only_web_addresses_outside`,
+   `a_chord_let_go_while_the_keys_pass_through_the_window_is_told_at_its_next_press`, `a_window_chord_closes_a_pages_list_or_menu_and_is_told_once`,
+   `a_pages_list_or_menu_keeps_its_own_keys`, `a_chord_let_go_in_a_pages_list_or_menu_is_told_at_its_next_press`, `a_window_chord_closes_a_dates_calendar_which_keeps_its_own_keys`,
+   `a_page_hidden_with_its_list_open_lets_go_of_the_keyboard`, `helper_sends_other_origins_outside`, `helper_tells_only_web_addresses_outside`,
    `helper_refuses_what_no_person_started_and_says_nothing`.
 16. **The page lays out at the window's scale.** WebKitGTK already lays a page out at the scale of the resource database's
    `Xft.dpi`, so `Zoom(scale)` sets the view's zoom to the scale over `gtk-xft-dpi / 1024 / 96` (a zoom of the scale itself
