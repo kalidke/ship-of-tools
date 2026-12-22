@@ -12,6 +12,29 @@ pub(super) fn own_pool() -> std::sync::MutexGuard<'static, ()> {
     held
 }
 
+/// The grants are one table for the whole test process, keyed by owner, and `remove_root` ends all of an owner's: two tests
+/// that chose the same owner number end each other's grants. So each such number (ten digits, the first an 8 or a 9) is
+/// written once in the daemon's sources, as a constant, a `let` or an argument; a test that needs it twice names it. Not
+/// seen: a number of another size, one that is computed (`S + 1`, `next_owner` of `links_tests.rs`), and one constant that
+/// two tests share.
+#[test]
+fn every_owner_number_is_written_once() {
+    let mut places = BTreeMap::<String, Vec<String>>::new();
+    for (path, text) in sot_platform::test_scan::rust_sources().iter().filter(|(path, _)| path.starts_with("rust/backend/src/")) {
+        for (n, line) in text.lines().enumerate().filter(|(_, line)| !line.trim_start().starts_with("//")) {
+            for word in line.split(|c: char| !c.is_ascii_alphanumeric() && c != '_') {
+                let number = word.trim_end_matches("u64").replace('_', "");
+                if number.len() == 10 && number.starts_with(['8', '9']) && number.bytes().all(|b| b.is_ascii_digit()) {
+                    places.entry(number).or_default().push(format!("{path}:{}", n + 1));
+                }
+            }
+        }
+    }
+    assert!(places.len() >= 30, "the scan found only {} owner numbers", places.len());
+    let twice: Vec<String> = places.iter().filter(|(_, at)| at.len() > 1).map(|(number, at)| format!("{number}: {}", at.join(", "))).collect();
+    assert!(twice.is_empty(), "an owner number is written twice, so one test ends the other's grants; take an unused one:\n{}", twice.join("\n"));
+}
+
 #[cfg(test)]
 mod pool_tests {
     use super::*;

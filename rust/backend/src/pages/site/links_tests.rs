@@ -6,8 +6,12 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 const BOUND: std::time::Duration = std::time::Duration::from_secs(30);
 
-/// Far outside the serials other tests in this file use.
-static NEXT_SERIAL: AtomicU64 = AtomicU64::new(8_100_000_000);
+/// An owner no other test has: the grant tables are the whole test process's, and a test's `remove_root` ends every grant
+/// of its owner, another test's included. Far outside the owners written by hand in the other files.
+pub(super) fn next_owner() -> u64 {
+    static NEXT: AtomicU64 = AtomicU64::new(8_100_000_000);
+    NEXT.fetch_add(1, Ordering::SeqCst)
+}
 
 pub(super) fn git(dir: &Path, args: &[&str]) {
     sot_platform::test_wait::run_within(
@@ -77,7 +81,7 @@ pub(super) fn fixture() -> Fixture {
 
 /// Serve `site` on loopback and return `(addr, nonce, serial)`.
 pub(super) async fn serve(site: Site) -> (std::net::SocketAddr, String, u64) {
-    let serial = NEXT_SERIAL.fetch_add(1, Ordering::SeqCst);
+    let serial = next_owner();
     let nonce = set_root(serial, site).expect("set_root");
     let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
     let addr = listener.local_addr().unwrap();

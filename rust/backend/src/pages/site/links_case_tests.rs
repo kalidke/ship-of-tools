@@ -1,7 +1,7 @@
 //! The folded comparison of the home folder and the repository top, a folder index whose text leads out, and a target
 //! through a symlinked folder that the refusal names. The fixture and the request helpers are `links_tests.rs`'s.
 
-use super::tests::{body_text, fixture, get, git, r3, serve, widened, write, Fixture};
+use super::tests::{body_text, fixture, get, git, next_owner, r3, serve, widened, write, Fixture};
 use super::*;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::symlink;
@@ -184,8 +184,8 @@ async fn only_the_entry_of_a_shared_grant_has_its_rights_and_every_other_documen
     write(&f.share.join("results/r1/page.html"), b"<p>linked</p>");
     write(&f.repo.join("site/sub/index.html"), b"<p>sub</p>");
     write(&f.repo.join("site/k.woff2"), b"wOF2 not a font");
-    const OWNER: u64 = 8_000_000_092;
-    let nonce = set_root_scoped(OWNER, widened(&f).await, "site/index.html", ReplyScope::All, true).unwrap();
+    let owner = next_owner();
+    let nonce = set_root_scoped(owner, widened(&f).await, "site/index.html", ReplyScope::All, true).unwrap();
     let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move {
@@ -240,5 +240,5 @@ async fn only_the_entry_of_a_shared_grant_has_its_rights_and_every_other_documen
     assert!(status == 200 && head.contains(SANDBOX) && head.contains("Access-Control-Allow-Origin: *\r\n"), "{head}");
     // Back at the entry after the moves away, the rights are the entry's again.
     assert_eq!(states(format!("/{nonce}/site/index.html")).await, (yes, all));
-    remove_root(OWNER);
+    remove_root(owner);
 }

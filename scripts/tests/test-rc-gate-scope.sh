@@ -362,6 +362,7 @@ tree_out=$(printf '%s\n%s\n%s\n%s\n' "$tree_walk" "$tree_inc" "$tree_up" "$tree_
 IFS= read -r -d '' tree_exempt <<'EXEMPT'
 rust/platform/src/test_scan.rs the walker's own definition
 rust/backend/tests/daemon_boot.rs scans the backend's own tests alone
+rust/backend/src/pages/site/tests.rs scans the backend's own sources alone
 rust/platform/src/host/paths.rs the resource lookup of a running daemon, not a test
 rust/platform/src/host/paths_resource_tests.rs names the compile-time folder only to assert that an installed lookup never answers with it, and reads nothing outside the crate
 rust/frontend/build.rs the window's icon at build time, and the workspace build runs in every scope
