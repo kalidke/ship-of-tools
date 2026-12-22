@@ -8,7 +8,7 @@ use std::collections::HashSet;
 use std::ops::ControlFlow;
 
 impl State {
-    /// An entry to the mode, by its key or by a switch to a session left in it: the overview may be made and may say its causes
+    /// An entry to the mode, by its key or a command: the overview may be made and may say its causes
     /// again, every computer's session list is asked for again, as entering Sessions asks it, the rows
     /// are made from what is held, and the hub is asked for the project tree.
     pub(in crate::ui) fn start_projects(&mut self) {

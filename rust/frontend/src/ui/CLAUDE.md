@@ -2264,7 +2264,7 @@ owner is `nav/projects.rs` (`ProjectsView`, private fields, no `impl State`): it
 (`Awaiting`, a tree, `Unsupported`, `NotJoined(words)`, `Refused(words)`) and makes every row from it; `nav/projects_tree.rs` is
 the glue (the ask, the install, expanding a row, the keys), and `nav/projects_keys.rs` the two keys that reach a daemon. Rules, each
 with its test:
-- Entering the mode (`p`, `fe.command mode projects`, or a switch of session from another mode to a session left in this one; one function, `start_projects`) asks every connected computer for its session list as
+- Entering the mode (`p` or `fe.command mode projects`; one function, `start_projects`) asks every connected computer for its session list as
   entering Sessions does, makes the rows from what is held and sends the hub one `shared.projects` carrying the revision held
   (none while the held answer is not a tree). The read goes to `State::hub_host` (`connections.rs`), the one answer to which computer is
   the hub, which the home page's ask also uses: the declared hub, and only it; with none declared, the window's default computer;
@@ -2474,6 +2474,9 @@ with its test:
   (`switch_to_workspace`; a switch made in another mode restores the entered session's own, as ever), since a switch that left it could
   show no row, except where the entered session has a result waiting to be shown: showing it reveals the file in the Files tree, as in
   every mode. The session's own Files or Modules tree comes at `f` or `m`.
+  Projects is the window's mode and no session's: a session left while it shows is parked with the mode it had beneath it
+  (`Navigation::session_mode`), so once the mode is left, by a key or by a result shown in the Files tree, no session visited in it brings it back,
+  and no switch of session enters it.
   Where no computer lists the session yet the cursor stays and goes to its row at the first rebuild that lists it, unless the
   person moves the cursor first, another session is shown or the mode is left (`ProjectsView::owes`); the agent pane's keys, asked
   with the show (a create's, the key to a project's chat, `give_shown_agent_the_keys`), wait the same way and follow the cursor, so the keys never go to an
@@ -2506,11 +2509,12 @@ with its test:
   `a_select_from_the_page_moves_the_cursor_of_its_own_window_only`,
   `a_select_opens_the_first_path_in_the_trees_order_and_sets_the_row_open_or_closed` (`projects_tests.rs`),
   `a_switch_or_a_typing_burst_in_projects_mode_puts_the_cursor_on_the_shown_sessions_row` (with a session held by its listed identity: red when the row is matched by slug alone),
-  `a_switch_of_session_in_the_mode_keeps_it` (Enter, the page's go-to, a session's own request, the strip's next, previous and end keys, the shown session's end), `coming_back_to_the_mode_by_a_switch_of_session_is_an_entry`,
+  `a_switch_of_session_in_the_mode_keeps_it` (Enter, the page's go-to, a session's own request, the strip's next, previous and end keys, the shown session's end),
   in `nav/placing_native_fixture_tests.rs`
   `under_a_project_the_overview_names_the_project_open_and_the_shown_sessions_row_shows_its_panes`,
-  `a_switch_to_a_placed_session_puts_the_cursor_on_its_first_row_under_its_project` and
-  `a_session_shown_before_it_is_listed_takes_the_cursor_and_the_keys_when_it_is_listed_and_not_after_a_move`,
+  `a_switch_to_a_placed_session_puts_the_cursor_on_its_first_row_under_its_project`,
+  `a_session_shown_before_it_is_listed_takes_the_cursor_and_the_keys_when_it_is_listed_and_not_after_a_move` and
+  `leaving_the_mode_by_its_key_leaves_it_for_every_session_visited_in_it`,
   `the_shown_report_is_covered_under_the_overview`, and the walk through the real helper under X11,
   `the_overview_follows_the_cursor_through_the_helper_under_x11` (the page is loaded once across the moves, and each
   fragment, `&keys` among them, reaches it as a `hashchange`; skipped where no helper is built, a failure where

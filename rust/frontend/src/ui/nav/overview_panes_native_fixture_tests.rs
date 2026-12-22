@@ -604,7 +604,7 @@ impl State {
 
     /// Every switch of session made in the mode keeps it, whatever made the switch and whatever mode the entered session was left in
     /// (here Files): the cursor is on the entered session's row and its panes show. A switch made in another mode restores the
-    /// entered session's own mode, as before.
+    /// entered session's own mode, as before, which is never this one.
     #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
     pub(in crate::ui) fn a_switch_of_session_in_the_mode_keeps_it(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
         type Switch = fn(&mut State, &ActiveEventLoop) -> anyhow::Result<()>;
@@ -667,50 +667,14 @@ impl State {
             })?;
         }
         self.overview_wired(|s, _w, _made| {
-            for mode in [Mode::Projects, Mode::Files] {
+            for (mode, own) in [(Mode::Projects, Mode::Files), (Mode::Modules, Mode::Modules)] {
                 s.switch_to_workspace(A.to_string(), Some("bravo".into()), None, false);
                 s.enter_mode(mode);
                 s.switch_to_workspace(A.to_string(), Some("alpha".into()), None, false);
                 s.enter_mode(Mode::Files);
                 s.switch_to_workspace(A.to_string(), Some("bravo".into()), None, false);
-                ensure!(s.nav.mode() == mode, "a switch from Files came to a session left in {mode:?} in {:?}", s.nav.mode());
+                ensure!(s.nav.mode() == own, "a switch from Files came to a session left in {mode:?} in {:?}", s.nav.mode());
             }
-            Ok(())
-        })
-    }
-
-    /// Coming back to the mode by a switch of session (from another mode, to a session left in this one) is an entry as the
-    /// mode's key is: the hub is read once, a view that ended is made again, and what keeps the overview from showing is said.
-    #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
-    pub(in crate::ui) fn coming_back_to_the_mode_by_a_switch_of_session_is_an_entry(&mut self) -> anyhow::Result<()> {
-        self.overview_wired(|s, w, made| {
-            s.redraw()?;
-            made.borrow()[0].events.push(sot_webview::Event::Gone("the engine ended".into()));
-            s.redraw()?;
-            ensure!(!s.overview_wanted(), "the view's end left the overview");
-            // alpha is left in the mode; bravo in Files
-            let away = |s: &mut State| -> anyhow::Result<()> {
-                s.switch_to_workspace(A.to_string(), Some("bravo".into()), None, false);
-                s.enter_mode(Mode::Files);
-                s.redraw()
-            };
-            away(s)?;
-            let _ = Self::overview_reads(w);
-            s.switch_to_workspace(A.to_string(), Some("alpha".into()), None, false);
-            ensure!(s.nav.mode() == Mode::Projects, "alpha came back in {:?}", s.nav.mode());
-            let reads = Self::overview_reads(w);
-            ensure!(reads == [Some(7)], "the entry by a switch read the hub {reads:?}");
-            s.overview_cursor("projects:t/delta")?;
-            s.redraw()?;
-            ensure!(made.borrow().len() == 2 && s.overview_shown(), "the entry by a switch did not make the view again");
-
-            away(s)?;
-            s.settings.home_page = None;
-            s.status.set(String::new());
-            s.switch_to_workspace(A.to_string(), Some("alpha".into()), None, false);
-            s.status.set(String::new());
-            s.redraw()?;
-            ensure!(s.status.text().contains("set [home] page"), "the entry by a switch did not say why no overview shows: {:?}", s.status.text());
             Ok(())
         })
     }

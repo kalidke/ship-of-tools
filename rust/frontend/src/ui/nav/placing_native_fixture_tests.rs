@@ -776,6 +776,38 @@ impl State {
             Ok(())
         })
     }
+
+    /// Projects mode is the window's and no session's: a session shown from it is shown in it, and once a key has left it no
+    /// session visited in it brings it back. Each comes back in the mode it was in before.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn leaving_the_mode_by_its_key_leaves_it_for_every_session_visited_in_it(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        self.placing_wired(|s, _w, _made| {
+            s.on_workspaces(A.to_string(), vec![session("alpha", None), session("delta", None)]);
+            let show = |s: &mut State, host: &str, slug: &str| s.switch_to_workspace(host.to_string(), Some(slug.into()), None, false);
+            // bravo's own mode is Modules
+            s.enter_mode(Mode::Files);
+            show(s, B, "bravo");
+            s.enter_mode(Mode::Modules);
+            show(s, A, "alpha");
+            s.enter_mode(Mode::Projects);
+            for (host, slug) in [(B, "bravo"), (A, "delta"), (A, "alpha"), (B, "bravo"), (A, "delta")] {
+                show(s, host, slug);
+                ensure!(s.nav.mode() == Mode::Projects, "a switch to {slug} left the mode for {:?}", s.nav.mode());
+            }
+            s.set_focus(PaneFocus::NavTree);
+            s.placing_type(event_loop, "f");
+            ensure!(s.nav.mode() == Mode::Files, "f did not leave the mode");
+            let mut seen = Vec::new();
+            for _ in 0..3 {
+                send_key(s, event_loop, Key::Named(NamedKey::ArrowRight), Modifiers { shift: true, ..Modifiers::default() }, false);
+                seen.push((s.selected.workspace_id().clone().unwrap_or_default(), s.nav.mode()));
+            }
+            seen.sort_by(|a, b| a.0.cmp(&b.0));
+            let want = [("alpha", Mode::Files), ("bravo", Mode::Modules), ("delta", Mode::Files)].map(|(slug, mode)| (slug.to_string(), mode));
+            ensure!(seen == want, "the cycle after the mode was left: {seen:?}");
+            Ok(())
+        })
+    }
 }
 
 /// The platform's primary modifier.

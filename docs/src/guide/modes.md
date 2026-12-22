@@ -177,7 +177,8 @@ these for its own sessions, when the window reads the projects. `project not see
 placed in a project that is not in the list the hub gave, one you can no longer see for example.
 
 `Enter` on a session shows it, wherever it is listed, and the window stays in Projects mode; `f` shows
-the session's files.
+the session's files. A key of another mode leaves Projects mode for every session: one you went to in it comes back in the mode it
+was in before.
 
 #### Place a session in a project
 

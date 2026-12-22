@@ -204,6 +204,7 @@ impl ApplicationHandler for FixturesDriver {
             ("words_typed_while_a_chat_is_started_reach_no_other_session", State::words_typed_while_a_chat_is_started_reach_no_other_session),
             ("a_started_chat_takes_no_keys_from_a_pane_the_person_moved_them_to", State::a_started_chat_takes_no_keys_from_a_pane_the_person_moved_them_to),
             ("the_status_line_says_how_a_hold_ended", State::the_status_line_says_how_a_hold_ended),
+            ("leaving_the_mode_by_its_key_leaves_it_for_every_session_visited_in_it", State::leaving_the_mode_by_its_key_leaves_it_for_every_session_visited_in_it),
             ("a_place_opens_as_its_files_with_the_projects_chat_in_the_agent_pane", State::a_place_opens_as_its_files_with_the_projects_chat_in_the_agent_pane),
             ("right_on_an_opened_place_lists_it_again_and_on_one_not_opened_says_how_to_open_it", State::right_on_an_opened_place_lists_it_again_and_on_one_not_opened_says_how_to_open_it),
             ("a_places_folders_open_by_their_own_listing_and_leave_the_files_tree_alone", State::a_places_folders_open_by_their_own_listing_and_leave_the_files_tree_alone),
@@ -355,7 +356,7 @@ fn a_close_request_cuts_in_first(
 }
 
 fn run_state_fixtures(state: &mut State) -> Result<()> {
-    let fixtures: [(&str, fn(&mut State) -> Result<()>); 113] = [
+    let fixtures: [(&str, fn(&mut State) -> Result<()>); 112] = [
         // First: the window's start-up picture is still the preview's.
         (
             "primary_u_over_the_start_picture_says_the_preview_shows_no_file",
@@ -547,7 +548,6 @@ fn run_state_fixtures(state: &mut State) -> Result<()> {
         ("a_window_that_starts_in_the_mode_says_nothing_until_the_hub_answers", State::a_window_that_starts_in_the_mode_says_nothing_until_the_hub_answers),
         ("over_the_overview_the_previews_message_goes_to_the_status_line_and_no_row_spills", State::over_the_overview_the_previews_message_goes_to_the_status_line_and_no_row_spills),
         ("until_the_page_draws_the_overviews_pane_is_blank", State::until_the_page_draws_the_overviews_pane_is_blank),
-        ("coming_back_to_the_mode_by_a_switch_of_session_is_an_entry", State::coming_back_to_the_mode_by_a_switch_of_session_is_an_entry),
         ("the_overview_fills_the_preview_and_the_agent_pane_as_one", State::the_overview_fills_the_preview_and_the_agent_pane_as_one),
         ("the_overview_follows_the_cursor_through_the_helper_under_x11", State::the_overview_follows_the_cursor_through_the_helper_under_x11),
         ("the_wheel_scrolls_the_pane_a_click_into_the_page_left", State::the_wheel_scrolls_the_pane_a_click_into_the_page_left),

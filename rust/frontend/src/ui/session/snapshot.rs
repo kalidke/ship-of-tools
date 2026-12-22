@@ -25,7 +25,8 @@ use crate::ui::preview::source::InstalledPreviewSource;
 pub(in crate::ui) struct WorkspaceUiSnapshot {
     /// Last mode the workspace was rendering. Dropped-then-restored so a
     /// workspace left in Modules mode comes back in Modules mode, not
-    /// forced into Files.
+    /// forced into Files. Projects is the window's and is never here
+    /// (`Navigation::session_mode`).
     ///
     /// NOTE (tree-provenance redesign): the nav TREE no longer travels in
     /// this snapshot. Trees live in `State.tree_store`, keyed by
@@ -100,7 +101,7 @@ impl State {
         self.parked_views.park(
             key,
             WorkspaceUiSnapshot {
-                mode: self.nav.mode(),
+                mode: self.nav.session_mode(),
                 // (tree + scroll deliberately absent — they stash into
                 // `tree_store` under their own key in switch_to_workspace.)
                 // Host dropped — redundant with this snapshot's own WsKey

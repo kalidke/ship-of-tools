@@ -198,6 +198,8 @@ pub(in crate::ui) struct Navigation {
     tree: TreeView,
     /// Which root tree the pane is showing.
     mode: Mode,
+    /// The mode of the shown session: `mode`, and under Projects, which is the window's and no session's, the one beneath it.
+    session_mode: Mode,
     /// Persistent nav-pane scroll offset (vim-style scrolloff, updated each frame from the cursor's motion).
     scroll: u16,
     /// The active Modules scan's `project_root`, stripped from each Modules row's absolute file path to make the
@@ -208,11 +210,14 @@ pub(in crate::ui) struct Navigation {
 
 impl Navigation {
     pub(in crate::ui) fn new(mode: Mode) -> Self {
-        Self { tree: TreeView::new(), mode, scroll: 0, scan_project_root: None, store: TreeStore::new() }
+        let session_mode = if mode == Mode::Projects { Mode::default() } else { mode };
+        Self { tree: TreeView::new(), mode, session_mode, scroll: 0, scan_project_root: None, store: TreeStore::new() }
     }
 
     pub(in crate::ui) fn tree(&self) -> &TreeView { &self.tree }
     pub(in crate::ui) fn mode(&self) -> Mode { self.mode }
+    /// The mode the shown session is parked with: never Projects, so no session can bring that mode back once it is left.
+    pub(in crate::ui) fn session_mode(&self) -> Mode { self.session_mode }
     pub(in crate::ui) fn scroll(&self) -> u16 { self.scroll }
     pub(in crate::ui) fn scan_project_root(&self) -> Option<&str> { self.scan_project_root.as_deref() }
 
@@ -220,7 +225,10 @@ impl Navigation {
     pub(in crate::ui) fn active_key(&self, ws_key: &WsKey) -> TreeKey { (self.mode, mode_scope(self.mode, ws_key)) }
 
     /// Change the mode without swapping: a row's restore or first visit, whose swap follows once the mode is settled.
-    pub(in crate::ui) fn set_mode(&mut self, mode: Mode) { self.mode = mode; }
+    pub(in crate::ui) fn set_mode(&mut self, mode: Mode) {
+        self.mode = mode;
+        if mode != Mode::Projects { self.session_mode = mode; }
+    }
 
     /// The frame's scroll after keeping the cursor in view.
     pub(in crate::ui) fn set_scroll(&mut self, scroll: u16) { self.scroll = scroll; }

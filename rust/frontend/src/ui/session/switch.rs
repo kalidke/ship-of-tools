@@ -374,12 +374,7 @@ impl State {
         // own key's tree, so the old foreign-tree detect-and-refire dance
         // (Codex R5/R6) has nothing left to detect.
         let new_tree_key = self.active_tree_key();
-        let from = old_tree_key.0;
         self.swap_active_tree(old_tree_key, new_tree_key);
-        // A session left in Projects mode, entered from another mode, enters that mode as its key does.
-        if self.nav.mode() == Mode::Projects && from != Mode::Projects {
-            self.start_projects();
-        }
         // First visit to this (mode, workspace) — nothing parked — so fire
         // the mode's loader to fill the empty view.
         if self.nav.tree().rows().is_empty() {
@@ -417,7 +412,7 @@ impl State {
                     self.populate_hosts_tree();
                     self.select_active_host();
                 }
-                // Its rows are made at the entry, above.
+                // Only a switch made in it ends in it, and its rows were made when it was entered.
                 Mode::Projects => {}
             }
         } else if self.nav.mode() == Mode::Files {
