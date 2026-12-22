@@ -501,9 +501,11 @@ twins and the rest is compiled; a Mac; and a real pair, with a real ssh login an
 computer takes a first copy of its server's `hosts.toml` only under the name that file gives its hub; a pair asked under
 another name goes on as it was and is told what to do once, where it had taken the file also when ssh had another computer
 under the hub's name, and then dialed that one (PAIR-TAKES-A-FILE-WHOSE-HUB-NAME-IS-ANOTHER-COMPUTER, Closed on `main`
-since 2026-12-22, which has the limits). One fault of a pair is open, older than this change: the launcher asks for the
-file twice at every start, so a hub's name that times out in ssh holds the window back 20 s
-(LAUNCHER-SYNCS-TWICE-AT-EVERY-START, open).
+since 2026-12-22, which has the limits). And a start of the window asks for the file once, after any build in a
+checkout, where every start had asked twice, so a hub's name that times out in ssh holds the window back 10 s and not 20 on
+Linux and macOS; the Windows launcher, which then makes a login of its own to see that the server's daemon runs, is held 20 s
+and not 30, from reading (LAUNCHER-SYNCS-TWICE-AT-EVERY-START, Closed on `main` since 2026-12-22; its Windows half has not
+run).
 Also since that night, used by no person: opening the Terminal drawer writes nothing on the status line, where it had
 written the terminal's size and three of the program's own flags (TERMINAL-DRAWER-DEBUG-WORDS, Closed). When the drawer's
 shell has ended, the line says so in plain words with the key to press, the shell's last screen stays to be read, and the

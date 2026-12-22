@@ -173,6 +173,31 @@ try {
         Check "server '$($row[0])': sotd is asked for exactly ``$($row[1])``" ($planArgs -eq $row[1]) "got [$planArgs]"
     }
 
+    Write-Host "`n=== 7. a start of the launcher reads the topology once, after the freshness pass ===" -ForegroundColor Cyan
+    # Read from launch-sot.ps1 as a syntax tree, the supervisor loop's converge pass apart: a read is one sync, an ssh
+    # login each, and one before the pass would miss the sotd a first build makes.
+    $launch7 = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $repo 'scripts\launch-sot.ps1'), [ref]$null, [ref]$null)
+    function Find-StartCalls7([string]$cmdName) {
+        $found7 = @()
+        foreach ($call7 in $launch7.FindAll({ param($n) ($n -is [System.Management.Automation.Language.CommandAst]) -and ($n.GetCommandName() -eq $cmdName) }, $true)) {
+            $up7 = $call7.Parent
+            while ($up7 -and -not ($up7 -is [System.Management.Automation.Language.LoopStatementAst])) { $up7 = $up7.Parent }
+            if (-not $up7) { $found7 += $call7 }
+        }
+        return ,$found7
+    }
+    $pass7 = Find-StartCalls7 'Invoke-FreshnessPass'
+    $read7 = Find-StartCalls7 'Update-SotTopologyPlan'
+    $sync7 = Find-StartCalls7 'Invoke-SotTopologySync'
+    $dial7 = Find-StartCalls7 'Update-SotRemoteDial'
+    Check '7: one freshness pass, one read, one sync in the read, one check of the server' `
+        (($pass7.Count -eq 1) -and ($read7.Count -eq 1) -and ($sync7.Count -eq 1) -and ($dial7.Count -eq 1)) `
+        "pass $($pass7.Count), read $($read7.Count), sync $($sync7.Count), server $($dial7.Count)"
+    if (($pass7.Count -eq 1) -and ($read7.Count -eq 1) -and ($dial7.Count -eq 1)) {
+        Check '7: the read follows the pass, and the check of the server the read' `
+            (($pass7[0].Extent.StartOffset -lt $read7[0].Extent.StartOffset) -and ($read7[0].Extent.StartOffset -lt $dial7[0].Extent.StartOffset)) 'order is wrong'
+    }
+
     $noBinSync = Invoke-SotTopologySync -SotdPath (Join-Path $root 'does-not-exist.exe') -Hub 'hub-box'
     Check 'no sotd binary: reported, not thrown' `
         ((-not $noBinSync.Ok) -and $noBinSync.Output) "got Ok=$($noBinSync.Ok)"
