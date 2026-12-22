@@ -100,6 +100,8 @@ contains() { case "$1" in *"$2"*) return 0 ;; *) return 1 ;; esac; }
 # suite). LIST_REPLY... answer successive workspace.list calls in order;
 # the last one repeats. CREATE_PAYLOAD, when set, is the payload it answers
 # workspace.create with (a refusal); PRE_CREATE_LIST the rows it lists before.
+# HELLO_PAYLOAD, when set, is its answer to hello; NO_VERSION=1 leaves
+# version.query unanswered.
 SOCK=""
 REQLOG=""
 STUBN=0
@@ -119,6 +121,7 @@ start_stub_daemon() {
         '{v:1,id:1,kind:"res",op:"version.query",payload:{daemon:{app_version:"0.0.0-test",protocol:1,lane_build:"test",lane_proto:1,host:$h,hosts_toml_hash:""},clients:[]}}')"
     create_reply="$(jq -nc --arg id "$wsid" --arg slug "$slug" --arg root "$REPO_PATH" \
         '{v:1,id:1,kind:"res",op:"workspace.create",payload:{workspace_id:$id,slug:$slug,label:$slug,project_root:$root}}')"
+    [ -z "${HELLO_PAYLOAD:-}" ] || hello_reply="{\"v\":1,\"id\":1,\"kind\":\"res\",\"op\":\"hello\",\"payload\":$HELLO_PAYLOAD}"
     [ -z "${CREATE_PAYLOAD:-}" ] || create_reply="{\"v\":1,\"id\":1,\"kind\":\"res\",\"op\":\"workspace.create\",\"payload\":$CREATE_PAYLOAD}"
 
     exec 3<>"$fifo"
@@ -131,7 +134,7 @@ start_stub_daemon() {
         local op; op="$(printf '%s' "$line" | jq -r '.op // empty' 2>/dev/null)"
         case "$op" in
             hello) printf '%s\n' "$hello_reply" >&3 ;;
-            version.query) printf '%s\n' "$version_reply" >&3 ;;
+            version.query) [ -n "${NO_VERSION:-}" ] || printf '%s\n' "$version_reply" >&3 ;;
             workspace.create) created=1; printf '%s\n' "$create_reply" >&3 ;;
             workspace.list)
                 if [ "$created" -eq 0 ]; then
@@ -186,7 +189,7 @@ run_spawn() {
         XDG_CONFIG_HOME="$SPAWN_HOME/xdg-config" \
         SOT_SELF_HOST="$SELF_HOST_NAME" \
         SOT_COMM_HOME="$SPAWN_HOME" SOT_COMM_SELF_FILE="$SPAWN_HOME/self.txt" \
-        "$SPAWN" "$REPO_PATH" --endpoint "unix:$SOCK" "$@" 2>"$errfile")"
+        "$SPAWN" "$REPO_PATH" --endpoint "${SPAWN_EP:-unix:$SOCK}" "$@" 2>"$errfile")"
     SPAWN_RC=$?
     SPAWN_ERR="$(cat "$errfile" 2>/dev/null || true)"
 }
@@ -309,20 +312,6 @@ case_failed_remote_spawn_reports_no_rollback() {
     return 0
 }
 
-# (f) A daemon that declares no host (one that predates the field answers without it): the spawn stays LOCAL, writes
-#     its row, and says it assumed this box.
-case_undeclared_host_stays_local() {
-    local wsid="ws-undecl" slug="undecl1"
-    start_stub_daemon "" "$wsid" "$slug" "$(entry "$wsid" "$slug" ready)"
-    SOT_COMM_SPAWN_CAPSULE_WAIT=10 run_spawn --name spawn-undecl
-    stop_stub_daemon
-
-    [ "$SPAWN_RC" -eq 0 ] || { echo "  exited $SPAWN_RC: $SPAWN_ERR"; return 1; }
-    registry_has_row "spawn-undecl" || { echo "  no registry row for a daemon that declares no host"; return 1; }
-    contains "$SPAWN_ERR" "did not declare a host" || { echo "  the assumption was not said: $SPAWN_ERR"; return 1; }
-    return 0
-}
-
 # spawn_at HOST FOLDER [ARGS...]: one spawn of FOLDER through a stand-in daemon that declares HOST.
 spawn_at() {
     local host="$1" folder="$2"; shift 2
@@ -342,6 +331,33 @@ never_created() {
 nothing_written() {
     { [ ! -e "$SPAWN_HOME/registry.json" ] || jq -e '(.agents // {}) == {}' "$SPAWN_HOME/registry.json" >/dev/null; } &&
         [ -z "$(ls "$SPAWN_HOME/inbox" 2>/dev/null)" ] || { echo "  something was written here for a refused spawn"; return 1; }
+}
+
+# (f) A daemon that does not say which computer it is on starts nothing, and the last words are why, never the folder's:
+#     one that ssh cannot reach, one that does not answer in time, one that refuses the hello, one that names no host.
+#     Each with a folder this computer has and one it lacks.
+stopped_with() {
+    [ "$SPAWN_RC" -eq 1 ] && contains "$SPAWN_ERR" "ERROR: the daemon at $1 did not say which computer it is on: $2" &&
+        contains "$SPAWN_ERR" "Nothing was spawned." && ! contains "$SPAWN_ERR" "repo path not found" ||
+        { echo "  want '$1' and '$2': rc $SPAWN_RC: $SPAWN_ERR"; return 1; }
+    never_created && nothing_written
+}
+case_no_declared_host_no_spawn() {
+    local folder bin="$WORK/ssh-bin"
+    mkdir -p "$bin"
+    printf '#!/bin/sh\necho "ssh: connect to host farbox port 22: No route to host" >&2\nexit 255\n' > "$bin/ssh"
+    chmod +x "$bin/ssh"
+    for folder in "$WORK/repo" /only/there/farpkg; do
+        PATH="$bin:$PATH" SPAWN_EP=ssh:farbox spawn_at "$OTHER_HOST_NAME" "$folder"
+        stopped_with ssh:farbox "farbox: ssh: connect to host farbox port 22: No route to host" || return 1
+        NO_VERSION=1 SOT_SEND_TIMEOUT=1 spawn_at "$OTHER_HOST_NAME" "$folder"
+        stopped_with "unix:$SOCK" "no answer came" || return 1
+        NO_VERSION=1 HELLO_PAYLOAD='{"error":"wire protocol 3, not 4","code":"protocol_mismatch"}' SOT_SEND_TIMEOUT=1 \
+            spawn_at "$OTHER_HOST_NAME" "$folder"
+        stopped_with "unix:$SOCK" "hello refused: wire protocol 3, not 4" || return 1
+        spawn_at "" "$folder"
+        stopped_with "unix:$SOCK" "its answer names no computer" || return 1
+    done
 }
 
 # (g) A folder of another computer goes to its daemon as typed (less one trailing slash) and is never looked at here:
@@ -384,17 +400,36 @@ case_far_folder_must_be_absolute() {
     done
 }
 
-# (j) A Windows folder, typed with either slash, goes with forward slashes; its last part is the label and the handle.
-case_far_windows_folder() {
+# (i2) A last part of . or .. gives the session no name, and which folder it stands for is the far computer's to say:
+#      refused before any create, with words that say so.
+case_far_folder_ends_in_its_own_name() {
+    local folder
+    for folder in /only/there/farpkg/. /only/there/farpkg/.. /only/there/farpkg/../ 'C:\Users\me\..'; do
+        spawn_at "$OTHER_HOST_NAME" "$folder"
+        [ "$SPAWN_RC" -eq 1 ] && contains "$SPAWN_ERR" "ends in . or .., which gives the session no name" &&
+            contains "$SPAWN_ERR" "absolute path on $OTHER_HOST_NAME" ||
+            { echo "  $folder: rc $SPAWN_RC: $SPAWN_ERR"; return 1; }
+        never_created && nothing_written || return 1
+    done
+}
+
+# (j) A folder in Windows' spelling is put on the wire with forward slashes, its last part the label; a network path
+#     keeps its two leading slashes and a drive's root its slash. The daemon is a stand-in on this computer: nothing
+#     here shows that a Windows computer can be reached.
+case_windows_spelling_on_the_wire() {
     local folder
     for folder in 'C:\Users\me\winpkg' 'C:/Users/me/winpkg'; do
         spawn_at "$OTHER_HOST_NAME" "$folder"
         [ "$SPAWN_RC" -eq 0 ] && created_with C:/Users/me/winpkg winpkg && created_as claude "winpkg-$OTHER_HOST_NAME" || return 1
     done
+    spawn_at "$OTHER_HOST_NAME" '\\server\share\netpkg'
+    [ "$SPAWN_RC" -eq 0 ] && created_with //server/share/netpkg netpkg || return 1
+    spawn_at "$OTHER_HOST_NAME" 'C:\' --name drive-root
+    [ "$SPAWN_RC" -eq 0 ] && created_with C:/ C:
 }
 
 # (k) With this computer's daemon the folder is judged here, as before: one that is missing is refused before any
-#     create, and one named through a link is sent resolved.
+#     create, one named through a link is sent resolved, and a quoted ~ is this computer's home.
 case_local_folder_is_judged_here() {
     ln -sfn "$WORK/repo" "$WORK/link"
     spawn_at "$SELF_HOST_NAME" /only/there/farpkg
@@ -402,7 +437,10 @@ case_local_folder_is_judged_here() {
         { echo "  rc $SPAWN_RC: $SPAWN_ERR"; return 1; }
     never_created && nothing_written || return 1
     spawn_at "$SELF_HOST_NAME" "$WORK/link"
-    [ "$SPAWN_RC" -eq 0 ] && created_with "$(realpath "$REPO_PATH")" link
+    [ "$SPAWN_RC" -eq 0 ] && created_with "$(realpath "$REPO_PATH")" link || return 1
+    mkdir -p "$HOME/homepkg"
+    spawn_at "$SELF_HOST_NAME" '~/homepkg'
+    [ "$SPAWN_RC" -eq 0 ] && created_with "$(realpath "$HOME/homepkg")" homepkg
 }
 
 # --- run -----------------------------------------------------------------
@@ -428,17 +466,19 @@ check "FAILED local spawn: provisional row rolled back and reported" \
     case_failed_local_spawn_rolls_back
 check "FAILED remote spawn: no rollback verdict on a row that was never written" \
     case_failed_remote_spawn_reports_no_rollback
-check "daemon declares NO host: the spawn stays local, writes its row and says it assumed this box" \
-    case_undeclared_host_stays_local
+check "a daemon that does not say which computer it is on starts nothing, and the words are why" \
+    case_no_declared_host_no_spawn
 check "a folder of another computer goes to its daemon as typed, never looked at here" \
     case_far_folder_reaches_the_far_daemon_as_typed
 check "the far daemon's refusal ends the spawn with its words, and nothing is written here" \
     case_far_daemons_refusal_is_the_spawns
 check "a relative folder for another computer is refused before any create, naming that computer" \
     case_far_folder_must_be_absolute
-check "a Windows folder of another computer goes with forward slashes, its last part the label and the handle" \
-    case_far_windows_folder
-check "with this computer's daemon a missing folder is still refused here and a link still resolved" \
+check "a far folder that ends in . or .. is refused before any create, with words that say why" \
+    case_far_folder_ends_in_its_own_name
+check "a folder in Windows' spelling is put on the wire with forward slashes, its last part the label" \
+    case_windows_spelling_on_the_wire
+check "with this computer's daemon a missing folder is still refused here, a link resolved and a quoted ~ this home" \
     case_local_folder_is_judged_here
 
 echo ""

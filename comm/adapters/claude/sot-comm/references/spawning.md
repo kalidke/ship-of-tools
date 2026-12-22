@@ -13,12 +13,13 @@ or `--endpoint ssh:target[/host]`. It waits up to
 ## A folder on another computer
 
 With `--endpoint ssh:target` the folder is one of the target's: give its
-absolute path as that computer spells it (`/home/me/pkg`, or
-`'C:\Users\me\pkg'` in quotes). It need not exist here and is never looked at
-here; the target's daemon checks it, and the spawn prints its refusal
-(`no_such_path`, `duplicate_root`). A relative path or a quoted `~` is
-refused. The new session is addressable from here once it has joined there,
-so send its task then instead of passing `--task`.
+absolute path there (`/home/me/pkg`). It need not exist here and is never
+looked at here; the target's daemon checks it, and the spawn prints its
+refusal (`no_such_path`, `duplicate_root`). A relative path, a quoted `~` and
+a path ending in `.` or `..` are refused. A target that cannot be reached or
+does not answer starts nothing, and the last lines say why. A Windows target
+is not supported. The new session is addressable from here once it has joined
+there, so send its task then instead of passing `--task`.
 
 ## A durable peer instead of a task agent
 

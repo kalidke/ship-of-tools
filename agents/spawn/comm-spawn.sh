@@ -241,22 +241,24 @@ fi
 # `HANDLE_HOST` only spells a derived handle. Local defaults use HANDLE_HOST; remote defaults use the admitted
 # target's declared host.
 #
-# An UNDECLARED host stays LOCAL, exactly as before this fix: the field is
-# `#[serde(default)]` and only a daemon predating v0.6.0 answers without
-# it; a daemon that answers nothing at all fails the workspace.create
-# below anyway (and the trap rolls the row back); and no other signal here
-# can name a box without guessing. The one stderr line says so rather than
-# leaving a silent assumption.
+# No declared host, no spawn: a daemon does not run without one, so a missing
+# one means the daemon was not reached, did not answer in time or refused
+# this script's hello, and the reason is what the caller has to read.
 SPAWN_HOST=""
-VRESP="$(sot_send '{"v":1,"id":1,"kind":"req","op":"version.query","payload":{}}' version.query || true)"
-[ -n "$VRESP" ] && SPAWN_HOST="$(printf '%s' "$VRESP" | sot_jq -r '.payload.daemon.host // empty' 2>/dev/null || true)"
-SELF_HOST="$(sot_host 2>/dev/null || true)"
-SPAWN_IS_LOCAL=true
-if [ -n "$SPAWN_HOST" ] && [ -n "$SELF_HOST" ] && [ "$SPAWN_HOST" != "$SELF_HOST" ]; then
-    SPAWN_IS_LOCAL=false
-elif [ -z "$SPAWN_HOST" ]; then
-    sot_say "comm-spawn: the daemon at $ENDPOINT did not declare a host (predates version.query's host field) — assuming it runs on this box (${SELF_HOST:-unknown})." >&2
+WHY="its answer names no computer"
+if VRESP="$(sot_send '{"v":1,"id":1,"kind":"req","op":"version.query","payload":{}}' version.query 2>&1)"; then
+    SPAWN_HOST="$(printf '%s' "$VRESP" | sot_jq -r '.payload.daemon.host // empty' 2>/dev/null || true)"
+else
+    WHY="${VRESP//sot_oneshot_request: /}"
+    WHY="${WHY:-no answer came}"
 fi
+if [ -z "$SPAWN_HOST" ]; then
+    echo "ERROR: the daemon at $ENDPOINT did not say which computer it is on: ${WHY//$'\n'/ }" >&2
+    echo "       Nothing was spawned." >&2
+    exit 1
+fi
+SPAWN_IS_LOCAL=false
+[ "$SPAWN_HOST" != "$(sot_host 2>/dev/null)" ] || SPAWN_IS_LOCAL=true
 
 # The folder is judged once, by the computer it is on. With this computer's daemon that is here. A daemon elsewhere
 # gets the path as typed and refuses what it must (workspace.create: no_such_path, not_a_directory, duplicate_root):
@@ -278,13 +280,19 @@ if [ "$SPAWN_IS_LOCAL" = true ]; then
 else
     case "$REPO_PATH" in
         /*) ;;
-        [A-Za-z]:[\\/]*|\\\\*) REPO_PATH="${REPO_PATH//\\//}" ;;   # a Windows path, either slash
+        [A-Za-z]:[\\/]*|\\\\*) REPO_PATH="${REPO_PATH//\\//}" ;;   # Windows' spelling, either slash
         *) echo "ERROR: '$REPO_PATH' is not an absolute path; nothing was spawned." >&2
-           echo "       The session would run on $SPAWN_HOST, and a relative path (or ~) names a folder of this computer. Give the folder's absolute path on $SPAWN_HOST, such as /home/me/project or C:/Users/me/project." >&2
+           echo "       The session would run on $SPAWN_HOST, and a relative path (or ~) names a folder of this computer. Give the folder's absolute path on $SPAWN_HOST, such as /home/me/project." >&2
            exit 1 ;;
     esac
     # One trailing slash goes: with it the row would get no auto-memory flag (see the create below).
     case "$REPO_PATH" in ?*[!:]/) REPO_PATH="${REPO_PATH%/}" ;; esac
+    # The session is named after the last part, and only that computer can say which folder these two stand for.
+    case "$(basename "$REPO_PATH")" in
+        .|..) echo "ERROR: '$REPO_PATH' ends in . or .., which gives the session no name; nothing was spawned." >&2
+              echo "       Give the folder by its own name, as an absolute path on $SPAWN_HOST." >&2
+              exit 1 ;;
+    esac
     CANON_ROOT="$REPO_PATH"
 fi
 [ -z "$LABEL" ] && LABEL="$(basename "$REPO_PATH")"
