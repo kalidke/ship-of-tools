@@ -244,7 +244,8 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   `workspace_list::tests::canonical_translation_includes_a_host_outside_ordered_hosts`.
 - The window's declaration of its daemon's sessions (`fe.sessions`, `declared_sessions_from`) is made from that daemon's
   list entries alone: the four registry facts, and the entry's `project` and `widget` (wire guarantee 20) copied as they
-  came, none from an older daemon. The window reads neither field itself, and no daemon sets a project yet. A widget
+  came, none from an older daemon. The project is the one the session's daemon keeps on its row, set by a person's
+  `workspace.create` or `workspace.place` (rows' contract), and the window reads it itself to list the session in Projects mode; the widget it only passes on. A widget
   a session sets (`sot-fe widget`, rows' contract) reaches the hub's `states` from another computer through this
   declaration alone, so only while this window is connected to both computers, and only for the computer this window
   runs on (the declaration is made from the list of the daemon of the window's own computer and sent to every other
@@ -2306,8 +2307,10 @@ with its test:
   the root row says `the hub <name> is not connected` over any answer that is not a tree, and over a held tree says
   `the hub <name> is not connected; this tree may be out of date` after the workspace's name, keeping the tree as last read
   (the link-down words are then the connection's); the connection coming up asks again at once (the `projects_connected`
-  read above), so the note is gone with the connection and the answer that follows replaces the tree. The tree is read on
-  entry to the mode and on a hub reconnect, and at no other time. Tests: `the_root_row_says_what_the_hub_said_and_with_no_tree_only_the_sandbox_is_beneath_it`,
+  read above), so the note is gone once it is up, and the answer that follows replaces the tree or says it is unchanged. The tree is read on
+  entry to the mode, on a hub reconnect while the mode shows, when the keys leave the overview, after a page's select the window applied (rule 8 below), and when
+  the hub answers an open that the place is no longer listed or that its address changed (Places, below), and at no other
+  time; so the link's state on the root row is as of the last read. Tests: `the_root_row_says_what_the_hub_said_and_with_no_tree_only_the_sandbox_is_beneath_it`,
   `the_hubs_connection_down_keeps_a_held_tree_and_says_so_and_its_return_reads_again` (native State fixture, the connection
   events through the window's queue), the native fixture above (its fixtures carry a real-looking id beside a name, so a row that drew the id fails), and
   `a_long_projects_row_ends_at_the_panes_edge_with_the_mark` (`chrome/view_tests.rs`: the mode's own rows with a long workspace

@@ -573,7 +573,7 @@ daemon's own.
     the name the copy gives the workspace's own node, left out when the copy holds no text name for it (a person with no right on it);
     `server_revision` is the revision the server follows, null until a read has told it, and `connected` is whether the link
     is up. When `after` is the copy's revision the answer is `{ok, revision, unchanged: true, connected, suggested}` and no tree is
-    made (`suggested`, in both, is told below); the copy's revision moves with a change of the link's state, so a window never keeps a stale `connected`. An
+    made (`suggested`, in both, is told below); the copy's revision moves with a change of the link's state, so no read is answered `unchanged` over a `connected` that changed since; between reads a window holds the last one. An
     `after` that is not a whole number is refused `bad_request`, and while nothing is joined or running every answer is the
     page verbs' (`not_joined`, with the words naming `sotd shared join` or why the workspace is not running), each as
     `{error, code}`, the words with control characters replaced; a computer whose daemon has joined nothing answers so, and

@@ -231,7 +231,7 @@ hub is down (the row says the hub is not connected). If the window had read the 
 connection went down, the tree stays as it was last read and the row adds that it may be out of
 date; the window reads the tree again as soon as the connection is back. The window reads it when
 you enter the mode, when the connection to the hub returns, when the keys leave the overview (below), after a
-selection the page makes and when a place turns out to be no longer listed, and at no other time. The mode only
+selection the page makes and when a place you open turns out to be no longer listed or to have another address by then, and at no other time. The mode only
 reads the workspace; a session reads and changes it with the commands described in
 [Shared workspace](shared-workspace.md).
 
