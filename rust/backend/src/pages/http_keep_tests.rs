@@ -97,7 +97,7 @@ async fn a_reply_keeps_its_connection_only_when_sent_whole() {
     // Whole.
     let (_path, file) = big_file().await;
     let (mut client, mut server) = duplex(1024);
-    let sent = tokio::spawn(async move { serve_file(&mut server, &get(true), file, "text/plain", "").await.unwrap() });
+    let sent = tokio::spawn(async move { serve_file(&mut server, &get(true), "big", file, "text/plain", "").await.unwrap() });
     let mut raw = Vec::new();
     tokio::time::timeout(timeout, async {
         read_head(&mut client).await;
@@ -112,7 +112,7 @@ async fn a_reply_keeps_its_connection_only_when_sent_whole() {
     // Short: the file shrinks after its head is sent.
     let (shrinking, file) = big_file().await;
     let (mut client, mut server) = duplex(1024);
-    let sent = tokio::spawn(async move { serve_file(&mut server, &get(true), file, "text/plain", "").await.unwrap() });
+    let sent = tokio::spawn(async move { serve_file(&mut server, &get(true), "big", file, "text/plain", "").await.unwrap() });
     read_head(&mut client).await;
     std::fs::write(&shrinking, b"").unwrap();
     let mut rest = Vec::new();
@@ -121,7 +121,7 @@ async fn a_reply_keeps_its_connection_only_when_sent_whole() {
     // Failed: the client leaves after the head.
     let (_failing, file) = big_file().await;
     let (mut client, mut server) = duplex(1024);
-    let sent = tokio::spawn(async move { serve_file(&mut server, &get(true), file, "text/plain", "").await.unwrap() });
+    let sent = tokio::spawn(async move { serve_file(&mut server, &get(true), "big", file, "text/plain", "").await.unwrap() });
     read_head(&mut client).await;
     drop(client);
     assert!(!tokio::time::timeout(timeout, sent).await.unwrap().unwrap(), "a failed reply closes the connection");
@@ -153,7 +153,7 @@ async fn a_head_dripped_past_the_bound_is_closed_at_the_bound() {
 async fn a_client_that_stops_reading_is_cut_at_the_write_bound() {
     let (_path, file) = big_file().await;
     let (mut client, mut server) = duplex(1024);
-    let sent = tokio::spawn(async move { serve_file(&mut server, &get(true), file, "text/plain", "").await.unwrap() });
+    let sent = tokio::spawn(async move { serve_file(&mut server, &get(true), "big", file, "text/plain", "").await.unwrap() });
     read_head(&mut client).await;
     let start = tokio::time::Instant::now();
     let kept = tokio::time::timeout(WRITE_BOUND + Duration::from_secs(5), sent).await.expect("cut at the bound").unwrap();
@@ -161,8 +161,9 @@ async fn a_client_that_stops_reading_is_cut_at_the_write_bound() {
     assert!(start.elapsed() >= WRITE_BOUND, "cut after {:?}", start.elapsed());
     drop(client);
     let (_path2, file) = big_file().await;
+    let waits = sot_platform::test_hold::Holds::here().arm("pages.file").key("slow client").hold(0);
     let (mut client, mut server) = duplex(READ_CHUNK);
-    let sent = tokio::spawn(async move { serve_file(&mut server, &get(true), file, "text/plain", "").await.unwrap() });
+    let sent = tokio::spawn(async move { serve_file(&mut server, &get(true), "slow client", file, "text/plain", "").await.unwrap() });
     read_head(&mut client).await;
     let mut got = 0;
     let mut buf = vec![0u8; 64 * 1024];
@@ -171,6 +172,7 @@ async fn a_client_that_stops_reading_is_cut_at_the_write_bound() {
         got += client.read(&mut buf).await.unwrap();
     }
     assert!(sent.await.unwrap(), "a slow client that keeps reading gets the whole reply");
+    assert_eq!(waits.arrivals(), 1 + (1 << 20) / READ_CHUNK, "only the length and the reads are the file system's, never the client");
 }
 
 /// A JSON answer of a megabyte goes out in pieces, each under the write bound: a client that takes a chunk every 20 s

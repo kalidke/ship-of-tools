@@ -30,6 +30,21 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
 - The video, site and pool servers keep a connection for the next request (HTTP/1.1), so a remote window's page costs
   one channel of its host's link per browser connection, not one per file, and no login of its own; a connection closes when its request says so, when a reply
   cannot be sent whole, or after 30 s with no whole request head or POST body, or with a 64 KiB reply write the client takes more than 30 s over (`read_request`, `read_body`, `IDLE_BOUND`, `WRITE_BOUND`).
+- A slow file system is told, not bounded. Each wait of a request on the file system of a file the video, site and pool
+  servers serve (the open, with the path's resolution, the length, the seek and each read of up to 64 KiB) goes on for as
+  long as the file system takes, and the reply is then the one a prompt file system gives. All go through one function
+  (`http.rs` `file_wait`): a wait that took longer than 30 s (`FILE_SLOW`) leaves one WARN line in the daemon's log once it
+  has ended, with the file's full path, which wait it was and how long it took. Nothing is written while the wait is held,
+  and the line is written on a blocking thread, so a log on the share that stalled holds no thread of the runtime for it. A
+  held request keeps its connection, one blocking thread and its descriptors until the file system answers, also after its
+  client has gone, so each reload of a page on a stalled share adds a browser's few. Limits: a wait that has not ended
+  leaves no line, so a stall still going on is not told, and one that lasts until the daemon ends never is; each wait is
+  timed alone, so four of 29 s leave no line; the close of a served file, which runs on a thread of the runtime, is not
+  told, nor is a new connection that waits for its owner's check; and a line can name a file on a prompt file system when
+  waits on another held every blocking thread the daemon has. Tests:
+  `site/tests.rs` `a_slow_file_system_is_told_once_it_answers_and_the_reply_is_whole` and
+  `held_requests_take_no_more_threads_or_descriptors_as_the_stall_goes_on` (Linux), and
+  `http_keep_tests.rs::a_client_that_stops_reading_is_cut_at_the_write_bound` (a slow client is no such wait).
 - A window's page channel ends when its host's link ends before the daemon's replies: the browser connection closes
   as on a down link (`pipe_one`, `Answer::LinkDown`), and while the link is down nothing is opened. A page already
   piped ends with the link too, even one whose browser stopped reading: its copies select on the link's end. The
@@ -314,7 +329,8 @@ Elsewhere: rust/frontend/src/pages.rs (the window's page proxy).
 ## Files
 
 - `http.rs`: the request and response code both loopback servers share: request heads and persistent connections,
-  the bounded POST body, content types, single ranges, file bodies, plain and JSON replies.
+  the bounded POST body, content types, single ranges, file bodies and the one wait on their file system, plain and
+  JSON replies.
 - `mod.rs`: declares the folder's modules, `start_page_servers`, which binds the listeners at boot, and `bind_page_listener`, the one bind of a page listener.
   It also holds `random_token`, the one minter of video tokens, site nonces and pool secrets.
 - `ops.rs`: video.open, docs.open (and its site-root walk), quarto.open and its render-failure text.

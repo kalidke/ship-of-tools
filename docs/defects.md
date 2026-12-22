@@ -1057,15 +1057,41 @@ owned by `docs/CLAUDE.md`.
 - **FAR-WINDOW-PAGE-EQUATIONS-HANG** [person] A page shown in the browser of a window on another computer than
   the daemon's did not finish: its equations, typeset by a script that takes its fonts from the page's own folder,
   stayed untypeset. The maintainer saw it on 2026-12-01 at a window on 0.7.4, and had reported the same page
-  hanging at another window on 0.7.4 on 2026-11-28; the session that builds the page says its equations last
-  typeset at such a window on 2026-11-11, and that the page has taken those fonts from its folder since before
-  then. The cause is not found, and which of the page's requests stall is not known. 0.7.5 does not differ from
-  0.7.4 in pages, topology, wire or server, and the daemon's log showed that window's loads arriving as piped
-  browser connections with no warning. By reading, both halves of the pipe end on either direction's close
-  (`pipe_one_over` in the window's `pages.rs`, `handle_proxy_connect` in `pages/proxy.rs`), so two suspects stay
-  unproven: a later request on a kept connection the site server closed after `IDLE_BOUND` (30 s,
-  `pages/http.rs`), and the link's cap on channels. It needs a reproduction with a stand-in for the far window
-  (`tests/page_channel.rs` drives the proxy pipe), not more reading.
+  hanging at another window on 0.7.4 on 2026-11-28; how long it lasted and what ended it were not recorded. The
+  session that builds the page says its equations last typeset at such a window on 2026-11-11. The daemon's log showed
+  that window's loads arriving as piped browser connections with no warning. The cause is not established. That the
+  page worked on the daemon's own computer was only ever checked with the page's own test server, never through the
+  daemon, so nothing recorded shows that the window's distance matters. A diagnosis on 2026-12-21, on Linux with the
+  window's own proxy code and a real browser, got the recorded look only from a fault it put in: the daemon's opens of
+  the page's fonts held, as on a network file system that has stopped answering, with a window between or not. No record
+  says the file system stalled on those days. Delay on the link, idle connections, a restarted daemon, a network that
+  passes nothing and a slowed browser did not give it. A link of 50 kB/s lost the equations for good in another way,
+  the page giving up on its math script after 20 s, which fits the record badly, since the page then stops saying that
+  it is typesetting. Not tried: a browser, the window or ssh on Windows, where both sightings were. Since the landing of
+  2026-12-21 the daemon's log tells each wait of a served file on its file system that took longer than 30 s, once it has
+  ended (pages' contract). At the next sighting, such a line about one of the page's files, looked for after the hang has
+  ended, says that its request waited in the daemon, most likely on its file system, and for how long. A hang still going
+  on has no line, and a stall that lasts until the daemon ends never has one, so its absence means nothing while the page
+  hangs; its absence after the page has finished points away from the file system (the contract has what else is not told).
+  While it hangs, the browser's Network panel says whether a font still pending was ever sent. The next sighting will look
+  different: since 2026-12-01 the page waits at most 10 s for its fonts and then names those still loading.
+- **FILE-SYSTEM-WAITS-UNBOUNDED** [note] From reading code: the daemon's waits on a file system have no bound, so a
+  request that meets one that has stopped answering waits for as long as it does. Those for a file the page servers
+  serve are told in the log once they have ended, when they took longer than 30 s (`file_wait`, `pages/http.rs`), except
+  its close; these are not told. In pages: `docs.open`, `video.open` and `quarto.open` look up, resolve and read the paths
+  they are given (`pages/ops.rs`), and `Site::open` resolves the site's folder (`site/links.rs`; its `git` children end at
+  10 s). In files: the folder tree and
+  listing (`tree_ops.rs`), the previews (`preview/mod.rs`, `preview/crop.rs`), the transfers (`transfer.rs`), the concept
+  notes (`concept_ops.rs`) and the editor's read and write (`io_ops.rs`). Elsewhere: a session's post of a file
+  (`read_file`, `chat/ops.rs`) and the picture a drawing is made on (`read_prefix`, `agents/selection.rs`). Some run on a
+  thread of the runtime itself, which such a file system holds: the close of a served file, the editor's read and write,
+  the window's folder tree (`tree.root`, `tree.children`), the path checks of `files/confine.rs` that `docs.open` makes,
+  the folder `Site::open` resolves, and the daemon's own log (`daemon_log/mod.rs`), which is under the home by default: a
+  review that held the log's writes stopped a daemon of four runtime threads with four `video.open` asks. One thread of
+  the log's own, fed by a bounded queue, would end that last one. No bound was built for the served files, because a
+  review of one that answered 504 after 30 s measured that one browser left on a stalled share, its connections freed by
+  each answer, held six more blocking threads every 30 s where it holds six in all without the bound, which at that rate
+  leaves the daemon none in about 42 minutes.
 - **ENTRY-MARKUP-RUNS-WITH-THE-ENTRYS-RIGHTS** [note] The rights follow the entry document whatever markup it takes in:
   an entry that fetches another document and inserts its HTML runs that markup's scripts with both rights. The project
   log's template (`agents/claude/project-log/resources/assets/site.js`) does this for its pages. The contract and the

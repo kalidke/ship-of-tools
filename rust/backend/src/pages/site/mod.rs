@@ -63,7 +63,7 @@ use tokio::net::TcpListener;
 use tokio::net::TcpStream;
 
 use super::random_token;
-use crate::pages::http::{content_type, read_request, refuse_other_host, serve_file, write_simple, Request};
+use crate::pages::http::{content_type, file_wait, read_request, refuse_other_host, serve_file, write_simple, Request};
 use sot_protocol::{PageSlot, ReplyScope};
 
 mod grant;
@@ -758,10 +758,11 @@ async fn serve_request(stream: &mut TcpStream, buf: &mut Vec<u8>, request: &Requ
 
     // Percent-decode the per-root path and resolve it. `resolve_and_open` does
     // blocking filesystem work (a stalled share must not stall the runtime).
+    let name = format!("{}/{decoded}", grant.site.url_root.display());
     let opened = {
         let site = grant.site.clone();
         let decoded = decoded.clone();
-        tokio::task::spawn_blocking(move || resolve_and_open(&site, &decoded)).await?
+        file_wait(&name, "open", tokio::task::spawn_blocking(move || resolve_and_open(&site, &decoded))).await?
     };
     let (file, resolved) = match opened {
         Ok(f) => f,
@@ -779,6 +780,7 @@ async fn serve_request(stream: &mut TcpStream, buf: &mut Vec<u8>, request: &Requ
     serve_file(
         stream,
         request,
+        &name,
         tokio::fs::File::from_std(file),
         content_type(&resolved),
         &extra,

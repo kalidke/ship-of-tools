@@ -620,4 +620,192 @@ mod kept_connection_tests {
         assert_eq!((a, b, c, d), (200, 404, 404, 200));
         let _ = std::fs::remove_dir_all(&root);
     }
+
+    /// The site's prefix server and the video server, each serving `clip.mp4` of `root`: the name, the port, the path
+    /// asked for and the file's name in the log.
+    async fn both_servers(owner: u64, root: &Path) -> [(&'static str, u16, String, String); 2] {
+        let nonce = set_root(owner, Site::plain(root.to_path_buf())).unwrap();
+        let site = listen(ServeMode::Prefix).await;
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let video = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            while let Ok((stream, _)) = listener.accept().await {
+                tokio::spawn(async move {
+                    let _ = crate::pages::video::handle_conn(stream).await;
+                });
+            }
+        });
+        let token = crate::pages::video::register_video(root.join("clip.mp4")).unwrap();
+        [
+            ("site", site, format!("/{nonce}/clip.mp4"), format!("{}/clip.mp4", root.display())),
+            ("video", video, format!("/{token}"), root.join("clip.mp4").display().to_string()),
+        ]
+    }
+
+    /// The whole reply to `ask` on the kept connection `s`, head and body, byte for byte.
+    async fn reply(s: &mut TcpStream, ask: &str) -> Vec<u8> {
+        s.write_all(ask.as_bytes()).await.unwrap();
+        let mut raw = Vec::new();
+        while !raw.ends_with(b"\r\n\r\n") {
+            raw.push(s.read_u8().await.expect("a reply's head"));
+        }
+        let head = String::from_utf8(raw.clone()).unwrap();
+        let len: usize = head.lines().find_map(|l| l.strip_prefix("Content-Length: ")).unwrap().parse().unwrap();
+        let mut body = vec![0; len];
+        s.read_exact(&mut body).await.expect("the reply whole");
+        raw.extend(body);
+        raw
+    }
+
+    /// Moves the clock past `FILE_SLOW`; nothing waits for it.
+    async fn past_slow() {
+        tokio::time::pause();
+        tokio::time::advance(crate::pages::http::FILE_SLOW + Duration::from_secs(1)).await;
+        tokio::time::resume();
+    }
+
+    /// The lines the blocking threads of a runtime have logged about the file system.
+    #[derive(Clone, Default)]
+    struct Told(Arc<std::sync::Mutex<Vec<u8>>>);
+    impl std::io::Write for Told {
+        fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(b);
+            Ok(b.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    impl Told {
+        fn lines(&self) -> Vec<String> {
+            let log = String::from_utf8(self.0.lock().unwrap().clone()).unwrap();
+            log.lines().filter(|l| l.contains("the file system")).map(str::to_string).collect()
+        }
+    }
+
+    /// A share that stops answering for a while, at each wait a served file makes on it, on both servers: nothing is
+    /// logged while the wait is held; once it has ended one line names the file and the wait, written on a blocking thread
+    /// and never on the runtime's; and the reply is the one an answering file system gives, byte for byte. A file system
+    /// that answers in time is not told.
+    #[test]
+    fn a_slow_file_system_is_told_once_it_answers_and_the_reply_is_whole() {
+        let told = Told::default();
+        let sink = told.clone();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .on_thread_start(move || {
+                let sink = sink.clone();
+                let log = tracing_subscriber::fmt().with_ansi(false).without_time().with_writer(move || sink.clone()).finish();
+                std::mem::forget(sot_platform::test_log::install(log));
+            })
+            .build()
+            .unwrap();
+        // The runtime's own thread is this one.
+        let on_runtime = sot_platform::test_log::capture();
+        runtime.block_on(async {
+            let root = root_with("slow", b"x").canonicalize().unwrap();
+            // From byte 7 on it is two reads long.
+            std::fs::write(root.join("clip.mp4"), (0..100 * 1024u32).map(|i| i as u8).collect::<Vec<_>>()).unwrap();
+            const OWNER: u64 = 8_000_000_093;
+            let mut count = 0;
+            for (server, port, path, file) in both_servers(OWNER, &root).await {
+                let ask = format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nRange: bytes=7-\r\n\r\n");
+                let mut s = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+                for (at, wait) in ["open", "length", "seek", "read", "read"].into_iter().enumerate() {
+                    let case = format!("{server}, wait {at}, {wait}");
+                    let prompt = reply(&mut s, &ask).await;
+                    assert!(prompt.starts_with(b"HTTP/1.1 206 ") && prompt.ends_with(&[254, 255]), "{case}");
+                    let arm = sot_platform::test_hold::Holds::here().arm("pages.file").key(&file).hold(at + 1);
+                    let held = async {
+                        for answered in 0..at {
+                            arm.reached_async(answered).await;
+                            arm.release(answered);
+                        }
+                        arm.reached_async(at).await;
+                        past_slow().await;
+                        // Long enough for a line written at the bound to be there.
+                        tokio::time::sleep(Duration::from_millis(50)).await;
+                        let while_held = told.lines().len();
+                        arm.release(at);
+                        while_held
+                    };
+                    let (slow, while_held) = tokio::join!(reply(&mut s, &ask), held);
+                    assert!(slow == prompt, "{case}: the reply differs from the prompt one");
+                    assert_eq!(while_held, count, "{case}: told while held, or a prompt wait told: {:?}", told.lines());
+                    count += 1;
+                    let _ = tokio::time::timeout(Duration::from_secs(20), async {
+                        while told.lines().len() < count {
+                            tokio::time::sleep(Duration::from_millis(5)).await;
+                        }
+                    })
+                    .await;
+                    let lines = told.lines();
+                    assert_eq!(lines.len(), count, "{case}: {lines:?}");
+                    let line = lines.last().unwrap();
+                    assert!(line.contains("WARN") && line.contains("page server: the file system took "), "{case}: {line}");
+                    assert!(line.contains(&format!("file={file:?} wait={wait:?}")), "{case}: {line}");
+                }
+            }
+            assert!(!on_runtime.text().contains("the file system"), "told on the runtime's thread: {}", on_runtime.text());
+            remove_root(OWNER);
+            let _ = std::fs::remove_dir_all(&root);
+        });
+    }
+
+    /// Two hundred requests on a stalled share hold what two hundred waits hold, and no more however long it lasts: each
+    /// client asks again as soon as it is answered, as a browser does, and none is answered until the share does. In a
+    /// process of its own, so that the threads and descriptors counted are this test's.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn held_requests_take_no_more_threads_or_descriptors_as_the_stall_goes_on() {
+        if !sot_platform::test_isolated::run_isolated(
+            "pages::site::tests::kept_connection_tests::held_requests_take_no_more_threads_or_descriptors_as_the_stall_goes_on",
+        ) {
+            return;
+        }
+        const HELD: usize = 200;
+        const OWNER: u64 = 8_000_000_094;
+        let count = |what: &str| std::fs::read_dir(format!("/proc/self/{what}")).unwrap().count();
+        tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(async {
+            let root = root_with("held", b"x").canonicalize().unwrap();
+            std::fs::write(root.join("clip.mp4"), b"movie").unwrap();
+            let [(_, port, path, file), _] = both_servers(OWNER, &root).await;
+            let ask = format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n");
+            let arm = sot_platform::test_hold::Holds::here().arm("pages.file").key(&file).hold(usize::MAX);
+            let (threads, descriptors) = (count("task"), count("fd"));
+            let clients: Vec<_> = (0..HELD)
+                .map(|_| {
+                    let ask = ask.clone();
+                    tokio::spawn(async move {
+                        let mut s = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+                        let mut asked = 1;
+                        while !reply(&mut s, &ask).await.starts_with(b"HTTP/1.1 200 ") {
+                            asked += 1;
+                        }
+                        asked
+                    })
+                })
+                .collect();
+            // A descriptor for each end of a connection and one for its file, whose open is told as answered only at the
+            // stand-in's release.
+            while (arm.arrivals(), count("fd") - descriptors) != (HELD, 3 * HELD) {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            let first = count("task") - threads;
+            println!("{HELD} held requests: {first} threads, {} descriptors", 3 * HELD);
+            for _ in 0..4 {
+                past_slow().await;
+                // Long enough for a client that was answered to ask again.
+                tokio::time::sleep(Duration::from_millis(200)).await;
+                assert_eq!((arm.arrivals(), count("fd") - descriptors), (HELD, 3 * HELD));
+                assert!(count("task") - threads <= first, "{} threads, at first {first}", count("task") - threads);
+            }
+            drop(arm);
+            for client in clients {
+                assert_eq!(client.await.unwrap(), 1, "each request is answered once, and whole");
+            }
+            remove_root(OWNER);
+            let _ = std::fs::remove_dir_all(&root);
+        });
+    }
 }
