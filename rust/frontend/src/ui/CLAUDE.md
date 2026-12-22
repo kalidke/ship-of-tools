@@ -1176,7 +1176,12 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   disconnect drained in one frame both show, and an Enter a second after a
   presented frame puts one `PageReply` with the line on B's connection and none on A's).
 - `TerminalDrawer` privately owns the Terminal drawer's local shell (G2/G3) and its scroll motion: spawned when the drawer is
-  shown and holds none, at 80x24 in the repo root; pumped before each draw; its pty
+  shown and holds none, at 80x24, in the project folder of the session shown (`State::terminal_folder`: the row on
+  this computer, `ResolvedDial::Local`, whose folder is there), else in the home folder (a far session, whose folder is
+  never looked for here; a folder that is not there, which `CommandBuilder` passes over; no listed session, so also a
+  drawer open at a relaunch's first frame, before any listing); a running shell never follows a switch
+  (`a_new_shell_starts_in_the_folder_of_the_session_shown`, a native State fixture that does nothing on Windows); pumped
+  before each draw; its pty
   resized only when the drawer's cell size changes (at least 2x2). Typed and pasted input returns the view to the
   live tail (and ends what a scroll still owes); a wheel the shell's app tracks is forwarded as is; a
   shell that has ended is sent neither. A person's wheel and

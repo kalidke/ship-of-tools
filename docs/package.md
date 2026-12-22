@@ -532,7 +532,7 @@ close question over the home page, a click on another program's window with no w
 drawer after its shell had ended, and the log's line about a slow file, since no wait there was long. The pair, its
 installs and the start of a session on another computer show nothing in that window and were not run in it.
 It noted two things more: the Terminal drawer's shell, in a window started without the launcher, starts in the home folder
-and not in the project's, as the manual had said (TERMINAL-DRAWER-STARTS-OUTSIDE-THE-PROJECT, open), and the status line
+and not in the project's, as the manual had said (TERMINAL-DRAWER-STARTS-OUTSIDE-THE-PROJECT, Closed), and the status line
 goes on calling a file an agent showed pending once it is drawn (SHOWN-FILE-LINE-READS-PENDING-AFTER-IT-SHOWS, open).
 On `main` since 2026-12-22, in a landing of three changes used by no person, the first: a terminal that gets fewer rows
 keeps its newest lines, in the agent pane, in the Terminal drawer and in the session's own screen, where a larger text

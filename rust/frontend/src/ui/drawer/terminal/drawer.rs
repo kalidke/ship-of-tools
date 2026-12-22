@@ -1,10 +1,10 @@
-//! The Terminal drawer's backend: the local shell's pty, the size it was last given, and the folder it starts in.
+//! The Terminal drawer's backend: the local shell's pty and the size it was last given.
 
 use super::pty::{LocalTerminal, ResolvedShell};
 use super::vt::{ring_of, RingRoll};
 use std::time::{Duration, Instant};
 
-/// The drawer's local shell (G2/G3). Spawned when the drawer is shown and holds none, at 80x24, in the repo root; sized
+/// The drawer's local shell (G2/G3). Spawned when the drawer is shown and holds none, at 80x24; sized
 /// to the drawer rect once it is known and on every later change.
 pub(in crate::ui) struct TerminalDrawer {
     /// Local PTY terminal hosting the OS shell (G2). A separate field
@@ -15,11 +15,6 @@ pub(in crate::ui) struct TerminalDrawer {
     /// until the drawer rect is first observed; drives resize-on-change
     /// (mirrors the agent pane size).
     size: Option<(u16, u16)>,
-    /// Local repo root (`$SOT_REPO_DIR`, set by the supervisor). Used as
-    /// the Terminal drawer's working directory, so the plain shell it spawns
-    /// starts in the project root. `None` when launched outside the
-    /// supervisor (then the shell inherits the frontend's cwd). ADR 0017.
-    repo_dir: Option<std::path::PathBuf>,
     /// A person's wheel and page keys over the local ring, eased in whole rows; typing ends what is owed.
     roll: RingRoll,
     /// The person was told that the shell has ended, so no later frame says it again.
@@ -27,7 +22,7 @@ pub(in crate::ui) struct TerminalDrawer {
 }
 
 impl TerminalDrawer {
-    pub(in crate::ui) fn new(repo_dir: Option<std::path::PathBuf>) -> Self { Self { term: None, size: None, repo_dir, roll: RingRoll::default(), end_told: false } }
+    pub(in crate::ui) fn new() -> Self { Self { term: None, size: None, roll: RingRoll::default(), end_told: false } }
 
     pub(in crate::ui) fn is_spawned(&self) -> bool { self.term.is_some() }
     pub(in crate::ui) fn screen(&self) -> Option<&vt100::Screen> { self.term.as_ref().map(|t| t.screen()) }
@@ -35,13 +30,12 @@ impl TerminalDrawer {
         self.term.as_ref().map(|t| t.mouse_tracking_on()).unwrap_or(false)
     }
 
-    /// Spawn the shell at 80x24 in the repo root; `wake` runs after each chunk of output.
+    /// Spawn the shell at 80x24 in `folder`, or in the person's home folder with none or one that is not there; `wake`
+    /// runs after each chunk of output.
     pub(in crate::ui) fn spawn(
-        &mut self, shell: &ResolvedShell, wake: Box<dyn Fn() + Send + 'static>,
+        &mut self, shell: &ResolvedShell, folder: Option<&std::path::Path>, wake: Box<dyn Fn() + Send + 'static>,
     ) -> anyhow::Result<()> {
-        // cwd = repo root, so the plain shell starts in the
-        // project directory. ADR 0017.
-        let t = LocalTerminal::spawn(shell, 80, 24, self.repo_dir.as_deref(), wake)?;
+        let t = LocalTerminal::spawn(shell, 80, 24, folder, wake)?;
         self.term = Some(t);
         Ok(())
     }

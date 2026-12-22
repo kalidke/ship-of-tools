@@ -890,8 +890,8 @@ if (-not $localDaemonReady) {
 # A converge that finds the launcher code on disk changed re-invokes the
 # launcher in this process instead of finishing the pass (ADR 0017, 0.6.6).
 #
-# SOT_REPO_DIR lets the frontend find the local repo (the Terminal
-# drawer's cwd, and the build dir for the relaunch helper).
+# SOT_REPO_DIR lets the frontend find the local repo (the folder its
+# screenshots go under, `selfies`, where SOT_SELFIE_DIR names none).
 # The supervisor holds a lease on the local daemon across every window-less
 # stretch of a relaunch (contract 1.8): LEASE_REPLY_WAIT and HANDOVER_BOUND in
 # rust/protocol/src/ops/lease.rs.

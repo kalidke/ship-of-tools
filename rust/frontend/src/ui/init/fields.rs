@@ -18,7 +18,6 @@ pub(super) struct StartupParts {
     pub(super) logos: LogoQuads,
     pub(super) preview_png: Option<Quad>,
     pub(super) content: PreviewContent,
-    pub(super) repo_dir: Option<std::path::PathBuf>,
     pub(super) harness: bool,
     pub(super) want_terminal_init: bool,
 }
@@ -32,7 +31,7 @@ impl State {
     ) -> Self {
         let StartupParts {
             evt_rx, conns, leases, wake, launch, window, metrics, gpu, text_grid, solid, logos,
-            preview_png, content, repo_dir, harness, want_terminal_init,
+            preview_png, content, harness, want_terminal_init,
         } = parts;
         let LaunchInputs {
             persisted_geom, active_host, resume_matches_last_host, monitor_hub, settings, ..
@@ -158,7 +157,7 @@ impl State {
             bindings: load_keybindings(),
             settings: settings.for_harness(harness),
             monitor_aspect: initial_monitor_aspect(event_loop),
-            term_drawer: crate::ui::drawer::terminal::drawer::TerminalDrawer::new(repo_dir),
+            term_drawer: crate::ui::drawer::terminal::drawer::TerminalDrawer::new(),
             relaunch_flag: Arc::new(std::sync::atomic::AtomicU8::new(0)),
             presence: Default::default(),
             control: ControlChannel::default(),

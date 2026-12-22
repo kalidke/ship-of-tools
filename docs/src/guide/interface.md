@@ -401,14 +401,16 @@ unreachable. It shares the bottom drawer slot with the [REPL](#The-REPL-Pane) (`
 and the [Monitor](#The-Monitor-Drawer) (`Ctrl+m`): each key steps its own content from open to full
 height to closed, and pressing another swaps it in place.
 
-`Ctrl+t` opens the Terminal drawer, a shell on the computer the window runs on. It starts in your home folder, on Windows in
-the folder of the installed Ship of Tools, so `cd` to your project first.
+`Ctrl+t` opens the Terminal drawer, a shell on the computer the window runs on. The shell starts in the project folder of
+the session the window shows at that moment. If that session runs on another computer, if its folder is not there, or if no
+session is shown, the shell starts in your home folder. There is one shell for the whole window: it does not follow you to
+another session, so after a switch the drawer shows the same shell in the same folder, and you `cd` to go elsewhere.
 
 When the shell ends (`exit`, or `Ctrl+d` at its prompt), the drawer keeps its last screen and the status line says that
 the shell has ended, so you can still read what the last command printed. What you type then goes nowhere, and the
 status line says so again. For a new shell, close the drawer and open it again with `Ctrl+t` (the table below says what
-each press does): the last screen goes and a new shell starts. One shell serves every session in the
-window, so a switch to another session and back shows the same last screen, and opening the drawer in the other session
+each press does): the last screen goes and a new shell starts, in the folder of the session you are on then. One shell
+serves every session in the window, so a switch to another session and back shows the same last screen, and opening the drawer in the other session
 starts the new shell for both. A shell that is still running is the same one each time you open the drawer.
 
 | Key | Drawer closed | Showing this content | Showing this content, full height | Showing other content |

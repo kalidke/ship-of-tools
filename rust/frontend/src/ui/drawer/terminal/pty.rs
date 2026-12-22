@@ -156,8 +156,8 @@ pub struct LocalTerminal {
 impl LocalTerminal {
     /// Spawn `shell` in a PTY sized `cols × rows`.
     ///
-    /// `cwd` sets the shell's working directory (e.g. the repo root); `None`
-    /// inherits the frontend's cwd. The shell always starts plain and
+    /// `cwd` sets the shell's working directory; with `None`, or a folder that is
+    /// not there, `CommandBuilder` starts it in the person's home folder. The shell always starts plain and
     /// interactive — no auto-run command (the resume-command ritual is
     /// retired, ADR 0041/0042).
     ///

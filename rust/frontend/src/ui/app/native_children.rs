@@ -319,7 +319,7 @@ fn a_close_request_cuts_in_first(
 }
 
 fn run_state_fixtures(state: &mut State) -> Result<()> {
-    let fixtures: [(&str, fn(&mut State) -> Result<()>); 104] = [
+    let fixtures: [(&str, fn(&mut State) -> Result<()>); 105] = [
         // First: the window's start-up picture is still the preview's.
         (
             "primary_u_over_the_start_picture_says_the_preview_shows_no_file",
@@ -512,6 +512,7 @@ fn run_state_fixtures(state: &mut State) -> Result<()> {
         ("an_ended_shell_gives_way_to_a_new_one_at_the_next_opening", State::an_ended_shell_gives_way_to_a_new_one_at_the_next_opening),
         ("a_switch_of_session_keeps_an_ended_shells_last_screen", State::a_switch_of_session_keeps_an_ended_shells_last_screen),
         ("a_shell_that_ends_at_once_starts_once_per_opening", State::a_shell_that_ends_at_once_starts_once_per_opening),
+        ("a_new_shell_starts_in_the_folder_of_the_session_shown", State::a_new_shell_starts_in_the_folder_of_the_session_shown),
     ];
     // Every fixture runs and reports; the child fails after the last if any failed.
     let mut failed = Vec::new();
