@@ -285,6 +285,17 @@ URL (a URL carries a grant).
    corners, the window's redraws arrive while it does, a hide gives the window's frame back, an emptied view takes the next
    page in the same helper (two navigations returned in under a millisecond on the window's thread and the page was reported
    11 to 15 ms after them), and no helper outlives the view.
+20. **No accessibility bus ends the helper.** The Linux helper starts GTK without its accessibility bridge: it sets
+   `NO_AT_BRIDGE=1` in its own environment, over any value it was given, before GTK starts and while it has one thread, so the
+   rule holds whoever starts it, and WebKit's own processes inherit the setting. The bridge (at-spi2-core 2.60.4) crashes at
+   the page's embedding when it could not join the accessibility bus and WebKit's web process could. Two sessions of one
+   account on one computer bring that about: the bus's socket has one path for both, `$XDG_RUNTIME_DIR/at-spi/bus` with the
+   display's number where the bus was started with one, and the later session's bus takes it, with an id the bridge refuses
+   and WebKit joins all the same. Limit: a page in the Linux view is not exposed to assistive technology, so a screen reader
+   finds none of it. The rest of the window exposes nothing to a screen reader either, on any system: it draws every pixel
+   itself, builds no accessibility tree and depends on no accessibility library. The tests give the helper no such setting of
+   their own, so they run it as the window does. Test:
+   `a_page_comes_up_where_another_sessions_bus_answers_at_the_accessibility_address`.
 
 
 The neutral chord (`Chord`) is a lowercase letter or another character, F1 to F24, an arrow or Escape, with Ctrl, Alt, Shift and

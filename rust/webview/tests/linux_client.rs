@@ -119,7 +119,6 @@ fn the_window_shows_hides_and_ends_a_page_through_the_client() {
     std::env::set_var("XDG_CACHE_HOME", xvfb.dir.join("cache"));
     std::env::set_var("XDG_CONFIG_HOME", xvfb.dir.join("config"));
     std::env::set_var("XDG_RUNTIME_DIR", xvfb.dir.join("runtime"));
-    std::env::set_var("NO_AT_BRIDGE", "1");
     std::env::set_var("GSETTINGS_BACKEND", "memory");
     std::env::set_var("LIBGL_ALWAYS_SOFTWARE", "1");
     let screen = Screen::open(&xvfb.name);

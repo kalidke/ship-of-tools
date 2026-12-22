@@ -501,6 +501,11 @@ pub fn main() -> ExitCode {
     say(&hello);
     // GDK_DPI_SCALE scales the page's layout though winit reads it not, so the window's scale is the only one in force.
     std::env::remove_var("GDK_DPI_SCALE");
+    // GTK starts no accessibility bridge here. The bridge crashes the helper at the page's embedding when it could not join
+    // the accessibility bus and WebKit's web process could: every session of an account has its bus at one address, so a
+    // second session's answers there, which WebKit takes and the bridge refuses. Set here, before GTK reads it and while the
+    // helper has one thread, so no other reads the environment as it changes.
+    std::env::set_var("NO_AT_BRIDGE", "1");
     if let Err(why) = gtk::init() {
         say(&Event::Gone(format!("the system web view could not start: no display for GTK: {why}")));
         return ExitCode::FAILURE;

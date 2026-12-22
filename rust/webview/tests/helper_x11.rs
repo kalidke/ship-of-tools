@@ -57,7 +57,7 @@ fn probe_prints_protocol_and_webkit_version() {
 fn helper_says_hello_before_gtk_starts() {
     let on = |display: &str| {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_sot-webview"));
-        cmd.env_clear().env("PATH", "/usr/bin:/bin").env("DISPLAY", display).env("GDK_BACKEND", "x11").env("NO_AT_BRIDGE", "1");
+        cmd.env_clear().env("PATH", "/usr/bin:/bin").env("DISPLAY", display).env("GDK_BACKEND", "x11");
         Proc::spawn(cmd)
     };
     let display_of = |listener: &std::net::TcpListener| {
@@ -1175,6 +1175,27 @@ fn helper_says_gone_when_the_page_ends() {
     rig.open_helper(&format!("http://127.0.0.1:{port}/page"));
     rig.tell(Tell::Show);
     rig.helper().wait_event(|e| matches!(e, Event::Gone(_)), 20.0);
+}
+
+/// Every session of an account on one computer can put its accessibility bus at one address, so a second session's bus answers
+/// there for the first one's, with an id that is not the one in the address: the page comes up all the same. The test's
+/// session bus stands for the second session's.
+#[test]
+fn a_page_comes_up_where_another_sessions_bus_answers_at_the_accessibility_address() {
+    let bus = std::env::var("DBUS_SESSION_BUS_ADDRESS").expect("a session bus");
+    let told = format!("{},guid={}", bus.split(",guid=").next().unwrap(), "0".repeat(32));
+    let mut rig = Rig::start(None);
+    let url = rig.page_url("/page");
+    rig.open_helper_with(&[("AT_SPI_BUS_ADDRESS", &told)], RECT, &url, vec![]);
+    rig.tell(Tell::Show);
+    let end = Instant::now() + Duration::from_secs(30);
+    while rig.server.reports("chan").is_empty() {
+        let ended = rig.helper().child.try_wait().unwrap();
+        assert!(ended.is_none(), "the helper ended before its page reported: {ended:?}");
+        assert!(Instant::now() < end, "the page never reported");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    rig.wait_page(RECT);
 }
 
 /// A line the helper cannot read is said by where it went wrong, never by its text, which can hold a grant's address.

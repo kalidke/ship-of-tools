@@ -188,7 +188,6 @@ impl Xvfb {
             .env("XDG_CONFIG_HOME", self.dir.join("config"))
             .env("XDG_RUNTIME_DIR", self.dir.join("runtime"))
             .env("TMPDIR", &self.dir)
-            .env("NO_AT_BRIDGE", "1")
             .env("GSETTINGS_BACKEND", "memory")
             .env("LIBGL_ALWAYS_SOFTWARE", "1")
             // The GL driver keeps compiled shaders in its own cache under the cache folder, as it does for every program;
