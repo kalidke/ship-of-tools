@@ -316,7 +316,8 @@ it when the project's row is open. `&keys` follows last while the overview has t
 page is told the same address without it at once, even where the page is hidden. The page may take it out itself. The page can ask for three things: to go to a session (`goto`), to move the cursor to a project, open
 or closed (`select`, which an empty name sends to the `Projects` row), and the projects the hub holds
 (`shared.projects`). `Ctrl+ArrowRight` from the tree, or a click into the page, gives the overview the keys, and
-`Ctrl+ArrowLeft`, `Escape` or a click on the window gives them back; the window's own keys still act from inside the page, as they do for a page in the preview.
+`Ctrl+ArrowLeft`, `Escape` or a click on the window gives them back; the window's own keys still act from inside the page, as they do for a page in the preview. A link in the page to another address opens in your
+browser.
 
 Where the window cannot show a web view (macOS, and Linux under Wayland), where the hub's daemon is older than the page or gives none, or after the view has ended, the preview and the agent pane show on every row, and the status line says why, once each time you enter
 the mode.

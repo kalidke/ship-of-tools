@@ -28,6 +28,17 @@ pub(in crate::ui) struct PaneView {
     clicked_from: Option<PaneFocus>,
 }
 
+/// What a view said since the last frame, but for its chords, which it keeps to run (`PaneView::take_told`).
+#[derive(Default)]
+pub(in crate::ui) struct Said {
+    /// The words of its end.
+    pub(in crate::ui) ended: Vec<String>,
+    /// A click into the page gave it the keys.
+    pub(in crate::ui) took_keys: bool,
+    /// The addresses outside its own the page asked to leave for, where they are heard.
+    pub(in crate::ui) outside: Vec<String>,
+}
+
 impl PaneView {
     pub(in crate::ui) fn of_window(window: &MainWindow, wake: &MainWake) -> Self {
         Self { holder: ViewHolder::of_window(window, wake), placed: None, rect: None, given: None, chords: Vec::new(), told: Vec::new(), focused: false, keys: false, clicked_from: None }
@@ -69,20 +80,19 @@ impl PaneView {
         self.holder.unavailable()
     }
 
-    /// What the view said since the last frame: its chords are kept to run (`take_told`), and the words of its end are
-    /// returned, with whether a click into the page gave it the keys. A page in a pane sends nothing to the browser: an address
-    /// off its origin is refused in the view and what it says of it is not heard.
-    pub(in crate::ui) fn drain(&mut self) -> (Vec<String>, bool) {
-        let (mut ended, mut took_keys) = (Vec::new(), false);
-        for event in self.holder.take_events(false) {
+    /// What the view said since the last frame: its chords are kept to run (`take_told`), and the rest is returned. An address off
+    /// its origin is refused in the view; what it says of one is heard only where `hears_outside`, and only while the page shows.
+    pub(in crate::ui) fn drain(&mut self, hears_outside: bool) -> Said {
+        let mut said = Said::default();
+        for event in self.holder.take_events(hears_outside && self.shown()) {
             match event {
                 sot_webview::Event::Chord(index) => self.told.push(index),
-                sot_webview::Event::Gone(words) => ended.push(words),
-                sot_webview::Event::TookKeys => took_keys = true,
-                sot_webview::Event::Outside(_) => {}
+                sot_webview::Event::Gone(words) => said.ended.push(words),
+                sot_webview::Event::TookKeys => said.took_keys = true,
+                sot_webview::Event::Outside(url) => said.outside.push(url),
             }
         }
-        (ended, took_keys)
+        said
     }
 
     /// The next window key the page told, which runs as if typed in the preview pane. The page has the keys (a chord came from
@@ -303,11 +313,11 @@ impl State {
     /// origin, a new window and a download are refused in the view, and what it says of them is not heard (`o` opens the
     /// file in the browser).
     pub(in crate::ui) fn drain_pane_view(&mut self) {
-        let (ended, took_keys) = self.pane_page.drain();
-        for words in ended {
+        let said = self.pane_page.drain(false);
+        for words in said.ended {
             self.pane_web_event(Event::Gone(words));
         }
-        if took_keys {
+        if said.took_keys {
             self.pane_page_took_keys();
         }
     }

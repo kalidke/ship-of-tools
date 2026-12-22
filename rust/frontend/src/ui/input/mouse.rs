@@ -24,7 +24,9 @@ pub(in crate::ui) fn mouse_input(state: &mut State, event_loop: &ActiveEventLoop
         state.typing_burst.reset();
         // a click into a page that came before this press is heard before it
         state.drain_pane_view();
-        state.drain_overview_view();
+        for url in state.drain_overview_view() {
+            crate::ui::home_drive::open_outside(&url);
+        }
         state.take_keys_from_page();
         state.projects.places().person_acted();
     }

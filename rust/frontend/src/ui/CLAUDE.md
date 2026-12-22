@@ -2494,7 +2494,11 @@ with its test:
   keys gives them to the window first (`PaneView::place`), so the mode left with the keys in the overview leaves none in it. A key that reaches the window while the overview has the focus (a press on the window took the keys from the page) acts on neither pane
   beneath it: Escape gives the focus back to the tree and every other key ends there (`route_key_layers`), an open edit is no edit to
   the help context and the layout's gates (`editing_shown`), the wheel scrolls nothing, and a press in the overview's own cells, where
-  the page is not in the window, focuses the overview and presses nothing (`press_overview`); four letters typed there are the typing burst's. Rule 8, the hub is read (`shared.projects` with the revision held) when the keys leave the overview, in the frame
+  the page is not in the window, focuses the overview and presses nothing (`press_overview`); four letters typed there are the typing burst's. A link that leaves the page: an address off the page's origin that its view refused
+  (`Outside`, a link that opens a new tab among them) opens in the person's browser as one of the home page's does (`open_outside`, http and
+  https alone), heard only while the overview shows (`PaneView::drain`, whose caller says whether its page is heard, and `drain_overview_view`, which hands the addresses to the frame
+  and to the press that drains first); from a hidden overview, and from a page of the preview, none is. Limit: as for the home page, a script of the
+  page can cause that open where the platform's view tells it. Rule 8, the hub is read (`shared.projects` with the revision held) when the keys leave the overview, in the frame
   that takes them, and after each select the window applies. Rule 11, a page's `select` (the daemon sends the window `projects_select
   {node, open}`; `FeCommand::ProjectsSelect`, which no command file can name) is applied only by the window it is directed at, in this mode,
   while the overview shows: an empty node puts the cursor on the root row; any other opens the way to the node's first path
@@ -2542,6 +2546,7 @@ with its test:
   `the_page_is_told_where_the_keys_are_in_the_frame_that_moves_them`, `the_address_says_keys_exactly_while_the_page_has_them`,
   `the_overview_shows_while_the_cursor_walks_the_tree`, `a_click_into_the_overview_gives_it_the_keys_and_the_address_says_so`,
   `the_mode_left_with_the_keys_in_the_overview_gives_them_back`,
+  `an_address_outside_the_overview_is_passed_on_only_while_it_shows`,
   `the_hub_is_read_when_the_keys_leave_the_overview_and_after_a_select`,
   `a_select_from_the_page_moves_the_cursor_of_its_own_window_only`,
   `a_select_opens_the_first_path_in_the_trees_order_and_sets_the_row_open_or_closed` (`projects_tests.rs`),

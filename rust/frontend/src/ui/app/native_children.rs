@@ -369,7 +369,7 @@ fn a_close_request_cuts_in_first(
 }
 
 fn run_state_fixtures(state: &mut State) -> Result<()> {
-    let fixtures: [(&str, fn(&mut State) -> Result<()>); 114] = [
+    let fixtures: [(&str, fn(&mut State) -> Result<()>); 115] = [
         // First: the window's start-up picture is still the preview's.
         (
             "primary_u_over_the_start_picture_says_the_preview_shows_no_file",
@@ -555,6 +555,7 @@ fn run_state_fixtures(state: &mut State) -> Result<()> {
         ("every_show_of_a_view_hides_the_other_two_first", State::every_show_of_a_view_hides_the_other_two_first),
         ("the_overviews_page_is_asked_of_the_hub_alone_at_its_hello", State::the_overviews_page_is_asked_of_the_hub_alone_at_its_hello),
         ("the_overview_shows_the_releases_page_whatever_the_home_page_is", State::the_overview_shows_the_releases_page_whatever_the_home_page_is),
+        ("an_address_outside_the_overview_is_passed_on_only_while_it_shows", State::an_address_outside_the_overview_is_passed_on_only_while_it_shows),
         ("where_no_overview_can_be_shown_the_panes_show_on_every_row_and_the_status_says_why", State::where_no_overview_can_be_shown_the_panes_show_on_every_row_and_the_status_says_why),
         ("the_overview_is_built_at_first_need_emptied_on_leaving_the_mode_and_built_again_after_its_end", State::the_overview_is_built_at_first_need_emptied_on_leaving_the_mode_and_built_again_after_its_end),
         ("the_hub_is_read_when_the_keys_leave_the_overview_and_after_a_select", State::the_hub_is_read_when_the_keys_leave_the_overview_and_after_a_select),

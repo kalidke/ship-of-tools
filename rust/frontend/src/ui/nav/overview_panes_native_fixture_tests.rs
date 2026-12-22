@@ -323,7 +323,7 @@ impl State {
     /// What the overview's view tells of a person's click into its page, heard as the frame hears it.
     fn click_into_the_overview(&mut self, made: &Views) {
         made.borrow()[0].events.push(sot_webview::Event::TookKeys);
-        self.drain_overview_view();
+        let _ = self.drain_overview_view();
     }
 
     /// A left press on the first cell of the navigation pane, through the window's own handler.
@@ -485,7 +485,7 @@ impl State {
             ensure!(s.overview_shown() && s.overview_has_keys(), "the overview has not the keys");
             let escape = chord_of(made, sot_webview::ChordKey::Escape).ok_or_else(|| anyhow::anyhow!("the view was not given Escape"))?;
             made.borrow()[0].events.push(sot_webview::Event::Chord(escape));
-            s.drain_overview_view();
+            let _ = s.drain_overview_view();
             s.run_page_chords(event_loop);
             ensure!(s.focus_prompts.focus() == PaneFocus::NavTree, "Escape left the keys in {:?}", s.focus_prompts.focus());
 

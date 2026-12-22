@@ -422,7 +422,7 @@ impl State {
             s.redraw()?;
             let escape = made.borrow()[0].chords.iter().position(|c| c.key == sot_webview::ChordKey::Escape).ok_or_else(|| anyhow::anyhow!("the view was not given Escape"))?;
             made.borrow()[0].events.push(sot_webview::Event::Chord(escape));
-            s.drain_overview_view();
+            let _ = s.drain_overview_view();
             s.run_page_chords(event_loop);
             ensure!(s.projects.held().is_none() && s.focus_prompts.focus() == PaneFocus::Preview, "Escape from the page: {:?}, the keys in {:?}", s.projects.held(), s.focus_prompts.focus());
             // a program's pane keeps its Escape

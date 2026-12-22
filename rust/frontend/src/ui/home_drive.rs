@@ -426,10 +426,10 @@ impl State {
     }
 }
 
-/// An address the home page asked to leave for, in the person's browser (`open_page` takes http and https only).
+/// An address the home page or the overview asked to leave for, in the person's browser (`open_page` takes http and https only).
 pub(in crate::ui) fn open_outside(url: &str) {
     if let Err(e) = crate::browser_open::open_page(url) {
-        tracing::warn!(origin = %crate::browser_open::origin_of(url), error = %e, "the home page's link was not opened");
+        tracing::warn!(origin = %crate::browser_open::origin_of(url), error = %e, "a page's link was not opened");
     }
 }
 

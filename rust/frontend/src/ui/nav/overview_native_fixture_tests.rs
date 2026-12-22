@@ -415,6 +415,46 @@ impl State {
         })
     }
 
+    /// An address the overview's page asks to leave for is passed on while the overview shows and dropped while it does not, through
+    /// the frame's own drain; one a page of the preview asks for is dropped though that page shows.
+    #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
+    pub(in crate::ui) fn an_address_outside_the_overview_is_passed_on_only_while_it_shows(&mut self) -> anyhow::Result<()> {
+        const OUTSIDE: &str = "https://example.org/a";
+        let outside = || sot_webview::Event::Outside(OUTSIDE.into());
+        self.overview_wired(|s, _w, made| {
+            s.redraw()?;
+            let events = made.borrow()[0].events.clone();
+            ensure!(s.overview_shown(), "the overview does not show");
+            events.push(outside());
+            ensure!(s.drain_overview_view() == [OUTSIDE], "the shown overview's address was not passed on");
+            ensure!(s.drain_overview_view().is_empty(), "it was passed on twice");
+            s.projects_follow_shown_session();
+            s.redraw()?;
+            ensure!(!s.overview_shown(), "the shown session's row kept the overview");
+            events.push(outside());
+            ensure!(s.drain_overview_view().is_empty(), "a hidden overview's address was passed on");
+            s.overview_cursor("projects:t/delta")?;
+            s.redraw()?;
+            ensure!(s.overview_shown() && s.drain_overview_view().is_empty(), "an address asked for while it was hidden was kept for its next show");
+
+            // a page in the preview pane, shown
+            let (pane, pane_made) = PaneView::recording();
+            (s.pane_page, s.pane_web) = (pane, PaneWeb::new(true));
+            s.preview_source.install("text/html".into(), b"<p>a".to_vec(), Some("files:site/a.html".into()), None, None);
+            s.projects_follow_shown_session();
+            s.sync_pane_web();
+            s.pane_web_event(PageEvent::Granted(A.to_string(), Ok(PAGE.to_string())));
+            s.redraw()?;
+            ensure!(s.pane_page.shown(), "the preview's page does not show");
+            pane_made.borrow()[0].events.push(outside());
+            s.drain_pane_view();
+            ensure!(s.drain_overview_view().is_empty(), "the preview page's address was passed on");
+            pane_made.borrow()[0].events.push(outside());
+            ensure!(s.pane_page.drain(false).outside.is_empty(), "the preview pane heard its page's address");
+            Ok(())
+        })
+    }
+
     /// `Primary+ArrowRight` from the navigation pane gives the overview the keys, which the page is told in its address;
     /// `Primary+ArrowLeft` and Escape give them back, and the two panes under it are one step of the focus.
     #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
@@ -458,7 +498,7 @@ impl State {
             let escape = chord_of(made, sot_webview::ChordKey::Escape).ok_or_else(|| anyhow::anyhow!("the view was not given Escape"))?;
             let told = |s: &mut State| {
                 made.borrow()[0].events.push(sot_webview::Event::Chord(escape));
-                s.drain_overview_view();
+                let _ = s.drain_overview_view();
                 s.run_page_chords(event_loop);
             };
             // as in the preview pane: a layer of the layout is undone first, one at a time, and then the keys go back
@@ -490,7 +530,7 @@ impl State {
             let up = given.iter().position(|c| Some(c) == s.bindings.view_chords(Action::FontScaleUp).first());
             let before = s.canvas.text_scale_mult();
             made.borrow()[0].events.push(sot_webview::Event::Chord(up.ok_or_else(|| anyhow::anyhow!("the view has no text size chord"))?));
-            s.drain_overview_view();
+            let _ = s.drain_overview_view();
             s.run_page_chords(event_loop);
             ensure!(s.canvas.text_scale_mult() > before && s.focus_prompts.focus() == PaneFocus::Preview, "the chord did not run as typed in the preview pane");
             s.set_focus(PaneFocus::NavTree);
