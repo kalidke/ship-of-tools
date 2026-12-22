@@ -1,0 +1,508 @@
+/* The Queue: how a session's question is read, the page channel, and the cards that show and answer it. */
+(() => {
+'use strict';
+// Optional Irreversible: and Pane only: clauses precede Options:. Page is removed first.
+const parseQuestion = (value) => {
+  let question = String(value || '');
+  const page = question.match(/\s*\bPage:\s*(\S+)/);
+  if (page) question = question.slice(0, page.index) + question.slice(page.index + page[0].length);
+  const split = question.match(/\s*\bOptions:\s*/);
+  const tail = split ? question.slice(split.index + split[0].length) : '';
+  const rec = tail.match(/(?:\bI\s+)?Recommend(?:ed)?:?\s*\(?([a-z])\)?/i);
+  const body = rec ? tail.slice(0, rec.index) : tail;
+  const options = Array.from(body.matchAll(/\(([a-z])\)\s*([^()]+?)(?=\s*\([a-z]\)|$)/gi), (m) => ({
+    key: m[1].toLowerCase(), text: m[2].replace(/^[ ;.]+|[ ;.]+$/g, '')
+  }));
+  question = split ? question.slice(0, split.index) : question;
+  const clauses = Array.from(question.matchAll(/\s*\b(Irreversible|Pane only):\s*/g));
+  const detail = (name) => {
+    const i = clauses.findIndex((clause) => clause[1] === name);
+    return i < 0 ? '' : question.slice(clauses[i].index + clauses[i][0].length, i + 1 < clauses.length ? clauses[i + 1].index : question.length).trim();
+  };
+  const irreversible = detail('Irreversible'), paneOnly = detail('Pane only');
+  return { question: (clauses.length ? question.slice(0, clauses[0].index) : question).trim(), irreversible, paneOnly,
+    options, recommend: rec ? rec[1].toLowerCase() : '', page: page ? page[1].replace(/\.+$/, '') : '' };
+};
+// A page a session offers on a stamp that is not a question, as Page: <path> on its closing line. Such a page belongs in
+// the Queue and is not opened in a browser tab by the session: the Queue shows it as a card, whose
+// button opens it, as for a decision page. Ship of Tools puts it in the row's page (the latest line's Page: when the row
+// asks nothing) and takes it out of the summary; an older Ship of Tools leaves it in the summary.
+const offeredPage = (row) => !['blocked', 'prompt', 'dialog'].includes(row.state) && (row.page || parseQuestion(row.summary).page) || '';
+const localTime = (value) => {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return 'unknown time';
+  const day = date.toDateString() === new Date().toDateString() ? 'today' : date.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+  return day + ', ' + date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+};
+const age = (value) => {
+  const hours = Math.max(0, (Date.now() - Date.parse(value)) / 3600000);
+  return !Number.isFinite(hours) ? 'age unknown' : hours < 1 ? Math.floor(hours * 60) + ' min' : hours < 48 ? Math.round(hours) + ' h' : Math.round(hours / 24) + ' days';
+};
+const requestId = () => 'q-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 14);
+const notTaken = 'Ship of Tools did not take the answer; reopen the page.';
+const refusal = (detail) => ({
+  draft: "there is unsent text at this session's prompt. Go to the session, send or clear it, then press again.",
+  dialog: 'the session has a dialog open. Go to it and answer the dialog, then press again.',
+  superseded: 'A newer answer replaced this one.',
+  question_changed: 'The question changed; read it again.',
+  row_gone: 'The session is gone.',
+  handle_changed: 'The session restarted; read it again.',
+  not_typeable: 'Ship of Tools cannot type into this session. Go to it and answer there.',
+  typed_not_sent: 'typed but not entered. Go to the session and press Enter there.'
+}[String(detail || '').split(/[^a-z_]/)[0]] || String(detail || 'Ship of Tools refused this reply.'));
+const channel = async (verb, handle, text, id) => {
+  const request = handle === undefined ? { verb } : { verb, handle };
+  if (text !== undefined) request.text = text;
+  if (verb === 'reply') request.request_id = id || requestId();
+  const body = JSON.stringify(request);
+  if (new TextEncoder().encode(body).length >= 4096) throw new Error('This page action is too large for Ship of Tools.');
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), verb === 'reply' ? 16000 : 8000);
+  let received = false;
+  try {
+    const response = await fetch(location.pathname + location.search, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body, signal: controller.signal
+    });
+    if (verb === 'reply' && response.status === 202) { received = true; throw new Error(notTaken); }
+    // The address itself is gone or never had a page channel, unlike a slow or failed answer, which a page rides out.
+    if (verb === 'states' && (response.status === 404 || response.status === 405)) {
+      const error = new Error('This address has no page channel.'); error.gone = true; throw error;
+    }
+    const answer = await response.json();
+    received = true;
+    if (verb === 'reply' && response.ok && (!answer || answer.ok !== false) && !answer?.receipt) throw new Error(notTaken);
+    if (verb === 'reply' && response.status === 400 && answer && answer.code === 'bad_request') throw new Error("This Ship of Tools has no reply yet; answer in the session's pane.");
+    if (!response.ok || !answer || answer.ok !== true) {
+      const error = new Error(answer && answer.error || (answer && answer.code === 'no_page' ? 'This session has no decision page.' :
+        answer && answer.code === 'page_outside' ? "The decision page is outside this session's workspace." :
+        answer && answer.code === 'not_a_row' ? 'The session is gone.' : 'Ship of Tools refused this page action.'));
+      error.checkReply = response.status === 503 && answer && answer.code === 'handler_timeout';
+      error.noReplyScope = verb === 'reply' && response.status === 403 && answer && answer.code === 'no_reply_scope';
+      throw error;
+    }
+    if (verb === 'states' ? !Array.isArray(answer.rows) : verb === 'reply' ?
+      !(response.status === 200 && answer.receipt) : response.status !== 202) {
+      const error = new Error('Ship of Tools returned an unexpected page response.');
+      error.checkReply = verb === 'reply';
+      throw error;
+    }
+    return answer;
+  } catch (error) {
+    if (verb === 'reply' && !received) error.checkReply = true;
+    if (error.name === 'AbortError') {
+      const timeout = new Error('Ship of Tools did not answer in time.');
+      timeout.checkReply = error.checkReply;
+      throw timeout;
+    }
+    throw error;
+  } finally { clearTimeout(timer); }
+};
+const element = (tag, cls, text) => {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined) node.textContent = text;
+  return node;
+};
+const setText = (node, text) => { if (node.textContent !== text) node.textContent = text; };
+const replyBytes = (text) => new TextEncoder().encode(text).length;
+const optionReply = (option) => {
+  const text = ('(' + option.key + ') ' + option.text).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ').replace(/ +/g, ' ').trim();
+  if (replyBytes(text) <= 500) return text;
+  let clipped = '', bytes = replyBytes('…');
+  for (const char of text) {
+    const size = replyBytes(char);
+    if (bytes + size > 500) break;
+    clipped += char; bytes += size;
+  }
+  return clipped + '…';
+};
+const DISMISS = 'Dismissed: drop this question, take no action on it, and stamp idle.';
+const editable = (node) => !!node && (/^(INPUT|TEXTAREA|SELECT)$/.test(node.tagName) && node.type !== 'checkbox' || node.isContentEditable);
+// person: () => the name of the person the page belongs to, or ''
+const createList = ({ blocked: blockedGroup, prompts, promptCards, empty, scrollRoot = null, reply = false, onCount = () => {}, isActive = () => true,
+  person = () => '', snapshotTitle = 'Ship of Tools has not answered yet' }) => {
+  const cards = new Map(), answered = new Map(), pendingCards = new Set();
+  let live = false, latestRows = [], latestState = {}, direct = false, scopeRefused = false, freshStates = 0;
+  let current = null, visible = [];
+  const cardControls = (card) => Array.from(card.node.querySelectorAll('button, input, textarea, select, a[href], [tabindex]'))
+    .filter((node) => node.tabIndex >= 0 && !node.matches(':disabled') && node.getClientRects().length &&
+      getComputedStyle(node).visibility === 'visible');
+  const focusCurrent = () => {
+    const target = current ? cardControls(current)[0] || current.node : empty;
+    target.focus({ preventScroll: true });
+    (current ? current.node : empty).scrollIntoView({ block: 'nearest' });
+  };
+  const selectCurrent = (card, focus = true) => {
+    current = card || null;
+    for (const item of cards.values()) item.node.classList.toggle('current', item === current);
+    if (focus && isActive()) focusCurrent();
+  };
+  const activate = () => selectCurrent(visible[0]);
+  const move = (step) => {
+    if (!current) return activate();
+    selectCurrent(visible[Math.max(0, Math.min(visible.length - 1, visible.indexOf(current) + step))]);
+  };
+  const confineTab = (event) => {
+    if (event.key !== 'Tab' || event.ctrlKey || event.altKey || event.metaKey || event.isComposing || !isActive()) return false;
+    event.preventDefault(); event.stopPropagation();
+    if (!current) { activate(); return true; }
+    const items = cardControls(current), index = items.indexOf(event.target);
+    if (items.length) items[index < 0 ? 0 : (index + (event.shiftKey ? items.length - 1 : 1)) % items.length].focus();
+    else focusCurrent();
+    return true;
+  };
+  empty.tabIndex = -1;
+  window.addEventListener('keydown', (event) => {
+    if (event.defaultPrevented || event.isComposing || !isActive()) return;
+    if (confineTab(event)) return;
+    const target = event.target, inReply = current && target === current.input;
+    if (editable(target) && !inReply) return;
+    // Ctrl with the left or right arrow on a card is the Queue's: its drawer (queue.js) says what the right one does
+    if (current && !inReply && event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey && ['ArrowRight', 'ArrowLeft'].includes(event.key)) {
+      event.preventDefault(); event.stopPropagation(); return;
+    }
+    if (event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey && ['ArrowDown', 'ArrowUp'].includes(event.key)) {
+      event.preventDefault(); move(event.key === 'ArrowDown' ? 1 : -1); return;
+    }
+    if (!current || event.ctrlKey || event.altKey || event.metaKey) return;
+    if (event.key === 'Escape' && inReply) {
+      event.preventDefault(); event.stopPropagation(); focusCurrent();
+    } else if (event.key === 'Enter' && target === current.check && !current.check.disabled) {
+      event.preventDefault(); clearNotice(current); current.check.checked = !current.check.checked; controls(current);
+    } else if (event.key.toLowerCase() === 'd' && !inReply && !event.repeat) {
+      event.preventDefault(); current.dismiss.click();
+    }
+  }, true);
+  const noScopeNote = 'This page was opened with no right to answer: go to the session and answer there.';
+  const snapshotNote = "Answer in the session's pane.";
+  const decisionRequest = "Please make one HTML file in this project's folder that says what you ask, the options and what each costs, then stamp blocked again with the same question and Page: <its absolute path>.";
+  // The words a yes or no question begins with, after the person's name where a session wrote it: the whole name of the
+  // record, or its first word.
+  const asksYes = (text) => {
+    const whole = String(person() || '').trim(), names = [whole, whole.split(/\s+/)[0]].filter(Boolean).map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    return new RegExp('^\\s*' + (names.length ? '(?:(?:' + names.join('|') + '),\\s*)?' : '') + '(?:May|Can|Could|Shall|Should|Do|Does|Did|Is|Are|Was|Will|Would|OK|Okay|Proceed|Ready)\\b', 'i').test(text) && !/ or /i.test(text);
+  };
+  const gateHint = 'Tick “I understand” first (Space).';
+  const answerReady = (card) => live && direct && !card.busy && !card.pending;
+  const gated = (card) => answerReady(card) && !!card.caution && !card.check.checked;
+  const canAnswer = (card) => answerReady(card) && !gated(card);
+  const controls = (card) => {
+    card.dismiss.disabled = !live || !direct || card.busy || !!card.pending;
+    card.goto.disabled = !live || card.busy;
+    card.open.disabled = !live || card.busy || (!card.page && (!direct || card.making || !!card.pending));
+    // The "I understand" tick guards the answer buttons, where one stray click would count. A typed reply takes no tick:
+    // writing and sending it is deliberate already.
+    for (const control of [card.input, card.send]) {
+      control.disabled = !answerReady(card);
+      control.setAttribute('aria-disabled', String(!answerReady(card)));
+    }
+    for (const control of card.options.querySelectorAll('button')) {
+      control.disabled = !answerReady(card);
+      control.setAttribute('aria-disabled', String(!canAnswer(card)));
+    }
+    if (!gated(card) && card.feedback.textContent === gateHint) card.feedback.textContent = '';
+    card.check.disabled = !live || !direct || card.busy || !!card.pending;
+  };
+  const clearNotice = (card) => { card.notice.hidden = true; card.notice.textContent = ''; };
+  const showNotice = (card, text, unknown = false) => {
+    clearTimeout(card.resultTimer);
+    card.result.textContent = card.feedback.textContent = '';
+    card.notice.replaceChildren(element('strong', '', unknown ? 'Not sure it arrived:' : 'Not sent:'),
+      document.createTextNode(' ' + text));
+    card.notice.hidden = false;
+  };
+  const showResult = (card, text, error = false, persist = false) => {
+    if (error) { showNotice(card, text); return; }
+    clearTimeout(card.resultTimer);
+    card.result.textContent = card.feedback.textContent = '';
+    const target = /^(Sent to |Held:)/.test(text) ? card.result : card.feedback;
+    target.textContent = text;
+    if (!persist) card.resultTimer = setTimeout(() => { target.textContent = ''; }, 6000);
+  };
+  const blockGate = (card) => {
+    if (!gated(card)) return false;
+    clearNotice(card);
+    showResult(card, gateHint, false, true);
+    card.check.focus();
+    return true;
+  };
+  const act = async (card, verb, text) => {
+    if (!live || card.busy) return;
+    clearNotice(card);
+    card.busy = true;
+    controls(card);
+    showResult(card, 'Opening…');
+    try {
+      await channel(verb, card.handle, text);
+      showResult(card, verb === 'goto' ? 'Opening ' + (card.row || card.handle) + ' in Ship of Tools' : 'Opening full context in Ship of Tools');
+    } catch (error) { showResult(card, error.message, true); }
+    finally { card.busy = false; controls(card); }
+  };
+  // Only a correlated receipt can accept an answer.
+  const accept = (card, pending, receipt) => {
+    clearTimeout(pending.timer);
+    const outcome = receipt && receipt.request_id === pending.id && receipt.handle === card.handle ? receipt.outcome : 'unknown';
+    card.pending = null;
+    pendingCards.delete(card);
+    clearNotice(card);
+    if (outcome === 'held') {
+      pending.outcome = 'held'; pending.heldAtState = freshStates; card.pending = pending; pendingCards.add(card);
+      showResult(card, 'Held: it goes in when the session is free', false, true);
+    } else if (outcome === 'refused') {
+      if (!pending.hide) card.making = false;
+      showNotice(card, refusal(receipt.detail));
+    } else if (outcome === 'error') {
+      if (!pending.hide) card.making = false;
+      showNotice(card, String(receipt.error || receipt.detail || 'Ship of Tools could not send this reply.'));
+    } else if (outcome !== 'sent') {
+      if (!pending.hide) card.making = false;
+      showNotice(card, "look at the session's pane.", true);
+    } else {
+      showResult(card, 'Sent to ' + card.handle + '.', false, true);
+      if (pending.hide && cards.get(card.handle) === card && card.statusAt === pending.statusAt) {
+        const previous = answered.get(card.handle);
+        if (previous) clearTimeout(previous.timer);
+        const sent = { statusAt: pending.statusAt, until: Date.now() + 30000 };
+        sent.timer = setTimeout(() => render(latestRows, live), 30000);
+        answered.set(card.handle, sent);
+      }
+    }
+    const accepted = outcome === 'sent' || outcome === 'held';
+    if (!pending.hide && accepted) card.making = !card.page;
+    controls(card);
+    return accepted;
+  };
+  const answer = async (card, text, hide = true, ungated = false) => {
+    if (!answerReady(card) || (hide && !ungated && blockGate(card))) return;
+    clearNotice(card);
+    const pending = { id: requestId(), statusAt: card.statusAt, row: { ...card.data }, hide, started: Date.now() };
+    const wasDirect = direct;
+    pendingCards.add(card);
+    card.busy = true; controls(card);
+    showResult(card, 'Sending…', false, true);
+    try {
+      const response = await channel('reply', card.handle, text, pending.id);
+      return accept(card, pending, response.receipt);
+    } catch (error) {
+      if (error.noReplyScope) {
+        scopeRefused = true; direct = false;
+        showNotice(card, error.message);
+      } else if (wasDirect && error.checkReply) {
+        card.pending = pending; pending.outcome = 'checking';
+        showResult(card, 'Checking…', false, true);
+        pending.timer = setTimeout(() => {
+          if (card.pending === pending) accept(card, pending, null);
+        }, Math.max(0, 30000 - (Date.now() - pending.started)));
+      } else showResult(card, error.message, true);
+    } finally {
+      card.busy = false;
+      if (!card.pending) pendingCards.delete(card);
+      render(latestRows, live);
+      controls(card);
+    }
+  };
+  const sendReply = async (card) => {
+    if (!answerReady(card)) return;
+    clearNotice(card);
+    const draft = card.input.value, text = draft.replace(/^ +| +$/g, '');
+    const error = !text ? 'Reply must not be empty.' : replyBytes(text) > 512 ? 'Reply must fit in 512 UTF-8 bytes.' :
+      /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(text) ? 'Reply must not contain controls, line separators or invisible formatting characters.' : '';
+    if (error) { showResult(card, error, true); return; }
+    if (await answer(card, text, true, true) && card.input.value === draft) card.input.value = '';
+  };
+  // Dismissing an offered page hides it here only: the session is not waiting on it, so nothing is sent to it.
+  const seenKey = 'waiting-queue-seen-pages';
+  const seenPages = (() => { try { return new Set(JSON.parse(localStorage.getItem(seenKey) || '[]')); } catch (_) { return new Set(); } })();
+  const pageKey = (row) => JSON.stringify([row.handle, offeredPage(row), row.status_at]);
+  // a page comes with a stamp of its own, never the stamp of a question this Queue showed (answered, it is not offered)
+  const questionStamps = new Map();
+  const offered = (row) => !!offeredPage(row) && !seenPages.has(pageKey(row)) && questionStamps.get(row.handle) !== row.status_at;
+  const forgetPage = (card) => {
+    seenPages.add(pageKey(card.data));
+    try { localStorage.setItem(seenKey, JSON.stringify(Array.from(seenPages).slice(-200))); } catch (_) {}
+    render(latestRows, live);
+  };
+  const makeCard = (handle) => {
+    const card = { handle, signature: '', busy: false, making: false };
+    card.node = element('article', 'q');
+    card.node.dataset.handle = handle;
+    card.node.tabIndex = -1;
+    card.node.addEventListener('focusin', () => selectCurrent(card, false));
+    const who = element('div', 'who');
+    who.append(element('span', 'h', handle));
+    card.since = element('span', 's');
+    who.append(card.since);
+    card.question = element('p');
+    card.notice = element('div', 'notice'); card.notice.hidden = true;
+    card.notice.setAttribute('role', 'status');
+    card.feedback = element('div', 'feedback'); card.feedback.setAttribute('role', 'status');
+    card.ack = element('label', 'ack');
+    card.check = element('input'); card.check.type = 'checkbox';
+    card.ackText = element('span');
+    card.ack.append(card.check, card.ackText);
+    card.check.addEventListener('change', () => { clearNotice(card); controls(card); });
+    card.retry = element('div', 'retry');
+    card.options = element('div', 'opts');
+    card.goto = element('button', 'ctx', 'Go to');
+    card.open = element('button', 'ctx', 'Make decision page');
+    card.goto.type = card.open.type = 'button';
+    card.goto.addEventListener('click', () => act(card, 'goto'));
+    card.open.addEventListener('click', () => card.page ? act(card, 'open') : !card.making && answer(card, decisionRequest, false));
+    const actions = element('div', 'acts');
+    card.dismiss = element('button', 'ctx dismiss', 'Dismiss'); card.dismiss.type = 'button';
+    card.dismiss.addEventListener('click', () => card.offered ? forgetPage(card) : answer(card, DISMISS, true, true));
+    actions.append(card.goto, card.open, card.dismiss);
+    const field = card.field = element('div', 'reply');
+    card.input = element('input');
+    card.input.type = 'text';
+    card.input.placeholder = 'Your reply';
+    card.input.setAttribute('aria-label', 'Reply to ' + handle);
+    card.input.disabled = true;
+    card.send = element('button', 'ctx', 'Send');
+    card.send.type = 'button';
+    card.send.addEventListener('click', () => sendReply(card));
+    card.input.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); sendReply(card); }
+    });
+    field.append(card.input, card.send);
+    card.note = element('div', 'reply-note');
+    card.waiting = element('div', 'bg');
+    card.result = element('div', 'result');
+    card.result.setAttribute('role', 'status');
+    card.node.append(who, card.question, card.notice, card.feedback, card.ack, card.retry, card.options, actions);
+    if (reply) card.node.append(field);
+    card.node.append(card.note, card.waiting, card.result);
+    return card;
+  };
+  const updateCard = (card, row) => {
+    card.data = row;
+    card.row = row.row;
+    card.statusAt = row.status_at;
+    const parsed = parseQuestion(row.question || row.summary);
+    card.irreversible = row.irreversible || parsed.irreversible;
+    card.paneOnly = row.paneOnly || parsed.paneOnly;
+    card.caution = [card.irreversible, card.paneOnly].filter(Boolean).join(' ');
+    card.page = row.page || parsed.page;
+    card.offered = !!offeredPage(row);
+    if (card.page) card.making = false;
+    const acknowledgement = JSON.stringify([card.statusAt, parsed.question, card.irreversible, card.paneOnly]);
+    const questionKey = JSON.stringify([row.status_at, row.question || row.summary, row.options, row.recommend, card.irreversible, card.paneOnly]);
+    if (card.questionKey !== questionKey) { clearNotice(card); card.feedback.textContent = ''; card.questionKey = questionKey; }
+    // A new question on a gated card clears the tick and any reply typed for the old question.
+    if (card.acknowledgement !== acknowledgement) {
+      card.check.checked = false;
+      if (card.caution) card.input.value = '';
+      card.acknowledgement = acknowledgement;
+    }
+    card.ack.hidden = !card.caution;
+    setText(card.ackText, 'I understand: ' + card.caution);
+    const sent = answered.get(card.handle);
+    card.retry.hidden = !sent || Date.now() < sent.until;
+    setText(card.retry, 'Not picked up yet: answer again or use Go to.');
+    card.node.classList.toggle('prompt', row.state !== 'blocked' && !card.offered);
+    card.node.classList.toggle('offered', card.offered);
+    const stamp = row.status_at || row.last_seen;
+    setText(card.since, (row.host || 'unknown host') + (card.offered ? ' · page sent ' : ' · waiting since ') + localTime(stamp) + ' (' + age(stamp) + ')');
+    setText(card.question, parsed.question || 'Waiting for your attention.');
+    const options = (Array.isArray(row.options) ? row.options : parsed.options).slice().sort((a, b) => String(a.key).localeCompare(String(b.key)));
+    const approve = asksYes(card.question.textContent);
+    const answers = card.offered ? [] : options.length ? options : approve ? [null] : [];   // an offered page asks nothing
+    const signature = JSON.stringify([answers, row.recommend]);
+    if (card.signature !== signature) {
+      card.signature = signature;
+      card.options.replaceChildren(...answers.map((option) => {
+        const recommended = option && option.key === row.recommend;
+        const chip = element('button', 'opt' + (recommended ? ' rec' : ''), option ? option.key + ' ' + option.text + (recommended ? ' · recommended' : '') : 'Approve');
+        chip.type = 'button';
+        chip.addEventListener('click', () => answer(card, option ? optionReply(option) : 'approve'));
+        return chip;
+      }));
+    }
+    card.options.hidden = !answers.length;
+    setText(card.open, card.page ? card.offered ? 'Open page' : 'Open decision page' : card.making ? 'Making the page…' : 'Make decision page');
+    controls(card);
+    card.goto.title = card.dismiss.title = live ? '' : snapshotTitle;
+    card.open.title = live ? card.open.textContent + (card.page ? ' (Ctrl+→)' : '') : snapshotTitle;
+    card.input.title = card.send.title = live ? '' : snapshotNote;
+    card.check.title = live ? '' : snapshotNote;
+    for (const chip of card.options.querySelectorAll('button')) chip.title = live ? '' : snapshotNote;
+    setText(card.note, live ? direct ? 'Your click is the answer; it goes straight to the session.' : noScopeNote : snapshotNote);
+    setText(card.waiting, row.waiting ? 'Meanwhile: ' + row.waiting : '');
+    card.waiting.hidden = !row.waiting;
+  };
+  const render = (rows, isLive, state) => {
+    const previous = current, previousIndex = visible.indexOf(current), previousOrder = visible;
+    const freshState = state && state !== latestState;
+    live = isLive; latestRows = rows;
+    if (state) latestState = state;
+    direct = live && !scopeRefused && latestState.reply_scope && latestState.reply_scope.scope === 'all';
+    if (live && freshState) freshStates++;
+    if (live && freshState) for (const card of Array.from(pendingCards)) {
+      const pending = card.pending;
+      if (!pending) continue;
+      const receipt = (state.replies || []).find((item) => item.request_id === pending.id && item.handle === card.handle);
+      if (receipt) accept(card, pending, receipt);
+      // Allow one in-flight poll before a missing receipt can prove a held answer vanished.
+      else if ((pending.outcome === 'held' && freshStates - pending.heldAtState >= 2) ||
+        (pending.outcome === 'checking' && Date.now() - pending.started >= 30000)) accept(card, pending, null);
+    }
+    // Keep each card and reply input alive. Restore the visible card's offset if rows above it changed.
+    const scroll = { x: window.scrollX, y: scrollRoot ? scrollRoot.scrollTop : window.scrollY };
+    const edge = scrollRoot ? scrollRoot.getBoundingClientRect().top : 0;
+    const anchor = Array.from((scrollRoot || document).querySelectorAll('.q')).find((node) => node.getBoundingClientRect().bottom > edge);
+    const top = anchor ? anchor.getBoundingClientRect().top : 0;
+    const focused = document.activeElement;
+    const selection = focused instanceof HTMLInputElement && focused.type === 'text' ? [focused.selectionStart, focused.selectionEnd, focused.selectionDirection] : null;
+    const stamp = (row) => Date.parse(row.status_at || row.last_seen) || 0;
+    for (const row of rows) if (row.state === 'blocked') questionStamps.set(row.handle, row.status_at);
+    const allWaiting = rows.filter((row) => ['blocked', 'prompt', 'dialog'].includes(row.state) || offered(row) || cards.get(row.handle)?.pending)
+      .map((row) => cards.get(row.handle)?.pending ? cards.get(row.handle).pending.row : row)
+      .sort((a, b) => stamp(b) - stamp(a) || String(a.handle).localeCompare(String(b.handle)));   // newest first
+    const present = new Set(allWaiting.map((row) => row.handle));
+    for (const [handle, sent] of answered) {
+      if (!allWaiting.some((row) => row.handle === handle && row.status_at === sent.statusAt)) {
+        clearTimeout(sent.timer); answered.delete(handle);
+      }
+    }
+    const waiting = allWaiting.filter((row) => !answered.has(row.handle) || Date.now() >= answered.get(row.handle).until);
+    for (const [handle, card] of cards) {
+      if (!present.has(handle)) { clearTimeout(card.resultTimer); card.node.remove(); cards.delete(handle); }
+    }
+    for (const row of allWaiting) {
+      if (!waiting.includes(row) && cards.has(row.handle)) cards.get(row.handle).node.remove();
+    }
+    for (const group of [blockedGroup, promptCards]) {
+      let cursor = group.firstChild;
+      for (const row of waiting.filter((row) => (row.state === 'blocked' || offered(row)) === (group === blockedGroup))) {
+        if (!cards.has(row.handle)) cards.set(row.handle, makeCard(row.handle));
+        const card = cards.get(row.handle);
+        updateCard(card, row);
+        if (card.node !== cursor) group.insertBefore(card.node, cursor);
+        cursor = card.node.nextSibling;
+      }
+    }
+    const blocked = waiting.filter((row) => row.state === 'blocked' || offered(row)).length;
+    prompts.hidden = waiting.length === blocked;
+    empty.hidden = waiting.length !== 0;
+    onCount(waiting.length);
+    if (focused && focused.isConnected && document.activeElement !== focused) {
+      focused.focus({ preventScroll: true });
+      if (selection) focused.setSelectionRange(...selection);
+    }
+    if (scroll.y) {
+      const shift = anchor && anchor.isConnected ? anchor.getBoundingClientRect().top - top : 0;
+      if (scrollRoot) scrollRoot.scrollTop = anchor && anchor.isConnected ? scrollRoot.scrollTop + shift : scroll.y;
+      else window.scrollTo(scroll.x, anchor && anchor.isConnected ? window.scrollY + shift : scroll.y);
+    }
+    visible = waiting.map((row) => cards.get(row.handle));
+    const lostCurrent = !visible.includes(previous);
+    const successor = previousOrder.slice(previousIndex + 1).find((card) => visible.includes(card)) ||
+      previousOrder.slice(0, previousIndex).reverse().find((card) => visible.includes(card)) || visible[0];
+    selectCurrent(lostCurrent ? successor : previous, false);
+    if (isActive() && (lostCurrent || (current && focused === current.node))) focusCurrent();
+    return waiting.length;
+  };
+  return { render, activate };
+};
+window.WaitingQueue = { parseQuestion, offeredPage, localTime, age, channel, createList };
+})();

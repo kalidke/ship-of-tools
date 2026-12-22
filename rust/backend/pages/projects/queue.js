@@ -1,0 +1,133 @@
+// The Queue on the projects page: the questions sessions wait on (queue-common.js, window.WaitingQueue), as a drawer on
+// the left over the skin's screens, in its own look (base.css). The page owns it and the skin does not know
+// it: the page gives the skin a button for the bar (the Queue and its count) and a key to say in its line of keys (Q), and
+// tells the skin the room the drawer takes, so that the line of cards and a project use the room beside it.
+// Q opens and closes it, and Escape closes it, unless the keys are in the skin while the skin has something of its own open
+// (its task list, a form, its list of keys), which Escape closes first. The Queue's own keys act while the keys are in it:
+// Tab among a card's controls, Ctrl+ArrowUp and Ctrl+ArrowDown between cards, Ctrl+ArrowRight to open the card's decision
+// page as its button does (in Ship of Tools), D to dismiss. The skin's letter keys
+// pressed in the Queue (T, N, ?) are passed to the skin.
+// Its rows are the answer of the page's own channel, asked every 3 s. A decision page opens in Ship of Tools and not in this
+// page, whose content policy frames nothing.
+//   window.ProjectsQueue.mount({ frame, root, skin, host, redraw, source, title, person, onRows, projects })
+//     frame     the element the skin's root stands in, positioned; the drawer is put in it, below the skin's bar
+//     root      the skin's root;  skin  the skin (its room, key, layered, top and focusKeys);  host  the skin's host
+//     redraw    the page's own redraw, after the button is given to the skin
+//     source    (live, missed, gone) => the sentence at the Queue's top (gone: the page's address has no channel)
+//     person    () => the person's name, for a question that begins with it
+//     title     what a disabled answer says while the Queue is not live
+//     onRows    (rows, live) => called each time the Queue has drawn its rows, for a page that shows the sessions too
+//     projects  () => the projects' answer the page drew, so that inside a project the Queue holds that project's rows
+//   -> a Promise of the Queue ({ open(on), isOpen, drawer, button }), or null when queue-common.js is not there
+(() => {
+'use strict';
+const make = (tag, attrs = {}) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
+const editable = (t) => !!(t && t.matches && t.matches('input, select, textarea, [contenteditable]:not([contenteditable="false"])'));
+
+async function mount(o) {
+  if (!window.WaitingQueue) return null;
+  const WQ = window.WaitingQueue, { frame, root, skin, host } = o;
+  // the drawer, with the ids its look is written for (base.css)
+  const drawer = make('aside', { id: 'queue-drawer', 'aria-labelledby': 'queue-heading' });
+  drawer.hidden = true;
+  drawer.innerHTML = '<header><h2 id="queue-heading" tabindex="-1">Queue</h2><button type="button" id="queue-close" aria-label="Close the Queue" title="Close (Q or Esc)">&#215;</button></header>'
+    + '<div id="queue-body"><p id="queue-source" role="status"></p><section id="queue-blocked" aria-label="Waiting on you"></section><p id="queue-empty" hidden>The Queue is empty.</p>'
+    + '<section id="queue-prompts" hidden><h3 id="queue-prompt-heading">Stuck on a prompt</h3><div id="queue-prompt-cards"></div></section></div>';
+  frame.classList.add('lq-frame');
+  frame.appendChild(drawer);
+  const $ = (id) => drawer.querySelector('#' + id);
+  // its button, for the skin's bar: the Queue, how many wait, and its key
+  const button = make('button', { type: 'button', class: 'lq-b', 'aria-controls': 'queue-drawer', 'aria-expanded': 'false', title: 'The Queue: what waits on you (Q)' });
+  // inside a project the count is that project's, and the button says so beside it
+  button.innerHTML = 'Queue<span class="lq-n">0</span><span class="lq-s" hidden>in this project</span><kbd>Q</kbd>';
+  const count = button.querySelector('.lq-n');
+  // the Queue's keys act while the keys are in it (or nowhere); the skin's act while they are in the skin
+  const active = () => !drawer.hidden && (drawer.contains(document.activeElement) || !document.activeElement || document.activeElement === document.body);
+  const list = WQ.createList({ blocked: $('queue-blocked'), prompts: $('queue-prompts'), promptCards: $('queue-prompt-cards'), empty: $('queue-empty'),
+    scrollRoot: $('queue-body'), reply: true, isActive: active, snapshotTitle: o.title || '', person: o.person, onCount: (n) => { count.textContent = String(n); } });
+  const Q = { rows: null, state: {}, missed: 0, gone: false };
+  // Inside a project the Queue holds that project's questions alone: those of the sessions of the project in front and of
+  // its subprojects, a session being tied to a project by the repository's name. On the home page it holds everything.
+  let scopeId = '';
+  function scopeNow() {
+    if (!o.projects || skin.screen !== 'project') return null;
+    const all = (o.projects() || {}).projects || {}, here = Object.values(all).find((x) => x.here); if (!here) return null;
+    const names = new Set(), seen = new Set();
+    const add = (id) => { const p = all[id]; if (!p || seen.has(id)) return; seen.add(id); names.add(String(p.name).toLowerCase()); for (const q of p.parts || []) add(q.id); };
+    add(here.id);
+    return { id: here.id, name: here.name, has: (row) => names.has(String(row.repo || '').toLowerCase()) };
+  }
+  function render() {
+    const body = $('queue-body'), anchor = body.querySelector('.q'), top = anchor ? anchor.getBoundingClientRect().top : 0;
+    const sc = scopeNow(), every = rowsNow();
+    scopeId = sc ? sc.id : '';
+    button.querySelector('.lq-s').hidden = !sc;
+    list.render(sc ? every.filter(sc.has) : every, !!Q.rows, Q.state);
+    $('queue-empty').textContent = !Q.rows ? 'No question to show.' : sc ? 'Nothing waits on you in this project.' : 'The Queue is empty.';
+    const base = o.source(!!Q.rows, Q.missed, Q.gone);
+    const s = $('queue-source'); s.textContent = sc ? `${sc.name}: what waits on you in this project. On the home page the Queue holds everything that waits on you.${base ? ' ' + base : ''}`
+      : `What waits on you: the questions sessions have asked and cannot go on without.${base ? ' ' + base : ''}`; s.hidden = !s.textContent;
+    if (body.scrollTop && anchor) body.scrollTop += anchor.getBoundingClientRect().top - top;
+    if (o.onRows) o.onRows(rowsNow(), !!Q.rows);   // the page may show the same sessions elsewhere (on its cards)
+  }
+  const rowsNow = () => (Q.rows ? [...Q.rows.values()] : []);
+  // the page's own channel: asked every 3 s once it answers, every 30 s until then; an address with no channel is not
+  // asked again; a hidden page asks nothing, and asks at once when shown
+  let timer = 0, asking = false;
+  async function ask() {
+    if (Q.gone || asking || document.hidden) return;
+    asking = true; clearTimeout(timer);
+    try { const a = await WQ.channel('states'); Q.state = a; Q.rows = new Map(a.rows.map((r) => [r.handle, r])); Q.missed = 0; }
+    catch (err) { Q.missed++; if (err.gone) { Q.rows = null; Q.gone = true; } }
+    asking = false;
+    render();
+    if (!Q.gone && !document.hidden) timer = setTimeout(ask, Q.rows ? 3000 : 30000);
+  }
+  document.addEventListener('visibilitychange', () => { clearTimeout(timer); timer = 0; if (!document.hidden) ask(); });
+  // below the skin's bar, beside its screens
+  const place = () => { const r = root.getBoundingClientRect(), f = frame.getBoundingClientRect(); drawer.style.top = `${Math.max(0, r.top - f.top + skin.top)}px`; };
+  // each time the skin has drawn: the drawer's place, and its rows again when the project in front changed
+  new MutationObserver(() => { place(); const sc = scopeNow(); if ((sc ? sc.id : '') !== scopeId) render(); }).observe(root, { attributes: true, attributeFilter: ['data-drawn'] });
+  window.addEventListener('resize', place);
+  let before = null;   // where the keys were when the Queue opened, to give them back
+  function open(on) {
+    if (on === !drawer.hidden) return;
+    if (on) before = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
+    drawer.hidden = !on;
+    button.setAttribute('aria-expanded', String(on)); button.classList.toggle('on', on);
+    place();
+    skin.room({ left: on ? drawer.getBoundingClientRect().width : 0 });
+    if (on) { render(); $('queue-heading').focus({ preventScroll: true }); list.activate(); return; }
+    const lost = !document.activeElement || document.activeElement === document.body || drawer.contains(document.activeElement);
+    const back = before && before.isConnected && before.getClientRects().length ? before : null, was = before;
+    before = null;
+    if (!lost) return;
+    // where the keys were; if the skin drew that place again meanwhile, the skin puts them back; else the Queue's button
+    if (back) back.focus({ preventScroll: true });
+    else if (!(was && skin.focusKeys && skin.focusKeys()) && button.isConnected) button.focus({ preventScroll: true });
+  }
+  button.addEventListener('click', () => open(drawer.hidden));
+  $('queue-close').addEventListener('click', () => open(false));
+  // after the Queue's own keys (its listener came first), before the skin's
+  window.addEventListener('keydown', (e) => {
+    // Ctrl+ArrowRight, which the Queue has taken for itself (a card is current and no reply is typed): the button of the
+    // current card that names the key, where the card has a page
+    if (e.defaultPrevented && e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && !e.repeat && e.key === 'ArrowRight' && active()) {
+      const b = [...drawer.querySelectorAll('.q.current .acts button')].find((x) => x.title.endsWith('(Ctrl+\u2192)')); if (b) b.click(); return;
+    }
+    if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.altKey || e.metaKey) return;
+    const t = e.target, typing = editable(t), inQueue = drawer.contains(t);
+    if ((e.key === 'q' || e.key === 'Q') && !typing) { e.preventDefault(); if (!e.repeat) open(drawer.hidden); return; }
+    if (e.key === 'Escape' && !drawer.hidden && (inQueue || (!typing && !skin.layered))) { e.preventDefault(); open(false); return; }
+    if (inQueue && !typing && e.key.length === 1 && /[a-z?]/i.test(e.key) && e.key.toLowerCase() !== 'd') skin.key(e);
+  }, true);
+  host.bar = [button];
+  host.keys = [['Q', 'Queue']];
+  render();
+  ask();
+  o.redraw();
+  place();
+  return { open, get isOpen() { return !drawer.hidden; }, drawer, button, render, rows: rowsNow, get live() { return !!Q.rows; } };
+}
+window.ProjectsQueue = { mount };
+})();
