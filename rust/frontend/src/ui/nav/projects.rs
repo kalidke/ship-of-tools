@@ -3,22 +3,60 @@
 
 use super::*;
 use crate::net::transport::{ProjectsRead, SharedProjectsReply};
-use std::collections::HashSet;
+use sot_protocol::ProjectRef;
+use std::collections::{HashMap, HashSet};
 
 /// The root row's id. Every id of the mode begins `projects:`.
 pub(in crate::ui) const ROOT_ID: &str = "projects:";
 const OTHERS_ID: &str = "projects:others";
 pub(super) const SANDBOX_ID: &str = "projects:sandbox";
 
+/// What a group row's id adds to its node's.
+const SUBPROJECTS: &str = "#subprojects";
+const CHATS: &str = "#chats";
+
 /// The scope of a project row: under the person's top level, or under `Others`.
 const TOP: &str = "t";
 const OTHER: &str = "o";
 
-/// One computer's part of the Sandbox: its row and the rows of the sessions it lists.
+/// One computer the window lists sessions of, with its sessions in its list's order.
 #[derive(Clone)]
 pub(in crate::ui) struct Computer {
+    pub(in crate::ui) host: HostKey,
+    /// The name the window shows the computer by (`host_label`).
+    pub(in crate::ui) name: String,
+    /// The computer is the hub.
+    pub(in crate::ui) hub: bool,
+    /// Its row in the Sandbox.
     pub(in crate::ui) row: TreeNode,
-    pub(in crate::ui) sessions: Vec<TreeNode>,
+    pub(in crate::ui) sessions: Vec<Listed>,
+}
+
+/// One session a computer lists: its row as the Sessions tree draws it, the project its daemon keeps for it, and whether it
+/// is that project's chat.
+#[derive(Clone)]
+pub(in crate::ui) struct Listed {
+    pub(in crate::ui) node: TreeNode,
+    pub(in crate::ui) project: Option<ProjectRef>,
+    pub(in crate::ui) chat: bool,
+}
+
+/// Where a session is listed.
+#[derive(Debug, PartialEq, Eq)]
+pub(in crate::ui) enum Place<'a> {
+    /// Under this node's `Chats`, at every row of the node.
+    Project(&'a str),
+    /// In the Sandbox; `not_seen` when its project is one the held tree does not list.
+    Sandbox { not_seen: bool },
+}
+
+/// Where a session with this project is listed, by the held tree (`None` while none is): the one decision.
+pub(in crate::ui) fn place_of<'a>(project: Option<&'a ProjectRef>, tree: Option<&ProjectsRead>) -> Place<'a> {
+    match (project, tree) {
+        (Some(p), Some(tree)) if p.workspace == tree.workspace && tree.nodes.contains_key(&p.node) => Place::Project(&p.node),
+        (Some(_), Some(_)) => Place::Sandbox { not_seen: true },
+        _ => Place::Sandbox { not_seen: false },
+    }
 }
 
 /// What the hub's last answer to `shared.projects` said.
@@ -46,10 +84,19 @@ pub(in crate::ui) enum Hub {
     Undialed(String),
 }
 
-/// The hub's last answer. Private fields: only `told` changes it, and the rows are made from it alone.
+/// The hub's last answer, and what the shown session is still owed. Private fields: only `told` changes the answer, and the
+/// rows are made from it and the computers' lists alone.
 #[derive(Default)]
 pub(in crate::ui) struct ProjectsView {
     answer: Answer,
+    owed: Option<Owed>,
+}
+
+/// The shown session has no row yet: the cursor goes to its row at the first rebuild that lists it, and with `keys` its agent
+/// pane then takes the keys. `cursor` is the row the cursor was on; a cursor found on another ends the wait.
+struct Owed {
+    cursor: String,
+    keys: bool,
 }
 
 impl ProjectsView {
@@ -62,11 +109,16 @@ impl ProjectsView {
     }
 
     /// Takes the hub's reply and says whether the rows it makes have changed. `Unchanged` keeps what is held: the copy is at
-    /// the revision the read named, which only a held tree could have sent.
+    /// the revision the read named, which only a held tree could have sent; its suggestions replace those held.
     pub(in crate::ui) fn told(&mut self, reply: SharedProjectsReply) -> bool {
         let answer = match reply {
             SharedProjectsReply::Tree(tree) => Answer::Tree(tree),
-            SharedProjectsReply::Unchanged { .. } => return false,
+            SharedProjectsReply::Unchanged { suggested, .. } => {
+                let Answer::Tree(tree) = &mut self.answer else { return false };
+                let changed = tree.suggested != suggested;
+                tree.suggested = suggested;
+                return changed;
+            }
             SharedProjectsReply::Unsupported => Answer::Unsupported,
             SharedProjectsReply::NotJoined(words) => Answer::NotJoined(words),
             SharedProjectsReply::Refused(words) => Answer::Refused(words),
@@ -94,24 +146,30 @@ impl ProjectsView {
         (!words.is_empty()).then(|| words.join(" · "))
     }
 
+    /// The tree the rows are made from: the held answer, when it is a tree and the window dials the hub.
+    fn tree(&self, hub: &Hub) -> Option<&ProjectsRead> {
+        match (&self.answer, hub) {
+            (Answer::Tree(tree), Hub::Up | Hub::Down(_)) => Some(tree),
+            _ => None,
+        }
+    }
+
     /// The tree's rows, whole, in order: the root with its status words; the top level in the answer's order; `Others`
-    /// holding the answer's others; the Sandbox holding `sandbox`. Rows are made only for what the person has opened
+    /// holding the answer's others; the Sandbox. Each session of `computers` is listed where `place_of` says: under its
+    /// project's `Chats`, or in the Sandbox. Rows are made only for what the person has opened
     /// (`open`, by row id), and a row's id is its path from the top, so a node open in two places keeps two
     /// cursors apart and a cycle in the answer is never followed beyond what is open. `hub` is the hub's state: a hub the
     /// window does not dial replaces the status words and drops the tree, a hub whose connection is down keeps a held tree
     /// and says it may be out of date; either way the Sandbox is left alone.
-    pub(in crate::ui) fn rows(&self, hub: &Hub, open: &HashSet<String>, sandbox: Vec<Computer>) -> Vec<TreeRow> {
+    pub(in crate::ui) fn rows(&self, hub: &Hub, open: &HashSet<String>, computers: Vec<Computer>) -> Vec<TreeRow> {
         let root = self.status(hub).map_or_else(|| "Projects".to_string(), |status| format!("Projects · {status}"));
         let mut rows = vec![row(plain(ROOT_ID, "projects", root, true), 0, open)];
         if !open.contains(ROOT_ID) {
             return rows;
         }
-        let tree = match (&self.answer, hub) {
-            (Answer::Tree(tree), Hub::Up | Hub::Down(_)) => Some(tree),
-            _ => None,
-        };
+        let tree = self.tree(hub);
         if let Some(tree) = tree {
-            let mut walk = Walk { tree, open, rows: &mut rows };
+            let mut walk = Walk { tree, open, placed: placed(tree, &computers), rows: &mut rows };
             for id in distinct(&tree.top, tree) {
                 walk.node(TOP, &mut vec![id], 1);
             }
@@ -125,19 +183,27 @@ impl ProjectsView {
                 }
             }
         }
+        // Sessions of more than one computer are grouped by computer, so a row says whose session it is.
+        let grouped = computers.len() > 1;
+        let sandbox: Vec<(TreeNode, Vec<TreeNode>)> = computers
+            .into_iter()
+            .map(|computer| {
+                let sessions: Vec<TreeNode> = computer.sessions.iter().filter_map(|s| sandbox_row(tree, computer.hub, s)).collect();
+                (computer.row, sessions)
+            })
+            .filter(|(_, sessions)| !sessions.is_empty())
+            .collect();
         let has_sessions = !sandbox.is_empty();
         rows.push(row(plain(SANDBOX_ID, "projects_sandbox", "Sandbox".to_string(), has_sessions), 1, open));
         if has_sessions && open.contains(SANDBOX_ID) {
-            // Sessions of more than one computer are grouped by computer, so a row says whose session it is.
-            let grouped = sandbox.len() > 1;
-            for computer in sandbox {
-                let shown = !grouped || open.contains(&computer.row.id);
+            for (computer, sessions) in sandbox {
+                let shown = !grouped || open.contains(&computer.id);
                 if grouped {
-                    rows.push(TreeRow { node: computer.row, depth: 2, expanded: shown });
+                    rows.push(TreeRow { node: computer, depth: 2, expanded: shown });
                 }
                 if shown {
                     let depth = if grouped { 3 } else { 2 };
-                    rows.extend(computer.sessions.into_iter().map(|node| TreeRow { node, depth, expanded: false }));
+                    rows.extend(sessions.into_iter().map(|node| TreeRow { node, depth, expanded: false }));
                 }
             }
         }
@@ -169,12 +235,108 @@ impl ProjectsView {
         opens.extend((scope == OTHER).then(|| OTHERS_ID.to_string()));
         for above in 1..path.len() {
             let row = node_row_id(scope, &path[..above]);
-            opens.extend([format!("{row}#subprojects"), row]);
+            opens.extend([format!("{row}{SUBPROJECTS}"), row]);
         }
         let row = node_row_id(scope, &path);
         let closed = (!open).then(|| row.clone());
         opens.extend(open.then(|| row.clone()));
         Some(Selection { open: opens, closed, row })
+    }
+}
+
+impl ProjectsView {
+    /// The rows above the first row, in the tree's order, of the session `is` finds among the computers' lists, the last the
+    /// one directly above it: the way to its project's `Chats` by the first path `select` takes, or to its place in the
+    /// Sandbox. `None` where no computer lists it.
+    pub(in crate::ui) fn way_to(&self, hub: &Hub, computers: &[Computer], is: impl Fn(&TreeNode) -> bool) -> Option<Vec<String>> {
+        let (computer, session) = computers.iter().find_map(|c| c.sessions.iter().find(|s| is(&s.node)).map(|s| (c, s)))?;
+        if let Place::Project(node) = place_of(session.project.as_ref(), self.tree(hub)) {
+            let Selection { mut open, row, .. } = self.select(node, true)?;
+            open.push(format!("{row}{CHATS}"));
+            return Some(open);
+        }
+        let grouped = (computers.len() > 1).then(|| computer.row.id.clone());
+        Some([ROOT_ID.to_string(), SANDBOX_ID.to_string()].into_iter().chain(grouped).collect())
+    }
+
+    /// The shown session has no row yet, with the cursor on the row `cursor`: a wait of an earlier one ends.
+    pub(in crate::ui) fn owe(&mut self, cursor: String) {
+        self.owed = Some(Owed { cursor, keys: false });
+    }
+
+    /// The agent pane is to take the keys with the wait: false when nothing is waited for.
+    pub(in crate::ui) fn owe_keys(&mut self) -> bool {
+        self.owed.as_mut().map(|owed| owed.keys = true).is_some()
+    }
+
+    /// The wait goes on with the cursor on `cursor`, and ends where the cursor is on another row than it was. Says whether
+    /// one is held.
+    pub(in crate::ui) fn owes(&mut self, cursor: &str) -> bool {
+        self.owed.take_if(|owed| owed.cursor != cursor);
+        self.owed.is_some()
+    }
+
+    /// The rows were made again, which moved the cursor from `from` to `to` by itself: that is not the person's move.
+    pub(in crate::ui) fn cursor_carried(&mut self, from: &str, to: String) {
+        if let Some(owed) = self.owed.as_mut().filter(|owed| owed.cursor == from) {
+            owed.cursor = to;
+        }
+    }
+
+    /// The wait's end: whether the agent pane was to take the keys.
+    pub(in crate::ui) fn end_wait(&mut self) -> bool {
+        self.owed.take().is_some_and(|owed| owed.keys)
+    }
+}
+
+/// The sessions placed in each node of `tree`, as the node's `Chats` lists them: those marked as its chat first, the hub's
+/// before another computer's, then the others in the computers' order and each computer's own.
+fn placed<'a>(tree: &ProjectsRead, computers: &'a [Computer]) -> HashMap<&'a str, Vec<(&'a Computer, &'a Listed)>> {
+    let mut by_node: HashMap<&str, Vec<(&Computer, &Listed)>> = HashMap::new();
+    for (computer, session) in computers.iter().flat_map(|c| c.sessions.iter().map(move |s| (c, s))) {
+        if let Place::Project(node) = place_of(session.project.as_ref(), Some(tree)) {
+            by_node.entry(node).or_default().push((computer, session));
+        }
+    }
+    for sessions in by_node.values_mut() {
+        sessions.sort_by_key(|(computer, session)| (!session.chat, session.chat && !computer.hub));
+    }
+    by_node
+}
+
+/// A session's row in the Sandbox with the mode's words, or `None` when it is listed under its project.
+fn sandbox_row(tree: Option<&ProjectsRead>, hub: bool, session: &Listed) -> Option<TreeNode> {
+    let Place::Sandbox { not_seen } = place_of(session.project.as_ref(), tree) else { return None };
+    let suggested = tree.and_then(|tree| suggested_node(tree, hub, session).map(|node| format!("suggested {}", node_name(tree, node))));
+    let words = [session.chat.then(|| "chat".to_string()), suggested, not_seen.then(|| "project not seen".to_string())];
+    Some(with_words(&session.node, words.into_iter().flatten().collect()))
+}
+
+/// The node the hub suggests for a session: only for the hub's own session with no project, and a node the tree lists.
+fn suggested_node<'a>(tree: &'a ProjectsRead, hub: bool, session: &Listed) -> Option<&'a str> {
+    let suggestion = tree.suggested.iter().find(|s| hub && session.project.is_none() && s.workspace_id == session.workspace_id())?;
+    tree.nodes.contains_key(&suggestion.node).then_some(suggestion.node.as_str())
+}
+
+/// A node's name, its id when it has none.
+fn node_name<'a>(tree: &'a ProjectsRead, id: &'a str) -> &'a str {
+    tree.nodes.get(id).map(|node| node.name.as_str()).filter(|name| !name.is_empty()).unwrap_or(id)
+}
+
+/// The builder's row with the mode's words after the session's name, before the glance, so that a narrow pane shows them and
+/// the count of new posts still finds the name where the label starts (`session_name_end`).
+fn with_words(row: &TreeNode, words: Vec<String>) -> TreeNode {
+    let mut row = row.clone();
+    if !words.is_empty() {
+        let end = session_name(&row).filter(|name| row.label.starts_with(name)).map_or(row.label.len(), str::len);
+        row.label.insert_str(end, &format!(" · {}", words.join(" · ")));
+    }
+    row
+}
+
+impl Listed {
+    fn workspace_id(&self) -> &str {
+        self.node.payload.get("workspace_id").and_then(|v| v.as_str()).unwrap_or_default()
     }
 }
 
@@ -196,6 +358,14 @@ fn first_path<'a>(tree: &'a ProjectsRead, target: &str, path: &mut Vec<&'a str>,
         }
     }
     None
+}
+
+/// The row that names the project the row at `at` is inside: a node's row and its group rows themselves, and for a session
+/// beneath a group the group's row. `None` on the root, `Others` and the Sandbox and what is beneath it.
+pub(in crate::ui) fn project_row(rows: &[TreeRow], at: usize) -> Option<&TreeRow> {
+    let row = rows.get(at)?;
+    let named = if row.node.kind == "session" { rows[..at].iter().rfind(|r| r.depth < row.depth)? } else { row };
+    matches!(named.node.kind.as_str(), "project" | "project_group").then_some(named)
 }
 
 /// What the cursor's Shift+ArrowLeft and Shift+ArrowRight do on the row at `at` in the Projects tree: `None` when the row
@@ -221,43 +391,61 @@ pub(in crate::ui) fn project_step(rows: &[TreeRow], at: usize, forward: bool) ->
 struct Walk<'a> {
     tree: &'a ProjectsRead,
     open: &'a HashSet<String>,
+    placed: HashMap<&'a str, Vec<(&'a Computer, &'a Listed)>>,
     rows: &'a mut Vec<TreeRow>,
 }
 
 impl<'a> Walk<'a> {
-    /// The row of the node `path` ends at, `depth` deep, and, while its row and its group are open, its parts' rows. A node
-    /// the answer does not hold has no row, and a part it does not hold is not counted.
+    /// The row of the node `path` ends at, `depth` deep, and, while it is open, its two groups' rows, each with its count and
+    /// opening onto its parts or its sessions. A node the answer does not hold has no row, and a part it does not hold is not
+    /// counted.
     fn node(&mut self, scope: &str, path: &mut Vec<&'a str>, depth: usize) {
         let tree: &'a ProjectsRead = self.tree;
         let id = *path.last().expect("a path names a node");
         let Some(node) = tree.nodes.get(id) else { return };
         let parts = distinct(&node.parts, tree);
         let row_id = node_row_id(scope, path);
-        let name = if node.name.is_empty() { id } else { node.name.as_str() };
+        let name = node_name(tree, id);
         let label = if node.kind.is_empty() || node.kind == "project" { name.to_string() } else { format!("{name} · {}", node.kind) };
-        // Every node's row opens; one with no parts has nothing beneath it.
+        // Every node's row opens.
         let mut project = plain(&row_id, "project", label, true);
         project.payload.insert("scope".to_string(), scope.into());
         project.payload.insert("node".to_string(), id.into());
         project.payload.insert("path".to_string(), path.clone().into());
         let opened = self.open.contains(&row_id);
         self.rows.push(TreeRow { node: project, depth, expanded: opened });
-        if !opened || parts.is_empty() {
+        if !opened {
             return;
         }
-        let group_id = format!("{row_id}#subprojects");
-        let mut group = plain(&group_id, "project_group", format!("Subprojects ({})", parts.len()), true);
-        group.payload.insert("scope".to_string(), scope.into());
-        group.payload.insert("path".to_string(), path.clone().into());
-        let group_open = self.open.contains(&group_id);
-        self.rows.push(TreeRow { node: group, depth: depth + 1, expanded: group_open });
-        if group_open {
+        if self.group(format!("{row_id}{SUBPROJECTS}"), format!("Subprojects ({})", parts.len()), !parts.is_empty(), scope, path, depth + 1) {
             for part in parts {
                 path.push(part);
                 self.node(scope, path, depth + 2);
                 path.pop();
             }
         }
+        let chats = self.placed.get(id).cloned().unwrap_or_default();
+        let group_id = format!("{row_id}{CHATS}");
+        if self.group(group_id.clone(), format!("Chats ({}) · only you", chats.len()), !chats.is_empty(), scope, path, depth + 1) {
+            let several = chats.iter().any(|(computer, _)| computer.host != chats[0].0.host);
+            for (computer, session) in chats {
+                let words = [session.chat.then(|| "chat".to_string()), several.then(|| computer.name.clone())];
+                let mut node = with_words(&session.node, words.into_iter().flatten().collect());
+                node.id = format!("{group_id}/{}/{}", segment(&computer.host), segment(session.workspace_id()));
+                self.rows.push(TreeRow { node, depth: depth + 2, expanded: false });
+            }
+        }
+    }
+
+    /// One group row of the node `path` ends at; says whether it is open. A group with nothing in it does not open.
+    fn group(&mut self, id: String, label: String, has_rows: bool, scope: &str, path: &[&str], depth: usize) -> bool {
+        let mut group = plain(&id, "project_group", label, has_rows);
+        group.payload.insert("scope".to_string(), scope.into());
+        group.payload.insert("path".to_string(), path.to_vec().into());
+        let group = row(group, depth, self.open);
+        let expanded = group.expanded;
+        self.rows.push(group);
+        expanded
     }
 }
 

@@ -193,6 +193,8 @@ impl ApplicationHandler for FixturesDriver {
             ("under_the_overview_no_key_reaches_the_hidden_edit_or_the_hidden_agent", State::under_the_overview_no_key_reaches_the_hidden_edit_or_the_hidden_agent),
             ("a_return_to_the_mode_loads_the_page_on_the_address_that_is_true", State::a_return_to_the_mode_loads_the_page_on_the_address_that_is_true),
             ("a_press_takes_the_overviews_keys_and_the_windows_focus_gives_them_back", State::a_press_takes_the_overviews_keys_and_the_windows_focus_gives_them_back),
+            ("a_switch_to_a_placed_session_puts_the_cursor_on_its_first_row_under_its_project", State::a_switch_to_a_placed_session_puts_the_cursor_on_its_first_row_under_its_project),
+            ("a_session_shown_before_it_is_listed_takes_the_cursor_and_the_keys_when_it_is_listed_and_not_after_a_move", State::a_session_shown_before_it_is_listed_takes_the_cursor_and_the_keys_when_it_is_listed_and_not_after_a_move),
         ] {
             if self.outcome.as_ref().is_some_and(|r| r.is_ok()) {
                 let result = match self.app.state.as_mut() {
@@ -337,7 +339,7 @@ fn a_close_request_cuts_in_first(
 }
 
 fn run_state_fixtures(state: &mut State) -> Result<()> {
-    let fixtures: [(&str, fn(&mut State) -> Result<()>); 111] = [
+    let fixtures: [(&str, fn(&mut State) -> Result<()>); 112] = [
         // First: the window's start-up picture is still the preview's.
         (
             "primary_u_over_the_start_picture_says_the_preview_shows_no_file",
@@ -534,6 +536,7 @@ fn run_state_fixtures(state: &mut State) -> Result<()> {
         ("the_overview_follows_the_cursor_through_the_helper_under_x11", State::the_overview_follows_the_cursor_through_the_helper_under_x11),
         ("the_wheel_scrolls_the_pane_a_click_into_the_page_left", State::the_wheel_scrolls_the_pane_a_click_into_the_page_left),
         ("a_click_into_the_home_page_moves_no_focus", State::a_click_into_the_home_page_moves_no_focus),
+        ("under_a_project_the_overview_names_the_project_open_and_the_shown_sessions_row_shows_its_panes", State::under_a_project_the_overview_names_the_project_open_and_the_shown_sessions_row_shows_its_panes),
     ];
     // Every fixture runs and reports; the child fails after the last if any failed.
     let mut failed = Vec::new();

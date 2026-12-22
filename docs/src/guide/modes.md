@@ -38,7 +38,7 @@ those characters stay literal text.
 | `m` | Modules | modules and their definitions (types, functions, macros and submodules), read-only, from `JuliaSyntax.jl` |
 | `s` | Sessions | workspaces — the projects this backend is hosting |
 | `h` | Hosts | the remote hosts you can target |
-| `p` | Projects | the projects of the shared workspace, and a Sandbox holding every session |
+| `p` | Projects | the projects of the shared workspace with your sessions in them, and a Sandbox holding every other session |
 
 Files and Modules navigate the project. Sessions and Hosts navigate the deployment
 surface: which project and which machine. Projects lists the projects of the
@@ -157,15 +157,27 @@ shown in its order; this window only reads it and cannot change it yet. `Others`
 other node you can see, of any type (a paper or an instrument as well as a project), that is not
 under a top-level project, which is why it is not called projects.
 
-The Sandbox holds every session of every computer this
-window is connected to, drawn as the Sessions list draws them, with the same marks; when the
+A project opens onto two rows, each with the number of rows it holds; one that holds none says 0 and does not
+open. `Subprojects` opens onto the projects that are part of it; a project that is part of two is
+listed under each. `Chats` opens onto your sessions that are placed in the project, of every computer
+this window is connected to: first the project's own chat (marked `chat`), then the others. It says
+`only you` because only you see them: which project a session works for is kept by the computer that runs
+the session, and nothing of it goes to the shared workspace. Where the sessions are of more than one
+computer, each row names its computer. A node that is not a project by type, a paper for example, carries its
+type after its name. Everything you open is kept as you leave it when you switch modes.
+
+The Sandbox holds every other session of every computer this window is connected to, drawn as the
+Sessions list draws them, with the same marks; when the
 window lists sessions of more than one computer, the Sandbox opens onto one row for each
 computer, as the Sessions list draws it, and a computer's sessions are under it, so two sessions
-with the same name on two computers are told apart. `Enter` on a session shows it, as it does
-in Sessions mode, and Projects mode stays, as it does at every switch of session made in it. A project opens onto one `Subprojects` row with
-its count, and that onto the projects that are part of it; a project with no parts opens onto nothing; a project that is part of two is
-listed under each. A node that is not a project by type, a paper for example, carries its
-type after its name. Everything you open is kept as you leave it when you switch modes.
+with the same name on two computers are told apart. A session there can say, after its name,
+`suggested` and a project's name: a project points at the session's folder, by the same rule a
+session uses to [find its own project](shared-workspace.md), and it is only a suggestion. The hub gives
+these for its own sessions, when the window reads the projects. `project not seen` means the session is
+placed in a project that is not in the list the hub gave, one you can no longer see for example.
+
+`Enter` on a session shows it, wherever it is listed, and the window stays in Projects mode; `f` shows
+the session's files.
 
 The keys are the tree's own: `ArrowUp` and `ArrowDown` move by row, `ArrowRight` opens a row and,
 on an open one, goes in, `ArrowLeft` closes an open row and otherwise goes to its parent, and
@@ -185,7 +197,7 @@ hub is down (the row says the hub is not connected). If the window had read the 
 connection went down, the tree stays as it was last read and the row adds that it may be out of
 date; the window reads the tree again as soon as the connection is back. The window reads it when
 you enter the mode, when the connection to the hub returns, when the keys leave the overview (below) and after a
-selection the page makes, and at no other time. No session belongs to a project yet, and the mode only
+selection the page makes, and at no other time. The mode only
 reads the workspace; a session reads and changes it with the commands described in
 [Shared workspace](shared-workspace.md).
 
@@ -193,15 +205,16 @@ reads the workspace; a session reads and changes it with the commands described 
 
 Beside the tree, the preview and the agent pane are replaced by one pane, titled `overview`, which shows your
 home page (`[home] page`, [Configuration](../ref/config.md)) a second time, in a web view of its own, and tells it where the
-cursor is. The terminal of the agent pane is not resized and goes on running under it. On the row of the session you are in
-(the Sandbox holds it, and the cursor goes to it when you switch to it or start typing into it) the preview and the agent
-pane show as usual; on every other row the overview shows. It never comes up over a pane you are typing in: while the keys
-are in the agent pane, or in the preview when it was showing, those panes stay, and the overview shows once the keys are
-back in the tree.
+cursor is. The terminal of the agent pane is not resized and goes on running under it. On the row of the session you are in,
+under its project's `Chats` or in the Sandbox, the preview and the agent pane show as usual; on every other row the overview
+shows. The cursor goes to that row when you switch to the session or start typing into it. The overview never comes up over a pane
+you are typing in: while the keys are in the agent pane, or in the preview when it was showing, those panes stay, and the overview
+shows once the keys are back in the tree.
 
 The page is told the row in the address's fragment, once the cursor has stopped, and moves inside itself without loading
 again. The fragment is `#projects` on the `Projects` row, `#others` on `Others`, `#sandbox` on the `Sandbox`, a
-computer's row and a session's row, and `#project=<path>` on a project's row, its `Subprojects` row or a part of it, where
+computer's row and a session's row there, and `#project=<path>` on a project's row, its `Subprojects` and `Chats` rows, a
+session under `Chats` or a part of it, where
 the path is the project's identifiers from the top level joined by `/`, each escaped as in a web address; `&open` follows
 it when the project's row is open. `&keys` follows last while the overview has the keys, and only then: when they go, the
 page is told the same address without it at once, even where the page is hidden. The page may take it out itself. A page may ask the window for three things: to go to a session (`goto`), to move the cursor to a project, open

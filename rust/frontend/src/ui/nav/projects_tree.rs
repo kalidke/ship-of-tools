@@ -50,9 +50,44 @@ impl State {
     }
 
     /// The active Projects tree made again from what the hub last said, the sessions each connected computer lists and
-    /// what the person has open. Nothing when another mode shows: entering the mode makes the rows again.
+    /// what the person has open. Nothing when another mode shows: entering the mode makes the rows again. Where the shown
+    /// session waited for a row and these rows list it, the cursor goes to it, and then the keys to its agent pane if they
+    /// were asked for.
     pub(in crate::ui) fn rebuild_projects_tree(&mut self) {
         self.rebuild_projects_rows(&[], None);
+        if self.projects_waiting() && self.projects_cursor_on_shown_session() && self.projects.end_wait() {
+            self.reveal_shown_agent();
+        }
+    }
+
+    /// The shown session is waiting for its row, and the cursor is where it was when the wait began: the person's move of it
+    /// ends the wait. Asked at each frame too, so a move there and back ends it.
+    pub(in crate::ui) fn projects_waiting(&mut self) -> bool {
+        let tree = self.nav.tree();
+        let cursor = tree.rows().get(tree.selected()).map_or("", |r| r.node.id.as_str());
+        self.projects.owes(cursor)
+    }
+
+    /// The agent pane of the session just shown takes the keys: at once, or in this mode with the cursor's move to the
+    /// session's row, so the keys are never in a pane the overview covers.
+    pub(in crate::ui) fn give_shown_agent_the_keys(&mut self) {
+        if self.nav.mode() != Mode::Projects || !self.projects.owe_keys() {
+            self.reveal_shown_agent();
+        }
+    }
+
+    /// Which computer the tree is asked of, as the rows take its state.
+    fn projects_hub(&self) -> Hub {
+        match self.hub_host() {
+            Err(words) => Hub::Undialed(words),
+            Ok(hub) if self.hosts.host_connected.get(&hub) != Some(&true) => Hub::Down(host_label(&self.hosts.declared_host, &hub).to_string()),
+            Ok(_) => Hub::Up,
+        }
+    }
+
+    fn projects_cursor_id(&self) -> String {
+        let tree = self.nav.tree();
+        tree.rows().get(tree.selected()).map(|r| r.node.id.clone()).unwrap_or_default()
     }
 
     /// `rebuild_projects_tree` with the rows `open_more` opened and the row `closed` closed, as a page's select asks.
@@ -68,18 +103,16 @@ impl State {
         if let Some(row) = closed {
             open.remove(row);
         }
-        let hub = match self.hub_host() {
-            Err(words) => Hub::Undialed(words),
-            Ok(hub) if self.hosts.host_connected.get(&hub) != Some(&true) => Hub::Down(host_label(&self.hosts.declared_host, &hub).to_string()),
-            Ok(_) => Hub::Up,
-        };
-        let sandbox = self.sandbox_sessions();
-        self.nav.install_projects(self.projects.rows(&hub, &open, sandbox.clone()));
+        let hub = self.projects_hub();
+        let computers = self.projects_computers();
+        let cursor = self.projects_cursor_id();
+        self.nav.install_projects(self.projects.rows(&hub, &open, computers.clone()));
         // A row showing collapsed keeps its collapse through an install, so each row a select opens is marked open in what
         // was installed and the rows made again, one level of the way at a time.
         while self.nav.mark_all_expanded(open_more) {
-            self.nav.install_projects(self.projects.rows(&hub, &open, sandbox.clone()));
+            self.nav.install_projects(self.projects.rows(&hub, &open, computers.clone()));
         }
+        self.projects.cursor_carried(&cursor, self.projects_cursor_id());
         if let Some(n) = self.nav_cursor.take_initial_selection() {
             self.nav.select_clamped(n);
         }
@@ -104,19 +137,29 @@ impl State {
         self.window.request_redraw();
     }
 
-    /// In this mode the cursor goes to the row of the session the window shows, in the Sandbox, which opens (with the root
-    /// above it and the computer's row beneath it), so its panes show. Where the tree lists no row for the session the cursor stays.
+    /// In this mode the cursor goes to the first row, in the tree's order, of the session the window shows, under its project's
+    /// `Chats` or in the Sandbox, with every row above it opened, so its panes show. Where the tree lists no row for the
+    /// session the cursor stays, and goes to it at the first rebuild that lists it (`rebuild_projects_tree`).
     pub(in crate::ui) fn projects_follow_shown_session(&mut self) {
         if self.nav.mode() != Mode::Projects {
             return;
         }
-        let found = self.sandbox_sessions().into_iter().find_map(|computer| {
-            let session = computer.sessions.iter().find(|node| self.is_shown_session(node))?;
-            Some((computer.row.id.clone(), session.id.clone()))
-        });
-        let Some((computer, session)) = found else { return };
-        self.rebuild_projects_rows(&[projects::ROOT_ID.to_string(), projects::SANDBOX_ID.to_string(), computer], None);
-        self.projects_cursor_on_row(&session);
+        if self.projects_cursor_on_shown_session() {
+            self.projects.end_wait();
+        } else {
+            self.projects.owe(self.projects_cursor_id());
+        }
+    }
+
+    /// The cursor on the shown session's first row, the way to it opened; false, and nothing moved, where no computer lists it.
+    /// The row is found by what it is of (`is_shown_session`), never by its id.
+    fn projects_cursor_on_shown_session(&mut self) -> bool {
+        let Some(way) = self.projects.way_to(&self.projects_hub(), &self.projects_computers(), |node| self.is_shown_session(node)) else { return false };
+        self.rebuild_projects_rows(&way, None);
+        let rows = self.nav.tree().rows();
+        let above = way.last().and_then(|id| rows.iter().position(|r| r.node.id == *id)).unwrap_or_default();
+        let at = rows.iter().skip(above).position(|r| self.is_shown_session(&r.node));
+        at.inspect(|&at| self.nav.select(above + at)).is_some()
     }
 
     /// The cursor on the row with this id, when the tree has one.
@@ -125,18 +168,23 @@ impl State {
         at.inspect(|&at| self.nav.select(at)).is_some()
     }
 
-    /// The Sandbox's computers: each connected computer that lists a session, with its row as the Sessions tree draws it
-    /// and its sessions' rows built as that tree builds them, in the computers' display order. No session belongs to a
-    /// project yet, so every session is here.
-    fn sandbox_sessions(&self) -> Vec<Computer> {
+    /// Each connected computer that lists a session, with its row as the Sessions tree draws it and its sessions' rows built
+    /// as that tree builds them, in the computers' display order.
+    fn projects_computers(&self) -> Vec<Computer> {
+        let hub = self.hub_host().ok();
         self.ordered_hosts()
             .into_iter()
             .filter(|host| self.hosts.host_connected.get(host).copied().unwrap_or(false))
             .filter_map(|host| {
-                let sessions = session_rows(&host, self.row_directory.rows(&host)?);
+                let list = self.row_directory.rows(&host)?;
+                let sessions: Vec<Listed> = list
+                    .iter()
+                    .flat_map(|w| session_rows(&host, std::slice::from_ref(w)).into_iter().map(|node| Listed { node, project: w.project.clone(), chat: w.project_chat }))
+                    .collect();
                 let mut row = self.session_host_node(&host);
                 (row.id, row.kind) = (format!("{}/{}", projects::SANDBOX_ID, segment(&host)), "projects_computer".to_string());
-                (!sessions.is_empty()).then_some(Computer { row, sessions })
+                let name = host_label(&self.hosts.declared_host, &host).to_string();
+                (!sessions.is_empty()).then_some(Computer { hub: hub.as_ref() == Some(&host), host, name, row, sessions })
             })
             .collect()
     }
@@ -206,3 +254,8 @@ mod overview_fixture_tests;
 #[cfg(all(test, feature = "test-window-progress"))]
 #[path = "overview_panes_native_fixture_tests.rs"]
 mod overview_panes_fixture_tests;
+
+/// Sessions placed in projects, on the same wiring.
+#[cfg(all(test, feature = "test-window-progress"))]
+#[path = "placing_native_fixture_tests.rs"]
+mod placing_fixture_tests;

@@ -104,7 +104,8 @@ pub struct WorkspaceInfo {
     /// session's input box that holds its wake back.
     pub mail_waits_for_prompt: bool,
     /// The wire's `project` and `widget` (wire guarantee 20): the session's project and widget as its daemon listed them,
-    /// None from a daemon that predates them. Only the window's declaration of its sessions reads them.
+    /// None from a daemon that predates them. The window's declaration of its sessions carries both, and the Projects mode lists
+    /// a session by its project.
     pub project: Option<sot_protocol::ProjectRef>,
     pub widget: Option<sot_protocol::Widget>,
     /// The wire's `project_chat` (wire guarantee 22): the session is its project's chat, which the daemon made. False

@@ -133,7 +133,7 @@ actions! {
     ModeSessions, "mode.sessions", ["s"], "Sessions mode", "Browse workspaces and agent sessions.", "Navigation", Nav;
     TogglePin, "files.pin", ["Shift+p"], "Pin or unpin preview", "Keep the selected file in preview while browsing. Unpin returns to the pinned file.", "Files", Files;
     ModeHosts, "mode.hosts", ["h"], "Hosts mode", "Browse backend hosts.", "Navigation", Nav;
-    ModeProjects, "mode.projects", ["p"], "Projects mode", "Browse the shared workspace's projects, with a Sandbox holding every session.", "Navigation", Nav;
+    ModeProjects, "mode.projects", ["p"], "Projects mode", "Browse the shared workspace's projects with your sessions in them, and a Sandbox holding every other session.", "Navigation", Nav;
     ToggleHidden, "files.toggle_hidden", ["."], "Hidden files", "Show or hide dotfiles here or in the folder picker (a hidden folder can be a workspace root).", "Files", FilesOrPicker;
     SessionDestroy, "session.destroy", ["Primary+Shift+x"], "Destroy session", "Press twice to destroy the selected session. Any other command cancels confirmation.", "Sessions", Session;
     OpenExternal, "file.open", ["Primary+o"], "Open externally", "Open HTML, video or an interactive document in the browser; Julia files open in Pluto.", "Files", File;

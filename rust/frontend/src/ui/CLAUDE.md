@@ -2269,26 +2269,29 @@ the glue (the ask, the install, expanding a row, the keys). Rules, each with its
   the hub, which the home page's ask also uses: the declared hub, and only it; with none declared, the window's default computer;
   a declared hub this window does not dial is asked nothing and the root row says `the hub <name> is not connected from this
   window`. Only the hub's reply is read; a computer's connection coming up asks again when it is the hub, since a read a
-  connection's end left unanswered gives no event. An `unchanged` reply keeps the rows. Tests:
+  connection's end left unanswered gives no event. An `unchanged` reply keeps the tree and replaces the held suggestions
+  (below). Tests:
   `the_root_row_says_why_the_hub_gave_no_tree_and_unchanged_keeps_the_rows` (native State fixture), and
   `an_unchanged_answer_keeps_the_rows_and_the_revision`.
 - The rows, in order: the root `Projects` with its status word; the answer's `top` in the answer's order; `Others`
   holding the answer's `others` (absent when there are none); the `Sandbox`. The group is named `Others`, not for projects: it
   holds every node the person sees that is at no top level, of any type, and the overview page's own group of them is headed
   `Other projects you can see` for the same set, so the window does not use that word for rows that may be papers or
-  instruments. A node's row opens onto one group row,
-  `Subprojects (n)`, which opens onto the answer's `parts` in its order; every node's row opens, a node with no parts having nothing beneath it
-  when open, so that its open state is the person's to set and the overview page is told it (the `&open` of the fragment below). A node of another type
+  instruments. A node's row opens onto two group rows, in this order: `Subprojects (n)`, which opens onto the answer's `parts` in
+  its order, and `Chats (n) · only you`, which opens onto the project's sessions (below), `n` being the number of rows the group holds;
+  a group with nothing in it is drawn with 0 and does not open. So every node's row opens, whatever it holds: its open state is the
+  person's to set and the overview page is told it (the `&open` of the fragment below). A node of another type
   than project carries its type word. A node that is part of two is listed under each, each row with its own identity: a
   row's id is its path from the top (`projects:t/<id>/<id>`, `projects:o/...` under `Others`, each id escaped for `/`,
   `#` and `%`), so a node open in two places keeps two cursors apart, and rows are made only for what the person has opened, so a cycle
   in the answer is never followed beyond the keys that opened it. An id the answer does not hold has no row and is not counted;
-  one listed twice has one. The other five groups of the plan (Chats, Code, Data, Results, References) are not drawn: a group
+  one listed twice has one. The other four groups of the plan (Code, Data, Results, References) are not drawn: a group
   appears with the piece that fills it. An answer with an empty `top` and nothing chosen, whose `others` holds the projects,
   is the root, `Others` and the Sandbox. Tests:
   `a_projects_mode_lists_the_persons_top_level_then_other_projects_then_every_session_in_the_sandbox` (the done test),
   `the_rows_follow_the_answers_order_and_a_paper_carries_its_type` (every node row has children),
-  `a_node_with_no_parts_opens_with_nothing_beneath_and_its_fragment_says_open`,
+  `an_open_node_shows_subprojects_then_chats_each_with_its_count_and_an_empty_one_does_not_open`,
+  `a_node_with_no_parts_opens_onto_two_empty_groups_and_its_fragment_says_open`,
   `an_open_node_lists_its_parts_under_one_group_and_a_node_part_of_two_is_listed_under_each`,
   `a_cycle_has_rows_only_as_far_as_it_is_open`, `an_id_the_answer_does_not_hold_has_no_row_and_a_repeated_one_is_listed_once`,
   `an_ids_separators_are_escaped_in_its_rows_identity`, `an_answer_with_no_top_level_has_the_root_other_projects_and_the_sandbox`,
@@ -2310,28 +2313,49 @@ the glue (the ask, the install, expanding a row, the keys). Rules, each with its
   `a_long_projects_row_ends_at_the_panes_edge_with_the_mark` (`chrome/view_tests.rs`: the mode's own rows with a long workspace
   name, status sentence, project name and part name, painted at five pane widths, each ending at the pane's edge with the cut mark
   as every nav row does).
-- The Sandbox holds every session of every connected computer, in the computers' display order, each built by the Sessions
-  tree's own row builder (`sessions_tree::session_rows`, shared with that tree), so every mark a session carries there
+- A project's sessions. One pure function decides where each session of each connected computer is listed (`projects::place_of`,
+  from the project its daemon keeps, `WorkspaceInfo.project`, and the held tree): a session whose project names the answer's
+  workspace (by its id) and a node the answer holds is under that node's `Chats`, at every row of the node; every other session
+  is in the Sandbox, marked `project not seen` when it has a project and a tree is held. While no tree is held (the hub has not
+  answered, joins nothing, is older, refused or is not dialed) no session is so marked, since the root row says why nothing is
+  listed. `Chats` lists first the sessions marked as this project's chat (`WorkspaceInfo.project_chat`), the hub's before any other
+  computer's, then the others in the computers' display order and each computer's own order. A row under `Chats` has an id of its
+  own, the group's followed by its computer and its workspace id, each escaped as a node's id is, so a node listed in two places
+  keeps two cursors apart; its payload is the Sessions tree's builder's, and Enter on it is Enter on a session. The words the mode
+  adds to a session's row follow its name and come before the builder's glance, joined by ` · `, so a narrow pane shows them and
+  the count of new posts still finds the name where the label starts (`session_name_end`), in this order: `chat` on a project's chat;
+  under `Chats`, the computer's name (`host_label`) on every row of a group that holds sessions of more than one; in the Sandbox
+  `suggested <name>`, or `project not seen`. A suggestion is one pair of the hub's answer (`suggested`), shown only on the hub's own
+  session with no project and for a node the tree lists, by the node's name (its id when it has none). An `unchanged` answer
+  brings its own suggestions, which replace those held, and the rows are made again when they changed. A suggestion places nothing.
+  Limit: a suggestion is what the hub said at its last read, so a session made, or taken out of its project, since then shows none
+  until the next one. Tests (`projects_tests.rs`):
+  `a_session_is_listed_under_its_project_and_one_whose_project_is_not_seen_is_in_the_sandbox`,
+  `a_projects_chats_lists_its_chat_first_then_its_placed_sessions_each_row_with_its_own_id`,
+  `the_modes_words_follow_a_sessions_name_and_the_post_count_still_finds_it`,
+  `a_suggestion_shows_on_its_sandbox_session_and_an_unchanged_answer_brings_new_ones` and
+  `a_suggestion_for_a_placed_session_another_computers_session_or_an_unlisted_node_is_not_shown`.
+- The Sandbox holds every session of every connected computer that no project of the tree lists, in the computers' display order,
+  each built by the Sessions tree's own row builder (`sessions_tree::session_rows`, shared with that tree), so every mark a session carries there
   (`[mail waits]`, `[not woken by mail]`, a count of new posts) is one implementation. A session's row does not name its
-  computer, so where the window lists sessions of more than one computer the Sandbox opens onto one row for each, drawn by
-  the Sessions tree's own computer row (`State::session_host_node`: its link status, the hub-link mark and `[current]`;
+  computer, so where the window lists sessions of more than one computer the Sandbox opens onto one row for each that has a session
+  in it, drawn by the Sessions tree's own computer row (`State::session_host_node`: its link status, the hub-link mark and `[current]`;
   id `projects:sandbox/<computer>`, kind `projects_computer`), and a computer's sessions are beneath it once it is open, so two
   sessions of one label on two computers are told apart; with one computer listing sessions they are beneath the Sandbox
   with no computer row, and a computer that lists none has no row. Enter on a session's row does what Enter does in
-  Sessions mode (`session_enter_key`), and the mode stays (the overview's rule 12, below); Right on it does nothing. No session belongs to a project in this piece, so all are in the
-  Sandbox. A cursor on any row sends no daemon a request: walking every row with Up, Down, Left and Right sends none. Tests:
+  Sessions mode (`session_enter_key`), and the window stays in this mode; Right on it does nothing. A cursor on any row sends no daemon a request: walking every row with Up, Down, Left and Right sends none. Tests:
   `the_sandbox_groups_sessions_by_computer_when_more_than_one_lists_them`, `enter_on_a_sandbox_session_shows_it` (which also holds
-  that the mode stays, and that it keeps its cursor and what is open there and after another mode: red when the tree is keyed per workspace
-  instead of `TreeScope::Global`), `a_cursor_on_a_projects_row_asks_the_daemon_for_nothing` and the done test, which has two computers each listing a session
+  that the mode stays, and that it keeps its cursor and what is open, also after another mode: red when the tree is keyed per
+  workspace instead of `TreeScope::Global`), `a_cursor_on_a_projects_row_asks_the_daemon_for_nothing` and the done test, which has two computers each listing a session
   labelled `alpha` and compares the Sandbox's computer rows and session rows with the Sessions tree's.
 - Keys. `mode.projects` is `p` in the Nav scope; `files.pin` is `Shift+p`. Up and Down move by row, Right opens a closed row and goes
   into an open one, Left closes an open row and else goes to the parent, and Enter on a row that is not a session is Right.
   `Shift+Left` and `Shift+Right` stay the one binding `workspace.cycle_prev` and `_next`; in the navigation pane in Projects mode
   (`State::projects_cycle_key`, called by `navigation_chords` before the cycle) its act is chosen by the cursor's row
-  (`projects::project_step`): on a node's row, its `Subprojects` row or a row inside a node it moves the cursor over one
+  (`projects::project_step`): on a node's row, its group rows or a node's row inside a node it moves the cursor over one
   sequence in the tree's order, the node rows at the top level and then, while `Others` is open, the node rows under it, of
   whatever type; a row inside a node counts as that node, so from there the keys go to the node before and the one after it,
-  and at either end of the sequence the cursor stays; on a session's row and on the root, `Others` and `Sandbox` rows it is the
+  and at either end of the sequence the cursor stays; on a session's row, under a project as in the Sandbox, and on the root, `Others` and `Sandbox` rows it is the
   session cycle. Outside
   Projects mode, or with another pane holding the keys, nothing changes. Tests:
   `p_is_the_projects_mode_and_shift_p_is_the_pin`, `p_enters_the_projects_mode_and_shift_p_pins`,
@@ -2351,6 +2375,7 @@ the glue (the ask, the install, expanding a row, the keys). Rules, each with its
   no place for a page, the grant is not given or was refused (in the hub's words), the view could not be made, or the view ended (`overview_lack`). What the hub's
   daemon keeps is known from its hello, so until that is answered nothing is said of it (`Lack::Unanswered`; the root row says that the hub is not connected); a second cause in one entry is
   said too, and the words leave the status line when an overview can show.
+  The shown session's row is its row under its project's `Chats` as in the Sandbox, at each place its project is listed.
   Rule 2, one view at a time: the home base's page, the preview's page and the overview never show together, and each show hides
   the other two first (`State::place_views` is the one place any of them is placed; the home key hides the other two before the
   owner decides). Rule 3, the view's life: it is made at the first frame that needs it, at the home base's granted address and the
@@ -2359,9 +2384,9 @@ the glue (the ask, the install, expanding a row, the keys). Rules, each with its
   reaches the next show in the same way; after the view's end (`Gone`) the panes show and
   the next entry makes another. Rule 4, the address: the page is told the cursor's row in the address's fragment, by the one
   function `overview::fragment`, in four forms: `#projects` on the root row or none, `#others` on `Others`, `#sandbox` on the
-  Sandbox, a computer's row under it and a session's row, and `#project=<path>` on a node's row, its `Subprojects` row or a part
-  (the path, ids escaped as a row's identity is, from the top joined by `/`), with `&open` after it where the node's row is open (a
-  `Subprojects` row always is). While the overview has the keys the fragment ends in `&keys`; the page may take it out. The
+  Sandbox, a computer's row under it and a session's row there, and `#project=<path>` on a node's row, its group rows, a session's
+  row beneath one (`projects::project_row`) or a part (the path, ids escaped as a row's identity is, from the top joined by `/`),
+  with `&open` after it where the node's row is open (a group's row and what is beneath it always are). While the overview has the keys the fragment ends in `&keys`; the page may take it out. The
   address is given at the end of a frame's placing of the views (`tell_overview`), once the cursor has settled, as the preview's reads
   are, only while the overview shows and only when it differs from the last one given: no row is given while the cursor moves, twice, or
   while the overview is hidden. The keys' place waits for neither: `&keys` is in the address exactly while the page has the keys, so where they move
@@ -2392,11 +2417,19 @@ the glue (the ask, the install, expanding a row, the keys). Rules, each with its
   {node, open}`; `FeCommand::ProjectsSelect`, which no command file can name) is applied only by the window it is directed at, in this mode,
   while the overview shows: an empty node puts the cursor on the root row; any other opens the way to the node's first path
   in the tree's order (`ProjectsView::select`), sets its row open or closed as asked and puts the cursor on it, without moving the focus;
-  a node the held answer does not list moves nothing. Rule 12, in this mode every change of the shown session, a switch or the
-  typing burst's move to the agent pane, puts the cursor on its row in the Sandbox, opening the root, the Sandbox and its computer's row
-  (`projects_follow_shown_session`); where the tree lists no row for it the cursor stays. A switch made in this mode stays in it, whatever mode
-  the entered session was left in (`switch_to_workspace`; a switch made in another mode restores the entered session's own, as ever), except where
-  the entered session has a result waiting to be shown: showing it reveals the file in the Files tree, as in every mode. Rule 13, `sot-fe shown` reports the preview covered while the overview shows (`shown_covered`). Tests (native State
+  a node the held answer does not list moves nothing. Rule 12, in this mode every change of the shown session (Enter, the session
+  cycle, a go-to, the move off an ended session, a create's switch) and the typing burst's move to the agent pane put the cursor
+  on the shown session's first row in the tree's order (the top level in order with each node's rows depth first, then `Others`,
+  then the Sandbox; a node that holds itself through a cycle is met once, at its outermost row), opening every row above it
+  (`projects_follow_shown_session`, `ProjectsView::way_to`). The row is found by its payload's computer and workspace id or slug,
+  never by its row id. A switch made in this mode stays in it, whatever mode the entered session was left in
+  (`switch_to_workspace`; a switch made in another mode restores the entered session's own, as ever), since a switch that left it could
+  show no row, except where the entered session has a result waiting to be shown: showing it reveals the file in the Files tree, as in
+  every mode. The session's own Files or Modules tree comes at `f` or `m`.
+  Where no computer lists the session yet the cursor stays and goes to its row at the first rebuild that lists it, unless the
+  person moves the cursor first, another session is shown or the mode is left (`ProjectsView::owes`); the agent pane's keys, asked
+  with the show (a create's, `give_shown_agent_the_keys`), wait the same way and follow the cursor, so the keys never go to an
+  agent pane the overview covers. Rule 13, `sot-fe shown` reports the preview covered while the overview shows (`shown_covered`). Tests (native State
   fixtures, in `nav/overview_native_fixture_tests.rs`, and the unit tests of `overview_tests.rs`, `projects_tests.rs` and
   `chrome/view_tests.rs`): `the_overview_follows_the_cursor_and_the_shown_sessions_row_shows_its_panes` (the done test),
   `the_fragment_names_the_rows_path_and_whether_it_is_open` (a table, with the `&keys` leg),
@@ -2426,15 +2459,20 @@ the glue (the ask, the install, expanding a row, the keys). Rules, each with its
   `a_select_opens_the_first_path_in_the_trees_order_and_sets_the_row_open_or_closed` (`projects_tests.rs`),
   `a_switch_or_a_typing_burst_in_projects_mode_puts_the_cursor_on_the_shown_sessions_row` (with a session held by its listed identity: red when the row is matched by slug alone),
   `a_switch_of_session_in_the_mode_keeps_it` (Enter, the page's go-to, a session's own request, the strip's next, previous and end keys, the shown session's end), `coming_back_to_the_mode_by_a_switch_of_session_is_an_entry`,
+  in `nav/placing_native_fixture_tests.rs`
+  `under_a_project_the_overview_names_the_project_open_and_the_shown_sessions_row_shows_its_panes`,
+  `a_switch_to_a_placed_session_puts_the_cursor_on_its_first_row_under_its_project` and
+  `a_session_shown_before_it_is_listed_takes_the_cursor_and_the_keys_when_it_is_listed_and_not_after_a_move`,
   `the_shown_report_is_covered_under_the_overview`, and the walk through the real helper under X11,
   `the_overview_follows_the_cursor_through_the_helper_under_x11` (the page is loaded once across the moves, and each
   fragment, `&keys` among them, reaches it as a `hashchange`; skipped where no helper is built, a failure where
   `WEBVIEW_HELPER_REQUIRED` is set).
-- Limits: the overview is the home base's page and no page of its own is built here; `Primary+o`, a session's project, the
-  chats, places and widgets, and the fragment forms `&group`, `&session` and `&view` are later pieces. The tree sends the daemon
-  the session lists, the read, and the page verbs are the page's (`goto`, `select`, `shared.projects`); it has no session placed in
-  a project, no chats or places, no `Primary+Enter`, `Primary+n` or `Primary+Shift+p` in this mode; the person's top level
-  is read, never changed, here. There is no overview on macOS or under Wayland, where no view can be made: the panes show on every row
+- Limits: the overview is the home base's page and no page of its own is built here; `Primary+o`, places and widgets, and the
+  fragment forms `&group`, `&session` and `&view` are later pieces. The tree sends the daemon
+  the session lists, the read, and the page verbs are the page's (`goto`, `select`, `shared.projects`); it has no places and no
+  `Primary+n` in this mode; the person's top level is read, never changed, here. A session first shown from this mode has nothing in
+  its preview until a file of it is shown (its Files tree is read at `f`), and a session with a result waiting for it (a
+  preview another program asked for) still goes to Files mode to show it, so there the cursor of this tree does not follow. There is no overview on macOS or under Wayland, where no view can be made: the panes show on every row
   and the status line says so once for each entry. The page is told where the keys are by the `&keys` of its address, which is what a
   page's author is promised; under the Linux helper it hears `focus` and `blur` too as the window moves the keys, is clicked into or is
   hidden (webview's guarantee 12 and its limits), and nothing here rests on that. A connection that comes back brings the shown session's row back and not the cursor, which stays where the

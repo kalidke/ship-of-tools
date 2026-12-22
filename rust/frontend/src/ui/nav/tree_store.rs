@@ -21,7 +21,7 @@ pub(in crate::ui) enum Mode {
     /// Sessions-mode cursor to the picked host's node
     /// (`pick_host_under_cursor`).
     Hosts,
-    /// The shared workspace's projects as a tree, then a Sandbox holding every session (`projects.rs`). Global like
+    /// The shared workspace's projects as a tree, with the sessions in them, then a Sandbox holding every other session (`projects.rs`). Global like
     /// Sessions: its rows are the hub's answer and every computer's sessions, whatever row is shown.
     Projects,
 }

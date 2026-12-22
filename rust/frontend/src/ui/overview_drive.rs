@@ -45,7 +45,8 @@ impl State {
     }
 
     /// The decider: in Projects mode, with an overview that can show, the right side shows it on every row but the shown
-    /// session's own, where it shows the panes; and it never comes up over a pane that has the keys (`Overview::is_up`).
+    /// session's own (each of them, where its project is listed in two places), where it shows the panes; and it never comes up
+    /// over a pane that has the keys (`Overview::is_up`).
     pub(in crate::ui) fn overview_wanted(&self) -> bool {
         // A layout with no preview (the agent pane maximized) counts as covered, so its end shows the panes from its first frame.
         let (cells, covers_agent) = self.overview_cells();
@@ -126,7 +127,8 @@ impl State {
 
     /// The fragment the cursor's row asks for, with the keys' place.
     fn overview_fragment(&self) -> String {
-        overview::fragment(self.nav.tree().rows().get(self.nav.tree().selected()), self.overview_page.keys())
+        let (rows, at) = (self.nav.tree().rows(), self.nav.tree().selected());
+        overview::fragment(project_row(rows, at).or_else(|| rows.get(at)), self.overview_page.keys())
     }
 
     /// Run in the frame's upkeep: the overview's view follows the mode. Leaving the mode hides and empties it; in the mode
@@ -141,6 +143,7 @@ impl State {
             }
             return;
         }
+        self.projects_waiting();
         match self.overview_lack() {
             Some(Lack::Says(cause)) => {
                 if let Some(words) = self.overview.say_once(cause) {

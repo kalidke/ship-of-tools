@@ -39,9 +39,30 @@ fn held(answer: ProjectsRead) -> ProjectsView {
     view
 }
 
-/// One computer's part of the Sandbox: its row, `projects:sandbox/<name>`, and a session row for each name.
+/// One computer the window lists sessions of: its row, `projects:sandbox/<name>`, and a session with no project for each name.
+/// `host-a` is the hub.
 fn computer(name: &str, sessions: &[&str]) -> Computer {
-    Computer { row: plain(&format!("projects:sandbox/{name}"), "projects_computer", name.to_string(), true), sessions: sessions.iter().map(|s| session(s)).collect() }
+    holding(name, sessions.iter().map(|s| Listed { node: session(s), project: None, chat: false }).collect())
+}
+
+fn holding(name: &str, sessions: Vec<Listed>) -> Computer {
+    let row = plain(&format!("projects:sandbox/{name}"), "projects_computer", name.to_string(), true);
+    Computer { host: name.to_string(), name: name.to_string(), hub: name == "host-a", row, sessions }
+}
+
+/// The id of the workspace the made-up answer is of.
+const WORKSPACE: &str = "7f3a9c01d5e24b68a0c3f1e9b2d47a56";
+
+fn project_ref(workspace: &str, node: &str) -> ProjectRef {
+    ProjectRef { workspace: workspace.to_string(), node: node.to_string() }
+}
+
+/// A session of `host` as the Sessions tree draws it, with a glance after its name, placed in `node` or in none.
+fn listed(host: &str, name: &str, node: Option<&str>, chat: bool) -> Listed {
+    let mut info = crate::ui::nav::ws_info(name, &format!("{name}-session"));
+    info.label = name.to_string();
+    let node_row = session_rows(&host.to_string(), &[info]).remove(0);
+    Listed { node: node_row, project: node.map(|n| project_ref(WORKSPACE, n)), chat }
 }
 
 fn session(name: &str) -> TreeNode {
@@ -153,8 +174,8 @@ fn an_answer_with_no_top_level_has_the_root_other_projects_and_the_sandbox() {
     assert_eq!(ids(&held(ProjectsRead { top: Vec::new(), ..none }).rows(&Hub::Up, &open(&[]), Vec::new())), ["projects:", "projects:sandbox"]);
 }
 
-/// A node's row opens onto one group row, `Subprojects` with its count, and that onto the parts in the answer's order. A node
-/// that is part of two is listed under each, each row with its own identity; no other group is drawn.
+/// A node's row opens onto its group rows, `Subprojects` with its count, and that onto the parts in the answer's order. A node
+/// that is part of two is listed under each, each row with its own identity; no group but `Chats` is drawn beside it.
 #[test]
 fn an_open_node_lists_its_parts_under_one_group_and_a_node_part_of_two_is_listed_under_each() {
     let view = held(answer());
@@ -167,10 +188,12 @@ fn an_open_node_lists_its_parts_under_one_group_and_a_node_part_of_two_is_listed
             "  Delta",
             "    Subprojects (1)",
             "      Cinder",
+            "    Chats (0) · only you",
             "  Atlas",
             "    Subprojects (2)",
             "      Beacon",
             "      Cinder",
+            "    Chats (0) · only you",
             "  Ember · paper",
             "  Others",
             "    Flint",
@@ -179,10 +202,10 @@ fn an_open_node_lists_its_parts_under_one_group_and_a_node_part_of_two_is_listed
     );
     let cinder: Vec<&str> = ids(&rows).into_iter().filter(|id| id.ends_with("/cinder")).collect();
     assert_eq!(cinder, ["projects:t/delta/cinder", "projects:t/atlas/cinder"], "two rows, two identities");
-    assert!(rows.iter().filter(|r| r.node.kind == "project_group").all(|r| r.node.has_children));
+    assert!(rows.iter().filter(|r| r.node.label.starts_with("Subprojects")).all(|r| r.node.has_children));
     // A group that is not open shows its count and nothing beneath it.
     let rows = view.rows(&Hub::Up, &open(&["projects:t/delta"]), Vec::new());
-    assert_eq!(labels(&rows)[1..4], ["  Delta", "    Subprojects (1)", "  Atlas"]);
+    assert_eq!(labels(&rows)[1..4], ["  Delta", "    Subprojects (1)", "    Chats (0) · only you"]);
 }
 
 /// A cycle in the answer is never followed on its own: only what is open has rows, and a row's identity is its path from the
@@ -191,7 +214,7 @@ fn an_open_node_lists_its_parts_under_one_group_and_a_node_part_of_two_is_listed
 fn a_cycle_has_rows_only_as_far_as_it_is_open() {
     let view = held(answer());
     let mut all = open(&["projects:t/atlas", "projects:t/atlas#subprojects"]);
-    assert_eq!(view.rows(&Hub::Up, &all, Vec::new()).len(), 9, "the root, three top-level rows, Atlas's group and its two parts, Others and the Sandbox");
+    assert_eq!(view.rows(&Hub::Up, &all, Vec::new()).len(), 10, "the root, three top-level rows, Atlas's two groups and its two parts, Others and the Sandbox");
     for id in ["projects:t/atlas/beacon", "projects:t/atlas/beacon#subprojects"] {
         all.insert(id.to_string());
     }
@@ -209,7 +232,7 @@ fn an_id_the_answer_does_not_hold_has_no_row_and_a_repeated_one_is_listed_once()
     a.top = ["delta", "missing", "delta", "atlas"].map(String::from).to_vec();
     a.nodes.get_mut("atlas").unwrap().parts = ["gone", "beacon", "beacon"].map(String::from).to_vec();
     let rows = held(a).rows(&Hub::Up, &open(&["projects:t/atlas", "projects:t/atlas#subprojects"]), Vec::new());
-    assert_eq!(labels(&rows)[1..7], ["  Delta", "  Atlas", "    Subprojects (1)", "      Beacon", "  Others", "  Sandbox"]);
+    assert_eq!(labels(&rows)[1..8], ["  Delta", "  Atlas", "    Subprojects (1)", "      Beacon", "    Chats (0) · only you", "  Others", "  Sandbox"]);
     assert_eq!(ids(&rows).iter().filter(|id| **id == "projects:t/delta").count(), 1);
 }
 
@@ -225,8 +248,11 @@ fn an_ids_separators_are_escaped_in_its_rows_identity() {
     let all = open(&["projects:t/a%2Fb", "projects:t/a%2Fb#subprojects", "projects:t/a", "projects:t/a#subprojects"]);
     let rows = held(a).rows(&Hub::Up, &all, Vec::new());
     assert_eq!(
-        ids(&rows)[1..9],
-        ["projects:t/a%2Fb", "projects:t/a%2Fb#subprojects", "projects:t/a%2Fb/a%23c", "projects:t/a", "projects:t/a#subprojects", "projects:t/a/b", "projects:others", "projects:sandbox"]
+        ids(&rows)[1..11],
+        [
+            "projects:t/a%2Fb", "projects:t/a%2Fb#subprojects", "projects:t/a%2Fb/a%23c", "projects:t/a%2Fb#chats",
+            "projects:t/a", "projects:t/a#subprojects", "projects:t/a/b", "projects:t/a#chats", "projects:others", "projects:sandbox",
+        ]
     );
 }
 
@@ -267,9 +293,11 @@ fn shift_arrows_move_over_the_top_level_then_others_and_decline_on_the_rest() {
         "projects:others",
         "projects:o/flint",
         "projects:o/flint#subprojects",
+        "projects:t/atlas#chats",
         "projects:sandbox",
     ]);
-    let rows = view.rows(&Hub::Up, &all, vec![computer("host-a", &["alpha"])]);
+    let sessions = holding("host-a", vec![listed("host-a", "alpha", None, false), listed("host-a", "bravo", Some("atlas"), false)]);
+    let rows = view.rows(&Hub::Up, &all, vec![sessions]);
     let at = |id: &str| rows.iter().position(|r| r.node.id == id).unwrap_or_else(|| panic!("no row {id}: {:?}", ids(&rows)));
     let (delta, atlas, ember, flint, gamma) =
         (at("projects:t/delta"), at("projects:t/atlas"), at("projects:t/ember"), at("projects:o/flint"), at("projects:o/gamma"));
@@ -291,7 +319,11 @@ fn shift_arrows_move_over_the_top_level_then_others_and_decline_on_the_rest() {
         ("projects:", None, None),
         ("projects:others", None, None),
         ("projects:sandbox", None, None),
-        ("sessions:host-a:alpha", None, None),
+        ("sessions:host-a:alpha-session", None, None),
+        // A `Chats` row is a row inside its node, open or empty; a session beneath it is the session cycle's.
+        ("projects:t/atlas#chats", Some(Some(delta)), Some(Some(ember))),
+        ("projects:t/delta#chats", Some(None), Some(Some(atlas))),
+        ("projects:t/atlas#chats/host-a/ws-bravo-0000", None, None),
     ] {
         assert_eq!((step(from, false), step(from, true)), (previous, next), "{from}");
     }
@@ -323,10 +355,10 @@ fn the_sandbox_groups_sessions_by_computer_when_more_than_one_lists_them() {
     assert_eq!(tail(&both, Vec::new()), ["  Sandbox"]);
 }
 
-/// A node's row opens whether or not it has parts: an open node with no parts has no row beneath it, and the fragment for its
-/// row says open (rule 5; piece 1 held that such a row does not open).
+/// A node's row opens whether or not it has parts: an open node with no parts and no sessions has its two groups beneath it,
+/// each at 0, and the fragment for its row says open.
 #[test]
-fn a_node_with_no_parts_opens_with_nothing_beneath_and_its_fragment_says_open() {
+fn a_node_with_no_parts_opens_onto_two_empty_groups_and_its_fragment_says_open() {
     let view = held(answer());
     let shut = view.rows(&Hub::Up, &open(&[]), Vec::new());
     let ember = shut.iter().find(|r| r.node.id == "projects:t/ember").expect("Ember's row");
@@ -335,7 +367,7 @@ fn a_node_with_no_parts_opens_with_nothing_beneath_and_its_fragment_says_open() 
     let rows = view.rows(&Hub::Up, &open(&["projects:t/ember"]), Vec::new());
     let at = rows.iter().position(|r| r.node.id == "projects:t/ember").expect("Ember's row");
     assert!(rows[at].expanded, "its mark says open");
-    assert_eq!(rows[at + 1].node.id, "projects:others", "nothing beneath it: {:?}", ids(&rows));
+    assert_eq!(labels(&rows)[at + 1..at + 4], ["    Subprojects (0)", "    Chats (0) · only you", "  Others"], "{:?}", ids(&rows));
     assert_eq!(crate::ui::overview::fragment(Some(&rows[at]), false), "project=ember&open");
 }
 
@@ -368,4 +400,191 @@ fn a_select_opens_the_first_path_in_the_trees_order_and_sets_the_row_open_or_clo
     // an unknown id moves nothing, and a held answer that is no tree selects nothing
     assert_eq!(select("nowhere", true), None);
     assert_eq!(ProjectsView::default().select("atlas", true), None);
+}
+
+/// A session is listed under the node its project names, when the project is of the held answer's workspace and a node it
+/// lists; every other session is in the Sandbox, marked as not seen only when it has a project and a tree is held. A node
+/// listed in two places has the session under both.
+#[test]
+fn a_session_is_listed_under_its_project_and_one_whose_project_is_not_seen_is_in_the_sandbox() {
+    let tree = answer();
+    let seen = |not_seen: bool| Place::Sandbox { not_seen };
+    for (what, project, want) in [
+        ("a top-level node", Some(project_ref(WORKSPACE, "ember")), Place::Project("ember")),
+        ("a part", Some(project_ref(WORKSPACE, "beacon")), Place::Project("beacon")),
+        ("a node listed in two places", Some(project_ref(WORKSPACE, "cinder")), Place::Project("cinder")),
+        ("a node under Others", Some(project_ref(WORKSPACE, "flint")), Place::Project("flint")),
+        ("another workspace's id", Some(project_ref("another-workspace", "atlas")), seen(true)),
+        ("an id the answer lacks", Some(project_ref(WORKSPACE, "gone")), seen(true)),
+        ("not placed", None, seen(false)),
+    ] {
+        assert_eq!(place_of(project.as_ref(), Some(&tree)), want, "{what}");
+        assert_eq!(place_of(project.as_ref(), None), seen(false), "{what}, with no tree held");
+    }
+    // In the rows: Cinder's session at both rows of Cinder and not in the Sandbox; the unseen one marked there, and no mark
+    // while the hub's answer is no tree or the hub is not dialed.
+    let sessions = || {
+        let mut unseen = listed("host-a", "delta", None, false);
+        unseen.project = Some(project_ref("another-workspace", "atlas"));
+        vec![holding("host-a", vec![listed("host-a", "alpha", None, false), listed("host-a", "bravo", Some("cinder"), false), unseen])]
+    };
+    let all = open(&[
+        "projects:t/delta", "projects:t/delta#subprojects", "projects:t/delta/cinder", "projects:t/delta/cinder#chats",
+        "projects:t/atlas", "projects:t/atlas#subprojects", "projects:t/atlas/cinder", "projects:t/atlas/cinder#chats", "projects:sandbox",
+    ]);
+    let at = |rows: &[TreeRow], name: &str| -> Vec<String> {
+        rows.iter().filter(|r| r.node.kind == "session" && r.node.label.starts_with(name)).map(|r| r.node.id.clone()).collect()
+    };
+    let rows = held(answer()).rows(&Hub::Up, &all, sessions());
+    assert_eq!(at(&rows, "bravo"), ["projects:t/delta/cinder#chats/host-a/ws-bravo-0000", "projects:t/atlas/cinder#chats/host-a/ws-bravo-0000"]);
+    assert_eq!((at(&rows, "alpha").len(), at(&rows, "delta").len()), (1, 1));
+    let marked = |rows: &[TreeRow]| rows.iter().filter(|r| r.node.label.contains("project not seen")).map(|r| r.node.label.clone()).collect::<Vec<_>>();
+    assert_eq!(marked(&rows).len(), 1, "{:?}", labels(&rows));
+    assert!(marked(&rows)[0].starts_with("delta · project not seen"), "{:?}", marked(&rows));
+    for (what, view, hub) in [
+        ("no answer yet", ProjectsView::default(), Hub::Up),
+        ("a hub not dialed", held(answer()), Hub::Undialed("the hub hub-z is not connected from this window".into())),
+    ] {
+        let rows = view.rows(&hub, &all, sessions());
+        assert_eq!((at(&rows, "alpha").len(), at(&rows, "bravo").len(), at(&rows, "delta").len()), (1, 1, 1), "{what}: {:?}", labels(&rows));
+        assert!(marked(&rows).is_empty(), "{what}: {:?}", marked(&rows));
+    }
+}
+
+/// An open node has two group rows beneath it, `Subprojects` and then `Chats`, each with the number of rows it holds; one with
+/// nothing in it says 0 and does not open.
+#[test]
+fn an_open_node_shows_subprojects_then_chats_each_with_its_count_and_an_empty_one_does_not_open() {
+    let view = held(answer());
+    let sessions = || vec![holding("host-a", vec![listed("host-a", "alpha", Some("ember"), false), listed("host-a", "bravo", Some("ember"), false)])];
+    let rows = view.rows(&Hub::Up, &open(&["projects:t/ember", "projects:t/ember#subprojects", "projects:t/delta", "projects:t/delta#chats"]), sessions());
+    let group = |id: &str| rows.iter().find(|r| r.node.id == id).map(|r| (r.node.label.clone(), r.node.has_children, r.expanded));
+    assert_eq!(group("projects:t/delta#subprojects"), Some(("Subprojects (1)".into(), true, false)));
+    assert_eq!(group("projects:t/delta#chats"), Some(("Chats (0) · only you".into(), false, false)), "an empty group does not open");
+    assert_eq!(group("projects:t/ember#subprojects"), Some(("Subprojects (0)".into(), false, false)), "an empty group does not open");
+    assert_eq!(group("projects:t/ember#chats"), Some(("Chats (2) · only you".into(), true, false)));
+    let at = |id: &str| rows.iter().position(|r| r.node.id == id);
+    assert_eq!(at("projects:t/ember#chats"), at("projects:t/ember#subprojects").map(|i| i + 1), "Subprojects, then Chats");
+    let rows = view.rows(&Hub::Up, &open(&["projects:t/ember", "projects:t/ember#chats"]), sessions());
+    let at = rows.iter().position(|r| r.node.id == "projects:t/ember#chats").expect("the group");
+    assert_eq!(rows[at + 1..at + 3].iter().map(|r| (r.depth, r.node.kind.as_str())).collect::<Vec<_>>(), [(3, "session"), (3, "session")]);
+}
+
+/// A project's Chats lists the sessions marked as its chat first, the hub's before another computer's, then the others by
+/// computer in the order given and by each computer's own order; each row's id is the group's with the computer and the
+/// workspace id after it, so a node in two places keeps two rows apart, and its payload is the builder's.
+#[test]
+fn a_projects_chats_lists_its_chat_first_then_its_placed_sessions_each_row_with_its_own_id() {
+    let view = held(answer());
+    let computers = || {
+        vec![
+            holding("host-b", vec![listed("host-b", "echo", Some("cinder"), false), listed("host-b", "foxtrot", Some("cinder"), true)]),
+            holding("host-a", vec![
+                listed("host-a", "alpha", Some("cinder"), false),
+                listed("host-a", "golf", Some("atlas"), true),
+                listed("host-a", "bravo", Some("cinder"), true),
+                listed("host-a", "hotel", Some("cinder"), false),
+            ]),
+        ]
+    };
+    let all = open(&[
+        "projects:t/delta", "projects:t/delta#subprojects", "projects:t/delta/cinder", "projects:t/delta/cinder#chats",
+        "projects:t/atlas", "projects:t/atlas#subprojects", "projects:t/atlas/cinder", "projects:t/atlas/cinder#chats",
+    ]);
+    let rows = view.rows(&Hub::Up, &all, computers());
+    let sessions: Vec<&str> = rows.iter().filter(|r| r.node.kind == "session").map(|r| r.node.id.as_str()).collect();
+    let under = |group: &str| {
+        ["host-a/ws-bravo-0000", "host-b/ws-foxtrot-0000", "host-b/ws-echo-0000", "host-a/ws-alpha-0000", "host-a/ws-hotel-0000"].map(|s| format!("{group}/{s}")).to_vec()
+    };
+    let want = [under("projects:t/delta/cinder#chats"), under("projects:t/atlas/cinder#chats")].concat();
+    assert_eq!(sessions, want);
+    let built = listed("host-a", "bravo", None, false).node;
+    let row = rows.iter().find(|r| r.node.id == want[0]).expect("bravo's row");
+    assert_eq!((&row.node.payload, row.node.kind.as_str()), (&built.payload, "session"), "the payload is the builder's");
+    // The ids' separators are escaped, as a node's are.
+    let odd = vec![holding("a/b", vec![Listed { chat: false, ..listed("a/b", "alpha", Some("ember"), false) }])];
+    let rows = view.rows(&Hub::Up, &open(&["projects:t/ember", "projects:t/ember#chats"]), odd);
+    assert!(ids(&rows).contains(&"projects:t/ember#chats/a%2Fb/ws-alpha-0000"), "{:?}", ids(&rows));
+}
+
+/// Each word the mode adds follows the session's name and comes before the builder's glance: `chat` on a project's chat, the
+/// computer's name where a group holds sessions of more than one, the suggestion and the unseen project in the Sandbox; and
+/// the count of new posts still finds the end of the name.
+#[test]
+fn the_modes_words_follow_a_sessions_name_and_the_post_count_still_finds_it() {
+    let view = held(ProjectsRead { suggested: vec![suggestion("alpha", "cinder")], ..answer() });
+    let mut unseen = listed("host-a", "delta", None, true);
+    unseen.project = Some(project_ref(WORKSPACE, "gone"));
+    let computers = vec![
+        holding("host-a", vec![
+            listed("host-a", "alpha", None, false), unseen, listed("host-a", "bravo", Some("ember"), true), listed("host-a", "golf", Some("atlas"), true),
+            listed("host-a", "hotel", None, false),
+        ]),
+        holding("host-b", vec![listed("host-b", "echo", Some("ember"), false)]),
+    ];
+    let all = open(&["projects:t/ember", "projects:t/ember#chats", "projects:t/atlas", "projects:t/atlas#chats", "projects:sandbox", "projects:sandbox/host-a"]);
+    let rows = view.rows(&Hub::Up, &all, computers);
+    let text = |name: &str| {
+        let row = rows.iter().find(|r| r.node.kind == "session" && r.node.label.starts_with(name)).unwrap_or_else(|| panic!("no {name}: {:?}", labels(&rows)));
+        for pinned in [false, true] {
+            let drawn = format_tree_row(row, false, pinned);
+            let end = session_name_end(&row.node, &drawn, pinned).unwrap_or_else(|| panic!("{name}: no name in {drawn:?}"));
+            assert!(drawn[..end].ends_with(name), "{name}: the count would go after {:?}", &drawn[..end]);
+        }
+        row.node.label.clone()
+    };
+    for (name, want) in [
+        ("bravo", "bravo · chat · host-a · /projects/bravo"),
+        ("echo", "echo · host-b · /projects/echo"),
+        // One computer's sessions in the group: no computer is named.
+        ("golf", "golf · chat · /projects/golf"),
+        ("alpha", "alpha · suggested Cinder · /projects/alpha"),
+        ("delta", "delta · chat · project not seen · /projects/delta"),
+        ("hotel", "hotel · /projects/hotel"),
+    ] {
+        assert_eq!(text(name), want);
+    }
+}
+
+fn suggestion(session: &str, node: &str) -> crate::net::transport::Suggestion {
+    crate::net::transport::Suggestion { workspace_id: format!("ws-{session}-0000"), node: node.to_string() }
+}
+
+/// The labels of the sessions in the Sandbox with these suggestions held.
+fn sandboxed(view: &ProjectsView, computers: Vec<Computer>) -> Vec<String> {
+    let all = open(&["projects:sandbox", "projects:sandbox/host-a", "projects:sandbox/host-b"]);
+    view.rows(&Hub::Up, &all, computers).into_iter().filter(|r| r.node.kind == "session").map(|r| r.node.label).collect()
+}
+
+/// The hub's suggestion is on its session's row in the Sandbox, by the node's name (its id when it has none); an `unchanged`
+/// answer keeps the tree and brings its own suggestions, and says whether they changed the rows.
+#[test]
+fn a_suggestion_shows_on_its_sandbox_session_and_an_unchanged_answer_brings_new_ones() {
+    let mut a = ProjectsRead { suggested: vec![suggestion("alpha", "cinder")], ..answer() };
+    a.nodes.get_mut("ember").unwrap().name = String::new();
+    let mut view = held(a);
+    let computers = || vec![holding("host-a", vec![listed("host-a", "alpha", None, false), listed("host-a", "bravo", None, false)])];
+    assert_eq!(sandboxed(&view, computers()), ["alpha · suggested Cinder · /projects/alpha", "bravo · /projects/bravo"]);
+    let unchanged = |suggested| SharedProjectsReply::Unchanged { revision: 7, suggested };
+    assert!(!view.told(unchanged(vec![suggestion("alpha", "cinder")])), "the same suggestions change no row");
+    assert!(view.told(unchanged(vec![suggestion("bravo", "ember")])), "new suggestions change the rows");
+    assert_eq!(view.revision(), Some(7), "the tree is kept");
+    assert_eq!(sandboxed(&view, computers()), ["alpha · /projects/alpha", "bravo · suggested ember · /projects/bravo"]);
+    assert!(view.told(unchanged(vec![])));
+    assert_eq!(sandboxed(&view, computers()), ["alpha · /projects/alpha", "bravo · /projects/bravo"]);
+}
+
+/// A suggestion is shown only for the hub's own session with no project and a node the tree lists.
+#[test]
+fn a_suggestion_for_a_placed_session_another_computers_session_or_an_unlisted_node_is_not_shown() {
+    let view = held(ProjectsRead { suggested: vec![suggestion("alpha", "cinder"), suggestion("bravo", "gone")], ..answer() });
+    let mut placed = listed("host-a", "alpha", None, false);
+    placed.project = Some(project_ref("another-workspace", "atlas"));
+    for (what, computers, want) in [
+        ("placed", vec![holding("host-a", vec![placed])], "alpha · project not seen · /projects/alpha"),
+        ("another computer's", vec![holding("host-b", vec![listed("host-b", "alpha", None, false)])], "alpha · /projects/alpha"),
+        ("an unlisted node", vec![holding("host-a", vec![listed("host-a", "bravo", None, false)])], "bravo · /projects/bravo"),
+    ] {
+        assert_eq!(sandboxed(&view, computers), [want], "{what}");
+    }
 }

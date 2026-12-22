@@ -67,6 +67,8 @@ pub(crate) use outbox::Outbox;
 use request::send_request;
 
 // The transport's interface: what code outside this folder names.
+#[cfg(test)]
+pub(crate) use ops::Suggestion;
 pub(crate) use self::{
     hello::read_connect_reply,
     event::{IncomingEvt, ResultTreeReply},

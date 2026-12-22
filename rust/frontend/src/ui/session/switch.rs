@@ -368,7 +368,7 @@ impl State {
 
     fn load_entering_tree(&mut self, old_tree_key: TreeKey) {
         // Swap the nav tree through the store now that the entering mode is
-        // settled (snapshot-restored, or Files for a first visit). The
+        // settled (snapshot-restored, Files for a first visit, or Projects kept). The
         // departing view parks under its own key; the entering (mode, ws)
         // slot — if one was parked — comes back. A slot can only hold its
         // own key's tree, so the old foreign-tree detect-and-refire dance

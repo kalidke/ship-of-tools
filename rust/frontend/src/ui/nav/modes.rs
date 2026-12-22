@@ -33,6 +33,7 @@ impl State {
         if matches!(self.nav.mode(), Mode::Files) {
             return;
         }
+        self.projects.end_wait();
         let old_key = self.active_tree_key();
         self.nav.set_mode(Mode::Files);
         let new_key = self.active_tree_key();
@@ -59,6 +60,7 @@ impl State {
         // (codex r3). Staleness of a restored view is the accepted residual
         // (parked-slot refresh policy, ops TODO) — identical to the
         // workspace-switch restore semantics.
+        self.projects.end_wait();
         let old_key = self.active_tree_key();
         self.nav.set_mode(mode);
         let new_key = self.active_tree_key();

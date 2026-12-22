@@ -155,7 +155,7 @@ and back lands you where you left each one. The modes bound today:
 | `m` | Modules | modules and their definitions (types, functions, macros and submodules), read-only, from `JuliaSyntax.jl` |
 | `s` | Sessions | the workspaces this backend is hosting |
 | `h` | Hosts | the remote hosts you can target |
-| `p` | Projects | the shared workspace's projects as a tree, then a Sandbox of every session |
+| `p` | Projects | the shared workspace's projects as a tree with your sessions in them, then a Sandbox of every other session |
 
 The mode keys are plain single characters, so they are **scoped to navigation
 focus**: typing `f` into the REPL or a prompt inserts an `f`, it does not switch

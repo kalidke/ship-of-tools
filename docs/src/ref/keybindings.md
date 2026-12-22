@@ -212,7 +212,7 @@ Normal text entry and terminal-application controls retain their own input handl
 | `mode.sessions` | `s` | Browse workspaces and agent sessions. |
 | `files.pin` | `Shift+p` | Keep the selected file in preview while browsing. Unpin returns to the pinned file. |
 | `mode.hosts` | `h` | Browse backend hosts. |
-| `mode.projects` | `p` | Browse the shared workspace's projects, with a Sandbox holding every session. |
+| `mode.projects` | `p` | Browse the shared workspace's projects with your sessions in them, and a Sandbox holding every other session. |
 | `files.toggle_hidden` | `.` | Show or hide dotfiles. |
 | `session.destroy` | `Primary+Shift+x` | Press twice to destroy the selected session. Any other command cancels confirmation. Destroying the session in view moves the view to the next session in the Sessions list, which runs across computers: the one below it, else the one above, or the empty default view when no session remains. |
 | `file.open` | `Primary+o` | Open HTML, video or an interactive document in the browser; Julia files open in Pluto. |

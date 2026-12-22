@@ -346,27 +346,7 @@ impl State {
                 // nav tree and costs a Ctrl+Arrow hop. Safe to
                 // set after the switch: focus is global, not
                 // part of the restored workspace UI snapshot.
-                // Wide-preview hides the LLM pane (and blocks
-                // focus entry into it) — drop it so the pane
-                // and the focus move are actually visible.
-                // Guard on the preset actually HAVING an Llm
-                // column (codex review): the portrait preset —
-                // and any custom `columns` list — may omit it
-                // entirely, and focusing a slot that is never
-                // laid out would route typed keys into an
-                // invisible pty. Check the BASE preset (we just
-                // cleared wide_preview, whose Llm-less rewrite
-                // is transient).
-                let has_llm = self
-                    .settings
-                    .resolve_preset(self.monitor_aspect)
-                    .columns
-                    .iter()
-                    .any(|c| c.slot == crate::ui::persist::settings::Slot::Llm);
-                if has_llm {
-                    let effect = self.layout_help.reveal_agent();
-                    layout_help::finish_agent_reveal(effect, self, None);
-                }
+                self.give_shown_agent_the_keys();
                 self.window.request_redraw();
             }
             Err(msg) => {
@@ -374,6 +354,31 @@ impl State {
                 tracing::warn!(error = %msg, "workspace.create failed");
                 self.window.request_redraw();
             }
+        }
+    }
+
+    /// The agent pane takes the keys, where the layout has one.
+    pub(in crate::ui) fn reveal_shown_agent(&mut self) {
+        // Wide-preview hides the LLM pane (and blocks
+        // focus entry into it) — drop it so the pane
+        // and the focus move are actually visible.
+        // Guard on the preset actually HAVING an Llm
+        // column (codex review): the portrait preset —
+        // and any custom `columns` list — may omit it
+        // entirely, and focusing a slot that is never
+        // laid out would route typed keys into an
+        // invisible pty. Check the BASE preset (we just
+        // cleared wide_preview, whose Llm-less rewrite
+        // is transient).
+        let has_llm = self
+            .settings
+            .resolve_preset(self.monitor_aspect)
+            .columns
+            .iter()
+            .any(|c| c.slot == crate::ui::persist::settings::Slot::Llm);
+        if has_llm {
+            let effect = self.layout_help.reveal_agent();
+            layout_help::finish_agent_reveal(effect, self, None);
         }
     }
 
