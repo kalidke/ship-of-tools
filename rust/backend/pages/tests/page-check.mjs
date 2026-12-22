@@ -1,0 +1,537 @@
+// The projects page (../projects/), in headless Chrome, served from its folder as it lies,
+// with an invented hub (page-hub.cjs) standing in for Ship of Tools' page channel: the page's POSTs to
+// its own address are answered in the shapes link.js documents (shared.read, shared.change, shared.dismiss)
+// and the Queue's (states, goto). The invented Tarn lab has one project with two goals and tasks under them (one taken by
+// another member, one not taken, one done, one the person's own) and one project with nothing.
+//   1. a card for each project: goals in order, tasks with their names, the empty project saying nothing of emptiness
+//   2. Take it sends one shared.change with the right set, and the card shows the person on the task, marked as not yet kept
+//      until a read holds it
+//   3. a task added on the project's own page sends one shared.change, and the task shows
+//   4. a read that holds a task another member added shows it within one poll, with no reload and the keys where they were
+//   5. with the hub answering not joined, or no right to shared records, or no channel at all, the page says so in the
+//      view's words and draws no project; an address that ends after records were read says that, in the view's words
+//   6. a session row of the channel whose repository name is a project's name shows on that project's card with its state, its
+//      line and its widget; a row whose repository names no project shows on no card; a row that names its project (project:
+//      { workspace, node }) shows on that project's card, and one that names a project the person does not see here shows by
+//      its repository's name; a progress widget's words are the numbers as they were set, past its whole or of a whole of 0
+//   7. no script error, and no request but GETs of the page's own files and POSTs to its own address
+// And, from the record of a hub older than links (no link kind in its settable, and no link): what the line of cards holds, what the
+// view says of it, that nothing offers an act the record cannot take, and that the person's top level is kept in this
+// browser (and, in a sandbox with no storage, that the page says it lasts until reload).
+// And, from a hub whose settable lists top_level for a node (a server that keeps each person's top level): that a choice
+// is one shared.change of the person's own node with the whole list, that the browser keeps none, that a reload shows
+// what the record holds, and that the way back sets none.
+// And, in the window of Ship of Tools, which tells the page what to show through the fragment of its address (part F, each one
+// line, with no reload between the steps): #project=cobble shows the line with that card outlined in the keys' blue, the
+// keys not taken; #project=cobble&open shows that project's screen with no column of projects; #projects shows
+// the line with the project last selected outlined, else the leftmost (F13); #sandbox a page of the sessions placed on no project; #others the line scrolled to the other
+// projects; the page's location.hash is what the check set, at every step; with the keys in the cards, moving to the other
+// project's card posts one `select` (node, open false), opening it one with open true, and a show a fragment caused none; with
+// no fragment the project screen has its column and no `select` is posted; on `blur` an open list of keys closes (and a form with
+// nothing typed in it) while the task list and a form with typed text stay. The window says where the keys are with the flag
+// &keys (F10), and the person's moves of F7 are made with it there: added, the cursor shows on the marked card (on the first of
+// the other projects for #others, on the title in an open project, on the card outlined for #projects) with no key pressed and no
+// focus event; taken away, the cursor goes, the focused element lets go and the list of keys closes while typed text stays; a
+// flag the page does not know is ignored; and none of it posts a `select` or loads the page again. The Sandbox page has a
+// cursor of its own (F11): with &keys it is on the first row, Down moves it, a draw keeps it on its row, Enter asks Ship of Tools
+// to go to that session, and with &keys gone no row holds the keys. A project below the line is marked there and takes the cursor,
+// and a part shown by its path, or opened by the person, has its way back through the project it is in (F12).
+// And, over a hub that answers the verb shared.projects (part G): the line of cards is in the order the hub gives, which the check
+// sets to differ from the order the view works out; at each new revision of the record the verb is asked again with `after`, an
+// `unchanged` answer keeps the order, a busy hub's 503 keeps it and is asked again at the next read, an answer of not joined puts the view's own order back and the next revision asks again; over
+// a hub without the verb (HTTP 400) the line is in the view's own order, the verb is asked exactly once, and no error is shown.
+// An address flag the page does not know (F14), and members of the shared.projects answer it does not know (G), change nothing.
+// And, in the Queue (part Q): Ctrl+Right opens the current card's decision page in Ship of Tools, as its button says.
+// (Part F runs at 1280x560, where the other projects lie below the first screen.)
+// A check waits on the page's own marks (data-drawn, data-screen, the mark on the project the keys are on), never on a fixed
+// time. The computer may be under heavy load: each wait is long, and ends the moment its mark is there.
+//   node page-check.mjs     prints one line per check; exit 0 when all pass
+// Run by hand: it needs node 22 and chrome-headless-shell (browser.mjs says where it looks).
+import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module'; import { fileURLToPath } from 'node:url'; import { open } from './browser.mjs';
+const HERE = path.dirname(fileURLToPath(import.meta.url)), build = path.join(HERE, '..', 'projects');
+const { hub, WS } = createRequire(import.meta.url)('./page-hub.cjs');
+const PAGE = 'index.html', KEY = 'projects-top';
+const FILES = fs.readdirSync(build).map((f) => '/' + f);
+const VERBS = ['shared.read', 'shared.change', 'shared.dismiss', 'shared.projects', 'states', 'goto', 'select'];
+const NONE = 'This page shows no shared records, so it cannot say which projects there are in the shared workspace.';
+let pass = 0, fail = 0;
+const ok = (cond, what, detail = '') => { if (cond) { pass++; console.log('ok   ' + what); } else { fail++; console.log('FAIL ' + what + (detail ? '\n     ' + detail : '')); } };
+const info = (what) => console.log('     ' + what);
+const flat = (s) => String(s).replace(/\s+/g, ' ').trim();
+
+const PROJECT_CARDS = `(() => {
+  const s = document.querySelector('.cd-surface'), own = s.querySelector('.cd-ph'), cards = [...s.querySelectorAll('.cd-panel, .cd-goal')].filter((e) => !e.parentElement.closest('.cd-panel'));
+  const box = (e) => { const r = e.getBoundingClientRect(); return { name: e.matches('.cd-ph') ? 'own' : e.matches('.cd-goal') ? 'goal' : (e.querySelector('h3') || e).textContent, w: Math.round(r.width), left: Math.round(r.left), top: Math.round(r.top) }; };
+  const wide = [...s.querySelectorAll('*')].filter((e) => !e.matches('.cd-ptop, .cd-pnotes, .cd-pcards, .cd-pbody') && e.getClientRects().length && e.getBoundingClientRect().width > 385).map((e) => e.className || e.tagName);
+  return { cards: cards.map(box), goals: [...s.querySelectorAll('.cd-goal h3')].map((e) => e.lastChild.textContent), wide, sideways: s.scrollWidth > s.clientWidth,
+    rest: !!(own && own.querySelector('.cd-rest [data-line]')), restAt: own && own.querySelector('.cd-rest') ? Math.round(own.querySelector('.cd-rest').getBoundingClientRect().top - own.getBoundingClientRect().top) : -1,
+    sessions: own ? [...own.querySelectorAll('[data-session]')].map((e) => e.dataset.session) : [], elsewhere: [...s.querySelectorAll('[data-session]')].filter((e) => !own || !own.contains(e)).length, rail: document.querySelectorAll('.cd-rail').length };
+})()`;
+// whether they are as the layout says: one width, the project's own card first and leftmost, then the goals, then what is
+// ready to check, the links and the places
+function projectCardsOk(m) {
+  const names = m.cards.map((c) => c.name), tail = names.filter((n) => n !== 'own' && n !== 'goal'), at = ['Ready to check', 'Links', 'Places'];
+  return m.cards.length > 2 && m.cards.every((c) => c.w === 384) && !m.wide.length && !m.sideways && names[0] === 'own' && m.cards.every((c, i) => !i || c.left > m.cards[0].left || c.top > m.cards[0].top)
+    && names.lastIndexOf('goal') < names.length - tail.length && JSON.stringify(tail) === JSON.stringify(at.filter((n) => tail.includes(n))) && tail.includes('Places') && m.rest && m.restAt > 0 && m.restAt < 170;
+}
+const until = async (P, expr, ms = 15000) => { for (let t = 0; t < ms; t += 50) { if (await P.evaluate(expr).catch(() => false)) return true; await P.pause(50); } return false; };
+const drawn = (P) => P.evaluate(`+(document.querySelector('.cd') || { dataset: {} }).dataset.drawn || 0`);
+const started = (P) => until(P, '!!window.ProjectsPage && !!document.querySelector(".cd[data-drawn]")');
+const text = (P, sel) => P.evaluate(`[...document.querySelectorAll(${JSON.stringify(sel)})].map((e) => e.innerText).join('\\n')`);
+const cards = (P) => P.evaluate(`[...document.querySelectorAll('.cd-line .cd-card')].map((c) => c.dataset.pid)`);
+const names = (P) => P.evaluate(`[...document.querySelectorAll('.cd-line .cd-name')].map((e) => e.textContent)`);
+const sent = (H) => H.posts.filter((x) => x && x.verb === 'shared.change');
+// what a page asked for: every request is a GET of one of its own files or a POST to its own address with one of the verbs
+function asked(P, H) {
+  const own = P.requests.filter((r) => !r.url.startsWith('data:')), page = P.origin + '/' + PAGE;
+  const bad = own.filter((r) => !(r.url.startsWith(P.origin + '/') && (r.method === 'GET' ? FILES.includes(new URL(r.url).pathname) : r.method === 'POST' && r.url === page)));
+  const verbs = H.posts.filter((x) => !x || !VERBS.includes(x.verb));
+  // each file of the folder is asked for, and nothing asked for is missing
+  const loaded = FILES.every((f) => P.served.includes('GET ' + f));
+  return { ok: !bad.length && !verbs.length && loaded && !P.missing.length && !P.opened.length && P.served.filter((x) => !x.startsWith('GET')).every((x) => x === 'POST /' + PAGE), bad: bad.map((r) => r.method + ' ' + r.url), missing: P.missing, loaded, verbs };
+}
+const quiet = (P) => !P.log.some((l) => l.startsWith('exception'));
+
+try {
+  // ------------------------------------------------------------------------------------------------ the record, joined
+  {
+    const H = hub({ hold: true }), P = await open({ dir: build, file: PAGE, size: [1280, 720], channel: H.channel }), how = ' at 1280x720';
+    try {
+      ok(await started(P), 'the page starts and draws from the hub\u2019s answer' + how, P.log.join(' | '));
+      await P.evaluate('window.__same = 1');
+      // 1: a card for each project, goals in order, tasks with their names, the empty project saying nothing of emptiness
+      ok(JSON.stringify(await cards(P)) === '["cobble","plot"]' && JSON.stringify(await names(P)) === '["Cobble survey","Empty plot"]', '1: a card for each of the two projects the record holds for the person' + how, JSON.stringify(await names(P)));
+      const cobble = flat(await text(P, '.cd-card[data-pid="cobble"]')), at = (w) => cobble.indexOf(w);
+      const order = ['Map the cobble beds', 'Walk the north bed', 'Sort the samples', 'Label the trays', 'Write up the survey', 'Draft the report'].map(at);
+      ok(order.every((x, i) => x >= 0 && (i === 0 || x > order[i - 1])), '1: the card holds its goals in order and the tasks under each', cobble);
+      ok(/Walk the north bed Helper/.test(cobble) && /Sort the samples Take it/.test(cobble) && /Label the trays you , done/.test(cobble) && /Draft the report you/.test(cobble), '1: each task carries its name: Helper on the one Helper took, Take it on the one nobody has taken, you on the person\u2019s own, and the done one marked done', cobble);
+      const plot = await P.evaluate(`(() => { const c = document.querySelector('.cd-card[data-pid="plot"]'); return { text: c.innerText, cls: c.className, parts: c.querySelectorAll('.cd-cg, .cd-prog, .cd-ct, .cd-sess').length }; })()`);
+      ok(plot.parts === 0 && !/\b(none|no goals?|no tasks?|empty|nothing|yet)\b/i.test(plot.text.replace(/Empty plot/, '')), '1: the project with nothing is a card with its name and the layout\u2019s own acts, and says nothing of emptiness', JSON.stringify(plot));
+      ok(!/No goal or task is recorded yet/.test(await P.evaluate('document.body.innerText')), '1: the layout\u2019s sentence on projects with nothing recorded is not said when some project holds goals');
+
+      // 2: Take it
+      const before = sent(H).length;
+      await P.click('.cd-card[data-pid="cobble"] [data-act="task.take:t2"]');
+      ok(await until(P, `!!document.querySelector('[data-key="t2"] .cd-pill.wait')`), '2: after Take it the card shows the task marked as not yet kept', await P.evaluate(`document.querySelector('[data-key="t2"]').outerHTML`));
+      const sets = sent(H).slice(before);
+      ok(sets.length === 1 && JSON.stringify(sets[0].sets) === JSON.stringify([{ kind: 'task', id: 't2', field: 'assignee', expected: null, value: 'm-gardener' }]), '2: Take it sends one shared.change, one set: the task\u2019s assignee, to the person, expecting nobody', JSON.stringify(sets));
+      const row = flat(await text(P, '[data-key="t2"]'));
+      ok(/Sort the samples.*not yet kept.*you$/.test(row), '2: the task shows the person on it, with the mark beside it', row);
+      H.release();
+      ok(await until(P, `!document.querySelector('[data-key="t2"] .cd-pill') && /you/.test(document.querySelector('[data-key="t2"] .cd-who').textContent)`), '2: when a read holds the change, the mark is gone and the person stays on the task', flat(await text(P, '[data-key="t2"]')));
+      ok(sent(H).length === before + 1, '2: the change was sent once, and not again by the reads after it', String(sent(H).length - before));
+
+      // 3: a task added on the project's own page
+      await P.click('.cd-name[data-pid="cobble"]');
+      ok(await until(P, `document.querySelector('.cd').dataset.screen === 'project' && !!document.querySelector('[data-form="task.add:cobble"][data-line] [data-in]')`), '3: the project\u2019s own page opens, with its line that adds a task', await P.evaluate(`document.querySelector('.cd').dataset.screen`));
+      const n3 = sent(H).length;
+      await P.click('[data-form="task.add:cobble"][data-line] [data-in="task.add:cobble:title"]');
+      await P.type('Photograph the south bed');
+      await P.key('Enter');
+      ok(await until(P, `document.querySelector('.cd-surface, .cd').innerText.includes('Photograph the south bed')`), '3: the task added on the project\u2019s own page shows', await text(P, '.cd'));
+      const add = sent(H).slice(n3);
+      ok(add.length === 1 && add[0].sets.some((s) => s.kind === 'task' && s.field === 'title' && s.value === 'Photograph the south bed') && add[0].sets.every((s) => s.kind === 'task' && s.id === add[0].sets[0].id) && add[0].sets.some((s) => s.field === 'node' && s.value === 'cobble'),
+        '3: one shared.change makes the task, on the project, with its words', JSON.stringify(add));
+      await P.click('.cd-crumb');
+      ok(await until(P, `document.querySelector('.cd').dataset.screen === 'line'`), 'back on the line of cards');
+
+      // 4: another member's task, within one poll, no reload, keys where they were
+      await P.key('ArrowRight', { shift: true }); await P.key('ArrowRight', { shift: true });   // the first press puts the keys on the first card, after the click on the crumb
+      const kb = () => P.evaluate(`(document.querySelector('.cd-kb') || { dataset: {} }).dataset.pid || ''`);
+      ok(await until(P, `(document.querySelector('.cd-kb') || { dataset: {} }).dataset.pid === 'plot'`), '4: the keys are on the second card (Shift+\u2192 twice)', await kb());
+      const reads = H.reads, doc = P.served.filter((x) => x === 'GET /' + PAGE).length;
+      H.other([{ kind: 'task', id: 't9', field: 'node', expected: null, value: 'cobble' }, { kind: 'task', id: 't9', field: 'title', expected: null, value: 'Pick up the mud cores' }, { kind: 'task', id: 't9', field: 'goal', expected: null, value: 'g1' }, { kind: 'task', id: 't9', field: 'state', expected: null, value: 'open' }]);
+      const seen = await until(P, `document.body.innerText.includes('Pick up the mud cores')`, 5000);
+      ok(seen, '4: a read that holds a task another member added shows it within one poll (5 s)', String(H.reads - reads) + ' reads since');
+      ok((await kb()) === 'plot' && (await P.evaluate('window.__same')) === 1 && P.served.filter((x) => x === 'GET /' + PAGE).length === doc, '4: with no reload, and the keys still on the card they were on', await kb());
+      const later = H.reads, d0 = await drawn(P); await P.pause(2500);
+      ok(H.reads > later && (await drawn(P)) === d0, '4: reads go on once a second, and a read that holds nothing new draws nothing', String(H.reads - later));
+
+      // 6: sessions
+      const t0 = Math.floor(Date.now() / 1000);
+      H.rows = [
+        { handle: 'bed-walker', state: 'working', summary: 'walking the north bed, sheet 3 of 8', status: '', status_at: '2030-03-04T08:00:00-07:00', last_seen: '2030-03-04T08:59:00-07:00', host: 'invented-host', row: 'bed walker', repo: 'Cobble survey',
+          widget: { form: 'progress', value: 3, of: 8, label: 'sheets walked', at: t0 } },
+        { handle: 'elsewhere-row', state: 'idle', summary: 'a session on nothing of these', status: '', status_at: '2030-03-04T08:00:00-07:00', last_seen: '2030-03-04T08:59:00-07:00', host: 'invented-host', row: 'elsewhere', repo: 'Unlisted thing' },
+      ];
+      ok(await until(P, `!!document.querySelector('.cd-card[data-pid="cobble"] [data-session="bed-walker"] .cd-wg')`), '6: a session whose repository is a project\u2019s name shows on that project\u2019s card, with its widget', await text(P, '.cd-card[data-pid="cobble"]'));
+      const sess = flat(await text(P, '.cd-card[data-pid="cobble"] [data-session="bed-walker"]'));
+      ok(/bed-walker/.test(sess) && /working/.test(sess) && /walking the north bed, sheet 3 of 8/.test(sess) && /sheets walked/.test(sess), '6: the session shows its name, its state, its line and its widget', sess);
+      ok(await P.evaluate(`document.querySelectorAll('[data-session="elsewhere-row"]').length === 0 && document.querySelectorAll('.cd-card[data-pid="plot"] [data-session]').length === 0`), '6: a row whose repository names no project shows on no card, and no other card has the session');
+      // 6b: a row that names its project shows there, whatever its repository; one that names a project the person does not
+      // see here (a node not in the record, or another workspace's) shows by its repository's name, as a row that names none
+      const rows6 = H.rows, base = { status: '', status_at: '2030-03-04T08:00:00-07:00', last_seen: '2030-03-04T08:59:00-07:00', host: 'invented-host' };
+      H.rows = [...rows6,
+        { ...base, handle: 'plot-named', state: 'working', summary: 'a session that names the empty plot', row: 'plot named', repo: 'Unlisted thing', project: { workspace: WS, node: 'plot' } },
+        { ...base, handle: 'cobble-unknown', state: 'idle', summary: 'names a node not in the record', row: 'cobble unknown', repo: 'Cobble survey', project: { workspace: WS, node: 'no-such-node' } },
+        { ...base, handle: 'other-ws', state: 'idle', summary: 'names cobble in another workspace', row: 'other ws', repo: 'Empty plot', project: { workspace: 'ws-elsewhere', node: 'cobble' } }];
+      ok(await until(P, `!!document.querySelector('.cd-card[data-pid="plot"] [data-session="plot-named"]') && !!document.querySelector('.cd-card[data-pid="plot"] [data-session="other-ws"]')`), '6b: a row that names a project the person sees shows on that project\u2019s card, though its repository names none', await text(P, '.cd-card[data-pid="plot"]'));
+      const where6 = await P.evaluate(`Object.fromEntries(['plot-named', 'cobble-unknown', 'other-ws'].map((h) => [h, [...document.querySelectorAll('.cd-card[data-session="' + h + '"], .cd-card [data-session="' + h + '"]')].map((e) => e.closest('.cd-card').dataset.pid)]))`);
+      ok(JSON.stringify(where6) === JSON.stringify({ 'plot-named': ['plot'], 'cobble-unknown': ['cobble'], 'other-ws': ['plot'] }), '6b: each row stands on one card: the named project; by its repository\u2019s name for a node not in the record and for another workspace\u2019s project', JSON.stringify(where6));
+      // 6c: the words of a progress widget are the numbers as they were set, whatever the bar can show of them
+      const words6 = async (value, of) => { H.rows = [{ ...rows6[0], widget: { form: 'progress', value, of, label: 'sheets', at: t0 } }]; const w = `${value} of ${of}`;
+        return (await until(P, `/${w}$/.test((document.querySelector('[data-session="bed-walker"] .cd-wg-l') || { textContent: '' }).textContent)`, 8000)) || (await text(P, '[data-session="bed-walker"]')); };
+      const w6 = [await words6(12, 10), await words6(123456, 500000), await words6(5, 0)];
+      ok(w6.every((x) => x === true), '6c: a progress past its whole, one of large counts and one whose whole is 0 are each drawn, with their numbers as set', JSON.stringify(w6));
+      H.rows = rows6;
+      ok(await until(P, `document.querySelectorAll('.cd-card[data-pid="plot"] [data-session]').length === 0 && !document.querySelector('[data-session="cobble-unknown"]')`), '6b: rows taken away leave the cards as they were');
+      await P.key('q');
+      ok(await until(P, `!!document.querySelector('#queue-drawer:not([hidden])') && /What waits on you/.test(document.getElementById('queue-source').textContent) && !/Snapshot from/.test(document.getElementById('queue-source').textContent)`), 'the Queue opens on the left and is live: its rows are the channel\u2019s', await P.evaluate(`document.getElementById('queue-source').textContent`));
+      await P.key('q');
+
+      // 7
+      const a = asked(P, H);
+      ok(a.ok, '7: the page asks only for its own files and POSTs to its own address, with these verbs: ' + [...new Set(H.posts.map((x) => x && x.verb))].sort().join(', ') + how, JSON.stringify(a));
+      ok(quiet(P) && !(await P.cookies()).length && P.storage.every((k) => k === KEY), '7: no script error, no cookie, and nothing kept but its own entry of local storage' + how, P.log.join(' | ') + ' ' + P.storage.join(' '));
+    } finally { await P.close(); }
+  }
+
+  // ------------------------------------------------------------------------------------------------ no workspace, no right, no channel, an address that ended
+  for (const [mode, what] of [['not_joined', 'the hub answers that no workspace is joined'], ['scope', 'the hub answers that the page holds no right to shared records'], ['gone', 'there is no page channel']]) {
+    const H = hub(); H.mode = mode;
+    const P = await open({ dir: build, file: PAGE, size: [1280, 720], channel: mode === 'gone' ? null : H.channel });
+    try {
+      ok(await started(P), `5: when ${what}, the page starts` + '', P.log.join(' | '));
+      const t = flat(await P.evaluate('document.body.innerText')), a = await P.evaluate(`({ cards: document.querySelectorAll('.cd-card').length, names: document.querySelectorAll('.cd-name, .cd-chip-b, .cd-ct').length, view: ProjectsView.projects({ answer: null, page: {}, link: { state: 'none' }, time: { now: Date.now() }, map: null }).empty })`);
+      ok(t.includes(NONE) && a.view === NONE && !a.cards && !a.names && !/Cobble|Empty plot|Sievekit|Map the cobble/.test(t), `5: when ${what}, the page says so in the view\u2019s words and draws no project`, t);
+      const q = await P.evaluate(`ProjectsPage.state()`);
+      ok(!q.shown && q.connection === 'none' && !q.gone, `5: it is the page\u2019s own state too: nothing shown, not an address that ended (${mode})`, JSON.stringify(q));
+      if (mode !== 'gone') { const x = asked(P, H); ok(x.ok && quiet(P), `5: when ${what}, it asks only what it should, and no script fails`, JSON.stringify(x) + P.log.join(' | ')); }
+      else ok(quiet(P) && P.served.filter((x) => !x.startsWith('GET')).every((x) => x === 'POST /' + PAGE) && !P.opened.length, '5: with no channel, nothing but its own files and its own address is asked, and no script fails', P.log.join(' | '));
+    } finally { await P.close(); }
+  }
+  {
+    // records read, then the address ends: the view says the page's address has ended, and no project is drawn
+    const H = hub(), P = await open({ dir: build, file: PAGE, size: [1280, 720], channel: H.channel });
+    try {
+      ok(await started(P) && (await cards(P)).length === 2, '5: records read, so two cards');
+      H.mode = 'gone';
+      const end = await until(P, `ProjectsPage.state().gone && document.querySelectorAll('.cd-card').length === 0`, 8000);
+      const t = flat(await P.evaluate('document.body.innerText')), gone = await P.evaluate('ProjectsView.GONE');
+      ok(end && t.includes(flat(gone)) && !/Cobble|Map the cobble/.test(t), '5: when the address ends after records were read, the page says so in the view\u2019s words and draws no project', t);
+    } finally { await P.close(); }
+  }
+
+  // ------------------------------------------------------------------------------------------------ a record with no link kind
+  {
+    const H = hub({ links: false }), P = await open({ dir: build, file: PAGE, size: [1280, 720], channel: H.channel });
+    const reload = async () => { await P.evaluate('window.__old = 1; setTimeout(() => location.reload(), 0); true'); await until(P, '!window.__old && !!window.ProjectsPage && !!document.querySelector(".cd[data-drawn]")'); };
+    try {
+      ok(await started(P), 'P3: a record with no link kind in its settable and no link: the page starts', P.log.join(' | '));
+      const v = await P.evaluate(`(() => { const p = ProjectsPage.view().projects; return { main: p.main, rule: p.rule, top: p.top, others: p.others.map((id) => p.projects[id].name), links: p.links.length, makeLink: Object.values(p.projects).map((x) => x.makeLink), mainLink: Object.values(p.projects).map((x) => x.mainLink) }; })()`);
+      info('the view says of it: top-level rule "' + v.rule + '"; top "' + (v.top && v.top.words) + '"');
+      const line = await P.evaluate(`document.querySelector('.cd-line').innerText`);
+      ok((await names(P)).join() === 'Cobble survey,Empty plot' && v.main.length === 2 && v.others.join() === 'Sievekit' && v.top.chosen === false
+        && v.top.words.startsWith('These are all the projects you can see, until you choose your own.') && /every project you can see/.test(v.rule),
+        'P3: nothing says one project is part of the workspace, so the line starts with every project the person sees, by name, and the view says so; the body of code is listed below it with the + that puts it there', line + JSON.stringify(v));
+      ok(v.links === 0 && v.makeLink.every((x) => x === null) && v.mainLink.every((x) => x === null), 'P3: the view offers no act on a link, since the hub takes none', JSON.stringify(v));
+      const acts = () => P.evaluate(`[...document.querySelectorAll('[data-act]')].map((e) => e.dataset.act.split(':')[0])`);
+      ok((await acts()).every((x) => x !== 'link.make' && x !== 'link.end') && (await acts()).includes('top.put'), 'P3: nothing on the line offers a link act, and the + (top.put) is there for each', JSON.stringify([...new Set(await acts())]));
+      const offs = await P.evaluate(`[...document.querySelectorAll('[data-act^="top.off:"]')].map((e) => e.dataset.act)`);
+      await P.click('[data-act="top.off:plot"]');
+      ok(await until(P, `!document.querySelector('.cd-line .cd-card[data-pid="plot"]')`) && (await names(P)).join() === 'Cobble survey', 'P3: taking a project off the top level makes the choice the person\u2019s: the line holds the other, with its goals and tasks', offs.join(' '));
+      ok(sent(H).length === 0, 'P3: a choice of top level sends nothing to the hub: it has no place for it', JSON.stringify(sent(H)));
+      await P.click('.cd-name[data-pid="cobble"]');
+      await until(P, `document.querySelector('.cd').dataset.screen === 'project'`);
+      ok((await acts()).every((x) => x !== 'link.make' && x !== 'link.end') && !/is part of|depends on/.test(await text(P, '.cd-ph-links')), 'P3: on the project\u2019s own page, no link act is offered', JSON.stringify([...new Set(await acts())]));
+      await P.click('.cd-crumb'); await until(P, `document.querySelector('.cd').dataset.screen === 'line'`);
+      ok(JSON.parse(await P.evaluate(`localStorage.getItem(${JSON.stringify(KEY)})`)).hasOwnProperty('m-gardener') && P.storage.every((k) => k === KEY), 'P3: the top level is kept in this browser, under the page\u2019s own key, for the person', await P.evaluate(`localStorage.getItem(${JSON.stringify(KEY)})`));
+      ok(flat(await text(P, '.cards-kept')) === 'Your top level is kept in this browser.', 'P3: the page says so', flat(await text(P, '.cards-kept')));
+      await reload();
+      ok((await names(P)).join() === 'Cobble survey', 'P3: after a reload the person\u2019s top level is as it was', (await names(P)).join());
+      await P.click('#cards-start'); ok(await until(P, `document.querySelectorAll('.cd-line .cd-card').length === 2`) && (await names(P)).join() === 'Cobble survey,Empty plot', 'P3: the control that goes back to the starting top level shows every project again', (await names(P)).join());
+      ok(quiet(P) && asked(P, H).ok, 'P3: no script error, and only its own files and address asked', P.log.join(' | ') + JSON.stringify(asked(P, H)));
+    } finally { await P.close(); }
+    // a sandbox: no storage
+    const S = await open({ dir: build, file: PAGE, size: [1280, 720], channel: H.channel, sandbox: true });
+    try {
+      ok(await until(S, '!!window.ProjectsPage'), 'P3: the page starts in a sandbox', S.log.join(' | '));
+      ok(flat(await text(S, '.cards-kept')) === 'Your top level lasts until you reload.' && !S.storage.length, 'P3: with no storage, the page says in one sentence that the choice lasts until reload, and keeps nothing', flat(await text(S, '.cards-kept')) + S.storage.join(' '));
+    } finally { await S.close(); }
+  }
+
+  // ------------------------------------------------------------------------------------------------ a server that keeps the person's top level
+  {
+    const H = hub({ top: true }), P = await open({ dir: build, file: PAGE, size: [1280, 720], channel: H.channel });
+    const reload = async () => { await P.evaluate('window.__old = 1; setTimeout(() => location.reload(), 0); true'); await until(P, '!window.__old && !!window.ProjectsPage && !!document.querySelector(".cd[data-drawn]")'); };
+    const KEPT = 'Your top level is kept in the shared record, and only you see it.';
+    const stored = async () => { const v = await P.evaluate(`localStorage.getItem(${JSON.stringify(KEY)})`); return v ? JSON.parse(v) : {}; };
+    try {
+      ok(await started(P) && (await names(P)).join() === 'Cobble survey,Empty plot', 'T: where the hub lists top_level for a node, the page starts with the starting set', (await names(P)).join());
+      ok(flat(await text(P, '.cards-kept')) === KEPT && await P.evaluate(`document.querySelector('#cards-start').hidden`), 'T: the page says the shared record keeps the top level, and offers no way back before a choice', flat(await text(P, '.cards-kept')));
+      await P.click('[data-act="top.off:plot"]');
+      ok(await until(P, `!document.querySelector('.cd-line .cd-card[data-pid="plot"]')`) && (await names(P)).join() === 'Cobble survey', 'T: taking a project off the top level leaves the other on the line', (await names(P)).join());
+      const first = sent(H).map((x) => x.sets);
+      ok(first.length === 1 && JSON.stringify(first[0]) === JSON.stringify([{ kind: 'node', id: 'own-gardener', field: 'top_level', expected: null, value: ['cobble'] }]),
+        'T: the choice is one shared.change that sets the whole list on the person\u2019s own node, expecting none', JSON.stringify(first));
+      ok(!Object.prototype.hasOwnProperty.call(await stored(), 'm-gardener'), 'T: the browser keeps no list for the person', JSON.stringify(await stored()));
+      await reload();
+      ok((await names(P)).join() === 'Cobble survey' && flat(await text(P, '.cards-kept')) === KEPT, 'T: after a reload the top level is as the record holds it', (await names(P)).join());
+      ok(await until(P, `!document.querySelector('#cards-start').hidden`), 'T: once the person has chosen, the way back to the starting top level is offered');
+      await P.click('#cards-start');
+      ok(await until(P, `document.querySelectorAll('.cd-line .cd-card').length === 2`) && (await names(P)).join() === 'Cobble survey,Empty plot', 'T: going back shows the starting set again', (await names(P)).join());
+      const second = sent(H).map((x) => x.sets);
+      ok(second.length === 2 && JSON.stringify(second[1]) === JSON.stringify([{ kind: 'node', id: 'own-gardener', field: 'top_level', expected: ['cobble'], value: null }]),
+        'T: going back is one shared.change that sets none, expecting the list as kept', JSON.stringify(second));
+      ok(await until(P, `document.querySelector('#cards-start').hidden`), 'T: and then no way back is offered');
+      ok(quiet(P) && asked(P, H).ok, 'T: no script error, and only its own files and address asked', P.log.join(' | ') + JSON.stringify(asked(P, H)));
+    } finally { await P.close(); }
+  }
+
+  // ------------------------------------------------------------------------------------------------ in the window: the fragment
+  {
+    const H = hub(), t0 = Math.floor(Date.now() / 1000);
+    H.rows = [
+      { handle: 'bed-walker', state: 'working', summary: 'walking the north bed, sheet 3 of 8', status: '', status_at: '2030-03-04T08:00:00-07:00', last_seen: '2030-03-04T08:59:00-07:00', host: 'invented-host', row: 'bed walker', repo: 'Cobble survey', widget: { form: 'progress', value: 3, of: 8, label: 'sheets walked', at: t0 } },
+      { handle: 'elsewhere-row', state: 'idle', summary: 'a session on nothing of these', status: '', status_at: '2030-03-04T08:00:00-07:00', last_seen: '2030-03-04T08:59:00-07:00', host: 'invented-host', row: 'elsewhere', repo: 'Unlisted thing' },
+    ];
+    const P = await open({ dir: build, file: PAGE, size: [1280, 560], channel: H.channel }), how = ' at 1280x560';
+    const facts = () => P.evaluate(`(() => {
+      const cd = document.querySelector('#cards-stage'), sb = document.getElementById('cards-sandbox'), marked = [...document.querySelectorAll('.cd-card.cd-marked')];
+      const st = marked[0] ? getComputedStyle(marked[0]) : null, q = document.querySelector('.cd-quiet'), sc = document.querySelector('.cd-scroll'), a = document.activeElement;
+      return { screen: cd.dataset.screen, stage: !document.getElementById('cards-stage').hidden, sandbox: !!sb && !sb.hidden, cards: document.querySelectorAll('.cd-line .cd-card').length, marked: marked.map((c) => c.dataset.pid),
+        outline: st ? st.outlineColor + ' ' + st.outlineWidth + ' ' + st.outlineStyle : '', kb: document.querySelectorAll('.cd-kb').length, onSkin: !!(a && a.closest && a.closest('#cards-stage')), rail: document.querySelectorAll('.cd-rail').length,
+        h1: (document.querySelector('.cd-surface h1') || {}).textContent || '', hash: location.hash, quiet: q && q.getClientRects().length ? [Math.round(q.getBoundingClientRect().top), Math.round(sc.getBoundingClientRect().top), Math.round(sc.getBoundingClientRect().bottom)] : null,
+        keysList: !!document.querySelector('.cd-keys'), drawer: !!document.querySelector('.cd-drawer.open'), forms: document.querySelectorAll('.cd [data-form]:not([data-line])').length, sbText: sb ? sb.innerText : '', sbRows: sb ? [...sb.querySelectorAll('[data-session]')].map((e) => e.dataset.session) : [] };
+    })()`);
+    const setHash = async (h) => { await P.evaluate(`location.hash = ${JSON.stringify(h)}; true`); };
+    const wait = async (test, ms = 15000) => { let f = null; for (let t = 0; t < ms; t += 50) { f = await facts().catch(() => null); if (f && test(f)) return f; await P.pause(50); } return null; };
+    const reloadAt = async (h) => { await P.evaluate(`window.__old = 1; history.replaceState(null, '', ${JSON.stringify(h)}); setTimeout(() => location.reload(), 0); true`); await until(P, '!window.__old && !!window.ProjectsPage && !!document.querySelector(".cd[data-drawn]")'); };
+    const BLUE = 'rgb(59, 111, 232)', hashes = [];
+    try {
+      ok(await started(P), 'F: the page starts' + how, P.log.join(' | '));
+      await until(P, `document.querySelectorAll('[data-session]').length > 0`);
+      // 1: opened with #project=cobble
+      await reloadAt('#project=cobble'); hashes.push(['#project=cobble', await P.evaluate('location.hash')]);
+      let f = await wait((x) => x.marked.length === 1 && x.cards === 2);
+      ok(!!f && f.screen === 'line' && f.marked[0] === 'cobble' && f.outline === BLUE + ' 3px solid' && f.kb === 0 && !f.onSkin && !H.selects.length,
+        'F1: opened with #project=cobble: the line of cards, Cobble survey\u2019s card outlined in the keys\u2019 blue, the keys not taken, nothing posted' + how, JSON.stringify(f) + JSON.stringify(H.selects));
+      // 2: the fragment changed to #project=cobble&open, no reload
+      await P.evaluate('window.__same = 1'); await setHash('#project=cobble&open'); hashes.push(['#project=cobble&open', await P.evaluate('location.hash')]);
+      f = await wait((x) => x.screen === 'project');
+      ok(!!f && f.h1 === 'Cobble survey' && f.rail === 0 && !/All projects/.test(await P.evaluate('document.body.innerText')) && f.marked.length === 0 && await P.evaluate('window.__same') === 1,
+        'F2: changed to #project=cobble&open with no reload: Cobble survey\u2019s project screen, with no column of projects' + how, JSON.stringify(f));
+      const c2 = await P.evaluate(PROJECT_CARDS);
+      ok(projectCardsOk(c2) && c2.goals.join() === 'Map the cobble beds,Write up the survey' && c2.sessions.join() === 'bed-walker' && !c2.elsewhere && c2.rail === 0, 'F2: its cards are of the line\u2019s width and nothing is wider: its own first, with its tasks under no goal and its session, then its goals, its links and its places' + how, JSON.stringify(c2));
+      // 3: #projects
+      await setHash('#projects'); hashes.push(['#projects', await P.evaluate('location.hash')]);
+      f = await wait((x) => x.screen === 'line' && x.cards === 2);
+      ok(!!f && f.marked.join() === 'cobble' && f.outline === BLUE + ' 3px solid' && f.kb === 0 && !f.onSkin, 'F3: changed to #projects: the line of cards, the project last in front outlined, the keys not taken' + how, JSON.stringify(f));
+      const lower = f && f.quiet;
+      // 4: #sandbox
+      await setHash('#sandbox'); hashes.push(['#sandbox', await P.evaluate('location.hash')]);
+      f = await wait((x) => x.sandbox && x.sbRows.length > 0);
+      ok(!!f && !f.stage && /Sandbox/.test(f.sbText) && /Sessions that belong to no project\./.test(f.sbText) && JSON.stringify(f.sbRows) === '["elsewhere-row"]' && /idle/.test(f.sbText) && /a session on nothing of these/.test(f.sbText),
+        'F4: changed to #sandbox: the Sandbox page, listing the session row that matches no project, with its state and its line, and not the one on Cobble survey' + how, JSON.stringify(f));
+      // 5: #others
+      await setHash('#others'); hashes.push(['#others', await P.evaluate('location.hash')]);
+      f = await wait((x) => x.stage && !x.sandbox && x.screen === 'line' && x.quiet && x.quiet[0] >= x.quiet[1] - 2 && x.quiet[0] < x.quiet[2]);
+      ok(!!f && f.marked.length === 0 && !!lower && lower[0] >= lower[2], 'F5: changed to #others: the line with the other projects in view' + (lower ? ` (at #projects their heading was at ${lower[0]} px, below the scrolling part\u2019s bottom at ${lower[2]})` : ''), JSON.stringify(f) + JSON.stringify(lower));
+      // 6: the page never set its own fragment
+      ok(hashes.every(([want, got]) => want === got) && (await P.evaluate('location.hash')) === '#others', 'F6: the page\u2019s location.hash was what the check set at every step: ' + hashes.map((x) => x[1]).join(' '), JSON.stringify(hashes));
+      ok(!H.selects.length, 'F6: no step above posted a select: a fragment is never an act', JSON.stringify(H.selects));
+      // 7: the person's own moves
+      await setHash('#project=cobble&keys'); await wait((x) => x.marked.length === 1);
+      ok(await until(P, `(document.querySelector('.cd-kb') || { dataset: {} }).dataset.pid === 'cobble'`) && !H.selects.length, 'F7: with the keys given to the page (&keys) its cursor is on the marked card, and the page posts nothing: the window already has it', JSON.stringify(H.selects));
+      await P.key('ArrowRight', { shift: true });
+      ok(await until(P, `(document.querySelector('.cd-kb') || { dataset: {} }).dataset.pid === 'plot'`) && JSON.stringify(H.selects) === '[{"node":"plot","open":false}]', 'F7: moving the keys to the other project\u2019s card posts one select with that node and open false', JSON.stringify(H.selects));
+      await P.key('Enter');
+      ok(await until(P, `document.querySelector('#cards-stage').dataset.screen === 'project'`) && JSON.stringify(H.selects) === '[{"node":"plot","open":false},{"node":"plot","open":true}]', 'F7: opening it posts one select with open true', JSON.stringify(H.selects));
+      const n7 = H.selects.length;
+      await setHash('#projects&keys'); f = await wait((x) => x.screen === 'line' && x.cards === 2);
+      await P.key('ArrowRight', { shift: true });
+      ok(await until(P, `(document.querySelector('.cd-kb') || { dataset: {} }).dataset.pid === 'cobble'`) && H.selects.length === n7 + 1 && H.selects.at(-1).node === 'cobble' && H.selects.at(-1).open === false, 'F7: the keys back on a card after #projects: one more select, for that card', JSON.stringify(H.selects));
+      await setHash('#project=plot&keys'); f = await wait((x) => x.marked.join() === 'plot'); await P.pause(300); f = await facts();
+      ok(!!f && f.kb === 1 && !f.outline.endsWith('solid') && (await P.evaluate(`document.querySelector('.cd-kb').dataset.pid`)) === 'cobble' && H.selects.length === n7 + 1, 'F7: a show a fragment caused posts none and, the keys staying in the page, leaves its cursor where the person put it (blue there, and no outline on the marked one: one project is outlined at a time)', JSON.stringify(f) + JSON.stringify(H.selects));
+      // 7b: back to the line by the person's own key: the card the keys rest on, closed; by the pointer, the line itself
+      await P.key('Enter');
+      ok(await until(P, `document.querySelector('#cards-stage').dataset.screen === 'project'`) && JSON.stringify(H.selects.at(-1)) === '{"node":"cobble","open":true}', 'F7: Enter on the keys\u2019 card opens it and posts open true', JSON.stringify(H.selects));
+      const n7b = H.selects.length;
+      await P.key('Escape');
+      ok(await until(P, `document.querySelector('#cards-stage').dataset.screen === 'line' && (document.querySelector('.cd-kb') || { dataset: {} }).dataset.pid === 'cobble'`) && H.selects.length === n7b + 1 && JSON.stringify(H.selects.at(-1)) === '{"node":"cobble","open":false}', 'F7: Escape back to the line posts one select for the card the keys rest on, open false', JSON.stringify(H.selects));
+      await P.key('Enter'); await until(P, `document.querySelector('#cards-stage').dataset.screen === 'project'`);
+      const n7c = H.selects.length;
+      await P.click('.cd-crumb[data-ui="line"]');
+      ok(await until(P, `document.querySelector('#cards-stage').dataset.screen === 'line'`) && H.selects.length === n7c + 1 && JSON.stringify(H.selects.at(-1)) === '{"node":"","open":false}', 'F7: back to the line by the pointer posts one select with an empty node, the line itself', JSON.stringify(H.selects));
+      // 9: blur
+      await setHash('#projects'); await wait((x) => x.screen === 'line' && x.marked.length === 1);
+      await P.key('?'); await P.key('t');
+      f = await wait((x) => x.keysList && x.drawer);
+      ok(!!f, 'F9: with the list of keys and the task list open, in the window' + how, JSON.stringify(f));
+      await P.evaluate(`window.dispatchEvent(new Event('blur')); true`);
+      f = await wait((x) => !x.keysList);
+      ok(!!f && f.drawer, 'F9: on blur the list of keys closes and the task list stays' + how, JSON.stringify(f));
+      await setHash('#project=cobble&open'); await wait((x) => x.screen === 'project');
+      await P.click('[data-act^="goal.add"]');
+      ok(await until(P, `!!document.querySelector('.cd [data-form^="goal.add"]:not([data-line])')`), 'F9: a form that adds a goal opens');
+      await P.evaluate(`window.dispatchEvent(new Event('blur')); true`);
+      ok(await until(P, `!document.querySelector('.cd [data-form^="goal.add"]:not([data-line])')`), 'F9: on blur a form with nothing typed in it closes');
+      await P.click('[data-act^="goal.add"]'); await P.click('[data-in^="goal.add"][data-in$=":title"]'); await P.type('Chart the ridge');
+      await P.evaluate(`window.dispatchEvent(new Event('blur')); true`); await P.pause(200);
+      ok(await P.evaluate(`(document.querySelector('.cd [data-in^="goal.add"][data-in$=":title"]') || {}).value === 'Chart the ridge'`), 'F9: on blur a form with typed text stays, with its text');
+      // 10: the window says where the keys are with &keys; the document hears no focus and no blur in these steps
+      const n10 = H.selects.length, at10 = () => P.evaluate(`(() => { const a = document.activeElement, k = document.querySelector('.cd-kb'); return { kb: k ? (k.dataset.pid || (k.querySelector('[data-pid]') || { dataset: {} }).dataset.pid || '') : '', on: !!(a && a !== document.body && a.closest('#cards-stage')), h1: !!(a && a.matches('.cd-surface h1')), other: !!(a && a.closest('.cd-quiet')), same: window.__same }; })()`);
+      await P.evaluate('window.__same = 10'); await setHash('#project=plot'); f = await wait((x) => x.screen === 'line' && x.marked.join() === 'plot' && x.kb === 0 && !x.onSkin);
+      ok(!!f, 'F10: #project=plot with no &keys: the line, Empty plot outlined, no cursor and nothing of the page holding the keys' + how, JSON.stringify(await facts()));
+      await setHash('#project=plot&keys'); let a10 = null;
+      ok(await wait(() => true) && await until(P, `(document.querySelector('.cd-kb') || { dataset: {} }).dataset.pid === 'plot'`) && (a10 = await at10()).on && (await P.evaluate('location.hash')) === '#project=plot&keys', 'F10: &keys added: the cursor shows on the marked card, with no key pressed and no focus event', JSON.stringify(a10));
+      await P.key('?'); f = await wait((x) => x.keysList);
+      const list10 = flat(await text(P, '.cd-keys'));
+      ok(/Backspace back, or close/.test(list10) && /Esc to the tree of projects/.test(list10), 'F10: in the window the list of keys names Backspace for the way back, and Esc for the tree, since the window takes Esc', list10);
+      await setHash('#project=plot'); f = await wait((x) => !x.keysList && x.kb === 0 && !x.onSkin);
+      ok(!!f && f.marked.join() === 'plot' && f.screen === 'line', 'F10: &keys taken away: the cursor goes, the focused element lets go, the list of keys closes, and the outline of the marked card stays', JSON.stringify(await facts()));
+      await setHash('#others&keys');
+      ok(await until(P, `!!document.activeElement && !!document.activeElement.closest('.cd-quiet .cd-chip-r') && !!document.querySelector('.cd-quiet .cd-kb')`), 'F10: #others&keys: the cursor is on the first of the other projects', JSON.stringify(await at10()));
+      await setHash('#project=cobble&open&keys'); f = await wait((x) => x.screen === 'project' && x.h1 === 'Cobble survey');
+      ok(!!f && await until(P, `!!document.activeElement && document.activeElement.matches('.cd-surface h1')`), 'F10: #project=cobble&open&keys: the project\u2019s screen with the keys on its title', JSON.stringify(await at10()));
+      const typed10 = `(document.querySelector('.cd [data-in^="goal.add"][data-in$=":title"]') || {}).value`;
+      if (!(await P.evaluate(typed10))) { await P.click('[data-act^="goal.add"]'); await P.click('[data-in^="goal.add"][data-in$=":title"]'); await P.type('Count the cobbles'); }
+      else await P.click('[data-in^="goal.add"][data-in$=":title"]');
+      const text10 = await P.evaluate(typed10);
+      await setHash('#project=cobble&open'); await until(P, `!(document.activeElement && document.activeElement.closest('#cards-stage'))`);
+      a10 = await at10();
+      ok(!a10.on && !!text10 && (await P.evaluate(typed10)) === text10, 'F10: &keys taken away in a project: nothing of the page holds the keys, and a form with typed text stays with its text', JSON.stringify(a10));
+      await setHash('#projects&later&keys'); f = await wait((x) => x.screen === 'line' && x.marked.join() === 'cobble');
+      ok(!!f && await until(P, `(document.querySelector('.cd-kb') || { dataset: {} }).dataset.pid === 'cobble'`), 'F10: #projects&later&keys: a flag the page does not know is ignored, and with no project named the cursor is on the one last in front', JSON.stringify(await at10()));
+      a10 = await at10();
+      ok(H.selects.length === n10 && a10.same === 10, 'F10: none of these steps posted a select or loaded the page again', JSON.stringify(H.selects.slice(n10)) + JSON.stringify(a10));
+      // 11: the Sandbox page's own cursor, with a second session placed on no project
+      const rows11 = H.rows, g11 = H.goto.length;
+      H.rows = [...rows11, { handle: 'zebra-row', state: 'idle', summary: 'another session on nothing of these', status: '', status_at: '2030-03-04T08:00:00-07:00', last_seen: '2030-03-04T08:59:00-07:00', host: 'invented-host', row: 'zebra', repo: 'Unlisted too' }];
+      await setHash('#sandbox'); f = await wait((x) => x.sandbox && x.sbRows.join() === 'elsewhere-row,zebra-row');
+      const on11 = () => P.evaluate(`((document.activeElement && document.activeElement.closest('#cards-sandbox [data-session]')) || { dataset: {} }).dataset.session || ''`);
+      ok(!!f && (await on11()) === '', 'F11: #sandbox with no &keys: the two sessions on no project, and no row holds the keys', JSON.stringify(f && f.sbRows) + (await on11()));
+      await setHash('#sandbox&keys');
+      ok(await until(P, `!!document.activeElement && (document.activeElement.dataset || {}).session === 'elsewhere-row'`), 'F11: #sandbox&keys: the cursor is on the first row', await on11());
+      await P.key('ArrowDown');
+      ok(await until(P, `!!document.activeElement && (document.activeElement.dataset || {}).session === 'zebra-row'`), 'F11: Down moves the cursor to the next row', await on11());
+      H.rows = [...H.rows.slice(0, -1), { ...H.rows.at(-1), summary: 'a new line of its own' }];
+      ok(await until(P, `/a new line of its own/.test(document.getElementById('cards-sandbox').innerText)`) && await until(P, `!!document.activeElement && (document.activeElement.dataset || {}).session === 'zebra-row'`), 'F11: a draw of the page keeps the cursor on its row', await on11());
+      await P.key('Enter');
+      ok(await until(P, `true`) && await (async () => { for (let t = 0; t < 8000; t += 50) { if (H.goto.length > g11) return true; await P.pause(50); } return false; })() && H.goto.at(-1) === 'zebra-row' && H.goto.length === g11 + 1, 'F11: Enter on a row asks Ship of Tools to go to that session, once', JSON.stringify(H.goto.slice(g11)));
+      await setHash('#sandbox');
+      ok(await until(P, `!(document.activeElement && document.activeElement.closest('#cards-sandbox'))`), 'F11: &keys taken away: no row holds the keys', await on11());
+      H.rows = rows11; await setHash('#projects'); await wait((x) => x.stage && !x.sandbox);
+      // 12: a project that is not on the line, and a part by its path
+      const row12 = () => P.evaluate(`(() => { const c = document.querySelector('.cd-quiet .cd-marked'), sc = document.querySelector('.cd-scroll'); if (!c) return null; const r = c.getBoundingClientRect(), v = sc.getBoundingClientRect(); return { pid: c.querySelector('.cd-chip-b').dataset.pid, seen: r.top >= v.top && r.bottom <= v.bottom, kb: c.classList.contains('cd-kb') }; })()`);
+      await setHash('#project=sieve'); f = await wait((x) => x.marked.length === 0 && x.screen === 'line'); await until(P, `!!document.querySelector('.cd-quiet .cd-marked')`, 3000);
+      const m12 = await row12();
+      ok(!!m12 && m12.pid === 'sieve' && m12.seen && !m12.kb, 'F12: #project=sieve, one of the other projects: its row below the line is marked and in view', JSON.stringify(m12));
+      const out12 = await P.evaluate(`(() => { const c = document.querySelector('.cd-quiet .cd-chip-b[data-pid="sieve"]').closest('.cd-chip-r'), s = getComputedStyle(c); return s.outlineColor + ' ' + s.outlineWidth + ' ' + s.outlineStyle; })()`);
+      ok(out12 === BLUE + ' 3px solid', 'F12: with the keys elsewhere that row is outlined in the keys\u2019 blue', out12);
+      await setHash('#project=sieve&keys'); await until(P, `!!document.querySelector('.cd-quiet .cd-kb')`, 3000);
+      ok(((await row12()) || {}).kb === true, 'F12: with &keys added the cursor is on that row', JSON.stringify(await row12()));
+      H.other([{ kind: 'link', id: 'l-in', field: 'node', expected: null, value: 'plot' }, { kind: 'link', id: 'l-in', field: 'to', expected: null, value: 'cobble' }, { kind: 'link', id: 'l-in', field: 'type', expected: null, value: 'part_of' }]);
+      const crumbs = () => P.evaluate(`[...document.querySelectorAll('.cd-crumb')].map((e) => e.textContent.trim()).join(' > ')`), WAY = 'Projects > Cobble survey > Empty plot';
+      await setHash('#project=cobble&open&keys'); await wait((x) => x.screen === 'project' && x.h1 === 'Cobble survey');
+      await until(P, `[...document.querySelectorAll('.cd-surface [data-ui="open"]')].some((e) => e.textContent.includes('Empty plot'))`);
+      for (let i = 0; i < 4 && ((f = await facts()).forms || f.drawer); i++) { await P.key('Escape'); await P.pause(200); }   // what F9 and F10 left open (the task list, a form with typed text) takes Escape first
+      await setHash('#project=cobble/plot&open&keys'); await wait((x) => x.h1 === 'Empty plot');
+      ok((await crumbs()) === WAY, 'F12: #project=cobble/plot&open: the part\u2019s screen, its way back through the project it is in', await crumbs());
+      let n12 = H.selects.length; await P.key('Escape'); await wait((x) => x.screen === 'line' || x.h1 === 'Cobble survey');
+      ok((await crumbs()) === 'Projects > Cobble survey' && JSON.stringify(H.selects.slice(n12)) === '[{"node":"cobble","open":true}]', 'F12: going back from it leads to that project, with one select', (await crumbs()) + JSON.stringify(H.selects.slice(n12)));
+      await P.evaluate(`[...document.querySelectorAll('.cd-surface [data-ui="open"]')].find((e) => e.textContent.includes('Empty plot'))?.click(); true`); await wait((x) => x.h1 === 'Empty plot');
+      await setHash('#project=plot&open&keys'); await P.pause(300); await setHash('#project=plot&open'); await P.pause(300);
+      ok((await crumbs()) === WAY, 'F12: a part the person opened keeps their own way back when the window answers with another path to it, and when the keys leave', await crumbs());
+      await setHash('#projects'); await wait((x) => x.screen === 'line');
+      // 13: #projects names no project: the one last selected is outlined, else the leftmost; #others names none and outlines none
+      await setHash('#project=plot'); await wait((x) => x.marked.join() === 'plot'); await setHash('#projects'); await P.pause(300); f = await facts();
+      ok(f.marked.join() === 'plot' && f.outline === BLUE + ' 3px solid' && f.kb === 0, 'F13: #projects after #project=plot: the project last selected stays outlined', JSON.stringify(f));
+      await setHash('#others'); f = await wait((x) => x.marked.length === 0);
+      ok(!!f, 'F13: #others: no card is outlined', JSON.stringify(await facts()));
+      const n13 = H.selects.length; await reloadAt('#projects'); f = await wait((x) => x.cards === 2 && x.marked.length === 1);
+      ok(!!f && f.marked.join() === 'cobble' && f.outline === BLUE + ' 3px solid' && f.kb === 0 && !f.onSkin && H.selects.length === n13, 'F13: opened with #projects: the leftmost card is outlined, the keys are not taken and nothing is posted', JSON.stringify(f));
+      // 14: a flag of the address the page does not know, between those it knows: the same as without it
+      const same14 = async (plain, odd) => { const see = async (h) => { await setHash('#sandbox'); await wait((x) => x.sandbox); await setHash(h); await P.pause(400); return JSON.stringify({ ...(await facts()), hash: '', at: await at10() }); }; const a = await see(plain), b = await see(odd); return a === b ? '' : a + ' ' + b; };
+      const n14 = H.selects.length, d14 = [await same14('#project=cobble&keys', '#project=cobble&goal=g1&keys'), await same14('#project=cobble&open', '#project=cobble&task=t2&open'), await same14('#projects', '#projects&task=t2')].join('');
+      ok(!d14 && H.selects.length === n14, 'F14: #project=cobble&goal=g1&keys, #project=cobble&task=t2&open and #projects&task=t2 show what they show without the flag the page does not know, and post nothing', d14 + JSON.stringify(H.selects.slice(n14)));
+      ok(quiet(P) && asked(P, H).ok && !H.changes.length, 'F: no script error, only its own files and address asked (verbs: ' + [...new Set(H.posts.map((x) => x && x.verb))].sort().join(', ') + '), and no record changed' + how, P.log.join(' | ') + JSON.stringify(asked(P, H)));
+    } finally { await P.close(); }
+    // 8: with no fragment, as before
+    const H2 = hub(), Q = await open({ dir: build, file: PAGE, size: [1280, 720], channel: H2.channel });
+    try {
+      ok(await started(Q), 'F8: with no fragment the page starts' + how, Q.log.join(' | '));
+      await Q.click('.cd-name[data-pid="cobble"]');
+      await until(Q, `document.querySelector('.cd').dataset.screen === 'project'`);
+      const x = await Q.evaluate(`({ rail: document.querySelectorAll('.cd-rail').length, all: /All projects/.test(document.body.innerText), win: ProjectsPage.state().inWindow, h1: document.querySelector('.cd-surface h1').textContent })`);
+      ok(x.rail === 1 && x.all && !x.win && x.h1 === 'Cobble survey' && !H2.selects.length, 'F8: with no fragment the project screen has its column of projects, and no select is posted on opening it', JSON.stringify(x) + JSON.stringify(H2.selects));
+      const c8 = await Q.evaluate(PROJECT_CARDS);
+      ok(projectCardsOk(c8) && c8.rail === 1, 'F8: with no fragment too the project\u2019s cards are of the line\u2019s width, its own first, beside the column', JSON.stringify(c8));
+      await Q.click('.cd-crumb'); await until(Q, `document.querySelector('.cd').dataset.screen === 'line'`);
+      await Q.key('Escape'); await Q.pause(200);
+      ok(await Q.evaluate(`!document.querySelector('.cd-marked, .cd-kb') && [...document.querySelectorAll('.cd-line .cd-card')].every((c) => getComputedStyle(c).outlineStyle === 'none')`), 'F8: with no fragment and the keys on no project, no card is outlined');
+      await Q.key('ArrowRight', { shift: true }); await Q.key('ArrowRight', { shift: true });
+      await Q.key('?'); await Q.evaluate(`window.dispatchEvent(new Event('blur')); true`); await Q.pause(200);
+      ok(!H2.selects.length && await Q.evaluate(`!!document.querySelector('.cd-keys') && !!document.querySelector('.cd-kb')`), 'F8: with no fragment, moving the keys between cards posts no select, and a blur closes nothing', JSON.stringify(H2.selects));
+      ok(quiet(Q) && asked(Q, H2).ok, 'F8: no script error, only its own files and address asked', Q.log.join(' | '));
+    } finally { await Q.close(); }
+  }
+
+  // ------------------------------------------------------------------------------------------------ what a Queue card's button promises
+  {
+    const H = hub(), asks = [], row = (handle, more) => ({ handle, state: 'blocked', question: 'Which bed first?', summary: 'Which bed first?', status: '', status_at: '2030-03-04T08:00:00-07:00', last_seen: '2030-03-04T08:59:00-07:00', host: 'invented-host', row: handle, repo: 'Cobble survey', ...more });
+    H.rows = [row('a-page', { page: '/survey/beds.html' }), row('b-none')];
+    const P = await open({ dir: build, file: PAGE, size: [1280, 720], channel: (q) => { if (q && q.verb === 'open') { asks.push(q); return [202, { ok: true }]; } return H.channel(q); } });
+    const button = (h) => P.evaluate(`document.querySelector('#queue-drawer .q[data-handle="${h}"] .acts button:nth-child(2)').title`), current = () => P.evaluate(`(document.querySelector('#queue-drawer .q.current') || { dataset: {} }).dataset.handle || ''`);
+    try {
+      await started(P); await until(P, `document.querySelectorAll('#queue-drawer .q').length === 2`); await P.key('q'); await until(P, `(document.querySelector('#queue-drawer .q.current') || { dataset: {} }).dataset.handle === 'a-page'`);
+      ok((await button('a-page')) === 'Open decision page (Ctrl+\u2192)' && (await button('b-none')) === 'Make decision page', 'Q: the button of a card with a decision page names Ctrl+\u2192, and that of a card with none names no key', (await button('a-page')) + ' | ' + (await button('b-none')));
+      await P.key('ArrowRight', { ctrl: true }); await P.pause(400);
+      ok(JSON.stringify(asks) === '[{"verb":"open","handle":"a-page"}]', 'Q: Ctrl+\u2192 does what the button says: one ask to open that card\u2019s decision page in Ship of Tools', JSON.stringify(asks));
+      await P.click('#queue-drawer .q[data-handle="a-page"] .reply input'); await P.key('ArrowRight', { ctrl: true });
+      await P.key('Escape'); await P.key('ArrowDown', { ctrl: true }); await until(P, `document.querySelector('#queue-drawer .q.current').dataset.handle === 'b-none'`); await P.key('ArrowRight', { ctrl: true }); await P.pause(400);
+      ok(asks.length === 1 && (await current()) === 'b-none' && quiet(P), 'Q: Ctrl+\u2192 in the reply box, and on a card with no page, asks nothing', JSON.stringify(asks) + (await current()) + P.log.join(' | '));
+    } finally { await P.close(); }
+  }
+
+  // ------------------------------------------------------------------------------------------------ the hub's own order of the projects
+  {
+    const H = hub({ tree: true }); H.top = ['plot', 'cobble']; H.others = ['sieve']; H.treeRevision = 5;
+    const told = (q) => { const r = H.channel(q); return H.more && q && q.verb === 'shared.projects' && r[1].nodes ? [r[0], H.more(r[1])] : r; };
+    const P = await open({ dir: build, file: PAGE, size: [1280, 720], channel: told }), how = ' at 1280x720';
+    const order = async () => (await names(P)).join();
+    const bump = (n) => H.other([{ kind: 'task', id: 'g' + n, field: 'node', expected: null, value: 'cobble' }, { kind: 'task', id: 'g' + n, field: 'title', expected: null, value: 'Check bed ' + n }, { kind: 'task', id: 'g' + n, field: 'state', expected: null, value: 'open' }]);
+    const asks = () => H.projectsAsked.length, wait = async (test, ms = 8000) => { for (let t = 0; t < ms; t += 50) { if (await test()) return true; await P.pause(50); } return false; };
+    try {
+      ok(await started(P) && await wait(async () => (await order()) === 'Empty plot,Cobble survey'), 'G: over a hub with the verb, the line of cards is in the hub\u2019s order, which differs from the view\u2019s own (Cobble survey, Empty plot)' + how, await order());
+      ok(asks() === 1 && H.projectsAsked[0] === undefined, 'G: the verb was asked once, with no `after` the first time', JSON.stringify(H.projectsAsked.map((x) => x ?? 'none')));
+      const view = await P.evaluate(`ProjectsPage.view().projects.main.join()`);
+      ok(view === 'plot,cobble', 'G: the view\u2019s main projects are the hub\u2019s, in its order', view);
+      // a change of the record: asked again with the revision held; the hub says unchanged and the order is kept
+      H.top = ['cobble', 'plot']; bump(1);
+      ok(await wait(async () => asks() === 2 && (await P.evaluate(`document.body.innerText.includes('Check bed 1')`))) && H.projectsAsked[1] === 5, 'G: after a change of the record the verb is asked again, with `after` the revision of the answer held', JSON.stringify(H.projectsAsked));
+      ok((await order()) === 'Empty plot,Cobble survey', 'G: an `unchanged` answer keeps the order held', await order());
+      // a new revision at the hub: a full answer replaces it
+      H.treeRevision = 6; bump(2);
+      ok(await wait(async () => (await order()) === 'Cobble survey,Empty plot') && asks() === 3 && H.projectsAsked[2] === 5, 'G: a full answer replaces the order held', JSON.stringify(H.projectsAsked) + await order());
+      // not joined: nothing is kept, the view works its own order out (the same here), and the next revision asks again with no `after`
+      H.top = ['plot', 'cobble']; H.treeRevision = 7; H.treeFail = true; bump(3);
+      ok(await wait(async () => asks() === 4 && (await order()) === 'Cobble survey,Empty plot'), 'G: an answer of not joined keeps nothing: the line is in the view\u2019s own order', JSON.stringify(H.projectsAsked) + await order());
+      H.treeFail = false; bump(4);
+      ok(await wait(async () => asks() === 5 && (await order()) === 'Empty plot,Cobble survey') && H.projectsAsked[4] === undefined, 'G: the next revision asks again with no `after`, and the hub\u2019s order is back', JSON.stringify(H.projectsAsked) + await order());
+      // busy: the order held stays, and the next read asks again with no new revision
+      H.treeRevision = 8; H.top = ['cobble', 'plot']; H.treeBusy = 2; bump(5);
+      ok(await wait(async () => asks() === 6) && (await order()) === 'Empty plot,Cobble survey', 'G: a busy answer (503) leaves the order held as it was', JSON.stringify(H.projectsAsked) + await order());
+      ok(await wait(async () => asks() >= 8 && (await order()) === 'Cobble survey,Empty plot') && H.projectsAsked[7] === 7, 'G: and the verb is asked again at the next reads, with no new revision of the record, until it is answered', JSON.stringify(H.projectsAsked) + await order());
+      // members of the answer the page does not know: a goals list on each node, and one beside top
+      const words = () => P.evaluate(`document.querySelector('.cd-line').innerText`), before = await words(), nAsks = asks(); let given = 0;
+      H.more = (a) => { given++; return { ...a, focus: { node: 'plot' }, nodes: Object.fromEntries(Object.entries(a.nodes).map(([id, x]) => [id, { ...x, goals: [{ id: 'g1', title: 'UNKNOWN GOAL' }] }])) }; };
+      H.treeRevision = 9; bump(1);
+      ok(await wait(async () => asks() > nAsks && given === 1) && (await wait(async () => (await words()) === before)) && (await order()) === 'Cobble survey,Empty plot' && !/UNKNOWN/.test(await P.evaluate('document.body.innerText')), 'G: a goals list on each node and a new member beside top, which the page does not know, change nothing it shows', JSON.stringify([given, await words(), before]));
+      ok(quiet(P) && asked(P, H).ok && !(await P.evaluate(`!document.getElementById('cards-said').hidden || !!document.querySelector('.cd-refusal')`)), 'G: no script error, only its own files and address asked, and the person was shown no error' + how, P.log.join(' | ') + JSON.stringify(asked(P, H)));
+    } finally { await P.close(); }
+    // a hub that does not have the verb
+    const H2 = hub(), Q = await open({ dir: build, file: PAGE, size: [1280, 720], channel: H2.channel });
+    try {
+      ok(await started(Q) && (await names(Q)).join() === 'Cobble survey,Empty plot', 'G: over a hub without the verb the line is in the view\u2019s own order' + how, (await names(Q)).join());
+      H2.other([{ kind: 'task', id: 'g1', field: 'node', expected: null, value: 'cobble' }, { kind: 'task', id: 'g1', field: 'title', expected: null, value: 'Check bed 1' }, { kind: 'task', id: 'g1', field: 'state', expected: null, value: 'open' }]);
+      ok(await until(Q, `document.body.innerText.includes('Check bed 1')`, 8000), 'G: the record goes on being read and drawn');
+      await Q.pause(1500);
+      const noError = await Q.evaluate(`document.getElementById('cards-said').hidden && !document.querySelector('.cd-refusal') && !/unknown|bad_request|shared\\.projects/.test(document.body.innerText)`);
+      ok(H2.projectsAsked.length === 1 && noError, 'G: the verb was asked exactly once, even after a new revision, and the person was shown no error', JSON.stringify(H2.projectsAsked));
+      ok(quiet(Q) && asked(Q, H2).ok, 'G: no script error, only its own files and address asked', Q.log.join(' | ') + JSON.stringify(asked(Q, H2)));
+    } finally { await Q.close(); }
+  }
+} catch (err) { fail++; console.log('FAIL it threw: ' + (err.stack || err)); }
+console.log(`\n${pass} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);

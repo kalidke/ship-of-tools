@@ -3,14 +3,15 @@
 // files of the repository, outside this crate (gate piece `tree examples`).
 //
 // The rule for the Projects page that ships with the release (`rust/backend/pages/projects`, in this crate's folder), which
-// has rights an example has not, is stricter: it is exactly the tracked files its entry loads, from beside it.
+// has rights an example has not, is stricter: it is exactly the tracked files its entry loads, from beside it. The page's
+// worked cases (`rust/backend/pages/tests`) run here too, in node.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
-use sot_platform::test_wait::run_within;
+use sot_platform::test_wait::{run_within, try_run_within};
 
 use super::http::content_type;
 
@@ -273,4 +274,30 @@ fn the_rule_of_the_shipped_page_names_each_kind_of_breach() {
     let mut empty = good();
     empty.remove("index.html");
     assert_eq!(shipped_problems(&empty), ["there is no tracked index.html"]);
+}
+
+/// The page's rules are held by worked cases that run in node alone (`rust/backend/pages/tests/run.mjs`). Node is found as the
+/// MathJax child finds it; a computer without it, or with one older than the runner's top-level await needs, fails here in
+/// words, and is not skipped.
+#[test]
+fn the_pages_worked_cases_pass() {
+    const NEEDS: &str = "the Projects page's worked cases need node 14.8 or newer, as SOT_NODE_BIN or as node on PATH";
+    let node = std::env::var("SOT_NODE_BIN").unwrap_or_else(|_| "node".to_string());
+    let version = try_run_within(Command::new(&node).arg("--version"), Duration::from_secs(30)).unwrap_or_else(|why| panic!("{NEEDS}: {why}"));
+    let mut parts = version.stdout.trim().trim_start_matches('v').split('.').map_while(|n| n.parse::<u32>().ok());
+    let found = (parts.next().unwrap_or(0), parts.next().unwrap_or(0));
+    assert!(found >= (14, 8), "{NEEDS}; {node} answers {:?}", version.stdout.trim());
+    let run = run_within(Command::new(&node).current_dir(repo()).arg("rust/backend/pages/tests/run.mjs"), Duration::from_secs(60));
+    // a failing case is its line and the indented reasons under it
+    let mut failing = false;
+    let failed: Vec<&str> = run
+        .stdout
+        .lines()
+        .filter(|line| {
+            failing = line.starts_with("FAIL ") || (failing && line.starts_with(' '));
+            failing
+        })
+        .collect();
+    assert!(failed.is_empty(), "{}", failed.join("\n"));
+    assert!(run.status.success() && run.stdout.lines().any(|line| line.contains(" passed, 0 failed, ") && !line.starts_with("0 ")), "{run}");
 }

@@ -91,7 +91,8 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   carries its content policy before its first load, letter for letter, which keeps a script written into a name from running in a page that
   can type into every session. Tests: `example_pages_tests.rs`
   (`the_shipped_page_loads_only_the_tracked_files_beside_it_and_nothing_from_an_internet_address`,
-  `the_rule_of_the_shipped_page_names_each_kind_of_breach`), `tests/page_channel.rs` (`the_release_page_is_granted_with_both_rights_and_no_path`,
+  `the_rule_of_the_shipped_page_names_each_kind_of_breach`, and `the_pages_worked_cases_pass`, which runs the page's own cases in node, found as
+  the MathJax child finds it, and fails where there is none or one older than 14.8), `tests/page_channel.rs` (`the_release_page_is_granted_with_both_rights_and_no_path`,
   `the_release_page_is_refused_to_a_connection_of_no_window`) and `site/tests.rs::slot_tests`
   (`the_projects_page_keeps_its_url_beside_the_home_base_and_eight_opens`,
   `a_missing_release_page_is_refused_by_its_path_and_grants_nothing`).
