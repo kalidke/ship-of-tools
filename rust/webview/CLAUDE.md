@@ -262,6 +262,8 @@ URL (a URL carries a grant).
    release that went to the window while the focus passed through it). A key that was down before the view selected key events and still is once the X server has that
    selection was begun elsewhere: a press of it is stopped and not said until its release, so a chord the window took is not taken again by the page it opens.
    Read once, a chord let go between the reading and the selection counted as held, and its next press was taken and told to no one.
+   While a list the page opened (a select box's) or a right click's menu is showing, the keys are its own: WebKit and GTK give its window a grab of the
+   keyboard, so no press reaches the view and no chord is said until it closes, as Escape does (HOME-KEY-DEAD-WHILE-A-PAGES-LIST-IS-OPEN).
    The helper's own `decide-policy` admits a navigation to the granted origin (`Origin::admits`, moved by `Navigate`)
    and a page's own `about:blank` and `about:srcdoc`, which reach no network, and refuses every other navigation and every
    new window; a refusal is said as `Outside(url)` only when WebKit marks it as started by the person (a click), so a
