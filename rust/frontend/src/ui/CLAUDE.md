@@ -1078,7 +1078,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   painted while a line of its row is drawn, from the frame in which the line of its text is, and not before that line is
   shaped (`a_cells_formula_is_painted_only_with_its_row`). A page whose table holds formulas builds that table's set
   again when their replies come, since their widths are part of its text. An image has no picture for a formula in its alt
-  text, which shows the source. A formula whose picture will not come (the render failed or could not be sent, the drawing
+  text, which shows the source. A formula whose picture will not come (the render failed, as one with a mistake in its LaTeX does, or could not be sent, the drawing
   was refused, the worker took no more, or the upload failed: `MarkdownMedia::fail_math`, `fail_drawing`) shows its source where it
   stands, as inline code between its dollar signs, and never an empty place: the walk is told `MathMetrics::NOT_DRAWN` and records no block, so no reflow asks for it again and it cannot loop
   (`a_formula_that_cannot_be_drawn_shows_its_source_in_every_container`). The retry: each fresh markdown reply for a page (its first view, a change of its file, a

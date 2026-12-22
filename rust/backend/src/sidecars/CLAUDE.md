@@ -209,7 +209,11 @@ of each.
     line is opened whatever else it holds (it is user code in the user's own row).
 18. **`math.render` is a stateless transform.** It answers the SVG as a blob (`image/svg+xml`) with its `ex` height and
     the session's current revision, and bumps none; a failure is one `mathjax_render_failed` frame with no blob, never
-    a closed connection. Limit: the success path needs the helper's npm modules (`npm ci` in
+    a closed connection. A mistake in the LaTeX is such a failure, with MathJax's words for it: the helper
+    (`render.mjs`) throws MathJax's error (`formatError`) where MathJax would answer a picture of the source on a
+    background that only a browser's style sheet colors. Each formula is a document of its own, so one with a `\label`
+    renders each time it is asked for (`a_formula_with_a_mistake_is_a_failed_render_that_says_what_is_wrong`). An
+    unknown command is no mistake to MathJax, which sets its name in red. Limit: the success path needs the helper's npm modules (`npm ci` in
     `rust/backend/sidecars/mathjax`) and node, and its test fails without them; the other MathJax unit tests use `sh`
     as node.
 
