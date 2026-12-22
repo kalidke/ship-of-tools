@@ -112,7 +112,7 @@ mod slot_tests {
     use super::*;
 
     fn open_at(owner: u64, slot: PageSlot, root: &str, entry: &str, scope: ReplyScope, shared: bool) -> String {
-        set_slot_root(owner, slot, Site::plain(PathBuf::from(root)), entry, scope, shared).expect("nonce")
+        set_place_root(owner, slot.into(), Site::plain(PathBuf::from(root)), entry, scope, shared).expect("nonce")
     }
 
     fn open(owner: u64, slot: PageSlot, entry: &str) -> String {
@@ -204,6 +204,66 @@ mod slot_tests {
         assert_ne!(open(OWNER, PageSlot::HomeBase, "index.html"), home, "a window that returns gets a new grant");
         remove_root(OWNER);
         remove_root(OTHER);
+    }
+
+    /// A folder with the release's page in it, as an install holds one.
+    fn release() -> tempfile::TempDir {
+        let folder = tempfile::tempdir().unwrap();
+        std::fs::write(folder.path().join("index.html"), "<p>projects</p>").unwrap();
+        folder
+    }
+
+    /// The Projects page has a place of its own in its window: asked again it answers the URL held, eight later opens leave it,
+    /// and neither it nor the home base's grant ends the other, also when `[home] page` names the same page. Each window has
+    /// its own, which ends with its window.
+    #[test]
+    fn the_projects_page_keeps_its_url_beside_the_home_base_and_eight_opens() {
+        const OWNER: u64 = 8_000_000_208;
+        const OTHER: u64 = 8_000_000_209;
+        let release = release();
+        let folder = release.path().to_str().unwrap();
+        let home = open_at(OWNER, PageSlot::HomeBase, folder, "index.html", ReplyScope::All, true);
+        let projects = grant_projects_page(OWNER, release.path()).unwrap();
+        assert_ne!(projects, home, "a grant of its own for the same page and rights");
+        let other = grant_projects_page(OTHER, release.path()).unwrap();
+        assert_ne!(other, projects, "two windows hold two");
+        for _ in 0..=SITES_PER_WINDOW {
+            set_root(OWNER, Site::plain(PathBuf::from("/site"))).unwrap();
+        }
+        assert_eq!(grant_projects_page(OWNER, release.path()).unwrap(), projects, "asked again, the URL held");
+        assert_eq!(open_at(OWNER, PageSlot::HomeBase, folder, "index.html", ReplyScope::All, true), home, "the home base's stands");
+        let moved = open(OWNER, PageSlot::HomeBase, "other.html");
+        assert!(root_for(&home).is_none() && root_for(&moved).is_some());
+        let (_, held) = root_for(&projects).expect("another home page leaves the Projects page");
+        assert!(held.serve_at("index.html") == Some((ReplyScope::All, true)) && held.serve_at("page.js").is_none(), "both rights, at the entry alone");
+        remove_root(OWNER);
+        assert!(root_for(&projects).is_none(), "it ends with its window");
+        assert!(root_for(&other).is_some(), "and no other window's does");
+        remove_root(OTHER);
+    }
+
+    /// With no `index.html` to read, the refusal names the file and says what to do, nothing is granted, and the grant the
+    /// window already holds stands.
+    #[test]
+    fn a_missing_release_page_is_refused_by_its_path_and_grants_nothing() {
+        const OWNER: u64 = 8_000_000_210;
+        let empty = tempfile::tempdir().unwrap();
+        let grants = || SITE_ROOTS.read().unwrap().values().filter(|(owner, _)| *owner == OWNER).count();
+        let refused = |folder: &Path| {
+            let (words, code) = grant_projects_page(OWNER, folder).unwrap_err();
+            assert_eq!(code, "page_missing");
+            assert!(words.contains(folder.join("index.html").to_str().unwrap()) && words.contains("installer again"), "{words}");
+        };
+        refused(empty.path());
+        std::fs::create_dir(empty.path().join("index.html")).unwrap();
+        refused(empty.path());
+        assert_eq!(grants(), 0);
+        let release = release();
+        let held = grant_projects_page(OWNER, release.path()).unwrap();
+        std::fs::remove_file(release.path().join("index.html")).unwrap();
+        refused(release.path());
+        assert!(root_for(&held).is_some() && grants() == 1, "the grant already held stands");
+        remove_root(OWNER);
     }
 }
 

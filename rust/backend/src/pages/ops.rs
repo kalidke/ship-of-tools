@@ -1,4 +1,4 @@
-//! Page ops: video.open, docs.open (with its site-root walk) and quarto.open (render, then serve), each
+//! Page ops: video.open, docs.open (with its site-root walk), projects.page and quarto.open (render, then serve), each
 //! answering with a loopback URL this daemon grants.
 
 use anyhow::Context;
@@ -408,13 +408,10 @@ pub async fn handle_docs_open(
         let nonce = if req.slot == PageSlot::None {
             crate::pages::site::set_root_scoped(owner, site, &rel, direct, req.shared)
         } else {
-            crate::pages::site::set_slot_root(owner, req.slot, site, &rel, direct, req.shared)
+            crate::pages::site::set_place_root(owner, req.slot.into(), site, &rel, direct, req.shared)
         };
         let Some(nonce) = nonce else {
-            return Ok(err(
-                "could not mint a secure site token (system RNG unavailable) — try again".into(),
-                "rng_unavailable",
-            ));
+            return Ok(err(crate::pages::site::RNG_UNAVAILABLE.into(), "rng_unavailable"));
         };
         format!(
             "http://127.0.0.1:{}/{}/{}",
@@ -430,6 +427,40 @@ pub async fn handle_docs_open(
         Frame::res(req_id, op::DOCS_OPEN, serde_json::to_value(res)?).with_rev(rev),
         None,
     )])
+}
+
+/// Where the release keeps its own Projects page, below the resource root.
+const PROJECTS_PAGE_DIR: &str = "rust/backend/pages/projects";
+
+/// `projects.page`: the address of the release's own Projects page, for a window. The request's payload never reaches this
+/// handler, so no request names the folder, the page or a right.
+pub async fn handle_projects_page(req_id: u64, session: &Session, owner: u64, window: bool) -> Result<HandlerOutput> {
+    tracing::info!(window, "projects.page");
+    let answer = if window {
+        tokio::task::spawn_blocking(move || {
+            projects_page_url(owner, &sot_platform::host::paths::resource_dir(PROJECTS_PAGE_DIR))
+        })
+        .await?
+    } else {
+        Err(("only a window is given the Projects page".to_string(), "not_a_window"))
+    };
+    let payload = match answer {
+        Ok(url) => serde_json::to_value(DocsOpenRes { url })?,
+        Err((words, code)) => {
+            tracing::warn!(code, %words, "projects.page refused");
+            json!({ "error": words, "code": code })
+        }
+    };
+    let (_, rev) = session.snapshot().await;
+    Ok(vec![(Frame::res(req_id, op::PROJECTS_PAGE, payload).with_rev(rev), None)])
+}
+
+/// The URL of `owner`'s grant of the page in `folder`, on the rights listener, whose port is asked before the grant is made.
+fn projects_page_url(owner: u64, folder: &std::path::Path) -> std::result::Result<String, (String, &'static str)> {
+    use crate::pages::site;
+    let port = site::bound_prefix_port(true).ok_or_else(|| (site::RIGHTS_SERVER_DOWN.to_string(), "rights_server_down"))?;
+    let nonce = site::grant_projects_page(owner, folder)?;
+    Ok(format!("http://127.0.0.1:{port}/{nonce}/index.html"))
 }
 
 /// The root-relative `href="/…"` / `src="/…"` paths in the page `entry` (ADR 0029), each without its leading `/`,

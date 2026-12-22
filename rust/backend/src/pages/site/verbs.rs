@@ -19,6 +19,11 @@ const MAX_IN_FLIGHT: usize = 4;
 const HANDLER_BOUND: Duration = Duration::from_secs(5);
 const DIRECT_BOUND: Duration = Duration::from_secs(15);
 
+/// What a document without the shared right is told by a shared verb and by `select` (`no_shared_scope`): the two pages that
+/// have the right.
+const NO_SHARED_SCOPE: &str =
+    "the shared verbs answer only Ship of Tools' own Projects page and the page set as the home page in the window's settings ([home] page)";
+
 /// The queue's view of an answer named in a question line.
 #[derive(Debug, PartialEq, Eq, Serialize)]
 pub(crate) struct PageOption {
@@ -365,8 +370,7 @@ impl PageVerbs {
     /// before the operation (in `dispatch`) and answers what it made after; a read is not answered to a grant that ended.
     async fn shared_verb(&self, capability: &Capability, shared: bool, verb: &str, body: &mut Value, permit: Arc<OwnedSemaphorePermit>) -> Result<(&'static str, Value)> {
         if !shared {
-            return Ok(("403 Forbidden", error("no_shared_scope",
-                "the shared verbs answer only the page set as the home page in the window's settings ([home] page)")));
+            return Ok(("403 Forbidden", error("no_shared_scope", NO_SHARED_SCOPE)));
         }
         let Some(ops) = &self.shared else {
             return Ok(("409 Conflict", error("not_joined", "this daemon does not serve the shared workspace")));
@@ -414,8 +418,7 @@ impl PageVerbs {
     /// or null `node` is sent as `""` and an absent or null `open` as `false`.
     fn select(&self, capability: &Capability, shared: bool, body: &Value) -> Result<(&'static str, Value)> {
         if !shared {
-            return Ok(("403 Forbidden", error("no_shared_scope",
-                "the shared verbs answer only the page set as the home page in the window's settings ([home] page)")));
+            return Ok(("403 Forbidden", error("no_shared_scope", NO_SHARED_SCOPE)));
         }
         let field = |name: &str| body.get(name).filter(|v| !v.is_null());
         let node = match field("node") {

@@ -47,11 +47,11 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   one site per owner, so opening a second pool site replaces the first.
 - A window may hold one more grant for each place a page fills in it, `DocsOpenReq.slot`: `home_base` (the page that
   fills the window) and `preview` (the page in the preview pane); `none`, the default, is an ordinary open. The slot is
-  the grant's own (`Grant::slot`), outside the eight (ordinary opens never evict it), and lasts as long as its window
+  the grant's own (`Grant::place`, a type of pages' own with the wire's two slots and the Projects page's place), outside the eight (ordinary opens never evict it), and lasts as long as its window
   (`remove_root`). A slot open made for the same page, reply scope, shared right and site roots answers the grant held
   (a page with no reply scope has no entry to compare, so another page of the same site answers it too); any other
   ends the old URL (it answers 404) and the page that grant framed (its embed grant, its place in the eight), and mints a new one
-  (`site::set_slot_root`). A slot's open takes its scope and
+  (`site::set_place_root`). A slot's open takes its scope and
   right from `direct` and `shared` and is refused as any open is (`not_a_window`); the window asks `all` and `shared`
   for the home base and neither for the preview, which is also what lets an older daemon's home page answer. A slot
   rides the prefix server only (`root_relative_links` refuses a root-relative page: the pool mints its secret anew
@@ -69,6 +69,26 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   `a_slot_open_keeps_the_url_of_the_same_page_and_ends_it_for_another_site`); `tests/page_channel.rs`
   (`a_slot_open_asks_for_its_authority_as_any_open_does`, `a_page_grant_is_not_opened_in_a_slot`,
   `a_slot_open_of_a_root_relative_site_is_refused`, `a_slot_open_outside_every_session_folder_is_refused`).
+- **The release's own Projects page** is granted by an op of its own, `projects.page` (`handle_projects_page`), and by no
+  `docs.open`. Its folder is `rust/backend/pages/projects` of the release, found by `resource_dir` (`SOT_RESOURCE_ROOT`,
+  then the install's `repo/current`, then the checkout a daemon was built in), and nothing of a request is read, so no
+  request names a path, a scope or a right. The page is the release's own code, as the daemon is, so every window that asks
+  is given `index.html` on the rights listener with both rights, the reply scope `all` and the shared right, at that entry
+  alone; its scripts and styles are served sandboxed as any other document of a grant with a right is. The grant is a plain
+  site of that folder (`Site::plain`): a path above it, a file beside it and a link out of it are refused. It is confined
+  to no workspace, since the caller names no file. A connection that is no window's is refused `not_a_window`; any daemon answers a window, and
+  which one is asked is the window's to say. A window holds one such grant, in a place of its own (`Place::Projects`):
+  asking again answers the URL held, also on the window's next connection; it is outside the eight; neither it nor the home
+  base's grant ends the other, also where `[home] page` names a copy of the same page; and it ends with its window
+  (`remove_root`) and with the daemon, or at an ask made after an install moved the release's folder, which mints a new one
+  as a slot's open does. With no `index.html` to read the answer is `page_missing`, its words naming the file and saying to run the
+  installer again; nothing is granted, and a grant already held stands. The other refusals are `docs.open`'s
+  `rights_server_down` and `rng_unavailable`. An older window never asks, and the daemon does nothing for it. Limit: no page
+  is in this repository's `rust/backend/pages/projects` yet, so a daemon answers `page_missing` unless `SOT_RESOURCE_ROOT` names a
+  folder that has one. Tests: `tests/page_channel.rs` (`the_release_page_is_granted_with_both_rights_and_no_path`,
+  `the_release_page_is_refused_to_a_connection_of_no_window`) and `site/tests.rs::slot_tests`
+  (`the_projects_page_keeps_its_url_beside_the_home_base_and_eight_opens`,
+  `a_missing_release_page_is_refused_by_its_path_and_grants_nothing`).
 - An authenticated opener sets one entry's reply scope with `DocsOpenReq.direct`: `none` (the default), `row` with a
   workspace id, or `all`. A row request resolves an id or slug to the canonical workspace id and refuses a page outside
   that row's canonical project folder, or a row root holding the home folder, with a reason and no URL. The folder's
@@ -154,8 +174,9 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   For Windows Codex a `held` selection is already in the prompt hook's file. A `shared` answer for text
   or a drawing requires a binding from the current Ready run. Neither answer creates a page receipt.
 - A window may also set `DocsOpenReq.shared`, the right to the shared-workspace page verbs (false when absent, so an
-  older window grants none; independent of `direct`). It names a page the person chose, not the person's presence: the
-  window grants it only to the page `[home] page` names in its `settings.toml` (a `docs` command for any other page is
+  older window grants none; independent of `direct`). It names a page the person chose, not the person's presence (the one page that has the right without the
+  person's choice is the release's own Projects page, by the daemon's word, above): the
+  window asks it only for the page `[home] page` names in its `settings.toml` (a `docs` command for any other page is
   refused in the window with words naming the setting, and nothing is sent), and `docs.open` refuses it from a connection
   that is not a window's (`not_a_window`; the role is the connection's own declaration, so this is attribution among one
   account's programs, and anything that can write the account's files can change the setting: the account boundary
@@ -185,8 +206,8 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   (`rust/shared/CLAUDE.md`, guarantees 15 to 19, and `tests/page_channel.rs`
   `a_daemon_that_has_joined_nothing_answers_the_shared_verbs_not_joined_naming_the_command`). After the
   checks every verb passes (the site's capability, Origin, a live grant), a shared verb from a document without the right
-  answers 403 `no_shared_scope`, its words naming the home page setting (`[home] page`) as the only page the verbs
-  answer, and calls nothing. A request pages can see is wrong calls nothing: `shared.dismiss` without a non-empty
+  answers 403 `no_shared_scope`, its words (`NO_SHARED_SCOPE`, `select`'s too) naming the two pages the verbs answer, the
+  release's Projects page and the page the home page setting (`[home] page`) names, and calls nothing. A request pages can see is wrong calls nothing: `shared.dismiss` without a non-empty
   `change_id` and a non-numeric `after` (of `shared.read` or `shared.projects`) answer 400 `bad_request`, and a `shared.change` whose `sets` is not a list 400
   `bad_change`; the sets' count and contents are the operation's to judge. An operation's refusal keeps its words.
   Each operation may block, so it runs on a blocking thread that keeps the verb's slot until it ends, as `states` does,
@@ -205,9 +226,9 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   `bad_request` with words naming the field; an absent `node` is sent as `""` and an absent `open` as `false`. It takes an
   action slot and goes by `goto`'s route: the window command `projects_select {node, open}` to the owner's newest live named
   connection (`PageVerbs.window`), by its serial alone, so no other window hears it; 202, or 503 `window_gone` when none is
-  live. It needs no shared operation, so a daemon without them still sends it. The home base's document and the project
-  overview's are two documents of one grant: both poll the hub within the same four polling slots, and a `select` from either
-  is applied by the window while the overview shows. Tests: `site/verbs_tests.rs::a_select_needs_the_shared_right_and_well_formed_fields`,
+  live. It needs no shared operation, so a daemon without them still sends it. A home page and the
+  release's Projects page are the entries of two grants of one window: both poll the hub within the same four polling slots, and
+  a `select` from either goes to that window, which applies it while its overview shows. Tests: `site/verbs_tests.rs::a_select_needs_the_shared_right_and_well_formed_fields`,
   `a_select_with_no_window_is_window_gone` and `tests/page_channel.rs::a_select_reaches_only_the_window_that_opened_the_page`.
 - A site's POST channel admits a live site capability first (prefix nonce or explicit pool secret), then requires
   `Origin` to equal `http://` plus the request's own `Host`. Missing, null, repeated or foreign origins are refused
@@ -314,7 +335,7 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
 
 ## Connections
 
-Each connection is one row of docs/integration.md, owned by its provider. Provides: `video.open`, `docs.open`,
+Each connection is one row of docs/integration.md, owned by its provider. Provides: `video.open`, `docs.open`, `projects.page`,
 `quarto.open`, `quarto_render_error`, `proxy.connect`, `ensure_proxy_for_url`, `pipe_one`, `PagesGrants`,
 `is_servable_video`, `start_page_servers`, `PageVerbs`, `PageRow`, `PageOption`, `RowRef`, `remove_root`, `loopback_port_from_url`, `with_loopback_port`,
 `rust/protocol/src/page_url.rs`. Uses wire's `page_reply::line` for reply offers.
@@ -336,12 +357,12 @@ Elsewhere: rust/frontend/src/pages.rs (the window's page proxy).
   the bounded POST body, content types, single ranges, file bodies, plain and JSON replies.
 - `mod.rs`: declares the folder's modules, `start_page_servers`, which binds the listeners at boot, and `bind_page_listener`, the one bind of a page listener.
   It also holds `random_token`, the one minter of video tokens, site nonces and pool secrets.
-- `ops.rs`: video.open, docs.open (and its site-root walk), quarto.open and its render-failure text.
+- `ops.rs`: video.open, docs.open (and its site-root walk), projects.page, quarto.open and its render-failure text.
 - `ops_error_tests.rs`: direct cross-platform tables for Quarto failure selection, bounded ERROR retention and transport guidance; one Unix real-handler flood stand-in through the shared `test_isolated::run_isolated` owner checks reply code, no blob, one render, partial-HTML removal and the real writer/decoder boundary.
 - `proxy.rs`: `proxy.connect`, the loopback allowlist, the browser-port table and its receiver (`PagesGrants`).
 - `site/`: the static-site server (own page).
 - `site/verbs.rs`: the page channel and its server-supplied capabilities (four, and the optional shared operations); it reads no row registry or roster.
-- `site/grant.rs`: a grant's entry, its reply scope and shared right at that entry alone, and which documents are sandboxed.
+- `site/grant.rs`: a grant's entry, its place in its window, its reply scope and shared right at that entry alone, and which documents are sandboxed.
 
 Page channel tests: `tests/page_channel.rs` drives a real daemon, `docs.open`, separate windows and their redials,
 HTTP capability/Origin checks, states, go-to, page containment, site retention and persistent bodies. The bounded

@@ -277,6 +277,8 @@ async fn serve(frame: Frame, shared: &Shared) -> Result<HandlerOutput> {
             )
             .await
         }
+        // The payload stays here: nothing in a request names the page or its rights.
+        op::PROJECTS_PAGE => crate::pages::ops::handle_projects_page(req_id, session, shared.site_owner, shared.window).await,
         op::QUARTO_OPEN => crate::pages::ops::handle_quarto_open(req_id, payload, session, workspaces).await,
         op::FILE_UPLOAD => crate::files::transfer::handle_file_upload(req_id, payload, workspaces).await,
         op::KERNEL_REQUEST => crate::sidecars::ops::handle_kernel_request(req_id, payload, session, workspaces).await,

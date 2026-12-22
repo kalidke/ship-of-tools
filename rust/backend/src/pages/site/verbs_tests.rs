@@ -485,6 +485,7 @@ async fn the_shared_verbs_need_the_right_and_the_operations_and_pass_their_field
         let (status, answer) = post_json(plain, &ordinary, request.clone()).await;
         assert_eq!((status, answer["code"].as_str()), (403, Some("no_shared_scope")), "{request}: {answer}");
         assert!(answer["error"].as_str().unwrap().contains("home page") && answer["error"].as_str().unwrap().contains("[home] page"), "{answer}");
+        assert!(answer["error"].as_str().unwrap().contains("Projects page"), "both pages that have the right are named: {answer}");
     }
     assert!(calls.lock().unwrap().is_empty(), "a document without the right reached an operation");
     // A daemon without the operations (one that does not serve the shared workspace) answers every verb 409 not_joined, and still 403 to a document without the right.
@@ -771,6 +772,7 @@ async fn a_select_needs_the_shared_right_and_well_formed_fields() {
     let (status, answer) = post_json(plain, &ordinary, json!({"verb": "select", "node": "n1", "open": true})).await;
     assert_eq!((status, answer["code"].as_str()), (403, Some("no_shared_scope")), "{answer}");
     assert!(answer["error"].as_str().unwrap().contains("[home] page"), "{answer}");
+    assert!(answer["error"].as_str().unwrap().contains("Projects page"), "both pages that have the right are named: {answer}");
     assert!(commands.try_recv().is_err(), "a document without the right sent a command");
     for (request, words) in [
         (json!({"verb": "select", "node": 7}), "node"),

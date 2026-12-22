@@ -64,10 +64,12 @@ use tokio::net::TcpStream;
 
 use super::random_token;
 use crate::pages::http::{content_type, read_request, refuse_other_host, serve_file, write_simple, Request};
-use sot_protocol::{PageSlot, ReplyScope};
+use sot_protocol::ReplyScope;
+#[cfg(test)]
+use sot_protocol::PageSlot;
 
 mod grant;
-use grant::Grant;
+use grant::{Grant, Place};
 pub(super) use grant::holds_right;
 
 /// Per-owner site roots, keyed by an unguessable per-open NONCE — not
@@ -242,6 +244,9 @@ pub fn bound_prefix_port(rights: bool) -> Option<u16> {
 /// What a page with a reply scope or the shared right is told when the rights listener is not running (`rights_server_down`).
 pub(crate) const RIGHTS_SERVER_DOWN: &str = "the page server for pages with a reply scope or the shared right is not running (its bind failed at startup) — check the daemon log; pages with neither still open";
 
+/// What an open is told when no nonce could be minted (`rng_unavailable`).
+pub(crate) const RNG_UNAVAILABLE: &str = "could not mint a secure site token (system RNG unavailable); try again";
+
 /// The rights listener's preferred port, the one after the pool's; 0 (the OS picks) when the site port is.
 pub fn rights_port() -> u16 {
     rights_port_after(site_port())
@@ -270,15 +275,15 @@ pub(super) fn set_root_scoped(owner: u64, site: Site, entry: &str, scope: ReplyS
     set_grant(owner, Grant::new(site, entry, scope, shared))
 }
 
-/// The nonce of `owner`'s grant for `slot`: the one it holds when it was made for the same page, authority and site
-/// roots, else a new grant that ends the old one (its URL answers 404) and the page it framed. A grant for a slot is never in
-/// the eviction queue, so eight ordinary opens never end it. `None` if the CSPRNG couldn't be read.
-pub(super) fn set_slot_root(owner: u64, slot: PageSlot, site: Site, entry: &str, scope: ReplyScope, shared: bool) -> Option<String> {
-    let grant = Grant::new(site, entry, scope, shared).in_slot(slot);
+/// The nonce of `owner`'s grant for `place`, a slot's or the Projects page's: the one it holds when it was made for the same
+/// page, authority and site roots, else a new grant that ends the old one (its URL answers 404) and the page it framed. A
+/// grant for such a place is never in the eviction queue, so eight ordinary opens never end it. `None` if the CSPRNG couldn't be read.
+pub(super) fn set_place_root(owner: u64, place: Place, site: Site, entry: &str, scope: ReplyScope, shared: bool) -> Option<String> {
+    let grant = Grant::new(site, entry, scope, shared).at(place);
     let nonce = random_token()?;
     let mut queue = OWNER_NONCE.write().unwrap_or_else(|p| p.into_inner());
     let mut roots = SITE_ROOTS.write().unwrap_or_else(|p| p.into_inner());
-    let held = roots.iter().find(|(_, (held_owner, g))| *held_owner == owner && g.slot() == slot).map(|(n, (_, g))| (n.clone(), g.same_as(&grant)));
+    let held = roots.iter().find(|(_, (held_owner, g))| *held_owner == owner && g.place() == place).map(|(n, (_, g))| (n.clone(), g.same_as(&grant)));
     match held {
         Some((held, true)) => return Some(held),
         Some((held, false)) => {
@@ -294,6 +299,24 @@ pub(super) fn set_slot_root(owner: u64, slot: PageSlot, site: Site, entry: &str,
     }
     roots.insert(nonce.clone(), (owner, Arc::new(grant)));
     Some(nonce)
+}
+
+/// The nonce of `owner`'s grant of the release's own Projects page, `index.html` of `folder`, which the caller takes from
+/// the install and never from a request. The page answers every session's question and has the shared right: it is the
+/// release's own code, as the daemon is. The grant serves that folder alone and has a place of its own, so neither it nor the
+/// home base's ends the other. An `index.html` that cannot be read grants nothing and leaves a grant already held.
+pub(super) fn grant_projects_page(owner: u64, folder: &Path) -> std::result::Result<String, (String, &'static str)> {
+    let index = folder.join("index.html");
+    let readable = std::fs::metadata(&index)
+        .and_then(|m| if m.is_file() { std::fs::File::open(&index).map(drop) } else { Err(std::io::Error::other("it is no file")) });
+    if let Err(e) = readable {
+        return Err((
+            format!("this install has no Projects page: {} could not be read ({e}); run the Ship of Tools installer again", index.display()),
+            "page_missing",
+        ));
+    }
+    set_place_root(owner, Place::Projects, Site::plain(folder.to_path_buf()), "index.html", ReplyScope::All, true)
+        .ok_or_else(|| (RNG_UNAVAILABLE.to_string(), "rng_unavailable"))
 }
 
 fn set_grant(owner: u64, grant: Grant) -> Option<String> {

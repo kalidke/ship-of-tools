@@ -14,13 +14,35 @@ pub(super) struct Grant {
     shared: bool,
     /// Served sandboxed (`SANDBOX_HEADERS`): the framed page has an opaque origin.
     embed: bool,
-    /// The place in its window this grant is held for; a window holds one grant for each slot, outside the eviction queue.
-    slot: PageSlot,
+    place: Place,
+}
+
+/// The place in its window a grant is held for. A window holds one grant for each place but `Open`, outside the eviction
+/// queue. The type is pages' own and not the wire's `PageSlot`, since no request names the last place.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::pages) enum Place {
+    /// An ordinary open, one of the window's `SITES_PER_WINDOW`.
+    Open,
+    /// The wire's two slots.
+    HomeBase,
+    Preview,
+    /// The release's own Projects page (`grant_projects_page`).
+    Projects,
+}
+
+impl From<PageSlot> for Place {
+    fn from(slot: PageSlot) -> Self {
+        match slot {
+            PageSlot::None => Self::Open,
+            PageSlot::HomeBase => Self::HomeBase,
+            PageSlot::Preview => Self::Preview,
+        }
+    }
 }
 
 impl Grant {
     pub fn ordinary(site: Arc<Site>) -> Self {
-        Self { site, entry: None, scope: ReplyScope::None, shared: false, embed: false, slot: PageSlot::None }
+        Self { site, entry: None, scope: ReplyScope::None, shared: false, embed: false, place: Place::Open }
     }
 
     pub fn new(site: Site, entry: &str, scope: ReplyScope, shared: bool) -> Self {
@@ -28,13 +50,13 @@ impl Grant {
         Self { entry, scope, shared, ..Self::ordinary(Arc::new(site)) }
     }
 
-    pub fn in_slot(self, slot: PageSlot) -> Self { Self { slot, ..self } }
+    pub fn at(self, place: Place) -> Self { Self { place, ..self } }
 
-    pub fn slot(&self) -> PageSlot { self.slot }
+    pub fn place(&self) -> Place { self.place }
 
-    /// Made for the same page, authority and files: what a slot open compares to keep the URL it already answered.
+    /// Made for the same page, authority and files: what an open for a place compares to keep the URL it already answered.
     pub fn same_as(&self, other: &Self) -> bool {
-        (self.slot, &self.entry, &self.scope, self.shared) == (other.slot, &other.entry, &other.scope, other.shared)
+        (self.place, &self.entry, &self.scope, self.shared) == (other.place, &other.entry, &other.scope, other.shared)
             && self.site.same_roots(&other.site)
     }
 

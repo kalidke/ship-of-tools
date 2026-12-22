@@ -51,6 +51,10 @@ async fn setup(tag: &str) -> (Env, Conn) {
 }
 
 async fn setup_with_slug(tag: &str, slug: &str) -> (Env, Conn) {
+    setup_with_env(tag, slug, &[]).await
+}
+
+async fn setup_with_env(tag: &str, slug: &str, extra: &[(&str, &str)]) -> (Env, Conn) {
     let env = Env::new(tag);
     env.seed_capsule_toml(ROW, slug, &env.workspace_project_root, "none");
     // The page belongs to the default workspace; its actions target a different row.
@@ -58,7 +62,7 @@ async fn setup_with_slug(tag: &str, slug: &str) -> (Env, Conn) {
     std::fs::create_dir_all(&site).unwrap();
     std::fs::write(site.join("index.html"), include_str!("fixtures/page_channel/index.html")).unwrap();
     std::fs::write(env.workspace_project_root.join("decision.html"), "<p>Decision</p>").unwrap();
-    env.spawn_sotd_with_env(&[("SOT_DOCS_PORT", "0"), ("SOT_VIDEO_PORT", "0")]);
+    env.spawn_sotd_with_env(&[&[("SOT_DOCS_PORT", "0"), ("SOT_VIDEO_PORT", "0")], extra].concat());
     let mut conn = window(&env, "window-a").await;
     let joined = call(&mut conn, 2, op::AGENT_JOIN, json!({"workspace_id": ROW, "handle": HANDLE})).await;
     assert_eq!(joined.payload["ok"], true, "{joined:?}");
@@ -1322,4 +1326,67 @@ async fn a_slot_open_outside_every_session_folder_is_refused() {
         assert_eq!(refused["code"], "outside_workspace", "{refused}");
         assert!(refused.get("url").is_none());
     }
+}
+
+/// A resource root that holds a stand-in for the release's Projects page and nothing else, in no session's folder: the page,
+/// a script of it, and a file beside its folder.
+fn release_with_a_page() -> tempfile::TempDir {
+    let release = tempfile::tempdir().unwrap();
+    let pages = release.path().join("rust/backend/pages");
+    std::fs::create_dir_all(pages.join("projects")).unwrap();
+    std::fs::write(pages.join("projects/index.html"), "<script src=\"page.js\"></script>").unwrap();
+    std::fs::write(pages.join("projects/page.js"), "// script").unwrap();
+    std::fs::write(pages.join("beside.html"), "beside the folder").unwrap();
+    release
+}
+
+/// A window is given the release's own Projects page, with both rights at its entry alone, from the folder the daemon finds
+/// and no other: nothing a request carries changes the answer, and the window's next connection is answered the same URL.
+#[tokio::test]
+async fn the_release_page_is_granted_with_both_rights_and_no_path() {
+    let _serial = SERIAL.lock().await;
+    let release = release_with_a_page();
+    let (env, mut a) = setup_with_env("projects-page", ROW, &[("SOT_RESOURCE_ROOT", release.path().to_str().unwrap())]).await;
+    let granted = call(&mut a, 10, op::PROJECTS_PAGE, json!({})).await.payload;
+    let url = granted["url"].as_str().unwrap_or_else(|| panic!("{granted}")).to_string();
+    let entry = SiteUrl::parse(&url);
+    assert!(entry.host.starts_with("127.0.0.1:") && entry.target.ends_with("/index.html"), "{url}");
+    let page = entry.raw("GET", None, "", "").await;
+    assert_eq!((page.status, page.body.as_slice()), (200, &b"<script src=\"page.js\"></script>"[..]));
+    assert_plain(&page.headers);
+    assert_eq!((reply_scope(&entry).await, shared_right(&entry).await), (json!({"scope": "all"}), json!(true)));
+    entry.post(json!({"verb": "shared.projects"})).await.code(409, "not_joined");
+    let at = |path: &str| SiteUrl { target: entry.target.replace("index.html", path), ..entry.clone() };
+    let script = at("page.js");
+    let served = script.raw("GET", None, "", "").await;
+    assert_eq!(served.status, 200);
+    assert_sandboxed(&served.headers);
+    assert_eq!((reply_scope(&script).await, shared_right(&script).await), (json!({"scope": "none"}), json!(false)));
+    for path in ["../beside.html", "%2e%2e/beside.html", "beside.html", "../projects/index.html"] {
+        let refused = at(path).raw("GET", None, "", "").await;
+        assert!((400..500).contains(&refused.status), "{path}: {}", refused.status);
+        assert!(!String::from_utf8_lossy(&refused.body).contains("beside the folder"), "{path}");
+    }
+    let forged = json!({"path": env.workspace_project_root.join("decision.html"), "direct": {"scope": "none"}, "shared": false, "slot": "preview"});
+    for payload in [forged, json!({}), json!([1]), Value::Null] {
+        let again = call(&mut a, 11, op::PROJECTS_PAGE, payload.clone()).await.payload;
+        assert_eq!(again, granted, "{payload}");
+    }
+    drop(a);
+    let mut a = window(&env, "window-a").await;
+    assert_eq!(call(&mut a, 12, op::PROJECTS_PAGE, json!({})).await.payload, granted, "the window's next connection");
+}
+
+/// Only a window is given the page: a connection of no window is refused and told no address.
+#[tokio::test]
+async fn the_release_page_is_refused_to_a_connection_of_no_window() {
+    let _serial = SERIAL.lock().await;
+    let release = release_with_a_page();
+    let (env, mut a) = setup_with_env("projects-page-refused", ROW, &[("SOT_RESOURCE_ROOT", release.path().to_str().unwrap())]).await;
+    let (mut session, _) = support::connect_and_hello(&env.socket_path).await;
+    let refused = call(&mut session, 20, op::PROJECTS_PAGE, json!({})).await.payload;
+    assert_eq!(refused["code"], "not_a_window", "{refused}");
+    assert!(!refused["error"].as_str().unwrap().is_empty() && refused.get("url").is_none(), "{refused}");
+    let granted = call(&mut a, 21, op::PROJECTS_PAGE, json!({})).await.payload;
+    assert!(granted["url"].is_string(), "the window beside it is given the page: {granted}");
 }
