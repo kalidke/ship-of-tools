@@ -13,7 +13,7 @@ use std::rc::Rc;
 use gtk::glib;
 use gtk::glib::prelude::ToValue;
 use gtk::glib::translate::{from_glib_borrow, from_glib_full, ToGlibPtr};
-use gtk::prelude::{Cast, GtkMenuExt, GtkWindowExt, MenuShellExt, ObjectExt, PopoverExt, WidgetExt};
+use gtk::prelude::{Cast, ContainerExt, GtkMenuExt, GtkWindowExt, MenuShellExt, ObjectExt, PopoverExt, WidgetExt};
 use raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle, WindowHandle, XlibWindowHandle};
 use webkit2gtk::{
     NavigationPolicyDecision, NavigationPolicyDecisionExt, NetworkError, NetworkProxyMode, NetworkProxySettings, PolicyDecisionExt,
@@ -282,6 +282,26 @@ impl Live {
                 say(&Event::TookKeys);
             }
             glib::Propagation::Proceed
+        });
+        // GTK lays a toplevel out at a tick of its window's frame clock, and wry's container, a foreign window to GDK, has none: a date's
+        // calendar and the words over a box to be filled in, popovers that GTK draws inside the toplevel, stayed one pixel large off its
+        // corner, the calendar with every key. While it is mapped the layout is asked at once instead, and given here, at the size the view
+        // last had, where there is a popover: one after a show, before WebKit has a frame to draw, shows a black one. GTK's own answer
+        // would size the window itself and hold back its drawing until the X server told of that.
+        let toplevel = wk.toplevel().and_then(|t| t.downcast::<gtk::Window>().ok()).ok_or("the view has no toplevel")?;
+        toplevel.connect_map(|top| top.set_resize_mode(gtk::ResizeMode::Immediate));
+        toplevel.connect_unmap(|top| top.set_resize_mode(gtk::ResizeMode::Queue));
+        toplevel.connect_check_resize(|top| {
+            if !top.is_mapped() {
+                return;
+            }
+            top.stop_signal_emission_by_name("check-resize");
+            let mut popover = false;
+            top.forall(|w| popover |= w.is::<gtk::Popover>());
+            if popover {
+                let top = top.clone();
+                glib::idle_add_local_once(move || top.size_allocate(&top.allocation()));
+            }
         });
         // wry's container and WebKit's window both paint black when mapped; with no background the server keeps what is
         // on the screen, so a cut back to the page shows no black frame.

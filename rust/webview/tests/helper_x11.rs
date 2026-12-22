@@ -1547,7 +1547,70 @@ fn a_chord_let_go_in_a_pages_list_or_menu_is_told_at_its_next_press() {
     }
 }
 
-/// A date's calendar has every key too, though no picture shows it here: a chord of the window's closes it and is told once, and the
+/// Reads a corner of the page, over which nothing opens, until told to stop: the times at which it was not the page's color.
+fn black_at(display: String, x: i32, y: i32) -> Poller {
+    let stop = Arc::new(AtomicBool::new(false));
+    let quit = stop.clone();
+    let handle = std::thread::spawn(move || {
+        let (screen, begun, mut bad) = (Screen::open(&display), Instant::now(), Vec::new());
+        while !quit.load(Ordering::SeqCst) {
+            if screen.shot(x, y, 20, 20).count(PAGE) != 400 {
+                bad.push(format!("+{} ms", begun.elapsed().as_millis()));
+            }
+        }
+        bad
+    });
+    Poller { stop, handle: Some(handle) }
+}
+
+/// What the page shows under its date's box is the page alone, or something over it: the calendar.
+fn calendar_shows(rig: &Rig) -> bool {
+    rig.screen.shot(460, 110, 100, 130).count(PAGE) < 6500
+}
+
+/// A date is entered in a page's date box, whose calendar GTK draws inside the page's toplevel: a click opens it under the box, a day
+/// clicked in it is the date, Escape closes it, and what is typed then is the date too. No key is lost after it.
+#[test]
+fn a_date_is_entered_in_a_dates_calendar_or_typed_after_it_closes() {
+    let mut rig = page_with_lists();
+    assert!(!calendar_shows(&rig));
+    for typed in ["2026-01-27", "2026-01-23"] {
+        let picked = rig.server.reports("picked").len();
+        let poller = black_at(rig.xvfb.name.clone(), 700, 450);
+        rig.screen.click(400, 50);
+        wait_until("no calendar was drawn under the date's box", || calendar_shows(&rig));
+        rig.screen.click(510, 190);
+        wait_until("a click on a day entered no date", || rig.server.reports("picked").len() > picked);
+        rig.screen.key("Escape", &[]);
+        wait_until("the calendar stayed on the screen after Escape", || !calendar_shows(&rig));
+        std::thread::sleep(Duration::from_millis(100));
+        let bad = poller.finish();
+        assert!(bad.is_empty(), "black as the calendar opened, took a click or closed: {bad:?}");
+        typed[8..].chars().for_each(|digit| rig.screen.key(&digit.to_string(), &[]));
+        rig.server.wait_report("picked", |v| v == typed, 10.0);
+    }
+    assert!(chords_told(&mut rig).is_empty(), "the window was told a key of the calendar's");
+    rig.screen.key("h", &["Control_L"]);
+    assert_eq!(chords_told(&mut rig), [0]);
+    rig.tell(Tell::FocusParent);
+    rig.tell(Tell::Hide);
+    std::thread::sleep(Duration::from_millis(300));
+    host_keys(&mut rig);
+    rig.screen.key("y", &[]);
+    assert_eq!(host_keys(&mut rig).len(), 1, "the window did not get a key after a date was entered");
+}
+
+/// The words over a box a form needs filled in are drawn, as the calendar is: they are the same kind of thing of GTK's.
+#[test]
+fn a_form_says_which_box_is_to_be_filled_in() {
+    let rig = page_with_lists();
+    let page = |rig: &Rig| rig.screen.shot(20, 340, 300, 55).count(PAGE);
+    assert_eq!(page(&rig), 300 * 55);
+    rig.screen.click(270, 417);
+    wait_until("no words were drawn over the box", || page(&rig) < 300 * 55 - 1000);
+}
+
+/// A date's calendar has every key too: a chord of the window's closes it and is told once, and the
 /// arrows, those with Ctrl too, Space and Escape are its own. That it is closed is told by Escape, which is the window's then.
 #[test]
 fn a_window_chord_closes_a_dates_calendar_which_keeps_its_own_keys() {

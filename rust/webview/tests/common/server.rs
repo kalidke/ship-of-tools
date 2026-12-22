@@ -205,12 +205,14 @@ fn page_for(path: &str, lan: Option<&str>) -> String {
              var x=new XMLHttpRequest();x.open('GET','/held',false);x.send();setTimeout(function(){rep('answered',1)},0)})</script>";
         ("text/html", "", format!("{PAGE_HTML}{busy}"))
     } else if path.starts_with("/lists") {
-        // PAGE_HTML with a select box and a date's box, each of which reports what is picked in it, and room for a right click
+        // PAGE_HTML with a select box and a date's box, each of which reports what is picked in it, a form whose box is to be filled in,
+        // and room for a right click
         let select = "<select id=s style='position:fixed;left:20px;top:20px;width:300px;height:60px'>\
              <option>one<option>two<option>three<option>four</select>\
              <script>var s=document.getElementById('s');s.addEventListener('change',function(){rep('picked',s.value);s.blur()})</script>\
              <input id=d type=date value='2026-01-10' style='position:fixed;left:360px;top:20px;width:300px;height:60px'>\
-             <script>var d=document.getElementById('d');d.addEventListener('change',function(){rep('picked',d.value)})</script>";
+             <script>var d=document.getElementById('d');d.addEventListener('input',function(){rep('picked',d.value)})</script>\
+             <form onsubmit='return false' style='position:fixed;left:20px;top:400px'><input required style='width:200px;height:30px'><button style='width:80px;height:34px'>Go</button></form>";
         ("text/html", "", format!("{PAGE_HTML}{select}"))
     } else if path.starts_with("/page") {
         ("text/html", "", PAGE_HTML.to_string())

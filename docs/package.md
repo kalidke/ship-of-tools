@@ -462,9 +462,11 @@ Also on `main` since 2026-12-22, on Linux only and used by no person: with a lis
 right click's menu showing, the home page's key and the window's chords with Control, Alt or Super close it and act, where
 every key had gone to it until Escape closed it; the arrows, Enter, letters and Escape stay the list's
 (HOME-KEY-DEAD-WHILE-A-PAGES-LIST-IS-OPEN, Closed). It was seen in the built window under a virtual display by the session
-that built it, with no window manager and under mutter. That session saw a fault older than it: a click into a page's date
-box gives the keys to a calendar that is not drawn, so what is typed is lost until Escape
-(DATE-BOX-CALENDAR-NOT-DRAWN-TAKES-THE-KEYS, open).
+that built it, with no window manager and under mutter. Also since that day, on Linux only and used by no person: a click into a page's
+date box shows its calendar, where one that was not drawn had taken the keys, so what was typed was lost until Escape
+(DATE-BOX-CALENDAR-NOT-DRAWN-TAKES-THE-KEYS, Closed), and the words over a box a form needs filled in are drawn. Seen in
+the same way, the words in the helper alone. The suggestions under a page's text box are drawn off their place
+(LINUX-VIEW-SUGGESTIONS-DRAWN-OFF-THEIR-BOX, open).
 Also since that night, used by no person, in the preview of a markdown file: a formula in a table's cell or header is
 drawn, and its row and its column grow to hold it, where the cell was empty, in v0.7.6 too (TABLE-CELL-FORMULA-NOT-DRAWN,
 Closed). A formula written more than once on a page is drawn at each place, where only the last in view was drawn
