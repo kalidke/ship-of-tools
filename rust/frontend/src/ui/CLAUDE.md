@@ -2477,7 +2477,8 @@ with its test:
   tree is drawn out over it: the cursor's long row ends at the pane's edge with the cut mark (`prepare_overlays`). Rule 7, the keys: `Primary+ArrowRight` from the tree gives the overview the keys and
   `Primary+ArrowLeft` or Escape, as typed in the preview pane (a layer of the layout is undone first), gives them back; the panes
   the overview covers are one column of the focus (`overview_columns`), the preview's; the overview's view passes the preview page's chords (`Context::web_chords`) and no other key, and the help context says a page has
-  the keys. A click into the overview's page gives it the keys, as one into the
+  the keys and that it is the overview, so the help box and the Help drawer over it are titled `Overview` (over a web page in the preview,
+  `Preview · web page`; `help_names_the_overview_and_a_web_page_as_what_they_are`). A click into the overview's page gives it the keys, as one into the
   preview's page does (`PaneView::clicked`, which both views share): the view tells the window (`TookKeys`), the focus goes to the preview's place, the
   overview is recorded as what is up there (rule 1's one memory of whose the preview's focus is) and the address says `&keys` at once, with
   no frame between; a press on the window gives the keys back and the focus to the pane the click took it from

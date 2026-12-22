@@ -253,6 +253,15 @@ fn enter_on_the_chat_setup_action_opens_the_setup_page() {
 
 /// Under a page in the preview, of the actions only the window's own keys run (Global and Quit) and the preview pane's
 /// Escape (Restore, then Reading), in the same context that decides everywhere else.
+/// The help box and the drawer name what the preview's place shows: the overview, a web page, or the preview's text.
+#[test]
+fn help_names_the_overview_and_a_web_page_as_what_they_are() {
+    let page = Context { pane: Pane::Preview, web_page: true, ..Default::default() };
+    assert_eq!(page.title(), "Preview · web page");
+    assert_eq!(Context { overview: true, image: true, pages: true, ..page }.title(), "Overview");
+    assert_eq!(Context { pane: Pane::Preview, ..Default::default() }.title(), "Preview · text");
+}
+
 #[test]
 fn a_web_page_pane_allows_only_the_window_keys() {
     let (page, text) = (Context::web_chords(), Context { pane: Pane::Preview, restore: true, ..Context::default() });

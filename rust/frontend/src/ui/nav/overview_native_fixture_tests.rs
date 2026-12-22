@@ -323,6 +323,7 @@ impl State {
             send_key(s, event_loop, Key::Named(NamedKey::ArrowRight), primary, false);
             ensure!(s.focus_prompts.focus() == PaneFocus::Preview && s.overview_has_keys(), "the right arrow over the two panes went to {:?}", s.focus_prompts.focus());
             ensure!(s.help_context().web_page && s.help_context().pane == crate::ui::input::help::Pane::Preview, "the help context does not say a page has the keys");
+            ensure!(s.help_context().title() == "Overview", "help names the overview {:?}", s.help_context().title());
             send_key(s, event_loop, Key::Named(NamedKey::ArrowRight), primary, false);
             ensure!(s.focus_prompts.focus() == PaneFocus::Preview, "the right arrow from the overview went to the pane under it: {:?}", s.focus_prompts.focus());
             send_key(s, event_loop, Key::Named(NamedKey::ArrowLeft), primary, false);

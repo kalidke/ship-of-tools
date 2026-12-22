@@ -63,6 +63,8 @@ pub struct Context {
     /// Quit) and the preview pane's Escape (Restore, then Reading) run, which is also what the view takes from the page
     /// (`web_chords`).
     pub web_page: bool,
+    /// The overview has the keys, in the preview's place: a page's keys, under its own name.
+    pub overview: bool,
     /// The Projects mode holds a session for placing.
     pub placing: bool,
 }
@@ -210,7 +212,9 @@ impl Context {
                 Mode::Hosts => "Hosts",
                 Mode::Projects => "Projects",
             },
+            Pane::Preview if self.overview => "Overview",
             Pane::Preview if self.editing => "Editor",
+            Pane::Preview if self.web_page => "Preview · web page",
             Pane::Preview if self.pages => "Preview · pages",
             Pane::Preview if self.image => "Preview · image",
             Pane::Preview => "Preview · text",
