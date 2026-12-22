@@ -1054,6 +1054,23 @@ owned by `docs/CLAUDE.md`.
   log's template (`agents/claude/project-log/resources/assets/site.js`) does this for its pages. The contract and the
   manual say an entry must not; nothing enforces it, since the page's own script is the entry's.
 
+## projects-page
+
+- **PAGE-READY-LIST-RUNS-TITLE-INTO-PERSON** [session] Seen on 2026-12-22, every time, by a session operating the built window of
+  the 0.8 line under a virtual display on Linux, with the overview about 1,360 pixels wide: on a project's own screen the list
+  `Ready to check` draws a task's title and its person with nothing between them, so the title `Check the outside page` and the
+  person `me` read `Check the outside pageme` (`rust/backend/pages/projects/cards.js`). Reported to the page's source for a
+  later delivery.
+- **PAGE-TOP-BAR-DOES-NOT-FIT-BESIDE-A-DRAWER** [session] Seen on 2026-12-22, every time, with each of the four drawers tried, by
+  the same session: with a drawer of the window open the overview is about 710 pixels wide and the page's top bar does not fit.
+  On a project's own screen the `Tasks` button runs past the right edge and its count cannot be read, `New project` breaks into
+  two lines and the `?` button is squeezed to a sliver; on the line of cards `Tasks` fits and the other two are squeezed the
+  same way. With no drawer open the bar fits. Reported to the page's source for a later delivery.
+- **PAGE-TASKS-DRAWER-CUTS-A-LONG-ADDRESS** [session] Seen on 2026-12-22 by the same session, in the one opening pictured, with the
+  overview about 1,360 pixels wide and the drawer about 400: in the page's Tasks drawer a project's long folder address runs
+  past the drawer's edge and is cut there, with a scroll bar across the drawer's foot, where the page's list of places wraps
+  it. Reported to the page's source for a later delivery.
+
 ## fe-net
 
 - **MISMATCH-ADVICE-IS-A-DEVELOPERS** [note] The protocol-mismatch overlay ends "dev: git pull + rebuild + relaunch"

@@ -1089,14 +1089,23 @@ and the places were each read by a reviewer, whose blocking findings and faults 
 (`docs/history/passes.md` has the counts); the release's page, the op that grants it and the fixes had no review that is
 recorded. A session then operated the built window at 5c7830fb2 the same way, with stand-ins for the agent, for the
 workspace's server and for the overview's page: 29 things were seen working, 7 wrong and 10 not seen. Six of the seven are
-fixed on the branch; the seventh, a line of the program's own state on the status line when the Terminal drawer opens, is
-in `main`'s code too. The release's own page was seen beside the tree in the built window by the session that put it there.
+fixed on the branch. The seventh is still on it: a line of the program's own state on the status line when the Terminal
+drawer opens, which goes with the branch's next merge of `main`, where it is fixed. The release's own page was seen beside
+the tree in the built window by the session that put it there. A session operated the built window again with that page, on
+2026-12-22 and with no home page set: 20 things were seen working, 4 wrong and 6 not seen. The six fixes were seen
+working, and with the keys in the tree each of 18 first clicks on the page did what was clicked. Of the four seen wrong,
+three are small faults of how the page draws, open and named below, and the fourth is the Terminal drawer's line. Not set
+up in that run: a question in the Queue, Windows, macOS, a window manager, the real server of the workspace, and a real
+Claude or Codex.
 On Windows and macOS no window of it has run: the tests of the tree and of the widget passed there in one hosted run, and
 the overview, its page, the placing, the chats and the places are compiled only, except that the web view's two new
-Windows desktop tests ran once on a hosted runner, one passing (the web view contract has them). Two faults seen are open: text typed into the overview's
-page and not sent is lost when the mode is left (OVERVIEW-UNSENT-TEXT-LOST-AT-THE-MODES-END), and a place that is no
-repository and whose role is none of data, results and references has no row in the tree, with nothing to say so
-(PLACE-OF-ANOTHER-ROLE-HAS-NO-ROW-IN-THE-TREE). Twenty faults met while it was built are Closed, and two of its tests
+Windows desktop tests ran once on a hosted runner, one passing (the web view contract has them). Five faults seen are open: text
+typed into the overview's page and not sent is lost when the mode is left (OVERVIEW-UNSENT-TEXT-LOST-AT-THE-MODES-END); a
+place that is no repository and whose role is none of data, results and references has no row in the tree, with nothing to
+say so (PLACE-OF-ANOTHER-ROLE-HAS-NO-ROW-IN-THE-TREE); and in the page, a task's title and its person run together in one
+list (PAGE-READY-LIST-RUNS-TITLE-INTO-PERSON), the top bar does not fit beside an open drawer of the window
+(PAGE-TOP-BAR-DOES-NOT-FIT-BESIDE-A-DRAWER), and a long address runs past the edge of the page's Tasks drawer
+(PAGE-TASKS-DRAWER-CUTS-A-LONG-ADDRESS). Twenty faults met while it was built are Closed, and two of its tests
 (PROJECT-TREE-GROWTH-TEST-MEASURED-TIME and PAGE-GRANT-TESTS-SHARED-AN-OWNER): PROJECTS-ROW-REASON-CUT-AT-THE-PANE-EDGE,
 PLACE-NOT-OPENED-SAID-OVER-AN-OPEN-PLACE, PROJECTS-TREE-KEYS-SILENT-ON-A-PLACE,
 CLOSED-PLACE-ROW-SAID-NOTHING-UNTIL-THE-TREE-CHANGED, HELP-OVER-THE-OVERVIEW-TITLED-PREVIEW-TEXT,

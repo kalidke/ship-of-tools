@@ -4480,7 +4480,7 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       answering, for which the tests hold a stand-in. Built and not on the branch: the overview showing the page that ships with a
       release, four commits that wait for the page's files. Unbuilt: several kept chats for one project, and goals and
       tasks in the tree.
-- Projects mode on the branch `line/0.8`, continued, 2026-12-21: from bece8894f to 19b12bf1a, 21 commits of code and three of
+- Projects mode on the branch `line/0.8`, continued, 2026-12-21 and 22: from bece8894f to 19b12bf1a, 21 commits of code and three of
     records, not on `main`. The times of the builds were not kept.
     - The operated window. A session operated the window built at 5c7830fb2 under a virtual display on Linux, with no
       window manager, real key presses, and stand-ins for the agent, for the workspace's server and for the overview's
@@ -4495,7 +4495,7 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       hub's daemon tells each window that its answer may have changed. Its builder saw the reported order run right in
       three runs of three in the built window, before the commit was moved onto the page's; 048b76f5b mends a test of a
       restarted link that looked too early. The seventh, a line of the program's own state on the status line when the
-      Terminal drawer opens, is in `main`'s code too and is not fixed on this branch.
+      Terminal drawer opens, is still on this branch and goes with its next merge of `main`, where it is fixed.
     - The two red gates. The whole local gate at 5c7830fb2 failed on a test that compared measured times
       (PROJECT-TREE-GROWTH-TEST-MEASURED-TIME), which bece8894f replaced with a count of steps. The whole local gate at
       8033503d6 failed on one test of the page server alone, 1,849 of its shard passing: two tests had written the same
@@ -4508,17 +4508,39 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       8c9d21b5e. It had no separate review; its builder ran it in the built window under a virtual display on Linux, the
       page beside the tree among what it saw. The maintainer decided on 2026-12-21 that the page's source is added to this
       public repository, with plain names.
-    - The page's three deliveries, by the session that writes it. The first was the page whole, 41 files: eleven that are
+    - The page's first three deliveries, by the session that writes it. The first was the page whole, 41 files: eleven that are
       served, 29 of its tests and its contract, to which the builder added one sentence, with 363 worked cases
       (7874452ab to ba2ca4f86). The second changed the page and its browser check: with the keys in the tree the first click on a link,
       a tab or a button only gave the page the keys, as that session saw in the built window in 7 clicks of 7, and now it
       acts (acb5d164b, whose entry in `docs/defects.md` is Closed). The third changed the form that adds a place: it
       offers the roles results and references, and a folder is sent as data unless a role is chosen, with seven more cases,
       370 in all (19b12bf1a). What stays open of it is PLACE-OF-ANOTHER-ROLE-HAS-NO-ROW-IN-THE-TREE.
-    - The checks at 048b76f5b, as the builder reported them, none failing: the window's unit tests, 1,812; the State
-      fixtures under a virtual display, 189, twice; the daemon's unit suite, 2,071, twice, and every daemon integration
-      target; shared 151 and wire 226; the lints; and the Windows and macOS cross-checks. The page's 370 worked cases
-      passed in node at 19b12bf1a, run for this record, and its browser check, 144 checks, was run by its own session.
+    - The fourth delivery and the rebuilt commits, 2026-12-22. The samples and the cases of the page had carried given names
+      for their invented people. The page's source was delivered again with a role word for every person in them, and
+      the branch's commits from the page's first (7874452ab) to 19b12bf1a were rebuilt from it before any push, so that no
+      commit holds a person's given name. The proof, as the builder ran it: each of the eleven names counts 0 over the
+      whole history of the range, files and messages; the worked cases pass at the page's three states, 363, 363 and 370;
+      and the files that are served did not change. Eight titles were reworded where they leaned on a pronoun. The commit
+      that added the page was then split into five, 7874452ab to ba2ca4f86, before any push too, because the repository's
+      pre-push check reads a commit in parts and refuses one too large to read; the tree at the tip is unchanged, and each
+      of the five builds with the page's unit tests passing (130, 132, 132, 132 and 133, as its builder ran them).
+    - The window operated again, 2026-12-22, at the last commit before the rebuild, whose new names change no behavior: a
+      debug build under a virtual display on Linux, with no home page set and a stand-in for the workspace's server. The
+      session saw 20 things working, 4 wrong and 6 not seen. The six fixes of the first run were seen working, the tree
+      after the server's return in 3 runs of 3. With the keys in the tree, 18 first clicks of 18 on the page acted: a link
+      that leaves it 4, a tab 4, a task taken 3, the Queue and Tasks buttons 4 and a project's card 3. Three of the four
+      seen wrong are the page's: PAGE-READY-LIST-RUNS-TITLE-INTO-PERSON, PAGE-TOP-BAR-DOES-NOT-FIT-BESIDE-A-DRAWER and
+      PAGE-TASKS-DRAWER-CUTS-A-LONG-ADDRESS; the fourth is the Terminal drawer's line, told above. Not seen: a question
+      in the Queue and an answer from it; Windows and macOS; the real server, and a real Claude or Codex; a window
+      manager, or another program taking the keys; the crash of the web view helper that the run's setting avoids; and
+      the page's other forms.
+    - The checks, as the builders reported them, none failing. Before the rebuild, at the commit that is now 048b76f5b:
+      the window's unit tests, 1,812; the State fixtures under a virtual display, 189, twice; the daemon's unit suite,
+      2,071, twice, and every daemon integration target; shared 151 and wire 226; the lints; and the Windows and macOS
+      cross-checks. At 19b12bf1a: the window's unit tests, 1,812; the State fixtures, 190, twice; the daemon's unit
+      suite, 2,071, and its page channel target, 44; wire 226; the lints; and the cross-checks. The page's worked cases
+      were run again in node for this record at its three commits; its browser check, 144 checks, was run by its own
+      session.
     - GATE: to be filled.
     - Not proven: any person's use; the page in the Windows view, which no one has run; a window of the branch on macOS,
       where no web view is made; the real server of the shared workspace and a real agent in a project's chat.
