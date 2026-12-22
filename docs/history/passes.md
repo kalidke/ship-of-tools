@@ -4561,8 +4561,28 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       once per start of a launcher, after any build. The fault's own case, a computer with a daemon alone, and the
       launcher's count of syncs were red before. Neither commit was in a review. This part shows nothing in a window.
     - Before this landing a session operated the window of the landing before it, built from its last product commit: 55
-      things seen working, 1 seen wrong, the terminal's, which this landing closes, and 4 not seen. No session has operated
-      a window with this landing in it.
+      things seen working, 1 seen wrong, the terminal's, which this landing closes, and 4 not seen.
+    - Six commits joined the stack after the thirteen and their record. 02526b092 starts the Terminal drawer's shell in the
+      folder of the session shown (TERMINAL-DRAWER-STARTS-OUTSIDE-THE-PROJECT). 03da7a9d1 stops the status line calling a
+      shown file pending (SHOWN-FILE-LINE-READS-PENDING-AFTER-IT-SHOWS). 7c3074c08 deletes the interop check's part that
+      asserted mail over a link the protocol gate refuses (HUB-LINK-CROSS-LINE-MAIL). f7a6669fe corrects the session list's
+      last line on a computer's own window (COMM-LIST-WINDOW-NO-SESSIONS). ec18989b7 lets mail filed to a session move it in
+      the strip's recent order (MAIL-ALONE-MOVES-NO-SESSION); that filed mail counts was decided by the maintaining session
+      on 2026-12-22, the maintainer having left it to that session. 6b05be010 answers three faults a last pass of the
+      helper's review found in the helper's own commits: a text box opens no emoji chooser, which had stayed on the screen
+      after it closed and had left the page without keys, and the box of a refused list opens again at its next click.
+    - A session operated the window built from 4661a5c43, an earlier form of this landing's terminal and page view changes, on
+      2026-12-22, under a virtual display on Linux with real key presses, with no window manager and then under mutter: 41
+      things seen working, 2 seen wrong, 2 not seen. The first wrong is the manual's sentence on typing a date after Escape
+      in a date box, which lacked Right Arrow between the parts (18 of 18 dates typed straight on ended as another date); the
+      records' last commit corrects it. The second is the torn box of WATCHING-WINDOW-RESIZED-DRAWS-ON-OTHER-ROWS, 3 of 3
+      times, which stays open and is marked as seen by a session. Not seen: the chord to the next session with new posts
+      moving once when held, since no session had new posts, and the installer's last line for a pair, since the installer
+      was not run. That look ran before the pair's two commits, whose earlier form it tried, and before the six commits
+      above, so no session has operated a window with the whole landing in it.
+    - Closed with no change: PREVIEW-TABLES-FIRST-VIEW-SHAPES-ALL. The one frame of 24 to 83 ms at the first view of a page
+      with large tables stays, against a layout that would move over several frames, as the maintaining session decided on
+      2026-12-22, the maintainer having left the decision to it.
     - GATE: to be filled.
     - The times of the briefs, the builds and the reviews were not kept, so this record gives no minutes. Not proven: Windows,
       where the terminal and the Rust of the pair are compiled alone, the PowerShell has been neither parsed nor run and the

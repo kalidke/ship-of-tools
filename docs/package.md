@@ -556,7 +556,7 @@ it names by number, saw old rows of that box stay in the conversation for good a
 0.84, given the same bytes and the same sizes, leave the same rows, so that is how terminals behave, and the capsule's
 contract states it. What they do not do: in a window that does not set the terminal's size, as every window is after a
 wake typed for mail until its next key, such a program draws on other rows while the pane is smaller than the terminal
-(WATCHING-WINDOW-RESIZED-DRAWS-ON-OTHER-ROWS, a note). No one has run a real Codex session or a session on a Windows
+(WATCHING-WINDOW-RESIZED-DRAWS-ON-OTHER-ROWS, open, met by a session operating the built window, as told below). No one has run a real Codex session or a session on a Windows
 computer made shorter by ten rows or more and taller again, by the window that sets the size and after a mail wake: the
 candidate's first use is that run.
 The second change of that landing: a computer takes a first copy of its server's `hosts.toml` only under the name the file
@@ -575,17 +575,32 @@ The third, on Linux only: with a list a page opened (a select box's), a right cl
 showing, the home page's key and the window's chords with Control, Alt or Super close it and act, where every key had gone
 to it until Escape closed it; the arrows, Enter, letters and Escape stay its own
 (HOME-KEY-DEAD-WHILE-A-PAGES-LIST-IS-OPEN, Closed). A click into a page's date box shows its calendar, where one that was
-not drawn had taken the keys, so what was typed was lost until Escape (DATE-BOX-CALENDAR-NOT-DRAWN-TAKES-THE-KEYS, Closed),
+not drawn had taken the keys, so what was typed was lost until Escape (DATE-BOX-CALENDAR-NOT-DRAWN-TAKES-THE-KEYS, Closed;
+after Escape a date is typed with Right Arrow between its parts, as in the system's own browser),
 and the words over a box a form needs filled in are drawn. A page's text box opens no emoji chooser there, since it would
 stay on the screen after it closed. A review saw older faults beside them, fixed in the same landing:
 Escape held over a list closed it and then acted on the window too, a chord let go inside a list was dead there until the
 list closed (HELD-KEY-CROSSES-A-PAGES-LIST, Closed), and a list that a busy page opened after the window had hidden it stood
-over the window with every key (LIST-OPENED-LATE-KEEPS-THE-KEYBOARD, Closed). All were seen fixed in the built window under
-a virtual display, with no window manager and under mutter, by the session that built them, but for the words over a form's
-box and the chord let go inside a list, seen in the helper alone. The suggestions under a page's text box are drawn off
+over the window with every key (LIST-OPENED-LATE-KEEPS-THE-KEYBOARD, Closed). A list refused so opens again at the next click
+on its box, where the refusal's first form had left the box dead until a click elsewhere on the page. All were seen fixed in
+the built window under a virtual display, with no window manager and under mutter, by the session that built them, but for
+the words over a form's box and the chord let go inside a list, seen in the helper alone, and the emoji chooser and the
+refused list's box, which the helper's tests hold. The suggestions under a page's text box are drawn off
 their place (LINUX-VIEW-SUGGESTIONS-DRAWN-OFF-THEIR-BOX, open). The Windows view is other code, and nobody has looked at
 what it does with a list open.
-No session has operated a window with the whole of this landing in it.
+A session operated a window with an earlier form of that landing's terminal and page view changes in it on 2026-12-22, under
+a virtual display on Linux with real key presses, with no window manager and then under mutter: 41 things were seen working,
+2 were seen wrong and 2 were not seen. Working were every way it tried to make a terminal shorter over a full shell, with
+the wheel reading back every line; the copy chord with nothing selected; a page's list, menu and calendar under the home
+page's key and the window's chords; a list a busy page opened late; and a pair in scratch homes with a stand-in for ssh. The
+first of the two seen wrong was the manual's sentence on typing a date, which lacked the Right Arrow between the parts and
+now has it. The second is open: after a line the daemon types into a session, as it does to wake one for mail, a pane made
+shorter tears a box that the program draws at fixed rows, until the next key, and the torn pieces stay
+(WATCHING-WINDOW-RESIZED-DRAWS-ON-OTHER-ROWS, open). Not seen: the chord to the next session with new posts moving once when
+held, since no session had new posts, and the installer's last line for a pair, since the installer was not run.
+No session has operated a window with the whole of this landing in it: that one ran before the pair's change took its
+present form, and before the Terminal drawer's folder, the status line's words on a shown file, the session list's last
+line, the rule that filed mail moves a session, the emoji chooser and the refused list's box.
 A session that uses the shared workspace reported on 2026-12-17 a fault of it that the second candidate
 carries: between the server's answer to a person's change and the next read, the hub's answers held the change
 nowhere (SHARED-ANSWERED-CHANGE-ABSENT-UNTIL-THE-NEXT-READ, Closed). On `main` since 2026-12-20, used by no person
@@ -740,8 +755,9 @@ draws an arriving session or uncovers the preview, and a covered preview builds 
 and, since 2026-11-22, a frame shapes only the table rows in view and the rows beyond it in the frames that follow,
 3 ms of shaping a frame, so the first view of such a page no longer shapes every table in one frame (on synthetic
 pages a first view of 39 to 83 ms where it took 175 to 563 ms);
-what is left of it is open (a pane full of wide rows, a row that alone costs more than a frame's budget, and the
-seconds until every row is shaped, PREVIEW-TABLES-FIRST-VIEW-SHAPES-ALL and PREVIEW-TABLE-PADDING-AMPLIFIES; a
+the one longer frame of a first view stays, as the maintaining session decided on 2026-12-22, the maintainer having left
+the decision to it, against a layout that would move over several frames (PREVIEW-TABLES-FIRST-VIEW-SHAPES-ALL, Closed);
+what is left is open (a table padded to one very wide cell, PREVIEW-TABLE-PADDING-AMPLIFIES; a
 return renders the session's whole parked document again before its
 first frame, PREVIEW-DOCUMENT-RESHAPED-AT-EVERY-ARRIVAL). Also on `main` past the release, asked by the maintainer on
 2026-11-22 and used by him on the candidate (a new session started first, and typing into a later one moved it up): a new session starts first in the session strip's recent order, and a session

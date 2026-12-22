@@ -272,6 +272,7 @@ URL (a URL carries a grant).
    A refused list is closed in the next turn of the loop, since WebKit opens no list of that box again before.
    A calendar is a popover, which GTK places when it lays the toplevel out; wry's container has no frame clock to do that at, so the helper gives the layout itself while the
    view is mapped and a popover is there, and at no other time, since one just after a show paints black. Without it the calendar has the keys and is not drawn.
+   Once Escape has closed it, digits go into one part of the date and Right Arrow moves to the next, as in the system's own WebKitGTK browser: a whole date typed straight on ends as another date.
    The emoji chooser of a page's text box, a popover too, does not open: its item is taken out of a right click's menu, and GTK's two keys for it (Ctrl with `.` and with `;`)
    out of those WebKit reads for a text box. Drawn that way it stayed on the screen after it closed, and the page had no key after the window took them with it open.
    The helper's own `decide-policy` admits a navigation to the granted origin (`Origin::admits`, moved by `Navigate`)

@@ -65,7 +65,8 @@ F5, and Ctrl+`=`, Ctrl+`-` and Ctrl+`0` (the window's text size, not the page's 
   Control, Alt or Super held, or a function key, closes it and acts, the home page's own key too. Every other key is the list's:
   the arrows, Enter and the letters pick an item, and Escape closes the list and does nothing else.
 - On Linux, a click into a date's box of a page opens a calendar, which has the keys as a list does: click a day in it, or
-  press Escape and type the date in the box.
+  press Escape and type the date in the box, one part at a time with Right Arrow between the parts (`03`, Right Arrow, `05`,
+  Right Arrow, `2027`). Digits typed straight on all go into the same part.
 - On Linux, a text box of a page opens no emoji chooser, neither from a right click nor with `Ctrl+.` or `Ctrl+;`: an emoji is pasted.
 - A click into the page moves the focus to the preview pane, and its border lights as with a focus key. A click on the
   window outside the page gives the keyboard back to the window, and the focus back to the pane the click into the page
