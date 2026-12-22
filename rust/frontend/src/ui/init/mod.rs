@@ -33,18 +33,13 @@ impl State {
         let preview_png = load_splash_png(&gpu.device, &gpu.queue, &solid.quad_pipeline);
         let content = build_preview_content(&mut text_grid.text, &gpu.config, metrics.scale)?;
 
-        // Self-relaunch wiring (ADR 0017). `$SOT_REPO_DIR` is set by the
-        // supervisor and points at the local repo root; the Terminal drawer
-        // uses it as its cwd. The ADR-0017 supervisor exports SOT_REPO_DIR so
-        // the drawer's shell lands in the repo dir rather than $HOME (the
-        // wrong-folder relaunch, observed 2026-06-25).
+        // Self-relaunch wiring (ADR 0017).
         //
         // Open the drawer on startup when resuming a self-relaunch
         // (`--relaunched`) — it runs a plain shell (ADR 0041/0042 retired
         // the resume-command ritual; the frontend driver now lives in its
         // own local capsule session, not this drawer). With no relaunch,
         // the FE opens clean (drawer closed).
-        let repo_dir = std::env::var_os("SOT_REPO_DIR").map(std::path::PathBuf::from);
         let harness = cli.ephemeral || cli.capture.is_some();
         let want_terminal_init = !harness && cli.relaunched;
 
@@ -62,7 +57,6 @@ impl State {
             logos,
             preview_png,
             content,
-            repo_dir,
             harness,
             want_terminal_init,
         };

@@ -172,20 +172,17 @@ pub(super) fn restore(path: &std::path::Path, parser: &mut vt100_ctt::Parser, ro
     }
     // First, so the scan below reads the normal grid: a saved screen may have been left in the alternate one.
     parser.process(FRESH_MODES.as_bytes());
-    parser.screen_mut().set_size(rows, cols);
-    // Below the last row that holds anything; on a full screen the line scrolls the top row into the history.
+    // The cursor on the last row that holds anything before the size changes: `set_size` keeps the cursor's row and what is
+    // above it, and the restart line goes below it (on a full screen it scrolls the top row into the history).
     let screen = parser.screen();
-    let used = (0..rows).rev().find(|&r| (0..cols).any(|c| screen.cell(r, c).is_some_and(|cell| !cell.contents().trim().is_empty())));
-    let stamp = utc_stamp(at);
-    match used {
-        Some(r) if r + 1 >= rows => {
-            parser.process(format!("\x1b[{rows};1H\r\n[restarted {stamp}]\r\n").as_bytes());
-        }
-        _ => {
-            let row = used.map_or(1, |r| r + 2);
-            parser.process(format!("\x1b[{row};1H[restarted {stamp}]\r\n").as_bytes());
-        }
+    let (old_rows, old_cols) = screen.size();
+    let used = (0..old_rows).rev().find(|&r| (0..old_cols).any(|c| screen.cell(r, c).is_some_and(|cell| !cell.contents().trim().is_empty())));
+    if let Some(r) = used {
+        parser.process(format!("\x1b[{};1H", r + 1).as_bytes());
     }
+    parser.screen_mut().set_size(rows, cols);
+    let below = if used.is_some() { "\r\n" } else { "" };
+    parser.process(format!("{below}[restarted {}]\r\n", utc_stamp(at)).as_bytes());
     if cfg!(windows) {
         parser.process("\r\n".repeat(usize::from(rows)).as_bytes());
     }

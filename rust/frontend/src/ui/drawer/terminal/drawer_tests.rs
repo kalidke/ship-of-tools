@@ -9,9 +9,9 @@ fn back(d: &TerminalDrawer) -> usize { d.screen().expect("shell").scrollback() }
 
 /// A drawer whose shell ran `script` and exited, once `shown` holds of its screen.
 fn ran(script: &str, shown: impl Fn(&vt100::Screen) -> bool) -> TerminalDrawer {
-    let mut d = TerminalDrawer::new(None);
+    let mut d = TerminalDrawer::new();
     let shell = ResolvedShell { program: "/bin/sh".to_string(), args: vec!["-c".to_string(), script.to_string()] };
-    d.spawn(&shell, Box::new(|| {})).expect("spawn /bin/sh");
+    d.spawn(&shell, None, Box::new(|| {})).expect("spawn /bin/sh");
     let give_up = Instant::now() + Duration::from_secs(5);
     loop {
         d.pump();
@@ -89,7 +89,7 @@ fn a_silent_shell_tells_nothing_and_an_ended_one_is_told_once_until_a_key_or_a_r
     let mut d = spawned("cat");
     assert!((0..5).all(|_| !d.pump()), "a shell that has only just opened was told of");
 
-    assert!(!TerminalDrawer::new(None).pump(), "no shell");
+    assert!(!TerminalDrawer::new().pump(), "no shell");
     let mut d = spawned("true");
     until("the shell's end is told", || d.pump());
     assert!((0..5).all(|_| !d.pump()), "a later frame told it again");
@@ -117,8 +117,8 @@ fn nothing_typed_into_an_ended_shell_is_sent_to_a_program_it_left_behind() {
     let file = std::env::temp_dir().join(format!("sot-term-left-behind-{}", std::process::id()));
     // The shell ends and leaves a reader on its terminal.
     let script = format!("trap '' HUP; exec 3<&0; cat <&3 > '{}' & exit", file.display());
-    let mut d = TerminalDrawer::new(None);
-    d.spawn(&ResolvedShell { program: "/bin/sh".to_string(), args: vec!["-c".to_string(), script] }, Box::new(|| {})).expect("spawn /bin/sh");
+    let mut d = TerminalDrawer::new();
+    d.spawn(&ResolvedShell { program: "/bin/sh".to_string(), args: vec!["-c".to_string(), script] }, None, Box::new(|| {})).expect("spawn /bin/sh");
     until("the shell's end", || d.pump());
     d.type_input(b"typed\r");
     d.forward_input(b"wheel\r", 1);
@@ -131,8 +131,8 @@ fn nothing_typed_into_an_ended_shell_is_sent_to_a_program_it_left_behind() {
 }
 
 fn spawned(program: &str) -> TerminalDrawer {
-    let mut d = TerminalDrawer::new(None);
-    d.spawn(&ResolvedShell { program: program.to_string(), args: vec![] }, Box::new(|| {})).expect(program);
+    let mut d = TerminalDrawer::new();
+    d.spawn(&ResolvedShell { program: program.to_string(), args: vec![] }, None, Box::new(|| {})).expect(program);
     d
 }
 
@@ -143,4 +143,14 @@ fn until(what: &str, mut done: impl FnMut() -> bool) {
         assert!(Instant::now() < give_up, "never: {what}");
         std::thread::sleep(Duration::from_millis(20));
     }
+}
+
+/// The drawer leaving its full height keeps the shell's newest lines.
+#[test]
+fn a_shorter_drawer_keeps_the_newest_lines() {
+    let mut d = printed();
+    d.fit(80, 24);
+    d.fit(80, 10);
+    let text = d.screen().expect("shell").contents();
+    assert!(text.trim_end().ends_with("79\n80"), "{text:?}");
 }

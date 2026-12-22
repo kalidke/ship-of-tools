@@ -330,6 +330,10 @@ impl<C: PaneClient> AgentPane<C> {
                 PaneFeed::Capsule => {
                     if need_open || need_resize {
                         if let Some(t) = self.pane_attach_term.as_mut() {
+                            // A selection is cells: fewer rows, or the snap to live below, put other text under them.
+                            if self.pty_size.is_some_and(|(_, prev)| rows < prev) || (need_resize && t.screen().scrollback() > 0) {
+                                self.llm_selection = None;
+                            }
                             t.resize(cols, rows);
                             if need_resize {
                                 // A resize reshapes the row map, so the old

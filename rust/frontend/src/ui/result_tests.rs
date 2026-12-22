@@ -2350,3 +2350,66 @@ impl State {
 
 #[path = "preview_return_tests.rs"]
 mod preview_return_tests;
+
+impl State {
+    /// The words of a file a session's command showed: pending while the switch to that session waits for it, the shown
+    /// file's words once it is installed (a return to a session that shows the same bytes too), and none of them over
+    /// another session, whether the file had shown or not.
+    pub(in crate::ui) fn a_held_files_words_end_when_it_shows_and_stay_with_their_session(&mut self) -> Result<()> {
+        let a = "<host-held>".to_string();
+        let (a_tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        self.conns = vec![(a.clone(), a_tx)];
+        let mut default = ws_info("default", "attach-default");
+        default.is_default = true;
+        default.agent = "none".into();
+        let rows = ["s1", "s2", "s3", "s4"].map(|slug| probe_row(slug, &format!("id-{slug}"), false));
+        self.on_workspaces(a.clone(), std::iter::once(default).chain(rows).collect());
+        self.status.clear();
+        self.switch_to_workspace(a.clone(), Some("s3".into()), None, true);
+        let mut lines: Vec<(&str, String)> = Vec::new();
+        for (turn, slug, path, shows) in [
+            ("shown", "s2", "notes.txt", true),
+            ("left before it shows", "s1", "late.txt", false),
+            ("the same file again", "s2", "notes.txt", true),
+        ] {
+            self.mark_pending_nav(a.clone(), slug.into(), path.into());
+            previews_asked(&mut rx);
+            self.switch_to_workspace(a.clone(), Some(slug.into()), None, true);
+            lines.push((turn, self.status.text().into()));
+            let node = format!("files:{path}");
+            let asked = previews_asked(&mut rx);
+            let generation = asked.iter().rev().find(|(id, _, _)| *id == node).map(|(_, _, generation)| *generation)
+                .ok_or_else(|| anyhow::anyhow!("{turn}: the switch asked for no {node}: {asked:?}"))?;
+            if shows {
+                self.probe_install_preview(&a, &node, generation);
+                lines.push((turn, self.status.text().into()));
+            }
+            self.switch_to_workspace(a.clone(), Some("s3".into()), None, true);
+            lines.push((turn, self.status.text().into()));
+        }
+        // The other words for a shown file: the session on screen had its own command show one.
+        let command = r#"{"sot_ui":{"v":1,"cmd":"nav.preview","workspace":"s3","mode":"files","path":"here.txt"}}"#;
+        let envelope = parse_nav_envelope(command).ok_or_else(|| anyhow::anyhow!("no envelope"))?;
+        self.handle_nav_envelope(&a, &envelope);
+        lines.push(("in its own session", self.status.text().into()));
+        self.switch_to_workspace(a.clone(), Some("s4".into()), None, true);
+        lines.push(("in its own session", self.status.text().into()));
+        self.status.clear();
+        let none = "no word of it";
+        let seen: Vec<(&str, &str)> = lines.iter().map(|(turn, line)| (*turn, if line.contains(".txt") { line.as_str() } else { none })).collect();
+        let want = [
+            ("shown", "nav ← agent (pending) · notes.txt"),
+            ("shown", "nav ← agent · notes.txt"),
+            ("shown", none),
+            ("left before it shows", "nav ← agent (pending) · late.txt"),
+            ("left before it shows", none),
+            ("the same file again", "nav ← agent (pending) · notes.txt"),
+            ("the same file again", "nav ← agent · notes.txt"),
+            ("the same file again", none),
+            ("in its own session", "nav ← agent · here.txt"),
+            ("in its own session", none),
+        ];
+        anyhow::ensure!(seen == want, "the status line: {seen:?}, not {want:?}");
+        Ok(())
+    }
+}

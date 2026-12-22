@@ -153,10 +153,10 @@ On Windows, from PowerShell:
     never add `--daemon`), `--daemon` alone when it says `"frontend": false` (ask the person if several computers share
     this home, since the record is one per home), then you send the message again. Never write or replace a `hosts.toml`
     on the hub.
-  - **It says `names its hub` and that ssh here does not reach it by that name.** The server has gained a group file this
-    computer did not take. Its window goes on with the server under the alias, as a pair's does, so go on as the item
-    for `holds no hosts.toml` below says for a pair, the server first. The installer then ends `ONE STEP LEFT` with the `Host` entry that is
-    missing: give the person those words.
+  - **It says `names its hub`.** The server has a group file, and a first copy is taken only under the name that file gives
+    the hub, which is not the alias. Its window goes on with the server under the alias, as a pair's does, so go on as the item
+    for `holds no hosts.toml` below says for a pair, the server first. The installer then ends `ONE STEP LEFT` with what the
+    person does once to take the file: give the person those words.
   - **It says `is not a plain host name`.** The window here can dial no server by that name, and the installer refuses it.
     Stop, change nothing, and tell the person: give the server a plain name (lower case letters, digits, `.`, `_` and
     `-`) with a `Host` entry in `~/.ssh/config` that has its HostName and User, then run the installer once with

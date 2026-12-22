@@ -17,7 +17,20 @@ fn ancestor_rels(rel: &str) -> Vec<&str> {
     out
 }
 
+/// The status line's words for a file a session's command showed, while the window waits for it after a switch to that
+/// session.
+fn pending_file_words(path: &str) -> String { format!("nav ← agent (pending) · {path}") }
+
+/// The words for such a file once it shows.
+pub(in crate::ui) fn shown_file_words(path: &str) -> String { format!("nav ← agent · {path}") }
+
 impl State {
+    /// A preview reply for `node_id` is being installed: a file the status line calls pending shows from this frame on.
+    pub(in crate::ui) fn pending_file_shows(&mut self, node_id: Option<&str>) {
+        let Some(path) = node_id.and_then(|id| id.strip_prefix("files:")) else { return };
+        if self.status.text() == pending_file_words(path) { self.status.set_for_session(shown_file_words(path)); }
+    }
+
     /// Same-workspace driven open (ADR 0025): show `path` (workspace-relative)
     /// in the Files-mode preview AND move the nav cursor onto its row. This is
     /// the single entry point both `fe.command` (`preview`/`reveal`) and the
@@ -217,7 +230,7 @@ impl State {
                 self.abandon_result_attempt(&attempt);
             }
         }
-        self.status.set(format!("nav ← agent (pending) · {path}"));
+        self.status.set_for_session(pending_file_words(&path));
         tracing::info!(%node_id, ws = %slug,
             "pending nav.preview driven on workspace switch");
     }

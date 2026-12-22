@@ -275,7 +275,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   Stable host blocks, in `ordered_hosts` order, are sorted by a `StripOrder`, default `State`: rank blocked, badge,
   done, working, waiting, rest, then newest stamp, pinning the selection's previous slot. `Alphabetical` sorts a block
   by shown label without case, then slug, with no pin. `Recent` sorts by each row's newest last activity, the
-  listing's `active_at` (rows' rule: the newest of the row's creation, its last typed input and its work-state stamp; the window computes
+  listing's `active_at` (rows' rule: the newest of the row's creation, its last typed input, the last mail filed to it and its work-state stamp; the window computes
   nothing), and a row whose daemon sent none, one older than the field, by its `agent_status_at`; an unreadable time
   sorts last, and it pins like `State`. So a session new to a listing, whose time is its creation, sorts first unless
   another row's time is in the same second or later (equal times keep their previous order, and a row new to the
@@ -1191,7 +1191,12 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   disconnect drained in one frame both show, and an Enter a second after a
   presented frame puts one `PageReply` with the line on B's connection and none on A's).
 - `TerminalDrawer` privately owns the Terminal drawer's local shell (G2/G3) and its scroll motion: spawned when the drawer is
-  shown and holds none, at 80x24 in the repo root; pumped before each draw; its pty
+  shown and holds none, at 80x24, in the project folder of the session shown (`State::terminal_folder`: the row on
+  this computer, `ResolvedDial::Local`, whose folder is there), else in the home folder (a far session, whose folder is
+  never looked for here; a folder that is not there, which `CommandBuilder` passes over; no listed session, so also a
+  drawer open at a relaunch's first frame, before any listing); a running shell never follows a switch
+  (`a_new_shell_starts_in_the_folder_of_the_session_shown`, a native State fixture that does nothing on Windows); pumped
+  before each draw; its pty
   resized only when the drawer's cell size changes (at least 2x2). Typed and pasted input returns the view to the
   live tail (and ends what a scroll still owes); a wheel the shell's app tracks is forwarded as is; a
   shell that has ended is sent neither. A person's wheel and
@@ -1286,13 +1291,21 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   (`resume_view_if_active`) and a switch to a row of another computer (`retarget_workspace`) end that hold
   (`StatusLine::end_carry`), so the connection line replaces the carried line at once (the carried word was on the
   line since it was written). The idle tick runs `State::expire_status_hold`, which ends an elapsed hold once and
-  rebuilds the connection line, at most about 1 s late; a row switch on the same computer does not end a hold. The
+  rebuilds the connection line, at most about 1 s late; a row switch on the same computer does not end a hold, but for the
+  words about the session shown (`set_for_session`: the two of a file its command showed), which every switch takes back
+  (`StatusLine::end_session_words` in `retarget_workspace`), also where a disconnect line carries them. Those two are
+  `nav ← agent (pending) · <path>`, from the switch to a session that owes a file until the file's reply is installed
+  (`State::pending_file_shows`, for a reply with the bytes already shown too), and then `nav ← agent · <path>`, the word a
+  file shown in the session on screen has from the start (`a_held_files_words_end_when_it_shows_and_stay_with_their_session`,
+  a native State fixture). A held file that another session's command showed is named over any session, as something to
+  switch to (`result ready · <session> · <path> — switch to view`, `session/badge.rs`). The
   clock is an argument wherever the owner reads it (`set_at`, `show_state_at`, `carried`, `set_carrying`,
   `expire_hold`, and `route_preview_message`'s `now`); `set` and `show_state` read it for their callers. Tests:
   `chrome::status_line::tests::{words_hold_the_line_against_a_state_line_until_their_hold_ends,
   newer_words_replace_held_words_at_once_and_hold_from_their_own_time, a_hold_ends_once_at_its_time,
   a_clear_empties_the_line_and_ends_its_hold, a_word_written_again_and_again_keeps_its_first_hold,
-  the_same_words_after_their_hold_ended_hold_the_line_again, a_reconnect_ends_the_hold_of_a_disconnect_line_that_carries_a_word}`,
+  the_same_words_after_their_hold_ended_hold_the_line_again, a_reconnect_ends_the_hold_of_a_disconnect_line_that_carries_a_word,
+  a_switch_ends_the_words_about_the_session_left_and_no_others}`,
   `session::replies::tests::{a_disconnect_with_nothing_held_gives_way_to_the_connection_line,
   each_disconnect_line_that_carries_a_word_holds_the_line_again}`,
   `preview::markdown::replies::tests::two_broken_equations_saved_again_and_again_never_hold_the_status_line`,
@@ -2084,7 +2097,13 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   `read_clipboard_text`), made at first use and kept for the process's life, since on Linux (X11) a copy is served
   by the handle that set it; a handle whose write failed is made again at the next use.
   Pending resize tracks geometry without sending; page/wheel routing preserves local scrollback, alternate-screen
-  fallthrough and mouse tracking. Selection survives release, switches and resizing.
+  fallthrough and mouse tracking. Selection survives release and switches, and a resize that moves no row; it is
+  cells, so fewer rows, and any resize of a view scrolled back (it snaps to the live tail), drop it
+  (`agent_pane::owner_tests::a_selection_never_copies_text_a_resize_moved_under_it`).
+  With no selection the copy chord sends the program nothing and the status line says so (`input/CLAUDE.md`).
+  A pane that gets fewer rows keeps its newest lines (the capsule contract's guarantee 6;
+  `agent_pane::owner_tests::a_text_size_change_keeps_the_newest_lines_painted`, and for the Terminal drawer
+  `drawer::terminal::drawer::tests::a_shorter_drawer_keeps_the_newest_lines`).
 - Pane draw preserves presence/read-mark, pane pump, drawer pump, immutable screen borrow, draw, geometry/resize and
   painted-claim ordering. Only post-present completion can consume a live attached checkpoint's receipt; held pixels,
   empty area, stale requests and missing origins cannot report success. The existing `agent_pane/presentation_tests.rs`

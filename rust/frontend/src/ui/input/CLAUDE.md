@@ -44,8 +44,10 @@ send keys through `page_chord` (the window's key path) in the window_minimized t
 
 A repeat follows its press. `HeldPress` (`keypress.rs`, one field of `State`) is one slot, replaced at every press that reaches
 `route_key_layers` and never cleared by a release, so nothing can stay stuck: it says whether that press resolved to a window
-action. A repeat of that key is the window's whatever the scope has become: it acts again only if the action it resolves to now
-is one that repeats (`Action::repeats`), and otherwise ends in `route_key_layers`, after the help drawer's own keys and before
+action. A repeat of that key is the window's whatever the scope has become and whichever modifiers are still held, since the key
+is compared without them (`Pressed::base`): a chord whose Shift is let go before its letter comes on as `Ctrl` and the letter,
+or the letter alone, and reaches no program. It acts again only if the press's action and the action it resolves to now both
+repeat (`Action::repeats`), and otherwise ends in `route_key_layers`, after the help drawer's own keys and before
 any chord or pane, reaching no agent pane, Terminal or REPL drawer, text field or page; so Escape held after it restored a
 maximized pane does not reach the agent. While Projects mode holds a session for placing, Escape is `input.cancel`, which lets it
 go before Escape would undo a layer (`Context::lets_go`; fe-ui's contract, "Projects mode"). A repeat of a key whose press the window did not take, or with no press seen, ends
@@ -59,18 +61,28 @@ target's `child fixtures`): `held_window_chord_repeats_stop_at_the_window` repea
 scope's `Context::allows` and `!repeats()` select, through `repeat_chord`, in the agent pane, the Terminal drawer and the REPL
 drawer; `held_repeating_actions_act_again` sends a repeat of every member of the list through `send_key` in a scope that allows
 it and sees the router not end it; `a_repeat_follows_its_press` (Escape after a restore, a drawer's own key across its scope
-change, a held letter); `a_held_key_that_is_no_window_chord_still_repeats`. Limits: chords a web view cannot say (Enter, Tab, a
+change, a held letter); `a_held_key_that_is_no_window_chord_still_repeats`;
+`a_chord_held_while_its_modifiers_are_let_go_stays_the_windows` (every letter chord that acts once, in the three program scopes,
+its Shift or all its modifiers let go first). Limits: chords a web view cannot say (Enter, Tab, a
 symbol key) are not in the first table; the fixtures start at `route_key_layers`, so `home_native_key`, `observe_reply_bar` and
 `input_continuation` are not driven; a press the quit question, the reply bar or the home key takes leaves the slot at the
 earlier press.
 
-One action passes its press on to the program: `CopySelection` and `CopyOneLine` (`Primary+Shift+c` and `Primary+Shift+l`) in the
-agent pane with nothing selected fall through, by design, so a stray chord still reaches the program as its own key; the window
-took the press, so its repeats are the window's and reach nothing: one byte for the press, not a stream (on the parent's rule the
-repeats fell through too, the handler's `!event.repeat` failing; read from the code, not run). `the_actions_that_pass_their_key_on`
-presses every action each program scope allows (the agent pane, the Terminal drawer, the REPL drawer), counts what the pane hands
-its program, and fails on any list but these two; the Terminal drawer and the REPL drawer have none (the Terminal's copy has no
-action there, paste is always taken, and the agent pane's page keys have no action on an alternate screen).
+A copy chord never becomes the program's key. A terminal has no Shift or Command form of a Ctrl letter, so `Ctrl+Shift+c` and
+`Ctrl+Shift+l` passed on are `Ctrl+c`, which interrupts, and `Ctrl+l`. So `agent.copy` and `agent.copy_line` (`Primary+Shift+c`
+and `Primary+Shift+l`: Ctrl on Linux and Windows, Command on a Mac) with nothing selected send nothing in the agent pane, and
+the status line says `NOTHING_SELECTED` (`paste.rs`). The Terminal and REPL drawers have no selection and no action for these
+chords; `copy_chord_in_a_drawer` takes them there with the same words, where the shell got the control key and the REPL's draft
+the letter, and marks the press in `HeldPress` as the window's, so a held one's repeats end in the router, also once Shift is let
+go. The preview's copy with nothing selected says the same words, where it was silent; the Chat's has its own, which name
+the marked message; the editor's is taken and silent. Plain `Ctrl+c` stays the program's in the agent pane and the Terminal
+drawer, also where a person binds `agent.copy` to it and nothing is selected (`KeyPress::is_interrupt`); in the drawers a chord
+bound without Shift or Command stays what the drawer makes of it. The paste chords are taken in every pane whatever the clipboard
+holds; an empty one writes nothing and says nothing. `Ctrl+Shift+v` is no chord of the window's and reaches a program as
+`Ctrl+v` (`16`, run in the built window). On a Mac `Ctrl+Shift+c` is no copy chord and reaches it as `Ctrl+c` (read, not run). Fixtures: `a_copy_chord_with_nothing_selected_reaches_no_program` (every pane, press and
+repeat, and the plain `Ctrl+c`), and `the_actions_that_pass_their_key_on`, which presses every action each program scope allows (the agent
+pane, the Terminal drawer, the REPL drawer), counts what the pane hands its program, and fails on any (the Terminal's paste is
+always taken, and the agent pane's page keys have no action on an alternate screen).
 
 Whether a chord that resolved to no action types its character is `chord_types_text` (`input/mod.rs`), the window's one
 rule: AltGr (Ctrl with Alt) types, a Ctrl chord and a macOS Command chord do not. The editor and the chat draft call it; the REPL's draft

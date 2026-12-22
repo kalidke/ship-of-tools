@@ -3,13 +3,14 @@
 
 use crate::ui::*;
 use std::ops::ControlFlow::{self, Break, Continue};
-use crate::ui::input::{help, keypress::{KeyCell, KeyPress}};
+use crate::ui::input::{help, keypress::{copy_chord_in_a_drawer, KeyCell, KeyPress}};
 
 pub(in crate::ui) fn drawer_pane_key(state: &mut State, key: KeyPress<'_>, label: KeyCell) -> ControlFlow<()> {
     let KeyPress { event, action, .. } = key;
     // One decision for the whole drawer (`DrawerInput::of`): the Chat tenant takes its reading keys, `ReturnNav`, and
     // typing and paste into its draft; Monitor and Help take nothing but `ReturnNav` (they resolve none), so no key of
-    // theirs can reach the REPL's draft or scrollback or the chat's. The Terminal's keys go to its pty, paste first.
+    // theirs can reach the REPL's draft or scrollback or the chat's. The Terminal's keys go to its pty, paste and the
+    // copy chords first.
     match help::DrawerInput::of(state.layout_help.drawer()) {
         help::DrawerInput::Chat => {
             // The Connect step takes every key while it shows (a paste there is a token, never the draft's); then the channel
@@ -55,6 +56,7 @@ pub(in crate::ui) fn drawer_pane_key(state: &mut State, key: KeyPress<'_>, label
                 state.window.request_redraw();
                 return Break(());
             }
+            copy_chord_in_a_drawer(state, key, &label)?;
             terminal_key(state, key, label)?;
             return Continue(());
         }
@@ -90,6 +92,7 @@ pub(in crate::ui) fn drawer_pane_key(state: &mut State, key: KeyPress<'_>, label
         state.window.request_redraw();
         return Break(());
     }
+    copy_chord_in_a_drawer(state, key, &label)?;
     repl_scroll_key(state, key)?;
     repl_input_key(state, key);
     Continue(())

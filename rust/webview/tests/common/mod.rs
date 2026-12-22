@@ -357,6 +357,22 @@ impl Screen {
         out
     }
 
+    /// Whether a list or a menu shows: a window no window manager is to place, mapped on the root and larger than a point. The
+    /// server is held meanwhile, since one that closes between the two questions would be an X error, which ends the test.
+    pub fn popup_shows(&self) -> bool {
+        unsafe { (self.xlib.XGrabServer)(self.dpy) };
+        let shows = self.children(self.root).into_iter().any(|w| unsafe {
+            let mut a: xlib::XWindowAttributes = std::mem::zeroed();
+            let there = (self.xlib.XGetWindowAttributes)(self.dpy, w, &mut a) != 0;
+            there && a.override_redirect != 0 && a.map_state == xlib::IsViewable && a.width > 10 && a.height > 10
+        });
+        unsafe {
+            (self.xlib.XUngrabServer)(self.dpy);
+            (self.xlib.XSync)(self.dpy, 0);
+        }
+        shows
+    }
+
     pub fn motion(&self, x: i32, y: i32) {
         unsafe {
             (self.xtest.XTestFakeMotionEvent)(self.dpy, -1, x, y, 0);
@@ -366,10 +382,15 @@ impl Screen {
 
     /// A left click at (`x`, `y`) of the screen.
     pub fn click(&self, x: i32, y: i32) {
+        self.click_with(1, x, y);
+    }
+
+    /// A click of `button` (3 is the right one) at (`x`, `y`) of the screen.
+    pub fn click_with(&self, button: u32, x: i32, y: i32) {
         self.motion(x, y);
         for down in [1, 0] {
             unsafe {
-                (self.xtest.XTestFakeButtonEvent)(self.dpy, 1, down, 0);
+                (self.xtest.XTestFakeButtonEvent)(self.dpy, button, down, 0);
                 (self.xlib.XSync)(self.dpy, 0);
             }
         }

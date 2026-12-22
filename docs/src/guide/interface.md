@@ -115,9 +115,8 @@ the page shows that session in the native window. Closing the window while the p
 first, then closes as it always does. Coming back to the window after another program had the keys (Alt+Tab) gives the
 page the keys again, and a session you were looking at for less than ten seconds before you opened the page is not marked
 read; the session shown when you come back is marked read after ten seconds, as after a switch. While the page shows, the
-home key brings the native window back, even when the page has lost the keys. One case is different, on Linux: while a list
-the page opened (a select box's) or a right click's menu is showing, every key goes to it, the home key too; Escape closes it, and the
-home key works again. A session you ask what you are looking at is told that the preview is covered while the page shows.
+home key brings the native window back, even when the page has lost the keys, and on Linux also while a list the page
+opened (a select box's) or a right click's menu is showing, which it closes. A session you ask what you are looking at is told that the preview is covered while the page shows.
 
 Limits: while the page has the keys the window sees none of your keys, mouse or wheel, so a session's command that picks
 the window you used last may pick another window. On Windows the window's last picture shows for a moment (30 to 50 ms, measured once with a Windows web view at scale 2)
@@ -405,13 +404,16 @@ unreachable. It shares the bottom drawer slot with the [REPL](#The-REPL-Pane) (`
 and the [Monitor](#The-Monitor-Drawer) (`Ctrl+m`): each key steps its own content from open to full
 height to closed, and pressing another swaps it in place.
 
-`Ctrl+t` opens the Terminal drawer, a shell in the project root.
+`Ctrl+t` opens the Terminal drawer, a shell on the computer the window runs on. The shell starts in the project folder of
+the session the window shows at that moment. If that session runs on another computer, if its folder is not there, or if no
+session is shown yet, as where the drawer opens with the window, the shell starts in your home folder. There is one shell for the whole window: it does not follow you to
+another session, so after a switch the drawer shows the same shell in the same folder, and you `cd` to go elsewhere.
 
 When the shell ends (`exit`, or `Ctrl+d` at its prompt), the drawer keeps its last screen and the status line says that
 the shell has ended, so you can still read what the last command printed. What you type then goes nowhere, and the
 status line says so again. For a new shell, close the drawer and open it again with `Ctrl+t` (the table below says what
-each press does): the last screen goes and a new shell starts in the project root. One shell serves every session in the
-window, so a switch to another session and back shows the same last screen, and opening the drawer in the other session
+each press does): the last screen goes and a new shell starts, in the folder of the session you are on then. One shell
+serves every session in the window, so a switch to another session and back shows the same last screen, and opening the drawer in the other session
 starts the new shell for both. A shell that is still running is the same one each time you open the drawer.
 
 | Key | Drawer closed | Showing this content | Showing this content, full height | Showing other content |

@@ -172,6 +172,8 @@ impl ApplicationHandler for FixturesDriver {
             ("a_click_outside_gives_the_focus_back_after_the_page_was_hidden", State::a_click_outside_gives_the_focus_back_after_the_page_was_hidden),
             ("a_click_into_the_page_is_heard_before_the_press_that_follows_it", State::a_click_into_the_page_is_heard_before_the_press_that_follows_it),
             ("the_pane_a_click_left_is_forgotten_when_the_focus_moves_and_unused_when_not_drawn", State::the_pane_a_click_left_is_forgotten_when_the_focus_moves_and_unused_when_not_drawn),
+            ("a_chord_held_while_its_modifiers_are_let_go_stays_the_windows", State::a_chord_held_while_its_modifiers_are_let_go_stays_the_windows),
+            ("a_copy_chord_with_nothing_selected_reaches_no_program", State::a_copy_chord_with_nothing_selected_reaches_no_program),
             ("the_actions_that_pass_their_key_on", State::the_actions_that_pass_their_key_on),
             ("a_projects_mode_lists_the_persons_top_level_then_other_projects_then_every_session_in_the_sandbox", State::a_projects_mode_lists_the_persons_top_level_then_other_projects_then_every_session_in_the_sandbox),
             ("a_cycle_is_opened_by_key_presses_and_no_further_by_itself", State::a_cycle_is_opened_by_key_presses_and_no_further_by_itself),
@@ -372,7 +374,7 @@ fn a_close_request_cuts_in_first(
 }
 
 fn run_state_fixtures(state: &mut State) -> Result<()> {
-    let fixtures: [(&str, fn(&mut State) -> Result<()>); 124] = [
+    let fixtures: [(&str, fn(&mut State) -> Result<()>); 126] = [
         // First: the window's start-up picture is still the preview's.
         (
             "primary_u_over_the_start_picture_says_the_preview_shows_no_file",
@@ -585,6 +587,8 @@ fn run_state_fixtures(state: &mut State) -> Result<()> {
         ("an_ended_shell_gives_way_to_a_new_one_at_the_next_opening", State::an_ended_shell_gives_way_to_a_new_one_at_the_next_opening),
         ("a_switch_of_session_keeps_an_ended_shells_last_screen", State::a_switch_of_session_keeps_an_ended_shells_last_screen),
         ("a_shell_that_ends_at_once_starts_once_per_opening", State::a_shell_that_ends_at_once_starts_once_per_opening),
+        ("a_new_shell_starts_in_the_folder_of_the_session_shown", State::a_new_shell_starts_in_the_folder_of_the_session_shown),
+        ("a_held_files_words_end_when_it_shows_and_stay_with_their_session", State::a_held_files_words_end_when_it_shows_and_stay_with_their_session),
     ];
     // Every fixture runs and reports; the child fails after the last if any failed.
     let mut failed = Vec::new();

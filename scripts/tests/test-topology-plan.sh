@@ -18,6 +18,7 @@ set -euo pipefail
 # shellcheck source=../lib/sot-hosts.sh
 . "$(dirname "$0")/../lib/sot-hosts.sh"
 
+HERE="$(cd "$(dirname "$0")" && pwd)"
 WORK="$(mktemp -d)"
 trap 'rm -rf "${WORK:?}"' EXIT
 fails=0
@@ -181,6 +182,30 @@ if sot_topology_sync "$WORK/does-not-exist" hub-box >/dev/null 2>&1; then
 else
     check "no sotd binary fails cleanly (not a crash)" "fail" "fail"
 fi
+
+echo "=== one start of the launcher syncs once, whatever it builds ==="
+# The checkout's launcher over a stand-in sotd that logs its calls, a stand-in cargo and a stand-in window. A pull that
+# worked hands the build to the launcher in SOT_LAUNCH_REBUILD; the build writes the checkout's own sotd.
+start_syncs() {  # <name> <build asked 0|1> <cargo's exit> <a sotd before the start 0|1>: the syncs and the window's arguments
+    local d="$WORK/start-$1" f
+    mkdir -p "$d/repo/scripts/lib" "$d/repo/rust/target/release" "$d/bin" "$d/prefix/bin" "$d/home"
+    cp "$HERE/../launch-sot.sh" "$d/repo/scripts/"
+    cp "$HERE/../lib/sot-hosts.sh" "$HERE/../lib/sot-daemon.sh" "$d/repo/scripts/lib/"
+    printf '#!/bin/sh\necho "$*" >> "%s"\n[ "$2" != plan ] || printf "self mylaptop\\nhub srv\\ndial srv ssh:srv\\n"\n' "$d/calls" > "$d/sotd"
+    printf '#!/bin/sh\n[ %s = 0 ] || exit %s\ncp "%s" "%s"\n' "$3" "$3" "$d/sotd" "$d/repo/rust/target/release/sotd" > "$d/bin/cargo"
+    printf '#!/bin/sh\necho "window: $*"\n' > "$d/window"
+    for f in sotd bin/cargo window; do chmod +x "$d/$f"; done
+    [ "$4" = 0 ] || cp "$d/sotd" "$d/prefix/bin/sotd"
+    : > "$d/calls"
+    env HOME="$d/home" PATH="$d/bin:$PATH" SOT_HOST=srv SOT_PREFIX="$d/prefix" SOT_FRONTEND_BIN="$d/window" SOT_LAUNCH_REBUILD="$2" \
+        SOT_NO_UPDATE= SOT_LAUNCH_REEXEC= SOT_OWN_DAEMON=0 bash "$d/repo/scripts/launch-sot.sh" > "$d/out" 2>&1 < /dev/null || true
+    printf '%s %s\n' "$(grep -c '^topology sync' "$d/calls" || true)" "$(grep '^window:' "$d/out" || true)"
+}
+dialed="window: --dial srv=ssh:srv"
+check "nothing built: one sync" "1 $dialed" "$(start_syncs plain 0 0 1)"
+check "a build that failed: one sync" "1 $dialed" "$(start_syncs failed 1 1 1)"
+check "a build that worked: one sync, after it" "1 $dialed" "$(start_syncs built 1 0 1)"
+check "a checkout's first build: one sync, by the sotd it built, and the window has its dial" "1 $dialed" "$(start_syncs first 1 0 0)"
 
 echo
 if [ "$fails" -eq 0 ]; then

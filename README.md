@@ -12,7 +12,7 @@
 
 Pre-1.0: interfaces still change between releases.
 
-Ship of Tools is an agentic development environment for Julia: you and a Claude Code session share one Julia REPL, in a desktop window that also shows your figures and files; Codex sessions run alongside without it for now. Linux; Windows and macOS run as frontends to a Linux backend (macOS is experimental). See [Platforms](https://kalidke.github.io/ship-of-tools/stable/start/install#platforms).
+Ship of Tools is an agentic development environment for Julia: you and a Claude Code session share one Julia REPL, in a desktop window that also shows your figures and files; Codex sessions run alongside without it for now. Linux and Windows; a headless server runs on Linux only, and macOS runs as a frontend to a Linux backend (experimental). See [Platforms](https://kalidke.github.io/ship-of-tools/stable/start/install#platforms).
 
 <p align="center">
   <a href="https://kalidke.github.io/ship-of-tools/stable/">
@@ -143,7 +143,7 @@ The [documentation home](https://kalidke.github.io/ship-of-tools/stable/) has a 
 
 ## Status
 
-In active development. Linux; Windows and macOS run as frontends to a Linux backend (macOS is experimental). See [Platforms](https://kalidke.github.io/ship-of-tools/stable/start/install#platforms).
+In active development. Linux and Windows; a headless server runs on Linux only, and macOS runs as a frontend to a Linux backend (experimental). See [Platforms](https://kalidke.github.io/ship-of-tools/stable/start/install#platforms).
 
 ## Contributing
 

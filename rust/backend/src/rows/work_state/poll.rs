@@ -1,4 +1,4 @@
-//! The work-state poll: what every row shows and the time its terminal last took typed input, compared every
+//! The work-state poll: what every row shows and the time it was last typed into or sent mail, compared every
 //! [`EVERY`], and a `workspace.changed` (action `agent_state`) when any row's changed, so the window re-lists. A poll,
 //! not a watch: the registry can live on a network filesystem where file notifications are unreliable, and the period
 //! also coalesces a busy turn's restamps. A row's widget is compared on every [`WIDGET_EVERY_TICKS`]th tick alone, so a
@@ -31,9 +31,10 @@ pub(crate) fn project(rows: &[Arc<Workspace>], agents: Option<&Value>, host: &st
     rows.iter().map(|ws| (ws.workspace_id.clone(), shown_of(ws, rows, agents, host))).collect()
 }
 
-/// The second each of `rows`' terminals last took typed input, by id, from the daemon's memory (the observer's copy).
-pub(crate) fn typed_of(rows: &[Arc<Workspace>]) -> Vec<(String, u64)> {
-    rows.iter().map(|ws| (ws.workspace_id.clone(), ws.input_at())).collect()
+/// The second each of `rows` was last typed into or sent mail, by id, from the daemon's memory (what the observer and
+/// the wake's look told the row).
+pub(crate) fn given_of(rows: &[Arc<Workspace>]) -> Vec<(String, u64)> {
+    rows.iter().map(|ws| (ws.workspace_id.clone(), ws.given_at())).collect()
 }
 
 /// The widget each of `rows` answers, by id, from the daemon's memory: the one read the list and `states` make too.
@@ -41,24 +42,24 @@ pub(crate) fn widgets_of(rows: &[Arc<Workspace>]) -> Vec<(String, Option<Widget>
     rows.iter().map(|ws| (ws.workspace_id.clone(), ws.widget())).collect()
 }
 
-/// What the poll compared last: what each row shows, from the last tick whose registry read, each row's input time and
-/// each row's widget, from the last tick that compared them.
+/// What the poll compared last: what each row shows, from the last tick whose registry read, each row's time of input
+/// or mail and each row's widget, from the last tick that compared them.
 #[derive(Default)]
 pub(crate) struct Seen {
     shown: Option<Vec<(String, Shown)>>,
-    typed: Option<Vec<(String, u64)>>,
+    given: Option<Vec<(String, u64)>>,
     widgets: Option<Vec<(String, Option<Widget>)>>,
 }
 
 /// One tick's comparison: whether what a window shows or sorts by changed since the last. `shown` is `None` on a tick
-/// whose registry could not be read: that half is skipped, not taken for a registry with no entries, and the input
+/// whose registry could not be read: that half is skipped, not taken for a registry with no entries, and those
 /// times are compared all the same, so a computer with no registry still tells its windows of typing. `widgets` is
 /// `None` on a tick that does not compare them ([`WIDGET_EVERY_TICKS`]); the next that does compares with the last that did.
 pub(crate) fn changed(
-    seen: &mut Seen, shown: Option<Vec<(String, Shown)>>, typed: Vec<(String, u64)>, widgets: Option<Vec<(String, Option<Widget>)>>,
+    seen: &mut Seen, shown: Option<Vec<(String, Shown)>>, given: Vec<(String, u64)>, widgets: Option<Vec<(String, Option<Widget>)>>,
 ) -> bool {
-    let mut changed = seen.typed.as_ref().is_some_and(|p| *p != typed);
-    seen.typed = Some(typed);
+    let mut changed = seen.given.as_ref().is_some_and(|p| *p != given);
+    seen.given = Some(given);
     if let Some(widgets) = widgets {
         changed |= seen.widgets.as_ref().is_some_and(|p| *p != widgets);
         seen.widgets = Some(widgets);
@@ -71,7 +72,7 @@ pub(crate) fn changed(
 }
 
 /// The poll; runs forever. A registry that cannot be read this tick is skipped, not taken for one with no entries; the
-/// input times are compared all the same ([`changed`]).
+/// times of input and mail are compared all the same ([`changed`]).
 pub(crate) async fn run(workspaces: Workspaces, tx: broadcast::Sender<WorkspaceChanged>) {
     let mut seen = Seen::default();
     let mut tick = tokio::time::interval(EVERY);
@@ -85,7 +86,7 @@ pub(crate) async fn run(workspaces: Workspaces, tx: broadcast::Sender<WorkspaceC
             _ => None,
         };
         let widgets = compares_widgets(ticks).then(|| widgets_of(&rows));
-        if changed(&mut seen, shown, typed_of(&rows), widgets) {
+        if changed(&mut seen, shown, given_of(&rows), widgets) {
             let _ = tx.send(WorkspaceChanged { action: "agent_state".into(), slug: String::new(), workspace_id: String::new() });
         }
     }

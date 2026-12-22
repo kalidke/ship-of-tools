@@ -27,8 +27,8 @@ cannot express the inactive grid or alternate-screen identity. Also removed:
 the `tui-term` feature and its ratatui glue, which the only consumer had
 already switched off.
 
-**Changed — five parser behaviors: three to stop a panic, one a scrollback
-correctness fix, one a wrap flag.**
+**Changed — six behaviors: three to stop a panic, one a scrollback
+correctness fix, one a wrap flag, one the rows a smaller screen keeps.**
 
 `Row::resize` now clears a wide character's leading cell when shrinking cuts
 off its continuation, which `Row::truncate` already did. Without it, shrinking
@@ -78,6 +78,18 @@ and a selection's copy read the break as a newline although the terminal made
 it; the cell the glyph leaves empty at the row's end stays empty. Every other
 terminal wrap was already flagged. Pinned in `tests/geometry.rs`, and the two
 recorded `wrap` fixtures that showed the newline now show the joined line.
+
+A screen that gets fewer rows keeps the cursor's row and what stands above it.
+Upstream's `Grid::set_size` cut rows from the bottom, so a full screen lost its
+newest lines, which were in the scrollback neither. The rows below the cursor
+now go first, and where that is not enough the top rows leave into the
+scrollback, the cursor and the saved cursor moving with their text: tmux's and
+VTE's rule. More rows are still blank ones below; those two bring lines back
+from the scrollback, kitty by default does not. A grid with no scrollback, the
+alternate one, is still cut at the bottom alone, where tmux drops its top rows:
+a full-screen program names rows from the top, so what it writes before it has
+drawn again lands on its row. A narrower screen still cuts each row at its new
+width. Pinned in `tests/scroll.rs`.
 
 Nothing else about parsing differs from the release this vendors — and that
 sentence is now checked rather than asserted; see below. (The fixture corpus

@@ -522,7 +522,9 @@ pub struct ClientVersion {
     /// This connection's most recent `fe.sessions` declaration
     /// (session-listing brief decision 2) — `None` for a peer that has
     /// never sent one (an old frontend, or a frontend box running no
-    /// daemon at all): "declares no sessions". Distinct from
+    /// daemon at all): "declares no sessions"; and for the window of this
+    /// daemon's own computer (`host` equals the daemon's), which declares
+    /// only to other daemons, its sessions being this one's rows. Distinct from
     /// `Some(vec![])`, a box that HAS declared and currently has no
     /// sessions to report: "no sessions". `#[serde(default,
     /// skip_serializing_if = "Option::is_none")]` matches `host`/`name`

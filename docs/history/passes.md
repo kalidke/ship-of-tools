@@ -4530,7 +4530,7 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       the six commits was in a review. The sixth fault, the newest lines a terminal loses when it gets fewer rows, was
       diagnosed as older than every one of these changes. A fix was built and reviewed that night and left out of the
       landing, because no real Codex session and no session on a Windows computer had run with it
-      (TERMINAL-FEWER-ROWS-CUT-THE-NEWEST-LINES, open).
+      (TERMINAL-FEWER-ROWS-CUT-THE-NEWEST-LINES, which the next record's landing closes).
     - Two kinds of test mended, with no separate review. 6b8c79565, the deadline of the Codex queue's help check and request
       (CODEX-QUEUE-DEADLINE-TEST-BOUND-UNDER-LOAD): the widened margin of that morning had failed again, once in 30 runs of
       the gate's shard on `main`, met by a diagnosis of another test, one that asks for a page of a shared grant; that test
@@ -4554,7 +4554,95 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
     - The times of the briefs, the builds and the reviews were not kept, so this record gives no minutes. Not proven: all
       behavior on Windows, the PowerShell scripts among it, which no one has run or parsed; macOS; a real pair, a session on
       a real second computer, a real desktop and a window drawn by hardware; and a window with the whole landing in it,
-      which no session has operated.
+      which no session had operated when it landed (one did that night, as the next record says).
+- The faults left open that had a fix, 2026-12-22, thirteen commits in three parts, put in one stack on b641854ca by one
+    agent, which built the third, and this record. The parts are named in the order they stand in the stack.
+    - A terminal with fewer rows keeps its newest lines, six commits, b153af948 to 41c2e0845, the first three from a
+      diagnosis and its patch. b153af948 is the rule (TERMINAL-FEWER-ROWS-CUT-THE-NEWEST-LINES): the vt100 fork's
+      `Grid::set_size` takes the rows below the cursor first and then moves the top rows to the scrollback, and a restart puts
+      the cursor on the last row in use before it sets its size. It differs from the patch in one thing: the alternate screen
+      keeps its cut at the bottom. Its tests were red on the old grid, and the alternate screen's on the patch.
+      Its review counted four things a person would meet (class A), five of rules, records and tests (B) and eight notes (C),
+      with one blocker, in the records: they said that no line shows twice and that a window that is not the driver is right
+      again at its next key. Done with A: the box rows a program leaves behind are stated in the contract; the window that is
+      not the driver, with its likeliest case, a session on Windows, is WATCHING-WINDOW-RESIZED-DRAWS-ON-OTHER-ROWS; and
+      c8b355655 drops the agent pane's selection where a resize moves rows. Done with B: 22b22fca8 corrects the three
+      sentences and adds the test of the rule's two halves, red with a mutant that moves one row too many, which also pins the
+      cursor's row that mixed releases rest on. Of C, two are fixes that would be landings of their own (a window that takes
+      the session's input back when its pane changes size, and an answer to a program's cursor position query); six asked
+      nothing. 05e020aca is the branch's records.
+      The change was first held back for a run with real programs. The same bytes and sizes were then given to tmux 3.6 and
+      VTE 0.84, in ten orders of sizes and output: at every loss of rows they left the same box rows as this grid. At a gain
+      they bring lines back from the scrollback, which in those orders left out two of the newest lines or put them out of
+      order, so that was not taken over. tmux shows a smaller client a part of its window, which this window does not. With that
+      the change went into the landing, its first run with a real agent program left to a candidate's use.
+      Because a session's supervisor outlives an update, the builder ran the built window over the session in all four
+      pairings of this change and the commit before it, with a shell and three stand-ins, as the driver and not; and on
+      b641854ca again, with real key presses, the text larger and smaller, a drawer at full height and closed, a switch to a
+      session and back at a smaller pane, the Terminal drawer leaving full height, a selection held while the pane got shorter,
+      and a stand-in's box. That run showed a copy chord that interrupted the program once the selection was dropped, which
+      970601b20 fixes (COPY-CHORD-AFTER-A-DROPPED-SELECTION-INTERRUPTS), its State fixture red in four panes. A second
+      reviewer read that commit alone and ran it: one thing a person would meet, three of sentences and tests with one
+      blocker, five notes. 41c2e0845 answers it: a chord held with Shift let go first, which still interrupted, is the
+      window's to its end; its State fixture, over every letter chord that acts once, was red in 29 of 53 holds. Seen in the
+      built window, both copy chords held for 2 s. Two of the notes are filed, PASTE-CHORDS-SHIFT-FORM-REACHES-THE-PROGRAM and
+      COPY-THAT-WORKS-SAYS-NOTHING. c8b355655, 22b22fca8, 05e020aca and 41c2e0845 were in no review.
+    - The Linux web view helper, five commits, 2f83b2112 to aa4184b6f. 2f83b2112 lets a window chord act while a page's list
+      or menu is open (HOME-KEY-DEAD-WHILE-A-PAGES-LIST-IS-OPEN). Its review ran the helper at a display, with no window
+      manager and under mutter, and counted four things a person would meet, all older than the commit, four of sentences and
+      tests with three blockers, all three in the records, and six notes. 980e34781 takes the calendar's own use of Ctrl with
+      an arrow away, b52dfda05 gives a key held across a list to who took its press (HELD-KEY-CROSSES-A-PAGES-LIST), and
+      aa4184b6f lets nothing open over a view without the keys (LIST-OPENED-LATE-KEEPS-THE-KEYBOARD), which closes the four and
+      the sentences with them. ce9b9b502, a date box's calendar drawn (DATE-BOX-CALENDAR-NOT-DRAWN-TAKES-THE-KEYS), is a fault
+      the builder met beside the first. Only the first commit was reviewed when this record was written.
+      The builder saw in the built window, the same counts with no window manager and under mutter: the home page's key with a
+      list open, 30 of 30 presses; `Ctrl+q` with a menu open, 10 of 10; a day clicked and a date typed, 10 of 10 rounds; the
+      home page's key with the calendar open, 10 of 10; `Ctrl+ArrowLeft` over a calendar, 10 of 10; Escape held over a list,
+      10 of 10; and a list a busy page opened late, 10 of 10. LINUX-VIEW-SUGGESTIONS-DRAWN-OFF-THEIR-BOX is what it left open.
+    - A first copy of `hosts.toml` is taken only under the name it gives its hub, two commits
+      (PAIR-TAKES-A-FILE-WHOSE-HUB-NAME-IS-ANOTHER-COMPUTER and LAUNCHER-SYNCS-TWICE-AT-EVERY-START). Six commits before them,
+      which asked the far computer what it calls itself and compared the files under both names, were built and reviewed and
+      then replaced before this landing by a removal. e6f5f8204 is the removal: the second login of a first sync is gone, and
+      a file fetched by another name than its hub's is refused, where a pair's window had been moved to the other name. Of
+      the six it keeps the far side's words shown as one bounded line and two corrected messages. bf5f241c3 reads the topology
+      once per start of a launcher, after any build. The fault's own case, a computer with a daemon alone, and the
+      launcher's count of syncs were red before. Both were read last, as told below. This part shows nothing in a window.
+    - Before this landing a session operated the window of the landing before it, built from its last product commit: 55
+      things seen working, 1 seen wrong, the terminal's, which this landing closes, and 4 not seen.
+    - Six commits joined the stack after the thirteen and their record. 02526b092 starts the Terminal drawer's shell in the
+      folder of the session shown (TERMINAL-DRAWER-STARTS-OUTSIDE-THE-PROJECT). 03da7a9d1 stops the status line calling a
+      shown file pending (SHOWN-FILE-LINE-READS-PENDING-AFTER-IT-SHOWS). 7c3074c08 deletes the interop check's part that
+      asserted mail over a link the protocol gate refuses (HUB-LINK-CROSS-LINE-MAIL). f7a6669fe corrects the session list's
+      last line on a computer's own window (COMM-LIST-WINDOW-NO-SESSIONS). ec18989b7 lets mail filed to a session move it in
+      the strip's recent order (MAIL-ALONE-MOVES-NO-SESSION); that filed mail counts was decided by the maintaining session
+      on 2026-12-22, the maintainer having left it to that session. 6b05be010 answers three faults a last pass of the
+      helper's review found in the helper's own commits: a text box opens no emoji chooser, which had stayed on the screen
+      after it closed and had left the page without keys, and the box of a refused list opens again at its next click.
+    - A session operated the window built from 4661a5c43, an earlier form of this landing's terminal and page view changes, on
+      2026-12-22, under a virtual display on Linux with real key presses, with no window manager and then under mutter: 41
+      things seen working, 2 seen wrong, 2 not seen. The first wrong is the manual's sentence on typing a date after Escape
+      in a date box, which lacked Right Arrow between the parts (18 of 18 dates typed straight on ended as another date); the
+      records' last commit corrects it. The second is the torn box of WATCHING-WINDOW-RESIZED-DRAWS-ON-OTHER-ROWS, 3 of 3
+      times, which stays open and is marked as seen by a session. Not seen: the chord to the next session with new posts
+      moving once when held, since no session had new posts, and the installer's last line for a pair, since the installer
+      was not run. That look ran before the pair's two commits, whose earlier form it tried, and before the six commits
+      above, so no session has operated a window with the whole landing in it.
+    - Closed with no change: PREVIEW-TABLES-FIRST-VIEW-SHAPES-ALL. The one frame of 24 to 83 ms at the first view of a page
+      with large tables stays, against a layout that would move over several frames, as the maintaining session decided on
+      2026-12-22, the maintainer having left the decision to it.
+    - One reading, on 2026-12-22, of what no reviewer had read: the pair's two commits, the Terminal drawer's folder and the
+      status words, the session list's line, filed mail, and 6b05be010. The reviewer ran a probe of each on Linux, against
+      a copy with the product change alone undone: each does what it says and none broke what had worked. The launcher's
+      PowerShell was read, not run. It corrected three sentences of the records, the manual's on typing a date among them,
+      and left HUB-FLAG-WORDS-STILL-SAY-ALIAS.
+    - The whole local gate was green on 3bad6f9b1, the records commit on top of the twenty, at 06:35 on 2026-12-22 (112
+      jobs, 470 s), and so were the user-manager tests. An earlier whole run on the same commit, in another clone while the
+      computer's load was 50 to 75, was red in one job, the Julia REPL's tests ("one signal stops code with a
+      safepoint"); two runs of that suite after it were green, and the landing changes no Julia code.
+    - The times of the briefs, the builds and the reviews were not kept, so this record gives no minutes. Not proven: Windows,
+      where the terminal and the Rust of the pair are compiled alone, the PowerShell has been neither parsed nor run and the
+      web view, which is other code, was not looked at; macOS, compiled alone; in the window, a real Codex or Claude Code
+      session, or two windows on one session at once, at a terminal made shorter; a real ssh login; and a real desktop.
 - Projects mode on the branch `line/0.8`, continued, 2026-12-21 and 22: from bece8894f to 19b12bf1a, 21 commits of code and three of
     records, not on `main`. The times of the builds were not kept.
     - The operated window. A session operated the window built at 5c7830fb2 under a virtual display on Linux, with no

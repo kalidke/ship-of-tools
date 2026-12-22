@@ -265,8 +265,18 @@ URL (a URL carries a grant).
    release that went to the window while the focus passed through it). A key that was down before the view selected key events and still is once the X server has that
    selection was begun elsewhere: a press of it is stopped and not said until its release, so a chord the window took is not taken again by the page it opens.
    Read once, a chord let go between the reading and the selection counted as held, and its next press was taken and told to no one.
-   While a list the page opened (a select box's) or a right click's menu is showing, the keys are its own: WebKit and GTK give its window a grab of the
-   keyboard, so no press reaches the view and no chord is said until it closes, as Escape does (HOME-KEY-DEAD-WHILE-A-PAGES-LIST-IS-OPEN).
+   A list the page opened (a select box's) and a right click's menu take GTK's grab and the keyboard's, and a date's calendar GTK's alone, so no press reaches the view while one is
+   open. The helper's handler of GDK's events, which runs before GTK gives a press to the grab, reads the presses then: a chord with Ctrl, Alt or Super held, or a function
+   key, closes what is open and is said once, as from the page. Every other key stays its own, Escape among them, and so do its repeats once
+   the list has closed: a press the list took was begun elsewhere, and is not said until its release. The same handler reads the releases, so a chord let go inside the list is over there too. Only what
+   WebKit attached to the page's widget counts, so a file chooser and a script's dialog keep their keys. A view without the keys has nothing open over it: what is open closes when the view loses them (`Hide`, `FocusParent`, another
+   program), and a list or a menu that a busy page opens after that is refused before it takes the keyboard, through WebKit's `show-option-menu` and `context-menu` signals, so no key typed meanwhile is lost; a calendar is closed as it opens.
+   A refused list is closed in the next turn of the loop, since WebKit opens no list of that box again before.
+   A calendar is a popover, which GTK places when it lays the toplevel out; wry's container has no frame clock to do that at, so the helper gives the layout itself while the
+   view is mapped and a popover is there, and at no other time, since one just after a show paints black. Without it the calendar has the keys and is not drawn.
+   Once Escape has closed it, digits go into one part of the date and Right Arrow moves to the next, as in the system's own WebKitGTK browser: a whole date typed straight on ends as another date.
+   The emoji chooser of a page's text box, a popover too, does not open: its item is taken out of a right click's menu, and GTK's two keys for it (Ctrl with `.` and with `;`)
+   out of those WebKit reads for a text box. Drawn that way it stayed on the screen after it closed, and the page had no key after the window took them with it open.
    The helper's own `decide-policy` admits a navigation to the granted origin (`Origin::admits`, moved by `Navigate`)
    and a page's own `about:blank` and `about:srcdoc`, which reach no network, and refuses every other navigation and every
    new window; a refusal is said as `Outside(url)` only when WebKit marks it as started by the person (a click), so a
@@ -274,7 +284,10 @@ URL (a URL carries a grant).
    `http` or `https` (a `data` page, a `mailto` link or any other scheme is refused and told to no one).
    Tests: `gdk_keys_convert_to_chords`, `a_symbol_is_its_unshifted_key_with_shift_on_both_engines`, `helper_takes_its_chord_before_the_page`, `helper_passes_every_window_chord`, `helper_tells_a_held_chord_once`,
    `helper_does_not_tell_the_repeats_of_a_chord_the_window_took`, `a_chord_let_go_as_the_view_is_given_the_keys_is_told_at_its_next_press` (90 releases, from none to 0.29 ms after the focus is on the view),
-   `a_chord_let_go_while_the_keys_pass_through_the_window_is_told_at_its_next_press`, `helper_sends_other_origins_outside`, `helper_tells_only_web_addresses_outside`,
+   `a_chord_let_go_while_the_keys_pass_through_the_window_is_told_at_its_next_press`, `a_window_chord_closes_a_pages_list_or_menu_and_is_told_once`,
+   `a_pages_list_or_menu_keeps_its_own_keys`, `a_chord_let_go_in_a_pages_list_or_menu_is_told_at_its_next_press`, `an_escape_held_over_a_pages_list_is_not_the_windows`, `a_window_chord_closes_a_dates_calendar_which_keeps_its_own_keys`,
+   `a_date_is_entered_in_a_dates_calendar_or_typed_after_it_closes`, `a_form_says_which_box_is_to_be_filled_in`, `a_text_box_opens_no_emoji_chooser`, `a_pages_list_or_menu_opens_from_the_keyboard`,
+   `a_list_a_busy_page_opens_late_does_not_take_the_keyboard`, `a_page_hidden_with_its_list_open_lets_go_of_the_keyboard`, `helper_sends_other_origins_outside`, `helper_tells_only_web_addresses_outside`,
    `helper_refuses_what_no_person_started_and_says_nothing`.
 16. **The page lays out at the window's scale.** WebKitGTK already lays a page out at the scale of the resource database's
    `Xft.dpi`, so `Zoom(scale)` sets the view's zoom to the scale over `gtk-xft-dpi / 1024 / 96` (a zoom of the scale itself

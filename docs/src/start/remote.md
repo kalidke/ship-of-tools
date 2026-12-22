@@ -40,8 +40,8 @@ SSH alias (the one you use for `ssh myserver`):
 curl -fsSL https://raw.githubusercontent.com/kalidke/ship-of-tools/main/scripts/install.sh | bash -s -- --backend myserver
 ```
 
-On Windows, use the release zip and `scripts\install-shortcut.ps1`, as
-described under [Install](install.md).
+On Windows, run `install.ps1 -Hub myserver`, as described under
+[Install](install.md).
 
 The window dials the server by that alias; neither computer needs a
 `hosts.toml`, and the alias need not be the server's own host name. It has to
@@ -71,11 +71,18 @@ and the frontend connects to every backend host listed there. One machine, the *
 [Configuration files](../ref/config.md).
 
 In that file each machine goes by its own host name, and from then on your
-window reaches the servers through the hub by that name. So if your alias for
-the hub is not its host name, add a second `Host` entry for the host name to
-your `~/.ssh/config` before you write the file, and list your own machine in
-it. Until both are so, your window goes on with the one server it was
-installed with, and the launcher and the installer say what is missing.
+window reaches the servers through the hub by that name. List your own machine
+in it (on the hub, `sotd topology set add <your machine> --frontend`). Your
+machine then takes its first copy, but only under the hub's own host name:
+
+- If that is the alias your window was installed with, the next launch takes it.
+- If it is not, do this once: add a `Host` entry for the hub's host name to your
+  `~/.ssh/config`, with the hub's `HostName` and `User`, and run
+  `sotd topology sync --hub <hub's host name>` (`sotd` is in
+  `~/.local/share/sot/bin`, on Windows in `%LOCALAPPDATA%\sot\bin`).
+
+Until then your window goes on with the one server it was installed with, and
+the launcher and the installer say what is missing.
 
 ## Reconnecting
 

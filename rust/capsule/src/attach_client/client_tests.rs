@@ -103,3 +103,27 @@ fn a_copy_in_the_output_is_taken_once_and_a_read_request_never() {
     client.pump();
     assert!(client.backlog_drained());
 }
+
+/// The window's copy keeps the newest lines when its pane gets shorter, and when the row's screen, which only the driver
+/// may resize, is taller than the pane.
+#[test]
+fn a_shorter_pane_keeps_the_newest_lines_of_the_screen_it_shows() {
+    let mut row = vt100_ctt::Parser::new(35, 45, 200);
+    for i in 1..=60 {
+        row.process(format!("line {i}\r\n").as_bytes());
+    }
+    row.process(b"$ ");
+    let taller = row.screen().checkpoint().unwrap();
+    let last = |client: &FeAttachClient| client.screen().contents().lines().rev().take(3).map(str::to_string).collect::<Vec<_>>();
+
+    let (mut client, events) = client(false);
+    events.send(WorkerEvent::Checkpoint { bytes: taller, run: "first".into() }).unwrap();
+    client.pump();
+    assert_eq!(client.screen().size(), (24, 80));
+    assert_eq!(last(&client), ["$ ", "line 60", "line 59"], "a taller screen fitted to the pane");
+    client.resize(80, 20);
+    assert_eq!(last(&client), ["$ ", "line 60", "line 59"], "the pane made shorter");
+    events.send(WorkerEvent::Output(b"echo".to_vec())).unwrap();
+    client.pump();
+    assert_eq!(last(&client), ["$ echo", "line 60", "line 59"], "what comes next lands on the prompt's row");
+}

@@ -16,10 +16,13 @@ pub(in crate::ui) struct StatusLine {
     /// The held text a disconnect line carries (a reply's outcome, a notify): kept on its own, so each further
     /// disconnect line carries it and not the previous disconnect line. Any other write drops it.
     note: Option<String>,
+    /// The words are about the session shown (`set_for_session`): a switch to another ends them, also where a disconnect
+    /// line carries them. Any other write drops the mark.
+    for_session: bool,
 }
 
 impl StatusLine {
-    pub(in crate::ui) fn new(text: impl Into<String>) -> Self { Self { text: text.into(), sticky_until: None, note: None } }
+    pub(in crate::ui) fn new(text: impl Into<String>) -> Self { Self { text: text.into(), sticky_until: None, note: None, for_session: false } }
 
     pub(in crate::ui) fn text(&self) -> &str { &self.text }
 
@@ -32,9 +35,21 @@ impl StatusLine {
         let again = self.held(now) && self.text == text;
         self.text = text;
         self.note = None;
+        self.for_session = false;
         if !again {
             self.hold(now);
         }
+    }
+
+    /// A word about the session shown, which no other session's view may stand under: a switch ends it.
+    pub(in crate::ui) fn set_for_session(&mut self, text: impl Into<String>) {
+        self.set(text);
+        self.for_session = true;
+    }
+
+    /// The window goes to another session: words about the one left are taken back.
+    pub(in crate::ui) fn end_session_words(&mut self) {
+        if self.for_session { self.clear(); }
     }
 
     /// A state line: written only while no word is held, and holds nothing.
@@ -45,6 +60,7 @@ impl StatusLine {
         if !self.held(now) {
             self.text = text.into();
             self.note = None;
+            self.for_session = false;
         }
     }
 
@@ -52,6 +68,7 @@ impl StatusLine {
     pub(in crate::ui) fn clear(&mut self) {
         self.text.clear();
         self.note = None;
+        self.for_session = false;
         self.sticky_until = None;
     }
 

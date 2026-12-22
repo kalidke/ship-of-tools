@@ -80,6 +80,8 @@ send_version() {
         # Session-listing brief decision 2: a named window row ALSO carries
         # `.sessions` (the handles that box's OWN daemon owns, `None`
         # for an older frontend or a frontend box with no daemon at all,
+        # and for the window of this daemon's own computer, which declares
+        # its sessions to every other daemon, not to the one they are rows of,
         # `Some([])` for one that's declared and has nothing to report).
         # Each line below is tagged with a leading "kind" field so the
         # while-loop can tell a normal three-column row from a session
@@ -87,7 +89,7 @@ send_version() {
         # (sessions)` keeps a row's session lines immediately after it,
         # never clustered by kind the way two separate `map` groups would.
         local nows; nows="$(date -u +%s)"
-        printf '%s' "$vresp" | jq -r '(.payload.clients // []) as $c
+        printf '%s' "$vresp" | jq -r '(.payload.daemon.host // "") as $own | (.payload.clients // []) as $c
             | ( $c | map(select(.name != null and .name != "")) | .[] as $x
                 | ( "row\t" + (if $x.host then $x.role + "@" + $x.host
                                else $x.role + " " + $x.name end)
@@ -95,6 +97,8 @@ send_version() {
                       + (if $x.active then "active" else "idle" end) ),
                   ( if $x.role == "link" then
                       "maillink"
+                    elif ($x.sessions == null and $x.role == "fe" and $own != "" and $x.host == $own) then
+                      "ownsess"
                     elif ($x.sessions == null) then
                       "nosess"
                     elif ($x.sessions | length) == 0 then
@@ -116,6 +120,9 @@ send_version() {
                     row) printf '%-20s %-28s %s\n' "$a" "$b" "$c" ;;
                     maillink)
                         echo "  (this computer's daemon's mail link; its sessions are listed under its window)"
+                        ;;
+                    ownsess)
+                        echo "  (the window of this daemon's own computer: comm-list.sh there lists its sessions)"
                         ;;
                     nosess)
                         echo "  (declares no sessions — older frontend, or no daemon on that box)"

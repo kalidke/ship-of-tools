@@ -170,6 +170,8 @@ struct Scan {
     unread: u64,
     /// Counted lines past the cursor AND past the last wake.
     fresh: u64,
+    /// The filing time of the newest counted line, read or not, in seconds since the epoch.
+    filed: Option<u64>,
 }
 
 /// Whether the registry says a turn runs for `handle`: its entry carries the `floor` fact, which a turn's start sets and its
@@ -247,13 +249,10 @@ pub async fn run(comm_home: PathBuf, state_root: PathBuf, workspaces: Workspaces
                 continue;
             }
             let agent = ws.agent();
-            if !can_wake(&agent, cfg!(windows)) {
-                continue;
-            }
             let state_dir = crate::rows::spawn::state_root::state_dir_for(&state_root, &ws.workspace_id);
             if agent == "codex" {
                 // Never typed into: its wake is a request through Codex's own queue, off the tick ([`codex`]).
-                codex.tick(&comm_home, &handle, state_dir, ws.project_root.clone()).await;
+                codex.tick(&comm_home, &handle, state_dir, ws).await;
                 continue;
             }
             if ws.shown_phase() != crate::rows::workspace::Phase::Ready.as_wire_str() {
@@ -261,11 +260,11 @@ pub async fn run(comm_home: PathBuf, state_root: PathBuf, workspaces: Workspaces
             }
             let home = comm_home.clone();
             let prior = woken.get(&handle).cloned();
-            let h = handle.clone();
+            let (h, row) = (handle.clone(), ws.clone());
             let first = !looked.contains(&handle);
             // Concurrent: each wake holds the screen for STILL_FOR, so N rows
             // with mail cost one hold per tick, not N.
-            checks.push((handle, ws, tokio::task::spawn_blocking(move || check_row(&home, &h, &state_dir, &agent, prior, first))));
+            checks.push((handle, ws, tokio::task::spawn_blocking(move || check_row(&home, &h, &row, &state_dir, &agent, prior, first))));
         }
         for (handle, ws, check) in checks {
             if let Ok(step) = check.await {
@@ -387,8 +386,13 @@ fn settle(woken: &mut HashMap<String, Woken>, streaks: &mut HashMap<String, Stre
 /// restart, so a wake line left typed in main's box is sent its Enter alone ([`Prompt::HoldsLine`]) and any other box
 /// is left alone and not looked at again for this reason. While the row is not Ready or cannot be read the look stays
 /// pending ([`Step::LookPending`]) and the next tick is `first` again; once it is made, [`Step::Looked`].
-fn check_row(home: &Path, handle: &str, state_dir: &Path, agent: &str, prior: Option<Woken>, first: bool) -> Step {
+/// The row is told of its newest mail whatever comes of the look, and a row that cannot be woken is told that alone.
+fn check_row(home: &Path, handle: &str, row: &crate::rows::Workspace, state_dir: &Path, agent: &str, prior: Option<Woken>, first: bool) -> Step {
     let s = scan(home, handle, prior.as_ref().map_or(0, |w| w.line));
+    row.note_mail(s.filed);
+    if !can_wake(agent, cfg!(windows)) {
+        return Step::Skip;
+    }
     let look = first && prior.is_none() && s.unread == 0;
     let decision = if look { Decision::Complete } else { decide(&s, prior.as_ref(), Instant::now()) };
     let complete = match decision {

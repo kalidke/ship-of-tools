@@ -83,11 +83,10 @@ pub(in crate::ui) fn preview_action_key(state: &mut State, action: Option<Action
         }
         Some(Action::PreviewCopySelection) if !repeat => {
             let words = state.copy_words();
-            if let Some(status) = words.or_else(|| copy_selection_status(&state.shaped, |text| {
+            let status = words.or_else(|| copy_selection_status(&state.shaped, |text| {
                 crate::ui::input::write_clipboard_text(text).map_err(|e| e.to_string())
-            })) {
-                state.status.set(status);
-            }
+            }));
+            state.status.set(status.unwrap_or_else(|| crate::ui::input::NOTHING_SELECTED.into()));
         }
         // Open-style keys work from the preview pane too
         // (same handlers as NavTree), acting on the file
@@ -130,7 +129,8 @@ fn crop_purpose(action: Action) -> CropFor {
     }
 }
 
-/// The same clipboard operation as CopyCode, with no clipboard or status effect for an empty selection.
+/// The same clipboard operation as CopyCode, with no clipboard effect and no words for an empty selection, which its caller
+/// says.
 fn copy_selection_status(
     shaped: &crate::ui::preview::shaped::ShapedPreview,
     clipboard: impl FnOnce(String) -> std::result::Result<(), String>,

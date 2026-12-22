@@ -672,10 +672,10 @@ its name:
   no Stop (Esc, a bare No, a reauth, an API error) leaves the row `working` until its next turn, but for a Codex turn
   whose matching Interrupt arrives.
 
-Activity. A row's last activity is the newest of three facts: its creation (`created`, kept in its toml, so it survives
+Activity. A row's last activity is the newest of four facts: its creation (`created`, kept in its toml, so it survives
 restarts; the default row's too, whose re-seed at each daemon start carries it over,
 `store::tests::boot_keeps_the_default_rows_creation`; a create over the same slug takes the new row's); the time its
-terminal last took typed input; and its work-state stamp, the `status_at` that `shown_of` reads, so only through the
+terminal last took typed input; the time mail was last filed to its handle; and its work-state stamp, the `status_at` that `shown_of` reads, so only through the
 row's bound handle and from an entry of this host. The stamp is when the row's work state was last stamped, by its
 session or by the daemon, which is more often than its state changes: every prompt, stop and declaration restamps it,
 a busy turn's heartbeat at most once a minute, and a dialog that waits on a person as it shows and as it goes (the
@@ -686,7 +686,7 @@ registry's `YYYY-MM-DDTHH:MM:SSZ`: it checks the length, the final `Z` and the s
 number's range). Rows owns the rule and states it once, in `Workspace::active_at`. `workspace.list` computes it at
 each listing and carries it as `active_at`, in the stamp's form and never empty, and the window's recent order sorts
 by it (fe-ui's contract). A new session has the newest time at its first listing, so it sorts first, with two limits:
-a session stamped or typed into in the new session's creation second, or after it and before that listing, is as
+a session stamped, typed into or sent mail in the new session's creation second, or after it and before that listing, is as
 recent or more and sorts ahead of it (the window gives a tie to the row that had a place before); and, for a session
 someone else starts (another window, an agent), the session selected in a window keeps its slot there, so when it
 holds the first slot as the listing with the new session arrives, the new session is behind it. A session the window
@@ -694,7 +694,7 @@ itself starts is not held behind its selection: a listing can show it there whil
 inserted before its supervisor has started, and the poll's event makes the window list), and the window sorts once
 with no pin at its create reply, before it selects the new session (fe-ui's `place_created`). Each session ahead by
 either limit moves the new one a place back: behind two stamped in or after its creation second it is third. A
-session with no agent, which never has a stamp, is placed by its creation until something types into it, and typing into any session gives it the newest time
+session with no agent, which never has a stamp, is placed by its creation until something types into it or files mail to it, and typing into any session gives it the newest time
 (the maintainer asked on 2026-11-22 that the recent order place a session with no agent as fairly as one with an
 agent, and a new session first). `agent_status_at` keeps its meaning, the time the work state was last stamped: the
 wilt and the window's state order read it, never the new time.
@@ -703,23 +703,28 @@ wilt and the window's state order read it, never the new time.
   line or a page reply, recorded at most once in 10 s, so it can be 10 s behind the last input, counted in the
   computer's awake time (the capsule's limit on a sleep). What a program prints,
   an attach, a resize, a screen read, the terminal's own reply to a program's query and a client's empty write that
-  takes the pen are not input. Mail filed to a session is not input either: the wake's line is, so mail moves an idle
-  Claude row. A Ready Codex row is asked through Codex's own queue (messaging's wake), nothing is typed into its
-  terminal, and its input time does not move; by the code the turn that follows stamps its work state at its start,
-  as any turn's does, which moves it, and that has not been seen in a live row (docs/defects.md:
-  CODEX-WAKE-QUEUE-LIVE). Mail moves no row where nothing follows it: a busy row, a Codex row that is not Ready or
-  has named no conversation, and a row whose wake is refused (a dialog on its screen, a person's draft in its box)
-  (docs/defects.md: MAIL-ALONE-MOVES-NO-SESSION).
-- One writer: the row's observer takes the time from each report of its watch, the first reply and every `row.phase`
+  takes the pen are not input.
+- The mail time is the filing time of the newest line in the handle's inbox that messaging's unread rule counts, read or
+  not (the line's `ts`): mail from another session or from the chat, to this handle. So mail moves its session whatever
+  the session is doing: at work, at a dialog, with a person's draft in its box, a Codex row that is not Ready or has
+  named no conversation, an agent the wake knows no prompt of (the maintainer left it to the maintaining session on
+  2026-12-22 whether filed mail counts, and it decided that it does). A line the session filed to itself, a broadcast's
+  copy, and a send that failed, which leaves no line, move nothing. The row's own daemon reads the time in the look the wake
+  takes at each inbox every 2 s (messaging, Waking) and tells the row (`Workspace::note_mail`), so it holds whichever
+  process filed the line (a send's own, this daemon, the hub's for a computer that shares its home), the filing does
+  nothing for it and cannot fail or wait on it, and one line has one time, so the row moves once for it however often it is
+  looked at, and a poll adds nothing. It is kept in memory alone, and a restarted daemon has it again from its first look. When a look
+  fails the row keeps the time it had, and the next look tells it. An idle Claude row is then moved again by the wake's typed
+  line, seconds later, as input; a Codex row by its next turn's stamp.
+- One writer of the input time: the row's observer takes the time from each report of its watch, the first reply and every `row.phase`
   (`observer::note_input_of`, `Workspace::note_input`), into the row's memory, which holds what its supervisor last
   reported: one watch's reports arrive in order, and a report with no input time (a replacement supervisor that has
   taken none yet, one older than the field) changes nothing. Nothing is written to disk for it. A restarted
   daemon learns it again from each watch's first reply, since the capsule outlives the daemon; a list before the
   observer has dialed shows creation and stamp only.
-- The work-state poll compares every row's input time each tick, from memory, beside what each row shows
+- The work-state poll compares the newer of every row's input time and mail time (`Workspace::given_at`) each tick, from memory, beside what each row shows
   (`work_state::poll::changed`), and publishes the same `workspace.changed` (action `agent_state`) when either changed:
-  at most one event every 1.5 s from all causes, and from typing at most one a row every 10 s. The input times are
-  compared on a tick whose registry cannot be read too, so a computer with no registry still tells its windows.
+  at most one event every 1.5 s from all causes, from typing at most one a row every 10 s, and from mail at most one a look. Those times are compared on a tick whose registry cannot be read too, so a computer with no registry still tells its windows.
 - **A session's widget** (wire guarantee 20; `widget.rs`, `ops/widget.rs`). A session shows how a job is going with
   `session.widget`, which sets or clears the one widget of the row it names: `{"by": {"row"}, "set": {label, form,
   ...}}` or `{"by": {"row"}, "clear": true}`. The request's only name is the asker's own row (`$SOT_WORKSPACE_ID`), so it
@@ -758,18 +763,28 @@ wilt and the window's state order read it, never the new time.
 - Limits: a row whose supervisor was started by an install older than the capsule's field reports no input time and is
   placed by its creation and stamp until its supervisor next starts (a reset of its agent keeps the supervisor, so
   it does not count); a reboot, and the last window's `Close` (lifecycle's guarantee 3), end the capsules, so every
-  input time is lost and the rows fall back to creation and stamp; two rows typed into within 10 s of each other can
+  input time is lost and the rows fall back to creation, mail and stamp; two rows typed into within 10 s of each other can
   show in either order, until one is typed into again a pace later; a second recorded while the wall clock was wrong
   stands, and if it was ahead holds that row first, until the row's next recorded input, 10 s or more after it, or
   until real time passes it (the pace is monotonic, so typing goes on counting); after the computer sleeps, the first
   input typed within what was left of the pace when it slept is not recorded, so the row keeps the time from before
   the sleep until the next input after that; a row toml with no `created` key, which only a hand-written one lacks, takes the load's time at
   every daemon start, so that row reads as new after each; a creation before the epoch counts as the epoch.
+  Mail is 2 s behind and the poll's 1.5 s, and more while a look runs long: an attempt to type into any row (a few seconds), or, in a Codex row,
+  a queue command that hangs (10 s). The mail time is the clock of the computer that filed the line, so one that is ahead
+  holds the row first until real time passes it; a line whose append failed at the sync and was cut back can count for
+  the one look that read it; and a row whose session never joined has no handle to be sent mail at.
 - Tests: `rows::ops::list::agent_str_host_filter_tests::the_list_says_each_rows_last_activity`,
   `rows::store::tests::boot_keeps_the_default_rows_creation`,
   `rows::run::observer::observer_tests::a_row_holds_the_input_time_its_supervisor_last_reported`,
-  `rows::work_state::poll::tests::a_rows_input_time_alone_publishes_a_change_even_with_no_registry`, and through a real
-  daemon and capsule on Linux `capsule_workspaces::pty::typed_input_moves_a_terminal_rows_last_activity_in_the_list`.
+  `rows::work_state::poll::tests::a_rows_input_time_alone_publishes_a_change_even_with_no_registry`,
+  `rows::work_state::poll::tests::mail_filed_to_a_row_publishes_one_change_and_moves_it_once`,
+  `comm::wake::unread::tests::the_newest_counted_line_tells_when_mail_was_filed`, and through a real
+  daemon and capsule on Linux `capsule_workspaces::pty::typed_input_moves_a_terminal_rows_last_activity_in_the_list`,
+  `comm_wake::filed_mail_moves_a_session_the_wake_does_not_type_into`,
+  `comm_wake::a_codex_row_that_names_no_conversation_is_asked_nothing_until_it_does`,
+  `comm_wake::mail_to_a_codex_row_that_is_not_ready_asks_nothing` and
+  `comm_send::a_filed_send_moves_its_session_and_a_failed_one_does_not`.
 
 Owns: the registry (`Workspaces`) and the row (`Workspace`) with its phase cell, guards, run gate and the default row's
 rule; on disk `<config>/workspaces-<host>/<slug>.toml`, `<state>/workspaces/<id>/` with its tombstones, and

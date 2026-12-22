@@ -175,6 +175,7 @@ impl State {
         self.preview_requests.clear_refusal();
         // A notice is about the file shown; another file's preview drops it before this one's own render can raise one.
         if node_id.as_deref() != self.preview_source.node_id() { self.preview_notice.clear(); }
+        self.pending_file_shows(node_id.as_deref());
         let scale = extras.as_ref().and_then(parse_physical_scale);
         if let Some(node) = &node_id { self.preview_requests.unconfirmed_scales.remove(&(self.selected.host().clone(), workspace_id.clone(), node.clone())); }
         if self.preview_requests.finish_return_reply() && scale.is_none() && node_id.as_deref() == self.preview_source.node_id()

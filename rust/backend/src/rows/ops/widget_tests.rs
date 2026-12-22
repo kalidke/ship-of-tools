@@ -252,7 +252,7 @@ fn a_set_changes_no_work_state_and_no_recent_order() {
     alpha.note_input(100);
     let agents = json!({"alpha": {"host": HOST, "state": "idle", "summary": "s", "status_at": "t", "last_seen": "1"}});
     let all = rows.list();
-    let read = || (poll::project(&all, Some(&agents), HOST), poll::typed_of(&all), shown_of(&alpha, &all, Some(&agents), HOST), alpha.phase(), alpha.input_at());
+    let read = || (poll::project(&all, Some(&agents), HOST), poll::given_of(&all), shown_of(&alpha, &all, Some(&agents), HOST), alpha.phase(), alpha.input_at());
     let before = read();
     assert!(ok(&set(&rows, &alpha, json!({"form": "progress", "label": "l", "value": 1, "of": 2}))));
     assert_eq!(read(), before, "a set");
@@ -262,7 +262,7 @@ fn a_set_changes_no_work_state_and_no_recent_order() {
     assert_eq!(read(), before, "a clear");
     // The poll's other three comparisons do not tell it either; its widget comparison, on its own ticks, does.
     let mut seen = poll::Seen::default();
-    let (shown, typed) = (|| Some(poll::project(&all, Some(&agents), HOST)), || poll::typed_of(&all));
+    let (shown, typed) = (|| Some(poll::project(&all, Some(&agents), HOST)), || poll::given_of(&all));
     assert!(!poll::changed(&mut seen, shown(), typed(), Some(poll::widgets_of(&all))));
     assert!(ok(&set(&rows, &alpha, json!({"form": "value", "label": "l", "text": "t"}))));
     assert!(!poll::changed(&mut seen, shown(), typed(), None), "a tick that does not compare widgets tells nothing of one");

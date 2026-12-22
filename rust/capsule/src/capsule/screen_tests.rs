@@ -77,6 +77,31 @@ fn the_restart_line_never_overwrites_retained_content() {
     assert!(text.find("third row").unwrap() < text.find("[restarted").unwrap(), "{text:?}");
 }
 
+/// A run starts at its own size, which can be smaller than the screen it finds: the newest rows are the ones kept in
+/// view above the restart line and the oldest go to the history, wherever the old program left its cursor.
+#[test]
+fn a_saved_screen_taller_than_the_new_run_keeps_every_line() {
+    for left_at in ["", "\x1b[H", "\x1b[?1049h"] {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("screen");
+        let t0 = Instant::now();
+        let mut file = ScreenFile::new(path.clone(), t0);
+        let mut parser = vt100_ctt::Parser::new(35, 80, CAPSULE_SCROLLBACK_ROWS);
+        for i in 1..=60 {
+            parser.process(format!("line {i}.\r\n").as_bytes());
+        }
+        parser.process(left_at.as_bytes());
+        file.output_arrived();
+        file.finish(&parser, t0, Duration::from_secs(5));
+
+        let mut next = vt100_ctt::Parser::new(24, 80, CAPSULE_SCROLLBACK_ROWS);
+        assert!(restore(&path, &mut next, 24, 80, UNIX_EPOCH + Duration::from_secs(1_700_000_000)));
+        let text = text_of(&mut next);
+        let at: Vec<Option<usize>> = (1..=60).map(|i| text.find(&format!("line {i}."))).chain([text.find("[restarted")]).collect();
+        assert!(at.iter().all(Option::is_some) && at.is_sorted(), "{left_at:?}: every line, in order, above the restart line: {text:?}");
+    }
+}
+
 /// The input modes a program turned on (mouse reporting in any tracking mode and encoding, bracketed paste,
 /// application cursor keys and keypad, a hidden cursor, the alternate screen) are not the next program's: a run over
 /// its screen starts with them as a fresh terminal has them, in its own parser and in the checkpoint a viewer is

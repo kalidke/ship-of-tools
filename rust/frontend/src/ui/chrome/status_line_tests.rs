@@ -102,3 +102,26 @@ fn a_reconnect_ends_the_hold_of_a_disconnect_line_that_carries_a_word() {
     s.show_state_at("connected · h:row · rev 2", t0 + Duration::from_secs(2));
     assert_eq!(s.text(), "connected · h:row · rev 2", "the disconnect line held the line after the reconnect");
 }
+
+/// Words about the session shown end at a switch, alone or carried by a disconnect line; any other word stays, one
+/// written over them among them.
+#[test]
+fn a_switch_ends_the_words_about_the_session_left_and_no_others() {
+    let now = Instant::now();
+    let mut s = StatusLine::new("");
+    s.set_for_session("nav ← agent · a.txt");
+    s.end_session_words();
+    s.show_state("connected · h:other · rev 1");
+    assert_eq!(s.text(), "connected · h:other · rev 1", "the words left held the line");
+
+    s.set_for_session("nav ← agent · a.txt");
+    let note = s.carried(now).expect("the words are carried");
+    s.set_carrying("disconnected · eof · nav ← agent · a.txt", note, now);
+    s.end_session_words();
+    assert_eq!(s.text(), "", "a disconnect line kept the words of the session left");
+
+    s.set_for_session("nav ← agent · a.txt");
+    s.set("uploaded · 1 file");
+    s.end_session_words();
+    assert_eq!(s.text(), "uploaded · 1 file", "a switch ended a word that is about no session");
+}

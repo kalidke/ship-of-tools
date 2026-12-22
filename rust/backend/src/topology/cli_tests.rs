@@ -42,9 +42,9 @@ fn hub_endpoint_is_local_on_the_hub_else_an_ssh_child_into_it() {
 #[test]
 fn sync_refuses_a_fetched_file_that_does_not_list_self() {
     let fetched = topology::parse("hub = \"hub\"\n[host.hub]\ndaemon = true\n").unwrap();
-    let e = refuse_if_not_listed(&fetched, "frontend-box").unwrap_err();
-    assert!(e.contains("does not list this box") && e.contains("[host.frontend-box]"), "{e}");
-    assert!(refuse_if_not_listed(&fetched, "hub").is_ok());
+    let e = refuse_if_not_listed(&fetched, "srv", "frontend-box").unwrap_err();
+    assert!(e.contains("`srv` does not list this box") && e.contains("sotd topology set add frontend-box --frontend"), "{e}");
+    assert!(refuse_if_not_listed(&fetched, "srv", "hub").is_ok());
 }
 
 #[test]
@@ -138,6 +138,11 @@ fn a_sync_ssh_that_refuses_at_once_carries_its_own_reason() {
     let mut ssh = stand_in_ssh(dir.path(), "echo 'hub-box: Permission denied (publickey).' >&2\nexit 255");
     let e = fetch_hosts(&mut ssh, "hub-box", std::time::Duration::from_secs(20)).unwrap_err();
     assert_eq!(e, "ssh hub-box: hub-box: Permission denied (publickey).");
+    // The far side can write there too: what a terminal would act on is shown as text, in one line of a bounded length.
+    let mut ssh = stand_in_ssh(dir.path(), "printf 'a\\033[2J banner\\nof two lines %06000d\\nPermission denied' 0 >&2\nexit 255");
+    let e = fetch_hosts(&mut ssh, "hub-box", std::time::Duration::from_secs(20)).unwrap_err();
+    assert!(e.ends_with("Permission denied") && !e.contains(['\u{1b}', '\n']) && e.len() < 600, "{e}");
+    assert_eq!(shown("it's \"a\" \u{1b}[2J \u{202e}b\tc"), "it's \"a\" \\u{1b}[2J \\u{202e}b c");
     let mut ssh = stand_in_ssh(dir.path(), "exit 255");
     let e = fetch_hosts(&mut ssh, "hub-box", std::time::Duration::from_secs(20)).unwrap_err();
     assert!(e.contains("said nothing") && e.contains("ssh -o BatchMode=yes hub-box true"), "{e}");

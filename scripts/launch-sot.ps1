@@ -543,14 +543,12 @@ if (-not $Local) {
 #
 # Ordering risk (review): a brand-new box has no sotd(.exe) built
 # yet at THIS point (before Invoke-FreshnessPass's backend-pair rebuild,
-# below) -- an early-only read would leave $frontendArgs built from a
-# permanently empty plan on the very first launch, needing a second one to
-# pick up any host at all. Update-SotTopologyPlan is called here (for the
-# remote-ensure code right below, which does need to run before the
-# rebuild) AND AGAIN after every Invoke-FreshnessPass call (both call
-# sites) so $plan is fresh by the time $frontendArgs is built, right
-# before the frontend actually launches -- a fresh box needs exactly one
-# launch, not two.
+# below) -- a read here would leave $frontendArgs built from an empty plan
+# on the very first launch, needing a second one to pick up any host at all.
+# So Update-SotTopologyPlan, and Update-SotRemoteDial which goes by its
+# answer, are only defined here and called after the pass, as a converge
+# (exit 76) calls them. Once each per start: a sync is an ssh login, and a
+# hub that does not answer holds each one for ssh's ConnectTimeout.
 function Update-SotTopologyPlan {
     $sotdForPlan = if (Test-Path -LiteralPath $backendExe) {
         $backendExe
@@ -605,7 +603,6 @@ function Update-SotTopologyPlan {
     # change.
     [Environment]::SetEnvironmentVariable('SOT_RELAY_ENDPOINT', $null, 'User')
 }
-Update-SotTopologyPlan
 # Token resolution with registry-scope fallback (a Windows FE box finding, 2026-07-11):
 # an ADR-0017 exit-75 respawn reuses THIS supervisor's process env, frozen at
 # launch time — a supervisor started from a stale shell/shortcut (no
@@ -759,7 +756,6 @@ if ($backendHost) {
     Write-SupLog "default remote: no hub/primary declared (sotd topology plan --self, or SOT_HOST_NAME/SOT_HOST) - continuing without one"
 }
 }
-Update-SotRemoteDial
 
 }   # end: default-mode only (see the -not $Local gate above)
 
@@ -768,9 +764,13 @@ Update-SotRemoteDial
 #
 # ---------------------------------------------------------------------------
 Invoke-FreshnessPass
-# Re-read now that the backend pair may have just been built for the first
-# time (ordering risk, see Update-SotTopologyPlan's own comment above).
-Update-SotTopologyPlan
+# After the pass, which may have built the backend pair for the first time
+# (ordering risk, see the comment above Update-SotTopologyPlan). -Local dials
+# nothing, and neither function is defined for it.
+if (-not $Local) {
+    Update-SotTopologyPlan
+    Update-SotRemoteDial
+}
 # ---------------------------------------------------------------------------
 # Local daemon ensure (ADR 0042 L2b design D; ONE-ensure simplification
 # 2026-09-02): EVERY launch mode ensures the persistent, per-user local
@@ -890,8 +890,8 @@ if (-not $localDaemonReady) {
 # A converge that finds the launcher code on disk changed re-invokes the
 # launcher in this process instead of finishing the pass (ADR 0017, 0.6.6).
 #
-# SOT_REPO_DIR lets the frontend find the local repo (the Terminal
-# drawer's cwd, and the build dir for the relaunch helper).
+# SOT_REPO_DIR lets the frontend find the local repo (the folder its
+# screenshots go under, `selfies`, where SOT_SELFIE_DIR names none).
 # The supervisor holds a lease on the local daemon across every window-less
 # stretch of a relaunch (contract 1.8): LEASE_REPLY_WAIT and HANDOVER_BOUND in
 # rust/protocol/src/ops/lease.rs.

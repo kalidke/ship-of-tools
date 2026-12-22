@@ -1440,6 +1440,395 @@ fn a_chord_let_go_while_the_keys_pass_through_the_window_is_told_at_its_next_pre
     }
 }
 
+/// The two things a page or a person opens that hold the keyboard until they close.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Opened {
+    /// A select box's list, by a click on the box.
+    List,
+    /// A right click's menu.
+    Menu,
+}
+
+impl Opened {
+    fn open(self, rig: &Rig) {
+        match self {
+            Opened::List => rig.screen.click(170, 50),
+            Opened::Menu => rig.screen.click_with(3, 400, 300),
+        }
+        wait_until(&format!("the {self:?} did not open"), || rig.screen.popup_shows());
+        std::thread::sleep(Duration::from_millis(300)); // it takes the keyboard as it shows
+    }
+}
+
+/// A rig on a page with a select box and a date's, whose view has the keys and takes Ctrl+H, Escape, F1 and Ctrl+Left, as the
+/// preview pane's does.
+fn page_with_lists() -> Rig {
+    page_with_lists_at("/lists")
+}
+
+fn page_with_lists_at(path: &str) -> Rig {
+    let mut rig = Rig::start(None);
+    let url = rig.page_url(path);
+    let chord = |ctrl, key| Chord { ctrl, alt: false, shift: false, super_: false, key };
+    rig.open_helper_with(&[], RECT, &url, vec![chord(true, ChordKey::Char('h')), chord(false, ChordKey::Escape), chord(false, ChordKey::Function(1)), chord(true, ChordKey::Arrow(Arrow::Left))]);
+    rig.tell(Tell::Show);
+    loaded(&mut rig);
+    rig.wait_page(RECT);
+    rig.tell(Tell::FocusView);
+    std::thread::sleep(Duration::from_millis(300));
+    rig
+}
+
+/// The chords told so far, by their index, after what is still arriving.
+fn chords_told(rig: &mut Rig) -> Vec<usize> {
+    rig.helper().drain_for(0.4);
+    rig.helper().events.iter().filter_map(|e| if let Event::Chord(i) = e { Some(*i) } else { None }).collect()
+}
+
+/// A chord of the window's pressed while a select box's list or a right click's menu is open closes it and is told, once, held or
+/// let go at once, and the page has the keys as before; and the window that hides the page at the chord gets the next key.
+#[test]
+fn a_window_chord_closes_a_pages_list_or_menu_and_is_told_once() {
+    let mut rig = page_with_lists();
+    let mut want = Vec::new();
+    for opened in [Opened::List, Opened::Menu, Opened::List, Opened::Menu] {
+        for held in [false, true] {
+            opened.open(&rig);
+            for (name, down) in [("Control_L", true), ("h", true)] {
+                rig.screen.key_event(name, down);
+            }
+            if held {
+                std::thread::sleep(Duration::from_millis(1200)); // into the X server's repeats
+            }
+            for name in ["h", "Control_L"] {
+                rig.screen.key_event(name, false);
+            }
+            want.push(0);
+            assert_eq!(chords_told(&mut rig), want, "{opened:?}, held: {held}");
+            wait_until(&format!("the {opened:?} stayed open"), || !rig.screen.popup_shows());
+            // with nothing open the same chord is told again, and a letter is the page's
+            rig.screen.key("h", &["Control_L"]);
+            want.push(0);
+            assert_eq!(chords_told(&mut rig), want, "the chord after the {opened:?} closed, held: {held}");
+        }
+        let typed = rig.server.reports("key").iter().filter(|k| *k == "z").count();
+        rig.screen.key("z", &[]);
+        wait_until("the page did not get a letter after its list closed", || rig.server.reports("key").iter().filter(|k| *k == "z").count() == typed + 1);
+        // the other chords the list has no use for: one with no Ctrl, and an arrow with it
+        for (name, mods, index) in [("F1", vec![], 2), ("Left", vec!["Control_L"], 3)] {
+            opened.open(&rig);
+            rig.screen.key(name, &mods);
+            want.push(index);
+            assert_eq!(chords_told(&mut rig), want, "{name} with the {opened:?} open");
+        }
+        // the window's answer to a chord that hides the page
+        opened.open(&rig);
+        rig.screen.key("h", &["Control_L"]);
+        want.push(0);
+        assert_eq!(chords_told(&mut rig), want);
+        rig.tell(Tell::FocusParent);
+        rig.tell(Tell::Hide);
+        std::thread::sleep(Duration::from_millis(300));
+        host_keys(&mut rig);
+        rig.screen.key("y", &[]);
+        assert_eq!(host_keys(&mut rig).len(), 1, "the window did not get a key after the page was hidden from its {opened:?}");
+        rig.tell(Tell::Show);
+        rig.tell(Tell::FocusView);
+        rig.wait_page(RECT);
+        std::thread::sleep(Duration::from_millis(300));
+    }
+    assert!(!rig.server.reports("key").iter().any(|k| k == "Ch"), "the page saw a chord's key");
+}
+
+/// A list and a menu open from the keyboard too, where WebKit tells of no event that opened them, and a chord closes them the same way.
+#[test]
+fn a_pages_list_or_menu_opens_from_the_keyboard() {
+    let mut rig = page_with_lists();
+    rig.screen.key("Tab", &[]);
+    let mut want = Vec::new();
+    for (key, mods) in [("space", vec![]), ("F10", vec!["Shift_L"]), ("Menu", vec![])] {
+        rig.screen.key(key, &mods);
+        wait_until(&format!("{key} opened nothing"), || rig.screen.popup_shows());
+        std::thread::sleep(Duration::from_millis(300));
+        rig.screen.key("h", &["Control_L"]);
+        want.push(0);
+        assert_eq!(chords_told(&mut rig), want, "the chord over what {key} opened");
+        wait_until(&format!("what {key} opened stayed"), || !rig.screen.popup_shows());
+    }
+}
+
+/// The keys a list or a menu has a use for stay its own, those that are chords of the window too among them: the arrows and Enter
+/// pick an item, a letter goes to it, and Escape closes it and is not told.
+#[test]
+fn a_pages_list_or_menu_keeps_its_own_keys() {
+    let mut rig = page_with_lists();
+    Opened::List.open(&rig);
+    rig.screen.key("Down", &[]);
+    rig.screen.key("Down", &[]);
+    rig.screen.key("Return", &[]);
+    rig.server.wait_report("picked", |v| v == "three", 10.0);
+    wait_until("the list stayed open after Enter", || !rig.screen.popup_shows());
+    Opened::List.open(&rig);
+    rig.screen.key("f", &[]);
+    rig.screen.key("Return", &[]);
+    rig.server.wait_report("picked", |v| v == "four", 10.0);
+    for opened in [Opened::List, Opened::Menu] {
+        opened.open(&rig);
+        rig.screen.key("Down", &[]);
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(rig.screen.popup_shows(), "an arrow closed the {opened:?}");
+        rig.screen.key("Escape", &[]);
+        wait_until(&format!("Escape did not close the {opened:?}"), || !rig.screen.popup_shows());
+        assert!(chords_told(&mut rig).is_empty(), "the window was told a key of the {opened:?}");
+    }
+    assert!(rig.server.reports("key").is_empty(), "the page saw a key of its list: {:?}", rig.server.reports("key"));
+    // with nothing open Escape is the window's, as before
+    rig.screen.key("Escape", &[]);
+    assert_eq!(chords_told(&mut rig), [1]);
+}
+
+/// A chord held as a list or a menu opens and let go in it, where its release goes, is over: the next press of it is told, with the
+/// list or the menu still open and after it closed.
+#[test]
+fn a_chord_let_go_in_a_pages_list_or_menu_is_told_at_its_next_press() {
+    let mut rig = page_with_lists();
+    let mut want = Vec::new();
+    for opened in [Opened::List, Opened::Menu] {
+        ["Control_L", "h"].iter().for_each(|k| rig.screen.key_event(k, true));
+        want.push(0);
+        assert_eq!(chords_told(&mut rig), want, "the chord before the {opened:?}");
+        rig.screen.key_event("Control_L", false);
+        opened.open(&rig);
+        rig.screen.key_event("h", false);
+        rig.screen.key("h", &["Control_L"]);
+        want.push(0);
+        assert_eq!(chords_told(&mut rig), want, "the chord with the {opened:?} open");
+        wait_until(&format!("the chord did not close the {opened:?}"), || !rig.screen.popup_shows());
+        rig.screen.key("h", &["Control_L"]);
+        want.push(0);
+        assert_eq!(chords_told(&mut rig), want, "the chord after the {opened:?}");
+    }
+}
+
+/// A key held belongs to whoever took its press: Escape held until long after it closed a list, a menu or a calendar is not told to the
+/// window, whose chord it is with nothing open, until it is pressed again.
+#[test]
+fn an_escape_held_over_a_pages_list_is_not_the_windows() {
+    let mut rig = page_with_lists();
+    let mut want = Vec::new();
+    for opened in [Some(Opened::List), Some(Opened::Menu), None] {
+        match opened {
+            Some(opened) => opened.open(&rig),
+            None => {
+                rig.screen.click(400, 50);
+                wait_until("no calendar was drawn", || calendar_shows(&rig));
+            }
+        }
+        rig.screen.key_event("Escape", true);
+        wait_until("Escape closed nothing", || !rig.screen.popup_shows() && !calendar_shows(&rig));
+        std::thread::sleep(Duration::from_millis(1500)); // into the X server's repeats
+        assert_eq!(chords_told(&mut rig), want, "a held Escape was told, {opened:?}");
+        rig.screen.key_event("Escape", false);
+        rig.screen.key("Escape", &[]);
+        want.push(1);
+        assert_eq!(chords_told(&mut rig), want, "the next Escape, {opened:?}");
+    }
+}
+
+/// A list, a menu or a calendar that a busy page opens only after the window hid the page or took the keys does not stand: the window
+/// has the next key, and the page shown again has it, with nothing open over it, and opens it at the next press.
+#[test]
+fn a_list_a_busy_page_opens_late_does_not_take_the_keyboard() {
+    let mut rig = page_with_lists_at("/lists?busy");
+    let presses = [(1, 170, 50), (3, 400, 300), (1, 400, 50)];
+    let commands = [vec![Tell::FocusParent, Tell::Hide], vec![Tell::Hide], vec![Tell::FocusParent]];
+    let mut clicks = 0;
+    for ((button, x, y), taken) in presses.into_iter().flat_map(|p| commands.iter().map(move |c| (p, c))) {
+        let what = format!("button {button} at {x}, {y}, then {taken:?}");
+        rig.server.answer_held(false);
+        rig.screen.click_with(button, x, y);
+        clicks += 1;
+        wait_until("the page was not busy", || rig.server.requests().iter().filter(|r| r.path.starts_with("/held")).count() == clicks);
+        taken.iter().for_each(|c| rig.tell(c.clone()));
+        wait_until("the window did not take the keys", || rig.screen.focus() == rig.xid);
+        host_keys(&mut rig);
+        rig.server.answer_held(true);
+        wait_until("the page stayed busy", || rig.server.reports("answered").len() == clicks);
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(!rig.screen.popup_shows(), "something stands open: {what}");
+        rig.screen.key("y", &[]);
+        assert_eq!(host_keys(&mut rig).len(), 1, "the window did not get a key: {what}");
+        rig.tell(Tell::Show);
+        rig.tell(Tell::FocusView);
+        rig.wait_page(RECT);
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(!calendar_shows(&rig), "a calendar stands over the page shown again: {what}");
+        let typed = rig.server.reports("key").len();
+        rig.screen.key("z", &[]);
+        wait_until(&format!("the page shown again did not get a key: {what}"), || rig.server.reports("key").len() == typed + 1);
+        // the same press again, with none elsewhere on the page between
+        rig.screen.click_with(button, x, y);
+        clicks += 1;
+        wait_until(&format!("the same press opened nothing: {what}"), || rig.screen.popup_shows() || calendar_shows(&rig));
+        std::thread::sleep(Duration::from_millis(300));
+        rig.screen.key("Escape", &[]);
+        wait_until(&format!("Escape did not close it: {what}"), || !rig.screen.popup_shows() && !calendar_shows(&rig));
+    }
+}
+
+/// Reads a corner of the page, over which nothing opens, until told to stop: the times at which it was not the page's color.
+fn black_at(display: String, x: i32, y: i32) -> Poller {
+    let stop = Arc::new(AtomicBool::new(false));
+    let quit = stop.clone();
+    let handle = std::thread::spawn(move || {
+        let (screen, begun, mut bad) = (Screen::open(&display), Instant::now(), Vec::new());
+        while !quit.load(Ordering::SeqCst) {
+            if screen.shot(x, y, 20, 20).count(PAGE) != 400 {
+                bad.push(format!("+{} ms", begun.elapsed().as_millis()));
+            }
+        }
+        bad
+    });
+    Poller { stop, handle: Some(handle) }
+}
+
+/// What the page shows under its date's box is the page alone, or something over it: the calendar.
+fn calendar_shows(rig: &Rig) -> bool {
+    rig.screen.shot(460, 110, 100, 130).count(PAGE) < 6500
+}
+
+/// A date is entered in a page's date box, whose calendar GTK draws inside the page's toplevel: a click opens it under the box, a day
+/// clicked in it is the date, Escape closes it, and what is typed then is the date too. No key is lost after it.
+#[test]
+fn a_date_is_entered_in_a_dates_calendar_or_typed_after_it_closes() {
+    let mut rig = page_with_lists();
+    assert!(!calendar_shows(&rig));
+    for typed in ["2026-01-27", "2026-01-23"] {
+        let picked = rig.server.reports("picked").len();
+        let poller = black_at(rig.xvfb.name.clone(), 700, 450);
+        rig.screen.click(400, 50);
+        wait_until("no calendar was drawn under the date's box", || calendar_shows(&rig));
+        rig.screen.click(510, 190);
+        wait_until("a click on a day entered no date", || rig.server.reports("picked").len() > picked);
+        rig.screen.key("Escape", &[]);
+        wait_until("the calendar stayed on the screen after Escape", || !calendar_shows(&rig));
+        std::thread::sleep(Duration::from_millis(100));
+        let bad = poller.finish();
+        assert!(bad.is_empty(), "black as the calendar opened, took a click or closed: {bad:?}");
+        typed[8..].chars().for_each(|digit| rig.screen.key(&digit.to_string(), &[]));
+        rig.server.wait_report("picked", |v| v == typed, 10.0);
+    }
+    assert!(chords_told(&mut rig).is_empty(), "the window was told a key of the calendar's");
+    rig.screen.key("h", &["Control_L"]);
+    assert_eq!(chords_told(&mut rig), [0]);
+    rig.tell(Tell::FocusParent);
+    rig.tell(Tell::Hide);
+    std::thread::sleep(Duration::from_millis(300));
+    host_keys(&mut rig);
+    rig.screen.key("y", &[]);
+    assert_eq!(host_keys(&mut rig).len(), 1, "the window did not get a key after a date was entered");
+}
+
+/// A text box opens no emoji chooser, which would stay on the screen after it closed: GTK's two keys for it open nothing, and a right
+/// click's menu has no item for it between Select All and the submenu after it (Paste is an item to pick where something was copied, so
+/// the item was the second or the third). What is typed then is the page's.
+#[test]
+fn a_text_box_opens_no_emoji_chooser() {
+    let mut rig = page_with_lists();
+    let around = |rig: &Rig| rig.screen.shot(320, 100, 460, 290).count(PAGE);
+    assert_eq!(around(&rig), 460 * 290);
+    rig.screen.click(100, 417);
+    for (what, key) in [("Ctrl+.", Some("period")), ("Ctrl+;", Some("semicolon")), ("the menu's second item", None), ("the menu's third item", None)] {
+        if let Some(key) = key {
+            rig.screen.key(key, &["Control_L"]);
+        } else {
+            rig.screen.click_with(3, 100, 417);
+            wait_until("no menu opened", || rig.screen.popup_shows());
+            std::thread::sleep(Duration::from_millis(300));
+            for _ in 0..if what.contains("second") { 2 } else { 3 } {
+                rig.screen.key("Down", &[]);
+            }
+            rig.screen.key("Return", &[]);
+        }
+        std::thread::sleep(Duration::from_millis(1000));
+        // the submenu, and its menu
+        for _ in 0..2 {
+            if rig.screen.popup_shows() {
+                rig.screen.key("Escape", &[]);
+                std::thread::sleep(Duration::from_millis(300));
+            }
+        }
+        assert_eq!(around(&rig), 460 * 290, "{what} opened something over the page");
+        let typed = rig.server.reports("key").iter().filter(|k| *k == "z").count();
+        rig.screen.key("z", &[]);
+        wait_until(&format!("the page did not get a letter after {what}"), || rig.server.reports("key").iter().filter(|k| *k == "z").count() == typed + 1);
+    }
+    assert!(chords_told(&mut rig).is_empty());
+}
+
+/// The words over a box a form needs filled in are drawn, as the calendar is: they are the same kind of thing of GTK's.
+#[test]
+fn a_form_says_which_box_is_to_be_filled_in() {
+    let rig = page_with_lists();
+    let page = |rig: &Rig| rig.screen.shot(20, 340, 300, 55).count(PAGE);
+    assert_eq!(page(&rig), 300 * 55);
+    rig.screen.click(270, 417);
+    wait_until("no words were drawn over the box", || page(&rig) < 300 * 55 - 1000);
+}
+
+/// A date's calendar has every key too: a chord of the window's closes it and is told once, one with an arrow too, which enters no
+/// date; the arrows alone, Space and Escape are its own. That it is closed is told by Escape, which is the window's then.
+#[test]
+fn a_window_chord_closes_a_dates_calendar_which_keeps_its_own_keys() {
+    let mut rig = page_with_lists();
+    let mut want = Vec::new();
+    let open = |rig: &Rig| {
+        rig.screen.click(400, 50);
+        std::thread::sleep(Duration::from_millis(600));
+    };
+    for (key, index) in [("h", 0), ("Left", 3), ("h", 0)] {
+        open(&rig);
+        rig.screen.key(key, &["Control_L"]);
+        std::thread::sleep(Duration::from_millis(400));
+        rig.screen.key("Escape", &[]);
+        want.extend([index, 1]);
+        assert_eq!(chords_told(&mut rig), want, "a chord, and Escape after it, with a calendar open");
+    }
+    open(&rig);
+    let picked = rig.server.reports("picked").len();
+    assert_eq!(picked, 0, "a chord entered a date");
+    rig.screen.key("Right", &[]);
+    rig.screen.key("space", &[]);
+    wait_until("the calendar picked no day", || rig.server.reports("picked").len() > picked);
+    rig.screen.key("Escape", &[]);
+    assert_eq!(chords_told(&mut rig), want, "the window was told a key of the calendar's");
+    std::thread::sleep(Duration::from_millis(400));
+    rig.screen.key("Escape", &[]);
+    want.push(1);
+    assert_eq!(chords_told(&mut rig), want, "the calendar stayed open after its Escape");
+}
+
+/// A page hidden by the window while its list or menu is open leaves nothing open and no hold on the keyboard, whichever of its two
+/// commands the window sends.
+#[test]
+fn a_page_hidden_with_its_list_open_lets_go_of_the_keyboard() {
+    let mut rig = page_with_lists();
+    let commands = [vec![Tell::FocusParent, Tell::Hide], vec![Tell::Hide], vec![Tell::FocusParent]];
+    for (opened, taken) in [Opened::List, Opened::Menu].into_iter().flat_map(|o| commands.iter().map(move |c| (o, c))) {
+        opened.open(&rig);
+        taken.iter().for_each(|c| rig.tell(c.clone()));
+        wait_until(&format!("the {opened:?} stayed open over a hidden page"), || !rig.screen.popup_shows());
+        std::thread::sleep(Duration::from_millis(300));
+        host_keys(&mut rig);
+        rig.screen.key("y", &[]);
+        assert_eq!(host_keys(&mut rig).len(), 1, "the window did not get a key after the page was hidden with its {opened:?} open");
+        rig.tell(Tell::Show);
+        rig.tell(Tell::FocusView);
+        rig.wait_page(RECT);
+        std::thread::sleep(Duration::from_millis(300));
+    }
+}
+
 /// A navigation off the granted origin, a new window and a download are refused and told to the window with their
 /// addresses when a person started them; none of them reaches the network, and none replaces the page.
 #[test]

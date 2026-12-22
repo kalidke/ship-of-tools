@@ -47,8 +47,10 @@ the role explicitly:
 Plus `--version vX.Y.Z` to pin a release (default: latest), `--prefix <dir>` to
 relocate the install, `--no-service` on backend roles when something else
 supervises `sotd`,
-`--hub <ssh-alias>` to copy the hub's `~/.config/sot/hosts.toml` to this
-machine first (for a machine that does not share the hub's home directory),
+`--hub <hub-name>` to copy the hub's `~/.config/sot/hosts.toml` to this
+machine first (for a machine that does not share the hub's home directory; the
+name must be the one that file gives the hub, and ssh here must reach the hub by
+it),
 and `--force-role-change` (see the next section).
 
 If `~/.config/sot/hosts.toml` already names this host, that entry decides
@@ -96,7 +98,7 @@ an install whose record names the systemd unit. Either refusal comes before it
 writes anything under `~/.local/share/sot` or `~/.local/bin`. The remedy for
 the first is to declare the host in `hosts.toml` (`frontend` for a machine that
 runs a window) and re-run; a machine with a home of its own is declared in the
-hub's `hosts.toml` and re-runs with `--hub <hub alias>`, which fetches it. The
+hub's `hosts.toml` and re-runs with `--hub <the hub's name in it>`, which fetches it. The
 remedy for the second is to drop `--no-service`. `--force-role-change`
 overrides either refusal, for a machine whose own role changed.
 
@@ -344,7 +346,11 @@ check, pinning a version, and rolling back are in
   under X11 (the home page, a web page in the preview pane and the Projects overview); under Wayland the window shows none. It needs `libwebkit2gtk-4.1-0` (Ubuntu 22.04 and newer have the
   package, which brings GTK 3). The installer does not install it and does not need it: an install without it is
   whole, and the helper then ends with the loader's message naming a missing library.
-- **Windows**: frontend only, against a Linux backend.
+- **Windows x86_64**: the window, and a daemon of this computer's own, which the launcher starts with the window and which
+  runs sessions here (Claude Code, Codex or a plain shell) and their Julia REPLs. The window shows the sessions of a Linux
+  backend beside them. Not supported: a Windows computer as a headless server (`--be-only` is for Linux), and starting a
+  session on it from another computer. What a Codex session needs here, and what of it has not been checked in an installed
+  one, is in [Codex on Windows](../guide/codex-windows.md).
 - **macOS (Apple Silicon)**: experimental; the tested use is a frontend
   against a Linux backend (`--backend`) — the other roles install but agent
   sessions on a Mac backend are not supported yet. No agent session has run
@@ -355,7 +361,7 @@ check, pinning a version, and rolling back are in
   signal, end its processes as designed).
 
 - **linux-x86_64** or **macos-aarch64** release artifacts (a
-  **windows-x86_64** zip also ships for the Windows frontend path below).
+  **windows-x86_64** zip ships for the Windows installer below).
 - **git**, **curl**, **tar** and **jq**. The comm scripts read and write
   JSON with jq, so the installer stops without it and names the command that
   installs it (`sudo apt-get install jq`, or `brew install jq` on macOS).

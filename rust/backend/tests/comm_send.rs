@@ -131,13 +131,11 @@ fn write_sleeping_claude(dir: &Path) {
     sot_platform::test_exec::write_executable(&dir.join("claude"), "#!/bin/sh\nexec sleep 600\n");
 }
 
-/// An idle row's handle has a stale entry. Its daemon stamps `last_seen` while the row runs, so a send
-/// is filed, even with that daemon down: liveness is the registry's one fact, not a question for a daemon.
-#[tokio::test]
-async fn an_idle_row_stays_live_while_its_daemon_is_down() {
-    let _serial = SERIAL.lock().await;
+/// A Ready row of a sleeping `claude` that holds `m4-idle`, whose entry its daemon has stamped live: its daemon and the
+/// scripts, a connection with its next request id, and the row's id.
+async fn idle_row(tag: &str) -> (Staged, Conn, u64, String) {
     assert!(sot_capsule_exe().is_file(), "{CAPSULE_EXE_NAME} not found next to sotd — build it first (cargo build -p sot-capsule --bin sot-capsule)");
-    let env = Env::new("cs2");
+    let env = Env::new(tag);
     let stub_dir = env._tmp.path().join("stubbin");
     write_sleeping_claude(&stub_dir);
     env.spawn_sotd_with_path_and_env(&stub_dir, &[]);
@@ -171,6 +169,57 @@ async fn an_idle_row_stays_live_while_its_daemon_is_down() {
         assert!(Instant::now() < deadline, "the daemon never stamped the running row's handle (last_seen {seen})");
         tokio::time::sleep(Duration::from_millis(250)).await;
     }
+    (b, conn, next_id, ws)
+}
+
+/// The row's last activity in the list, which the window's recent order sorts by.
+async fn active_at(conn: &mut Conn, next_id: &mut u64, ws: &str) -> String {
+    let list = call(conn, *next_id, op::WORKSPACE_LIST, serde_json::json!({})).await.payload;
+    *next_id += 1;
+    let rows = list["workspaces"].as_array().expect("rows");
+    rows.iter().find(|r| r["workspace_id"] == ws).expect("the row")["active_at"].as_str().expect("its last activity").to_string()
+}
+
+/// A send files its line in a process of its own, and the row it is filed to is placed at the line's time by its daemon,
+/// though nothing is typed into it (this `claude` draws no prompt). A send that fails files nothing and moves nothing.
+#[tokio::test]
+async fn a_filed_send_moves_its_session_and_a_failed_one_does_not() {
+    let _serial = SERIAL.lock().await;
+    let (b, mut conn, mut next_id, ws) = idle_row("cs3").await;
+    let looked = b.env.holds.arm("comm.wake.looked").key("m4-idle").hold(0);
+    let before = active_at(&mut conn, &mut next_id, &ws).await;
+    let inbox = b.env.comm_root.join("inbox");
+    std::fs::create_dir_all(&inbox).expect("mkdir inbox");
+    let lock = std::fs::OpenOptions::new().read(true).append(true).create(true).open(inbox.join("m4-idle.lock")).expect("open the lock");
+    lock.lock().expect("hold the inbox lock");
+    let failed = b.script("comm-send.sh", &["@m4-idle", "never filed"]);
+    assert_eq!(failed.status.code(), Some(1), "{failed}");
+    drop(lock);
+    looked.reached_async(looked.arrivals() + 1).await;
+    assert_eq!(active_at(&mut conn, &mut next_id, &ws).await, before, "a send that failed moved the row");
+
+    // The line's second is later than the row's own time, so that time is the line's and no other's.
+    while stamp(0) <= before {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let sent = b.script("comm-send.sh", &["@m4-idle", "filed"]);
+    assert_eq!(sent.status.code(), Some(0), "{sent}");
+    let text = std::fs::read_to_string(inbox.join("m4-idle.jsonl")).expect("inbox");
+    let line: serde_json::Value = serde_json::from_str(text.lines().next().unwrap()).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while active_at(&mut conn, &mut next_id, &ws).await != line["ts"] {
+        assert!(Instant::now() < deadline, "the row was not placed at its mail's time, {}", line["ts"]);
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    b.env.kill_daemon_bounded().await;
+}
+
+/// An idle row's handle has a stale entry. Its daemon stamps `last_seen` while the row runs, so a send
+/// is filed, even with that daemon down: liveness is the registry's one fact, not a question for a daemon.
+#[tokio::test]
+async fn an_idle_row_stays_live_while_its_daemon_is_down() {
+    let _serial = SERIAL.lock().await;
+    let (b, ..) = idle_row("cs2").await;
     b.env.kill_daemon_bounded().await;
 
     let sent = b.script("comm-send.sh", &["@m4-idle", "while its daemon is down"]);

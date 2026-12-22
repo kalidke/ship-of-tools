@@ -13,7 +13,7 @@
 #
 # ADR 0042 L2b design E, topology plan (lane D): `sotd topology plan
 # [--self <host>]` (scripts/sot-hosts.sh's `sot_topology_plan`) is read
-# once early and again right before the frontend launches, so a box whose
+# once, right before the frontend launches and after any rebuild, so a box whose
 # `sotd` was only just built by this same launch still gets its dial set.
 # $SOT_HOST_NAME/$SOT_HOST are read only as the name both sotd calls take
 # as --hub: which hub `sotd topology sync` targets when this box's own
@@ -102,15 +102,12 @@ resolve_local_sotd_bin() {
     fi
 }
 
-# read_topology_plan: (re)resolves the local sotd binary, SYNCS, then
-# (re)runs sot_topology_plan into $PLAN. Called once, early (steps 1-2b
-# below need it), and AGAIN after the freshness rebuild (step 3) --
-# ordering risk (review): a brand-new box has no sotd built yet at
-# the first call, so an early-only read would leave the frontend's --dial
-# args permanently empty on the very first launch. The second call, right
-# before the frontend actually launches, picks up a binary the rebuild
-# below may have just produced -- a fresh box needs exactly one launch,
-# not two.
+# read_topology_plan: resolves the local sotd binary, SYNCS, then
+# runs sot_topology_plan into $PLAN. Called once, after the freshness
+# rebuild (step 3) -- ordering risk (review): a brand-new box has no sotd
+# built yet before it, so an earlier read would leave the frontend's --dial
+# args empty on the very first launch. Never twice: a sync is an ssh login,
+# and a hub that does not answer holds each one for ssh's ConnectTimeout.
 #
 # Sync BEFORE plan, never the other way around (matches
 # launch-sot.ps1's Update-SotTopologyPlan): `plan` needs this box listed
@@ -139,7 +136,6 @@ read_topology_plan() {
         PLAN=""
     fi
 }
-read_topology_plan
 
 # 1-2b. Reaching a host that is not this box's own daemon means spawning
 # an ssh child (C3, isolation-plan.md §3) -- there is nothing left for
@@ -155,9 +151,9 @@ read_topology_plan
 # REBUILD, and only when that pull succeeded (SOT_LAUNCH_REBUILD) so
 # exactly one build runs in the final exec. sot-backend is built alongside
 # sot-frontend now (ordering risk, above): it's the only source of a local
-# `sotd` for read_topology_plan's re-read below, on a box with no release
+# `sotd` for read_topology_plan below, on a box with no release
 # install. FAIL-OPEN: a broken build warns and launches with whatever
-# plan/binary already existed.
+# binary already existed.
 if [ "${SOT_LAUNCH_REBUILD:-0}" = 1 ] && [ "$no_update" != 1 ]; then
     unset SOT_LAUNCH_REBUILD || true
     cargo build --release -p sot-frontend -p sot-backend --manifest-path "$REPO/rust/Cargo.toml" \

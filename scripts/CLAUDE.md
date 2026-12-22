@@ -422,7 +422,7 @@ Guarantees, each with the mechanism it rests on. Install:
   (`install/pair.rs`, one code for all systems: `version.query` to the endpoint `dial_topology` gives, within
   `SSH_LOGIN_BOUND`): an answer is a line with the version it runs, and no answer is ONE STEP LEFT, never FAIL, naming
   the server, why, and what to do there, since the window's computer may be installed first. Where the daemon answers
-  and the server holds a file this computer did not take (its hub is a name ssh here does not know, or it does not
+  and the server holds a file this computer did not take (it gives its hub another name than the one it was asked by, or it does not
   parse), that is the step. A server's file that leaves this computer out is `FAIL: enroll`, which says that the window
   goes on dialing that server and shows none of the group's others. No install passes on a window left with no server it was
   asked to dial: a `hosts.toml` here that gives it no dial, where the sync could not mend it, is `FAIL: enroll` on every
@@ -604,6 +604,13 @@ Launch (`launch-sot.sh`, the rendered `sot-launch`, `lib/sot-daemon.sh`, `launch
   says first, before any pull, that a box should run a release and how to install one
   (`agents/tests/test-launcher-main-notice.sh`; the PowerShell launcher has the same note in its prelude, and no test
   executes it, locally or hosted), and carries on.
+- A start reads the topology once, one `sotd topology sync` and then one plan, after any build, since a
+  checkout's first build has nothing to read with before it: a sync is an ssh login, and a hub that does not answer holds
+  it for ssh's `ConnectTimeout`. The Windows launcher then makes one login of its own to the hub, or to the server the
+  environment names, which starts that computer's daemon if it is down (`Update-SotRemoteDial`), so a computer that does
+  not answer holds it twice. A converge does the same after its pass. Tests: `tests/test-topology-plan.sh`, the real
+  launcher over a stand-in `sotd` that logs its calls, and section 7 of `tests/test-topology-plan.ps1`, which reads the
+  Windows launcher as a syntax tree.
 - It keeps this computer's daemon only when it runs the launch's version, unless a window holds it (`sotd
   same-version` exit 4); one launcher per user; on Windows no window spawns without a lease held across the gap.
 - A launch that replaces a daemon says what the replace ends, from the lines of its own `sotd update repls`

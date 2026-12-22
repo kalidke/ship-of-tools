@@ -177,7 +177,7 @@ cat ~/.local/bin/sot-launch 2>/dev/null                 # does an existing launc
     machine that runs a window, `daemon` for one other machines dial) and
     re-run, or, on a home several hosts share, run the installer on a host it
     already declares. A machine with a home of its own is declared in the
-    hub's `hosts.toml` and re-runs with `--hub <hub alias>`, which fetches it;
+    hub's `hosts.toml` and re-runs with `--hub <the hub's name in it>`, which fetches it;
   - `--no-service` over a `systemd` record: drop `--no-service`;
   - `hosts.toml` cannot be read: fix it (`sotd topology status` names the line).
 
@@ -210,7 +210,7 @@ the install command. Never add it to get past an error you did not understand.
 For (b): the alias is a plain name (lower case letters, digits, `.`, `_` and
 `-`). The installer refuses any other, such as `me@host` or one with a capital
 letter; a `Host` entry in `~/.ssh/config` gives the server a plain one.
-Verify key-based SSH first — `ssh -o BatchMode=yes <alias> true`.
+Verify key-based SSH first: `ssh -o BatchMode=yes <alias> true`.
 If it fails, walk the human through `ssh-keygen` + `ssh-copy-id`, then
 recheck. The *remote* machine also needs a `--be-only` install (offer to do
 it over SSH after this one). Until it has one, this install ends `ONE STEP LEFT`
@@ -251,7 +251,8 @@ A Windows computer that already holds Ship of Tools files but no `install.json` 
 start, an old `sot.exe` alone in `%LOCALAPPDATA%\sot\bin`) is not a fresh install: follow `docs/UPDATE-AGENT.md`
 step 1, which owns that case. What follows is for a Windows computer with neither.
 
-Windows is a first-class *frontend* host (the backend stays on Linux). `scripts\install.ps1` is the whole install, and
+A Windows computer runs the window and a daemon of its own, which runs sessions there; the headless server role stays on
+Linux, and this section connects the two. `scripts\install.ps1` is the whole install, and
 the update (`docs/UPDATE-AGENT.md`). A fresh box has no checkout yet, so fetch the installer of the latest stable release
 (`<tag>`) and run it with no version; it takes the latest stable release itself:
 
@@ -284,7 +285,8 @@ when one is missing, on a fresh install and on an update alike.) What it does, s
    the daemon has no TCP listener, and reaching it means the frontend spawning its own `ssh` child and speaking the
    protocol over its stdio (C3, `docs/src/concepts/transport.md`); browser pages (Pluto, docs, video, WGLMakie) ride that
    same child through the daemon proxy (ADR 0035).
-4. **hosts.toml** is never hand-written on this box: `-Hub` names the hub's ssh alias once, install.ps1 records it in
+4. **hosts.toml** is never hand-written on this box: `-Hub` names the hub's ssh alias once (a group's file is taken only when that is the
+   name the file gives the hub), install.ps1 records it in
    `install.json` and runs the first `sotd topology sync --hub`, and the launcher refreshes the file from the hub on every
    launch (`%LOCALAPPDATA%\sot\config\hosts.toml`, or `$SOT_HOSTS`). The `hub = "..."` / `[host.<name>]` grammar is written
    once, on the hub, for a group of more than this box and one server, per `docs/src/start/setup.md` ("hosts.toml, the declared topology") or by the `/sot-setup` skill.
@@ -498,7 +500,7 @@ top line of the nav pane always shows the pane-switch keys.**
 | `ssh ... doesn't work` during (b) | no key auth → `ssh-copy-id` then re-run |
 | dirty-checkout refusal on upgrade | the human edited `repo/current` → `git -C ... stash` (or commit), re-run |
 | ssh to `<host>` fails | read its own stderr line in the host row (C3 — the ssh child's own complaint, e.g. a refused key, is the diagnosis) |
-| `topology sync failed: no hosts.toml ... yet: pass --hub <alias>` | the box never had its first sync (fresh install without `-Hub`, or migrated off a checkout whose `.sot\hosts.toml` is no longer read) → `sotd topology sync --hub <alias>` (or re-run `install-shortcut.ps1 -Hub <alias>`), then relaunch |
+| `topology sync failed: no hosts.toml ... yet: pass --hub <alias>` | the box never had its first sync (fresh install without `-Hub`, or migrated off a checkout whose `.sot\hosts.toml` is no longer read) → `sotd topology sync --hub <the hub's name>` (or re-run `install-shortcut.ps1 -Hub <the hub's name>`), then relaunch |
 | backend socket missing | old TCP-based service unit or failed daemon start → reinstall/restart the socket-based `sotd.service` |
 | Julia instantiate fails "project and manifest are out of sync" (often naming a stdlib, e.g. `Sockets`) | stale `Manifest.toml` from a previous install left in the checkout's env dirs → re-run the installer (it drops stale manifests since 2026-08-11); manual fix: `rm ~/.local/share/sot/repo/current/julia/{kernel,repl,pluto}/Manifest.toml` and re-run |
 | Julia instantiate slow on first run | normal (precompilation); minutes, once |

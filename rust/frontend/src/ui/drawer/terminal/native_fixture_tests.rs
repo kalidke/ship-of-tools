@@ -57,10 +57,10 @@ impl State {
         if cfg!(windows) { return Ok(()); }
         let (focus, set) = (self.focus_prompts.focus(), self.settings.terminal_shell.replace(shell.into()));
         self.term_close();
-        self.term_drawer = TerminalDrawer::new(None);
+        self.term_drawer = TerminalDrawer::new();
         let result = body(self);
         self.term_close();
-        self.term_drawer = TerminalDrawer::new(None);
+        self.term_drawer = TerminalDrawer::new();
         self.settings.terminal_shell = set;
         self.status.clear();
         self.set_focus(focus);
@@ -185,6 +185,71 @@ impl State {
             Ok(())
         });
         let _ = std::fs::remove_dir_all(&folder);
+        result
+    }
+    /// The folder the drawer's shell is in, which the shell itself writes to `told`.
+    fn term_folder_told(&mut self, told: &std::path::Path, word: &str) -> Result<std::path::PathBuf> {
+        self.term_drawer.type_input(format!("pwd -P > '{}'\r", told.display()).as_bytes());
+        self.term_answers(word)?;
+        Ok(std::fs::read_to_string(told)?.trim_end().into())
+    }
+
+    /// A new shell starts in the project folder of the session shown, where that session is this computer's and the
+    /// folder is there; else in the home folder. A shell that runs stays where it is, whichever session is shown.
+    pub(in crate::ui) fn a_new_shell_starts_in_the_folder_of_the_session_shown(&mut self) -> Result<()> {
+        if cfg!(windows) { return Ok(()); }
+        let base = std::env::temp_dir().canonicalize()?.join(format!("sot-term-folder-{}", std::process::id()));
+        for name in ["one", "two", "launcher"] { std::fs::create_dir_all(base.join(name))?; }
+        let home = std::path::PathBuf::from(std::env::var("HOME")?).canonicalize()?;
+        let (here, far) = ("<host-here>".to_string(), "<host-far>".to_string());
+        let (here_tx, _here_rx) = tokio::sync::mpsc::unbounded_channel();
+        let (far_tx, _far_rx) = tokio::sync::mpsc::unbounded_channel();
+        self.conns = vec![(here.clone(), here_tx), (far.clone(), far_tx)];
+        self.hosts.host_resolved_dial.insert(here.clone(), ResolvedDial::Local);
+        self.hosts.host_resolved_dial.insert(far.clone(), ResolvedDial::Relay(base.join("relay.sock")));
+        let row = |slug: &str, folder: &str| {
+            let mut row = ws_info(slug, &format!("{slug}-session"));
+            row.project_root = base.join(folder).display().to_string();
+            row
+        };
+        let mut default = row("default", "two");
+        default.is_default = true;
+        default.agent = "none".into();
+        self.on_workspaces(here.clone(), vec![default.clone(), row("s1", "one"), row("s2", "two"), row("s3", "not-there")]);
+        self.on_workspaces(far.clone(), vec![default, row("f1", "one")]);
+        let go = |s: &mut State, host: &HostKey, slug: &str| s.switch_to_workspace(host.clone(), Some(slug.into()), None, true);
+        let told = base.join("told");
+        let result = self.with_term_shell("sh", |s| {
+            let again = |s: &mut State, word: &str| -> Result<std::path::PathBuf> {
+                s.term_exit()?;
+                s.term_close();
+                s.term_key();
+                s.term_folder_told(&told, word)
+            };
+            go(s, &here, "s1");
+            s.term_key();
+            let first = s.term_folder_told(&told, "first")?;
+            go(s, &here, "s2");
+            s.term_key();
+            let kept = s.term_folder_told(&told, "kept")?;
+            let new = again(s, "new")?;
+            go(s, &here, "s3");
+            s.term_key();
+            let missing = again(s, "missing")?;
+            go(s, &far, "f1");
+            s.term_key();
+            let on_far = again(s, "far")?;
+            // The default row with no agent: no session is shown.
+            s.selected.select_for_test(here.clone(), None);
+            let none = again(s, "none")?;
+            let seen = [first, kept, new, missing, on_far, none];
+            let want = [base.join("one"), base.join("one"), base.join("two"), home.clone(), home.clone(), home];
+            anyhow::ensure!(seen == want, "the shell's folder (s1 shown, still that shell under s2, a new one under s2, a \
+                session whose folder is not there, one on another computer, no session): {seen:?}, not {want:?}");
+            Ok(())
+        });
+        for host in [&here, &far] { self.hosts.host_resolved_dial.remove(host); }
+        let _ = std::fs::remove_dir_all(&base);
         result
     }
 }

@@ -854,7 +854,7 @@ fn selection_drag_preserves_press_extend_release_rules() {
     assert!(p.press(Some((0, 0))));
     select(&mut p, "h", "row", Instant::now(), 2);
     p.sync_size((90, 30));
-    assert_eq!(p.selection(), Some(((0, 0), (0, 0))), "switch and resize keep selection");
+    assert_eq!(p.selection(), Some(((0, 0), (0, 0))), "a switch and a first size keep selection");
 }
 
 #[test]
@@ -1638,4 +1638,47 @@ fn a_switch_parks_a_tail_ask_on_the_tail_whatever_arrived() {
     assert!(back(&p) > 0);
     select(&mut p, "h", "b", t, 2);
     assert_eq!(p.pane_hold.as_ref().expect("the departing screen").0.scrollback(), 0);
+}
+
+/// A larger text size gives the pane fewer rows and columns, and the smaller one gives them back: the newest lines and the
+/// prompt stay painted through both, and the oldest are one scroll up.
+#[test]
+fn a_text_size_change_keeps_the_newest_lines_painted() {
+    let t = Instant::now();
+    let mut p = Pane::new(None);
+    ready(&mut p, "h", "row", format!("{}$ ", history(60)).as_bytes(), t);
+    p.sync_size((80, 24));
+    let before = pixels(&mut p).1;
+    assert!(before.starts_with("line 37\n") && before.ends_with("line 59\n$ "), "{before:?}");
+    p.sync_size((74, 22));
+    let larger = pixels(&mut p).1;
+    assert!(larger.starts_with("line 39\n") && larger.ends_with("line 59\n$ "), "{larger:?}");
+    p.sync_size((80, 24));
+    assert_eq!(pixels(&mut p).1, larger, "the rows that came back are blank ones below");
+    p.wheel(2, t, ZERO);
+    assert!(pixels(&mut p).1.starts_with("line 37\n"), "the oldest lines are in the scrollback");
+}
+
+/// A selection is cells, so it is dropped where a new size puts other text under them: fewer rows, or a view scrolled back
+/// that snaps to the live tail. More rows and another width leave each row where it is, and the selection with it.
+#[test]
+fn a_selection_never_copies_text_a_resize_moved_under_it() {
+    let t = Instant::now();
+    let selected = |size: (u16, u16), back: i32| {
+        let mut p = Pane::new(None);
+        ready(&mut p, "h", "row", format!("{}$ ", history(60)).as_bytes(), t);
+        p.sync_size((80, 24));
+        p.wheel(back, t, ZERO);
+        p.press(Some((5, 0)));
+        p.extend_drag(Some((5, 6)));
+        let before = p.copy_text(80, false);
+        assert_eq!(before.as_deref(), Some(if back == 0 { "line 42" } else { "line 38" }));
+        p.sync_size(size);
+        (p.selection().is_some(), p.copy_text(size.0, false).is_none_or(|now| Some(now) == before))
+    };
+    assert_eq!(selected((80, 22), 0), (false, true), "fewer rows");
+    assert_eq!(selected((74, 22), 0), (false, true), "a larger text size");
+    assert_eq!(selected((80, 30), 4), (false, true), "a view scrolled back");
+    assert_eq!(selected((80, 30), 0), (true, true), "more rows");
+    assert_eq!(selected((74, 24), 0), (true, true), "another width");
 }

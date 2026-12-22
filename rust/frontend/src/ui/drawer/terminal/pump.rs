@@ -18,6 +18,17 @@ impl State {
         }
     }
 
+    /// Where a new shell starts: the project folder of the session shown, when that session is this computer's; the spawn
+    /// itself takes the home folder for none, and for one that is not there. A far session's folder is never looked for
+    /// here, where one of the same name could be another's.
+    fn terminal_folder(&self) -> Option<std::path::PathBuf> {
+        let host = self.selected.host();
+        if !matches!(self.hosts.host_resolved_dial.get(host), Some(ResolvedDial::Local)) { return None; }
+        let slug = self.selected.workspace_id().as_deref();
+        let row = self.row_directory.rows(host)?.iter().find(|row| slug.map_or(row.is_default, |slug| row.slug == slug))?;
+        (!row.is_inert_anchor()).then(|| std::path::PathBuf::from(&row.project_root))
+    }
+
     /// The status line's words for a shell that has ended, with the drawer's own key.
     fn shell_ended(&self) -> String {
         format!("the terminal's shell has ended · close and reopen the drawer ({}) for a new one", self.bindings.first_label(Action::ToggleTerminalDrawer))
@@ -33,7 +44,7 @@ impl State {
             if !self.term_drawer.is_spawned() {
                 let shell = crate::ui::drawer::terminal::pty::resolve_shell(self.settings.terminal_shell.as_deref());
                 let wake = self.wake.clone();
-                match self.term_drawer.spawn(&shell, Box::new(move || wake.wake())) {
+                match self.term_drawer.spawn(&shell, self.terminal_folder().as_deref(), Box::new(move || wake.wake())) {
                     Ok(()) => {
                         tracing::info!(program = %shell.program, "local terminal spawned");
                     }

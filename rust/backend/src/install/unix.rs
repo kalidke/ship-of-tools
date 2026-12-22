@@ -286,7 +286,7 @@ fn decide(opts: Options, prefix: PathBuf, home: PathBuf) -> Result<Plan, Stop> {
         Gate::Unresolvable(why) => return Err(Stop::new(2, why)),
     }
     if let Gate::Refuse(why) = role::host(topo_readable, topo_role.is_some_and(|r| r.daemon), &prefix, opts.force_role_change) {
-        println!("       Declare this host in hosts.toml (frontend for a machine that runs a window, daemon for one other machines dial; a machine with a home of its own is declared in the hub's hosts.toml and re-runs with --hub <hub alias> to fetch it) and re-run, or run the installer on a host hosts.toml already declares. --force-role-change overrides this check.");
+        println!("       Declare this host in hosts.toml (frontend for a machine that runs a window, daemon for one other machines dial; a machine with a home of its own is declared in the hub's hosts.toml and re-runs with --hub <the hub's name in it> to fetch it) and re-run, or run the installer on a host hosts.toml already declares. --force-role-change overrides this check.");
         return Err(Stop::new(2, why));
     }
     let service = role::service_record(!macos, resolved.daemon, no_service);

@@ -454,6 +454,8 @@ impl State {
             s.projects_press(event_loop, Key::Character("p".into()), false);
             anyhow::ensure!(s.nav.mode() == Mode::Projects, "p in the Files tree: {:?}", s.nav.mode());
             anyhow::ensure!(s.nav_cursor.take_pin().is_none(), "p pinned a row");
+            // Four letters within a second, not all alike, are a sentence for the agent: this press comes later.
+            s.typing_burst.reset();
             s.projects_press(event_loop, Key::Character("p".into()), true);
             anyhow::ensure!(s.nav.mode() == Mode::Projects && s.nav_cursor.take_pin().is_none(), "Shift+p in the Projects tree: {:?}", s.nav.mode());
             Ok(())
