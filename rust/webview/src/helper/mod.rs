@@ -63,9 +63,10 @@ struct Page {
     ended: Cell<bool>,
     /// The hardware key of the chord last told, while it is held: its repeats are taken and not told again.
     held: Cell<u16>,
-    /// The keys that were down when the keyboard came to the view (a bit for each hardware key), until each is released: a
-    /// press of one is the person's earlier press going on, and is taken and not told as a chord.
-    down_at_focus: Cell<[u8; 32]>,
+    /// The keys whose press was not the page's, until each is released (a bit for each hardware key): those that were down when the
+    /// keyboard came to the view, and those a list of the page's took. A press of one is the person's earlier press going on, and is
+    /// taken and not told as a chord.
+    begun_elsewhere: Cell<[u8; 32]>,
     /// The X time of the newest press WebKit was given, and whether the press now with it is that one, given for the first time.
     newest_press: Cell<Option<u32>>,
     first_time: Cell<bool>,
@@ -94,21 +95,37 @@ impl Page {
         self.chords.iter().position(|taken| *taken == chord)
     }
 
-    /// The window is told of its chord at the press that begins it: not at a repeat of a held key, nor at a press of one that was down
-    /// before the view had the keys.
+    /// The window is told of its chord at the press that begins it: not at a repeat of a held key, nor at a press of one begun elsewhere.
     fn tell_chord(&self, index: usize, key: &gtk::gdk::EventKey, first: impl FnOnce()) {
         let code = key.hardware_keycode();
-        let begun_elsewhere = self.down_at_focus.get()[code as usize / 8] >> (code % 8) & 1 == 1;
+        let begun_elsewhere = self.begun_elsewhere.get()[code as usize / 8] >> (code % 8) & 1 == 1;
         if !begun_elsewhere && self.held.replace(code) != code {
             first();
             say(&Event::Chord(index));
         }
     }
 
+    /// The press of a key went to a list of the page's.
+    fn pressed_in_list(&self, code: u16) {
+        let mut keys = self.begun_elsewhere.get();
+        keys[code as usize / 8] |= 1 << (code % 8);
+        self.begun_elsewhere.set(keys);
+    }
+
+    /// The release ends the hold of a key.
+    fn released(&self, code: u16) {
+        let mut keys = self.begun_elsewhere.get();
+        keys[code as usize / 8] &= !(1 << (code % 8));
+        self.begun_elsewhere.set(keys);
+        if self.held.get() == code {
+            self.held.set(0);
+        }
+    }
+
     /// Forgets the keys not in `down`: their release went elsewhere.
     fn only_down(&self, down: [u8; 32]) {
-        let was = self.down_at_focus.get();
-        self.down_at_focus.set(std::array::from_fn(|i| was[i] & down[i]));
+        let was = self.begun_elsewhere.get();
+        self.begun_elsewhere.set(std::array::from_fn(|i| was[i] & down[i]));
         let held = self.held.get() as usize;
         if down[held / 8] >> (held % 8) & 1 == 0 {
             self.held.set(0);
@@ -262,17 +279,6 @@ impl Live {
         wk.connect_local("key-press-event", true, move |args| {
             let (Ok(view), Ok(event)) = (args[0].get::<gtk::Widget>(), args[1].get::<gtk::gdk::Event>()) else { return Some(false.to_value()) };
             Some((passed.first_time.get() && view.event(&event)).to_value())
-        });
-        // The release ends the hold; so does the keyboard moving between the view and the window, where it would not come.
-        let held = page.clone();
-        wk.connect_key_release_event(move |_, key| {
-            if held.held.get() == key.hardware_keycode() {
-                held.held.set(0);
-            }
-            let mut down = held.down_at_focus.get();
-            down[key.hardware_keycode() as usize / 8] &= !(1 << (key.hardware_keycode() % 8));
-            held.down_at_focus.set(down);
-            glib::Propagation::Proceed
         });
         // A press in the page is a person going to type there: the keyboard goes to the page, as the window's own call gives it.
         // The window is told of each press, once: GTK follows a second press of a double click with a pseudo event of its own.
@@ -469,7 +475,7 @@ impl Live {
             if self.holds != self.told {
                 self.told = self.holds;
                 self.page.held.set(0);
-                self.page.down_at_focus.set(if self.holds { self.take_keys() } else { [0; 32] });
+                self.page.begun_elsewhere.set(if self.holds { self.take_keys() } else { [0; 32] });
                 if !self.holds {
                     self.keys(false);
                 }
@@ -607,26 +613,32 @@ impl Opened {
     }
 }
 
-/// A press before GTK gives it to a widget; whether it ends here. While the page has something open that has every key, a chord of the
-/// window's that it has no use for closes it and is told, as from the page.
+/// A key before GTK gives it to a widget; whether it ends here. While the page has something open that has every key, a chord of the
+/// window's that it has no use for closes it and is told, as from the page; any other press is its own, and so are the repeats of it that
+/// come once it has closed. A release ends the hold of its key wherever it goes, to the page or to what is open over it.
 fn before_gtk(key: &gtk::gdk::EventKey) -> bool {
     let Some(page) = LIVE.with(|live| live.borrow().as_ref().map(|l| l.page.clone())) else { return false };
-    let (Some(index), Some(opened)) = (page.chord(key), Opened::now()) else { return false };
-    if Opened::uses(&page.chords[index]) {
+    if key.event_type() == gtk::gdk::EventType::KeyRelease {
+        page.released(key.hardware_keycode());
         return false;
     }
+    let Some(opened) = Opened::now() else { return false };
+    let Some(index) = page.chord(key).filter(|i| !Opened::uses(&page.chords[*i])) else {
+        page.pressed_in_list(key.hardware_keycode());
+        return false;
+    };
     page.tell_chord(index, key, || opened.close());
     true
 }
 
-/// Every event of this process passes here before GTK, whose grabs decide only after it: the presses are looked at, and all but a chord
+/// Every event of this process passes here before GTK, whose grabs decide only after it: the keys are looked at, and all but a chord
 /// taken from a list go on to GTK as they came.
 fn watch_keys() {
-    use gtk::gdk::ffi::{gdk_event_handler_set, GdkEvent, GdkEventKey, GDK_KEY_PRESS};
+    use gtk::gdk::ffi::{gdk_event_handler_set, GdkEvent, GdkEventKey, GDK_KEY_PRESS, GDK_KEY_RELEASE};
     unsafe extern "C" fn came(event: *mut GdkEvent, _: glib::ffi::gpointer) {
-        // SAFETY: GDK gives a valid event, which stays its own; a key press is a `GdkEventKey`.
+        // SAFETY: GDK gives a valid event, which stays its own; one of the two key types is a `GdkEventKey`.
         unsafe {
-            if (*event).type_ == GDK_KEY_PRESS && before_gtk(&from_glib_borrow(event.cast::<GdkEventKey>())) {
+            if matches!((*event).type_, GDK_KEY_PRESS | GDK_KEY_RELEASE) && before_gtk(&from_glib_borrow(event.cast::<GdkEventKey>())) {
                 return;
             }
             gtk::ffi::gtk_main_do_event(event);

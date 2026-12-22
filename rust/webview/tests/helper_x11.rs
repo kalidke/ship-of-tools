@@ -1527,7 +1527,8 @@ fn a_pages_list_or_menu_keeps_its_own_keys() {
     assert_eq!(chords_told(&mut rig), [1]);
 }
 
-/// A chord held as a list or a menu opens and let go in it, where its release goes, is over: the next press of it is told.
+/// A chord held as a list or a menu opens and let go in it, where its release goes, is over: the next press of it is told, with the
+/// list or the menu still open and after it closed.
 #[test]
 fn a_chord_let_go_in_a_pages_list_or_menu_is_told_at_its_next_press() {
     let mut rig = page_with_lists();
@@ -1539,11 +1540,38 @@ fn a_chord_let_go_in_a_pages_list_or_menu_is_told_at_its_next_press() {
         rig.screen.key_event("Control_L", false);
         opened.open(&rig);
         rig.screen.key_event("h", false);
-        rig.screen.key("Escape", &[]);
-        wait_until(&format!("Escape did not close the {opened:?}"), || !rig.screen.popup_shows());
+        rig.screen.key("h", &["Control_L"]);
+        want.push(0);
+        assert_eq!(chords_told(&mut rig), want, "the chord with the {opened:?} open");
+        wait_until(&format!("the chord did not close the {opened:?}"), || !rig.screen.popup_shows());
         rig.screen.key("h", &["Control_L"]);
         want.push(0);
         assert_eq!(chords_told(&mut rig), want, "the chord after the {opened:?}");
+    }
+}
+
+/// A key held belongs to whoever took its press: Escape held until long after it closed a list, a menu or a calendar is not told to the
+/// window, whose chord it is with nothing open, until it is pressed again.
+#[test]
+fn an_escape_held_over_a_pages_list_is_not_the_windows() {
+    let mut rig = page_with_lists();
+    let mut want = Vec::new();
+    for opened in [Some(Opened::List), Some(Opened::Menu), None] {
+        match opened {
+            Some(opened) => opened.open(&rig),
+            None => {
+                rig.screen.click(400, 50);
+                wait_until("no calendar was drawn", || calendar_shows(&rig));
+            }
+        }
+        rig.screen.key_event("Escape", true);
+        wait_until("Escape closed nothing", || !rig.screen.popup_shows() && !calendar_shows(&rig));
+        std::thread::sleep(Duration::from_millis(1500)); // into the X server's repeats
+        assert_eq!(chords_told(&mut rig), want, "a held Escape was told, {opened:?}");
+        rig.screen.key_event("Escape", false);
+        rig.screen.key("Escape", &[]);
+        want.push(1);
+        assert_eq!(chords_told(&mut rig), want, "the next Escape, {opened:?}");
     }
 }
 
