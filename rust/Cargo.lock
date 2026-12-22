@@ -4914,7 +4914,7 @@ dependencies = [
 
 [[package]]
 name = "sot-backend"
-version = "0.7.7-rc.3-dev"
+version = "0.7.7-rc.3"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -4954,7 +4954,7 @@ dependencies = [
 
 [[package]]
 name = "sot-capsule"
-version = "0.7.7-rc.3-dev"
+version = "0.7.7-rc.3"
 dependencies = [
  "getrandom 0.3.4",
  "interprocess",
@@ -4976,7 +4976,7 @@ dependencies = [
 
 [[package]]
 name = "sot-chat"
-version = "0.7.7-rc.3-dev"
+version = "0.7.7-rc.3"
 dependencies = [
  "futures-util",
  "reqwest",
@@ -4993,7 +4993,7 @@ dependencies = [
 
 [[package]]
 name = "sot-containment"
-version = "0.7.7-rc.3-dev"
+version = "0.7.7-rc.3"
 dependencies = [
  "libc",
  "sot-containment",
@@ -5006,7 +5006,7 @@ dependencies = [
 
 [[package]]
 name = "sot-frontend"
-version = "0.7.7-rc.3-dev"
+version = "0.7.7-rc.3"
 dependencies = [
  "anyhow",
  "arboard",
@@ -5060,7 +5060,7 @@ dependencies = [
 
 [[package]]
 name = "sot-platform"
-version = "0.7.7-rc.3-dev"
+version = "0.7.7-rc.3"
 dependencies = [
  "cc",
  "gethostname 0.5.0",
@@ -5080,7 +5080,7 @@ dependencies = [
 
 [[package]]
 name = "sot-protocol"
-version = "0.7.7-rc.3-dev"
+version = "0.7.7-rc.3"
 dependencies = [
  "anyhow",
  "serde",
@@ -5093,7 +5093,7 @@ dependencies = [
 
 [[package]]
 name = "sot-repl-host"
-version = "0.7.7-rc.3-dev"
+version = "0.7.7-rc.3"
 dependencies = [
  "libc",
  "serde",
@@ -5109,7 +5109,7 @@ dependencies = [
 
 [[package]]
 name = "sot-shared"
-version = "0.7.7-rc.3-dev"
+version = "0.7.7-rc.3"
 dependencies = [
  "base64 0.22.1",
  "reqwest",
@@ -5126,7 +5126,7 @@ dependencies = [
 
 [[package]]
 name = "sot-sidecar-child"
-version = "0.7.7-rc.3-dev"
+version = "0.7.7-rc.3"
 dependencies = [
  "getrandom 0.3.4",
  "libc",
@@ -5143,7 +5143,7 @@ dependencies = [
 
 [[package]]
 name = "sot-topology"
-version = "0.7.7-rc.3-dev"
+version = "0.7.7-rc.3"
 dependencies = [
  "interprocess",
  "libc",
@@ -5159,7 +5159,7 @@ dependencies = [
 
 [[package]]
 name = "sot-updater"
-version = "0.7.7-rc.3-dev"
+version = "0.7.7-rc.3"
 dependencies = [
  "anyhow",
  "gethostname 0.5.0",
@@ -5175,7 +5175,7 @@ dependencies = [
 
 [[package]]
 name = "sot-webview"
-version = "0.7.7-rc.3-dev"
+version = "0.7.7-rc.3"
 dependencies = [
  "gdkx11",
  "gtk",
