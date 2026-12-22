@@ -4501,7 +4501,9 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       last commit, 33 comm and agents shell suites ran beside a loop of `cargo test` in the same build folder: all passed on
       the system's bash, and all but one under bash 3.2, `test-spawn-capsule-workspace.sh`, which failed within 2 s of its
       start. The commit states that limit, a suite that starts in the moment the program is gone.
-    - GATE: to be filled.
+    - The whole local gate was green on 3ebbd6467, the records commit on top of the thirty-four, at 00:19 on 2026-12-22
+      (390 s): both of its verdicts passed, the test jobs' and the user-manager suites'. It compiles the tests that need a
+      display and does not run them.
     - The times of the briefs, the builds and the reviews were not kept, so this record gives no minutes. Not proven: all
       behavior on Windows, the PowerShell scripts among it, which no one has run or parsed; macOS; a real pair, a session on
       a real second computer, a real desktop and a window drawn by hardware; and a window with the whole landing in it,
