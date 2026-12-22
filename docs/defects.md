@@ -1461,7 +1461,8 @@ owned by `docs/CLAUDE.md`.
   the person (run on Linux with 0.6.6-rc1), and a Windows computer (the page counts every one as a window; the Linux
   rule that a computer's declaration and its install agree is read from the installer, not run). The page's reading of a `--backend`
   pair's server (one ssh command, the installed version and what the daemon runs) was run through a stand-in `ssh`
-  against a 0.6.6 and a 0.7.6 server, not a real login. A hub that
+  against a 0.7.6 server, a 0.6.6 server whose daemon was down and a newer install beside a running 0.7.6 daemon, not a
+  real login. A hub that
   is not the alias the sync named (a group member's copy naming a third computer) has an ssh check in the page that no case
   ran, and a failing ssh to a pair's server is shown, not tried. The runbook never updates another computer: it stops and names the order.
 - **AUTO-UPDATE-SPLITS-A-PAIR** [session] A release daemon checks for the newest release daily, stages it, and applies it
