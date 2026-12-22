@@ -109,12 +109,36 @@ pub(super) fn check(plan: &Plan, restarted: bool, state: Option<state::Choice>, 
         let hub = if plan.hub.is_empty() { alias.clone() } else { plan.hub.clone() };
         let sync = sotd_at(&plan.sotd(), &["topology", "sync", "--hub", &hub]);
         let said = format!("{}{}", sync.out, sync.err);
-        if sync.ok() {
-        } else if said.contains("does not list this box") {
-            found.fail("enroll", format!("the hosts.toml on '{hub}' does not list this computer ('{}'), so the window would open with no hosts: on '{hub}' run  sotd topology set add {} --frontend  (the sotd of its install), then run this installer again", plan.me, plan.me));
-        } else if !sotd_at(&plan.sotd(), &["topology", "plan", "--self", &plan.me]).ok() {
+        if !sync.ok() && said.contains("does not list this box") {
+            found.fail("enroll", format!("the hosts.toml on '{hub}' does not list this computer ('{}'), so the window would not show that group's computers: on '{hub}' run  sotd topology set add {} --frontend  (the sotd of its install), then run this installer again", plan.me, plan.me));
+        } else if matches!(sot_topology::load(), Ok(None)) {
+            check_pair(alias, &plan.me, found);
+        } else if !sync.ok() && !sotd_at(&plan.sotd(), &["topology", "plan", "--self", &plan.me]).ok() {
             found.fail("enroll", format!("could not read the hosts.toml on '{hub}': {}", sync.last_said()));
         }
+    }
+}
+
+/// A pair: no `hosts.toml` here and none fetched, so the window dials the server it was installed with
+/// (`dial_topology`). That server is asked once, over the login the window will use.
+fn check_pair(alias: &str, me: &str, found: &mut Found) {
+    let answer = sot_topology::pair(alias, me).map(|_| {
+        crate::topology::dial::dial_and_call(&format!("ssh:{alias}"), me, sot_protocol::op::VERSION_QUERY, serde_json::json!({}), sot_topology::ssh_bridge::SSH_LOGIN_BOUND)
+    });
+    judge_pair(alias, answer, found);
+}
+
+/// `answer` is why the alias can name no server, else what asking the server gave. The part of the install on this
+/// computer is whole either way, so what is left is a step and never a FAIL: the window's computer may be the first of
+/// the two installed.
+pub(super) fn judge_pair(alias: &str, answer: Result<Result<serde_json::Value, String>, String>, found: &mut Found) {
+    let version = |v: serde_json::Value| serde_json::from_value::<sot_protocol::ops::VersionQueryRes>(v).map(|r| r.daemon.app_version).map_err(|e| format!("its answer could not be read: {e}"));
+    match answer {
+        Err(why) => found.step(format!("run this installer again with --backend and the name ssh knows the server by, a plain one (a Host entry in ~/.ssh/config gives a server such a name): the window here can dial no server, {why}")),
+        Ok(asked) => match asked.and_then(version) {
+            Ok(version) => found.item(Mark::Ok, format!("the daemon on '{alias}' answers this computer (it runs {version})")),
+            Err(why) => found.step(format!("on '{alias}', install Ship of Tools with --be-only (or, where it is installed, update it or start its daemon), then start Ship of Tools here: its window dials '{alias}', whose daemon did not answer this computer ({why}). ssh -o BatchMode=yes {alias} true must work here, asking nothing")),
+        },
     }
 }
 

@@ -123,14 +123,9 @@ On Windows, from PowerShell:
 
   With neither (an empty `"hub": ""` counts as none, and most records have that line): a computer with a window uses
   only its own daemon, which the update moves, so go on to "The one question" (when the record says
-  `"daemon": false`, ask the person which computer holds the daemon, and stop). A
-  computer with no window (the record says `"frontend": false`) is asked: "Does a window on another computer reach this
-  computer's daemon by `--backend`?" On a no, go on to "The one question". On a yes, ask what `hostname` prints on that
-  computer and what name it uses for this one in ssh. When the second is not what `hostname` prints here (first part,
-  lower case), the pair stays as it is: give the message that begins "Not updated: this pair stays on its version."
-  below, with these names. Otherwise give the one that begins "Not updated, on purpose." below, with this computer as
-  <server> and the first name as <laptop>. (Both sit in the `hosts.toml: No such file or directory` bullet below; use
-  them from there.)
+  `"daemon": false`, ask the person which computer holds the daemon, and stop). A computer with no window (the record
+  says `"frontend": false`) goes on to "The one question" too; tell the person that a computer whose window was
+  installed with `--backend` naming this one is updated after it, by the same message sent there.
 
   With one of them (the record's hub when both are there), fetch that computer's group file into this computer's own
   copy, putting its alias in place of `HUB`; this writes nothing on any other computer, and it is what step 3's
@@ -158,40 +153,24 @@ On Windows, from PowerShell:
     never add `--daemon`), `--daemon` alone when it says `"frontend": false` (ask the person if several computers share
     this home, since the record is one per home), then you send the message again. Never write or replace a `hosts.toml`
     on the hub.
-  - **Its last line ends `hosts.toml: No such file or directory`** (the hub holds no file at all; ssh's own warnings
-    can carry those words too, so only a last line that ends so counts). On Windows, or with an alias that is not
-    `SOT_HOST`, show the person the words and stop. With the `SOT_HOST` alias, this computer and the one it names are a
-    pair with no group file, and the pair cannot move to 0.7 as it is: a 0.7 window dials only the hosts of a group
-    file kept on its hub, and the installer on this computer ends `FAIL: enroll`. Before you tell the person how to
-    move it, check the name the server prints for itself against the alias (putting the alias in place of `ALIAS`):
+  - **Its last line ends `hosts.toml: No such file or directory`** (the server holds no file at all; ssh's own warnings
+    can carry those words too, so only a last line that ends so counts). This computer and the server are a pair with no
+    group file. From v0.7.7 on the window dials the server it was installed with and needs no file; from v0.6.0 to
+    v0.7.6 it opens with no host. So when the newest release is older than v0.7.7, stop, change nothing, and tell the
+    person that the pair works again once this computer runs v0.7.7 or later. Otherwise the server goes first. Read
+    what it runs, putting its alias in place of `ALIAS` (the same line in PowerShell):
 
     ```bash
-    ssh -o BatchMode=yes ALIAS hostname
+    ssh -o BatchMode=yes ALIAS 'b=.local/share/sot/bin/sotd; $b --version; $b same-version --endpoint unix:$($b session-socket-path sot)'
     ```
 
-    If it fails or prints no name, show its words and stop. If its first part, lower case, is not the alias, the pair
-    stays as it is: the group file's names must be the server's own host name, which is also the name the window
-    reaches it by, and nothing here can make the two agree. Say so ("Not updated: this pair stays on its version.
-    <server> prints a host name other than the name <laptop> uses for it, and the update cannot declare a group for such
-    a pair yet; docs/defects.md names it, BACKEND-PAIR-NEEDS-HUB-HOSTS-TOML. Do not restart or reboot either
-    computer."), and change nothing. When the names agree, tell the person this, with the names filled in, and change
-    nothing:
-
-    ```text
-    Not updated, on purpose. <laptop> and <server> are a pair with no group file: the window on <laptop> reaches the
-    daemon on <server> by --backend, and Ship of Tools 0.7 needs <server> to declare a group first. Changing either
-    computer now would leave the window with no host. Nothing was changed. To move the pair: on <server>, if it has no
-    ~/.config/sot/hosts.toml yet, write one holding the three blocks below (each name is what `hostname` prints, first
-    part, lower case), on <laptop> run `~/.local/share/sot/bin/sotd topology sync --hub <server>`, then send the same message
-    again on <server> and on <laptop>, <server> first. Until then do not restart or reboot either computer: a restart
-    may apply an update that is already staged.
-
-    hub = "<server>"
-    [host.<server>]
-    daemon = true
-    [host.<laptop>]
-    frontend = true
-    ```
+    The first line is the version installed there. Nothing after it means that its daemon runs that version; a second
+    line that is a version alone is what the daemon still runs, and counts instead; a second line that begins
+    `sotd same-version:` means that no daemon answered there. When that version is on the newest release's line, go on
+    to "The one question". When it is on a lower line, or no daemon answered, stop with nothing changed and tell the
+    person, with the names filled in: "Not updated. This computer's window uses the daemon on <server>, which has to be
+    updated (or started) first: send this same message to an agent there, then here again." If ssh fails, show its
+    words and stop. Never write a `hosts.toml` for a pair.
   - **Any other words** (ssh failed, "this box is the hub", a file that does not parse): show them to the person and stop.
 - `plan` fails any other way (a bad `hosts.toml`, no `self` line): show the person its words and wait.
 - `plan` prints `self`, `hub` and `dial` lines: the group's daemons are the `status` table's rows whose DECLARED column
@@ -359,7 +338,7 @@ It ends with exactly one line.
 | `FAIL: direction: ...` | This computer runs a newer pre-release than the newest release (for example 0.7.1-rc.3 against 0.7.0). Nothing was changed, and there is nothing to update. Tell the person. Only if they name a version to go back to, run step 3 with `--version <that tag>` (Windows: `-Version`), which pins the install. |
 | a `FAIL:` line ending `no such choice: ''` | The installer wanted to ask which role this computer has (nothing here records one), and had no one to ask. Ask the person: everything on this computer (`--local`), the window here and the daemon on a server they reach by ssh (`--backend <alias>`), or the daemon only (`--be-only`). Run step 3 again with that option. |
 | `FAIL: julia: julia/<environment>: ...` | The daemon's Julia checks every manifest package's source in the installer's environment and names the environment that failed. Step 3 repairs an existing install with startup files disabled and keeps that version's manifests. Other install runs drop untracked manifests and resolve again. Set any custom depot, package server or proxy in the environment of both the installer and the daemon service. If the check keeps naming a package, verify that the installer's Julia and the daemon's Julia select the same environment, and restore any damaged package tree before retrying. |
-| `FAIL: enroll: ...` | The installer could not read or could not use the hub's group file, and this row decides nothing about why: go back to step 2, run its `plan` and `status`, and follow whatever the `sync` there says (or, when `plan` fails, show its words). Never write a `hosts.toml` on the hub from here. Until a group file serves this computer its window opens with no hosts, whatever the versions. |
+| `FAIL: enroll: ...` | The installer could not read or could not use the hub's group file, and this row decides nothing about why: go back to step 2, run its `plan` and `status`, and follow whatever the `sync` there says (or, when `plan` fails, show its words). Never write a `hosts.toml` on the hub from here. Until the hub's group file lists this computer, its window does not show that group's computers, whatever the versions. |
 | `FAIL: <anything else>` | Report the line to the person. If the run was cut short (a lost connection, an interrupt), run step 3 once more: a repeat repairs. |
 | `STOP: ...` or a `curl:` error | This computer could not reach GitHub, or could not fetch the installer. Nothing was changed. Tell the person, and run step 3 again once it can. |
 
@@ -387,6 +366,8 @@ step 4. Then:
   ```powershell
   & "$env:LOCALAPPDATA\sot\bin\sotd.exe" status
   ```
+
+  For a pair with no group file (step 2), add `--hub ALIAS` to it, the alias step 2 used.
 
   Every row whose DECLARED column holds `daemon`, except this computer's own, must read `<version> up` with a version of
   the new release's line. A row that reads unreachable may be a slow login: run `status` once more before you decide.

@@ -130,6 +130,32 @@ pub fn load_in(env: &sot_platform::host::env::Env) -> Result<Option<(PathBuf, To
         .map_err(|e| format!("{}: {e}", path.display()))
 }
 
+/// The topology `self_host` dials by, the one answer to "which computers does this one dial" (`sotd topology plan`, so
+/// the launchers and the installer, and `sotd status`): its own `hosts.toml` where there is one, an error where that
+/// file is invalid; with no file, the [`pair`] of `server`, the ssh alias its install was given; `Ok(None)` with
+/// neither. A file always wins, one that leaves this computer out included: it says other computers exist, and a name
+/// given at an install says nothing of them.
+pub fn dial_topology(server: Option<&str>, self_host: &str) -> Result<Option<Topology>, String> {
+    match load()? {
+        Some((_, topo)) => Ok(Some(topo)),
+        None => server.map(|s| pair(s, self_host)).transpose(),
+    }
+}
+
+/// The topology of a pair, two computers with no `hosts.toml`: the server is the hub and its one daemon, `self_host` a
+/// window. `server` is what ssh calls the server here, which need not be the host name it gives itself: it only names
+/// the dial.
+pub fn pair(server: &str, self_host: &str) -> Result<Topology, String> {
+    if !endpoint::is_plain_host_name(server) {
+        return Err(format!("`{server}` is not a plain host name (expected [a-z0-9][a-z0-9._-]*)"));
+    }
+    if server == self_host {
+        return Err(format!("`{server}` is this computer's own name, not a server's"));
+    }
+    let host = |name: &str, daemon: bool| HostDecl { name: name.to_string(), daemon, frontend: !daemon };
+    Ok(Topology { hub: server.to_string(), hosts: vec![host(server, true), host(self_host, false)], monitor: Vec::new(), warnings: Vec::new() })
+}
+
 /// Parse grammar v2 (module doc). Duplicate keys in a section (a
 /// `[monitor]` label included — two labels would spawn two samplers) are
 /// errors, not last-wins.

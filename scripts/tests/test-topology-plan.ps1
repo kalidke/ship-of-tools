@@ -164,6 +164,15 @@ try {
     Check 'no env hub: still runs, with no --hub (sotd reads the local copy)' `
         ($noHubSync.Ok -and ($noHubArgs -eq 'topology sync')) "got Ok=$($noHubSync.Ok) args=[$noHubArgs]"
 
+    Write-Host "`n=== 6. the server a pair's window was installed with goes to the plan as it goes to the sync ===" -ForegroundColor Cyan
+    $planLog = Join-Path $root 'plan-args.txt'
+    $planSotd = New-FakeSyncSotd 'plan-args' $planLog 0 'self mylaptop'
+    foreach ($row in @(@('', 'topology plan'), @('srv', 'topology plan --hub srv'))) {
+        $null = Get-SotTopologyPlan -SotdPath $planSotd -Hub $row[0]
+        $planArgs = (Get-Content -LiteralPath $planLog -Raw).Trim()
+        Check "server '$($row[0])': sotd is asked for exactly ``$($row[1])``" ($planArgs -eq $row[1]) "got [$planArgs]"
+    }
+
     $noBinSync = Invoke-SotTopologySync -SotdPath (Join-Path $root 'does-not-exist.exe') -Hub 'hub-box'
     Check 'no sotd binary: reported, not thrown' `
         ((-not $noBinSync.Ok) -and $noBinSync.Output) "got Ok=$($noBinSync.Ok)"

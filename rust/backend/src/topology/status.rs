@@ -37,7 +37,7 @@ use sot_topology::{self as topology, HostDecl, Topology};
 pub(super) const PROBE_TIMEOUT: Duration = Duration::from_secs(3);
 
 pub(crate) const USAGE: &str = "\
-Usage: sotd status [--json]
+Usage: sotd status [--json] [--hub <alias>]
 
   One command for the whole system (topology plan §E): the declared list
   fused with what's actually alive right now. For every host this box can
@@ -55,6 +55,8 @@ Usage: sotd status [--json]
   For an interrupted Codex session whose mail waits, type a prompt in the session.
   For a session at rest with unread mail and no wake typed for two minutes, the line says what refused the wake and what to do.
   `--json` prints the same facts as one object.
+  `--hub` names the server of a pair, as `sotd topology plan` takes it: read
+  only on a computer with no hosts.toml.
 
   `sotd topology status` stays the pure, offline, declared-only view.";
 
@@ -581,7 +583,7 @@ async fn shared_line(me: &str) -> String {
     shared_words(answer)
 }
 
-/// `sotd status [--json]` — entry point. Async (unlike `topology::cli::run`)
+/// `sotd status [--json] [--hub <alias>]`: entry point. Async (unlike `topology::cli::run`)
 /// because `gather` needs the daemon's own tokio runtime for concurrency.
 pub async fn run(args: &[String]) -> i32 {
     let json = args.iter().any(|a| a == "--json");
@@ -592,11 +594,11 @@ pub async fn run(args: &[String]) -> i32 {
             return 2;
         }
     };
-    let (_, topo) = match topology::load() {
+    let hub = args.iter().position(|a| a == "--hub").and_then(|i| args.get(i + 1));
+    let topo = match topology::dial_topology(hub.map(String::as_str), &me) {
         Ok(Some(x)) => x,
         Ok(None) => {
-            let looked = topology::locate().map(|p| p.display().to_string()).unwrap_or_default();
-            eprintln!("sotd status: no hosts.toml at {looked} (run `sotd topology sync --hub <alias>`)");
+            eprintln!("sotd status: {}", super::cli::nothing_to_dial());
             // A computer with no hosts.toml is its own hub, and its daemon still has a shared workspace to tell of.
             let line = shared_line(&me).await;
             println!("{}", if json { serde_json::json!({ "shared": line }).to_string() } else { line });

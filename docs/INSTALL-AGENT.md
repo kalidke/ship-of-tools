@@ -210,7 +210,9 @@ the install command. Never add it to get past an error you did not understand.
 For (b): verify key-based SSH first — `ssh -o BatchMode=yes <alias> true`.
 If it fails, walk the human through `ssh-keygen` + `ssh-copy-id`, then
 recheck. The *remote* machine also needs a `--be-only` install (offer to do
-it over SSH after this one). **On a shared-home deployment** (one `$HOME` on
+it over SSH after this one). Until it has one, this install ends `ONE STEP LEFT`
+naming the server, which is right; after it, the same install run again ends
+`PASS`. The two need no `hosts.toml`. **On a shared-home deployment** (one `$HOME` on
 several hosts), `~/.config/sot/hosts.toml` must list every host that shares
 it: the installer pins `sotd.service`, whose file and boot drop-in
 (`default.target.d/sotd.conf`; the unit has no `[Install]`, so `enable` and `disable` change no file) every such
@@ -282,7 +284,7 @@ when one is missing, on a fresh install and on an update alike.) What it does, s
 4. **hosts.toml** is never hand-written on this box: `-Hub` names the hub's ssh alias once, install.ps1 records it in
    `install.json` and runs the first `sotd topology sync --hub`, and the launcher refreshes the file from the hub on every
    launch (`%LOCALAPPDATA%\sot\config\hosts.toml`, or `$SOT_HOSTS`). The `hub = "..."` / `[host.<name>]` grammar is written
-   once, on the hub, per `docs/src/start/setup.md` ("hosts.toml, the declared topology") or by the `/sot-setup` skill.
+   once, on the hub, for a group of more than this box and one server, per `docs/src/start/setup.md` ("hosts.toml, the declared topology") or by the `/sot-setup` skill.
    Without `-Hub` the box launches local-only. To try the connection once by hand: `sot.exe --dial <name>=ssh:<ssh-alias>`.
 
 The **first launch** from the shortcut starts the window under the exit-75 respawn supervisor and the box's own local
@@ -406,7 +408,7 @@ $e.Count   # must be 0
 # 5. The plan resolves a dial for the hub — there is no port or tunnel to
 #    check any more (C3): reaching it is an ssh child the frontend spawns
 #    itself, once running.
-(& "$env:LOCALAPPDATA\sot\bin\sotd.exe" topology plan |
+(& "$env:LOCALAPPDATA\sot\bin\sotd.exe" topology plan --hub <hub-ssh-alias> |
          Select-String '^dial ') -ne $null   # must be True
 ```
 

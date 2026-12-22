@@ -591,7 +591,7 @@ function Update-SotTopologyPlan {
         Write-SupLog $msg
         Set-LaunchStatus $msg
     }
-    $script:plan = Get-SotTopologyPlan -SotdPath $sotdForPlan
+    $script:plan = Get-SotTopologyPlan -SotdPath $sotdForPlan -Hub $syncHub
     if ($script:plan.Error) {
         $msg = "topology plan failed: $($script:plan.Error) - continuing with no remote hosts"
         Write-SupLog $msg

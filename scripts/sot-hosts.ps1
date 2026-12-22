@@ -46,7 +46,11 @@ function Get-SotTopologyPlan {
         # Passed through as `--self <host>`; omitted lets `sotd` derive its
         # own host_name() (the normal case -- launch-sot.ps1 never needs to
         # override this).
-        [string]$SelfHost
+        [string]$SelfHost,
+        # The hub Invoke-SotTopologySync is given. sotd reads it only where
+        # there is no hosts.toml, and the plan is then that pair's: one dial,
+        # to the server this window was installed with. Empty is not an error.
+        [string]$Hub
     )
     $result = [PSCustomObject]@{
         Self          = $null
@@ -61,6 +65,7 @@ function Get-SotTopologyPlan {
     }
     $planArgs = @('topology', 'plan')
     if ($SelfHost) { $planArgs += @('--self', $SelfHost) }
+    if ($Hub) { $planArgs += @('--hub', $Hub) }
     $savedEAP = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     $output = & $SotdPath @planArgs 2>&1

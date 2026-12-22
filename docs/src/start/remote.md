@@ -43,6 +43,15 @@ curl -fsSL https://raw.githubusercontent.com/kalidke/ship-of-tools/main/scripts/
 On Windows, use the release zip and `scripts\install-shortcut.ps1`, as
 described under [Install](install.md).
 
+The window dials the server by that alias; neither computer needs a
+`hosts.toml`, and the alias need not be the server's own host name. It has to
+be a plain name (lower case letters, digits, `.`, `_` and `-`): a server you
+reach as `me@some.address` gets one from a `Host` entry in `~/.ssh/config`.
+The last line of the install is `PASS` when the server's daemon answered your
+machine. When it did not, because you installed your machine first or the
+server is down, the line is `ONE STEP LEFT`, with the reason and what to do on
+the server; the install on your machine is done either way.
+
 ## 3. Launch
 
 Run `sot-launch` (or the desktop entry). The launcher applies any staged
@@ -50,8 +59,8 @@ update and starts the frontend, which dials each host with its own `ssh`
 child. The daemon on the server is started once and survives across
 launches.
 
-With more than one server, the frontend connects to every backend host listed
-in `hosts.toml`. One machine, the *hub*, holds the canonical copy, and
+With more than one server, the servers are declared in a file, `hosts.toml`,
+and the frontend connects to every backend host listed there. One machine, the *hub*, holds the canonical copy, and
 `sotd topology sync` fetches it on every launch; see
 [Hosts mode](../guide/modes.md#hosts-mode) and
 [Configuration files](../ref/config.md).

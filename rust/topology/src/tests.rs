@@ -317,6 +317,18 @@ fn a_planned_relay_dial_is_recognized_and_the_hubs_own_is_not() {
     }
 }
 
+/// Two computers with no hosts.toml: the window's plan is one dial, to its server by the name ssh knows it by.
+#[test]
+fn a_pair_plans_one_dial_to_its_alias() {
+    let t = pair("myserver", "mylaptop").unwrap();
+    assert_eq!(plan(&t, "mylaptop").unwrap(), "self mylaptop\nhub myserver\nrelay-endpoint ssh:myserver\ndial myserver ssh:myserver\n");
+    // It is a topology any file could hold.
+    assert_eq!(parse(&serialize(&t)).unwrap(), t);
+    for (server, why) in [("me@myserver", "not a plain host name"), ("-oX", "not a plain host name"), ("", "not a plain host name"), ("mylaptop", "own name")] {
+        assert!(pair(server, "mylaptop").unwrap_err().contains(why), "{server}");
+    }
+}
+
 #[test]
 fn a_host_named_with_neither_key_runs_no_sotd_and_an_unnamed_one_is_not_said_to() {
     let t = parse(V2).unwrap();

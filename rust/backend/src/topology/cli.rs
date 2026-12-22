@@ -10,11 +10,15 @@ use sot_topology::{self as topology, Topology};
 pub(crate) const USAGE: &str = "\
 Usage: sotd topology <subcommand>
 
-  plan [--self <host>]  this box's derived facts, one per line: self, hub,
+  plan [--self <host>] [--hub <alias>]
+                        this box's derived facts, one per line: self, hub,
                         relay-endpoint, dial <host> <endpoint> (every daemon
                         host — unix:/pipe: for itself and, on the hub, for
                         any other host; ssh:<hub> or ssh:<hub>/<host>
-                        everywhere else)
+                        everywhere else). --hub names the server of a pair, a
+                        window's computer and its one server with no
+                        hosts.toml: read only while there is no file here, it
+                        gives the one line dial <alias> ssh:<alias>
   status                the declared table (HOST DECLARED), plus a
                         \"cache diverged\" line when this box's file hash
                         disagrees with the hub's (skipped ON the hub, and
@@ -83,10 +87,7 @@ pub fn run(args: &[String]) -> i32 {
     let sub = args.first().map(String::as_str).unwrap_or("");
     let flag = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned();
     match sub {
-        "plan" => with_topology(|t| {
-            let me = match flag("--self") { Some(h) => Ok(h), None => self_host() };
-            me.and_then(|me| topology::plan(t, &me)).map(|s| print!("{s}"))
-        }),
+        "plan" => report(plan(flag("--self"), flag("--hub"))),
         "status" => with_topology(|t| {
             print!("{}", topology::status_table(t));
             report_cache_divergence(t);
@@ -128,13 +129,28 @@ pub(super) fn self_host() -> Result<String, String> {
 fn with_topology(f: impl FnOnce(&Topology) -> Result<(), String>) -> i32 {
     let loaded = match topology::load() {
         Ok(Some(x)) => x,
-        Ok(None) => {
-            let looked = topology::locate().map(|p| p.display().to_string()).unwrap_or_default();
-            return report(Err(format!("no hosts.toml at {looked} (run `sotd topology sync --hub <alias>`)")));
-        }
+        Ok(None) => return report(Err(no_hosts_file())),
         Err(e) => return report(Err(e)),
     };
     report(f(&loaded.1))
+}
+
+/// What every reader of the file says where there is none; the installer and the update runbook know the case by how it
+/// begins.
+fn no_hosts_file() -> String {
+    let looked = topology::locate().map(|p| p.display().to_string()).unwrap_or_default();
+    format!("no hosts.toml at {looked} (run `sotd topology sync --hub <alias>`)")
+}
+
+/// What `plan` and `sotd status`, which ask [`topology::dial_topology`], say with neither a file nor a server named.
+pub(super) fn nothing_to_dial() -> String {
+    format!("{}; a window installed for one server that has none names it here: --hub <alias>", no_hosts_file())
+}
+
+fn plan(me: Option<String>, hub: Option<String>) -> Result<(), String> {
+    let me = me.map_or_else(self_host, Ok)?;
+    let topo = topology::dial_topology(hub.as_deref(), &me)?.ok_or_else(nothing_to_dial)?;
+    topology::plan(&topo, &me).map(|s| print!("{s}"))
 }
 
 /// `relay-endpoint`'s own load, deliberately not [`with_topology`]: a file

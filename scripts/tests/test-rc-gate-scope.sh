@@ -319,6 +319,7 @@ tree_cases=(
     "julia/kernel/Project.toml|"
     "scripts/sot-install-layout.ps1|"
     "scripts/sot-local-daemon.ps1|tree local-daemon;"
+    "scripts/launch-sot.sh|tree launcher;"
     "scripts/sot-apply.sh|"
     "scripts/install.sh|"
     "deploy/sotd.service|"

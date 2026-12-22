@@ -118,19 +118,17 @@ it at the next launch, below.
   started only when every one answers on the new line. A computer with no window is not held by this. Computers that
   each run a window and a daemon that the others' windows dial cannot all go first: the person keeps those windows
   closed until all are updated, and the runbook goes on once every named computer without a window is on the new line.
-- A `--backend` laptop and its server with no `hosts.toml` on either computer (an install from before 0.6.6-rc9.13) is
-  not moved by the update, from either computer: a 0.7 window dials only the hosts of a group file kept on its hub, so
-  moving either computer leaves the window with no host (`FAIL: enroll` on the laptop). The runbook first fetches the
-  hub's group file when the record or the launcher names a hub (a group member whose copy is missing needs no file
-  written, only the order check); if the hub holds a file that does not list the laptop, the hub's owner adds it with `sotd topology set add`; if
-  the server holds no file at all, it stops with nothing changed and tells the person to write a three-block
-  `hosts.toml` on the server and sync it on the laptop, after which the same message moves the pair, the server first.
-  That works only when the server's host name is also the name the laptop reaches it by; otherwise the pair stays as
-  it is (BACKEND-PAIR-NEEDS-HUB-HOSTS-TOML). Nothing in the update writes or replaces a `hosts.toml` on another computer.
+- A `--backend` laptop and its server with no `hosts.toml` on either computer are a pair, and from 0.7.7 on they need
+  none: the window dials the server it was installed with. From 0.6.0 to 0.7.6 such a window opened with no host and
+  its install ended `FAIL: enroll`; updating the laptop repairs it. The server is updated first, since a 0.7 window and
+  a 0.6 daemon refuse each other, and the runbook on the laptop reads the server's version before it changes anything.
+  A laptop with no copy of the file whose server does hold one is a group member: the runbook fetches the file, and if
+  that file does not list the laptop, the hub's owner adds it with `sotd topology set add`. Nothing in the update writes
+  or replaces a `hosts.toml` on another computer.
 - The same message can be sent again from any state an earlier run left: a window computer already on 0.7 whose daemon
   still runs 0.6 stops and names the daemon's computer (a repair there changes nothing); the daemon's computer updates
   and ends `PASS`; a 0.7 daemon with a 0.6 window lets the window's computer update; both on 0.7 is a repair that changes
-  nothing. A pair with no group file is the exception above.
+  nothing.
 - A hub and the computers linked to it move in one sitting. A computer on 0.6 and one on 0.7 carry no mail between them.
   Computers that share one comm folder keep their mail across the line.
 - The move is one way. A rollback to 0.6 restores the binaries, links, unit and record, not the agent comm and not the

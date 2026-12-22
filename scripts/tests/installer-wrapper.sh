@@ -360,13 +360,14 @@ check "the two-line icon launcher of an earlier install reaches the wrapper's lo
 # mk_remote <dir> <old|new>: the wrapper that dials the plan over the checkout's own launch-sot.sh and libraries (the
 # real files of this tree, with a stand-in window and sotd). `new` is what render_remote_launch writes now; `old` is the
 # text an earlier release wrote, which an update does not re-render (sot_wrapper_owned knows only the all-in-one form).
+# [be-alias]: the server of a `--backend <alias>` install, for `new`.
 mk_remote() {
-    local d="$1" which="$2" prefix="$1/prefix" scripts="$1/prefix/repo/current/scripts"
+    local d="$1" which="$2" be_alias="${3:-}" prefix="$1/prefix" scripts="$1/prefix/repo/current/scripts"
     mkdir -p "$scripts/lib"
     cp "$LIB" "$scripts/lib/sot-daemon.sh"; cp "$(dirname "$LIB")/sot-hosts.sh" "$scripts/lib/sot-hosts.sh"
     cp "$(dirname "$LIB")/../launch-sot.sh" "$scripts/launch-sot.sh"; chmod +x "$scripts/launch-sot.sh"
     if [ "$which" = new ]; then
-        ( HOME="$d/home" render_remote_launch "$prefix" "" "$d/remote" )
+        ( HOME="$d/home" render_remote_launch "$prefix" "$be_alias" "$d/remote" )
     else
         cat > "$d/remote" <<OLD
 #!/usr/bin/env bash
@@ -385,6 +386,23 @@ OLD
         chmod +x "$d/remote"
     fi
 }
+
+case_start "a_backend_wrapper_dials_its_alias"
+# The stand-in sotd answers a plan only for the alias the install was given, as the real one does with no hosts.toml.
+d="$WORK/l-pair"; mk_wrapper "$d" "0" 0 0; mk_remote "$d" new srv
+cat > "$d/prefix/bin/sotd" <<'SD'
+#!/bin/sh
+[ "$*" = "topology plan --hub srv" ] || { echo "sotd topology: no hosts.toml at here" >&2; exit 2; }
+printf 'self me\nhub srv\nrelay-endpoint ssh:srv\ndial srv ssh:srv\n'
+SD
+printf '#!/bin/sh\necho "window args: $*"\n' > "$d/prefix/bin/sot"
+run_as "$d" pipe "$d/remote"
+check "the window is given the install's server and nothing else" "window args: --dial srv=ssh:srv" "$(grep '^window args' "$d/piped")"
+sed -i.bak 's/^\[.*/echo "sotd topology: the reason" >\&2; exit 2/' "$d/prefix/bin/sotd"
+run_as "$d" pipe "$d/remote"
+check "a refused plan: the launcher says sotd's own reason, and the window opens with no host" \
+    "topology: sotd topology: the reason - continuing with no declared hosts|window args: " \
+    "$(grep '^topology: ' "$d/piped" | head -1)|$(grep '^window args' "$d/piped")"
 
 case_start "window_log_remote_launcher"
 d="$WORK/l-remote-text"; mk_wrapper "$d" "0" 0 0; mk_remote "$d" new

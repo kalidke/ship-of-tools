@@ -60,7 +60,7 @@ Guarantees, each with the mechanism it rests on:
   guards, which read every crate), and the non-Rust files the tests read (`docs-keybindings`, `docs-config`, `docs-chat-setup`,
   `docs-install` for the docs pages the window's, the chat's and the daemon's pins quote; `comm-lib` and `stage-bin`
   for the comm library and the folders `comm/tests/stage-bin.sh` lays out, which the protocol's and the daemon's comm
-  tests run; `selection-hook`, `codex-hooks` for the installed Stop mail fixture, `ccx`, `julia-repl`, `local-daemon`, and `logo` for `logo-wordmark-dark.png`). Such a path,
+  tests run; `selection-hook`, `codex-hooks` for the installed Stop mail fixture, `ccx`, `julia-repl`, `local-daemon`, `launcher` for `launch-sot.sh`, and `logo` for `logo-wordmark-dark.png`). Such a path,
   markdown aside, selected only its own shell or Julia piece before. A row with filters runs each listed test that
   contains a filter, one job per test by exact name, less the ignored tests and the ones only a `gate-*` shard runs
   (`shards.py gated`, the cut the whole run makes), so a scoped run never runs more than the whole run does. Every run,
@@ -401,8 +401,20 @@ Guarantees, each with the mechanism it rests on. Install:
   `repo/current` (read by its target through platform's `current_release`, never traversed, so a session over ssh on Windows, which may not follow the junction, reads it too), no pointer armed again, the comm stamp, the Julia package sources of a daemon role, the state folder,
   Claude Code through agents' executable resolver with the installer's PATH and home, and the daemon's answer;
   missing Claude Code gives ONE STEP LEFT to install it on this computer;
+  a pair's server, below;
   a step only a person takes (a window on the old version, a daemon a window holds) is ONE STEP LEFT.
-  On every completed install or repair, Unix and Windows use one shared check to ask this computer's own daemon
+- A pair needs no `hosts.toml` (Unix). A window installed with `--backend <alias>` where neither computer has one dials
+  that alias: the wrapper carries it, `launch-sot.sh` gives it to `sotd topology plan` as it gives it to the sync, and
+  topology's `dial_topology` answers (its guarantee 9). Neither installer writes the file. The check then asks the
+  server's daemon once (`version.query` over `ssh:<alias>`, within `SSH_LOGIN_BOUND`): an answer is a checklist line
+  with the version it runs, and no answer is ONE STEP LEFT, never FAIL, naming the server, why, and what to do there
+  (`judge_pair` in `install/unix_check.rs`), since the window's computer may be installed first. An alias that can
+  name no server ends ONE STEP LEFT asking for one that can. A server whose file leaves this computer out is still
+  `FAIL: enroll`. On Windows the launcher dials the recorded `-Hub` the same way, and the install asks the hub nothing
+  beyond its sync, so a hub that does not answer is a printed line there and no step. Tests:
+  `unix_tests::a_pair_is_judged_by_its_servers_answer`, `tests/installer-wrapper.sh` (`a_backend_wrapper_dials_its_alias`),
+  `tests/test-topology-plan.sh` and `.ps1`, `rust/backend/tests/topology_plan.rs`.
+- A window on the old version is a step. On every completed install or repair, Unix and Windows use one shared check to ask this computer's own daemon
   once through `version.query`, within 3 s. A connected `fe` whose declared host is this computer and whose
   nonempty `app_version` differs from the installed version adds a restart step naming both versions, regardless
   of whether the install record changed. No daemon, no reply or an unreadable reply adds nothing and fails nothing.
