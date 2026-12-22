@@ -465,7 +465,10 @@ every key had gone to it until Escape closed it; the arrows, Enter, letters and 
 that built it, with no window manager and under mutter. Also since that day, on Linux only and used by no person: a click into a page's
 date box shows its calendar, where one that was not drawn had taken the keys, so what was typed was lost until Escape
 (DATE-BOX-CALENDAR-NOT-DRAWN-TAKES-THE-KEYS, Closed), and the words over a box a form needs filled in are drawn. Seen in
-the same way, the words in the helper alone. The suggestions under a page's text box are drawn off their place
+the same way, the words in the helper alone. A review of the two saw three older faults, fixed since that day and used by
+no person: Escape held over a list closed it and then acted on the window too, a chord let go inside a list was dead there
+until the list closed (HELD-KEY-CROSSES-A-PAGES-LIST, Closed), and a list that a busy page opened after the window had
+hidden it stood over the window with every key (LIST-OPENED-LATE-KEEPS-THE-KEYBOARD, Closed). The suggestions under a page's text box are drawn off their place
 (LINUX-VIEW-SUGGESTIONS-DRAWN-OFF-THEIR-BOX, open).
 Also since that night, used by no person, in the preview of a markdown file: a formula in a table's cell or header is
 drawn, and its row and its column grow to hold it, where the cell was empty, in v0.7.6 too (TABLE-CELL-FORMULA-NOT-DRAWN,

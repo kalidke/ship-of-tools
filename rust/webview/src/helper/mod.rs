@@ -16,8 +16,8 @@ use gtk::glib::translate::{from_glib_borrow, from_glib_full, ToGlibPtr};
 use gtk::prelude::{Cast, ContainerExt, GtkMenuExt, GtkWindowExt, MenuShellExt, ObjectExt, PopoverExt, WidgetExt};
 use raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle, WindowHandle, XlibWindowHandle};
 use webkit2gtk::{
-    NavigationPolicyDecision, NavigationPolicyDecisionExt, NetworkError, NetworkProxyMode, NetworkProxySettings, PolicyDecisionExt,
-    PolicyDecisionType, PolicyError, SettingsExt, URIRequestExt, WebContextExt, WebResourceExt, WebViewExt, WebsiteDataManagerExt,
+    NavigationPolicyDecision, NavigationPolicyDecisionExt, NetworkError, NetworkProxyMode, NetworkProxySettings, OptionMenu, OptionMenuExt,
+    PolicyDecisionExt, PolicyDecisionType, PolicyError, SettingsExt, URIRequestExt, WebContextExt, WebResourceExt, WebViewExt, WebsiteDataManagerExt,
 };
 use wry::WebViewExtUnix;
 
@@ -279,6 +279,24 @@ impl Live {
         wk.connect_local("key-press-event", true, move |args| {
             let (Ok(view), Ok(event)) = (args[0].get::<gtk::Widget>(), args[1].get::<gtk::gdk::Event>()) else { return Some(false.to_value()) };
             Some((passed.first_time.get() && view.event(&event)).to_value())
+        });
+        // A busy page opens what a person pressed for when it can, and the window may have taken the keys meanwhile. A list or a menu takes
+        // the keyboard as it opens, so it is refused before: closed after, it had lost the window a key typed at that moment. A calendar has
+        // no signal of its own and takes GTK's grab alone, so it is closed by the rule of `with_live` as soon as it has that.
+        // The signals are connected by name: the crate's own calls end the helper where WebKit gives no event, as for a list opened by a key.
+        let holds = || LIVE.with(|live| live.borrow().as_ref().is_some_and(|l| l.holds));
+        wk.connect_local("show-option-menu", false, move |args| {
+            let refused = !holds();
+            if let (true, Ok(menu)) = (refused, args[1].get::<OptionMenu>()) {
+                menu.close();
+            }
+            Some(refused.to_value())
+        });
+        wk.connect_local("context-menu", false, move |_| Some((!holds()).to_value()));
+        wk.connect_grab_notify(|_, back| {
+            if !back {
+                glib::idle_add_local_once(|| with_live(|_| ()));
+            }
         });
         // A press in the page is a person going to type there: the keyboard goes to the page, as the window's own call gives it.
         // The window is told of each press, once: GTK follows a second press of a double click with a pseudo event of its own.
@@ -545,14 +563,20 @@ thread_local! {
     static LIVE: RefCell<Option<Live>> = const { RefCell::new(None) };
 }
 
+/// A view without the keys has nothing open over it: a list left open, or one a busy page opens after the window hid it, would keep the
+/// keyboard from the window or from another program.
 fn with_live(f: impl FnOnce(&mut Live)) {
-    LIVE.with(|live| {
-        if let Some(live) = live.borrow_mut().as_mut() {
+    let holds = LIVE.with(|live| {
+        live.borrow_mut().as_mut().is_none_or(|live| {
             f(live);
             // a move of the keys `f` made is told before anything else happens to the view: a show after a hide finds GTK knowing
             live.tell_page();
-        }
+            live.holds
+        })
     });
+    if !holds {
+        Opened::now().inspect(Opened::close);
+    }
 }
 
 /// What a page or a person opened over the page that has every key until it closes: it holds GTK's grab, and WebKit has attached
@@ -684,21 +708,14 @@ fn handle(command: Command) {
             }
         }
         Command::Show => with_live(|l| l.show()),
-        // a list left open over a hidden page, or as the window takes the keys, would keep the keyboard
-        Command::Hide => {
-            Opened::now().inspect(Opened::close);
-            with_live(|l| l.hide());
-        }
+        Command::Hide => with_live(|l| l.hide()),
         Command::Bounds(b) => with_live(|l| {
             l.bounds = b;
             let _ = l.view.set_bounds(rect(if l.parking.stand() == Stand::Parked { Live::parked_at(b) } else { b }));
         }),
         Command::Navigate(url) => with_live(|l| l.navigate(&url)),
         Command::FocusView => with_live(|l| l.focus_from_window(l.inner)),
-        Command::FocusParent => {
-            Opened::now().inspect(Opened::close);
-            with_live(|l| l.focus_from_window(l.parent));
-        }
+        Command::FocusParent => with_live(|l| l.focus_from_window(l.parent)),
         Command::Zoom(scale) => with_live(|l| l.zoom(scale)),
     }
 }

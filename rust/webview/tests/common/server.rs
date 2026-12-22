@@ -213,7 +213,15 @@ fn page_for(path: &str, lan: Option<&str>) -> String {
              <input id=d type=date value='2026-01-10' style='position:fixed;left:360px;top:20px;width:300px;height:60px'>\
              <script>var d=document.getElementById('d');d.addEventListener('input',function(){rep('picked',d.value)})</script>\
              <form onsubmit='return false' style='position:fixed;left:20px;top:400px'><input required style='width:200px;height:30px'><button style='width:80px;height:34px'>Go</button></form>";
-        ("text/html", "", format!("{PAGE_HTML}{select}"))
+        // `/lists?busy` is busy with each press of the mouse from its ask of `/held` until that is answered, and reports `answered` after it:
+        // what the press opens, it opens then
+        let busy = if path.ends_with("?busy") {
+            "<script>addEventListener('mousedown',function(){var x=new XMLHttpRequest();x.open('GET','/held',false);x.send();\
+             setTimeout(function(){rep('answered',1)},0)},true)</script>"
+        } else {
+            ""
+        };
+        ("text/html", "", format!("{PAGE_HTML}{select}{busy}"))
     } else if path.starts_with("/page") {
         ("text/html", "", PAGE_HTML.to_string())
     } else if path.starts_with("/other") {
