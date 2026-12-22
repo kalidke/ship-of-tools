@@ -16,8 +16,9 @@ use gtk::glib::translate::{from_glib_borrow, from_glib_full, ToGlibPtr};
 use gtk::prelude::{Cast, ContainerExt, GtkMenuExt, GtkWindowExt, MenuShellExt, ObjectExt, PopoverExt, WidgetExt};
 use raw_window_handle::{HandleError, HasWindowHandle, RawWindowHandle, WindowHandle, XlibWindowHandle};
 use webkit2gtk::{
-    NavigationPolicyDecision, NavigationPolicyDecisionExt, NetworkError, NetworkProxyMode, NetworkProxySettings, OptionMenu, OptionMenuExt,
-    PolicyDecisionExt, PolicyDecisionType, PolicyError, SettingsExt, URIRequestExt, WebContextExt, WebResourceExt, WebViewExt, WebsiteDataManagerExt,
+    ContextMenu, ContextMenuAction, ContextMenuExt, ContextMenuItemExt, NavigationPolicyDecision, NavigationPolicyDecisionExt, NetworkError,
+    NetworkProxyMode, NetworkProxySettings, OptionMenu, OptionMenuExt, PolicyDecisionExt, PolicyDecisionType, PolicyError, SettingsExt,
+    URIRequestExt, WebContextExt, WebResourceExt, WebViewExt, WebsiteDataManagerExt,
 };
 use wry::WebViewExtUnix;
 
@@ -288,11 +289,17 @@ impl Live {
         wk.connect_local("show-option-menu", false, move |args| {
             let refused = !holds();
             if let (true, Ok(menu)) = (refused, args[1].get::<OptionMenu>()) {
-                menu.close();
+                // WebKit takes a close only once this signal is over, and opens no list of the box again while it has none
+                glib::idle_add_local_once(move || menu.close());
             }
             Some(refused.to_value())
         });
-        wk.connect_local("context-menu", false, move |_| Some((!holds()).to_value()));
+        wk.connect_local("context-menu", false, move |args| {
+            if let Ok(menu) = args[1].get::<ContextMenu>() {
+                menu.items().iter().filter(|item| item.stock_action() == ContextMenuAction::InsertEmoji).for_each(|item| menu.remove(item));
+            }
+            Some((!holds()).to_value())
+        });
         wk.connect_grab_notify(|_, back| {
             if !back {
                 glib::idle_add_local_once(|| with_live(|_| ()));
@@ -672,6 +679,21 @@ fn watch_keys() {
     unsafe { gdk_event_handler_set(Some(came), std::ptr::null_mut(), None) };
 }
 
+/// No key opens the emoji chooser over a page's text box: WebKit reads a text box's keys from GTK's own for a text view, and the two that
+/// open it are taken out of them, as its item is out of a right click's menu. The toplevel has no frame clock, and the chooser needs one:
+/// it stayed on the screen after it closed, and where the window took the keys while it was open, the page got none when they came back.
+fn no_emoji_keys() {
+    use gtk::gdk::keys::constants::{period, semicolon};
+    // SAFETY: called on GTK's thread after GTK has started; the reference to the class is never given back, so the class and its set stay.
+    unsafe {
+        let class = glib::gobject_ffi::g_type_class_ref(gtk::ffi::gtk_text_view_get_type());
+        let keys = gtk::ffi::gtk_binding_set_by_class(class);
+        for key in [period, semicolon] {
+            gtk::ffi::gtk_binding_entry_remove(keys, *key, gtk::gdk::ffi::GDK_CONTROL_MASK);
+        }
+    }
+}
+
 /// Has the main loop tell the page of a move of the keys that comes while nothing uses the view: `with_live` does, whatever it
 /// is given. The helper ends with the view, so the watch is never taken back.
 fn watch(socket: std::os::fd::RawFd) {
@@ -761,6 +783,7 @@ pub fn main() -> ExitCode {
         display.set_window_scale(1);
     }
     watch_keys();
+    no_emoji_keys();
     std::thread::spawn(read_commands);
     gtk::main();
     // The helper's own end destroys the view too, and nobody is listening for it.

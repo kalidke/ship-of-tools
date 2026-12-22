@@ -269,8 +269,11 @@ URL (a URL carries a grant).
    the list has closed: a press the list took was begun elsewhere, and is not said until its release. The same handler reads the releases, so a chord let go inside the list is over there too. Only what
    WebKit attached to the page's widget counts, so a file chooser and a script's dialog keep their keys. A view without the keys has nothing open over it: what is open closes when the view loses them (`Hide`, `FocusParent`, another
    program), and a list or a menu that a busy page opens after that is refused before it takes the keyboard, through WebKit's `show-option-menu` and `context-menu` signals, so no key typed meanwhile is lost; a calendar is closed as it opens.
+   A refused list is closed in the next turn of the loop, since WebKit opens no list of that box again before.
    A calendar is a popover, which GTK places when it lays the toplevel out; wry's container has no frame clock to do that at, so the helper gives the layout itself while the
    view is mapped and a popover is there, and at no other time, since one just after a show paints black. Without it the calendar has the keys and is not drawn.
+   The emoji chooser of a page's text box, a popover too, does not open: its item is taken out of a right click's menu, and GTK's two keys for it (Ctrl with `.` and with `;`)
+   out of those WebKit reads for a text box. Drawn that way it stayed on the screen after it closed, and the page had no key after the window took them with it open.
    The helper's own `decide-policy` admits a navigation to the granted origin (`Origin::admits`, moved by `Navigate`)
    and a page's own `about:blank` and `about:srcdoc`, which reach no network, and refuses every other navigation and every
    new window; a refusal is said as `Outside(url)` only when WebKit marks it as started by the person (a click), so a
@@ -280,7 +283,7 @@ URL (a URL carries a grant).
    `helper_does_not_tell_the_repeats_of_a_chord_the_window_took`, `a_chord_let_go_as_the_view_is_given_the_keys_is_told_at_its_next_press` (90 releases, from none to 0.29 ms after the focus is on the view),
    `a_chord_let_go_while_the_keys_pass_through_the_window_is_told_at_its_next_press`, `a_window_chord_closes_a_pages_list_or_menu_and_is_told_once`,
    `a_pages_list_or_menu_keeps_its_own_keys`, `a_chord_let_go_in_a_pages_list_or_menu_is_told_at_its_next_press`, `an_escape_held_over_a_pages_list_is_not_the_windows`, `a_window_chord_closes_a_dates_calendar_which_keeps_its_own_keys`,
-   `a_date_is_entered_in_a_dates_calendar_or_typed_after_it_closes`, `a_form_says_which_box_is_to_be_filled_in`, `a_pages_list_or_menu_opens_from_the_keyboard`,
+   `a_date_is_entered_in_a_dates_calendar_or_typed_after_it_closes`, `a_form_says_which_box_is_to_be_filled_in`, `a_text_box_opens_no_emoji_chooser`, `a_pages_list_or_menu_opens_from_the_keyboard`,
    `a_list_a_busy_page_opens_late_does_not_take_the_keyboard`, `a_page_hidden_with_its_list_open_lets_go_of_the_keyboard`, `helper_sends_other_origins_outside`, `helper_tells_only_web_addresses_outside`,
    `helper_refuses_what_no_person_started_and_says_nothing`.
 16. **The page lays out at the window's scale.** WebKitGTK already lays a page out at the scale of the resource database's

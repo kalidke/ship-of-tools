@@ -576,7 +576,8 @@ showing, the home page's key and the window's chords with Control, Alt or Super 
 to it until Escape closed it; the arrows, Enter, letters and Escape stay its own
 (HOME-KEY-DEAD-WHILE-A-PAGES-LIST-IS-OPEN, Closed). A click into a page's date box shows its calendar, where one that was
 not drawn had taken the keys, so what was typed was lost until Escape (DATE-BOX-CALENDAR-NOT-DRAWN-TAKES-THE-KEYS, Closed),
-and the words over a box a form needs filled in are drawn. A review saw older faults beside them, fixed in the same landing:
+and the words over a box a form needs filled in are drawn. A page's text box opens no emoji chooser there, since it would
+stay on the screen after it closed. A review saw older faults beside them, fixed in the same landing:
 Escape held over a list closed it and then acted on the window too, a chord let go inside a list was dead there until the
 list closed (HELD-KEY-CROSSES-A-PAGES-LIST, Closed), and a list that a busy page opened after the window had hidden it stood
 over the window with every key (LIST-OPENED-LATE-KEEPS-THE-KEYBOARD, Closed). All were seen fixed in the built window under

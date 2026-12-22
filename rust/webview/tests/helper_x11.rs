@@ -1597,22 +1597,24 @@ fn an_escape_held_over_a_pages_list_is_not_the_windows() {
 }
 
 /// A list, a menu or a calendar that a busy page opens only after the window hid the page or took the keys does not stand: the window
-/// has the next key, and the page shown again has it, with nothing open over it, and opens its list as before.
+/// has the next key, and the page shown again has it, with nothing open over it, and opens it at the next press.
 #[test]
 fn a_list_a_busy_page_opens_late_does_not_take_the_keyboard() {
     let mut rig = page_with_lists_at("/lists?busy");
     let presses = [(1, 170, 50), (3, 400, 300), (1, 400, 50)];
     let commands = [vec![Tell::FocusParent, Tell::Hide], vec![Tell::Hide], vec![Tell::FocusParent]];
-    for (n, ((button, x, y), taken)) in presses.into_iter().flat_map(|p| commands.iter().map(move |c| (p, c))).enumerate() {
+    let mut clicks = 0;
+    for ((button, x, y), taken) in presses.into_iter().flat_map(|p| commands.iter().map(move |c| (p, c))) {
         let what = format!("button {button} at {x}, {y}, then {taken:?}");
         rig.server.answer_held(false);
         rig.screen.click_with(button, x, y);
-        wait_until("the page was not busy", || rig.server.requests().iter().filter(|r| r.path.starts_with("/held")).count() == n + 1);
+        clicks += 1;
+        wait_until("the page was not busy", || rig.server.requests().iter().filter(|r| r.path.starts_with("/held")).count() == clicks);
         taken.iter().for_each(|c| rig.tell(c.clone()));
         wait_until("the window did not take the keys", || rig.screen.focus() == rig.xid);
         host_keys(&mut rig);
         rig.server.answer_held(true);
-        wait_until("the page stayed busy", || rig.server.reports("answered").len() == n + 1);
+        wait_until("the page stayed busy", || rig.server.reports("answered").len() == clicks);
         std::thread::sleep(Duration::from_millis(300));
         assert!(!rig.screen.popup_shows(), "something stands open: {what}");
         rig.screen.key("y", &[]);
@@ -1625,8 +1627,14 @@ fn a_list_a_busy_page_opens_late_does_not_take_the_keyboard() {
         let typed = rig.server.reports("key").len();
         rig.screen.key("z", &[]);
         wait_until(&format!("the page shown again did not get a key: {what}"), || rig.server.reports("key").len() == typed + 1);
+        // the same press again, with none elsewhere on the page between
+        rig.screen.click_with(button, x, y);
+        clicks += 1;
+        wait_until(&format!("the same press opened nothing: {what}"), || rig.screen.popup_shows() || calendar_shows(&rig));
+        std::thread::sleep(Duration::from_millis(300));
+        rig.screen.key("Escape", &[]);
+        wait_until(&format!("Escape did not close it: {what}"), || !rig.screen.popup_shows() && !calendar_shows(&rig));
     }
-    Opened::List.open(&rig);
 }
 
 /// Reads a corner of the page, over which nothing opens, until told to stop: the times at which it was not the page's color.
@@ -1680,6 +1688,43 @@ fn a_date_is_entered_in_a_dates_calendar_or_typed_after_it_closes() {
     host_keys(&mut rig);
     rig.screen.key("y", &[]);
     assert_eq!(host_keys(&mut rig).len(), 1, "the window did not get a key after a date was entered");
+}
+
+/// A text box opens no emoji chooser, which would stay on the screen after it closed: GTK's two keys for it open nothing, and a right
+/// click's menu has no item for it between Select All and the submenu after it (Paste is an item to pick where something was copied, so
+/// the item was the second or the third). What is typed then is the page's.
+#[test]
+fn a_text_box_opens_no_emoji_chooser() {
+    let mut rig = page_with_lists();
+    let around = |rig: &Rig| rig.screen.shot(320, 100, 460, 290).count(PAGE);
+    assert_eq!(around(&rig), 460 * 290);
+    rig.screen.click(100, 417);
+    for (what, key) in [("Ctrl+.", Some("period")), ("Ctrl+;", Some("semicolon")), ("the menu's second item", None), ("the menu's third item", None)] {
+        if let Some(key) = key {
+            rig.screen.key(key, &["Control_L"]);
+        } else {
+            rig.screen.click_with(3, 100, 417);
+            wait_until("no menu opened", || rig.screen.popup_shows());
+            std::thread::sleep(Duration::from_millis(300));
+            for _ in 0..if what.contains("second") { 2 } else { 3 } {
+                rig.screen.key("Down", &[]);
+            }
+            rig.screen.key("Return", &[]);
+        }
+        std::thread::sleep(Duration::from_millis(1000));
+        // the submenu, and its menu
+        for _ in 0..2 {
+            if rig.screen.popup_shows() {
+                rig.screen.key("Escape", &[]);
+                std::thread::sleep(Duration::from_millis(300));
+            }
+        }
+        assert_eq!(around(&rig), 460 * 290, "{what} opened something over the page");
+        let typed = rig.server.reports("key").iter().filter(|k| *k == "z").count();
+        rig.screen.key("z", &[]);
+        wait_until(&format!("the page did not get a letter after {what}"), || rig.server.reports("key").iter().filter(|k| *k == "z").count() == typed + 1);
+    }
+    assert!(chords_told(&mut rig).is_empty());
 }
 
 /// The words over a box a form needs filled in are drawn, as the calendar is: they are the same kind of thing of GTK's.
