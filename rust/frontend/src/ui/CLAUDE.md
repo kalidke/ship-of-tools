@@ -2539,7 +2539,8 @@ with its test:
     not drawn. Test: `an_open_project_lists_its_four_place_groups_after_chats_each_place_by_its_address` (`places_tests.rs`).
   - A place's row says why it does not open, in the window's plain words after the address, the first that holds (`Places::words`): its
     type does not open (`opens` false in the answer); the hub is not connected; the open is out; what the hub answered (for an
-    opened place its listing refused, with the daemon's words, else a repository the folder it opened at and a folder nothing); the
+    opened place its listing refused, with the daemon's words, else a repository the folder it opened at, and a folder nothing
+    while it is listed and otherwise which key lists it); the
     hub lists no chat for the project. None is an error and none goes to the status line. A folder's row beneath a place says its
     refused listing the same way. In a pane too narrow for the cursor's row these words are shown whole under the status, at the
     top of the pane, where they wrap (`State::cursor_words`, from the row's payload; `a_cut_places_words_are_read_under_the_status_and_the_frame_says_what_it_drew`,
@@ -2566,9 +2567,14 @@ with its test:
     the status line and nothing is sent; with the hub not connected, or no chat of the project on it, the key does what it does on
     any row of the project: it says why, or asks to start the chat. On `Opened` the place's row opens, its listing is asked and the window shows the
     chat, by the switch Enter makes on a session's row and only when it is not shown already; the keys and the cursor stay in the tree. Where the hub's list holds no
-    such session yet nothing is switched and the row says to press the chord again. Where the person has left the mode
-    meanwhile, the reply is held and nothing is switched. Tests: the done test
-    `a_place_opens_as_its_files_with_the_projects_chat_in_the_agent_pane` and `a_chat_already_shown_is_not_switched_to_again`.
+    such session yet nothing is switched and the row says to press the chord again. The reply shows anything only while the
+    person has pressed no key and no mouse button since the chord (`Places::person_acted`, at every press the window takes) and
+    the cursor and the keys are still on the place; otherwise it changes the row's words and nothing else, since a switch would
+    give what is typed next to another agent. Where the window cannot show the chat (`switch_to_resolved_workspace`'s answer) the
+    status line says why, nothing is listed and the row stays closed. Tests: the done test
+    `a_place_opens_as_its_files_with_the_projects_chat_in_the_agent_pane`, `a_late_reply_changes_the_rows_words_and_nothing_else`,
+    `a_place_in_a_chat_that_cannot_be_shown_stays_closed_and_the_reason_is_said` and
+    `a_chat_already_shown_is_not_switched_to_again`.
   - On an opened place Right opens the row, asking its listing again, and goes in when it is open, Left closes it, and Enter is Right, as
     on a folder's row beneath it; Enter on a file's row does nothing, as in the Files tree. On a place not opened Right and
     Enter send nothing and the status line names the chord, or says of a type that does not open that it does not. Test:

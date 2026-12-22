@@ -541,6 +541,82 @@ impl State {
         })
     }
 
+    /// A reply changes what is shown only for a person who has done nothing since the key. With a key pressed or the mouse, or
+    /// the cursor or the keys moved by something else, it changes the row's words alone: the shown session, the agent pane's
+    /// target, the cursor and the keys stay, and no listing is asked until the row is opened.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn a_late_reply_changes_the_rows_words_and_nothing_else(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        type Act = fn(&mut State, &ActiveEventLoop) -> anyhow::Result<()>;
+        let acts: [(&str, Act); 5] = [
+            ("the cursor moved", |s, e| {
+                s.projects_arrow(e, NamedKey::ArrowUp);
+                Ok(())
+            }),
+            ("the cursor moved and back", |s, e| {
+                s.projects_arrow(e, NamedKey::ArrowUp);
+                s.projects_arrow(e, NamedKey::ArrowDown);
+                Ok(())
+            }),
+            ("typing in the agent pane", |s, e| {
+                s.set_focus(PaneFocus::Llm);
+                send_key(s, e, Key::Character("k".into()), Modifiers::default(), false);
+                Ok(())
+            }),
+            ("the keys given to another pane by a page", |s, _| {
+                s.set_focus(PaneFocus::Llm);
+                Ok(())
+            }),
+            ("the cursor moved by a page", |s, _| s.overview_cursor(ATLAS)),
+        ];
+        for (what, act) in acts {
+            self.places_wired(Self::three_places(), |s, w| {
+                s.overview_cursor(RUN3)?;
+                s.places_chord(event_loop, false)?;
+                act(s, event_loop)?;
+                let before = (s.selected.workspace_id().clone(), s.agent_pane.target(), s.focus_prompts.focus(), s.projects_cursor());
+                let _ = asked(w, 0);
+                s.places_told(w, "run3", opened(NODE))?;
+                let after = (s.selected.workspace_id().clone(), s.agent_pane.target(), s.focus_prompts.focus(), s.projects_cursor());
+                ensure!(after == before, "{what}: {before:?} became {after:?}");
+                let sent = asked(w, 0);
+                let right = s.bindings.first_label(crate::ui::input::keybindings::Action::NavExpand);
+                ensure!(sent.is_empty() && s.places_label(RUN3) == format!("/srv/data/run3 · opened; {right} lists it"), "{what}: sent {sent:?}, the row says {:?}", s.places_label(RUN3));
+                // The person's own key on the row lists it, and shows no other session.
+                s.set_focus(PaneFocus::NavTree);
+                s.overview_cursor(RUN3)?;
+                s.projects_arrow(event_loop, NamedKey::ArrowRight);
+                let sent = asked(w, 0);
+                ensure!(sent == [format!("list {CHAT} {NODE}")] && s.selected.workspace_id().as_deref() == Some("alpha"), "{what}: Right sent {sent:?}");
+                Ok(())
+            })?;
+        }
+        Ok(())
+    }
+
+    /// A chat the window cannot attach is not shown, and the reply that opened a place in it lists nothing: the status line says
+    /// why, the place's row stays closed and says which key lists it, and the shown session, the cursor and the keys stay.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn a_place_in_a_chat_that_cannot_be_shown_stays_closed_and_the_reason_is_said(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        self.places_wired(Self::three_places(), |s, w| {
+            let mut listed = s.row_directory.rows(A).unwrap_or_default().to_vec();
+            for row in listed.iter_mut().filter(|row| row.workspace_id == CHAT) {
+                row.session_name.clear();
+            }
+            s.on_workspaces(A.to_string(), listed);
+            s.overview_cursor(RUN3)?;
+            s.places_chord(event_loop, false)?;
+            let sent = asked(w, 0);
+            ensure!(sent == ["open run3 /srv/data/run3"], "the key sent {sent:?}");
+            let before = (s.selected.workspace_id().clone(), s.agent_pane.target(), s.focus_prompts.focus(), s.projects_cursor());
+            s.places_told(w, "run3", opened(NODE))?;
+            let after = (s.selected.workspace_id().clone(), s.agent_pane.target(), s.focus_prompts.focus(), s.projects_cursor());
+            ensure!(after == before && s.status.text().contains("no attachment target"), "{before:?} became {after:?}, and the line says {:?}", s.status.text());
+            let (sent, right) = (asked(w, 0), s.bindings.first_label(crate::ui::input::keybindings::Action::NavExpand));
+            ensure!(sent.is_empty() && s.places_label(RUN3) == format!("/srv/data/run3 · opened; {right} lists it"), "sent {sent:?}, the row says {:?}", s.places_label(RUN3));
+            Ok(())
+        })
+    }
+
     /// The words of the cursor's row of a place are given to the pane, which shows them where the row is too narrow, and no other
     /// row's; and the row that says what a long listing left out is no file: nothing is previewed on it.
     #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]

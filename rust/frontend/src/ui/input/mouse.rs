@@ -26,6 +26,7 @@ pub(in crate::ui) fn mouse_input(state: &mut State, event_loop: &ActiveEventLoop
         state.drain_pane_view();
         state.drain_overview_view();
         state.take_keys_from_page();
+        state.projects.places().person_acted();
     }
     pointer_continuation(state, btn_state == ElementState::Pressed, button,
         |state, pressed| state.report_presence(pressed),

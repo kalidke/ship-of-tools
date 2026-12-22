@@ -182,6 +182,9 @@ fn prepare_keyboard_input(state: &mut State, modifiers: Modifiers, event: &Press
     // whatever action this key resolves to below. A held key's repeats
     // are not new presses.
     state.report_presence(!event.repeat);
+    if !event.repeat {
+        state.projects.places().person_acted();
+    }
     // Snapshot-and-clear the destroy arm. The D handler
     // re-arms on first press; any other key (cursor move,
     // mode switch, etc.) silently clears it. Same pattern

@@ -40,7 +40,7 @@ fn answer() -> ProjectsRead {
 /// The hub `host-a`, up, listing the sessions named, with the chats of the nodes named.
 fn facts(sessions: &[&str], chats: &[&str]) -> HubFacts {
     let set = |names: &[&str]| names.iter().map(|n| n.to_string()).collect();
-    HubFacts { host: "host-a".to_string(), name: "host-a".to_string(), connected: true, chord: "Ctrl+Enter".to_string(), sessions: set(sessions), chats: set(chats) }
+    HubFacts { host: "host-a".to_string(), name: "host-a".to_string(), connected: true, chord: "Ctrl+Enter".to_string(), expand: "Right".to_string(), sessions: set(sessions), chats: set(chats) }
 }
 
 fn view(hub: HubFacts) -> ProjectsView {
@@ -77,9 +77,13 @@ fn ask(view: &mut ProjectsView, pointer: &str) -> bool {
     view.places().ask(pointer, at, "a row")
 }
 
+fn awaited(row: &str) -> Option<Told> {
+    Some(Told { row: row.to_string(), awaited: true })
+}
+
 fn told(view: &mut ProjectsView, pointer: &str, reply: OpenPlaceReply) {
     assert!(ask(view, pointer));
-    assert_eq!(view.places().told(pointer, reply), Some("a row".to_string()));
+    assert_eq!(view.places().told(pointer, reply), awaited("a row"));
 }
 
 /// An open node's row has, after its parts and its chats, one row for each of the four groups in one order, each with its count,
@@ -118,7 +122,7 @@ fn an_open_project_lists_its_four_place_groups_after_chats_each_place_by_its_add
 }
 
 /// What a place's row says after its address, one row of the table for each line of the rule, in the order that decides: the
-/// first that holds is said, and an opened folder says nothing. The row's payload holds the words too.
+/// first that holds is said, and an opened folder that is listed says nothing. The row's payload holds the words too.
 #[test]
 fn a_places_row_says_in_plain_words_why_it_does_not_open() {
     let chat = || facts(&["id-chat"], &["atlas"]);
@@ -131,7 +135,7 @@ fn a_places_row_says_in_plain_words_why_it_does_not_open() {
         ("the hub down over a held open", down(), folder(), "p-run3", "opens on the hub host-a, which is not connected"),
         ("a chat not listed yet", facts(&[], &["atlas"]), folder(), "p-run3", "opened in a chat this window has not listed yet; Ctrl+Enter again"),
         ("a repository opened", chat(), Some(opened("files:code/widget")), "p-widget", "opened at /home/u/widget"),
-        ("a folder opened", chat(), folder(), "p-run3", ""),
+        ("a folder opened and not listed", chat(), folder(), "p-run3", "opened; Right lists it"),
         ("the address changed", chat(), Some(OpenPlaceReply::Changed { address: "/srv/data/run3".to_string(), path: None }), "p-run3", "its address changed, so it was not opened; Ctrl+Enter opens the one shown now"),
         ("not listed", chat(), Some(shut("not_listed")), "p-run3", "no longer listed on the hub; reading it again"),
         ("no chat", facts(&[], &[]), Some(shut("no_chat")), "p-run3", "no chat on the hub host-a yet; Ctrl+Enter starts one"),
@@ -171,7 +175,7 @@ fn a_places_row_says_in_plain_words_why_it_does_not_open() {
     told(&mut view, "p-run3", shut("slow"));
     assert!(ask(&mut view, "p-run3") && !ask(&mut view, "p-run3"));
     assert_eq!(label(&view, "p-run3").0, "/srv/data/run3 · opening");
-    assert_eq!(view.places().told("p-run3", opened("files:data/run3")), Some("a row".to_string()));
+    assert_eq!(view.places().told("p-run3", opened("files:data/run3")), awaited("a row"));
     assert_eq!(view.places().told("p-run3", shut("slow")), None, "a reply nobody waits for");
     // A listing refused is said on the place's row, a repository's over where it opened, and on a folder's beneath it.
     told(&mut view, "p-widget", opened("files:code/widget/gone"));
@@ -244,4 +248,23 @@ fn an_address_that_changed_closes_the_place_and_says_so() {
     told(&mut slow, "p-run3", shut("slow"));
     slow.told(moved("p-run3", "/srv/data/run4", None));
     assert!(has(&slow, "/srv/data/run4"));
+}
+
+/// The reply to an open is awaited until the person does something, and one open at a time is.
+#[test]
+fn a_reply_is_awaited_until_the_person_does_something() {
+    let mut view = view(facts(&["id-chat"], &["atlas"]));
+    let late = |row: &str| Some(Told { row: row.to_string(), awaited: false });
+    assert!(ask(&mut view, "p-run3"));
+    view.places().person_acted();
+    assert_eq!(view.places().told("p-run3", opened("files:data/run3")), late("a row"));
+    // The key pressed again on the place while its open is out: nothing more is asked, and that open is waited for.
+    assert!(ask(&mut view, "p-run3"));
+    view.places().person_acted();
+    assert!(!ask(&mut view, "p-run3"));
+    assert_eq!(view.places().told("p-run3", opened("files:data/run3")), awaited("a row"));
+    let (run2, run3) = (at(&view, "p-run2"), at(&view, "p-run3"));
+    assert!(view.places().ask("p-run3", run3, "row 3") && view.places().ask("p-run2", run2, "row 2"));
+    assert_eq!(view.places().told("p-run3", opened("files:data/run3")), late("row 3"));
+    assert_eq!(view.places().told("p-run2", opened("files:data/run2")), awaited("row 2"));
 }

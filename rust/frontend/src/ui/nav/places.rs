@@ -18,6 +18,8 @@ pub(in crate::ui) struct HubFacts {
     pub(in crate::ui) connected: bool,
     /// The label of the chord that opens a place and starts a project's chat.
     pub(in crate::ui) chord: String,
+    /// The label of the key that opens a row.
+    pub(in crate::ui) expand: String,
     /// The row id of every session the hub lists.
     pub(in crate::ui) sessions: HashSet<String>,
     /// The nodes with a chat among them.
@@ -61,8 +63,17 @@ pub(in crate::ui) struct Places {
     /// How many listings of a folder are asked and not answered, its row closed since or not. The hub answers them in the order
     /// asked, so only the last one's answer is of the folder as it was last opened.
     owed: HashMap<(String, String), usize>,
+    /// The row of the last open asked, while the person has done nothing since: only its reply may change what is shown.
+    awaited: Option<String>,
     /// The places whose whole address the last frame drew, by pointer: on their rows, and in the question.
     drawn: HashMap<String, At>,
+}
+
+/// What a reply is to do: the row its open was asked from, and whether the person still waits for it.
+#[derive(Debug, PartialEq, Eq)]
+pub(in crate::ui) struct Told {
+    pub(in crate::ui) row: String,
+    pub(in crate::ui) awaited: bool,
 }
 
 impl Places {
@@ -87,8 +98,10 @@ impl Places {
         self.opens.get(pointer).is_some_and(|open| open.out.is_some())
     }
 
-    /// Notes an open of the place at `at`, asked from the row `row`. False while one is out: nothing is to be sent.
+    /// Notes an open of the place at `at`, asked from the row `row`, whose reply the person now waits for. False while one is
+    /// out: nothing is to be sent, and it is the one waited for.
     pub(in crate::ui) fn ask(&mut self, pointer: &str, at: At, row: &str) -> bool {
+        self.awaited = Some(row.to_string());
         if self.is_out(pointer) {
             return false;
         }
@@ -97,15 +110,20 @@ impl Places {
         true
     }
 
-    /// Takes the reply to an open that is out and gives the row it was asked from; a reply nobody waits for is dropped.
-    pub(in crate::ui) fn told(&mut self, pointer: &str, reply: OpenPlaceReply) -> Option<String> {
+    /// The person pressed a key or a button: what they do now is not to be moved from under them by a reply.
+    pub(in crate::ui) fn person_acted(&mut self) {
+        self.awaited = None;
+    }
+
+    /// Takes the reply to an open that is out; a reply nobody waits for is dropped.
+    pub(in crate::ui) fn told(&mut self, pointer: &str, reply: OpenPlaceReply) -> Option<Told> {
         let open = self.opens.get_mut(pointer)?;
         let row = open.out.take()?;
         if let OpenPlaceReply::Changed { address, path } = &reply {
             open.at = At { address: address.clone(), path: path.clone() };
         }
         open.reply = Some(reply);
-        Some(row)
+        Some(Told { awaited: self.awaited.take_if(|awaited| *awaited == row).is_some(), row })
     }
 
     /// A listing of the folder is out: what an earlier one held is dropped.
@@ -153,6 +171,7 @@ impl Places {
         self.opens.clear();
         self.listings.clear();
         self.owed.clear();
+        self.awaited = None;
     }
 
     /// The chat's row id and the place's node id, while the last reply opened the place.
@@ -173,7 +192,7 @@ impl Places {
 
     /// What the row of a place of `node` says after its address: the first of these that holds. None is an error.
     fn words(&self, node: &str, place: &ProjectPlace) -> Option<String> {
-        let HubFacts { name: hub, chord, connected, sessions, chats, .. } = &self.hub;
+        let HubFacts { name: hub, chord, expand, connected, sessions, chats, .. } = &self.hub;
         if !place.opens {
             return Some("does not open as files".to_string());
         }
@@ -188,9 +207,11 @@ impl Places {
             Some(OpenPlaceReply::Opened { workspace_id, .. }) if !sessions.contains(workspace_id) => {
                 Some(format!("opened in a chat this window has not listed yet; {chord} again"))
             }
-            Some(OpenPlaceReply::Opened { workspace_id, node_id, folder }) => {
-                self.unread(workspace_id, node_id).or_else(|| (place.kind == "repository").then(|| format!("opened at {folder}")))
-            }
+            Some(OpenPlaceReply::Opened { workspace_id, node_id, folder }) => self.unread(workspace_id, node_id).or_else(|| match place.kind.as_str() {
+                "repository" => Some(format!("opened at {folder}")),
+                _ if self.listings.contains_key(&(workspace_id.clone(), node_id.clone())) => None,
+                _ => Some(format!("opened; {expand} lists it")),
+            }),
             Some(OpenPlaceReply::Changed { .. }) => Some(format!("its address changed, so it was not opened; {chord} opens the one shown now")),
             Some(OpenPlaceReply::Shut { why, words }) => Some(match why.as_str() {
                 "not_listed" => "no longer listed on the hub; reading it again".to_string(),

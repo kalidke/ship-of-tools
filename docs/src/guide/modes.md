@@ -245,7 +245,8 @@ is shown by its address, and a repository of which a folder was named by that fo
 chat's folder: to the folder, or, for a repository, to a checkout of it that a session on the hub works in. The window then shows the chat, its
 agent in the agent pane, and lists the place's files under its row, where the cursor and the keys stay. Walk the files with the
 tree's keys; the preview shows the one the cursor is on. The chat's agent finds the same files in its own folder. `ArrowRight` on an
-opened place lists it again, and on one not opened yet it says which key opens it.
+opened place lists it again, and on one not opened yet it says which key opens it. If you press another key or move the cursor before the hub has answered,
+the window stays as it is, and the row says that the place is opened.
 
 Any member of the workspace who may edit a place can point it at any folder of the hub's computer, and no list says which folders
 are allowed. So only this key opens a place, and only after the window has shown you its whole address: check it. Where the
@@ -275,7 +276,8 @@ pane while the cursor is on it:
 | `could not be read: ...` | The place opened and its files could not be listed, in the daemon's words: `Permission denied`, for example, for a folder your account may not read. |
 | `does not open here: ...` | A newer daemon's reason, as it sent it. |
 
-An opened repository says `opened at` and the folder it opened. An answer of the hub that it has joined no workspace, or that it refused,
+An opened repository says `opened at` and the folder it opened, and an opened folder whose files are not listed says which key
+lists them. An answer of the hub that it has joined no workspace, or that it refused,
 is shown in its own words.
 
 Limits: a place is read-only in the window. A file of it can be read and previewed, and a save, a new folder, a delete, an upload, an

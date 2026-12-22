@@ -18,6 +18,7 @@ impl State {
             name: host_label(&self.hosts.declared_host, &host).to_string(),
             connected: self.hosts.host_connected.get(&host) == Some(&true),
             chord: self.bindings.first_label(Action::ProjectsChat),
+            expand: self.bindings.first_label(Action::NavExpand),
             sessions: listed.iter().map(|w| w.workspace_id.clone()).collect(),
             chats: listed.iter().filter(|w| w.project_chat).filter_map(|w| w.project.as_ref()).filter(|p| Some(p.workspace.as_str()) == self.projects.workspace()).map(|p| p.node.clone()).collect(),
             host,
@@ -113,9 +114,10 @@ impl State {
         matches!(node.kind.as_str(), "place" | "place_entry").then(|| node.payload.get("words")?.as_str().map(String::from)).flatten()
     }
 
-    /// The hub's reply to an open. An opened place's row opens on its listing and the window shows the chat it is in, the
-    /// cursor and the keys staying in the tree; a person who has left the mode meanwhile finds the place opened and is moved
-    /// nowhere. A place the hub no longer lists, or lists at another address, has the tree read again.
+    /// The hub's reply to an open. Where the person has done nothing since the key, with the cursor and the keys still on the
+    /// place, its row opens on its listing and the window shows the chat it is in, the cursor and the keys staying in the tree.
+    /// Otherwise, and where the window cannot show the chat, the reply changes what the row says and nothing else, since a switch
+    /// would give what the person types next to another agent. A place the hub no longer lists, or lists at another address, has the tree read again.
     pub(in crate::ui) fn on_shared_open_place(&mut self, host: &HostKey, pointer: &str, reply: OpenPlaceReply) {
         if self.hub_host().as_ref() != Ok(host) {
             return;
@@ -123,22 +125,29 @@ impl State {
         let opened = if let OpenPlaceReply::Opened { workspace_id, node_id, .. } = &reply { Some((workspace_id.clone(), node_id.clone())) } else { None };
         let gone = matches!(&reply, OpenPlaceReply::Shut { why, .. } if why == "not_listed");
         let moved = if let OpenPlaceReply::Changed { address, path } = &reply { Some(At { address: address.clone(), path: path.clone() }) } else { None };
-        let Some(row) = self.projects.places().told(pointer, reply) else { return };
+        let Some(Told { row, awaited }) = self.projects.places().told(pointer, reply) else { return };
         if let Some(at) = &moved {
             self.projects.place_moved(pointer, at);
         }
         if gone || moved.is_some() {
             self.read_projects();
         }
-        let listed = opened.filter(|(workspace_id, _)| self.nav.mode() == Mode::Projects && self.hub_facts().sessions.contains(workspace_id));
-        let Some((workspace_id, node_id)) = listed else { return self.rebuild_projects_tree() };
-        self.ask_place_listing(workspace_id.clone(), node_id);
-        self.rebuild_projects_rows(&[row], None);
-        if !self.shows_hub_session(host, &workspace_id) {
-            match self.row_directory.resolve(host, &workspace_id) {
-                Ok(target) => { self.switch_to_resolved_workspace(target, true); }
-                Err(reason) => self.refuse_result(&reason),
-            }
+        let here = awaited && self.focus_prompts.focus() == PaneFocus::NavTree && self.cursored_place().is_some_and(|(node, ..)| node.id == row);
+        let listed = opened.filter(|(workspace_id, _)| here && self.hub_facts().sessions.contains(workspace_id));
+        self.rebuild_projects_tree();
+        let Some((workspace_id, node_id)) = listed else { return };
+        // A chat the window cannot show is refused with its reason, and the row stays closed, saying which key lists it.
+        let shown = self.shows_hub_session(host, &workspace_id)
+            || match self.row_directory.resolve(host, &workspace_id) {
+                Ok(target) => self.switch_to_resolved_workspace(target, true),
+                Err(reason) => {
+                    self.refuse_result(&reason);
+                    false
+                }
+            };
+        if shown {
+            self.ask_place_listing(workspace_id, node_id);
+            self.rebuild_projects_rows(&[row], None);
         }
     }
 
