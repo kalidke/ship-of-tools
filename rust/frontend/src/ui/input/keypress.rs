@@ -70,6 +70,8 @@ pub(in crate::ui) fn copy_chord_in_a_drawer(state: &mut State, key: KeyPress<'_>
     if action.is_none() && (shift || super_)
         && state.bindings.resolve(&event.logical_key, Some(&event.base), Modifiers { ctrl, alt, shift, super_ }, true, copies).is_some()
     {
+        // No action of the drawer's, but the window's press: its repeats end too.
+        state.held_press.last = Some((event.base.clone(), Some(false)));
         state.status.set(NOTHING_SELECTED);
         state.last_key = Some(label.clone());
         state.window.request_redraw();
@@ -80,12 +82,15 @@ pub(in crate::ui) fn copy_chord_in_a_drawer(state: &mut State, key: KeyPress<'_>
 
 /// Who took the most recent press: the one slot a repeat is judged by. Replaced at every press, never cleared by a release, so
 /// nothing can stay stuck: a repeat belongs to whoever took its press. A key that resolved to a window action was taken by the
-/// window, and its repeats are the window's whatever the scope has become: they act again only where the action they now
-/// resolve to repeats (`Action::repeats`), and otherwise end here, reaching no program, text field or page. A repeat of a key the
-/// window did not take, or with no press seen here, ends only if it resolves to a window action that acts once.
+/// window, and its repeats are the window's whatever the scope has become and whichever modifiers are still held: they act again
+/// only where the press's action and the action they now resolve to both repeat (`Action::repeats`), and otherwise end here,
+/// reaching no program, text field or page. A repeat of a key the window did not take, or with no press seen here, ends only if
+/// it resolves to a window action that acts once.
 #[derive(Default)]
 pub(in crate::ui) struct HeldPress {
-    last: Option<(Key, bool)>,
+    /// The key without its modifiers, since a held chord's Shift can be let go before its letter; and, for a press the window
+    /// took, whether what it did repeats.
+    last: Option<(Key, Option<bool>)>,
     /// How many repeats ended here, which the fixtures read.
     #[cfg(test)]
     pub(in crate::ui) ended: u32,
@@ -99,13 +104,16 @@ pub(in crate::ui) struct HeldPress {
 
 impl HeldPress {
     fn press(&mut self, event: &Pressed, action: Option<Action>) {
-        if !event.repeat { self.last = Some((event.logical_key.clone(), action.is_some())); }
+        if !event.repeat { self.last = Some((event.base.clone(), action.map(Action::repeats))); }
     }
 
     fn repeat_ends_here(&mut self, event: &Pressed, action: Option<Action>) -> bool {
         if !event.repeat { return false; }
-        let window_took = self.last.as_ref().is_some_and(|(key, took)| *took && *key == event.logical_key);
-        let ends = if window_took { !action.is_some_and(Action::repeats) } else { action.is_some_and(|a| !a.repeats()) };
+        let press = self.last.as_ref().filter(|(key, _)| *key == event.base).and_then(|(_, took)| *took);
+        let ends = match press {
+            Some(repeats) => !(repeats && action.is_some_and(Action::repeats)),
+            None => action.is_some_and(|a| !a.repeats()),
+        };
         #[cfg(test)]
         if ends { self.ended += 1; }
         ends
@@ -123,10 +131,15 @@ pub(in crate::ui) fn repeat_chord(state: &mut State, event_loop: &ActiveEventLoo
     chord_key(state, event_loop, chord, true);
 }
 
-/// A press or a repeat of any key the key table names, through the same path.
+/// A press or a repeat of any key the key table names, through the same path. A letter with Shift comes as the system sends
+/// it: the capital, and the small letter as the key without its modifiers.
 #[cfg(test)]
 pub(in crate::ui) fn send_key(state: &mut State, event_loop: &ActiveEventLoop, key: Key, mods: Modifiers, repeat: bool) {
-    route_pressed(state, event_loop, Pressed { logical_key: key.clone(), base: key, repeat }, mods);
+    let logical_key = match &key {
+        Key::Character(c) if mods.shift => Key::Character(c.to_uppercase().into()),
+        _ => key.clone(),
+    };
+    route_pressed(state, event_loop, Pressed { logical_key, base: key, repeat }, mods);
 }
 
 fn chord_key(state: &mut State, event_loop: &ActiveEventLoop, chord: sot_webview::Chord, repeat: bool) {

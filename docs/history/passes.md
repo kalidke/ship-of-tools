@@ -4508,7 +4508,7 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       behavior on Windows, the PowerShell scripts among it, which no one has run or parsed; macOS; a real pair, a session on
       a real second computer, a real desktop and a window drawn by hardware; and a window with the whole landing in it,
       which no session has operated.
-- A terminal with fewer rows keeps its newest lines, 2026-12-21 and 2026-12-22, four commits by one builder, the first
+- A terminal with fewer rows keeps its newest lines, 2026-12-21 and 2026-12-22, five commits by one builder, the first
     three from a diagnosis and its patch, and this record. One fresh reviewer read the first commit and ran it.
     - b153af948 is the rule (TERMINAL-FEWER-ROWS-CUT-THE-NEWEST-LINES): the vt100 fork's `Grid::set_size` takes the rows
       below the cursor first and then moves the top rows to the scrollback, and a restart puts the cursor on the last row in
@@ -4537,10 +4537,17 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       closed, a switch to a session and back at a smaller pane, the Terminal drawer leaving full height, a selection held
       while the pane got shorter, and a stand-in's box as the driver and not.
     - That run showed one thing more, a copy chord that interrupted the program once the selection was dropped, and the
-      fourth commit, the one that carries this paragraph, fixes it (COPY-CHORD-AFTER-A-DROPPED-SELECTION-INTERRUPTS). Its State
+      fourth, 970601b20, fixes it (COPY-CHORD-AFTER-A-DROPPED-SELECTION-INTERRUPTS). Its State
       fixture was red in the agent pane, the Terminal drawer, the REPL drawer and the preview. On it: the workspace build, the
       window's 1787 unit tests and 32 of its other test binary, its 124 State fixtures under a virtual display, the lint
-      lines, the compile checks, the defects check and the gate's scope check, and the built window again. It was in no review.
+      lines, the compile checks, the defects check and the gate's scope check, and the built window again.
+    - A second reviewer read the fourth commit and ran it: one thing a person would meet (A), three of sentences and tests
+      (B), five notes (C). Done in the fifth commit, the one that carries this paragraph: the chord held with Shift let go
+      first, which still interrupted, is the window's to its end, by comparing the held key without its modifiers; its State
+      fixture, over every letter chord that acts once, was red in 29 of 53 holds, the screenshot's, the session order's and
+      the next new posts' chords among them; and the contract's sentences follow. Seen in the built window. Left: `Ctrl+Shift+v`
+      pastes nowhere and reaches a program as `Ctrl+v`, since the key table of v0.6.0, a landing of its own; and a copy that
+      works says nothing on the status line. The fifth commit was in no review.
     - GATE: to be filled.
     - The times of the briefs, the builds and the review were not kept, so this record gives no minutes. Not proven: Windows
       and macOS, where it is compiled alone; a real Codex or Claude Code session; two windows on one session at once.
