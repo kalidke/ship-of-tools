@@ -225,6 +225,10 @@ project or inside one, from a row inside a project to the project before or afte
 either end the cursor stays. On a session, the `Projects` row, `Others` and the `Sandbox` they
 switch session as everywhere.
 
+The keys that work on a file or on a session itself, `Ctrl+n` or `Ctrl+Shift+x` for example, belong to Files and Sessions mode: pressed here,
+the status line says which mode has the key and which key goes there. On a [place](@ref projects-places) and the files under it, `Ctrl+n`, `Ctrl+d` and
+`Ctrl+u` are refused, since a place is read-only here.
+
 When no shared workspace is joined on the hub, the `Projects` row says so in the words of the
 daemon, which name the command that joins one, and the tree holds only the Sandbox. The same
 holds while the hub has not yet answered (the row says it is reading the hub), when the hub's

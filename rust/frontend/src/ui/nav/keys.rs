@@ -10,6 +10,10 @@ pub(in crate::ui) fn nav_tree_key(state: &mut State, key: KeyPress<'_>, label: K
     let KeyPress { event, action, .. } = key;
     picker_key(state, key)?;
     nav_prompt_key(state, key)?;
+    if state.projects_key_of_another_mode(key) {
+        state.last_key = Some(label);
+        return Break(());
+    }
     // Ctrl+Q quits from every pane but the agent and the Terminal drawer (`quit_chord`), so it is not handled here.
     // Ctrl+C: copy the cursored row's file path to the
     // OS clipboard. Only fires for `files:`-prefixed
@@ -101,6 +105,9 @@ fn nav_action_key(state: &mut State, key: KeyPress<'_>, was_destroy_pending: Opt
             state.enter_mode(Mode::Sessions);
         }
         Some(Action::ModeProjects) if !event.repeat => {
+            if state.nav.mode() == Mode::Projects {
+                state.status.set("Projects mode shows now");
+            }
             state.enter_mode(Mode::Projects);
         }
         // Both reach a daemon: a session's row is changed there, or a session is started.

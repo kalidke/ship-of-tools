@@ -2316,6 +2316,15 @@ with its test:
   `a_long_projects_row_ends_at_the_panes_edge_with_the_mark` (`chrome/view_tests.rs`: the mode's own rows with a long workspace
   name, status sentence, project name and part name, painted at five pane widths, each ending at the pane's edge with the cut mark
   as every nav row does).
+- No key of the navigation pane does nothing in silence here. One that another mode has and this one has not (`help::mode_with`: a
+  file's keys, a session's own) says which mode has it and the key that goes there (`State::projects_key_of_another_mode`), and one that writes a
+  file (`files.new`, `files.delete`, `files.upload`) is refused on a place's row and beneath it in the words the hub refuses such a write with,
+  `a place is read-only here; this is really <path>` (files' `place_read_only`), the path known once the place is open (`Places::really`:
+  the folder the hub said it opened, the place's own path in it, the way beneath). Nothing is sent. Right and Enter say so where nothing
+  opens under the row, where a folder's listing is awaited and where a place's open is out; Right on a session names Enter, and
+  `mode.projects` says the mode shows. A move that has no further row to go to (an arrow at the tree's first or last row, Left on the closed
+  root, Shift+Left and Shift+Right at the first or last project) leaves the cursor and says nothing. Test: `every_key_of_the_navigation_pane_answers_on_every_kind_of_row`
+  (native State fixture: every such key on every kind of row).
 - Where the pane is too narrow for the cursor's row, the row is read whole under the status, at the top of the pane, where it wraps
   (`State::projects_cursor_row`, `ChromeView::cursor_row`). A row of this mode can say what a person must do, and the overview stands
   where another mode draws a long row out over the preview. One rule for every row, whatever it is of: the root row (the command that
@@ -2353,7 +2362,7 @@ with its test:
   id `projects:sandbox/<computer>`, kind `projects_computer`), and a computer's sessions are beneath it once it is open, so two
   sessions of one label on two computers are told apart; with one computer listing sessions they are beneath the Sandbox
   with no computer row, and a computer that lists none has no row. Enter on a session's row does what Enter does in
-  Sessions mode (`session_enter_key`), and the window stays in this mode; Right on it does nothing. A cursor on any row but an opened place's and those beneath it sends no daemon a request: walking every row with Up, Down, Left and Right sends none. Tests:
+  Sessions mode (`session_enter_key`), and the window stays in this mode; Right on it shows nothing and names Enter. A cursor on any row but an opened place's and those beneath it sends no daemon a request: walking every row with Up, Down, Left and Right sends none. Tests:
   `the_sandbox_groups_sessions_by_computer_when_more_than_one_lists_them`, `enter_on_a_sandbox_session_shows_it` (which also holds
   that the mode stays, and that it keeps its cursor and what is open, also after another mode: red when the tree is keyed per
   workspace instead of `TreeScope::Global`), `a_cursor_on_a_projects_row_asks_the_daemon_for_nothing` and the done test, which has two computers each listing a session
@@ -2588,7 +2597,7 @@ with its test:
     said, and `place_words_over`), and the row says the rest. Words another action said stand. Test:
     `the_status_lines_words_about_a_place_go_when_it_opens`.
   - On an opened place Right opens the row, asking its listing again, and goes in when it is open, Left closes it, and Enter is Right, as
-    on a folder's row beneath it; Enter on a file's row does nothing, as in the Files tree. On a place not opened Right and
+    on a folder's row beneath it; Enter on a file's row opens nothing, as in the Files tree, and says so. On a place not opened Right and
     Enter send nothing and the status line names the chord, or says of a type that does not open that it does not. Test:
     `right_on_an_opened_place_lists_it_again_and_on_one_not_opened_says_how_to_open_it`.
   - A folder's listing is a request of its own (`OutgoingReq::PlaceChildren`), asked at each open of its row, held while a row
@@ -2617,7 +2626,7 @@ with its test:
 - Limits: the overview is the home base's page and no page of its own is built here; `Primary+o` and widgets, and the
   fragment forms `&group`, `&session` and `&view` are later pieces. The tree sends the daemon
   the session lists, the read, a session's place, a project's chat's create and the open and listings of a project's places, and the page verbs are the page's (`goto`, `select`,
-  `shared.projects`); it has no `Primary+n` in this mode, places one session at a time, asks nothing about a project
+  `shared.projects`); it starts no session and makes no file in this mode, places one session at a time, asks nothing about a project
   when a session is started elsewhere, and has one chat for a project on the hub; a hub on Windows refuses the chat (rows' contract), and
   its words come to the status line as every create's do; the person's top level is read, never changed, here. A session first shown from this mode has nothing in
   its preview until a file of it is shown (its Files tree is read at `f`), and a session with a result waiting for it (a

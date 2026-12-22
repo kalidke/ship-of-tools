@@ -8,6 +8,9 @@ use crate::net::transport::{OpenPlaceReply, OutgoingReq};
 use crate::ui::input::keybindings::Action;
 use crate::ui::input::PlaceOpen;
 
+/// The words of a key on a place whose open is out.
+const OPENING: &str = "the hub is opening this place";
+
 impl State {
     /// What a place's words name of the hub: its name, whether it is connected, the sessions it lists and the nodes with a
     /// chat among them.
@@ -46,7 +49,9 @@ impl State {
             return false;
         } else if self.projects.places().was_drawn(&pointer, &at) {
             self.ask_open_place(PlaceOpen { pointer, address: at.address, path: at.path, row });
-        } else if !self.projects.places().is_out(&pointer) {
+        } else if self.projects.places().is_out(&pointer) {
+            self.say_of_place(OPENING);
+        } else {
             let line = format!("open {} in the project's chat on {}? {}: open · any other key leaves it", at.shown(), facts.name, self.bindings.first_label(Action::ProjectsOpenPlace));
             self.focus_prompts.open_place(PlaceOpen { pointer, address: at.address, path: at.path, row }, line);
         }
@@ -101,6 +106,8 @@ impl State {
                 tracing::warn!(target: "sot::ui::nav::projects", error = %e, "drop shared.open_place request; channel closed");
             }
             self.rebuild_projects_tree();
+        } else {
+            self.say_of_place(OPENING);
         }
     }
 
@@ -180,8 +187,16 @@ impl State {
     /// The hub's listing of a folder whose row is open.
     pub(in crate::ui) fn on_place_children(&mut self, host: &HostKey, workspace_id: String, node_id: String, reply: Result<Vec<TreeNode>, String>) {
         if self.hub_host().as_ref() == Ok(host) && self.projects.places().listed(workspace_id, node_id, reply) {
+            self.place_words_over();
             self.rebuild_projects_tree();
         }
+    }
+
+    /// Right and Enter on a row with nothing beneath it to go into.
+    pub(super) fn say_nothing_beneath(&mut self) {
+        let folder = self.nav.tree().rows().get(self.nav.tree().selected()).and_then(|r| listed_as(&r.node)).map(|(_, workspace_id, node_id)| (workspace_id.to_string(), node_id.to_string()));
+        let awaited = folder.is_some_and(|(workspace_id, node_id)| self.projects.places().awaits_listing(&workspace_id, &node_id));
+        self.say_of_place(if awaited { "the hub has not listed this folder yet" } else { "nothing opens under this row" });
     }
 
     /// The hub's link ended: nothing it opened is held, and the next open finds the link it already made.
@@ -194,8 +209,11 @@ impl State {
     /// Right and Enter on a place that is not opened send nothing: the status line says which key opens it, or that none does.
     pub(super) fn say_how_a_place_opens(&mut self) -> bool {
         let Some((_, _, pointer)) = self.cursored_place().filter(|(row, ..)| !row.has_children) else { return false };
-        if self.projects.place(pointer).is_some_and(|place| !place.opens) {
+        let pointer = pointer.to_string();
+        if self.projects.place(&pointer).is_some_and(|place| !place.opens) {
             self.say_of_place("this place does not open as files");
+        } else if self.projects.places().is_out(&pointer) {
+            self.say_of_place(OPENING);
         } else {
             let chord = self.bindings.first_label(Action::ProjectsChat);
             self.say_of_place(format!("{chord} opens this place in the project's chat"));

@@ -224,14 +224,15 @@ impl State {
         true
     }
 
-    /// Right on a row that is open goes in: the cursor takes its first row beneath.
-    fn projects_go_in(&mut self) {
+    /// Right on a row that is open goes in: the cursor takes its first row beneath. False where there is none.
+    fn projects_go_in(&mut self) -> bool {
         let tree = self.nav.tree();
         let at = tree.selected();
-        let Some(row) = tree.rows().get(at) else { return };
-        if row.expanded && tree.rows().get(at + 1).is_some_and(|next| next.depth > row.depth) {
+        let inside = tree.rows().get(at).is_some_and(|row| row.expanded && tree.rows().get(at + 1).is_some_and(|next| next.depth > row.depth));
+        if inside {
             self.nav.select(at + 1);
         }
+        inside
     }
 
     /// Shift+ArrowLeft (`forward` false) and Shift+ArrowRight in the navigation pane in Projects mode: on a project's row, or
@@ -251,14 +252,20 @@ impl State {
 }
 
 /// Enter and Right in the Projects tree. Enter on a session's row does what Enter does in Sessions mode; on any other row
-/// Enter is Right, which opens a closed row and goes into an open one, and on a place not opened says which key opens it.
+/// Enter is Right, which opens a closed row and goes into an open one, and on a place not opened says which key opens it. Where
+/// either has nothing to do the status line says so.
 pub(in crate::ui) fn projects_enter_key(state: &mut State, is_enter: bool) -> ControlFlow<()> {
     let on_session = state.nav.tree().rows().get(state.nav.tree().selected()).is_some_and(|r| r.node.kind == "session");
     if on_session {
-        return if is_enter { session_enter_key(state) } else { ControlFlow::Continue(()) };
+        if is_enter {
+            return session_enter_key(state);
+        }
+        let enter = state.bindings.first_label(crate::ui::input::keybindings::Action::NavOpen);
+        state.status.set(format!("{enter} shows this session"));
+        return ControlFlow::Continue(());
     }
-    if !state.try_expand_projects_row() && !state.say_how_a_place_opens() {
-        state.projects_go_in();
+    if !state.try_expand_projects_row() && !state.say_how_a_place_opens() && !state.projects_go_in() {
+        state.say_nothing_beneath();
     }
     ControlFlow::Continue(())
 }

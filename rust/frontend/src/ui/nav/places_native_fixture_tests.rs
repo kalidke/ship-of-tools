@@ -543,6 +543,94 @@ impl State {
         })
     }
 
+    /// On a row of every kind the mode has, each key the navigation pane has in another mode says which mode that is, and one that
+    /// writes a file is refused on a place and beneath it, naming where the file really is once the place is open; nothing is sent, and
+    /// the cursor and the mode stay. Right and Enter say so where nothing opens under the row, and the mode's own key where it shows.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn every_key_of_the_navigation_pane_answers_on_every_kind_of_row(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        use crate::ui::input::keybindings::{Action, ACTIONS};
+        let mut places = Self::three_places();
+        places[0].path = Some("src".into());
+        self.places_wired(places, |s, w| {
+            s.on_workspaces(B.to_string(), vec![crate::ui::nav::ws_info("echo", "echo-session")]);
+            for id in ["projects:t/atlas#chats", "projects:sandbox"] {
+                s.nav.mark_expanded(id);
+                s.rebuild_projects_tree();
+            }
+            s.places_open_run3(w, event_loop)?;
+            let gear = OpenPlaceReply::Opened { workspace_id: CHAT.into(), node_id: "files:code/gear-5e6f7a8b/src".into(), folder: "/home/u/gear".into() };
+            s.overview_cursor(GEAR)?;
+            s.places_chord(event_loop, false)?;
+            s.places_told(w, "gear", gear)?;
+            s.places_listed(w, "files:code/gear-5e6f7a8b/src", Ok(vec![crate::ui::nav::node("files:code/gear-5e6f7a8b/src/lib.jl", "lib.jl", false)]))?;
+            let really = |label: &str| match label.split(" · ").next().unwrap_or_default() {
+                "/srv/data/run3" => Some("/srv/data/run3"),
+                "notes.txt" => Some("/srv/data/run3/notes.txt"),
+                "raw" => Some("/srv/data/run3/raw"),
+                "forge.example/acme/gear" => Some("/home/u/gear/src"),
+                "lib.jl" => Some("/home/u/gear/src/lib.jl"),
+                _ => None,
+            };
+            let [files, sessions, enter] = [Action::ModeFiles, Action::ModeSessions, Action::NavOpen].map(|a| s.bindings.first_label(a));
+            let others: Vec<Action> = ACTIONS.iter().map(|spec| spec.action).filter(|a| help::mode_with(*a).is_some()).collect();
+            ensure!([Action::NewFile, Action::DeleteFile, Action::Upload, Action::Download, Action::CopyPath, Action::SessionDestroy, Action::RunFresh].iter().all(|a| others.contains(a)), "the keys of other modes: {others:?}");
+            let rows: Vec<(String, String, String, bool)> = s.nav.tree().rows().iter().map(|r| (r.node.id.clone(), r.node.kind.clone(), r.node.label.clone(), r.node.has_children)).collect();
+            let kinds: HashSet<&str> = rows.iter().map(|r| r.1.as_str()).collect();
+            ensure!(kinds.len() == 8, "the tree has rows of {kinds:?} alone");
+            for sent in &mut w.sent {
+                let _ = Self::projects_requests(sent);
+            }
+            for (at, (id, kind, label, opens)) in rows.iter().enumerate() {
+                let press = |s: &mut State, action: Action| {
+                    s.nav.select(at);
+                    s.status.set("before");
+                    let (key, held) = s.bindings.presses_of(action).remove(0);
+                    send_key(s, event_loop, key, held, false);
+                    (s.status.text().to_string(), s.projects_cursor(), s.nav.mode())
+                };
+                for &action in &others {
+                    let writes = matches!(action, Action::NewFile | Action::DeleteFile | Action::Upload) && matches!(kind.as_str(), "place" | "place_entry");
+                    let want = if writes {
+                        format!("a place is read-only here{}", really(label).map(|path| format!("; this is really {path}")).unwrap_or_default())
+                    } else {
+                        let (mode, goes) = if action == Action::SessionDestroy { ("Sessions", &sessions) } else { ("Files", &files) };
+                        format!("{} ({}) works in {mode} mode; {goes} goes there", s.bindings.first_label(action), action.spec().label)
+                    };
+                    let got = press(s, action);
+                    ensure!(got == (want.clone(), id.clone(), Mode::Projects), "{action:?} on {label:?}: {got:?}, not {want:?}");
+                }
+                let got = press(s, Action::ModeProjects).0;
+                ensure!(got == "Projects mode shows now", "the mode's key on {label:?} says {got:?}");
+                let ends = !opens && !(kind == "place");
+                for action in [Action::NavExpand, Action::NavOpen].into_iter().filter(|a| ends && !(kind == "session" && *a == Action::NavOpen)) {
+                    let want = if kind == "session" { format!("{enter} shows this session") } else { "nothing opens under this row".to_string() };
+                    let got = press(s, action).0;
+                    ensure!(got == want, "{action:?} on {label:?} says {got:?}, not {want:?}");
+                }
+                let sent = (Self::projects_requests(&mut w.sent[0]).len(), Self::projects_requests(&mut w.sent[1]).len());
+                ensure!(sent == (0, 0), "on {label:?} the keys sent {sent:?} requests");
+            }
+            // A folder whose listing is out, and a place whose open is.
+            s.overview_cursor(RAW)?;
+            s.projects_arrow(event_loop, NamedKey::ArrowRight);
+            s.projects_arrow(event_loop, NamedKey::ArrowRight);
+            ensure!(s.status.text() == "the hub has not listed this folder yet", "Right on a folder not listed yet says {:?}", s.status.text());
+            s.places_listed(w, &format!("{NODE}/raw"), Ok(Vec::new()))?;
+            ensure!(!s.status.text().contains("not listed"), "the folder listed, the line says {:?}", s.status.text());
+            let mut again = Self::three_places();
+            again.push(place("run4", "data", "folder", "/srv/data/run4"));
+            s.projects_told(w, A, SharedProjectsReply::Tree(ProjectsRead { revision: 10, ..tree(again) }))?;
+            s.overview_cursor("projects:t/atlas#data/run4")?;
+            s.places_chord(event_loop, false)?;
+            for key in ["the chord", "Right"] {
+                s.status.set("before");
+                if key == "Right" { s.projects_arrow(event_loop, NamedKey::ArrowRight) } else { s.places_chord(event_loop, false)? }
+                ensure!(s.status.text() == "the hub is opening this place", "{key} while the open is out says {:?}", s.status.text());
+            }
+            Ok(())
+        })
+    }
+
     /// The words the status line has about a place go at once when a place is asked for, and when the hub answers: the refusal at
     /// the question, answered `y` the next time, and the key that Right names, pressed meanwhile or before. Words another action
     /// said stand.

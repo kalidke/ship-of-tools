@@ -3,6 +3,7 @@
 
 use super::*;
 use crate::net::transport::{WorkspaceInfo, WorkspacePlacedInfo};
+use crate::ui::input::keypress::KeyPress;
 
 /// The words where the place key finds no project to offer.
 const NO_PROJECTS: &str = "no projects are listed to place it in";
@@ -52,6 +53,36 @@ impl State {
             return self.say(format!("{label} was not placed · channel closed"));
         }
         self.say(asked);
+    }
+
+    /// A key the navigation pane has in another mode and not in this one: the status line says which mode has it, so it does not
+    /// do nothing in silence. One that writes a file is refused on a place's row, and beneath one, in the words the hub refuses such a
+    /// write with (files' `place_read_only`), naming where the row's file really is once the hub has said it. True where it was such a key.
+    pub(in crate::ui) fn projects_key_of_another_mode(&mut self, key: KeyPress<'_>) -> bool {
+        let KeyPress { event, action, ctrl, alt, shift, super_ } = key;
+        if self.nav.mode() != Mode::Projects || self.workspace_picker.is_some() || action.is_some() || event.repeat {
+            return false;
+        }
+        let held = Modifiers { ctrl, alt, shift, super_ };
+        let has = |a| help::mode_with(a).is_some();
+        let Some(action) = self.bindings.resolve(&event.logical_key, Some(&event.key_without_modifiers()), held, false, has) else { return false };
+        let writes = matches!(action, Action::NewFile | Action::DeleteFile | Action::Upload);
+        let row = self.nav.tree().rows().get(self.nav.tree().selected()).map(|r| r.node.clone());
+        if let Some(row) = row.filter(|row| writes && matches!(row.kind.as_str(), "place" | "place_entry")) {
+            let really = listed_as(&row).and_then(|(_, workspace_id, node_id)| self.projects.places().really(workspace_id, node_id));
+            self.say(match really {
+                Some(path) => format!("a place is read-only here; this is really {path}"),
+                None => "a place is read-only here".to_string(),
+            });
+            return true;
+        }
+        let (mode, goes) = match help::mode_with(action) {
+            Some(Mode::Sessions) => ("Sessions", Action::ModeSessions),
+            _ => ("Files", Action::ModeFiles),
+        };
+        let [chord, goes] = [action, goes].map(|a| self.bindings.first_label(a));
+        self.say(format!("{chord} ({}) works in {mode} mode; {goes} goes there", action.spec().label));
+        true
     }
 
     /// A hold ended without a drop: the status line, which told how to place the session, says so and `why`.

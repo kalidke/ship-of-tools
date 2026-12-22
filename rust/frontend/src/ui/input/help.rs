@@ -248,6 +248,15 @@ impl Context {
     }
 }
 
+/// The navigation pane's mode that has `action`, for one whose rows the Projects mode does not list: a file's, or a session's own.
+pub fn mode_with(action: Action) -> Option<Mode> {
+    match action.spec().scope {
+        Scope::Session => Some(Mode::Sessions),
+        Scope::Files | Scope::FilesOrPicker | Scope::FileNav | Scope::File | Scope::Quarto | Scope::Julia => Some(Mode::Files),
+        _ => None,
+    }
+}
+
 pub use super::layout_help::Help;
 #[cfg(test)]
 use super::layout_help::{PEEK_FADE, PEEK_HOLD};

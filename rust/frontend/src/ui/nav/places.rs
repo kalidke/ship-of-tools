@@ -138,6 +138,24 @@ impl Places {
         Some(Told { awaited: self.awaited.take_if(|awaited| *awaited == row).is_some(), row })
     }
 
+    /// Where the file or folder an opened place's node names really is on the hub: the folder the hub said it opened, the place's
+    /// own path in it, and the way beneath the place.
+    pub(in crate::ui) fn really(&self, workspace_id: &str, node_id: &str) -> Option<String> {
+        self.opens.values().find_map(|open| match &open.reply {
+            Some(OpenPlaceReply::Opened { workspace_id: chat, node_id: top, folder }) if chat == workspace_id => {
+                let beneath = node_id.strip_prefix(top.as_str()).filter(|rest| rest.is_empty() || rest.starts_with('/'))?;
+                let path = open.at.path.iter().map(|path| format!("/{path}")).collect::<String>();
+                Some(format!("{folder}{path}{beneath}"))
+            }
+            _ => None,
+        })
+    }
+
+    /// The hub has not answered the listing of this folder, whose row is open.
+    pub(in crate::ui) fn awaits_listing(&self, workspace_id: &str, node_id: &str) -> bool {
+        matches!(self.listings.get(&(workspace_id.to_string(), node_id.to_string())), Some(None))
+    }
+
     /// A listing of the folder is out: what an earlier one held is dropped.
     pub(in crate::ui) fn list(&mut self, workspace_id: &str, node_id: &str) {
         let key = (workspace_id.to_string(), node_id.to_string());
