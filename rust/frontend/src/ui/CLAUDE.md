@@ -2640,11 +2640,10 @@ with its test:
     open of a row and not as its files change. An address with characters no cell shows, such as a zero-width one, looks like the
     address without them. What the window holds of an open lasts until the hub's
     connection ends; the next open finds the link the hub made and writes nothing. No person has opened a place in a window.
-- Limits: this repository holds no Projects page yet, so a hub answers that its install has none and the panes show on every row, saying so,
-  unless its daemon was started with `SOT_RESOURCE_ROOT` naming a folder that has one (pages' contract); `Primary+o` and widgets, and the
+- Limits: `Primary+o` and widgets, and the
   fragment forms `&group`, `&session` and `&view` are later pieces. The tree sends the daemon
-  the session lists, the read, a session's place, a project's chat's create and the open and listings of a project's places, and the page verbs are the page's (`goto`, `select`,
-  `shared.projects`); it starts no session and makes no file in this mode, places one session at a time, asks nothing about a project
+  the session lists, the read, a session's place, a project's chat's create and the open and listings of a project's places, and the page verbs are the page's (its contract,
+  `rust/backend/pages/CLAUDE.md`, lists them); it starts no session and makes no file in this mode, places one session at a time, asks nothing about a project
   when a session is started elsewhere, and has one chat for a project on the hub; a hub on Windows refuses the chat (rows' contract), and
   its words come to the status line as every create's do; the person's top level is read, never changed, here. A session first shown from this mode has nothing in
   its preview until a file of it is shown (its Files tree is read at `f`), and a session with a result waiting for it (a

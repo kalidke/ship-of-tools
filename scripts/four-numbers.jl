@@ -6,7 +6,7 @@ const VERSION = "four-numbers 2"
 
 # Path prefix -> subsystem; the longest prefix wins. Tests of the two integration folders are assigned by file below.
 const SUBSYSTEMS = ["topology", "wire", "server", "lifecycle", "containment", "rows", "agents", "platform", "capsule", "vt100",
-                    "messaging", "chat", "files", "sidecars", "pages", "fe-ui", "fe-net", "distribution", "records", "test-support"]
+                    "messaging", "chat", "files", "sidecars", "pages", "projects-page", "fe-ui", "fe-net", "distribution", "records", "test-support"]
 const PREFIXES = [
     "rust/topology/" => "topology", "rust/backend/src/topology" => "topology",
     "rust/protocol/" => "wire", "rust/chat/" => "chat",
@@ -29,6 +29,8 @@ const PREFIXES = [
     "rust/backend/src/sidecars/" => "sidecars", "rust/sidecar-child/" => "sidecars", "rust/repl-host/" => "sidecars", "rust/backend/sidecars/" => "sidecars", "julia/" => "sidecars",
     "core/" => "sidecars",
     "rust/backend/src/pages/" => "pages", "rust/frontend/src/pages" => "pages",
+    # the page the release ships: more script than the pages subsystem has code, and a pass on one need not load the other
+    "rust/backend/pages/" => "projects-page",
     "rust/frontend/src/ui/" => "fe-ui", "rust/webview/" => "fe-ui", "rust/frontend/src/main.rs" => "fe-ui", "rust/frontend/src/cli.rs" => "fe-ui",
     "rust/frontend/src/net/" => "fe-net",
     "scripts/" => "distribution", "rust/updater/" => "distribution", "rust/backend/src/update" => "distribution",

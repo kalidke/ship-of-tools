@@ -1,8 +1,11 @@
 // The rule for the example pages: an `.html` file under `examples/` loads nothing from an internet address (a page in the
 // preview pane reaches this computer's own address only) and every file it loads is tracked. The test reads the tracked
 // files of the repository, outside this crate (gate piece `tree examples`).
+//
+// The rule for the Projects page that ships with the release (`rust/backend/pages/projects`, in this crate's folder), which
+// has rights an example has not, is stricter: it is exactly the tracked files its entry loads, from beside it.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
@@ -150,4 +153,124 @@ fn a_page_server_gives_a_browser_the_types_it_needs_for_a_page_s_style_script_an
     assert_eq!(content_type(Path::new("katex/katex.min.css")), "text/css; charset=utf-8");
     assert_eq!(content_type(Path::new("katex/katex.min.js")), "text/javascript; charset=utf-8");
     assert_eq!(content_type(Path::new("katex/fonts/KaTeX_Main-Regular.woff2")), "font/woff2");
+}
+
+/// Where the Projects page lies, from the top of the repository; `pages::ops` serves the same folder.
+const SHIPPED: &str = "rust/backend/pages/projects/";
+
+/// The content policy the shipped page carries, letter for letter.
+const POLICY: &str = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'self'; script-src 'self'; style-src 'self'; \
+    img-src 'self' data:; connect-src 'self'; form-action 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'\">";
+
+/// The endings of a file a script could name to load.
+const LOADED: [&str; 7] = [".js", ".css", ".json", ".html", ".svg", ".png", ".woff2"];
+
+/// Each quoted name in a script that ends as a file's does: the last word before the closing quote.
+fn quoted_files(script: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    for (at, quote) in script.char_indices().filter(|(_, c)| matches!(c, '"' | '\'' | '`')) {
+        let before = &script[..at];
+        if LOADED.iter().any(|end| before.ends_with(end)) {
+            let start = before.rfind(|c: char| c == quote || c.is_whitespace()).map_or(0, |i| i + 1);
+            found.push(before[start..].to_string());
+        }
+    }
+    found
+}
+
+/// The internet addresses a text holds: `http://` or `https://` with a host after it.
+fn addresses(text: &str) -> Vec<String> {
+    let lower = text.to_ascii_lowercase();
+    ["http://", "https://"]
+        .iter()
+        .flat_map(|scheme| lower.match_indices(scheme).map(|(at, scheme)| lower[at..].chars().take(scheme.len() + 24).collect::<String>()))
+        .filter(|found| found.split_once("//").is_some_and(|(_, host)| host.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '[')))
+        .collect()
+}
+
+/// The breaches of the shipped page's rule by `files`, its folder's tracked files by name with their text.
+fn shipped_problems(files: &BTreeMap<String, String>) -> Vec<String> {
+    let mut out = Vec::new();
+    let Some(index) = files.get("index.html") else { return vec!["there is no tracked index.html".to_string()] };
+    let loaded = loads(index);
+    for load in &loaded {
+        if load.contains('/') {
+            out.push(format!("index.html loads {load}, which is no plain name"));
+        } else if !files.contains_key(load) {
+            out.push(format!("index.html loads {load}, which is not a tracked file beside it"));
+        }
+    }
+    for (name, text) in files {
+        if name != "index.html" && !loaded.contains(name) {
+            out.push(format!("{name} is tracked and index.html does not load it"));
+        }
+        out.extend(addresses(text).into_iter().map(|address| format!("{name} holds the internet address {address}")));
+        if name.ends_with(".css") {
+            out.extend(css_loads(text).into_iter().filter(|load| is_address(load)).map(|load| format!("{name} loads {load} from an internet address")));
+        }
+        if name.ends_with(".js") {
+            out.extend(quoted_files(text).into_iter().filter(|f| !files.contains_key(f)).map(|f| format!("{name} names {f}, which is no file beside it")));
+        }
+    }
+    let first_load = ["<link", "<script", "<style", "<img"].iter().filter_map(|tag| index.find(tag)).min().unwrap_or(index.len());
+    if !index[..first_load].contains(POLICY) {
+        out.push("index.html does not carry the content policy before its first load".to_string());
+    }
+    out
+}
+
+/// The Projects page is served with every session's reply and the shared right, so nothing of it may come from elsewhere: the
+/// tracked files of its folder are its entry and what the entry loads by a plain name, and none of them holds an internet
+/// address, names a file that is not there, or loosens the content policy, which is what stops a script that a person wrote
+/// into a name from running in it.
+#[test]
+fn the_shipped_page_loads_only_the_tracked_files_beside_it_and_nothing_from_an_internet_address() {
+    let files: BTreeMap<String, String> = tracked()
+        .iter()
+        .filter_map(|path| path.strip_prefix(SHIPPED))
+        .map(|name| (name.to_string(), std::fs::read_to_string(repo().join(SHIPPED).join(name)).unwrap_or_else(|e| panic!("{name}: {e}"))))
+        .collect();
+    let bad = shipped_problems(&files);
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+#[test]
+fn the_rule_of_the_shipped_page_names_each_kind_of_breach() {
+    let page = |policy: &str, loads: &str| format!("<!DOCTYPE html>\n<meta charset=\"utf-8\">\n{policy}\n{loads}\n<p>a page</p>");
+    let good = || -> BTreeMap<String, String> {
+        [
+            ("index.html", page(POLICY, "<link rel=\"stylesheet\" href=\"page.css\"><script src=\"page.js\"></script>")),
+            ("page.css", ".a { background: url(data:image/png;base64,AA) }".to_string()),
+            ("page.js", "say('page.css'); say('a link starts with https:// or http://'); say(`${x}.jsx`)".to_string()),
+        ]
+        .map(|(name, text)| (name.to_string(), text))
+        .into()
+    };
+    assert_eq!(shipped_problems(&good()), Vec::<String>::new(), "a page that keeps the rule");
+    let index = |policy: &str, more: &str| page(policy, &format!("<link rel=\"stylesheet\" href=\"page.css\"><script src=\"page.js\"></script>{more}"));
+    let looser = POLICY.replace("script-src 'self'", "script-src 'self' 'unsafe-inline'");
+    let late = format!("<script src=\"page.js\"></script><link rel=\"stylesheet\" href=\"page.css\">{POLICY}");
+    let table = [
+        ("a look one folder up", "index.html", index(POLICY, "<script src=\"../queue-common.js\"></script>"), "loads ../queue-common.js, which is no plain name"),
+        ("an address in the entry's load", "index.html", index(POLICY, "<script src=\"//forge.example/a.js\"></script>"), "loads //forge.example/a.js, which is no plain name"),
+        ("an untracked file", "index.html", index(POLICY, "<script src=\"later.js\"></script>"), "loads later.js, which is not a tracked file beside it"),
+        ("a file nobody loads", "left.js", "0".to_string(), "left.js is tracked and index.html does not load it"),
+        ("an address in a script", "page.js", "go('https://forge.example/a')".to_string(), "page.js holds the internet address https://forge.example"),
+        ("an address by number", "page.js", "go('HTTP://[::1]:80')".to_string(), "page.js holds the internet address http://[::1]"),
+        ("an address in a style", "page.css", "@import \"//forge.example/a.css\";".to_string(), "page.css loads //forge.example/a.css from an internet address"),
+        ("a lookup of a missing file", "page.js", "need(\"sessions.js\")".to_string(), "page.js names sessions.js, which is no file beside it"),
+        ("a lookup by a made name", "page.js", "need(`${kind}.json`)".to_string(), "page.js names ${kind}.json, which is no file beside it"),
+        ("no policy", "index.html", index("", ""), "does not carry the content policy"),
+        ("a looser policy", "index.html", index(&looser, ""), "does not carry the content policy"),
+        ("a policy after the first load", "index.html", page("", &late), "does not carry the content policy"),
+    ];
+    for (what, file, text, want) in table {
+        let mut files = good();
+        files.insert(file.to_string(), text);
+        let got = shipped_problems(&files);
+        assert!(got.len() == 1 && got[0].contains(want), "{what}: {got:?}, not one breach saying {want:?}");
+    }
+    let mut empty = good();
+    empty.remove("index.html");
+    assert_eq!(shipped_problems(&empty), ["there is no tracked index.html"]);
 }

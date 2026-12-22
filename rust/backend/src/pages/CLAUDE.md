@@ -83,9 +83,15 @@ actually bound, not the preferred one. Part of the daemon (rust/backend).
   (`remove_root`) and with the daemon, or at an ask made after an install moved the release's folder, which mints a new one
   as a slot's open does. With no `index.html` to read the answer is `page_missing`, its words naming the file and saying to run the
   installer again; nothing is granted, and a grant already held stands. The other refusals are `docs.open`'s
-  `rights_server_down` and `rng_unavailable`. An older window never asks, and the daemon does nothing for it. Limit: no page
-  is in this repository's `rust/backend/pages/projects` yet, so a daemon answers `page_missing` unless `SOT_RESOURCE_ROOT` names a
-  folder that has one. Tests: `tests/page_channel.rs` (`the_release_page_is_granted_with_both_rights_and_no_path`,
+  `rights_server_down` and `rng_unavailable`. An older window never asks, and the daemon does nothing for it. The page has a contract of its own,
+  `rust/backend/pages/CLAUDE.md`: what it asks of its host, what each right is for and what it may never do. It comes with an install as
+  one more tracked folder of the release's checkout. A change of it is tried with a daemon started with `SOT_RESOURCE_ROOT` naming
+  a folder that holds only `rust/backend/pages/projects`, everything else coming from the install. The page's rule: the tracked files of its folder are exactly
+  `index.html` and what it loads, each by a plain name; none holds an internet address or names a file that is not there; and `index.html`
+  carries its content policy before its first load, letter for letter, which keeps a script written into a name from running in a page that
+  can type into every session. Tests: `example_pages_tests.rs`
+  (`the_shipped_page_loads_only_the_tracked_files_beside_it_and_nothing_from_an_internet_address`,
+  `the_rule_of_the_shipped_page_names_each_kind_of_breach`), `tests/page_channel.rs` (`the_release_page_is_granted_with_both_rights_and_no_path`,
   `the_release_page_is_refused_to_a_connection_of_no_window`) and `site/tests.rs::slot_tests`
   (`the_projects_page_keeps_its_url_beside_the_home_base_and_eight_opens`,
   `a_missing_release_page_is_refused_by_its_path_and_grants_nothing`).

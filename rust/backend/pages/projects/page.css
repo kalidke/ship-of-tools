@@ -1,0 +1,12 @@
+/* The cards layout on the shared record (index.html): a one-line note above the layout, which fills the rest of the
+   window. The layout's own styles are cards.css. */
+html, body { height: 100%; }
+body.cards-page { margin: 0; display: flex; flex-direction: column; overflow: hidden; background: #02040a; color: #e8eefb; font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+.cards-note { position: relative; z-index: 9; flex: none; display: flex; align-items: baseline; gap: 1.4em; padding: .35em 1.2em; white-space: nowrap; background: #070b17; border-bottom: 1px solid rgba(190, 196, 210, .16); color: #a9b6cc; }
+.cards-note[hidden] { display: none; }
+.cards-note p { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cards-note .cards-kept { color: #f3c24e; }
+.cards-note button { font: inherit; color: #e0dccf; background: none; border: 1px solid rgba(190, 196, 210, .45); border-radius: 5px; padding: 0 .6em; cursor: pointer; }
+.cards-note button[hidden] { display: none; }
+#cards-stage { flex: 1; min-height: 0; position: relative; }
+#cards-stage .cd { height: 100%; min-height: 0; }
