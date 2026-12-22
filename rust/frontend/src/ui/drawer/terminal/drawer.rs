@@ -4,7 +4,7 @@ use super::pty::{LocalTerminal, ResolvedShell};
 use super::vt::{ring_of, RingRoll};
 use std::time::{Duration, Instant};
 
-/// The drawer's local shell (G2/G3). Spawned the first time the drawer is shown, at 80x24, in the repo root; sized
+/// The drawer's local shell (G2/G3). Spawned when the drawer is shown and holds none, at 80x24, in the repo root; sized
 /// to the drawer rect once it is known and on every later change.
 pub(in crate::ui) struct TerminalDrawer {
     /// Local PTY terminal hosting the OS shell (G2). A separate field
@@ -47,14 +47,28 @@ impl TerminalDrawer {
     }
 
     /// Drain pending output into the parser before the draw borrows the screen. True when a person must be told that the
-    /// shell has ended: once while the drawer shows, and again after a key or a paste sent into it.
+    /// shell has ended: once while the drawer shows, and again after a key or a paste aimed at it.
     pub(in crate::ui) fn pump(&mut self) -> bool {
         let Some(t) = self.term.as_mut() else { return false };
         t.pump();
         t.is_dead() && !std::mem::replace(&mut self.end_told, true)
     }
 
-    /// The drawer is not shown: its next opening tells again of a shell that has ended.
+    /// A person opened the drawer: a shell that has ended is let go, with its last screen, so the next frame starts a new
+    /// one. A live shell stays. Whether one was let go.
+    pub(in crate::ui) fn opened(&mut self) -> bool {
+        let ended = self.term.as_mut().is_some_and(|t| t.is_dead());
+        if ended {
+            self.term = None;
+            // The new shell starts at 80x24, so the drawer's size is told again.
+            self.size = None;
+            self.roll.stop();
+            self.end_told = false;
+        }
+        ended
+    }
+
+    /// The drawer is not shown: the next frame that shows it with its ended shell (a return to its session) tells again.
     pub(in crate::ui) fn hidden(&mut self) { self.end_told = false; }
 
     /// The drawer rect in cells: the pty is resized when it differs from the size last given (at least 2x2).
@@ -86,22 +100,21 @@ impl TerminalDrawer {
         self.roll.spend(now, cap, ring_of(t.screen_mut()))
     }
 
-    /// Input that should leave the view at the live tail (typing, a paste).
+    /// Input that should leave the view at the live tail (typing, a paste). A shell that has ended is sent
+    /// nothing, and the next frame tells of its end again.
     pub(in crate::ui) fn type_input(&mut self, bytes: &[u8]) {
-        if let Some(t) = self.term.as_mut() {
-            t.send_input(bytes);
-            t.screen_mut().set_scrollback(0);
-            self.roll.stop();
-            self.end_told = false;
-        }
+        let Some(t) = self.term.as_mut() else { return };
+        if t.is_dead() { self.end_told = false; } else { t.send_input(bytes); }
+        t.screen_mut().set_scrollback(0);
+        self.roll.stop();
     }
 
-    /// Input forwarded as is, `times` times (a wheel the shell's app tracks).
+    /// Input forwarded as is, `times` times (a wheel the shell's app tracks); none to a shell that has ended.
     pub(in crate::ui) fn forward_input(&mut self, bytes: &[u8], times: u32) {
-        if let Some(t) = self.term.as_mut() {
-            for _ in 0..times {
-                t.send_input(bytes);
-            }
+        let Some(t) = self.term.as_mut() else { return };
+        if t.is_dead() { return; }
+        for _ in 0..times {
+            t.send_input(bytes);
         }
     }
 }

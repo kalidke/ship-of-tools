@@ -1783,11 +1783,7 @@ impl State {
 
     /// The drawer's own key pressed `presses` times, as the key handler presses it.
     fn probe_press_drawer_key(&mut self, tenant: DrawerContent, presses: usize) {
-        for _ in 0..presses {
-            let base = self.settings.resolve_preset(self.monitor_aspect);
-            let effect = self.layout_help.cycle_drawer(tenant, self.focus_prompts.focus(), base);
-            effect.apply(self, None);
-        }
+        for _ in 0..presses { crate::ui::input::global_keys::step_drawer(self, tenant, None); }
     }
 
     fn probe_expect_frame(&mut self, want: (DrawerContent, bool), what: &str) -> Result<()> {

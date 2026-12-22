@@ -364,12 +364,20 @@ pub(in crate::ui) fn drawer_chords(state: &mut State, key: KeyPress<'_>, label: 
         None
     };
     if let Some(slot) = drawer_key {
-        let preset = state.settings.resolve_preset(state.monitor_aspect);
-        let effect = state.layout_help.cycle_drawer(slot, state.focus_prompts.focus(), preset);
-        effect.apply(state, Some(label));
+        step_drawer(state, slot, Some(label));
         return Break(());
     }
     Continue(())
+}
+
+/// A press of a drawer's own key. The Terminal's, where it brings up a drawer that the shown row did not have open (under
+/// Help it did), is the one opening that starts a new shell in place of an ended one.
+pub(in crate::ui) fn step_drawer(state: &mut State, slot: DrawerContent, label: Option<KeyCell>) {
+    let opens = state.layout_help.row_drawer().content != slot;
+    let preset = state.settings.resolve_preset(state.monitor_aspect);
+    let effect = state.layout_help.cycle_drawer(slot, state.focus_prompts.focus(), preset);
+    effect.apply(state, label);
+    if opens && slot == DrawerContent::Terminal { state.terminal_drawer_opened(); }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

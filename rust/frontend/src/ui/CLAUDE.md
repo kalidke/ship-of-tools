@@ -1175,23 +1175,36 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   after the first frame, a size event or a quit question closing over the bar, the teardown's `unknown` and the host's
   disconnect drained in one frame both show, and an Enter a second after a
   presented frame puts one `PageReply` with the line on B's connection and none on A's).
-- `TerminalDrawer` privately owns the Terminal drawer's local shell (G2/G3) and its scroll motion: spawned the first time the drawer is
-  shown, at 80x24 in the repo root; pumped before each draw; its pty
+- `TerminalDrawer` privately owns the Terminal drawer's local shell (G2/G3) and its scroll motion: spawned when the drawer is
+  shown and holds none, at 80x24 in the repo root; pumped before each draw; its pty
   resized only when the drawer's cell size changes (at least 2x2). Typed and pasted input returns the view to the
-  live tail (and ends what a scroll still owes); a wheel the shell's app tracks is forwarded as is. A person's wheel and
+  live tail (and ends what a scroll still owes); a wheel the shell's app tracks is forwarded as is; a
+  shell that has ended is sent neither. A person's wheel and
   PageUp/PageDown over the local ring ask its `RingRoll` (`State::scroll_ask`; a program on the alternate screen is moved
   at once, as before), and `spend_scroll`, run after the pump whether or not the drawer is shown, moves the ring the rows the
   curve has reached. Typing and a reshape (`fit`) stop it
   (`drawer::terminal::drawer::tests::a_page_scrolls_the_ring_a_row_at_a_time_and_typing_returns_at_once`,
   `a_reshape_stops_a_roll_and_a_program_on_the_alternate_screen_is_moved_at_once`, on a real shell, Unix only; a reshape
   does not snap the drawer to live, as the agent pane's does). The one thing the drawer writes on the status line of
-  a shell it started is that the shell has ended, a word (`pump::SHELL_ENDED`) that says how to get a new one: `pump`
-  asks for it once while the drawer shows, again after a key or a paste sent into the ended shell, and again when the
-  drawer is opened on it. A shell that has printed nothing yet is not wrong and says nothing, and no size, count or flag
-  of the terminal goes to the line or the log
-  (`drawer::terminal::drawer::tests::a_silent_shell_tells_nothing_and_an_ended_one_is_told_once_until_a_key_or_a_new_opening`,
-  Unix only, and the native State fixture `the_terminal_drawer_says_only_that_its_shell_has_ended`, which does nothing on
-  Windows). Limits: no shell is started after the first ends, so a new one takes a new window; a shell's
+  a shell it started is that the shell has ended, a word (`State::shell_ended`) that says to close and reopen the
+  drawer, with its own key: `pump` asks for it once while the drawer shows, again after a key or a paste aimed at
+  the ended shell, and again when a frame shows the drawer after one that did not (a return to its session, Help closed).
+  A shell that has printed nothing yet is not wrong and says nothing, and no size, count or flag of the terminal goes to
+  the line or the log. An ended shell and its last screen stay until a person's opening: a press of the drawer's own key
+  that brings it up where the shown row did not have it open (`global_keys::step_drawer`; the row's drawer under Help
+  counts as open) lets the ended shell go (`TerminalDrawer::opened`), takes the words off the line if they are still there, and the
+  next frame starts one, at the drawer's size.
+  So full height, a switch of session and back, and Help over the drawer keep the screen; another drawer's key and then
+  the Terminal's is an opening, as is the key in another session, whose new shell both sessions show (one shell per
+  window); a shell that ended while the drawer was closed is replaced at the opening, its last screen unseen; and a shell
+  that ends as soon as it starts is started once per opening, never by a frame. Tests:
+  `drawer::terminal::drawer::tests::{a_silent_shell_tells_nothing_and_an_ended_one_is_told_once_until_a_key_or_a_return,
+  an_opening_lets_go_of_an_ended_shell_and_keeps_a_live_one}` (Unix only) and
+  `nothing_typed_into_an_ended_shell_is_sent_to_a_program_it_left_behind` (Linux only), and the native State fixtures
+  `the_terminal_drawer_says_only_that_its_shell_has_ended`, `an_ended_shell_gives_way_to_a_new_one_at_the_next_opening`,
+  `a_switch_of_session_keeps_an_ended_shells_last_screen` and `a_shell_that_ends_at_once_starts_once_per_opening`, which
+  do nothing on Windows. Limits: that the key handler `drawer_chords` calls `step_drawer` rests on reading, a winit key
+  event being unbuildable; a program an ended shell left running loses its terminal when the shell is let go; a shell's
   end that the pty's output does not tell of is found at the next frame drawn (`is_dead` polls the child).
 - `MonitorPane` privately owns the Monitor drawer (ADR 0020): its chart model, the raster, the drawer rect, the
   readings' dirty mark, the subscription this window holds and the declared hub it asks. The chart is the one SVG the

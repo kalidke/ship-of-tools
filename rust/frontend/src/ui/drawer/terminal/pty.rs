@@ -363,16 +363,11 @@ impl LocalTerminal {
     /// Polls the child handle (non-blocking) in addition to the reader
     /// thread's EOF/error flag.
     pub fn is_dead(&mut self) -> bool {
-        if self.dead.load(Ordering::Relaxed) {
-            return true;
+        // The child is asked first, whatever the reader said, so an ended shell is reaped before it is let go.
+        if matches!(self.child.try_wait(), Ok(Some(_))) {
+            self.dead.store(true, Ordering::Relaxed);
         }
-        match self.child.try_wait() {
-            Ok(Some(_status)) => {
-                self.dead.store(true, Ordering::Relaxed);
-                true
-            }
-            _ => false,
-        }
+        self.dead.load(Ordering::Relaxed)
     }
 }
 

@@ -3,10 +3,6 @@
 
 use crate::ui::*;
 
-/// The status line's words for a shell that has ended. The drawer keeps its last screen, and only a new window starts
-/// another shell.
-const SHELL_ENDED: &str = "the terminal's shell has ended · for a new one, close the window and open it again";
-
 /// A person's scroll of the Terminal drawer's local ring, asked as every scroll is; the wheel and the page keys share it.
 pub(in crate::ui) fn scroll_drawer_ring(state: &mut State, delta: i32) {
     let (now, length) = state.scroll_ask();
@@ -14,9 +10,22 @@ pub(in crate::ui) fn scroll_drawer_ring(state: &mut State, delta: i32) {
 }
 
 impl State {
+    /// A person opened the drawer: an ended shell gives way to a new one, and words that still say it has ended go with it.
+    pub(in crate::ui) fn terminal_drawer_opened(&mut self) {
+        if self.term_drawer.opened() && self.status.text() == self.shell_ended() {
+            self.status.clear();
+            self.rebuild_connection_status();
+        }
+    }
+
+    /// The status line's words for a shell that has ended, with the drawer's own key.
+    fn shell_ended(&self) -> String {
+        format!("the terminal's shell has ended · close and reopen the drawer ({}) for a new one", self.bindings.first_label(Action::ToggleTerminalDrawer))
+    }
+
     pub(in crate::ui) fn pump_drawer_terminals(&mut self) {
-        // Local terminal drawer (G2/G3): lazily spawn the OS shell the
-        // first time the Terminal drawer is shown, then drain any pending
+        // Local terminal drawer (G2/G3): lazily spawn the OS shell when
+        // the Terminal drawer is shown and holds none, then drain any pending
         // output into its parser before we borrow its screen for the draw.
         // All mutation happens here, before the `self.terminal.draw`
         // borrow and the immutable terminal screen borrow below.
@@ -40,7 +49,7 @@ impl State {
             // The one thing the drawer says of its shell. A shell that has printed nothing yet is not wrong, so an empty
             // screen says nothing.
             if self.term_drawer.pump() {
-                self.status.set(SHELL_ENDED);
+                self.status.set(self.shell_ended());
             }
         } else {
             self.term_drawer.hidden();
