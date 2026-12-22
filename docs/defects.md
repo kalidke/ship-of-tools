@@ -1061,11 +1061,6 @@ owned by `docs/CLAUDE.md`.
   pixels, and the card of the sessions of no project, which stands there, is covered whole until the Queue is closed. The line of
   cards and a project's own screen make room for the Queue; the Sandbox page does not
   (`rust/backend/pages/projects/queue.js`, `page.js`). For a later delivery of the page's source.
-- **PAGE-FORM-BUTTON-LOSES-ITS-WORDS-WHILE-OPEN** [session] Seen on 2026-12-22 by the same session: while the form of `New project` or
-  of `Add a goal` is open, the button that opened it is drawn in a light color on a light ground, and its words cannot be read;
-  the form's own button says them. Cause, read from `rust/backend/pages/projects/cards.css`: `.cd-btn.on` gives the button the
-  light ground that fits a card, and the two buttons on the page's dark ground keep their light words. For a later delivery of
-  the page's source.
 
 ## fe-net
 
@@ -2071,6 +2066,7 @@ owned by `docs/CLAUDE.md`.
 
 ## Closed
 
+- **PAGE-FORM-BUTTON-LOSES-ITS-WORDS-WHILE-OPEN** (projects-page) [session] Closed on 2026-12-22 by the landing that fixes it. A session operating the built window of the 0.8 line under a virtual display on Linux saw that day that while the form of `New project` or of `Add a goal` was open, the button that opened it was drawn in a light color on a light ground, so its words could not be read. Cause: an open button gets the light ground that fits a card (`.cd-btn.on`, `rust/backend/pages/projects/cards.css`), and these two, on the page's dark ground, kept their light words. An open button's words are dark now, wherever it stands. Seen fixed on both in the built window by the same session. Test: `page-check.mjs`, part O, which opens every button that opens a form or a list and holds the contrast of its words at 4.5 to 1 or more, run by hand.
 - **PAGE-READY-LIST-RUNS-TITLE-INTO-PERSON** (projects-page) [session] Closed on 2026-12-22 by the landing that fixes it. A session operating the built window of the 0.8 line under a virtual display on Linux saw that day, every time, that the list `Ready to check` on a project's own screen drew a task's title and its person with nothing between them. A space stands between them now (`readyHtml`, `rust/backend/pages/projects/cards.js`). Seen with the previous page and seen fixed, in the built window under a virtual display on Linux, by the session that landed it. Test: `page-check.mjs`, part N, run by hand.
 - **PAGE-TOP-BAR-DOES-NOT-FIT-BESIDE-A-DRAWER** (projects-page) [session] Closed on 2026-12-22 by the landing that fixes it. The same session saw that with a drawer of the window open, the overview then about 710 pixels wide, the page's top bar did not fit: `Tasks` ran past the right edge on a project's own screen, `New project` broke into two lines and `?` was a sliver. The bar now takes a second line for what does not fit, with the three buttons whole and together at its right (`cards.css`). Found with it, at the same width: a click on a task in `Ready to check` scrolled the bar partly out of sight, because words placed for a screen reader made the page taller than its pane; the bar now stays. Both were seen with the previous page and seen fixed, on a project's own screen and, for the bar, on the line of cards, in the built window at 705 pixels by the session that landed it. Test: `page-check.mjs`, part N, run by hand.
 - **PAGE-TASKS-DRAWER-CUTS-A-LONG-ADDRESS** (projects-page) [session] Closed on 2026-12-22 by the landing that fixes it. The same session saw a project's long folder address run past the edge of the page's Tasks drawer and be cut there, with a scroll bar across the drawer's foot. An address now wraps wherever the page shows one (`cards.css`). Seen with the previous page and seen fixed in the built window by the session that landed it. Test: `page-check.mjs`, part N, run by hand.

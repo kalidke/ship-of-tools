@@ -1101,15 +1101,14 @@ up in that run: a question in the Queue, Windows, macOS, a window manager, the r
 Claude or Codex.
 On Windows and macOS no window of it has run: the tests of the tree and of the widget passed there in one hosted run, and
 the overview, its page, the placing, the chats and the places are compiled only, except that the web view's two new
-Windows desktop tests ran once on a hosted runner, one passing (the web view contract has them). Four faults seen are open: text
+Windows desktop tests ran once on a hosted runner, one passing (the web view contract has them). Three faults seen are open: text
 typed into the overview's page and not sent is lost when the mode is left (OVERVIEW-UNSENT-TEXT-LOST-AT-THE-MODES-END); a
 place that is no repository and whose role is none of data, results and references has no row in the tree, with nothing to
 say so (PLACE-OF-ANOTHER-ROLE-HAS-NO-ROW-IN-THE-TREE); and in the page, the open Queue covers the Sandbox's card
-(PAGE-QUEUE-COVERS-THE-SANDBOX-CARD), and the button of an open form loses its words
-(PAGE-FORM-BUTTON-LOSES-ITS-WORDS-WHILE-OPEN). Twenty-five faults met while it was built are Closed, and two of its tests
+(PAGE-QUEUE-COVERS-THE-SANDBOX-CARD). Twenty-six faults met while it was built are Closed, and two of its tests
 (PROJECT-TREE-GROWTH-TEST-MEASURED-TIME and PAGE-GRANT-TESTS-SHARED-AN-OWNER): PAGE-READY-LIST-RUNS-TITLE-INTO-PERSON,
 PAGE-TOP-BAR-DOES-NOT-FIT-BESIDE-A-DRAWER, PAGE-TASKS-DRAWER-CUTS-A-LONG-ADDRESS, PAGE-TASKS-COUNT-FOLLOWED-THE-LIST,
-PAGE-SANDBOX-SHOWED-THE-LINE-OF-CARDS, PROJECTS-ROW-REASON-CUT-AT-THE-PANE-EDGE,
+PAGE-SANDBOX-SHOWED-THE-LINE-OF-CARDS, PAGE-FORM-BUTTON-LOSES-ITS-WORDS-WHILE-OPEN, PROJECTS-ROW-REASON-CUT-AT-THE-PANE-EDGE,
 PLACE-NOT-OPENED-SAID-OVER-AN-OPEN-PLACE, PROJECTS-TREE-KEYS-SILENT-ON-A-PLACE,
 CLOSED-PLACE-ROW-SAID-NOTHING-UNTIL-THE-TREE-CHANGED, HELP-OVER-THE-OVERVIEW-TITLED-PREVIEW-TEXT,
 PROJECTS-TREE-STAYED-STALE-AFTER-THE-SERVER-CAME-BACK, OVERVIEW-FIRST-CLICK-ONLY-GAVE-THE-KEYS,

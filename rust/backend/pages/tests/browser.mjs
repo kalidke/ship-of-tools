@@ -6,7 +6,7 @@
 //                                                        channel: a stand-in for Ship of Tools' page channel, (request
 //                                                        as parsed JSON, path) => [status, answer]; it answers a POST to
 //                                                        the page's own address, and P.posted keeps each request
-//   await P.evaluate(expression)   P.click(selector)   P.type(text)   P.key(name, { shift, ctrl, alt, meta, repeat })   P.shot(file)
+//   await P.evaluate(expression)   P.click(selector)   P.over(selector)   P.type(text)   P.key(name, { shift, ctrl, alt, meta, repeat })   P.shot(file)
 //   P.requests   P.opened   P.log   P.close()
 // Needs node 22 and chrome-headless-shell (the one under ~/.cache/puppeteer, or CHROME).
 import http from 'node:http'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { spawn } from 'node:child_process';
@@ -72,11 +72,12 @@ export async function open({ dir, file = 'index.html', sandbox = false, size = [
     return r.result.value;
   };
   for (let i = 0; i < 100; i++) { await pause(100); try { if (await evaluate('document.readyState') === 'complete') break; } catch (_) {} }
-  // a click where a person would click: the middle of the element, scrolled into view
-  async function click(selector) {
+  // a click where a person would click: the middle of the element, scrolled into view; over moves the mouse there and presses nothing
+  const over = (selector) => click(selector, ['mouseMoved']);
+  async function click(selector, steps = ['mousePressed', 'mouseReleased']) {
     const at = await evaluate(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); if (!e) return null; e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
     if (!at) throw new Error('nothing to click: ' + selector);
-    for (const type of ['mousePressed', 'mouseReleased']) await raw('Input.dispatchMouseEvent', { type, x: at[0], y: at[1], button: 'left', clickCount: 1 });
+    for (const type of steps) await raw('Input.dispatchMouseEvent', { type, x: at[0], y: at[1], ...(type === 'mouseMoved' ? {} : { button: 'left', clickCount: 1 }) });
     await pause(60);
   }
   const type = async (text) => { await raw('Input.insertText', { text }); await pause(30); };
@@ -97,5 +98,5 @@ export async function open({ dir, file = 'index.html', sandbox = false, size = [
     fs.writeFileSync(file, Buffer.from(r.data, 'base64'));
   }
   async function close() { try { ws.close(); } catch (_) {} proc.kill('SIGKILL'); live.delete(proc); server.close(); await pause(100); fs.rmSync(profile, { recursive: true, force: true }); }
-  return { origin, evaluate, click, type, key, cookies, shot, close, requests, opened, storage, served, missing, posted, log, pause };
+  return { origin, evaluate, click, over, type, key, cookies, shot, close, requests, opened, storage, served, missing, posted, log, pause };
 }

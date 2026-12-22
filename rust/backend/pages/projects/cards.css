@@ -252,6 +252,8 @@
 .cd-warn { background: #a12a17; border-color: #a12a17; }
 .cd-ghost { display: inline-flex; padding: 2px 9px; border-radius: 6px; font-size: 13px; color: var(--cd-ink); border: 1px solid #b9b09c; background: transparent; }
 .cd-bar .cd-ghost { color: #e0dccf; border-color: rgba(190, 196, 210, .45); }
+/* on the dark bar and the dark page too, where a button's words are light: its ground is light while its form is open */
+.cd .cd-btn.on { color: var(--cd-ink); }
 .cd-take { padding: 0 8px; font-size: 13px; border-radius: 9px; color: var(--cd-ink); border: 1px solid #b9b09c; background: #fff; }
 .cd-flag { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; color: var(--cd-dim); }
 .cd-ctl { display: inline-flex; flex-wrap: wrap; gap: 5px; align-items: center; }

@@ -49,6 +49,9 @@
 // Tasks button, the open tasks with the person's name on them in every project, stays as it is while the list is opened, closed and
 // asked other questions, and follows a change of a task. A click on a task in Ready to check leaves the page where it stands, the bar whole
 // in sight; and the Sandbox page stands alone, at this width and at 1366 px, the line of cards away until the address is another.
+// O: every button that opens a form or a list in place can be read while it is open: the drawn color of its words against the drawn
+// ground under them is at least 4.5 to 1, on the dark bar, on the dark page and on a card, with the mouse on it and with it elsewhere.
+// One that opens a form looks different open and closed.
 // (Part F runs at 1280x560, where the other projects lie below the first screen.)
 // A check waits on the page's own marks (data-drawn, data-screen, the mark on the project the keys are on), never on a fixed
 // time. The computer may be under heavy load: each wait is long, and ends the moment its mark is there.
@@ -629,6 +632,42 @@ try {
       await P.evaluate(`location.hash = '#project=plot'; true`); await until(P, `document.getElementById('cards-sandbox').hidden`); const b = await shown();
       ok(!!b.stage && !b.sandbox && b.stage[1] === b.foot && b.cards.includes('plot') && b.outlined === 1, 'N: another address brings the line of cards back whole, with its card outlined' + how, JSON.stringify(b));
       ok(quiet(P) && asked(P, H).ok, 'N: no script error, only its own files and address asked' + how, P.log.join(' | ') + JSON.stringify(asked(P, H)));
+    } finally { await P.close(); }
+  }
+  // ------------------------------------------------------------------------------------------------ a button while what it opens is open
+  for (const [where, hash, list] of [['on the line', '#projects', false], ['in a project', '#project=cobble&open', false], ['in the task list', '#projects', true]]) {
+    const H = hub(), P = await open({ dir: build, file: PAGE, size: [1366, 768], channel: H.channel });
+    // the least contrast of a button's words with the ground they are drawn on, each color laid over what is under it, and its look
+    const read = (sel) => P.evaluate(`(() => {
+      const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null;
+      const g = document.createElement('canvas').getContext('2d', { willReadFrequently: true }), rgba = (c) => { g.clearRect(0, 0, 1, 1); g.fillStyle = c; g.fillRect(0, 0, 1, 1); const d = g.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255]; };
+      const over = (a, b) => [0, 1, 2].map((i) => a[i] * a[3] + b[i] * (1 - a[3]));
+      const ground = (x) => { const up = []; for (let y = x; y; y = y.parentElement) up.push(rgba(getComputedStyle(y).backgroundColor)); return up.reverse().reduce((b, a) => over(a, b), [255, 255, 255]); };
+      const light = (c) => { const [r, k, b] = c.map((v) => (v /= 255) <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * k + .0722 * b; };
+      const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), all = [];
+      while (w.nextNode()) { const t = w.currentNode, p = t.parentElement; if (!t.data.trim() || p.closest('.cd-sr') || !p.getClientRects().length) continue; const b = ground(p), a = light(over(rgba(getComputedStyle(p).color), b)), c = light(b); all.push((Math.max(a, c) + .05) / (Math.min(a, c) + .05)); }
+      const s = getComputedStyle(e);
+      return { open: e.getAttribute('aria-expanded') === 'true', hover: e.matches(':hover'), least: all.length ? Math.round(Math.min(...all) * 100) / 100 : 0, look: [s.color, s.backgroundColor, s.borderColor, s.boxShadow].join(), words: e.innerText.trim().split('\\n')[0] };
+    })()`);
+    const buttons = () => P.evaluate(`[...document.querySelectorAll('${list ? '.cd-drawer ' : ''}button[aria-expanded]')].filter((e) => e.getClientRects().length).map((e) => (${JSON.stringify(list ? '.cd-drawer ' : '')} + 'button' + (e.id ? '#' + e.id : ['act', 'fold', 'ui'].filter((k) => e.dataset[k]).map((k) => '[data-' + k + '="' + CSS.escape(e.dataset[k]) + '"]').join('') || '.' + e.classList[0]) + '[aria-expanded]'))`);
+    try {
+      await started(P); await until(P, `!!document.querySelector('.lq-b')`); await P.evaluate(`location.hash = ${JSON.stringify(hash)}; true`); await until(P, `document.querySelector('#cards-stage').dataset.screen === ${JSON.stringify(hash === '#projects' ? 'line' : 'project')}`);
+      if (list) { await P.key('t'); await until(P, `!!document.querySelector('.cd-drawer.open .cd-task')`); }
+      const done = new Set(), unread = [], same = [], forms = []; let queue = await buttons();
+      // a list opened in place stays open, since the forms of its buttons are in it; everything else is closed again
+      while (queue.length) {
+        const sel = queue.shift(); if (done.has(sel)) continue; done.add(sel);
+        const shut = await read(sel), form = sel.includes('[data-act='), press = () => P.evaluate(`document.querySelector(${JSON.stringify(sel)}).click(); true`), state = (v) => until(P, `(document.querySelector(${JSON.stringify(sel)}) || document.body).getAttribute('aria-expanded') === '${v}'`, 3000);
+        await press(); const a = await state(true), is = await read(sel);
+        if (!a || !(is.least >= 4.5)) unread.push([sel, is]);
+        if (form) { forms.push(shut.words); if (is.look === shut.look) same.push(sel); }
+        await P.click(sel); await state(false); await P.click(sel); const b = await state(true); await P.over(sel); const on = await read(sel);
+        if (!b || !on.hover || !(on.least >= 4.5)) unread.push([sel, 'the mouse on it', on]);
+        if (sel.includes('[data-fold=')) queue.push(...(await buttons()).filter((x) => !done.has(x))); else { await press(); await state(false); }
+      }
+      ok(done.size >= 3 && (list || forms.includes('New project')) && (!hash.includes('cobble') || ['Add a goal', 'Add a place'].every((w) => forms.includes(w))) && !unread.length, `O: ${where} each of the ${done.size} buttons that open a form or a list in place can be read while it is open`, JSON.stringify(unread));
+      ok(!same.length, `O: ${where} each of the ${forms.length} buttons that open a form looks different while it is open`, JSON.stringify(same));
+      ok(quiet(P) && asked(P, H).ok, `O: ${where} no script error, only its own files and address asked`, P.log.join(' | ') + JSON.stringify(asked(P, H)));
     } finally { await P.close(); }
   }
 } catch (err) { fail++; console.log('FAIL it threw: ' + (err.stack || err)); }
