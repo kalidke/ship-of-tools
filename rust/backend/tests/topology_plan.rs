@@ -13,7 +13,7 @@ const BOUND: Duration = Duration::from_secs(60);
 const PAIR: &str = "self mylaptop\nhub myserver\nrelay-endpoint ssh:myserver\ndial myserver ssh:myserver\n";
 
 /// A window's computer in a scratch home, and its server in another, with no `sotd` on it. Its `ssh` knows the server by
-/// the names in the file `known`, at first `myserver` alone, and runs the remote command in the server's home.
+/// the names in the file `known`, at first `myserver` alone, adds each login's name to the file `logins`, and runs the remote command in the server's home.
 struct Laptop {
     dir: tempfile::TempDir,
 }
@@ -27,7 +27,7 @@ impl Laptop {
         sot_platform::test_exec::write_executable(
             &dir.path().join("bin/ssh"),
             format!(
-                "#!/bin/sh\nwhile :; do case \"$1\" in -o) shift 2 ;; -*) shift ;; *) break ;; esac; done\nhost=$1; shift\ngrep -qx \"$host\" '{0}/known' || {{ echo \"ssh: Could not resolve hostname $host\" >&2; exit 255; }}\ncd '{0}/server' && HOME=$PWD exec sh -c \"$*\"\n",
+                "#!/bin/sh\nwhile :; do case \"$1\" in -o) shift 2 ;; -*) shift ;; *) break ;; esac; done\nhost=$1; shift\necho \"$host\" >> '{0}/logins'\ngrep -qx \"$host\" '{0}/known' || {{ echo \"ssh: Could not resolve hostname $host\" >&2; exit 255; }}\ncd '{0}/server' && HOME=$PWD exec sh -c \"$*\"\n",
                 dir.path().display()
             ),
         );
@@ -46,6 +46,13 @@ impl Laptop {
     /// The server's own file.
     fn server_hosts(&self, text: &str) {
         std::fs::write(self.path("server/.config/sot/hosts.toml"), text).unwrap();
+    }
+    /// The names ssh was given since [`Self::forget_logins`], a line each.
+    fn logins(&self) -> String {
+        std::fs::read_to_string(self.path("logins")).unwrap_or_default()
+    }
+    fn forget_logins(&self) {
+        std::fs::write(self.path("logins"), "").unwrap();
     }
     /// `cmd` in this computer's environment and nothing of the runner's.
     fn env<'a>(&self, cmd: &'a mut Command) -> &'a mut Command {
@@ -112,11 +119,11 @@ fn a_sync_with_a_server_that_holds_no_file_is_no_failure_of_a_pair() {
     assert_eq!(std::fs::read_to_string(laptop.path("config/sot/hosts.toml")).unwrap(), copy);
 }
 
-/// A working pair whose server gains a `hosts.toml` is not moved onto one whose hub ssh here does not reach by the name
-/// the file gives it, nor onto one that leaves this computer out. The pair stands, and the sync says what is missing; with
-/// that mended, the file is taken. Not covered, and open: a name that reaches another computer than the hub.
+/// A server that gains a `hosts.toml`: the pair takes it only under the name the file gives its hub, so the file never
+/// moves the window onto another computer. PAIR-TAKES-A-FILE-WHOSE-HUB-NAME-IS-ANOTHER-COMPUTER is the third case: ssh
+/// here has another computer under that name. Refused, nothing is written, one login was made and the pair stands.
 #[test]
-fn a_pair_takes_its_servers_file_only_where_its_window_can_use_it() {
+fn a_pair_takes_its_servers_file_only_under_the_hubs_own_name() {
     let laptop = Laptop::new();
     let (sync, plan) = (["topology", "sync", "--hub", "myserver"], ["topology", "plan", "--hub", "myserver"]);
     laptop.server_hosts("hub = \"labbox\"\n[host.labbox]\ndaemon = true\n[host.third]\ndaemon = true\n");
@@ -124,31 +131,56 @@ fn a_pair_takes_its_servers_file_only_where_its_window_can_use_it() {
     assert!(!ok && err.contains("does not list this box") && !laptop.has_hosts(), "{err}");
     assert_eq!(laptop.sotd(&plan).1, PAIR, "a file that leaves this computer out");
 
-    laptop.server_hosts("hub = \"labbox\"\n[host.labbox]\ndaemon = true\n[host.third]\ndaemon = true\n[host.mylaptop]\nfrontend = true\n");
-    let (ok, _, err) = laptop.sotd(&sync);
-    assert!(!ok && err.contains("names its hub `labbox`") && err.contains("Could not resolve hostname labbox") && err.contains("Host labbox"), "{err}");
-    assert!(!laptop.has_hosts(), "a file whose hub ssh here cannot reach was taken");
-    assert_eq!(laptop.sotd(&plan).1, PAIR, "a file whose hub ssh here cannot reach");
+    // With and without the flag, since the plan dials for every computer the file lists.
+    for (entry, known) in [("frontend = true\n", "myserver\n"), ("", "myserver\n"), ("frontend = true\n", "myserver\nlabbox\n")] {
+        laptop.server_hosts(&format!("hub = \"labbox\"\n[host.labbox]\ndaemon = true\n[host.third]\ndaemon = true\n[host.mylaptop]\n{entry}"));
+        std::fs::write(laptop.path("known"), known).unwrap();
+        laptop.forget_logins();
+        let (ok, _, err) = laptop.sotd(&sync);
+        assert!(!ok && err.contains("names its hub `labbox`") && err.contains("Host labbox") && err.contains("sotd topology sync --hub labbox"), "{err}");
+        assert_eq!((laptop.has_hosts(), laptop.logins().as_str()), (false, "myserver\n"), "{entry:?} {known:?}");
+        assert_eq!(laptop.sotd(&plan).1, PAIR, "{entry:?} {known:?}");
+    }
 
-    std::fs::write(laptop.path("known"), "myserver\nlabbox\n").unwrap();
-    let (ok, out, err) = laptop.sotd(&sync);
-    assert!(ok && laptop.has_hosts(), "{out}{err}");
+    // What the refusal says to do, done.
+    laptop.forget_logins();
+    let (ok, out, err) = laptop.sotd(&["topology", "sync", "--hub", "labbox"]);
+    assert!(ok && laptop.has_hosts() && laptop.logins() == "labbox\n", "{out}{err}");
     let (_, out, err) = laptop.sotd(&plan);
     assert!(out.contains("dial labbox ssh:labbox\n") && out.contains("dial third ssh:labbox/third\n") && !out.contains("myserver"), "{out}{err}");
+
+    // A kept copy follows its hub, by the hub's name and one login, whatever name the launcher still gives.
+    let grown = "hub = \"labbox\"\n[host.labbox]\ndaemon = true\n[host.fourth]\ndaemon = true\n[host.mylaptop]\nfrontend = true\n";
+    laptop.server_hosts(grown);
+    laptop.forget_logins();
+    let (ok, out, err) = laptop.sotd(&sync);
+    assert!(ok && err.is_empty() && laptop.logins() == "labbox\n", "{out}{err}");
+    assert_eq!(std::fs::read_to_string(laptop.path("config/sot/hosts.toml")).unwrap(), grown);
 }
 
-/// A computer that runs a daemon and no window dials nothing by the hub's name: the hub's tunnel reaches it. It joins by
-/// whatever name ssh here has for the hub.
+/// The rule is every computer's: one with a daemon and no window joins by the hub's own name too, and is told so.
 #[test]
-fn a_computer_with_no_window_joins_by_its_own_name_for_the_hub() {
+fn a_computer_with_no_window_joins_by_the_hubs_own_name() {
     let member = Laptop::new();
     let file = "hub = \"labbox\"\n[host.labbox]\ndaemon = true\n[host.mylaptop]\ndaemon = true\n";
     member.server_hosts(file);
-    let (ok, out, err) = member.sotd(&["topology", "sync", "--hub", "myserver"]);
+    std::fs::write(member.path("known"), "myserver\nlabbox\n").unwrap();
+    let (ok, _, err) = member.sotd(&["topology", "sync", "--hub", "myserver"]);
+    assert!(!ok && err.contains("names its hub `labbox`") && !member.has_hosts() && member.logins() == "myserver\n", "{err}");
+    let (ok, out, err) = member.sotd(&["topology", "sync", "--hub", "labbox"]);
     assert!(ok && err.is_empty(), "{out}{err}");
     assert_eq!(std::fs::read_to_string(member.path("config/sot/hosts.toml")).unwrap(), file);
     let (ok, out, err) = member.sotd(&["topology", "relay-endpoint"]);
     assert!(ok && out.starts_with("unix:") && out.contains("sot-relay"), "{out}{err}");
+}
+
+/// A line of the far file that does not parse is shown as text: a terminal here acts on nothing in it.
+#[test]
+fn a_far_files_bad_line_is_shown_as_text() {
+    let laptop = Laptop::new();
+    laptop.server_hosts("hub = \"lab\u{1b}[2Jbox\"\n[host.lab\u{1b}[2Jbox]\ndaemon = true\n");
+    let (ok, _, err) = laptop.sotd(&["topology", "sync", "--hub", "myserver"]);
+    assert!(!ok && err.contains("rejected") && err.contains("\\u{1b}[2J") && !err.contains('\u{1b}') && !laptop.has_hosts(), "{err:?}");
 }
 
 #[test]

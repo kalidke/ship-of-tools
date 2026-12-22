@@ -4,7 +4,7 @@
 
 use super::cmd::Ran;
 use super::verdict::Found;
-use crate::topology::cli::NOT_LISTED;
+use crate::topology::cli::{shown, NOT_LISTED};
 
 /// Whether a window here can dial `server`, a name an install recorded or a person typed; else why not and what to do.
 /// The server may have no other name yet, so the words say how ssh gives it one. `option` is this system's.
@@ -34,7 +34,8 @@ pub(super) fn enroll(hub: &str, server: &str, me: &str, sync: &Ran, found: &mut 
     let file = !matches!(sot_topology::load(), Ok(None));
     let planned = sot_topology::dial_topology(Some(server), me).and_then(|topo| topo.map(|t| sot_topology::plan(&t, me).map(|_| t)).transpose());
     if !sync.ok() && format!("{}{}", sync.out, sync.err).contains(NOT_LISTED) {
-        found.fail("enroll", not_listed(hub, me, (!file && planned.is_ok()).then_some(server)));
+        // With a file here the sync went by the hub that file names, which need not be the one this install was given.
+        found.fail("enroll", if file { sync.last_said() } else { not_listed(hub, me, server) });
         return None;
     }
     if file {
@@ -56,14 +57,10 @@ pub(super) fn enroll(hub: &str, server: &str, me: &str, sync: &Ran, found: &mut 
     judge(hub, server, answer, refused.as_deref()).map_err(|step| found.step(step)).ok()
 }
 
-/// `dials` is the server the window dials all the same: a file that leaves this computer out is not taken, so a pair goes
-/// on as it was.
-fn not_listed(hub: &str, me: &str, dials: Option<&str>) -> String {
-    let so = match dials {
-        Some(server) => format!("dials '{server}' and none of that group's other computers"),
-        None => "shows none of that group's computers".to_string(),
-    };
-    format!("the hosts.toml on '{hub}' does not list this computer ('{me}'), so the window here {so}: on '{hub}' run  sotd topology set add {me} --frontend  (the sotd of its install), then run this installer again")
+/// `server` is what the window dials all the same: a file that leaves this computer out is not taken, so a pair goes on
+/// as it was.
+fn not_listed(hub: &str, me: &str, server: &str) -> String {
+    format!("the hosts.toml on '{hub}' does not list this computer ('{me}'), so the window here dials '{server}' and none of that group's other computers: on '{hub}' run  sotd topology set add {me} --frontend  (the sotd of its install), then run this installer again")
 }
 
 /// `answer` is what asking the server's daemon gave; `refused` why the sync with `hub` took no `hosts.toml`, where it
@@ -72,7 +69,8 @@ fn judge(hub: &str, server: &str, answer: Result<serde_json::Value, String>, ref
     let version = answer.and_then(|v| {
         serde_json::from_value::<sot_protocol::ops::VersionQueryRes>(v).map(|r| r.daemon.app_version).map_err(|e| format!("its answer could not be read: {e}"))
     });
-    match (version, refused) {
+    // Both are the far computer's words, or ssh's.
+    match (version.map(|v| shown(&v)).map_err(|why| shown(&why)), refused) {
         (Ok(version), None) => Ok(format!("the daemon on '{server}' answers this computer (it runs {version})")),
         (Ok(_), Some(why)) => Err(format!("mend what kept this computer from asking '{hub}' for its hosts.toml or taking it ({why}), then start Ship of Tools here: until then its window dials '{server}' and no other server")),
         (Err(why), _) => Err(format!("on '{server}', install Ship of Tools with --be-only (or, where it is installed, update it or start its daemon), then start Ship of Tools here: its window dials '{server}', whose daemon did not answer this computer ({why}). ssh -o BatchMode=yes {server} true must work here, asking nothing")),
@@ -135,18 +133,25 @@ mod tests {
         assert_eq!(recorded("MyServer", "laptop"), Ok(()));
     }
 
-    /// A server's file that leaves this computer out says what the window shows all the same: its server where it is a
-    /// pair, nothing of the group where a file here names other computers.
+    /// A server's file that leaves this computer out says what the window dials all the same. With a copy here the sync
+    /// went by the copy's hub, so the sync's own words stand, not advice to change the computer the install was given.
     #[test]
     fn a_file_that_leaves_this_computer_out_is_a_failure_that_says_what_the_window_dials() {
-        let judged = |dials| {
+        let _env = crate::paths::ENV_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _hosts = crate::paths::EnvGuard::capture("SOT_HOSTS");
+        let dir = tempfile::tempdir().unwrap();
+        let hosts = dir.path().join("hosts.toml");
+        std::env::set_var("SOT_HOSTS", &hosts);
+        let judged = || {
+            let sync = Ran { code: Some(2), out: String::new(), err: format!("sotd topology: the file of the copy's hub {NOT_LISTED}") };
             let mut found = Found::default();
-            found.fail("enroll", not_listed("srv", "laptop", dials));
+            assert!(enroll("srv", "srv", "laptop", &sync, &mut found).is_none());
             verdict::line(&found, "")
         };
-        let (line, code) = judged(Some("srv"));
-        assert!(code == 1 && line.contains("dials 'srv' and none of that group's other computers") && line.contains("sotd topology set add laptop --frontend"), "{line}");
-        let (line, _) = judged(None);
-        assert!(line.contains("shows none of that group's computers") && !line.contains("dials"), "{line}");
+        let (line, code) = judged();
+        assert!(code == 1 && line.contains("dials 'srv' and none of that group's other computers") && line.contains("on 'srv' run  sotd topology set add laptop --frontend"), "{line}");
+        std::fs::write(&hosts, "hub = \"labbox\"\n[host.labbox]\ndaemon = true\n[host.laptop]\nfrontend = true\n").unwrap();
+        let (line, code) = judged();
+        assert!(code == 1 && line.starts_with("FAIL: enroll: ") && line.contains("the file of the copy's hub") && !line.contains("set add"), "{line}");
     }
 }

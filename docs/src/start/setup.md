@@ -28,7 +28,7 @@ machine (Windows, Linux, or macOS). Done manually, these are the steps:
 5. **Instantiate Julia environments**: the repo root, `core`, `julia/kernel`,
    `julia/repl`, and `julia/pluto`.
 6. **Write `hosts.toml`** (the hub's canonical copy, or a `sotd topology
-   sync --hub <alias>` fetch of it) **and `settings.toml`** (in the per-user config folder) from your
+   sync --hub <hub's name>` fetch of it) **and `settings.toml`** (in the per-user config folder) from your
    answers.
 7. **Install agent comm resources**:
    `julia --project=. -e 'using ShipTools; ShipTools.update_comm()'`.
@@ -103,7 +103,7 @@ Discovery order: `$SOT_HOSTS` → `<config dir>/hosts.toml`
 (`~/.config/sot/hosts.toml` on Linux/macOS,
 `%LOCALAPPDATA%\sot\config\hosts.toml` on Windows) — no repo-local `.sot/`
 copy. The hub's copy is canonical; every other box's is a
-`sotd topology sync --hub <alias>` fetch of it. Adding a new remote is one
+`sotd topology sync --hub <hub's name>` fetch of it. Adding a new remote is one
 `[host.<name>]` section on the hub, then `sync` on every box that dials it
 — no launcher edit.
 

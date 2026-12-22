@@ -422,7 +422,7 @@ Guarantees, each with the mechanism it rests on. Install:
   (`install/pair.rs`, one code for all systems: `version.query` to the endpoint `dial_topology` gives, within
   `SSH_LOGIN_BOUND`): an answer is a line with the version it runs, and no answer is ONE STEP LEFT, never FAIL, naming
   the server, why, and what to do there, since the window's computer may be installed first. Where the daemon answers
-  and the server holds a file this computer did not take (its hub is a name ssh here does not know, or it does not
+  and the server holds a file this computer did not take (it gives its hub another name than the one it was asked by, or it does not
   parse), that is the step. A server's file that leaves this computer out is `FAIL: enroll`, which says that the window
   goes on dialing that server and shows none of the group's others. No install passes on a window left with no server it was
   asked to dial: a `hosts.toml` here that gives it no dial, where the sync could not mend it, is `FAIL: enroll` on every

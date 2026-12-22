@@ -4,12 +4,13 @@
 # Where it lives: the hub's own ~/.config/sot/hosts.toml is the canonical
 # copy (written by the owner, on the hub). A box that shares the hub's home
 # simply has it. Every other box fetches it with `sotd topology sync
-# [--hub <alias>]` into its own config dir (~/.config/sot/hosts.toml,
+# [--hub <hub>]` into its own config dir (~/.config/sot/hosts.toml,
 # %LOCALAPPDATA%\sot\config\hosts.toml); the launcher runs that at every
 # launch. The LOCAL copy's own hub always wins once a copy exists --
 # `--hub` (from `$SOT_HOST_NAME` / `$SOT_HOST`, the launcher's configured
 # backend host) is a BOOTSTRAP value only, read on the first sync a box
-# ever does, before it has a copy to name one from. Re-pointing a box at a
+# ever does, before it has a copy to name one from; that first copy is
+# taken only under the name the file gives its hub. Re-pointing a box at a
 # different hub means deleting its local copy and running `sotd topology
 # sync --hub <new-hub>` again -- not passing a different `--hub` alongside
 # an existing copy, which the copy's own hub still wins over (said out

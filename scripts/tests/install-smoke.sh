@@ -287,12 +287,12 @@ case "$SCENARIO" in
             *) die "window-unlisted: the last line is '$LAST' (exit $RC)" ;;
         esac
         printf '[host.desktop]\nfrontend = true\n' >> "$PAIR_SRV/.config/sot/hosts.toml"
-        pair_window window-unreached-hub "$SMOKE/desktop"
+        pair_window window-by-alias "$SMOKE/desktop"
         case "$RC:$LAST" in
             "0:ONE STEP LEFT: mend what kept this computer from asking 'srv' for its hosts.toml or taking it ("*"names its hub \`labbox\`"*) ;;
-            *) die "window-unreached-hub: the last line is '$LAST' (exit $RC)" ;;
+            *) die "window-by-alias: the last line is '$LAST' (exit $RC)" ;;
         esac
-        pair_dials window-unreached-hub "$SMOKE/desktop" ;;
+        pair_dials window-by-alias "$SMOKE/desktop" ;;
     fresh-local|fresh-be-only)
         # shellcheck disable=SC2086
         run fresh entry --archive "$PACK" $ROLE_FLAGS

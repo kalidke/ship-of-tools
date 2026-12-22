@@ -186,8 +186,9 @@ The one search order, used everywhere this file is read:
    `%LOCALAPPDATA%\sot\config\hosts.toml` on Windows.
 
 There is no repo-local `.sot/hosts.toml` layer any more: the hub's own copy
-is canonical, and every other box's copy is a `sotd topology sync --hub
-<alias>` fetch of it (see below).
+is canonical, and every other box's copy is a `sotd topology sync --hub <hub>`
+fetch of it (see below), where `<hub>` is the name the file gives its hub: a
+first copy is taken under no other.
 
 ### Top-level
 

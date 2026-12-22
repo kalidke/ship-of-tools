@@ -302,10 +302,10 @@ if ! real_skip "the real sotd's refusal of such a name"; then
 fi
 
 # ---------------------------------------------------------------------------
-# --hub fetches the group's file through ssh (a stand-in that knows the hub as srv alone). A window dials the hub by the
-# name the file gives it, so a computer with one is refused there, and the last line, which an agent reports, says why.
+# --hub fetches the group's file through ssh (a stand-in that knows the hub as srv, and any other name as no computer). A
+# first copy is taken only under the name the file gives its hub, and the last line, which an agent reports, says so.
 case_start "entry_says_why_a_hub_was_refused"
-if ! real_skip "a --hub whose own name ssh here does not know"; then
+if ! real_skip "a --hub that is not the name the file gives its hub"; then
     d="$WORK/e-hub"; mkdir -p "$d/home" "$d/stubs"; real_pack "$d"
     cat > "$d/stubs/ssh" <<'SSH'
 #!/bin/sh
@@ -316,8 +316,8 @@ SSH
     chmod +x "$d/stubs/ssh"; before="$(tree_of "$d/home")"
     sotd_install "$d" "$d/stubs:$JQ_TOOLS" --hub srv
     check "one refusal, and nothing under the home changed" "1 1 $before" "$ENTRY_RC $(verdicts) $(tree_of "$d/home")"
-    check "it names the hub, ssh's reason and the Host entry" "1" \
-        "$(last | grep -c 'FAIL: role: .*srv.*names its hub .labbox.*Could not resolve hostname labbox.*Host labbox' || true)"
+    check "it names the hub, the Host entry and the run that takes the file" "1" \
+        "$(last | grep -c 'FAIL: role: .*srv.*names its hub .labbox.*Host labbox.*run it again with --hub labbox' || true)"
 fi
 
 # ---------------------------------------------------------------------------

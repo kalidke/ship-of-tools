@@ -497,11 +497,13 @@ launch. And a login that ended without an answer now waits for ssh's own reason 
 (SSH-REASON-LOST-WHERE-STDOUT-ENDED-FIRST, Closed). The session that built it and two reviews ran it between scratch homes
 on one Linux computer with a stand-in for ssh, and the local gate's install smoke now installs such a pair, both computers,
 in that way. Not run: every PowerShell change and all behavior on Windows, where the scripts are read against their shell
-twins and the rest is compiled; a Mac; and a real pair, with a real ssh login and a real service on the server. Two faults
-of a pair are open, both older than this change: a pair whose server gains a `hosts.toml` takes it even when ssh here
-reaches another computer by the hub's name in it, and then dials that one
-(PAIR-TAKES-A-FILE-WHOSE-HUB-NAME-IS-ANOTHER-COMPUTER, open), and the launcher asks for the file twice at every start, so
-a hub's name that times out in ssh holds the window back 20 s (LAUNCHER-SYNCS-TWICE-AT-EVERY-START, open).
+twins and the rest is compiled; a Mac; and a real pair, with a real ssh login and a real service on the server. A
+computer takes a first copy of its server's `hosts.toml` only under the name that file gives its hub; a pair asked under
+another name goes on as it was and is told what to do once, where it had taken the file also when ssh had another computer
+under the hub's name, and then dialed that one (PAIR-TAKES-A-FILE-WHOSE-HUB-NAME-IS-ANOTHER-COMPUTER, Closed on `main`
+since 2026-12-22, which has the limits). One fault of a pair is open, older than this change: the launcher asks for the
+file twice at every start, so a hub's name that times out in ssh holds the window back 20 s
+(LAUNCHER-SYNCS-TWICE-AT-EVERY-START, open).
 Also since that night, used by no person: opening the Terminal drawer writes nothing on the status line, where it had
 written the terminal's size and three of the program's own flags (TERMINAL-DRAWER-DEBUG-WORDS, Closed). When the drawer's
 shell has ended, the line says so in plain words with the key to press, the shell's last screen stays to be read, and the
