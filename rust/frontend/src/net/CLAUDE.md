@@ -107,10 +107,12 @@ through the channel types below.
   `an_older_daemons_answer_and_the_daemons_refusals_read_as_the_words_the_window_shows`, `a_reply_becomes_one_typed_event`,
   `a_place_that_does_not_read_is_skipped_and_its_neighbors_are_read`,
   and the golden's `shared.projects` row in `every_request_kind_and_its_error_reply_match_the_golden`.
-- One place of a project is opened with `OutgoingReq::SharedOpenPlace { pointer }` (`shared.open_place`, the same guarantee),
-  the pointer's id and nothing else. The reply is one `IncomingEvt::SharedOpenPlace { pointer, reply }` naming the pointer
+- One place of a project is opened with `OutgoingReq::SharedOpenPlace { pointer, address, path }` (`shared.open_place`, the same
+  guarantee): the pointer's id with the address and path its row showed, sent as the request's `place`. The reply is one `IncomingEvt::SharedOpenPlace { pointer, reply }` naming the pointer
   asked: `Opened { workspace_id, node_id, folder }`, `Shut { why, words }` (`why` as the daemon sent it, so a later daemon's
-  reason reads as itself; `words` empty when the answer has none), `Unsupported`, `NotJoined(words)` or `Refused(words)`, the last
+  reason reads as itself; `words` empty when the answer has none), `Changed { address, path }` (nothing opened, since the record's
+  are no longer the ones named: the ones it has now), `Unsupported` (a daemon without the op, and one that answers `bad_request`,
+  since it read an earlier form of the request, in which no address was named: it opened nothing), `NotJoined(words)` or `Refused(words)`, the last
   also for an answer that does not parse. Opening again opens the same place, so it is replayable, and a connection that ends
   first gives no event. The Projects mode asks (fe-ui's contract, "Projects mode"). Tests: `an_open_place_reply_reads_as_opened_shut_older_or_refused` and the
   golden's `shared.open_place` row.

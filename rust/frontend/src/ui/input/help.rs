@@ -29,6 +29,7 @@ pub enum Confirmation {
     None,
     Delete,
     ChatStart,
+    PlaceOpen,
     Discard,
     Stale,
 }
@@ -114,9 +115,10 @@ impl Context {
                 Workspace => !self.editing && !self.workspace_locked,
                 DeleteConfirm => self.confirmation == Confirmation::Delete,
                 ChatStart => self.confirmation == Confirmation::ChatStart,
+                PlaceOpen => self.confirmation == Confirmation::PlaceOpen,
                 DiscardConfirm => self.confirmation == Confirmation::Discard,
                 StaleEdit => self.confirmation == Confirmation::Stale,
-                Modal => matches!(self.confirmation, Confirmation::Delete | Confirmation::ChatStart),
+                Modal => matches!(self.confirmation, Confirmation::Delete | Confirmation::ChatStart | Confirmation::PlaceOpen),
                 _ => false,
             };
         }
@@ -175,7 +177,7 @@ impl Context {
             Modal => self.editing || self.picker || self.prompt,
             Prompt => self.prompt,
             Help => self.pane == Pane::Help,
-            DeleteConfirm | ChatStart | DiscardConfirm | StaleEdit => false,
+            DeleteConfirm | ChatStart | PlaceOpen | DiscardConfirm | StaleEdit => false,
         }
     }
     /// Does the focused pane consume typed characters? Agent, terminal and
@@ -231,6 +233,7 @@ impl Context {
         match self.confirmation {
             Confirmation::Delete => return "Confirm deletion of the named file, or press another key to cancel.",
             Confirmation::ChatStart => return "Start the project's chat with the agent of your choice, or press another key to cancel.",
+            Confirmation::PlaceOpen => return "Open the place whose whole address the question shows, or press another key to leave it unopened.",
             Confirmation::Discard => return "Confirm discarding unsaved edits, or press another key to keep editing.",
             Confirmation::Stale => return "The file changed on disk. Reload it or keep editing before other editor commands are available.",
             Confirmation::None => {}

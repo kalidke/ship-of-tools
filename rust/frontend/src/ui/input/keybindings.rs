@@ -53,6 +53,8 @@ pub enum Scope {
     DeleteConfirm,
     /// The question that starts a project's chat stands.
     ChatStart,
+    /// The question that shows a place's whole address stands.
+    PlaceOpen,
     DiscardConfirm,
     StaleEdit,
 }
@@ -203,6 +205,7 @@ actions! {
     DeleteConfirm, "files.confirm_delete", ["y", "Shift+y"], "Confirm deletion", "Delete the file named in the confirmation prompt. Any other key cancels.", "Input", DeleteConfirm;
     ProjectsChatClaude, "projects.chat_claude", ["Enter"], "Start with Claude", "Start the project's chat with Claude Code. Any key the question does not name cancels.", "Input", ChatStart;
     ProjectsChatCodex, "projects.chat_codex", ["Primary+Enter"], "Start with Codex", "Start the project's chat with Codex. Any key the question does not name cancels.", "Input", ChatStart;
+    ProjectsOpenPlace, "projects.open_place", ["y", "Shift+y"], "Open the place", "Open the place whose whole address the question shows. Any other key leaves it unopened.", "Input", PlaceOpen;
     DiscardConfirm, "edit.confirm_discard", ["y", "Shift+y", "Escape", "Primary+e"], "Discard edits", "Discard unsaved edits and close the editor. Another key returns to editing.", "Editor", DiscardConfirm;
     StaleReload, "edit.reload", ["r", "Shift+r"], "Reload from disk", "Discard this edit buffer and reload the externally changed file.", "Editor", StaleEdit;
     StaleKeep, "edit.keep", ["k", "Shift+k"], "Keep editing", "Dismiss the external-change warning and continue editing.", "Editor", StaleEdit;

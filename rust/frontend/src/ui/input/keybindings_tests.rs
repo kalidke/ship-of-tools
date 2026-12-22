@@ -1063,7 +1063,7 @@ fn the_keys_that_act_outside_the_window_are_primary_chords_and_their_bare_keys_r
 
 /// No two actions that share a default chord are allowed in one context, so the catalog's order never decides between
 /// them, except three older pairs that are named here. Contexts are every pane, nav mode, file kind and confirmation with
-/// the flags that gate scopes: at most 8 x 5 x 3 x 5 x 2048 of them, all but 483 skipped before the check.
+/// the flags that gate scopes: at most 8 x 5 x 3 x 6 x 2048 of them, all but 483 skipped before the check.
 #[test]
 fn no_default_chord_is_shadowed_by_another_action_in_an_overlapping_scope() {
     use crate::ui::input::help::{Confirmation, Context, Pane};
@@ -1080,7 +1080,7 @@ fn no_default_chord_is_shadowed_by_another_action_in_an_overlapping_scope() {
     for pane in [Pane::Nav, Pane::Preview, Pane::Repl, Pane::Terminal, Pane::Monitor, Pane::Chat, Pane::Agent, Pane::Help] {
         for mode in [Mode::Files, Mode::Modules, Mode::Sessions, Mode::Hosts, Mode::Projects] {
             for file in [None, Some("a.jl"), Some("a.qmd")] {
-                for confirmation in [Confirmation::None, Confirmation::Delete, Confirmation::ChatStart, Confirmation::Discard, Confirmation::Stale] {
+                for confirmation in [Confirmation::None, Confirmation::Delete, Confirmation::ChatStart, Confirmation::PlaceOpen, Confirmation::Discard, Confirmation::Stale] {
                     for bits in 0u32..2048 {
                         let on = |i: u32| bits & (1 << i) != 0;
                         // A flag only holds in the pane it belongs to: the preview's, the navigation pane's.
@@ -1132,7 +1132,8 @@ fn p_is_the_projects_mode_and_shift_p_is_the_pin() {
 
 /// The place key and the key to a project's chat are primary chords of the navigation pane in Projects mode, with a session
 /// held or not, and of nothing else: no other mode, no other pane, no page in the overview, no picker and no prompt. A held
-/// chord acts once. The question that starts a chat has its two answers and Escape, and nothing else of the pane's.
+/// chord acts once. The question that starts a chat has its two answers and Escape, the one that shows a place's whole address
+/// its letter and Escape, and neither anything else of the pane's.
 #[test]
 fn the_projects_keys_are_primary_chords_of_the_projects_tree_and_act_once() {
     use crate::ui::input::help::{Confirmation, Context, Pane};
@@ -1159,7 +1160,7 @@ fn the_projects_keys_are_primary_chords_of_the_projects_tree_and_act_once() {
         assert_eq!(keys(&c), (None, None), "{what}");
     }
     assert_eq!(keys(&Context { picker: true, ..tree.clone() }), (None, Some("session.create_codex")), "the picker keeps its own");
-    let actions = [Action::ProjectsPlace, Action::ProjectsChat, Action::ProjectsChatClaude, Action::ProjectsChatCodex];
+    let actions = [Action::ProjectsPlace, Action::ProjectsChat, Action::ProjectsChatClaude, Action::ProjectsChatCodex, Action::ProjectsOpenPlace];
     assert!(actions.iter().all(|a| !a.repeats()), "a held chord acts once");
     // the question
     let question = Context { prompt: true, confirmation: Confirmation::ChatStart, ..tree.clone() };
@@ -1169,6 +1170,12 @@ fn the_projects_keys_are_primary_chords_of_the_projects_tree_and_act_once() {
     assert_eq!(at(&question, &escape, &escape, none), Some("input.cancel"));
     for key in [&p, &Key::Character("y".into()), &Key::Named(NamedKey::ArrowDown)] {
         assert_eq!(at(&question, key, key, none), None, "{key:?} is no answer");
+    }
+    let address = Context { confirmation: Confirmation::PlaceOpen, ..question.clone() };
+    let y = Key::Character("y".into());
+    assert_eq!((at(&address, &y, &y, none), at(&address, &escape, &escape, none)), (Some("projects.open_place"), Some("input.cancel")));
+    for (key, m) in [(&enter, none), (&enter, primary()), (&p, none)] {
+        assert_eq!(at(&address, key, key, m), None, "{key:?} is no answer");
     }
     // Escape while a session is held: the tree's and the preview's, a page there included, and wherever a layer would go
     let held = Context { placing: true, ..tree.clone() };

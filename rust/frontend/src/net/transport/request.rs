@@ -417,10 +417,11 @@ pub enum OutgoingReq {
     /// is `IncomingEvt::SharedProjects`, `Unchanged` when nothing moved. A read: replayable, and a connection that ends
     /// first gives no event, so the owner asks again at `Connected`.
     SharedProjects { after: Option<u64> },
-    /// Open one place of a project (`shared.open_place`, wire's guarantee 19), named by its pointer's id, as files of the
-    /// project's chat: the reply is `IncomingEvt::SharedOpenPlace`. Opening again opens the same place, so it is replayable,
-    /// and a connection that ends before the reply yields no event.
-    SharedOpenPlace { pointer: String },
+    /// Open one place of a project (`shared.open_place`, wire's guarantee 19), named by its pointer's id with the address and
+    /// path its row showed, as files of the project's chat: the reply is `IncomingEvt::SharedOpenPlace`. The daemon opens it
+    /// only at that address, so opening again opens the same place and it is replayable; a connection that ends before the
+    /// reply yields no event.
+    SharedOpenPlace { pointer: String, address: String, path: Option<String> },
     /// List one folder of an opened place: an ordinary `tree.children` of the chat's row `workspace_id` on the wire, under a
     /// pending kind of its own, so its reply is `IncomingEvt::PlaceChildren` and never reaches the Files tree. A read:
     /// replayable, and a connection that ends first gives no event.
@@ -664,7 +665,7 @@ pub(super) async fn send_request<W: AsyncWrite + Unpin>(
             send_chat(&mut tx, pending, id, op::CHAT_PAIR, sot_protocol::ops::ChatPairReq { row, workspace, channel }, Some(kind)).await?
         }
         OutgoingReq::SharedProjects { after } => send_shared_projects(&mut tx, pending, id, after).await?,
-        OutgoingReq::SharedOpenPlace { pointer } => send_shared_open_place(&mut tx, pending, id, pointer).await?,
+        OutgoingReq::SharedOpenPlace { pointer, address, path } => send_shared_open_place(&mut tx, pending, id, pointer, address, path).await?,
         OutgoingReq::PlaceChildren { workspace_id, node_id } => send_place_children(&mut tx, pending, id, workspace_id, node_id).await?,
         OutgoingReq::QuartoOpen { path, execute } => send_quarto_open(&mut tx, pending, id, path, execute).await?,
         OutgoingReq::ReplRunFile { eval_id, path, fresh, workspace_id } => send_repl_run_file(&mut tx, pending, id, eval_id, path, fresh, workspace_id).await?,

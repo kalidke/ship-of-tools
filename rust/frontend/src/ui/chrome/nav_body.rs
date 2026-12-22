@@ -76,7 +76,7 @@ impl ChromeView<'_> {
         tree_lines: Vec<NavRow>,
         nav_spill_segs_out: &mut Vec<NavSpillSeg>,
     ) -> NavBody {
-        let ChromeView { nav_prompt_line, lease_notice, nav_line, owed_line, status, tree_empty, row_words, mut nav_scroll, .. } = *self;
+        let ChromeView { nav_prompt_line, lease_notice, nav_line, owed_line, status, tree_empty, row_words, mode, mut nav_scroll, .. } = *self;
         let owed_drawn;
         let leaving_drawn;
         // Help lives on the focused border; keep the nav header compact.
@@ -161,6 +161,12 @@ impl ChromeView<'_> {
         self.collect_nav_spill(body_rect, preview_rect, nav_scroll, tree_rows_body_start, tree_rows_body_end, &body_lines, nav_spill_segs_out);
         // The spill above kept the rows whole; what the pane draws ends at the pane's edge.
         let body_lines: Vec<RtLine<'static>> = body_lines.into_iter().map(|line| fit_line(line, nav_w)).collect();
+        if mode == Mode::Projects {
+            let in_view = body_lines.iter().enumerate().skip(nav_scroll as usize).take(nav_inner_h);
+            let text = |line: &RtLine| line.spans.iter().map(|s| s.content.as_ref()).collect::<String>();
+            self.nav_drawn = in_view.filter(|(i, _)| (tree_rows_body_start..tree_rows_body_end).contains(i)).map(|(i, line)| (i - tree_rows_body_start, text(line))).collect();
+            self.prompt_drawn = nav_prompt_line.as_ref().filter(|_| nav_w > 0).map(|_| nav_pinned.join(" ")).unwrap_or_default();
+        }
         self.owed_drawn = owed_drawn;
         self.leaving_drawn = leaving_drawn;
         self.nav_scroll = nav_scroll;

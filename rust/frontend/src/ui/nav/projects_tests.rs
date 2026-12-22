@@ -292,7 +292,7 @@ fn shift_arrows_move_over_the_top_level_then_others_and_decline_on_the_rest() {
     two.nodes.get_mut("atlas").unwrap().places.push(run3);
     let mut view = held(two);
     view.places().see(HubFacts { connected: true, ..HubFacts::default() });
-    view.places().ask("run3", "");
+    view.places().ask("run3", At { address: "/srv/data/run3".to_string(), path: None }, "");
     let opened = crate::net::transport::OpenPlaceReply::Opened { workspace_id: "id-chat".to_string(), node_id: "files:data/run3".to_string(), folder: "/srv/data/run3".to_string() };
     view.places().told("run3", opened);
     view.places().list("id-chat", "files:data/run3");

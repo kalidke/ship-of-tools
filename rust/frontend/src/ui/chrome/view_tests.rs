@@ -153,8 +153,10 @@ struct NavFrame<'a> {
     drawer_closed: bool,
     /// The words of a session held for placing.
     placing: Option<&'a str>,
-    /// The words of the cursor's row of a place.
-    row_words: Option<&'a str>,
+    /// Projects mode, whose tree the pane holds, with the words of the cursor's row and the question that stands.
+    projects: Option<(Option<&'a str>, Option<&'a str>)>,
+    /// Where to leave what the frame says it drew of the tree's rows and of the question.
+    drawn: Option<&'a std::cell::RefCell<(Vec<(usize, String)>, String)>>,
 }
 
 /// `paint_chrome_chat` from `nav`, and the nav pane's rect, the spill's segments and the nav scroll the frame ends
@@ -174,7 +176,8 @@ fn paint_chrome_nav(
     let none: Option<String> = None;
     let no_key: Option<KeyCell> = None;
     let placing = nav.placing.map(String::from);
-    let row_words = nav.row_words.map(String::from);
+    let (row_words, asked) = nav.projects.map_or((None, None), |(words, asked)| (words.map(String::from), asked));
+    let prompt = if nav.projects.is_some() { asked.map(|line| (line.to_string(), String::new())) } else { prompt };
     let concept = nav.concept.unwrap_or("c AA06\nBB06").to_string();
     let (preview_name, pinned) = match nav.preview {
         Some((name, pinned)) => (Some(name.to_string()), pinned.then(|| "files:dir".to_string())),
@@ -197,7 +200,7 @@ fn paint_chrome_nav(
         nav_logo_row: false,
         focus: nav.focus.unwrap_or(if nav.repl_focused { PaneFocus::Repl } else { PaneFocus::NavTree }),
         overview: nav.overview,
-        mode: Mode::default(),
+        mode: if nav.projects.is_some() { Mode::Projects } else { Mode::default() },
         placing: &placing,
         row_words: &row_words,
         nav_prompt_line: &prompt,
@@ -250,6 +253,8 @@ fn paint_chrome_nav(
         repl_window: (0, 0),
         pty_size_observed: (0, 0),
         term_size_observed: (0, 0),
+        nav_drawn: Vec::new(),
+        prompt_drawn: String::new(),
     };
     let (w, h) = nav.alone.map_or(size, |h| (36, h));
     let mut term = ratatui::Terminal::new(ratatui::backend::TestBackend::new(w, h)).unwrap();
@@ -266,6 +271,9 @@ fn paint_chrome_nav(
     let buf = term.backend().buffer();
     if let Some(keep) = nav.keep {
         *keep.borrow_mut() = Some(buf.clone());
+    }
+    if let Some(drawn) = nav.drawn {
+        *drawn.borrow_mut() = (view.nav_drawn.clone(), view.prompt_drawn.clone());
     }
     if let Some(panes) = nav.panes {
         *panes.borrow_mut() = view.new_pane_rects;
@@ -1364,17 +1372,34 @@ fn a_held_session_is_the_navigation_panes_title() {
 }
 
 /// In a pane 36 cells wide the cursor's row of a place is cut, so the words it says, why the place does not open, are read whole
-/// under the status; a row that fits says them itself and nothing is added.
+/// under the status; a row that fits says them itself and nothing is added; and the words of a row the cursor is not on are not
+/// shown. The frame says which rows' text it drew, as it drew it, and the question whole only where the pane holds it.
 #[test]
-fn a_cut_places_words_are_read_under_the_status() {
+fn a_cut_places_words_are_read_under_the_status_and_the_frame_says_what_it_drew() {
     let words = "no folder at this address on the hub host-a; it may be gone or on another computer";
-    let paint = |text: &str, words: &str| {
-        let row: NavRow = (text.to_string(), true, false, false, None, 0.0, false, false, None);
-        let lines = paint_nav((0, 0), "ready", vec![row], NavFrame { alone: Some(30), row_words: Some(words), ..NavFrame::default() }).0;
-        lines.join(" ").split_whitespace().collect::<Vec<_>>().join(" ")
+    let address = "/mnt/storage/lab/Projects/atlas/2026/run3";
+    let paint = |rows: Vec<NavRow>, words: Option<&str>, asked: Option<&str>, height: u16| {
+        let drawn = std::cell::RefCell::default();
+        let frame = NavFrame { alone: Some(height), projects: Some((words, asked)), drawn: Some(&drawn), ..NavFrame::default() };
+        let lines = paint_nav((0, 0), "ready", rows, frame).0;
+        (lines.iter().map(|l| l.trim_end().to_string()).collect::<Vec<_>>(), drawn.into_inner())
     };
-    let cut = paint(&format!(">       . /mnt/storage/lab/Projects/atlas/2026/run3 · {words}"), words);
-    assert!(cut.starts_with(&format!("status: ready {words}")), "{cut}");
-    let fits = paint("> . /srv/x · opening", "opening");
-    assert_eq!(fits.matches("opening").count(), 1, "{fits}");
+    let row = |text: &str, cursor: bool| -> NavRow { (text.to_string(), cursor, false, false, None, 0.0, false, false, None) };
+    let whole = |lines: &[String]| lines.join(" ").split_whitespace().collect::<Vec<_>>().join(" ");
+
+    let cut = format!(">       . {address} · {words}");
+    let (lines, (rows, _)) = paint(vec![row("  Data (2)", false), row(&cut, true)], Some(words), None, 30);
+    assert!(whole(&lines).starts_with(&format!("status: ready {words}")), "{lines:#?}");
+    assert_eq!(rows.len(), 2, "{rows:?}");
+    assert!(rows[1].0 == 1 && rows[1].1.ends_with('…') && !rows[1].1.contains(address) && lines.contains(&rows[1].1), "{rows:?} {lines:#?}");
+
+    let (lines, (rows, _)) = paint(vec![row("> . /srv/x · opening", true)], Some("opening"), None, 30);
+    assert_eq!((whole(&lines).matches("opening").count(), rows), (1, vec![(0, "> . /srv/x · opening".to_string())]), "{lines:#?}");
+
+    let question = format!("open {address} in the project's chat on host-a? y: open · any other key leaves it");
+    let (lines, (_, asked)) = paint(vec![row(&cut, true)], Some(words), Some(&question), 30);
+    let tight = |text: &str| text.split_whitespace().collect::<String>();
+    assert!(tight(&asked).contains(&tight(&question)) && tight(&lines.concat()).contains(&tight(address)), "{asked:?} {lines:#?}");
+    let (_, (_, asked)) = paint(vec![row(&cut, true)], Some(words), Some(&question), 3);
+    assert!(!tight(&asked).contains(&tight(address)), "a pane too short for the question drew {asked:?}");
 }

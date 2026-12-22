@@ -108,7 +108,8 @@ fn a_place_that_does_not_read_is_skipped_and_its_neighbors_are_read() {
 }
 
 /// The open's reply, through the event that names the pointer asked: opened with all three members, shut with the daemon's
-/// reason whatever it is, an older daemon, one with nothing joined, and any other error or shape in words.
+/// reason whatever it is, not opened since the address changed, with the one it has now, an older daemon (one without the op,
+/// and one that reads another form of the request), one with nothing joined, and any other error or shape in words.
 #[test]
 fn an_open_place_reply_reads_as_opened_shut_older_or_refused() {
     let opened = |payload: serde_json::Value| {
@@ -129,8 +130,12 @@ fn an_open_place_reply_reads_as_opened_shut_older_or_refused() {
     assert_eq!(opened(json!({ "ok": true, "opened": false, "why": "a_later_reason" })), shut("a_later_reason", ""));
     assert_eq!(opened(json!({ "error": "unknown op: shared.open_place" })), OpenPlaceReply::Unsupported);
     assert_eq!(opened(json!({ "error": "no shared workspace", "code": "not_joined" })), OpenPlaceReply::NotJoined("no shared workspace".into()));
-    assert_eq!(opened(json!({ "error": "shared.open_place takes a `pointer` as text", "code": "bad_request" })), OpenPlaceReply::Refused("shared.open_place takes a `pointer` as text [bad_request]".into()));
-    let mut unreadable = vec![json!({}), json!({ "ok": true }), json!({ "ok": true, "opened": false }), json!({ "ok": false, "opened": false, "why": "no_folder" })];
+    assert_eq!(opened(json!({ "error": "shared.open_place takes a `pointer` as text", "code": "bad_request" })), OpenPlaceReply::Unsupported);
+    assert_eq!(opened(json!({ "error": "the store did not answer in time", "code": "handler_error" })), OpenPlaceReply::Refused("the store did not answer in time [handler_error]".into()));
+    let changed = |path: Option<&str>| OpenPlaceReply::Changed { address: "/srv/data/run4".into(), path: path.map(String::from) };
+    assert_eq!(opened(json!({ "ok": true, "opened": false, "why": "changed", "address": "/srv/data/run4" })), changed(None));
+    assert_eq!(opened(json!({ "ok": true, "opened": false, "why": "changed", "address": "/srv/data/run4", "path": "raw" })), changed(Some("raw")));
+    let mut unreadable = vec![json!({ "ok": true, "opened": false, "why": "changed" }), json!({}), json!({ "ok": true }), json!({ "ok": true, "opened": false }), json!({ "ok": false, "opened": false, "why": "no_folder" })];
     for member in ["workspace_id", "node_id", "folder"] {
         let mut short = whole.clone();
         short.as_object_mut().unwrap().remove(member);

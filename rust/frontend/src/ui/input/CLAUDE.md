@@ -9,7 +9,7 @@ drawing press calls it with none. The pointer never shares a chat selection with
 The preview uses ShapedPreview's buffer positions and rect, and is selectable only while flowed text is shown.
 
 A bare printable chord stays typed text where the pane consumes text, except while a one-line question stands (the discard,
-changed-on-disk and delete questions): `Context::literal_text` is then false, so the letters the question names (`y`,
+changed-on-disk and delete questions, and the one that shows a place's whole address): `Context::literal_text` is then false, so the letters the question names (`y`,
 `r`, `k`) resolve to its actions, and every other key answers it. `Context::resolve` is the one resolution the key path
 (`prepare_keyboard_input`) and the tests call; `consumes_text` stays the fast-typing redirect's test, which still reads
 these panes as taking text.

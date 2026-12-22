@@ -1,10 +1,12 @@
 //! The glue of a project's places: opening one in its project's chat, listing its folders, and what the window shows beside
-//! it. What the hub said and the rows it makes are `places.rs`'s. The window asks only the hub, and only by a pointer's id or
-//! by a node id the hub gave: it makes no node id of its own and opens nothing at an address.
+//! it. What the hub said and the rows it makes are `places.rs`'s. The window asks only the hub, and only by a pointer's id with
+//! the address the person was shown, which the hub compares and never opens itself, or by a node id the hub gave: it makes no
+//! node id of its own.
 
 use super::*;
 use crate::net::transport::{OpenPlaceReply, OutgoingReq};
 use crate::ui::input::keybindings::Action;
+use crate::ui::input::PlaceOpen;
 
 impl State {
     /// What a place's words name of the hub: its name, whether it is connected, the sessions it lists and the nodes with a
@@ -29,25 +31,79 @@ impl State {
         (node.kind == "place").then_some((node, field("node")?, field("pointer")?))
     }
 
-    /// `projects.chat` on a place's row: the hub is asked, once at a time, to open the place in the project's chat. A place of
-    /// a type that does not open is said on the status line and nothing is sent. False where the key is the project's and not
-    /// the place's: on any other row, with the hub not connected and with no chat there yet.
+    /// `projects.chat` on a place's row: the hub is asked, once at a time, to open the place in the project's chat, where the
+    /// last frame drew its whole address on the row; where the row was too narrow for it, a question shows it whole and asks. A
+    /// place of a type that does not open is said on the status line and nothing is sent. False where the key is the project's
+    /// and not the place's: on any other row, with the hub not connected and with no chat there yet.
     pub(super) fn open_place_key(&mut self) -> bool {
         let Some((row, node, pointer)) = self.cursored_place() else { return false };
-        let (row, pointer) = (row.id.clone(), pointer.to_string());
-        let facts = self.hub_facts();
-        if !self.projects.place_opens(&pointer) {
+        let Some(place) = self.projects.place(pointer) else { return false };
+        let (opens, at, pointer, row, facts) = (place.opens, At::of(place), pointer.to_string(), row.id.clone(), self.hub_facts());
+        if !opens {
             self.status.set("this place does not open as files");
         } else if !facts.connected || !facts.chats.contains(node) {
             return false;
-        } else if self.projects.places().ask(&pointer, &row) {
-            if let Err(e) = self.send_to(&facts.host, OutgoingReq::SharedOpenPlace { pointer }) {
+        } else if self.projects.places().was_drawn(&pointer, &at) {
+            self.ask_open_place(PlaceOpen { pointer, address: at.address, path: at.path, row });
+        } else if !self.projects.places().is_out(&pointer) {
+            let line = format!("open {} in the project's chat on {}? {}: open · any other key leaves it", at.shown(), facts.name, self.bindings.first_label(Action::ProjectsOpenPlace));
+            self.focus_prompts.open_place(PlaceOpen { pointer, address: at.address, path: at.path, row }, line);
+        }
+        self.window.request_redraw();
+        true
+    }
+
+    /// The question's yes. It opens the place at the address it showed, and nothing where the pane was too small to draw that
+    /// address whole or the hub has gone since.
+    pub(in crate::ui) fn open_place_answer(&mut self) {
+        let Some(open) = self.focus_prompts.take_place_open() else { return };
+        let (at, facts) = (At { address: open.address.clone(), path: open.path.clone() }, self.hub_facts());
+        if !facts.connected {
+            self.status.set(format!("the hub {} is not connected; the place was not opened", facts.name));
+        } else if self.projects.places().was_drawn(&open.pointer, &at) {
+            self.ask_open_place(open);
+        } else {
+            self.status.set("this pane is too small to show the place's whole address, so it was not opened");
+        }
+        self.window.request_redraw();
+    }
+
+    /// Asks the hub to open the place at the address the person was shown.
+    fn ask_open_place(&mut self, open: PlaceOpen) {
+        let PlaceOpen { pointer, address, path, row } = open;
+        let Ok(hub) = self.hub_host() else { return };
+        if self.projects.places().ask(&pointer, At { address: address.clone(), path: path.clone() }, &row) {
+            if let Err(e) = self.send_to(&hub, OutgoingReq::SharedOpenPlace { pointer, address, path }) {
                 tracing::warn!(target: "sot::ui::nav::projects", error = %e, "drop shared.open_place request; channel closed");
             }
             self.rebuild_projects_tree();
         }
-        self.window.request_redraw();
-        true
+    }
+
+    /// What the frame just drawn showed whole of the places: `rows` is the text drawn on each row of the tree in view, by its
+    /// place in the tree, and `prompt` the lines of the question. Text that was cut, or that a cell cannot show as it is, is
+    /// not the address, so it never counts.
+    pub(in crate::ui) fn note_drawn_places(&mut self, rows: &[(usize, String)], prompt: &str) {
+        let mut whole = std::collections::HashMap::new();
+        if self.nav.mode() == Mode::Projects {
+            for (at, drawn) in rows {
+                let pointer = self.nav.tree().rows().get(*at).filter(|r| r.node.kind == "place").and_then(|r| r.node.payload.get("pointer")?.as_str());
+                let Some(place) = pointer.and_then(|pointer| self.projects.place(pointer)) else { continue };
+                let shown = At::of(place).shown();
+                if drawn.split_once(&shown).is_some_and(|(_, after)| after.is_empty() || after.starts_with(" · ")) {
+                    whole.insert(place.pointer.clone(), At::of(place));
+                }
+            }
+            if let Some(NavPrompt::OpenPlace { open, .. }) = self.focus_prompts.prompt() {
+                // A wrapped line drops the space it breaks at.
+                let tight = |text: &str| text.split_whitespace().collect::<String>();
+                let at = At { address: open.address.clone(), path: open.path.clone() };
+                if tight(prompt).contains(&tight(&at.shown())) {
+                    whole.insert(open.pointer.clone(), at);
+                }
+            }
+        }
+        self.projects.places().drew(whole);
     }
 
     /// The words the cursor's row says after its name, on a place's row or one beneath a place, for a pane too narrow to show
@@ -59,15 +115,19 @@ impl State {
 
     /// The hub's reply to an open. An opened place's row opens on its listing and the window shows the chat it is in, the
     /// cursor and the keys staying in the tree; a person who has left the mode meanwhile finds the place opened and is moved
-    /// nowhere. A place the hub no longer lists has the tree read again.
+    /// nowhere. A place the hub no longer lists, or lists at another address, has the tree read again.
     pub(in crate::ui) fn on_shared_open_place(&mut self, host: &HostKey, pointer: &str, reply: OpenPlaceReply) {
         if self.hub_host().as_ref() != Ok(host) {
             return;
         }
         let opened = if let OpenPlaceReply::Opened { workspace_id, node_id, .. } = &reply { Some((workspace_id.clone(), node_id.clone())) } else { None };
         let gone = matches!(&reply, OpenPlaceReply::Shut { why, .. } if why == "not_listed");
+        let moved = if let OpenPlaceReply::Changed { address, path } = &reply { Some(At { address: address.clone(), path: path.clone() }) } else { None };
         let Some(row) = self.projects.places().told(pointer, reply) else { return };
-        if gone {
+        if let Some(at) = &moved {
+            self.projects.place_moved(pointer, at);
+        }
+        if gone || moved.is_some() {
             self.read_projects();
         }
         let listed = opened.filter(|(workspace_id, _)| self.nav.mode() == Mode::Projects && self.hub_facts().sessions.contains(workspace_id));
@@ -108,7 +168,7 @@ impl State {
     /// Right and Enter on a place that is not opened send nothing: the status line says which key opens it, or that none does.
     pub(super) fn say_how_a_place_opens(&mut self) -> bool {
         let Some((_, _, pointer)) = self.cursored_place().filter(|(row, ..)| !row.has_children) else { return false };
-        if !self.projects.place_opens(pointer) {
+        if self.projects.place(pointer).is_some_and(|place| !place.opens) {
             self.status.set("this place does not open as files");
         } else {
             let chord = self.bindings.first_label(Action::ProjectsChat);

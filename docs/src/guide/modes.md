@@ -241,12 +241,18 @@ An open project lists the folders and repositories its members point at, in four
 `Results` and `References`. A place is in the first group it fits: a repository in `Code`, anything else by the role it was given. Each
 is shown by its address, and a repository of which a folder was named by that folder too.
 
-`Ctrl+Enter` (`Cmd+Enter` on a Mac) on a place opens it in the project's chat; where the project has none yet, the key asks to start one, as on any row of the project. The hub makes a link in the
+`Ctrl+Enter` (`Cmd+Enter` on a Mac) on a place opens it in the project's chat, at the address you were shown (below); where the project has none yet, the key asks to start one, as on any row of the project. The hub makes a link in the
 chat's folder: to the folder, or, for a repository, to a checkout of it that a session on the hub works in. The window then shows the chat, its
 agent in the agent pane, and lists the place's files under its row, where the cursor and the keys stay. Walk the files with the
 tree's keys; the preview shows the one the cursor is on. The chat's agent finds the same files in its own folder. `ArrowRight` on an
-opened place lists it again, and on one not opened yet it says which key opens it. Only this key opens a place, and only the one its row
-names: check the address before you press it.
+opened place lists it again, and on one not opened yet it says which key opens it.
+
+Any member of the workspace who may edit a place can point it at any folder of the hub's computer, and no list says which folders
+are allowed. So only this key opens a place, and only after the window has shown you its whole address: check it. Where the
+row shows the address whole, the key opens the place at once. Where the row is too narrow for it, the key shows the whole
+address in a question at the foot of the pane, and `y` opens the place; any other key leaves it unopened. If the address
+was changed after your window read it, nothing is opened: the row shows the new address and says so, and the key opens that
+one if you want it.
 
 A place that does not open says why on its row, and where the pane is too narrow for the row, under the status at the top of the
 pane while the cursor is on it:
@@ -256,13 +262,14 @@ pane while the cursor is on it:
 | `does not open as files` | It is a web address, or another kind of pointer that is no folder or repository. |
 | `opens on the hub <hub>, which is not connected` | The window has no connection to the hub's daemon now. |
 | `opening` | The hub has been asked and has not answered. |
+| `its address changed, so it was not opened; Ctrl+Enter opens the one shown now` | Someone changed the place's address after your window read it. A place that was open closes the same way. |
 | `no chat yet; Ctrl+Enter starts one`, `no chat on the hub <hub> yet; ...` | The project has no chat for the place to open in. Where the hub runs Windows none can be started, so no place opens there. |
 | `no folder at this address on the hub <hub>; it may be gone or on another computer` | The hub's computer has no folder there that your account can reach: nothing, or a file. |
 | `not a folder the hub <hub> can open` | The address names another computer, or is not written as the whole path of a folder: one that does not start at `/`, or ends with `/`, or holds a character that cannot be shown. |
 | `no session on the hub <hub> works in a checkout of it` | A repository opens at the folder of a session that works in it; start one there. |
 | `its folder did not answer on the hub <hub>; Ctrl+Enter tries again` | A folder on a network drive did not answer in time. |
 | `something in the chat's folder is in the way: ...` | A file or folder of that name is where the link would go; it is kept. |
-| `the hub's daemon is older than this window and opens no place` | Update the hub. |
+| `the hub's daemon is older than this window and opens no place` | Update the hub. Nothing was opened. |
 | `no longer listed on the hub; reading it again` | The place was taken out of the project; the tree is read again. |
 | `opened in a chat this window has not listed yet; Ctrl+Enter again` | The chat was just made; press the key again. |
 | `could not be read: ...` | The place opened and its files could not be listed, in the daemon's words: `Permission denied`, for example, for a folder your account may not read. |

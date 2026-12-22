@@ -278,6 +278,7 @@ Normal text entry and terminal-application controls retain their own input handl
 | `files.confirm_delete` | `y` / `Shift+y` | Delete the file named in the confirmation prompt. Any other key cancels. |
 | `projects.chat_claude` | `Enter` | Start the project's chat with Claude Code. Any key the question does not name cancels. |
 | `projects.chat_codex` | `Primary+Enter` | Start the project's chat with Codex. Any key the question does not name cancels. |
+| `projects.open_place` | `y` / `Shift+y` | Open the place whose whole address the question shows. Any other key leaves it unopened. |
 | `edit.confirm_discard` | `y` / `Shift+y` / `Escape` / `Primary+e` | Discard unsaved edits and close the editor. Another key returns to editing. |
 | `edit.reload` | `r` / `Shift+r` | Discard this edit buffer and reload the externally changed file. |
 | `edit.keep` | `k` / `Shift+k` | Dismiss the external-change warning and continue editing. |

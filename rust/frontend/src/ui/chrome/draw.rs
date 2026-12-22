@@ -165,7 +165,7 @@ impl State {
             battery: &battery, version_stamp: &version_stamp, version_skew, update_mark: update_mark.as_ref(), new_posts: self.post_counts.total(self.chat.at_newest()), pty_screen,
             pane_overlay: &pane_overlay, term_screen, owed_drawn, leaving_drawn, nav_scroll, preview_cells,
             repl_cells, new_pane_rects, new_repl_scroll, repl_scrollback_cells, repl_window,
-            pty_size_observed, term_size_observed,
+            pty_size_observed, term_size_observed, nav_drawn: Vec::new(), prompt_drawn: String::new(),
         };
         self.canvas
             .draw_chrome(|frame| {
@@ -173,10 +173,12 @@ impl State {
             })
             .context("ratatui draw failed")?;
         let (chat_foot, chat_body_end): (u16, (u16, u16));
+        let (nav_drawn, prompt_drawn);
         ChromeView {
             owed_drawn, leaving_drawn, nav_scroll, preview_cells, repl_cells, new_pane_rects, new_repl_scroll,
-            repl_scrollback_cells, repl_window, pty_size_observed, term_size_observed, chat_foot, chat_body_end, ..
+            repl_scrollback_cells, repl_window, pty_size_observed, term_size_observed, chat_foot, chat_body_end, nav_drawn, prompt_drawn, ..
         } = view;
+        self.note_drawn_places(&nav_drawn, &prompt_drawn);
         // Persist the scroll the draw closure landed on so the next
         // frame starts from the same offset (sticky behaviour); the
         // closure can't write to the nav scroll directly because the
@@ -213,7 +215,7 @@ impl State {
             Some(NavPrompt::ConfirmDelete { label, .. }) => Some((format!("delete {label}? [y/N]"), String::new())),
             Some(NavPrompt::ScaleEntry { input, .. }) => Some((format!("pixel size (nm): {input}▏"), String::new())),
             Some(NavPrompt::ConfirmQuit { keep }) => Some(quit_prompt_line(*keep)),
-            Some(NavPrompt::StartChat { line, .. }) => Some((line.clone(), String::new())),
+            Some(NavPrompt::StartChat { line, .. } | NavPrompt::OpenPlace { line, .. }) => Some((line.clone(), String::new())),
             None => None,
         };
         // The counts owed, read once: this frame draws their sum, and the frame that

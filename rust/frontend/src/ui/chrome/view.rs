@@ -122,6 +122,10 @@ pub(super) struct ChromeView<'a> {
     pub(super) repl_window: (usize, usize),
     pub(super) pty_size_observed: (u16, u16),
     pub(super) term_size_observed: (u16, u16),
+    /// The text drawn on each tree row in view, by its place in the tree, and the prompt's pinned lines, joined: in Projects
+    /// mode, where a place opens only once its whole address was drawn (`State::note_drawn_places`).
+    pub(super) nav_drawn: Vec<(usize, String)>,
+    pub(super) prompt_drawn: String,
 }
 
 impl ChromeView<'_> {

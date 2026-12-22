@@ -24,11 +24,29 @@ pub(in crate::ui) struct HubFacts {
     pub(in crate::ui) chats: HashSet<String>,
 }
 
-/// One place's opens: the row its open was asked from while the reply is out, and the last reply.
-#[derive(Default)]
+/// One place's opens at one address and path: the row its open was asked from while the reply is out, and the last reply.
 struct Open {
+    at: At,
     out: Option<String>,
     reply: Option<OpenPlaceReply>,
+}
+
+/// Where a pointer says its place is: the address and the path, as the tree gave them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(in crate::ui) struct At {
+    pub(in crate::ui) address: String,
+    pub(in crate::ui) path: Option<String>,
+}
+
+impl At {
+    pub(super) fn of(place: &ProjectPlace) -> Self {
+        At { address: place.address.clone(), path: place.path.clone() }
+    }
+
+    /// As a row and the question show it.
+    pub(super) fn shown(&self) -> String {
+        [Some(self.address.as_str()), self.path.as_deref()].into_iter().flatten().collect::<Vec<_>>().join(" · ")
+    }
 }
 
 /// One folder of an opened place, by the chat's row id and the hub's node id: `None` until the hub has answered.
@@ -40,6 +58,11 @@ pub(in crate::ui) struct Places {
     /// By the place's pointer.
     opens: HashMap<String, Open>,
     listings: Listings,
+    /// How many listings of a folder are asked and not answered, its row closed since or not. The hub answers them in the order
+    /// asked, so only the last one's answer is of the folder as it was last opened.
+    owed: HashMap<(String, String), usize>,
+    /// The places whose whole address the last frame drew, by pointer: on their rows, and in the question.
+    drawn: HashMap<String, At>,
 }
 
 impl Places {
@@ -48,32 +71,59 @@ impl Places {
         self.hub = hub;
     }
 
-    /// Notes an open of the place asked from the row `row`. False while one is out: nothing is to be sent.
-    pub(in crate::ui) fn ask(&mut self, pointer: &str, row: &str) -> bool {
-        let open = self.opens.entry(pointer.to_string()).or_default();
-        let free = open.out.is_none();
-        if free {
-            open.out = Some(row.to_string());
+    /// The places whose whole address this frame drew, in place of the last frame's.
+    pub(in crate::ui) fn drew(&mut self, whole: HashMap<String, At>) {
+        self.drawn = whole;
+    }
+
+    /// The person has been shown the whole of this address of the place, by the last frame. The one guard of an open: a
+    /// frame drew it, so an address that a tree read has changed since is not taken for the one the person saw.
+    pub(in crate::ui) fn was_drawn(&self, pointer: &str, at: &At) -> bool {
+        self.drawn.get(pointer) == Some(at)
+    }
+
+    /// An open of the place is out.
+    pub(in crate::ui) fn is_out(&self, pointer: &str) -> bool {
+        self.opens.get(pointer).is_some_and(|open| open.out.is_some())
+    }
+
+    /// Notes an open of the place at `at`, asked from the row `row`. False while one is out: nothing is to be sent.
+    pub(in crate::ui) fn ask(&mut self, pointer: &str, at: At, row: &str) -> bool {
+        if self.is_out(pointer) {
+            return false;
         }
-        free
+        let reply = self.opens.remove(pointer).filter(|open| open.at == at).and_then(|open| open.reply);
+        self.opens.insert(pointer.to_string(), Open { at, out: Some(row.to_string()), reply });
+        true
     }
 
     /// Takes the reply to an open that is out and gives the row it was asked from; a reply nobody waits for is dropped.
     pub(in crate::ui) fn told(&mut self, pointer: &str, reply: OpenPlaceReply) -> Option<String> {
         let open = self.opens.get_mut(pointer)?;
         let row = open.out.take()?;
+        if let OpenPlaceReply::Changed { address, path } = &reply {
+            open.at = At { address: address.clone(), path: path.clone() };
+        }
         open.reply = Some(reply);
         Some(row)
     }
 
     /// A listing of the folder is out: what an earlier one held is dropped.
     pub(in crate::ui) fn list(&mut self, workspace_id: &str, node_id: &str) {
-        self.listings.insert((workspace_id.to_string(), node_id.to_string()), None);
+        let key = (workspace_id.to_string(), node_id.to_string());
+        *self.owed.entry(key.clone()).or_default() += 1;
+        self.listings.insert(key, None);
     }
 
-    /// Takes the hub's listing of a folder whose row is open, and says whether there was one.
+    /// Takes the hub's listing of a folder whose row is open, the last one asked of it, and says whether it was taken.
     pub(in crate::ui) fn listed(&mut self, workspace_id: String, node_id: String, reply: Result<Vec<TreeNode>, String>) -> bool {
-        self.listings.get_mut(&(workspace_id, node_id)).map(|held| *held = Some(reply)).is_some()
+        let key = (workspace_id, node_id);
+        let left = self.owed.remove(&key).map_or(0, |owed| owed - 1);
+        if left > 0 {
+            self.owed.insert(key, left);
+            return false;
+        }
+        self.listings.get_mut(&key).map(|held| *held = Some(reply)).is_some()
     }
 
     /// Drops the listing of every folder with no open row among `rows`.
@@ -82,16 +132,27 @@ impl Places {
         self.listings.retain(|(ws, node), _| open.contains(&(ws.as_str(), node.as_str())));
     }
 
-    /// Drops what is held of a place no node of `nodes` lists.
+    /// Drops what is held of a place no node of `nodes` lists, and of one listed at another address now: what the hub said
+    /// was of the address asked, so a place that was open or being opened there says that its address changed.
     pub(super) fn keep_listed<'a>(&mut self, nodes: impl Iterator<Item = &'a ProjectNode>) {
-        let pointers: HashSet<&str> = nodes.flat_map(|n| &n.places).map(|p| p.pointer.as_str()).collect();
-        self.opens.retain(|pointer, _| pointers.contains(pointer.as_str()));
+        let listed: HashMap<&str, &ProjectPlace> = nodes.flat_map(|n| &n.places).map(|p| (p.pointer.as_str(), p)).collect();
+        self.opens.retain(|pointer, open| {
+            let Some(now) = listed.get(pointer.as_str()).map(|place| At::of(place)) else { return false };
+            if open.at == now {
+                return true;
+            }
+            let was_open = open.out.is_some() || matches!(open.reply, Some(OpenPlaceReply::Opened { .. }));
+            let changed = OpenPlaceReply::Changed { address: now.address.clone(), path: now.path.clone() };
+            *open = Open { at: now, out: None, reply: Some(changed) };
+            was_open
+        });
     }
 
     /// The hub's connection ended: no reply will come, and what it opened is asked again.
     pub(in crate::ui) fn ended(&mut self) {
         self.opens.clear();
         self.listings.clear();
+        self.owed.clear();
     }
 
     /// The chat's row id and the place's node id, while the last reply opened the place.
@@ -130,6 +191,7 @@ impl Places {
             Some(OpenPlaceReply::Opened { workspace_id, node_id, folder }) => {
                 self.unread(workspace_id, node_id).or_else(|| (place.kind == "repository").then(|| format!("opened at {folder}")))
             }
+            Some(OpenPlaceReply::Changed { .. }) => Some(format!("its address changed, so it was not opened; {chord} opens the one shown now")),
             Some(OpenPlaceReply::Shut { why, words }) => Some(match why.as_str() {
                 "not_listed" => "no longer listed on the hub; reading it again".to_string(),
                 "no_chat" => format!("no chat on the hub {hub} yet; {chord} starts one"),
@@ -166,10 +228,9 @@ impl Places {
 
     /// One place's row and, while it is open, the hub's listing of it.
     fn place(&self, group_id: &str, id: &str, place: &ProjectPlace, inside: &Payload, depth: usize, open: &HashSet<String>, rows: &mut Vec<TreeRow>) {
-        let shown = [Some(place.address.as_str()), place.path.as_deref()].into_iter().flatten().collect::<Vec<_>>().join(" · ");
         let opened = self.opened(&place.pointer);
         let row_id = format!("{group_id}/{}", segment(&place.pointer));
-        let mut node = said(&row_id, "place", shown, self.words(id, place), opened.is_some(), inside);
+        let mut node = said(&row_id, "place", At::of(place).shown(), self.words(id, place), opened.is_some(), inside);
         node.payload.extend([("node", id), ("pointer", place.pointer.as_str())].map(|(key, value)| (key.to_string(), value.into())));
         if let Some((workspace_id, node_id)) = opened {
             node.payload.extend(self.listing_keys(workspace_id, node_id));

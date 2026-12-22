@@ -37,7 +37,7 @@ pub(in crate::ui) use layout_help::{LayoutHelp, RowDrawer};
 mod layout_help_tests;
 
 mod focus_prompts;
-pub(in crate::ui) use focus_prompts::{ChatStart, FocusPrompts, NavPrompt, PromptEffect};
+pub(in crate::ui) use focus_prompts::{ChatStart, FocusPrompts, NavPrompt, PlaceOpen, PromptEffect};
 
 #[cfg(test)]
 mod focus_prompts_tests;

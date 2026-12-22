@@ -11,6 +11,8 @@ pub(in crate::ui) enum NavPrompt {
     ConfirmQuit { keep: bool },
     /// Start a project's chat: its answers are Claude and Codex, and `line` is the question with their keys.
     StartChat { start: ChatStart, line: String },
+    /// Open a place whose row does not show its whole address: `line` is the question, which does.
+    OpenPlace { open: PlaceOpen, line: String },
     /// The raw/original pixel size in nanometers, sent without conversion.
     ScaleEntry { node_id: String, input: String },
 }
@@ -21,6 +23,15 @@ pub(in crate::ui) struct ChatStart {
     pub(in crate::ui) hub: HostKey,
     pub(in crate::ui) project: sot_protocol::ProjectRef,
     pub(in crate::ui) name: String,
+}
+
+/// The place a question asks to open: its pointer, the address and path the question shows, and its row.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::ui) struct PlaceOpen {
+    pub(in crate::ui) pointer: String,
+    pub(in crate::ui) address: String,
+    pub(in crate::ui) path: Option<String>,
+    pub(in crate::ui) row: String,
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -82,6 +93,16 @@ impl FocusPrompts {
     pub(in crate::ui) fn take_chat_start(&mut self) -> Option<ChatStart> {
         match self.nav_prompt.take_if(|p| matches!(p, NavPrompt::StartChat { .. })) {
             Some(NavPrompt::StartChat { start, .. }) => Some(start),
+            _ => None,
+        }
+    }
+    pub(in crate::ui) fn open_place(&mut self, open: PlaceOpen, line: String) {
+        self.nav_prompt = Some(NavPrompt::OpenPlace { open, line });
+    }
+    /// The place the standing question asks to open, the question closed.
+    pub(in crate::ui) fn take_place_open(&mut self) -> Option<PlaceOpen> {
+        match self.nav_prompt.take_if(|p| matches!(p, NavPrompt::OpenPlace { .. })) {
+            Some(NavPrompt::OpenPlace { open, .. }) => Some(open),
             _ => None,
         }
     }
@@ -153,6 +174,7 @@ impl FocusPrompts {
             Some(NavPrompt::ConfirmQuit { .. }) => "quit · cancelled",
             Some(NavPrompt::ScaleEntry { .. }) => "pixel size · cancelled",
             Some(NavPrompt::StartChat { .. }) => "project's chat · cancelled",
+            Some(NavPrompt::OpenPlace { .. }) => "the place was not opened",
             _ => "new file · cancelled",
         };
         self.nav_prompt = None;

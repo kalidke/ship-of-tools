@@ -44,6 +44,14 @@ pub(in crate::ui) fn nav_prompt_key(state: &mut State, key: KeyPress<'_>) -> Con
             }
             return Break(());
         }
+        // OpenPlace names its one answer; every other key leaves the place unopened.
+        if matches!(state.focus_prompts.prompt(), Some(NavPrompt::OpenPlace { .. })) {
+            match action {
+                Some(Action::ProjectsOpenPlace) => state.open_place_answer(),
+                _ => state.cancel_nav_prompt(),
+            }
+            return Break(());
+        }
         match &event.logical_key {
             _ if action == Some(Action::Confirm) && !event.repeat => {
                 // Route Enter to whichever text prompt is open.

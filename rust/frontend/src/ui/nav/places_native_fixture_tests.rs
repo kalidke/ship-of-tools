@@ -50,10 +50,11 @@ fn entries(node_id: &str) -> Vec<TreeNode> {
     vec![crate::ui::nav::node(&format!("{node_id}/notes.txt"), "notes.txt", false), crate::ui::nav::node(&format!("{node_id}/raw"), "raw", true)]
 }
 
-/// Every place request a computer was sent: `open <pointer>` and `list <row id> <node id>`; the rest is left out.
+/// Every place request a computer was sent: `open <pointer> <address>`, with ` · ` and the path where it names one, and
+/// `list <row id> <node id>`; the rest is left out.
 fn asked(w: &mut Wired, host: usize) -> Vec<String> {
     let place = |request| match request {
-        OutgoingReq::SharedOpenPlace { pointer } => Some(format!("open {pointer}")),
+        OutgoingReq::SharedOpenPlace { pointer, address, path } => Some(format!("open {pointer} {}", At { address, path }.shown())),
         OutgoingReq::PlaceChildren { workspace_id, node_id } => Some(format!("list {workspace_id} {node_id}")),
         _ => None,
     };
@@ -70,7 +71,9 @@ impl State {
     /// whose Atlas, open with its groups, holds `places`. The cursor is on Atlas, no request is left unread, and the window
     /// shows after `body` the session it showed before.
     fn places_wired(&mut self, places: Vec<ProjectPlace>, body: impl FnOnce(&mut Self, &mut Wired) -> anyhow::Result<()>) -> anyhow::Result<()> {
-        let held = (self.selected.host().clone(), self.selected.workspace_id().clone());
+        let held = (self.selected.host().clone(), self.selected.workspace_id().clone(), self.canvas.text_scale_mult());
+        // The fixture's window is small: at half its size of text the navigation pane is about as wide as an ordinary window's.
+        self.apply_text_scale(0.5);
         let result = self.overview_wired(|s, w, _| {
             let mut chat = crate::ui::nav::ws_info("atlas-chat", "atlas-chat-session");
             (chat.project_chat, chat.project) = (true, Some(sot_protocol::ProjectRef { workspace: "ws".into(), node: "atlas".into() }));
@@ -90,6 +93,7 @@ impl State {
             result
         });
         self.selected = crate::ui::session::SelectedRow::new(held.0, held.1);
+        self.apply_text_scale(held.2);
         result
     }
 
@@ -102,8 +106,15 @@ impl State {
         ]
     }
 
-    /// `Primary+Enter` through the window's key path.
-    fn places_chord(&mut self, event_loop: &ActiveEventLoop, repeat: bool) {
+    /// `Primary+Enter` on the frame a person reads: the tree as it is now, drawn, and then the key.
+    fn places_chord(&mut self, event_loop: &ActiveEventLoop, repeat: bool) -> anyhow::Result<()> {
+        self.redraw()?;
+        self.places_chord_unseen(event_loop, repeat);
+        Ok(())
+    }
+
+    /// `Primary+Enter` through the window's key path, with no frame since the last change.
+    fn places_chord_unseen(&mut self, event_loop: &ActiveEventLoop, repeat: bool) {
         let primary = Modifiers { ctrl: !cfg!(target_os = "macos"), super_: cfg!(target_os = "macos"), ..Modifiers::default() };
         send_key(self, event_loop, Key::Named(NamedKey::Enter), primary, repeat);
     }
@@ -125,7 +136,7 @@ impl State {
     /// The folder place opened from its row and listed: `notes.txt` and `raw` are beneath it.
     fn places_open_run3(&mut self, w: &mut Wired, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
         self.overview_cursor(RUN3)?;
-        self.places_chord(event_loop, false);
+        self.places_chord(event_loop, false)?;
         self.places_told(w, "run3", opened(NODE))?;
         self.places_listed(w, NODE, Ok(entries(NODE)))?;
         for sent in &mut w.sent {
@@ -149,11 +160,11 @@ impl State {
         self.places_wired(Self::three_places(), |s, w| {
             s.overview_cursor(RUN3)?;
             ensure!(s.places_label(RUN3) == "/srv/data/run3", "the place says {:?}", s.places_label(RUN3));
-            s.places_chord(event_loop, false);
-            s.places_chord(event_loop, true);
-            s.places_chord(event_loop, false);
+            s.places_chord(event_loop, false)?;
+            s.places_chord(event_loop, true)?;
+            s.places_chord(event_loop, false)?;
             let sent: Vec<String> = Self::projects_requests(&mut w.sent[0]).iter().map(|r| format!("{r:?}")).collect();
-            ensure!(sent == [r#"SharedOpenPlace { pointer: "run3" }"#], "the hub was sent {sent:?}");
+            ensure!(sent == [r#"SharedOpenPlace { pointer: "run3", address: "/srv/data/run3", path: None }"#], "the hub was sent {sent:?}");
             ensure!(Self::projects_requests(&mut w.sent[1]).is_empty(), "another computer was asked");
             ensure!(s.places_label(RUN3) == "/srv/data/run3 · opening", "while the open is out the place says {:?}", s.places_label(RUN3));
             ensure!(s.selected.workspace_id().as_deref() == Some("alpha"), "the ask switched the window");
@@ -183,7 +194,7 @@ impl State {
 
             // A web address opens nothing and says so.
             s.overview_cursor(PAGE)?;
-            s.places_chord(event_loop, false);
+            s.places_chord(event_loop, false)?;
             let sent = (asked(w, 0), asked(w, 1));
             ensure!(sent == (vec![], vec![]) && s.status.text() == "this place does not open as files", "the web address sent {sent:?} and said {:?}", s.status.text());
 
@@ -197,7 +208,7 @@ impl State {
             let chord = s.bindings.first_label(crate::ui::input::keybindings::Action::ProjectsChat);
             ensure!(s.places_label(run9) == format!("/srv/data/run9 · no chat yet; {chord} starts one"), "the place says {:?}", s.places_label(run9));
             s.overview_cursor(run9)?;
-            s.places_chord(event_loop, false);
+            s.places_chord(event_loop, false)?;
             let question = s.focus_prompts.take_chat_start().map(|ask| (ask.hub, ask.name));
             ensure!(question == Some((A.to_string(), "Beacon".to_string())), "the key asked {question:?}");
             let _ = s.focus_prompts.cancel();
@@ -295,7 +306,7 @@ impl State {
     }
 
     /// The window's side of the boundary: whatever a place's address names, another computer or a web page among them, only the
-    /// hub is asked, by the pointer's id alone; a listing is asked only by a node id the hub gave, in the session its open
+    /// hub is asked, by the pointer's id with the address its row showed; a listing is asked only by a node id the hub gave, in the session its open
     /// answered; another computer's replies are not read; and with the hub down nothing is asked of anyone.
     #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
     pub(in crate::ui) fn a_place_is_opened_only_through_the_hub_and_read_only_by_the_node_ids_the_hub_gave(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
@@ -306,9 +317,9 @@ impl State {
             for i in 0..addresses.len() {
                 let (row, node) = (format!("{DATA}/p{i}"), format!("files:data/x{i}"));
                 s.overview_cursor(&row)?;
-                s.places_chord(event_loop, false);
+                s.places_chord(event_loop, false)?;
                 let sent = asked(w, 0);
-                ensure!(sent == [format!("open p{i}")], "{} was opened by {sent:?}", addresses[i]);
+                ensure!(sent == [format!("open p{i} {}", addresses[i])], "{} was opened by {sent:?}", addresses[i]);
                 // Another computer's word is not the hub's.
                 s.places_event(w, B, IncomingEvt::SharedOpenPlace { pointer: format!("p{i}"), reply: opened("files:elsewhere") })?;
                 ensure!(asked(w, 0).is_empty() && s.places_label(&row).ends_with(" · opening"), "another computer's reply was read: {:?}", s.places_label(&row));
@@ -335,7 +346,7 @@ impl State {
                 let label = s.places_label(&row);
                 ensure!(label == format!("{} · opens on the hub {A}, which is not connected", addresses[i]), "with the hub down the place says {label:?}");
                 s.overview_cursor(&row)?;
-                s.places_chord(event_loop, false);
+                s.places_chord(event_loop, false)?;
                 ensure!(s.status.text() == format!("the hub {A} is not connected"), "with the hub down the key said {:?}", s.status.text());
                 s.projects_arrow(event_loop, NamedKey::ArrowRight);
                 s.projects_arrow(event_loop, NamedKey::Enter);
@@ -348,7 +359,7 @@ impl State {
             // A place the hub lists no more has the tree read again, with the revision held.
             let _ = Self::projects_requests(&mut w.sent[0]);
             s.overview_cursor(&format!("{DATA}/p2"))?;
-            s.places_chord(event_loop, false);
+            s.places_chord(event_loop, false)?;
             s.places_told(w, "p2", OpenPlaceReply::Shut { why: "not_listed".into(), words: String::new() })?;
             let reads = Self::projects_reads(&mut w.sent[0]);
             ensure!(reads == [Some(9)], "a place not listed read the tree {reads:?}");
@@ -421,7 +432,7 @@ impl State {
     pub(in crate::ui) fn opening_a_place_shows_its_chat_and_leaves_the_cursor_on_the_place(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
         self.places_wired(Self::three_places(), |s, w| {
             s.overview_cursor(GEAR)?;
-            s.places_chord(event_loop, false);
+            s.places_chord(event_loop, false)?;
             s.enter_mode(Mode::Files);
             s.places_told(w, "gear", opened("files:code/gear"))?;
             ensure!((s.nav.mode(), s.selected.workspace_id().as_deref()) == (Mode::Files, Some("alpha")), "a reply moved a person who had left the mode");
@@ -440,6 +451,96 @@ impl State {
             Ok(())
         })
     }
+    /// A place opens only once a frame has drawn its whole address. Its row is too narrow for a long one, so the key asks on
+    /// the question, which shows it whole: any other key leaves it unopened, and `y` opens it, at that address, once a frame has
+    /// drawn the question and not before; an address no question in this pane can hold opens nothing. An address a tree read
+    /// has just changed is one no frame has drawn, so the key asks for it too.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn a_place_opens_only_once_its_whole_address_was_drawn(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        let long = format!("/mnt/storage/lab/Projects/atlas/{}/run3", "2026/".repeat(40));
+        let endless = format!("/srv/{}", "deep/".repeat(4000));
+        let mut keys = place("keys", "code", "repository", "forge.example/acme/gear");
+        keys.path = Some("analysis/private/keys/".repeat(12));
+        let shown = At::of(&keys).shown();
+        let places = vec![place("run3", "data", "folder", &long), place("deep", "data", "folder", &endless), keys, place("run4", "data", "folder", "/srv/data/run4")];
+        self.places_wired(places, |s, w| {
+            let y = |s: &mut Self| send_key(s, event_loop, Key::Character("y".into()), Modifiers::default(), false);
+            let keys_row = "projects:t/atlas#code/keys";
+            for (row, asked_for, words) in [(RUN3, format!("open run3 {long}"), long.as_str()), (keys_row, format!("open keys {shown}"), shown.as_str())] {
+                s.overview_cursor(row)?;
+                s.places_chord(event_loop, false)?;
+                let Some(NavPrompt::OpenPlace { line, .. }) = s.focus_prompts.prompt() else { anyhow::bail!("no question for {row}: {:?}", s.focus_prompts.prompt()) };
+                ensure!(line.contains(words), "the question is {line:?}");
+                // The held key's repeat answers nothing; Enter leaves it unopened.
+                s.places_chord_unseen(event_loop, true);
+                ensure!(s.focus_prompts.prompt().is_some(), "a repeat answered the question");
+                s.projects_arrow(event_loop, NamedKey::Enter);
+                ensure!(s.focus_prompts.prompt().is_none() && s.status.text() == "the place was not opened", "Enter: {:?} {:?}", s.focus_prompts.prompt(), s.status.text());
+                // Answered before a frame drew it, and then after.
+                s.places_chord(event_loop, false)?;
+                y(s);
+                ensure!(s.focus_prompts.prompt().is_none() && asked(w, 0).is_empty(), "opened with the question not drawn");
+                s.places_chord(event_loop, false)?;
+                s.redraw()?;
+                y(s);
+                let sent = asked(w, 0);
+                ensure!(sent == [asked_for], "`y` sent {sent:?}");
+            }
+            // No question in this pane holds this one.
+            let deep = "projects:t/atlas#data/deep";
+            s.overview_cursor(deep)?;
+            s.places_chord(event_loop, false)?;
+            s.redraw()?;
+            y(s);
+            let sent = asked(w, 0);
+            ensure!(sent.is_empty() && s.status.text() == "this pane is too small to show the place's whole address, so it was not opened", "sent {sent:?}, said {:?}", s.status.text());
+
+            // The row showed run4's address whole; a read then changes it, and the key comes before the next frame.
+            let run4 = "projects:t/atlas#data/run4";
+            s.overview_cursor(run4)?;
+            s.redraw()?;
+            s.projects_told(w, A, SharedProjectsReply::Tree(ProjectsRead { revision: 10, ..tree(vec![place("run4", "data", "folder", "/srv/private/run4")]) }))?;
+            s.overview_cursor(run4)?;
+            s.places_chord_unseen(event_loop, false);
+            let asks = matches!(s.focus_prompts.prompt(), Some(NavPrompt::OpenPlace { open, .. }) if open.address == "/srv/private/run4");
+            ensure!(asks && asked(w, 0).is_empty(), "an address nobody was shown: {:?}", s.focus_prompts.prompt());
+            // The hub goes while the question stands.
+            s.redraw()?;
+            s.projects_connection(w, A, false)?;
+            y(s);
+            ensure!(asked(w, 0).is_empty() && s.status.text() == "the hub host-a is not connected; the place was not opened", "with the hub gone: {:?}", s.status.text());
+            s.projects_connection(w, A, true)?;
+            Ok(())
+        })
+    }
+
+    /// The hub answers that the place is at another address than the row showed: nothing is opened, listed or switched, the row
+    /// shows the new address and says why, the tree is read again, and the key then opens it at the new address.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn a_place_whose_address_changed_is_not_opened_and_its_row_says_so(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        self.places_wired(Self::three_places(), |s, w| {
+            s.overview_cursor(RUN3)?;
+            s.places_chord(event_loop, false)?;
+            let _ = asked(w, 0);
+            s.places_told(w, "run3", OpenPlaceReply::Changed { address: "/srv/new/run3".into(), path: None })?;
+            let words = format!("its address changed, so it was not opened; {} opens the one shown now", s.bindings.first_label(crate::ui::input::keybindings::Action::ProjectsChat));
+            ensure!(s.places_label(RUN3) == format!("/srv/new/run3 · {words}"), "the row says {:?}", s.places_label(RUN3));
+            ensure!(s.cursor_words().as_deref() == Some(words.as_str()), "the pane is given {:?}", s.cursor_words());
+            let sent = Self::projects_requests(&mut w.sent[0]);
+            ensure!(matches!(sent.as_slice(), [OutgoingReq::SharedProjects { after: Some(9) }]), "after the answer the hub was sent {sent:?}");
+            ensure!(s.selected.workspace_id().as_deref() == Some("alpha") && s.projects_cursor() == RUN3, "the window shows {:?}", s.selected.workspace_id());
+            // The read that follows lists the new address, and the words stand.
+            let mut places = Self::three_places();
+            places[1].address = "/srv/new/run3".into();
+            s.projects_told(w, A, SharedProjectsReply::Tree(ProjectsRead { revision: 10, ..tree(places) }))?;
+            ensure!(s.places_label(RUN3) == format!("/srv/new/run3 · {words}"), "after the read the row says {:?}", s.places_label(RUN3));
+            s.places_chord(event_loop, false)?;
+            let sent = asked(w, 0);
+            ensure!(sent == ["open run3 /srv/new/run3"], "the key then sent {sent:?}");
+            Ok(())
+        })
+    }
+
     /// The words of the cursor's row of a place are given to the pane, which shows them where the row is too narrow, and no other
     /// row's; and the row that says what a long listing left out is no file: nothing is previewed on it.
     #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
@@ -471,7 +572,7 @@ impl State {
         self.places_wired(Self::three_places(), |s, w| {
             s.switch_to_workspace(A.to_string(), Some("atlas-chat".into()), None, false);
             s.overview_cursor(RUN3)?;
-            s.places_chord(event_loop, false);
+            s.places_chord(event_loop, false)?;
             let _ = Self::projects_requests(&mut w.sent[0]);
             s.places_told(w, "run3", opened(NODE))?;
             let sent = Self::projects_requests(&mut w.sent[0]);

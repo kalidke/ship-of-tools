@@ -33,6 +33,8 @@ impl State {
                 help::Confirmation::Delete
             } else if matches!(self.focus_prompts.prompt(), Some(NavPrompt::StartChat { .. })) && prompt {
                 help::Confirmation::ChatStart
+            } else if matches!(self.focus_prompts.prompt(), Some(NavPrompt::OpenPlace { .. })) && prompt {
+                help::Confirmation::PlaceOpen
             } else if editing && self.editor.confirming_discard() {
                 help::Confirmation::Discard
             } else if editing && self.editor.stale() {

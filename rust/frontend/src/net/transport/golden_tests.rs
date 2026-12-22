@@ -157,7 +157,7 @@ fn every_request_kind(download_dest: &std::path::Path) -> Vec<OutgoingReq> {
             .unwrap(),
         ),
         OutgoingReq::SharedProjects { after: Some(120) },
-        OutgoingReq::SharedOpenPlace { pointer: s("sop.pointer") },
+        OutgoingReq::SharedOpenPlace { pointer: s("sop.pointer"), address: s("sop.address"), path: Some(s("sop.path")) },
         OutgoingReq::PlaceChildren { workspace_id: s("plc.ws"), node_id: s("plc.node") },
     ]
 }

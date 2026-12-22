@@ -67,9 +67,19 @@ fn shut(why: &str) -> OpenPlaceReply {
     OpenPlaceReply::Shut { why: why.to_string(), words: "a file stands\nat data/x".to_string() }
 }
 
+/// Where the held tree says the place is, as its row shows it.
+fn at(view: &ProjectsView, pointer: &str) -> At {
+    At::of(view.place(pointer).expect("a listed place"))
+}
+
+fn ask(view: &mut ProjectsView, pointer: &str) -> bool {
+    let at = at(view, pointer);
+    view.places().ask(pointer, at, "a row")
+}
+
 fn told(view: &mut ProjectsView, pointer: &str, reply: OpenPlaceReply) {
-    assert!(view.places().ask(pointer, "a row"));
-    assert_eq!(view.places().told(pointer, reply).as_deref(), Some("a row"));
+    assert!(ask(view, pointer));
+    assert_eq!(view.places().told(pointer, reply), Some("a row".to_string()));
 }
 
 /// An open node's row has, after its parts and its chats, one row for each of the four groups in one order, each with its count,
@@ -122,6 +132,7 @@ fn a_places_row_says_in_plain_words_why_it_does_not_open() {
         ("a chat not listed yet", facts(&[], &["atlas"]), folder(), "p-run3", "opened in a chat this window has not listed yet; Ctrl+Enter again"),
         ("a repository opened", chat(), Some(opened("files:code/widget")), "p-widget", "opened at /home/u/widget"),
         ("a folder opened", chat(), folder(), "p-run3", ""),
+        ("the address changed", chat(), Some(OpenPlaceReply::Changed { address: "/srv/data/run3".to_string(), path: None }), "p-run3", "its address changed, so it was not opened; Ctrl+Enter opens the one shown now"),
         ("not listed", chat(), Some(shut("not_listed")), "p-run3", "no longer listed on the hub; reading it again"),
         ("no chat", facts(&[], &[]), Some(shut("no_chat")), "p-run3", "no chat on the hub host-a yet; Ctrl+Enter starts one"),
         ("not a folder", chat(), Some(shut("not_a_folder")), "p-run3", "not a folder the hub host-a can open"),
@@ -158,9 +169,9 @@ fn a_places_row_says_in_plain_words_why_it_does_not_open() {
     // An open that is out is said over the last reply, and one at a time is asked.
     let mut view = view(chat());
     told(&mut view, "p-run3", shut("slow"));
-    assert!(view.places().ask("p-run3", "a row") && !view.places().ask("p-run3", "a row"));
+    assert!(ask(&mut view, "p-run3") && !ask(&mut view, "p-run3"));
     assert_eq!(label(&view, "p-run3").0, "/srv/data/run3 · opening");
-    assert_eq!(view.places().told("p-run3", opened("files:data/run3")).as_deref(), Some("a row"));
+    assert_eq!(view.places().told("p-run3", opened("files:data/run3")), Some("a row".to_string()));
     assert_eq!(view.places().told("p-run3", shut("slow")), None, "a reply nobody waits for");
     // A listing refused is said on the place's row, a repository's over where it opened, and on a folder's beneath it.
     told(&mut view, "p-widget", opened("files:code/widget/gone"));
@@ -171,6 +182,8 @@ fn a_places_row_says_in_plain_words_why_it_does_not_open() {
     view.places().list("id-chat", "files:data/run3");
     assert!(view.places().listed("id-chat".to_string(), "files:data/run3".to_string(), Err("no such\nfolder".to_string())));
     assert_eq!(label(&view, "p-run3").0, "/srv/data/run3 · could not be read: no such folder");
+    view.places().list("id-chat", "files:data/run3");
+    assert_eq!(label(&view, "p-run3").0, "/srv/data/run3", "while the listing is out");
     let raw = TreeNode { id: "files:data/run3/raw".to_string(), label: "raw".to_string(), kind: "dir".to_string(), has_children: true, badges: Vec::new(), payload: Default::default() };
     assert!(view.places().listed("id-chat".to_string(), "files:data/run3".to_string(), Ok(vec![raw])));
     view.places().list("id-chat", "files:data/run3/raw");
@@ -187,4 +200,48 @@ fn a_places_row_says_in_plain_words_why_it_does_not_open() {
     assert_eq!((label(&view, "p-run2").1, label(&view, "p-run3").1), (false, true));
     view.places().ended();
     assert_eq!(label(&view, "p-run3"), ("/srv/data/run3".to_string(), false));
+}
+
+/// What the hub said of a place is held at the address it was asked at. A read that lists the place at another address, or with
+/// another path, closes it: its row says the address changed, no file of the old folder is beneath the new address, and a
+/// reply still out for the old one is dropped. What was only refused at the old address is dropped with no word.
+#[test]
+fn an_address_that_changed_closes_the_place_and_says_so() {
+    let moved = |pointer: &str, address: &str, path: Option<&str>| {
+        let mut tree = ProjectsRead { revision: 8, ..answer() };
+        let places = &mut tree.nodes.get_mut("atlas").unwrap().places;
+        let place = places.iter_mut().find(|p| p.pointer == pointer).unwrap();
+        (place.address, place.path) = (address.to_string(), path.map(String::from));
+        SharedProjectsReply::Tree(tree)
+    };
+    let words = "its address changed, so it was not opened; Ctrl+Enter opens the one shown now";
+    let open = ["projects:t/atlas", "projects:t/atlas#code", DATA, RUN3];
+    let notes = TreeNode { id: "files:data/run3/notes.txt".to_string(), label: "notes.txt".to_string(), kind: "file".to_string(), has_children: false, badges: Vec::new(), payload: Default::default() };
+    let has = |view: &ProjectsView, line: &str| labels(&rows(view, &open)).iter().any(|l| l.trim_start() == line);
+
+    let mut run3 = view(facts(&["id-chat"], &["atlas"]));
+    told(&mut run3, "p-run3", opened("files:data/run3"));
+    run3.places().list("id-chat", "files:data/run3");
+    run3.places().listed("id-chat".to_string(), "files:data/run3".to_string(), Ok(vec![notes.clone()]));
+    assert!(has(&run3, "notes.txt") && has(&run3, "/srv/data/run3"));
+    run3.told(moved("p-run3", "/srv/data/run4", None));
+    assert!(has(&run3, &format!("/srv/data/run4 · {words}")) && !has(&run3, "notes.txt"), "{:?}", labels(&rows(&run3, &open)));
+    // Opened again, at the new address: a listing asked of the old folder and answered late is not taken for the new one's.
+    run3.places().list("id-chat", "files:data/run3");
+    told(&mut run3, "p-run3", opened("files:data/run3"));
+    run3.places().list("id-chat", "files:data/run3");
+    assert!(!run3.places().listed("id-chat".to_string(), "files:data/run3".to_string(), Ok(vec![notes])), "the earlier listing was taken");
+    assert!(run3.places().listed("id-chat".to_string(), "files:data/run3".to_string(), Ok(Vec::new())));
+    assert!(has(&run3, "/srv/data/run4") && !has(&run3, "notes.txt"));
+
+    let mut widget = view(facts(&["id-chat"], &["atlas"]));
+    assert!(ask(&mut widget, "p-widget"));
+    widget.told(moved("p-widget", "forge.example/acme/widget", Some("keys")));
+    assert_eq!(widget.places().told("p-widget", opened("files:code/widget")), None, "the reply was of the old path");
+    assert!(has(&widget, &format!("forge.example/acme/widget · keys · {words}")), "{:?}", labels(&rows(&widget, &open)));
+
+    let mut slow = view(facts(&["id-chat"], &["atlas"]));
+    told(&mut slow, "p-run3", shut("slow"));
+    slow.told(moved("p-run3", "/srv/data/run4", None));
+    assert!(has(&slow, "/srv/data/run4"));
 }

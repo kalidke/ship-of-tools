@@ -2529,8 +2529,8 @@ with its test:
   `WEBVIEW_HELPER_REQUIRED` is set).
 - Places: a project's repositories and folders, opened as files beside its chat. The owner is `nav/places.rs` (`Places`, a private
   field of `ProjectsView`, no `impl State`): what the hub said of each open, the listings of what is open, and every word and row
-  made of them; `nav/places_tree.rs` is the glue. A place opens only by a key a person presses on its row, which shows its
-  address; no list of allowed folders is kept. Rules, each with its test:
+  made of them; `nav/places_tree.rs` is the glue. A place opens only by a key a person presses on its row, only once a frame has
+  drawn its whole address, and only at that address; no list of allowed folders is kept. Rules, each with its test:
   - An open node's row has last beneath it `Code (n)`, `Data (n)`, `Results (n)` and `References (n)`, in this order (kind
     `project_group`, ids the node row's with `#code`, `#data`, `#results`, `#references`), `n` the node's places of that
     group; one with none is drawn with 0 and does not open. Beneath an open one is a row for each place in the answer's order (kind
@@ -2542,17 +2542,31 @@ with its test:
     opened place its listing refused, with the daemon's words, else a repository the folder it opened at and a folder nothing); the
     hub lists no chat for the project. None is an error and none goes to the status line. A folder's row beneath a place says its
     refused listing the same way. In a pane too narrow for the cursor's row these words are shown whole under the status, at the
-    top of the pane, where they wrap (`State::cursor_words`, from the row's payload; `a_cut_places_words_are_read_under_the_status`,
-    `chrome/view_tests.rs`). What the hub answered is held across reads of the tree for the places still listed and
-    dropped when the hub's connection ends (`note_connection`); `not_listed` reads the tree again. Whether a place opens is
+    top of the pane, where they wrap (`State::cursor_words`, from the row's payload; `a_cut_places_words_are_read_under_the_status_and_the_frame_says_what_it_drew`,
+    `chrome/view_tests.rs`). What the hub answered is held at the address and path it was asked at, across reads of the tree while
+    the place is listed there, and dropped when the hub's connection ends (`note_connection`); `not_listed` reads the tree again. Where a read
+    lists the place at another address, one that was open or being opened closes and says that its address changed, and a
+    listing asked of the old folder is not taken for the new one's, so a row and the files beneath it are of one address
+    (`an_address_that_changed_closes_the_place_and_says_so`). Whether a place opens is
     found when it is opened, never by a look at every folder. Test: `a_places_row_says_in_plain_words_why_it_does_not_open` (a table,
     one line for each word), and `not_listed`'s read in the boundary's fixture below.
+  - The person has seen what opens. Each frame says which places' whole address it drew (`State::note_drawn_places`: the text
+    of the tree's rows in view, as drawn, and of the question; a cut address, or one a cell cannot show as it is, does not
+    count). `projects.chat` on a place whose address the last frame drew whole on its row opens it at once. On any other it opens
+    nothing and asks on one line, `open <address> in the project's chat on <hub>?`, which wraps and is never cut
+    (`NavPrompt::OpenPlace`, `Confirmation::PlaceOpen`): `y` opens the place once a frame has drawn the question whole, and any
+    other key leaves it unopened; where the pane cannot hold the whole address nothing opens it, and the status line says why.
+    The row's spill over the preview does not count, since the overview's web view covers it. The request
+    names the address the person was shown, and the hub opens the place only there: where its record has another by then
+    (`changed`), nothing is opened, the row shows the new address and says so, the tree is read again and the key opens that
+    one. A hub's daemon that reads no address in the request refuses it (fe-net's contract), so none opens a place unseen. Tests:
+    `a_place_opens_only_once_its_whole_address_was_drawn` and `a_place_whose_address_changed_is_not_opened_and_its_row_says_so`.
   - `projects.chat` (`Primary+Enter`) on a place's row sends the hub one `shared.open_place`, none while one for that place is out,
     a held chord's repeats doing nothing (`State::open_place_key`, asked first by `projects_chat_key`). A type that does not open is said on
     the status line and nothing is sent; with the hub not connected, or no chat of the project on it, the key does what it does on
     any row of the project: it says why, or asks to start the chat. On `Opened` the place's row opens, its listing is asked and the window shows the
     chat, by the switch Enter makes on a session's row and only when it is not shown already; the keys and the cursor stay in the tree. Where the hub's list holds no
-    such session yet nothing is switched and the row says to press the chord again; where the person has left the mode
+    such session yet nothing is switched and the row says to press the chord again. Where the person has left the mode
     meanwhile, the reply is held and nothing is switched. Tests: the done test
     `a_place_opens_as_its_files_with_the_projects_chat_in_the_agent_pane` and `a_chat_already_shown_is_not_switched_to_again`.
   - On an opened place Right opens the row, asking its listing again, and goes in when it is open, Left closes it, and Enter is Right, as
@@ -2564,9 +2578,9 @@ with its test:
     (kind `place_entry`, id the parent row's, `/` and the hub's node id whole, escaped; payload `host`, `workspace_id`,
     `node_id`). The row with which the hub ends a listing it cut (files' contract) is drawn as the others and previews
     nothing (`a_places_words_are_given_to_the_pane_and_a_cut_listings_last_row_previews_nothing`). Test: `a_places_folders_open_by_their_own_listing_and_leave_the_files_tree_alone`.
-  - The boundary, the window's side: a place is opened and listed on the hub's connection alone, by the pointer's id and by
-    node ids the hub gave, in the session its open answered; the window makes no node id of an address and opens nothing at
-    one; another computer's reply is not read. What a node id may reach is the daemon's to refuse (files' and shared's
+  - The boundary, the window's side: a place is opened and listed on the hub's connection alone, by the pointer's id with the
+    address its row showed, which the hub compares, and by
+    node ids the hub gave, in the session its open answered; the window makes no node id of an address; another computer's reply is not read. What a node id may reach is the daemon's to refuse (files' and shared's
     contracts). Test: `a_place_is_opened_only_through_the_hub_and_read_only_by_the_node_ids_the_hub_gave`.
   - Beside an opened place's row and every row beneath it the panes show while the shown session is the chat it is open in
     (`cursor_in_shown_place`), and the preview follows the cursor there by the hub's node ids, as in the Files tree, with the same settle, pin and
@@ -2579,7 +2593,8 @@ with its test:
   - Limits: a file of a place is read and previewed in the window and not changed from it: a save is refused after the edit is
     typed, with words that say a place is read-only here and where the file really is (files' contract), while the project's chat, an agent in that folder, edits through the link as any program does. A place
     opens only on the hub, only in its project's chat, so not on a hub on Windows, which makes no project's chat. Its rows are read at each
-    open of a row and not as its files change. What the window holds of an open lasts until the hub's
+    open of a row and not as its files change. An address with characters no cell shows, such as a zero-width one, looks like the
+    address without them. What the window holds of an open lasts until the hub's
     connection ends; the next open finds the link the hub made and writes nothing. No person has opened a place in a window.
 - Limits: the overview is the home base's page and no page of its own is built here; `Primary+o` and widgets, and the
   fragment forms `&group`, `&session` and `&view` are later pieces. The tree sends the daemon

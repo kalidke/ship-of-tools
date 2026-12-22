@@ -9,6 +9,8 @@ use std::collections::BTreeMap;
 
 /// The answer's `code` for a workspace that is not joined or not running, as the page verbs say it.
 const NOT_JOINED: &str = "not_joined";
+/// The answer's `code` for a request whose form the daemon does not read.
+const BAD_REQUEST: &str = "bad_request";
 
 /// What the hub's daemon said of its project tree: the nodes the person sees, which of them are at the top and in what
 /// order, and which are part of which. The daemon decides all three (`sot-shared`'s one function); the window draws them.
@@ -167,7 +169,9 @@ pub(crate) enum OpenPlaceReply {
     /// The place does not open on that computer: why, one of the daemon's words for a reason, kept as sent so a later
     /// daemon's reason reads as itself, and the daemon's words where it gives any (empty where not).
     Shut { why: String, words: String },
-    /// The daemon is older than the op.
+    /// Nothing was opened: the record's address or path is not the one the request named, and these are the ones it has now.
+    Changed { address: String, path: Option<String> },
+    /// The daemon is older than the op, or than the request's form (`bad_request`, the one answer to a form it does not read).
     Unsupported,
     /// Nothing is joined or running there, in the daemon's words.
     NotJoined(String),
@@ -180,15 +184,24 @@ pub(crate) async fn send_shared_open_place<W: AsyncWrite + Unpin>(
     pending: &mut HashMap<u64, PendingKind>,
     id: u64,
     pointer: String,
+    address: String,
+    path: Option<String>,
 ) -> Result<()> {
     tracing::debug!(id, %pointer, "→ shared.open_place");
-    let payload = serde_json::json!({ "pointer": pointer });
+    let mut place = serde_json::json!({ "pointer": pointer, "address": address });
+    if let Some(path) = path {
+        place["path"] = path.into();
+    }
+    let payload = serde_json::json!({ "place": place });
     pending.insert(id, PendingKind::SharedOpenPlace { pointer });
     codec::write_frame(&mut tx, &Frame::req(id, op::SHARED_OPEN_PLACE, payload), None).await?;
     Ok(())
 }
 
 fn open_place_reply(frame: Frame) -> OpenPlaceReply {
+    if frame.payload.get("code").and_then(Value::as_str) == Some(BAD_REQUEST) {
+        return OpenPlaceReply::Unsupported;
+    }
     if let Some(reply) = failed(&frame, OpenPlaceReply::Unsupported, OpenPlaceReply::NotJoined, OpenPlaceReply::Refused) {
         return reply;
     }
@@ -196,6 +209,7 @@ fn open_place_reply(frame: Frame) -> OpenPlaceReply {
     let said = |member: &str| frame.payload.get(member).and_then(Value::as_bool);
     let reply = match (said("ok"), said("opened")) {
         (Some(true), Some(true)) => (|| Some(OpenPlaceReply::Opened { workspace_id: text("workspace_id")?, node_id: text("node_id")?, folder: text("folder")? }))(),
+        (Some(true), Some(false)) if text("why").as_deref() == Some("changed") => text("address").map(|address| OpenPlaceReply::Changed { address, path: text("path") }),
         (Some(true), Some(false)) => text("why").map(|why| OpenPlaceReply::Shut { why, words: text("words").unwrap_or_default() }),
         _ => None,
     };

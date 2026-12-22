@@ -2,7 +2,7 @@
 //! makes (a node's places and what was opened of them are `places.rs`'s). It holds no `impl State`; `projects_tree.rs` is the glue that asks the hub, installs the rows and reads the keys.
 
 use super::*;
-use crate::net::transport::{ProjectsRead, SharedProjectsReply};
+use crate::net::transport::{ProjectPlace, ProjectsRead, SharedProjectsReply};
 use sot_protocol::ProjectRef;
 use std::collections::{HashMap, HashSet};
 
@@ -133,10 +133,18 @@ impl ProjectsView {
         if let Answer::Tree(tree) = &self.answer { Some(&tree.workspace) } else { None }
     }
 
-    /// Whether the held tree lists the place and its type opens at all.
-    pub(in crate::ui) fn place_opens(&self, pointer: &str) -> bool {
-        let Answer::Tree(tree) = &self.answer else { return false };
-        tree.nodes.values().flat_map(|n| &n.places).any(|p| p.pointer == pointer && p.opens)
+    /// The place as the held tree lists it.
+    pub(in crate::ui) fn place(&self, pointer: &str) -> Option<&ProjectPlace> {
+        let Answer::Tree(tree) = &self.answer else { return None };
+        tree.nodes.values().flat_map(|n| &n.places).find(|p| p.pointer == pointer)
+    }
+
+    /// The hub said at an open where the place is now: its row shows that until the tree is read again.
+    pub(in crate::ui) fn place_moved(&mut self, pointer: &str, at: &At) {
+        let Answer::Tree(tree) = &mut self.answer else { return };
+        for place in tree.nodes.values_mut().flat_map(|n| &mut n.places).filter(|p| p.pointer == pointer) {
+            (place.address, place.path) = (at.address.clone(), at.path.clone());
+        }
     }
 
     /// Takes the hub's reply and says whether the rows it makes have changed. `Unchanged` keeps what is held: the copy is at
