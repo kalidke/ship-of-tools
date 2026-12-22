@@ -40,10 +40,12 @@ of each.
    same lock only if the copy still equals the text `sync` read before it fetched (`publish_synced`); a copy that
    changed meanwhile is kept and sync says so. A hub that holds no file is nothing to sync, and no failure, on a box
    that holds none (a pair, guarantee 9); a box that keeps a copy says so and keeps it. The far command itself says that
-   there is no file (its own exit status, not the words of `cat`). A first copy is taken only where it lists this box and
-   ssh here reaches the file's hub by the name the file gives it, asked with one more login when that name is not the one
-   the file was fetched by: every dial after it goes by that name, so a pair is never moved onto a file its window cannot
-   use, and the refusal names the `Host` entry that mends it. Limits: a hand edit is a writer outside the lock the daemon only notices
+   there is no file (its own exit status, not the words of `cat`). A first copy is taken only where it lists this box and,
+   on a box the file gives a window (`frontend`), where ssh here logs in by the name the file gives the hub, asked with one
+   more login when that name is not the one the file was fetched by: every dial of that window goes by that name, and the
+   refusal names the `Host` entry that mends it. A box with no window dials nothing by that name and is not asked. Limits:
+   that the computer ssh reaches by that name is the hub is not checked, so a pair whose ssh has another computer under it
+   is moved onto that one (docs/defects.md: PAIR-TAKES-A-FILE-WHOSE-HUB-NAME-IS-ANOTHER-COMPUTER); a hand edit is a writer outside the lock the daemon only notices
    (at its next re-read, by size and modification time, never a watcher); the rename is not fsynced; whoever reaches
    the daemon's socket may send `topology.set` (the server's peer check and hello are the only gate); a file that is
    currently invalid is refused and the last good parse is kept; `sync` fetches the literal path
@@ -60,9 +62,12 @@ of each.
    `endpoint::is_plain_host_name`, and one twin in each place that takes a host name before a `sotd` can be asked:
    `install.sh`, `install.ps1`, `render_remote_launch` (`scripts/lib/sot-daemon.sh`), `Test-SotPlainHostName`
    (`scripts/sot-hosts.ps1`, which the launcher, the shutdown, the shortcut and the manifest scripts ask),
-   `_sot_is_plain_host_name` (the comm library, whose `sot_ssh_bridge` asks it itself) and the tests' `on-host.sh`; the
-   suites hold them to one list of refused names. `sotd install` refuses a `--backend`, `--hub` or `-Hub` outside it with
-   the options, before it writes anything, and a recorded or typed one before it writes the install. Limits: the far end's shell parses the one remote
+   `_sot_is_plain_host_name` (the comm library, whose `sot_ssh_bridge` asks it itself) and the tests' `on-host.sh`. Each
+   twin's own suite gives it names to refuse, a list of its own, so that they agree beyond those names is not proved.
+   `sotd install` refuses a `--backend`, `--hub` or `-Hub` outside it with the options, before it writes anything, and,
+   before it writes the install, one typed at its question and a recorded one the window would dial by: the name in a Unix
+   launcher, and on Windows the record's `hub` where there is no `hosts.toml`. Any other recorded `hub` is only an argument
+   of `sotd`, which refuses it itself: `sotd install` writes it back as it was, `install-manifest.ps1` drops it. Limits: the far end's shell parses the one remote
    command string (the PATH prelude and `sotd stdio-bridge [--host <h>]`, with the host already checked); a
    `[monitor]` target may be `user@host`, is held only not to begin with `-` (guarantee 1), and reaches ssh as one
    argument and no shell.

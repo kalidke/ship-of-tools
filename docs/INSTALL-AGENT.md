@@ -207,7 +207,10 @@ the install command. Never add it to get past an error you did not understand.
 | (b) UI here, backend remote | `--backend <ssh-alias>` |
 | (c) headless backend | `--be-only` (add `--no-service` when something else supervises `sotd`) |
 
-For (b): verify key-based SSH first — `ssh -o BatchMode=yes <alias> true`.
+For (b): the alias is a plain name (lower case letters, digits, `.`, `_` and
+`-`). The installer refuses any other, such as `me@host` or one with a capital
+letter; a `Host` entry in `~/.ssh/config` gives the server a plain one.
+Verify key-based SSH first — `ssh -o BatchMode=yes <alias> true`.
 If it fails, walk the human through `ssh-keygen` + `ssh-copy-id`, then
 recheck. The *remote* machine also needs a `--be-only` install (offer to do
 it over SSH after this one). Until it has one, this install ends `ONE STEP LEFT`
