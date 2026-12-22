@@ -390,3 +390,22 @@ fn a_wide_character_at_the_cut_goes_whole_in_the_rows_that_leave_too() {
     restored.process(b"\x1b[1;1Hxyz");
     assert_eq!(whole(&mut restored), (vec!["ab".into(); 2], vec!["xyz".into(), "ab".into()]));
 }
+
+/// Where the cursor stands above the last row, the rows below it go and then only as many top rows as are still too many.
+/// Every size leaves the cursor on the smaller of its row and the last one, the row a cut at the bottom alone leaves it on:
+/// what comes next lands on the same rows in a window and a session of different releases.
+#[test]
+fn the_rows_below_the_cursor_go_and_then_only_the_top_rows_still_too_many() {
+    for (rows, below) in [(12, 0), (11, 1), (10, 2), (9, 2), (8, 2), (3, 2), (2, 2)] {
+        let mut parser = vt100_ctt::Parser::new(12, 20, 200);
+        let mut all: Vec<String> = (1..=9).map(|i| format!("line {i}")).collect();
+        all.extend(["> typed".into(), "status".into(), "help".into()]);
+        parser.process(all.join("\r\n").as_bytes());
+        parser.process(b"\x1b[10;3H"); // on the typed row, two above the last
+        parser.screen_mut().set_size(rows, 20);
+        all.truncate(12 - below);
+        let left = all.split_off(all.len() - usize::from(rows));
+        assert_eq!(whole(&mut parser), (all, left), "12 rows to {rows}");
+        assert_eq!(parser.screen().cursor_position(), (9.min(rows - 1), 2), "12 rows to {rows}");
+    }
+}
