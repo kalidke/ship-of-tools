@@ -25,11 +25,13 @@ pub(in crate::ui) fn agent_pane_key(state: &mut State, key: KeyPress<'_>, label:
     // pick this chord (not Ctrl+C) deliberately —
     // Ctrl+C must still reach the pty as 0x03 so the
     // LLM CLI's "cancel current request" path works.
-    // No selection? Fall through so a stray
-    // Ctrl+Shift+C still hits the pty.
+    // No selection? The chord is still taken, and the
+    // status line says so: a terminal has no Ctrl+Shift+C,
+    // so the pty would get Ctrl+C's own byte. Only a copy
+    // a person bound to Ctrl+C itself falls through.
     if !event.repeat
         && matches!(action, Some(Action::CopySelection | Action::CopyOneLine))
-        && state.agent_pane.selection().is_some()
+        && (state.agent_pane.selection().is_some() || !key.is_interrupt())
     {
         state.copy_llm_selection(action == Some(Action::CopyOneLine));
         state.last_key = Some(label);

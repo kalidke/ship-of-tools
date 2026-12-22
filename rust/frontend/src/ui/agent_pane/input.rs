@@ -310,7 +310,10 @@ impl State {
     }
 
     pub(in crate::ui) fn copy_llm_selection(&mut self, one_line: bool) -> bool {
-        let Some(out) = self.agent_pane.copy_text(self.pane_rects.llm.width, one_line) else { return false };
+        let Some(out) = self.agent_pane.copy_text(self.pane_rects.llm.width, one_line) else {
+            self.status.set(crate::ui::input::NOTHING_SELECTED);
+            return false;
+        };
         match crate::ui::input::write_clipboard_text(out.clone()) {
             Ok(()) => {
                 tracing::info!(bytes = out.len(), "llm.copy → clipboard");

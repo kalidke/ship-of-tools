@@ -172,6 +172,7 @@ impl ApplicationHandler for FixturesDriver {
             ("a_click_outside_gives_the_focus_back_after_the_page_was_hidden", State::a_click_outside_gives_the_focus_back_after_the_page_was_hidden),
             ("a_click_into_the_page_is_heard_before_the_press_that_follows_it", State::a_click_into_the_page_is_heard_before_the_press_that_follows_it),
             ("the_pane_a_click_left_is_forgotten_when_the_focus_moves_and_unused_when_not_drawn", State::the_pane_a_click_left_is_forgotten_when_the_focus_moves_and_unused_when_not_drawn),
+            ("a_copy_chord_with_nothing_selected_reaches_no_program", State::a_copy_chord_with_nothing_selected_reaches_no_program),
             ("the_actions_that_pass_their_key_on", State::the_actions_that_pass_their_key_on),
         ] {
             if self.outcome.as_ref().is_some_and(|r| r.is_ok()) {

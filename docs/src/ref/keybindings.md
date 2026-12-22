@@ -25,6 +25,12 @@ size, the focus moves, the drawers (`Ctrl+j`, `Ctrl+t`, `Ctrl+m`, `Ctrl+k`), the
 session with new posts. On a Mac those Ctrl forms still reach the program. `Ctrl+h`, the home page key, is Ctrl on all
 three systems, so the program loses it on a Mac too (a terminal reads it as a second Backspace; the Backspace key still
 deletes). `Escape` is the window's while a maximized pane or the wide preview can be undone. A program keeps `Ctrl+q`.
+
+The copy keys of the agent pane (`Primary+Shift+c`, and `Primary+Shift+l` for one line) never reach a program: with no text
+selected they copy nothing, and the status line says `no text is selected, so nothing was copied`. The Terminal and Julia
+drawers have no text selection, and the keys do the same there. A selection in the agent pane is dropped when the pane gets
+fewer rows (a larger text size, a shorter window). `Ctrl+c` interrupts the program, on every system.
+
 The catalog describes SoT controls around them.
 **Primary+p** (`Ctrl+p` on Windows/Linux, `⌘p` on macOS) in the Help drawer
 writes a printable cheat sheet of the loaded bindings and opens it in the

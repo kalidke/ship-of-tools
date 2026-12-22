@@ -197,10 +197,64 @@ impl State {
         anyhow::ensure!(seen == EXPECTED_PASS_ON, "actions that pass their key on: {seen:#?}");
         Ok(())
     }
+
+    /// The copy chords with nothing selected, in every pane that has a program or takes text: no program gets a key and no
+    /// draft a letter, and the status line says that nothing is selected. A paste chord writes no key of its own either,
+    /// whatever the clipboard holds. A copy bound to plain Ctrl+c leaves it the program's interrupt, and Ctrl+c as shipped
+    /// is one. Terminals take Ctrl+Shift+c and Ctrl+Shift+l as Ctrl+c and Ctrl+l.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn a_copy_chord_with_nothing_selected_reaches_no_program(&mut self, event_loop: &ActiveEventLoop) -> Result<()> {
+        use crate::ui::input::keybindings::{KeyBindings, Modifiers};
+        let mut wrong: Vec<String> = Vec::new();
+        let mut hold = |held: bool, words: String| if !held { wrong.push(words) };
+        let ctrl_c = (Key::Character("c".into()), Modifiers { ctrl: true, ..Default::default() });
+        for (name, focus, drawer, words) in [
+            ("the agent pane", PaneFocus::Llm, None, NOTHING_SELECTED),
+            ("the Terminal drawer", PaneFocus::Repl, Some(DrawerContent::Terminal), NOTHING_SELECTED),
+            ("the REPL drawer", PaneFocus::Repl, Some(DrawerContent::Repl), NOTHING_SELECTED),
+            ("the Chat drawer", PaneFocus::Repl, Some(DrawerContent::Chat), "nothing to copy: select text or mark a message"),
+            ("the preview", PaneFocus::Preview, None, NOTHING_SELECTED),
+        ] {
+            let chords = match name {
+                "the Chat drawer" => self.bindings.presses_of(Action::ChatCopySelection),
+                "the preview" => self.bindings.presses_of(Action::PreviewCopySelection),
+                _ => [Action::CopySelection, Action::CopyOneLine].iter().flat_map(|a| self.bindings.presses_of(*a)).collect(),
+            };
+            for (key, mods) in chords {
+                self.held_chord_fixture(focus, drawer);
+                if name == "the preview" {
+                    self.preview_source.install("text/plain".into(), b"text".to_vec(), Some("files:a.txt".into()), None, None);
+                }
+                self.status.set("sentinel");
+                let (sent, draft) = (self.held_press.to_program, self.repl_model.input().to_string());
+                for repeat in [false, true] { send_key(self, event_loop, key.clone(), mods, repeat); }
+                hold(self.held_press.to_program == sent, format!("{name}: {key:?} with nothing selected reached the program"));
+                hold(self.repl_model.input() == draft, format!("{name}: {key:?} typed {:?} into the draft", self.repl_model.input()));
+                hold(self.status.text() == words, format!("{name}: {key:?} said {:?}", self.status.text()));
+            }
+            for (key, mods) in self.bindings.presses_of(Action::Paste) {
+                self.held_chord_fixture(focus, drawer);
+                let sent = self.held_press.to_program;
+                for repeat in [false, true] { send_key(self, event_loop, key.clone(), mods, repeat); }
+                hold(self.held_press.to_program == sent, format!("{name}: the paste chord {key:?} reached the program as a key"));
+            }
+        }
+        for (name, focus, drawer) in [("the agent pane", PaneFocus::Llm, None), ("the Terminal drawer", PaneFocus::Repl, Some(DrawerContent::Terminal))] {
+            for bound in [None, Some("agent.copy = \"Ctrl+c\"")] {
+                self.held_chord_fixture(focus, drawer);
+                if let Some(text) = bound { self.bindings.merge_text(text); }
+                self.status.set("sentinel");
+                let sent = self.held_press.to_program;
+                send_key(self, event_loop, ctrl_c.0.clone(), ctrl_c.1, false);
+                self.bindings = KeyBindings::defaults();
+                hold(self.held_press.to_program == sent + 1, format!("{name}: Ctrl+c no longer interrupts, with {bound:?}"));
+                hold(self.status.text() == "sentinel", format!("{name}: Ctrl+c said {:?}, with {bound:?}", self.status.text()));
+            }
+        }
+        anyhow::ensure!(wrong.is_empty(), "{wrong:#?}");
+        Ok(())
+    }
 }
 
-/// What `the_actions_that_pass_their_key_on` finds: the list of the rule's limits in `input/CLAUDE.md`.
-const EXPECTED_PASS_ON: [&str; 2] = [
-    "the agent pane: CopySelection Character(\"c\") press=true repeat=false",
-    "the agent pane: CopyOneLine Character(\"l\") press=true repeat=false",
-];
+/// What `the_actions_that_pass_their_key_on` finds with the default keys: no key the window took goes on to a program.
+const EXPECTED_PASS_ON: [&str; 0] = [];

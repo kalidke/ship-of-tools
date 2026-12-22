@@ -52,6 +52,32 @@ impl Pressed {
     }
 }
 
+impl KeyPress<'_> {
+    /// Plain Ctrl+c, the key that interrupts a terminal's program: it stays the program's when nothing is selected, even
+    /// where a person binds a copy to it.
+    pub(in crate::ui) fn is_interrupt(&self) -> bool {
+        self.ctrl && !self.alt && !self.shift && !self.super_
+            && matches!(&self.event.logical_key, Key::Character(c) if c.eq_ignore_ascii_case("c"))
+    }
+}
+
+/// The agent pane's copy chords in a drawer that has no selection, the Terminal's and the REPL's: taken, with the status
+/// line's words, so the shell gets no Ctrl+c or Ctrl+l (a terminal has no Shift form of them) and the draft no letter. Only
+/// a chord with Shift or Command, which is no key of a program's; one bound otherwise stays what the drawer makes of it.
+pub(in crate::ui) fn copy_chord_in_a_drawer(state: &mut State, key: KeyPress<'_>, label: &KeyCell) -> ControlFlow<()> {
+    let KeyPress { event, action, ctrl, alt, shift, super_ } = key;
+    let copies = |a| matches!(a, Action::CopySelection | Action::CopyOneLine);
+    if action.is_none() && (shift || super_)
+        && state.bindings.resolve(&event.logical_key, Some(&event.base), Modifiers { ctrl, alt, shift, super_ }, true, copies).is_some()
+    {
+        state.status.set(NOTHING_SELECTED);
+        state.last_key = Some(label.clone());
+        state.window.request_redraw();
+        return Break(());
+    }
+    Continue(())
+}
+
 /// Who took the most recent press: the one slot a repeat is judged by. Replaced at every press, never cleared by a release, so
 /// nothing can stay stuck: a repeat belongs to whoever took its press. A key that resolved to a window action was taken by the
 /// window, and its repeats are the window's whatever the scope has become: they act again only where the action they now

@@ -20,6 +20,9 @@ fn with_clipboard<T>(use_it: impl FnOnce(&mut arboard::Clipboard) -> Result<T, a
     })
 }
 
+/// The status line's words for a copy chord that found no text selected (the Chat's name its marked message as well).
+pub(in crate::ui) const NOTHING_SELECTED: &str = "no text is selected, so nothing was copied";
+
 /// Put `text` on the OS clipboard through the window's one handle; a handle whose write failed is made again at the
 /// next use.
 pub(in crate::ui) fn write_clipboard_text(text: String) -> Result<(), arboard::Error> {

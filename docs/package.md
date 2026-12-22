@@ -537,8 +537,10 @@ larger pane, the Terminal drawer leaving full height and a session's restart had
 scrollback; when the terminal gets more rows again they are blank ones below, and the oldest lines stay one scroll up. A
 full-screen program's screen is still cut at the bottom, and it draws itself again. A narrower terminal still cuts the
 right end of every line for good (TERMINAL-FEWER-COLUMNS-CUT-LINES, open). A selection in the agent pane is dropped when
-the pane gets fewer rows, where a copy would have given other text; the copy chord pressed after that is a `Ctrl+c` to
-the program (COPY-CHORD-AFTER-A-DROPPED-SELECTION-INTERRUPTS, open). The session that built it saw each of those ways to
+the pane gets fewer rows, where a copy would have given other text. The copy key with nothing selected (`Ctrl+Shift+c`)
+sends the program nothing and the status line says that no text is selected, in the agent pane and in the Terminal and
+Julia drawers, where it had been a `Ctrl+c` to the program, which interrupts it, or a letter in the Julia drawer's input
+(COPY-CHORD-AFTER-A-DROPPED-SELECTION-INTERRUPTS, Closed; seen in the built window over a shell, not in an agent's pane). The session that built it saw each of those ways to
 fewer rows keep the lines in the built window under a virtual display on Linux with real key presses, with a window and a
 session of this change and of the commit before it in each pairing, since a running session keeps its old program through
 an update: neither pairing loses more than before, and a session started before the update cuts its own screen until it is

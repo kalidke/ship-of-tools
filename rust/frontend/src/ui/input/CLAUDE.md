@@ -60,13 +60,20 @@ symbol key) are not in the first table; the fixtures start at `route_key_layers`
 `input_continuation` are not driven; a press the quit question, the reply bar or the home key takes leaves the slot at the
 earlier press.
 
-One action passes its press on to the program: `CopySelection` and `CopyOneLine` (`Primary+Shift+c` and `Primary+Shift+l`) in the
-agent pane with nothing selected fall through, by design, so a stray chord still reaches the program as its own key; the window
-took the press, so its repeats are the window's and reach nothing: one byte for the press, not a stream (on the parent's rule the
-repeats fell through too, the handler's `!event.repeat` failing; read from the code, not run). `the_actions_that_pass_their_key_on`
-presses every action each program scope allows (the agent pane, the Terminal drawer, the REPL drawer), counts what the pane hands
-its program, and fails on any list but these two; the Terminal drawer and the REPL drawer have none (the Terminal's copy has no
-action there, paste is always taken, and the agent pane's page keys have no action on an alternate screen).
+A copy chord never becomes the program's key. A terminal has no Shift or Command form of a Ctrl letter, so `Ctrl+Shift+c` and
+`Ctrl+Shift+l` passed on are `Ctrl+c`, which interrupts, and `Ctrl+l`. So `agent.copy` and `agent.copy_line` (`Primary+Shift+c`
+and `Primary+Shift+l`: Ctrl on Linux and Windows, Command on a Mac) with nothing selected send nothing in the agent pane, and
+the status line says `NOTHING_SELECTED` (`paste.rs`). The Terminal and REPL drawers have no selection and no action for these
+chords; `copy_chord_in_a_drawer` takes them there with the same words, where the shell got the control key and the REPL's draft
+the letter. The preview's copy with nothing selected says the same words, where it was silent; the Chat's has its own, which name
+the marked message; the editor's is taken and silent. Plain `Ctrl+c` stays the program's in the agent pane and the Terminal
+drawer, also where a person binds `agent.copy` to it and nothing is selected (`KeyPress::is_interrupt`); in the drawers a chord
+bound without Shift or Command stays what the drawer makes of it. The paste chords are taken in every pane whatever the clipboard
+holds; an empty one writes nothing and says nothing. `Ctrl+Shift+v` is no chord of the window's and reaches a program as
+`Ctrl+v` (read from the code, not run). Fixtures: `a_copy_chord_with_nothing_selected_reaches_no_program` (every pane, press and
+repeat, and the plain `Ctrl+c`), and `the_actions_that_pass_their_key_on`, which presses every action each program scope allows (the agent
+pane, the Terminal drawer, the REPL drawer), counts what the pane hands its program, and fails on any (the Terminal's paste is
+always taken, and the agent pane's page keys have no action on an alternate screen).
 
 Whether a chord that resolved to no action types its character is `chord_types_text` (`input/mod.rs`), the window's one
 rule: AltGr (Ctrl with Alt) types, a Ctrl chord and a macOS Command chord do not. The editor and the chat draft call it; the REPL's draft
