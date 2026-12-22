@@ -369,7 +369,7 @@ fn a_close_request_cuts_in_first(
 }
 
 fn run_state_fixtures(state: &mut State) -> Result<()> {
-    let fixtures: [(&str, fn(&mut State) -> Result<()>); 115] = [
+    let fixtures: [(&str, fn(&mut State) -> Result<()>); 116] = [
         // First: the window's start-up picture is still the preview's.
         (
             "primary_u_over_the_start_picture_says_the_preview_shows_no_file",
@@ -566,6 +566,7 @@ fn run_state_fixtures(state: &mut State) -> Result<()> {
         ("until_the_page_draws_the_overviews_pane_is_blank", State::until_the_page_draws_the_overviews_pane_is_blank),
         ("the_overview_fills_the_preview_and_the_agent_pane_as_one", State::the_overview_fills_the_preview_and_the_agent_pane_as_one),
         ("the_overview_follows_the_cursor_through_the_helper_under_x11", State::the_overview_follows_the_cursor_through_the_helper_under_x11),
+        ("the_shipped_page_runs_in_the_overview_through_the_helper_under_x11", State::the_shipped_page_runs_in_the_overview_through_the_helper_under_x11),
         ("the_wheel_scrolls_the_pane_a_click_into_the_page_left", State::the_wheel_scrolls_the_pane_a_click_into_the_page_left),
         ("a_click_into_the_home_page_moves_no_focus", State::a_click_into_the_home_page_moves_no_focus),
         ("under_a_project_the_overview_names_the_project_open_and_the_shown_sessions_row_shows_its_panes", State::under_a_project_the_overview_names_the_project_open_and_the_shown_sessions_row_shows_its_panes),

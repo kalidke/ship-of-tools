@@ -708,10 +708,10 @@ impl State {
         Ok(())
     }
 
+    /// `body` with the helper built before this test standing beside this program, where the window looks for it; skipped, saying
+    /// so, where none is built, and a failure where `WEBVIEW_HELPER_REQUIRED` is set.
     #[cfg(target_os = "linux")]
-    fn overview_through_the_helper(&mut self) -> anyhow::Result<()> {
-        use std::io::{Read, Write};
-        use std::sync::{Arc, Mutex};
+    fn overview_beside_the_helper(&mut self, body: impl FnOnce(&mut Self) -> anyhow::Result<()>) -> anyhow::Result<()> {
         let exe = std::env::current_exe()?;
         let beside = exe.with_file_name("sot-webview");
         let _ = std::fs::remove_file(&beside);
@@ -722,7 +722,16 @@ impl State {
             return Ok(());
         };
         std::os::unix::fs::symlink(&built, &beside)?;
-        let result = (|| {
+        let result = body(self);
+        let _ = std::fs::remove_file(&beside);
+        result
+    }
+
+    #[cfg(target_os = "linux")]
+    fn overview_through_the_helper(&mut self) -> anyhow::Result<()> {
+        use std::io::{Read, Write};
+        use std::sync::{Arc, Mutex};
+        self.overview_beside_the_helper(|this| {
             // a page server: the page asks `/seen` with its hash at its load and at each `hashchange`; every request is kept
             let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
             let port = listener.local_addr()?.port();
@@ -749,7 +758,7 @@ impl State {
                 log.lock().unwrap().iter().filter_map(|l| l.split("/seen?h=").nth(1)?.split(' ').next().map(str::to_string)).collect()
             };
             let loads = |log: &Arc<Mutex<Vec<String>>>| log.lock().unwrap().iter().filter(|l| l.contains("/nonce/index.html")).count();
-            self.overview_wired(|s, w, _made| {
+            this.overview_wired(|s, w, _made| {
                 s.overview_page = PaneView::of_window(&s.window, &s.wake);
                 ensure!(s.overview_page.unavailable().is_none(), "the helper beside the program was not found: {:?}", s.overview_page.unavailable());
                 s.overview_told(w, A, ProjectsPageReply::Granted(format!("http://127.0.0.1:{port}/nonce/index.html")))?;
@@ -777,8 +786,176 @@ impl State {
                 ensure!(loads(&log) == 1, "the page was loaded {} times across the moves", loads(&log));
                 Ok(())
             })
-        })();
-        let _ = std::fs::remove_file(&beside);
-        result
+        })
+    }
+
+    /// The done test of the page that ships: the release's own Projects page in the window's own view. A small server gives the
+    /// files of its folder and answers what the page posts from a made-up record, one project with one part. Every file is asked
+    /// for and found, nothing is asked for at another address, the page reads the record, the projects and the sessions, and it
+    /// goes on reading after the cursor moved to the project and opened it.
+    #[allow(dead_code, reason = "runs only inside a native State, from the window_minimized fixtures child")]
+    pub(in crate::ui) fn the_shipped_page_runs_in_the_overview_through_the_helper_under_x11(&mut self) -> anyhow::Result<()> {
+        #[cfg(target_os = "linux")]
+        return self.shipped_page_through_the_helper();
+        #[cfg(not(target_os = "linux"))]
+        Ok(())
+    }
+
+    #[cfg(target_os = "linux")]
+    fn shipped_page_through_the_helper(&mut self) -> anyhow::Result<()> {
+        use std::collections::BTreeSet;
+        use std::sync::{Arc, Mutex};
+        let folder = sot_platform::host::paths::resource_dir("rust/backend/pages/projects");
+        let shipped = std::fs::read_dir(&folder)?.map(|e| Ok(e?.file_name().to_string_lossy().into_owned())).collect::<std::io::Result<BTreeSet<String>>>()?;
+        self.overview_beside_the_helper(|this| {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
+            let port = listener.local_addr()?.port();
+            let log: Arc<Mutex<Vec<shipped_page::Asked>>> = Arc::default();
+            let kept = log.clone();
+            std::thread::spawn(move || {
+                // a thread for each connection: a browser opens several, and one that sends nothing yet holds no other
+                for stream in listener.incoming().flatten() {
+                    let (kept, folder) = (kept.clone(), folder.clone());
+                    std::thread::spawn(move || shipped_page::answer(stream, &folder, &kept));
+                }
+            });
+            let files = |log: &Arc<Mutex<Vec<shipped_page::Asked>>>| -> BTreeSet<String> { log.lock().unwrap().iter().filter(|a| a.verb.is_none()).map(|a| a.path.clone()).collect() };
+            let reads = |log: &Arc<Mutex<Vec<shipped_page::Asked>>>, verb: &str, after: Option<u64>| {
+                log.lock().unwrap().iter().filter(|a| a.verb.as_deref() == Some(verb) && (after.is_none() || a.after == after)).count()
+            };
+            this.overview_wired(|s, w, _made| {
+                s.overview_page = PaneView::of_window(&s.window, &s.wake);
+                ensure!(s.overview_page.unavailable().is_none(), "the helper beside the program was not found: {:?}", s.overview_page.unavailable());
+                s.overview_told(w, A, ProjectsPageReply::Granted(format!("http://127.0.0.1:{port}/nonce/index.html")))?;
+                let wait = |what: &str, done: &dyn Fn() -> bool, s: &mut State| -> anyhow::Result<()> {
+                    let end = std::time::Instant::now() + std::time::Duration::from_secs(30);
+                    while !done() {
+                        ensure!(std::time::Instant::now() < end, "{what} did not come: {:?}, the view's end {:?}", log.lock().unwrap(), s.overview.ended());
+                        std::thread::sleep(std::time::Duration::from_millis(50));
+                        s.redraw()?;
+                    }
+                    Ok(())
+                };
+                s.redraw()?;
+                wait("every file of the page", &|| files(&log).is_superset(&shipped), s)?;
+                for verb in ["shared.read", "shared.projects", "states"] {
+                    wait(verb, &|| reads(&log, verb, None) > 0, s)?;
+                }
+                // a read that carries the record's revision is one made by a page that took the answer before it
+                wait("a read after the first", &|| reads(&log, "shared.read", Some(shipped_page::REVISION)) > 0, s)?;
+                s.overview_cursor("projects:t/atlas")?;
+                s.overview_settle()?;
+                ensure!(s.try_expand_projects_row(), "Atlas did not open");
+                s.overview_settle()?;
+                let before = reads(&log, "shared.read", Some(shipped_page::REVISION));
+                wait("a read after the cursor opened Atlas", &|| reads(&log, "shared.read", Some(shipped_page::REVISION)) > before + 1, s)?;
+                ensure!(s.overview_shown(), "the overview went");
+                ensure!(files(&log) == shipped, "the files asked for are {:?}, not the page's {shipped:?}", files(&log));
+                let asked = log.lock().unwrap();
+                let strange: Vec<_> = asked.iter().filter(|a| !a.found || a.host != format!("127.0.0.1:{port}")).collect();
+                ensure!(strange.is_empty(), "not found, or at another address: {strange:?}");
+                Ok(())
+            })
+        })
+    }
+}
+
+/// The stand-in for the hub's page server in the shipped page's own test.
+#[cfg(target_os = "linux")]
+mod shipped_page {
+    use serde_json::{json, Value};
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::sync::Mutex;
+
+    /// The made-up record's revision.
+    pub(super) const REVISION: u64 = 7;
+
+    /// One request: a file's name, or the verb a post to the page's own address carried with its `after`.
+    #[derive(Debug, Clone)]
+    pub(super) struct Asked {
+        pub(super) path: String,
+        pub(super) host: String,
+        pub(super) verb: Option<String>,
+        pub(super) after: Option<u64>,
+        pub(super) found: bool,
+    }
+
+    /// Answers one connection's one request from the page's folder, or from the record, and keeps what was asked.
+    pub(super) fn answer(stream: std::net::TcpStream, folder: &std::path::Path, kept: &Mutex<Vec<Asked>>) {
+        let mut stream = BufReader::new(stream);
+        let (mut line, mut host, mut length) = (String::new(), String::new(), 0);
+        if stream.read_line(&mut line).unwrap_or(0) == 0 {
+            return;
+        }
+        loop {
+            let mut head = String::new();
+            if stream.read_line(&mut head).unwrap_or(0) == 0 || head.trim().is_empty() {
+                break;
+            }
+            if let Some((name, value)) = head.split_once(':') {
+                match name.to_ascii_lowercase().as_str() {
+                    "host" => host = value.trim().to_string(),
+                    "content-length" => length = value.trim().parse().unwrap_or(0),
+                    _ => {}
+                }
+            }
+        }
+        let mut words = line.split(' ');
+        let (method, target) = (words.next().unwrap_or_default(), words.next().unwrap_or_default());
+        let path = target.strip_prefix("/nonce/").unwrap_or(target).to_string();
+        let mut asked = Asked { path, host, verb: None, after: None, found: false };
+        let mut body = Vec::new();
+        let mut kind = "application/json";
+        if method == "POST" {
+            let mut sent = vec![0; length];
+            let _ = stream.read_exact(&mut sent);
+            let sent: Value = serde_json::from_slice(&sent).unwrap_or_default();
+            asked.verb = Some(sent["verb"].as_str().unwrap_or_default().to_string());
+            asked.after = sent["after"].as_u64();
+            if let Some(answer) = said(asked.verb.as_deref().unwrap_or_default(), asked.after) {
+                (asked.found, body) = (asked.path == "index.html", answer.to_string().into_bytes());
+            }
+        } else if let Some(file) = Some(folder.join(&asked.path)).filter(|_| !asked.path.contains('/')).and_then(|p| std::fs::read(p).ok()) {
+            (asked.found, body) = (true, file);
+            kind = match asked.path.rsplit('.').next() {
+                Some("html") => "text/html; charset=utf-8",
+                Some("css") => "text/css; charset=utf-8",
+                _ => "text/javascript; charset=utf-8",
+            };
+        }
+        let status = if asked.found { "200 OK" } else { "404 Not Found" };
+        kept.lock().unwrap().push(asked);
+        let stream = stream.get_mut();
+        let _ = write!(stream, "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+        let _ = stream.write_all(&body);
+    }
+
+    /// The record's answer to a verb: the project Atlas, its part Beacon, a goal and a task; no session.
+    fn said(verb: &str, after: Option<u64>) -> Option<Value> {
+        let record = |kind: &str, id: &str, fields: Value| json!({ "kind": kind, "id": id, "fields": fields, "made": { "position": 10, "at": 1_900_000_000, "for": "m-a" }, "changed": {} });
+        Some(match verb {
+            "states" => json!({ "ok": true, "rows": [], "reply_scope": { "scope": "all" }, "shared": true, "replies": [] }),
+            "shared.read" | "shared.projects" if after == Some(REVISION) => json!({ "ok": true, "revision": REVISION, "unchanged": true, "connected": true }),
+            "shared.projects" => json!({
+                "ok": true, "revision": REVISION, "server_revision": 10, "connected": true, "workspace": "ws", "chosen": true, "top": ["atlas"], "others": [],
+                "nodes": { "atlas": { "name": "Atlas", "type": "project", "parts": ["beacon"] }, "beacon": { "name": "Beacon", "type": "project", "parts": [] } },
+            }),
+            "shared.read" => json!({
+                "ok": true, "revision": REVISION, "server_revision": 10, "connected": true, "connection_changed_at": 1_900_000_000, "workspace": "ws",
+                "me": { "member": "m-a", "name": "" }, "names": {}, "waiting": [], "conflicts": [], "refused": [],
+                "settable": { "node": ["type", "name", "state"], "goal": ["node", "title", "state"], "task": ["node", "title", "goal", "state"], "link": ["node", "to", "type", "state"] },
+                "records": [
+                    record("node", "ws", json!({ "type": "workspace", "name": "Demo lab" })),
+                    record("node", "atlas", json!({ "type": "project", "name": "Atlas" })),
+                    record("right", "r-atlas", json!({ "node": "atlas", "holder": "m-a", "level": "manage" })),
+                    record("node", "beacon", json!({ "type": "project", "name": "Beacon" })),
+                    record("right", "r-beacon", json!({ "node": "beacon", "holder": "m-a", "level": "manage" })),
+                    record("link", "l-beacon", json!({ "node": "beacon", "to": "atlas", "type": "part_of" })),
+                    record("goal", "g-1", json!({ "node": "atlas", "title": "Chart the coast", "state": "open" })),
+                    record("task", "t-1", json!({ "node": "atlas", "title": "Measure the first bay", "goal": "g-1", "state": "open" })),
+                ],
+            }),
+            _ => return None,
+        })
     }
 }

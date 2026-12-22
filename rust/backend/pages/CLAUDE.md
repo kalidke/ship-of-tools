@@ -72,4 +72,6 @@ lasts until a reload, and a dismissed page may come back. It sets no cookie.
   `chrome-headless-shell`, which `tests/browser.mjs` looks for under `~/.cache/puppeteer`, or at `CHROME`.
 
 A change of a rule comes with its case in `tests/cases/`. A change of what the page draws or asks is run through
-`page-check.mjs`.
+`page-check.mjs`. The worked cases run in the local gate, which runs no test that needs a display, so a landing that changes the
+page also runs by hand the window's own test of it in its web view,
+`the_shipped_page_runs_in_the_overview_through_the_helper_under_x11`.
