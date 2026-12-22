@@ -170,6 +170,12 @@ through the channel types below.
   nothing of it, so the owner learns of the drop from `Disconnected` and asks again at the next `Connected`. The preview
   slot's open is not replayable, so an ask never outlives its connection and answers a file the pane has left. Tests
   `reply::tests::docs_open_reply_carries_its_slot` and `outbox_tests::the_preview_pages_ask_is_not_replayed_and_an_ordinary_open_is`.
+- The daemon's own Projects page is asked for with `OutgoingReq::ProjectsPage` (`projects.page`, its payload `{}`). The reply
+  is one `IncomingEvt::ProjectsPage { reply }`: `Granted(url)`, `Unsupported` (a daemon built before the op, by its generic
+  unknown-op answer) or `Refused(words)`, the daemon's words without the code, or words of the window's own for an answer
+  that does not parse. Asking again answers the same address, so it is replayable, and a connection that ends first gives no
+  event: the owner asks again at `Connected`. Tests: `ops::pages::tests::a_projects_page_reply_reads_as_granted_older_or_refused`
+  and the golden's `projects.page` row.
 - A request that must not run twice is written on one connection at most. Each `OutgoingReq` kind says whether it is
   replayable (`OutgoingReq::replayable`, one arm per kind); the requests wait in an `Outbox`, and `Outbox::retire` ends
   every waiting one that is not replayable when a connection ends (`run_protocol`) and when the next is about to send its
@@ -295,7 +301,7 @@ Each connection is one row of docs/integration.md, owned by its provider. Provid
 `preview.get`, `preview.set_scale`, `image.crop`, `concept.read`, `concept.write`, `concept.list`, `file.read`,
 `file.write`, `file.delete`, `file.download`, `file.upload`, `dir.create`, `repl.eval`, `repl.run_file`,
 `repl.interrupt`, `repl.execute`, `kernel.request`, `math.render`, `pluto.open`, `monitor.subscribe`,
-`monitor.unsubscribe`, `monitor.history`, `repl.frame`, `monitor.tick`, `video.open`, `docs.open`, `quarto.open`,
+`monitor.unsubscribe`, `monitor.history`, `repl.frame`, `monitor.tick`, `video.open`, `docs.open`, `projects.page`, `quarto.open`,
 `page.reply`, `selection.set`, `chat.resolve`, `chat.watch`, `chat.unwatch`, `chat.seen`, `chat.history`, `chat.post`, `chat.file`, `chat.connect`, `chat.workspaces`, `chat.channels`, `chat.pair`, `chat.changed`, `chat.status`, `chat.counts`, `proxy.connect`, `ensure_proxy_for_url`, `pipe_one`.
 
 ## Folders

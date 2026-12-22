@@ -60,6 +60,7 @@
 > {"v":4,"id":61,"kind":"req","op":"shared.projects","payload":{"after":120}}
 > {"v":4,"id":62,"kind":"req","op":"shared.open_place","payload":{"place":{"address":"sop.address","path":"sop.path","pointer":"sop.pointer"}}}
 > {"v":4,"id":63,"kind":"req","op":"tree.children","payload":{"node_id":"plc.node","workspace_id":"plc.ws"}}
+> {"v":4,"id":64,"kind":"req","op":"projects.page","payload":{}}
 < golden Connected { session_id: "sess-1", revision: 0, host: None, project_root: None, proxy: false, resolved: Local, backend_version: "", repl_running: [], repl_text: [], posts_as_person: false, keeps_page_slots: true, keeps_projects: false }
 < golden TreeChildrenFailed { workspace_id: Some("tc.ws"), parent_id: "tc.parent", error: "err-tree.children" }
 < golden Event { op: "nav.toggle_hidden", payload: Object {"code": String("code-nav.toggle_hidden"), "error": String("err-nav.toggle_hidden")} }
@@ -114,3 +115,4 @@
 < golden SharedProjects { reply: Refused("err-shared.projects [code-shared.projects]") }
 < golden SharedOpenPlace { pointer: "sop.pointer", reply: Refused("err-shared.open_place [code-shared.open_place]") }
 < golden PlaceChildren { workspace_id: "plc.ws", node_id: "plc.node", reply: Err("err-tree.children") }
+< golden ProjectsPage { reply: Refused("err-projects.page") }

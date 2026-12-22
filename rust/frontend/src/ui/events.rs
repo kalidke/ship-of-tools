@@ -278,6 +278,8 @@ impl State {
                     self.on_pane_opened(event_host, result)
                 }
                 crate::net::transport::IncomingEvt::DocsSlotOpened { .. } => {}
+                // The project overview's owner takes this reply; no view asks for the page yet.
+                crate::net::transport::IncomingEvt::ProjectsPage { .. } => {}
                 crate::net::transport::IncomingEvt::PageReplied { handle, outcome, detail } => {
                     self.on_page_replied(handle, outcome, detail)
                 }

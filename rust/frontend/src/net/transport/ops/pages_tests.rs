@@ -64,3 +64,44 @@ fn only_the_real_unknown_op_answer_is_unsupported() {
         assert!(shown.contains(r#"outcome: "error""#), "{payload} must stay an error, got {shown}");
     }
 }
+
+fn projects_page_answer(payload: serde_json::Value) -> ProjectsPageReply {
+    let (evt_tx, evt_rx) = std::sync::mpsc::channel();
+    let mut pending = HashMap::from([(1, PendingKind::ProjectsPage)]);
+    handle_response_frame(Frame::res(1, op::PROJECTS_PAGE, payload), None, &mut pending, &evt_tx, &"h".to_string());
+    assert!(pending.is_empty());
+    let mut events: Vec<_> = evt_rx.try_iter().collect();
+    match (events.pop(), events.pop()) {
+        (Some((host, IncomingEvt::ProjectsPage { reply })), None) if host == "h" => reply,
+        other => panic!("one projects.page event of its host: {other:?}"),
+    }
+}
+
+/// The request is an empty object and waits for its reply. The reply is the page's address, the unknown-op answer of a
+/// daemon older than the op, or a refusal in the daemon's words; an answer that reads as none of them is a refusal, never an
+/// address.
+#[tokio::test]
+async fn a_projects_page_reply_reads_as_granted_older_or_refused() {
+    let (mut written, mut pending) = (Vec::new(), HashMap::new());
+    send_request(&mut written, &mut pending, 9, OutgoingReq::ProjectsPage).await.unwrap();
+    assert_eq!(String::from_utf8(written).unwrap().trim_end(), r#"{"v":4,"id":9,"kind":"req","op":"projects.page","payload":{}}"#);
+    assert!(matches!(pending.get(&9), Some(PendingKind::ProjectsPage)));
+    assert!(OutgoingReq::ProjectsPage.replayable());
+
+    let url = "http://127.0.0.1:1241/abc/index.html";
+    assert_eq!(projects_page_answer(serde_json::json!({ "url": url })), ProjectsPageReply::Granted(url.into()));
+    assert_eq!(projects_page_answer(serde_json::json!({ "url": url, "later": 1 })), ProjectsPageReply::Granted(url.into()));
+    assert_eq!(projects_page_answer(serde_json::json!({ "error": "unknown op: projects.page" })), ProjectsPageReply::Unsupported);
+    let words = "the Projects page is not in this install";
+    assert_eq!(projects_page_answer(serde_json::json!({ "error": words, "code": "page_missing" })), ProjectsPageReply::Refused(words.into()));
+    // The unknown-op words for another op, or with another member, are an ordinary refusal.
+    for payload in [
+        serde_json::json!({ "error": "unknown op: docs.open" }),
+        serde_json::json!({ "error": "unknown op: projects.page", "code": "io" }),
+        serde_json::json!({}),
+        serde_json::json!([]),
+        serde_json::json!({ "url": 7 }),
+    ] {
+        assert!(matches!(projects_page_answer(payload.clone()), ProjectsPageReply::Refused(w) if !w.is_empty()), "{payload}");
+    }
+}

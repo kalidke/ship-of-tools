@@ -38,7 +38,10 @@ name is in this crate's one op table.
    (`docs_open_grows_by_a_defaulted_shared_right_and_old_payloads_grant_none`). `DocsOpenReq.slot` is the same: `PageSlot`
    (`none`, `home_base`, `preview`) defaulting to `none` and left out of the frame when `none`, both named variants from the
    first release that has the field so a later step adds none an older daemon cannot decode
-   (`docs_open_slot_defaults_and_none_is_left_out`). Adding authority must never
+   (`docs_open_slot_defaults_and_none_is_left_out`). `projects.page`, a window's ask for the address of the Projects page
+   that came with the daemon's release, is an op of its own and no field of `docs.open`: its request is `{}` with every member
+   ignored, its reply `docs.open`'s (`DocsOpenRes`) or `{error, code}`, and a daemon older than it answers
+   `{"error": "unknown op: projects.page"}`, so it adds no protocol number and no hello flag. Adding authority must never
    change that default; `CommFileReq.expected_row` is an additive optional field, left out of the frame when unset, so an
    ordinary filing is the one an older daemon reads (`the_expected_row_is_an_optional_wire_field`). An older daemon would
    drop the field and file as an ordinary request, so a request that names a row is never sent to another daemon: the daemon

@@ -42,6 +42,7 @@ pub(crate) use {
     concept::ConceptWriteResult,
     files::{DirCreateResult, FileDeleteResult, FileWriteResult},
     kernel::{DefinitionInfo, MarkdownToken, MethodInfo, ScanModule, ScanType},
+    pages::ProjectsPageReply,
     preview::PageWordsReply,
     repl::ReplRunFileInfo,
     selection::SelectionReply,

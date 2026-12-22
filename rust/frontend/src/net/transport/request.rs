@@ -382,6 +382,10 @@ pub enum OutgoingReq {
     /// the index). Response surfaces as `IncomingEvt::DocsOpened`, ADR 0024, or for a `slot` other than `none` as
     /// `IncomingEvt::DocsSlotOpened`, which the browser's open never sees.
     DocsOpen { path: String, direct: sot_protocol::ReplyScope, shared: bool, slot: sot_protocol::PageSlot },
+    /// Ask the daemon for the address of its own Projects page (`projects.page`): it names nothing, and asking again
+    /// answers the same address, so it is replayable. The reply is `IncomingEvt::ProjectsPage`; a connection that ends first
+    /// gives no event, so the owner asks again at `Connected`.
+    ProjectsPage,
     /// Type the reply a person confirmed on the reply bar into the row's prompt, marked as from a page. Sent only by
     /// the bar's Enter. Response surfaces as `IncomingEvt::PageReplied`.
     PageReply { workspace_id: String, handle: String, line: String },
@@ -548,6 +552,7 @@ impl OutgoingReq {
             | OutgoingReq::PlutoOpen { .. }
             | OutgoingReq::VideoOpen { .. }
             | OutgoingReq::DocsOpen { .. }
+            | OutgoingReq::ProjectsPage
             | OutgoingReq::QuartoOpen { .. }
             | OutgoingReq::ChatResolve { .. }
             | OutgoingReq::ChatWorkspaces
@@ -619,6 +624,7 @@ pub(super) async fn send_request<W: AsyncWrite + Unpin>(
         OutgoingReq::PlutoOpen { path } => send_pluto_open(&mut tx, pending, id, path).await?,
         OutgoingReq::VideoOpen { path } => send_video_open(&mut tx, pending, id, path).await?,
         OutgoingReq::DocsOpen { path, direct, shared, slot } => send_docs_open(&mut tx, pending, id, path, direct, shared, slot).await?,
+        OutgoingReq::ProjectsPage => send_projects_page(&mut tx, pending, id).await?,
         OutgoingReq::PageReply { workspace_id, handle, line } => send_page_reply(&mut tx, pending, id, workspace_id, handle, line).await?,
         OutgoingReq::SelectionSet { req } => send_selection_set(&mut tx, pending, id, req).await?,
         OutgoingReq::ChatResolve { row } => {

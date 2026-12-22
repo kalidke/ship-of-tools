@@ -159,6 +159,9 @@ pub(super) enum PendingKind {
     ChatConnect,
     /// A `chat.workspaces`: a read.
     ChatWorkspaces,
+    /// A `projects.page`: asking again answers the same page, so its owner asks at the next `Connected` and a connection's end
+    /// gives no event.
+    ProjectsPage,
     /// A `shared.projects`: a read.
     SharedProjects,
     /// A `shared.open_place`, with the pointer it asked. No event when its connection ends.
@@ -417,6 +420,7 @@ pub(super) fn handle_response_frame(
             PendingKind::PlutoOpen => on_pluto_open(frame, &emit),
             PendingKind::VideoOpen => on_video_open(frame, &emit),
             PendingKind::DocsOpen { slot } => on_docs_open(frame, &emit, slot),
+            PendingKind::ProjectsPage => on_projects_page(frame, &emit),
             PendingKind::PageReply { handle } => on_page_reply(frame, &emit, handle),
             PendingKind::QuartoOpen => on_quarto_open(frame, blob, &emit),
             PendingKind::SelectionSet { req } => on_selection_set(frame, &emit, req),

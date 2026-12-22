@@ -531,6 +531,8 @@ pub enum IncomingEvt {
         slot: sot_protocol::PageSlot,
         result: Result<String, String>,
     },
+    /// A `projects.page`'s reply (`ops/pages.rs`): the address of the daemon's own Projects page, or why there is none.
+    ProjectsPage { reply: ProjectsPageReply },
     /// `page.reply` reply, about the session `handle` the confirmed reply was for. `outcome` is the daemon's word
     /// (`sent`, `refused`, `not_ready`, `not_free`, `typed_not_sent`, `unknown`) and `detail` its reason; an error
     /// reply comes as outcome `error` with its message, and the unknown-op answer of a daemon that predates the op as

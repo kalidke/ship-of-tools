@@ -1,4 +1,4 @@
-//! pluto.open, video.open, docs.open, page.reply, quarto.open: the requests (send_<op>: write the frame, then record its PendingKind).
+//! pluto.open, video.open, docs.open, projects.page, page.reply, quarto.open: the requests (send_<op>: write the frame, then record its PendingKind).
 //! Their replies (on_<op>: the reply frame becomes an IncomingEvt).
 
 use super::*;
@@ -66,6 +66,28 @@ pub(crate) async fn send_docs_open<W: AsyncWrite + Unpin>(
     )
     .await?;
     pending.insert(id, PendingKind::DocsOpen { slot });
+    Ok(())
+}
+
+/// What a `projects.page` came to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum ProjectsPageReply {
+    /// The loopback URL of the daemon's own Projects page, the same one at each ask while its grant lives.
+    Granted(String),
+    /// The daemon is older than the op (its generic unknown-op answer, `is_unsupported`): it has no Projects page.
+    Unsupported,
+    /// Any other error reply, or an answer that does not parse, in words.
+    Refused(String),
+}
+
+pub(crate) async fn send_projects_page<W: AsyncWrite + Unpin>(
+    mut tx: W,
+    pending: &mut HashMap<u64, PendingKind>,
+    id: u64,
+) -> Result<()> {
+    tracing::info!(id, "→ projects.page");
+    pending.insert(id, PendingKind::ProjectsPage);
+    codec::write_frame(&mut tx, &Frame::req(id, op::PROJECTS_PAGE, serde_json::json!({})), None).await?;
     Ok(())
 }
 
@@ -187,6 +209,21 @@ pub(crate) fn on_docs_open(
     } else {
         emit(IncomingEvt::DocsSlotOpened { slot, result });
     }
+}
+
+pub(crate) fn on_projects_page(frame: Frame, emit: &impl Fn(IncomingEvt)) {
+    let payload = frame.payload;
+    let reply = if is_unsupported(&frame.op, &payload) {
+        ProjectsPageReply::Unsupported
+    } else if let Some(error) = payload.get("error").and_then(|v| v.as_str()) {
+        ProjectsPageReply::Refused(error.to_string())
+    } else {
+        match serde_json::from_value::<DocsOpenRes>(payload) {
+            Ok(r) => ProjectsPageReply::Granted(r.url),
+            Err(e) => ProjectsPageReply::Refused(format!("the daemon's answer to projects.page could not be read: {e}")),
+        }
+    };
+    emit(IncomingEvt::ProjectsPage { reply });
 }
 
 pub(crate) fn on_page_reply(

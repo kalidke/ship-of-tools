@@ -338,6 +338,11 @@ pub mod op {
     /// SSH-forwards the port. Full CSS/JS/sub-page fidelity, unlike `o`'s
     /// single-file file:// open. ADR 0024.
     pub const DOCS_OPEN: &str = "docs.open";
+    /// A window asks for the address of the Projects page that came with this daemon's release. Payload `{}`: every
+    /// member of a request is ignored, so no request names the page or its rights. Reply [`crate::ops::DocsOpenRes`], or
+    /// `{"error": <words>, "code"}` with `not_a_window`, `page_missing`, `rights_server_down` or `rng_unavailable`.
+    /// Asking again answers the address held.
+    pub const PROJECTS_PAGE: &str = "projects.page";
     /// Render a Quarto/markdown doc to a self-contained HTML and return the
     /// bytes for the frontend to open in the OS browser (via a local temp
     /// file — same path as a `text/html` preview's `o`). `execute` selects the

@@ -75,7 +75,7 @@ pub(crate) use self::{
     ops::{
         AccountInfo, ChatEvt, ChatPicture, ChatReply, ConceptWriteResult, DefinitionInfo, DirCreateResult, DirEntry,
         FileDeleteResult, FileWriteResult, MarkdownToken, MethodInfo, ReplRunFileInfo,
-        OpenPlaceReply, PageWordsReply, ProjectNode, ProjectPlace, ProjectsRead, ScanModule, ScanType, SelectionReply, SharedProjectsReply, WorkspaceCreatedInfo, WorkspaceDestroyedInfo, WorkspaceInfo, WorkspacePlacedInfo,
+        OpenPlaceReply, PageWordsReply, ProjectNode, ProjectPlace, ProjectsPageReply, ProjectsRead, ScanModule, ScanType, SelectionReply, SharedProjectsReply, WorkspaceCreatedInfo, WorkspaceDestroyedInfo, WorkspaceInfo, WorkspacePlacedInfo,
     },
     request::{CropFor, OutgoingReq, ResultAttemptId, ResultTreeRequest},
 };
