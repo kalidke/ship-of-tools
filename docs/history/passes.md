@@ -4656,7 +4656,9 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       away and came back; the Terminal drawer with a clean status line, and a new shell at its next opening after its
       shell had ended; the home page's key from the page; formulas in a table's cells; and a formula with a mistake shown
       as its source. No session has operated the merged window through a whole list, as the two runs above did.
-    - GATE: to be filled.
+    - The whole local gate was green on 73984627f, the records commit on top of the merge, at 04:26 on 2026-12-22 (398 s):
+      both of its verdicts passed, the test jobs' and the user-manager suites'. The page's worked cases ran in it with the
+      daemon's unit tests. It compiles the tests that need a display and does not run them.
     - The times of the builds were not kept. Not proven: any person's use; anything of the branch on Windows or macOS past
       compiling, but for what the records above name; the real server of the shared workspace; and a real agent in a
       project's chat.
