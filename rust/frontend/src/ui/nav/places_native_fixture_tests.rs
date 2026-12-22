@@ -244,6 +244,8 @@ impl State {
                 s.overview_cursor(RUN3)?;
                 s.projects_arrow(event_loop, NamedKey::ArrowLeft);
                 ensure!(!s.projects_rows().iter().any(|r| r.contains("notes.txt")), "Left left the listing: {:?}", s.projects_rows());
+                let right = s.bindings.first_label(crate::ui::input::keybindings::Action::NavExpand);
+                ensure!(s.places_label(RUN3) == format!("/srv/data/run3 · opened; {right} lists it"), "the closed place says {:?}", s.places_label(RUN3));
                 ensure!(asked(w, 0).is_empty(), "Left asked the hub");
                 s.projects_arrow(event_loop, key);
                 let sent = asked(w, 0);
@@ -298,6 +300,9 @@ impl State {
             ensure!(!s.projects_rows().iter().any(|r| r.contains("a#1.txt")), "the earlier listing was kept: {:?}", s.projects_rows());
             s.places_listed(w, &raw, Err("the folder is gone".into()))?;
             ensure!(s.places_label(RAW) == "raw · could not be read: the folder is gone", "the refused folder says {:?}", s.places_label(RAW));
+            s.overview_cursor(RAW)?;
+            s.projects_arrow(event_loop, NamedKey::ArrowLeft);
+            ensure!(s.places_label(RAW) == "raw", "the refused folder closed says {:?}", s.places_label(RAW));
             // A place's listing asks nothing the Files tree asks, and the Files tree is as it was.
             s.enter_mode(Mode::Files);
             ensure!(s.projects_rows() == files, "the chat's Files tree changed: {files:?} then {:?}", s.projects_rows());

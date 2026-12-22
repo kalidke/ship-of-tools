@@ -174,9 +174,10 @@ impl Places {
         self.listings.get_mut(&key).map(|held| *held = Some(reply)).is_some()
     }
 
-    /// Drops the listing of every folder with no open row among `rows`.
-    pub(in crate::ui) fn keep_open(&mut self, rows: &[TreeRow]) {
-        let open: HashSet<(&str, &str)> = rows.iter().filter(|r| r.expanded).filter_map(|r| listed_as(&r.node)).map(|(_, ws, node)| (ws, node)).collect();
+    /// Drops the listing of every folder none of `rows` shows with its row in `open`. Asked before the rows are made again, so a
+    /// row just closed says at once what it says closed.
+    pub(in crate::ui) fn keep_open(&mut self, rows: &[TreeRow], open: &HashSet<String>) {
+        let open: HashSet<(&str, &str)> = rows.iter().filter(|r| open.contains(&r.node.id)).filter_map(|r| listed_as(&r.node)).map(|(_, ws, node)| (ws, node)).collect();
         self.listings.retain(|(ws, node), _| open.contains(&(ws.as_str(), node.as_str())));
     }
 

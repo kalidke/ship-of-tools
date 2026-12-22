@@ -2601,7 +2601,9 @@ with its test:
     Enter send nothing and the status line names the chord, or says of a type that does not open that it does not. Test:
     `right_on_an_opened_place_lists_it_again_and_on_one_not_opened_says_how_to_open_it`.
   - A folder's listing is a request of its own (`OutgoingReq::PlaceChildren`), asked at each open of its row, held while a row
-    of it is open and dropped at the close (a late reply too), so the chat's Files tree never sees it. Each entry is a row
+    of it is open and dropped at the close (a late reply too), so the chat's Files tree never sees it. A close makes the mode's rows
+    again (`collapse_selected_row`), from the rows left open (`Places::keep_open`), so a closed place says at once which key lists it
+    (`right_on_an_opened_place_lists_it_again_and_on_one_not_opened_says_how_to_open_it`). Each entry is a row
     (kind `place_entry`, id the parent row's, `/` and the hub's node id whole, escaped; payload `host`, `workspace_id`,
     `node_id`). The row with which the hub ends a listing it cut (files' contract) is drawn as the others and previews
     nothing (`the_cursors_row_is_read_whole_whatever_it_is_of_and_a_cut_listings_last_row_previews_nothing`). Test: `a_places_folders_open_by_their_own_listing_and_leave_the_files_tree_alone`.

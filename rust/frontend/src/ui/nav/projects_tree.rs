@@ -109,6 +109,7 @@ impl State {
         self.say_let_go(unlisted, ", no computer lists it now");
         let facts = self.hub_facts();
         self.projects.places().see(facts);
+        self.projects.places().keep_open(self.nav.tree().rows(), &open);
         let cursor = self.projects_cursor_id();
         self.nav.install_projects(self.projects.rows(&hub, &open, computers.clone()));
         // A row showing collapsed keeps its collapse through an install, so each row a select opens is marked open in what
@@ -116,7 +117,6 @@ impl State {
         while self.nav.mark_all_expanded(open_more) {
             self.nav.install_projects(self.projects.rows(&hub, &open, computers.clone()));
         }
-        self.projects.places().keep_open(self.nav.tree().rows());
         self.projects.cursor_carried(&cursor, self.projects_cursor_id());
         if let Some(n) = self.nav_cursor.take_initial_selection() {
             self.nav.select_clamped(n);

@@ -141,6 +141,8 @@ impl State {
         if !self.nav.collapse_selected() {
             return false;
         }
+        // A closed place's row says another thing than an open one's; no other mode's rows are made again here.
+        self.rebuild_projects_tree();
         if let (Some(id), Some(target)) = (collapsed_id, self.reveal.target()) {
             // A ROOT id is `<mode>:` with an EMPTY rest ("files:") — not
             // merely ends-with-':' (codex round 4: a directory literally
