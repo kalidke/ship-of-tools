@@ -4433,8 +4433,8 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       in this record.
       Not proven: the Windows view's half, which is compiled and has not run on Windows, with a desktop test no one has
       run; a real person's desktop, a window drawn by hardware, and macOS.
-- Projects mode on the branch `line/0.8`, 2026-12-21, 87 commits and two merges of `main`, not on `main`: the record so
-    far. Several builders worked from written briefs, a piece in one or two halves (the daemon's and the window's), and
+- Projects mode on the branch `line/0.8`, 2026-12-21, 87 commits and two merges of `main`, not on `main`: the record up
+    to 5c7830fb2. Several builders worked from written briefs, a piece in one or two halves (the daemon's and the window's), and
     five reviews read the pieces, each by one reviewer who ran probes and broken versions of the code. The branch left
     `main` at 2b0f458db and holds it up to 0691cf87f. The times of the builds, the reviews and the moves were not kept.
     - The pieces, in the order they stand on the branch, each range from its first commit to its last. The hub's read of
@@ -4466,13 +4466,15 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       (14a23896f). No session is left in Projects mode (4380265be), which took out the entry by a switch of session that
       an overview fix had added (75e77e5fe). And `main`'s event for a click into a page serves the overview's page as it
       serves the preview's (baeff26e5).
-    - The checks on the tip, 5c7830fb2, as the builders reported them, none failing: the window's unit tests, 1,809; the
+    - The checks on 5c7830fb2, as the builders reported them, none failing: the window's unit tests, 1,809; the
       daemon's whole unit suite, 2,061, and every daemon integration target; platform 248, wire 225 and shared 150; the
       State fixtures under a virtual display, 181 of 181; the lints; and the Windows and macOS cross-checks. The hosted
       Rust run at the first merge of `main` (e04299195), which holds the tree and the widget with their fixes, was green
       on every job; the one before it, at f2a8bd83a, had failed on Windows and macOS in a test that bounded the tree's
-      cost by a time, which dcfed7474 replaced with a bound on its growth. No hosted run of a later commit is in this
-      record.
+      cost by a time, which dcfed7474 replaced with a bound on its growth. The whole local gate then run at 5c7830fb2
+      failed on that bound's second test alone, since both still compared measured times; bece8894f, the commit after it,
+      compares counts of steps (PROJECT-TREE-GROWTH-TEST-MEASURED-TIME, Closed). No hosted run of a later commit than
+      e04299195 is in this record.
     - Not proven: any person's use; a window of the branch on Windows or macOS, where what came after the first merge is
       compiled only, but for the two Windows desktop tests of the web view named in its contract; and a mount that stops
       answering, for which the tests hold a stand-in. Built and not on the branch: the overview showing the page that ships with a
