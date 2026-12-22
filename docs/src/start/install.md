@@ -47,8 +47,10 @@ the role explicitly:
 Plus `--version vX.Y.Z` to pin a release (default: latest), `--prefix <dir>` to
 relocate the install, `--no-service` on backend roles when something else
 supervises `sotd`,
-`--hub <ssh-alias>` to copy the hub's `~/.config/sot/hosts.toml` to this
-machine first (for a machine that does not share the hub's home directory),
+`--hub <hub-name>` to copy the hub's `~/.config/sot/hosts.toml` to this
+machine first (for a machine that does not share the hub's home directory; the
+name must be the one that file gives the hub, and ssh here must reach the hub by
+it),
 and `--force-role-change` (see the next section).
 
 If `~/.config/sot/hosts.toml` already names this host, that entry decides

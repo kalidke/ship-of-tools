@@ -4559,7 +4559,7 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
       a file fetched by another name than its hub's is refused, where a pair's window had been moved to the other name. Of
       the six it keeps the far side's words shown as one bounded line and two corrected messages. bf5f241c3 reads the topology
       once per start of a launcher, after any build. The fault's own case, a computer with a daemon alone, and the
-      launcher's count of syncs were red before. Neither commit was in a review. This part shows nothing in a window.
+      launcher's count of syncs were red before. Both were read last, as told below. This part shows nothing in a window.
     - Before this landing a session operated the window of the landing before it, built from its last product commit: 55
       things seen working, 1 seen wrong, the terminal's, which this landing closes, and 4 not seen.
     - Six commits joined the stack after the thirteen and their record. 02526b092 starts the Terminal drawer's shell in the
@@ -4583,8 +4583,16 @@ the trial: Sonnet arm is the `implementer-high` role as defined, Opus arm the sa
     - Closed with no change: PREVIEW-TABLES-FIRST-VIEW-SHAPES-ALL. The one frame of 24 to 83 ms at the first view of a page
       with large tables stays, against a layout that would move over several frames, as the maintaining session decided on
       2026-12-22, the maintainer having left the decision to it.
-    - GATE: to be filled.
+    - One reading, on 2026-12-22, of what no reviewer had read: the pair's two commits, the Terminal drawer's folder and the
+      status words, the session list's line, filed mail, and 6b05be010. The reviewer ran a probe of each on Linux, against
+      a copy with the product change alone undone: each does what it says and none broke what had worked. The launcher's
+      PowerShell was read, not run. It corrected three sentences of the records, the manual's on typing a date among them,
+      and left HUB-FLAG-WORDS-STILL-SAY-ALIAS.
+    - The whole local gate was green on 3bad6f9b1, the records commit on top of the twenty, at 06:35 on 2026-12-22 (112
+      jobs, 470 s), and so were the user-manager tests. An earlier whole run on the same commit, in another clone while the
+      computer's load was 50 to 75, was red in one job, the Julia REPL's tests ("one signal stops code with a
+      safepoint"); two runs of that suite after it were green, and the landing changes no Julia code.
     - The times of the briefs, the builds and the reviews were not kept, so this record gives no minutes. Not proven: Windows,
       where the terminal and the Rust of the pair are compiled alone, the PowerShell has been neither parsed nor run and the
-      web view, which is other code, was not looked at; macOS, compiled alone; a real Codex or Claude Code session, or two
-      windows on one session at once, at a terminal made shorter; a real ssh login; and a real desktop.
+      web view, which is other code, was not looked at; macOS, compiled alone; in the window, a real Codex or Claude Code
+      session, or two windows on one session at once, at a terminal made shorter; a real ssh login; and a real desktop.

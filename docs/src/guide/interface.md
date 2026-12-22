@@ -403,7 +403,7 @@ height to closed, and pressing another swaps it in place.
 
 `Ctrl+t` opens the Terminal drawer, a shell on the computer the window runs on. The shell starts in the project folder of
 the session the window shows at that moment. If that session runs on another computer, if its folder is not there, or if no
-session is shown, the shell starts in your home folder. There is one shell for the whole window: it does not follow you to
+session is shown yet, as where the drawer opens with the window, the shell starts in your home folder. There is one shell for the whole window: it does not follow you to
 another session, so after a switch the drawer shows the same shell in the same folder, and you `cd` to go elsewhere.
 
 When the shell ends (`exit`, or `Ctrl+d` at its prompt), the drawer keeps its last screen and the status line says that
