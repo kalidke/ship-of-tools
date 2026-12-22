@@ -2506,6 +2506,8 @@ with its test:
   `the_overview_never_comes_up_over_a_pane_that_has_the_keys` (in `nav/overview_panes_native_fixture_tests.rs`, as the tests of the panes under
   the overview are, in a layout with an agent pane: the shown session's connection down and up, on the hub and on another computer, an edit in
   the preview, the grant arriving while the person types),
+  `the_shown_sessions_row_moving_does_not_put_the_overview_over_its_agent_pane` (in `nav/placing_native_fixture_tests.rs`: another window places
+  the session, its project leaves the hub's list and comes back, the hub's first answer comes late),
   `with_the_projects_row_closed_a_switch_and_a_sentence_reach_the_shown_session`,
   `under_the_overview_no_key_reaches_the_hidden_edit_or_the_hidden_agent`,
   `the_page_is_told_where_the_keys_are_in_the_frame_that_moves_them`, `the_address_says_keys_exactly_while_the_page_has_them`,

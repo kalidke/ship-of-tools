@@ -907,6 +907,69 @@ impl State {
             Ok(())
         })
     }
+
+    /// The overview does not come up over the agent pane a person types in when the shown session's row moves away beneath the
+    /// cursor: another window places the session, the hub's first answer lists it under its project, its project leaves the
+    /// hub's list and comes back. The keys stay in the agent pane, where the next letter goes.
+    #[allow(dead_code, reason = "runs only inside the native App fixtures, which hold the event loop")]
+    pub(in crate::ui) fn the_shown_sessions_row_moving_does_not_put_the_overview_over_its_agent_pane(&mut self, event_loop: &ActiveEventLoop) -> anyhow::Result<()> {
+        self.placing_wired(|s, w, _made| {
+            // a text size at which the fixtures' small window has the columns for the preview and the agent pane side by side
+            let scale = s.canvas.text_scale_mult();
+            s.apply_text_scale(0.5);
+            let result = (|| {
+                let typing = |s: &mut State| -> anyhow::Result<()> {
+                    s.projects_follow_shown_session();
+                    s.set_focus(PaneFocus::Llm);
+                    s.redraw()?;
+                    ensure!(s.overview_cells().1 && !s.overview_shown(), "the agent pane is not beside the preview, or is covered already: {:?}", s.pane_rects.llm);
+                    Ok(())
+                };
+                let kept = |s: &mut State, when: &str, from: &str| -> anyhow::Result<()> {
+                    s.redraw()?;
+                    s.redraw()?;
+                    ensure!(!s.nav.tree().rows().iter().any(|r| r.node.id == from), "{when}: the row did not move, so nothing is tried");
+                    ensure!(!s.overview_shown() && s.focus_prompts.focus() == PaneFocus::Llm, "{when}: the overview is over the agent pane, the cursor on {}, the keys in {:?}", s.projects_cursor(), s.focus_prompts.focus());
+                    let to_program = s.held_press.to_program;
+                    s.placing_type(event_loop, "x");
+                    ensure!(s.held_press.to_program == to_program + 1, "{when}: the next letter did not go to the agent");
+                    Ok(())
+                };
+                let placed = |s: &mut State| s.on_workspaces(A.to_string(), vec![session("alpha", Some("cinder"))]);
+
+                typing(s)?;
+                let from = s.projects_cursor();
+                placed(s);
+                kept(s, "another window placed it", &from)?;
+
+                typing(s)?;
+                let from = s.projects_cursor();
+                let mut without = answer();
+                without.revision = 10;
+                for node in ["atlas", "beacon"] {
+                    without.nodes.get_mut(node).unwrap().parts.clear();
+                }
+                without.nodes.remove("cinder");
+                s.projects_told(w, A, SharedProjectsReply::Tree(without))?;
+                kept(s, "its project left the list", &from)?;
+
+                typing(s)?;
+                let from = s.projects_cursor();
+                s.projects_told(w, A, SharedProjectsReply::Tree(ProjectsRead { revision: 11, ..answer() }))?;
+                kept(s, "its project came back", &from)?;
+
+                // the hub's first answer, which comes after the person went to a session that is placed
+                s.projects = Default::default();
+                s.rebuild_projects_tree();
+                typing(s)?;
+                let from = s.projects_cursor();
+                s.projects_told(w, A, SharedProjectsReply::Tree(answer()))?;
+                kept(s, "the hub's first answer", &from)
+            })();
+            s.apply_text_scale(scale);
+            result
+        })
+    }
 }
 
 /// The platform's primary modifier.

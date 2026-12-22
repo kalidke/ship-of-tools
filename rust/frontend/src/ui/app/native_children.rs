@@ -209,6 +209,7 @@ impl ApplicationHandler for FixturesDriver {
             ("the_start_questions_answer_is_not_sent_to_a_hub_that_has_gone", State::the_start_questions_answer_is_not_sent_to_a_hub_that_has_gone),
             ("escape_with_a_session_held_leaves_the_previews_selection", State::escape_with_a_session_held_leaves_the_previews_selection),
             ("a_held_session_is_not_placed_by_a_daemon_that_has_come_to_keep_no_projects", State::a_held_session_is_not_placed_by_a_daemon_that_has_come_to_keep_no_projects),
+            ("the_shown_sessions_row_moving_does_not_put_the_overview_over_its_agent_pane", State::the_shown_sessions_row_moving_does_not_put_the_overview_over_its_agent_pane),
             ("a_place_opens_as_its_files_with_the_projects_chat_in_the_agent_pane", State::a_place_opens_as_its_files_with_the_projects_chat_in_the_agent_pane),
             ("right_on_an_opened_place_lists_it_again_and_on_one_not_opened_says_how_to_open_it", State::right_on_an_opened_place_lists_it_again_and_on_one_not_opened_says_how_to_open_it),
             ("a_places_folders_open_by_their_own_listing_and_leave_the_files_tree_alone", State::a_places_folders_open_by_their_own_listing_and_leave_the_files_tree_alone),
