@@ -297,7 +297,7 @@ fn a_new_request_goes_only_for_mail_not_yet_asked_for() {
     const OTHER: &str = "dddddddd-1111-4222-8333-444444444444";
     let t0 = Instant::now();
     let asked = Asked { thread: THREAD.into(), line: 3, at: t0, refused: false };
-    let mail = |unread, fresh| Scan { total: 3 + fresh, unread, fresh };
+    let mail = |unread, fresh| Scan { total: 3 + fresh, unread, fresh, filed: None };
     let v = |s: &Scan, prior: Option<&Asked>, thread: Option<&str>, now| verdict(s, prior, &|| thread.map(str::to_string), now);
     assert_eq!(v(&mail(3, 3), None, Some(THREAD), t0), Verdict::Ask);
     assert_eq!(v(&mail(0, 0), None, Some(THREAD), t0), Verdict::Clear);

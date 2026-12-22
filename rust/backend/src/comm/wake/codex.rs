@@ -136,8 +136,10 @@ pub(crate) fn not_woken_by_mail(state_dir: &Path) -> bool {
 /// the launcher a Codex leg runs (agents' recipe), in the row's folder, under the daemon's environment without the
 /// nesting variables: what a leg inherits before its row's pairs, so the same login (a Codex row has no named account)
 /// and no mail identity or selection of the row's.
-fn look(home: &Path, handle: &str, state_dir: &Path, cwd: &Path, prior: Option<Asked>) -> Look {
+fn look(home: &Path, handle: &str, row: &crate::rows::Workspace, state_dir: &Path, prior: Option<Asked>) -> Look {
     let s = scan(home, handle, prior.as_ref().map_or(0, |p| p.line));
+    row.note_mail(s.filed);
+    let cwd = row.project_root.as_path();
     let judge = |thread: &dyn Fn() -> Option<String>| verdict(&s, prior.as_ref(), thread, Instant::now());
     // The cheap comparison can only hold an already announced batch. A request always needs the fresh read below.
     match judge(&|| binding_for(state_dir, false, None).ok()) {
@@ -185,7 +187,7 @@ pub(super) struct Rows {
 }
 
 impl Rows {
-    pub(super) async fn tick(&mut self, home: &Path, handle: &str, state_dir: PathBuf, cwd: PathBuf) {
+    pub(super) async fn tick(&mut self, home: &Path, handle: &str, state_dir: PathBuf, row: std::sync::Arc<crate::rows::Workspace>) {
         if self.flying.get(handle).is_some_and(|look| !look.is_finished()) {
             return;
         }
@@ -195,7 +197,7 @@ impl Rows {
             sot_platform::hold_point_async!("comm.wake.looked", handle);
         }
         let (home, h, prior) = (home.to_path_buf(), handle.to_string(), self.asked.get(handle).cloned());
-        self.flying.insert(handle.to_string(), tokio::task::spawn_blocking(move || look(&home, &h, &state_dir, &cwd, prior)));
+        self.flying.insert(handle.to_string(), tokio::task::spawn_blocking(move || look(&home, &h, &row, &state_dir, prior)));
     }
 
     fn settle(&mut self, handle: &str, look: Look) {

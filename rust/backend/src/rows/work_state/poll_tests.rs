@@ -53,21 +53,21 @@ fn a_rows_input_time_alone_publishes_a_change_even_with_no_registry() {
     let rows = rows();
     let shown = |state: &str| Some(project(&rows, Some(&agents("hostA", state, "1")), "hostA"));
     let mut seen = Seen::default();
-    assert!(!changed(&mut seen, shown("idle"), typed_of(&rows)), "the first tick has nothing to compare with");
-    assert!(!changed(&mut seen, shown("idle"), typed_of(&rows)), "nothing moved");
+    assert!(!changed(&mut seen, shown("idle"), given_of(&rows)), "the first tick has nothing to compare with");
+    assert!(!changed(&mut seen, shown("idle"), given_of(&rows)), "nothing moved");
     rows[0].note_input(100);
-    assert!(changed(&mut seen, shown("idle"), typed_of(&rows)), "the row's input time moved");
-    assert!(!changed(&mut seen, shown("idle"), typed_of(&rows)), "told once");
+    assert!(changed(&mut seen, shown("idle"), given_of(&rows)), "the row's input time moved");
+    assert!(!changed(&mut seen, shown("idle"), given_of(&rows)), "told once");
     rows[0].note_input(200);
-    assert!(changed(&mut seen, None, typed_of(&rows)), "the input time moved on a tick whose registry could not be read");
-    assert!(!changed(&mut seen, None, typed_of(&rows)), "an unreadable registry alone is no change");
-    assert!(changed(&mut seen, shown("working"), typed_of(&rows)), "a state change is compared with the last tick that read");
+    assert!(changed(&mut seen, None, given_of(&rows)), "the input time moved on a tick whose registry could not be read");
+    assert!(!changed(&mut seen, None, given_of(&rows)), "an unreadable registry alone is no change");
+    assert!(changed(&mut seen, shown("working"), given_of(&rows)), "a state change is compared with the last tick that read");
     // A daemon that never had a registry.
     let mut seen = Seen::default();
-    assert!(!changed(&mut seen, None, typed_of(&rows)));
+    assert!(!changed(&mut seen, None, given_of(&rows)));
     rows[0].note_input(300);
-    assert!(changed(&mut seen, None, typed_of(&rows)), "typing is told with no registry at all");
-    assert!(!changed(&mut seen, None, typed_of(&rows)));
+    assert!(changed(&mut seen, None, given_of(&rows)), "typing is told with no registry at all");
+    assert!(!changed(&mut seen, None, given_of(&rows)));
 }
 
 #[test]
@@ -82,4 +82,29 @@ fn the_wakes_withheld_mark_alone_refreshes_the_list() {
     assert_ne!(marked, project(&rows, Some(&entry), "here"), "a new reason is told too");
     rows[0].set_mail_withheld(None);
     assert_eq!(before, project(&rows, Some(&entry), "here"));
+}
+
+/// Mail's filing time moves a row and is told once: the next looks find the same line and say the same time, and a read
+/// inbox still holds it. It stands beside the input time, which a report older than the mail does not undo.
+#[test]
+fn mail_filed_to_a_row_publishes_one_change_and_moves_it_once() {
+    let rows = rows();
+    let stamp = crate::comm::registry::registry::iso8601_utc_from_secs;
+    let created = u64::try_from(rows[0].created).unwrap();
+    let mut seen = Seen::default();
+    rows[0].note_input(created + 10);
+    changed(&mut seen, None, given_of(&rows));
+    rows[0].note_mail(Some(created + 20));
+    assert!(changed(&mut seen, None, given_of(&rows)), "the mail moved the row");
+    assert_eq!(rows[0].active_at(""), stamp(created + 20));
+    rows[0].note_mail(Some(created + 20));
+    rows[0].note_mail(None);
+    rows[0].note_input(created + 15);
+    assert!(!changed(&mut seen, None, given_of(&rows)), "one mail told twice");
+    assert_eq!(rows[0].active_at(""), stamp(created + 20));
+    // The line was cut back: the look finds the one before it.
+    rows[0].note_mail(Some(created + 5));
+    assert_eq!(rows[0].active_at(""), stamp(created + 15));
+    rows[0].note_input(created + 30);
+    assert_eq!(rows[0].active_at(""), stamp(created + 30), "typing after the mail");
 }

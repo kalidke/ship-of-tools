@@ -142,6 +142,9 @@ pub struct Workspace {
     /// The unix second this row's terminal last took typed input, as its supervisor reported it; 0 while none was
     /// reported. Never persisted; written only by the observer ([`Workspace::note_input`]), with each report's.
     input_at: std::sync::atomic::AtomicU64,
+    /// The unix second mail was last filed to this row's handle, 0 while none is known. Never persisted: the inbox has
+    /// it. Written only by the wake's look at that inbox ([`Workspace::note_mail`]).
+    mail_at: std::sync::atomic::AtomicU64,
     /// `Some(token)` for exactly as long as a watchdog task owns
     /// restarting this row's own daemon-spawned child. An OWNERSHIP
     /// TOKEN, not an identity: every read is `is_some()` plus a

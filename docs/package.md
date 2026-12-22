@@ -746,10 +746,9 @@ first frame, PREVIEW-DOCUMENT-RESHAPED-AT-EVERY-ARRIVAL). Also on `main` past th
 2026-11-22 and used by him on the candidate (a new session started first, and typing into a later one moved it up): a new session starts first in the session strip's recent order, and a session
 with no agent is placed by its creation where it sorted last; typing into any session's terminal, by a person or by
 another session, moves it, at most 10 s behind, where what a program prints does not
-(RECENT-ORDER-LEAVES-SESSIONS-WITHOUT-AN-AGENT, Closed; mail moves a session only through what follows it, the
-wake's typed line for an idle Claude session or the turn a Codex session's queue request starts, the second by the
-code and not seen in a live row, so mail to a busy session or with a refused wake moves none,
-MAIL-ALONE-MOVES-NO-SESSION, open); and, on `main` since 2026-11-26 and used by the maintainer on the fourth
+(RECENT-ORDER-LEAVES-SESSIONS-WITHOUT-AN-AGENT, Closed); on `main` since 2026-12-22, used by no person, mail filed to
+a session by another session or by the chat moves it too, whatever it is doing, where mail had moved it only through a
+line typed or a turn begun for it (MAIL-ALONE-MOVES-NO-SESSION, Closed; not seen in a window's strip); and, on `main` since 2026-11-26 and used by the maintainer on the fourth
 candidate, at a window on Windows, where he reported that they work, two
 keys, `Ctrl+Alt+ArrowLeft` and `Ctrl+Alt+ArrowRight`, switch the window to the first and to the last session of the
 shown session's computer in the session strip, in the order the strip shows (the maintainer asked that day for

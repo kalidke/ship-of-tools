@@ -214,6 +214,11 @@ Waking:
   one line per new batch and one more if the mail is still unread ten minutes later. The daemon does this, not the
   window, so a closed window leaves no row deaf and several windows do not type twice. A Windows box's daemon holds its
   own link to the hub, so its rows receive with the window closed.
+- Mail filed to a session is activity in it, whatever the wake then does: each look tells the row when its newest
+  counted line was filed (`Scan::filed`, `Workspace::note_mail`), first thing and for every capsule row with a declared
+  handle, one the wake cannot type into included. Rows owns what it means for the window's recent order (its
+  Activity, with the limits and tests); the filing itself tells rows nothing, since the process that files is often not
+  the daemon that holds the row.
 - What a wake types into: only a Ready capsule row running Claude Code whose screen is a free prompt and holds still:
   the cursor at the start of the main input line, the prompt glyph and its no-break space with nothing but blanks
   after it (a dim cell reads blank: Claude Code draws its suggestion dim), that line alone between the input box's two

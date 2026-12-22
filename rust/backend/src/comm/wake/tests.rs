@@ -12,7 +12,7 @@ fn batches() {
     let t0 = Instant::now();
     let later = t0 + Duration::from_secs(601);
     let w = Woken { line: 3, at: t0, enter_owed: false, run: "r".into() };
-    let mail = |unread, fresh| Scan { total: 3, unread, fresh };
+    let mail = |unread, fresh| Scan { total: 3, unread, fresh, filed: None };
     // After a restart the map is empty: unread mail is a new batch.
     assert_eq!(decide(&mail(3, 3), None, t0), Decision::Wake);
     // One batch, one wake: nothing fresh, not yet ten minutes.
@@ -40,7 +40,7 @@ fn batches() {
 fn an_owed_enter_outlives_the_mail() {
     let t0 = Instant::now();
     let owed = Woken { line: 3, at: t0, enter_owed: true, run: "r".into() };
-    let read = Scan { total: 3, unread: 0, fresh: 0 };
+    let read = Scan { total: 3, unread: 0, fresh: 0, filed: None };
     assert_eq!(decide(&read, Some(&owed), t0), Decision::Complete);
     assert_eq!(decide(&read, Some(&owed), t0 + REPEAT_AFTER * 3), Decision::Complete);
     assert_eq!(decide(&read, Some(&Woken { enter_owed: false, ..owed.clone() }), t0), Decision::Clear);
@@ -54,7 +54,7 @@ fn an_empty_box_ends_the_debt_only_with_the_mail_read_and_repeat_after_past() {
     let t0 = Instant::now();
     let later = t0 + REPEAT_AFTER;
     let owed = Woken { line: 3, at: t0, enter_owed: true, run: "r".into() };
-    let (read, unread) = (Scan { total: 3, unread: 0, fresh: 0 }, Scan { total: 3, unread: 3, fresh: 0 });
+    let (read, unread) = (Scan { total: 3, unread: 0, fresh: 0, filed: None }, Scan { total: 3, unread: 3, fresh: 0, filed: None });
     assert!(line_gone(&read, Some(&owed), Some(LINE_NOT_SHOWN), later));
     assert!(!line_gone(&read, Some(&owed), Some(LINE_NOT_SHOWN), later - Duration::from_secs(1)));
     assert!(!line_gone(&unread, Some(&owed), Some(LINE_NOT_SHOWN), later));

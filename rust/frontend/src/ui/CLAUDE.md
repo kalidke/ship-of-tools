@@ -261,7 +261,7 @@ The remaining concepts below still reach shared fields through `impl State` bloc
   Stable host blocks, in `ordered_hosts` order, are sorted by a `StripOrder`, default `State`: rank blocked, badge,
   done, working, waiting, rest, then newest stamp, pinning the selection's previous slot. `Alphabetical` sorts a block
   by shown label without case, then slug, with no pin. `Recent` sorts by each row's newest last activity, the
-  listing's `active_at` (rows' rule: the newest of the row's creation, its last typed input and its work-state stamp; the window computes
+  listing's `active_at` (rows' rule: the newest of the row's creation, its last typed input, the last mail filed to it and its work-state stamp; the window computes
   nothing), and a row whose daemon sent none, one older than the field, by its `agent_status_at`; an unreadable time
   sorts last, and it pins like `State`. So a session new to a listing, whose time is its creation, sorts first unless
   another row's time is in the same second or later (equal times keep their previous order, and a row new to the

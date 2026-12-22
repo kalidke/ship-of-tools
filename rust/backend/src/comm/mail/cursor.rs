@@ -122,6 +122,15 @@ pub(crate) fn counts(line: &[u8], handle: &str) -> bool {
     v.get("to").and_then(|t| t.as_str()) == Some(handle) && v.get("from").and_then(|f| f.as_str()) != Some(handle)
 }
 
+/// When a line that [`counts`] was filed, in seconds since the epoch: its `ts`, when it reads as a stamp.
+pub(crate) fn filed_at(line: &[u8], handle: &str) -> Option<u64> {
+    if !counts(line, handle) {
+        return None;
+    }
+    let v = serde_json::from_slice::<serde_json::Value>(line).ok()?;
+    crate::comm::registry::registry::epoch_of(v.get("ts")?.as_str()?)
+}
+
 /// Writes `read/<h>.cursor`: `<count> <hash of last>`, or `0`. `last` is the line as the reader read it, never read
 /// from the file again, so a line shown and then cut back keeps its own hash. Through a temp file and a rename, so a
 /// reader never sees an empty cursor.

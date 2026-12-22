@@ -179,6 +179,7 @@ impl Workspace {
             phase_cell: Mutex::new(PhaseCell::default()),
             watched: Mutex::new(WatchState::default()),
             input_at: std::sync::atomic::AtomicU64::new(0),
+            mail_at: std::sync::atomic::AtomicU64::new(0),
             watchdog_owner: Mutex::new(None),
             activation_error: Mutex::new(None),
             start_queued: std::sync::atomic::AtomicBool::new(false),
@@ -207,11 +208,11 @@ impl Workspace {
     }
 
     /// The row's last activity, the one statement of the rule (rows' contract, Activity): the newest of its creation,
-    /// the time its terminal last took typed input, and `status_at`, its shown work-state stamp, which counts only
-    /// when it reads as a stamp. In the stamp's form.
+    /// the time it was last typed into or sent mail ([`Workspace::given_at`]), and `status_at`, its shown work-state
+    /// stamp, which counts only when it reads as a stamp. In the stamp's form.
     pub(crate) fn active_at(&self, status_at: &str) -> String {
         let created = u64::try_from(self.created).unwrap_or(0);
-        iso8601_utc_from_secs(created.max(self.input_at()).max(epoch_of(status_at).unwrap_or(0)))
+        iso8601_utc_from_secs(created.max(self.given_at()).max(epoch_of(status_at).unwrap_or(0)))
     }
 
     /// The observer's report of the second the row's terminal last took typed input: the row holds what its
@@ -220,6 +221,15 @@ impl Workspace {
     /// next report.
     pub(crate) fn note_input(&self, at: u64) {
         self.input_at.store(at, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// The wake's look at the row's inbox: when its newest counted line was filed. What the inbox says now replaces what
+    /// it said before, so a line a failed append cut back does not count; an inbox that says nothing (none, or one that
+    /// could not be read) changes nothing.
+    pub(crate) fn note_mail(&self, filed: Option<u64>) {
+        if let Some(at) = filed {
+            self.mail_at.store(at, std::sync::atomic::Ordering::Relaxed);
+        }
     }
 
     /// The comm wake's word on this row's mail: `Some(reason)` while a session at rest has had no wake typed for its unread mail
@@ -236,6 +246,11 @@ impl Workspace {
     /// The unix second the row's terminal last took typed input, 0 when none was reported.
     pub(crate) fn input_at(&self) -> u64 {
         self.input_at.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    /// The unix second the row was last given anything: input typed into its terminal, or mail filed to its handle.
+    pub(crate) fn given_at(&self) -> u64 {
+        self.input_at().max(self.mail_at.load(std::sync::atomic::Ordering::Relaxed))
     }
 
     /// Mutates in place, on the SAME `Arc`, rather than replacing it through `insert`.

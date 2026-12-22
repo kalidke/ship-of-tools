@@ -401,11 +401,65 @@ fn codex_stand_in(row: &Row, ctl: &[&str]) -> PathBuf {
 
 /// Appends one complete inbox line per `(from, to)` pair to `handle`'s inbox, in one write.
 fn append_lines(env: &Env, handle: &str, lines: &[(&str, &str)]) {
+    append_lines_at(env, handle, lines, "2026-01-01T00:00:00Z");
+}
+
+/// [`append_lines`], filed at `ts`. A time past the test's own clock is one only that mail can have given a row.
+fn append_lines_at(env: &Env, handle: &str, lines: &[(&str, &str)], ts: &str) {
     let dir = env.comm_root.join("inbox");
     std::fs::create_dir_all(&dir).expect("mkdir inbox");
-    let text: String = lines.iter().map(|(from, to)| format!("{{\"from\":\"{from}\",\"to\":\"{to}\",\"repo\":\"r\",\"msg\":\"hi\",\"ts\":\"2026-01-01T00:00:00Z\"}}\n")).collect();
+    let text: String = lines.iter().map(|(from, to)| format!("{{\"from\":\"{from}\",\"to\":\"{to}\",\"repo\":\"r\",\"msg\":\"hi\",\"ts\":\"{ts}\"}}\n")).collect();
     let mut f = std::fs::OpenOptions::new().create(true).append(true).open(dir.join(format!("{handle}.jsonl"))).expect("open inbox");
     std::io::Write::write_all(&mut f, text.as_bytes()).expect("append inbox");
+}
+
+/// The row's last activity in the list, which the window's recent order sorts by.
+async fn active_at(row: &mut Row, ws: &str) -> String {
+    let id = row.next_id;
+    row.next_id += 1;
+    let payload = call(&mut row.conn, id, op::WORKSPACE_LIST, serde_json::json!({})).await.payload;
+    find_row(&payload, ws).expect("the row is listed")["active_at"].as_str().expect("its last activity").to_string()
+}
+
+/// Files one line to `handle` at `ts` and returns once the list places the row `ws` at that time.
+async fn mail_moves(row: &mut Row, ws: &str, handle: &str, ts: &str, what: &str) {
+    append_lines_at(&row.env, handle, &[("other", handle)], ts);
+    let deadline = Instant::now() + WAKE_WITHIN;
+    loop {
+        let at = active_at(row, ws).await;
+        if at == ts {
+            return;
+        }
+        assert!(Instant::now() < deadline, "mail filed to {what} at {ts} left it at {at}");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
+/// Filed mail is activity in its session though nothing is typed for it: one at a dialog and one at work are placed at
+/// the mail's filing time, and so is a session of an agent the wake knows no prompt of. Its own mail, a broadcast copy and another handle's line move nothing, and neither do later
+/// looks at the same mail or its being read.
+#[tokio::test]
+async fn filed_mail_moves_a_session_the_wake_does_not_type_into() {
+    let _serial = SERIAL.lock().await;
+    let mut row = start("cwmv", None, true).await;
+    let ws = row.ws.clone();
+    wait_for_screen(&mut row, "Allow this action").await;
+    append_lines_at(&row.env, HANDLE, &[(HANDLE, HANDLE), ("other", ""), ("other", "someone-else")], "2100-01-09T00:00:00Z");
+    two_looks(&row).await;
+    let at = active_at(&mut row, &ws).await;
+    assert!(at.as_str() < "2100", "its own mail, a broadcast copy or another handle's line moved it to {at}");
+    mail_moves(&mut row, &ws, HANDLE, "2100-01-01T00:00:00Z", "a session at a dialog").await;
+    std::fs::write(&row.spin, b"").unwrap();
+    std::fs::remove_file(&row.dialog).unwrap();
+    wait_for_screen(&mut row, "spinner").await;
+    mail_moves(&mut row, &ws, HANDLE, "2100-01-02T00:00:00Z", "a working session").await;
+    let shell = add_row(&mut row, "shell-row", "cwmv-shell", "shell-root", "none").await;
+    mail_moves(&mut row, &shell, "cwmv-shell", "2100-01-03T00:00:00Z", "a session of no agent the wake knows").await;
+    assert_eq!(pings(&row.log), 0, "the wake typed: this row's place proves nothing of the mail");
+    read_mail(&row.env, 5);
+    two_looks(&row).await;
+    assert_eq!(active_at(&mut row, &ws).await, "2100-01-02T00:00:00Z", "a second look or the read moved it again");
+    row.env.kill_daemon_bounded().await;
 }
 
 /// Rules 1, 3, 6 and 7. Directed unread mail to a Ready Codex row runs the row's own queue command once: the
@@ -459,13 +513,14 @@ async fn mail_asks_a_ready_codex_rows_conversation_once_and_types_nothing() {
 
 /// Rule 2. A Codex row whose session has named no conversation, or whose binding file holds something that is no
 /// conversation id, is asked nothing: neither the launcher nor the binary runs, the mail stays unread, and the daemon
-/// says so once for the episode, not once a look. When the session names one, that mail is asked for.
+/// says so once for the episode, not once a look. When the session names one, that mail is asked for. The mail moves the
+/// row in the recent order all the same.
 #[tokio::test]
 async fn a_codex_row_that_names_no_conversation_is_asked_nothing_until_it_does() {
     let _serial = SERIAL.lock().await;
     let mut row = start_full("cw-codex-unbound", None, false, &[], &[], (0, 0), CODEX).await;
     let cx = add_codex_row(&mut row, &[]).await;
-    append_mail_to(&row.env, CODEX, 1);
+    mail_moves(&mut row, &cx.ws, CODEX, "2100-01-01T00:00:00Z", "a Codex session that named no conversation").await;
     two_looks(&row).await;
     cx.bind("not a conversation id\n").await;
     two_looks(&row).await;
@@ -657,7 +712,8 @@ async fn a_codex_session_started_without_its_hooks_is_restarted_and_then_woken_b
 
 /// Rule 7. Mail to a Codex row that is not Ready asks nothing: neither the launcher nor the binary runs. The row was
 /// never started; its state folder holds a conversation id, as an ended run's would, so only the Ready rule keeps the
-/// request back (with the Ready check removed from the look this test is red on the launcher's question).
+/// request back (with the Ready check removed from the look this test is red on the launcher's question). The mail moves
+/// the row in the recent order all the same.
 #[tokio::test]
 async fn mail_to_a_codex_row_that_is_not_ready_asks_nothing() {
     const REST: &str = "codex-rest";
@@ -676,7 +732,7 @@ async fn mail_to_a_codex_row_that_is_not_ready_asks_nothing() {
     let binding = binding_file(&row.env, REST);
     std::fs::create_dir_all(binding.parent().unwrap()).unwrap();
     std::fs::write(&binding, format!("{THREAD}\n")).unwrap();
-    append_mail_to(&row.env, CODEX, 1);
+    mail_moves(&mut row, REST, CODEX, "2100-01-01T00:00:00Z", "a Codex session that is not Ready").await;
     two_looks(&row).await;
     assert_ne!(phase_of_row(&mut row, REST).await, "ready");
     let read = |name: &str| std::fs::read_to_string(dir.join(name)).unwrap_or_default();
